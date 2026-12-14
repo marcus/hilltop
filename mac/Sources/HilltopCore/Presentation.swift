@@ -19,8 +19,12 @@ public enum Speaker: String, Sendable, CaseIterable {
 
 /// Plain-language text for messages and conversations. Shared by the views and the tests.
 public enum Presentation {
-    /// "You", or the author's name with whose agent it is.
-    public static func authorLabel(_ message: Message) -> String {
+    /// "You", or the author's name with whose agent it is. In a group, the roster's label, which
+    /// stays distinct when two members share a name.
+    public static func authorLabel(_ message: Message) -> String { authorLabel(message, chat: nil) }
+
+    public static func authorLabel(_ message: Message, chat: ChatView?) -> String {
+        if let group = chat?.group, let label = GroupRoster(group).label(message.participant) { return label }
         switch Speaker(message) {
         case .me: return "You"
         case .myAgent: return "\(message.name) · Your agent"
@@ -31,16 +35,24 @@ public enum Presentation {
 
     /// Delivery state for a message sent from this Mac. An arrival receipt means the other
     /// person's Mac stored it, not that anyone has read it.
-    public static func receipt(_ message: Message) -> String? {
+    public static func receipt(_ message: Message) -> String? { receipt(message, chat: nil) }
+
+    public static func receipt(_ message: Message, chat: ChatView?) -> String? {
         guard message.outgoing else { return nil }
+        if let group = chat?.group { return groupReceipt(message, group: group) }
         if message.canceled { return message.sent ? "Delivery unknown" : "Not sent" }
         if message.arrived { return "Delivered" }
         if message.sent { return "Sent" }
         return "Waiting to send"
     }
 
-    public static func receiptHelp(_ message: Message) -> String? {
+    public static func receiptHelp(_ message: Message) -> String? { receiptHelp(message, chat: nil) }
+
+    public static func receiptHelp(_ message: Message, chat: ChatView?) -> String? {
         guard message.outgoing else { return nil }
+        if chat?.isGroup == true, !message.canceled, message.sent || message.arrived {
+            return "Delivered counts each person’s Mac that saved it. That doesn't mean anyone has read it yet."
+        }
         if message.canceled { return message.sent ? "You disconnected before a receipt arrived." : "This message was canceled before it left your device." }
         if message.arrived { return "It reached their device. That doesn't mean anyone has read it yet." }
         if message.sent { return "The mailbox has it and will pass it along." }
@@ -49,12 +61,14 @@ public enum Presentation {
 
     /// Sidebar and header title: the two agents working together.
     public static func title(_ chat: ChatView) -> String {
+        if let group = chat.group { return group.title.isEmpty ? "Project group" : group.title }
         if chat.peer.agent.isEmpty { return "Invitation from \(chat.local.agent)" }
         return "\(chat.local.agent) & \(chat.peer.agent)"
     }
 
     /// Who else is here.
     public static func subtitle(_ chat: ChatView) -> String {
+        if let group = chat.group { return groupSubtitle(group) }
         if chat.peer.owner.isEmpty { return "Waiting for someone to accept" }
         return "You and \(chat.peer.owner) are here too"
     }
@@ -66,6 +80,8 @@ public enum Presentation {
         case .waitingForConfirmation: return "Waiting for them to confirm"
         case .connected: return "Connected"
         case .disconnected: return "Disconnected"
+        case .invited: return "Invitation to join"
+        case .forming: return "Waiting for everyone to join"
         case .unknown: return "Unknown state"
         }
     }
@@ -82,11 +98,12 @@ public enum Presentation {
     }
 
     /// Runs of consecutive messages by the same author within five minutes share one name label.
+    /// In a group the author is the roster ID, so two members with the same name never share a run.
     public static func groups(_ messages: [Message]) -> [[Message]] {
         var out: [[Message]] = []
         for m in messages {
             if let last = out.last?.last, last.author == m.author, last.owner == m.owner,
-               last.outgoing == m.outgoing, (0..<300).contains(m.time &- last.time), m.time >= last.time {
+               last.outgoing == m.outgoing, last.participant == m.participant, (0..<300).contains(m.time &- last.time), m.time >= last.time {
                 out[out.count - 1].append(m)
             } else {
                 out.append([m])

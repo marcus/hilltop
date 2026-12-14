@@ -60,7 +60,11 @@ public enum ReadRules {
     public static func shownReaders(_ message: Message) -> [ReadRecord] {
         let authorRole: ReadRecord.Role = message.isAgent ? .agent : .user
         return message.reads
-            .filter { !($0.local == message.outgoing && $0.role == authorRole) }
+            .filter { r in
+                // In a group the author is one roster ID; elsewhere, this side's author role.
+                if let author = message.participant { return r.participant != author }
+                return !(r.local == message.outgoing && r.role == authorRole)
+            }
             .filter { !($0.local && $0.role == .user) }
             .reduce(into: [ReadRecord]()) { out, r in
                 if !out.contains(where: { $0.participant == r.participant }) { out.append(r) }
@@ -88,9 +92,22 @@ public struct MessageDetail: Equatable, Sendable, Identifiable {
 
 extension Presentation {
     /// "Read by Sam and Finch". Nil on legacy conversations or before anyone else has read it.
-    public static func readSummary(_ message: Message, readsEnabled: Bool) -> String? {
+    public static func readSummary(_ message: Message, readsEnabled: Bool, chat: ChatView? = nil) -> String? {
         guard readsEnabled else { return nil }
-        let names = ReadRules.shownReaders(message).map(\.name).filter { !$0.isEmpty }
+        let readers = ReadRules.shownReaders(message)
+        var names: [String]
+        if let group = chat?.group {
+            let roster = GroupRoster(group)
+            names = readers.map { roster.shortName($0.participant) ?? $0.name }.filter { !$0.isEmpty }
+            // Everyone else in the group: say so rather than listing five names.
+            let everyone = group.participants.filter { $0.participant != message.participant && !($0.local && $0.role == .user) }
+            if everyone.count > 2, everyone.allSatisfy({ p in readers.contains { $0.participant == p.participant } }) {
+                return "Read by everyone"
+            }
+            if names.count > 3 { names = Array(names.prefix(2)) + ["\(names.count - 2) others"] }
+        } else {
+            names = readers.map(\.name).filter { !$0.isEmpty }
+        }
         guard !names.isEmpty else { return nil }
         return "Read by " + ListFormatter.localizedString(byJoining: names)
     }
@@ -103,6 +120,7 @@ extension Presentation {
         let when = { (t: Int64) in
             Date(timeIntervalSince1970: TimeInterval(t)).formatted(.dateTime.month(.abbreviated).day().hour().minute())
         }
+        if let group = chat.group { return groupDetails(message, chat: chat, group: group, when: when) }
         rows.append(MessageDetail(title: "Written", value: "\(authorLabel(message)), \(when(message.time))", done: true))
         if message.outgoing {
             rows.append(MessageDetail(title: "Delivery", value: receipt(message) ?? "", done: message.arrived))

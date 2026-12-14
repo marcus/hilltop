@@ -86,7 +86,7 @@ struct MessageGroup: View {
         HStack(alignment: .bottom, spacing: 8) {
             if speaker.isLocal { Spacer(minLength: 80) } else { Avatar(name: first.name, speaker: speaker) }
             VStack(alignment: speaker.isLocal ? .trailing : .leading, spacing: 3) {
-                Text(Presentation.authorLabel(first))
+                Text(Presentation.authorLabel(first, chat: chat))
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 10)
@@ -125,7 +125,7 @@ struct Bubble: View {
             .opacity(message.canceled ? 0.55 : 1)
             .help(message.date.formatted(date: .abbreviated, time: .shortened))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(Presentation.authorLabel(message)): \(message.body)")
+            .accessibilityLabel("\(Presentation.authorLabel(message, chat: chat)): \(message.body)")
             .accessibilityHint(message.date.formatted(date: .abbreviated, time: .shortened))
             .contextMenu {
                 if chat != nil {
@@ -186,6 +186,36 @@ struct ConversationView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if let group = chat.group, chat.phase != .connected, chat.phase != .disconnected {
+                GroupSetupView(chat: chat, group: group)
+            } else {
+                conversation
+            }
+        }
+        .navigationTitle(Presentation.title(chat))
+        .navigationSubtitle(Presentation.subtitle(chat))
+        .toolbar {
+            ToolbarItem {
+                Button {
+                    Task { await model.syncAll(userInitiated: true) }
+                } label: {
+                    Label("Check for New Messages", systemImage: "arrow.clockwise")
+                }
+                .disabled(model.syncing)
+                .help("Check for new messages (⌘R)")
+            }
+            ToolbarItem {
+                Button {
+                    router.sheet = .connection(chat.id)
+                } label: {
+                    Label(chat.isGroup ? "Group" : "Connection", systemImage: chat.isGroup ? "person.3" : "info.circle")
+                }
+                .help(chat.isGroup ? "Who's in this group, privacy and ending it" : "Who's here, privacy and disconnecting")
+            }
+        }
+    }
+
+    @ViewBuilder private var conversation: some View {
             if chat.phase != .connected && chat.phase != .disconnected {
                 PairingStep(chat: chat)
                 Divider()
@@ -214,39 +244,28 @@ struct ConversationView: View {
                 }
                 Composer(text: Binding(get: { model.draft(for: chat.id) },
                                        set: { model.setDraft($0, for: chat.id) }),
-                         placeholder: "Message as \(chat.local.owner)",
+                         placeholder: chat.isGroup ? "Message the group as \(chat.local.owner)" : "Message as \(chat.local.owner)",
                          sending: model.sending) {
                     Task { await model.sendDraft() }
                 }
             } else if chat.phase == .disconnected {
                 Divider()
-                Text(chat.closePending == true ? "Disconnected here. Hilltop will notify the mailbox when it’s back online." : "This conversation is closed. Its history stays here.")
+                Text(closedText)
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .padding(14)
             }
+    }
+
+    private var closedText: String {
+        if chat.closePending == true {
+            return chat.isGroup
+                ? "Ended here. Hilltop will tell the others when the mailbox is back online."
+                : "Disconnected here. Hilltop will notify the mailbox when it’s back online."
         }
-        .navigationTitle(Presentation.title(chat))
-        .navigationSubtitle(Presentation.subtitle(chat))
-        .toolbar {
-            ToolbarItem {
-                Button {
-                    Task { await model.syncAll(userInitiated: true) }
-                } label: {
-                    Label("Check for New Messages", systemImage: "arrow.clockwise")
-                }
-                .disabled(model.syncing)
-                .help("Check for new messages (⌘R)")
-            }
-            ToolbarItem {
-                Button {
-                    router.sheet = .connection(chat.id)
-                } label: {
-                    Label("Connection", systemImage: "info.circle")
-                }
-                .help("Who's here, privacy and disconnecting")
-            }
-        }
+        return chat.isGroup
+            ? "This group has ended. Its history stays here, and your private chats are unchanged."
+            : "This conversation is closed. Its history stays here."
     }
 }
 
@@ -305,7 +324,7 @@ struct PairingStep: View {
             case .disconnected:
                 Text("No new messages will be sent or accepted here. Disconnecting can't recall messages already delivered.")
                     .fixedSize(horizontal: false, vertical: true)
-            case .connected, .unknown:
+            case .connected, .unknown, .invited, .forming:
                 Text(chat.next)
             }
         }
