@@ -6,12 +6,17 @@ struct RootView: View {
     @EnvironmentObject private var router: Router
 
     var body: some View {
-        NavigationSplitView {
-            Sidebar()
-                .navigationSplitViewColumnWidth(min: 230, ideal: 260, max: 340)
-        } detail: {
-            detail
-                .overlay(alignment: .top) { NoticeBanner() }
+        Group {
+            if model.startup == .ready {
+                NavigationSplitView {
+                    Sidebar()
+                        .navigationSplitViewColumnWidth(min: 230, ideal: 260, max: 340)
+                } detail: {
+                    detail.overlay(alignment: .top) { NoticeBanner() }
+                }
+            } else {
+                detail.overlay(alignment: .top) { NoticeBanner() }
+            }
         }
         .sheet(item: $router.sheet) { sheet in
             switch sheet {
@@ -76,11 +81,7 @@ struct Sidebar: View {
             }
             Section("Try it") {
                 Label {
-                    HStack {
-                        Text("Example conversation")
-                        Spacer()
-                        Tag(text: "Example")
-                    }
+                    Text("Example conversation")
                 } icon: {
                     Image(systemName: "sparkles")
                         .foregroundStyle(Theme.brand)

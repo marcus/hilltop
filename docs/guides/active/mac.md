@@ -6,7 +6,7 @@ The source is the Swift package in `mac/`. It has one executable product, `Hillt
 
 ## How the app talks to Hilltop
 
-The app never reads or writes the service's files. Every action runs the bundled helper with `--json`:
+The app never reads or writes the service's files. Every action runs the bundled helper with `--json`.
 
 | App action | Command |
 |---|---|
@@ -22,7 +22,7 @@ The app never reads or writes the service's files. Every action runs the bundled
 | Open an invitation | `preview --file -`, then `accept --file -` (file contents on stdin) |
 | Check words | `words ID --out PRIVATE_TEMP_FILE`, read and deleted at once, shown only on screen |
 | Words match | `confirm ID --words-file -` (words on stdin) |
-| Words differ, or Disconnect | `disconnect ID`, then a best-effort `sync ID` |
+| Words differ, or Disconnect | `disconnect ID`, then `sync ID`, retried while `closePending` is true |
 
 Invitations, words and message bodies travel on stdin or through private temporary files the app creates in a fresh 0700 directory and removes straight away. They never appear in arguments, logs or the drafts file. The helper runs directly, without a shell, with a minimal environment (`HOME`, `TMPDIR`, `LANG`, `USER`, `LOGNAME`, a fixed `PATH`). Stdout and stderr are drained at the same time so a full pipe can't stall the child, and each call has a 30-second limit. Structured errors (`{"error": ...}` on stderr) become plain-language notices.
 
@@ -69,7 +69,7 @@ Follow the [quick start](quickstart.md) to run a loopback relay and a second cli
 5. The app syncs every 15 seconds while open, and **Check for New Messages** (⌘R) syncs now. If the mailbox can't be reached, the inbox shows an offline marker, keeps history readable and leaves new messages waiting.
 6. **Connection** in the toolbar lists who's here, what connecting allows and how to disconnect.
 
-Delivery labels are **Waiting to send**, **Sent**, **Delivered** and **Not sent**. Delivered means the other Mac stored the message, not that anyone read it.
+Delivery labels are **Waiting to send**, **Sent**, **Delivered**, **Not sent** and **Delivery unknown**. Delivered means the other device saved the message. Delivery is unknown if the person disconnects after a send but before the receipt arrives.
 
 ## Tests and proofs
 

@@ -196,6 +196,46 @@ final class InboxModelTests: XCTestCase {
         XCTAssertEqual(model.messages.last.flatMap(Presentation.receipt), "Waiting to send")
     }
 
+    func testDisconnectWhileOfflineRetriesAfterRestart() async {
+        let fake = connectedFake()
+        let model = makeModel(fake)
+        await model.start()
+        await model.historyTask?.value
+        fake.relayReachable = false
+        await model.disconnect("c1")
+        XCTAssertTrue(model.chats.first { $0.id == "c1" }?.closePending == true)
+        fake.relayReachable = true
+        let reopened = makeModel(fake)
+        await reopened.start()
+        await reopened.syncAll()
+        XCTAssertEqual(fake.calls.filter { $0.command == ["sync", "c1"] }.count, 2)
+        XCTAssertNil(reopened.chats.first { $0.id == "c1" }?.closePending)
+        await reopened.syncAll()
+        XCTAssertEqual(fake.calls.filter { $0.command == ["sync", "c1"] }.count, 2)
+    }
+
+    func testNewDraftSurvivesCompletionOfEarlierSend() async {
+        let fake = connectedFake()
+        let model = makeModel(fake)
+        await model.start()
+        await model.historyTask?.value
+        model.setDraft("first", for: "c1")
+        fake.duringSend = { [weak model] in model?.setDraft("next", for: "c1") }
+        await model.sendDraft()
+        XCTAssertEqual(model.draft(for: "c1"), "next")
+        XCTAssertEqual(model.messages.last?.body, "first")
+    }
+
+    func testCLISetupAppearsInOpenWelcomeWindow() async {
+        let fake = FakeHilltop()
+        let model = makeModel(fake)
+        await model.start()
+        fake.profile = Identity(owner: "Sam", agent: "Pine")
+        await model.syncAll()
+        XCTAssertEqual(model.startup, .ready)
+        XCTAssertEqual(model.profile, fake.profile)
+    }
+
     func testDisconnect() async {
         let fake = connectedFake()
         let model = makeModel(fake)

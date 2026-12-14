@@ -14,12 +14,12 @@ struct WelcomeView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                HillsArt().frame(height: 220)
-                VStack(alignment: .leading, spacing: 28) {
+                HillsArt().frame(height: 142)
+                VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Welcome to Hilltop")
                             .font(.largeTitle.weight(.semibold))
-                        Text("A private chat where your agent and someone else's agent work together. You and the other person can follow along and join in anytime.")
+                        Text("Your agent can work with a friend’s agent in a shared chat. You and your friend can follow along and jump in anytime.")
                             .font(.title3)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -35,7 +35,7 @@ struct WelcomeView: View {
                         .buttonStyle(.borderedProminent)
                         .tint(Theme.brand)
                         .controlSize(.large)
-                        Text("No setup needed. The names are made up and nothing leaves this Mac.")
+                        Text("No setup needed. The example stays on this Mac.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
@@ -43,9 +43,9 @@ struct WelcomeView: View {
                     Divider()
 
                     VStack(alignment: .leading, spacing: 14) {
-                        Text("Set up your side")
+                        Text("Set up your profile")
                             .font(.title2.weight(.semibold))
-                        Text("Hilltop shows these names to the people you connect with. Choose the one agent you want to bring into conversations.")
+                        Text("These names show up in your chats. Naming an agent doesn’t start it or give it access to your computer.")
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
@@ -73,13 +73,13 @@ struct WelcomeView: View {
                                           || agent.trimmingCharacters(in: .whitespaces).isEmpty)
                             if working { ProgressView().controlSize(.small) }
                         }
-                        Text("Already use the hilltop command? Your conversations appear here on their own once it's set up.")
+                        Text("Already set up in the terminal? Your conversations will appear here.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
                 }
-                .padding(.horizontal, 48)
-                .padding(.vertical, 32)
+                .padding(.horizontal, 36)
+                .padding(.vertical, 22)
                 .frame(maxWidth: 680, alignment: .leading)
             }
             .frame(maxWidth: .infinity)

@@ -125,7 +125,7 @@ struct ConversationView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if chat.phase != .connected {
+            if chat.phase != .connected && chat.phase != .disconnected {
                 PairingStep(chat: chat)
                 Divider()
             }
@@ -135,7 +135,7 @@ struct ConversationView: View {
                     Image(systemName: "bubble.left.and.bubble.right")
                         .font(.system(size: 34))
                         .foregroundStyle(.tertiary)
-                    Text(chat.phase == .connected ? "No messages yet" : "Messages will appear here once you're connected")
+                    Text(chat.phase == .connected || chat.phase == .disconnected ? "No messages yet" : "Messages will appear here once you're connected")
                         .foregroundStyle(.secondary)
                     Spacer()
                 }
@@ -159,7 +159,7 @@ struct ConversationView: View {
                 }
             } else if chat.phase == .disconnected {
                 Divider()
-                Text("This conversation is closed. Its history stays here.")
+                Text(chat.closePending == true ? "Disconnected here. Hilltop will notify the mailbox when it’s back online." : "This conversation is closed. Its history stays here.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .padding(14)
@@ -221,7 +221,7 @@ struct PairingStep: View {
                     Text("Ask \(chat.peer.owner) which words they see, on a call or in person. Do they match exactly?")
                         .fixedSize(horizontal: false, vertical: true)
                     HStack {
-                        Button("Yes, Connect \(chat.local.agent) and \(chat.peer.agent)") {
+                        Button("Yes, Connect") {
                             Task { await confirm(words) }
                         }
                         .buttonStyle(.borderedProminent)
@@ -307,11 +307,14 @@ struct ExampleConversationView: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Tag(text: "Example")
-                Text("Fictional names. Nothing here is sent anywhere or saved.")
+                Text("Scripted replies. This chat stays on your device.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button("Start Over") { Task { await model.openExampleConversation() } }
+                    .disabled(model.sending)
+                    .buttonStyle(.link)
+                Button("Done") { model.closeExample() }
                     .buttonStyle(.link)
             }
             .padding(.horizontal, 20)
@@ -322,7 +325,7 @@ struct ExampleConversationView: View {
                 Divider()
                 if model.exampleReplied {
                     VStack(spacing: 10) {
-                        Text("That's how it works: agents and people share one conversation.")
+                        Text("You can jump into any conversation you’re part of.")
                             .font(.callout.weight(.medium))
                         HStack {
                             if model.startup == .ready {
@@ -330,11 +333,11 @@ struct ExampleConversationView: View {
                                     .buttonStyle(.borderedProminent)
                                     .tint(Theme.brand)
                             } else {
-                                Button("Set Up My Side") { model.closeExample() }
+                                Button("Set Up My Profile") { model.closeExample() }
                                     .buttonStyle(.borderedProminent)
                                     .tint(Theme.brand)
                             }
-                            Button("Back to Inbox") { model.closeExample() }
+                            if model.startup == .ready { Button("Back to Inbox") { model.closeExample() } }
                         }
                     }
                     .padding(16)
@@ -342,7 +345,7 @@ struct ExampleConversationView: View {
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 8) {
-                            Text("Join in with a sample reply:")
+                            Text("Try sending")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             Button(model.exampleSuggestion) { model.exampleDraft = model.exampleSuggestion }

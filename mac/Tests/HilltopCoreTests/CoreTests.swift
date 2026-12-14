@@ -56,6 +56,7 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(Presentation.receipt(message(outgoing: true, agent: false, sent: true)), "Sent")
         XCTAssertEqual(Presentation.receipt(message(outgoing: true, agent: false, sent: true, arrived: true)), "Delivered")
         XCTAssertEqual(Presentation.receipt(message(outgoing: true, agent: false, canceled: true)), "Not sent")
+        XCTAssertEqual(Presentation.receipt(message(outgoing: true, agent: false, sent: true, canceled: true)), "Delivery unknown")
         for state in [(false, false), (true, false), (true, true)] {
             let m = message(outgoing: true, agent: false, sent: state.0, arrived: state.1)
             XCTAssertFalse((Presentation.receipt(m) ?? "").lowercased().contains("read"))
@@ -136,6 +137,15 @@ final class UIStateStoreTests: XCTestCase {
         let store = UIStateStore(directory: root)
         try Data("not json".utf8).write(to: store.file)
         XCTAssertEqual(store.load(), UIState())
+    }
+
+    func testFailedExportPreservesDestination() throws {
+        let root = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let destination = root.appendingPathComponent("saved")
+        try Data("old".utf8).write(to: destination)
+        XCTAssertThrowsError(try PrivateFileExport.move(root.appendingPathComponent("missing"), to: destination))
+        XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "old")
     }
 
     func testPrivateExportReplacesAndRestrictsMode() throws {

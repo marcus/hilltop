@@ -66,13 +66,14 @@ type State struct {
 	Conversations map[string]*Conversation
 }
 type View struct {
-	ID       string   `json:"id"`
-	Status   string   `json:"status"`
-	Local    Identity `json:"local"`
-	Peer     Identity `json:"peer"`
-	Queued   int      `json:"queued"`
-	Messages int      `json:"messages"`
-	Next     string   `json:"next"`
+	ID           string   `json:"id"`
+	Status       string   `json:"status"`
+	Local        Identity `json:"local"`
+	Peer         Identity `json:"peer"`
+	Queued       int      `json:"queued"`
+	Messages     int      `json:"messages"`
+	Next         string   `json:"next"`
+	ClosePending bool     `json:"closePending,omitempty"`
 }
 type Service struct {
 	Store storage.Store

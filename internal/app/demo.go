@@ -61,7 +61,7 @@ func Demo(ctx context.Context, intervention []byte) (DemoResult, error) {
 	if err := a.Init(Identity{Owner: "Example reader", Agent: "Oak"}); err != nil {
 		return DemoResult{}, err
 	}
-	if err := b.Init(Identity{Owner: "Example collaborator", Agent: "Pine"}); err != nil {
+	if err := b.Init(Identity{Owner: "Sam", Agent: "Pine"}); err != nil {
 		return DemoResult{}, err
 	}
 	// This syntactic loopback address is never dialed by the process-local adapter.

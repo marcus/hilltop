@@ -1,4 +1,4 @@
-name: Go
+name: Hilltop
 on: [push, pull_request]
 permissions:
   contents: read
@@ -11,10 +11,22 @@ jobs:
     env:
       GOMAXPROCS: '3'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: go.mod
           check-latest: true
           cache: false
       - run: make test vet cross-build
+      - name: Test the Mac inbox against its CLI
+        if: runner.os == 'macOS'
+        run: |
+          make build
+          HILLTOP_TEST_HELPER="$PWD/bin/hilltop" swift test --package-path mac -j 2
+      - name: Verify the self-contained Mac bundle
+        if: runner.os == 'macOS' && runner.arch == 'ARM64'
+        run: |
+          make mac-local
+          codesign --verify --deep --strict dist/mac-local/Hilltop.app
+          dist/mac-local/Hilltop.app/Contents/Helpers/hilltop demo --json > "$RUNNER_TEMP/example.json"
+          python3 -c 'import json, sys; d=json.load(open(sys.argv[1])); assert d["chat"]["status"]=="connected" and len(d["messages"])==2' "$RUNNER_TEMP/example.json"

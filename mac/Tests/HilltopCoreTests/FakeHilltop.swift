@@ -20,6 +20,7 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
     var relayReachable = true
     var busy = false
     var profileUnsupported = false
+    var duringSend: (@MainActor @Sendable () -> Void)?
     var words = "amber brook cedar"
     var nextID = 1
 
@@ -81,6 +82,7 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
                 return m
             }
             chat.queued = 0
+            chat.closePending = nil
             chats[id] = chat
             return ok(chat)
         case "send":
@@ -88,6 +90,7 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
             guard chat.status == "connected" else { return fail("conversation is not connected; confirm and sync first") }
             guard let body = text, value("--file", in: c) == "-" else { return fail("a private input file or - for stdin is required") }
             let author = value("--as", in: c) ?? "user"
+            await duringSend?()
             let m = Message(id: "m\(nextID)", author: author, owner: profile.owner,
                             name: author == "agent" ? profile.agent : profile.owner, body: body,
                             time: 2_000 + Int64(nextID), outgoing: true)
@@ -99,6 +102,7 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
         case "disconnect":
             guard let id = c.dropFirst().first, chats[id] != nil else { return fail("conversation not found") }
             chats[id]?.status = "disconnected"
+            chats[id]?.closePending = true
             return ok(chats[id]!)
         case "demo":
             var messages = Self.exampleMessages()

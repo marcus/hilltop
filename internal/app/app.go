@@ -97,7 +97,11 @@ func view(c *Conversation) View {
 	}
 	if c.Closed {
 		v.Status = "disconnected"
-		v.Next = "History remains readable. Sync will notify the relay when reachable."
+		v.ClosePending = c.ClosePending
+		v.Next = "History remains readable."
+		if c.ClosePending {
+			v.Next += " Sync to notify the relay when reachable."
+		}
 	}
 	return v
 }

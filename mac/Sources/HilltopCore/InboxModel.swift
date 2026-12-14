@@ -39,7 +39,7 @@ public final class InboxModel: ObservableObject {
     public let helper: HelperClient
     public let uiStore: UIStateStore
     public let isolated: Bool
-    public let exampleSuggestion = "Sounds good. Start with the phone layout, please."
+    public let exampleSuggestion = "Keep Share visible. Move Export into the menu."
     private var uiState: UIState
     private var saveTask: Task<Void, Never>?
     private var autoSyncTask: Task<Void, Never>?
@@ -123,7 +123,7 @@ public final class InboxModel: ObservableObject {
 
     public func sendExampleMessage() async {
         let text = exampleDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !exampleReplied else { return }
+        guard !text.isEmpty, !exampleReplied, !sending else { return }
         sending = true
         defer { sending = false }
         do {
@@ -176,6 +176,7 @@ public final class InboxModel: ObservableObject {
     }
 
     public func loadHistory(_ id: String) async {
+        guard selection == .chat(id) else { return }
         historyLoad += 1
         let ticket = historyLoad
         do {
@@ -190,10 +191,19 @@ public final class InboxModel: ObservableObject {
     /// Syncs every live conversation, the open one first, then reloads the list and history.
     /// Errors from automatic syncs stay in the offline indicator rather than interrupting.
     public func syncAll(userInitiated: Bool = false) async {
-        guard startup == .ready, !syncing else { return }
+        guard !syncing else { return }
         syncing = true
         defer { syncing = false }
-        var ids = chats.filter { $0.phase.isLive }.map(\.id)
+        // An agent can finish setup through the CLI while this window is open.
+        if startup == .welcome {
+            guard let found = try? await helper.profile(), !found.isEmpty else { return }
+            profile = found
+            startup = .ready
+        }
+        guard startup == .ready else { return }
+        await refreshList()
+        if selection == nil, let first = chats.first { selection = .chat(first.id) }
+        var ids = chats.filter { $0.phase.isLive || $0.closePending == true }.map(\.id)
         if let current = selectedChat?.id, let i = ids.firstIndex(of: current) {
             ids.remove(at: i)
             ids.insert(current, at: 0)
@@ -252,8 +262,13 @@ public final class InboxModel: ObservableObject {
         defer { sending = false }
         do {
             let sent = try await helper.send(chat.id, body: body)
-            setDraft("", for: chat.id)
-            if selection == .chat(chat.id) { messages.append(sent) }
+            if draft(for: chat.id) == body {
+                setDraft("", for: chat.id)
+                flushUIState()
+            }
+            if selection == .chat(chat.id), !messages.contains(where: { $0.id == sent.id }) {
+                messages.append(sent)
+            }
         } catch {
             notice = error.localizedDescription
             return
@@ -263,7 +278,11 @@ public final class InboxModel: ObservableObject {
             offline = false
         } catch let e as HelperError where e.isOffline {
             offline = true
-        } catch {}
+        } catch let e as HelperError where e.isBusy {
+            // The next scheduled sync will retry this queued message.
+        } catch {
+            notice = error.localizedDescription
+        }
         await refreshList()
         await loadHistory(chat.id)
     }
@@ -359,8 +378,15 @@ public final class InboxModel: ObservableObject {
 public enum PrivateFileExport {
     public static func move(_ source: URL, to destination: URL) throws {
         let fm = FileManager.default
-        if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
-        try fm.moveItem(at: source, to: destination)
-        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
+        // Stage beside the destination so a failed export leaves the old file intact.
+        let staged = destination.deletingLastPathComponent()
+            .appendingPathComponent(".hilltop-\(UUID().uuidString).tmp")
+        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: source.path)
+        try fm.copyItem(at: source, to: staged)
+        defer { try? fm.removeItem(at: staged) }
+        guard rename(staged.path, destination.path) == 0 else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        try? fm.removeItem(at: source)
     }
 }

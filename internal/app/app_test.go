@@ -135,8 +135,8 @@ func TestDurableArrivalDedupReplyAndDisconnect(t *testing.T) {
 	}
 	second := f.pair(t)
 	f.r.offline = true
-	if _, e = f.b.Disconnect(id); e != nil {
-		t.Fatal(e)
+	if v, err := f.b.Disconnect(id); err != nil || !v.ClosePending {
+		t.Fatal("missing pending closure", err)
 	}
 	f.b = &Service{Store: f.b.Store, Relay: f.r}
 	if _, e = f.b.Send(id, "agent", "must refuse", ""); e == nil {
@@ -152,7 +152,7 @@ func TestDurableArrivalDedupReplyAndDisconnect(t *testing.T) {
 	if _, e = f.a.Sync(f.ctx, id); e != nil {
 		t.Fatal(e)
 	}
-	if v, e := f.b.Sync(f.ctx, id); e != nil || v.Status != "disconnected" {
+	if v, e := f.b.Sync(f.ctx, id); e != nil || v.Status != "disconnected" || v.ClosePending {
 		t.Fatal("disconnect lost", e)
 	}
 	history, _ = f.b.History(id)

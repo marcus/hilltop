@@ -54,7 +54,7 @@ trap 'rm -rf "$work"' EXIT
 if [[ -z "$app_binary" ]]; then
     [[ -f "$root/mac/Package.swift" ]] || fail 'missing mac/Package.swift'
     export MACOSX_DEPLOYMENT_TARGET=14.0
-    opts=(--package-path "$root/mac" --scratch-path "$root/mac/.build/packaging" -c release --arch arm64 --jobs 2 --product Hilltop
+    opts=(--package-path "$root/mac" --scratch-path "$root/mac/.build/packaging" -c release -debug-info-format none --arch arm64 --jobs 2 --product Hilltop
         -Xswiftc -debug-prefix-map -Xswiftc "$root=/source"
         -Xswiftc -file-prefix-map -Xswiftc "$root=/source")
     swift build "${opts[@]}" >&2

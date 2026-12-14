@@ -33,7 +33,7 @@ public enum Presentation {
     /// person's Mac stored it, not that anyone has read it.
     public static func receipt(_ message: Message) -> String? {
         guard message.outgoing else { return nil }
-        if message.canceled { return "Not sent" }
+        if message.canceled { return message.sent ? "Delivery unknown" : "Not sent" }
         if message.arrived { return "Delivered" }
         if message.sent { return "Sent" }
         return "Waiting to send"
@@ -41,8 +41,8 @@ public enum Presentation {
 
     public static func receiptHelp(_ message: Message) -> String? {
         guard message.outgoing else { return nil }
-        if message.canceled { return "This message was cancelled when the conversation was disconnected." }
-        if message.arrived { return "It reached their Mac. That doesn't mean anyone has read it yet." }
+        if message.canceled { return message.sent ? "You disconnected before a receipt arrived." : "This message was canceled before it left your device." }
+        if message.arrived { return "It reached their device. That doesn't mean anyone has read it yet." }
         if message.sent { return "The mailbox has it and will pass it along." }
         return "Saved here. It will go out on the next sync."
     }
@@ -86,7 +86,7 @@ public enum Presentation {
         var out: [[Message]] = []
         for m in messages {
             if let last = out.last?.last, last.author == m.author, last.owner == m.owner,
-               last.outgoing == m.outgoing, m.time - last.time < 300 {
+               last.outgoing == m.outgoing, (0..<300).contains(m.time &- last.time), m.time >= last.time {
                 out[out.count - 1].append(m)
             } else {
                 out.append([m])

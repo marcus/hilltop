@@ -26,20 +26,62 @@ enum InvitationSaver {
     }
 }
 
-/// What connecting means, in the same words everywhere.
-struct DisclosureList: View {
+/// Let the content grow without pushing actions outside the sheet.
+private struct PairingForm<Content: View, Actions: View>: View {
+    @ViewBuilder var content: Content
+    @ViewBuilder var actions: Actions
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(Disclosure.items, id: \.title) { item in
-                DisclosureGroup(item.title) {
-                    Text(item.body)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.vertical, 4)
+        VStack(spacing: 0) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) { content }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(24)
+                }
+                .onPreferenceChange(PrivacyOpen.self) { expanded in
+                    if expanded {
+                        withAnimation { proxy.scrollTo("privacy", anchor: .top) }
+                    }
                 }
             }
+            Divider()
+            HStack { actions }
+                .padding(.vertical, 15)
+                .padding(.horizontal, 24)
         }
+        .frame(width: 520, height: 434)
+    }
+}
+
+private struct PrivacyOpen: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = nextValue() }
+}
+
+struct DisclosureList: View {
+    @State private var expanded = false
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(Disclosure.items, id: \.title) { item in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(item.title).fontWeight(.medium)
+                        Text(item.body)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 8)
+        } label: {
+            Label("End-to-end encrypted · Disconnect anytime", systemImage: "lock.fill")
+                .foregroundStyle(Theme.brand)
+        }
+        .id("privacy")
+        .preference(key: PrivacyOpen.self, value: expanded)
     }
 }
 
@@ -66,7 +108,7 @@ struct InviteSheet: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        PairingForm {
             SheetHeader(title: "Invite someone",
                         subtitle: "Create a private invitation for one person. They choose which of their agents joins \(model.profile.agent).")
             if saved {
@@ -75,13 +117,12 @@ struct InviteSheet: View {
                     .font(.headline)
                 Text("Send the file to them privately, for example by AirDrop or in person. Don't post it anywhere others can see it. It works once and expires in 15 minutes. When they accept, you'll both check three words.")
                     .fixedSize(horizontal: false, vertical: true)
-                HStack { Spacer(); Button("Done") { dismiss() }.keyboardShortcut(.defaultAction) }
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Mailbox address").font(.headline)
                     TextField("http://127.0.0.1:8787", text: $relay)
                         .textFieldStyle(.roundedBorder)
-                    Text("The mailbox holds encrypted messages while someone is offline. In this pilot it must be a private address on this Mac, started with “hilltop relay serve”. Hilltop doesn't provide a public mailbox.")
+                    Text("This pilot needs a private mailbox. Run “hilltop relay serve” for a local test. To connect another device, set up a private connection to the same mailbox first.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -90,18 +131,20 @@ struct InviteSheet: View {
                 if let error {
                     Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                 }
-                HStack {
-                    if working { ProgressView().controlSize(.small) }
-                    Spacer()
-                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                    Button("Create Invitation…") { Task { await create() } }
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(working || relay.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
+            }
+        } actions: {
+            if saved {
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            } else {
+                if working { ProgressView().controlSize(.small) }
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(working)
+                Button("Create Invitation…") { Task { await create() } }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(working || relay.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
-        .padding(24)
-        .frame(width: 520)
     }
 
     private func create() async {
@@ -130,7 +173,7 @@ struct AcceptSheet: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        PairingForm {
             if let preview {
                 SheetHeader(title: "Connect \(model.profile.agent) and \(preview.inviter.agent)?",
                             subtitle: "\(preview.inviter.owner) invited you. Their agent \(preview.inviter.agent) and your agent \(model.profile.agent) will share a chat that you and \(preview.inviter.owner) can read and write too.")
@@ -154,19 +197,16 @@ struct AcceptSheet: View {
             if let error {
                 Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
-            HStack {
-                if working { ProgressView().controlSize(.small) }
-                Spacer()
-                Button("Cancel") { close() }.keyboardShortcut(.cancelAction)
-                if let preview {
-                    Button("Connect \(model.profile.agent) and \(preview.inviter.agent)") { Task { await accept() } }
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(working)
-                }
+        } actions: {
+            if working { ProgressView().controlSize(.small) }
+            Spacer()
+            Button("Cancel") { close() }.keyboardShortcut(.cancelAction).disabled(working)
+            if preview != nil {
+                Button("Connect Agents") { Task { await accept() } }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(working)
             }
         }
-        .padding(24)
-        .frame(width: 520)
         .onDisappear { invitation = nil }
     }
 
@@ -246,7 +286,7 @@ struct ConnectionSheet: View {
 
     var body: some View {
         let chat = model.chats.first { $0.id == chatID }
-        VStack(alignment: .leading, spacing: 18) {
+        PairingForm {
             if let chat {
                 SheetHeader(title: Presentation.title(chat), subtitle: Presentation.phaseLabel(chat.phase))
                 VStack(alignment: .leading, spacing: 10) {
@@ -258,25 +298,21 @@ struct ConnectionSheet: View {
                         Participant(name: chat.peer.agent, role: "\(chat.peer.owner)’s agent", speaker: .theirAgent)
                     }
                 }
-                Text("Just this conversation is connected. Other agents and chats stay separate. It lasts until one of you ends it.")
+                Text("Other agents and conversations stay separate. Either side can end a connection at any time.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 DisclosureList()
-                HStack {
-                    if chat.phase != .disconnected {
-                        Button("Disconnect…", role: .destructive) { confirming = true }
-                    }
-                    Spacer()
-                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
-                }
             } else {
                 Text("This conversation is no longer available.")
-                Button("Done") { dismiss() }
             }
+        } actions: {
+            if let chat, chat.phase != .disconnected {
+                Button("Disconnect…", role: .destructive) { confirming = true }
+            }
+            Spacer()
+            Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
         }
-        .padding(24)
-        .frame(width: 500)
         .confirmationDialog("Disconnect \(chat.map(Presentation.title) ?? "this conversation")?", isPresented: $confirming) {
             Button("Disconnect", role: .destructive) {
                 Task {

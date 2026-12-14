@@ -23,6 +23,7 @@ public struct ChatView: Codable, Equatable, Identifiable, Hashable, Sendable {
     public var queued: Int
     public var messages: Int
     public var next: String
+    public var closePending: Bool? = nil
 
     public init(id: String, status: String, local: Identity, peer: Identity, queued: Int = 0, messages: Int = 0, next: String = "") {
         self.id = id
