@@ -72,21 +72,29 @@ func TestCLIPrivateProvisioningAndV2Reads(t *testing.T) {
 	run("b", nil, "init", "--owner", "Synthetic B", "--agent", "Agent B")
 	invPath := filepath.Join(root, "invitation")
 	var view app.View
-	if json.Unmarshal(run("a", nil, "invite", "--relay", server.URL, "--protocol", "2", "--out", invPath), &view) != nil || !view.SupportsReads {
-		t.Fatal("v2 capability missing")
+	if json.Unmarshal(run("a", nil, "invite", "--relay", server.URL, "--protocol", "2", "--out", invPath, "--agent", "Design"), &view) != nil || !view.SupportsReads || view.Local.Agent != "Design" {
+		t.Fatal("v2 capability or inviter agent missing")
 	}
 	invitation, _ := os.ReadFile(invPath)
 	if bytes.Contains(invitation, []byte(g.Token)) {
 		t.Fatal("grant transferred in invitation")
 	}
-	var preview map[string]any
+	var preview struct {
+		Relay   string       `json:"relay"`
+		Inviter app.Identity `json:"inviter"`
+	}
 	json.Unmarshal(run("b", invitation, "preview", "--file", "-"), &preview)
-	if preview["relay"] != server.URL {
-		t.Fatal("preview missing relay")
+	if preview.Relay != server.URL || preview.Inviter != view.Local {
+		t.Fatal("preview missing relay or inviter identity")
 	}
 	id := view.ID
-	run("b", invitation, "accept", "--file", "-")
-	run("a", nil, "sync", id)
+	var guest, host app.View
+	if json.Unmarshal(run("b", invitation, "accept", "--file", "-", "--agent=Review"), &guest) != nil || guest.Local.Agent != "Review" || guest.Peer != view.Local {
+		t.Fatal("accept lost project agents")
+	}
+	if json.Unmarshal(run("a", nil, "sync", id), &host) != nil || host.Peer != guest.Local || host.Local != view.Local {
+		t.Fatal("sync lost project agents")
+	}
 	wa, wb := filepath.Join(root, "wa"), filepath.Join(root, "wb")
 	run("a", nil, "words", id, "--out", wa)
 	run("b", nil, "words", id, "--out", wb)
@@ -123,10 +131,86 @@ func TestCLIPrivateProvisioningAndV2Reads(t *testing.T) {
 		if json.Unmarshal(run(side, nil, "receipts", id), &h) != nil || len(h) != 1 || len(h[0].Reads) != 4 || !h[0].Arrived {
 			t.Fatal("CLI actor receipt roundtrip")
 		}
+		if h[0].Name != "Design" {
+			t.Fatal("wrong project author")
+		}
+		want := map[string]string{host.Local.Owner: "Design", guest.Local.Owner: "Review"}
+		for _, r := range h[0].Reads {
+			if r.Role == "agent" {
+				if r.Name != want[r.Owner] {
+					t.Fatal("wrong project reader")
+				}
+				delete(want, r.Owner)
+			}
+		}
+		if len(want) != 0 {
+			t.Fatal("missing project reader")
+		}
+		var profile app.Identity
+		if json.Unmarshal(run(side, nil, "profile"), &profile) != nil || profile.Agent != "Agent "+strings.ToUpper(side) {
+			t.Fatal("project agent replaced profile default")
+		}
 	}
 	for _, secret := range []string{g.Token, strings.TrimSpace(string(aWords))} {
 		if bytes.Contains(captured, []byte(secret)) {
 			t.Fatal("secret in output")
 		}
+	}
+}
+
+func TestCLIRefusesInvalidAgentOverridesBeforeCreatingChats(t *testing.T) {
+	root := t.TempDir()
+	server := httptest.NewServer((&relay.Service{Store: storage.File{Dir: filepath.Join(root, "relay")}}).Handler())
+	defer server.Close()
+	run := func(state string, input []byte, ok bool, args ...string) []byte {
+		t.Helper()
+		var out, diagnostic bytes.Buffer
+		argv := append([]string{"--state", filepath.Join(root, state), "--json"}, args...)
+		code := Run(t.Context(), argv, bytes.NewReader(input), &out, &diagnostic)
+		if ok {
+			if code != 0 || diagnostic.Len() != 0 {
+				t.Fatal("unexpected refusal", args[0])
+			}
+			return out.Bytes()
+		}
+		var failure map[string]string
+		if code == 0 || out.Len() != 0 || json.Unmarshal(diagnostic.Bytes(), &failure) != nil || failure["error"] == "" || strings.Contains(diagnostic.String(), "invalid-label") {
+			t.Fatal("expected a private structured refusal", args[0])
+		}
+		return nil
+	}
+	for _, state := range []string{"a", "b"} {
+		run(state, nil, true, "init", "--owner", "Person "+state, "--agent", "Default")
+	}
+	path := filepath.Join(root, "invitation")
+	invite := []string{"invite", "--relay", server.URL, "--out", path}
+	invalid := [][]string{
+		{"--agent"}, {"--agent", ""}, {"--agent="}, {"--agent", "  "},
+		{"--agent", "--json"}, {"--agent=", "--agent", "Review"},
+		{"--agent", " invalid-label"}, {"--agent", "invalid-label "},
+		{"--agent", "invalid-label\ntext"}, {"--agent", "invalid-label\xff"},
+		{"--agent", strings.Repeat("é", 33)},
+	}
+	for _, flags := range invalid {
+		run("a", nil, false, append(invite, flags...)...)
+	}
+	if string(run("a", nil, true, "status")) != "[]\n" {
+		t.Fatal("invalid invitation left a pending chat")
+	}
+	// The original loopback protocol also accepts an override and a legacy guest.
+	run("a", nil, true, append(invite, "--agent", strings.Repeat("é", 32))...)
+	b, err := storage.ReadPrivate(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, flags := range invalid {
+		run("b", b, false, append([]string{"accept", "--file", "-"}, flags...)...)
+	}
+	if string(run("b", nil, true, "status")) != "[]\n" {
+		t.Fatal("invalid acceptance left a pending chat")
+	}
+	var v app.View
+	if json.Unmarshal(run("b", b, true, "accept", "--file", "-"), &v) != nil || v.SupportsReads || v.Local.Agent != "Default" || v.Peer.Agent != strings.Repeat("é", 32) {
+		t.Fatal("legacy acceptance failed")
 	}
 }

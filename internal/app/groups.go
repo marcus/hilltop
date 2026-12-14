@@ -104,13 +104,12 @@ func (s *Service) GroupCreate(in GroupCreateInput) (View, error) {
 		if !validName(in.Title) || len(in.Contacts) < 2 || len(in.Contacts) > 4 || len(st.Conversations) >= 128 || !validIdentity(st.Profile) {
 			return errors.New("group requires a title and two to four distinct confirmed v2 contacts")
 		}
-		g := &GroupState{Title: in.Title, Contacts: append([]string(nil), in.Contacts...), Key: cryptokit.Random(32)}
-		g.Private, _ = newSigningKey()
-		g.Members = append(g.Members, GroupMember{ID: cryptokit.ID(), Person: st.Profile, Public: append([]byte(nil), g.Private[32:]...), Joined: true})
+		var organizer Identity
+		members := make([]GroupMember, 1+len(in.Contacts))
 		seen := map[string]bool{}
 		endpoints := map[string]bool{}
 		base := ""
-		for _, id := range in.Contacts {
+		for i, id := range in.Contacts {
 			c, e := lookup(st, id)
 			if e != nil {
 				return e
@@ -119,10 +118,17 @@ func (s *Service) GroupCreate(in GroupCreateInput) (View, error) {
 			if seen[id] || endpoints[endpoint] || c.Group != nil || c.Invitation.Version != 2 || c.Closed || !c.Confirmed || !c.PeerConfirmed || !c.PeerSupportsGroups || base != "" && base != c.Relay {
 				return errors.New("choose distinct connected v2 contacts on the same mailbox; upgrade and sync both ends for group support")
 			}
+			// Each guest checks the organizer against their direct introduction.
+			if i == 0 {
+				organizer = c.Local
+			}
+			if c.Local != organizer || c.Local.Owner != st.Profile.Owner || !validName(c.Local.Agent) {
+				return errors.New("choose direct chats with the same local agent for this group")
+			}
 			seen[id] = true
 			endpoints[endpoint] = true
 			base = c.Relay
-			g.Members = append(g.Members, GroupMember{ID: cryptokit.ID(), Person: c.Peer})
+			members[i+1] = GroupMember{ID: cryptokit.ID(), Person: c.Peer}
 		}
 		if base == relay.ApprovedOrigin && (st.Mailbox == nil || st.Mailbox.Relay != base) {
 			return errors.New("import a private sender grant before creating hosted groups")
@@ -130,13 +136,16 @@ func (s *Service) GroupCreate(in GroupCreateInput) (View, error) {
 		if base == "" {
 			return errors.New("invalid mailbox")
 		}
+		private, public := newSigningKey()
+		members[0] = GroupMember{ID: cryptokit.ID(), Person: organizer, Public: public, Joined: true}
+		g := &GroupState{Title: in.Title, Contacts: append([]string(nil), in.Contacts...), Members: members, Private: private, Key: cryptokit.Random(32)}
 		// Hosted creation will also be checked by the relay; guests receive no grant.
 		for range g.Members {
 			a := cryptokit.Token()
 			g.Admissions = append(g.Admissions, a)
 			g.AuthHashes = append(g.AuthHashes, cryptokit.Hash(a))
 		}
-		c := &Conversation{ID: cryptokit.ID(), Relay: base, Auth: g.Admissions[0], Local: st.Profile, Group: g, Seen: map[string]bool{}}
+		c := &Conversation{ID: cryptokit.ID(), Relay: base, Auth: g.Admissions[0], Local: organizer, Group: g, Seen: map[string]bool{}}
 		st.Conversations[c.ID] = c
 		out = view(c)
 		return nil

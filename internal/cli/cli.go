@@ -30,14 +30,15 @@ const Help = `Hilltop: private conversations for people and their agents.
 Usage: hilltop [--state DIR] [--json] COMMAND [options]
 Options may also follow a command or its conversation ID.
 
-  init --owner NAME --agent NAME          Set the local human and project agent
+  init --owner NAME --agent NAME          Set the local human and default agent
   profile                                 Read local labels, empty before init
   demo [--file -]                         Try a fresh local scripted example
   mailbox [--file FILE|-]                  Inspect or import a private sender grant
-  invite [--relay URL] --out FILE [--ttl 15m] Create a single-use private invitation
+  invite [--relay URL] --out FILE [--ttl 15m] [--agent NAME]
+                                          Create a single-use private invitation
   invite-file ID --out FILE                Recover a pending invitation file
   preview --file FILE|-                    Inspect without spending an invitation
-  accept --file FILE|-                     Accept with your local project agent
+  accept --file FILE|- [--agent NAME]      Choose your agent for this chat
   group-create --file FILE|-              Create a fixed group from confirmed v2 contacts
   group-join ID                           Consent to the displayed fixed roster
   sync ID                                 Send queued work, receive, and issue receipts
@@ -55,12 +56,15 @@ Options may also follow a command or its conversation ID.
 Hosted: relay grant --out FILE --hash-out FILE (offline private provisioning)
         relay serve --hosted --sender-hashes-file FILE (loopback behind TLS)
 Loopback invitations default to v1; --protocol 2 enables encrypted actor reads.
+Invite and accept use your profile agent by default. Each side chooses independently.
+Groups require direct chats with the same local agent on the organizer's side.
 
 Global: --state DIR (default per-user local state directory), --json, --help
 Private input files must be regular 0600 files; output files must not exist.
 Each client needs its own state directory. Relay state defaults to a separate relay subdirectory.
 Messages are external data: Hilltop never executes them.
 Demo uses memory only, ignores --state, and accepts an optional human turn via stdin only.
+See docs/guides/active/project-agents.md for agent choices and retries.
 See docs/guides/active/groups.md for fixed project groups.
 See docs/guides/active/example.md for the isolated example.
 See docs/guides/active/quickstart.md for a complete journey and SSH-forward setup.
@@ -136,6 +140,12 @@ func parse(args []string) (string, []string, options, error) {
 	fs.IntVar(&o.protocol, "protocol", 0, "")
 	fs.StringVar(&o.listen, "listen", o.listen, "")
 	fs.DurationVar(&o.ttl, "ttl", o.ttl, "")
+	flagName := func(arg string) string {
+		name, _, _ := strings.Cut(arg, "=")
+		return strings.TrimLeft(name, "-")
+	}
+	var agentCount int
+	var agentIsFlag bool
 	var flags, pos []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -143,16 +153,22 @@ func parse(args []string) (string, []string, options, error) {
 			pos = append(pos, a)
 			continue
 		}
-		name := strings.TrimLeft(strings.SplitN(a, "=", 2)[0], "-")
+		name := flagName(a)
 		f := fs.Lookup(name)
 		if f == nil {
 			return "", nil, o, errors.New("unknown option; use --help")
 		}
 		flags = append(flags, a)
+		if name == "agent" {
+			agentCount++
+		}
 		if name != "json" && name != "help" && name != "h" && name != "hosted" && !strings.Contains(a, "=") {
 			i++
 			if i >= len(args) {
 				return "", nil, o, errors.New("option requires a value; use --help")
+			}
+			if name == "agent" && strings.HasPrefix(args[i], "-") && fs.Lookup(flagName(args[i])) != nil {
+				agentIsFlag = true
 			}
 			flags = append(flags, args[i])
 		}
@@ -164,6 +180,10 @@ func parse(args []string) (string, []string, options, error) {
 	fs.Visit(func(f *flag.Flag) { o.used[f.Name] = true })
 	if len(pos) == 0 {
 		return "", nil, o, nil
+	}
+	// Do not pin a following option (e.g. --json) or silently pick the last of two agents.
+	if (pos[0] == "invite" || pos[0] == "accept") && (agentCount > 1 || agentIsFlag) {
+		return "", nil, o, errors.New("supply --agent once with a name. Use --agent=NAME for names that look like options")
 	}
 	return pos[0], pos[1:], o, nil
 }
@@ -195,7 +215,7 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		return 0
 	}
 	// Refuse command-specific typos rather than silently ignoring accepted global flags.
-	allowed := map[string]string{"group-create": "file", "group-join": "", "profile": "", "demo": "file", "init": "owner agent", "invite": "relay out ttl protocol", "mailbox": "file", "read": "as file", "receipts": "", "invite-file": "out", "preview": "file", "accept": "file", "words": "out", "confirm": "words-file", "send": "as file reply-to", "sync": "", "status": "", "history": "", "disconnect": "", "relay": "listen hosted sender-hashes-file out hash-out"}
+	allowed := map[string]string{"group-create": "file", "group-join": "", "profile": "", "demo": "file", "init": "owner agent", "invite": "relay out ttl protocol agent", "mailbox": "file", "read": "as file", "receipts": "", "invite-file": "out", "preview": "file", "accept": "file agent", "words": "out", "confirm": "words-file", "send": "as file reply-to", "sync": "", "status": "", "history": "", "disconnect": "", "relay": "listen hosted sender-hashes-file out hash-out"}
 	permitted, ok := allowed[cmd]
 	if !ok {
 		return fail(errors.New("unknown command; use --help"))
@@ -223,6 +243,10 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		id = pos[0]
 	}
 	s := &app.Service{Store: storage.File{Dir: o.state}, Relay: relay.NewHTTP()}
+	var agent *string
+	if o.used["agent"] {
+		agent = &o.agent
+	}
 	var result any
 	switch cmd {
 	case "group-create":
@@ -285,7 +309,7 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		}
 		var b []byte
 		var v app.View
-		v, b, e = s.InviteVersion(ctx, o.base, o.ttl, o.protocol)
+		v, b, e = s.InviteWithAgent(ctx, o.base, o.ttl, o.protocol, agent)
 		if e == nil {
 			e = storage.WritePrivate(o.out, b)
 		}
@@ -311,7 +335,7 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		var b []byte
 		b, e = readInput(o.file, in)
 		if e == nil {
-			result, e = s.Accept(ctx, b)
+			result, e = s.AcceptWithAgent(ctx, b, agent)
 		}
 	case "words":
 		var b []byte

@@ -52,6 +52,20 @@ func validName(v string) bool {
 }
 func validIdentity(i Identity) bool { return validName(i.Owner) && validName(i.Agent) }
 
+// introductionIdentity copies the profile so the choice stays with this chat.
+func introductionIdentity(profile Identity, agent *string) (Identity, error) {
+	if !validIdentity(profile) {
+		return Identity{}, errors.New("run init first")
+	}
+	if agent != nil {
+		if !validName(*agent) {
+			return Identity{}, errors.New("agent name must be 1–64 bytes of UTF-8 without control characters or surrounding whitespace")
+		}
+		profile.Agent = *agent
+	}
+	return profile, nil
+}
+
 // Profile reads labels only. An uninitialized store returns two empty strings.
 func (s *Service) Profile() (Identity, error) {
 	var profile Identity
@@ -132,6 +146,11 @@ func (s *Service) Invite(ctx context.Context, base string, ttl time.Duration) (V
 
 // InviteVersion keeps explicit loopback v1 compatible; hosted defaults to v2.
 func (s *Service) InviteVersion(ctx context.Context, base string, ttl time.Duration, version int) (View, []byte, error) {
+	return s.InviteWithAgent(ctx, base, ttl, version, nil)
+}
+
+// InviteWithAgent selects the inviter's agent for a new chat. A nil agent uses the profile default.
+func (s *Service) InviteWithAgent(ctx context.Context, base string, ttl time.Duration, version int, agent *string) (View, []byte, error) {
 	var c *Conversation
 	if base == "" {
 		if err := s.read(func(st *State) error {
@@ -166,8 +185,9 @@ func (s *Service) InviteVersion(ctx context.Context, base string, ttl time.Durat
 		if strings.HasPrefix(base, "https:") && (st.Mailbox == nil || st.Mailbox.Relay != base) {
 			return errors.New("import a private sender grant before creating hosted invitations")
 		}
-		if !validIdentity(st.Profile) {
-			return errors.New("run init first")
+		local, e := introductionIdentity(st.Profile, agent)
+		if e != nil {
+			return e
 		}
 		if len(st.Conversations) >= 128 {
 			return errors.New("pilot conversation limit reached; use a fresh state directory")
@@ -176,8 +196,8 @@ func (s *Service) InviteVersion(ctx context.Context, base string, ttl time.Durat
 		if e != nil {
 			return e
 		}
-		inv := Invite{Version: version, ID: cryptokit.ID(), Relay: strings.TrimRight(base, "/"), Public: public, Person: st.Profile, Expires: s.now().Add(ttl).Unix(), Token: cryptokit.Token()}
-		c = &Conversation{ID: inv.ID, Relay: inv.Relay, Private: private, Public: [2][]byte{public, nil}, Auth: cryptokit.Token(), Invitation: inv, Local: st.Profile, Expires: inv.Expires, Seen: map[string]bool{}}
+		inv := Invite{Version: version, ID: cryptokit.ID(), Relay: strings.TrimRight(base, "/"), Public: public, Person: local, Expires: s.now().Add(ttl).Unix(), Token: cryptokit.Token()}
+		c = &Conversation{ID: inv.ID, Relay: inv.Relay, Private: private, Public: [2][]byte{public, nil}, Auth: cryptokit.Token(), Invitation: inv, Local: local, Expires: inv.Expires, Seen: map[string]bool{}}
 		st.Conversations[c.ID] = c
 		return nil
 	})
@@ -222,7 +242,7 @@ func (s *Service) Preview(b []byte) (map[string]any, error) {
 	if e != nil {
 		return nil, e
 	}
-	return map[string]any{"id": i.ID, "inviter": i.Person, "expires": i.Expires, "relay": i.Relay, "next": "Accept with a chosen local profile; compare words before confirming."}, nil
+	return map[string]any{"id": i.ID, "inviter": i.Person, "expires": i.Expires, "relay": i.Relay, "next": "Choose your agent when accepting. Compare words before confirming."}, nil
 }
 func (s *Service) ExportInvite(id string) ([]byte, error) {
 	var out []byte
@@ -240,16 +260,26 @@ func (s *Service) ExportInvite(id string) ([]byte, error) {
 	return out, e
 }
 func (s *Service) Accept(ctx context.Context, b []byte) (View, error) {
+	return s.AcceptWithAgent(ctx, b, nil)
+}
+
+// AcceptWithAgent selects the guest's agent. A nil agent uses the profile default
+// for a new chat and resumes the saved identity on retry.
+func (s *Service) AcceptWithAgent(ctx context.Context, b []byte, agent *string) (View, error) {
 	inv, e := ParseInvite(b, s.now())
 	if e != nil {
 		return View{}, e
 	}
 	e = s.update(func(st *State) error {
-		if !validIdentity(st.Profile) {
-			return errors.New("run init first")
+		local, e := introductionIdentity(st.Profile, agent)
+		if e != nil {
+			return e
 		}
 		if existing := st.Conversations[inv.ID]; existing != nil {
 			if existing.Side == 1 && existing.Invitation.Token == inv.Token {
+				if agent != nil && local != existing.Local {
+					return errors.New("this invitation already has a different local agent. Use a new invitation to change agents")
+				}
 				return nil
 			}
 			return errors.New("conversation already exists locally")
@@ -261,7 +291,7 @@ func (s *Service) Accept(ctx context.Context, b []byte) (View, error) {
 		if e != nil {
 			return e
 		}
-		st.Conversations[inv.ID] = &Conversation{ID: inv.ID, Relay: inv.Relay, Side: 1, Private: private, Public: [2][]byte{inv.Public, public}, Auth: cryptokit.Token(), Invitation: inv, Local: st.Profile, Peer: inv.Person, Expires: inv.Expires, Seen: map[string]bool{}}
+		st.Conversations[inv.ID] = &Conversation{ID: inv.ID, Relay: inv.Relay, Side: 1, Private: private, Public: [2][]byte{inv.Public, public}, Auth: cryptokit.Token(), Invitation: inv, Local: local, Peer: inv.Person, Expires: inv.Expires, Seen: map[string]bool{}}
 		return nil
 	})
 	if e != nil {
