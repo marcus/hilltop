@@ -182,3 +182,32 @@ func TestLocalModeRefusesAccidentalProxyHosting(t *testing.T) {
 		t.Fatal("proxy refusal wrote state")
 	}
 }
+
+// Exercise NewHTTP's real cloning path against a proxy that offers both HTTP/2 and HTTP/1.1.
+// A successful TLS handshake alone does not mean the transport can read the selected protocol.
+func TestHostedHTTP2Negotiation(t *testing.T) {
+	old := ApprovedOrigin
+	ApprovedOrigin = "https://example.com"
+	defer func() { ApprovedOrigin = old }()
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ProtoMajor != 2 || r.Method != http.MethodPost || r.URL.Path != "/v2" {
+			t.Error("expected a v2 POST over HTTP/2")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(Response{Closed: true})
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	defer server.Close()
+
+	h := NewHTTP()
+	tr := h.Client.Transport.(*http.Transport)
+	tr.TLSClientConfig = server.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+	}
+	got, err := h.Call(t.Context(), ApprovedOrigin, Request{Version: 2, Op: "poll"})
+	if err != nil || !got.Closed {
+		t.Fatalf("hosted response unreadable: %v", err)
+	}
+}

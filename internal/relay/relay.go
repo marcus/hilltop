@@ -64,7 +64,7 @@ type HTTP struct {
 }
 
 func NewHTTP() *HTTP {
-	return &HTTP{Client: &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: nil}, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("redirect refused") }}}
+	return &HTTP{Client: &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: nil, ForceAttemptHTTP2: true}, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("redirect refused") }}}
 }
 func ValidateURL(raw string) error {
 	u, e := url.Parse(raw)
