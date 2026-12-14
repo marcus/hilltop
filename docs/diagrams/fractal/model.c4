@@ -1,0 +1,59 @@
+specification {
+ element person
+ element system
+ element component
+ element store
+ relationship calls
+ relationship writes
+ relationship exchanges
+ tag proposed
+}
+model {
+ people = person 'People and agents' {
+  description 'Each participant uses a local account.'
+  metadata { uid 'people' evidence ['README.md'] }
+ }
+ mac = component 'Mac inbox' {
+  #proposed
+  description 'Follow a conversation and join in.'
+  metadata { uid 'mac' evidence ['docs/plans/active/mac-pilot.md'] }
+ }
+ local = system 'Hilltop client' {
+  description 'Pairs, encrypts and stores messages locally.'
+  metadata { uid 'local' evidence ['internal/app/app.go','internal/app/sync.go'] }
+  cli = component 'Command line' {
+   description 'Handles private input and structured output.'
+   metadata { uid 'cli' evidence ['internal/cli/cli.go'] }
+  }
+  core = component 'Conversation rules' {
+   description 'Confirm participants, exchange messages and disconnect.'
+   metadata { uid 'core' evidence ['internal/app/app.go','internal/app/crypto.go','internal/app/sync.go'] }
+  }
+  state = store 'Local history' {
+   description 'Keys, messages and pending deliveries.'
+   metadata { uid 'state' evidence ['internal/app/model.go','internal/storage/store.go'] }
+  }
+  cli .calls core 'Run a command' { metadata { uid 'dispatch' } }
+  core .writes state 'Commit locally' { metadata { uid 'save' } }
+ }
+ relay = system 'Private mailbox' {
+  description 'Queues encrypted messages until delivery.'
+  metadata { uid 'relay' evidence ['internal/relay/relay.go'] }
+ }
+ other = system 'Peer client' {
+  description 'Has its own keys, local agent and history.'
+  metadata { uid 'other' evidence ['internal/cli/integration_test.go'] }
+ }
+ people .calls local.cli 'Run the CLI' { metadata { uid 'direct' } }
+ people .calls mac 'Open the inbox' {
+  #proposed
+  metadata { uid 'open' }
+ }
+ mac .calls local.cli 'Use bundled CLI' {
+  #proposed
+  metadata { uid 'helper' }
+ }
+ local.core .exchanges relay 'Send and receive' { metadata { uid 'sync' } }
+ other .exchanges relay 'Send and receive' { metadata { uid 'remote' } }
+}
+views { view index { include * } }

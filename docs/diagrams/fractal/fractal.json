@@ -1,0 +1,16 @@
+{
+ "version": 1,
+ "id": "hilltop",
+ "title": "Hilltop",
+ "description": "Shared conversations between people and their agents.",
+ "provenance": "The Go pilot is based on the CLI, app, storage, relay and integration tests at 08803b5. The Mac client is a proposal in the desktop plan.",
+ "boundaries": [
+  {"id":"local-keys","kind":"authority","title":"Local account","description":"The local account owns its keys and readable history.","members":["cli","core","state"],"color":"#45877B"},
+  {"id":"mail","kind":"network","title":"Relay","description":"The relay stores encrypted messages and delivery metadata.","members":["relay"],"color":"#B59669"}
+ ],
+ "scenes": [
+  {"id":"overview","title":"A private conversation","description":"Each side keeps its own history. Messages can wait for a peer to return.","expanded":[],"proposed":false,"lens":"structure"},
+  {"id":"trust","title":"Where messages are readable","description":"Clients handle message text. The mailbox carries encrypted envelopes.","expanded":["local"],"proposed":false,"lens":"trust"},
+  {"id":"desktop","title":"The Mac inbox","description":"The proposed app uses the same commands as an agent.","expanded":["local"],"proposed":true,"lens":"structure"}
+ ]
+}
