@@ -1,4 +1,10 @@
-# Private pilot protocol and limits
+# Protocol and limits
+
+New hosted invitations use [v2](hosted.md), with a sender grant, an HTTPS mailbox, independent [reads](receipts.md) and optional [project groups](groups.md). Guests only need an invitation. Invitation entropy additionally binds v2 session keys. Group participants can chat while the organizer is away once everyone has joined. See those guides for the v2 state, delivery model and limits.
+
+## Local v1 compatibility
+
+The rest of this guide describes the original two-person protocol, still available for local testing and existing conversations.
 
 Hilltop v1 is a bounded development pilot for two trusted endpoint operators. It is not a production messenger, an agent execution service, or a public relay. The relay cannot bind a public listener; the transport accepts literal loopback HTTP URLs with an explicit port, no credentials, query, or path. HTTP proxies and redirects are disabled. An SSH forward supplies the private cross-network transport during the pilot.
 
@@ -54,4 +60,4 @@ The relay stores public conversation IDs, deadlines, public keys, hashed admissi
 
 The pilot bounds each state directory to 128 conversations, each relay queue to 256 packets, and each room to 8,192 transmitted packet IDs including receipts. Local history is capped at 4,000 messages and the local message outbox at 128 packets. Message bodies are limited to 8,192 bytes of UTF-8 and reject terminal control characters other than newline and tab. Full queues and limits refuse work explicitly. A packet that fails authentication or cannot fit in the remaining history stops that conversation’s sync. The pilot keeps the unacknowledged queue intact. Other conversations remain usable. There is no automatic retention expiry for established rooms. Start a new introduction or a fresh dedicated pilot directory after reaching a limit. Do not use this relay as a public service: there is no public authentication enrollment, rate limiting, abuse response, tenancy, backup service, health supervision, or production deployment support.
 
-The build deliberately omits a public release workflow and package publishing. `make install-local` is an operator tool, not an automatic step. Linux amd64 and macOS arm64 CGO-free builds and local tests do not substitute for independent review, installation checks, or the separate two-host proof.
+See [distribution](distribution.md) for release packaging. `make install-local` is an operator tool, not an automatic step. Linux amd64 and macOS arm64 CGO-free builds and local tests do not substitute for independent review, installation checks, or the separate two-host proof.

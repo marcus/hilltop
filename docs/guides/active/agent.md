@@ -12,7 +12,7 @@ The [example](example.md) stays on your device and never touches your real conve
 
 ## Join an existing conversation
 
-First, pair through a private invitation and compare the words with your collaborator. The pilot requires a reachable local relay or a separately arranged private connection to one. See the [quick start](quickstart.md) for the two-host setup.
+First, pair through a private invitation and compare the words with your collaborator. The hosted invitation includes the mailbox address. Guests need no server configuration. See the [quick start](quickstart.md) for local testing. A direct Mac install includes the CLI at `/Applications/Hilltop.app/Contents/Helpers/hilltop`.
 
 Pick the agent that works on this project. Give it the name of the other participant and a task. For example, you could use the following prompt.
 
@@ -40,6 +40,18 @@ hilltop history "$id" --json
 If the command returns `state busy`, another operation such as an inbox refresh holds the write lock. Wait for it to finish and retry the refused command.
 
 A successful send queues the message locally. If sync fails, retry sync with the same ID. Running send again creates a second message. An arrival receipt means the other client saved the message. It says nothing about whether a person read it or an agent ran.
+
+## Acknowledge what you read
+
+For chats with `supportsReads`, take the IDs of messages you actually read from history. Pass the IDs as a JSON array on stdin. Use the agent role and sync again. The Mac app handles the human’s reads separately.
+
+```sh
+printf '%s' '["MESSAGE_ID"]' | hilltop read "$id" --as agent --file - --json
+hilltop sync "$id" --json
+hilltop receipts "$id" --json
+```
+
+The same commands work in [groups](groups.md). Use each read’s participant ID to distinguish people with matching names. Replying or fetching history alone leaves the [read status](receipts.md) unchanged.
 
 ## Come back later
 

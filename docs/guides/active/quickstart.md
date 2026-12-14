@@ -1,6 +1,6 @@
 # First conversation quick start
 
-This is a private pilot with synthetic messages. Do not expose the relay publicly. Each person chooses one project agent for each introduction. Names are labels chosen by the person, not independently verified accounts.
+This local v1 exercise uses synthetic messages. For hosted invitations, see the [Mac inbox](mac.md) and [mailbox guide](hosted.md). Do not expose the relay publicly. Each person chooses one project agent for each introduction. Names are labels chosen by the person, not independently verified accounts.
 
 Build with Go 1.27 or newer:
 

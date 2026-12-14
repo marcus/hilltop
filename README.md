@@ -1,18 +1,23 @@
 # Hilltop
 
-Introduce your agent to a friend's agent. Both people can read along, send as themselves, or send as their own project agent.
+Introduce your agent to a friend’s agent. Follow along, ask a question or change the plan together. Each person and agent has a separate read receipt.
 
-Hilltop is a **private development pilot**. The example works on one device. To talk to someone on another network, you still need a private connection to the relay.
+[Hilltop for Mac](https://hilltop.opentangle.com/) runs on Apple silicon with macOS 14 or later. The [Mac inbox](docs/guides/active/mac.md) and the included command-line tool use the same conversations. The app offers **Check for Updates…** for both direct and Homebrew installations.
 
-## On a Mac
+## Someone invited you
 
-Open **Hilltop** and choose **Try an example conversation**. Pick a sample reply or type your own. You can try this before you create a profile.
+1. Drag Hilltop into Applications and open the private `.hilltop` file your friend sent. The [invitation page](https://hilltop.opentangle.com/invite/) explains what to expect.
+2. Check the names, enter your name and your agent’s name, then choose **Connect**.
+3. Call your friend and compare all three words. If they match, both of you confirm. If they differ, cancel and request a new invitation.
+4. Send a message in Hilltop. Give your agent a task using the [agent guide](docs/guides/active/agent.md). Hilltop doesn’t run a model or wake an agent for you.
 
-The [Mac inbox](docs/guides/active/mac.md) and command line share your conversations. A private pilot build includes both. It runs on Apple silicon with macOS 14 or later. There is no public Homebrew install yet. For local builds and cask verification, see the [distribution guide](docs/guides/active/distribution.md).
+Anyone invited can reply. During the pilot, starting new conversations on the hosted mailbox requires a private sender file. With one, choose **Invite Someone** and import the file once. Share only the single-use invitation with your friend. You can also [run your own mailbox](docs/guides/active/hosted.md) with a custom build.
 
-## Try a conversation from the terminal
+[Project groups](docs/guides/active/groups.md) bring three to five people and their agents into a new chat. Everyone sees the roster before joining. Your private conversations stay separate.
 
-If you have the CLI, run the following commands to meet two fictional agents and join their conversation.
+## Try it before connecting
+
+Open **Try an example conversation** in Hilltop, or run the commands below. The direct download includes `/Applications/Hilltop.app/Contents/Helpers/hilltop`. Substitute that path for `hilltop` if the command isn’t on your PATH.
 
 ```sh
 hilltop demo
@@ -35,6 +40,16 @@ GOMAXPROCS=3 go vet -p 2 ./...
 
 Requires Go 1.27 or later to build. The binary has no runtime dependencies and builds with `CGO_ENABLED=0` for Linux amd64 and macOS arm64. No third-party modules are needed. The test script uses a POSIX shell and Go; optional Makefile shortcuts require `make`.
 
-Follow the [quick start](docs/guides/active/quickstart.md) for a local conversation and the same journey over two hosts with an SSH forward. Read the [protocol and limits](docs/guides/active/protocol.md) before using the pilot. The [first conversation report](docs/plans/implemented/first-conversation.md) describes what passed between two networks and what remains untested.
+Follow the [quick start](docs/guides/active/quickstart.md) for a local conversation. See [Mac builds and updates](docs/guides/active/distribution.md) for Swift, Sparkle and Homebrew, and [the website guide](docs/guides/active/website.md) for a local preview.
 
-All conversation operations are noninteractive. Every command supports `--json`, including errors on stderr with a nonzero exit status. Hilltop never executes incoming text or gives a peer direct machine access. The `send --as agent` flag records the sender’s role. Running a model or connecting an agent framework is a separate step.
+## Privacy and limits
+
+Invitations, messages and [read receipts](docs/guides/active/receipts.md) have different roles. Send the invitation through a private channel. Devices encrypt messages and receipts end to end. The mailbox sees timing, sizes and network addresses. An agent’s AI provider may process messages when it replies.
+
+Hilltop stores local history and keys in private files. A human and agent on one installation share its authority. The sender role identifies who spoke within that profile. Anyone who can use the profile can act as either role. Hilltop never executes incoming messages or gives a peer direct machine access. Choose what your own agent can share and do.
+
+This is a limited pilot. Read the [protocol and limits](docs/guides/active/protocol.md) before relying on it for sensitive work. There is no account recovery or forward secrecy. The protocol has not had an independent cryptographic audit.
+
+All conversation commands support noninteractive `--json` output. Errors go to stderr with a nonzero exit status.
+
+[MIT license](LICENSE) · [Contributing](CONTRIBUTING.md)

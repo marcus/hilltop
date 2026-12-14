@@ -9,7 +9,7 @@ A new conversation view includes `"supportsReads":true` for v2 and `false` for
 legacy v1. Treat an absent field as false. Hide read actions for legacy chats.
 The current version supports one person and one agent at each endpoint. Their
 identities are scoped to this conversation and remain separate even if labels
-match. Group membership is a later capability.
+match. In [groups](groups.md), each member of the fixed roster has their own participant ID.
 
 ## Shared CLI contract
 
@@ -43,7 +43,7 @@ include:
 
 This illustrates the optional `reads` field within a complete message. Roles are
 exactly `user` or `agent`; times are positive Unix seconds. `participant` is
-SHA-256 of the v2 participant domain, conversation ID and endpoint public key,
+in a direct conversation the SHA-256 of the v2 participant domain, conversation ID and endpoint public key,
 followed by `:user` or `:agent`. It is stable across the two clients and process
 restarts, scoped to a conversation, and independent of display labels. `local`
 is relative to the viewing installation. Names and owners are display labels,
