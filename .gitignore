@@ -1,0 +1,11 @@
+
+
+# td
+.todos/
+.td-root
+.sidecar/
+bin/
+dist/
+coverage.out
+/hilltop
+.DS_Store
