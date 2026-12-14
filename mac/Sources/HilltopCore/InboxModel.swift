@@ -32,6 +32,18 @@ public final class InboxModel: ObservableObject {
     @Published public private(set) var syncing = false
     @Published public private(set) var sending = false
     @Published public var notice: String?
+    /// An invitation opened from Finder or the Open panel, waiting for the invitation sheet.
+    @Published public private(set) var openedInvitation: OpenedInvitation?
+    /// This Mac's private mailbox, or nil before the first check. `mailboxSupported` is false
+    /// with an older helper, which only knows explicit local test addresses.
+    @Published public private(set) var mailbox: MailboxStatus?
+    @Published public private(set) var mailboxSupported = true
+    /// Messages seen here whose read hasn't been recorded yet, by conversation. Kept until the
+    /// helper records them, so a busy or failed call retries instead of dropping a read.
+    /// Where the notice banner floats over the conversation, in window coordinates, so messages
+    /// under it don't count as read. Empty when no notice shows.
+    public var noticeFrame: CGRect = .zero
+    @Published public private(set) var pendingReads: [String: Set<String>] = [:]
     @Published public var selection: Selection? {
         didSet { if oldValue != selection { selectionChanged() } }
     }
@@ -46,6 +58,14 @@ public final class InboxModel: ObservableObject {
     private var historyLoad = 0
     /// The history load started by the latest selection change. Tests await it.
     private(set) var historyTask: Task<Void, Never>?
+    /// How long messages must stay still on screen before they count as read. Scrolling and
+    /// window changes restart the wait.
+    public var readDwell: TimeInterval = 1.0
+    private var reading: ReadingSnapshot?
+    private var readingTask: Task<Void, Never>?
+    /// Recorded this session, until history shows the read.
+    private var recordedReads: Set<String> = []
+    private var readsInFlight: Set<String> = []
 
     public init(helper: HelperClient, uiStore: UIStateStore) {
         self.helper = helper
@@ -167,6 +187,7 @@ public final class InboxModel: ObservableObject {
     }
 
     private func selectionChanged() {
+        stopReading()
         if case .chat(let id) = selection {
             uiState.selected = id
             scheduleSave()
@@ -201,6 +222,7 @@ public final class InboxModel: ObservableObject {
             startup = .ready
         }
         guard startup == .ready else { return }
+        await flushPendingReads()
         await refreshList()
         if selection == nil, let first = chats.first { selection = .chat(first.id) }
         var ids = chats.filter { $0.phase.isLive || $0.closePending == true }.map(\.id)
@@ -303,11 +325,14 @@ public final class InboxModel: ObservableObject {
 
     /// Creates an invitation and returns the private file the helper wrote, in a private scratch
     /// directory the caller must remove after saving or cancelling.
-    public func createInvitation(relay: String) async throws -> (chat: ChatView, file: URL) {
+    /// Without `relay`, the invitation uses this Mac's private mailbox. An explicit relay is the
+    /// local test path.
+    public func createInvitation(relay: String? = nil) async throws -> (chat: ChatView, file: URL) {
         let dir = try PrivateScratch.make()
-        let file = dir.appendingPathComponent("hilltop-invitation.json")
+        let file = dir.appendingPathComponent("invitation." + PrivateFile.invitationExtension)
+        let relay = relay?.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
-            let chat = try await helper.invite(relay: relay.trimmingCharacters(in: .whitespacesAndNewlines), privateFile: file)
+            let chat = try await helper.invite(relay: relay?.isEmpty == false ? relay : nil, privateFile: file)
             await refreshList()
             selection = .chat(chat.id)
             return (chat, file)
@@ -321,7 +346,7 @@ public final class InboxModel: ObservableObject {
     /// Writes a pending invitation again, for when the first save was cancelled.
     public func exportInvitation(_ id: String) async throws -> URL {
         let dir = try PrivateScratch.make()
-        let file = dir.appendingPathComponent("hilltop-invitation.json")
+        let file = dir.appendingPathComponent("invitation." + PrivateFile.invitationExtension)
         do {
             try await helper.exportInvitation(id, privateFile: file)
             return file
@@ -340,6 +365,122 @@ public final class InboxModel: ObservableObject {
         await refreshList()
         selection = .chat(chat.id)
         return chat
+    }
+
+    /// Accepts after the person chose Connect. On first run it sets up their profile with the
+    /// names they typed in the same step; nothing reaches the mailbox before that choice.
+    public func accept(invitation: Data, owner: String, agent: String) async throws -> ChatView {
+        if startup != .ready {
+            guard await setUp(owner: owner, agent: agent) else {
+                // setUp explains why in `notice`; the sheet shows it beside the names instead.
+                let reason = notice ?? "Enter your name and your agent's name."
+                notice = nil
+                throw Refusal(message: reason)
+            }
+        }
+        return try await accept(invitation: invitation)
+    }
+
+    // MARK: Opening invitation files
+
+    /// Finder, a drop or the Open panel handed over a file. Reads it locally and hands it to the
+    /// invitation sheet. Works before setup and while the app is still starting.
+    public func openInvitationFile(_ url: URL) {
+        guard PrivateFile.looksLikeInvitation(url) else {
+            notice = "Hilltop can only open invitation files."
+            return
+        }
+        do {
+            openedInvitation = OpenedInvitation(data: try PrivateFile.read(url, kind: .invitation))
+        } catch {
+            notice = error.localizedDescription
+        }
+    }
+
+    /// The invitation sheet takes the opened file exactly once.
+    public func takeOpenedInvitation() -> Data? {
+        defer { openedInvitation = nil }
+        return openedInvitation?.data
+    }
+
+    // MARK: Mailbox
+
+    public func loadMailbox() async {
+        do {
+            mailbox = try await helper.mailbox()
+            mailboxSupported = true
+        } catch let e as HelperError where e.isUnsupported {
+            mailbox = MailboxStatus(configured: false, relay: "")
+            mailboxSupported = false
+        } catch let e as HelperError where e.isBusy {
+        } catch {
+            notice = error.localizedDescription
+        }
+    }
+
+    /// Lets this Mac start hosted conversations with the private file a mailbox operator gave
+    /// the person. The file's contents go to the helper on stdin and nowhere else.
+    public func importMailboxFile(_ url: URL) async throws {
+        let grant = try PrivateFile.read(url, kind: .mailboxGrant)
+        mailbox = try await helper.importMailbox(grant: grant)
+    }
+
+    // MARK: Reads
+
+    /// The conversation view reports what is on screen whenever it changes. Messages count as read
+    /// only after they stay put for `readDwell` in a foreground window showing this conversation.
+    public func reportReading(_ snapshot: ReadingSnapshot) {
+        guard snapshot != reading else { return }
+        reading = snapshot
+        readingTask?.cancel()
+        readingTask = nil
+        guard snapshot.foreground, !snapshot.visible.isEmpty else { return }
+        let dwell = readDwell
+        readingTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(dwell * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            await self?.commitReading()
+        }
+    }
+
+    /// Stop counting anything as read (the conversation closed or the window went away).
+    public func stopReading() {
+        readingTask?.cancel()
+        readingTask = nil
+        reading = nil
+    }
+
+    /// Records what the latest snapshot shows, after checking it still describes the open
+    /// conversation. Only this person's reads; never their agent's.
+    public func commitReading() async {
+        guard let snap = reading, snap.foreground, selection == .chat(snap.chat),
+              let chat = chats.first(where: { $0.id == snap.chat }), chat.readsEnabled else { return }
+        let fresh = ReadRules.unreadByMe(messages).intersection(snap.visible).subtracting(recordedReads)
+        guard !fresh.isEmpty else { return }
+        pendingReads[snap.chat, default: []].formUnion(fresh)
+        await flushPendingReads()
+    }
+
+    /// Sends every pending read, oldest conversation first. Failures stay pending for the next
+    /// sync or visibility change; `read` is idempotent, so a retry can't double count.
+    public func flushPendingReads() async {
+        for (id, ids) in pendingReads.sorted(by: { $0.key < $1.key }) where !ids.isEmpty && !readsInFlight.contains(id) {
+            readsInFlight.insert(id)
+            defer { readsInFlight.remove(id) }
+            let batch = ids.sorted()
+            do {
+                try await helper.read(id, as: .user, messages: batch)
+                recordedReads.formUnion(batch)
+                let left = (pendingReads[id] ?? []).subtracting(batch)
+                pendingReads[id] = left.isEmpty ? nil : left
+            } catch let e as HelperError where e.isBusy || e.isOffline {
+            } catch let e as HelperError where e.isUnsupported {
+                // An older helper: nothing to record. Don't retry forever.
+                pendingReads[id] = nil
+            } catch {
+                // Keep it pending; the next sync tries again.
+            }
+        }
     }
 
     public func words(for id: String) async throws -> String {
@@ -372,6 +513,12 @@ public final class InboxModel: ObservableObject {
             notice = "Hilltop couldn't save your drafts."
         }
     }
+}
+
+/// A plain-language reason the app refused something before asking the helper.
+public struct Refusal: Error, LocalizedError, Equatable {
+    public var message: String
+    public var errorDescription: String? { message }
 }
 
 /// Moves a helper-written private file to where the person chose, keeping it private (0600).

@@ -18,6 +18,11 @@ struct RootView: View {
                 detail.overlay(alignment: .top) { NoticeBanner() }
             }
         }
+        // Finder, Open With or a double-click on a .hilltop file, including on first launch.
+        .onOpenURL { url in model.openInvitationFile(url) }
+        .onChange(of: model.openedInvitation?.id) { _, _ in presentOpenedInvitation() }
+        .onChange(of: router.sheet) { _, _ in presentOpenedInvitation() }
+        .onChange(of: model.startup) { _, _ in presentOpenedInvitation() }
         .sheet(item: $router.sheet) { sheet in
             switch sheet {
             case .invite: InviteSheet()
@@ -32,6 +37,21 @@ struct RootView: View {
                         .help("Launched with --state. Nothing here touches your real Hilltop conversations.")
                 }
             }
+        }
+    }
+
+    /// Shows an opened invitation once the app knows whether there's a profile. Waits for any
+    /// other sheet the person is using rather than replacing it; an open invitation sheet takes
+    /// the new file itself.
+    private func presentOpenedInvitation() {
+        guard model.openedInvitation != nil else { return }
+        switch model.startup {
+        case .loading: return
+        case .broken:
+            _ = model.takeOpenedInvitation()
+            return
+        case .welcome, .ready:
+            if router.sheet == nil { router.sheet = .accept }
         }
     }
 
@@ -199,6 +219,8 @@ struct NoticeBanner: View {
             .shadow(color: .black.opacity(0.08), radius: 8, y: 2)
             .padding(12)
             .frame(maxWidth: 560)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.noticeFrame = $0 }
+            .onDisappear { model.noticeFrame = .zero }
             .transition(.move(edge: .top).combined(with: .opacity))
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isStaticText)

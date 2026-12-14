@@ -13,8 +13,8 @@ enum InvitationSaver {
         let panel = NSSavePanel()
         panel.title = "Save Private Invitation"
         panel.message = "Keep this file private. Send it only to the person you're inviting."
-        panel.nameFieldStringValue = "Hilltop invitation.json"
-        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = PrivateFile.suggestedInvitationName
+        panel.allowedContentTypes = [PrivateFile.invitationType]
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return false }
         do {
@@ -86,32 +86,43 @@ struct SheetHeader: View {
 struct InviteSheet: View {
     @EnvironmentObject private var model: InboxModel
     @Environment(\.dismiss) private var dismiss
+    @State private var advanced = false
+    @State private var useLocal = false
     @State private var relay = "http://127.0.0.1:8787"
     @State private var working = false
     @State private var saved = false
     @State private var error: String?
 
+    /// The mailbox this invitation will use, or nil when only a local test is possible.
+    private var mailbox: MailboxStatus? { model.mailbox?.configured == true ? model.mailbox : nil }
+    private var usesLocal: Bool { useLocal || mailbox == nil }
+
     var body: some View {
         PairingForm {
             SheetHeader(title: "Invite someone",
-                        subtitle: "Create a private invitation for one person. They choose which of their agents joins \(model.profile.agent).")
+                        subtitle: "Create a private invitation for one person. They open it on their Mac and choose which of their agents joins \(model.profile.agent.isEmpty ? "yours" : model.profile.agent).")
             if saved {
                 Label("Invitation saved", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(Theme.brand)
                     .font(.headline)
-                Text("Send the file to them privately, for example by AirDrop or in person. Don't post it anywhere others can see it. It works once and expires in 15 minutes. When they accept, you'll both check three words.")
+                Text("Send the file to them privately, for example by AirDrop, Messages or email to them alone. Don't post it anywhere others can see it. It works once and expires soon. When they open it, you'll both check three words.")
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 DisclosureList()
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Mailbox address").font(.headline)
-                    TextField("http://127.0.0.1:8787", text: $relay)
-                        .textFieldStyle(.roundedBorder)
-                    Text("This pilot needs a private mailbox. Run “hilltop relay serve” for a local test. To connect another device, set up a private connection to the same mailbox first.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                if model.mailbox == nil {
+                    ProgressView().controlSize(.small)
+                } else if let mailbox, !useLocal {
+                    Label("Uses your private mailbox at \(mailbox.host)", systemImage: "tray.full")
                         .fixedSize(horizontal: false, vertical: true)
+                } else if model.mailboxSupported, !useLocal {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("This Mac can't start conversations yet. If the person who runs your mailbox gave you a mailbox file, add it here. People you invite don't need one.")
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Add Mailbox File…") { Task { await addMailboxFile() } }
+                            .disabled(working)
+                    }
                 }
+                advancedOptions
                 if let error {
                     Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                 }
@@ -126,8 +137,58 @@ struct InviteSheet: View {
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(working)
                 Button("Create Invitation…") { Task { await create() } }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(working || relay.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(working || !canCreate)
             }
+        }
+        .task { await model.loadMailbox() }
+    }
+
+    private var canCreate: Bool {
+        if usesLocal { return (useLocal || !model.mailboxSupported) && !relay.trimmingCharacters(in: .whitespaces).isEmpty }
+        return mailbox != nil
+    }
+
+    @ViewBuilder private var advancedOptions: some View {
+        DisclosureGroup(isExpanded: Binding(get: { advanced || !model.mailboxSupported }, set: { advanced = $0 })) {
+            VStack(alignment: .leading, spacing: 10) {
+                if model.mailboxSupported {
+                    Toggle("Use a local test mailbox instead", isOn: $useLocal)
+                }
+                if useLocal || !model.mailboxSupported {
+                    TextField("http://127.0.0.1:8787", text: $relay)
+                        .textFieldStyle(.roundedBorder)
+                    Text("For trying Hilltop on one Mac. Run “hilltop relay serve” first. Only addresses on this Mac work.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if mailbox != nil {
+                    Button("Replace Mailbox File…") { Task { await addMailboxFile() } }
+                        .disabled(working)
+                }
+            }
+            .padding(.top, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } label: {
+            Text("Advanced").foregroundStyle(.secondary)
+        }
+    }
+
+    private func addMailboxFile() async {
+        let panel = NSOpenPanel()
+        panel.title = "Add Mailbox File"
+        panel.message = "Choose the private mailbox file you were given."
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        working = true
+        error = nil
+        defer { working = false }
+        do {
+            try await model.importMailboxFile(url)
+            useLocal = false
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 
@@ -136,7 +197,7 @@ struct InviteSheet: View {
         error = nil
         defer { working = false }
         do {
-            let result = try await model.createInvitation(relay: relay)
+            let result = try await model.createInvitation(relay: usesLocal ? relay : nil)
             if InvitationSaver.save(result.file) {
                 saved = true
             } else {
@@ -148,26 +209,61 @@ struct InviteSheet: View {
     }
 }
 
+/// Opening an invitation: from Finder, the Open panel or the menu. Shows who it's from using
+/// only this Mac, lets a first-time person name themselves and their agent, and sends nothing
+/// until they choose Connect.
 struct AcceptSheet: View {
     @EnvironmentObject private var model: InboxModel
     @Environment(\.dismiss) private var dismiss
     @State private var invitation: Data?
     @State private var preview: InvitationPreview?
+    @State private var owner = ""
+    @State private var agent = ""
     @State private var working = false
     @State private var error: String?
+
+    init() {}
+
+    /// For proofs: start on an already-previewed invitation.
+    init(showing preview: InvitationPreview) {
+        _preview = State(initialValue: preview)
+    }
+
+    private var needsProfile: Bool { model.startup != .ready }
+    private var myAgent: String { needsProfile ? (agent.isEmpty ? "your agent" : agent) : model.profile.agent }
 
     var body: some View {
         PairingForm {
             if let preview {
-                SheetHeader(title: "Connect \(model.profile.agent) and \(preview.inviter.agent)?",
-                            subtitle: "\(preview.inviter.owner) invited you. Their agent \(preview.inviter.agent) and your agent \(model.profile.agent) will share a chat that you and \(preview.inviter.owner) can read and write too.")
-                DisclosureList()
+                SheetHeader(title: "\(preview.inviter.owner) invited you",
+                            subtitle: "Their agent \(preview.inviter.agent) and \(needsProfile ? "your agent" : "your agent \(myAgent)") will share a chat that you and \(preview.inviter.owner) can read and write too.")
+                if needsProfile {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("First, your names").font(.headline)
+                        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+                            GridRow {
+                                Text("Your name").gridColumnAlignment(.trailing)
+                                TextField("For example, Robin", text: $owner).textFieldStyle(.roundedBorder)
+                            }
+                            GridRow {
+                                Text("Your agent's name")
+                                TextField("For example, Wren", text: $agent).textFieldStyle(.roundedBorder)
+                            }
+                        }
+                        Text("These show up in your chats. Naming an agent doesn’t start it or give it access to your computer.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 HStack(spacing: 18) {
-                    Participant(name: model.profile.agent, role: "Your agent", speaker: .myAgent)
+                    Participant(name: needsProfile && agent.isEmpty ? "Your agent" : myAgent,
+                                role: needsProfile && agent.isEmpty ? "Not named yet" : "Your agent", speaker: .myAgent)
                     Image(systemName: "arrow.left.arrow.right").foregroundStyle(.secondary)
                     Participant(name: preview.inviter.agent, role: "\(preview.inviter.owner)’s agent", speaker: .theirAgent)
                 }
-                Text("This invitation expires \(preview.expiryDate.formatted(date: .omitted, time: .shortened)). Names are labels people chose, so you'll check three words together next.")
+                DisclosureList()
+                Text(footnote(preview))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -177,6 +273,7 @@ struct AcceptSheet: View {
                 Button("Choose Invitation File…") { choose() }
                     .buttonStyle(.borderedProminent)
                     .tint(Theme.brand)
+                    .disabled(working)
             }
             if let error {
                 Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
@@ -184,34 +281,47 @@ struct AcceptSheet: View {
         } actions: {
             if working { ProgressView().controlSize(.small) }
             Spacer()
-            Button("Cancel") { close() }.keyboardShortcut(.cancelAction).disabled(working)
+            Button(preview == nil ? "Cancel" : "Not Now") { close() }.keyboardShortcut(.cancelAction).disabled(working)
             if preview != nil {
-                Button("Connect Agents") { Task { await accept() } }
+                Button("Connect") { Task { await accept() } }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(working)
+                    .disabled(working || (needsProfile && (owner.trimmingCharacters(in: .whitespaces).isEmpty
+                                                           || agent.trimmingCharacters(in: .whitespaces).isEmpty)))
             }
         }
+        .task { await takeOpened() }
+        .onChange(of: model.openedInvitation?.id) { _, _ in Task { await takeOpened() } }
         .onDisappear { invitation = nil }
+    }
+
+    private func footnote(_ preview: InvitationPreview) -> String {
+        var text = "Nothing is sent until you choose Connect. Names are labels people chose, so next you'll both check three words, on a call or in person."
+        text += " This invitation expires \(preview.expiryDate.formatted(date: .omitted, time: .shortened))."
+        if let host = preview.relayHost { text += " Mailbox: \(host)." }
+        return text
+    }
+
+    /// An invitation opened from Finder while this sheet is up replaces the one shown.
+    private func takeOpened() async {
+        guard let data = model.takeOpenedInvitation() else { return }
+        preview = nil
+        invitation = nil
+        await load(data)
     }
 
     private func choose() {
         let panel = NSOpenPanel()
         panel.title = "Open Invitation"
-        panel.allowedContentTypes = [.json, .data]
+        panel.allowedContentTypes = [PrivateFile.invitationType, .json]
         panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        // Invitations are small; refuse anything larger without reading it all.
-        guard let handle = try? FileHandle(forReadingFrom: url) else {
-            error = "Hilltop couldn't open that file."
-            return
+        do {
+            let data = try PrivateFile.read(url, kind: .invitation)
+            Task { await load(data) }
+        } catch {
+            self.error = error.localizedDescription
         }
-        defer { try? handle.close() }
-        let data = (try? handle.read(upToCount: 8193)) ?? Data()
-        guard !data.isEmpty, data.count <= 8192 else {
-            error = "This file isn't a Hilltop invitation, or it's damaged."
-            return
-        }
-        Task { await load(data) }
     }
 
     private func load(_ data: Data) async {
@@ -229,9 +339,10 @@ struct AcceptSheet: View {
     private func accept() async {
         guard let invitation else { return }
         working = true
+        error = nil
         defer { working = false }
         do {
-            _ = try await model.accept(invitation: invitation)
+            _ = try await model.accept(invitation: invitation, owner: owner, agent: agent)
             close()
         } catch {
             self.error = error.localizedDescription

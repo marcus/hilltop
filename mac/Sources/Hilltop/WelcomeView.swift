@@ -4,6 +4,7 @@ import HilltopCore
 /// First launch: what Hilltop is, a no-setup example, and the two names it needs.
 struct WelcomeView: View {
     @EnvironmentObject private var model: InboxModel
+    @EnvironmentObject private var router: Router
     @State private var owner = ""
     @State private var agent = ""
     @State private var working = false
@@ -76,6 +77,8 @@ struct WelcomeView: View {
                         Text("Already set up in the terminal? Your conversations will appear here.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
+                        Button("Someone sent me an invitation…") { router.sheet = .accept }
+                            .buttonStyle(.link)
                     }
                 }
                 .padding(.horizontal, 36)

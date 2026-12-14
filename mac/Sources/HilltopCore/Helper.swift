@@ -48,6 +48,12 @@ public enum HelperError: Error, Equatable, LocalizedError {
         return false
     }
 
+    /// The helper predates this command or flag.
+    public var isUnsupported: Bool {
+        if case .command(let m) = self { return m.hasPrefix("unknown command") || m.hasPrefix("unknown flag") || m.hasPrefix("flag provided but not defined") }
+        return false
+    }
+
     /// The private mailbox (relay) could not be reached. Local history stays available.
     public var isOffline: Bool {
         if case .command(let m) = self { return m.hasPrefix("relay unavailable") }
@@ -73,6 +79,8 @@ public enum HelperError: Error, Equatable, LocalizedError {
             ("relay must be", "Use a private mailbox address like http://127.0.0.1:8787."),
             ("private pilot requires", "Use a private mailbox address like http://127.0.0.1:8787."),
             ("owner and agent names", "Names can be up to 64 characters, without special control characters."),
+            ("mailbox not configured", "This Mac can't start conversations on a shared mailbox yet. Under Advanced, add the private mailbox file you were given, or use a local test mailbox."),
+            ("invalid mailbox", "This file isn't a Hilltop mailbox file, or it's damaged."),
             ("unknown command", "This copy of the hilltop helper is too old for the app. Reinstall Hilltop."),
         ]
         for (prefix, text) in table where message.hasPrefix(prefix) { return text }
@@ -272,8 +280,30 @@ public struct HelperClient: Sendable {
     }
 
     /// Creates an invitation. The helper writes it to `privateFile`, which must not exist yet.
-    public func invite(relay: String, privateFile: URL) async throws -> ChatView {
-        try decode(ChatView.self, try await call(["invite", "--relay", relay, "--out", privateFile.path]))
+    /// Without `relay` it uses this Mac's configured private mailbox; an explicit relay is for
+    /// local tests.
+    public func invite(relay: String? = nil, privateFile: URL) async throws -> ChatView {
+        var command = ["invite"]
+        if let relay { command += ["--relay", relay] }
+        return try decode(ChatView.self, try await call(command + ["--out", privateFile.path]))
+    }
+
+    /// Whether this Mac may start hosted conversations. Never includes the grant.
+    public func mailbox() async throws -> MailboxStatus {
+        try decode(MailboxStatus.self, try await call(["mailbox"]))
+    }
+
+    /// Imports a private sender grant. The grant travels on stdin only.
+    public func importMailbox(grant: Data) async throws -> MailboxStatus {
+        try decode(MailboxStatus.self, try await call(["mailbox", "--file", "-"], stdin: grant))
+    }
+
+    /// Records that `role` has seen these exact messages. Idempotent; the IDs travel on stdin.
+    @discardableResult
+    public func read(_ id: String, as role: ReadRecord.Role, messages: [String]) async throws -> Int {
+        struct Marked: Decodable { var marked: Int }
+        let ids = try JSONEncoder().encode(messages)
+        return try decode(Marked.self, try await call(["read", id, "--as", role.rawValue, "--file", "-"], stdin: ids)).marked
     }
 
     public func exportInvitation(_ id: String, privateFile: URL) async throws {

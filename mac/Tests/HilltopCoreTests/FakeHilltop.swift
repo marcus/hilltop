@@ -23,6 +23,12 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
     var duringSend: (@MainActor @Sendable () -> Void)?
     var words = "amber brook cedar"
     var nextID = 1
+    /// nil: an older helper without `mailbox`. Otherwise the configured origin, or "" for none.
+    var mailboxRelay: String? = ""
+    var lastGrant: Data?
+    var readUnsupported = false
+    var readFails = false
+    var previewRelay: String? = "https://relay.example.test"
 
     static let exampleChat = ChatView(id: "example", status: "connected",
                                       local: Identity(owner: "Robin", agent: "Wren"),
@@ -111,10 +117,43 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
                 messages.append(Message(id: "e4", author: "agent", owner: "Sam", name: "Finch", body: "Got it, keeping it small.", time: 1_030, outgoing: false))
             }
             return ok(DemoResult(chat: Self.exampleChat, messages: messages))
+        case "mailbox":
+            guard let configured = mailboxRelay else { return fail("unknown command; use --help") }
+            if value("--file", in: c) == "-" {
+                guard let stdin, let text, text.contains("grant") else { return fail("invalid mailbox file") }
+                lastGrant = stdin
+                mailboxRelay = "https://relay.example.test"
+                return ok(MailboxStatus(configured: true, relay: mailboxRelay!))
+            }
+            return ok(MailboxStatus(configured: !configured.isEmpty, relay: configured))
+        case "read":
+            if readUnsupported { return fail("unknown command; use --help") }
+            if readFails { return fail("state busy; retry after the other command finishes") }
+            guard let id = c.dropFirst().first, chats[id] != nil else { return fail("conversation not found") }
+            guard value("--file", in: c) == "-", let stdin, let ids = try? JSONDecoder().decode([String].self, from: stdin),
+                  let role = value("--as", in: c).flatMap(ReadRecord.Role.init(rawValue:)) else {
+                return fail("read needs --as user|agent and a JSON array on stdin")
+            }
+            var marked = 0
+            history[id] = (history[id] ?? []).map { m in
+                var m = m
+                if ids.contains(m.id), !m.reads.contains(where: { $0.local && $0.role == role }) {
+                    m.reads.append(ReadRecord(participant: "local-\(role.rawValue)", owner: profile.owner,
+                                              name: role == .agent ? profile.agent : profile.owner,
+                                              role: role, time: 3_000, local: true))
+                    marked += 1
+                }
+                return m
+            }
+            return ok(["marked": marked])
         case "invite":
             guard !profile.owner.isEmpty else { return fail("run init first") }
-            guard let relay = value("--relay", in: c), relay.hasPrefix("http://127.0.0.1:") else {
-                return fail("private pilot requires a literal loopback relay address")
+            if let relay = value("--relay", in: c) {
+                guard relay.hasPrefix("http://127.0.0.1:") else {
+                    return fail("private pilot requires a literal loopback relay address")
+                }
+            } else if (mailboxRelay ?? "").isEmpty {
+                return fail("mailbox not configured")
             }
             guard let out = value("--out", in: c), !FileManager.default.fileExists(atPath: out) else { return fail("cannot write file") }
             let id = String(format: "%032d", nextID)
@@ -125,9 +164,11 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
             return ok(chat)
         case "preview":
             guard value("--file", in: c) == "-", let text, text.contains("\"version\":1") else { return fail("invalid invitation") }
-            return ok(InvitationPreview(id: "00000000000000000000000000000042", inviter: Identity(owner: "Sam", agent: "Finch"), expires: 4_000_000_000))
+            return ok(InvitationPreview(id: "00000000000000000000000000000042", inviter: Identity(owner: "Sam", agent: "Finch"),
+                                        expires: 4_000_000_000, relay: previewRelay))
         case "accept":
             guard value("--file", in: c) == "-", let text, text.contains("\"version\":1") else { return fail("invalid invitation") }
+            guard !profile.owner.isEmpty else { return fail("run init first") }
             let id = "00000000000000000000000000000042"
             let chat = ChatView(id: id, status: "awaiting_confirmation", local: profile, peer: Identity(owner: "Sam", agent: "Finch"))
             chats[id] = chat
