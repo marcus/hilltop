@@ -1,0 +1,312 @@
+import Foundation
+
+/// Raw result of one helper invocation.
+public struct CommandOutput: Sendable, Equatable {
+    public var status: Int32
+    public var stdout: Data
+    public var stderr: Data
+
+    public init(status: Int32, stdout: Data, stderr: Data) {
+        self.status = status
+        self.stdout = stdout
+        self.stderr = stderr
+    }
+}
+
+/// The seam between the app and the bundled `hilltop` command. Tests substitute a fake.
+public protocol CommandRunner: Sendable {
+    func run(_ arguments: [String], stdin: Data?) async throws -> CommandOutput
+}
+
+public enum HelperError: Error, Equatable, LocalizedError {
+    /// The bundled command is missing or not executable.
+    case missingHelper(String)
+    case launchFailed
+    case timedOut
+    /// The command ran and reported a structured error.
+    case command(String)
+    case unreadableOutput
+
+    public var errorDescription: String? {
+        switch self {
+        case .missingHelper:
+            return "Hilltop couldn't find its built-in helper. Reinstall Hilltop to repair it."
+        case .launchFailed:
+            return "Hilltop couldn't start its built-in helper."
+        case .timedOut:
+            return "Hilltop took too long to respond. Try again in a moment."
+        case .command(let message):
+            return Self.friendly(message)
+        case .unreadableOutput:
+            return "Hilltop received a response it couldn't read. Make sure the app and the hilltop command are the same version."
+        }
+    }
+
+    /// Another command holds the state lock. Retrying later is safe.
+    public var isBusy: Bool {
+        if case .command(let m) = self { return m.hasPrefix("state busy") }
+        return false
+    }
+
+    /// The private mailbox (relay) could not be reached. Local history stays available.
+    public var isOffline: Bool {
+        if case .command(let m) = self { return m.hasPrefix("relay unavailable") }
+        return false
+    }
+
+    /// Translate service messages into plain language. Unknown messages pass through,
+    /// capitalised, because they are already written for people.
+    static func friendly(_ message: String) -> String {
+        let table: [(String, String)] = [
+            ("state busy", "Hilltop is finishing another task. Try again in a moment."),
+            ("relay unavailable", "Can't reach the mailbox right now. Your messages are saved here and will go out when it's back."),
+            ("relay refused", "The mailbox turned this request away. It may have expired or be busy. Try again, or check the conversation's status."),
+            ("invitation expired", "This invitation has expired. Ask for a new one."),
+            ("invalid invitation", "This file isn't a Hilltop invitation, or it's damaged."),
+            ("words did not match", "The words didn't match, so this introduction was cancelled. Ask for a new invitation."),
+            ("run init first", "Set up your name and your agent's name first."),
+            ("already initialized", "This Mac already has a Hilltop profile."),
+            ("conversation is not connected", "This conversation isn't connected, so new messages can't be sent."),
+            ("message must be", "Messages can be up to 8,192 bytes of plain text."),
+            ("pilot message limit", "This conversation has reached the pilot's message limit."),
+            ("pilot conversation limit", "This Mac has reached the pilot's conversation limit."),
+            ("relay must be", "Use a private mailbox address like http://127.0.0.1:8787."),
+            ("private pilot requires", "Use a private mailbox address like http://127.0.0.1:8787."),
+            ("owner and agent names", "Names can be up to 64 characters, without special control characters."),
+            ("unknown command", "This copy of the hilltop helper is too old for the app. Reinstall Hilltop."),
+        ]
+        for (prefix, text) in table where message.hasPrefix(prefix) { return text }
+        guard let first = message.first else { return "Something went wrong." }
+        return first.uppercased() + message.dropFirst() + (message.hasSuffix(".") ? "" : ".")
+    }
+}
+
+/// Launches the helper directly (no shell), feeds private input on stdin and drains stdout and
+/// stderr concurrently so neither pipe can fill and stall the child.
+public struct ProcessRunner: CommandRunner {
+    public let executable: URL
+    public let timeout: TimeInterval
+    public let environment: [String: String]
+
+    public init(executable: URL, timeout: TimeInterval = 30, environment: [String: String]? = nil) {
+        self.executable = executable
+        self.timeout = timeout
+        self.environment = environment ?? ProcessRunner.minimalEnvironment()
+        // Writing to a child that already exited must fail with EPIPE, not kill the app.
+        signal(SIGPIPE, SIG_IGN)
+    }
+
+    /// Only what the helper needs to find its default per-user state. No shell profile.
+    public static func minimalEnvironment(_ source: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
+        var env: [String: String] = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
+        for key in ["HOME", "TMPDIR", "LANG", "USER", "LOGNAME"] {
+            if let v = source[key] { env[key] = v }
+        }
+        return env
+    }
+
+    public func run(_ arguments: [String], stdin: Data?) async throws -> CommandOutput {
+        let executable = executable, timeout = timeout, environment = environment
+        return try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    continuation.resume(returning: try ProcessRunner.runBlocking(
+                        executable: executable, arguments: arguments, stdin: stdin,
+                        timeout: timeout, environment: environment))
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    static func runBlocking(executable: URL, arguments: [String], stdin: Data?, timeout: TimeInterval,
+                            environment: [String: String]) throws -> CommandOutput {
+        guard FileManager.default.isExecutableFile(atPath: executable.path) else {
+            throw HelperError.missingHelper(executable.lastPathComponent)
+        }
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = arguments
+        process.environment = environment
+        process.currentDirectoryURL = URL(fileURLWithPath: NSTemporaryDirectory())
+        let out = Pipe(), err = Pipe()
+        process.standardOutput = out
+        process.standardError = err
+        let input: Pipe? = stdin == nil ? nil : Pipe()
+        process.standardInput = input ?? FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            throw HelperError.launchFailed
+        }
+
+        let box = OutputBox()
+        let group = DispatchGroup()
+        group.enter()
+        DispatchQueue.global().async {
+            box.setOut(out.fileHandleForReading.readDataToEndOfFile())
+            group.leave()
+        }
+        group.enter()
+        DispatchQueue.global().async {
+            box.setErr(err.fileHandleForReading.readDataToEndOfFile())
+            group.leave()
+        }
+        if let input, let stdin {
+            group.enter()
+            DispatchQueue.global().async {
+                // A child that exits early closes the pipe; ignore the resulting EPIPE.
+                try? input.fileHandleForWriting.write(contentsOf: stdin)
+                try? input.fileHandleForWriting.close()
+                group.leave()
+            }
+        }
+
+        if group.wait(timeout: .now() + timeout) == .timedOut {
+            process.terminate()
+            if group.wait(timeout: .now() + 2) == .timedOut {
+                kill(process.processIdentifier, SIGKILL)
+                group.wait()
+            }
+            process.waitUntilExit()
+            throw HelperError.timedOut
+        }
+        process.waitUntilExit()
+        return CommandOutput(status: process.terminationStatus, stdout: box.out, stderr: box.err)
+    }
+}
+
+private final class OutputBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _out = Data(), _err = Data()
+    var out: Data { lock.lock(); defer { lock.unlock() }; return _out }
+    var err: Data { lock.lock(); defer { lock.unlock() }; return _err }
+    func setOut(_ d: Data) { lock.lock(); _out = d; lock.unlock() }
+    func setErr(_ d: Data) { lock.lock(); _err = d; lock.unlock() }
+}
+
+/// Typed access to the CLI contract. Private material (invitations, words, message bodies)
+/// travels on stdin or through app-created private files, never in arguments.
+public struct HelperClient: Sendable {
+    public let runner: CommandRunner
+    /// Explicit CLI state directory, or nil for the helper's per-user default.
+    public let state: URL?
+
+    public init(runner: CommandRunner, state: URL?) {
+        self.runner = runner
+        self.state = state
+    }
+
+    func arguments(_ command: [String]) -> [String] {
+        var args: [String] = []
+        if let state { args += ["--state", state.path] }
+        return args + command + ["--json"]
+    }
+
+    @discardableResult
+    func call(_ command: [String], stdin: Data? = nil) async throws -> Data {
+        let output = try await runner.run(arguments(command), stdin: stdin)
+        guard output.status == 0 else {
+            struct Failure: Decodable { var error: String }
+            if let f = try? JSONDecoder().decode(Failure.self, from: output.stderr) {
+                throw HelperError.command(f.error)
+            }
+            throw HelperError.command("the helper stopped unexpectedly")
+        }
+        return output.stdout
+    }
+
+    func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {
+        do {
+            return try JSONDecoder().decode(type, from: data)
+        } catch {
+            throw HelperError.unreadableOutput
+        }
+    }
+
+    public func profile() async throws -> Identity {
+        try decode(Identity.self, try await call(["profile"]))
+    }
+
+    public func initialize(owner: String, agent: String) async throws {
+        try await call(["init", "--owner", owner, "--agent", agent])
+    }
+
+    public func status() async throws -> [ChatView] {
+        try decode([ChatView].self, try await call(["status"]))
+    }
+
+    public func history(_ id: String) async throws -> [Message] {
+        try decode([Message].self, try await call(["history", id]))
+    }
+
+    public func sync(_ id: String) async throws -> ChatView {
+        try decode(ChatView.self, try await call(["sync", id]))
+    }
+
+    public func send(_ id: String, body: String, as author: String = "user", replyTo: String? = nil) async throws -> Message {
+        var command = ["send", id, "--as", author, "--file", "-"]
+        if let replyTo { command += ["--reply-to", replyTo] }
+        return try decode(Message.self, try await call(command, stdin: Data(body.utf8)))
+    }
+
+    public func disconnect(_ id: String) async throws -> ChatView {
+        try decode(ChatView.self, try await call(["disconnect", id]))
+    }
+
+    /// A fresh isolated example. With `message`, the example includes it and a scripted reply.
+    public func demo(message: String? = nil) async throws -> DemoResult {
+        if let message {
+            return try decode(DemoResult.self, try await call(["demo", "--file", "-"], stdin: Data(message.utf8)))
+        }
+        return try decode(DemoResult.self, try await call(["demo"]))
+    }
+
+    public func preview(invitation: Data) async throws -> InvitationPreview {
+        try decode(InvitationPreview.self, try await call(["preview", "--file", "-"], stdin: invitation))
+    }
+
+    public func accept(invitation: Data) async throws -> ChatView {
+        try decode(ChatView.self, try await call(["accept", "--file", "-"], stdin: invitation))
+    }
+
+    /// Creates an invitation. The helper writes it to `privateFile`, which must not exist yet.
+    public func invite(relay: String, privateFile: URL) async throws -> ChatView {
+        try decode(ChatView.self, try await call(["invite", "--relay", relay, "--out", privateFile.path]))
+    }
+
+    public func exportInvitation(_ id: String, privateFile: URL) async throws {
+        try await call(["invite-file", id, "--out", privateFile.path])
+    }
+
+    /// Reads the three matching words through a private temporary file that is removed at once.
+    public func words(_ id: String) async throws -> String {
+        let dir = try PrivateScratch.make()
+        defer { PrivateScratch.remove(dir) }
+        let file = dir.appendingPathComponent("words")
+        try await call(["words", id, "--out", file.path])
+        let data = try Data(contentsOf: file)
+        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Confirms after the person compared words through their trusted channel.
+    public func confirm(_ id: String, words: String) async throws -> ChatView {
+        try decode(ChatView.self, try await call(["confirm", id, "--words-file", "-"], stdin: Data(words.utf8)))
+    }
+}
+
+/// Private (0700) scratch directories for files the helper writes for the app.
+public enum PrivateScratch {
+    public static func make() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("hilltop-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        return dir
+    }
+
+    public static func remove(_ dir: URL) {
+        try? FileManager.default.removeItem(at: dir)
+    }
+}

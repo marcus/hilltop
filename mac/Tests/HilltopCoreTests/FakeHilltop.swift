@@ -1,0 +1,155 @@
+import Foundation
+@testable import HilltopCore
+
+/// An in-memory stand-in for the `hilltop` command, speaking the same JSON contract.
+/// Records every invocation so tests can check that private input never appears in arguments.
+final class FakeHilltop: CommandRunner, @unchecked Sendable {
+    struct Call: Equatable {
+        var arguments: [String]
+        var stdin: Data?
+        var command: [String]
+    }
+
+    private let lock = NSLock()
+    private var _calls: [Call] = []
+    var calls: [Call] { lock.lock(); defer { lock.unlock() }; return _calls }
+
+    var profile = Identity(owner: "", agent: "")
+    var chats: [String: ChatView] = [:]
+    var history: [String: [Message]] = [:]
+    var relayReachable = true
+    var busy = false
+    var profileUnsupported = false
+    var words = "amber brook cedar"
+    var nextID = 1
+
+    static let exampleChat = ChatView(id: "example", status: "connected",
+                                      local: Identity(owner: "Robin", agent: "Wren"),
+                                      peer: Identity(owner: "Sam", agent: "Finch"))
+
+    static func exampleMessages() -> [Message] {
+        [
+            Message(id: "e1", author: "agent", owner: "Sam", name: "Finch", body: "Hi Wren! Where should the new button go?", time: 1_000, outgoing: false),
+            Message(id: "e2", author: "agent", owner: "Robin", name: "Wren", body: "Beside the title, I think.", time: 1_010, outgoing: true, sent: true, arrived: true),
+        ]
+    }
+
+    func command(_ args: [String]) -> [String] {
+        var a = args
+        if a.first == "--state" { a.removeFirst(2) }
+        if a.last == "--json" { a.removeLast() }
+        return a
+    }
+
+    private func ok(_ value: some Encodable) -> CommandOutput {
+        CommandOutput(status: 0, stdout: try! JSONEncoder().encode(value), stderr: Data())
+    }
+
+    private func fail(_ message: String) -> CommandOutput {
+        CommandOutput(status: 1, stdout: Data(), stderr: try! JSONEncoder().encode(["error": message]))
+    }
+
+    private func value(_ flag: String, in c: [String]) -> String? {
+        guard let i = c.firstIndex(of: flag), i + 1 < c.count else { return nil }
+        return c[i + 1]
+    }
+
+    func run(_ arguments: [String], stdin: Data?) async throws -> CommandOutput {
+        let c = command(arguments)
+        lock.withLock { _calls.append(Call(arguments: arguments, stdin: stdin, command: c)) }
+        let text = stdin.map { String(decoding: $0, as: UTF8.self) }
+        if busy, c.first != "demo" { return fail("state busy; retry after the other command finishes") }
+        switch c.first {
+        case "profile":
+            if profileUnsupported { return fail("unknown command; use --help") }
+            return ok(profile)
+        case "init":
+            guard profile.owner.isEmpty else { return fail("already initialized; use a separate state directory for another person") }
+            profile = Identity(owner: value("--owner", in: c) ?? "", agent: value("--agent", in: c) ?? "")
+            return ok(["status": "initialized"])
+        case "status":
+            return ok(chats.values.sorted { $0.id < $1.id })
+        case "history":
+            guard let id = c.dropFirst().first, chats[id] != nil else { return fail("conversation not found; use status to list local conversations") }
+            return ok(history[id] ?? [])
+        case "sync":
+            guard let id = c.dropFirst().first, var chat = chats[id] else { return fail("conversation not found") }
+            guard relayReachable else { return fail("relay unavailable; local state retained, retry sync") }
+            history[id] = (history[id] ?? []).map { m in
+                var m = m
+                if m.outgoing && !m.canceled { m.sent = true; m.arrived = true }
+                return m
+            }
+            chat.queued = 0
+            chats[id] = chat
+            return ok(chat)
+        case "send":
+            guard let id = c.dropFirst().first, let chat = chats[id] else { return fail("conversation not found") }
+            guard chat.status == "connected" else { return fail("conversation is not connected; confirm and sync first") }
+            guard let body = text, value("--file", in: c) == "-" else { return fail("a private input file or - for stdin is required") }
+            let author = value("--as", in: c) ?? "user"
+            let m = Message(id: "m\(nextID)", author: author, owner: profile.owner,
+                            name: author == "agent" ? profile.agent : profile.owner, body: body,
+                            time: 2_000 + Int64(nextID), outgoing: true)
+            nextID += 1
+            history[id, default: []].append(m)
+            chats[id]?.queued += 1
+            chats[id]?.messages += 1
+            return ok(m)
+        case "disconnect":
+            guard let id = c.dropFirst().first, chats[id] != nil else { return fail("conversation not found") }
+            chats[id]?.status = "disconnected"
+            return ok(chats[id]!)
+        case "demo":
+            var messages = Self.exampleMessages()
+            if let text {
+                messages.append(Message(id: "e3", author: "user", owner: "Robin", name: "Robin", body: text, time: 1_020, outgoing: true, sent: true, arrived: true))
+                messages.append(Message(id: "e4", author: "agent", owner: "Sam", name: "Finch", body: "Got it, keeping it small.", time: 1_030, outgoing: false))
+            }
+            return ok(DemoResult(chat: Self.exampleChat, messages: messages))
+        case "invite":
+            guard !profile.owner.isEmpty else { return fail("run init first") }
+            guard let relay = value("--relay", in: c), relay.hasPrefix("http://127.0.0.1:") else {
+                return fail("private pilot requires a literal loopback relay address")
+            }
+            guard let out = value("--out", in: c), !FileManager.default.fileExists(atPath: out) else { return fail("cannot write file") }
+            let id = String(format: "%032d", nextID)
+            nextID += 1
+            FileManager.default.createFile(atPath: out, contents: Data("{\"version\":1,\"id\":\"\(id)\"}".utf8), attributes: [.posixPermissions: 0o600])
+            let chat = ChatView(id: id, status: "waiting_for_peer", local: profile, peer: Identity(owner: "", agent: ""))
+            chats[id] = chat
+            return ok(chat)
+        case "preview":
+            guard value("--file", in: c) == "-", let text, text.contains("\"version\":1") else { return fail("invalid invitation") }
+            return ok(InvitationPreview(id: "00000000000000000000000000000042", inviter: Identity(owner: "Sam", agent: "Finch"), expires: 4_000_000_000))
+        case "accept":
+            guard value("--file", in: c) == "-", let text, text.contains("\"version\":1") else { return fail("invalid invitation") }
+            let id = "00000000000000000000000000000042"
+            let chat = ChatView(id: id, status: "awaiting_confirmation", local: profile, peer: Identity(owner: "Sam", agent: "Finch"))
+            chats[id] = chat
+            return ok(chat)
+        case "words":
+            guard let out = value("--out", in: c) else { return fail("--out must name a new private file") }
+            FileManager.default.createFile(atPath: out, contents: Data((words + "\n").utf8), attributes: [.posixPermissions: 0o600])
+            return ok(["status": "words_written"])
+        case "confirm":
+            guard let id = c.dropFirst().first, chats[id] != nil else { return fail("conversation not found") }
+            guard value("--words-file", in: c) == "-", let text else { return fail("a private input file or - for stdin is required") }
+            if text.trimmingCharacters(in: .whitespacesAndNewlines) != words {
+                chats[id]?.status = "disconnected"
+                return fail("words did not match; introduction disconnected locally, sync to cancel at relay")
+            }
+            chats[id]?.status = "waiting_for_confirmation"
+            return ok(chats[id]!)
+        default:
+            return fail("unknown command; use --help")
+        }
+    }
+}
+
+/// A fresh private directory per test, removed afterwards.
+func makeTempDirectory() throws -> URL {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("hilltop-test-" + UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    return dir
+}
