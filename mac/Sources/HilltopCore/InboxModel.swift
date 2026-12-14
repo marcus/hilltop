@@ -312,6 +312,7 @@ public final class InboxModel: ObservableObject {
     public func disconnect(_ id: String) async {
         do {
             _ = try await helper.disconnect(id)
+            pendingReads[id] = nil
             // Tell the mailbox when reachable. Offline is fine: the disconnect already holds locally.
             _ = try? await helper.sync(id)
         } catch {
@@ -454,7 +455,7 @@ public final class InboxModel: ObservableObject {
     /// conversation. Only this person's reads; never their agent's.
     public func commitReading() async {
         guard let snap = reading, snap.foreground, selection == .chat(snap.chat),
-              let chat = chats.first(where: { $0.id == snap.chat }), chat.readsEnabled else { return }
+              let chat = chats.first(where: { $0.id == snap.chat }), chat.phase == .connected, chat.readsEnabled else { return }
         let fresh = ReadRules.unreadByMe(messages).intersection(snap.visible).subtracting(recordedReads)
         guard !fresh.isEmpty else { return }
         pendingReads[snap.chat, default: []].formUnion(fresh)
@@ -467,7 +468,7 @@ public final class InboxModel: ObservableObject {
         for (id, ids) in pendingReads.sorted(by: { $0.key < $1.key }) where !ids.isEmpty && !readsInFlight.contains(id) {
             readsInFlight.insert(id)
             defer { readsInFlight.remove(id) }
-            let batch = ids.sorted()
+            let batch = Array(ids.sorted().prefix(128))
             do {
                 try await helper.read(id, as: .user, messages: batch)
                 recordedReads.formUnion(batch)

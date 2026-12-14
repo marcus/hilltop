@@ -79,6 +79,9 @@ public enum HelperError: Error, Equatable, LocalizedError {
             ("relay must be", "Use a private mailbox address like http://127.0.0.1:8787."),
             ("private pilot requires", "Use a private mailbox address like http://127.0.0.1:8787."),
             ("owner and agent names", "Names can be up to 64 characters, without special control characters."),
+            ("configure mailbox", "Add the private mailbox file you were given before starting a conversation."),
+            ("import a private sender grant", "Add a mailbox file to invite a friend."),
+            ("invalid sender grant", "This file isn’t a valid Hilltop mailbox file."),
             ("mailbox not configured", "This Mac can't start conversations on a shared mailbox yet. Under Advanced, add the private mailbox file you were given, or use a local test mailbox."),
             ("invalid mailbox", "This file isn't a Hilltop mailbox file, or it's damaged."),
             ("unknown command", "This copy of the hilltop helper is too old for the app. Reinstall Hilltop."),
@@ -284,7 +287,7 @@ public struct HelperClient: Sendable {
     /// local tests.
     public func invite(relay: String? = nil, privateFile: URL) async throws -> ChatView {
         var command = ["invite"]
-        if let relay { command += ["--relay", relay] }
+        if let relay { command += ["--relay", relay, "--protocol", "2"] }
         return try decode(ChatView.self, try await call(command + ["--out", privateFile.path]))
     }
 

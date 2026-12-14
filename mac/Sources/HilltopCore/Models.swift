@@ -144,7 +144,7 @@ public struct ReadRecord: Codable, Equatable, Hashable, Sendable {
         participant = try c.decode(String.self, forKey: .participant)
         owner = try c.decodeIfPresent(String.self, forKey: .owner) ?? ""
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
-        role = (try? c.decode(Role.self, forKey: .role)) ?? .user
+        role = try c.decode(Role.self, forKey: .role)
         time = try c.decodeIfPresent(Int64.self, forKey: .time) ?? 0
         local = try c.decodeIfPresent(Bool.self, forKey: .local) ?? false
     }
