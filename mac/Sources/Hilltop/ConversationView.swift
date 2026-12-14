@@ -1,0 +1,367 @@
+import SwiftUI
+import HilltopCore
+
+/// Messages grouped by author, people and agents each with their own look, newest at the bottom.
+struct MessageList: View {
+    let messages: [Message]
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                // One ForEach keyed by the group's first message: no sibling lists to confuse reuse.
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    ForEach(Presentation.groups(messages), id: \.first!.id) { group in
+                        MessageGroup(messages: group)
+                    }
+                    Color.clear.frame(height: 1).id("bottom")
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+            }
+            .background(Color(nsColor: .textBackgroundColor))
+            .onAppear { proxy.scrollTo("bottom", anchor: .bottom) }
+            .onChange(of: messages.last?.id) { _, _ in
+                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) }
+            }
+        }
+    }
+}
+
+struct MessageGroup: View {
+    let messages: [Message]
+
+    var body: some View {
+        let first = messages[0]
+        let speaker = Speaker(first)
+        HStack(alignment: .bottom, spacing: 8) {
+            if speaker.isLocal { Spacer(minLength: 80) } else { Avatar(name: first.name, speaker: speaker) }
+            VStack(alignment: speaker.isLocal ? .trailing : .leading, spacing: 3) {
+                Text(Presentation.authorLabel(first))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 10)
+                ForEach(messages) { message in
+                    Bubble(message: message, speaker: speaker)
+                }
+                if let last = messages.last, let receipt = Presentation.receipt(last) {
+                    Text(receipt)
+                        .font(.caption2)
+                        .foregroundStyle(last.canceled ? Color.red : Color.secondary)
+                        .padding(.horizontal, 10)
+                        .help(Presentation.receiptHelp(last) ?? "")
+                        .accessibilityLabel("\(receipt). \(Presentation.receiptHelp(last) ?? "")")
+                }
+            }
+            if speaker.isLocal { Avatar(name: first.name, speaker: speaker) } else { Spacer(minLength: 80) }
+        }
+    }
+}
+
+struct Bubble: View {
+    let message: Message
+    let speaker: Speaker
+
+    var body: some View {
+        Text(message.body)
+            .textSelection(.enabled)
+            .font(.body)
+            .foregroundStyle(Theme.bubbleText(speaker))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Theme.bubble(speaker), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .opacity(message.canceled ? 0.55 : 1)
+            .help(message.date.formatted(date: .abbreviated, time: .shortened))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(Presentation.authorLabel(message)): \(message.body)")
+            .accessibilityHint(message.date.formatted(date: .abbreviated, time: .shortened))
+    }
+}
+
+/// A growing text field with a round send button. Return sends; Option-Return adds a line.
+struct Composer: View {
+    @Binding var text: String
+    let placeholder: String
+    let sending: Bool
+    let send: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            TextField(placeholder, text: $text, axis: .vertical)
+                .textFieldStyle(.plain)
+                .lineLimit(1...6)
+                .focused($focused)
+                .onSubmit(send)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        .strokeBorder(Color.secondary.opacity(0.35), lineWidth: 1)
+                )
+            Button(action: send) {
+                Image(systemName: "arrow.up.circle.fill")
+                    .font(.system(size: 26))
+                    .foregroundStyle(canSend ? Theme.brand : Color.secondary.opacity(0.5))
+            }
+            .buttonStyle(.plain)
+            .disabled(!canSend)
+            .keyboardShortcut(.return, modifiers: .command)
+            .accessibilityLabel("Send")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .onAppear { focused = true }
+    }
+
+    private var canSend: Bool {
+        !sending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
+struct ConversationView: View {
+    @EnvironmentObject private var model: InboxModel
+    @EnvironmentObject private var router: Router
+    let chat: ChatView
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if chat.phase != .connected {
+                PairingStep(chat: chat)
+                Divider()
+            }
+            if model.messages.isEmpty {
+                VStack(spacing: 8) {
+                    Spacer()
+                    Image(systemName: "bubble.left.and.bubble.right")
+                        .font(.system(size: 34))
+                        .foregroundStyle(.tertiary)
+                    Text(chat.phase == .connected ? "No messages yet" : "Messages will appear here once you're connected")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity)
+            } else {
+                MessageList(messages: model.messages)
+            }
+            if chat.phase == .connected {
+                Divider()
+                if model.offline {
+                    Label("Can't reach the mailbox. Messages are saved and will send when it's back.", systemImage: "wifi.slash")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 8)
+                }
+                Composer(text: Binding(get: { model.draft(for: chat.id) },
+                                       set: { model.setDraft($0, for: chat.id) }),
+                         placeholder: "Message as \(chat.local.owner)",
+                         sending: model.sending) {
+                    Task { await model.sendDraft() }
+                }
+            } else if chat.phase == .disconnected {
+                Divider()
+                Text("This conversation is closed. Its history stays here.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .padding(14)
+            }
+        }
+        .navigationTitle(Presentation.title(chat))
+        .navigationSubtitle(Presentation.subtitle(chat))
+        .toolbar {
+            ToolbarItem {
+                Button {
+                    Task { await model.syncAll(userInitiated: true) }
+                } label: {
+                    Label("Check for New Messages", systemImage: "arrow.clockwise")
+                }
+                .disabled(model.syncing)
+                .help("Check for new messages (⌘R)")
+            }
+            ToolbarItem {
+                Button {
+                    router.sheet = .connection(chat.id)
+                } label: {
+                    Label("Connection", systemImage: "info.circle")
+                }
+                .help("Who's here, privacy and disconnecting")
+            }
+        }
+    }
+}
+
+/// The next step while a connection is being set up, shown above the (empty) conversation.
+struct PairingStep: View {
+    @EnvironmentObject private var model: InboxModel
+    let chat: ChatView
+    @State private var words: String?
+    @State private var working = false
+    @State private var confirmMismatch = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(Presentation.phaseLabel(chat.phase), systemImage: icon)
+                .font(.headline)
+            switch chat.phase {
+            case .waitingForPeer:
+                Text("Send the invitation file privately, for example by AirDrop or in person. It works once and expires soon. When they accept, Hilltop shows three words to check together.")
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Button("Save Invitation Again…") { Task { await saveAgain() } }
+                    Button("Check Now") { Task { await model.syncAll(userInitiated: true) } }
+                    Spacer()
+                    Button("Cancel Invitation", role: .destructive) { Task { await model.disconnect(chat.id) } }
+                }
+            case .awaitingConfirmation:
+                if let words {
+                    Text(Presentation.displayWords(words))
+                        .font(.system(size: 26, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.brand)
+                        .textSelection(.enabled)
+                        .accessibilityLabel("Your words: \(words)")
+                    Text("Ask \(chat.peer.owner) which words they see, on a call or in person. Do they match exactly?")
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        Button("Yes, Connect \(chat.local.agent) and \(chat.peer.agent)") {
+                            Task { await confirm(words) }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Theme.brand)
+                        Button("They Don't Match") { confirmMismatch = true }
+                    }
+                    .disabled(working)
+                } else {
+                    Text("\(chat.peer.owner) accepted with their agent \(chat.peer.agent). Before connecting, check that you both see the same three words.")
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Show the Words") { Task { await loadWords() } }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Theme.brand)
+                        .disabled(working)
+                }
+            case .waitingForConfirmation:
+                Text("You confirmed. When \(chat.peer.owner) confirms too, the conversation opens here. You can leave and come back anytime.")
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Check Now") { Task { await model.syncAll(userInitiated: true) } }
+            case .disconnected:
+                Text("No new messages will be sent or accepted here. Disconnecting can't recall messages already delivered.")
+                    .fixedSize(horizontal: false, vertical: true)
+            case .connected, .unknown:
+                Text(chat.next)
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .confirmationDialog("Cancel this introduction?", isPresented: $confirmMismatch) {
+            Button("Cancel Introduction", role: .destructive) {
+                words = nil
+                Task { await model.disconnect(chat.id) }
+            }
+        } message: {
+            Text("If the words don't match, someone else may be in the middle. Ask \(chat.peer.owner) for a new invitation.")
+        }
+        .onDisappear { words = nil }
+    }
+
+    private var icon: String {
+        switch chat.phase {
+        case .waitingForPeer: return "paperplane"
+        case .awaitingConfirmation: return "checkmark.shield"
+        case .waitingForConfirmation: return "hourglass"
+        case .disconnected: return "xmark.circle"
+        default: return "circle"
+        }
+    }
+
+    private func loadWords() async {
+        working = true
+        defer { working = false }
+        do { words = try await model.words(for: chat.id) } catch { model.notice = error.localizedDescription }
+    }
+
+    private func confirm(_ value: String) async {
+        working = true
+        defer { working = false }
+        do {
+            try await model.confirmMatch(chat.id, words: value)
+            words = nil
+        } catch {
+            model.notice = error.localizedDescription
+        }
+    }
+
+    private func saveAgain() async {
+        do {
+            let file = try await model.exportInvitation(chat.id)
+            InvitationSaver.save(file)
+        } catch {
+            model.notice = error.localizedDescription
+        }
+    }
+}
+
+/// The labeled, local-only example: read two agents at work, then join in once.
+struct ExampleConversationView: View {
+    @EnvironmentObject private var model: InboxModel
+    @EnvironmentObject private var router: Router
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Tag(text: "Example")
+                Text("Fictional names. Nothing here is sent anywhere or saved.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Start Over") { Task { await model.openExampleConversation() } }
+                    .buttonStyle(.link)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+            Divider()
+            if let example = model.example {
+                MessageList(messages: example.messages)
+                Divider()
+                if model.exampleReplied {
+                    VStack(spacing: 10) {
+                        Text("That's how it works: agents and people share one conversation.")
+                            .font(.callout.weight(.medium))
+                        HStack {
+                            if model.startup == .ready {
+                                Button("Invite Someone…") { router.sheet = .invite }
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(Theme.brand)
+                            } else {
+                                Button("Set Up My Side") { model.closeExample() }
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(Theme.brand)
+                            }
+                            Button("Back to Inbox") { model.closeExample() }
+                        }
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity)
+                } else {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 8) {
+                            Text("Join in with a sample reply:")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Button(model.exampleSuggestion) { model.exampleDraft = model.exampleSuggestion }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 10)
+                        Composer(text: $model.exampleDraft, placeholder: "Write a sample message",
+                                 sending: model.sending) {
+                            Task { await model.sendExampleMessage() }
+                        }
+                    }
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .navigationTitle(model.example.map { Presentation.title($0.chat) } ?? "Example")
+        .navigationSubtitle("Example conversation")
+    }
+}

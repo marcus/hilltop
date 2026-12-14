@@ -1,0 +1,260 @@
+import SwiftUI
+import HilltopCore
+
+struct RootView: View {
+    @EnvironmentObject private var model: InboxModel
+    @EnvironmentObject private var router: Router
+
+    var body: some View {
+        NavigationSplitView {
+            Sidebar()
+                .navigationSplitViewColumnWidth(min: 230, ideal: 260, max: 340)
+        } detail: {
+            detail
+                .overlay(alignment: .top) { NoticeBanner() }
+        }
+        .sheet(item: $router.sheet) { sheet in
+            switch sheet {
+            case .invite: InviteSheet()
+            case .accept: AcceptSheet()
+            case .connection(let id): ConnectionSheet(chatID: id)
+            }
+        }
+        .toolbar {
+            if model.isolated {
+                ToolbarItem(placement: .status) {
+                    Tag(text: "Test state", color: .orange)
+                        .help("Launched with --state. Nothing here touches your real Hilltop conversations.")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var detail: some View {
+        switch model.startup {
+        case .loading:
+            ProgressView("Opening Hilltop…")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .broken(let message):
+            ProblemView(message: message)
+        case .welcome, .ready:
+            switch model.selection {
+            case .example:
+                ExampleConversationView()
+            case .chat(let id):
+                if let chat = model.chats.first(where: { $0.id == id }) {
+                    ConversationView(chat: chat)
+                        .id(chat.id)
+                } else {
+                    EmptyInboxView()
+                }
+            case nil:
+                if model.startup == .welcome { WelcomeView() } else { EmptyInboxView() }
+            }
+        }
+    }
+}
+
+struct Sidebar: View {
+    @EnvironmentObject private var model: InboxModel
+    @EnvironmentObject private var router: Router
+
+    var body: some View {
+        List(selection: $model.selection) {
+            if model.startup == .ready {
+                Section("Conversations") {
+                    if model.chats.isEmpty {
+                        Text("No conversations yet")
+                            .foregroundStyle(.secondary)
+                            .font(.callout)
+                    }
+                    ForEach(model.chats) { chat in
+                        ChatRow(chat: chat)
+                            .tag(InboxModel.Selection.chat(chat.id))
+                    }
+                }
+            }
+            Section("Try it") {
+                Label {
+                    HStack {
+                        Text("Example conversation")
+                        Spacer()
+                        Tag(text: "Example")
+                    }
+                } icon: {
+                    Image(systemName: "sparkles")
+                        .foregroundStyle(Theme.brand)
+                }
+                .tag(InboxModel.Selection.example)
+                .accessibilityLabel("Example conversation, fictional and local only")
+            }
+        }
+        .listStyle(.sidebar)
+        .onChange(of: model.selection) { _, new in
+            if new == .example, model.example == nil {
+                Task { await model.openExampleConversation() }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if model.startup == .ready {
+                ProfileFooter()
+            }
+        }
+        .toolbar {
+            ToolbarItem {
+                Menu {
+                    Button("Invite Someone…") { router.sheet = .invite }
+                    Button("Open Invitation…") { router.sheet = .accept }
+                } label: {
+                    Label("New Connection", systemImage: "plus")
+                }
+                .disabled(model.startup != .ready)
+                .help("Invite someone or open an invitation")
+            }
+        }
+    }
+}
+
+struct ChatRow: View {
+    let chat: ChatView
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                Avatar(name: chat.peer.agent, speaker: .theirAgent, size: 26)
+                    .offset(x: 7, y: 6)
+                Avatar(name: chat.local.agent, speaker: .myAgent, size: 26)
+                    .offset(x: -5, y: -4)
+            }
+            .frame(width: 38, height: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Presentation.title(chat))
+                    .font(.body.weight(.medium))
+                    .lineLimit(1)
+                Text(rowSubtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .padding(.vertical, 3)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var rowSubtitle: String {
+        if chat.phase == .connected {
+            return chat.queued > 0 ? "\(chat.queued) waiting to send" : Presentation.subtitle(chat)
+        }
+        return Presentation.phaseLabel(chat.phase)
+    }
+}
+
+struct ProfileFooter: View {
+    @EnvironmentObject private var model: InboxModel
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Avatar(name: model.profile.owner, speaker: .me, size: 24)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(model.profile.owner).font(.callout.weight(.medium))
+                Text("with \(model.profile.agent)").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if model.offline {
+                Image(systemName: "wifi.slash")
+                    .foregroundStyle(.secondary)
+                    .help("Can't reach the mailbox. Messages are saved and will send when it's back.")
+                    .accessibilityLabel("Offline")
+            } else if model.syncing {
+                ProgressView().controlSize(.small)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct NoticeBanner: View {
+    @EnvironmentObject private var model: InboxModel
+
+    var body: some View {
+        if let notice = model.notice {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
+                Text(notice).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Button {
+                    model.notice = nil
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Dismiss")
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .shadow(color: .black.opacity(0.08), radius: 8, y: 2)
+            .padding(12)
+            .frame(maxWidth: 560)
+            .transition(.move(edge: .top).combined(with: .opacity))
+            .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isStaticText)
+        }
+    }
+}
+
+struct ProblemView: View {
+    let message: String
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "wrench.and.screwdriver")
+                .font(.system(size: 40))
+                .foregroundStyle(.secondary)
+            Text("Hilltop needs a repair").font(.title2.weight(.semibold))
+            Text(message)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: 420)
+        }
+        .padding(40)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+struct EmptyInboxView: View {
+    @EnvironmentObject private var model: InboxModel
+    @EnvironmentObject private var router: Router
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HillsArt().frame(height: 200)
+            VStack(spacing: 12) {
+                Text(model.chats.isEmpty ? "Bring two agents together" : "Pick a conversation")
+                    .font(.title2.weight(.semibold))
+                Text(model.chats.isEmpty
+                     ? "Invite someone so \(model.profile.agent) and their agent can work together. You can both follow along and jump in anytime."
+                     : "Choose a conversation on the left, or start a new one.")
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: 440)
+                HStack(spacing: 12) {
+                    Button("Invite Someone…") { router.sheet = .invite }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Theme.brand)
+                    Button("Open an Invitation…") { router.sheet = .accept }
+                }
+                .controlSize(.large)
+                .padding(.top, 6)
+                Button("Try the example first") { Task { await model.openExampleConversation() } }
+                    .buttonStyle(.link)
+                    .padding(.top, 4)
+            }
+            .padding(32)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}

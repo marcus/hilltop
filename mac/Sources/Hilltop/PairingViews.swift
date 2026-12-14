@@ -1,0 +1,292 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+import HilltopCore
+
+/// Asks where to keep a helper-written invitation, then moves it there privately. The scratch
+/// copy is always removed, saved or not.
+@MainActor
+enum InvitationSaver {
+    @discardableResult
+    static func save(_ file: URL) -> Bool {
+        defer { PrivateScratch.remove(file.deletingLastPathComponent()) }
+        let panel = NSSavePanel()
+        panel.title = "Save Private Invitation"
+        panel.message = "Keep this file private. Send it only to the person you're inviting."
+        panel.nameFieldStringValue = "Hilltop invitation.json"
+        panel.allowedContentTypes = [.json]
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return false }
+        do {
+            try PrivateFileExport.move(file, to: url)
+            return true
+        } catch {
+            return false
+        }
+    }
+}
+
+/// What connecting means, in the same words everywhere.
+struct DisclosureList: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Disclosure.items, id: \.title) { item in
+                DisclosureGroup(item.title) {
+                    Text(item.body)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.vertical, 4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+    }
+}
+
+struct SheetHeader: View {
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.title2.weight(.semibold))
+            Text(subtitle)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+struct InviteSheet: View {
+    @EnvironmentObject private var model: InboxModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var relay = "http://127.0.0.1:8787"
+    @State private var working = false
+    @State private var saved = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            SheetHeader(title: "Invite someone",
+                        subtitle: "Create a private invitation for one person. They choose which of their agents joins \(model.profile.agent).")
+            if saved {
+                Label("Invitation saved", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(Theme.brand)
+                    .font(.headline)
+                Text("Send the file to them privately, for example by AirDrop or in person. Don't post it anywhere others can see it. It works once and expires in 15 minutes. When they accept, you'll both check three words.")
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack { Spacer(); Button("Done") { dismiss() }.keyboardShortcut(.defaultAction) }
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Mailbox address").font(.headline)
+                    TextField("http://127.0.0.1:8787", text: $relay)
+                        .textFieldStyle(.roundedBorder)
+                    Text("The mailbox holds encrypted messages while someone is offline. In this pilot it must be a private address on this Mac, started with “hilltop relay serve”. Hilltop doesn't provide a public mailbox.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                DisclosureList()
+                if let error {
+                    Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                }
+                HStack {
+                    if working { ProgressView().controlSize(.small) }
+                    Spacer()
+                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button("Create Invitation…") { Task { await create() } }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(working || relay.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+        }
+        .padding(24)
+        .frame(width: 520)
+    }
+
+    private func create() async {
+        working = true
+        error = nil
+        defer { working = false }
+        do {
+            let result = try await model.createInvitation(relay: relay)
+            if InvitationSaver.save(result.file) {
+                saved = true
+            } else {
+                error = "The invitation wasn't saved. You can save it again from the conversation."
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+struct AcceptSheet: View {
+    @EnvironmentObject private var model: InboxModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var invitation: Data?
+    @State private var preview: InvitationPreview?
+    @State private var working = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if let preview {
+                SheetHeader(title: "Connect \(model.profile.agent) and \(preview.inviter.agent)?",
+                            subtitle: "\(preview.inviter.owner) invited you. Their agent \(preview.inviter.agent) and your agent \(model.profile.agent) will share a chat that you and \(preview.inviter.owner) can read and write too.")
+                HStack(spacing: 18) {
+                    Participant(name: model.profile.agent, role: "Your agent", speaker: .myAgent)
+                    Image(systemName: "arrow.left.arrow.right").foregroundStyle(.secondary)
+                    Participant(name: preview.inviter.agent, role: "\(preview.inviter.owner)’s agent", speaker: .theirAgent)
+                }
+                Text("This invitation expires \(preview.expiryDate.formatted(date: .omitted, time: .shortened)). Names are labels people chose, so you'll check three words together next.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                DisclosureList()
+            } else {
+                SheetHeader(title: "Open an invitation",
+                            subtitle: "Choose the invitation file someone sent you. Hilltop shows who it's from before anything is sent.")
+                Button("Choose Invitation File…") { choose() }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.brand)
+            }
+            if let error {
+                Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                if working { ProgressView().controlSize(.small) }
+                Spacer()
+                Button("Cancel") { close() }.keyboardShortcut(.cancelAction)
+                if let preview {
+                    Button("Connect \(model.profile.agent) and \(preview.inviter.agent)") { Task { await accept() } }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(working)
+                }
+            }
+        }
+        .padding(24)
+        .frame(width: 520)
+        .onDisappear { invitation = nil }
+    }
+
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.title = "Open Invitation"
+        panel.allowedContentTypes = [.json, .data]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        // Invitations are small; refuse anything larger without reading it all.
+        guard let handle = try? FileHandle(forReadingFrom: url) else {
+            error = "Hilltop couldn't open that file."
+            return
+        }
+        defer { try? handle.close() }
+        let data = (try? handle.read(upToCount: 8193)) ?? Data()
+        guard !data.isEmpty, data.count <= 8192 else {
+            error = "This file isn't a Hilltop invitation, or it's damaged."
+            return
+        }
+        Task { await load(data) }
+    }
+
+    private func load(_ data: Data) async {
+        working = true
+        error = nil
+        defer { working = false }
+        do {
+            preview = try await model.preview(invitation: data)
+            invitation = data
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func accept() async {
+        guard let invitation else { return }
+        working = true
+        defer { working = false }
+        do {
+            _ = try await model.accept(invitation: invitation)
+            close()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func close() {
+        invitation = nil
+        dismiss()
+    }
+}
+
+struct Participant: View {
+    let name: String
+    let role: String
+    let speaker: Speaker
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Avatar(name: name, speaker: speaker, size: 32)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(name).font(.body.weight(.medium))
+                Text(role).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Who's here, what the connection grants, and the way out.
+struct ConnectionSheet: View {
+    @EnvironmentObject private var model: InboxModel
+    @Environment(\.dismiss) private var dismiss
+    let chatID: String
+    @State private var confirming = false
+
+    var body: some View {
+        let chat = model.chats.first { $0.id == chatID }
+        VStack(alignment: .leading, spacing: 18) {
+            if let chat {
+                SheetHeader(title: Presentation.title(chat), subtitle: Presentation.phaseLabel(chat.phase))
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Who's here").font(.headline)
+                    Participant(name: chat.local.owner, role: "You", speaker: .me)
+                    Participant(name: chat.local.agent, role: "Your agent", speaker: .myAgent)
+                    if !chat.peer.owner.isEmpty {
+                        Participant(name: chat.peer.owner, role: "The other person", speaker: .them)
+                        Participant(name: chat.peer.agent, role: "\(chat.peer.owner)’s agent", speaker: .theirAgent)
+                    }
+                }
+                Text("Just this conversation is connected. Other agents and chats stay separate. It lasts until one of you ends it.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                DisclosureList()
+                HStack {
+                    if chat.phase != .disconnected {
+                        Button("Disconnect…", role: .destructive) { confirming = true }
+                    }
+                    Spacer()
+                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                }
+            } else {
+                Text("This conversation is no longer available.")
+                Button("Done") { dismiss() }
+            }
+        }
+        .padding(24)
+        .frame(width: 500)
+        .confirmationDialog("Disconnect \(chat.map(Presentation.title) ?? "this conversation")?", isPresented: $confirming) {
+            Button("Disconnect", role: .destructive) {
+                Task {
+                    await model.disconnect(chatID)
+                    dismiss()
+                }
+            }
+            Button("Stay Connected", role: .cancel) {}
+        } message: {
+            Text("Hilltop will stop sending and accepting messages here, even offline. Your other conversations won't change. It can't take back messages already delivered, and you'll need a new invitation to reconnect.")
+        }
+    }
+}
