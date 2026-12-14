@@ -82,6 +82,8 @@ for binary in "$contents/MacOS/Hilltop" "$contents/Helpers/hilltop"; do
       END { if (!found) exit 1 }
     ' || fail 'executables must target macOS with a minimum version no newer than 14.0'
     strip -S "$binary" >&2
+    # strip may replace the file under the private staging umask.
+    chmod 755 "$binary"
     # Reject non-system linked libraries and absolute build-machine paths.
     if otool -L "$binary" | tail -n +2 | awk '{print $1}' | LC_ALL=C grep -Ev '^(/usr/lib/|/System/Library/|@rpath/libswift)' >&2; then
         fail 'executable depends on a non-system library'
@@ -101,6 +103,9 @@ find "$contents/Resources" -type f -exec chmod 644 {} +
 chmod 644 "$contents/Info.plist"
 # Remove inherited metadata from these staging copies only, before signing.
 xattr -cr "$app"
+# Other accounts need to read the signature as well as launch the app.
+# The staging root stays private. Only the shipped files use ordinary modes.
+umask 022
 codesign "${sign[@]}" --identifier com.opentangle.Hilltop.helper "$contents/Helpers/hilltop" >&2
 codesign "${sign[@]}" "$app" >&2
 codesign --verify --deep --strict "$app" >&2
@@ -119,6 +124,11 @@ stem="Hilltop-$version-macos-arm64"
 archive="$work/ready/$stem.zip"
 ditto -c -k --norsrc --keepParent "$app" "$archive"
 ditto -x -k "$archive" "$work/unpacked"
+unpacked="$work/unpacked/Hilltop.app/Contents"
+for executable in "$unpacked/MacOS/Hilltop" "$unpacked/Helpers/hilltop"; do
+    [[ $(stat -f '%Lp' "$executable") == 755 ]] || fail 'archive executable permissions changed'
+done
+[[ $(stat -f '%Lp' "$unpacked/_CodeSignature/CodeResources") == 644 ]] || fail 'signature must be readable'
 codesign --verify --deep --strict "$work/unpacked/Hilltop.app" >&2
 if [[ "$mode" == release ]]; then
     xcrun stapler validate "$work/unpacked/Hilltop.app" >&2

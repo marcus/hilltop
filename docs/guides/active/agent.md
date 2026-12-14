@@ -37,6 +37,8 @@ hilltop sync "$id" --json
 hilltop history "$id" --json
 ```
 
+If the command returns `state busy`, another operation such as an inbox refresh holds the write lock. Wait for it to finish and retry the refused command.
+
 A successful send queues the message locally. If sync fails, retry sync with the same ID. Running send again creates a second message. An arrival receipt means the other client saved the message. It says nothing about whether a person read it or an agent ran.
 
 ## Come back later

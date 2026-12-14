@@ -20,6 +20,12 @@ archive="$package/Hilltop-0.1.0-macos-arm64-local-adhoc.zip"
 [[ "$(plutil -extract LSMinimumSystemVersion raw "$package/Hilltop.app/Contents/Info.plist")" == 14.0 ]]
 (cd "$package" && shasum -a 256 -c SHA256SUMS >&2)
 [[ -z "$(xattr -lr "$package/Hilltop.app")" ]]
+ditto -x -k "$archive" "$work/check"
+contents="$work/check/Hilltop.app/Contents"
+for executable in "$contents/MacOS/Hilltop" "$contents/Helpers/hilltop"; do
+    [[ $(stat -f '%Lp' "$executable") == 755 ]] || { echo "Missing shared executable permissions" >&2; exit 1; }
+done
+[[ $(stat -f '%Lp' "$contents/_CodeSignature/CodeResources") == 644 ]] || { echo "Missing shared signature permissions" >&2; exit 1; }
 expect_failure "$root/scripts/mac-package.sh" local --app-binary "$fixture" --helper-binary "$fixture" --output "$package"
 expect_failure "$root/scripts/mac-package.sh" local --app-binary "$fixture" --output "$work/missing-helper"
 expect_failure env -u SIGN_IDENTITY -u NOTARY_PROFILE "$root/scripts/mac-package.sh" release --app-binary "$fixture" --helper-binary "$fixture" --output "$work/unsigned-release"
@@ -53,4 +59,4 @@ HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ANALYTICS=1 brew ruby -e '
   raise "unescaped file URL" unless local.url.to_s.include?("%20") && local.url.to_s.include?("%23")
   raise "unsafe archive entry" unless IO.popen(["unzip", "-Z1", ARGV.fetch(3)], &:read).lines.all? { |s| s.start_with?("Hilltop.app/") && !s.include?("../") }
 ' -- "$work/local/hilltop.rb" "$work/https/hilltop.rb" "$work/Applications" "$archive"
-printf '%s\n' '{"ok":true,"checks":["bundle","ad-hoc-signatures","zip-round-trip","digest","cask-local","cask-https-fixture","custom-appdir","refusals"],"compiled":false,"installed":false,"notarized":false}'
+printf '%s\n' '{"ok":true,"checks":["bundle","ad-hoc-signatures","zip-round-trip","shared-permissions","digest","cask-local","cask-https-fixture","custom-appdir","refusals"],"compiled":false,"installed":false,"notarized":false}'

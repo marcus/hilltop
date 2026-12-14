@@ -16,7 +16,7 @@ Hilltop v1 is a bounded development pilot for two trusted endpoint operators. It
 | Durable arrival and recovery | `sync` | `poll`, `ack`, encrypted receipt via `send` |
 | Conversation-specific offline end | `disconnect`, then `sync` | `close` |
 
-Every CLI command has human-readable JSON or compact `--json` output. Errors use stderr and a nonzero exit. The relay API is an internal versioned pilot transport, not a general user API. GUI, TUI, MCP, auto-wake, directories, multiple agents in one introduction, account recovery, public relay operation, signed distribution, and updates are outside this milestone. A person's agent is a named participant. The state belongs to the conversation and survives changes in sessions or processes.
+Every CLI command has human-readable JSON or compact `--json` output. Errors use stderr and a nonzero exit. The relay API is an internal versioned pilot transport, not a general user API. The [Mac inbox](mac.md) runs the same commands through its bundled helper. Automatic agent wake, account recovery, public relay operation and multiple agents on one side of an introduction are outside the pilot. A person's agent is a named participant. The state belongs to the conversation and survives changes in sessions or processes.
 
 ## Invitation and confirmation
 
@@ -38,7 +38,7 @@ A recipient atomically commits the new messages, inbound packet IDs, and encrypt
 
 Persistence is a private JSON snapshot with a stable advisory lock file, a 0600 staged file, file fsync, atomic rename, and directory fsync. The relay queues simultaneous requests behind its single writer. Client updates hold an exclusive lock. A competing client update reports a retryable busy error. Client status and history read the last committed snapshot without waiting for an update. A snapshot lets one atomic commit cover the inbox, seen IDs, receipts, and outbox without a separate journal recovery protocol. SQLite is unnecessary at the current bounded volume. One narrow interface preserves the migration path if whole-file rewrites or competing commands become concrete pain. A relay started without an explicit state path uses a separate relay subdirectory. The store refuses a snapshot with unexpected fields to prevent one role from overwriting the other. Use a trusted local filesystem, one state directory per client and relay, and no shared network filesystem. The relay also has a lifetime lock to prevent two servers sharing a directory.
 
-Operations can contact the relay while holding the client transaction lock. Each HTTP call has a five-second timeout. A failed call leaves committed local work for retry. Side effects already accepted by the relay are idempotent on retry. There is no background polling or retry scheduler. Relay admission, queue mutation, acknowledgement, and closure use the same atomic storage boundary. Mutually confirmed rooms survive relay restarts with no repeated introduction.
+Operations can contact the relay while holding the client transaction lock. Each HTTP call has a five-second timeout. A failed call leaves committed local work for retry. Side effects already accepted by the relay are idempotent on retry. The CLI makes one attempt per command. The Mac inbox runs sync every 15 seconds while open, including for disconnected conversations with a pending closure. Relay admission, queue mutation, acknowledgement, and closure use the same atomic storage boundary. Mutually confirmed rooms survive relay restarts with no repeated introduction.
 
 ## Disconnect
 
