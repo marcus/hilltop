@@ -27,7 +27,7 @@ enum InvitationSaver {
 }
 
 /// Let the content grow without pushing actions outside the sheet.
-private struct PairingForm<Content: View, Actions: View>: View {
+struct PairingForm<Content: View, Actions: View>: View {
     @ViewBuilder var content: Content
     @ViewBuilder var actions: Actions
 
@@ -380,6 +380,14 @@ struct ConnectionSheet: View {
     @State private var confirming = false
 
     var body: some View {
+        if let chat = model.chats.first(where: { $0.id == chatID }), let group = chat.group {
+            GroupDetailsSheet(chat: chat, group: group)
+        } else {
+            directBody
+        }
+    }
+
+    @ViewBuilder private var directBody: some View {
         let chat = model.chats.first { $0.id == chatID }
         PairingForm {
             if let chat {

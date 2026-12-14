@@ -29,6 +29,9 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
     var readUnsupported = false
     var readFails = false
     var previewRelay: String? = "https://relay.example.test"
+    /// An older helper without groups; a reason `group-join` refuses with.
+    var groupUnsupported = false
+    var joinFails: String?
 
     static let exampleChat = ChatView(id: "example", status: "connected",
                                       local: Identity(owner: "Robin", agent: "Wren"),
@@ -97,14 +100,52 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
             guard let body = text, value("--file", in: c) == "-" else { return fail("a private input file or - for stdin is required") }
             let author = value("--as", in: c) ?? "user"
             await duringSend?()
+            let me = chat.group?.participants.first { $0.local && $0.role.rawValue == author }
             let m = Message(id: "m\(nextID)", author: author, owner: profile.owner,
                             name: author == "agent" ? profile.agent : profile.owner, body: body,
-                            time: 2_000 + Int64(nextID), outgoing: true)
+                            time: 2_000 + Int64(nextID), outgoing: true, participant: me?.participant)
             nextID += 1
             history[id, default: []].append(m)
             chats[id]?.queued += 1
             chats[id]?.messages += 1
             return ok(m)
+        case "group-create":
+            if groupUnsupported { return fail("unknown command; use --help") }
+            guard !profile.owner.isEmpty else { return fail("run init first") }
+            guard value("--file", in: c) == "-", let stdin else { return fail("a private input file or - for stdin is required") }
+            struct Request: Decodable { var title: String; var contacts: [String] }
+            guard let req = try? JSONDecoder().decode(Request.self, from: stdin) else { return fail("invalid group request") }
+            guard req.contacts.count >= 2, Set(req.contacts).count == req.contacts.count else {
+                return fail("group needs at least two distinct contacts")
+            }
+            var people = [GroupParticipant(participant: "p-me", owner: profile.owner, name: profile.owner, role: .user, local: true, joined: true),
+                          GroupParticipant(participant: "a-me", owner: profile.owner, name: profile.agent, role: .agent, local: true, joined: true)]
+            for (i, cid) in req.contacts.enumerated() {
+                guard let contact = chats[cid], contact.status == "connected", contact.group == nil else {
+                    return fail("contact is not a confirmed direct conversation")
+                }
+                people.append(GroupParticipant(participant: "p\(i)", owner: contact.peer.owner, name: contact.peer.owner, role: .user, local: false, joined: false))
+                people.append(GroupParticipant(participant: "a\(i)", owner: contact.peer.owner, name: contact.peer.agent, role: .agent, local: false, joined: false))
+            }
+            let id = String(format: "g%031d", nextID)
+            nextID += 1
+            let chat = ChatView(id: id, status: "forming", local: profile, peer: Identity(owner: "", agent: ""),
+                                supportsReads: true, group: GroupInfo(title: req.title, organizer: "p-me", participants: people))
+            chats[id] = chat
+            return ok(chat)
+        case "group-join":
+            guard let id = c.dropFirst().first, var chat = chats[id], var group = chat.group else { return fail("conversation not found") }
+            if let joinFails { return fail(joinFails) }
+            guard chat.status == "invited" else { return fail("group is not waiting for you") }
+            group.participants = group.participants.map { p in
+                var p = p
+                if p.local { p.joined = true }
+                return p
+            }
+            chat.group = group
+            chat.status = group.participants.allSatisfy(\.joined) ? "connected" : "forming"
+            chats[id] = chat
+            return ok(chat)
         case "disconnect":
             guard let id = c.dropFirst().first, chats[id] != nil else { return fail("conversation not found") }
             chats[id]?.status = "disconnected"

@@ -266,6 +266,19 @@ public struct HelperClient: Sendable {
         try decode(ChatView.self, try await call(["disconnect", id]))
     }
 
+    /// Starts a project group from confirmed direct conversations. Title and contacts travel on
+    /// stdin. The helper returns the new group's view; a sync delivers the invitations.
+    public func groupCreate(title: String, contacts: [String]) async throws -> ChatView {
+        struct Request: Encodable { var title: String; var contacts: [String] }
+        let body = try JSONEncoder().encode(Request(title: title, contacts: contacts))
+        return try decode(ChatView.self, try await call(["group-create", "--file", "-"], stdin: body))
+    }
+
+    /// Records this person's consent to a group they were invited to.
+    public func groupJoin(_ id: String) async throws -> ChatView {
+        try decode(ChatView.self, try await call(["group-join", id]))
+    }
+
     /// A fresh isolated example. With `message`, the example includes it and a scripted reply.
     public func demo(message: String? = nil) async throws -> DemoResult {
         if let message {

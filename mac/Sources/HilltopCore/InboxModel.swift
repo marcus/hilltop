@@ -181,6 +181,8 @@ public final class InboxModel: ObservableObject {
 
     private func sortChats(_ list: [ChatView]) -> [ChatView] {
         list.sorted { a, b in
+            // A group waiting for this person's answer comes first.
+            if (a.phase == .invited) != (b.phase == .invited) { return a.phase == .invited }
             if a.phase.isLive != b.phase.isLive { return a.phase.isLive }
             return Presentation.title(a).localizedStandardCompare(Presentation.title(b)) == .orderedAscending
         }
@@ -320,6 +322,64 @@ public final class InboxModel: ObservableObject {
         }
         await refreshList()
         if selection == .chat(id) { await loadHistory(id) }
+    }
+
+    // MARK: Project groups
+
+    /// Connected direct chats that can introduce someone to a new group.
+    public var groupContacts: [ChatView] { GroupRules.eligibleContacts(chats) }
+
+    /// Starts a fixed group with the people from these direct chats, then syncs the group and
+    /// those chats so the invitations go out. Nothing from the direct chats is shared.
+    @discardableResult
+    public func createGroup(title: String, contacts: [String]) async throws -> ChatView {
+        if let reason = GroupRules.refusal(title: title, contacts: contacts, eligible: groupContacts) {
+            throw Refusal(message: reason)
+        }
+        let chat = try await helper.groupCreate(title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                                                contacts: contacts)
+        await syncQuietly([chat.id] + contacts)
+        await refreshList()
+        selection = .chat(chat.id)
+        return chat
+    }
+
+    /// The person chose Join on a group invitation. Syncs the group and the live direct chats,
+    /// which may carry the answer back to the organizer during setup.
+    public func joinGroup(_ id: String) async {
+        do {
+            _ = try await helper.groupJoin(id)
+        } catch {
+            notice = error.localizedDescription
+            await refreshList()
+            return
+        }
+        let direct = chats.filter { !$0.isGroup && $0.phase == .connected }.map(\.id)
+        await syncQuietly([id] + direct)
+        await refreshList()
+        if selection == .chat(id) { await loadHistory(id) }
+    }
+
+    /// Declines a group invitation or ends a group: the same helper action as disconnecting.
+    public func declineGroup(_ id: String) async {
+        await disconnect(id)
+    }
+
+    /// Syncs each conversation once, recording offline state but not interrupting for busy or
+    /// offline results; the automatic sync retries them.
+    private func syncQuietly(_ ids: [String]) async {
+        var seen: Set<String> = []
+        var reached = false, sawOffline = false
+        for id in ids where seen.insert(id).inserted {
+            do {
+                _ = try await helper.sync(id)
+                reached = true
+            } catch let e as HelperError where e.isOffline {
+                sawOffline = true
+            } catch {
+            }
+        }
+        if reached { offline = false } else if sawOffline { offline = true }
     }
 
     // MARK: Pairing

@@ -131,14 +131,14 @@ struct MessageStatus: View {
     @State private var showDetails = false
 
     static func text(_ message: Message, chat: ChatView?) -> String? {
-        let parts = [Presentation.receipt(message),
-                     Presentation.readSummary(message, readsEnabled: chat?.readsEnabled == true)].compactMap { $0 }
+        let parts = [Presentation.receipt(message, chat: chat),
+                     Presentation.readSummary(message, readsEnabled: chat?.readsEnabled == true, chat: chat)].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     var body: some View {
-        let receipt = Presentation.receipt(message)
-        let read = Presentation.readSummary(message, readsEnabled: chat?.readsEnabled == true)
+        let receipt = Presentation.receipt(message, chat: chat)
+        let read = Presentation.readSummary(message, readsEnabled: chat?.readsEnabled == true, chat: chat)
         Button {
             if chat != nil { showDetails = true }
         } label: {
@@ -161,7 +161,7 @@ struct MessageStatus: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help([Presentation.receiptHelp(message), read.map { _ in Presentation.readHelp }]
+        .help([Presentation.receiptHelp(message, chat: chat), read.map { _ in Presentation.readHelp }]
             .compactMap { $0 }.joined(separator: " "))
         .accessibilityLabel([receipt, read].compactMap { $0 }.joined(separator: ". "))
         .accessibilityHint(chat != nil ? "Shows message details" : "")

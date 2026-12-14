@@ -27,9 +27,11 @@ public struct ChatView: Codable, Equatable, Identifiable, Hashable, Sendable {
     /// The conversation exchanges per-person and per-agent reads. Absent (older conversations
     /// and older helpers) means no: the app shows delivery only and never marks anything read.
     public var supportsReads: Bool? = nil
+    /// Present on project groups: the title, organizer and fixed roster. Nil on direct chats.
+    public var group: GroupInfo? = nil
 
     public init(id: String, status: String, local: Identity, peer: Identity, queued: Int = 0, messages: Int = 0,
-                next: String = "", supportsReads: Bool? = nil) {
+                next: String = "", supportsReads: Bool? = nil, group: GroupInfo? = nil) {
         self.id = id
         self.status = status
         self.local = local
@@ -38,10 +40,81 @@ public struct ChatView: Codable, Equatable, Identifiable, Hashable, Sendable {
         self.messages = messages
         self.next = next
         self.supportsReads = supportsReads
+        self.group = group
     }
 
     public var phase: ChatPhase { ChatPhase(rawValue: status) ?? .unknown }
     public var readsEnabled: Bool { supportsReads == true }
+    public var isGroup: Bool { group != nil }
+}
+
+/// A project group's fixed membership as the helper reports it. The organizer introduced
+/// everyone and vouches for the roster; after that all members are peers.
+public struct GroupInfo: Codable, Equatable, Hashable, Sendable {
+    public var title: String
+    /// Participant ID of the organizing person.
+    public var organizer: String
+    /// One record per person and per agent, in the helper's order.
+    public var participants: [GroupParticipant]
+
+    public init(title: String, organizer: String, participants: [GroupParticipant]) {
+        self.title = title
+        self.organizer = organizer
+        self.participants = participants
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        organizer = try c.decodeIfPresent(String.self, forKey: .organizer) ?? ""
+        participants = try c.decodeIfPresent([GroupParticipant].self, forKey: .participants) ?? []
+    }
+
+    public func participant(_ id: String?) -> GroupParticipant? {
+        guard let id else { return nil }
+        return participants.first { $0.participant == id }
+    }
+
+    public var people: [GroupParticipant] { participants.filter { $0.role == .user } }
+    public var agents: [GroupParticipant] { participants.filter { $0.role == .agent } }
+    /// People on other Macs: the installations whose delivery receipts count.
+    public var otherPeople: [GroupParticipant] { people.filter { !$0.local } }
+    public var organizerRecord: GroupParticipant? { participant(organizer) }
+    public var isOrganizer: Bool { organizerRecord?.local == true }
+}
+
+/// One person or agent in a group. The ID is opaque and the same on every member's Mac; names are
+/// labels people chose and may repeat.
+public struct GroupParticipant: Codable, Equatable, Hashable, Sendable, Identifiable {
+    public var participant: String
+    public var owner: String
+    public var name: String
+    public var role: ReadRecord.Role
+    public var local: Bool
+    /// This person (or their agent) has consented to the group.
+    public var joined: Bool
+
+    public var id: String { participant }
+
+    public init(participant: String, owner: String, name: String, role: ReadRecord.Role, local: Bool, joined: Bool) {
+        self.participant = participant
+        self.owner = owner
+        self.name = name
+        self.role = role
+        self.local = local
+        self.joined = joined
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        participant = try c.decode(String.self, forKey: .participant)
+        owner = try c.decodeIfPresent(String.self, forKey: .owner) ?? ""
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        // An unknown role must not hide the whole inbox; show it as a person.
+        role = (try? c.decode(ReadRecord.Role.self, forKey: .role)) ?? .user
+        local = try c.decodeIfPresent(Bool.self, forKey: .local) ?? false
+        joined = try c.decodeIfPresent(Bool.self, forKey: .joined) ?? false
+    }
 }
 
 /// Conversation lifecycle as the Go service reports it.
@@ -51,6 +124,10 @@ public enum ChatPhase: String, Sendable {
     case waitingForConfirmation = "waiting_for_confirmation"
     case connected
     case disconnected
+    /// A project group offered to this Mac, waiting for the person to join or decline.
+    case invited
+    /// A project group waiting for everyone to join.
+    case forming
     case unknown
 
     /// Phases where a sync can still change something.
@@ -72,15 +149,19 @@ public struct Message: Codable, Equatable, Identifiable, Hashable, Sendable {
     public var canceled: Bool
     /// Who has seen this message, one record per person or agent. Empty on legacy conversations.
     public var reads: [ReadRecord]
+    /// In a group, the author's roster ID. Nil in direct chats.
+    public var participant: String?
+    /// In a group, the people whose Macs saved this message (device receipts, never reads).
+    public var deliveredTo: [String]
 
     enum CodingKeys: String, CodingKey {
-        case id, author, owner, name, body, time, outgoing, sent, arrived, canceled, reads
+        case id, author, owner, name, body, time, outgoing, sent, arrived, canceled, reads, participant, deliveredTo
         case replyTo = "reply_to"
     }
 
     public init(id: String, author: String, owner: String, name: String, body: String, replyTo: String? = nil,
                 time: Int64, outgoing: Bool, sent: Bool = false, arrived: Bool = false, canceled: Bool = false,
-                reads: [ReadRecord] = []) {
+                reads: [ReadRecord] = [], participant: String? = nil, deliveredTo: [String] = []) {
         self.id = id
         self.author = author
         self.owner = owner
@@ -93,6 +174,8 @@ public struct Message: Codable, Equatable, Identifiable, Hashable, Sendable {
         self.arrived = arrived
         self.canceled = canceled
         self.reads = reads
+        self.participant = participant
+        self.deliveredTo = deliveredTo
     }
 
     public init(from decoder: Decoder) throws {
@@ -109,6 +192,26 @@ public struct Message: Codable, Equatable, Identifiable, Hashable, Sendable {
         arrived = try c.decodeIfPresent(Bool.self, forKey: .arrived) ?? false
         canceled = try c.decodeIfPresent(Bool.self, forKey: .canceled) ?? false
         reads = try c.decodeIfPresent([ReadRecord].self, forKey: .reads) ?? []
+        participant = try c.decodeIfPresent(String.self, forKey: .participant)
+        deliveredTo = try c.decodeIfPresent([String].self, forKey: .deliveredTo) ?? []
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(author, forKey: .author)
+        try c.encode(owner, forKey: .owner)
+        try c.encode(name, forKey: .name)
+        try c.encode(body, forKey: .body)
+        try c.encodeIfPresent(replyTo, forKey: .replyTo)
+        try c.encode(time, forKey: .time)
+        try c.encode(outgoing, forKey: .outgoing)
+        try c.encode(sent, forKey: .sent)
+        try c.encode(arrived, forKey: .arrived)
+        try c.encode(canceled, forKey: .canceled)
+        try c.encode(reads, forKey: .reads)
+        try c.encodeIfPresent(participant, forKey: .participant)
+        if !deliveredTo.isEmpty { try c.encode(deliveredTo, forKey: .deliveredTo) }
     }
 
     public var isAgent: Bool { author == "agent" }

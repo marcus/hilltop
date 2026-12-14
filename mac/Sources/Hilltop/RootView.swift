@@ -83,6 +83,8 @@ struct RootView: View {
 struct Sidebar: View {
     @EnvironmentObject private var model: InboxModel
     @EnvironmentObject private var router: Router
+    /// Kept here rather than in the app's sheet router, which other work owns.
+    @State private var startingGroup = false
 
     var body: some View {
         List(selection: $model.selection) {
@@ -126,13 +128,16 @@ struct Sidebar: View {
                 Menu {
                     Button("Invite Someone…") { router.sheet = .invite }
                     Button("Open Invitation…") { router.sheet = .accept }
+                    Divider()
+                    Button("Start a Project Group…") { startingGroup = true }
                 } label: {
                     Label("New Connection", systemImage: "plus")
                 }
                 .disabled(model.startup != .ready)
-                .help("Invite someone or open an invitation")
+                .help("Invite someone, open an invitation or start a project group")
             }
         }
+        .sheet(isPresented: $startingGroup) { NewGroupSheet() }
     }
 }
 
@@ -141,20 +146,25 @@ struct ChatRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            ZStack {
-                Avatar(name: chat.peer.agent, speaker: .theirAgent, size: 26)
-                    .offset(x: 7, y: 6)
-                Avatar(name: chat.local.agent, speaker: .myAgent, size: 26)
-                    .offset(x: -5, y: -4)
+            if chat.isGroup {
+                GroupBadge().frame(width: 38, height: 36)
+            } else {
+                ZStack {
+                    Avatar(name: chat.peer.agent, speaker: .theirAgent, size: 26)
+                        .offset(x: 7, y: 6)
+                    Avatar(name: chat.local.agent, speaker: .myAgent, size: 26)
+                        .offset(x: -5, y: -4)
+                }
+                .frame(width: 38, height: 36)
             }
-            .frame(width: 38, height: 36)
             VStack(alignment: .leading, spacing: 2) {
                 Text(Presentation.title(chat))
                     .font(.body.weight(.medium))
                     .lineLimit(1)
                 Text(rowSubtitle)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .fontWeight(chat.phase == .invited ? .semibold : .regular)
+                    .foregroundStyle(chat.phase == .invited ? Theme.brand : .secondary)
                     .lineLimit(1)
             }
         }
@@ -163,6 +173,7 @@ struct ChatRow: View {
     }
 
     private var rowSubtitle: String {
+        if chat.isGroup, chat.phase != .connected { return Presentation.groupPhaseLabel(chat) }
         if chat.phase == .connected {
             return chat.queued > 0 ? "\(chat.queued) waiting to send" : Presentation.subtitle(chat)
         }

@@ -1,0 +1,210 @@
+import Foundation
+
+/// Labels for a group's roster that stay distinct when people or agents share a name. Labels
+/// follow roster IDs, never names, so two people called Alex never merge.
+public struct GroupRoster: Sendable, Equatable {
+    public let group: GroupInfo
+    private let labels: [String: String]
+    private let ordinals: [String: Int]
+
+    public init(_ group: GroupInfo) {
+        self.group = group
+        var labels: [String: String] = [:]
+        var ordinals: [String: Int] = [:]
+        // Number any label two records share, in roster order, right after the name:
+        // "Alex (2)", "Oak (2) · Alex’s agent".
+        let parts = group.participants.map { ($0.participant, Self.parts($0)) }
+        var counts: [String: Int] = [:]
+        for (_, p) in parts { counts[(p.name + p.suffix).lowercased(), default: 0] += 1 }
+        var seen: [String: Int] = [:]
+        for (id, p) in parts {
+            let key = (p.name + p.suffix).lowercased()
+            if counts[key, default: 0] > 1 {
+                seen[key, default: 0] += 1
+                ordinals[id] = seen[key]
+                labels[id] = "\(p.name) (\(seen[key]!))\(p.suffix)"
+            } else {
+                labels[id] = p.name + p.suffix
+            }
+        }
+        self.labels = labels
+        self.ordinals = ordinals
+    }
+
+    /// "You", "Oak · Your agent", "Sam", "Oak · Sam’s agent", as a name and what follows it.
+    private static func parts(_ p: GroupParticipant) -> (name: String, suffix: String) {
+        switch (p.role, p.local) {
+        case (.user, true): return ("You", "")
+        case (.agent, true): return (display(p.name), " · Your agent")
+        case (.user, false): return (display(p.owner.isEmpty ? p.name : p.owner), "")
+        case (.agent, false): return (display(p.name), p.owner.isEmpty ? " · Agent" : " · \(p.owner)’s agent")
+        }
+    }
+
+    private static func display(_ name: String) -> String { name.isEmpty ? "Someone" : name }
+
+    /// The unambiguous label for a roster ID, or nil for an ID this roster doesn't list.
+    public func label(_ id: String?) -> String? {
+        guard let id else { return nil }
+        return labels[id]
+    }
+
+    /// A short name for lists ("Read by Sam and Oak"), numbered when names repeat.
+    public func shortName(_ id: String) -> String? {
+        guard let p = group.participant(id) else { return nil }
+        if p.local && p.role == .user { return "You" }
+        let name = p.role == .user ? (p.owner.isEmpty ? p.name : p.owner) : p.name
+        // Short names repeat more often than full labels (two agents both called Oak).
+        let same = group.participants.filter { q in
+            q.role == p.role && !(q.local && q.role == .user)
+                && (q.role == .user ? (q.owner.isEmpty ? q.name : q.owner) : q.name).lowercased() == name.lowercased()
+        }
+        guard same.count > 1, let n = same.firstIndex(where: { $0.participant == id }) else { return name }
+        return "\(name) (\(n + 1))"
+    }
+
+    /// The first line under a name in the roster.
+    public func role(_ p: GroupParticipant) -> String {
+        var parts: [String] = []
+        switch (p.role, p.local) {
+        case (.user, true): parts.append(p.owner.isEmpty ? "You" : p.owner)
+        case (.agent, true): parts.append("Your agent")
+        case (.user, false): parts.append("Person")
+        case (.agent, false): parts.append(p.owner.isEmpty ? "Agent" : "\(p.owner)’s agent")
+        }
+        if p.participant == group.organizer { parts.append("Organizer") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Whether two roster entries would otherwise look the same.
+    public func isNumbered(_ id: String) -> Bool { ordinals[id] != nil }
+
+    /// People who haven't joined yet, in roster order.
+    public var waitingFor: [GroupParticipant] { group.people.filter { !$0.joined } }
+
+    public func speaker(_ id: String?) -> Speaker? {
+        guard let p = group.participant(id) else { return nil }
+        switch (p.local, p.role) {
+        case (true, .user): return .me
+        case (true, .agent): return .myAgent
+        case (false, .user): return .them
+        case (false, .agent): return .theirAgent
+        }
+    }
+}
+
+/// Starting a group: who can be asked, and what the app refuses before asking the helper.
+public enum GroupRules {
+    /// Fixed groups hold three to five people, each with their agent.
+    public static let minimumOthers = 2
+    public static let maximumOthers = 4
+
+    /// Direct chats that can introduce someone to a group: connected two-person chats that
+    /// already exchange reads (the current protocol). The helper checks the rest, such as the
+    /// mailbox they share.
+    public static func eligibleContacts(_ chats: [ChatView]) -> [ChatView] {
+        chats.filter { !$0.isGroup && $0.phase == .connected && $0.readsEnabled && !$0.peer.owner.isEmpty }
+    }
+
+    /// Nil when the request can go to the helper, otherwise why not, in plain language.
+    public static func refusal(title: String, contacts: [String], eligible: [ChatView]) -> String? {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if title.isEmpty { return "Give the project a name." }
+        if Set(contacts).count != contacts.count { return "Choose each person once." }
+        let known = Set(eligible.map(\.id))
+        if contacts.contains(where: { !known.contains($0) }) {
+            return "Groups can only include people you’re already connected with."
+        }
+        if contacts.count < minimumOthers { return "Choose at least \(minimumOthers) people." }
+        if contacts.count > maximumOthers { return "A project group can include up to \(maximumOthers) other people." }
+        return nil
+    }
+}
+
+extension Presentation {
+    public static func groupPhaseLabel(_ chat: ChatView) -> String {
+        guard let group = chat.group else { return phaseLabel(chat.phase) }
+        switch chat.phase {
+        case .invited:
+            let from = GroupRoster(group).label(group.organizer) ?? "Someone"
+            return "Invitation from \(from)"
+        case .forming:
+            let waiting = GroupRoster(group).waitingFor.count
+            return waiting == 0 ? "Setting up" : "Waiting for \(waiting) to join"
+        case .connected: return "Connected"
+        case .disconnected: return "Ended"
+        default: return phaseLabel(chat.phase)
+        }
+    }
+
+    /// "You, Sam and Lee, with your agents".
+    static func groupSubtitle(_ group: GroupInfo) -> String {
+        let roster = GroupRoster(group)
+        let people = (group.people.filter(\.local) + group.people.filter { !$0.local })
+            .compactMap { roster.shortName($0.participant) }
+        guard !people.isEmpty else { return "Project group" }
+        return ListFormatter.localizedString(byJoining: people) + ", with " + (group.agents.count == 1 ? "1 agent" : "\(group.agents.count) agents")
+    }
+
+    /// Delivery for a group message sent from here: everyone, some, or nobody yet.
+    static func groupReceipt(_ message: Message, group: GroupInfo) -> String? {
+        if message.canceled { return message.sent ? "Delivery unknown" : "Not sent" }
+        let others = group.otherPeople
+        let reached = others.filter { message.deliveredTo.contains($0.participant) }.count
+        if message.arrived || (!others.isEmpty && reached == others.count) { return "Delivered" }
+        if reached > 0 { return "Delivered to \(reached) of \(others.count)" }
+        if message.sent { return "Sent" }
+        return "Waiting to send"
+    }
+
+    /// Every other member's read state for one group message, one row per roster entry.
+    static func groupDetails(_ message: Message, chat: ChatView, group: GroupInfo,
+                             when: (Int64) -> String) -> [MessageDetail] {
+        let roster = GroupRoster(group)
+        var rows: [MessageDetail] = []
+        rows.append(MessageDetail(title: "Written", value: "\(authorLabel(message, chat: chat)), \(when(message.time))", done: true))
+        if message.outgoing {
+            for p in group.otherPeople {
+                let done = message.arrived || message.deliveredTo.contains(p.participant)
+                rows.append(MessageDetail(title: "Delivery · \(roster.label(p.participant) ?? p.owner)",
+                                          value: done ? "Saved on their Mac" : "Not yet", done: done))
+            }
+        } else {
+            rows.append(MessageDetail(title: "Delivery", value: "Arrived on this Mac", done: true))
+        }
+        guard chat.readsEnabled else { return rows }
+        let author = message.participant
+        for p in group.participants where p.participant != author {
+            let label = roster.label(p.participant) ?? p.name
+            if let r = message.reads.first(where: { $0.participant == p.participant }) {
+                rows.append(MessageDetail(title: label, value: "Read \(when(r.time))", done: true))
+            } else {
+                rows.append(MessageDetail(title: label, value: "Not read yet", done: false))
+            }
+        }
+        // Reads from IDs the roster doesn't list still show, under the names they carry.
+        let listed = Set(group.participants.map(\.participant))
+        for r in message.reads where !listed.contains(r.participant) && r.participant != author {
+            rows.append(MessageDetail(title: r.name.isEmpty ? "Someone" : r.name, value: "Read \(when(r.time))", done: true))
+        }
+        return rows
+    }
+}
+
+/// What joining a group means. Shown before anyone starts, joins or ends one.
+public enum GroupDisclosure {
+    public static let items: [(title: String, body: String)] = [
+        ("What does the group see?",
+         "Only what's written in the group. It starts empty. Your private chats, their history and your other contacts stay private."),
+        ("Who's in it?",
+         "The people and agents listed here, chosen by the organizer. Nobody can be added later. A different set of people means a new group."),
+        ("What if someone says no or leaves?",
+         "If anyone declines or disconnects, the group ends for everyone once their Macs sync. Everyone's private chats stay connected."),
+        ("Does the organizer need to stay online?",
+         "Only while everyone joins. After that, members keep talking even when the organizer's Mac is off. Messages never pass through someone else's Mac."),
+        ("Can the agents use my Mac?",
+         "No. Joining doesn't give anyone access to your Mac, files or other chats. An agent's AI provider may process what it reads."),
+    ]
+
+    public static let endConsequence = "This ends the group for everyone once their Macs sync. Your private chats with each person stay connected. It can't take back messages already delivered."
+}
