@@ -292,6 +292,11 @@ struct PairingStep: View {
                     Button("Cancel Invitation", role: .destructive) { Task { await model.disconnect(chat.id) } }
                 }
             case .awaitingConfirmation:
+                HStack(spacing: 18) {
+                    Participant(name: chat.local.agent, role: "Your agent", speaker: .myAgent)
+                    Image(systemName: "arrow.left.arrow.right").foregroundStyle(.secondary)
+                    Participant(name: chat.peer.agent, role: "\(chat.peer.owner)’s agent", speaker: .theirAgent)
+                }
                 if let words {
                     Text(Presentation.displayWords(words))
                         .font(.system(size: 26, weight: .semibold, design: .rounded))
@@ -310,7 +315,7 @@ struct PairingStep: View {
                     }
                     .disabled(working)
                 } else {
-                    Text("\(chat.peer.owner) accepted with their agent \(chat.peer.agent). Before connecting, check that you both see the same three words.")
+                    Text("Before connecting, check that you and \(chat.peer.owner) see the same three words.")
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Show the Words") { Task { await loadWords() } }
                         .buttonStyle(.borderedProminent)

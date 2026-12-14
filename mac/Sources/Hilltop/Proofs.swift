@@ -24,10 +24,10 @@ enum ProofRenderer {
         let router = Router()
         var written: [String] = []
 
-        func shoot<V: View>(_ name: String, _ view: V) {
+        func shoot<V: View>(_ name: String, _ view: V, sample: InboxModel? = nil) {
             for scheme in [ColorScheme.light, .dark] {
                 let file = output.appendingPathComponent("\(name)-\(scheme == .light ? "light" : "dark").png")
-                if render(view.environmentObject(model).environmentObject(router), scheme: scheme, to: file) {
+                if render(view.environmentObject(sample ?? model).environmentObject(router), scheme: scheme, to: file) {
                     written.append(file.lastPathComponent)
                 }
             }
@@ -46,22 +46,26 @@ enum ProofRenderer {
         }.padding(24))
         let preview = InvitationPreview(id: "proof", inviter: Identity(owner: "Sam", agent: "Finch"),
                                         expires: Int64(Date().timeIntervalSince1970) + 900,
-                                        relay: "https://relay.hilltop.opentangle.com")
+                                        relay: "https://relay.example.test")
         // Before setup when the state is fresh: the names step is part of the same sheet.
         shoot("open-invitation", AcceptSheet(showing: preview))
         await model.loadMailbox()
         shoot("invite-local-only", InviteSheet())
         // The configured and unconfigured mailbox states, answered by a fixed fictional profile
         // so they render even with a helper that predates `mailbox`.
-        for (name, relay) in [("invite-mailbox", "https://relay.hilltop.opentangle.com"), ("invite-no-mailbox", "")] {
+        for (name, relay) in [("invite-mailbox", "https://relay.example.test"), ("invite-no-mailbox", "")] {
             let sample = InboxModel(helper: HelperClient(runner: SampleMailboxRunner(relay: relay), state: nil),
                                     uiStore: UIStateStore(directory: (state ?? output).appendingPathComponent("mac-app-sample")))
             await sample.start()
             await sample.loadMailbox()
-            for scheme in [ColorScheme.light, .dark] {
-                let file = output.appendingPathComponent("\(name)-\(scheme == .light ? "light" : "dark").png")
-                if render(InviteSheet().environmentObject(sample).environmentObject(router), scheme: scheme, to: file) {
-                    written.append(file.lastPathComponent)
+            shoot(name, InviteSheet(), sample: sample)
+            if !relay.isEmpty {
+                shoot("accept-agent", AcceptSheet(showing: preview, agent: "Oak"), sample: sample)
+                shoot("group-agent", NewGroupSheet(title: "Garden", chosen: ["oak-sam", "oak-lee"]), sample: sample)
+                shoot("group-mixed", NewGroupSheet(title: "Garden", chosen: ["wren-sam", "oak-lee"]), sample: sample)
+                if var chat = sample.chats.first(where: { $0.id == "oak-sam" }) {
+                    chat.status = "awaiting_confirmation"
+                    shoot("check-agents", PairingStep(chat: chat), sample: sample)
                 }
             }
         }
@@ -135,7 +139,14 @@ private struct SampleMailboxRunner: CommandRunner {
         let json: Any
         switch arguments.first {
         case "profile": json = ["owner": "Robin", "agent": "Wren"]
-        case "status": json = [Any]()
+        case "status":
+            let chats = [("wren-sam", "Wren", "Sam", "Finch"), ("oak-sam", "Oak", "Sam", "Finch"),
+                         ("oak-lee", "Oak", "Lee", "Heron")].map { id, agent, friend, other in
+                ChatView(id: id, status: "connected", local: Identity(owner: "Robin", agent: agent),
+                         peer: Identity(owner: friend, agent: other), supportsGroups: true)
+            }
+            return CommandOutput(status: 0, stdout: try JSONEncoder().encode(chats), stderr: Data())
+        case "history": json = [Any]()
         case "mailbox": json = ["configured": !relay.isEmpty, "relay": relay] as [String: Any]
         default: return CommandOutput(status: 1, stdout: Data(), stderr: Data(#"{"error":"unknown command"}"#.utf8))
         }

@@ -105,6 +105,11 @@ extension Presentation {
                 return "Read by everyone"
             }
             if names.count > 3 { names = Array(names.prefix(2)) + ["\(names.count - 2) others"] }
+        } else if let chat, chat.local.agent == chat.peer.agent {
+            // Even a single read by "Oak" is ambiguous if both friends chose that name.
+            names = readers.map { reader in
+                reader.role == .agent ? agentLabel(chat, local: reader.local) : reader.name
+            }.filter { !$0.isEmpty }
         } else {
             names = readers.map(\.name).filter { !$0.isEmpty }
         }
@@ -113,6 +118,11 @@ extension Presentation {
     }
 
     public static let readHelp = "Read means it appeared on that person’s screen, or that agent marked it read. It doesn’t mean they’ve acted on it."
+
+    private static func agentLabel(_ chat: ChatView, local: Bool) -> String {
+        if local { return "\(chat.local.agent) (your agent)" }
+        return chat.peer.owner.isEmpty ? chat.peer.agent : "\(chat.peer.agent) (\(chat.peer.owner)’s agent)"
+    }
 
     /// The full story of one message: delivery, then each other participant's read.
     public static func details(_ message: Message, chat: ChatView) -> [MessageDetail] {
@@ -131,9 +141,9 @@ extension Presentation {
         let authorRole: ReadRecord.Role = message.isAgent ? .agent : .user
         let people: [(local: Bool, role: ReadRecord.Role, label: String)] = [
             (true, .user, "You"),
-            (true, .agent, "\(chat.local.agent) (your agent)"),
+            (true, .agent, agentLabel(chat, local: true)),
             (false, .user, chat.peer.owner),
-            (false, .agent, chat.peer.owner.isEmpty ? chat.peer.agent : "\(chat.peer.agent) (\(chat.peer.owner)’s agent)"),
+            (false, .agent, agentLabel(chat, local: false)),
         ]
         for p in people where !(p.local == message.outgoing && p.role == authorRole) && !p.label.isEmpty {
             if let r = message.reads.first(where: { $0.local == p.local && $0.role == p.role }) {

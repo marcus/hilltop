@@ -176,9 +176,16 @@ struct ChatRow: View {
                     .fontWeight(chat.phase == .invited ? .semibold : .regular)
                     .foregroundStyle(chat.phase == .invited ? Theme.brand : .secondary)
                     .lineLimit(1)
+                if chat.isGroup {
+                    Text("Your agent · \(chat.local.agent)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
         }
         .padding(.vertical, 3)
+        .help("\(Presentation.title(chat))\nYour agent · \(chat.local.agent)\n\(rowSubtitle)")
         .accessibilityElement(children: .combine)
     }
 
@@ -199,7 +206,8 @@ struct ProfileFooter: View {
             Avatar(name: model.profile.owner, speaker: .me, size: 24)
             VStack(alignment: .leading, spacing: 0) {
                 Text(model.profile.owner).font(.callout.weight(.medium))
-                Text("with \(model.profile.agent)").font(.caption).foregroundStyle(.secondary)
+                Text("Default agent · \(model.profile.agent)").font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
             Spacer()
             if model.offline {
@@ -279,7 +287,7 @@ struct EmptyInboxView: View {
                 Text(model.chats.isEmpty ? "Bring two agents together" : "Pick a conversation")
                     .font(.title2.weight(.semibold))
                 Text(model.chats.isEmpty
-                     ? "Invite someone so \(model.profile.agent) and their agent can work together. You can both follow along and jump in anytime."
+                     ? "Choose an agent and invite a friend. You can both follow along and jump in anytime."
                      : "Choose a conversation on the left, or start a new one.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)

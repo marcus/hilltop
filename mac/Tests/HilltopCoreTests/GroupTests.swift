@@ -143,6 +143,55 @@ final class GroupTests: XCTestCase {
         XCTAssertFalse(model.groupContacts.contains { $0.id == group.id })
     }
 
+    func testGroupUsesCommonAgentOfSelectedChatsAndRefusesMixedAgentsLocally() async throws {
+        let fake = contactsFake()
+        let oak = Identity(owner: "Robin", agent: "Oak")
+        fake.chats["c-lee"]?.local = oak
+        fake.chats["c-sam-oak"] = ChatView(id: "c-sam-oak", status: "connected", local: oak,
+                                          peer: .init(owner: "Sam", agent: "Finch"), supportsGroups: true)
+        let model = makeModel(fake)
+        await model.start()
+        await model.historyTask?.value
+        let mixed = ["c-sam", "c-lee"]
+        XCTAssertNil(GroupRules.organizerAgent(contacts: mixed, eligible: model.groupContacts))
+        do {
+            try await model.createGroup(title: "Garden", contacts: mixed)
+            XCTFail("expected mixed local agents to be refused")
+        } catch let error as Refusal {
+            XCTAssertTrue(error.message.contains("same agent"))
+        }
+        XCTAssertFalse(fake.calls.contains { $0.command.first == "group-create" })
+
+        let matching = ["c-sam-oak", "c-lee"]
+        XCTAssertEqual(GroupRules.organizerAgent(contacts: matching, eligible: model.groupContacts), "Oak")
+        let group = try await model.createGroup(title: "Garden", contacts: matching)
+        await model.historyTask?.value
+        XCTAssertEqual(model.selectedChat?.local, oak)
+        XCTAssertEqual(model.profile.agent, "Wren")
+        let roster = GroupRoster(try XCTUnwrap(group.group))
+        let mine = try XCTUnwrap(roster.group.agents.first(where: \.local))
+        XCTAssertEqual(roster.label(mine.id), "Oak · Your agent")
+
+        // Simulate everyone joining before any messages are exchanged.
+        var connected = group
+        connected.status = "connected"
+        connected.group?.participants = roster.group.participants.map { member in
+            var member = member
+            member.joined = true
+            return member
+        }
+        fake.chats[group.id] = connected
+        await model.refreshList()
+        let sent = try await model.helper.send(group.id, body: "Hello", as: "agent")
+        XCTAssertEqual(Presentation.authorLabel(sent, chat: model.selectedChat), "Oak · Your agent")
+        let person = try await model.helper.send(group.id, body: "Welcome")
+        _ = try await model.helper.read(group.id, as: .agent, messages: [person.id])
+        await model.loadHistory(group.id)
+        let read = try XCTUnwrap(model.messages.last)
+        XCTAssertEqual(read.reads.first?.participant, mine.id)
+        XCTAssertEqual(Presentation.readSummary(read, readsEnabled: true, chat: model.selectedChat), "Read by Oak")
+    }
+
     func testOlderHelperExplainsInsteadOfFailingSilently() async {
         let fake = contactsFake()
         fake.groupUnsupported = true

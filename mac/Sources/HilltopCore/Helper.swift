@@ -78,7 +78,7 @@ public enum HelperError: Error, Equatable, LocalizedError {
             ("pilot conversation limit", "This Mac has reached the pilot's conversation limit."),
             ("relay must be", "Use a private mailbox address like http://127.0.0.1:8787."),
             ("private pilot requires", "Use a private mailbox address like http://127.0.0.1:8787."),
-            ("owner and agent names", "Names can be up to 64 characters, without special control characters."),
+            ("owner and agent names", "Use shorter names without line breaks or control characters. Some letters take more space than others."),
             ("configure mailbox", "Add the private mailbox file you were given before starting a conversation."),
             ("choose distinct connected v2 contacts", "Choose different contacts on the same mailbox. Make sure everyone has updated Hilltop and checked for new messages."),
             ("import a private sender grant before creating hosted groups", "To start a group, add your mailbox file in Invite Someone."),
@@ -293,16 +293,19 @@ public struct HelperClient: Sendable {
         try decode(InvitationPreview.self, try await call(["preview", "--file", "-"], stdin: invitation))
     }
 
-    public func accept(invitation: Data) async throws -> ChatView {
-        try decode(ChatView.self, try await call(["accept", "--file", "-"], stdin: invitation))
+    public func accept(invitation: Data, agent: String? = nil) async throws -> ChatView {
+        var command = ["accept", "--file", "-"]
+        if let agent { command += ["--agent", agent] }
+        return try decode(ChatView.self, try await call(command, stdin: invitation))
     }
 
     /// Creates an invitation. The helper writes it to `privateFile`, which must not exist yet.
     /// Without `relay` it uses this Mac's configured private mailbox; an explicit relay is for
     /// local tests.
-    public func invite(relay: String? = nil, privateFile: URL) async throws -> ChatView {
+    public func invite(relay: String? = nil, agent: String? = nil, privateFile: URL) async throws -> ChatView {
         var command = ["invite"]
         if let relay { command += ["--relay", relay, "--protocol", "2"] }
+        if let agent { command += ["--agent", agent] }
         return try decode(ChatView.self, try await call(command + ["--out", privateFile.path]))
     }
 

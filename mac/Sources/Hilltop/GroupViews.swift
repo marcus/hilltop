@@ -10,7 +10,15 @@ struct NewGroupSheet: View {
     @State private var working = false
     @State private var error: String?
 
+    init(title: String = "", chosen: [String] = []) {
+        _title = State(initialValue: title)
+        _chosen = State(initialValue: chosen)
+    }
+
     private var contacts: [ChatView] { model.groupContacts }
+    private var organizerAgent: String? {
+        GroupRules.organizerAgent(contacts: chosen, eligible: contacts)
+    }
     private var refusal: String? {
         GroupRules.refusal(title: title, contacts: chosen, eligible: contacts)
     }
@@ -18,10 +26,11 @@ struct NewGroupSheet: View {
     var body: some View {
         PairingForm {
             SheetHeader(title: "Start a project group",
-                        subtitle: "Bring \(GroupRules.minimumOthers) to \(GroupRules.maximumOthers) people you’re already connected with into one new conversation. Each person and their agent join you and \(model.profile.agent).")
+                        subtitle: "Invite \(GroupRules.minimumOthers) to \(GroupRules.maximumOthers) people and their agents. Pick private chats where you use the same agent.")
             TextField("Project name", text: $title)
                 .textFieldStyle(.roundedBorder)
                 .font(.title3)
+                .disabled(working)
             if title.trimmingCharacters(in: .whitespacesAndNewlines).utf8.count > 64, let refusal {
                 Text(refusal).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
@@ -40,15 +49,21 @@ struct NewGroupSheet: View {
                     }
                     ForEach(contacts) { chat in
                         Toggle(isOn: binding(chat.id)) {
-                            Participant(name: chat.peer.owner, role: "with \(chat.peer.agent)", speaker: .them)
+                            HStack {
+                                Participant(name: chat.peer.owner, role: "with \(chat.peer.agent)", speaker: .them)
+                                Spacer()
+                                Text("Your agent · \(chat.local.agent)")
+                                    .font(.callout)
+                                    .foregroundStyle(Theme.brand)
+                            }
                         }
                         .toggleStyle(.checkbox)
-                        .disabled(!chosen.contains(chat.id) && chosen.count >= GroupRules.maximumOthers)
+                        .disabled(working || (!chosen.contains(chat.id) && chosen.count >= GroupRules.maximumOthers))
                     }
                 }
             }
             GroupDisclosureList(expandedByDefault: false)
-            Text("Each person sees the project name, you as organizer and everyone invited, then chooses to join. If anyone declines or later disconnects, the group ends for everyone.")
+            Text("Everyone sees the project name, organizer and guest list. If anyone declines or disconnects, the group ends for everyone.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -56,7 +71,20 @@ struct NewGroupSheet: View {
                 Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
         } actions: {
-            if working { ProgressView().controlSize(.small) }
+            if working {
+                ProgressView().controlSize(.small)
+            } else if let organizerAgent {
+                Text("Your agent · \(organizerAgent)")
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(Theme.brand)
+                    .lineLimit(2)
+                    .help(organizerAgent)
+            } else if !chosen.isEmpty {
+                Text(GroupRules.mixedAgents)
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Spacer()
             Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(working)
             Button("Send Invitations") { Task { await create() } }
@@ -64,15 +92,23 @@ struct NewGroupSheet: View {
                 .disabled(working || refusal != nil)
                 .help(refusal ?? "Invite everyone you chose")
         }
+        .onChange(of: contacts.map(\.id)) { _, ids in
+            if chosen.contains(where: { !ids.contains($0) }) {
+                chosen = []
+                error = "A chat is no longer available. Choose who to invite again."
+            }
+        }
     }
 
     private func binding(_ id: String) -> Binding<Bool> {
         Binding(get: { chosen.contains(id) }, set: { on in
+            error = nil
             if on { if !chosen.contains(id) { chosen.append(id) } } else { chosen.removeAll { $0 == id } }
         })
     }
 
     private func create() async {
+        guard !working else { return }
         working = true
         error = nil
         defer { working = false }

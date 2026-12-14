@@ -98,11 +98,20 @@ public enum GroupRules {
     /// Fixed groups hold three to five people, each with their agent.
     public static let minimumOthers = 2
     public static let maximumOthers = 4
+    public static let mixedAgents = "Choose chats where you use the same agent."
 
     /// The helper reports negotiated group support separately from read receipts.
     /// It also checks that everyone uses the same mailbox at creation time.
     public static func eligibleContacts(_ chats: [ChatView]) -> [ChatView] {
         chats.filter { !$0.isGroup && $0.phase == .connected && $0.supportsGroups == true && !$0.peer.owner.isEmpty }
+    }
+
+    /// Each introduction already names the organizer's agent. Match the helper's exact spelling.
+    public static func organizerAgent(contacts: [String], eligible: [ChatView]) -> String? {
+        let selected = eligible.filter { contacts.contains($0.id) }
+        guard selected.count == contacts.count, let agent = selected.first?.local.agent, !agent.isEmpty,
+              selected.allSatisfy({ $0.local.agent.utf8.elementsEqual(agent.utf8) }) else { return nil }
+        return agent
     }
 
     /// Nil when the request can go to the helper, otherwise why not, in plain language.
@@ -117,6 +126,7 @@ public enum GroupRules {
         }
         if contacts.count < minimumOthers { return "Choose at least \(minimumOthers) people." }
         if contacts.count > maximumOthers { return "A project group can include up to \(maximumOthers) other people." }
+        if organizerAgent(contacts: contacts, eligible: eligible) == nil { return mixedAgents }
         return nil
     }
 }
