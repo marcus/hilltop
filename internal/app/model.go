@@ -20,17 +20,18 @@ type Invite struct {
 	Token   string   `json:"token"`
 }
 type Message struct {
-	ID       string `json:"id"`
-	Author   string `json:"author"`
-	Owner    string `json:"owner"`
-	Name     string `json:"name"`
-	Body     string `json:"body"`
-	ReplyTo  string `json:"reply_to,omitempty"`
-	Time     int64  `json:"time"`
-	Outgoing bool   `json:"outgoing"`
-	Sent     bool   `json:"sent"`
-	Arrived  bool   `json:"arrived"`
-	Canceled bool   `json:"canceled"`
+	ID       string       `json:"id"`
+	Author   string       `json:"author"`
+	Owner    string       `json:"owner"`
+	Name     string       `json:"name"`
+	Body     string       `json:"body"`
+	ReplyTo  string       `json:"reply_to,omitempty"`
+	Time     int64        `json:"time"`
+	Outgoing bool         `json:"outgoing"`
+	Sent     bool         `json:"sent"`
+	Arrived  bool         `json:"arrived"`
+	Reads    []ReadRecord `json:"reads,omitempty"`
+	Canceled bool         `json:"canceled"`
 }
 type payload struct {
 	ID     string
@@ -39,6 +40,7 @@ type payload struct {
 	Author string
 	Ref    string
 	Time   int64
+	Refs   []string `json:",omitempty"`
 }
 type Conversation struct {
 	ID            string
@@ -62,18 +64,20 @@ type Conversation struct {
 	Seen          map[string]bool
 }
 type State struct {
+	Mailbox       *SenderGrant `json:",omitempty"`
 	Profile       Identity
 	Conversations map[string]*Conversation
 }
 type View struct {
-	ID           string   `json:"id"`
-	Status       string   `json:"status"`
-	Local        Identity `json:"local"`
-	Peer         Identity `json:"peer"`
-	Queued       int      `json:"queued"`
-	Messages     int      `json:"messages"`
-	Next         string   `json:"next"`
-	ClosePending bool     `json:"closePending,omitempty"`
+	SupportsReads bool     `json:"supportsReads"`
+	ID            string   `json:"id"`
+	Status        string   `json:"status"`
+	Local         Identity `json:"local"`
+	Peer          Identity `json:"peer"`
+	Queued        int      `json:"queued"`
+	Messages      int      `json:"messages"`
+	Next          string   `json:"next"`
+	ClosePending  bool     `json:"closePending,omitempty"`
 }
 type Service struct {
 	Store storage.Store

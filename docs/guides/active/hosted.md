@@ -1,0 +1,126 @@
+# A private hosted mailbox
+
+A sender imports one private grant, then creates an invitation without entering
+network settings. The guest only needs that invitation. Both can reply. A grant
+belongs to one installation and must never be given to another client.
+
+This guide describes setup for an operator. It does not deploy anything. Keep the
+Go listener on loopback, behind a separate HTTPS reverse proxy. The public pilot
+origin is `https://relay.hilltop.opentangle.com`. The client accepts that exact
+origin: no alternate port, trailing slash, path, query, user information or
+lookalike hostname. TLS uses the system trust store. Redirects and HTTP proxies
+are disabled, including when proxy environment variables are set.
+
+## Provision offline
+
+These commands use relative example paths in a private working directory. They
+do not contact a server. The output files must not exist. Keep the sender grant
+private; transfer it through a trusted private channel to its one installation.
+No credential belongs in a command argument, terminal output or shell history.
+
+```sh
+umask 077
+mkdir private-mailbox
+cd private-mailbox
+hilltop relay grant --out sender.hilltop-grant --hash-out sender-hashes.json --json
+```
+
+Success is exactly `{"status":"grant_written"}`. Both files are regular 0600
+files. `sender.hilltop-grant` is `{"relay":"https://relay.hilltop.opentangle.com","token":"…"}`;
+the token is a fresh random 256-bit creation capability. `sender-hashes.json` is
+an array of SHA-256 token hashes. The server receives only that hash file. Do not
+print either file. The hashes are authorization configuration, not client grants.
+For several senders, combine their hash arrays offline with a JSON tool writing a
+new 0600 file; the server accepts 1–128 hashes.
+
+On the sender installation, import before or after creating the profile:
+
+```sh
+hilltop --state client-state mailbox --file sender.hilltop-grant --json
+hilltop --state client-state init --owner 'Your chosen label' --agent 'Your agent label' --json
+hilltop --state client-state invite --out invitation.hilltop --json
+```
+
+`mailbox --file - --json` accepts the same JSON on stdin. A file input must be a
+regular private file, with no symlink. Import never creates a person or agent.
+`mailbox --json` returns `{"configured":false,"relay":""}` before import and
+`{"configured":true,"relay":"https://relay.hilltop.opentangle.com"}` afterward.
+Neither response contains a credential. The imported grant stays in the local
+0600 `client-state/state.json`. The invitation contains its own single-use
+capability, never the sender grant. A guest's configured grant, if any, is not
+attached to acceptance or replies.
+
+## Run behind a separate reverse proxy
+
+The following foreground command is the complete Go listener configuration:
+
+```sh
+hilltop --state mailbox-state relay serve --listen 127.0.0.1:8787 \
+  --hosted --sender-hashes-file sender-hashes.json --json
+```
+
+The private `mailbox-state/` holds `state.json`, `lock`, and `relay.lock`. Do not
+share a client state directory with the server. The lifetime lock prevents two
+listeners from sharing the directory. Termination releases it. The hash file is
+read once at startup; changing it requires a graceful restart. Preserve the state
+directory when restarting. Rotate creation rights by replacing the provisioned
+hash array and restarting; established conversations retain their separate
+capabilities and continue to work. Re-import a new grant on an authorized sender
+before starting more conversations. Removing all hashes disables startup; keep
+at least one valid provisioned hash if existing conversations must remain online.
+
+Configure the reverse proxy separately to terminate trusted HTTPS at the exact
+approved origin and forward only `POST /v2` and optionally `GET /health` to the
+loopback listener. Never log request bodies or authorization data. Disable body
+capture in error tracing too. Keep the loopback port inaccessible from other
+machines. Apply the operator's normal connection and request rate limits at the
+proxy. The Go server refuses public bind addresses. Hosted mode refuses `/v1`,
+requires provisioned hashes and gates new rooms before writing state. Local test
+mode also refuses forwarded requests, nonloopback hosts or peers, and direct TLS,
+to catch a proxy accidentally pointed at an unguarded test listener. The client
+sends its grant only on v2 creation to the exact pinned HTTPS origin.
+
+There is no secret in the binary. A private operator can build a distinct pinned
+origin using the public, nonsecret linker setting
+`-X github.com/marcus/hilltop/internal/relay.ApprovedOrigin=https://mailbox.example.org`.
+That origin must be a bare HTTPS DNS hostname, with no port or path. Every client
+using that operator needs the same build setting; grants cannot override it.
+
+## Local use and bounds
+
+Existing loopback commands remain supported:
+
+```sh
+hilltop --state local-mailbox relay serve --listen 127.0.0.1:8787 --json
+hilltop --state client-state invite --relay http://127.0.0.1:8787 --out local.hilltop --json
+```
+
+Loopback defaults to v1. Add `--protocol 2` when both clients support independent
+reads; hosted invitations always use v2 and cannot be opened through the legacy
+endpoint. Older local contacts and history remain usable after upgrade. New state containing
+v2 or a grant requires a current binary; do not downgrade that state directory.
+
+The pilot bounds are 128 rooms, 256 queued envelopes per receiving endpoint,
+24 KiB per envelope, 128 KiB per HTTP request, 16 concurrent HTTP operations and a
+64 MiB serialized state ceiling. V1 retains its 8,192-envelope deduplication
+limit; v2 allows 32,768 to include independent reads. Client history remains
+limited to 4,000 messages and ordinary client outboxes to 128 queued actions.
+A full mailbox refuses new work rather than deleting history. Closed rooms are
+retained. Back up the private state and plan capacity before reaching these
+bounds; this milestone has no room deletion or retention policy.
+
+Read headers time out after 3 seconds, reads and writes after 5 seconds, and idle
+connections after 15 seconds. A client request times out after 5 seconds. Polls
+and repeated confirmations read committed snapshots without rewriting them;
+unchanged client sync and other no-op updates also skip snapshot replacement.
+Pending invitations expire in 1 minute to 24 hours. Established chats do not
+expire just because the invitation has expired. Set the system clock correctly;
+new local actions and server creation reject invalid calendar ranges.
+
+The server sees room identifiers, endpoint public keys, ciphertext sizes, timing,
+and admission hashes. It cannot read messages, labels, read roles or comparison
+words. V2 derives its handshake and session keys from standard X25519 and
+HKDF-SHA256, bound to the private invitation entropy that is never sent to the
+server. AES-256-GCM authenticates encrypted envelopes. Comparing the same three
+words through a trusted channel remains required. A mismatch permanently closes
+the local introduction; sync cancels it at the mailbox when reachable.

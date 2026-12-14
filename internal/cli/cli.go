@@ -2,6 +2,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -32,7 +33,8 @@ Options may also follow a command or its conversation ID.
   init --owner NAME --agent NAME          Set the local human and project agent
   profile                                 Read local labels, empty before init
   demo [--file -]                         Try a fresh local scripted example
-  invite --relay URL --out FILE [--ttl 15m] Create a single-use private invitation
+  mailbox [--file FILE|-]                  Inspect or import a private sender grant
+  invite [--relay URL] --out FILE [--ttl 15m] Create a single-use private invitation
   invite-file ID --out FILE                Recover a pending invitation file
   preview --file FILE|-                    Inspect without spending an invitation
   accept --file FILE|-                     Accept with your local project agent
@@ -42,9 +44,15 @@ Options may also follow a command or its conversation ID.
   status [ID]                             Show participants and next action
   send ID --as user|agent --file FILE|- [--reply-to MESSAGE_ID]
                                           Queue a message; sync to deliver it
+  read ID --as user|agent --file FILE|-    Mark exact message IDs from a JSON array
+  receipts ID                             Show arrival and separate actor reads
   history ID                              Read local history, including after disconnect
   disconnect ID                           End this conversation locally, even offline
   relay serve [--listen 127.0.0.1:8787]     Run a loopback-only durable private relay
+
+Hosted: relay grant --out FILE --hash-out FILE (offline private provisioning)
+        relay serve --hosted --sender-hashes-file FILE (loopback behind TLS)
+Loopback invitations default to v1; --protocol 2 enables encrypted actor reads.
 
 Global: --state DIR (default per-user local state directory), --json, --help
 Private input files must be regular 0600 files; output files must not exist.
@@ -62,6 +70,9 @@ type options struct {
 	help                                                    bool
 	owner, agent, base, out, file, words, as, reply, listen string
 	ttl                                                     time.Duration
+	hosted                                                  bool
+	hashes, hashOut                                         string
+	protocol                                                int
 }
 
 func defaultState() string {
@@ -116,6 +127,10 @@ func parse(args []string) (string, []string, options, error) {
 	fs.StringVar(&o.words, "words-file", "", "")
 	fs.StringVar(&o.as, "as", "", "")
 	fs.StringVar(&o.reply, "reply-to", "", "")
+	fs.BoolVar(&o.hosted, "hosted", false, "")
+	fs.StringVar(&o.hashes, "sender-hashes-file", "", "")
+	fs.StringVar(&o.hashOut, "hash-out", "", "")
+	fs.IntVar(&o.protocol, "protocol", 0, "")
 	fs.StringVar(&o.listen, "listen", o.listen, "")
 	fs.DurationVar(&o.ttl, "ttl", o.ttl, "")
 	var flags, pos []string
@@ -131,7 +146,7 @@ func parse(args []string) (string, []string, options, error) {
 			return "", nil, o, errors.New("unknown option; use --help")
 		}
 		flags = append(flags, a)
-		if name != "json" && name != "help" && name != "h" && !strings.Contains(a, "=") {
+		if name != "json" && name != "help" && name != "h" && name != "hosted" && !strings.Contains(a, "=") {
 			i++
 			if i >= len(args) {
 				return "", nil, o, errors.New("option requires a value; use --help")
@@ -177,7 +192,7 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		return 0
 	}
 	// Refuse command-specific typos rather than silently ignoring accepted global flags.
-	allowed := map[string]string{"profile": "", "demo": "file", "init": "owner agent", "invite": "relay out ttl", "invite-file": "out", "preview": "file", "accept": "file", "words": "out", "confirm": "words-file", "send": "as file reply-to", "sync": "", "status": "", "history": "", "disconnect": "", "relay": "listen"}
+	allowed := map[string]string{"profile": "", "demo": "file", "init": "owner agent", "invite": "relay out ttl protocol", "mailbox": "file", "read": "as file", "receipts": "", "invite-file": "out", "preview": "file", "accept": "file", "words": "out", "confirm": "words-file", "send": "as file reply-to", "sync": "", "status": "", "history": "", "disconnect": "", "relay": "listen hosted sender-hashes-file out hash-out"}
 	permitted, ok := allowed[cmd]
 	if !ok {
 		return fail(errors.New("unknown command; use --help"))
@@ -196,7 +211,7 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 			return fail(errors.New("option does not apply to this command; use --help"))
 		}
 	}
-	one := cmd == "sync" || cmd == "words" || cmd == "confirm" || cmd == "send" || cmd == "history" || cmd == "disconnect" || cmd == "invite-file"
+	one := cmd == "read" || cmd == "receipts" || cmd == "sync" || cmd == "words" || cmd == "confirm" || cmd == "send" || cmd == "history" || cmd == "disconnect" || cmd == "invite-file"
 	if (one && len(pos) != 1) || (!one && cmd != "status" && cmd != "relay" && len(pos) != 0) || (cmd == "status" && len(pos) > 1) {
 		return fail(errors.New("wrong number of arguments; use --help"))
 	}
@@ -207,6 +222,31 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 	s := &app.Service{Store: storage.File{Dir: o.state}, Relay: relay.NewHTTP()}
 	var result any
 	switch cmd {
+	case "mailbox":
+		if o.used["file"] {
+			var b []byte
+			b, e = readInput(o.file, in)
+			if e == nil {
+				result, e = s.ImportMailbox(b)
+			}
+		} else {
+			result, e = s.Mailbox()
+		}
+	case "read":
+		var b []byte
+		b, e = readInput(o.file, in)
+		if e == nil {
+			var ids []string
+			if json.Unmarshal(b, &ids) != nil || !bytes.HasPrefix(bytes.TrimSpace(b), []byte("[")) {
+				e = errors.New("read input must be a JSON array of exact message IDs")
+			} else {
+				var n int
+				n, e = s.Read(id, o.as, ids)
+				result = map[string]int{"marked": n}
+			}
+		}
+	case "receipts":
+		result, e = s.Receipts(id)
 	case "profile":
 		result, e = s.Profile()
 	case "demo":
@@ -229,7 +269,7 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		}
 		var b []byte
 		var v app.View
-		v, b, e = s.Invite(ctx, o.base, o.ttl)
+		v, b, e = s.InviteVersion(ctx, o.base, o.ttl, o.protocol)
 		if e == nil {
 			e = storage.WritePrivate(o.out, b)
 		}
@@ -292,6 +332,22 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 	case "disconnect":
 		result, e = s.Disconnect(id)
 	case "relay":
+		if len(pos) == 1 && pos[0] == "grant" {
+			if o.used["listen"] || o.used["hosted"] || o.used["sender-hashes-file"] {
+				return fail(errors.New("serve options do not apply to grant"))
+			}
+			var g app.SenderGrant
+			var hashes []string
+			g, hashes, e = app.NewSenderGrant()
+			if e == nil {
+				e = writeGrant(o, g, hashes)
+			}
+			result = map[string]string{"status": "grant_written"}
+			break
+		}
+		if o.used["out"] || o.used["hash-out"] {
+			return fail(errors.New("grant output options do not apply to serve"))
+		}
 		if len(pos) != 1 || pos[0] != "serve" {
 			return fail(errors.New("use relay serve"))
 		}
@@ -331,7 +387,32 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 	}
 	return 0
 }
+func writeGrant(o options, g app.SenderGrant, hashes []string) error {
+	if o.out == "" || o.out == "-" || o.hashOut == "" || o.hashOut == "-" || o.out == o.hashOut {
+		return errors.New("choose two new private output files for grant and hashes")
+	}
+	b, _ := json.Marshal(g)
+	h, _ := json.Marshal(hashes)
+	if err := storage.WritePrivate(o.out, b); err != nil {
+		return err
+	}
+	if err := storage.WritePrivate(o.hashOut, h); err != nil {
+		os.Remove(o.out)
+		return err
+	}
+	return nil
+}
 func serve(ctx context.Context, o options, out io.Writer) error {
+	var hashes []string
+	if o.hosted {
+		b, err := storage.ReadPrivate(o.hashes)
+		if err != nil || len(b) > 16384 || json.Unmarshal(b, &hashes) != nil || !relay.ValidSenderHashes(hashes) {
+			return errors.New("hosted mode requires a private nonempty sender hash array")
+		}
+	} else if o.hashes != "" {
+		return errors.New("sender hashes require explicit --hosted mode")
+	}
+
 	host, _, e := net.SplitHostPort(o.listen)
 	if e != nil {
 		return errors.New("listen must be a literal loopback IP and port")
@@ -358,7 +439,7 @@ func serve(ctx context.Context, o options, out io.Writer) error {
 		return errors.New("cannot bind relay listener")
 	}
 	defer listener.Close()
-	svc := &relay.Service{Store: storage.File{Dir: o.state}}
+	svc := &relay.Service{Store: storage.File{Dir: o.state}, Hosted: o.hosted, SenderHashes: hashes}
 	server := &http.Server{Handler: svc.Handler(), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()

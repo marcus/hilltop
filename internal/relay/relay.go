@@ -20,6 +20,9 @@ import (
 	"github.com/marcus/hilltop/internal/storage"
 )
 
+// ApprovedOrigin may be set at build time for a private operator. It is never a credential.
+var ApprovedOrigin = "https://relay.hilltop.opentangle.com"
+
 const MaxPacket = 24 * 1024
 
 type Packet struct {
@@ -27,6 +30,8 @@ type Packet struct {
 	Data []byte `json:"data"`
 }
 type Request struct {
+	Version    int      `json:"version,omitempty"`
+	Grant      string   `json:"grant,omitempty"`
 	Op         string   `json:"op"`
 	ID         string   `json:"id"`
 	Auth       string   `json:"auth,omitempty"`
@@ -51,15 +56,22 @@ type Transport interface {
 	Call(context.Context, string, Request) (Response, error)
 }
 
-type HTTP struct{ Client *http.Client }
+type HTTP struct {
+	Client *http.Client
+	once   sync.Once
+	client *http.Client
+}
 
 func NewHTTP() *HTTP {
 	return &HTTP{Client: &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: nil}, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("redirect refused") }}}
 }
 func ValidateURL(raw string) error {
 	u, e := url.Parse(raw)
+	if e == nil && raw == ApprovedOrigin && ValidApprovedOrigin() {
+		return nil
+	}
 	if e != nil || u.Scheme != "http" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || u.Port() == "" {
-		return errors.New("relay must be a plain loopback HTTP URL with an explicit port")
+		return errors.New("relay must be the approved HTTPS origin or a literal loopback HTTP URL with a port")
 	}
 	ip := net.ParseIP(u.Hostname())
 	if ip == nil || !ip.IsLoopback() {
@@ -67,18 +79,57 @@ func ValidateURL(raw string) error {
 	}
 	return nil
 }
+
+// ValidApprovedOrigin checks the build-time public HTTPS origin.
+func ValidApprovedOrigin() bool {
+	u, e := url.Parse(ApprovedOrigin)
+	return e == nil && u.Scheme == "https" && u.Host == u.Hostname() && u.Hostname() != "" && net.ParseIP(u.Hostname()) == nil && u.User == nil && u.Path == "" && u.RawQuery == "" && u.Fragment == "" && u.Opaque == ""
+}
+
 func (h *HTTP) Call(ctx context.Context, base string, r Request) (Response, error) {
 	var out Response
 	if err := ValidateURL(base); err != nil {
 		return out, err
 	}
-	b, _ := json.Marshal(r)
-	req, e := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(base, "/")+"/v1", bytes.NewReader(b))
+	if r.Version != 0 && r.Version != 1 && r.Version != 2 {
+		return out, errors.New("unsupported protocol")
+	}
+	if strings.HasPrefix(base, "https:") && r.Version != 2 {
+		return out, errors.New("HTTPS requires protocol v2")
+	}
+	if r.Grant != "" && (r.Op != "create" || r.Version != 2 || base != ApprovedOrigin || !strings.HasPrefix(base, "https://")) {
+		return out, errors.New("sender grant endpoint refused")
+	}
+	wire := r
+	if wire.Version == 1 {
+		wire.Version = 0
+	} // Old /v1 servers reject unknown fields.
+	b, _ := json.Marshal(wire)
+	path := "/v1"
+	if r.Version == 2 {
+		path = "/v2"
+	}
+	req, e := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(base, "/")+path, bytes.NewReader(b))
 	if e != nil {
 		return out, errors.New("cannot prepare relay request")
 	}
 	req.Header.Set("Content-Type", "application/json")
-	res, e := h.Client.Do(req)
+	// Keep configured TLS roots and dialers, but never forward through proxies.
+	h.once.Do(func() {
+		client := *h.Client
+		client.CheckRedirect = func(*http.Request, []*http.Request) error { return errors.New("redirect refused") }
+		tr := client.Transport
+		if tr == nil {
+			tr = http.DefaultTransport
+		}
+		if standard, ok := tr.(*http.Transport); ok {
+			copy := standard.Clone()
+			copy.Proxy = nil
+			client.Transport = copy
+		}
+		h.client = &client
+	})
+	res, e := h.client.Do(req)
 	if e != nil {
 		return out, errors.New("relay unavailable; local state retained, retry sync")
 	}
@@ -93,6 +144,7 @@ func (h *HTTP) Call(ctx context.Context, base string, r Request) (Response, erro
 }
 
 type Room struct {
+	Version    int
 	Auth       [2]string
 	InviteHash string
 	Public     [2][]byte
@@ -105,9 +157,11 @@ type Room struct {
 }
 type State struct{ Rooms map[string]*Room }
 type Service struct {
-	mu    sync.Mutex // Queue concurrent requests behind the single snapshot writer.
-	Store storage.Store
-	Now   func() time.Time
+	mu           sync.Mutex // Queue concurrent requests behind the single snapshot writer.
+	Store        storage.Store
+	Now          func() time.Time
+	Hosted       bool
+	SenderHashes []string
 }
 
 var denied = errors.New("request refused")
@@ -119,6 +173,46 @@ func (s *Service) Call(r Request) (Response, error) {
 	defer s.mu.Unlock()
 	var state State
 	var out Response
+	if !validHex(r.ID, 16) || !validHex(r.Auth, 32) || r.Side < 0 || r.Side > 1 || (r.Version != 0 && r.Version != 1 && r.Version != 2) {
+		return out, denied
+	}
+	if len(r.Packet.Data) > MaxPacket || len(r.Handshake) > MaxPacket || len(r.IDs) > 256 {
+		return out, denied
+	}
+	if s.Hosted && (r.Version != 2 || !ValidSenderHashes(s.SenderHashes)) {
+		return out, denied
+	}
+	if s.Hosted && r.Op == "create" && !s.authorizedGrant(r.Grant) {
+		return out, denied
+	}
+	if r.Grant != "" && (!s.Hosted || r.Op != "create") {
+		return out, denied
+	}
+	// Polls and repeat confirmations read the committed snapshot without opening a
+	// write lock or encoding/persisting an unchanged state. Expiry still commits.
+	if r.Op == "poll" || r.Op == "confirm" || r.Op == "close" {
+		if err := s.Store.Read(&state); err != nil {
+			return out, err
+		}
+		room := state.Rooms[r.ID]
+		if r.Op == "close" && (room == nil || room.Auth[r.Side] == "") {
+			return Response{Closed: true}, nil
+		}
+		if room == nil || protocol(room.Version) != protocol(r.Version) || !equal(room.Auth[r.Side], cryptokit.Hash(r.Auth)) {
+			return out, denied
+		}
+		now := time.Now()
+		if s.Now != nil {
+			now = s.Now()
+		}
+		pending := len(room.Confirm[0]) == 0 || len(room.Confirm[1]) == 0
+		if room.Closed || (!pending || now.Unix() < room.Expires) {
+			if room.Closed || r.Op == "poll" || r.Op == "confirm" && bytes.Equal(room.Confirm[r.Side], r.Packet.Data) && len(r.Packet.Data) > 0 {
+				return roomResponse(room, r), nil
+			}
+		}
+		state = State{}
+	}
 	err := s.Store.Update(&state, func() error {
 		if state.Rooms == nil {
 			state.Rooms = map[string]*Room{}
@@ -131,6 +225,9 @@ func (s *Service) Call(r Request) (Response, error) {
 			now = s.Now()
 		}
 		room := state.Rooms[r.ID]
+		if room != nil && protocol(room.Version) != protocol(r.Version) {
+			return denied
+		}
 		if r.Op == "create" {
 			if room != nil {
 				if equal(room.Auth[0], cryptokit.Hash(r.Auth)) {
@@ -139,10 +236,10 @@ func (s *Service) Call(r Request) (Response, error) {
 				}
 				return denied
 			}
-			if len(state.Rooms) >= 128 || r.Side != 0 || !validHex(r.InviteHash, 32) || len(r.Public) != 32 || r.Expires <= now.Unix() || r.Expires > now.Add(24*time.Hour).Unix() {
+			if now.Unix() <= 0 || now.Unix() > 253402300799 || len(state.Rooms) >= 128 || r.Side != 0 || !validHex(r.InviteHash, 32) || len(r.Public) != 32 || r.Expires <= now.Unix() || r.Expires > now.Add(24*time.Hour).Unix() {
 				return denied
 			}
-			state.Rooms[r.ID] = &Room{Auth: [2]string{cryptokit.Hash(r.Auth), ""}, InviteHash: r.InviteHash, Public: [2][]byte{r.Public, nil}, Expires: r.Expires, Seen: map[string]bool{}}
+			state.Rooms[r.ID] = &Room{Version: r.Version, Auth: [2]string{cryptokit.Hash(r.Auth), ""}, InviteHash: r.InviteHash, Public: [2][]byte{r.Public, nil}, Expires: r.Expires, Seen: map[string]bool{}}
 			return nil
 		}
 		// Canceling an introduction that never reached the relay is already complete.
@@ -204,7 +301,7 @@ func (s *Service) Call(r Request) (Response, error) {
 			}
 			key := string(rune('0'+r.Side)) + r.Packet.ID
 			if !room.Seen[key] {
-				if len(room.Queue[peer]) >= 256 || len(room.Seen) >= 8192 {
+				if len(room.Queue[peer]) >= 256 || len(room.Seen) >= seenLimit(room.Version) {
 					return denied
 				}
 				room.Seen[key] = true
@@ -239,33 +336,131 @@ func (s *Service) Call(r Request) (Response, error) {
 	return out, err
 }
 
+func roomResponse(room *Room, r Request) Response {
+	if room.Closed {
+		return Response{Closed: true}
+	}
+	peer := 1 - r.Side
+	out := Response{Public: room.Public[peer], Handshake: room.Handshake, Confirm: room.Confirm[peer]}
+	if r.Op == "poll" && len(room.Confirm[0]) > 0 && len(room.Confirm[1]) > 0 {
+		out.Packets = room.Queue[r.Side]
+	}
+	return out
+}
+
+func protocol(v int) int {
+	if v == 2 {
+		return 2
+	}
+	return 1
+}
+func seenLimit(v int) int {
+	if v == 2 {
+		return 32768
+	}
+	return 8192
+}
+func ValidSenderHashes(hashes []string) bool {
+	if len(hashes) == 0 || len(hashes) > 128 {
+		return false
+	}
+	for _, h := range hashes {
+		if !validHex(h, 32) {
+			return false
+		}
+	}
+	return true
+}
+func (s *Service) authorizedGrant(grant string) bool {
+	if !validHex(grant, 32) {
+		return false
+	}
+	allowed := false
+	for _, h := range s.SenderHashes {
+		if equal(h, cryptokit.Hash(grant)) {
+			allowed = true
+		}
+	}
+	return allowed
+}
+
+// localRequest catches a reverse proxy accidentally pointed at local test mode.
+// Production still requires a loopback-only listener and an explicit hosted mode.
+func localRequest(r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.Host)
+	if err != nil {
+		host = r.Host
+	}
+	ip := net.ParseIP(host)
+	peer, _, err := net.SplitHostPort(r.RemoteAddr)
+	peerIP := net.ParseIP(peer)
+	if ip == nil || !ip.IsLoopback() || err != nil || peerIP == nil || !peerIP.IsLoopback() || r.TLS != nil {
+		return false
+	}
+	for _, key := range []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Via"} {
+		if len(r.Header.Values(key)) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *Service) Handler() http.Handler {
 	mux := http.NewServeMux()
+	slots := make(chan struct{}, 16)
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		io.WriteString(w, "{\"ok\":true}\n")
 	})
-	mux.HandleFunc("POST /v1", func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, 128<<10)
-		defer r.Body.Close()
-		var req Request
-		dec := json.NewDecoder(r.Body)
-		dec.DisallowUnknownFields()
-		if dec.Decode(&req) != nil || dec.Decode(new(any)) != io.EOF {
+	handle := func(version int) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if !s.Hosted && !localRequest(r) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusForbidden)
+				json.NewEncoder(w).Encode(map[string]string{"error": "local_only"})
+				return
+			}
+			select {
+			case slots <- struct{}{}:
+				defer func() { <-slots }()
+			default:
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusTooManyRequests)
+				json.NewEncoder(w).Encode(map[string]string{"error": "busy"})
+				return
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, 128<<10)
+			defer r.Body.Close()
+			var req Request
+			dec := json.NewDecoder(r.Body)
+			dec.DisallowUnknownFields()
+			if dec.Decode(&req) != nil || dec.Decode(new(any)) != io.EOF {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusBadRequest)
+				json.NewEncoder(w).Encode(map[string]string{"error": "invalid_request"})
+				return
+			}
+			if (req.Version != 0 && req.Version != version) || (version == 1 && req.Grant != "") {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusBadRequest)
+				json.NewEncoder(w).Encode(map[string]string{"error": "invalid_request"})
+				return
+			}
+			req.Version = version
+			out, e := s.Call(req)
+			if e != nil {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusConflict)
+				json.NewEncoder(w).Encode(map[string]string{"error": "request_refused"})
+				return
+			}
 			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusBadRequest)
-			json.NewEncoder(w).Encode(map[string]string{"error": "invalid_request"})
-			return
+			json.NewEncoder(w).Encode(out)
 		}
-		out, e := s.Call(req)
-		if e != nil {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusConflict)
-			json.NewEncoder(w).Encode(map[string]string{"error": "request_refused"})
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(out)
-	})
+	}
+	if !s.Hosted {
+		mux.HandleFunc("POST /v1", handle(1))
+	}
+	mux.HandleFunc("POST /v2", handle(2))
 	return mux
 }

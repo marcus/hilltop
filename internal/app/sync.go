@@ -11,7 +11,7 @@ import (
 )
 
 func (s *Service) call(ctx context.Context, c *Conversation, op string, custom func(*relay.Request)) (relay.Response, error) {
-	r := relay.Request{Op: op, ID: c.ID, Side: c.Side, Auth: c.Auth}
+	r := relay.Request{Version: c.Invitation.Version, Op: op, ID: c.ID, Side: c.Side, Auth: c.Auth}
 	if custom != nil {
 		custom(&r)
 	}
@@ -24,6 +24,9 @@ func (s *Service) absorb(c *Conversation, r relay.Response) error {
 		return nil
 	}
 	if len(r.Public) > 0 {
+		if len(r.Public) != 32 {
+			return errors.New("invalid peer key")
+		}
 		if len(c.Public[1-c.Side]) > 0 && hex.EncodeToString(c.Public[1-c.Side]) != hex.EncodeToString(r.Public) {
 			return errors.New("peer key changed; disconnect this conversation")
 		}
@@ -80,7 +83,7 @@ func (s *Service) Sync(ctx context.Context, id string) (View, error) {
 	var ack []string
 	var address string
 	var auth string
-	var side int
+	var side, version int
 	e := s.update(func(st *State) error {
 		c, e := lookup(st, id)
 		if e != nil {
@@ -89,6 +92,7 @@ func (s *Service) Sync(ctx context.Context, id string) (View, error) {
 		address = c.Relay
 		auth = c.Auth
 		side = c.Side
+		version = c.Invitation.Version
 		if c.Closed {
 			if c.ClosePending {
 				_, e := s.call(ctx, c, "close", nil)
@@ -106,6 +110,12 @@ func (s *Service) Sync(ctx context.Context, id string) (View, error) {
 				op = "accept"
 			}
 			r, e := s.call(ctx, c, op, func(r *relay.Request) {
+				if c.Side == 0 && c.Invitation.Version == 2 && c.Relay == relay.ApprovedOrigin {
+					if st.Mailbox == nil || st.Mailbox.Relay != c.Relay {
+						return
+					}
+					r.Grant = st.Mailbox.Token
+				}
 				r.InviteHash = cryptokit.Hash(c.Invitation.Token)
 				r.Public = c.Public[c.Side]
 				r.Expires = c.Expires
@@ -143,6 +153,9 @@ func (s *Service) Sync(ctx context.Context, id string) (View, error) {
 		// Commit and acknowledge the inbox even when the outbound queue is full.
 		// A repeated confirmation must not replace the packet snapshot from poll.
 		packets := r.Packets
+		if len(packets) > 256 {
+			return errors.New("relay inbox exceeds limit")
+		}
 		if c.Confirmed {
 			r, e = s.call(ctx, c, "confirm", func(r *relay.Request) { r.Packet.Data = c.Confirmation })
 			if e != nil {
@@ -158,6 +171,10 @@ func (s *Service) Sync(ctx context.Context, id string) (View, error) {
 		}
 		if c.Confirmed && c.PeerConfirmed {
 			for _, packet := range packets {
+				idBytes, idErr := hex.DecodeString(packet.ID)
+				if idErr != nil || len(idBytes) != 16 || len(packet.Data) == 0 || len(packet.Data) > relay.MaxPacket {
+					return errors.New("invalid relay envelope")
+				}
 				if c.Seen[packet.ID] {
 					ack = append(ack, packet.ID)
 					continue
@@ -171,7 +188,7 @@ func (s *Service) Sync(ctx context.Context, id string) (View, error) {
 				}
 				switch p.Kind {
 				case "message":
-					if !validBody(p.Body) || (p.Author != "user" && p.Author != "agent") || len(c.Messages) >= 4000 {
+					if (c.Invitation.Version == 2 && !validTime(p.Time)) || !validBody(p.Body) || (p.Author != "user" && p.Author != "agent") || len(c.Messages) >= 4000 {
 						return errors.New("invalid peer message or pilot history limit reached")
 					}
 					name := c.Peer.Owner
@@ -184,6 +201,10 @@ func (s *Service) Sync(ctx context.Context, id string) (View, error) {
 						return e
 					}
 					c.Outbox = append(c.Outbox, receipt)
+				case "read":
+					if e := s.receiveReads(c, p); e != nil {
+						return e
+					}
 				case "receipt":
 					for j := range c.Messages {
 						if c.Messages[j].Outgoing && c.Messages[j].ID == p.Ref {
@@ -205,7 +226,7 @@ func (s *Service) Sync(ctx context.Context, id string) (View, error) {
 	}
 	// Arrival has been committed before the relay may discard its copy.
 	if len(ack) > 0 {
-		r, e := s.Relay.Call(ctx, address, relay.Request{Op: "ack", ID: id, Side: side, Auth: auth, IDs: ack})
+		r, e := s.Relay.Call(ctx, address, relay.Request{Version: version, Op: "ack", ID: id, Side: side, Auth: auth, IDs: ack})
 		if e != nil {
 			return out, e
 		}

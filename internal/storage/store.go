@@ -54,7 +54,10 @@ func ReadPrivate(path string) ([]byte, error) {
 	if err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0077 != 0 {
 		return nil, errors.New("file must be regular and private (0600)")
 	}
-	b, err := io.ReadAll(f)
+	b, err := io.ReadAll(io.LimitReader(f, (64<<20)+1))
+	if len(b) > 64<<20 {
+		return nil, errors.New("private file exceeds size limit")
+	}
 	if err != nil {
 		return nil, errors.New("cannot read private file")
 	}
@@ -133,12 +136,22 @@ func (s File) Update(value any, fn func() error) error {
 	if err := s.load(value); err != nil {
 		return err
 	}
+	before, err := json.Marshal(value)
+	if err != nil {
+		return errors.New("cannot encode state")
+	}
 	if err := fn(); err != nil {
 		return err
 	}
 	b, err := json.Marshal(value)
 	if err != nil {
 		return errors.New("cannot encode state")
+	}
+	if bytes.Equal(before, b) {
+		return nil
+	}
+	if len(b) > 64<<20 {
+		return errors.New("state exceeds size limit")
 	}
 	tmp, err := os.CreateTemp(s.Dir, ".state-")
 	if err != nil {

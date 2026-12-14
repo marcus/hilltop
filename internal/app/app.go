@@ -82,7 +82,7 @@ func lookup(st *State, id string) (*Conversation, error) {
 	return c, nil
 }
 func view(c *Conversation) View {
-	v := View{ID: c.ID, Status: "waiting_for_peer", Local: c.Local, Peer: c.Peer, Queued: len(c.Outbox), Messages: len(c.Messages), Next: "Hand off the private invitation, then sync."}
+	v := View{SupportsReads: c.Invitation.Version == 2, ID: c.ID, Status: "waiting_for_peer", Local: c.Local, Peer: c.Peer, Queued: len(c.Outbox), Messages: len(c.Messages), Next: "Hand off the private invitation, then sync."}
 	if c.Peer.Owner != "" {
 		v.Status = "awaiting_confirmation"
 		v.Next = "Write matching words to a private file, compare through your trusted channel, then confirm."
@@ -124,14 +124,45 @@ func (s *Service) Status(id string) ([]View, error) {
 	return out, e
 }
 func (s *Service) Invite(ctx context.Context, base string, ttl time.Duration) (View, []byte, error) {
+	return s.InviteVersion(ctx, base, ttl, 0)
+}
+
+// InviteVersion keeps explicit loopback v1 compatible; hosted defaults to v2.
+func (s *Service) InviteVersion(ctx context.Context, base string, ttl time.Duration, version int) (View, []byte, error) {
 	var c *Conversation
+	if base == "" {
+		if err := s.read(func(st *State) error {
+			if st.Mailbox == nil {
+				return errors.New("configure mailbox or pass a loopback --relay")
+			}
+			base = st.Mailbox.Relay
+			return nil
+		}); err != nil {
+			return View{}, nil, err
+		}
+	}
+	if version == 0 {
+		version = 1
+		if strings.HasPrefix(base, "https:") {
+			version = 2
+		}
+	}
+	if (version != 1 && version != 2) || (strings.HasPrefix(base, "https:") && version != 2) {
+		return View{}, nil, errors.New("unsupported invitation protocol")
+	}
 	if e := relay.ValidateURL(base); e != nil {
 		return View{}, nil, e
+	}
+	if !validTime(s.now().Unix()) {
+		return View{}, nil, errors.New("check the system clock before creating an invitation")
 	}
 	if ttl < time.Minute || ttl > 24*time.Hour {
 		return View{}, nil, errors.New("invitation lifetime must be between 1m and 24h")
 	}
 	e := s.update(func(st *State) error {
+		if strings.HasPrefix(base, "https:") && (st.Mailbox == nil || st.Mailbox.Relay != base) {
+			return errors.New("import a private sender grant before creating hosted invitations")
+		}
 		if !validIdentity(st.Profile) {
 			return errors.New("run init first")
 		}
@@ -142,7 +173,7 @@ func (s *Service) Invite(ctx context.Context, base string, ttl time.Duration) (V
 		if e != nil {
 			return e
 		}
-		inv := Invite{Version: 1, ID: cryptokit.ID(), Relay: strings.TrimRight(base, "/"), Public: public, Person: st.Profile, Expires: s.now().Add(ttl).Unix(), Token: cryptokit.Token()}
+		inv := Invite{Version: version, ID: cryptokit.ID(), Relay: strings.TrimRight(base, "/"), Public: public, Person: st.Profile, Expires: s.now().Add(ttl).Unix(), Token: cryptokit.Token()}
 		c = &Conversation{ID: inv.ID, Relay: inv.Relay, Private: private, Public: [2][]byte{public, nil}, Auth: cryptokit.Token(), Invitation: inv, Local: st.Profile, Expires: inv.Expires, Seen: map[string]bool{}}
 		st.Conversations[c.ID] = c
 		return nil
@@ -158,7 +189,7 @@ func (s *Service) Invite(ctx context.Context, base string, ttl time.Duration) (V
 }
 func ParseInvite(b []byte, now time.Time) (Invite, error) {
 	var i Invite
-	if len(b) > 8192 || json.Unmarshal(b, &i) != nil || i.Version != 1 || len(i.ID) != 32 || len(i.Token) != 64 || len(i.Public) != 32 || !validIdentity(i.Person) {
+	if len(b) > 8192 || json.Unmarshal(b, &i) != nil || (i.Version != 1 && i.Version != 2) || len(i.ID) != 32 || len(i.Token) != 64 || len(i.Public) != 32 || !validIdentity(i.Person) {
 		return i, errors.New("invalid invitation")
 	}
 	if x, e := hex.DecodeString(i.ID); e != nil || len(x) != 16 {
@@ -169,6 +200,12 @@ func ParseInvite(b []byte, now time.Time) (Invite, error) {
 	}
 	if e := relay.ValidateURL(i.Relay); e != nil {
 		return i, e
+	}
+	if i.Version == 1 && strings.HasPrefix(i.Relay, "https:") {
+		return i, errors.New("HTTPS requires protocol v2")
+	}
+	if i.Expires > now.Add(24*time.Hour).Unix() {
+		return i, errors.New("invitation lifetime exceeds limit")
 	}
 	if now.Unix() >= i.Expires {
 		return i, errors.New("invitation expired")
@@ -182,7 +219,7 @@ func (s *Service) Preview(b []byte) (map[string]any, error) {
 	if e != nil {
 		return nil, e
 	}
-	return map[string]any{"id": i.ID, "inviter": i.Person, "expires": i.Expires, "next": "Accept with a chosen local profile; compare words before confirming."}, nil
+	return map[string]any{"id": i.ID, "inviter": i.Person, "expires": i.Expires, "relay": i.Relay, "next": "Accept with a chosen local profile; compare words before confirming."}, nil
 }
 func (s *Service) ExportInvite(id string) ([]byte, error) {
 	var out []byte
@@ -370,6 +407,9 @@ func (s *Service) Send(id, author, body, reply string) (Message, error) {
 			if !found {
 				return errors.New("reply target is not in this conversation")
 			}
+		}
+		if !validTime(s.now().Unix()) {
+			return errors.New("check the system clock before sending")
 		}
 		p := payload{ID: cryptokit.ID(), Kind: "message", Author: author, Body: body, Ref: reply, Time: s.now().Unix()}
 		packet, e := c.seal(p)

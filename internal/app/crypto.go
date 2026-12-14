@@ -12,7 +12,13 @@ import (
 )
 
 func (c *Conversation) baseKey() ([]byte, error) {
-	return cryptokit.Derive(c.Private, c.Public[1-c.Side], c.ID+hex.EncodeToString(c.Public[0])+hex.EncodeToString(c.Public[1]))
+	base, err := cryptokit.Derive(c.Private, c.Public[1-c.Side], c.ID+hex.EncodeToString(c.Public[0])+hex.EncodeToString(c.Public[1]))
+	if err != nil || c.Invitation.Version != 2 {
+		return base, err
+	}
+	// The private invitation entropy binds the exchange even against a mailbox
+	// substituting DH keys. Only its one-way admission hash reaches the mailbox.
+	return cryptokit.Expand(base, "hilltop/v2/invitation/"+c.Invitation.Token)
 }
 func (c *Conversation) key() ([]byte, error) {
 	base, e := c.baseKey()
