@@ -28,6 +28,7 @@ type pin struct {
 	Error   string `json:"error,omitempty"`
 }
 
+var errPending = errors.New("introduction pending, use prepare before confirmation")
 var errDisconnected = errors.New("conversation is not connected")
 
 func (b bridge) update(fn func(map[string]pin) error) (report, error) {
@@ -57,13 +58,22 @@ func (b bridge) list() (report, error) {
 }
 
 func (b bridge) bind(id, name string) (report, error) {
+	return b.link(id, name, false)
+}
+
+func (b bridge) link(id, name string, pending bool) (report, error) {
 	if !hilltopID.MatchString(id) {
 		return report{}, errors.New("expected a Hilltop conversation ID")
 	}
 	return b.update(func(links map[string]pin) error {
 		v, err := b.chat("status", id)
-		if err != nil {
+		status := "connected"
+		if pending && err == errPending && *v.Messages == 0 {
+			status = "pending"
+		} else if err != nil {
 			return err
+		} else if pending {
+			return errors.New("prepare needs a pending introduction, use bind for an existing chat")
 		}
 		dest, err := b.resolve(name, v.Local.Agent)
 		if err != nil {
@@ -75,7 +85,7 @@ func (b bridge) bind(id, name string) (report, error) {
 			}
 			return nil // Preserve progress, including any retry.
 		}
-		links[id] = pin{AgentID: dest, Cursor: *v.Messages, Status: "connected"}
+		links[id] = pin{AgentID: dest, Cursor: *v.Messages, Status: status}
 		return nil
 	})
 }
@@ -112,6 +122,8 @@ func (b bridge) once() (report, error) {
 			switch err {
 			case nil:
 				p.Status = "connected"
+			case errPending:
+				p.Status = "pending"
 			case errDisconnected:
 				p.Status = "disconnected"
 			default:

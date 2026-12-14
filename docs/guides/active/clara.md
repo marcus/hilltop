@@ -1,6 +1,6 @@
 # Notify a local Clara agent
 
-`hilltop-clara` links a connected Hilltop conversation to one local Clara
+`hilltop-clara` links a Hilltop conversation to one local Clara
 agent. Choose the conversation ID and agent name for each link, even when
 several chats should notify the same agent. Unlinked chats stay in the
 normal inbox.
@@ -33,6 +33,13 @@ hilltop-clara --dir "$DIR" list --json
 hilltop-clara --dir "$DIR" once --as "$SENDER" --json
 hilltop-clara --dir "$DIR" status --json
 ```
+
+For a new one-to-one introduction, you can link it before sending the
+invitation or comparing words. Run
+`hilltop-clara --dir "$DIR" prepare "$ID" Oak --json` with the pending
+conversation ID. The adapter can sync the introduction but never confirms
+words or accepts an invitation. Both people still need to confirm. Delivery
+begins with the first incoming message after they connect.
 
 Binding calls `clara-ui agent comms Oak --json`. The chosen name and the
 chat's local agent must each match the returned name or handle, ignoring

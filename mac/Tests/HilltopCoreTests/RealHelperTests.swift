@@ -122,12 +122,17 @@ extension RealHelperTests {
         let initializedB = await b.setUp(owner: "Sam", agent: "Pine")
         XCTAssertTrue(initializedA && initializedB)
 
-        let offer = try await a.createInvitation(relay: "http://" + address)
+        let organizer = includeGroup ? "Cedar" : "Oak"
+        let guest = includeGroup ? "Heron" : "Pine"
+        let offer = try await a.createInvitation(relay: "http://" + address, agent: organizer)
         defer { PrivateScratch.remove(offer.file.deletingLastPathComponent()) }
         let invitation = try Data(contentsOf: offer.file)
         let preview = try await b.preview(invitation: invitation)
-        XCTAssertEqual(preview.inviter.agent, "Oak")
-        let chat = try await b.accept(invitation: invitation)
+        XCTAssertEqual(preview.inviter.agent, organizer)
+        let chat = try await b.accept(invitation: invitation, agent: guest)
+        XCTAssertEqual(chat.local.agent, guest)
+        XCTAssertEqual(a.profile.agent, "Oak")
+        XCTAssertEqual(b.profile.agent, "Pine")
         XCTAssertEqual(chat.id, offer.chat.id)
         await a.syncAll()
         let fromA = try await a.words(for: chat.id)
@@ -142,7 +147,7 @@ extension RealHelperTests {
         _ = try await b.helper.send(chat.id, body: "Where should Share go?", as: "agent")
         await b.syncAll()
         await a.syncAll()
-        XCTAssertEqual(a.messages.first?.name, "Pine")
+        XCTAssertEqual(a.messages.first?.name, guest)
         a.setDraft("Next to Export", for: chat.id)
         await a.sendDraft()
         await b.syncAll()
@@ -167,14 +172,14 @@ extension RealHelperTests {
         XCTAssertEqual(Set(records.map(\.participant)).count, 2)
         XCTAssertEqual(Set(records.map(\.role)), [.user, .agent])
         XCTAssertTrue(records.allSatisfy { !$0.local })
-        XCTAssertEqual(Set(records.map(\.name)), ["Sam", "Pine"])
+        XCTAssertEqual(Set(records.map(\.name)), ["Sam", guest])
 
         if includeGroup {
             let c = endpoint("c")
             await c.start()
             let ready = await c.setUp(owner: "Lee", agent: "Heron")
             XCTAssertTrue(ready)
-            let second = try await a.createInvitation(relay: "http://" + address)
+            let second = try await a.createInvitation(relay: "http://" + address, agent: organizer)
             defer { PrivateScratch.remove(second.file.deletingLastPathComponent()) }
             let other = try await c.accept(invitation: Data(contentsOf: second.file))
             await a.syncAll()
@@ -187,6 +192,7 @@ extension RealHelperTests {
             XCTAssertEqual(Set(a.groupContacts.map(\.id)), [chat.id, other.id])
             let group = try await a.createGroup(title: "Album", contacts: [chat.id, other.id])
             XCTAssertEqual(group.phase, .forming)
+            XCTAssertEqual(group.local.agent, organizer)
             for guest in [b, c] {
                 await guest.syncAll()
                 guest.selection = .chat(group.id)
@@ -205,7 +211,7 @@ extension RealHelperTests {
             let message = try await b.helper.send(group.id, body: "Only on the preview?", as: "agent")
             await b.syncAll()
             await c.syncAll()
-            XCTAssertEqual(c.messages.first?.name, "Pine")
+            XCTAssertEqual(c.messages.first?.name, guest)
             XCTAssertEqual(c.messages.first?.participant, message.participant)
             c.reportReading(ReadingSnapshot(chat: group.id, visible: [message.id], foreground: true))
             await c.commitReading()

@@ -14,6 +14,7 @@ import (
 
 const help = `hilltop-clara --dir PRIVATE_DIR [--state HILLTOP_DIR] COMMAND [--json]
 
+  prepare ID NAME  Pin an agent for a pending introduction, before either side sends
   bind ID NAME     Link a connected conversation to a local Clara agent
   list | status    Show pins, progress and last errors without syncing
   unbind ID        Remove one link and its progress
@@ -84,6 +85,8 @@ func run(args []string) (report, error) {
 	contextFile := filepath.Join(root, "sender.json")
 	b := bridge{store: storage.File{Dir: root}, profile: state, call: process(contextFile), sender: *sender}
 	switch {
+	case len(pos) == 3 && pos[0] == "prepare" && *sender == "":
+		return b.link(pos[1], pos[2], true)
 	case len(pos) == 3 && pos[0] == "bind" && *sender == "":
 		return b.bind(pos[1], pos[2])
 	case len(pos) == 2 && pos[0] == "unbind" && *sender == "":

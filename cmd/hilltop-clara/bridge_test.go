@@ -291,3 +291,33 @@ func TestMalformedHistoryAndProfileIsolation(t *testing.T) {
 		t.Fatal("delivered invalid or cross-profile data")
 	}
 }
+
+func TestPrepareCatchesFirstMessageAfterConfirmation(t *testing.T) {
+	f := setup(t)
+	c := f.chats[first]
+	if _, err := f.bridge.link(first, "Oak", true); err == nil {
+		t.Fatal("prepare must not skip history of a connected chat")
+	}
+	c.status = "waiting_for_peer"
+	if _, err := f.bridge.link(first, "Pine", true); err == nil {
+		t.Fatal("destination disagrees with local agent")
+	}
+	if _, err := f.bridge.link(first, "Oak", true); err != nil {
+		t.Fatal(err)
+	}
+	for _, status := range []string{"waiting_for_peer", "awaiting_confirmation", "waiting_for_confirmation"} {
+		c.status = status
+		if f.pass(false).Links[first].Status != "pending" || len(f.sent) != 0 {
+			t.Fatal("notification before mutual confirmation")
+		}
+	}
+	c.status = "connected"
+	c.add(1, false)
+	if f.pass(false).Delivered[first] != 1 || len(f.sent) != 1 || f.sent[0].to != oak {
+		t.Fatal("missed the first inbound after connection")
+	}
+	f.pass(false)
+	if len(f.sent) != 1 {
+		t.Fatal("repeated a notification")
+	}
+}

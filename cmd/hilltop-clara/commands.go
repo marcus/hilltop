@@ -72,6 +72,10 @@ func (b bridge) chat(op, id string) (view, error) {
 	if v.Status == "disconnected" {
 		return view{}, errDisconnected
 	}
+	switch v.Status {
+	case "waiting_for_peer", "awaiting_confirmation", "waiting_for_confirmation":
+		return v, errPending
+	}
 	if v.Status != "connected" {
 		return view{}, errors.New("Hilltop conversation must be connected")
 	}
