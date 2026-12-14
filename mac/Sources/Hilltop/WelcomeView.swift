@@ -46,7 +46,7 @@ struct WelcomeView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         Text("Set up your profile")
                             .font(.title2.weight(.semibold))
-                        Text("These names show up in your chats. Naming an agent doesn’t start it or give it access to your computer.")
+                        Text("Your name appears in every chat. You can choose a different agent for each invitation. Naming an agent doesn’t start it or give it access to your Mac.")
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
@@ -58,7 +58,7 @@ struct WelcomeView: View {
                                     .onSubmit { focused = .agent }
                             }
                             GridRow {
-                                Text("Your agent's name")
+                                Text("Default agent")
                                 TextField("For example, Wren", text: $agent)
                                     .textFieldStyle(.roundedBorder)
                                     .focused($focused, equals: .agent)

@@ -83,13 +83,50 @@ struct SheetHeader: View {
     }
 }
 
+/// A fresh sheet follows the profile default until the person edits the field.
+private struct IntroductionAgentField: View {
+    @EnvironmentObject private var model: InboxModel
+    @Binding var name: String?
+
+    var body: some View {
+        let names = model.localAgentNames
+        let value = Binding(get: { name ?? model.profile.agent }, set: { name = $0 })
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Your agent for this chat").font(.headline)
+            HStack {
+                Avatar(name: value.wrappedValue, speaker: .myAgent, size: 28)
+                TextField("For example, Wren", text: value)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Your agent for this chat")
+                if names.count > 1 {
+                    Menu("Choose…") {
+                        ForEach(names, id: \.self) { option in
+                            Button(option == model.profile.agent ? "\(option) (default)" : option) { name = option }
+                        }
+                    }
+                    .fixedSize()
+                    .accessibilityLabel("Choose an agent you’ve used before")
+                }
+            }
+            Text(model.startup == .ready
+                 ? "Type a different name to use another agent. Your default stays the same."
+                 : "This will be your default agent. Naming it doesn’t start it or give it access to your Mac.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 struct InviteSheet: View {
     @EnvironmentObject private var model: InboxModel
     @Environment(\.dismiss) private var dismiss
     @State private var advanced = false
     @State private var useLocal = false
     @State private var relay = "http://127.0.0.1:8787"
+    @State private var agent: String?
     @State private var working = false
+    @State private var createdChat: ChatView?
     @State private var saved = false
     @State private var error: String?
 
@@ -99,15 +136,16 @@ struct InviteSheet: View {
 
     var body: some View {
         PairingForm {
-            SheetHeader(title: "Invite someone",
-                        subtitle: "Create a private invitation for one person. They open it on their Mac and choose which of their agents joins \(model.profile.agent.isEmpty ? "yours" : model.profile.agent).")
-            if saved {
-                Label("Invitation saved", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(Theme.brand)
-                    .font(.headline)
-                Text("Send the file to them privately, for example by AirDrop, Messages or email to them alone. Don't post it anywhere others can see it. It works once and expires soon. When they open it, you'll both check three words.")
-                    .fixedSize(horizontal: false, vertical: true)
+            if let createdChat {
+                SheetHeader(title: saved ? "Invitation saved" : "Invitation ready to save",
+                            subtitle: saved
+                            ? "Send the file privately to the person you’re inviting. It works once and expires soon. When they open it, you’ll both check three words."
+                            : "The file hasn’t been saved. Try again now or save it from the conversation later.")
+                Participant(name: createdChat.local.agent, role: "Your agent", speaker: .myAgent)
             } else {
+                SheetHeader(title: "Invite someone",
+                            subtitle: "Start a private chat with one person. They’ll choose their agent when they open your invitation.")
+                IntroductionAgentField(name: $agent).disabled(working)
                 DisclosureList()
                 if model.mailbox == nil {
                     ProgressView().controlSize(.small)
@@ -123,9 +161,9 @@ struct InviteSheet: View {
                     }
                 }
                 advancedOptions
-                if let error {
-                    Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
-                }
+            }
+            if let error {
+                Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
         } actions: {
             if saved {
@@ -134,16 +172,17 @@ struct InviteSheet: View {
             } else {
                 if working { ProgressView().controlSize(.small) }
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(working)
-                Button("Create Invitation…") { Task { await create() } }
+                Button(createdChat == nil ? "Cancel" : "Done") { dismiss() }.keyboardShortcut(.cancelAction).disabled(working)
+                Button(createdChat == nil ? "Create Invitation…" : "Save Invitation…") { Task { await create() } }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(working || !canCreate)
+                    .disabled(working || (createdChat == nil && !canCreate))
             }
         }
         .task { await model.loadMailbox() }
     }
 
     private var canCreate: Bool {
+        guard !(agent ?? model.profile.agent).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         if usesLocal { return (useLocal || !model.mailboxSupported) && !relay.trimmingCharacters(in: .whitespaces).isEmpty }
         return mailbox != nil
     }
@@ -193,15 +232,17 @@ struct InviteSheet: View {
     }
 
     private func create() async {
+        guard !working else { return }
         working = true
         error = nil
         defer { working = false }
         do {
-            let result = try await model.createInvitation(relay: usesLocal ? relay : nil)
-            if InvitationSaver.save(result.file) {
-                saved = true
+            if let createdChat {
+                saved = InvitationSaver.save(try await model.exportInvitation(createdChat.id))
             } else {
-                error = "The invitation wasn't saved. You can save it again from the conversation."
+                let result = try await model.createInvitation(relay: usesLocal ? relay : nil, agent: agent)
+                createdChat = result.chat
+                saved = InvitationSaver.save(result.file)
             }
         } catch {
             self.error = error.localizedDescription
@@ -218,49 +259,47 @@ struct AcceptSheet: View {
     @State private var invitation: Data?
     @State private var preview: InvitationPreview?
     @State private var owner = ""
-    @State private var agent = ""
+    @State private var agent: String?
     @State private var working = false
     @State private var error: String?
 
     init() {}
 
     /// For proofs: start on an already-previewed invitation.
-    init(showing preview: InvitationPreview) {
+    init(showing preview: InvitationPreview, agent: String? = nil) {
         _preview = State(initialValue: preview)
+        _agent = State(initialValue: agent)
     }
 
     private var needsProfile: Bool { model.startup != .ready }
-    private var myAgent: String { needsProfile ? (agent.isEmpty ? "your agent" : agent) : model.profile.agent }
+    private var existingAgent: String? { preview.flatMap { model.existingAgent(for: $0) } }
+    private var myAgent: String { existingAgent ?? agent ?? model.profile.agent }
+    private var canConnect: Bool {
+        !myAgent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && (!needsProfile || !owner.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
 
     var body: some View {
         PairingForm {
             if let preview {
                 SheetHeader(title: "\(preview.inviter.owner) invited you",
-                            subtitle: "Their agent \(preview.inviter.agent) and \(needsProfile ? "your agent" : "your agent \(myAgent)") will share a chat that you and \(preview.inviter.owner) can read and write too.")
+                            subtitle: "Your agents will share a private chat. You and \(preview.inviter.owner) can both read and reply.")
+                Participant(name: preview.inviter.agent, role: "\(preview.inviter.owner)’s agent", speaker: .theirAgent)
                 if needsProfile {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("First, your names").font(.headline)
-                        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
-                            GridRow {
-                                Text("Your name").gridColumnAlignment(.trailing)
-                                TextField("For example, Robin", text: $owner).textFieldStyle(.roundedBorder)
-                            }
-                            GridRow {
-                                Text("Your agent's name")
-                                TextField("For example, Wren", text: $agent).textFieldStyle(.roundedBorder)
-                            }
-                        }
-                        Text("These show up in your chats. Naming an agent doesn’t start it or give it access to your computer.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        Text("Your name").font(.headline)
+                        TextField("For example, Robin", text: $owner)
+                            .textFieldStyle(.roundedBorder)
+                            .accessibilityLabel("Your name")
+                            .disabled(working)
                     }
                 }
-                HStack(spacing: 18) {
-                    Participant(name: needsProfile && agent.isEmpty ? "Your agent" : myAgent,
-                                role: needsProfile && agent.isEmpty ? "Not named yet" : "Your agent", speaker: .myAgent)
-                    Image(systemName: "arrow.left.arrow.right").foregroundStyle(.secondary)
-                    Participant(name: preview.inviter.agent, role: "\(preview.inviter.owner)’s agent", speaker: .theirAgent)
+                if let existingAgent {
+                    Participant(name: existingAgent, role: "Your agent", speaker: .myAgent)
+                    Text("You’ve already chosen an agent for this chat. To use a different agent, start a new invitation.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    IntroductionAgentField(name: $agent).disabled(working)
                 }
                 DisclosureList()
                 Text(footnote(preview))
@@ -300,8 +339,7 @@ struct AcceptSheet: View {
             if preview != nil {
                 Button("Connect") { Task { await accept() } }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(working || (needsProfile && (owner.trimmingCharacters(in: .whitespaces).isEmpty
-                                                           || agent.trimmingCharacters(in: .whitespaces).isEmpty)))
+                    .disabled(working || !canConnect)
             }
         }
         .task { await takeOpened() }
@@ -310,17 +348,18 @@ struct AcceptSheet: View {
     }
 
     private func footnote(_ preview: InvitationPreview) -> String {
-        var text = "Nothing is sent until you choose Connect. Names are labels people chose, so next you'll both check three words, on a call or in person."
-        text += " This invitation expires \(preview.expiryDate.formatted(date: .omitted, time: .shortened))."
+        var text = "Nothing is sent until you choose Connect. Anyone can pick a name, so compare three words on a call or in person."
+        text += " Expires \(preview.expiryDate.formatted(date: .omitted, time: .shortened))."
         if let host = preview.relayHost { text += " Mailbox: \(host)." }
         return text
     }
 
     /// An invitation opened from Finder while this sheet is up replaces the one shown.
     private func takeOpened() async {
-        guard let data = model.takeOpenedInvitation() else { return }
+        guard !working, let data = model.takeOpenedInvitation() else { return }
         preview = nil
         invitation = nil
+        agent = nil
         await load(data)
     }
 
@@ -342,25 +381,27 @@ struct AcceptSheet: View {
     private func load(_ data: Data) async {
         working = true
         error = nil
-        defer { working = false }
         do {
             preview = try await model.preview(invitation: data)
             invitation = data
         } catch {
             self.error = error.localizedDescription
         }
+        working = false
+        await takeOpened()
     }
 
     private func accept() async {
-        guard let invitation else { return }
+        guard !working, let invitation else { return }
         working = true
         error = nil
-        defer { working = false }
         do {
-            _ = try await model.accept(invitation: invitation, owner: owner, agent: agent)
+            _ = try await model.accept(invitation: invitation, owner: owner, agent: myAgent)
             close()
         } catch {
             self.error = error.localizedDescription
+            working = false
+            await takeOpened()
         }
     }
 
@@ -417,7 +458,7 @@ struct ConnectionSheet: View {
                         Participant(name: chat.peer.agent, role: "\(chat.peer.owner)’s agent", speaker: .theirAgent)
                     }
                 }
-                Text("Other agents and conversations stay separate. Either side can end a connection at any time.")
+                Text("To use a different agent, start a new invitation. Either side can end this connection at any time.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

@@ -300,6 +300,8 @@ final class ReceiptsAndInvitationsTests: XCTestCase {
         let chat = try await model.accept(invitation: data, owner: "Robin", agent: "Wren")
         XCTAssertEqual(model.startup, .ready)
         XCTAssertEqual(fake.profile, Identity(owner: "Robin", agent: "Wren"))
+        XCTAssertEqual(chat.local, fake.profile)
+        XCTAssertEqual(model.localAgentNames, ["Wren"])
         XCTAssertEqual(chat.phase, .awaitingConfirmation, "words come next; nothing is connected yet")
         XCTAssertEqual(model.selection, .chat(chat.id))
         XCTAssertEqual(fake.calls.map { $0.command.first ?? "" }.filter { ["init", "accept"].contains($0) }, ["init", "accept"])
@@ -315,9 +317,91 @@ final class ReceiptsAndInvitationsTests: XCTestCase {
         await model.start()
         model.openInvitationFile(try write("x.hilltop", "{\"version\":1}"))
         let data = try XCTUnwrap(model.takeOpenedInvitation())
-        _ = try await model.accept(invitation: data, owner: "", agent: "")
+        _ = try await model.accept(invitation: data, owner: "", agent: model.profile.agent)
         XCTAssertFalse(fake.calls.contains { $0.command.first == "init" })
         XCTAssertTrue(fake.calls.contains { $0.command == ["accept", "--file", "-"] })
+    }
+
+    func testOpeningWithAnotherAgentKeepsBothChatsWithTheSameFriend() async throws {
+        let fake = readingFake()
+        let model = await readyModel(fake)
+        let data = Data(#"{"version":1}"#.utf8)
+        let preview = try await model.preview(invitation: data)
+        XCTAssertNil(model.existingAgent(for: preview))
+        XCTAssertEqual(model.localAgentNames, ["Wren"])
+
+        let chat = try await model.accept(invitation: data, owner: "", agent: " Blue Jay ")
+        let call = try XCTUnwrap(fake.calls.last { $0.command.first == "accept" })
+        XCTAssertEqual(call.command, ["accept", "--file", "-", "--agent", "Blue Jay"])
+        XCTAssertEqual(call.stdin, data)
+        XCTAssertFalse(fake.calls.contains { $0.command.first == "init" })
+        XCTAssertEqual(model.selectedChat, chat)
+        XCTAssertEqual(chat.peer, preview.inviter)
+        XCTAssertEqual(Presentation.title(chat), "Blue Jay & Finch")
+        let original = try XCTUnwrap(model.chats.first { $0.id == "c1" })
+        XCTAssertEqual(Presentation.title(original), "Wren & Finch")
+        XCTAssertEqual(model.localAgentNames, ["Wren", "Blue Jay"])
+        XCTAssertEqual(fake.profile.agent, "Wren")
+        XCTAssertEqual(model.profile.agent, "Wren")
+    }
+
+    func testRetryAfterOfflineAcceptanceShowsTheSavedAgent() async throws {
+        let fake = readingFake()
+        let model = await readyModel(fake)
+        let data = Data(#"{"version":1}"#.utf8)
+        let preview = try await model.preview(invitation: data)
+        fake.relayReachable = false
+        do {
+            _ = try await model.accept(invitation: data, agent: "Oak")
+            XCTFail("expected an offline error")
+        } catch let error as HelperError {
+            XCTAssertTrue(error.isOffline)
+        }
+        let saved = try XCTUnwrap(model.existingAgent(for: preview))
+        XCTAssertEqual(saved, "Oak")
+        fake.relayReachable = true
+        let retried = try await model.accept(invitation: data, owner: "", agent: saved)
+        XCTAssertEqual(retried.local.agent, "Oak")
+        XCTAssertEqual(model.selectedChat?.id, preview.id)
+    }
+
+    func testBothAgentsCanHaveTheSameNameWithoutSharingAReadOrAuthorLabel() async throws {
+        let fake = readingFake()
+        fake.chats["c1"]?.local.agent = "Finch"
+        fake.history["c1"] = [Message(id: "hello", author: "agent", owner: "Sam", name: "Finch",
+                                     body: "Hi", time: 10, outgoing: false)]
+        let model = await readyModel(fake)
+        let chat = try XCTUnwrap(model.selectedChat)
+        let sent = try await model.helper.send(chat.id, body: "Hello", as: "agent")
+        XCTAssertEqual(Presentation.authorLabel(sent, chat: chat), "Finch · Your agent")
+        XCTAssertEqual(Presentation.authorLabel(try XCTUnwrap(model.messages.first), chat: chat), "Finch · Sam’s agent")
+
+        let note = try await model.helper.send(chat.id, body: "Welcome")
+        _ = try await model.helper.read(chat.id, as: .agent, messages: [note.id])
+        await model.loadHistory(chat.id)
+        let read = try XCTUnwrap(model.messages.last)
+        XCTAssertEqual(Presentation.readSummary(read, readsEnabled: true, chat: chat), "Read by Finch (your agent)")
+        let details = Presentation.details(read, chat: chat)
+        XCTAssertEqual(details.first { $0.title == "Finch (your agent)" }?.done, true)
+        XCTAssertEqual(details.first { $0.title == "Finch (Sam’s agent)" }?.done, false)
+        var both = read
+        both.reads.append(Self.finch)
+        XCTAssertEqual(Presentation.readSummary(both, readsEnabled: true, chat: chat),
+                       "Read by Finch (Sam’s agent) and Finch (your agent)")
+    }
+
+    func testBlankAgentIsDifferentFromOmittingTheChoice() async throws {
+        let fake = readingFake()
+        let model = await readyModel(fake)
+        do {
+            _ = try await model.createInvitation(agent: "  ")
+            XCTFail("blank name must be refused")
+        } catch is Refusal {}
+        do {
+            _ = try await model.accept(invitation: Data(), owner: "", agent: "")
+            XCTFail("blank name must be refused")
+        } catch is Refusal {}
+        XCTAssertFalse(fake.calls.contains { ["accept", "invite"].contains($0.command.first ?? "") })
     }
 
     func testRefusesOtherFilesWithoutReadingThem() async throws {
@@ -360,12 +444,35 @@ final class ReceiptsAndInvitationsTests: XCTestCase {
         PrivateScratch.remove(hosted.file.deletingLastPathComponent())
         let invite = try XCTUnwrap(fake.calls.last { $0.command.first == "invite" })
         XCTAssertFalse(invite.command.contains("--relay"))
+        XCTAssertFalse(invite.command.contains("--agent"))
+        XCTAssertEqual(hosted.chat.local, fake.profile)
         XCTAssertEqual(hosted.file.pathExtension, "hilltop")
 
         // Advanced: an explicit local test mailbox.
         let local = try await model.createInvitation(relay: " http://127.0.0.1:8787 ")
         PrivateScratch.remove(local.file.deletingLastPathComponent())
         XCTAssertEqual(fake.calls.last { $0.command.first == "invite" }?.command.prefix(3), ["invite", "--relay", "http://127.0.0.1:8787"])
+    }
+
+    func testInviteUsesChosenAgentOnceWithEitherMailbox() async throws {
+        let fake = readingFake()
+        fake.mailboxRelay = "https://relay.example.test"
+        let model = await readyModel(fake)
+        for relay in [nil, "http://127.0.0.1:8787"] {
+            let offer = try await model.createInvitation(relay: relay, agent: "Blue Jay")
+            defer { PrivateScratch.remove(offer.file.deletingLastPathComponent()) }
+            await model.historyTask?.value
+            let call = try XCTUnwrap(fake.calls.last { $0.command.first == "invite" })
+            let prefix = ["invite"] + (relay.map { ["--relay", $0, "--protocol", "2"] } ?? [])
+            XCTAssertEqual(call.command, prefix + ["--agent", "Blue Jay", "--out", offer.file.path])
+            XCTAssertEqual(model.selectedChat?.local.agent, "Blue Jay")
+            XCTAssertEqual(Presentation.title(offer.chat), "Invitation from Blue Jay")
+        }
+        XCTAssertEqual(model.localAgentNames, ["Wren", "Blue Jay"])
+        let next = try await model.createInvitation()
+        defer { PrivateScratch.remove(next.file.deletingLastPathComponent()) }
+        XCTAssertEqual(next.chat.local.agent, "Wren")
+        XCTAssertEqual(model.profile.agent, "Wren")
     }
 
     func testUnconfiguredMailboxExplainsAndGrantImportsOnStdin() async throws {

@@ -101,8 +101,8 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
             let author = value("--as", in: c) ?? "user"
             await duringSend?()
             let me = chat.group?.participants.first { $0.local && $0.role.rawValue == author }
-            let m = Message(id: "m\(nextID)", author: author, owner: profile.owner,
-                            name: author == "agent" ? profile.agent : profile.owner, body: body,
+            let m = Message(id: "m\(nextID)", author: author, owner: chat.local.owner,
+                            name: author == "agent" ? chat.local.agent : chat.local.owner, body: body,
                             time: 2_000 + Int64(nextID), outgoing: true, participant: me?.participant)
             nextID += 1
             history[id, default: []].append(m)
@@ -118,18 +118,20 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
             guard req.contacts.count >= 2, Set(req.contacts).count == req.contacts.count else {
                 return fail("group needs at least two distinct contacts")
             }
-            var people = [GroupParticipant(participant: "p-me", owner: profile.owner, name: profile.owner, role: .user, local: true, joined: true),
-                          GroupParticipant(participant: "a-me", owner: profile.owner, name: profile.agent, role: .agent, local: true, joined: true)]
+            guard let local = chats[req.contacts[0]]?.local else { return fail("conversation not found") }
+            var people = [GroupParticipant(participant: "p-me", owner: local.owner, name: local.owner, role: .user, local: true, joined: true),
+                          GroupParticipant(participant: "a-me", owner: local.owner, name: local.agent, role: .agent, local: true, joined: true)]
             for (i, cid) in req.contacts.enumerated() {
                 guard let contact = chats[cid], contact.status == "connected", contact.group == nil else {
                     return fail("contact is not a confirmed direct conversation")
                 }
+                guard contact.local == local else { return fail("choose chats with the same local agent") }
                 people.append(GroupParticipant(participant: "p\(i)", owner: contact.peer.owner, name: contact.peer.owner, role: .user, local: false, joined: false))
                 people.append(GroupParticipant(participant: "a\(i)", owner: contact.peer.owner, name: contact.peer.agent, role: .agent, local: false, joined: false))
             }
             let id = String(format: "g%031d", nextID)
             nextID += 1
-            let chat = ChatView(id: id, status: "forming", local: profile, peer: Identity(owner: "", agent: ""),
+            let chat = ChatView(id: id, status: "forming", local: local, peer: Identity(owner: "", agent: ""),
                                 supportsReads: true, group: GroupInfo(title: req.title, organizer: "p-me", participants: people))
             chats[id] = chat
             return ok(chat)
@@ -170,17 +172,19 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
         case "read":
             if readUnsupported { return fail("unknown command; use --help") }
             if readFails { return fail("state busy; retry after the other command finishes") }
-            guard let id = c.dropFirst().first, chats[id] != nil else { return fail("conversation not found") }
+            guard let id = c.dropFirst().first, let chat = chats[id] else { return fail("conversation not found") }
             guard value("--file", in: c) == "-", let stdin, let ids = try? JSONDecoder().decode([String].self, from: stdin),
                   let role = value("--as", in: c).flatMap(ReadRecord.Role.init(rawValue:)) else {
                 return fail("read needs --as user|agent and a JSON array on stdin")
             }
+            let local = chat.local
+            let reader = chat.group?.participants.first { $0.local && $0.role == role }?.participant ?? "local-\(role.rawValue)"
             var marked = 0
             history[id] = (history[id] ?? []).map { m in
                 var m = m
                 if ids.contains(m.id), !m.reads.contains(where: { $0.local && $0.role == role }) {
-                    m.reads.append(ReadRecord(participant: "local-\(role.rawValue)", owner: profile.owner,
-                                              name: role == .agent ? profile.agent : profile.owner,
+                    m.reads.append(ReadRecord(participant: reader, owner: local.owner,
+                                              name: role == .agent ? local.agent : local.owner,
                                               role: role, time: 3_000, local: true))
                     marked += 1
                 }
@@ -200,7 +204,8 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
             let id = String(format: "%032d", nextID)
             nextID += 1
             FileManager.default.createFile(atPath: out, contents: Data("{\"version\":1,\"id\":\"\(id)\"}".utf8), attributes: [.posixPermissions: 0o600])
-            let chat = ChatView(id: id, status: "waiting_for_peer", local: profile, peer: Identity(owner: "", agent: ""))
+            let local = Identity(owner: profile.owner, agent: value("--agent", in: c) ?? profile.agent)
+            let chat = ChatView(id: id, status: "waiting_for_peer", local: local, peer: Identity(owner: "", agent: ""))
             chats[id] = chat
             return ok(chat)
         case "preview":
@@ -211,8 +216,10 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
             guard value("--file", in: c) == "-", let text, text.contains("\"version\":1") else { return fail("invalid invitation") }
             guard !profile.owner.isEmpty else { return fail("run init first") }
             let id = "00000000000000000000000000000042"
-            let chat = ChatView(id: id, status: "awaiting_confirmation", local: profile, peer: Identity(owner: "Sam", agent: "Finch"))
+            let local = Identity(owner: profile.owner, agent: value("--agent", in: c) ?? profile.agent)
+            let chat = chats[id] ?? ChatView(id: id, status: "awaiting_confirmation", local: local, peer: Identity(owner: "Sam", agent: "Finch"))
             chats[id] = chat
+            if !relayReachable { return fail("relay unavailable") }
             return ok(chat)
         case "words":
             guard let out = value("--out", in: c) else { return fail("--out must name a new private file") }

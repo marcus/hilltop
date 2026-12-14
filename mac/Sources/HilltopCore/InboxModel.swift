@@ -393,16 +393,36 @@ public final class InboxModel: ObservableObject {
 
     // MARK: Pairing
 
+    /// Only names used on this side. A friend's choices never become suggestions.
+    public var localAgentNames: [String] {
+        var seen = Set<String>()
+        return ([profile.agent] + chats.map(\.local.agent)).filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+
+    /// Reopening an invitation resumes the original introduction, even after a failed sync.
+    public func existingAgent(for preview: InvitationPreview) -> String? {
+        chats.first { $0.id == preview.id && !$0.isGroup }?.local.agent
+    }
+
+    private func agentOverride(_ name: String?) throws -> String? {
+        guard let name else { return nil }
+        let agent = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !agent.isEmpty else { throw Refusal(message: "Enter your agent’s name.") }
+        // The helper compares names byte for byte. Omit the flag for the profile default.
+        return agent.utf8.elementsEqual(profile.agent.utf8) ? nil : agent
+    }
+
     /// Creates an invitation and returns the private file the helper wrote, in a private scratch
     /// directory the caller must remove after saving or cancelling.
     /// Without `relay`, the invitation uses this Mac's private mailbox. An explicit relay is the
     /// local test path.
-    public func createInvitation(relay: String? = nil) async throws -> (chat: ChatView, file: URL) {
+    public func createInvitation(relay: String? = nil, agent: String? = nil) async throws -> (chat: ChatView, file: URL) {
+        let agent = try agentOverride(agent)
         let dir = try PrivateScratch.make()
         let file = dir.appendingPathComponent("invitation." + PrivateFile.invitationExtension)
         let relay = relay?.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
-            let chat = try await helper.invite(relay: relay?.isEmpty == false ? relay : nil, privateFile: file)
+            let chat = try await helper.invite(relay: relay?.isEmpty == false ? relay : nil, agent: agent, privateFile: file)
             await refreshList()
             selection = .chat(chat.id)
             return (chat, file)
@@ -430,8 +450,16 @@ public final class InboxModel: ObservableObject {
         try await helper.preview(invitation: invitation)
     }
 
-    public func accept(invitation: Data) async throws -> ChatView {
-        let chat = try await helper.accept(invitation: invitation)
+    public func accept(invitation: Data, agent: String? = nil) async throws -> ChatView {
+        let agent = try agentOverride(agent)
+        let chat: ChatView
+        do {
+            chat = try await helper.accept(invitation: invitation, agent: agent)
+        } catch {
+            // Accept can save the introduction locally before the mailbox becomes unreachable.
+            await refreshList()
+            throw error
+        }
         await refreshList()
         selection = .chat(chat.id)
         return chat
@@ -448,7 +476,7 @@ public final class InboxModel: ObservableObject {
                 throw Refusal(message: reason)
             }
         }
-        return try await accept(invitation: invitation)
+        return try await accept(invitation: invitation, agent: agent)
     }
 
     // MARK: Opening invitation files
