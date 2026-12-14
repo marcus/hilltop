@@ -29,6 +29,10 @@ public enum UpdateProbe {
     /// Only these standard Homebrew installations are supported. PATH and user overrides are ignored.
     public static func installation(app: URL, publicKey: String?, enabled: Bool,
                                     prefixes: [URL] = [URL(fileURLWithPath: "/opt/homebrew"), URL(fileURLWithPath: "/usr/local")]) -> UpdateInstallation {
+        probe(app: app, publicKey: publicKey, enabled: enabled, prefixes: prefixes, trustBrew: trustedExecutable)
+    }
+    // The trust seam lets disposable fixtures prove routing without creating a real brew installation.
+    static func probe(app: URL, publicKey: String?, enabled: Bool, prefixes: [URL], trustBrew: (URL) -> Bool) -> UpdateInstallation {
         let fm = FileManager.default
         let app = app.resolvingSymlinksInPath().standardizedFileURL
         func unavailable(_ reason: String) -> UpdateInstallation { .init(channel: .unavailable, app: app, reason: reason) }
@@ -54,7 +58,7 @@ public enum UpdateProbe {
             if target == app { managed.append(prefix.appendingPathComponent("bin/brew")) }
         }
         if !managed.isEmpty {
-            guard managed.count == 1, trustedExecutable(managed[0]), ownedByCurrentUser(app),
+            guard managed.count == 1, trustBrew(managed[0]), ownedByCurrentUser(app),
                   fm.isWritableFile(atPath: app.deletingLastPathComponent().path) else {
                 return unavailable("Homebrew updates need this Mac's installation owner. Ask them to update Hilltop.")
             }
@@ -113,7 +117,12 @@ public protocol UpdateRunning: Sendable {
     func run(_ command: UpdateCommand) async throws -> UpdateCommandResult
 }
 public struct UpdateProcessRunner: UpdateRunning {
-    public init() {}
+    private let checkTimeout: TimeInterval
+    private let upgradeTimeout: TimeInterval
+    public init() { checkTimeout = 60; upgradeTimeout = 900 }
+    init(checkTimeout: TimeInterval, upgradeTimeout: TimeInterval) {
+        self.checkTimeout = checkTimeout; self.upgradeTimeout = upgradeTimeout
+    }
     public func run(_ command: UpdateCommand) async throws -> UpdateCommandResult {
         try await Task.detached {
             let pipe = Pipe()
@@ -145,7 +154,7 @@ public struct UpdateProcessRunner: UpdateRunning {
             let child = pid
             // These sources are cancelled before returning, including after normal completion.
             let timeout = DispatchSource.makeTimerSource()
-            timeout.schedule(deadline: .now() + (command.arguments.first == "upgrade" ? 900 : 60))
+            timeout.schedule(deadline: .now() + (command.arguments.first == "upgrade" ? upgradeTimeout : checkTimeout))
             timeout.setEventHandler { kill(-child, SIGKILL) }
             timeout.resume()
             defer { timeout.cancel() }

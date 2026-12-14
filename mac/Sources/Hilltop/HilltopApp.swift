@@ -63,9 +63,10 @@ struct HilltopApp: App {
                 .environmentObject(router)
                 .frame(minWidth: 780, minHeight: 540)
                 .disabled(updates.busy)
+                .modifier(UpdateWindowObserver(updates: updates))
                 .task {
                     updates.prepareForUpdate = {
-                        guard !model.sending, !model.syncing, router.sheet == nil, model.exampleDraft.isEmpty else { return false }
+                        guard model.startup != .loading, !model.sending, !model.syncing, router.sheet == nil, model.exampleDraft.isEmpty else { return false }
                         model.flushUIState()
                         guard uiStore.load().drafts == model.drafts else { return false }
                         return true
@@ -92,18 +93,19 @@ struct HilltopApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("Invite Someone…") { router.sheet = .invite }
                     .keyboardShortcut("n")
-                    .disabled(model.startup != .ready)
+                    .disabled(model.startup != .ready || updates.busy)
                 Button("Open Invitation…") { router.sheet = .accept }
                     .keyboardShortcut("o")
-                    .disabled(model.startup != .ready)
+                    .disabled(model.startup != .ready || updates.busy)
                 Divider()
                 Button("Try the Example") { Task { await model.openExampleConversation() } }
                     .keyboardShortcut("e", modifiers: [.command, .shift])
+                    .disabled(updates.busy)
             }
             CommandGroup(after: .toolbar) {
                 Button("Check for New Messages") { Task { await model.syncAll(userInitiated: true) } }
                     .keyboardShortcut("r")
-                    .disabled(model.startup != .ready)
+                    .disabled(model.startup != .ready || updates.busy)
             }
         }
         Window("Hilltop Updates", id: "updates") {

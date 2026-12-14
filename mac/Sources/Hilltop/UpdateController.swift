@@ -78,6 +78,16 @@ final class UpdateController: NSObject, ObservableObject, SPUUpdaterDelegate {
         pauseSync()
         return false
     }
+    func updater(_ updater: SPUUpdater, didAbortWithError error: Error) {
+        resumeSync()
+        deferredInstall = nil
+        hasDeferredInstall = false
+        status = .init(.direct, "failed", "Hilltop couldn't finish the signed update. Your drafts are saved. Try again later.")
+    }
+    func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: Error?) {
+        // A cancelled update or a check without an update must not leave sync paused.
+        if !hasDeferredInstall { resumeSync() }
+    }
     func continueInstall() {
         guard Self.installation().channel == .direct, prepareForUpdate(), let install = deferredInstall else { return }
         pauseSync()
@@ -94,8 +104,11 @@ struct UpdateCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .appInfo) {
             Button("Check for Updates…") {
-                openWindow(id: "updates")
-                Task { await updates.check() }
+                if UpdateController.installation().channel != .direct { openWindow(id: "updates") }
+                Task {
+                    await updates.check()
+                    if updates.status.state == "failed" { openWindow(id: "updates") }
+                }
             }
             .disabled(updates.busy)
         }
@@ -124,5 +137,17 @@ struct UpdateView: View {
             }
         }
         .padding(28).frame(width: 390).interactiveDismissDisabled(updates.busy)
+    }
+}
+
+/// A postponed Sparkle install needs the app's save-and-continue control, even when
+/// the original check came from the non-interactive command.
+struct UpdateWindowObserver: ViewModifier {
+    @ObservedObject var updates: UpdateController
+    @Environment(\.openWindow) private var openWindow
+    func body(content: Content) -> some View {
+        content.onChange(of: updates.hasDeferredInstall) { _, pending in
+            if pending { openWindow(id: "updates") }
+        }
     }
 }

@@ -86,9 +86,9 @@ install -m 755 "$updater_binary" "$contents/MacOS/HilltopUpdate"
 "$root/scripts/mac-verify-sparkle.sh" "$sparkle_framework" >&2
 ditto "$sparkle_framework" "$contents/Frameworks/Sparkle.framework"
 cp "$root/packaging/macos/Sparkle-LICENSE" "$contents/Resources/Sparkle-LICENSE"
-# Copy only the two products, never a build tree, profile, invitation or key.
+# Copy only reviewed products and the pinned framework, never a build tree or private state.
 for binary in "$contents/MacOS/Hilltop" "$contents/MacOS/HilltopUpdate" "$contents/Helpers/hilltop"; do
-    [[ "$(lipo -archs "$binary")" == arm64 ]] || fail 'both executables must be macOS arm64 only'
+    [[ "$(lipo -archs "$binary")" == arm64 ]] || fail 'all executables must be macOS arm64 only'
     otool -l "$binary" | awk '
       /LC_BUILD_VERSION/ { active=1 }
       active && $1 == "platform" { platform=$2 }

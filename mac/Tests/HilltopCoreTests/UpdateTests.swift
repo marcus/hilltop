@@ -85,6 +85,26 @@ final class UpdateTests: XCTestCase {
         XCTAssertEqual(UpdateProbe.installation(app: other, publicKey: nil, enabled: true, prefixes: []).channel, .unavailable)
         XCTAssertEqual(UpdateProbe.installation(app: other, publicKey: key, enabled: false, prefixes: []).channel, .unavailable)
     }
+    func testConfirmedCustomAppdirRoutesToHomebrew() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let app = root.appendingPathComponent("Apps with space/Hilltop.app")
+        let prefix = root.appendingPathComponent("brew")
+        let metadata = prefix.appendingPathComponent("Caskroom/hilltop/.metadata")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try FileManager.default.createDirectory(at: metadata, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let config: [String: Any] = ["default": ["appdir": "/Applications"], "explicit": ["appdir": app.deletingLastPathComponent().path]]
+        try JSONSerialization.data(withJSONObject: config).write(to: metadata.appendingPathComponent("config.json"))
+        let result = UpdateProbe.probe(app: app, publicKey: nil, enabled: true, prefixes: [prefix], trustBrew: { $0 == prefix.appendingPathComponent("bin/brew") })
+        XCTAssertEqual(result.channel, .homebrew)
+        XCTAssertEqual(result.app, app.resolvingSymlinksInPath())
+        XCTAssertEqual(result.brew, prefix.appendingPathComponent("bin/brew"))
+    }
+    func testProcessTimeoutReapsItsOwnChild() async throws {
+        let runner = UpdateProcessRunner(checkTimeout: 0.05, upgradeTimeout: 0.05)
+        let result = try await runner.run(.init(executable: URL(fileURLWithPath: "/bin/sleep"), arguments: ["30"]))
+        XCTAssertNotEqual(result.code, 0)
+    }
     func testManagedMarkerBlocksSparkleWhenHomebrewIsMissing() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let app = root.appendingPathComponent("Hilltop.app")

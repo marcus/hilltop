@@ -49,9 +49,9 @@ For an offline build, use cached SwiftPM dependencies or stage matching prebuilt
 
 ```sh
 ./scripts/mac-package.sh local \
-  --app-binary build/Hilltop \
-  --helper-binary build/hilltop \
-  --updater-binary build/HilltopUpdate \
+  --app-binary build/app/Hilltop \
+  --helper-binary build/helper/hilltop \
+  --updater-binary build/updater/HilltopUpdate \
   --sparkle-framework dist/sparkle-tools/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework \
   --output dist/mac-prebuilt
 ```
@@ -114,10 +114,12 @@ A private file cask can omit `--url`; keep its generated local paths untracked. 
 
 `swift test --package-path mac --disable-keychain --disable-netrc -j 2 --filter UpdateTests` runs synthetic install-channel and mock-runner journeys. It never invokes brew, git fetch, a real upgrade, Sparkle or a Keychain. Coverage includes custom appdir, corrupt/missing receipts, missing brew, separate direct copies, unavailable developer builds, fixed scope, failed tap refresh, pinned/current/wrong-tap refusals, recheck before mutation and private-error redaction.
 
+`make mac-test-updates SPARKLE_TOOLS=dist/sparkle-tools` checks the pinned framework, tamper refusal, generated cask marker and custom appdir, publisher missing-key refusal and moving-URL refusal. It uses inert fixture bytes and a recording Ruby DSL, with no signing, keys, UI, network or brew invocation.
+
 The packaging smoke script is an operator-run, offline ad hoc staging proof, separate from production signing:
 
 ```sh
-MAC_TEST_BINARY=build/hilltop \
+MAC_TEST_BINARY=build/helper/hilltop \
 MAC_TEST_SPARKLE_FRAMEWORK=dist/sparkle-tools/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework \
 make mac-test-package
 ```
