@@ -39,7 +39,8 @@ sign=(--force --sign -)
 if [[ "$mode" == release ]]; then
     [[ -n ${SIGN_IDENTITY:-} && "$SIGN_IDENTITY" != - ]] || fail 'set SIGN_IDENTITY externally to a Developer ID Application identity'
     [[ -n ${NOTARY_PROFILE:-} ]] || fail 'set NOTARY_PROFILE externally to a notarytool keychain profile'
-    [[ -z "$(git -C "$root" status --porcelain --untracked-files=normal)" ]] || fail 'release requires a clean checkout'
+    status=$(git -C "$root" status --porcelain --untracked-files=normal) || fail 'cannot verify the release checkout'
+    [[ -z "$status" ]] || fail 'release requires a clean checkout'
     sign=(--force --sign "$SIGN_IDENTITY" --options runtime --timestamp)
 fi
 # Refuse a symlink/existing destination and reserve a private staging directory.
@@ -51,9 +52,6 @@ output="$parent/$(basename "$output")"
 work=$(mktemp -d "$parent/.hilltop-package.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 if [[ -z "$app_binary" ]]; then
-    # Never start a local compile while the one-minute load is above 14.
-    load=$(LC_ALL=C uptime | sed -E 's/.*load averages?:[[:space:]]*([0-9.]+).*/\1/')
-    awk -v load="$load" 'BEGIN {exit !(load ~ /^[0-9]+([.][0-9]+)?$/ && load <= 14)}' || fail 'compile deferred: one-minute load is above 14 or unreadable; use prebuilt inputs'
     [[ -f "$root/mac/Package.swift" ]] || fail 'missing mac/Package.swift'
     export MACOSX_DEPLOYMENT_TARGET=14.0
     opts=(--package-path "$root/mac" --scratch-path "$root/mac/.build/packaging" -c release --arch arm64 --jobs 2 --product Hilltop
@@ -62,9 +60,6 @@ if [[ -z "$app_binary" ]]; then
     swift build "${opts[@]}" >&2
     bindir=$(swift build "${opts[@]}" --show-bin-path)
     app_binary="$bindir/Hilltop"
-    # Recheck before the second compiler in case unrelated work increased load.
-    load=$(LC_ALL=C uptime | sed -E 's/.*load averages?:[[:space:]]*([0-9.]+).*/\1/')
-    awk -v load="$load" 'BEGIN {exit !(load ~ /^[0-9]+([.][0-9]+)?$/ && load <= 14)}' || fail 'Go compile deferred: one-minute load is above 14 or unreadable'
     (cd "$root" && GOMAXPROCS=3 CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -p 2 -trimpath -buildvcs=false -ldflags='-s -w -buildid=' -o "$work/hilltop" ./cmd/hilltop) >&2
     helper_binary="$work/hilltop"
 fi

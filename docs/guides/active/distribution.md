@@ -6,7 +6,7 @@ These commands build private artifacts. They do not install an app, change a tap
 
 ## Local build
 
-Use a macOS Apple silicon build host with Xcode command-line tools, Swift supporting the package in `mac/`, Go from `go.mod`, and the system Ruby. Homebrew is needed only for cask validation and installation. Check `uptime` first. Both compiler steps refuse to start above a one-minute load of 14. They use two build jobs and Go's three-process runtime limit.
+Use a macOS Apple silicon build host with Xcode command-line tools, Swift supporting the package in `mac/`, Go from `go.mod`, and the system Ruby. Homebrew is needed only for cask validation and installation. The build runs up to two compiler jobs at a time.
 
 ```sh
 make mac-local
@@ -94,7 +94,7 @@ It creates and removes private temporary output, builds the native icon, signs s
 
 ## Private local-tap smoke proof
 
-An operator performs these steps after integration. Homebrew 7 requires a named tap for `info` and installation; passing a loose Ruby path is no longer supported. Do not change a public tap. Before proceeding, confirm that no Hilltop cask, formula, app or PATH command already exists. If one exists, use a disposable test account or a separately managed Homebrew installation. Never use `--force`, overwrite an existing link or remove an existing app to make the test pass.
+An operator performs these steps after integration. Homebrew 7 requires a named tap for `info` and installation; passing a loose Ruby path is no longer supported. Do not change a public tap. Before proceeding, check for an existing Hilltop cask, formula, app or executable at the Homebrew destination. If any exist there, use a separate Homebrew installation. A standalone CLI elsewhere on PATH can shadow the Homebrew command. The steps below check the Homebrew binary directly. Never use `--force`, overwrite an existing link or remove an existing app to make the test pass.
 
 Create a fresh proof directory and generate the private file-URL cask above. A signed candidate is required for the full Gatekeeper installation proof. The local ad hoc package proves staging only.
 
