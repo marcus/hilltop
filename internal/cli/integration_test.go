@@ -23,7 +23,7 @@ func TestCLIJourney(t *testing.T) {
 	root := t.TempDir()
 	bin := filepath.Join(root, "hilltop")
 	build := exec.Command("go", "build", "-p", "2", "-o", bin, "../../cmd/hilltop")
-	build.Env = append(os.Environ(), "CGO_ENABLED=0", "GOMAXPROCS=3")
+	build.Env = append(os.Environ(), "CGO_ENABLED=0", "GOMAXPROCS=2")
 	if b, e := build.CombinedOutput(); e != nil {
 		t.Fatalf("build: %s", b)
 	}
@@ -89,6 +89,16 @@ func TestCLIJourney(t *testing.T) {
 			t.Fatal("error was not structured")
 		}
 		captured = append(captured, b...)
+	}
+	if string(run("a", nil, "profile")) != "{\"owner\":\"\",\"agent\":\"\"}\n" {
+		t.Fatal("fresh process profile is not empty")
+	}
+	var example app.DemoResult
+	if json.Unmarshal(run("unused", []byte("Keep Share visible."), "demo", "--file", "-"), &example) != nil || len(example.Messages) != 4 || example.Messages[2].Body != "Keep Share visible." || !example.Messages[2].Arrived {
+		t.Fatal("real CLI example roundtrip failed")
+	}
+	if _, e := os.Stat(filepath.Join(root, "unused")); !os.IsNotExist(e) {
+		t.Fatal("real CLI example created profile state")
 	}
 	run("a", nil, "init", "--owner", "Alice", "--agent", "Oak")
 	run("b", nil, "init", "--owner", "Bob", "--agent", "Pine")

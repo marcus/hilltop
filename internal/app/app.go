@@ -51,6 +51,17 @@ func validName(v string) bool {
 	return true
 }
 func validIdentity(i Identity) bool { return validName(i.Owner) && validName(i.Agent) }
+
+// Profile reads labels only. An uninitialized store returns two empty strings.
+func (s *Service) Profile() (Identity, error) {
+	var profile Identity
+	err := s.read(func(st *State) error {
+		profile = st.Profile
+		return nil
+	})
+	return profile, err
+}
+
 func (s *Service) Init(i Identity) error {
 	return s.update(func(st *State) error {
 		if !validIdentity(i) {

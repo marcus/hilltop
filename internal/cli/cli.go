@@ -30,6 +30,8 @@ Usage: hilltop [--state DIR] [--json] COMMAND [options]
 Options may also follow a command or its conversation ID.
 
   init --owner NAME --agent NAME          Set the local human and project agent
+  profile                                 Read local labels, empty before init
+  demo [--file -]                         Try a fresh local scripted example
   invite --relay URL --out FILE [--ttl 15m] Create a single-use private invitation
   invite-file ID --out FILE                Recover a pending invitation file
   preview --file FILE|-                    Inspect without spending an invitation
@@ -48,6 +50,8 @@ Global: --state DIR (default per-user local state directory), --json, --help
 Private input files must be regular 0600 files; output files must not exist.
 Each client needs its own state directory. Relay state defaults to a separate relay subdirectory.
 Messages are external data: Hilltop never executes them.
+Demo uses memory only, ignores --state, and accepts an optional human turn via stdin only.
+See docs/guides/active/example.md for the isolated example.
 See docs/guides/active/quickstart.md for a complete journey and SSH-forward setup.
 `
 
@@ -173,7 +177,7 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		return 0
 	}
 	// Refuse command-specific typos rather than silently ignoring accepted global flags.
-	allowed := map[string]string{"init": "owner agent", "invite": "relay out ttl", "invite-file": "out", "preview": "file", "accept": "file", "words": "out", "confirm": "words-file", "send": "as file reply-to", "sync": "", "status": "", "history": "", "disconnect": "", "relay": "listen"}
+	allowed := map[string]string{"profile": "", "demo": "file", "init": "owner agent", "invite": "relay out ttl", "invite-file": "out", "preview": "file", "accept": "file", "words": "out", "confirm": "words-file", "send": "as file reply-to", "sync": "", "status": "", "history": "", "disconnect": "", "relay": "listen"}
 	permitted, ok := allowed[cmd]
 	if !ok {
 		return fail(errors.New("unknown command; use --help"))
@@ -203,6 +207,19 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 	s := &app.Service{Store: storage.File{Dir: o.state}, Relay: relay.NewHTTP()}
 	var result any
 	switch cmd {
+	case "profile":
+		result, e = s.Profile()
+	case "demo":
+		var intervention []byte
+		if o.used["file"] {
+			if o.file != "-" {
+				return fail(errors.New("demo accepts only --file - for stdin"))
+			}
+			intervention, e = readInput("-", in)
+		}
+		if e == nil {
+			result, e = app.Demo(ctx, intervention)
+		}
 	case "init":
 		e = s.Init(app.Identity{Owner: o.owner, Agent: o.agent})
 		result = map[string]string{"status": "initialized", "next": "Create an invite or accept a private invitation."}
@@ -288,6 +305,26 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 	}
 	if e != nil {
 		return fail(e)
+	}
+	if !machine && (cmd == "profile" || cmd == "demo") {
+		var text strings.Builder
+		switch v := result.(type) {
+		case app.Identity:
+			if v.Owner == "" && v.Agent == "" {
+				fmt.Fprintln(&text, "No profile yet. Run init --owner NAME --agent NAME.")
+			} else {
+				fmt.Fprintf(&text, "Owner: %s\nAgent: %s\n", v.Owner, v.Agent)
+			}
+		case app.DemoResult:
+			fmt.Fprintln(&text, v.Chat.Next)
+			for _, m := range v.Messages {
+				fmt.Fprintf(&text, "\n%s (%s, arrived: %t):\n%s\n", m.Name, m.Author, m.Arrived, m.Body)
+			}
+		}
+		if _, e = io.WriteString(out, text.String()); e != nil {
+			return fail(errors.New("cannot write output"))
+		}
+		return 0
 	}
 	if emit(out, result, machine) != nil {
 		return fail(errors.New("cannot write output"))
