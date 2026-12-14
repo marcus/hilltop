@@ -81,7 +81,7 @@ swift test -j 2
 
 The tests use a fake helper that follows the CLI contract, plus real child processes (`cat`, `sh`, `sleep`, `env`, `echo`) to check stdin delivery, concurrent draining, timeouts, the minimal environment and that arguments aren't shell-parsed. They cover first launch, the example and its isolation, setup, list and history, replying, drafts across relaunch, offline and busy syncs, disconnecting, both sides of pairing and word mismatch.
 
-The contract test runs the client against a real helper in a throwaway state directory. It is skipped unless a binary is named:
+The integration tests run the inbox model against a real helper in private temporary directories. They check the example and a full invitation, reply and offline disconnect through a local relay. Set the helper path to enable them.
 
 ```sh
 HILLTOP_TEST_HELPER="$PWD/../bin/hilltop" swift test -j 2 --filter RealHelperTests

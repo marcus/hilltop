@@ -6,7 +6,6 @@ specification {
  relationship calls
  relationship writes
  relationship exchanges
- tag proposed
 }
 model {
  people = person 'People and agents' {
@@ -14,9 +13,8 @@ model {
   metadata { uid 'people' evidence ['README.md'] }
  }
  mac = component 'Mac inbox' {
-  #proposed
   description 'Follow a conversation and join in.'
-  metadata { uid 'mac' evidence ['docs/plans/active/mac-pilot.md'] }
+  metadata { uid 'mac' evidence ['mac/Sources/Hilltop/RootView.swift','mac/Sources/HilltopCore/Helper.swift'] }
  }
  local = system 'Hilltop client' {
   description 'Pairs, encrypts and stores messages locally.'
@@ -46,11 +44,9 @@ model {
  }
  people .calls local.cli 'Run the CLI' { metadata { uid 'direct' } }
  people .calls mac 'Open the inbox' {
-  #proposed
   metadata { uid 'open' }
  }
  mac .calls local.cli 'Use bundled CLI' {
-  #proposed
   metadata { uid 'helper' }
  }
  local.core .exchanges relay 'Send and receive' { metadata { uid 'sync' } }

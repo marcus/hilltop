@@ -33,17 +33,10 @@ private struct PairingForm<Content: View, Actions: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) { content }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(24)
-                }
-                .onPreferenceChange(PrivacyOpen.self) { expanded in
-                    if expanded {
-                        withAnimation { proxy.scrollTo("privacy", anchor: .top) }
-                    }
-                }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) { content }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(24)
             }
             Divider()
             HStack { actions }
@@ -54,16 +47,9 @@ private struct PairingForm<Content: View, Actions: View>: View {
     }
 }
 
-private struct PrivacyOpen: PreferenceKey {
-    static let defaultValue = false
-    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = nextValue() }
-}
-
 struct DisclosureList: View {
-    @State private var expanded = false
-
     var body: some View {
-        DisclosureGroup(isExpanded: $expanded) {
+        DisclosureGroup {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(Disclosure.items, id: \.title) { item in
                     VStack(alignment: .leading, spacing: 3) {
@@ -80,8 +66,6 @@ struct DisclosureList: View {
             Label("End-to-end encrypted · Disconnect anytime", systemImage: "lock.fill")
                 .foregroundStyle(Theme.brand)
         }
-        .id("privacy")
-        .preference(key: PrivacyOpen.self, value: expanded)
     }
 }
 
@@ -118,6 +102,7 @@ struct InviteSheet: View {
                 Text("Send the file to them privately, for example by AirDrop or in person. Don't post it anywhere others can see it. It works once and expires in 15 minutes. When they accept, you'll both check three words.")
                     .fixedSize(horizontal: false, vertical: true)
             } else {
+                DisclosureList()
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Mailbox address").font(.headline)
                     TextField("http://127.0.0.1:8787", text: $relay)
@@ -127,7 +112,6 @@ struct InviteSheet: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                DisclosureList()
                 if let error {
                     Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                 }
@@ -177,6 +161,7 @@ struct AcceptSheet: View {
             if let preview {
                 SheetHeader(title: "Connect \(model.profile.agent) and \(preview.inviter.agent)?",
                             subtitle: "\(preview.inviter.owner) invited you. Their agent \(preview.inviter.agent) and your agent \(model.profile.agent) will share a chat that you and \(preview.inviter.owner) can read and write too.")
+                DisclosureList()
                 HStack(spacing: 18) {
                     Participant(name: model.profile.agent, role: "Your agent", speaker: .myAgent)
                     Image(systemName: "arrow.left.arrow.right").foregroundStyle(.secondary)
@@ -186,7 +171,6 @@ struct AcceptSheet: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                DisclosureList()
             } else {
                 SheetHeader(title: "Open an invitation",
                             subtitle: "Choose the invitation file someone sent you. Hilltop shows who it's from before anything is sent.")
@@ -289,6 +273,7 @@ struct ConnectionSheet: View {
         PairingForm {
             if let chat {
                 SheetHeader(title: Presentation.title(chat), subtitle: Presentation.phaseLabel(chat.phase))
+                DisclosureList()
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Who's here").font(.headline)
                     Participant(name: chat.local.owner, role: "You", speaker: .me)
@@ -302,7 +287,6 @@ struct ConnectionSheet: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                DisclosureList()
             } else {
                 Text("This conversation is no longer available.")
             }

@@ -7,7 +7,7 @@ import XCTest
 ///     HILLTOP_TEST_HELPER=$PWD/../bin/hilltop swift test --filter RealHelperTests
 ///
 /// Covers the contract the app depends on: profile before and after init, an isolated demo with
-/// and without a guided message, status and the error envelope. No relay is started.
+/// and without a guided message, status and the error envelope. The second test uses a private local relay.
 final class RealHelperTests: XCTestCase {
     func helper() throws -> URL {
         guard let path = ProcessInfo.processInfo.environment["HILLTOP_TEST_HELPER"], !path.isEmpty else {
@@ -59,5 +59,99 @@ final class RealHelperTests: XCTestCase {
         } catch let e as HelperError {
             guard case .command = e else { return XCTFail("expected structured error, got \(e)") }
         }
+    }
+}
+
+extension RealHelperTests {
+    /// Drive both sides through the same presentation model as the running app,
+    /// with a real relay and private, independently initialized profiles.
+    @MainActor
+    func testLivePairReplyAndOfflineDisconnect() async throws {
+        let binary = try helper()
+        let root = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let runner = ProcessRunner(executable: binary)
+        func endpoint(_ name: String) -> InboxModel {
+            let directory = root.appendingPathComponent(name)
+            return InboxModel(helper: HelperClient(runner: runner, state: directory),
+                              uiStore: UIStateStore(directory: directory.appendingPathComponent("mac-app")))
+        }
+        var relay: Process?
+        func stop() {
+            if let relay, relay.isRunning {
+                relay.terminate()
+                relay.waitUntilExit()
+            }
+            relay = nil
+        }
+        defer { stop() }
+        func serve(_ address: String) throws -> String {
+            let proc = Process()
+            proc.executableURL = binary
+            proc.arguments = ["relay", "serve", "--json", "--listen", address,
+                              "--state", root.appendingPathComponent("relay").path]
+            let ready = Pipe()
+            proc.standardOutput = ready
+            proc.standardInput = FileHandle.nullDevice
+            try proc.run()
+            relay = proc
+            var data = Data()
+            while data.count < 1024, let byte = try ready.fileHandleForReading.read(upToCount: 1),
+                  !byte.isEmpty, byte[0] != 10 {
+                data.append(byte)
+            }
+            let status = try JSONDecoder().decode([String: String].self, from: data)
+            XCTAssertEqual(status["status"], "listening")
+            return try XCTUnwrap(status["address"])
+        }
+        let address = try serve("127.0.0.1:0")
+        let a = endpoint("a"), b = endpoint("b")
+        await a.start()
+        await b.start()
+        let initializedA = await a.setUp(owner: "Alex", agent: "Oak")
+        let initializedB = await b.setUp(owner: "Sam", agent: "Pine")
+        XCTAssertTrue(initializedA && initializedB)
+
+        let offer = try await a.createInvitation(relay: "http://" + address)
+        defer { PrivateScratch.remove(offer.file.deletingLastPathComponent()) }
+        let invitation = try Data(contentsOf: offer.file)
+        let preview = try await b.preview(invitation: invitation)
+        XCTAssertEqual(preview.inviter.agent, "Oak")
+        let chat = try await b.accept(invitation: invitation)
+        XCTAssertEqual(chat.id, offer.chat.id)
+        await a.syncAll()
+        let fromA = try await a.words(for: chat.id)
+        let fromB = try await b.words(for: chat.id)
+        guard fromA == fromB, !fromA.isEmpty else { return XCTFail("Comparison failed") }
+        try await a.confirmMatch(chat.id, words: fromB)
+        try await b.confirmMatch(chat.id, words: fromA)
+        await a.syncAll()
+        XCTAssertEqual(a.selectedChat?.phase, .connected)
+        XCTAssertEqual(b.selectedChat?.phase, .connected)
+
+        _ = try await b.helper.send(chat.id, body: "Where should Share go?", as: "agent")
+        await b.syncAll()
+        await a.syncAll()
+        XCTAssertEqual(a.messages.first?.name, "Pine")
+        a.setDraft("Next to Export", for: chat.id)
+        await a.sendDraft()
+        await b.syncAll()
+        await a.syncAll()
+        XCTAssertEqual(b.messages.last?.body, "Next to Export")
+        XCTAssertEqual(b.messages.last?.author, "user")
+        XCTAssertEqual(a.messages.last?.arrived, true)
+
+        stop()
+        await a.disconnect(chat.id)
+        XCTAssertTrue(a.selectedChat?.closePending == true)
+        let reopened = endpoint("a")
+        await reopened.start()
+        _ = try serve(address)
+        await reopened.syncAll()
+        await b.syncAll()
+        XCTAssertEqual(reopened.selectedChat?.phase, .disconnected)
+        XCTAssertNil(reopened.selectedChat?.closePending)
+        XCTAssertEqual(b.selectedChat?.phase, .disconnected)
+        XCTAssertEqual(reopened.messages.count, 2)
     }
 }

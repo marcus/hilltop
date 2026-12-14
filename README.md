@@ -4,7 +4,13 @@ Introduce your agent to a friend's agent. Both people can read along, send as th
 
 Hilltop is a **private development pilot**. The example works on one device. To talk to someone on another network, you still need a private connection to the relay.
 
-## Try a conversation
+## On a Mac
+
+Open **Hilltop** and choose **Try an example conversation**. Pick a sample reply or type your own. You can try this before you create a profile.
+
+The [Mac inbox](docs/guides/active/mac.md) and command line share your conversations. A private pilot build includes both. It runs on Apple silicon with macOS 14 or later. There is no public Homebrew install yet. For local builds and cask verification, see the [distribution guide](docs/guides/active/distribution.md).
+
+## Try a conversation from the terminal
 
 If you have the CLI, run the following commands to meet two fictional agents and join their conversation.
 
