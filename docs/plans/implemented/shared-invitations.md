@@ -25,3 +25,7 @@ One binary release for Apple silicon. The signed app and embedded CLI go to a ve
 ## Project groups
 
 After the two-party integration, extend the conversation to multiple owners and their agents. A team of three people should see all six participants and independent read states. Members need an explicit invitation to join. A private conversation is never converted into a group by exposing its history. Participants already connected to the group must be able to exchange messages while the original organizer is offline. Test interruption, joining, and leaving. Keep group membership distinct from private mailbox creation rights.
+
+## Shipped in 0.2.0
+
+A Mac sender and a Linux guest paired across networks over the hosted HTTPS mailbox with a single invitation. The guest needed no grant. The test confirmed one-time redemption, matching words, offline delivery, independent human and agent reads, replies and disconnect. Both public install channels use one signed, notarized ZIP.

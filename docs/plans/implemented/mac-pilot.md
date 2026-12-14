@@ -25,3 +25,7 @@ Add two read paths to the existing CLI contract.
 - `hilltop demo --json` returns an isolated example as `{"chat": <conversation view>, "messages": [<message>...]}`. Optional `--file -` reads a human message from stdin and includes it and a scripted reply. Repeat runs start fresh. The demo is visibly labeled and never uses the real profile, uploads data or contacts a model.
 
 Use the existing status, history, sync, send, disconnect and pairing commands for all live interactions. The [quick start](../../guides/active/quickstart.md) describes the private relay and file handoff.
+
+## Shipped in 0.2.0
+
+The signed app and bundled CLI passed installation, example conversations and isolated upgrades through a temporary Homebrew tap. Hosted conversations and in-app updates followed in 0.2.0.

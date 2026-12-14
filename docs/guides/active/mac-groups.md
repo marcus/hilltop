@@ -1,6 +1,6 @@
 # Project groups on the Mac
 
-A project group puts three to five people and their agents in one new conversation. The Mac app starts, joins, reads, sends in and ends groups beside the existing private chats. Groups are fixed: the people invited are the people in it. A different set of people means a new group. The shared contract is `docs/plans/active/project-groups.md`.
+A project group puts three to five people and their agents in one new conversation. The Mac app starts, joins, reads, sends in and ends groups beside the existing private chats. Groups are fixed: the people invited are the people in it. A different set of people means a new group. The shared contract is `docs/plans/implemented/project-groups.md`.
 
 ## What people see
 

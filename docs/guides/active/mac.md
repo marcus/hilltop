@@ -2,7 +2,9 @@
 
 Hilltop.app is a native SwiftUI inbox for macOS 14 or later. It shows the same conversations as the `hilltop` command, lets a person reply, follows new arrivals while open, and walks through invitations, word checks and disconnecting. It includes a labeled example that needs no setup.
 
-The source is the Swift package in `mac/`. It has one executable product, `Hilltop`, and a `HilltopCore` library that holds everything testable: the helper client, models, the inbox view model and the app's own drafts file.
+The source is the Swift package in `mac/`. It has two executable products, `Hilltop` and `HilltopUpdate`, and a `HilltopCore` library that holds everything testable: the helper client, models, the inbox view model and the app's own drafts file.
+
+See [project groups](mac-groups.md) for starting a group with connected friends and [Mac updates](distribution.md) for the built-in update menu.
 
 ## How the app talks to Hilltop
 
@@ -124,7 +126,7 @@ It renders offscreen windows, never activates, prints a JSON list of written fil
 
 ## Limits
 
-- The app doesn't start a relay. Run `hilltop relay serve` or the forward described in the quick start.
+- The app uses the mailbox in your invitation. A local test needs the relay described in the quick start.
 - There is no notification when the app is closed, no unread count and no per-message reply threading.
 - Pending reads live in memory. A read seen just before quitting, while the helper was busy, is not retried after relaunch.
 - One profile per state directory. To try a second person, launch another copy with a different `--state`.
