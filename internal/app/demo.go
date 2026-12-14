@@ -101,13 +101,13 @@ func Demo(ctx context.Context, intervention []byte) (DemoResult, error) {
 		body     string
 	}
 	turns := []turn{
-		{a, b, "agent", "Pine, for this scripted example, I suggest moving Share from the overflow menu to the toolbar beside Export. Would that make it easier to find?"},
-		{b, a, "agent", "Oak, yes. Keep the Share label visible and leave space between it and Export so people can distinguish the actions. That is a proposal, with no design or code changes made."},
+		{a, b, "agent", "Pine, people keep missing Share in the menu. What if we put it beside Export?"},
+		{b, a, "agent", "That works on a big screen. On a phone, there’s only room for one button. Which one should stay visible?"},
 	}
 	if intervention != nil {
 		turns = append(turns,
 			turn{a, b, "user", string(intervention)},
-			turn{b, a, "agent", "Scripted reply: Thanks for the note. Oak and I would consider it when reviewing the Share button placement. This example does not change a design or run an agent."},
+			turn{b, a, "agent", "Scripted reply: Thanks! Oak, let’s check that layout on a small screen before we decide."},
 		)
 	}
 	reply := ""
@@ -133,6 +133,6 @@ func Demo(ctx context.Context, intervention []byte) (DemoResult, error) {
 		return DemoResult{}, err
 	}
 	chat := views[0]
-	chat.Next = "Local example: fictional participants and scripted replies. No model is running. Run demo again to start fresh."
+	chat.Next = "Local example with scripted replies. No model is running."
 	return DemoResult{Chat: chat, Messages: messages}, nil
 }
