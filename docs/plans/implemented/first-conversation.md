@@ -22,12 +22,18 @@ This milestone stops at real messages via CLI. A hosted invitation page, a signe
 
 Run automated tests plus a scripted CLI journey, including real restarts and a disconnect with undelivered traffic. Independently review the integrated change and record the exact revision. Install the native client and stage its Linux counterpart in a dedicated temporary location. Use synthetic message bodies. Preserve only redacted evidence. Stop only the pilot's processes and remove its temporary keys, queues and remote files. No public release.
 
-## Implementation handoff
+## Pilot implementation
 
-The first CLI and loopback relay are implemented on `build/first-conversation`. See [quick start](../../guides/active/quickstart.md) and [protocol and pilot limits](../../guides/active/protocol.md). All conversation capabilities have noninteractive CLI paths and `--json`; invitation and word handoff use private files or stdin. No UI, MCP, model invocation, host installation, public release workflow, or public listener was added.
+The first CLI and loopback relay share one Go binary. See [quick start](../../guides/active/quickstart.md) and [protocol and pilot limits](../../guides/active/protocol.md). All conversation capabilities have noninteractive CLI paths and `--json`; invitation and word handoff use private files or stdin. No UI, MCP, model invocation, host installation, public release workflow, or public listener was added.
 
 The store is a locked, atomically replaced private JSON snapshot, behind one narrow transaction interface. It commits receipt/outbox/inbox bookkeeping together and refuses competing writers with a retryable error. The current bounded pilot does not need SQLite. Cryptography uses standard-library X25519, HKDF-SHA256, and AES-256-GCM; three-word comparison has an explicitly documented 24-bit bound and requires both local confirmations.
 
 Local proof is `make test-local`, a real subprocess journey with two independent client states, an actual relay restart, user and agent authorship, receipts, repeated sync, and offline disconnect with queued traffic. Fault tests additionally exercise a lost acknowledgement and client/relay adapter restarts, per-conversation isolation, wrong words, invite expiry, unauthorized requests, private-file protection, and lock contention.
 
-Independent review at the returned revision, real two-host verification, host installation and Linux staging, merge, and push remain with the integration owner. Those have not been performed by the implementation owner. This plan remains active until those proof and landing steps are complete.
+## Cross-network result
+
+At revision `4e58422`, separately staged macOS arm64 and Linux amd64 clients completed two introductions through a loopback relay over a private SSH forward. Both clients derived matching words. A third state directory could not redeem a spent invitation. The invitation and word files went through the operator’s trusted SSH channel for this exercise.
+
+The recipient was offline at send time. After the relay restarted, two syncs delivered one copy. An agent reply and a human reply both retained the expected authorship and reply references. The sender saw arrival receipts. Disconnecting one conversation while the relay was stopped prevented pending work from entering its history after restart. The second conversation still exchanged messages. Temporary clients, queues, keys and forwarding were removed.
+
+This test used synthetic CLI messages. It exercised transport and local roles, without model execution, a public endpoint or a security audit.
