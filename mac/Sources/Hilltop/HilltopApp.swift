@@ -3,6 +3,10 @@ import SwiftUI
 import HilltopCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    var mayQuit: () -> Bool = { true }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        mayQuit() ? .terminateNow : .terminateCancel
+    }
     func applicationDidFinishLaunching(_ notification: Notification) {
         // `swift run` starts a bare executable; give it a Dock icon and menu bar like the bundle.
         if Bundle.main.bundleURL.pathExtension != "app" {
@@ -35,6 +39,8 @@ struct HilltopApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model: InboxModel
     @StateObject private var router = Router()
+    @StateObject private var updates = UpdateController()
+    private let uiStore: UIStateStore
     private let options: LaunchOptions
 
     init() {
@@ -47,6 +53,7 @@ struct HilltopApp: App {
         let client = HelperClient(runner: ProcessRunner(executable: helper), state: options.state)
         _model = StateObject(wrappedValue: InboxModel(helper: client, uiStore: store))
         self.options = options
+        self.uiStore = store
     }
 
     var body: some Scene {
@@ -55,7 +62,24 @@ struct HilltopApp: App {
                 .environmentObject(model)
                 .environmentObject(router)
                 .frame(minWidth: 780, minHeight: 540)
+                .disabled(updates.busy)
+                .modifier(UpdateWindowObserver(updates: updates))
                 .task {
+                    updates.prepareForUpdate = {
+                        guard model.startup != .loading, !model.sending, !model.syncing, router.sheet == nil, model.exampleDraft.isEmpty else { return false }
+                        model.flushUIState()
+                        guard uiStore.load().drafts == model.drafts else { return false }
+                        return true
+                    }
+                    updates.pauseSync = { model.stopAutoSync() }
+                    updates.resumeSync = { model.startAutoSync() }
+                    delegate.mayQuit = {
+                        guard !updates.busy else { return false }
+                        guard !model.sending else { return false }
+                        model.flushUIState()
+                        return uiStore.load().drafts == model.drafts
+                    }
+                    if CommandLine.arguments.contains("--check-for-updates") { await updates.check() }
                     await model.start(openExample: options.openExample)
                     model.startAutoSync()
                 }
@@ -65,22 +89,28 @@ struct HilltopApp: App {
         }
         .defaultSize(width: 980, height: 680)
         .commands {
+            UpdateCommands(updates: updates)
             CommandGroup(replacing: .newItem) {
                 Button("Invite Someone…") { router.sheet = .invite }
                     .keyboardShortcut("n")
-                    .disabled(model.startup != .ready)
+                    .disabled(model.startup != .ready || updates.busy)
                 Button("Open Invitation…") { router.sheet = .accept }
                     .keyboardShortcut("o")
-                    .disabled(model.startup != .ready)
+                    .disabled(model.startup != .ready || updates.busy)
                 Divider()
                 Button("Try the Example") { Task { await model.openExampleConversation() } }
                     .keyboardShortcut("e", modifiers: [.command, .shift])
+                    .disabled(updates.busy)
             }
             CommandGroup(after: .toolbar) {
                 Button("Check for New Messages") { Task { await model.syncAll(userInitiated: true) } }
                     .keyboardShortcut("r")
-                    .disabled(model.startup != .ready)
+                    .disabled(model.startup != .ready || updates.busy)
             }
         }
+        Window("Hilltop Updates", id: "updates") {
+            UpdateView(updates: updates)
+        }
+        .windowResizability(.contentSize)
     }
 }
