@@ -110,8 +110,11 @@ codesign "${sign[@]}" --identifier com.opentangle.Hilltop.helper "$contents/Help
 codesign "${sign[@]}" "$app" >&2
 codesign --verify --deep --strict "$app" >&2
 if [[ "$mode" == release ]]; then
-    # Verify the certificate type without printing identity or team information.
-    codesign -d --verbose=4 "$app" 2>&1 | grep -q '^Authority=Developer ID Application:' || fail 'a Developer ID Application certificate is required'
+    # Verify the Developer ID Application requirement directly (Apple TN3127).
+    requirement='anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
+    for target in "$app" "$contents/Helpers/hilltop"; do
+        codesign --verify --strict -R="$requirement" "$target" || fail 'a Developer ID Application certificate is required'
+    done
     ditto -c -k --norsrc --keepParent "$app" "$work/submission.zip"
     xcrun notarytool submit "$work/submission.zip" --keychain-profile "$NOTARY_PROFILE" --wait --output-format plist > "$work/notary.plist"
     [[ "$(plutil -extract status raw "$work/notary.plist")" == Accepted ]] || fail 'notarization was not accepted; inspect notarytool history privately'
