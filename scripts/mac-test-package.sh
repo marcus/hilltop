@@ -58,7 +58,7 @@ HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ANALYTICS=1 brew ruby -e '
   [ARGV.fetch(0), ARGV.fetch(1)].each do |file|
     cask = Cask::CaskLoader.from_content(File.read(file), config: config)
     data = cask.to_h
-    raise "wrong token/version" unless data["token"] == "hilltop" && data["version"] == ENV.fetch("VERSION")
+    raise "wrong token/version" unless data["token"] == "hilltop" && data["version"] == ARGV.fetch(4)
     raise "missing checksum" unless data["sha256"].to_s.match?(/\A[0-9a-f]{64}\z/)
     binary = data["artifacts"].find { |a| a.key?(:binary) }.fetch(:binary).first.to_s
     raise "binary ignores appdir" unless binary == "#{ARGV.fetch(2)}/Hilltop.app/Contents/Helpers/hilltop"
@@ -67,5 +67,5 @@ HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ANALYTICS=1 brew ruby -e '
   raise "wrong digest" unless local.sha256.to_s == Digest::SHA256.file(ARGV.fetch(3)).hexdigest
   raise "unescaped file URL" unless local.url.to_s.include?("%20") && local.url.to_s.include?("%23")
   raise "unsafe archive entry" unless IO.popen(["unzip", "-Z1", ARGV.fetch(3)], &:read).lines.all? { |s| s.start_with?("Hilltop.app/") && !s.include?("../") }
-' -- "$work/local/hilltop.rb" "$work/https/hilltop.rb" "$work/Applications" "$archive"
+' -- "$work/local/hilltop.rb" "$work/https/hilltop.rb" "$work/Applications" "$archive" "$VERSION"
 printf '%s\n' '{"ok":true,"checks":["bundle","ad-hoc-signatures","zip-round-trip","shared-permissions","digest","cask-local","cask-https-fixture","custom-appdir","refusals"],"compiled":false,"installed":false,"notarized":false}'
