@@ -1,0 +1,365 @@
+// Package app owns Hilltop's conversation behavior independently of the CLI.
+package app
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/marcus/hilltop/internal/cryptokit"
+	"github.com/marcus/hilltop/internal/relay"
+)
+
+func (s *Service) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+func (s *Service) update(fn func(*State) error) error {
+	var st State
+	return s.Store.Update(&st, func() error {
+		if st.Conversations == nil {
+			st.Conversations = map[string]*Conversation{}
+		}
+		return fn(&st)
+	})
+}
+func validName(v string) bool {
+	if strings.TrimSpace(v) != v || len(v) == 0 || len(v) > 64 {
+		return false
+	}
+	for _, r := range v {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
+func validIdentity(i Identity) bool { return validName(i.Owner) && validName(i.Agent) }
+func (s *Service) Init(i Identity) error {
+	return s.update(func(st *State) error {
+		if !validIdentity(i) {
+			return errors.New("owner and agent names must be 1–64 bytes with no control characters")
+		}
+		if st.Profile.Owner != "" {
+			return errors.New("already initialized; use a separate state directory for another person")
+		}
+		st.Profile = i
+		return nil
+	})
+}
+func lookup(st *State, id string) (*Conversation, error) {
+	c := st.Conversations[id]
+	if c == nil {
+		return nil, errors.New("conversation not found; use status to list local conversations")
+	}
+	return c, nil
+}
+func view(c *Conversation) View {
+	v := View{ID: c.ID, Status: "waiting_for_peer", Local: c.Local, Peer: c.Peer, Queued: len(c.Outbox), Messages: len(c.Messages), Next: "Hand off the private invitation, then sync."}
+	if c.Peer.Owner != "" {
+		v.Status = "awaiting_confirmation"
+		v.Next = "Write matching words to a private file, compare through your trusted channel, then confirm."
+	}
+	if c.Confirmed {
+		v.Status = "waiting_for_confirmation"
+		v.Next = "Ask your peer to confirm, then sync."
+	}
+	if c.Confirmed && c.PeerConfirmed {
+		v.Status = "connected"
+		v.Next = "Send as user or agent; sync to receive messages and arrival receipts."
+	}
+	if c.Closed {
+		v.Status = "disconnected"
+		v.Next = "History remains readable. Sync will notify the relay when reachable."
+	}
+	return v
+}
+func (s *Service) Status(id string) ([]View, error) {
+	out := []View{}
+	e := s.update(func(st *State) error {
+		if id != "" {
+			c, e := lookup(st, id)
+			if e != nil {
+				return e
+			}
+			out = append(out, view(c))
+			return nil
+		}
+		for _, c := range st.Conversations {
+			out = append(out, view(c))
+		}
+		return nil
+	})
+	return out, e
+}
+func (s *Service) Invite(ctx context.Context, base string, ttl time.Duration) (View, []byte, error) {
+	var c *Conversation
+	if e := relay.ValidateURL(base); e != nil {
+		return View{}, nil, e
+	}
+	if ttl < time.Minute || ttl > 24*time.Hour {
+		return View{}, nil, errors.New("invitation lifetime must be between 1m and 24h")
+	}
+	e := s.update(func(st *State) error {
+		if !validIdentity(st.Profile) {
+			return errors.New("run init first")
+		}
+		if len(st.Conversations) >= 128 {
+			return errors.New("pilot conversation limit reached; use a fresh state directory")
+		}
+		private, public, e := cryptokit.Keypair()
+		if e != nil {
+			return e
+		}
+		inv := Invite{Version: 1, ID: cryptokit.ID(), Relay: strings.TrimRight(base, "/"), Public: public, Person: st.Profile, Expires: s.now().Add(ttl).Unix(), Token: cryptokit.Token()}
+		c = &Conversation{ID: inv.ID, Relay: inv.Relay, Private: private, Public: [2][]byte{public, nil}, Auth: cryptokit.Token(), Invitation: inv, Local: st.Profile, Expires: inv.Expires, Seen: map[string]bool{}}
+		st.Conversations[c.ID] = c
+		return nil
+	})
+	if e != nil {
+		return View{}, nil, e
+	}
+	if _, e = s.Sync(ctx, c.ID); e != nil {
+		return view(c), nil, e
+	}
+	b, e := s.ExportInvite(c.ID)
+	return view(c), b, e
+}
+func ParseInvite(b []byte, now time.Time) (Invite, error) {
+	var i Invite
+	if len(b) > 8192 || json.Unmarshal(b, &i) != nil || i.Version != 1 || len(i.ID) != 32 || len(i.Token) != 64 || len(i.Public) != 32 || !validIdentity(i.Person) {
+		return i, errors.New("invalid invitation")
+	}
+	if x, e := hex.DecodeString(i.ID); e != nil || len(x) != 16 {
+		return i, errors.New("invalid invitation")
+	}
+	if x, e := hex.DecodeString(i.Token); e != nil || len(x) != 32 {
+		return i, errors.New("invalid invitation")
+	}
+	if e := relay.ValidateURL(i.Relay); e != nil {
+		return i, e
+	}
+	if now.Unix() >= i.Expires {
+		return i, errors.New("invitation expired")
+	}
+	return i, nil
+}
+
+// Preview is deliberately local and never spends an invitation or reveals its capability.
+func (s *Service) Preview(b []byte) (map[string]any, error) {
+	i, e := ParseInvite(b, s.now())
+	if e != nil {
+		return nil, e
+	}
+	return map[string]any{"id": i.ID, "inviter": i.Person, "expires": i.Expires, "next": "Accept with a chosen local profile; compare words before confirming."}, nil
+}
+func (s *Service) ExportInvite(id string) ([]byte, error) {
+	var out []byte
+	e := s.update(func(st *State) error {
+		c, e := lookup(st, id)
+		if e != nil {
+			return e
+		}
+		if c.Side != 0 || c.Closed || c.Peer.Owner != "" || s.now().Unix() >= c.Expires {
+			return errors.New("invitation no longer exportable")
+		}
+		out, e = json.Marshal(c.Invitation)
+		return e
+	})
+	return out, e
+}
+func (s *Service) Accept(ctx context.Context, b []byte) (View, error) {
+	inv, e := ParseInvite(b, s.now())
+	if e != nil {
+		return View{}, e
+	}
+	e = s.update(func(st *State) error {
+		if !validIdentity(st.Profile) {
+			return errors.New("run init first")
+		}
+		if existing := st.Conversations[inv.ID]; existing != nil {
+			if existing.Side == 1 && existing.Invitation.Token == inv.Token {
+				return nil
+			}
+			return errors.New("conversation already exists locally")
+		}
+		if len(st.Conversations) >= 128 {
+			return errors.New("pilot conversation limit reached")
+		}
+		private, public, e := cryptokit.Keypair()
+		if e != nil {
+			return e
+		}
+		st.Conversations[inv.ID] = &Conversation{ID: inv.ID, Relay: inv.Relay, Side: 1, Private: private, Public: [2][]byte{inv.Public, public}, Auth: cryptokit.Token(), Invitation: inv, Local: st.Profile, Peer: inv.Person, Expires: inv.Expires, Seen: map[string]bool{}}
+		return nil
+	})
+	if e != nil {
+		return View{}, e
+	}
+	return s.Sync(ctx, inv.ID)
+}
+func (s *Service) Words(id string) ([]byte, error) {
+	var out []byte
+	e := s.update(func(st *State) error {
+		c, e := lookup(st, id)
+		if e != nil {
+			return e
+		}
+		if c.Closed || c.Peer.Owner == "" {
+			return errors.New("sync with the accepting peer before comparing words")
+		}
+		key, e := c.key()
+		if e != nil {
+			return e
+		}
+		out = []byte(cryptokit.Words(key) + "\n")
+		return nil
+	})
+	return out, e
+}
+
+// Confirm records a local decision first. Wrong words close the introduction durably.
+func (s *Service) Confirm(ctx context.Context, id string, words []byte) (View, error) {
+	mismatch := false
+	e := s.update(func(st *State) error {
+		c, e := lookup(st, id)
+		if e != nil {
+			return e
+		}
+		if c.Closed {
+			return errors.New("conversation disconnected")
+		}
+		if c.Peer.Owner == "" {
+			return errors.New("sync before confirming")
+		}
+		if c.Confirmed {
+			return nil
+		}
+		key, e := c.key()
+		if e != nil {
+			return e
+		}
+		expected := cryptokit.Words(key)
+		if subtle.ConstantTimeCompare([]byte(strings.TrimSpace(string(words))), []byte(expected)) != 1 {
+			closeConversation(c)
+			mismatch = true
+			return nil
+		}
+		p, e := c.seal(payload{ID: cryptokit.ID(), Kind: "confirm"})
+		if e != nil {
+			return e
+		}
+		c.Confirmation = p.Data
+		c.Confirmed = true
+		return nil
+	})
+	if e != nil {
+		return View{}, e
+	}
+	if mismatch {
+		return View{}, errors.New("words did not match; introduction disconnected locally, sync to cancel at relay")
+	}
+	return s.Sync(ctx, id)
+}
+func closeConversation(c *Conversation) {
+	c.Closed = true
+	c.ClosePending = true
+	c.Outbox = nil
+	for j := range c.Messages {
+		m := &c.Messages[j]
+		if m.Outgoing && !m.Arrived {
+			m.Canceled = true
+		}
+	}
+}
+func (s *Service) Disconnect(id string) (View, error) {
+	var out View
+	e := s.update(func(st *State) error {
+		c, e := lookup(st, id)
+		if e != nil {
+			return e
+		}
+		closeConversation(c)
+		out = view(c)
+		return nil
+	})
+	return out, e
+}
+func (s *Service) History(id string) ([]Message, error) {
+	out := []Message{}
+	e := s.update(func(st *State) error {
+		c, e := lookup(st, id)
+		if e != nil {
+			return e
+		}
+		out = append(out, c.Messages...)
+		return nil
+	})
+	return out, e
+}
+func validBody(body string) bool {
+	if strings.TrimSpace(body) == "" || len(body) > 8192 {
+		return false
+	}
+	for _, r := range body {
+		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+			return false
+		}
+	}
+	return true
+}
+
+// Send commits the encrypted outbox and local history; sync handles transport separately.
+func (s *Service) Send(id, author, body, reply string) (Message, error) {
+	var m Message
+	e := s.update(func(st *State) error {
+		c, e := lookup(st, id)
+		if e != nil {
+			return e
+		}
+		if c.Closed || !c.Confirmed || !c.PeerConfirmed {
+			return errors.New("conversation is not connected; confirm and sync first")
+		}
+		if author != "user" && author != "agent" {
+			return errors.New("author must be user or agent")
+		}
+		if !validBody(body) {
+			return errors.New("message must be 1–8192 bytes without terminal control characters")
+		}
+		if len(c.Outbox) >= 128 || len(c.Messages) >= 4000 {
+			return errors.New("pilot message limit reached")
+		}
+		if reply != "" {
+			found := false
+			for _, m := range c.Messages {
+				if m.ID == reply {
+					found = true
+				}
+			}
+			if !found {
+				return errors.New("reply target is not in this conversation")
+			}
+		}
+		p := payload{ID: cryptokit.ID(), Kind: "message", Author: author, Body: body, Ref: reply, Time: s.now().Unix()}
+		packet, e := c.seal(p)
+		if e != nil {
+			return e
+		}
+		name := c.Local.Owner
+		if author == "agent" {
+			name = c.Local.Agent
+		}
+		m = Message{ID: p.ID, Author: author, Owner: c.Local.Owner, Name: name, Body: body, ReplyTo: reply, Time: p.Time, Outgoing: true}
+		c.Messages = append(c.Messages, m)
+		c.Outbox = append(c.Outbox, packet)
+		return nil
+	})
+	return m, e
+}

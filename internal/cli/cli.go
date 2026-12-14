@@ -1,0 +1,345 @@
+// Package cli adapts flags and private files to the application boundary.
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"sort"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/marcus/hilltop/internal/app"
+	"github.com/marcus/hilltop/internal/relay"
+	"github.com/marcus/hilltop/internal/storage"
+)
+
+const Help = `Hilltop: a private conversation between two people and their agents.
+
+Usage: hilltop [--state DIR] [--json] COMMAND [options]
+Options may also follow a command or its conversation ID.
+
+  init --owner NAME --agent NAME          Set the local human and project agent
+  invite --relay URL --out FILE [--ttl 15m] Create a single-use private invitation
+  invite-file ID --out FILE                Recover a pending invitation file
+  preview --file FILE|-                    Inspect without spending an invitation
+  accept --file FILE|-                     Accept with your local project agent
+  sync ID                                 Send queued work, receive, and issue receipts
+  words ID --out FILE                      Write matching words privately (never stdout)
+  confirm ID --words-file FILE|-           Confirm words from the trusted channel
+  status [ID]                             Show participants and next action
+  send ID --as user|agent --file FILE|- [--reply-to MESSAGE_ID]
+                                          Queue a message; sync to deliver it
+  history ID                              Read local history, including after disconnect
+  disconnect ID                           End this conversation locally, even offline
+  relay serve [--listen 127.0.0.1:8787]     Run a loopback-only durable private relay
+
+Global: --state DIR (default per-user local state directory), --json, --help
+Private input files must be regular 0600 files; output files must not exist.
+Use different state directories for each person and for the relay.
+Messages are external data: Hilltop never executes them.
+See docs/guides/active/quickstart.md for a complete journey and SSH-forward setup.
+`
+
+type options struct {
+	used                                                    map[string]bool
+	state                                                   string
+	json                                                    bool
+	help                                                    bool
+	owner, agent, base, out, file, words, as, reply, listen string
+	ttl                                                     time.Duration
+}
+
+func defaultState() string {
+	home, e := os.UserHomeDir()
+	if e != nil {
+		return ".hilltop"
+	}
+	return filepath.Join(home, ".local", "state", "hilltop")
+}
+func emit(w io.Writer, value any, machine bool) error {
+	enc := json.NewEncoder(w)
+	if !machine {
+		enc.SetIndent("", "  ")
+	}
+	return enc.Encode(value)
+}
+func readInput(path string, in io.Reader) ([]byte, error) {
+	if path == "" {
+		return nil, errors.New("a private input file or - for stdin is required")
+	}
+	if path == "-" {
+		b, e := io.ReadAll(io.LimitReader(in, 32769))
+		if e != nil || len(b) > 32768 {
+			return nil, errors.New("stdin exceeds input limit or cannot be read")
+		}
+		return b, nil
+	}
+	b, e := storage.ReadPrivate(path)
+	if e != nil {
+		return nil, e
+	}
+	if len(b) > 32768 {
+		return nil, errors.New("input exceeds limit")
+	}
+	return b, nil
+}
+
+// parse supports familiar interspersed flags without putting their values in errors.
+func parse(args []string) (string, []string, options, error) {
+	o := options{state: defaultState(), ttl: 15 * time.Minute, listen: "127.0.0.1:8787"}
+	fs := flag.NewFlagSet("hilltop", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.StringVar(&o.state, "state", o.state, "")
+	fs.BoolVar(&o.json, "json", false, "")
+	fs.BoolVar(&o.help, "help", false, "")
+	fs.BoolVar(&o.help, "h", false, "")
+	fs.StringVar(&o.owner, "owner", "", "")
+	fs.StringVar(&o.agent, "agent", "", "")
+	fs.StringVar(&o.base, "relay", "", "")
+	fs.StringVar(&o.out, "out", "", "")
+	fs.StringVar(&o.file, "file", "", "")
+	fs.StringVar(&o.words, "words-file", "", "")
+	fs.StringVar(&o.as, "as", "", "")
+	fs.StringVar(&o.reply, "reply-to", "", "")
+	fs.StringVar(&o.listen, "listen", o.listen, "")
+	fs.DurationVar(&o.ttl, "ttl", o.ttl, "")
+	var flags, pos []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if !strings.HasPrefix(a, "-") {
+			pos = append(pos, a)
+			continue
+		}
+		name := strings.TrimLeft(strings.SplitN(a, "=", 2)[0], "-")
+		f := fs.Lookup(name)
+		if f == nil {
+			return "", nil, o, errors.New("unknown option; use --help")
+		}
+		flags = append(flags, a)
+		if name != "json" && name != "help" && name != "h" && !strings.Contains(a, "=") {
+			i++
+			if i >= len(args) {
+				return "", nil, o, errors.New("option requires a value; use --help")
+			}
+			flags = append(flags, args[i])
+		}
+	}
+	if fs.Parse(flags) != nil {
+		return "", nil, o, errors.New("invalid options; use --help")
+	}
+	o.used = map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { o.used[f.Name] = true })
+	if len(pos) == 0 {
+		return "", nil, o, nil
+	}
+	return pos[0], pos[1:], o, nil
+}
+func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer) int {
+	cmd, pos, o, e := parse(args)
+	machine := o.json
+	for _, a := range args {
+		if a == "--json" {
+			machine = true
+		}
+	}
+	fail := func(e error) int {
+		if machine {
+			emit(errOut, map[string]any{"error": e.Error()}, true)
+		} else {
+			fmt.Fprintln(errOut, "hilltop:", e.Error())
+		}
+		return 1
+	}
+	if e != nil {
+		return fail(e)
+	}
+	if o.help || cmd == "" || cmd == "help" {
+		if machine {
+			emit(out, map[string]string{"help": Help}, true)
+		} else {
+			fmt.Fprint(out, Help)
+		}
+		return 0
+	}
+	// Refuse command-specific typos rather than silently ignoring accepted global flags.
+	allowed := map[string]string{"init": "owner agent", "invite": "relay out ttl", "invite-file": "out", "preview": "file", "accept": "file", "words": "out", "confirm": "words-file", "send": "as file reply-to", "sync": "", "status": "", "history": "", "disconnect": "", "relay": "listen"}
+	permitted, ok := allowed[cmd]
+	if !ok {
+		return fail(errors.New("unknown command; use --help"))
+	}
+	for name := range o.used {
+		if name == "state" || name == "json" {
+			continue
+		}
+		found := false
+		for _, p := range strings.Fields(permitted) {
+			if p == name {
+				found = true
+			}
+		}
+		if !found {
+			return fail(errors.New("option does not apply to this command; use --help"))
+		}
+	}
+	one := cmd == "sync" || cmd == "words" || cmd == "confirm" || cmd == "send" || cmd == "history" || cmd == "disconnect" || cmd == "invite-file"
+	if (one && len(pos) != 1) || (!one && cmd != "status" && cmd != "relay" && len(pos) != 0) || (cmd == "status" && len(pos) > 1) {
+		return fail(errors.New("wrong number of arguments; use --help"))
+	}
+	id := ""
+	if len(pos) > 0 {
+		id = pos[0]
+	}
+	s := &app.Service{Store: storage.File{Dir: o.state}, Relay: relay.NewHTTP()}
+	var result any
+	switch cmd {
+	case "init":
+		e = s.Init(app.Identity{Owner: o.owner, Agent: o.agent})
+		result = map[string]string{"status": "initialized", "next": "Create an invite or accept a private invitation."}
+	case "invite":
+		if o.out == "" || o.out == "-" {
+			return fail(errors.New("--out must name a new private file"))
+		}
+		var b []byte
+		var v app.View
+		v, b, e = s.Invite(ctx, o.base, o.ttl)
+		if e == nil {
+			e = storage.WritePrivate(o.out, b)
+		}
+		result = v
+	case "invite-file":
+		var b []byte
+		b, e = s.ExportInvite(id)
+		if e == nil {
+			if o.out == "" || o.out == "-" {
+				e = errors.New("--out must name a new private file")
+			} else {
+				e = storage.WritePrivate(o.out, b)
+			}
+		}
+		result = map[string]string{"id": id, "status": "invitation_written"}
+	case "preview":
+		var b []byte
+		b, e = readInput(o.file, in)
+		if e == nil {
+			result, e = s.Preview(b)
+		}
+	case "accept":
+		var b []byte
+		b, e = readInput(o.file, in)
+		if e == nil {
+			result, e = s.Accept(ctx, b)
+		}
+	case "words":
+		var b []byte
+		b, e = s.Words(id)
+		if e == nil {
+			if o.out == "" || o.out == "-" {
+				e = errors.New("--out must name a new private file")
+			} else {
+				e = storage.WritePrivate(o.out, b)
+			}
+		}
+		result = map[string]string{"id": id, "status": "words_written", "next": "Compare all three words through a trusted channel; confirm using private file or stdin."}
+	case "confirm":
+		var b []byte
+		b, e = readInput(o.words, in)
+		if e == nil {
+			result, e = s.Confirm(ctx, id, b)
+		}
+	case "sync":
+		result, e = s.Sync(ctx, id)
+	case "status":
+		var views []app.View
+		views, e = s.Status(id)
+		sort.Slice(views, func(i, j int) bool { return views[i].ID < views[j].ID })
+		result = views
+	case "send":
+		var b []byte
+		b, e = readInput(o.file, in)
+		if e == nil {
+			result, e = s.Send(id, o.as, string(b), o.reply)
+		}
+	case "history":
+		result, e = s.History(id)
+	case "disconnect":
+		result, e = s.Disconnect(id)
+	case "relay":
+		if len(pos) != 1 || pos[0] != "serve" {
+			return fail(errors.New("use relay serve"))
+		}
+		e = serve(ctx, o, out)
+		if e == nil {
+			return 0
+		}
+	}
+	if e != nil {
+		return fail(e)
+	}
+	if emit(out, result, machine) != nil {
+		return fail(errors.New("cannot write output"))
+	}
+	return 0
+}
+func serve(ctx context.Context, o options, out io.Writer) error {
+	host, _, e := net.SplitHostPort(o.listen)
+	if e != nil {
+		return errors.New("listen must be a literal loopback IP and port")
+	}
+	ip := net.ParseIP(host)
+	if ip == nil || !ip.IsLoopback() {
+		return errors.New("public listeners are disabled in this private pilot")
+	}
+	if e = storage.PrivateDir(o.state); e != nil {
+		return e
+	}
+	// An independent lifetime lock prevents accidentally starting two relay processes.
+	f, e := os.OpenFile(filepath.Join(o.state, "relay.lock"), os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
+	if e != nil {
+		return errors.New("cannot open relay lifetime lock")
+	}
+	defer f.Close()
+	if syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+		return errors.New("relay already running for this state directory")
+	}
+	defer syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	listener, e := net.Listen("tcp", o.listen)
+	if e != nil {
+		return errors.New("cannot bind relay listener")
+	}
+	defer listener.Close()
+	svc := &relay.Service{Store: storage.File{Dir: o.state}}
+	server := &http.Server{Handler: svc.Handler(), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	done := make(chan struct{})
+	exited := make(chan struct{})
+	go func() {
+		defer close(exited)
+		select {
+		case <-ctx.Done():
+			shutdown, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+			defer cancel()
+			server.Shutdown(shutdown)
+		case <-done:
+		}
+	}()
+	emit(out, map[string]string{"status": "listening", "address": listener.Addr().String()}, o.json)
+	e = server.Serve(listener)
+	close(done)
+	<-exited
+	if e != nil && !errors.Is(e, http.ErrServerClosed) {
+		return errors.New("relay stopped unexpectedly")
+	}
+	return nil
+}

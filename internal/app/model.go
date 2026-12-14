@@ -1,0 +1,81 @@
+package app
+
+import (
+	"github.com/marcus/hilltop/internal/relay"
+	"github.com/marcus/hilltop/internal/storage"
+	"time"
+)
+
+type Identity struct {
+	Owner string `json:"owner"`
+	Agent string `json:"agent"`
+}
+type Invite struct {
+	Version int      `json:"version"`
+	ID      string   `json:"id"`
+	Relay   string   `json:"relay"`
+	Public  []byte   `json:"public"`
+	Person  Identity `json:"person"`
+	Expires int64    `json:"expires"`
+	Token   string   `json:"token"`
+}
+type Message struct {
+	ID       string `json:"id"`
+	Author   string `json:"author"`
+	Owner    string `json:"owner"`
+	Name     string `json:"name"`
+	Body     string `json:"body"`
+	ReplyTo  string `json:"reply_to,omitempty"`
+	Time     int64  `json:"time"`
+	Outgoing bool   `json:"outgoing"`
+	Sent     bool   `json:"sent"`
+	Arrived  bool   `json:"arrived"`
+	Canceled bool   `json:"canceled"`
+}
+type payload struct {
+	ID     string
+	Kind   string
+	Body   string
+	Author string
+	Ref    string
+	Time   int64
+}
+type Conversation struct {
+	ID            string
+	Relay         string
+	Side          int
+	Private       []byte
+	Public        [2][]byte
+	Auth          string
+	Invitation    Invite
+	Local         Identity
+	Peer          Identity
+	Expires       int64
+	Admitted      bool
+	Confirmed     bool
+	PeerConfirmed bool
+	Confirmation  []byte
+	Closed        bool
+	ClosePending  bool
+	Messages      []Message
+	Outbox        []relay.Packet
+	Seen          map[string]bool
+}
+type State struct {
+	Profile       Identity
+	Conversations map[string]*Conversation
+}
+type View struct {
+	ID       string   `json:"id"`
+	Status   string   `json:"status"`
+	Local    Identity `json:"local"`
+	Peer     Identity `json:"peer"`
+	Queued   int      `json:"queued"`
+	Messages int      `json:"messages"`
+	Next     string   `json:"next"`
+}
+type Service struct {
+	Store storage.Store
+	Relay relay.Transport
+	Now   func() time.Time
+}

@@ -21,3 +21,13 @@ This milestone stops at real messages via CLI. A hosted invitation page, a signe
 ## Proof
 
 Run automated tests plus a scripted CLI journey, including real restarts and a disconnect with undelivered traffic. Independently review the integrated change and record the exact revision. Install the native client and stage its Linux counterpart in a dedicated temporary location. Use synthetic message bodies. Preserve only redacted evidence. Stop only the pilot's processes and remove its temporary keys, queues and remote files. No public release.
+
+## Implementation handoff
+
+The first CLI and loopback relay are implemented on `build/first-conversation`. See [quick start](../../guides/active/quickstart.md) and [protocol and pilot limits](../../guides/active/protocol.md). All conversation capabilities have noninteractive CLI paths and `--json`; invitation and word handoff use private files or stdin. No UI, MCP, model invocation, host installation, public release workflow, or public listener was added.
+
+The store is a locked, atomically replaced private JSON snapshot, behind one narrow transaction interface. It commits receipt/outbox/inbox bookkeeping together and refuses competing writers with a retryable error. The current bounded pilot does not need SQLite. Cryptography uses standard-library X25519, HKDF-SHA256, and AES-256-GCM; three-word comparison has an explicitly documented 24-bit bound and requires both local confirmations.
+
+Local proof is `make test-local`, a real subprocess journey with two independent client states, an actual relay restart, user and agent authorship, receipts, repeated sync, and offline disconnect with queued traffic. Fault tests additionally exercise a lost acknowledgement and client/relay adapter restarts, per-conversation isolation, wrong words, invite expiry, unauthorized requests, private-file protection, and lock contention.
+
+Independent review at the returned revision, real two-host verification, host installation and Linux staging, merge, and push remain with the integration owner. Those have not been performed by the implementation owner. This plan remains active until those proof and landing steps are complete.

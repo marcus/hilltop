@@ -1,0 +1,28 @@
+GOMAXPROCS ?= 3
+export GOMAXPROCS
+BINDIR ?= $(HOME)/.local/bin
+
+.PHONY: build test vet test-local cross-build install-local clean
+build:
+	CGO_ENABLED=0 go build -p 2 -trimpath -o bin/hilltop ./cmd/hilltop
+
+test:
+	go test -p 2 ./...
+
+vet:
+	go vet -p 2 ./...
+
+test-local:
+	./scripts/test-local.sh
+
+cross-build:
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -p 2 -trimpath -o dist/hilltop-linux-amd64 ./cmd/hilltop
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -p 2 -trimpath -o dist/hilltop-darwin-arm64 ./cmd/hilltop
+
+# Optional, explicit operator action. The pilot build does not install itself.
+install-local: build
+	install -d "$(BINDIR)"
+	install -m 755 bin/hilltop "$(BINDIR)/hilltop"
+
+clean:
+	rm -f bin/hilltop dist/hilltop-linux-amd64 dist/hilltop-darwin-arm64
