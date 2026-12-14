@@ -17,14 +17,17 @@ The app never reads or writes the service's files. Every action runs the bundled
 | Refresh and automatic sync | `sync ID` for each live conversation, the open one first |
 | Reply as the person | `send ID --as user --file -` (body on stdin), then `sync ID` |
 | Example | `demo`, then `demo --file -` once with the sample message on stdin |
-| Invite | `invite --relay URL --out PRIVATE_TEMP_FILE`, then a save panel moves it (mode 0600) |
+| Mailbox check | `mailbox` (configured flag and origin, never the grant) |
+| Add a mailbox file | `mailbox --file -` (file contents on stdin) |
+| Invite | `invite --out PRIVATE_TEMP_FILE` with the configured mailbox, or `invite --relay URL --out …` for a local test under Advanced, then a save panel moves it (mode 0600, `.hilltop`) |
 | Save an invitation again | `invite-file ID --out PRIVATE_TEMP_FILE` |
-| Open an invitation | `preview --file -`, then `accept --file -` (file contents on stdin) |
+| Open an invitation | `preview --file -`, then, after **Connect**, `init` (first run only) and `accept --file -` (file contents on stdin) |
 | Check words | `words ID --out PRIVATE_TEMP_FILE`, read and deleted at once, shown only on screen |
 | Words match | `confirm ID --words-file -` (words on stdin) |
 | Words differ, or Disconnect | `disconnect ID`, then `sync ID`, retried while `closePending` is true |
+| Messages the person has seen | `read ID --as user --file -` (a JSON array of message IDs on stdin), on conversations with `supportsReads` |
 
-Invitations, words and message bodies travel on stdin or through private temporary files the app creates in a fresh 0700 directory and removes straight away. They never appear in arguments, logs or the drafts file. The helper runs directly, without a shell, with a minimal environment (`HOME`, `TMPDIR`, `LANG`, `USER`, `LOGNAME`, a fixed `PATH`). Stdout and stderr are drained at the same time so a full pipe can't stall the child, and each call has a 30-second limit. Structured errors (`{"error": ...}` on stderr) become plain-language notices.
+Invitations, mailbox files, words, message bodies and read IDs travel on stdin or through private temporary files the app creates in a fresh 0700 directory and removes straight away. They never appear in arguments, logs or the drafts file. The helper runs directly, without a shell, with a minimal environment (`HOME`, `TMPDIR`, `LANG`, `USER`, `LOGNAME`, a fixed `PATH`). Stdout and stderr are drained at the same time so a full pipe can't stall the child, and each call has a 30-second limit. Structured errors (`{"error": ...}` on stderr) become plain-language notices.
 
 The helper is `Contents/Helpers/hilltop` inside the bundle. Outside a bundle, such as `swift run`, the app uses `--helper PATH`, then `HILLTOP_HELPER`, then a `hilltop` next to the executable. Inside a bundle it always uses its own helper.
 
@@ -62,14 +65,38 @@ An installed app takes the same flags: `/Applications/Hilltop.app/Contents/MacOS
 
 Follow the [quick start](quickstart.md) to run a loopback relay and a second client in a terminal. Start the app with `--state` pointing at one client's directory, or with no flags to use the default profile. Then:
 
-1. **Invite someone…** (⌘N) creates the invitation with the mailbox address you enter (default `http://127.0.0.1:8787`) and asks where to save it. Only loopback addresses work in this pilot.
-2. The other side runs `preview` and `accept` with that file, or uses **Open Invitation…** (⌘O) in their own app.
+1. **Invite someone…** (⌘N), open **Advanced**, turn on the local test mailbox (default `http://127.0.0.1:8787`), then create the invitation and choose where to save it.
+2. The other side runs `preview` and `accept` with that file, opens it from Finder, or uses **Open Invitation…** (⌘O) in their own app.
 3. In the conversation, **Show the Words**, compare them through a trusted channel, then choose **Yes, Connect**. If they differ, **They Don't Match** cancels the introduction.
 4. Once both sides confirm, the composer appears. Messages send as the person; a script or agent can send as the agent with `hilltop send ID --as agent --file -`.
 5. The app syncs every 15 seconds while open, and **Check for New Messages** (⌘R) syncs now. If the mailbox can't be reached, the inbox shows an offline marker, keeps history readable and leaves new messages waiting.
 6. **Connection** in the toolbar lists who's here, what connecting allows and how to disconnect.
 
 Delivery labels are **Waiting to send**, **Sent**, **Delivered**, **Not sent** and **Delivery unknown**. Delivered means the other device saved the message. Delivery is unknown if the person disconnects after a send but before the receipt arrives.
+
+## Opening an invitation file
+
+Invitations are `.hilltop` files (type `com.opentangle.hilltop.invitation`, declared by the app bundle). Double-clicking one in Finder opens Hilltop, even before setup, and shows the invitation sheet. **Open Invitation…** and **Someone sent me an invitation…** on the welcome screen choose a file the same way; older `.json` invitations still open.
+
+The sheet previews the invitation on this Mac only: who sent it, their agent, when it expires and the mailbox host. Nothing reaches the mailbox until the person chooses **Connect**. On first run the same sheet asks for their name and their agent's name. After connecting, both people compare three words in the conversation as before. Files over 8 KiB, folders and other types are refused without being read whole.
+
+## The private mailbox
+
+**Invite Someone…** uses this Mac's private mailbox when one is configured and shows its host. A Mac without one says so and offers **Add Mailbox File…** for the private file a mailbox operator gives authorized senders. People who receive invitations never need it. **Advanced** holds a local test address (loopback only) and **Replace Mailbox File…**. With a helper that predates `mailbox`, the sheet shows only the local test address.
+
+## Reads
+
+Each message shows delivery and reads as separate pieces: **Delivered · Read by Sam and Finch**. People and agents are listed by name; the details popover (click the status, or **Message Details** in a bubble's context menu) lists every other participant with the time they read it or **Not read yet**. A read means the message appeared on that person's screen, or that agent marked it read with `hilltop read ID --as agent`. It doesn't mean they acted on it. In a run of grouped bubbles, a status appears under every message whose state differs from the next one.
+
+The app marks reads only for the person, never for their agent, and only when all of these hold:
+
+- the conversation supports reads (`supportsReads` is true); older conversations show delivery only and never call `read`
+- it is the open conversation, not the example or a proof sample
+- Hilltop is the active app and this window is key, visible and not minimized, with no sheet, dialog or popover over it
+- the message bubble is wholly inside the visible part of the list (or fills most of it, for a very long message) and isn't under the notice banner
+- the list has held still for one second, so scrolling past a message doesn't count
+
+The person's own messages are never marked; their agent's messages are. Reads that fail (busy, offline or an error) stay pending and go out with the next sync, even after switching conversations. Sending, syncing, previewing and loading history never mark anything.
 
 ## Tests and proofs
 
@@ -79,7 +106,7 @@ swift build -j 2
 swift test -j 2
 ```
 
-The tests use a fake helper that follows the CLI contract, plus real child processes (`cat`, `sh`, `sleep`, `env`, `echo`) to check stdin delivery, concurrent draining, timeouts, the minimal environment and that arguments aren't shell-parsed. They cover first launch, the example and its isolation, setup, list and history, replying, drafts across relaunch, offline and busy syncs, disconnecting, both sides of pairing and word mismatch.
+The tests use a fake helper that follows the CLI contract, plus real child processes (`cat`, `sh`, `sleep`, `env`, `echo`) to check stdin delivery, concurrent draining, timeouts, the minimal environment and that arguments aren't shell-parsed. They cover first launch, the example and its isolation, setup, list and history, replying, drafts across relaunch, offline and busy syncs, disconnecting, both sides of pairing and word mismatch. `ReceiptsAndInvitationsTests` covers opening `.hilltop` files before setup, refusing other files, the mailbox default and file import, the visibility rules, who may be marked read, retries and legacy conversations.
 
 The integration tests run the inbox model against a real helper in private temporary directories. They check the example and a full invitation, reply and offline disconnect through a local relay. Set the helper path to enable them.
 
@@ -87,7 +114,7 @@ The integration tests run the inbox model against a real helper in private tempo
 HILLTOP_TEST_HELPER="$PWD/../bin/hilltop" swift test -j 2 --filter RealHelperTests
 ```
 
-To render the welcome screen, the example before and after a reply, a sample with all four kinds of author and the connection disclosure in light and dark appearance:
+To render the welcome screen, the example before and after a reply, a sample with all four kinds of author, the connection disclosure, the opened invitation on first run, the invite sheet with and without a mailbox, a conversation with reads and a message's details, in light and dark appearance (the samples are fictional):
 
 ```sh
 .build/debug/Hilltop --render-proofs /path/to/proof-dir --state "$(mktemp -d)" --helper ../bin/hilltop
@@ -99,4 +126,5 @@ It renders offscreen windows, never activates, prints a JSON list of written fil
 
 - The app doesn't start a relay. Run `hilltop relay serve` or the forward described in the quick start.
 - There is no notification when the app is closed, no unread count and no per-message reply threading.
+- Pending reads live in memory. A read seen just before quitting, while the helper was busy, is not retried after relaunch.
 - One profile per state directory. To try a second person, launch another copy with a different `--state`.

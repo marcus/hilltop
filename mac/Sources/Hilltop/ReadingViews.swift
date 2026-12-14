@@ -4,9 +4,15 @@ import HilltopCore
 
 /// Reports whether the window holding this view is where the person is looking: Hilltop is the
 /// active app, the window is key, visible, not minimized or hidden, and no sheet or dialog is
-/// attached to it.
+/// attached to it. Also reports the part of the window that is on a screen, in SwiftUI's global
+/// (window content, top-left) coordinates, so content dragged off the display doesn't count.
 struct WindowForeground: NSViewRepresentable {
-    let changed: (Bool) -> Void
+    struct State: Equatable {
+        var foreground: Bool
+        var onScreen: CGRect
+    }
+
+    let changed: (State) -> Void
 
     func makeNSView(context: Context) -> ObserverView {
         let view = ObserverView()
@@ -24,9 +30,9 @@ struct WindowForeground: NSViewRepresentable {
     }
 
     final class ObserverView: NSView {
-        var changed: ((Bool) -> Void)?
+        var changed: ((State) -> Void)?
         private var tokens: [NSObjectProtocol] = []
-        private var last: Bool?
+        private var last: State?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -36,7 +42,8 @@ struct WindowForeground: NSViewRepresentable {
                 NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
                 NSWindow.didChangeOcclusionStateNotification, NSWindow.didMiniaturizeNotification,
                 NSWindow.didDeminiaturizeNotification, NSWindow.willBeginSheetNotification,
-                NSWindow.didEndSheetNotification,
+                NSWindow.didEndSheetNotification, NSWindow.didMoveNotification,
+                NSWindow.didResizeNotification, NSWindow.didChangeScreenNotification,
             ]
             if let window {
                 for name in windowNames {
@@ -46,7 +53,8 @@ struct WindowForeground: NSViewRepresentable {
                 }
             }
             for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification,
-                         NSApplication.didHideNotification, NSApplication.didUnhideNotification] {
+                         NSApplication.didHideNotification, NSApplication.didUnhideNotification,
+                         NSApplication.didChangeScreenParametersNotification] {
                 tokens.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                     MainActor.assumeIsolated { self?.evaluate() }
                 })
@@ -60,19 +68,33 @@ struct WindowForeground: NSViewRepresentable {
         }
 
         func evaluate() {
-            let now: Bool
+            let now: State
             if let window {
-                now = NSApp.isActive && !NSApp.isHidden && window.isVisible && window.isKeyWindow
+                let foreground = NSApp.isActive && !NSApp.isHidden && window.isVisible && window.isKeyWindow
                     && !window.isMiniaturized && window.attachedSheet == nil
                     && window.occlusionState.contains(.visible)
+                now = State(foreground: foreground, onScreen: Self.onScreen(window))
             } else {
-                now = false
+                now = State(foreground: false, onScreen: .zero)
             }
             guard now != last else { return }
             last = now
             let changed = changed
             // Report after the current view update finishes.
             DispatchQueue.main.async { changed?(now) }
+        }
+
+        /// The largest part of the window on any one display, in content-view top-left coordinates.
+        static func onScreen(_ window: NSWindow) -> CGRect {
+            guard let content = window.contentView else { return .zero }
+            let shown = NSScreen.screens.map { $0.frame.intersection(window.frame) }
+                .filter { !$0.isNull }
+                .max { $0.width * $0.height < $1.width * $1.height } ?? .zero
+            guard !shown.isEmpty else { return .zero }
+            let inWindow = shown.offsetBy(dx: -window.frame.minX, dy: -window.frame.minY)
+            var r = content.convert(inWindow, from: nil)
+            if !content.isFlipped { r.origin.y = content.bounds.height - r.maxY }
+            return r
         }
 
         deinit {
@@ -87,12 +109,15 @@ struct WindowForeground: NSViewRepresentable {
 final class ReadingTracker {
     var frames: [String: CGRect] = [:]
     var viewport: CGRect = .zero
+    /// The part of the window on a display; .null until known.
+    var onScreen: CGRect = .null
     var foreground = false
     var covered = false
 
     func snapshot(chat: String, noticeFrame: CGRect) -> ReadingSnapshot {
         let visible = foreground && !covered
-            ? ReadVisibility.readable(frames, viewport: viewport, covers: [noticeFrame])
+            ? ReadVisibility.readable(frames, viewport: onScreen.isNull ? viewport : viewport.intersection(onScreen),
+                                      covers: [noticeFrame])
             : []
         return ReadingSnapshot(chat: chat, visible: visible, foreground: foreground && !covered)
     }

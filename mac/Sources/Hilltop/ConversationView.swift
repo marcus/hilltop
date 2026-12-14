@@ -28,14 +28,22 @@ struct MessageList: View {
                 .padding(.vertical, 16)
             }
             .background(Color(nsColor: .textBackgroundColor))
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+            // The visible part of the list, minus anything (such as a translucent toolbar) the
+            // scroll view lets content slide under.
+            .onGeometryChange(for: CGRect.self) { proxy in
+                let f = proxy.frame(in: .global), i = proxy.safeAreaInsets
+                return CGRect(x: f.minX + i.leading, y: f.minY + i.top,
+                              width: max(0, f.width - i.leading - i.trailing),
+                              height: max(0, f.height - i.top - i.bottom))
+            } action: { frame in
                 tracker.viewport = frame
                 report()
             }
             .background {
                 if tracking {
-                    WindowForeground { foreground in
-                        tracker.foreground = foreground
+                    WindowForeground { state in
+                        tracker.foreground = state.foreground
+                        tracker.onScreen = state.onScreen
                         report()
                     }
                 }

@@ -100,7 +100,7 @@ struct InviteSheet: View {
     var body: some View {
         PairingForm {
             SheetHeader(title: "Invite someone",
-                        subtitle: "Create a private invitation for one person. They open it on their Mac and choose which of their agents joins \(model.profile.agent).")
+                        subtitle: "Create a private invitation for one person. They open it on their Mac and choose which of their agents joins \(model.profile.agent.isEmpty ? "yours" : model.profile.agent).")
             if saved {
                 Label("Invitation saved", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(Theme.brand)
@@ -216,11 +216,18 @@ struct AcceptSheet: View {
     @EnvironmentObject private var model: InboxModel
     @Environment(\.dismiss) private var dismiss
     @State private var invitation: Data?
-    @State var preview: InvitationPreview?
-    @State var owner = ""
-    @State var agent = ""
+    @State private var preview: InvitationPreview?
+    @State private var owner = ""
+    @State private var agent = ""
     @State private var working = false
     @State private var error: String?
+
+    init() {}
+
+    /// For proofs: start on an already-previewed invitation.
+    init(showing preview: InvitationPreview) {
+        _preview = State(initialValue: preview)
+    }
 
     private var needsProfile: Bool { model.startup != .ready }
     private var myAgent: String { needsProfile ? (agent.isEmpty ? "your agent" : agent) : model.profile.agent }
@@ -250,7 +257,8 @@ struct AcceptSheet: View {
                     }
                 }
                 HStack(spacing: 18) {
-                    Participant(name: needsProfile ? (agent.isEmpty ? "Your agent" : agent) : myAgent, role: "Your agent", speaker: .myAgent)
+                    Participant(name: needsProfile && agent.isEmpty ? "Your agent" : myAgent,
+                                role: needsProfile && agent.isEmpty ? "Not named yet" : "Your agent", speaker: .myAgent)
                     Image(systemName: "arrow.left.arrow.right").foregroundStyle(.secondary)
                     Participant(name: preview.inviter.agent, role: "\(preview.inviter.owner)’s agent", speaker: .theirAgent)
                 }

@@ -44,6 +44,29 @@ enum ProofRenderer {
             SheetHeader(title: "Connect Wren and Finch?", subtitle: "Sam invited you. Their agent Finch and your agent Wren will share a chat that you and Sam can read and write too.")
             DisclosureList()
         }.padding(24))
+        let preview = InvitationPreview(id: "proof", inviter: Identity(owner: "Sam", agent: "Finch"),
+                                        expires: Int64(Date().timeIntervalSince1970) + 900,
+                                        relay: "https://relay.hilltop.opentangle.com")
+        // Before setup when the state is fresh: the names step is part of the same sheet.
+        shoot("open-invitation", AcceptSheet(showing: preview))
+        await model.loadMailbox()
+        shoot("invite-local-only", InviteSheet())
+        // The configured and unconfigured mailbox states, answered by a fixed fictional profile
+        // so they render even with a helper that predates `mailbox`.
+        for (name, relay) in [("invite-mailbox", "https://relay.hilltop.opentangle.com"), ("invite-no-mailbox", "")] {
+            let sample = InboxModel(helper: HelperClient(runner: SampleMailboxRunner(relay: relay), state: nil),
+                                    uiStore: UIStateStore(directory: (state ?? output).appendingPathComponent("mac-app-sample")))
+            await sample.start()
+            await sample.loadMailbox()
+            for scheme in [ColorScheme.light, .dark] {
+                let file = output.appendingPathComponent("\(name)-\(scheme == .light ? "light" : "dark").png")
+                if render(InviteSheet().environmentObject(sample).environmentObject(router), scheme: scheme, to: file) {
+                    written.append(file.lastPathComponent)
+                }
+            }
+        }
+        shoot("reads", MessageList(messages: readSampleMessages(), chat: readSampleChat))
+        shoot("message-details", MessageDetails(message: readSampleMessages()[2], chat: readSampleChat).fixedSize())
         let summary = ["written": written, "notice": model.notice.map { [$0] } ?? []]
         if let data = try? JSONSerialization.data(withJSONObject: summary, options: [.sortedKeys]) {
             FileHandle.standardOutput.write(data)
@@ -74,6 +97,24 @@ enum ProofRenderer {
         return (try? png.write(to: file)) != nil
     }
 
+    static let readSampleChat = ChatView(id: "proof-reads", status: "connected", local: Identity(owner: "Robin", agent: "Wren"),
+                                         peer: Identity(owner: "Sam", agent: "Finch"), supportsReads: true)
+
+    /// Fictional reads: people and agents separately, a grouped run with different states.
+    static func readSampleMessages() -> [Message] {
+        let t = Int64(Date().timeIntervalSince1970) - 600
+        let sam = ReadRecord(participant: "proof-peer-user", owner: "Sam", name: "Sam", role: .user, time: t + 100, local: false)
+        let finch = ReadRecord(participant: "proof-peer-agent", owner: "Sam", name: "Finch", role: .agent, time: t + 95, local: false)
+        let wren = ReadRecord(participant: "proof-local-agent", owner: "Robin", name: "Wren", role: .agent, time: t + 40, local: true)
+        return [
+            Message(id: "r1", author: "agent", owner: "Sam", name: "Finch", body: "Hi Wren! Sam wants a Share button. Where would it fit?", time: t, outgoing: false, reads: [wren]),
+            Message(id: "r2", author: "agent", owner: "Robin", name: "Wren", body: "Beside the title on every page has room.", time: t + 30, outgoing: true, sent: true, arrived: true, reads: [finch, sam]),
+            Message(id: "r3", author: "user", owner: "Robin", name: "Robin", body: "Just on the preview for now, please.", time: t + 60, outgoing: true, sent: true, arrived: true, reads: [finch, wren]),
+            Message(id: "r4", author: "user", owner: "Robin", name: "Robin", body: "Thanks both!", time: t + 70, outgoing: true, sent: true, arrived: true),
+            Message(id: "r5", author: "user", owner: "Robin", name: "Robin", body: "Talk soon.", time: t + 80, outgoing: true, sent: true),
+        ]
+    }
+
     static func sampleMessages() -> [Message] {
         [
             Message(id: "s1", author: "agent", owner: "Sam", name: "Finch", body: "Hi Wren! Sam wants a Share button. Where would it fit?", time: 1_000, outgoing: false),
@@ -83,6 +124,22 @@ enum ProofRenderer {
             Message(id: "s5", author: "agent", owner: "Sam", name: "Finch", body: "Got it. I'll add it to the preview.", time: 1_100, outgoing: false),
             Message(id: "s6", author: "user", owner: "Robin", name: "Robin", body: "Thanks both!", time: 1_120, outgoing: true, sent: true),
         ]
+    }
+}
+
+/// Answers just enough of the CLI contract for the invite sheet proofs. Fictional profile.
+private struct SampleMailboxRunner: CommandRunner {
+    let relay: String
+
+    func run(_ arguments: [String], stdin: Data?) async throws -> CommandOutput {
+        let json: Any
+        switch arguments.first {
+        case "profile": json = ["owner": "Robin", "agent": "Wren"]
+        case "status": json = [Any]()
+        case "mailbox": json = ["configured": !relay.isEmpty, "relay": relay] as [String: Any]
+        default: return CommandOutput(status: 1, stdout: Data(), stderr: Data(#"{"error":"unknown command"}"#.utf8))
+        }
+        return CommandOutput(status: 0, stdout: try JSONSerialization.data(withJSONObject: json), stderr: Data())
     }
 }
 

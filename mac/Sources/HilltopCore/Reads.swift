@@ -100,7 +100,9 @@ extension Presentation {
     /// The full story of one message: delivery, then each other participant's read.
     public static func details(_ message: Message, chat: ChatView) -> [MessageDetail] {
         var rows: [MessageDetail] = []
-        let when = { (t: Int64) in Date(timeIntervalSince1970: TimeInterval(t)).formatted(date: .abbreviated, time: .shortened) }
+        let when = { (t: Int64) in
+            Date(timeIntervalSince1970: TimeInterval(t)).formatted(.dateTime.month(.abbreviated).day().hour().minute())
+        }
         rows.append(MessageDetail(title: "Written", value: "\(authorLabel(message)), \(when(message.time))", done: true))
         if message.outgoing {
             rows.append(MessageDetail(title: "Delivery", value: receipt(message) ?? "", done: message.arrived))
