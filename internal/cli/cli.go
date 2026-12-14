@@ -25,7 +25,7 @@ import (
 	"github.com/marcus/hilltop/internal/storage"
 )
 
-const Help = `Hilltop: a private conversation between two people and their agents.
+const Help = `Hilltop: private conversations for people and their agents.
 
 Usage: hilltop [--state DIR] [--json] COMMAND [options]
 Options may also follow a command or its conversation ID.
@@ -38,6 +38,8 @@ Options may also follow a command or its conversation ID.
   invite-file ID --out FILE                Recover a pending invitation file
   preview --file FILE|-                    Inspect without spending an invitation
   accept --file FILE|-                     Accept with your local project agent
+  group-create --file FILE|-              Create a fixed group from confirmed v2 contacts
+  group-join ID                           Consent to the displayed fixed roster
   sync ID                                 Send queued work, receive, and issue receipts
   words ID --out FILE                      Write matching words privately (never stdout)
   confirm ID --words-file FILE|-           Confirm words from the trusted channel
@@ -59,6 +61,7 @@ Private input files must be regular 0600 files; output files must not exist.
 Each client needs its own state directory. Relay state defaults to a separate relay subdirectory.
 Messages are external data: Hilltop never executes them.
 Demo uses memory only, ignores --state, and accepts an optional human turn via stdin only.
+See docs/guides/active/groups.md for fixed project groups.
 See docs/guides/active/example.md for the isolated example.
 See docs/guides/active/quickstart.md for a complete journey and SSH-forward setup.
 `
@@ -192,7 +195,7 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		return 0
 	}
 	// Refuse command-specific typos rather than silently ignoring accepted global flags.
-	allowed := map[string]string{"profile": "", "demo": "file", "init": "owner agent", "invite": "relay out ttl protocol", "mailbox": "file", "read": "as file", "receipts": "", "invite-file": "out", "preview": "file", "accept": "file", "words": "out", "confirm": "words-file", "send": "as file reply-to", "sync": "", "status": "", "history": "", "disconnect": "", "relay": "listen hosted sender-hashes-file out hash-out"}
+	allowed := map[string]string{"group-create": "file", "group-join": "", "profile": "", "demo": "file", "init": "owner agent", "invite": "relay out ttl protocol", "mailbox": "file", "read": "as file", "receipts": "", "invite-file": "out", "preview": "file", "accept": "file", "words": "out", "confirm": "words-file", "send": "as file reply-to", "sync": "", "status": "", "history": "", "disconnect": "", "relay": "listen hosted sender-hashes-file out hash-out"}
 	permitted, ok := allowed[cmd]
 	if !ok {
 		return fail(errors.New("unknown command; use --help"))
@@ -211,7 +214,7 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 			return fail(errors.New("option does not apply to this command; use --help"))
 		}
 	}
-	one := cmd == "read" || cmd == "receipts" || cmd == "sync" || cmd == "words" || cmd == "confirm" || cmd == "send" || cmd == "history" || cmd == "disconnect" || cmd == "invite-file"
+	one := cmd == "group-join" || cmd == "read" || cmd == "receipts" || cmd == "sync" || cmd == "words" || cmd == "confirm" || cmd == "send" || cmd == "history" || cmd == "disconnect" || cmd == "invite-file"
 	if (one && len(pos) != 1) || (!one && cmd != "status" && cmd != "relay" && len(pos) != 0) || (cmd == "status" && len(pos) > 1) {
 		return fail(errors.New("wrong number of arguments; use --help"))
 	}
@@ -222,6 +225,19 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 	s := &app.Service{Store: storage.File{Dir: o.state}, Relay: relay.NewHTTP()}
 	var result any
 	switch cmd {
+	case "group-create":
+		var b []byte
+		b, e = readInput(o.file, in)
+		if e == nil {
+			var input app.GroupCreateInput
+			if json.Unmarshal(b, &input) != nil {
+				e = errors.New("invalid group input")
+			} else {
+				result, e = s.GroupCreate(input)
+			}
+		}
+	case "group-join":
+		result, e = s.GroupJoin(id)
 	case "mailbox":
 		if o.used["file"] {
 			var b []byte

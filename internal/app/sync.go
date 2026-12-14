@@ -54,6 +54,9 @@ func (s *Service) absorb(c *Conversation, r relay.Response) error {
 			return errors.New("invalid peer confirmation")
 		}
 		c.PeerConfirmed = true
+		if p.SupportsGroups && c.Invitation.Version == 2 {
+			c.PeerSupportsGroups = true
+		}
 	}
 	return nil
 }
@@ -79,6 +82,19 @@ func (s *Service) flush(ctx context.Context, c *Conversation) error {
 	return nil
 }
 func (s *Service) Sync(ctx context.Context, id string) (View, error) {
+	isGroup := false
+	if err := s.read(func(st *State) error {
+		c, e := lookup(st, id)
+		if e == nil {
+			isGroup = c.Group != nil
+		}
+		return e
+	}); err != nil {
+		return View{}, err
+	}
+	if isGroup {
+		return s.syncGroup(ctx, id)
+	}
 	var out View
 	var ack []string
 	var address string
@@ -170,6 +186,16 @@ func (s *Service) Sync(ctx context.Context, id string) (View, error) {
 			return nil
 		}
 		if c.Confirmed && c.PeerConfirmed {
+			// Existing v2 clients accept receipt packets and ignore additive fields.
+			// Advertise once when upgrading an already-confirmed introduction.
+			if c.Invitation.Version == 2 && !c.GroupsAdvertised && len(c.Outbox) < 128 {
+				packet, e := c.seal(payload{ID: cryptokit.ID(), Kind: "receipt", SupportsGroups: true})
+				if e != nil {
+					return e
+				}
+				c.Outbox = append(c.Outbox, packet)
+				c.GroupsAdvertised = true
+			}
 			for _, packet := range packets {
 				idBytes, idErr := hex.DecodeString(packet.ID)
 				if idErr != nil || len(idBytes) != 16 || len(packet.Data) == 0 || len(packet.Data) > relay.MaxPacket {
@@ -186,7 +212,15 @@ func (s *Service) Sync(ctx context.Context, id string) (View, error) {
 				if p.ID != packet.ID {
 					return errors.New("envelope identity mismatch")
 				}
+				if p.SupportsGroups && c.Invitation.Version == 2 {
+					c.PeerSupportsGroups = true
+				}
 				switch p.Kind {
+				case "group":
+					// Invalid or obsolete group changes must never block unrelated direct messages.
+					if c.Invitation.Version == 2 {
+						s.receiveGroupControl(st, c, p.Group)
+					}
 				case "message":
 					if (c.Invitation.Version == 2 && !validTime(p.Time)) || !validBody(p.Body) || (p.Author != "user" && p.Author != "agent") || len(c.Messages) >= 4000 {
 						return errors.New("invalid peer message or pilot history limit reached")

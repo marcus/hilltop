@@ -1,0 +1,274 @@
+package app
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"encoding/hex"
+	"errors"
+
+	"github.com/marcus/hilltop/internal/cryptokit"
+	"github.com/marcus/hilltop/internal/relay"
+)
+
+type GroupCreateInput struct {
+	Title    string   `json:"title"`
+	Contacts []string `json:"contacts"`
+}
+type GroupParticipant struct {
+	Participant string `json:"participant"`
+	Owner       string `json:"owner"`
+	Name        string `json:"name"`
+	Role        string `json:"role"`
+	Local       bool   `json:"local"`
+	Joined      bool   `json:"joined"`
+}
+type GroupView struct {
+	Title        string             `json:"title"`
+	Organizer    string             `json:"organizer"`
+	Participants []GroupParticipant `json:"participants"`
+}
+
+// GroupMember is private setup metadata. Keys are public signing keys only;
+// private keys are generated independently and never leave their installation.
+type GroupMember struct {
+	ID     string
+	Person Identity
+	Public []byte
+	Joined bool
+}
+type GroupState struct {
+	Title        string
+	Members      []GroupMember
+	Index        int
+	Intro        string
+	Contacts     []string
+	Admissions   []string `json:",omitempty"`
+	AuthHashes   []string `json:",omitempty"`
+	Private      []byte
+	Key          []byte
+	Ready        bool
+	Offered      bool
+	Finalized    bool
+	FinalPackets []string       `json:",omitempty"`
+	Pending      []groupPayload `json:",omitempty"`
+}
+type groupControl struct {
+	Kind    string
+	ID      string
+	Title   string
+	Members []GroupMember
+	Index   int
+	Auth    string
+	Key     []byte
+	Public  []byte
+}
+
+func hexSize(s string, n int) bool { b, e := hex.DecodeString(s); return e == nil && len(b) == n }
+func newSigningKey() ([]byte, []byte) {
+	seed := cryptokit.Random(ed25519.SeedSize)
+	k := ed25519.NewKeyFromSeed(seed)
+	return k, append([]byte(nil), k[32:]...)
+}
+func participant(m GroupMember, role string) string { return m.ID + ":" + role }
+func groupView(c *Conversation) View {
+	g := c.Group
+	v := View{ID: c.ID, Local: c.Local, Peer: c.Peer, SupportsReads: true, Queued: len(c.Outbox), Messages: len(c.Messages), Status: "forming", Next: "Sync this group and its introduction chats to finish setup."}
+	v.Group = &GroupView{Title: g.Title, Organizer: participant(g.Members[0], "user"), Participants: []GroupParticipant{}}
+	for i, m := range g.Members {
+		for _, role := range []string{"user", "agent"} {
+			name := m.Person.Owner
+			if role == "agent" {
+				name = m.Person.Agent
+			}
+			v.Group.Participants = append(v.Group.Participants, GroupParticipant{participant(m, role), m.Person.Owner, name, role, i == g.Index, m.Joined})
+		}
+	}
+	if !g.Members[g.Index].Joined {
+		v.Status = "invited"
+		v.Next = "Join this fixed roster or disconnect to decline. A decline or disconnect ends the group for everyone after sync."
+	}
+	if g.Ready {
+		v.Status = "connected"
+		v.Next = "Send as user or agent; sync for independent delivery and reads. Disconnect ends this fixed group for everyone after sync."
+	}
+	if c.Closed {
+		v.Status = "disconnected"
+		v.ClosePending = c.ClosePending
+		v.Next = "History remains readable. Sync to finish notifying the group."
+	}
+	return v
+}
+func (s *Service) GroupCreate(in GroupCreateInput) (View, error) {
+	var out View
+	err := s.update(func(st *State) error {
+		if !validName(in.Title) || len(in.Contacts) < 2 || len(in.Contacts) > 4 || len(st.Conversations) >= 128 || !validIdentity(st.Profile) {
+			return errors.New("group requires a title and two to four distinct confirmed v2 contacts")
+		}
+		g := &GroupState{Title: in.Title, Contacts: append([]string(nil), in.Contacts...), Key: cryptokit.Random(32)}
+		g.Private, _ = newSigningKey()
+		g.Members = append(g.Members, GroupMember{ID: cryptokit.ID(), Person: st.Profile, Public: append([]byte(nil), g.Private[32:]...), Joined: true})
+		seen := map[string]bool{}
+		endpoints := map[string]bool{}
+		base := ""
+		for _, id := range in.Contacts {
+			c, e := lookup(st, id)
+			if e != nil {
+				return e
+			}
+			endpoint := hex.EncodeToString(c.Public[1-c.Side])
+			if seen[id] || endpoints[endpoint] || c.Group != nil || c.Invitation.Version != 2 || c.Closed || !c.Confirmed || !c.PeerConfirmed || !c.PeerSupportsGroups || base != "" && base != c.Relay {
+				return errors.New("choose distinct connected v2 contacts on the same mailbox; upgrade and sync both ends for group support")
+			}
+			seen[id] = true
+			endpoints[endpoint] = true
+			base = c.Relay
+			g.Members = append(g.Members, GroupMember{ID: cryptokit.ID(), Person: c.Peer})
+		}
+		if base == relay.ApprovedOrigin && (st.Mailbox == nil || st.Mailbox.Relay != base) {
+			return errors.New("import a private sender grant before creating hosted groups")
+		}
+		if base == "" {
+			return errors.New("invalid mailbox")
+		}
+		// Hosted creation will also be checked by the relay; guests receive no grant.
+		for range g.Members {
+			a := cryptokit.Token()
+			g.Admissions = append(g.Admissions, a)
+			g.AuthHashes = append(g.AuthHashes, cryptokit.Hash(a))
+		}
+		c := &Conversation{ID: cryptokit.ID(), Relay: base, Auth: g.Admissions[0], Local: st.Profile, Group: g, Seen: map[string]bool{}}
+		st.Conversations[c.ID] = c
+		out = view(c)
+		return nil
+	})
+	return out, err
+}
+func queueControl(c *Conversation, x groupControl) error {
+	if c.Closed || c.Group != nil || c.Invitation.Version != 2 || !c.Confirmed || !c.PeerConfirmed || len(c.Outbox) >= 128 {
+		return errors.New("introduction unavailable or full; sync and retry")
+	}
+	p, e := c.seal(payload{ID: cryptokit.ID(), Kind: "group", Group: &x})
+	if e != nil {
+		return e
+	}
+	c.Outbox = append(c.Outbox, p)
+	return nil
+}
+func (s *Service) GroupJoin(id string) (View, error) {
+	var out View
+	err := s.update(func(st *State) error {
+		c, e := lookup(st, id)
+		if e != nil {
+			return e
+		}
+		g := c.Group
+		if g == nil || c.Closed {
+			return errors.New("group invitation is not available")
+		}
+		if g.Members[g.Index].Joined {
+			out = view(c)
+			return nil
+		}
+		intro, e := lookup(st, g.Intro)
+		if e != nil {
+			return e
+		}
+		private, public := newSigningKey()
+		if e = queueControl(intro, groupControl{Kind: "join", ID: id, Public: public}); e != nil {
+			return e
+		}
+		g.Private = private
+		g.Members[g.Index].Public = public
+		g.Members[g.Index].Joined = true
+		out = view(c)
+		return nil
+	})
+	return out, err
+}
+func validRoster(ms []GroupMember, final bool) bool {
+	if len(ms) < 3 || len(ms) > 5 {
+		return false
+	}
+	seen := map[string]bool{}
+	keys := map[string]bool{}
+	for i, m := range ms {
+		if !hexSize(m.ID, 16) || seen[m.ID] || !validIdentity(m.Person) {
+			return false
+		}
+		seen[m.ID] = true
+		if final || i == 0 {
+			if !m.Joined || len(m.Public) != 32 || keys[string(m.Public)] {
+				return false
+			}
+			keys[string(m.Public)] = true
+		} else if len(m.Public) != 0 || m.Joined {
+			return false
+		}
+	}
+	return true
+}
+func sameRoster(a, b []GroupMember) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].ID != b[i].ID || a[i].Person != b[i].Person {
+			return false
+		}
+	}
+	return true
+}
+
+// Controls are accepted only over their pinned, confirmed introduction. Invalid
+// changes are ignored, so a rejected group change cannot stall a direct inbox.
+func (s *Service) receiveGroupControl(st *State, dm *Conversation, x *groupControl) {
+	if x == nil || !hexSize(x.ID, 16) {
+		return
+	}
+	c := st.Conversations[x.ID]
+	switch x.Kind {
+	case "offer":
+		if c != nil || len(st.Conversations) >= 128 || !validName(x.Title) || !validRoster(x.Members, false) || x.Index < 1 || x.Index >= len(x.Members) || x.Members[0].Person != dm.Peer || x.Members[x.Index].Person != dm.Local || !hexSize(x.Auth, 32) || len(x.Key) != 0 {
+			return
+		}
+		g := &GroupState{Title: x.Title, Members: x.Members, Index: x.Index, Intro: dm.ID}
+		st.Conversations[x.ID] = &Conversation{ID: x.ID, Relay: dm.Relay, Auth: x.Auth, Local: dm.Local, Peer: dm.Peer, Group: g, Admitted: true, Seen: map[string]bool{}}
+	case "join":
+		if c == nil || c.Closed || c.Group == nil || c.Group.Index != 0 || c.Group.Finalized || len(x.Public) != 32 {
+			return
+		}
+		g := c.Group
+		for _, m := range g.Members {
+			if bytes.Equal(m.Public, x.Public) {
+				return
+			}
+		}
+		for i, id := range g.Contacts {
+			if id == dm.ID {
+				m := &g.Members[i+1]
+				if !m.Joined {
+					m.Public = append([]byte(nil), x.Public...)
+					m.Joined = true
+				}
+				return
+			}
+		}
+	case "final":
+		if c == nil || c.Closed || c.Group == nil {
+			return
+		}
+		g := c.Group
+		if g.Ready || g.Intro != dm.ID || !g.Members[g.Index].Joined || len(x.Key) != 32 || x.Title != g.Title || !sameRoster(g.Members, x.Members) || !validRoster(x.Members, true) || !bytes.Equal(g.Members[0].Public, x.Members[0].Public) || !bytes.Equal(g.Members[g.Index].Public, x.Members[g.Index].Public) {
+			return
+		}
+		g.Members = x.Members
+		g.Key = x.Key
+		g.Ready = true
+	}
+}
+func closeGroup(c *Conversation) {
+	if c.Closed {
+		return
+	}
+	closeConversation(c)
+}
