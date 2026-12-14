@@ -1,0 +1,127 @@
+import CoreGraphics
+import Foundation
+
+/// When a message counts as seen by the person at this Mac. The view reports geometry and window
+/// state; the rules live here so they can be tested without a screen.
+public enum ReadVisibility {
+    /// A bubble is readable when it is wholly on screen, or, for a message taller than the
+    /// visible area, when it fills most of it. A sliver at an edge or a clipped bubble is not.
+    public static func isReadable(bubble: CGRect, viewport: CGRect) -> Bool {
+        guard !bubble.isEmpty, !viewport.isEmpty else { return false }
+        let shown = bubble.intersection(viewport)
+        guard !shown.isNull, !shown.isEmpty else { return false }
+        let tolerance: CGFloat = 2
+        guard shown.width >= min(bubble.width, viewport.width) - tolerance else { return false }
+        if bubble.height <= viewport.height {
+            return shown.height >= bubble.height - tolerance
+        }
+        return shown.height >= viewport.height * 0.6
+    }
+
+    /// The IDs whose bubbles are readable now. A bubble partly under something floating above the
+    /// list, such as a notice, doesn't count.
+    public static func readable(_ frames: [String: CGRect], viewport: CGRect, covers: [CGRect] = []) -> Set<String> {
+        Set(frames.compactMap { id, frame in
+            guard isReadable(bubble: frame, viewport: viewport) else { return nil }
+            if covers.contains(where: { !$0.isEmpty && $0.intersects(frame) }) { return nil }
+            return id
+        })
+    }
+}
+
+/// What the conversation window can see right now. `foreground` folds together everything the
+/// window knows: Hilltop is the active app, this window is key and unobscured, no sheet or dialog
+/// covers it, and it shows this conversation.
+public struct ReadingSnapshot: Equatable, Sendable {
+    public var chat: String
+    public var visible: Set<String>
+    public var foreground: Bool
+
+    public init(chat: String, visible: Set<String>, foreground: Bool) {
+        self.chat = chat
+        self.visible = visible
+        self.foreground = foreground
+    }
+}
+
+public enum ReadRules {
+    /// Messages the person at this Mac could still mark read: anything another person or any
+    /// agent wrote (including their own agent), not canceled, not already read by them here.
+    public static func unreadByMe(_ messages: [Message]) -> Set<String> {
+        Set(messages.compactMap { m in
+            if m.canceled || Speaker(m) == .me { return nil }
+            if m.reads.contains(where: { $0.local && $0.role == .user }) { return nil }
+            return m.id
+        })
+    }
+
+    /// Reads worth showing on a message: everyone but its author, and not the person looking
+    /// (they know what they've seen). Ordered people first, then agents, then by time.
+    public static func shownReaders(_ message: Message) -> [ReadRecord] {
+        let authorRole: ReadRecord.Role = message.isAgent ? .agent : .user
+        return message.reads
+            .filter { !($0.local == message.outgoing && $0.role == authorRole) }
+            .filter { !($0.local && $0.role == .user) }
+            .reduce(into: [ReadRecord]()) { out, r in
+                if !out.contains(where: { $0.participant == r.participant }) { out.append(r) }
+            }
+            .sorted { a, b in
+                if a.role != b.role { return a.role == .user }
+                return a.time < b.time
+            }
+    }
+}
+
+/// One line of a message's details: who, and what happened.
+public struct MessageDetail: Equatable, Sendable, Identifiable {
+    public var id: String { title }
+    public var title: String
+    public var value: String
+    public var done: Bool
+
+    public init(title: String, value: String, done: Bool) {
+        self.title = title
+        self.value = value
+        self.done = done
+    }
+}
+
+extension Presentation {
+    /// "Read by Sam and Finch". Nil on legacy conversations or before anyone else has read it.
+    public static func readSummary(_ message: Message, readsEnabled: Bool) -> String? {
+        guard readsEnabled else { return nil }
+        let names = ReadRules.shownReaders(message).map(\.name).filter { !$0.isEmpty }
+        guard !names.isEmpty else { return nil }
+        return "Read by " + ListFormatter.localizedString(byJoining: names)
+    }
+
+    public static let readHelp = "Read means it appeared on that person’s screen, or that agent marked it read. It doesn’t mean they’ve acted on it."
+
+    /// The full story of one message: delivery, then each other participant's read.
+    public static func details(_ message: Message, chat: ChatView) -> [MessageDetail] {
+        var rows: [MessageDetail] = []
+        let when = { (t: Int64) in Date(timeIntervalSince1970: TimeInterval(t)).formatted(date: .abbreviated, time: .shortened) }
+        rows.append(MessageDetail(title: "Written", value: "\(authorLabel(message)), \(when(message.time))", done: true))
+        if message.outgoing {
+            rows.append(MessageDetail(title: "Delivery", value: receipt(message) ?? "", done: message.arrived))
+        } else {
+            rows.append(MessageDetail(title: "Delivery", value: "Arrived on this Mac", done: true))
+        }
+        guard chat.readsEnabled else { return rows }
+        let authorRole: ReadRecord.Role = message.isAgent ? .agent : .user
+        let people: [(local: Bool, role: ReadRecord.Role, label: String)] = [
+            (true, .user, "You"),
+            (true, .agent, "\(chat.local.agent) (your agent)"),
+            (false, .user, chat.peer.owner),
+            (false, .agent, chat.peer.owner.isEmpty ? chat.peer.agent : "\(chat.peer.agent) (\(chat.peer.owner)’s agent)"),
+        ]
+        for p in people where !(p.local == message.outgoing && p.role == authorRole) && !p.label.isEmpty {
+            if let r = message.reads.first(where: { $0.local == p.local && $0.role == p.role }) {
+                rows.append(MessageDetail(title: p.label, value: "Read \(when(r.time))", done: true))
+            } else {
+                rows.append(MessageDetail(title: p.label, value: "Not read yet", done: false))
+            }
+        }
+        return rows
+    }
+}

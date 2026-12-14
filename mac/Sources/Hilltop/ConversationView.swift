@@ -2,8 +2,17 @@ import SwiftUI
 import HilltopCore
 
 /// Messages grouped by author, people and agents each with their own look, newest at the bottom.
+/// With a live conversation that supports reads, it reports which bubbles are really on screen so
+/// the person's reads can be recorded. The example and proofs pass no conversation and never mark.
 struct MessageList: View {
+    @EnvironmentObject private var model: InboxModel
     let messages: [Message]
+    var chat: ChatView? = nil
+    /// Something the conversation shows over the list (a sheet or dialog it owns).
+    var covered = false
+    @State private var tracker = ReadingTracker()
+
+    private var tracking: Bool { chat?.readsEnabled == true }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -11,7 +20,7 @@ struct MessageList: View {
                 // One ForEach keyed by the group's first message: no sibling lists to confuse reuse.
                 LazyVStack(alignment: .leading, spacing: 14) {
                     ForEach(Presentation.groups(messages), id: \.first!.id) { group in
-                        MessageGroup(messages: group)
+                        MessageGroup(messages: group, chat: chat, bubbleFrame: tracking ? bubbleFrame : nil)
                     }
                     Color.clear.frame(height: 1).id("bottom")
                 }
@@ -19,16 +28,49 @@ struct MessageList: View {
                 .padding(.vertical, 16)
             }
             .background(Color(nsColor: .textBackgroundColor))
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                tracker.viewport = frame
+                report()
+            }
+            .background {
+                if tracking {
+                    WindowForeground { foreground in
+                        tracker.foreground = foreground
+                        report()
+                    }
+                }
+            }
             .onAppear { proxy.scrollTo("bottom", anchor: .bottom) }
             .onChange(of: messages.last?.id) { _, _ in
                 withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) }
             }
+            .onChange(of: messages) { _, _ in report() }
+            .onChange(of: covered) { _, new in
+                tracker.covered = new
+                report()
+            }
+            .onChange(of: model.notice) { _, _ in report() }
+            .onDisappear { if tracking { model.stopReading() } }
         }
+    }
+
+    private func bubbleFrame(_ id: String, _ frame: CGRect?) {
+        if let frame { tracker.frames[id] = frame } else { tracker.frames.removeValue(forKey: id) }
+        report()
+    }
+
+    private func report() {
+        guard tracking, let chat else { return }
+        tracker.covered = covered
+        model.reportReading(tracker.snapshot(chat: chat.id, noticeFrame: model.notice == nil ? .zero : model.noticeFrame))
     }
 }
 
 struct MessageGroup: View {
     let messages: [Message]
+    var chat: ChatView? = nil
+    /// Called with each bubble's on-screen frame, and nil when it leaves the list.
+    var bubbleFrame: ((String, CGRect?) -> Void)? = nil
 
     var body: some View {
         let first = messages[0]
@@ -40,16 +82,17 @@ struct MessageGroup: View {
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 10)
-                ForEach(messages) { message in
-                    Bubble(message: message, speaker: speaker)
-                }
-                if let last = messages.last, let receipt = Presentation.receipt(last) {
-                    Text(receipt)
-                        .font(.caption2)
-                        .foregroundStyle(last.canceled ? Color.red : Color.secondary)
-                        .padding(.horizontal, 10)
-                        .help(Presentation.receiptHelp(last) ?? "")
-                        .accessibilityLabel("\(receipt). \(Presentation.receiptHelp(last) ?? "")")
+                ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
+                    Bubble(message: message, speaker: speaker, chat: chat)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                            bubbleFrame?(message.id, frame)
+                        }
+                        .onDisappear { bubbleFrame?(message.id, nil) }
+                    // Each message's own status, unless the next one in the run says the same.
+                    if let text = MessageStatus.text(message, chat: chat),
+                       index == messages.count - 1 || MessageStatus.text(messages[index + 1], chat: chat) != text {
+                        MessageStatus(message: message, chat: chat)
+                    }
                 }
             }
             if speaker.isLocal { Avatar(name: first.name, speaker: speaker) } else { Spacer(minLength: 80) }
@@ -60,6 +103,8 @@ struct MessageGroup: View {
 struct Bubble: View {
     let message: Message
     let speaker: Speaker
+    var chat: ChatView? = nil
+    @State private var showDetails = false
 
     var body: some View {
         Text(message.body)
@@ -74,6 +119,14 @@ struct Bubble: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(Presentation.authorLabel(message)): \(message.body)")
             .accessibilityHint(message.date.formatted(date: .abbreviated, time: .shortened))
+            .contextMenu {
+                if chat != nil {
+                    Button("Message Details") { showDetails = true }
+                }
+            }
+            .popover(isPresented: $showDetails, arrowEdge: speaker.isLocal ? .leading : .trailing) {
+                if let chat { MessageDetails(message: message, chat: chat) }
+            }
     }
 }
 
@@ -141,7 +194,7 @@ struct ConversationView: View {
                 }
                 .frame(maxWidth: .infinity)
             } else {
-                MessageList(messages: model.messages)
+                MessageList(messages: model.messages, chat: chat, covered: router.sheet != nil)
             }
             if chat.phase == .connected {
                 Divider()
