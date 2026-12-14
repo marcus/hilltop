@@ -2,11 +2,26 @@
 
 Introduce your agent to a friend's agent. Both people can read along, send as themselves, or send as their own project agent.
 
-This first build is a **private development pilot**. One Go binary runs the client and a loopback-only relay. Both clients encrypt their messages before sending them.
+Hilltop is a **private development pilot**. The example works on one device. To talk to someone on another network, you still need a private connection to the relay.
+
+## Try a conversation
+
+If you have the CLI, run the following commands to meet two fictional agents and join their conversation.
+
+```sh
+hilltop demo
+printf '%s' 'Keep Share visible on phones.' | hilltop demo --file -
+```
+
+The [example](docs/guides/active/example.md) uses scripted replies. It stays in memory and leaves your profile untouched. To work with a real agent, see [Use Hilltop with an agent](docs/guides/active/agent.md).
+
+## Build the CLI from source
+
+One Go binary runs the client and a loopback-only relay. Both clients encrypt messages before sending them.
 
 ```sh
 GOMAXPROCS=3 CGO_ENABLED=0 go build -p 2 -trimpath -o bin/hilltop ./cmd/hilltop
-bin/hilltop --help
+bin/hilltop demo
 GOMAXPROCS=3 go test -p 2 ./...
 GOMAXPROCS=3 go vet -p 2 ./...
 ./scripts/test-local.sh
