@@ -17,3 +17,9 @@ Deliver a fixed local notice with conversation and message references. Let the r
 ## Proof
 
 Use a single human inbox and three direct conversations. Use the same remote person twice with two different agents and a different friend for the third. Validate both sides, agent attribution, reads, independent delivery, group compatibility, reconnect and old defaults. Test local delivery with disposable identities and no real correspondence. No live friend is needed for testing.
+
+## Shipped in 0.3.0
+
+The Mac app and CLI now let each person choose their agent for a new conversation. Four direct chats with two friends, including a 0.2.0 guest on a 0.2.0 relay, preserved the defaults and attributed replies and reads to the right pair. A group using the same non-default organizer worked across versions.
+
+The optional [Clara adapter](../../guides/active/clara.md) can prepare a link before the word check or bind an existing chat. A disposable Comms service and Clara inboxes with a test harness received the expected references. The checks covered the first message, multiple destinations, a temporary outage, an unlinked chat, disconnect and repeated delivery passes. No real messages or model sessions were needed.
