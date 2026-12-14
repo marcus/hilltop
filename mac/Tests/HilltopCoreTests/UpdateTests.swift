@@ -100,6 +100,15 @@ final class UpdateTests: XCTestCase {
         XCTAssertEqual(result.app, app.resolvingSymlinksInPath())
         XCTAssertEqual(result.brew, prefix.appendingPathComponent("bin/brew"))
     }
+    func testStandardBrewDirectoryPermissions() {
+        XCTAssertTrue(UpdateProbe.permitsMode(0o775, directory: true, group: "admin"))
+        XCTAssertTrue(UpdateProbe.permitsMode(0o755, directory: false, group: "admin"))
+        XCTAssertFalse(UpdateProbe.permitsMode(0o775, directory: false, group: "admin"))
+        XCTAssertFalse(UpdateProbe.permitsMode(0o775, directory: true, group: "staff"))
+        XCTAssertFalse(UpdateProbe.permitsMode(0o777, directory: true, group: "admin"))
+        XCTAssertFalse(UpdateProbe.permitsMode(0o757, directory: false, group: "wheel"))
+    }
+
     func testProcessTimeoutReapsItsOwnChild() async throws {
         let runner = UpdateProcessRunner(checkTimeout: 0.05, upgradeTimeout: 0.05)
         let result = try await runner.run(.init(executable: URL(fileURLWithPath: "/bin/sleep"), arguments: ["30"]))

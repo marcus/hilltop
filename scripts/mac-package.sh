@@ -63,7 +63,7 @@ if [[ -z "$app_binary" ]]; then
         -Xswiftc -file-prefix-map -Xswiftc "$root=/source")
     export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
     swift build --disable-keychain --disable-netrc "${opts[@]}" >&2
-    swift build --disable-keychain --disable-netrc --package-path "$root/mac" --scratch-path "$root/mac/.build/packaging" -c release --arch arm64 --jobs 2 --product HilltopUpdate \
+    swift build --disable-keychain --disable-netrc --package-path "$root/mac" --scratch-path "$root/mac/.build/packaging" -c release -debug-info-format none --arch arm64 --jobs 2 --product HilltopUpdate \
         -Xswiftc -debug-prefix-map -Xswiftc "$root=/source" -Xswiftc -file-prefix-map -Xswiftc "$root=/source" >&2
     bindir=$(swift build --disable-keychain --disable-netrc "${opts[@]}" --show-bin-path)
     app_binary="$bindir/Hilltop"

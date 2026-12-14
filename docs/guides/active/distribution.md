@@ -10,7 +10,7 @@ These scripts prepare private artifacts. They do not install, push, upload a Git
 
 Homebrew detection reads the standard `/opt/homebrew` and `/usr/local` Caskroom receipts, including `.metadata/config.json`. The receipt's effective application directory must resolve to the running app. This supports custom `--appdir` installations and distinguishes a separate direct copy. An ambiguous receipt blocks updates. The cask also sets a non-sealed `com.opentangle.Hilltop.install-channel` extended attribute after every installation and upgrade. Any marked app with a missing receipt or unsupported Homebrew prefix refuses Sparkle and offers repair. This works without changing the signed archive. Custom Homebrew prefixes are deliberately unsupported for in-app upgrades.
 
-The app runs a known brew launcher after checking its owner and writable permissions, including its resolved target and parent directories. It requires the app to belong to the current, non-root user and the application folder to be writable. It never elevates privileges, reads PATH to choose a launcher or accepts a command, cask token or update URL from a user.
+The app runs a known brew launcher after checking its owner and writable permissions, including its resolved target and parent directories. The usual admin-writable Homebrew bin directory is supported. Only the owner may write the executable. The updater requires the app to belong to the current, non-root user and the application folder to be writable. It never elevates privileges, reads PATH to choose a launcher or accepts a command, cask token or update URL from a user.
 
 A check refreshes only the Hilltop tap using `/usr/bin/git`: a fixed HTTPS fetch from `https://github.com/marcus/homebrew-tap.git`, followed by a fast-forward-only merge. Hooks, filesystem-monitor commands, credential helpers and terminal prompts are disabled. A divergent, missing or broken tap stops the check with a repair message. It never resets local tap work or updates other taps. Then it runs:
 
@@ -94,7 +94,7 @@ https://github.com/marcus/hilltop/releases/download/v0.2.0/Hilltop-0.2.0-macos-a
 
 It prepares only `appcast.xml`; it never uploads. Keep a private copy of earlier feed candidates for rollback diagnosis. This initial publisher emits one full update and no delta or externally hosted release-note files. It intentionally replaces the feed with the current reviewed full release, suitable for every earlier supported build. Never edit a signed feed after generation.
 
-After the cross-network and review gates, publish that exact ZIP as an immutable GitHub release asset, verifies the downloaded bytes against `SHA256SUMS`, and publishes the already verified feed at `https://hilltop.opentangle.com/appcast.xml`. The direct website link, appcast and cask must all refer to the same versioned ZIP. Do not publish an archive first and later overwrite its bytes. Verify HTTPS, enclosure downloads and signatures from the public URLs as a separate authorized publication proof.
+After the cross-network and review gates, publish that exact ZIP as an immutable GitHub release asset, verify the downloaded bytes against `SHA256SUMS`, and publish the already verified feed at `https://hilltop.opentangle.com/appcast.xml`. The direct website link, appcast and cask must all refer to the same versioned ZIP. Do not publish an archive first and later overwrite its bytes. Verify HTTPS, enclosure downloads and signatures from the public URLs as a separate authorized publication proof.
 
 ## Homebrew cask preparation
 

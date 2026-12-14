@@ -77,6 +77,13 @@ public enum UpdateProbe {
         let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
         return (attrs?[.ownerAccountID] as? NSNumber)?.uint32Value == getuid() && getuid() != 0
     }
+    static func permitsMode(_ mode: Int, directory: Bool, group: String?) -> Bool {
+        // Homebrew creates an admin-writable bin directory on macOS. Allow that
+        // group only on directories. The executable itself must be owner-writable at most.
+        guard mode & 0o002 == 0 else { return false }
+        return mode & 0o020 == 0 || (directory && group == "admin")
+    }
+
     static func trustedExecutable(_ url: URL) -> Bool {
         guard getuid() != 0, FileManager.default.isExecutableFile(atPath: url.path) else { return false }
         // Check both the standard launcher path and its resolved target, including parent directories.
@@ -86,7 +93,9 @@ public enum UpdateProbe {
                 guard let attrs = try? FileManager.default.attributesOfItem(atPath: item.path),
                       let owner = attrs[.ownerAccountID] as? NSNumber,
                       owner.uint32Value == getuid() || owner.uint32Value == 0,
-                      let mode = attrs[.posixPermissions] as? NSNumber, mode.intValue & 0o022 == 0 else { return false }
+                      let mode = attrs[.posixPermissions] as? NSNumber,
+                      permitsMode(mode.intValue, directory: attrs[.type] as? FileAttributeType == .typeDirectory,
+                                  group: attrs[.groupOwnerAccountName] as? String) else { return false }
                 item.deleteLastPathComponent()
             }
         }
