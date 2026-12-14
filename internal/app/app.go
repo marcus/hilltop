@@ -82,7 +82,10 @@ func lookup(st *State, id string) (*Conversation, error) {
 	return c, nil
 }
 func view(c *Conversation) View {
-	v := View{SupportsReads: c.Invitation.Version == 2, ID: c.ID, Status: "waiting_for_peer", Local: c.Local, Peer: c.Peer, Queued: len(c.Outbox), Messages: len(c.Messages), Next: "Hand off the private invitation, then sync."}
+	if c.Group != nil {
+		return groupView(c)
+	}
+	v := View{SupportsGroups: c.Invitation.Version == 2 && c.PeerSupportsGroups, SupportsReads: c.Invitation.Version == 2, ID: c.ID, Status: "waiting_for_peer", Local: c.Local, Peer: c.Peer, Queued: len(c.Outbox), Messages: len(c.Messages), Next: "Hand off the private invitation, then sync."}
 	if c.Peer.Owner != "" {
 		v.Status = "awaiting_confirmation"
 		v.Next = "Write matching words to a private file, compare through your trusted channel, then confirm."
@@ -313,10 +316,11 @@ func (s *Service) Confirm(ctx context.Context, id string, words []byte) (View, e
 			mismatch = true
 			return nil
 		}
-		p, e := c.seal(payload{ID: cryptokit.ID(), Kind: "confirm"})
+		p, e := c.seal(payload{ID: cryptokit.ID(), Kind: "confirm", SupportsGroups: c.Invitation.Version == 2})
 		if e != nil {
 			return e
 		}
+		c.GroupsAdvertised = c.Invitation.Version == 2
 		c.Confirmation = p.Data
 		c.Confirmed = true
 		return nil
@@ -347,7 +351,11 @@ func (s *Service) Disconnect(id string) (View, error) {
 		if e != nil {
 			return e
 		}
-		closeConversation(c)
+		if c.Group != nil {
+			closeGroup(c)
+		} else {
+			closeConversation(c)
+		}
 		out = view(c)
 		return nil
 	})
@@ -383,6 +391,10 @@ func (s *Service) Send(id, author, body, reply string) (Message, error) {
 	e := s.update(func(st *State) error {
 		c, e := lookup(st, id)
 		if e != nil {
+			return e
+		}
+		if c.Group != nil {
+			m, e = s.groupSend(c, author, body, reply)
 			return e
 		}
 		if c.Closed || !c.Confirmed || !c.PeerConfirmed {

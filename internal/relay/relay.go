@@ -42,6 +42,7 @@ type Request struct {
 	Handshake  []byte   `json:"handshake,omitempty"`
 	Packet     Packet   `json:"packet,omitempty"`
 	IDs        []string `json:"ids,omitempty"`
+	Members    []string `json:"members,omitempty"`
 }
 type Response struct {
 	Closed    bool     `json:"closed"`
@@ -97,7 +98,7 @@ func (h *HTTP) Call(ctx context.Context, base string, r Request) (Response, erro
 	if strings.HasPrefix(base, "https:") && r.Version != 2 {
 		return out, errors.New("HTTPS requires protocol v2")
 	}
-	if r.Grant != "" && (r.Op != "create" || r.Version != 2 || base != ApprovedOrigin || !strings.HasPrefix(base, "https://")) {
+	if r.Grant != "" && ((r.Op != "create" && r.Op != "group-create") || r.Version != 2 || base != ApprovedOrigin || !strings.HasPrefix(base, "https://")) {
 		return out, errors.New("sender grant endpoint refused")
 	}
 	wire := r
@@ -155,7 +156,10 @@ type Room struct {
 	Seen       map[string]bool
 	Closed     bool
 }
-type State struct{ Rooms map[string]*Room }
+type State struct {
+	Rooms  map[string]*Room
+	Groups map[string]*GroupRoom `json:",omitempty"`
+}
 type Service struct {
 	mu           sync.Mutex // Queue concurrent requests behind the single snapshot writer.
 	Store        storage.Store
@@ -171,6 +175,9 @@ func equal(a, b string) bool        { return subtle.ConstantTimeCompare([]byte(a
 func (s *Service) Call(r Request) (Response, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if strings.HasPrefix(r.Op, "group-") {
+		return s.groupCall(r)
+	}
 	var state State
 	var out Response
 	if !validHex(r.ID, 16) || !validHex(r.Auth, 32) || r.Side < 0 || r.Side > 1 || (r.Version != 0 && r.Version != 1 && r.Version != 2) {
@@ -236,7 +243,7 @@ func (s *Service) Call(r Request) (Response, error) {
 				}
 				return denied
 			}
-			if now.Unix() <= 0 || now.Unix() > 253402300799 || len(state.Rooms) >= 128 || r.Side != 0 || !validHex(r.InviteHash, 32) || len(r.Public) != 32 || r.Expires <= now.Unix() || r.Expires > now.Add(24*time.Hour).Unix() {
+			if now.Unix() <= 0 || now.Unix() > 253402300799 || len(state.Rooms)+len(state.Groups) >= 128 || r.Side != 0 || !validHex(r.InviteHash, 32) || len(r.Public) != 32 || r.Expires <= now.Unix() || r.Expires > now.Add(24*time.Hour).Unix() {
 				return denied
 			}
 			state.Rooms[r.ID] = &Room{Version: r.Version, Auth: [2]string{cryptokit.Hash(r.Auth), ""}, InviteHash: r.InviteHash, Public: [2][]byte{r.Public, nil}, Expires: r.Expires, Seen: map[string]bool{}}

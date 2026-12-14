@@ -50,6 +50,10 @@ func (s *Service) Read(id, role string, ids []string) (int, error) {
 		if err != nil {
 			return err
 		}
+		if c.Group != nil {
+			marked, err = s.groupRead(c, role, ids)
+			return err
+		}
 		if c.Invitation.Version != 2 {
 			return errors.New("read acknowledgments require a v2 conversation")
 		}
