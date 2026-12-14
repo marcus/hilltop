@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/marcus/hilltop/internal/cryptokit"
@@ -104,6 +105,7 @@ type Room struct {
 }
 type State struct{ Rooms map[string]*Room }
 type Service struct {
+	mu    sync.Mutex // Queue concurrent requests behind the single snapshot writer.
 	Store storage.Store
 	Now   func() time.Time
 }
@@ -113,6 +115,8 @@ var denied = errors.New("request refused")
 func validHex(s string, n int) bool { b, e := hex.DecodeString(s); return e == nil && len(b) == n }
 func equal(a, b string) bool        { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
 func (s *Service) Call(r Request) (Response, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	var state State
 	var out Response
 	err := s.Store.Update(&state, func() error {
@@ -139,6 +143,12 @@ func (s *Service) Call(r Request) (Response, error) {
 				return denied
 			}
 			state.Rooms[r.ID] = &Room{Auth: [2]string{cryptokit.Hash(r.Auth), ""}, InviteHash: r.InviteHash, Public: [2][]byte{r.Public, nil}, Expires: r.Expires, Seen: map[string]bool{}}
+			return nil
+		}
+		// Canceling an introduction that never reached the relay is already complete.
+		// Never close a real room on behalf of an unadmitted participant.
+		if r.Op == "close" && (room == nil || room.Auth[r.Side] == "") {
+			out.Closed = true
 			return nil
 		}
 		if room == nil {

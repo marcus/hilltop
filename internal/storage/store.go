@@ -12,9 +12,12 @@ import (
 	"syscall"
 )
 
-// Store serializes read/modify/write transactions. A failing callback never commits.
-// Callbacks must not reenter the same store.
-type Store interface{ Update(any, func() error) error }
+// Store supplies committed snapshots and serialized updates. Pass a fresh destination.
+// A failing update callback never commits. Updates cannot nest.
+type Store interface {
+	Read(any) error
+	Update(any, func() error) error
+}
 
 type File struct{ Dir string }
 
@@ -81,6 +84,33 @@ func WritePrivate(path string, data []byte) error {
 	return nil
 }
 
+// Read opens the last atomically renamed snapshot, even during a network sync.
+func (s File) Read(value any) error {
+	if err := PrivateDir(s.Dir); err != nil {
+		return err
+	}
+	return s.load(value)
+}
+
+func (s File) load(value any) error {
+	path := filepath.Join(s.Dir, "state.json")
+	if _, err := os.Lstat(path); err == nil {
+		b, err := ReadPrivate(path)
+		if err != nil {
+			return err
+		}
+		// Refuse another store's schema before an update can replace its snapshot.
+		dec := json.NewDecoder(bytes.NewReader(b))
+		dec.DisallowUnknownFields()
+		if dec.Decode(value) != nil || dec.Decode(new(any)) != io.EOF {
+			return errors.New("invalid state; preserve directory for recovery")
+		}
+	} else if !os.IsNotExist(err) {
+		return errors.New("cannot inspect state")
+	}
+	return nil
+}
+
 func (s File) Update(value any, fn func() error) error {
 	if err := PrivateDir(s.Dir); err != nil {
 		return err
@@ -100,19 +130,8 @@ func (s File) Update(value any, fn func() error) error {
 	}
 	defer syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
 	path := filepath.Join(s.Dir, "state.json")
-	if _, err := os.Lstat(path); err == nil {
-		b, err := ReadPrivate(path)
-		if err != nil {
-			return err
-		}
-		// Refuse another store's schema before an update can replace its snapshot.
-		dec := json.NewDecoder(bytes.NewReader(b))
-		dec.DisallowUnknownFields()
-		if dec.Decode(value) != nil || dec.Decode(new(any)) != io.EOF {
-			return errors.New("invalid state; preserve directory for recovery")
-		}
-	} else if !os.IsNotExist(err) {
-		return errors.New("cannot inspect state")
+	if err := s.load(value); err != nil {
+		return err
 	}
 	if err := fn(); err != nil {
 		return err

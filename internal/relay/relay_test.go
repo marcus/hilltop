@@ -22,6 +22,10 @@ func TestAdmissionExpiryQueueAndDisconnect(t *testing.T) {
 	if _, e := s.Call(create); e != nil {
 		t.Fatal(e)
 	}
+	// A disconnected client whose acceptance never arrived cannot close the inviter's room.
+	if r, err := s.Call(Request{Op: "close", ID: id, Side: 1, Auth: cryptokit.Token()}); err != nil || !r.Closed {
+		t.Fatal("cancellation before admission should be a no-op")
+	}
 	accept := Request{Op: "accept", ID: id, Auth: b, Side: 1, InviteHash: cryptokit.Hash(token), Public: bp, Handshake: []byte("encrypted fixture")}
 	if _, e := s.Call(accept); e != nil {
 		t.Fatal(e)
@@ -129,5 +133,44 @@ func TestHTTPContracts(t *testing.T) {
 	req.Op = "poll"
 	if _, e := client.Call(context.Background(), server.URL, req); e == nil {
 		t.Fatal("HTTP unauthorized request accepted")
+	}
+}
+
+func TestSimultaneousClientPolls(t *testing.T) {
+	s := Service{Store: storage.File{Dir: t.TempDir() + "/relay"}}
+	server := httptest.NewServer(s.Handler())
+	defer server.Close()
+	transport := NewHTTP()
+	ctx := t.Context()
+	_, pub0, _ := cryptokit.Keypair()
+	_, pub1, _ := cryptokit.Keypair()
+	id, invite := cryptokit.ID(), cryptokit.Hash(cryptokit.Token())
+	auth := [2]string{cryptokit.Token(), cryptokit.Token()}
+	if _, err := transport.Call(ctx, server.URL, Request{Op: "create", ID: id, Public: pub0, Auth: auth[0], InviteHash: invite, Expires: time.Now().Add(time.Minute).Unix()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := transport.Call(ctx, server.URL, Request{Op: "accept", ID: id, Side: 1, Public: pub1, Auth: auth[1], InviteHash: invite, Handshake: []byte("fixture")}); err != nil {
+		t.Fatal(err)
+	}
+	failed := 0
+	for range 40 {
+		start := make(chan struct{})
+		done := make(chan bool, 2)
+		for side, key := range auth {
+			go func() {
+				<-start
+				r, err := transport.Call(ctx, server.URL, Request{Op: "poll", ID: id, Side: side, Auth: key})
+				done <- err == nil && !r.Closed && len(r.Public) == 32
+			}()
+		}
+		close(start)
+		for range 2 {
+			if !<-done {
+				failed++
+			}
+		}
+	}
+	if failed > 0 {
+		t.Fatalf("%d of 80 authorized polls failed", failed)
 	}
 }

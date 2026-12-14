@@ -290,3 +290,42 @@ func TestIncomingMessageSurvivesBlockedOutboundDelivery(t *testing.T) {
 		t.Fatal("outbox or receipt lost on retry")
 	}
 }
+
+func TestReadCommittedHistoryDuringUpdate(t *testing.T) {
+	f := newFixture(t)
+	id := f.pair(t)
+	if _, err := f.a.Send(id, "agent", "latest saved message", ""); err != nil {
+		t.Fatal(err)
+	}
+	err := f.a.update(func(st *State) error {
+		st.Conversations[id].Messages = nil
+		views, err := f.a.Status(id)
+		if err != nil || len(views) != 1 || views[0].Messages != 1 {
+			t.Fatalf("cannot read saved status during update: %v", err)
+		}
+		h, err := f.a.History(id)
+		if err != nil || len(h) != 1 || h[0].Body != "latest saved message" {
+			t.Fatalf("cannot read saved history during update: %v", err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDisconnectBeforeRelayAdmission(t *testing.T) {
+	f := newFixture(t)
+	f.r.offline = true
+	v, _, err := f.a.Invite(f.ctx, "http://127.0.0.1:8787", time.Minute)
+	if err == nil || v.ID == "" {
+		t.Fatal("expected an offline invitation")
+	}
+	if _, err = f.a.Disconnect(v.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.r.offline = false
+	if got, err := f.a.Sync(f.ctx, v.ID); err != nil || got.Status != "disconnected" {
+		t.Fatalf("could not finish cancellation: %v", err)
+	}
+}

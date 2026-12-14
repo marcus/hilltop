@@ -22,6 +22,14 @@ func (s *Service) now() time.Time {
 	}
 	return time.Now()
 }
+func (s *Service) read(fn func(*State) error) error {
+	var st State
+	if err := s.Store.Read(&st); err != nil {
+		return err
+	}
+	return fn(&st)
+}
+
 func (s *Service) update(fn func(*State) error) error {
 	var st State
 	return s.Store.Update(&st, func() error {
@@ -84,7 +92,7 @@ func view(c *Conversation) View {
 }
 func (s *Service) Status(id string) ([]View, error) {
 	out := []View{}
-	e := s.update(func(st *State) error {
+	e := s.read(func(st *State) error {
 		if id != "" {
 			c, e := lookup(st, id)
 			if e != nil {
@@ -295,7 +303,7 @@ func (s *Service) Disconnect(id string) (View, error) {
 }
 func (s *Service) History(id string) ([]Message, error) {
 	out := []Message{}
-	e := s.update(func(st *State) error {
+	e := s.read(func(st *State) error {
 		c, e := lookup(st, id)
 		if e != nil {
 			return e
