@@ -85,7 +85,7 @@ func (h *HTTP) Call(ctx context.Context, base string, r Request) (Response, erro
 	if res.StatusCode != http.StatusOK {
 		return out, errors.New("relay refused request (expired, unauthorized, full, or busy); retry sync or inspect local status")
 	}
-	if json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(&out) != nil {
+	if json.NewDecoder(io.LimitReader(res.Body, 9<<20)).Decode(&out) != nil {
 		return out, errors.New("invalid relay response")
 	}
 	return out, nil
@@ -221,7 +221,7 @@ func (s *Service) Call(r Request) (Response, error) {
 		out.Public = room.Public[peer]
 		out.Handshake = room.Handshake
 		out.Confirm = room.Confirm[peer]
-		if len(room.Confirm[0]) > 0 && len(room.Confirm[1]) > 0 {
+		if r.Op == "poll" && len(room.Confirm[0]) > 0 && len(room.Confirm[1]) > 0 {
 			out.Packets = room.Queue[r.Side]
 		}
 		return nil

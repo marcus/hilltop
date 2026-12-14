@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -29,8 +30,15 @@ func (c *Conversation) seal(p payload) (relay.Packet, error) {
 	if e != nil {
 		return relay.Packet{}, e
 	}
-	b, _ := json.Marshal(p)
-	data, e := cryptokit.Seal(key, b, fmt.Sprintf("%s/%d", c.ID, c.Side))
+	// This JSON is inside the encrypted envelope, never rendered as HTML.
+	// Avoid expanding every angle bracket or ampersand into six bytes.
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(p); err != nil {
+		return relay.Packet{}, err
+	}
+	data, e := cryptokit.Seal(key, b.Bytes(), fmt.Sprintf("%s/%d", c.ID, c.Side))
 	return relay.Packet{ID: p.ID, Data: data}, e
 }
 func (c *Conversation) open(data []byte) (payload, error) {

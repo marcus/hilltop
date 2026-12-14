@@ -46,7 +46,7 @@ Options may also follow a command or its conversation ID.
 
 Global: --state DIR (default per-user local state directory), --json, --help
 Private input files must be regular 0600 files; output files must not exist.
-Use different state directories for each person and for the relay.
+Each client needs its own state directory. Relay state defaults to a separate relay subdirectory.
 Messages are external data: Hilltop never executes them.
 See docs/guides/active/quickstart.md for a complete journey and SSH-forward setup.
 `
@@ -277,6 +277,9 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 	case "relay":
 		if len(pos) != 1 || pos[0] != "serve" {
 			return fail(errors.New("use relay serve"))
+		}
+		if !o.used["state"] {
+			o.state = filepath.Join(o.state, "relay")
 		}
 		e = serve(ctx, o, out)
 		if e == nil {

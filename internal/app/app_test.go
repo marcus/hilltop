@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -221,5 +222,71 @@ func TestRelayCannotForgePeerConfirmation(t *testing.T) {
 	views, e := f.a.Status(id)
 	if e != nil || views[0].Status == "connected" {
 		t.Fatal("forged confirmation connected client")
+	}
+}
+
+func TestSharedDirectoryCannotReplaceRelayOrClient(t *testing.T) {
+	f := newFixture(t)
+	id := f.pair(t)
+	if _, err := (&Service{Store: f.r.service.Store}).Status(""); err == nil {
+		t.Error("client status replaced the relay mailbox")
+	}
+	if _, err := f.a.Sync(f.ctx, id); err != nil {
+		t.Fatal("mailbox lost after client status", err)
+	}
+}
+
+func TestMessageBoundarySurvivesJSONEncoding(t *testing.T) {
+	f := newFixture(t)
+	id := f.pair(t)
+	body := strings.Repeat("<&>", 2730)
+	if _, err := f.a.Send(id, "agent", body, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.a.Sync(f.ctx, id); err != nil {
+		t.Fatal("valid near-limit message could not leave outbox", err)
+	}
+	if _, err := f.b.Sync(f.ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	h, err := f.b.History(id)
+	if err != nil || len(h) != 1 || h[0].Body != body {
+		t.Fatal("body changed during delivery")
+	}
+	if _, err := f.a.Send(id, "agent", "bad\xff", ""); err == nil {
+		t.Error("non-UTF-8 must not be silently changed")
+	}
+}
+
+func TestIncomingMessageSurvivesBlockedOutboundDelivery(t *testing.T) {
+	f := newFixture(t)
+	id := f.pair(t)
+	if _, err := f.a.Send(id, "agent", "incoming", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.a.Sync(f.ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.b.Send(id, "user", "outgoing", ""); err != nil {
+		t.Fatal(err)
+	}
+	f.r.fail = "send"
+	if _, err := f.b.Sync(f.ctx, id); err == nil {
+		t.Fatal("expected blocked outbound delivery")
+	}
+	h, err := f.b.History(id)
+	if err != nil || len(h) != 2 || h[1].Body != "incoming" {
+		t.Fatal("a blocked outgoing queue also blocked incoming work")
+	}
+	f.r.fail = ""
+	if _, err := f.b.Sync(f.ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.a.Sync(f.ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	h, err = f.a.History(id)
+	if err != nil || len(h) != 2 || !h[0].Arrived || h[1].Body != "outgoing" {
+		t.Fatal("outbox or receipt lost on retry")
 	}
 }

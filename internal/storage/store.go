@@ -2,6 +2,7 @@
 package storage
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -104,7 +105,10 @@ func (s File) Update(value any, fn func() error) error {
 		if err != nil {
 			return err
 		}
-		if json.Unmarshal(b, value) != nil {
+		// Refuse another store's schema before an update can replace its snapshot.
+		dec := json.NewDecoder(bytes.NewReader(b))
+		dec.DisallowUnknownFields()
+		if dec.Decode(value) != nil || dec.Decode(new(any)) != io.EOF {
 			return errors.New("invalid state; preserve directory for recovery")
 		}
 	} else if !os.IsNotExist(err) {

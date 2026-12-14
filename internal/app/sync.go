@@ -140,6 +140,9 @@ func (s *Service) Sync(ctx context.Context, id string) (View, error) {
 			out = view(c)
 			return nil
 		}
+		// Commit and acknowledge the inbox even when the outbound queue is full.
+		// A repeated confirmation must not replace the packet snapshot from poll.
+		packets := r.Packets
 		if c.Confirmed {
 			r, e = s.call(ctx, c, "confirm", func(r *relay.Request) { r.Packet.Data = c.Confirmation })
 			if e != nil {
@@ -154,25 +157,7 @@ func (s *Service) Sync(ctx context.Context, id string) (View, error) {
 			return nil
 		}
 		if c.Confirmed && c.PeerConfirmed {
-			if e = s.flush(ctx, c); e != nil {
-				return e
-			}
-			if c.Closed {
-				out = view(c)
-				return nil
-			}
-			r, e = s.call(ctx, c, "poll", nil)
-			if e != nil {
-				return e
-			}
-			if e = s.absorb(c, r); e != nil {
-				return e
-			}
-			if c.Closed {
-				out = view(c)
-				return nil
-			}
-			for _, packet := range r.Packets {
+			for _, packet := range packets {
 				if c.Seen[packet.ID] {
 					ack = append(ack, packet.ID)
 					continue

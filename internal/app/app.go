@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/marcus/hilltop/internal/cryptokit"
 	"github.com/marcus/hilltop/internal/relay"
@@ -31,7 +32,7 @@ func (s *Service) update(fn func(*State) error) error {
 	})
 }
 func validName(v string) bool {
-	if strings.TrimSpace(v) != v || len(v) == 0 || len(v) > 64 {
+	if !utf8.ValidString(v) || strings.TrimSpace(v) != v || len(v) == 0 || len(v) > 64 {
 		return false
 	}
 	for _, r := range v {
@@ -305,7 +306,7 @@ func (s *Service) History(id string) ([]Message, error) {
 	return out, e
 }
 func validBody(body string) bool {
-	if strings.TrimSpace(body) == "" || len(body) > 8192 {
+	if !utf8.ValidString(body) || strings.TrimSpace(body) == "" || len(body) > 8192 {
 		return false
 	}
 	for _, r := range body {
@@ -331,7 +332,7 @@ func (s *Service) Send(id, author, body, reply string) (Message, error) {
 			return errors.New("author must be user or agent")
 		}
 		if !validBody(body) {
-			return errors.New("message must be 1–8192 bytes without terminal control characters")
+			return errors.New("message must be 1–8192 bytes of UTF-8 without terminal control characters")
 		}
 		if len(c.Outbox) >= 128 || len(c.Messages) >= 4000 {
 			return errors.New("pilot message limit reached")
