@@ -2,14 +2,15 @@
 # Build a self-contained app, or stage already built executables without compiling.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd -P)
+source "$root/packaging/macos/version.env"
 fail() { echo "mac-package: $*" >&2; exit 2; }
 usage() {
     cat <<'HELP'
-usage: mac-package.sh local|release [--output DIR] [--app-binary FILE --helper-binary FILE]
+usage: mac-package.sh local|release [--output DIR] [--app-binary FILE --helper-binary FILE --updater-binary FILE --sparkle-framework DIR]
 local: ad hoc signature, private local testing only, never publishable.
 release: Developer ID signing, notarization, staple and Gatekeeper checks.
 Release requires externally supplied SIGN_IDENTITY and NOTARY_PROFILE.
-VERSION (default 0.1.0) and BUILD_NUMBER (default 1) set bundle metadata.
+VERSION (default 0.2.0) and BUILD_NUMBER (default 2) set bundle metadata.
 Output directory must not exist. Final stdout is JSON; build diagnostics use stderr.
 HELP
 }
@@ -17,23 +18,25 @@ HELP
 mode=${1:-}; [[ $# -gt 0 ]] && shift
 case "$mode" in local|release) ;; *) usage >&2; exit 2 ;; esac
 output="$root/dist/mac-$mode"
-app_binary= helper_binary=
+app_binary= helper_binary= updater_binary= sparkle_framework=
 while [[ $# -gt 0 ]]; do
     [[ $# -ge 2 ]] || fail "missing value for $1"
     case "$1" in
         --output) output=$2 ;;
         --app-binary) app_binary=$2 ;;
         --helper-binary) helper_binary=$2 ;;
+        --updater-binary) updater_binary=$2 ;;
+        --sparkle-framework) sparkle_framework=$2 ;;
         *) fail "unknown option $1" ;;
     esac
     shift 2
 done
-version=${VERSION:-0.1.0}; build=${BUILD_NUMBER:-1}
+version=${VERSION:-$HILLTOP_VERSION}; build=${BUILD_NUMBER:-$HILLTOP_BUILD}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'VERSION must be X.Y.Z'
 [[ "$build" =~ ^[1-9][0-9]*$ ]] || fail 'BUILD_NUMBER must be a positive integer'
 [[ "$(uname -s)" == Darwin ]] || fail 'macOS is required'
 if [[ -n "$app_binary" || -n "$helper_binary" ]]; then
-    [[ -f "$app_binary" && -x "$app_binary" && -f "$helper_binary" && -x "$helper_binary" ]] || fail 'provide both executable input files'
+    [[ -f "$app_binary" && -x "$app_binary" && -f "$helper_binary" && -x "$helper_binary" && -x "$updater_binary" && -d "$sparkle_framework" ]] || fail 'provide all three executable inputs and the matching Sparkle framework'
 fi
 sign=(--force --sign -)
 if [[ "$mode" == release ]]; then
@@ -41,6 +44,7 @@ if [[ "$mode" == release ]]; then
     [[ -n ${NOTARY_PROFILE:-} ]] || fail 'set NOTARY_PROFILE externally to a notarytool keychain profile'
     status=$(git -C "$root" status --porcelain --untracked-files=normal) || fail 'cannot verify the release checkout'
     [[ -z "$status" ]] || fail 'release requires a clean checkout'
+    [[ -n ${SPARKLE_PUBLIC_KEY:-} ]] || fail 'supply the app-specific SPARKLE_PUBLIC_KEY externally'
     sign=(--force --sign "$SIGN_IDENTITY" --options runtime --timestamp)
 fi
 # Refuse a symlink/existing destination and reserve a private staging directory.
@@ -57,19 +61,33 @@ if [[ -z "$app_binary" ]]; then
     opts=(--package-path "$root/mac" --scratch-path "$root/mac/.build/packaging" -c release -debug-info-format none --arch arm64 --jobs 2 --product Hilltop
         -Xswiftc -debug-prefix-map -Xswiftc "$root=/source"
         -Xswiftc -file-prefix-map -Xswiftc "$root=/source")
-    swift build "${opts[@]}" >&2
-    bindir=$(swift build "${opts[@]}" --show-bin-path)
+    export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
+    swift build --disable-keychain --disable-netrc "${opts[@]}" >&2
+    swift build --disable-keychain --disable-netrc --package-path "$root/mac" --scratch-path "$root/mac/.build/packaging" -c release --arch arm64 --jobs 2 --product HilltopUpdate \
+        -Xswiftc -debug-prefix-map -Xswiftc "$root=/source" -Xswiftc -file-prefix-map -Xswiftc "$root=/source" >&2
+    bindir=$(swift build --disable-keychain --disable-netrc "${opts[@]}" --show-bin-path)
     app_binary="$bindir/Hilltop"
-    (cd "$root" && GOMAXPROCS=3 CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -p 2 -trimpath -buildvcs=false -ldflags='-s -w -buildid=' -o "$work/hilltop" ./cmd/hilltop) >&2
+    updater_binary="$bindir/HilltopUpdate"
+    sparkle_framework="$bindir/Sparkle.framework"
+    if [[ ! -d "$sparkle_framework" ]]; then
+        sparkle_framework=$(find "$root/mac/.build/packaging/artifacts" -type d -name Sparkle.framework -print -quit)
+    fi
+    (cd "$root" && GOMAXPROCS=2 CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -p 2 -trimpath -buildvcs=false -ldflags='-s -w -buildid=' -o "$work/hilltop" ./cmd/hilltop) >&2
     helper_binary="$work/hilltop"
 fi
 app="$work/ready/Hilltop.app"
 contents="$app/Contents"
-mkdir -p "$contents/MacOS" "$contents/Helpers" "$contents/Resources"
+mkdir -p "$contents/MacOS" "$contents/Helpers" "$contents/Resources" "$contents/Frameworks"
 install -m 755 "$app_binary" "$contents/MacOS/Hilltop"
 install -m 755 "$helper_binary" "$contents/Helpers/hilltop"
+install -m 755 "$updater_binary" "$contents/MacOS/HilltopUpdate"
+[[ $(plutil -extract CFBundleShortVersionString raw "$sparkle_framework/Resources/Info.plist") == "$SPARKLE_VERSION" ]] || fail 'Sparkle framework version mismatch'
+# The caller must use the checksum-verified upstream distribution, including for prebuilt products.
+"$root/scripts/mac-verify-sparkle.sh" "$sparkle_framework" >&2
+ditto "$sparkle_framework" "$contents/Frameworks/Sparkle.framework"
+cp "$root/packaging/macos/Sparkle-LICENSE" "$contents/Resources/Sparkle-LICENSE"
 # Copy only the two products, never a build tree, profile, invitation or key.
-for binary in "$contents/MacOS/Hilltop" "$contents/Helpers/hilltop"; do
+for binary in "$contents/MacOS/Hilltop" "$contents/MacOS/HilltopUpdate" "$contents/Helpers/hilltop"; do
     [[ "$(lipo -archs "$binary")" == arm64 ]] || fail 'both executables must be macOS arm64 only'
     otool -l "$binary" | awk '
       /LC_BUILD_VERSION/ { active=1 }
@@ -85,7 +103,7 @@ for binary in "$contents/MacOS/Hilltop" "$contents/Helpers/hilltop"; do
     # strip may replace the file under the private staging umask.
     chmod 755 "$binary"
     # Reject non-system linked libraries and absolute build-machine paths.
-    if otool -L "$binary" | tail -n +2 | awk '{print $1}' | LC_ALL=C grep -Ev '^(/usr/lib/|/System/Library/|@rpath/libswift)' >&2; then
+    if otool -L "$binary" | tail -n +2 | awk '{print $1}' | LC_ALL=C grep -Ev '^(/usr/lib/|/System/Library/|@rpath/libswift|@rpath/Sparkle.framework/Versions/B/Sparkle$)' >&2; then
         fail 'executable depends on a non-system library'
     fi
     if LC_ALL=C grep -aEq '/Users/|/Volumes/|/home/|/private/(tmp|var)/' "$binary"; then
@@ -95,6 +113,11 @@ done
 cp "$root/packaging/macos/Info.plist" "$contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$version" "$contents/Info.plist"
 plutil -replace CFBundleVersion -string "$build" "$contents/Info.plist"
+if [[ -n ${SPARKLE_PUBLIC_KEY:-} ]]; then
+    [[ "$SPARKLE_PUBLIC_KEY" =~ ^[A-Za-z0-9+/]{43}=$ ]] || fail 'SPARKLE_PUBLIC_KEY must encode a 32-byte Ed25519 public key'
+    plutil -insert SUPublicEDKey -string "$SPARKLE_PUBLIC_KEY" "$contents/Info.plist"
+fi
+if [[ "$mode" == release ]]; then plutil -replace HilltopUpdatesEnabled -bool true "$contents/Info.plist"; fi
 plutil -lint "$contents/Info.plist" >&2
 "$root/scripts/mac-icon.sh" "$work/icon" >/dev/null
 cp "$work/icon/Hilltop.icns" "$contents/Resources/"
@@ -106,6 +129,12 @@ xattr -cr "$app"
 # Other accounts need to read the signature as well as launch the app.
 # The staging root stays private. Only the shipped files use ordinary modes.
 umask 022
+# Sign nested code inside-out. Never sign the final app with --deep.
+while IFS= read -r -d '' nested; do
+    if file -b "$nested" | grep -q 'Mach-O'; then codesign "${sign[@]}" "$nested" >&2; fi
+done < <(find "$contents/Frameworks" -type f -print0)
+while IFS= read -r -d '' nested; do codesign "${sign[@]}" "$nested" >&2; done < <(find "$contents/Frameworks" -depth -type d \( -name '*.xpc' -o -name '*.app' -o -name '*.framework' \) -print0)
+codesign "${sign[@]}" "$contents/MacOS/HilltopUpdate" >&2
 codesign "${sign[@]}" --identifier com.opentangle.Hilltop.helper "$contents/Helpers/hilltop" >&2
 codesign "${sign[@]}" "$app" >&2
 codesign --verify --deep --strict "$app" >&2
@@ -128,7 +157,7 @@ archive="$work/ready/$stem.zip"
 ditto -c -k --norsrc --keepParent "$app" "$archive"
 ditto -x -k "$archive" "$work/unpacked"
 unpacked="$work/unpacked/Hilltop.app/Contents"
-for executable in "$unpacked/MacOS/Hilltop" "$unpacked/Helpers/hilltop"; do
+for executable in "$unpacked/MacOS/Hilltop" "$unpacked/MacOS/HilltopUpdate" "$unpacked/Helpers/hilltop"; do
     [[ $(stat -f '%Lp' "$executable") == 755 ]] || fail 'archive executable permissions changed'
 done
 [[ $(stat -f '%Lp' "$unpacked/_CodeSignature/CodeResources") == 644 ]] || fail 'signature must be readable'

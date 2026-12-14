@@ -28,7 +28,7 @@ clean:
 	rm -f bin/hilltop dist/hilltop-linux-amd64 dist/hilltop-darwin-arm64
 
 # macOS bundle commands never install or publish. See the distribution guide.
-.PHONY: mac-local mac-release mac-cask mac-test-package
+.PHONY: mac-local mac-release mac-cask mac-test-package mac-sparkle mac-appcast
 mac-local:
 	./scripts/mac-package.sh local
 
@@ -40,3 +40,9 @@ mac-cask:
 
 mac-test-package:
 	./scripts/mac-test-package.sh
+
+mac-sparkle:
+	./scripts/mac-sparkle.sh "$(SPARKLE_OUTPUT)"
+
+mac-appcast:
+	./scripts/mac-appcast.sh --archive "$(ARCHIVE)" --tools "$(SPARKLE_TOOLS)" --output "$(FEED_OUTPUT)"
