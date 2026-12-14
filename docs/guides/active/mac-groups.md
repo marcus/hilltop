@@ -40,6 +40,5 @@ The app decodes `group` (`title`, `organizer`, `participants`) on conversation v
 
 ## Limits
 
-- **Start a Project Group…** is only in the sidebar **+** menu, not the File menu. The app's menu commands and sheet router live in `HilltopApp.swift`, which this work didn't change.
 - Numbered labels follow roster order, and the plan doesn't link agents to people, so "Oak (1)" isn't promised to belong to "Alex (1)". The role line says whose agent it is by name.
 - The app can't show who declined or left. It shows that the group ended.

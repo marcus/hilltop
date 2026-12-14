@@ -23,7 +23,6 @@ final class GroupTests: XCTestCase {
         fake.chats["c-sam"] = ChatView(id: "c-sam", status: "connected", local: fake.profile, peer: .init(owner: "Sam", agent: "Finch"), supportsReads: true, supportsGroups: true)
         fake.chats["c-lee"] = ChatView(id: "c-lee", status: "connected", local: fake.profile, peer: .init(owner: "Lee", agent: "Heron"), supportsReads: true, supportsGroups: true)
         fake.chats["c-kim"] = ChatView(id: "c-kim", status: "connected", local: fake.profile, peer: .init(owner: "Kim", agent: "Lark"))
-        fake.chats["reads-only"] = ChatView(id: "reads-only", status: "connected", local: fake.profile, peer: .init(owner: "Remy", agent: "River"), supportsReads: true)
         fake.chats["c-new"] = ChatView(id: "c-new", status: "waiting_for_peer", local: fake.profile, peer: .init(owner: "", agent: ""), supportsReads: true, supportsGroups: true)
         fake.history["c-sam"] = [Message(id: "private1", author: "user", owner: "Sam", name: "Sam", body: "Private note", time: 5, outgoing: false)]
         return fake
@@ -88,7 +87,9 @@ final class GroupTests: XCTestCase {
     // MARK: Starting
 
     func testOnlyConnectedCurrentDirectChatsCanBeInvited() async {
-        let model = makeModel(contactsFake())
+        let fake = contactsFake()
+        fake.chats["reads-only"] = ChatView(id: "reads-only", status: "connected", local: fake.profile, peer: .init(owner: "Remy", agent: "River"), supportsReads: true)
+        let model = makeModel(fake)
         await model.start()
         XCTAssertEqual(model.groupContacts.map(\.id).sorted(), ["c-lee", "c-sam"])
     }
