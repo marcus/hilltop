@@ -26,3 +26,17 @@ install-local: build
 
 clean:
 	rm -f bin/hilltop dist/hilltop-linux-amd64 dist/hilltop-darwin-arm64
+
+# macOS bundle commands never install or publish. See the distribution guide.
+.PHONY: mac-local mac-release mac-cask mac-test-package
+mac-local:
+	./scripts/mac-package.sh local
+
+mac-release:
+	./scripts/mac-package.sh release
+
+mac-cask:
+	./scripts/mac-cask.sh --archive "$(ARCHIVE)" --homepage "$(HOMEPAGE)" $(if $(URL),--url "$(URL)")
+
+mac-test-package:
+	./scripts/mac-test-package.sh
