@@ -66,10 +66,10 @@ begin
 
       # A non-sealed marker survives missing brew/receipts and custom prefixes.
       # It is applied again on every cask upgrade. It contains no identity or path.
-      postflight do
-        system_command "/usr/bin/xattr",
-                       args: ["-w", "com.opentangle.Hilltop.install-channel", "homebrew", "\#{appdir}/Hilltop.app"],
-                       sudo: false
+      postflight_steps do
+        run "/usr/bin/xattr",
+            args: ["-w", "com.opentangle.Hilltop.install-channel", "homebrew", "{{appdir}}/Hilltop.app"],
+            sudo: false
       end
     end
   CASK

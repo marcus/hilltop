@@ -33,8 +33,11 @@ class FixtureCask
   def appdir = '/fixture/Apps with space'
   def app(value) = @artifacts.push([:app, value])
   def binary(value) = @artifacts.push([:binary, value])
-  def postflight(&block) = instance_eval(&block)
-  def system_command(executable, **options) = @commands.push([executable, options])
+  def postflight_steps(&block) = instance_eval(&block)
+  def run(executable, **options)
+    options[:args] = options.fetch(:args).map { |arg| arg.gsub("{{appdir}}", appdir) }
+    @commands.push([executable, options])
+  end
 end
 def cask(token, &block)
   raise 'wrong cask token' unless token == 'hilltop'
