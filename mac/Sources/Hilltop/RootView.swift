@@ -37,6 +37,7 @@ struct RootView: View {
             switch sheet {
             case .invite: InviteSheet()
             case .accept: AcceptSheet()
+            case .newGroup: NewGroupSheet()
             case .connection(let id): ConnectionSheet(chatID: id)
             }
         }
@@ -95,7 +96,6 @@ struct Sidebar: View {
     @EnvironmentObject private var model: InboxModel
     @EnvironmentObject private var router: Router
     /// Kept here rather than in the app's sheet router, which other work owns.
-    @State private var startingGroup = false
 
     var body: some View {
         List(selection: $model.selection) {
@@ -140,7 +140,7 @@ struct Sidebar: View {
                     Button("Invite Someone…") { router.sheet = .invite }
                     Button("Open Invitation…") { router.sheet = .accept }
                     Divider()
-                    Button("Start a Project Group…") { startingGroup = true }
+                    Button("Start a Project Group…") { router.sheet = .newGroup }
                 } label: {
                     Label("New Connection", systemImage: "plus")
                 }
@@ -148,7 +148,6 @@ struct Sidebar: View {
                 .help("Invite someone, open an invitation or start a project group")
             }
         }
-        .sheet(isPresented: $startingGroup) { NewGroupSheet() }
     }
 }
 

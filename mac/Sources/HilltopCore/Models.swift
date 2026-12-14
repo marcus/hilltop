@@ -27,11 +27,13 @@ public struct ChatView: Codable, Equatable, Identifiable, Hashable, Sendable {
     /// The conversation exchanges per-person and per-agent reads. Absent (older conversations
     /// and older helpers) means no: the app shows delivery only and never marks anything read.
     public var supportsReads: Bool? = nil
+    /// Only a contact that advertised group support can receive an invitation.
+    public var supportsGroups: Bool? = nil
     /// Present on project groups: the title, organizer and fixed roster. Nil on direct chats.
     public var group: GroupInfo? = nil
 
     public init(id: String, status: String, local: Identity, peer: Identity, queued: Int = 0, messages: Int = 0,
-                next: String = "", supportsReads: Bool? = nil, group: GroupInfo? = nil) {
+                next: String = "", supportsReads: Bool? = nil, supportsGroups: Bool? = nil, group: GroupInfo? = nil) {
         self.id = id
         self.status = status
         self.local = local
@@ -40,6 +42,7 @@ public struct ChatView: Codable, Equatable, Identifiable, Hashable, Sendable {
         self.messages = messages
         self.next = next
         self.supportsReads = supportsReads
+        self.supportsGroups = supportsGroups
         self.group = group
     }
 

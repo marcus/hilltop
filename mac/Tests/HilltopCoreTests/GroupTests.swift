@@ -20,10 +20,11 @@ final class GroupTests: XCTestCase {
     func contactsFake() -> FakeHilltop {
         let fake = FakeHilltop()
         fake.profile = Identity(owner: "Robin", agent: "Wren")
-        fake.chats["c-sam"] = ChatView(id: "c-sam", status: "connected", local: fake.profile, peer: .init(owner: "Sam", agent: "Finch"), supportsReads: true)
-        fake.chats["c-lee"] = ChatView(id: "c-lee", status: "connected", local: fake.profile, peer: .init(owner: "Lee", agent: "Heron"), supportsReads: true)
+        fake.chats["c-sam"] = ChatView(id: "c-sam", status: "connected", local: fake.profile, peer: .init(owner: "Sam", agent: "Finch"), supportsReads: true, supportsGroups: true)
+        fake.chats["c-lee"] = ChatView(id: "c-lee", status: "connected", local: fake.profile, peer: .init(owner: "Lee", agent: "Heron"), supportsReads: true, supportsGroups: true)
         fake.chats["c-kim"] = ChatView(id: "c-kim", status: "connected", local: fake.profile, peer: .init(owner: "Kim", agent: "Lark"))
-        fake.chats["c-new"] = ChatView(id: "c-new", status: "waiting_for_peer", local: fake.profile, peer: .init(owner: "", agent: ""), supportsReads: true)
+        fake.chats["reads-only"] = ChatView(id: "reads-only", status: "connected", local: fake.profile, peer: .init(owner: "Remy", agent: "River"), supportsReads: true)
+        fake.chats["c-new"] = ChatView(id: "c-new", status: "waiting_for_peer", local: fake.profile, peer: .init(owner: "", agent: ""), supportsReads: true, supportsGroups: true)
         fake.history["c-sam"] = [Message(id: "private1", author: "user", owner: "Sam", name: "Sam", body: "Private note", time: 5, outgoing: false)]
         return fake
     }
@@ -108,7 +109,7 @@ final class GroupTests: XCTestCase {
         XCTAssertFalse(fake.calls.contains { $0.command.first == "group-create" })
         let five = (1...5).map { "x\($0)" }
         XCTAssertNotNil(GroupRules.refusal(title: "T", contacts: five,
-                                           eligible: five.map { ChatView(id: $0, status: "connected", local: .init(owner: "a", agent: "b"), peer: .init(owner: $0, agent: "c"), supportsReads: true) }))
+                                           eligible: five.map { ChatView(id: $0, status: "connected", local: .init(owner: "a", agent: "b"), peer: .init(owner: $0, agent: "c"), supportsReads: true, supportsGroups: true) }))
     }
 
     func testStartingSendsTitleAndContactsOnStdinThenSyncsAndOpensTheGroup() async throws {
@@ -331,7 +332,7 @@ final class GroupTests: XCTestCase {
     }
 
     func testDirectChatsKeepTheirTitlesAndLabels() {
-        let direct = ChatView(id: "d", status: "connected", local: .init(owner: "Robin", agent: "Wren"), peer: .init(owner: "Sam", agent: "Finch"), supportsReads: true)
+        let direct = ChatView(id: "d", status: "connected", local: .init(owner: "Robin", agent: "Wren"), peer: .init(owner: "Sam", agent: "Finch"), supportsReads: true, supportsGroups: true)
         XCTAssertEqual(Presentation.title(direct), "Wren & Finch")
         XCTAssertEqual(Presentation.subtitle(direct), "You and Sam are here too")
         let m = Message(id: "1", author: "user", owner: "Robin", name: "Robin", body: "hi", time: 10, outgoing: true, sent: true, arrived: true)

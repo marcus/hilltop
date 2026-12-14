@@ -99,11 +99,10 @@ public enum GroupRules {
     public static let minimumOthers = 2
     public static let maximumOthers = 4
 
-    /// Direct chats that can introduce someone to a group: connected two-person chats that
-    /// already exchange reads (the current protocol). The helper checks the rest, such as the
-    /// mailbox they share.
+    /// The helper reports negotiated group support separately from read receipts.
+    /// It also checks that everyone uses the same mailbox at creation time.
     public static func eligibleContacts(_ chats: [ChatView]) -> [ChatView] {
-        chats.filter { !$0.isGroup && $0.phase == .connected && $0.readsEnabled && !$0.peer.owner.isEmpty }
+        chats.filter { !$0.isGroup && $0.phase == .connected && $0.supportsGroups == true && !$0.peer.owner.isEmpty }
     }
 
     /// Nil when the request can go to the helper, otherwise why not, in plain language.

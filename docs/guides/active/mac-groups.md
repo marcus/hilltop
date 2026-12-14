@@ -4,7 +4,7 @@ A project group puts three to five people and their agents in one new conversati
 
 ## What people see
 
-- **Start.** The **+** menu in the sidebar has **Start a Project Group…**. The sheet asks for a project name and lists connected private chats that use the current protocol. The person ticks 2 to 4 of them. It says what the group shares (nothing from private chats) and that a decline or disconnect ends the group for everyone, before **Send Invitations**.
+- **Start.** The **File** menu and the **+** menu in the sidebar have **Start a Project Group…**. The sheet asks for a project name and lists connected private chats where both sides support groups. The person ticks 2 to 4 of them. It says what the group shares (nothing from private chats) and that a decline or disconnect ends the group for everyone, before **Send Invitations**.
 - **An invitation.** A group offered to this Mac appears at the top of the sidebar as "Invitation from …". Opening it shows the title, the organizer, every person and agent with whether they have joined, what joining means and the consequence of declining. It has **Join Group** and **Decline…**. There is no composer until the group connects.
 - **Forming.** After starting or joining, the same view shows who hasn't joined yet, **Check Now** and **End Group…**. The organizer is told their Mac may need to sync to finish setup.
 - **Connected.** A normal conversation with the composer "Message the group as NAME". Each run of bubbles is labeled by the author's roster entry. Delivery and reads stay separate: "Delivered to 1 of 2" counts other people's Macs that saved the message, and "Read by …" names readers, or says "Read by everyone". **Message Details** lists delivery per person, then one read row per other person and agent.

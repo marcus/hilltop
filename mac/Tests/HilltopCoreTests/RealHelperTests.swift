@@ -67,6 +67,16 @@ extension RealHelperTests {
     /// with a real relay and private, independently initialized profiles.
     @MainActor
     func testLivePairReplyAndOfflineDisconnect() async throws {
+        try await exerciseInboxes(includeGroup: false)
+    }
+
+    @MainActor
+    func testLiveGroupThroughThreeMacInboxes() async throws {
+        try await exerciseInboxes(includeGroup: true)
+    }
+
+    @MainActor
+    private func exerciseInboxes(includeGroup: Bool) async throws {
         let binary = try helper()
         let root = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -158,6 +168,69 @@ extension RealHelperTests {
         XCTAssertEqual(Set(records.map(\.role)), [.user, .agent])
         XCTAssertTrue(records.allSatisfy { !$0.local })
         XCTAssertEqual(Set(records.map(\.name)), ["Sam", "Pine"])
+
+        if includeGroup {
+            let c = endpoint("c")
+            await c.start()
+            let ready = await c.setUp(owner: "Lee", agent: "Heron")
+            XCTAssertTrue(ready)
+            let second = try await a.createInvitation(relay: "http://" + address)
+            defer { PrivateScratch.remove(second.file.deletingLastPathComponent()) }
+            let other = try await c.accept(invitation: Data(contentsOf: second.file))
+            await a.syncAll()
+            let left = try await a.words(for: other.id)
+            let right = try await c.words(for: other.id)
+            guard left == right, !left.isEmpty else { return XCTFail("Comparison failed") }
+            try await a.confirmMatch(other.id, words: right)
+            try await c.confirmMatch(other.id, words: left)
+            await a.syncAll()
+            XCTAssertEqual(Set(a.groupContacts.map(\.id)), [chat.id, other.id])
+            let group = try await a.createGroup(title: "Album", contacts: [chat.id, other.id])
+            XCTAssertEqual(group.phase, .forming)
+            for guest in [b, c] {
+                await guest.syncAll()
+                guest.selection = .chat(group.id)
+                let invitation = try XCTUnwrap(guest.selectedChat)
+                XCTAssertEqual(invitation.phase, .invited)
+                XCTAssertEqual(invitation.group?.participants.count, 6)
+                await guest.joinGroup(group.id)
+            }
+            await a.syncAll()
+            for guest in [b, c] {
+                await guest.syncAll()
+                XCTAssertEqual(guest.selectedChat?.phase, .connected)
+                XCTAssertTrue(guest.messages.isEmpty)
+            }
+            // The organizer performs no operations while the two guests exchange a turn.
+            let message = try await b.helper.send(group.id, body: "Only on the preview?", as: "agent")
+            await b.syncAll()
+            await c.syncAll()
+            XCTAssertEqual(c.messages.first?.name, "Pine")
+            XCTAssertEqual(c.messages.first?.participant, message.participant)
+            c.reportReading(ReadingSnapshot(chat: group.id, visible: [message.id], foreground: true))
+            await c.commitReading()
+            c.stopReading()
+            await c.syncAll()
+            await b.syncAll()
+            let partial = try XCTUnwrap(b.messages.first)
+            XCTAssertEqual(partial.deliveredTo.count, 1)
+            XCTAssertFalse(partial.arrived)
+            XCTAssertEqual(partial.reads.map(\.name), ["Lee"])
+            c.setDraft("Yes, please.", for: group.id)
+            await c.sendDraft()
+            await b.syncAll()
+            XCTAssertEqual(b.messages.last?.name, "Lee")
+            await a.syncAll()
+            await b.syncAll()
+            XCTAssertTrue(try XCTUnwrap(b.messages.first).arrived)
+            XCTAssertEqual(b.messages.first?.deliveredTo.count, 2)
+            await c.disconnect(group.id)
+            await a.syncAll()
+            XCTAssertEqual(a.selectedChat?.phase, .disconnected)
+            let direct = try await a.helper.history(chat.id)
+            XCTAssertEqual(direct.count, 2)
+            return
+        }
 
         stop()
         await a.disconnect(chat.id)

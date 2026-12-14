@@ -21,11 +21,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @MainActor
 final class Router: ObservableObject {
     enum Sheet: Identifiable, Equatable {
-        case invite, accept, connection(String)
+        case invite, accept, newGroup, connection(String)
         var id: String {
             switch self {
             case .invite: return "invite"
             case .accept: return "accept"
+            case .newGroup: return "newGroup"
             case .connection(let id): return "connection-" + id
             }
         }
@@ -94,6 +95,8 @@ struct HilltopApp: App {
                 Button("Invite Someone…") { router.sheet = .invite }
                     .keyboardShortcut("n")
                     .disabled(model.startup != .ready || updates.busy)
+                Button("Start a Project Group…") { router.sheet = .newGroup }
+                    .disabled(model.startup != .ready || updates.busy || router.sheet != nil)
                 Button("Open Invitation…") { router.sheet = .accept }
                     .keyboardShortcut("o")
                     .disabled(model.startup != .ready || updates.busy)

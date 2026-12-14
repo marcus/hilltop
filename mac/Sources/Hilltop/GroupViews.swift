@@ -23,7 +23,7 @@ struct NewGroupSheet: View {
                 .textFieldStyle(.roundedBorder)
                 .font(.title3)
             if contacts.count < GroupRules.minimumOthers {
-                Text("You need connected chats with at least \(GroupRules.minimumOthers) people first. Invite someone, check the words together, then come back here.")
+                Text("Connect with at least \(GroupRules.minimumOthers) people first. If someone is missing, make sure you both have the latest Hilltop and check for new messages.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
