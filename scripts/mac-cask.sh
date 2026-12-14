@@ -65,10 +65,10 @@ begin
       binary "\#{appdir}/Hilltop.app/Contents/Helpers/hilltop"
 
       # A non-sealed marker survives missing brew/receipts and custom prefixes.
-      # It is applied again on every cask upgrade. It contains no identity or path.
-      postflight_steps do
+      # Mark the staged copy before macOS manages the installed application.
+      preflight_steps do
         run "/usr/bin/xattr",
-            args: ["-w", "com.opentangle.Hilltop.install-channel", "homebrew", "{{appdir}}/Hilltop.app"],
+            args: ["-w", "com.opentangle.Hilltop.install-channel", "homebrew", "{{staged_path}}/Hilltop.app"],
             sudo: false
       end
     end

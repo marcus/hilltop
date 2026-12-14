@@ -8,7 +8,7 @@ These scripts prepare private artifacts. They do not install, push, upload a Git
 
 ## Update behavior and command access
 
-Homebrew detection reads the standard `/opt/homebrew` and `/usr/local` Caskroom receipts, including `.metadata/config.json`. The receipt's effective application directory must resolve to the running app. This supports custom `--appdir` installations and distinguishes a separate direct copy. An ambiguous receipt blocks updates. The cask also sets a non-sealed `com.opentangle.Hilltop.install-channel` extended attribute after every installation and upgrade. Any marked app with a missing receipt or unsupported Homebrew prefix refuses Sparkle and offers repair. This works without changing the signed archive. Custom Homebrew prefixes are deliberately unsupported for in-app upgrades.
+Homebrew detection reads the standard `/opt/homebrew` and `/usr/local` Caskroom receipts, including `.metadata/config.json`. The receipt's effective application directory must resolve to the running app. This supports custom `--appdir` installations and distinguishes a separate direct copy. An ambiguous receipt blocks updates. The cask also sets a non-sealed `com.opentangle.Hilltop.install-channel` extended attribute on the staged app before each installation and upgrade. Any marked app with a missing receipt or unsupported Homebrew prefix refuses Sparkle and offers repair. This works without changing the signed archive. Custom Homebrew prefixes are deliberately unsupported for in-app upgrades.
 
 The app runs a known brew launcher after checking its owner and writable permissions, including its resolved target and parent directories. The usual admin-writable Homebrew bin directory is supported. Only the owner may write the executable. The updater requires the app to belong to the current, non-root user and the application folder to be writable. It never elevates privileges, reads PATH to choose a launcher or accepts a command, cask token or update URL from a user.
 
@@ -108,7 +108,7 @@ Generate the digest-pinned cask from the final release package:
   --output dist/cask/hilltop.rb
 ```
 
-A private file cask can omit `--url`; keep its generated local paths untracked. HTTPS generation requires publishable release metadata and a versioned URL. The cask uses `app "Hilltop.app"` and `binary "#{appdir}/Hilltop.app/Contents/Helpers/hilltop"`, with arm64 and Sonoma requirements. Its only postflight action writes the fixed Homebrew channel marker to the installed app with no elevation. It has no launch agents or data-deleting uninstall actions. A custom appdir is respected. Generating a cask does not change a tap or prove a remote URL exists. Publishing it to `marcus/tap` remains a separate authorized operation.
+A private file cask can omit `--url`; keep its generated local paths untracked. HTTPS generation requires publishable release metadata and a versioned URL. The cask uses `app "Hilltop.app"` and `binary "#{appdir}/Hilltop.app/Contents/Helpers/hilltop"`, with arm64 and Sonoma requirements. Its only preflight action writes the fixed Homebrew channel marker to the staged app with no elevation. It has no launch agents or data-deleting uninstall actions. A custom appdir is respected. Generating a cask does not change a tap or prove a remote URL exists. Publishing it to `marcus/tap` remains a separate authorized operation.
 
 ## Verification
 

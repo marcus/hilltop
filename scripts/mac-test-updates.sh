@@ -22,7 +22,7 @@ archive="$work/release/Hilltop-0.2.0-macos-arm64.zip"
 "$root/scripts/mac-cask.sh" --archive "$archive" --homepage https://hilltop.opentangle.com/ \
     --url https://github.com/marcus/hilltop/releases/download/v0.2.0/Hilltop-0.2.0-macos-arm64.zip --output "$work/cask/hilltop.rb" > /dev/null
 ruby -c "$work/cask/hilltop.rb" >/dev/null
-# Interpret only the small generated DSL. Capture the postflight instead of invoking it.
+# Interpret only the small generated DSL. Capture the preflight instead of invoking it.
 ruby - "$work/cask/hilltop.rb" <<'RUBY'
 class FixtureCask
   attr_reader :commands, :artifacts
@@ -33,9 +33,9 @@ class FixtureCask
   def appdir = '/fixture/Apps with space'
   def app(value) = @artifacts.push([:app, value])
   def binary(value) = @artifacts.push([:binary, value])
-  def postflight_steps(&block) = instance_eval(&block)
+  def preflight_steps(&block) = instance_eval(&block)
   def run(executable, **options)
-    options[:args] = options.fetch(:args).map { |arg| arg.gsub("{{appdir}}", appdir) }
+    options[:args] = options.fetch(:args).map { |arg| arg.gsub("{{staged_path}}", "/fixture/staged copy") }
     @commands.push([executable, options])
   end
 end
@@ -44,8 +44,8 @@ def cask(token, &block)
   fixture = FixtureCask.new
   fixture.instance_eval(&block)
   raise 'wrong helper path' unless fixture.artifacts.include?([:binary, '/fixture/Apps with space/Hilltop.app/Contents/Helpers/hilltop'])
-  expected = [['/usr/bin/xattr', { args: ['-w', 'com.opentangle.Hilltop.install-channel', 'homebrew', '/fixture/Apps with space/Hilltop.app'], sudo: false }]]
-  raise 'unexpected postflight scope' unless fixture.commands == expected
+  expected = [['/usr/bin/xattr', { args: ['-w', 'com.opentangle.Hilltop.install-channel', 'homebrew', '/fixture/staged copy/Hilltop.app'], sudo: false }]]
+  raise 'unexpected preflight scope' unless fixture.commands == expected
 end
 load ARGV.fetch(0)
 RUBY
