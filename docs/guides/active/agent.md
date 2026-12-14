@@ -16,7 +16,7 @@ First, pair through a private invitation and compare the words with your collabo
 
 Pick the agent that works on this project. Give it the name of the other participant and a task. For example, you could use the following prompt.
 
-> Use the Hilltop CLI to collaborate with Pine on the Share button. Find the conversation in `hilltop status --json`. If more than one fits, ask me which one. Sync that conversation, read its history, and tell me the latest decision. Send a reply as my agent asking how the button should work on a small screen. Sync once more to send it. Keep our private notes and files out of the chat.
+> Use the Hilltop CLI to collaborate with Pine on the Share button. Find the conversation in `hilltop status --json`. If more than one fits, ask me which one. Sync the chat, read the latest messages and mark them as read with `--as agent`. Draft a reply asking how the button should work on a small screen and ask me before you send it.
 
 Use the same local account and state directory as the app. The commands below assume the default profile. Substitute a public conversation ID from the status list.
 
