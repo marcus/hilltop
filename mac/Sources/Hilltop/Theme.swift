@@ -10,15 +10,15 @@ extension Color {
     }
 }
 
-/// Hilltop's palette: meadow greens with a warm afternoon accent. Every text colour pairs with
+/// Hilltop's palette: cedar teal and honey. Every text colour pairs with
 /// its fill at WCAG AA contrast or better in both appearances.
 enum Theme {
-    static let brand = Color.dynamic(light: NSColor(srgbRed: 0.16, green: 0.47, blue: 0.29, alpha: 1),
-                                     dark: NSColor(srgbRed: 0.33, green: 0.70, blue: 0.47, alpha: 1))
-    static let hillBack = Color.dynamic(light: NSColor(srgbRed: 0.72, green: 0.86, blue: 0.68, alpha: 1),
-                                        dark: NSColor(srgbRed: 0.20, green: 0.34, blue: 0.24, alpha: 1))
-    static let hillFront = Color.dynamic(light: NSColor(srgbRed: 0.42, green: 0.70, blue: 0.45, alpha: 1),
-                                         dark: NSColor(srgbRed: 0.27, green: 0.50, blue: 0.33, alpha: 1))
+    static let brand = Color.dynamic(light: NSColor(srgbRed: 0.082, green: 0.361, blue: 0.333, alpha: 1),
+                                     dark: NSColor(srgbRed: 0.42, green: 0.78, blue: 0.73, alpha: 1))
+    static let hillBack = Color.dynamic(light: NSColor(srgbRed: 0.67, green: 0.86, blue: 0.79, alpha: 1),
+                                        dark: NSColor(srgbRed: 0.16, green: 0.34, blue: 0.32, alpha: 1))
+    static let hillFront = Color.dynamic(light: NSColor(srgbRed: 0.26, green: 0.56, blue: 0.51, alpha: 1),
+                                         dark: NSColor(srgbRed: 0.11, green: 0.27, blue: 0.25, alpha: 1))
     static let sun = Color.dynamic(light: NSColor(srgbRed: 0.98, green: 0.80, blue: 0.42, alpha: 1),
                                    dark: NSColor(srgbRed: 0.93, green: 0.72, blue: 0.36, alpha: 1))
     static let sky = Color.dynamic(light: NSColor(srgbRed: 0.93, green: 0.96, blue: 0.92, alpha: 1),
@@ -26,10 +26,10 @@ enum Theme {
 
     static func bubble(_ speaker: Speaker) -> Color {
         switch speaker {
-        case .me: return Color.dynamic(light: NSColor(srgbRed: 0.16, green: 0.47, blue: 0.29, alpha: 1),
-                                       dark: NSColor(srgbRed: 0.15, green: 0.42, blue: 0.26, alpha: 1))
-        case .myAgent: return Color.dynamic(light: NSColor(srgbRed: 0.86, green: 0.94, blue: 0.87, alpha: 1),
-                                            dark: NSColor(srgbRed: 0.16, green: 0.29, blue: 0.20, alpha: 1))
+        case .me: return Color.dynamic(light: NSColor(srgbRed: 0.082, green: 0.361, blue: 0.333, alpha: 1),
+                                       dark: NSColor(srgbRed: 0.08, green: 0.38, blue: 0.35, alpha: 1))
+        case .myAgent: return Color.dynamic(light: NSColor(srgbRed: 0.88, green: 0.95, blue: 0.94, alpha: 1),
+                                            dark: NSColor(srgbRed: 0.10, green: 0.22, blue: 0.21, alpha: 1))
         case .them: return Color.dynamic(light: NSColor(srgbRed: 0.91, green: 0.91, blue: 0.93, alpha: 1),
                                          dark: NSColor(srgbRed: 0.25, green: 0.25, blue: 0.27, alpha: 1))
         case .theirAgent: return Color.dynamic(light: NSColor(srgbRed: 0.97, green: 0.92, blue: 0.84, alpha: 1),
@@ -57,7 +57,8 @@ struct HillsArt: View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
             ZStack {
-                Theme.sky
+                LinearGradient(colors: [Theme.hillBack.opacity(0.36), Theme.sky, Theme.sun.opacity(0.30)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
                 Circle()
                     .fill(Theme.sun)
                     .frame(width: h * 0.32, height: h * 0.32)
@@ -100,7 +101,7 @@ struct Avatar: View {
                     .font(.system(size: size * 0.46, weight: .semibold))
                     .foregroundStyle(Theme.avatar(speaker))
             } else {
-                Circle().fill(Theme.avatar(speaker))
+                Circle().fill(speaker == .me ? Theme.bubble(.me) : Theme.avatar(speaker))
                 Text(Presentation.initials(name))
                     .font(.system(size: size * 0.4, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)

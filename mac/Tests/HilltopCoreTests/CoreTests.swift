@@ -85,6 +85,15 @@ final class PresentationTests: XCTestCase {
 }
 
 final class LaunchOptionsTests: XCTestCase {
+    func testWebsiteOnlyOpensAnEmptyInvitationSheet() throws {
+        let url = try XCTUnwrap(URL(string: "hilltop://open-invitation"))
+        XCTAssertTrue(LaunchOptions.requestsInvitationPicker(url))
+        for other in ["hilltop://accept", "hilltop://open-invitation?file=test",
+                      "hilltop://open-invitation/other", "https://hilltop.opentangle.com/invite/"] {
+            XCTAssertFalse(LaunchOptions.requestsInvitationPicker(try XCTUnwrap(URL(string: other))))
+        }
+    }
+
     func testParsesOptionsAndIgnoresUnknown() {
         let o = LaunchOptions.parse(["-NSDocumentRevisionsDebugMode", "YES", "--state", "/tmp/a", "--example", "--helper=/tmp/h"])
         XCTAssertEqual(o.state?.path, "/tmp/a")

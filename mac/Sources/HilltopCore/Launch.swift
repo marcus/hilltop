@@ -8,6 +8,12 @@ import Foundation
 /// - `--helper PATH`: development override for the helper, honoured only outside an app bundle.
 ///   `HILLTOP_HELPER` in the environment works the same way.
 public struct LaunchOptions: Equatable, Sendable {
+    /// The website may request the same empty sheet as File > Open Invitation.
+    /// There are no parameters, embedded files, remote URLs or automatic joins.
+    public static func requestsInvitationPicker(_ url: URL) -> Bool {
+        url.absoluteString == "hilltop://open-invitation"
+    }
+
     public var state: URL?
     public var helperOverride: URL?
     public var openExample = false

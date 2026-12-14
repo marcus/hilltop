@@ -63,7 +63,7 @@ struct DisclosureList: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 8)
         } label: {
-            Label("End-to-end encrypted · Disconnect anytime", systemImage: "lock.fill")
+            Label("End-to-end encrypted", systemImage: "lock.fill")
                 .foregroundStyle(Theme.brand)
         }
     }

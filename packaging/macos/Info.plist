@@ -22,6 +22,11 @@
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>CFBundleURLTypes</key>
+  <array><dict>
+    <key>CFBundleURLName</key><string>com.opentangle.hilltop.open</string>
+    <key>CFBundleURLSchemes</key><array><string>hilltop</string></array>
+  </dict></array>
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>

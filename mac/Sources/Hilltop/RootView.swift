@@ -5,6 +5,8 @@ struct RootView: View {
     @EnvironmentObject private var model: InboxModel
     @EnvironmentObject private var router: Router
 
+    @State private var requestedPicker = false
+
     var body: some View {
         Group {
             if model.startup == .ready {
@@ -19,7 +21,15 @@ struct RootView: View {
             }
         }
         // Finder, Open With or a double-click on a .hilltop file, including on first launch.
-        .onOpenURL { url in model.openInvitationFile(url) }
+        .onOpenURL { url in
+            if url.isFileURL {
+                requestedPicker = false
+                model.openInvitationFile(url)
+            } else if LaunchOptions.requestsInvitationPicker(url), router.sheet == nil {
+                requestedPicker = true
+                presentOpenedInvitation()
+            }
+        }
         .onChange(of: model.openedInvitation?.id) { _, _ in presentOpenedInvitation() }
         .onChange(of: router.sheet) { _, _ in presentOpenedInvitation() }
         .onChange(of: model.startup) { _, _ in presentOpenedInvitation() }
@@ -44,14 +54,15 @@ struct RootView: View {
     /// other sheet the person is using rather than replacing it; an open invitation sheet takes
     /// the new file itself.
     private func presentOpenedInvitation() {
-        guard model.openedInvitation != nil else { return }
+        guard model.openedInvitation != nil || requestedPicker else { return }
         switch model.startup {
         case .loading: return
         case .broken:
+            requestedPicker = false
             _ = model.takeOpenedInvitation()
             return
         case .welcome, .ready:
-            if router.sheet == nil { router.sheet = .accept }
+            if router.sheet == nil { requestedPicker = false; router.sheet = .accept }
         }
     }
 

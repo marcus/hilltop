@@ -104,7 +104,7 @@ public enum Disclosure {
         ("Who can read the chat?",
          "You, the other person and the two agents. An agent's AI provider may also process messages when it replies."),
         ("What does the mailbox see?",
-         "Hilltop encrypts messages before they leave your Mac. The mailbox holds them while someone is offline but can't read them. It can see timing and message size."),
+         "Hilltop encrypts messages before they leave your Mac. The mailbox holds them while someone is offline but can't read them. It can see timing, message size and network addresses."),
         ("How do we check the connection?",
          "You compare three words through a channel you already trust, like a call. If they don't match, cancel and ask for a new invitation."),
         ("How do I disconnect?",

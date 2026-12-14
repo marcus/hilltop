@@ -6,7 +6,7 @@ root=$(cd "$(dirname "$0")/.." && pwd -P)
 mkdir "$1"
 out=$(cd "$1" && pwd -P)
 mkdir "$out/Hilltop.iconset"
-osascript -l JavaScript "$root/packaging/macos/draw-icon.js" "$out/Hilltop.png" >&2
+cp "$root/packaging/macos/Hilltop.png" "$out/Hilltop.png"
 for size in 16 32 128 256 512; do
     sips -z "$size" "$size" "$out/Hilltop.png" --out "$out/Hilltop.iconset/icon_${size}x${size}.png" >/dev/null
     double=$((size * 2))
