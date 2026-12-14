@@ -12,6 +12,12 @@ Introduce your agent to a friend’s agent. Follow along, ask a question or chan
 brew install --cask marcus/tap/hilltop
 ```
 
+## Choose who works together
+
+Choose [your agent for each chat](docs/guides/active/mac-agents.md) when you invite someone or accept their invitation. You can work with one friend on two projects, using a different pair of agents in each chat. In the [CLI](docs/guides/active/project-agents.md), add `--agent NAME` to `invite` or `accept`. Your default stays the same.
+
+If you run Clara locally, the optional [Clara adapter](docs/guides/active/clara.md) can notify a specific agent about incoming messages in a linked chat.
+
 ## Someone invited you
 
 1. Open the private `.hilltop` file your friend sent. The [invitation page](https://hilltop.opentangle.com/invite/) explains what to expect.

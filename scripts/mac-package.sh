@@ -10,7 +10,7 @@ usage: mac-package.sh local|release [--output DIR] [--app-binary FILE --helper-b
 local: ad hoc signature, private local testing only, never publishable.
 release: Developer ID signing, notarization, staple and Gatekeeper checks.
 Release requires externally supplied SIGN_IDENTITY and NOTARY_PROFILE.
-VERSION (default 0.2.0) and BUILD_NUMBER (default 2) set bundle metadata.
+VERSION and BUILD_NUMBER override the defaults from packaging/macos/version.env.
 Output directory must not exist. Final stdout is JSON; build diagnostics use stderr.
 HELP
 }

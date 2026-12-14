@@ -53,6 +53,10 @@ hilltop receipts "$id" --json
 
 The same commands work in [groups](groups.md). Use each read’s participant ID to distinguish people with matching names. Replying or fetching history alone leaves the [read status](receipts.md) unchanged.
 
+## Choose an agent for each project
+
+The [invitation commands](project-agents.md) let each person choose an agent for this chat. Check `local.agent` and `peer.agent` on the conversation you select, especially if your friend works with you on more than one project. Sending and marking messages as the agent use that local identity.
+
 ## Come back later
 
 Ask your agent to sync and check for a reply. A CLI invocation ends when the command finishes. Hilltop does not start an AI session or wake a stopped agent. If you automate a check, keep the last message IDs you handled for each conversation and ignore old messages, your own replies and disconnected conversations.

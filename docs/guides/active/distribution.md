@@ -1,6 +1,6 @@
 # Mac builds and updates
 
-Hilltop 0.2.0 (build 2) supports Apple silicon and macOS 14 or later. The app contains its matching CLI and updater command. Change `packaging/macos/version.env` for the next release; `VERSION` and `BUILD_NUMBER` may override those defaults for a candidate. Increase the build number for every published update.
+Hilltop 0.3.0 (build 3) supports Apple silicon and macOS 14 or later. The app contains its matching CLI and updater command. Change `packaging/macos/version.env` for the next release; `VERSION` and `BUILD_NUMBER` may override those defaults for a candidate. Increase the build number for every published update.
 
 The one **Hilltop → Check for Updates…** menu entry chooses the installation channel. A direct download uses Sparkle's signed update window. A Homebrew installation offers **Update Hilltop**, shows progress, then **Restart Hilltop**. An unreadable Homebrew receipt, missing brew, unfamiliar installation owner or unsupported location produces a repair message. It never falls back to Sparkle for that installation.
 
@@ -79,7 +79,7 @@ From a clean, independently reviewed checkout, with the operator's environment s
 make mac-release
 # The same prebuilt flags are supported by mac-package.sh release.
 ./scripts/mac-appcast.sh \
-  --archive dist/mac-release/Hilltop-0.2.0-macos-arm64.zip \
+  --archive dist/mac-release/Hilltop-0.3.0-macos-arm64.zip \
   --tools dist/sparkle-tools \
   --output dist/feed-candidate
 ```
@@ -89,7 +89,7 @@ Packaging signs every nested Mach-O and Sparkle bundle inside-out, then the upda
 The publisher script verifies the pinned tools and framework, release metadata, final ZIP digest, embedded public key, signed-feed requirement, app signature, staple and Gatekeeper assessment. It invokes `generate_appcast` with the explicit account and `--maximum-deltas 0`, then verifies both the signed feed and the archive's EdDSA enclosure signature with `sign_update --account … --verify`. The enclosure length must match the ZIP and its URL must be exactly:
 
 ```text
-https://github.com/marcus/hilltop/releases/download/v0.2.0/Hilltop-0.2.0-macos-arm64.zip
+https://github.com/marcus/hilltop/releases/download/v0.3.0/Hilltop-0.3.0-macos-arm64.zip
 ```
 
 It prepares only `appcast.xml`; it never uploads. Keep a private copy of earlier feed candidates for rollback diagnosis. This initial publisher emits one full update and no delta or externally hosted release-note files. It intentionally replaces the feed with the current reviewed full release, suitable for every earlier supported build. Never edit a signed feed after generation.
@@ -102,9 +102,9 @@ Generate the digest-pinned cask from the final release package:
 
 ```sh
 ./scripts/mac-cask.sh \
-  --archive dist/mac-release/Hilltop-0.2.0-macos-arm64.zip \
+  --archive dist/mac-release/Hilltop-0.3.0-macos-arm64.zip \
   --homepage https://hilltop.opentangle.com/ \
-  --url https://github.com/marcus/hilltop/releases/download/v0.2.0/Hilltop-0.2.0-macos-arm64.zip \
+  --url https://github.com/marcus/hilltop/releases/download/v0.3.0/Hilltop-0.3.0-macos-arm64.zip \
   --output dist/cask/hilltop.rb
 ```
 

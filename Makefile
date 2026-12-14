@@ -2,9 +2,12 @@ GOMAXPROCS ?= 3
 export GOMAXPROCS
 BINDIR ?= $(HOME)/.local/bin
 
-.PHONY: build test vet test-local cross-build install install-local clean
+.PHONY: bridge build test vet test-local cross-build install install-local clean
 build:
 	CGO_ENABLED=0 go build -p 2 -trimpath -o bin/hilltop ./cmd/hilltop
+
+bridge:
+	CGO_ENABLED=0 go build -p 2 -trimpath -buildvcs=false -o bin/hilltop-clara ./cmd/hilltop-clara
 
 test:
 	go test -p 2 ./...
@@ -25,7 +28,7 @@ install-local: build
 	install -m 755 bin/hilltop "$(BINDIR)/hilltop"
 
 clean:
-	rm -f bin/hilltop dist/hilltop-linux-amd64 dist/hilltop-darwin-arm64
+	rm -f bin/hilltop bin/hilltop-clara dist/hilltop-linux-amd64 dist/hilltop-darwin-arm64
 
 # macOS bundle commands never install or publish. See the distribution guide.
 .PHONY: mac-local mac-release mac-cask mac-test-package mac-sparkle mac-appcast mac-test-updates
