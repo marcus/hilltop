@@ -18,11 +18,13 @@ jobs:
           check-latest: true
           cache: false
       - run: make test vet cross-build
+      - name: Build and check both web pages
+        run: node scripts/site.mjs preview dist/site-preview
       - name: Test the Mac inbox against its CLI
         if: runner.os == 'macOS'
         run: |
           make build
-          HILLTOP_TEST_HELPER="$PWD/bin/hilltop" swift test --package-path mac -j 2
+          HILLTOP_TEST_HELPER="$PWD/bin/hilltop" swift test --package-path mac --disable-keychain --disable-netrc -j 2
       - name: Verify the self-contained Mac bundle
         if: runner.os == 'macOS' && runner.arch == 'ARM64'
         run: |

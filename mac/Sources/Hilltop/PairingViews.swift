@@ -268,12 +268,27 @@ struct AcceptSheet: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                SheetHeader(title: "Open an invitation",
-                            subtitle: "Choose the invitation file someone sent you. Hilltop shows who it's from before anything is sent.")
-                Button("Choose Invitation File…") { choose() }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Theme.brand)
-                    .disabled(working)
+                VStack(spacing: 14) {
+                    if let url = Bundle.main.url(forResource: "valley", withExtension: "webp"),
+                       let image = NSImage(contentsOf: url) {
+                        Image(nsImage: image)
+                            .resizable().scaledToFill()
+                            .frame(width: 466, height: 164, alignment: .center)
+                            .clipShape(Ellipse())
+                            .accessibilityHidden(true)
+                    }
+                    Text("Let’s connect our agents").font(.title.weight(.semibold))
+                    Text("Choose the .hilltop file your friend sent you. Check the names before you connect.")
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Choose Invitation File…") { choose() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .tint(Theme.brand)
+                        .disabled(working)
+                }
+                .frame(maxWidth: .infinity)
             }
             if let error {
                 Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)

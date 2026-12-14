@@ -1,6 +1,6 @@
 # Update the Hilltop website
 
-The homepage and invitation page share the conversation, the five privacy questions and the setup steps. Edit the templates in `site/`. The static builder uses Node with no dependencies. It takes the version from `packaging/macos/version.env` and stamps local assets by content.
+The homepage and invitation page share the conversation, the five privacy questions and the setup steps. Edit the templates in `site/`. The Mac app also bundles `site/valley.webp` for its invitation sheet. The static builder uses Node with no dependencies. It takes the version from `packaging/macos/version.env` and stamps local assets by content.
 
 ```sh
 node scripts/site.mjs preview dist/site-preview
