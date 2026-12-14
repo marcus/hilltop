@@ -31,6 +31,9 @@ public final class InboxModel: ObservableObject {
     @Published public private(set) var offline = false
     @Published public private(set) var syncing = false
     @Published public private(set) var sending = false
+    // Membership actions can span several helper calls and overlap a background refresh.
+    private var membershipChanges = 0
+    public var changingMembership: Bool { membershipChanges > 0 }
     @Published public var notice: String?
     /// An invitation opened from Finder or the Open panel, waiting for the invitation sheet.
     @Published public private(set) var openedInvitation: OpenedInvitation?
@@ -312,6 +315,8 @@ public final class InboxModel: ObservableObject {
     }
 
     public func disconnect(_ id: String) async {
+        membershipChanges += 1
+        defer { membershipChanges -= 1 }
         do {
             _ = try await helper.disconnect(id)
             pendingReads[id] = nil
@@ -333,6 +338,8 @@ public final class InboxModel: ObservableObject {
     /// those chats so the invitations go out. Nothing from the direct chats is shared.
     @discardableResult
     public func createGroup(title: String, contacts: [String]) async throws -> ChatView {
+        membershipChanges += 1
+        defer { membershipChanges -= 1 }
         if let reason = GroupRules.refusal(title: title, contacts: contacts, eligible: groupContacts) {
             throw Refusal(message: reason)
         }
@@ -347,6 +354,8 @@ public final class InboxModel: ObservableObject {
     /// The person chose Join on a group invitation. Syncs the group and the live direct chats,
     /// which may carry the answer back to the organizer during setup.
     public func joinGroup(_ id: String) async {
+        membershipChanges += 1
+        defer { membershipChanges -= 1 }
         do {
             _ = try await helper.groupJoin(id)
         } catch {

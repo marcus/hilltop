@@ -62,12 +62,13 @@ struct HilltopApp: App {
             RootView()
                 .environmentObject(model)
                 .environmentObject(router)
+                .environmentObject(updates)
                 .frame(minWidth: 780, minHeight: 540)
                 .disabled(updates.busy)
                 .modifier(UpdateWindowObserver(updates: updates))
                 .task {
                     updates.prepareForUpdate = {
-                        guard model.startup != .loading, !model.sending, !model.syncing, router.sheet == nil, model.exampleDraft.isEmpty else { return false }
+                        guard model.startup != .loading, !model.sending, !model.changingMembership, !model.syncing, router.sheet == nil, model.exampleDraft.isEmpty else { return false }
                         model.flushUIState()
                         guard uiStore.load().drafts == model.drafts else { return false }
                         return true
@@ -76,7 +77,7 @@ struct HilltopApp: App {
                     updates.resumeSync = { model.startAutoSync() }
                     delegate.mayQuit = {
                         guard !updates.busy else { return false }
-                        guard !model.sending else { return false }
+                        guard !model.sending, !model.changingMembership else { return false }
                         model.flushUIState()
                         return uiStore.load().drafts == model.drafts
                     }

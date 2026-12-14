@@ -98,7 +98,7 @@ final class GroupTests: XCTestCase {
         let fake = contactsFake()
         let model = makeModel(fake)
         await model.start()
-        for (title, contacts) in [("  ", ["c-sam", "c-lee"]), ("Garden", ["c-sam"]), ("Garden", ["c-sam", "c-sam"]),
+        for (title, contacts) in [(String(repeating: "é", count: 33), ["c-sam", "c-lee"]), ("  ", ["c-sam", "c-lee"]), ("Garden", ["c-sam"]), ("Garden", ["c-sam", "c-sam"]),
                                   ("Garden", ["c-sam", "c-kim"]), ("Garden", ["c-sam", "c-new"])] {
             do {
                 try await model.createGroup(title: title, contacts: contacts)
@@ -190,6 +190,7 @@ final class GroupTests: XCTestCase {
         await model.joinGroup("g-in")
         let join = try XCTUnwrap(fake.calls.firstIndex { $0.command == ["group-join", "g-in"] })
         let syncs = fake.calls.enumerated().filter { $0.element.command.first == "sync" && $0.offset > join }.map { $0.element.command[1] }
+        XCTAssertFalse(model.changingMembership)
         XCTAssertEqual(syncs.first, "g-in")
         XCTAssertEqual(Set(syncs), ["g-in", "c-sam", "c-lee", "c-kim"])
         XCTAssertEqual(model.selectedChat?.phase, .forming)

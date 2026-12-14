@@ -95,7 +95,7 @@ struct RootView: View {
 struct Sidebar: View {
     @EnvironmentObject private var model: InboxModel
     @EnvironmentObject private var router: Router
-    /// Kept here rather than in the app's sheet router, which other work owns.
+    @EnvironmentObject private var updates: UpdateController
 
     var body: some View {
         List(selection: $model.selection) {
@@ -144,7 +144,7 @@ struct Sidebar: View {
                 } label: {
                     Label("New Connection", systemImage: "plus")
                 }
-                .disabled(model.startup != .ready)
+                .disabled(model.startup != .ready || updates.busy)
                 .help("Invite someone, open an invitation or start a project group")
             }
         }

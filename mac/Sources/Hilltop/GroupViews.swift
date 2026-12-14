@@ -22,6 +22,9 @@ struct NewGroupSheet: View {
             TextField("Project name", text: $title)
                 .textFieldStyle(.roundedBorder)
                 .font(.title3)
+            if title.trimmingCharacters(in: .whitespacesAndNewlines).utf8.count > 64, let refusal {
+                Text(refusal).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            }
             if contacts.count < GroupRules.minimumOthers {
                 Text("Connect with at least \(GroupRules.minimumOthers) people first. If someone is missing, make sure you both have the latest Hilltop and check for new messages.")
                     .foregroundStyle(.secondary)

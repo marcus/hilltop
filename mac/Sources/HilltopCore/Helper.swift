@@ -80,6 +80,8 @@ public enum HelperError: Error, Equatable, LocalizedError {
             ("private pilot requires", "Use a private mailbox address like http://127.0.0.1:8787."),
             ("owner and agent names", "Names can be up to 64 characters, without special control characters."),
             ("configure mailbox", "Add the private mailbox file you were given before starting a conversation."),
+            ("choose distinct connected v2 contacts", "Choose different contacts on the same mailbox. Make sure everyone has updated Hilltop and checked for new messages."),
+            ("import a private sender grant before creating hosted groups", "To start a group, add your mailbox file in Invite Someone."),
             ("import a private sender grant", "Add a mailbox file to invite a friend."),
             ("invalid sender grant", "This file isn’t a valid Hilltop mailbox file."),
             ("mailbox not configured", "This Mac can't start conversations on a shared mailbox yet. Under Advanced, add the private mailbox file you were given, or use a local test mailbox."),
