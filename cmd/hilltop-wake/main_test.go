@@ -132,7 +132,11 @@ func TestAdapterConfigAndRedirectRefusal(t *testing.T) {
 		}
 	}
 	path := filepath.Join(t.TempDir(), "not-private.json")
-	if err := os.WriteFile(path, []byte(`{"url":"https://example.invalid/hook"}`), 0644); err != nil {
+	if err := os.WriteFile(path, []byte(`{"url":"https://example.invalid/hook"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// A private umask can remove the group and other read bits at creation.
+	if err := os.Chmod(path, 0644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := loadConfig(path); err == nil {
