@@ -68,7 +68,8 @@ public enum HelperError: Error, Equatable, LocalizedError {
             ("relay unavailable", "Can't reach the mailbox right now. Your messages are saved here and will go out when it's back."),
             ("relay refused", "The mailbox turned this request away. It may have expired or be busy. Try again, or check the conversation's status."),
             ("invitation expired", "This invitation has expired. Ask for a new one."),
-            ("invalid invitation", "This file isn't a Hilltop invitation, or it's damaged."),
+            ("invalid invitation link", "This link isn’t a supported Hilltop invitation. Ask your friend to copy it again."),
+            ("invalid invitation", "This isn't a Hilltop invitation, or it's damaged."),
             ("words did not match", "The words didn't match, so this introduction was cancelled. Ask for a new invitation."),
             ("run init first", "Set up your name and your agent's name first."),
             ("already initialized", "This Mac already has a Hilltop profile."),
@@ -327,8 +328,8 @@ public struct HelperClient: Sendable {
         return try decode(Marked.self, try await call(["read", id, "--as", role.rawValue, "--file", "-"], stdin: ids)).marked
     }
 
-    public func exportInvitation(_ id: String, privateFile: URL) async throws {
-        try await call(["invite-file", id, "--out", privateFile.path])
+    public func exportInvitation(_ id: String, privateFile: URL, link: Bool = false) async throws {
+        try await call(["invite-file", id, "--out", privateFile.path] + (link ? ["--link"] : []))
     }
 
     /// Reads the three matching words through a private temporary file that is removed at once.

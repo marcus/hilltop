@@ -276,6 +276,7 @@ struct PairingStep: View {
     @State private var words: String?
     @State private var working = false
     @State private var confirmMismatch = false
+    @State private var copied = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -287,13 +288,24 @@ struct PairingStep: View {
             }
             switch chat.phase {
             case .waitingForPeer:
-                Text("Send the file privately. It works once. When they accept, compare the three words together.")
+                Text(chat.canCopyLink == true
+                     ? "Share the private link with your friend. When they accept, compare three words together."
+                     : "Send the file privately. It works once. When they accept, compare the three words together.")
                     .fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: 12) {
-                    Button("Save Invitation Again…") { Task { await saveAgain() } }
+                    if chat.canCopyLink == true {
+                        Button("Copy Invitation Link") { Task { await copyLink() } }
+                            .buttonStyle(.borderedProminent).tint(Theme.brand)
+                        if copied {
+                            Label("Invitation link copied", systemImage: "checkmark.circle.fill")
+                                .foregroundStyle(Theme.brand).font(.callout)
+                        }
+                    }
+                    Button("Save Invitation File…") { Task { await saveAgain() } }
                     Button("Check Now") { Task { await model.syncAll(userInitiated: true) } }
                     Button("Cancel Invitation", role: .destructive) { Task { await model.disconnect(chat.id) } }
                 }
+                .disabled(working)
             case .awaitingConfirmation:
                 HStack(spacing: 18) {
                     Participant(name: chat.local.agent, role: "Your agent", speaker: .myAgent)
@@ -376,7 +388,21 @@ struct PairingStep: View {
         }
     }
 
+    private func copyLink() async {
+        guard !working else { return }
+        working = true
+        copied = false
+        defer { working = false }
+        do {
+            try InvitationClipboard.copy(try await model.invitationLink(chat.id))
+            copied = true
+        } catch { model.notice = error.localizedDescription }
+    }
+
     private func saveAgain() async {
+        guard !working else { return }
+        working = true
+        defer { working = false }
         do {
             let file = try await model.exportInvitation(chat.id)
             InvitationSaver.save(file)

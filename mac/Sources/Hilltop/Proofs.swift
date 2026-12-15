@@ -22,12 +22,13 @@ enum ProofRenderer {
         }
         await model.start()
         let router = Router()
+        let updates = UpdateController()
         var written: [String] = []
 
-        func shoot<V: View>(_ name: String, _ view: V, sample: InboxModel? = nil) {
+        func shoot<V: View>(_ name: String, _ view: V, sample: InboxModel? = nil, size: NSSize = NSSize(width: 900, height: 640)) {
             for scheme in [ColorScheme.light, .dark] {
                 let file = output.appendingPathComponent("\(name)-\(scheme == .light ? "light" : "dark").png")
-                if render(view.environmentObject(sample ?? model).environmentObject(router), scheme: scheme, to: file) {
+                if render(view.environmentObject(sample ?? model).environmentObject(router).environmentObject(updates), scheme: scheme, to: file, size: size) {
                     written.append(file.lastPathComponent)
                 }
             }
@@ -53,7 +54,7 @@ enum ProofRenderer {
         shoot("invite-local-only", InviteSheet())
         // The configured and unconfigured mailbox states, answered by a fixed fictional profile
         // so they render even with a helper that predates `mailbox`.
-        for (name, relay) in [("invite-mailbox", "https://relay.example.test"), ("invite-no-mailbox", "")] {
+        for (name, relay) in [("invite-mailbox", "https://hilltop.opentangle.com"), ("invite-no-mailbox", "")] {
             let sample = InboxModel(helper: HelperClient(runner: SampleMailboxRunner(relay: relay), state: nil),
                                     uiStore: UIStateStore(directory: (state ?? output).appendingPathComponent("mac-app-sample")))
             await sample.start()
@@ -69,6 +70,26 @@ enum ProofRenderer {
                 }
             }
         }
+        // Entire split view at minimum and default window sizes. No words or private links
+        // enter proof state; only the invitation affordances and deadline are rendered.
+        for phase in ["waiting_for_peer", "awaiting_confirmation"] {
+            let sample = InboxModel(helper: HelperClient(runner: SampleMailboxRunner(relay: "https://relay.example.test", phase: phase), state: nil),
+                                    uiStore: UIStateStore(directory: (state ?? output).appendingPathComponent("mac-app-links")))
+            await sample.start()
+            sample.selection = .chat("oak-sam")
+            if let chat = sample.chats.first(where: { $0.id == "oak-sam" }) {
+                for size in [NSSize(width: 780, height: 540), NSSize(width: 980, height: 680)] {
+                    shoot("full-\(phase)-\(Int(size.width))", RootView(), sample: sample, size: size)
+                }
+                if phase == "waiting_for_peer" {
+                    shoot("link-created", InviteSheet(showing: chat, copied: true), sample: sample,
+                          size: NSSize(width: 520, height: 434))
+                }
+            }
+            if phase == "waiting_for_peer" {
+                shoot("paste-invitation", AcceptSheet(), sample: sample, size: NSSize(width: 520, height: 434))
+            }
+        }
         shoot("reads", MessageList(messages: readSampleMessages(), chat: readSampleChat))
         shoot("message-details", MessageDetails(message: readSampleMessages()[2], chat: readSampleChat).fixedSize())
         let summary = ["written": written, "notice": model.notice.map { [$0] } ?? []]
@@ -79,12 +100,13 @@ enum ProofRenderer {
         return written.isEmpty ? 1 : 0
     }
 
-    static func render<V: View>(_ view: V, scheme: ColorScheme, to file: URL) -> Bool {
-        let size = NSSize(width: 900, height: 640)
+    static func render<V: View>(_ view: V, scheme: ColorScheme, to file: URL,
+                                size: NSSize = NSSize(width: 900, height: 640)) -> Bool {
         let host = NSHostingView(rootView: view
             .frame(width: size.width, height: size.height)
             .background(Color(nsColor: .windowBackgroundColor))
-            .environment(\.colorScheme, scheme))
+            .environment(\.colorScheme, scheme)
+            .environment(\.controlActiveState, .active))
         host.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless],
                               backing: .buffered, defer: false)
@@ -134,6 +156,7 @@ enum ProofRenderer {
 /// Answers just enough of the CLI contract for the invite sheet proofs. Fictional profile.
 private struct SampleMailboxRunner: CommandRunner {
     let relay: String
+    var phase = "connected"
 
     func run(_ arguments: [String], stdin: Data?) async throws -> CommandOutput {
         let json: Any
@@ -142,8 +165,11 @@ private struct SampleMailboxRunner: CommandRunner {
         case "status":
             let chats = [("wren-sam", "Wren", "Sam", "Finch"), ("oak-sam", "Oak", "Sam", "Finch"),
                          ("oak-lee", "Oak", "Lee", "Heron")].map { id, agent, friend, other in
-                ChatView(id: id, status: "connected", local: Identity(owner: "Robin", agent: agent),
-                         peer: Identity(owner: friend, agent: other), supportsGroups: true)
+                var chat = ChatView(id: id, status: phase, local: Identity(owner: "Robin", agent: agent),
+                                    peer: Identity(owner: friend, agent: other), supportsGroups: true)
+                if phase != "connected" { chat.expires = Int64(Date().timeIntervalSince1970) + 14 * 24 * 60 * 60 }
+                if phase == "waiting_for_peer" { chat.canCopyLink = true }
+                return chat
             }
             return CommandOutput(status: 0, stdout: try JSONEncoder().encode(chats), stderr: Data())
         case "history": json = [Any]()

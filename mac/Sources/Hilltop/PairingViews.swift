@@ -26,6 +26,21 @@ enum InvitationSaver {
     }
 }
 
+/// The clipboard is touched only by an explicit Copy or Paste action.
+@MainActor
+enum InvitationClipboard {
+    static func copy(_ link: String) throws {
+        let clipboard = NSPasteboard.general
+        clipboard.clearContents()
+        guard clipboard.setString(link, forType: .string) else {
+            throw Refusal(message: "Couldn’t copy the link. Try again.")
+        }
+        // Ask clipboard managers to avoid retaining this private capability.
+        clipboard.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+        clipboard.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
+    }
+}
+
 /// Let the content grow without pushing actions outside the sheet.
 struct PairingForm<Content: View, Actions: View>: View {
     @ViewBuilder var content: Content
@@ -128,7 +143,16 @@ struct InviteSheet: View {
     @State private var working = false
     @State private var createdChat: ChatView?
     @State private var saved = false
+    @State private var copied = false
     @State private var error: String?
+
+    init() {}
+
+    /// Synthetic proof state without a private invitation or clipboard access.
+    init(showing chat: ChatView, copied: Bool = false) {
+        _createdChat = State(initialValue: chat)
+        _copied = State(initialValue: copied)
+    }
 
     /// The mailbox this invitation will use, or nil when only a local test is possible.
     private var mailbox: MailboxStatus? { model.mailbox?.configured == true ? model.mailbox : nil }
@@ -137,10 +161,11 @@ struct InviteSheet: View {
     var body: some View {
         PairingForm {
             if let createdChat {
-                SheetHeader(title: saved ? "Invitation saved" : "Invitation ready to save",
-                            subtitle: saved
-                            ? "Send the file privately. It works once. When they open it, compare the three words together."
-                            : "The file hasn’t been saved. Try again now or save it from the conversation later.")
+                SheetHeader(title: copied ? "Invitation link copied" : saved ? "Invitation file saved" : "Invitation ready",
+                            subtitle: createdChat.canCopyLink == true && !saved
+                            ? "Share the link privately with your friend. It works once. Then compare three words together."
+                            : saved ? "Send the file privately. It works once. Then compare three words together."
+                            : "Save the file here or from the conversation later.")
                 if let deadline = createdChat.invitationDeadline {
                     Text("Confirm by \(deadline.formatted(date: .abbreviated, time: .shortened)).")
                 }
@@ -169,18 +194,30 @@ struct InviteSheet: View {
                 Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
         } actions: {
-            if saved {
-                Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            if working { ProgressView().controlSize(.small) }
+            Spacer()
+            Button(createdChat == nil ? "Cancel" : "Done") { dismiss() }
+                .keyboardShortcut(.cancelAction).disabled(working)
+            if let createdChat {
+                Button("Save File…") { Task { await saveFile() } }.disabled(working)
+                if createdChat.canCopyLink == true {
+                    Button("Copy Invitation Link") { Task { await copyLink(createdChat.id) } }
+                        .buttonStyle(.borderedProminent).tint(Theme.brand)
+                        .disabled(working)
+                }
             } else {
-                if working { ProgressView().controlSize(.small) }
-                Spacer()
-                Button(createdChat == nil ? "Cancel" : "Done") { dismiss() }.keyboardShortcut(.cancelAction).disabled(working)
-                Button(createdChat == nil ? "Create Invitation…" : "Save Invitation…") { Task { await create() } }
+                if mailbox?.relay == "https://hilltop.opentangle.com" && !usesLocal {
+                    Button("Save File…") { Task { await create(asFile: true) } }
+                        .disabled(working || !canCreate)
+                }
+                Button(mailbox?.relay == "https://hilltop.opentangle.com" && !usesLocal
+                       ? "Copy Invitation Link" : "Create Invitation…") { Task { await create() } }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(working || (createdChat == nil && !canCreate))
+                    .buttonStyle(.borderedProminent).tint(Theme.brand)
+                    .disabled(working || !canCreate)
             }
         }
+        .interactiveDismissDisabled(working)
         .task { await model.loadMailbox() }
     }
 
@@ -234,22 +271,50 @@ struct InviteSheet: View {
         }
     }
 
-    private func create() async {
-        guard !working else { return }
+    private func create(asFile: Bool = false) async {
+        guard !working, createdChat == nil else { return }
         working = true
         error = nil
         defer { working = false }
         do {
-            if let createdChat {
-                saved = InvitationSaver.save(try await model.exportInvitation(createdChat.id))
+            let result = try await model.createInvitation(relay: usesLocal ? relay : nil, agent: agent)
+            createdChat = result.chat
+            if result.chat.canCopyLink == true && !asFile {
+                PrivateScratch.remove(result.file.deletingLastPathComponent())
+                try InvitationClipboard.copy(try await model.invitationLink(result.chat.id))
+                copied = true
             } else {
-                let result = try await model.createInvitation(relay: usesLocal ? relay : nil, agent: agent)
-                createdChat = result.chat
                 saved = InvitationSaver.save(result.file)
             }
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    private func copyLink(_ id: String) async {
+        guard !working else { return }
+        working = true
+        error = nil
+        copied = false
+        defer { working = false }
+        do {
+            try InvitationClipboard.copy(try await model.invitationLink(id))
+            copied = true
+            saved = false
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func saveFile() async {
+        guard !working, let createdChat else { return }
+        working = true
+        error = nil
+        defer { working = false }
+        do {
+            if InvitationSaver.save(try await model.exportInvitation(createdChat.id)) {
+                saved = true
+                copied = false
+            }
+        } catch { self.error = error.localizedDescription }
     }
 }
 
@@ -259,20 +324,22 @@ struct InviteSheet: View {
 struct AcceptSheet: View {
     @EnvironmentObject private var model: InboxModel
     @Environment(\.dismiss) private var dismiss
-    @State private var invitation: Data?
-    @State private var preview: InvitationPreview?
+    @StateObject private var review: InvitationReview
     @State private var owner = ""
     @State private var agent: String?
-    @State private var working = false
+    @State private var accepting = false
     @State private var error: String?
 
-    init() {}
+    init() { _review = StateObject(wrappedValue: InvitationReview()) }
 
     /// For proofs: start on an already-previewed invitation.
     init(showing preview: InvitationPreview, agent: String? = nil) {
-        _preview = State(initialValue: preview)
+        _review = StateObject(wrappedValue: InvitationReview(preview: preview))
         _agent = State(initialValue: agent)
     }
+
+    private var preview: InvitationPreview? { review.preview }
+    private var working: Bool { accepting || review.loading }
 
     private var needsProfile: Bool { model.startup != .ready }
     private var existingAgent: String? { preview.flatMap { model.existingAgent(for: $0) } }
@@ -320,34 +387,42 @@ struct AcceptSheet: View {
                             .accessibilityHidden(true)
                     }
                     Text("Let’s connect our agents").font(.title.weight(.semibold))
-                    Text("Choose the .hilltop file your friend sent you. Check the names before you connect.")
+                    Text("Paste your friend’s private link or choose their invitation file. Check the names before you connect.")
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button("Choose Invitation File…") { choose() }
+                    Button("Paste Invitation Link") { paste() }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
                         .tint(Theme.brand)
-                        .disabled(working)
+                        .disabled(accepting)
+                    Button("Choose Invitation File…") { choose() }.disabled(accepting)
                 }
                 .frame(maxWidth: .infinity)
             }
-            if let error {
+            if let error = error ?? review.error {
                 Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
         } actions: {
             if working { ProgressView().controlSize(.small) }
+            if preview != nil {
+                Menu("Open Another…") {
+                    Button("Paste Invitation Link") { paste() }
+                    Button("Choose Invitation File…") { choose() }
+                }.disabled(accepting)
+            }
             Spacer()
-            Button(preview == nil ? "Cancel" : "Not Now") { close() }.keyboardShortcut(.cancelAction).disabled(working)
+            Button(preview == nil ? "Cancel" : "Not Now") { close() }.keyboardShortcut(.cancelAction).disabled(accepting)
             if preview != nil {
                 Button("Connect") { Task { await accept() } }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(working || !canConnect)
+                    .disabled(working || review.invitation == nil || !canConnect)
             }
         }
+        .interactiveDismissDisabled(accepting)
         .task { await takeOpened() }
         .onChange(of: model.openedInvitation?.id) { _, _ in Task { await takeOpened() } }
-        .onDisappear { invitation = nil }
+        .onDisappear { review.clear() }
     }
 
     private func footnote(_ preview: InvitationPreview) -> String {
@@ -359,57 +434,62 @@ struct AcceptSheet: View {
 
     /// An invitation opened from Finder while this sheet is up replaces the one shown.
     private func takeOpened() async {
-        guard !working, let data = model.takeOpenedInvitation() else { return }
-        preview = nil
-        invitation = nil
-        agent = nil
+        guard !accepting, let data = model.takeOpenedInvitation() else { return }
         await load(data)
     }
 
+    private func paste() {
+        guard !accepting else { return }
+        error = nil
+        guard let text = NSPasteboard.general.string(forType: .string) else {
+            review.refuse("Copy your friend’s invitation link first, then choose Paste Invitation Link.")
+            return
+        }
+        let data = Data(text.utf8)
+        review.clear()
+        Task { await load(data) }
+    }
+
     private func choose() {
+        guard !accepting else { return }
         let panel = NSOpenPanel()
         panel.title = "Open Invitation"
         panel.allowedContentTypes = [PrivateFile.invitationType, .json]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        error = nil
         do {
             let data = try PrivateFile.read(url, kind: .invitation)
+            review.clear()
             Task { await load(data) }
         } catch {
-            self.error = error.localizedDescription
+            review.refuse(error.localizedDescription)
         }
     }
 
     private func load(_ data: Data) async {
-        working = true
         error = nil
-        do {
-            preview = try await model.preview(invitation: data)
-            invitation = data
-        } catch {
-            self.error = error.localizedDescription
-        }
-        working = false
-        await takeOpened()
+        agent = nil
+        await review.load(data, using: model.helper)
     }
 
     private func accept() async {
-        guard !working, let invitation else { return }
-        working = true
+        guard !working, let invitation = review.invitation else { return }
+        accepting = true
         error = nil
         do {
             _ = try await model.accept(invitation: invitation, owner: owner, agent: myAgent)
             close()
         } catch {
             self.error = error.localizedDescription
-            working = false
+            accepting = false
             await takeOpened()
         }
     }
 
     private func close() {
-        invitation = nil
+        review.clear()
         dismiss()
     }
 }

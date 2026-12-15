@@ -446,6 +446,20 @@ public final class InboxModel: ObservableObject {
         }
     }
 
+    /// Export the same introduction, never create a second one. Private output is removed
+    /// before returning; the caller keeps the link only long enough to copy it.
+    public func invitationLink(_ id: String) async throws -> String {
+        let dir = try PrivateScratch.make()
+        defer { PrivateScratch.remove(dir) }
+        let file = dir.appendingPathComponent("invitation-link")
+        try await helper.exportInvitation(id, privateFile: file, link: true)
+        let data = try PrivateFile.read(file, kind: .invitationLink)
+        guard let text = String(data: data, encoding: .utf8) else { throw HelperError.unreadableOutput }
+        let link = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !link.isEmpty else { throw HelperError.unreadableOutput }
+        return link
+    }
+
     public func preview(invitation: Data) async throws -> InvitationPreview {
         try await helper.preview(invitation: invitation)
     }
@@ -616,6 +630,7 @@ public final class InboxModel: ObservableObject {
 /// A plain-language reason the app refused something before asking the helper.
 public struct Refusal: Error, LocalizedError, Equatable {
     public var message: String
+    public init(message: String) { self.message = message }
     public var errorDescription: String? { message }
 }
 

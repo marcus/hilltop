@@ -6,13 +6,14 @@ import UniformTypeIdentifiers
 /// the helper on stdin only.
 public enum PrivateFile {
     public enum Kind: Sendable {
-        case invitation, mailboxGrant
+        case invitation, invitationLink, mailboxGrant
 
         /// Invitations are about 1 KiB; grants are similar. Anything far larger isn't ours.
-        var limit: Int { 8192 }
+        var limit: Int { self == .invitationLink ? 16384 : 8192 }
 
         var unreadable: String {
             switch self {
+            case .invitationLink: return "Hilltop couldn’t read that invitation link. Try copying it again."
             case .invitation: return "This file isn't a Hilltop invitation, or it's damaged."
             case .mailboxGrant: return "This file isn't a Hilltop mailbox file, or it's damaged."
             }
