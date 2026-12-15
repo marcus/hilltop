@@ -60,6 +60,7 @@ public struct ConversationAgreement: Codable, Equatable, Sendable {
 
 public struct ConnectionTest: Codable, Equatable, Sendable {
     public var id: String
+    public var outgoing: Bool?
     public var sent: Bool?
     public var arrived: Bool?
     public var canceled: Bool?
@@ -67,7 +68,7 @@ public struct ConnectionTest: Codable, Equatable, Sendable {
     public var readBy: [String]?
     public var delivery: String {
         if canceled == true { return sent == true ? "Canceled · delivery unknown" : "Canceled before sending" }
-        if arrived == true { return "Arrived on the other computer" }
+        if arrived == true { return outgoing == false ? "Received on this Mac" : "Arrived on the other computer" }
         if sent == true { return "Sent · waiting for arrival evidence" }
         return "Saved here · waiting to send"
     }
@@ -85,7 +86,41 @@ public struct ConversationInfo: Codable, Equatable, Sendable {
     public var canPropose: Bool?
 }
 
-/// A projection of the same chronological history, not another inbox or read boundary.
+/// One root and one reply count per exchange. Keep the transcript in
+/// arrival order, even when a group receives a child before its parent.
+public struct ReplyIndex: Sendable {
+    public let byID: [String: Message]
+    private var roots: [String: String] = [:]
+    private var counts: [String: Int] = [:]
+    private var needsLink: Set<String> = []
+
+    public init(_ messages: [Message]) {
+        byID = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var previous: Message?
+        for message in messages {
+            if let parent = message.replyTo, previous?.id != parent,
+               previous?.replyTo != parent || byID[parent] == nil {
+                needsLink.insert(message.id)
+            }
+            previous = message
+            var current = message.id
+            var path: Set<String> = []
+            while roots[current] == nil, path.insert(current).inserted,
+                  let parent = byID[current]?.replyTo {
+                current = parent
+            }
+            let root = roots[current] ?? current
+            for id in path { roots[id] = root }
+            if message.id != root { counts[root, default: 0] += 1 }
+        }
+    }
+
+    public func root(of id: String) -> String { roots[id] ?? id }
+    public func replyCount(for id: String) -> Int { counts[id] ?? 0 }
+    public func showParent(for id: String) -> Bool { needsLink.contains(id) }
+}
+
+/// A projection of the same chronological history, with no separate read state.
 public struct ReplyExchange: Equatable, Sendable {
     public let rootID: String
     public let messages: [Message]
@@ -93,30 +128,10 @@ public struct ReplyExchange: Equatable, Sendable {
     public var replyCount: Int { messages.filter { $0.id != rootID }.count }
 
     public init(focusing id: String, in history: [Message]) {
-        let byID = Dictionary(history.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var current = id, visited: Set<String> = []
-        while visited.insert(current).inserted, let parent = byID[current]?.replyTo {
-            if visited.contains(parent) { break }
-            current = parent
-        }
-        rootID = current
-        var included: Set<String> = [current]
-        // An out-of-order parent can arrive after its child. Fixed-point traversal also bounds cycles.
-        var changed = true
-        while changed {
-            changed = false
-            for message in history where !included.contains(message.id) {
-                if let parent = message.replyTo, included.contains(parent) {
-                    included.insert(message.id)
-                    changed = true
-                }
-            }
-        }
-        messages = history.filter { included.contains($0.id) }
-    }
-
-    public static func count(replyingTo id: String, in history: [Message]) -> Int {
-        history.filter { $0.replyTo == id && $0.id != id }.count
+        let index = ReplyIndex(history)
+        let root = index.root(of: id)
+        rootID = root
+        messages = history.filter { index.root(of: $0.id) == root }
     }
 }
 

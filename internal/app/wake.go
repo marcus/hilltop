@@ -83,15 +83,7 @@ func (s *Service) Wake(id, action, event string) (WakeSignal, error) {
 			return nil
 		}
 		if w.Event == "" {
-			seen := make(map[string]bool, len(w.Seen))
-			for _, id := range w.Seen {
-				seen[id] = true
-			}
-			for _, m := range c.Messages {
-				if m.Outgoing && m.Sent && !m.Canceled && !seen[m.ID] && IncludesAgent(m.Mentions, c.actor(1-c.Side, "agent", 0).Participant) {
-					w.Pending = append(w.Pending, m.ID)
-				}
-			}
+			w.Pending = c.pendingWakeIDs()
 			if len(w.Pending) != 0 {
 				w.Event = cryptokit.ID()
 			}
@@ -103,4 +95,24 @@ func (s *Service) Wake(id, action, event string) (WakeSignal, error) {
 		return WakeSignal{}, err
 	}
 	return out, nil
+}
+
+// A status check can report unsignaled work before the notification adapter
+// next runs. Only the adapter check creates an event and saves its retry ID.
+func (c *Conversation) pendingWakeIDs() []string {
+	if c.Wake == nil {
+		return nil
+	}
+	seen := make(map[string]bool, len(c.Wake.Seen))
+	for _, id := range c.Wake.Seen {
+		seen[id] = true
+	}
+	peer := c.actor(1-c.Side, "agent", 0).Participant
+	var ids []string
+	for _, m := range c.Messages {
+		if m.Outgoing && m.Sent && !m.Canceled && !seen[m.ID] && IncludesAgent(m.Mentions, peer) {
+			ids = append(ids, m.ID)
+		}
+	}
+	return ids
 }

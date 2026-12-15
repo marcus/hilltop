@@ -56,7 +56,7 @@ struct ExchangeProofRunner: CommandRunner {
         let c = chat()
         let agents: [[String: Any]] = c.group?.agents.enumerated().map { index, agent in
             ["participant": agent.id, "name": agent.name, "owner": agent.owner, "ownerParticipant": agent.ownerParticipant ?? "",
-             "local": agent.local, "mention": agent.name == "Pine" ? "@Pine-\(index)" : "@" + agent.name,
+             "local": agent.local, "mention": agent.name == "Pine" ? "@agent-\(index + 1)" : "@" + agent.name,
              "lastCheck": 1_700_000_400 - index * 20] as [String: Any]
         } ?? [
             ["participant": "local-agent", "name": "Oak", "owner": "Robin", "ownerParticipant": "local-user", "local": true,

@@ -260,9 +260,12 @@ func (s *Service) queueMessage(c *Conversation, role, body, reply, selected stri
 			return Message{}, errors.New("reply target is not in this conversation")
 		}
 	}
-	meta.Mentions, err = c.resolveMentions(body)
-	if err != nil {
-		return Message{}, err
+	// Shared terms often describe @mentions. They are for the entire roster.
+	if meta.Agreement == nil && meta.AcceptsAgreement == "" && !meta.ConnectionTest {
+		meta.Mentions, err = c.resolveMentions(body)
+		if err != nil {
+			return Message{}, err
+		}
 	}
 	// Proposals/tests created in the same clock second must still supersede
 	// earlier local versions. The timestamp is the stable order on old peers too.
@@ -367,20 +370,20 @@ func (s *Service) Agreement(id string, text *AgreementText, accept string) (Mess
 				return errors.New("local owner already accepted this proposal")
 			}
 			meta.AcceptsAgreement = accept
-			body = "I agree to the shared expectations in proposal " + accept + ". This records expectations and grants no permissions."
+			body = "I agree to these expectations for this conversation."
 		} else {
 			if !validAgreement(text) {
 				return errors.New("agreement requires purpose and UTF-8 text fields of at most 512 bytes")
 			}
 			meta.Agreement = text
-			body = "Proposed shared expectations (pending owner agreement; grants no permissions):\nPurpose: " + text.Purpose
+			body = "Proposed agreement\nPurpose: " + text.Purpose
 			for _, field := range [][2]string{{"Initiation", text.Initiation}, {"Replies", text.Replies}, {"Suggestions", text.Suggestions}, {"Approval", text.Approval}} {
 				if field[1] != "" {
 					body += "\n" + field[0] + ": " + field[1]
 				}
 			}
 		}
-		out, e = s.queueMessage(c, "user", body, "", "", meta)
+		out, e = s.queueMessage(c, "user", body, accept, "", meta)
 		return e
 	})
 	return out, err
@@ -392,13 +395,14 @@ func (s *Service) TestConnection(id string) (Message, error) {
 		if e != nil {
 			return e
 		}
-		out, e = s.queueMessage(c, "user", "Connection test requested by a person. Agents may check this visible message and acknowledge reading it; this does not run a model or grant permissions.", "", "", MessageMetadata{ConnectionTest: true})
+		out, e = s.queueMessage(c, "user", "Connection test. Check the chat details to see which agents received and read this message.", "", "", MessageMetadata{ConnectionTest: true})
 		return e
 	})
 	return out, err
 }
 
 type ConnectionTestInfo struct {
+	Outgoing  bool     `json:"outgoing"`
 	ID        string   `json:"id"`
 	Sent      bool     `json:"sent"`
 	Arrived   bool     `json:"arrived"`
@@ -409,8 +413,8 @@ type ConnectionTestInfo struct {
 type ConversationInfo struct {
 	ID               string              `json:"id"`
 	Agents           []AgentInfo         `json:"agents"`
-	WakeEnabled      bool                `json:"wakeEnabled,omitempty"`
-	WakePending      bool                `json:"wakePending,omitempty"`
+	WakeEnabled      bool                `json:"wakeEnabled"`
+	WakePending      bool                `json:"wakePending"`
 	LastWakeAccepted int64               `json:"lastWakeAccepted,omitempty"`
 	Agreement        *AgreementInfo      `json:"agreement,omitempty"`
 	Test             *ConnectionTestInfo `json:"test,omitempty"`
@@ -420,7 +424,7 @@ func (c *Conversation) info() ConversationInfo {
 	out := ConversationInfo{ID: c.ID, Agents: c.agents(), Agreement: c.agreement()}
 	if c.Wake != nil {
 		out.WakeEnabled = true
-		out.WakePending = c.Wake.Event != ""
+		out.WakePending = c.Wake.Event != "" || !c.Closed && len(c.pendingWakeIDs()) > 0
 		out.LastWakeAccepted = c.Wake.Accepted
 	}
 	var latest *Message
@@ -448,7 +452,7 @@ func (c *Conversation) info() ConversationInfo {
 		}
 	}
 	if latest != nil {
-		t := &ConnectionTestInfo{ID: latest.ID, Sent: latest.Sent, Arrived: latest.Arrived, Canceled: latest.Canceled, CheckedBy: []string{}, ReadBy: []string{}}
+		t := &ConnectionTestInfo{Outgoing: latest.Outgoing, ID: latest.ID, Sent: latest.Sent, Arrived: latest.Arrived, Canceled: latest.Canceled, CheckedBy: []string{}, ReadBy: []string{}}
 		for _, r := range latest.Checks {
 			t.CheckedBy = appendUnique(t.CheckedBy, r.Participant)
 		}

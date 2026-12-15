@@ -352,6 +352,9 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		var b []byte
 		if o.used["file"] {
 			b, e = readInput(o.file, in)
+			if e == nil && len(bytes.TrimSpace(b)) == 0 {
+				e = errors.New("invitation input is empty")
+			}
 		}
 		if e == nil {
 			result, e = s.GuestSetup(ctx, app.GuestSetupInput{Owner: o.owner, Agent: o.agent, Invitation: b, Accept: o.accept})

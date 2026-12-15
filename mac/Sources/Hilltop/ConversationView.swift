@@ -28,13 +28,14 @@ struct MessageList: View {
     private var tracking: Bool { chat != nil }
 
     var body: some View {
+        let replies = ReplyIndex(allMessages ?? messages)
         ScrollViewReader { proxy in
             ScrollView {
                 // One ForEach keyed by the group's first message: no sibling lists to confuse reuse.
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(Presentation.groups(messages), id: \.first!.id) { group in
                         MessageGroup(messages: group, chat: chat, firstUnread: firstUnread,
-                                     history: allMessages ?? messages, focusedRoot: focusedRoot, openExchange: openExchange,
+                                     replies: replies, focusedRoot: focusedRoot, openExchange: openExchange,
                                      latestStatusID: messages.last?.id, bubbleFrame: tracking ? bubbleFrame : nil)
                     }
                     Color.clear.frame(height: 1).id("bottom")
@@ -146,7 +147,7 @@ struct MessageGroup: View {
     let messages: [Message]
     var chat: ChatView? = nil
     var firstUnread: String? = nil
-    var history: [Message] = []
+    let replies: ReplyIndex
     var focusedRoot: String? = nil
     var openExchange: ((String) -> Void)? = nil
     var latestStatusID: String? = nil
@@ -167,7 +168,7 @@ struct MessageGroup: View {
                     if message.id == firstUnread {
                         Text("New messages").font(.caption.weight(.medium)).foregroundStyle(Theme.brand).padding(.vertical, 6)
                     }
-                    Bubble(message: message, speaker: speaker, chat: chat, history: history,
+                    Bubble(message: message, speaker: speaker, chat: chat, replies: replies,
                            focusedRoot: focusedRoot, openExchange: openExchange)
                         .id(message.id == first.id ? "bubble-" + message.id : message.id)
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
@@ -191,7 +192,7 @@ struct Bubble: View {
     let message: Message
     let speaker: Speaker
     var chat: ChatView? = nil
-    var history: [Message] = []
+    let replies: ReplyIndex
     var focusedRoot: String? = nil
     var openExchange: ((String) -> Void)? = nil
     @State private var showDetails = false
@@ -200,18 +201,18 @@ struct Bubble: View {
     @FocusState private var actionFocused: Bool
     @EnvironmentObject private var model: InboxModel
 
-    private var replyCount: Int { ReplyExchange.count(replyingTo: message.id, in: history) }
+    private var replyCount: Int { replies.replyCount(for: message.id) }
     private var alignment: HorizontalAlignment { speaker.isLocal ? .trailing : .leading }
 
     var body: some View {
         VStack(alignment: alignment, spacing: 5) {
-            if let parent = message.replyTo, message.id != focusedRoot, parent != focusedRoot {
+            if let parent = message.replyTo, replies.showParent(for: message.id), message.id != focusedRoot {
                 Button { openExchange?(parent) } label: {
                     Label(parentLabel(parent), systemImage: "arrow.turn.up.left")
                         .lineLimit(1)
                 }
                 .buttonStyle(.plain).font(.caption2).foregroundStyle(.secondary)
-                .help(message.replyTo.flatMap { id in history.first { $0.id == id } }.map { "Reply to " + Presentation.authorLabel($0, chat: chat) + ": " + $0.body } ?? "The original message is unavailable")
+                .help(replies.byID[parent].map { "Reply to " + Presentation.authorLabel($0, chat: chat) + ": " + $0.body } ?? "The original message is unavailable")
                 .disabled(openExchange == nil)
             }
             HStack(spacing: 6) {
@@ -278,9 +279,9 @@ struct Bubble: View {
     }
 
     private func parentLabel(_ id: String) -> String {
-        guard let parent = history.first(where: { $0.id == id }) else { return "Earlier message unavailable" }
+        guard let parent = replies.byID[id] else { return "Earlier message unavailable" }
         if let group = chat?.group, let id = parent.participant, let name = GroupRoster(group).shortName(id) { return "To " + name }
-        return "To " + (Speaker(parent) == .me ? "You" : parent.name)
+        return Speaker(parent) == .me ? "To you" : "To " + parent.name
     }
     private func reply() {
         guard let chat, chat.phase == .connected else { return }

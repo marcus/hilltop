@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/marcus/hilltop/internal/cryptokit"
 )
@@ -42,6 +43,10 @@ func (s *Service) GuestSetup(ctx context.Context, in GuestSetupInput) (GuestSetu
 	if e != nil {
 		return out, e
 	}
+	if in.Accept != "" && !validIdentity(profile) {
+		return out, errors.New("set up a guest profile first and verify it in a separate task")
+	}
+	hosted := true
 	if len(in.Invitation) > 0 {
 		out.Preview, e = s.Preview(in.Invitation)
 		if e != nil {
@@ -53,6 +58,7 @@ func (s *Service) GuestSetup(ctx context.Context, in GuestSetupInput) (GuestSetu
 		if e != nil {
 			return out, e
 		}
+		hosted = strings.HasPrefix(inv.Relay, "https://")
 		out.PreviewID = cryptokit.Hash(string(raw(inv)))
 		if in.Accept != "" && in.Accept != out.PreviewID {
 			return out, errors.New("accept must match the exact previewID")
@@ -83,25 +89,30 @@ func (s *Service) GuestSetup(ctx context.Context, in GuestSetupInput) (GuestSetu
 	} else {
 		out.MailboxReason = "transport has no hosted mailbox readiness check"
 	}
+	if hosted && !out.MailboxOK {
+		if in.Accept != "" {
+			return out, errors.New("mailbox check failed; invitation not accepted, retry guest-setup when reachable")
+		}
+		out.Next = "Check network access with your operator and repeat guest-setup before joining. Keep this profile."
+		return out, nil
+	}
 	if !out.Initialized {
 		out.Next = "Run guest-setup --owner NAME --agent NAME with the same private --state directory, then run guest-setup in a separate task to verify reuse."
 		return out, nil
 	}
 	if in.Accept != "" {
-		// Setup and reuse must precede a separate explicit acceptance invocation.
-		if out.Created {
-			return out, errors.New("profile created; rerun guest-setup to verify reuse before accepting")
-		}
 		v, e := s.Accept(ctx, in.Invitation)
 		if e != nil {
 			return out, e
 		}
 		out.Chat = &v
 		out.Next = "Pending human verification. Independently compare all three words using words and confirm; do not confirm on another person's behalf."
+	} else if out.Created {
+		out.Next = "In a separate task, use the same private directory and run guest-setup --json again. Verify the names and reused flag before joining."
 	} else if out.Preview != nil {
 		out.Next = "Review inviter, relay and expiry. To join explicitly, rerun with the same private input and --accept previewID. Compare all three words independently before confirm."
 	} else {
-		out.Next = "Run guest-setup in a separate task with the same private --state directory to prove reuse. Preview a private invitation with --file -. After human confirmation, scope catch-up CHAT --sync --json and explicit reads/replies to that chat."
+		out.Next = "Profile loaded. Once you have verified reuse across tasks, preview the invitation with guest-setup --file - --json. Use private input."
 	}
 	return out, nil
 }

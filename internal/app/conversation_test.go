@@ -142,7 +142,7 @@ func TestMentionTokenBoundariesAndReservedNames(t *testing.T) {
 }
 func TestSharedAgreementConsentAndConnectionEvidence(t *testing.T) {
 	f, id := pairV2(t)
-	proposal, e := f.a.Agreement(id, &AgreementText{Purpose: "Discuss the invented garden", Approval: "Ask each owner before acting"}, "")
+	proposal, e := f.a.Agreement(id, &AgreementText{Purpose: "Discuss the invented garden", Replies: "Mention @Oak when needed", Approval: "Ask each owner before acting"}, "")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -153,7 +153,7 @@ func TestSharedAgreementConsentAndConnectionEvidence(t *testing.T) {
 	syncOK(t, f.a, id)
 	syncOK(t, f.b, id)
 	acceptance, e := f.b.Agreement(id, nil, proposal.ID)
-	if e != nil || acceptance.AcceptsAgreement != proposal.ID {
+	if e != nil || acceptance.AcceptsAgreement != proposal.ID || acceptance.ReplyTo != proposal.ID || len(proposal.Mentions) != 0 {
 		t.Fatal(e)
 	}
 	if _, e = f.b.Agreement(id, nil, proposal.ID); e == nil {

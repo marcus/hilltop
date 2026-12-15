@@ -34,6 +34,10 @@ func TestWakeBaselineRetryAckDisable(t *testing.T) {
 		t.Fatal("unsent work notified")
 	}
 	syncOK(t, f.a, id)
+	pending, err := f.a.ConversationInfo(id)
+	if err != nil || !pending.WakeEnabled || !pending.WakePending || pending.LastWakeAccepted != 0 {
+		t.Fatal("newly sent message did not appear as pending before the adapter check")
+	}
 	one := wake("check", "")
 	if !one.Wake || one.Event == "" {
 		t.Fatal("new sent work not notified")
@@ -64,6 +68,10 @@ func TestWakeBaselineRetryAckDisable(t *testing.T) {
 	wake("ack", two.Event)
 	if wake("check", "").Wake {
 		t.Fatal("acked event repeated")
+	}
+	notified, err := f.a.ConversationInfo(id)
+	if err != nil || notified.WakePending || notified.LastWakeAccepted == 0 {
+		t.Fatal("accepted event status is incomplete")
 	}
 	send(f.a)
 	syncOK(t, f.a, id)

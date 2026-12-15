@@ -31,9 +31,12 @@ struct ConversationEvidenceView: View {
         VStack(alignment: .leading, spacing: 18) {
             if let problem = model.conversationInfoProblems[chat.id] {
                 Text(problem).font(.callout).foregroundStyle(.secondary)
-                Button("Refresh Evidence") { Task { await model.loadConversationInfo(chat.id) } }
+                Button("Refresh Status") { Task { await model.loadConversationInfo(chat.id) } }
             }
             if let info {
+                DisclosureGroup(isExpanded: Binding(get: { expanded || healthExpanded }, set: { healthExpanded = $0 })) {
+                    evidence(info).padding(.top, 10)
+                } label: { Text("Connection status").font(.headline) }
                 if !evidenceOnly {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
@@ -68,11 +71,9 @@ struct ConversationEvidenceView: View {
                         if editing { agreementEditor }
                     }
                 }
-                DisclosureGroup(isExpanded: Binding(get: { expanded || healthExpanded }, set: { healthExpanded = $0 })) {
-                    evidence(info).padding(.top, 10)
-                } label: { Text("Connection evidence").font(.headline) }
+
             } else if model.conversationInfoProblems[chat.id] == nil {
-                Text("Loading conversation evidence…").foregroundStyle(.secondary)
+                Text("Loading connection status…").foregroundStyle(.secondary)
             }
         }
         .task(id: chat.id) { await model.loadConversationInfo(chat.id) }
@@ -140,10 +141,10 @@ struct ConversationEvidenceView: View {
     private func evidence(_ info: ConversationInfo) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             if !chat.isGroup, let enabled = info.wakeEnabled {
-                Text(enabled ? "Local sender signal enabled" : "Local sender signal disabled").font(.callout.weight(.medium))
-                Text("This setting doesn’t show whether a listener is running or an agent is online.")
+                Text(enabled ? "Remote notifications enabled" : "Remote notifications off").font(.callout.weight(.medium))
+                Text("This Mac can notify a remote agent after sending a message. A notification alone can’t tell you whether the agent checked the chat.")
                     .font(.caption).foregroundStyle(.secondary)
-                if let pending = info.wakePending { Text(pending ? "A notification is pending" : "No pending notification").font(.caption) }
+                if info.wakePending == true { Text("Waiting for the notification service to accept a ping.").font(.caption) }
                 if let time = info.lastWakeAccepted { fact("Last notification accepted", time) }
             }
             ForEach(info.agents) { agent in
@@ -153,30 +154,32 @@ struct ConversationEvidenceView: View {
                         Text(agent.mention).foregroundStyle(Theme.brand)
                         Text("· \(chat.group.flatMap { GroupRoster($0).shortName(agent.ownerParticipant) } ?? agent.owner)").foregroundStyle(.secondary)
                     }.font(.callout)
-                    if let check = agent.lastCheck { fact("Last observed check", check) }
-                    else { Text("No check evidence available").font(.caption).foregroundStyle(.secondary) }
-                    if let read = agent.lastRead { fact("Last explicit read", read) }
-                    if let messageID = agent.lastReadMessage {
-                        Text("Read acknowledgment for message " + messageID).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    if let check = agent.lastCheck { fact("Last check reported", check) }
+                    else { Text("No check reported yet").font(.caption).foregroundStyle(.secondary) }
+                    if let read = agent.lastRead { fact("Last read", read) }
+                    if let messageID = agent.lastReadMessage, model.selectedChat?.id == chat.id,
+                       let last = model.messages.first(where: { $0.id == messageID }) {
+                        Text("“" + last.body + "”").lineLimit(1).font(.caption).foregroundStyle(.secondary)
+                            .help("Most recent message acknowledged by " + agent.name)
                     }
-                    if agent.lastRead == nil { Text("No read evidence available").font(.caption).foregroundStyle(.secondary) }
+                    if agent.lastRead == nil { Text("No reads reported yet").font(.caption).foregroundStyle(.secondary) }
                 }
             }
             if let test = info.test {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Latest connection test").font(.subheadline.weight(.semibold))
-                    Text(test.delivery).font(.callout)
+                    Text(test.arrived == true && test.outgoing != false && chat.isGroup ? "Delivered to every computer" : test.delivery).font(.callout)
                     Text("Checked by: " + labels(test.checkedBy, info: info)).font(.caption)
                     Text("Read by: " + labels(test.readBy, info: info)).font(.caption)
-                    Text("A check means the agent checked this chat. A read is a separate acknowledgment. Older agents may provide no check evidence.")
+                    Text("A check means the test reached the agent’s inbox. A read means the agent acknowledged it. Older clients may only report reads.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             } else {
-                Text("No connection test yet. Missing evidence does not tell us whether an agent is running.")
+                Text("No connection test recorded yet.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if chat.phase == .connected {
-                Text("Send one visible test message. It may wake configured agents. It doesn’t grant permissions.")
+                Text("Testing sends a visible message to this chat and may wake its agents.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button("Test Connection") { Task { await model.testConnection(chat.id) } }.disabled(busy)
@@ -190,7 +193,7 @@ struct ConversationEvidenceView: View {
             .font(.caption).foregroundStyle(.secondary)
     }
     private func labels(_ ids: [String]?, info: ConversationInfo) -> String {
-        guard let ids, !ids.isEmpty else { return "No evidence yet" }
+        guard let ids, !ids.isEmpty else { return "None yet" }
         return ids.map { id in info.agents.first(where: { $0.id == id }).map { "\($0.name) (\($0.mention))" } ?? "An agent no longer in the roster" }.joined(separator: ", ")
     }
 }

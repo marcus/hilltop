@@ -40,6 +40,7 @@ func TestGuestSetupPrivateRerunPreviewAndExplicitAccept(t *testing.T) {
 		}
 		return result
 	}
+	invoke(false, "", "--file", "-")
 	fresh := invoke(true, "")
 	if fresh.Initialized || !fresh.MailboxOK {
 		t.Fatal("fresh readiness")
@@ -82,8 +83,17 @@ func TestGuestSetupPrivateRerunPreviewAndExplicitAccept(t *testing.T) {
 	}
 	transport.err = errors.New("synthetic unavailable")
 	offline := invoke(true, "")
-	if offline.MailboxOK || offline.MailboxReason == "" || !offline.Reused {
+	if offline.MailboxOK || offline.MailboxReason == "" || !offline.Reused || !strings.Contains(offline.Next, "network") {
 		t.Fatal("offline readiness must be honest")
+	}
+	altered.ID = strings.Repeat("a", 32)
+	altered.Relay = relay.ApprovedOrigin
+	synthetic, _ := json.Marshal(altered)
+	gated := invoke(true, string(synthetic), "--file", "-")
+	invoke(false, string(synthetic), "--file", "-", "--accept", gated.PreviewID)
+	var state app.State
+	if err := (storage.File{Dir: filepath.Join(root, "guest")}).Read(&state); err != nil || len(state.Conversations) != 1 {
+		t.Fatal("offline preview should not change the existing guest")
 	}
 }
 

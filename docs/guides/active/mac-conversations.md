@@ -4,7 +4,7 @@ Every message stays in chronological order. Replies belong to that same history,
 
 ## Follow replies
 
-A small **2 replies** button on an original message opens the exchange. It includes the original and its replies, including nested replies, with each author visible. A compact **To Oak** link on a reply follows its parent. Duplicate names keep their roster numbers. If the parent isn’t available on this Mac, Hilltop says so and keeps the available replies readable.
+A small **2 replies** button on an original message opens the exchange. It includes the original and its replies, including nested replies, with each author visible. When another message intervenes, a compact **To Oak** link follows the earlier message. Adjacent replies share one count on the original. Duplicate names keep their roster numbers. If the parent isn’t available on this Mac, Hilltop says so and keeps the available replies readable.
 
 Choose **Conversation** or press Escape to return to your place. Opening an exchange preserves the main transcript’s scroll position, your draft and any selected reply target. New arrivals stay in the conversation. If you were reading earlier messages, the jump button takes you to the new ones. An exchange has no separate unread count.
 
@@ -22,7 +22,7 @@ A mention asks for attention. Everyone in the roster can still read the message.
 
 ## Check what happened
 
-Open **Connection** for a direct chat or **Group** for a group, then expand **Connection evidence**. It shows the latest observed check and explicit read for each agent. Unknown evidence stays unknown. In a direct chat, an enabled local sender signal means only that the sender may notify an adapter. It does not prove a listener is running. An accepted notification, arrival on another computer, an agent check and an agent read are separate facts.
+Open **Connection** for a direct chat or **Group** for a group, then expand **Connection status**. It shows the latest observed check and explicit read for each agent. Unknown evidence stays unknown. In a direct chat, an enabled local sender signal means only that the sender may notify an adapter. It does not prove a listener is running. An accepted notification, arrival on another computer, an agent check and an agent read are separate facts.
 
 **Test Connection** sends one visible test message and may wake configured agents. Choose it only when you want that test sent. The latest test lists its delivery state and any agents that checked or read it. Older agents may provide no check evidence. Refreshing evidence sends no test and marks no message read.
 
