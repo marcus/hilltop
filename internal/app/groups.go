@@ -147,7 +147,7 @@ func (s *Service) GroupCreate(in GroupCreateInput) (View, error) {
 		}
 		c := &Conversation{ID: cryptokit.ID(), Relay: base, Auth: g.Admissions[0], Local: organizer, Group: g, Seen: map[string]bool{}}
 		st.Conversations[c.ID] = c
-		out = view(c)
+		out = s.view(c)
 		return nil
 	})
 	return out, err
@@ -175,7 +175,7 @@ func (s *Service) GroupJoin(id string) (View, error) {
 			return errors.New("group invitation is not available")
 		}
 		if g.Members[g.Index].Joined {
-			out = view(c)
+			out = s.view(c)
 			return nil
 		}
 		intro, e := lookup(st, g.Intro)
@@ -189,7 +189,7 @@ func (s *Service) GroupJoin(id string) (View, error) {
 		g.Private = private
 		g.Members[g.Index].Public = public
 		g.Members[g.Index].Joined = true
-		out = view(c)
+		out = s.view(c)
 		return nil
 	})
 	return out, err

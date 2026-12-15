@@ -24,7 +24,7 @@ func (s *Service) syncGroup(ctx context.Context, id string) (View, error) {
 		}
 		g := c.Group
 		if c.Closed {
-			out = view(c)
+			out = s.view(c)
 			return nil
 		}
 		if g.Index == 0 && !c.Admitted {
@@ -41,7 +41,7 @@ func (s *Service) syncGroup(ctx context.Context, id string) (View, error) {
 			if r.Closed {
 				closeGroup(c)
 				c.ClosePending = false
-				out = view(c)
+				out = s.view(c)
 				return nil
 			}
 		}
@@ -65,7 +65,7 @@ func (s *Service) syncGroup(ctx context.Context, id string) (View, error) {
 				intros = append(intros, g.Intro)
 			}
 		}
-		out = view(c)
+		out = s.view(c)
 		return nil
 	})
 	if err != nil {
@@ -94,7 +94,7 @@ func (s *Service) syncGroup(ctx context.Context, id string) (View, error) {
 				}
 				c.ClosePending = false
 			}
-			out = view(c)
+			out = s.view(c)
 			return nil
 		}
 		r, e := s.groupCall(ctx, c, "poll", nil)
@@ -104,7 +104,7 @@ func (s *Service) syncGroup(ctx context.Context, id string) (View, error) {
 		if r.Closed {
 			closeGroup(c)
 			c.ClosePending = false
-			out = view(c)
+			out = s.view(c)
 			return nil
 		}
 		if g.Index == 0 && !g.Finalized {
@@ -161,7 +161,7 @@ func (s *Service) syncGroup(ctx context.Context, id string) (View, error) {
 				ack = append(ack, p.ID)
 			}
 		}
-		out = view(c)
+		out = s.view(c)
 		return nil
 	})
 	if err != nil {
@@ -175,7 +175,7 @@ func (s *Service) syncGroup(ctx context.Context, id string) (View, error) {
 			return e
 		}
 		if c.Closed {
-			out = view(c)
+			out = s.view(c)
 			return nil
 		}
 		if len(ack) > 0 {
@@ -186,7 +186,7 @@ func (s *Service) syncGroup(ctx context.Context, id string) (View, error) {
 			if r.Closed {
 				closeGroup(c)
 				c.ClosePending = false
-				out = view(c)
+				out = s.view(c)
 				return nil
 			}
 		}
@@ -208,7 +208,7 @@ func (s *Service) syncGroup(ctx context.Context, id string) (View, error) {
 			}
 			c.Outbox = c.Outbox[1:]
 		}
-		out = view(c)
+		out = s.view(c)
 		return nil
 	})
 	if err == nil {

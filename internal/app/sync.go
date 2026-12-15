@@ -117,7 +117,7 @@ func (s *Service) Sync(ctx context.Context, id string) (View, error) {
 				}
 				c.ClosePending = false
 			}
-			out = view(c)
+			out = s.view(c)
 			return nil
 		}
 		if !c.Admitted {
@@ -152,7 +152,7 @@ func (s *Service) Sync(ctx context.Context, id string) (View, error) {
 			}
 		}
 		if c.Closed {
-			out = view(c)
+			out = s.view(c)
 			return nil
 		}
 		r, e := s.call(ctx, c, "poll", nil)
@@ -163,7 +163,7 @@ func (s *Service) Sync(ctx context.Context, id string) (View, error) {
 			return e
 		}
 		if c.Closed {
-			out = view(c)
+			out = s.view(c)
 			return nil
 		}
 		// Commit and acknowledge the inbox even when the outbound queue is full.
@@ -182,7 +182,7 @@ func (s *Service) Sync(ctx context.Context, id string) (View, error) {
 			}
 		}
 		if c.Closed {
-			out = view(c)
+			out = s.view(c)
 			return nil
 		}
 		if c.Confirmed && c.PeerConfirmed {
@@ -252,7 +252,7 @@ func (s *Service) Sync(ctx context.Context, id string) (View, error) {
 				ack = append(ack, packet.ID)
 			}
 		}
-		out = view(c)
+		out = s.view(c)
 		return nil
 	})
 	if e != nil {
@@ -279,7 +279,7 @@ func (s *Service) Sync(ctx context.Context, id string) (View, error) {
 				return e
 			}
 		}
-		out = view(c)
+		out = s.view(c)
 		return nil
 	})
 	return out, e
@@ -293,7 +293,7 @@ func (s *Service) markRemoteClosed(id string) (View, error) {
 		}
 		closeConversation(c)
 		c.ClosePending = false
-		out = view(c)
+		out = s.view(c)
 		return nil
 	})
 	return out, e

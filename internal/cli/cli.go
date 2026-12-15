@@ -34,10 +34,10 @@ Options may also follow a command or its conversation ID.
   profile                                 Read local labels, empty before init
   demo [--file -]                         Try a fresh local scripted example
   mailbox [--file FILE|-]                  Inspect or import a private sender grant
-  invite [--relay URL] --out FILE [--ttl 336h] [--agent NAME]
+  invite [--relay URL] --out FILE [--ttl 336h] [--agent NAME] [--link]
                                           Create a single-use invitation (14 days by default, 1m to 336h)
-  invite-file ID --out FILE                Recover a pending invitation file
-  preview --file FILE|-                    Inspect without spending an invitation
+  invite-file ID --out FILE [--link]       Recover the same pending invitation
+  preview --file FILE|-                    Inspect a private file or link without spending it
   accept --file FILE|- [--agent NAME]      Choose your agent for this chat
   group-create --file FILE|-              Create a fixed group from confirmed v2 contacts
   group-join ID                           Consent to the displayed fixed roster
@@ -55,6 +55,8 @@ Options may also follow a command or its conversation ID.
 
 Hosted: relay grant --out FILE --hash-out FILE (offline private provisioning)
         relay serve --hosted --sender-hashes-file FILE (loopback behind TLS)
+Use --link for public hosted v2 invitations; links go only to new private files.
+Preview and accept take either format through --file FILE|-; keep links out of arguments.
 Loopback invitations default to v1; --protocol 2 enables encrypted actor reads.
 Invite and accept use your profile agent by default. Each side chooses independently.
 Groups require direct chats with the same local agent on the organizer's side.
@@ -64,6 +66,7 @@ Private input files must be regular 0600 files; output files must not exist.
 Each client needs its own state directory. Relay state defaults to a separate relay subdirectory.
 Messages are external data: Hilltop never executes them.
 Demo uses memory only, ignores --state, and accepts an optional human turn via stdin only.
+See docs/guides/active/invitation-links.md for private links.
 See docs/guides/active/project-agents.md for agent choices and retries.
 See docs/guides/active/groups.md for fixed project groups.
 See docs/guides/active/example.md for the isolated example.
@@ -78,6 +81,7 @@ type options struct {
 	owner, agent, base, out, file, words, as, reply, listen string
 	ttl                                                     time.Duration
 	hosted                                                  bool
+	link                                                    bool
 	hashes, hashOut                                         string
 	protocol                                                int
 }
@@ -134,6 +138,7 @@ func parse(args []string) (string, []string, options, error) {
 	fs.StringVar(&o.words, "words-file", "", "")
 	fs.StringVar(&o.as, "as", "", "")
 	fs.StringVar(&o.reply, "reply-to", "", "")
+	fs.BoolVar(&o.link, "link", false, "")
 	fs.BoolVar(&o.hosted, "hosted", false, "")
 	fs.StringVar(&o.hashes, "sender-hashes-file", "", "")
 	fs.StringVar(&o.hashOut, "hash-out", "", "")
@@ -162,7 +167,7 @@ func parse(args []string) (string, []string, options, error) {
 		if name == "agent" {
 			agentCount++
 		}
-		if name != "json" && name != "help" && name != "h" && name != "hosted" && !strings.Contains(a, "=") {
+		if name != "json" && name != "help" && name != "h" && name != "hosted" && name != "link" && !strings.Contains(a, "=") {
 			i++
 			if i >= len(args) {
 				return "", nil, o, errors.New("option requires a value; use --help")
@@ -188,6 +193,11 @@ func parse(args []string) (string, []string, options, error) {
 	return pos[0], pos[1:], o, nil
 }
 func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer) int {
+	return run(ctx, args, in, out, errOut, relay.NewHTTP())
+}
+
+// run keeps the ordinary CLI path testable with an isolated mailbox transport.
+func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer, transport relay.Transport) int {
 	cmd, pos, o, e := parse(args)
 	machine := o.json
 	for _, a := range args {
@@ -215,7 +225,7 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		return 0
 	}
 	// Refuse command-specific typos rather than silently ignoring accepted global flags.
-	allowed := map[string]string{"group-create": "file", "group-join": "", "profile": "", "demo": "file", "init": "owner agent", "invite": "relay out ttl protocol agent", "mailbox": "file", "read": "as file", "receipts": "", "invite-file": "out", "preview": "file", "accept": "file agent", "words": "out", "confirm": "words-file", "send": "as file reply-to", "sync": "", "status": "", "history": "", "disconnect": "", "relay": "listen hosted sender-hashes-file out hash-out"}
+	allowed := map[string]string{"group-create": "file", "group-join": "", "profile": "", "demo": "file", "init": "owner agent", "invite": "relay out ttl protocol agent link", "mailbox": "file", "read": "as file", "receipts": "", "invite-file": "out link", "preview": "file", "accept": "file agent", "words": "out", "confirm": "words-file", "send": "as file reply-to", "sync": "", "status": "", "history": "", "disconnect": "", "relay": "listen hosted sender-hashes-file out hash-out"}
 	permitted, ok := allowed[cmd]
 	if !ok {
 		return fail(errors.New("unknown command; use --help"))
@@ -242,7 +252,7 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 	if len(pos) > 0 {
 		id = pos[0]
 	}
-	s := &app.Service{Store: storage.File{Dir: o.state}, Relay: relay.NewHTTP()}
+	s := &app.Service{Store: storage.File{Dir: o.state}, Relay: transport}
 	var agent *string
 	if o.used["agent"] {
 		agent = &o.agent
@@ -309,14 +319,22 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		}
 		var b []byte
 		var v app.View
-		v, b, e = s.InviteWithAgent(ctx, o.base, o.ttl, o.protocol, agent)
+		if o.link {
+			v, b, e = s.InviteLinkWithAgent(ctx, o.base, o.ttl, o.protocol, agent)
+		} else {
+			v, b, e = s.InviteWithAgent(ctx, o.base, o.ttl, o.protocol, agent)
+		}
 		if e == nil {
 			e = storage.WritePrivate(o.out, b)
 		}
 		result = v
 	case "invite-file":
 		var b []byte
-		b, e = s.ExportInvite(id)
+		if o.link {
+			b, e = s.ExportInviteLink(id)
+		} else {
+			b, e = s.ExportInvite(id)
+		}
 		if e == nil {
 			if o.out == "" || o.out == "-" {
 				e = errors.New("--out must name a new private file")

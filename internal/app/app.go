@@ -2,6 +2,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
 	"encoding/hex"
@@ -95,11 +96,11 @@ func lookup(st *State, id string) (*Conversation, error) {
 	}
 	return c, nil
 }
-func view(c *Conversation) View {
+func (s *Service) view(c *Conversation) View {
 	if c.Group != nil {
 		return groupView(c)
 	}
-	v := View{SupportsGroups: c.Invitation.Version == 2 && c.PeerSupportsGroups, SupportsReads: c.Invitation.Version == 2, ID: c.ID, Status: "waiting_for_peer", Local: c.Local, Peer: c.Peer, Queued: len(c.Outbox), Messages: len(c.Messages), Next: "Hand off the private invitation, then sync."}
+	v := View{CanCopyLink: s.canCopyLink(c), SupportsGroups: c.Invitation.Version == 2 && c.PeerSupportsGroups, SupportsReads: c.Invitation.Version == 2, ID: c.ID, Status: "waiting_for_peer", Local: c.Local, Peer: c.Peer, Queued: len(c.Outbox), Messages: len(c.Messages), Next: "Hand off the private invitation, then sync."}
 	if !c.Closed && !(c.Confirmed && c.PeerConfirmed) {
 		v.Expires = c.Expires
 	}
@@ -133,11 +134,11 @@ func (s *Service) Status(id string) ([]View, error) {
 			if e != nil {
 				return e
 			}
-			out = append(out, view(c))
+			out = append(out, s.view(c))
 			return nil
 		}
 		for _, c := range st.Conversations {
-			out = append(out, view(c))
+			out = append(out, s.view(c))
 		}
 		return nil
 	})
@@ -154,6 +155,10 @@ func (s *Service) InviteVersion(ctx context.Context, base string, ttl time.Durat
 
 // InviteWithAgent selects the inviter's agent for a new chat. A nil agent uses the profile default.
 func (s *Service) InviteWithAgent(ctx context.Context, base string, ttl time.Duration, version int, agent *string) (View, []byte, error) {
+	return s.inviteWithAgent(ctx, base, ttl, version, agent, false)
+}
+
+func (s *Service) inviteWithAgent(ctx context.Context, base string, ttl time.Duration, version int, agent *string, link bool) (View, []byte, error) {
 	var c *Conversation
 	if base == "" {
 		if err := s.read(func(st *State) error {
@@ -171,6 +176,9 @@ func (s *Service) InviteWithAgent(ctx context.Context, base string, ttl time.Dur
 		if strings.HasPrefix(base, "https:") {
 			version = 2
 		}
+	}
+	if link && !supportsInvitationLink(version, base) {
+		return View{}, nil, unsupportedInvitationLink()
 	}
 	if (version != 1 && version != 2) || (strings.HasPrefix(base, "https:") && version != 2) {
 		return View{}, nil, errors.New("unsupported invitation protocol")
@@ -208,14 +216,39 @@ func (s *Service) InviteWithAgent(ctx context.Context, base string, ttl time.Dur
 		return View{}, nil, e
 	}
 	if _, e = s.Sync(ctx, c.ID); e != nil {
-		return view(c), nil, e
+		return s.view(c), nil, e
 	}
-	b, e := s.ExportInvite(c.ID)
-	return view(c), b, e
+	var b []byte
+	if link {
+		b, e = s.ExportInviteLink(c.ID)
+	} else {
+		b, e = s.ExportInvite(c.ID)
+	}
+	return s.view(c), b, e
 }
 func ParseInvite(b []byte, now time.Time) (Invite, error) {
+	// Links and old files converge before any ordinary validation or acceptance.
+	if len(b) > maxInvitationLink+2 {
+		return Invite{}, errors.New("invitation exceeds input limit")
+	}
+	trimmed := bytes.TrimSpace(b)
+	if !bytes.HasPrefix(trimmed, []byte("{")) {
+		decoded, err := decodeInvitationLink(trimmed)
+		if err != nil {
+			return Invite{}, err
+		}
+		i, err := parseInviteJSON(decoded, now)
+		if err == nil && !supportsInvitationLink(i.Version, i.Relay) {
+			return Invite{}, unsupportedInvitationLink()
+		}
+		return i, err
+	}
+	return parseInviteJSON(b, now)
+}
+
+func parseInviteJSON(b []byte, now time.Time) (Invite, error) {
 	var i Invite
-	if len(b) > 8192 || json.Unmarshal(b, &i) != nil || (i.Version != 1 && i.Version != 2) || len(i.ID) != 32 || len(i.Token) != 64 || len(i.Public) != 32 || !validIdentity(i.Person) {
+	if len(b) > maxInvitationJSON || json.Unmarshal(b, &i) != nil || (i.Version != 1 && i.Version != 2) || len(i.ID) != 32 || len(i.Token) != 64 || len(i.Public) != 32 || !validIdentity(i.Person) {
 		return i, errors.New("invalid invitation")
 	}
 	if x, e := hex.DecodeString(i.ID); e != nil || len(x) != 16 {
@@ -389,7 +422,7 @@ func (s *Service) Disconnect(id string) (View, error) {
 		} else {
 			closeConversation(c)
 		}
-		out = view(c)
+		out = s.view(c)
 		return nil
 	})
 	return out, e
