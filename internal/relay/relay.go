@@ -85,6 +85,10 @@ func NewProxiedGuestHTTP() *HTTP {
 	return h
 }
 
+// AllowsSenderGrants lets a local group proposal check its route before it
+// commits work that will require a grant at the first sync.
+func (h *HTTP) AllowsSenderGrants() bool { return !h.guestProxy }
+
 func guestProxyURL(req *http.Request) (*url.URL, error) {
 	// Only literal loopback passes ValidateURL for plain HTTP.
 	if req.URL.Scheme == "http" {
@@ -183,7 +187,7 @@ func (h *HTTP) Call(ctx context.Context, base string, r Request) (Response, erro
 	if strings.HasPrefix(base, "https:") && r.Version != 2 {
 		return out, errors.New("HTTPS requires protocol v2")
 	}
-	if r.Grant != "" && (h.guestProxy || (r.Op != "create" && r.Op != "group-create") || r.Version != 2 || base != ApprovedOrigin || !strings.HasPrefix(base, "https://")) {
+	if r.Grant != "" && (!h.AllowsSenderGrants() || (r.Op != "create" && r.Op != "group-create") || r.Version != 2 || base != ApprovedOrigin || !strings.HasPrefix(base, "https://")) {
 		return out, errors.New("sender grant endpoint refused")
 	}
 	wire := r

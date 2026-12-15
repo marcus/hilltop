@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -115,5 +116,18 @@ func TestHostedTLSMessageAndFourActorReads(t *testing.T) {
 		if bytes.Contains(store.snapshot, private) {
 			t.Fatal("hosted state exposed private content")
 		}
+	}
+	// The organizer has a valid grant. Refuse the proxied route before
+	// committing a hosted group, but allow the same input on a direct route.
+	input := GroupCreateInput{Title: "Synthetic group", Contacts: []string{v.ID}, AgentRosters: [][]string{{"Synthetic agent"}, {"Synthetic agent"}}}
+	guest := Service{Store: a.Store, Relay: relay.NewProxiedGuestHTTP()}
+	if _, err := guest.GroupCreate(input); err == nil || !strings.Contains(err.Error(), "direct connection") {
+		t.Fatal("proxied hosted creation should fail", err)
+	}
+	if views, err := a.Status(""); err != nil || len(views) != 1 {
+		t.Fatal("refused group changed state")
+	}
+	if _, err := a.GroupCreate(input); err != nil {
+		t.Fatal("direct hosted group refused", err)
 	}
 }

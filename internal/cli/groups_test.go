@@ -105,14 +105,15 @@ func TestCLIThreePeopleFixedGroup(t *testing.T) {
 		run(true, guest, nil, "sync", v.ID)
 		contacts = append(contacts, v.ID)
 	}
-	create := func() app.View {
+	create := func(options ...string) app.View {
 		t.Helper()
 		input, _ := json.Marshal(app.GroupCreateInput{Title: "Synthetic project", Contacts: contacts})
 		var v app.View
-		if json.Unmarshal(run(true, "a", input, "group-create", "--file", "-"), &v) != nil || v.Status != "forming" || v.Group == nil || len(v.Group.Participants) != 6 {
+		args := append([]string{"group-create", "--file", "-"}, options...)
+		if json.Unmarshal(run(true, "a", input, args...), &v) != nil || v.Status != "forming" || v.Group == nil || len(v.Group.Participants) != 6 {
 			t.Fatal("group create shape")
 		}
-		run(true, "a", nil, "sync", v.ID)
+		run(true, "a", nil, append([]string{"sync", v.ID}, options...)...)
 		for i, p := range people[1:] {
 			run(true, p, nil, "sync", contacts[i])
 			var views []app.View
@@ -122,7 +123,8 @@ func TestCLIThreePeopleFixedGroup(t *testing.T) {
 		}
 		return v
 	}
-	v := create()
+	// A guest network preference must leave these loopback contacts direct.
+	v := create("--use-https-proxy")
 	id := v.ID
 	run(false, "a", []byte("too early"), "send", id, "--as", "user", "--file", "-")
 	run(true, "b", nil, "group-join", id)

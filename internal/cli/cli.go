@@ -287,7 +287,7 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 	if len(pos) > 0 {
 		id = pos[0]
 	}
-	if o.useHTTPSProxy && (cmd == "group-create" || (cmd == "invite" && (o.base == "" || o.base == relay.ApprovedOrigin))) {
+	if o.useHTTPSProxy && cmd == "invite" && (o.base == "" || o.base == relay.ApprovedOrigin) {
 		return fail(errors.New("starting a hosted conversation requires a direct connection without --use-https-proxy"))
 	}
 	if transport == nil {

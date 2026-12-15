@@ -141,8 +141,13 @@ func (s *Service) GroupCreate(in GroupCreateInput) (View, error) {
 				members[i].Agents = append([]string(nil), in.AgentRosters[i]...)
 			}
 		}
-		if base == relay.ApprovedOrigin && (st.Mailbox == nil || st.Mailbox.Relay != base) {
-			return errors.New("import a private sender grant before creating hosted groups")
+		if base == relay.ApprovedOrigin {
+			if route, ok := s.Relay.(interface{ AllowsSenderGrants() bool }); ok && !route.AllowsSenderGrants() {
+				return errors.New("starting a hosted group requires a direct connection")
+			}
+			if st.Mailbox == nil || st.Mailbox.Relay != base {
+				return errors.New("import a private sender grant before creating hosted groups")
+			}
 		}
 		if base == "" {
 			return errors.New("invalid mailbox")
