@@ -48,6 +48,14 @@ func TestSyntheticTLSHostedGrantPinRedirectAndVersion(t *testing.T) {
 	tr.Proxy = func(*http.Request) (*url.URL, error) { t.Error("proxy used"); return nil, nil }
 	client.Transport = tr
 	h := &HTTP{Client: client}
+	if err := h.CheckMailbox(t.Context()); err != nil {
+		t.Fatal("health check failed", err)
+	}
+	redirects = true
+	if err := h.CheckMailbox(t.Context()); err == nil {
+		t.Fatal("health check followed a redirect")
+	}
+	redirects = false
 	_, pub, _ := cryptokit.Keypair()
 	req := Request{Version: 2, Op: "create", ID: cryptokit.ID(), Auth: cryptokit.Token(), Public: pub, InviteHash: cryptokit.Hash(cryptokit.Token()), Expires: time.Now().Add(time.Minute).Unix()}
 	if _, err := h.Call(t.Context(), ApprovedOrigin, req); err == nil {

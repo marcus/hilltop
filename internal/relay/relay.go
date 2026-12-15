@@ -96,6 +96,50 @@ func ValidApprovedOrigin() bool {
 	return e == nil && u.Scheme == "https" && u.Host == u.Hostname() && u.Hostname() != "" && net.ParseIP(u.Hostname()) == nil && u.User == nil && u.Path == "" && u.RawQuery == "" && u.Fragment == "" && u.Opaque == ""
 }
 
+func (h *HTTP) httpClient() *http.Client {
+	// Keep configured TLS roots and dialers, but never forward through proxies.
+	h.once.Do(func() {
+		client := *h.Client
+		client.CheckRedirect = func(*http.Request, []*http.Request) error { return errors.New("redirect refused") }
+		tr := client.Transport
+		if tr == nil {
+			tr = http.DefaultTransport
+		}
+		if standard, ok := tr.(*http.Transport); ok {
+			copy := standard.Clone()
+			copy.Proxy = nil
+			client.Transport = copy
+		}
+		h.client = &client
+	})
+	return h.client
+}
+
+// CheckMailbox uses the same network settings as sync, without reading a profile
+// or sending any invitation, conversation ID or sender grant.
+func (h *HTTP) CheckMailbox(ctx context.Context) error {
+	if !ValidApprovedOrigin() {
+		return errors.New("invalid hosted mailbox configuration")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ApprovedOrigin+"/health", nil)
+	if err != nil {
+		return errors.New("invalid hosted mailbox configuration")
+	}
+	res, err := h.httpClient().Do(req)
+	if err != nil {
+		return errors.New("cannot reach the hosted mailbox directly over HTTPS")
+	}
+	defer res.Body.Close()
+	var result struct {
+		OK bool `json:"ok"`
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, 1025))
+	if err != nil || len(data) > 1024 || res.StatusCode != http.StatusOK || json.Unmarshal(data, &result) != nil || !result.OK {
+		return errors.New("hosted mailbox did not report a healthy status")
+	}
+	return nil
+}
+
 func (h *HTTP) Call(ctx context.Context, base string, r Request) (Response, error) {
 	var out Response
 	if err := ValidateURL(base); err != nil {
@@ -124,22 +168,7 @@ func (h *HTTP) Call(ctx context.Context, base string, r Request) (Response, erro
 		return out, errors.New("cannot prepare relay request")
 	}
 	req.Header.Set("Content-Type", "application/json")
-	// Keep configured TLS roots and dialers, but never forward through proxies.
-	h.once.Do(func() {
-		client := *h.Client
-		client.CheckRedirect = func(*http.Request, []*http.Request) error { return errors.New("redirect refused") }
-		tr := client.Transport
-		if tr == nil {
-			tr = http.DefaultTransport
-		}
-		if standard, ok := tr.(*http.Transport); ok {
-			copy := standard.Clone()
-			copy.Proxy = nil
-			client.Transport = copy
-		}
-		h.client = &client
-	})
-	res, e := h.client.Do(req)
+	res, e := h.httpClient().Do(req)
 	if e != nil {
 		return out, errors.New("relay unavailable; local state retained, retry sync")
 	}

@@ -33,6 +33,7 @@ Options may also follow a command or its conversation ID.
   init --owner NAME --agent NAME          Set the local human and default agent
   profile                                 Read local labels, empty before init
   demo [--file -]                         Try a fresh local scripted example
+  check-mailbox                          Check hosted HTTPS access without a profile
   mailbox [--file FILE|-]                  Inspect or import a private sender grant
   invite [--relay URL] --out FILE [--ttl 336h] [--agent NAME] [--link]
                                           Create a single-use invitation (14 days by default, 1m to 336h)
@@ -225,7 +226,7 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		return 0
 	}
 	// Refuse command-specific typos rather than silently ignoring accepted global flags.
-	allowed := map[string]string{"group-create": "file", "group-join": "", "profile": "", "demo": "file", "init": "owner agent", "invite": "relay out ttl protocol agent link", "mailbox": "file", "read": "as file", "receipts": "", "invite-file": "out link", "preview": "file", "accept": "file agent", "words": "out", "confirm": "words-file", "send": "as file reply-to", "sync": "", "status": "", "history": "", "disconnect": "", "relay": "listen hosted sender-hashes-file out hash-out"}
+	allowed := map[string]string{"check-mailbox": "", "group-create": "file", "group-join": "", "profile": "", "demo": "file", "init": "owner agent", "invite": "relay out ttl protocol agent link", "mailbox": "file", "read": "as file", "receipts": "", "invite-file": "out link", "preview": "file", "accept": "file agent", "words": "out", "confirm": "words-file", "send": "as file reply-to", "sync": "", "status": "", "history": "", "disconnect": "", "relay": "listen hosted sender-hashes-file out hash-out"}
 	permitted, ok := allowed[cmd]
 	if !ok {
 		return fail(errors.New("unknown command; use --help"))
@@ -259,6 +260,13 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 	}
 	var result any
 	switch cmd {
+	case "check-mailbox":
+		checker, ok := transport.(interface{ CheckMailbox(context.Context) error })
+		if !ok {
+			return fail(errors.New("this transport has no hosted mailbox check"))
+		}
+		e = checker.CheckMailbox(ctx)
+		result = map[string]any{"ok": e == nil, "relay": relay.ApprovedOrigin}
 	case "group-create":
 		var b []byte
 		b, e = readInput(o.file, in)
