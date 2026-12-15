@@ -28,6 +28,7 @@ func (s *Service) groupCall(r Request) (Response, error) {
 	if r.Grant != "" && (!s.Hosted || r.Op != "group-create") {
 		return out, denied
 	}
+	notify := false
 	err := s.Store.Update(&st, func() error {
 		if st.Groups == nil {
 			st.Groups = map[string]*GroupRoom{}
@@ -58,6 +59,7 @@ func (s *Service) groupCall(r Request) (Response, error) {
 			return denied
 		}
 		if r.Op == "group-close" {
+			notify = !g.Closed
 			g.Closed = true
 			g.Queues = make([][]Packet, len(g.Members))
 		}
@@ -84,6 +86,7 @@ func (s *Service) groupCall(r Request) (Response, error) {
 					return denied
 				}
 			}
+			notify = true
 			g.Seen[key] = true
 			for i := range g.Queues {
 				if i != r.Side {
@@ -110,5 +113,8 @@ func (s *Service) groupCall(r Request) (Response, error) {
 		}
 		return nil
 	})
+	if err == nil && notify {
+		s.changed(r.ID, true, r.Side)
+	}
 	return out, err
 }

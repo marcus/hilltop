@@ -406,3 +406,25 @@ func TestPrepareCatchesFirstMessageAfterConfirmation(t *testing.T) {
 		t.Fatal("repeated a notification")
 	}
 }
+
+func TestLocalEventDrainsWithoutMailboxCalls(t *testing.T) {
+	f := setup(t)
+	if _, e := f.bind(first, "Oak"); e != nil {
+		t.Fatal(e)
+	}
+	f.localOnly = true
+	c := f.chats[first]
+	c.offline = true
+	for i := 1; i <= batchSize+1; i++ {
+		c.add(i, false)
+	}
+	if _, e := f.once(); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := f.once(); e != nil {
+		t.Fatal(e)
+	}
+	if len(f.sent) != 2 || c.syncs != 0 {
+		t.Fatal("expected one notification per batch, no sync or duplicates")
+	}
+}

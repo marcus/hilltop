@@ -43,6 +43,7 @@ Options may also follow a command or its conversation ID.
   group-create --file FILE|-              Create a fixed group from confirmed v2 contacts
   chat-label ID --file FILE|-             Edit private localTitle / invitationFor JSON
   group-join ID                           Consent to the displayed fixed roster
+  listen [ID] [--file -]                  Sync on mailbox events, stream JSON lines; - stops at stdin EOF
   sync ID                                 Send queued work, receive, and issue receipts
   conversation-info ID --json             Read agents, mention tokens and observed evidence
   catch-up [ID] [--sync] [--participant ID] [--file -]
@@ -260,7 +261,7 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		return 0
 	}
 	// Refuse command-specific typos rather than silently ignoring accepted global flags.
-	allowed := map[string]string{"conversation-info": "", "catch-up": "sync participant file", "reply": "file sync chat participant", "agreement": "file accept", "test-connection": "", "guest-setup": "owner agent file accept", "chat-label": "file", "agent-check": "participant", "wake": "action file", "check-mailbox": "", "group-create": "file", "group-join": "", "profile": "", "demo": "file", "init": "owner agent", "invite": "relay out ttl protocol agent link", "mailbox": "file", "read": "as file participant sync", "receipts": "", "invite-file": "out link", "preview": "file", "accept": "file agent", "words": "out", "confirm": "words-file", "send": "as file reply-to participant", "sync": "", "status": "", "history": "", "disconnect": "", "relay": "listen hosted sender-hashes-file out hash-out"}
+	allowed := map[string]string{"listen": "file", "conversation-info": "", "catch-up": "sync participant file", "reply": "file sync chat participant", "agreement": "file accept", "test-connection": "", "guest-setup": "owner agent file accept", "chat-label": "file", "agent-check": "participant", "wake": "action file", "check-mailbox": "", "group-create": "file", "group-join": "", "profile": "", "demo": "file", "init": "owner agent", "invite": "relay out ttl protocol agent link", "mailbox": "file", "read": "as file participant sync", "receipts": "", "invite-file": "out link", "preview": "file", "accept": "file agent", "words": "out", "confirm": "words-file", "send": "as file reply-to participant", "sync": "", "status": "", "history": "", "disconnect": "", "relay": "listen hosted sender-hashes-file out hash-out"}
 	permitted, ok := allowed[cmd]
 	if !ok {
 		return fail(errors.New("unknown command; use --help"))
@@ -280,7 +281,7 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		}
 	}
 	one := cmd == "conversation-info" || cmd == "reply" || cmd == "agreement" || cmd == "test-connection" || cmd == "chat-label" || cmd == "agent-check" || cmd == "wake" || cmd == "group-join" || cmd == "read" || cmd == "receipts" || cmd == "sync" || cmd == "words" || cmd == "confirm" || cmd == "send" || cmd == "history" || cmd == "disconnect" || cmd == "invite-file"
-	if (one && len(pos) != 1) || (!one && cmd != "status" && cmd != "catch-up" && cmd != "relay" && len(pos) != 0) || ((cmd == "status" || cmd == "catch-up") && len(pos) > 1) {
+	if (one && len(pos) != 1) || (!one && cmd != "listen" && cmd != "status" && cmd != "catch-up" && cmd != "relay" && len(pos) != 0) || ((cmd == "listen" || cmd == "status" || cmd == "catch-up") && len(pos) > 1) {
 		return fail(errors.New("wrong number of arguments; use --help"))
 	}
 	id := ""
@@ -304,6 +305,24 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 	}
 	var result any
 	switch cmd {
+	case "listen":
+		if o.used["file"] && o.file != "-" {
+			return fail(errors.New("listen accepts only --file - for parent lifetime"))
+		}
+		live, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if o.file == "-" {
+			go func() { _, _ = io.Copy(io.Discard, in); stop() }()
+		}
+		changes, err := (storage.File{Dir: o.state}).Changes(live)
+		if err != nil {
+			return fail(errors.New("cannot subscribe to local changes"))
+		}
+		err = s.Listen(live, id, changes, func(ev app.InboxEvent) error { return emit(out, ev, true) })
+		if err != nil && live.Err() == nil {
+			return fail(err)
+		}
+		return 0
 	case "conversation-info":
 		result, e = s.ConversationInfo(id)
 	case "catch-up":

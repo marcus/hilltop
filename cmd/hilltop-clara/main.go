@@ -18,6 +18,7 @@ const help = `hilltop-clara --dir PRIVATE_DIR [--state HILLTOP_DIR] COMMAND [--j
   bind ID NAME     Link a connected conversation to a local Clara agent
   list | status    Show pins, progress and last errors without syncing
   unbind ID        Remove one link and its progress
+  deliver --as ID  Notify from committed local messages after an event, without syncing
   once --as ID     Sync linked chats and notify as the dedicated Comms sender
 
 Use a separate private directory per Hilltop profile. Provision its sender.json
@@ -93,7 +94,8 @@ func run(args []string) (report, error) {
 		return b.unbind(pos[1])
 	case len(pos) == 1 && (pos[0] == "list" || pos[0] == "status") && *sender == "":
 		return b.list()
-	case len(pos) == 1 && pos[0] == "once":
+	case len(pos) == 1 && (pos[0] == "once" || pos[0] == "deliver"):
+		b.localOnly = pos[0] == "deliver"
 		if err := storage.PrivateDir(root); err != nil {
 			return report{}, err
 		}
@@ -102,7 +104,7 @@ func run(args []string) (report, error) {
 		}
 		data, err := storage.ReadPrivate(contextFile)
 		if err != nil || json.Unmarshal(data, &context) != nil || !agentID.MatchString(*sender) || context.AgentID != *sender {
-			return report{}, errors.New("once needs --as with the stable agent ID from private sender.json")
+			return report{}, errors.New("delivery needs --as with the stable agent ID from private sender.json")
 		}
 		return b.once()
 	default:

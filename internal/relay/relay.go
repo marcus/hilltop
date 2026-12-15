@@ -240,6 +240,7 @@ type Service struct {
 	Now          func() time.Time
 	Hosted       bool
 	SenderHashes []string
+	listeners    map[*listener]struct{}
 }
 
 var denied = errors.New("request refused")
@@ -294,6 +295,7 @@ func (s *Service) Call(r Request) (Response, error) {
 		}
 		state = State{}
 	}
+	notify := false
 	err := s.Store.Update(&state, func() error {
 		if state.Rooms == nil {
 			state.Rooms = map[string]*Room{}
@@ -344,6 +346,7 @@ func (s *Service) Call(r Request) (Response, error) {
 				if room.Closed || now.Unix() >= room.Expires || !equal(room.InviteHash, r.InviteHash) || len(r.Public) != 32 || len(r.Handshake) == 0 || len(r.Handshake) > MaxPacket {
 					return denied
 				}
+				notify = true
 				room.Auth[1] = cryptokit.Hash(r.Auth)
 				room.Public[1] = r.Public
 				room.Handshake = r.Handshake
@@ -352,6 +355,7 @@ func (s *Service) Call(r Request) (Response, error) {
 		} else if !equal(room.Auth[r.Side], cryptokit.Hash(r.Auth)) {
 			return denied
 		}
+		wasClosed := room.Closed
 		if len(room.Confirm[0]) == 0 || len(room.Confirm[1]) == 0 {
 			if now.Unix() >= room.Expires {
 				room.Closed = true
@@ -361,6 +365,7 @@ func (s *Service) Call(r Request) (Response, error) {
 			room.Closed = true
 		}
 		if room.Closed {
+			notify = !wasClosed
 			room.Queue = [2][]Packet{}
 			out.Closed = true
 			return nil
@@ -375,6 +380,7 @@ func (s *Service) Call(r Request) (Response, error) {
 			if len(room.Confirm[r.Side]) > 0 && !bytes.Equal(room.Confirm[r.Side], r.Packet.Data) {
 				return denied
 			}
+			notify = len(room.Confirm[r.Side]) == 0
 			room.Confirm[r.Side] = r.Packet.Data
 		case "send":
 			if len(room.Confirm[0]) == 0 || len(room.Confirm[1]) == 0 || !validHex(r.Packet.ID, 16) || len(r.Packet.Data) == 0 || len(r.Packet.Data) > MaxPacket {
@@ -385,6 +391,7 @@ func (s *Service) Call(r Request) (Response, error) {
 				if len(room.Queue[peer]) >= 256 || len(room.Seen) >= seenLimit(room.Version) {
 					return denied
 				}
+				notify = true
 				room.Seen[key] = true
 				room.Queue[peer] = append(room.Queue[peer], r.Packet)
 			}
@@ -414,6 +421,9 @@ func (s *Service) Call(r Request) (Response, error) {
 		}
 		return nil
 	})
+	if err == nil && notify {
+		s.changed(r.ID, false, r.Side)
+	}
 	return out, err
 }
 
@@ -543,5 +553,6 @@ func (s *Service) Handler() http.Handler {
 		mux.HandleFunc("POST /v1", handle(1))
 	}
 	mux.HandleFunc("POST /v2", handle(2))
+	mux.HandleFunc("POST /v2/events", s.events)
 	return mux
 }

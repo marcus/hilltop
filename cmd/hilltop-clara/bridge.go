@@ -10,10 +10,11 @@ import (
 )
 
 type bridge struct {
-	store   storage.Store
-	profile string
-	call    command
-	sender  string
+	localOnly bool
+	store     storage.Store
+	profile   string
+	call      command
+	sender    string
 }
 
 type snapshot struct {
@@ -111,35 +112,42 @@ func (b bridge) once() (report, error) {
 	// Reload under the adapter lock for each chat. Unbind cannot race a send,
 	// and an interruption later in the run preserves earlier successes.
 	for _, id := range slices.Sorted(maps.Keys(out.Links)) {
-		var count int
-		result, err := b.update(func(links map[string]pin) error {
-			p, ok := links[id]
-			if !ok {
+		for {
+			var count int
+			result, err := b.update(func(links map[string]pin) error {
+				p, ok := links[id]
+				if !ok {
+					return nil
+				}
+				var err error
+				count, err = b.deliver(id, &p)
+				// A single saved change may contain more than one notification
+				// batch. Persist each batch before starting the next one.
+				p.Error = ""
+				switch err {
+				case nil:
+					p.Status = "connected"
+				case errPending:
+					p.Status = "pending"
+				case errDisconnected:
+					p.Status = "disconnected"
+				default:
+					p.Error = err.Error()
+					failed = true
+				}
+				links[id] = p
 				return nil
+			})
+			if err != nil {
+				return out, err
 			}
-			var err error
-			count, err = b.deliver(id, &p)
-			p.Error = ""
-			switch err {
-			case nil:
-				p.Status = "connected"
-			case errPending:
-				p.Status = "pending"
-			case errDisconnected:
-				p.Status = "disconnected"
-			default:
-				p.Error = err.Error()
-				failed = true
+			out.Links = result.Links
+			if count > 0 {
+				out.Delivered[id] += count
 			}
-			links[id] = p
-			return nil
-		})
-		if err != nil {
-			return out, err
-		}
-		out.Links = result.Links
-		if count > 0 {
-			out.Delivered[id] = count
+			if !b.localOnly || count < batchSize {
+				break
+			}
 		}
 	}
 	if failed {
@@ -157,7 +165,11 @@ func (b bridge) deliver(id string, p *pin) (int, error) {
 	if p.Status == "disconnected" {
 		return 0, errDisconnected // Closing a chat is permanent.
 	}
-	v, err := b.chat("sync", id)
+	op := "sync"
+	if b.localOnly {
+		op = "status"
+	}
+	v, err := b.chat(op, id)
 	if err != nil {
 		return 0, err
 	}
