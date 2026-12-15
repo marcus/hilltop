@@ -181,3 +181,75 @@ func TestAgentEventsScopeAndReadEvidence(t *testing.T) {
 		}
 	}
 }
+
+// A failed close has no open subscription left to supply a reconnect event.
+// Retry only the committed write, including when it is the last chat.
+func TestListenRetriesOfflineClosureWithoutInboxFetches(t *testing.T) {
+	for _, group := range []bool{false, true} {
+		op := "close"
+		if group {
+			op = "group-close"
+		}
+		t.Run(op, func(t *testing.T) {
+			var local, peer *Service
+			var id string
+			var r *localRelay
+			if group {
+				ss, mailbox, room := groupFixture(t)
+				local, peer, r, id = ss[1], ss[0], mailbox, room
+			} else {
+				f, room := pairV2(t)
+				local, peer, r, id = f.a, f.b, f.r, room
+			}
+			route := &closeOnlyTransport{localEventRelay: localEventRelay{r}}
+			local.Relay = route
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			changes := make(chan struct{}, 1)
+			attempts := 0
+			err := local.Listen(ctx, id, changes, func(ev InboxEvent) error {
+				switch ev.Event {
+				case "listening":
+					if _, err := local.Disconnect(id); err != nil {
+						return err
+					}
+					changes <- struct{}{}
+				case "sync_failed":
+					attempts++
+					if attempts != 1 {
+						t.Fatal("unexpected extra failure")
+					}
+					route.online = true
+				case "synced":
+					cancel()
+				}
+				return nil
+			})
+			if err != nil || ctx.Err() != context.Canceled || attempts != 1 || len(route.ops) != 2 || route.ops[0] != op || route.ops[1] != op {
+				t.Fatalf("expected one failed and one successful %s, got %v (%v)", op, route.ops, err)
+			}
+			rows, err := local.Status(id)
+			if err != nil || rows[0].ClosePending || rows[0].Status != "disconnected" {
+				t.Fatal("closure still pending")
+			}
+			remote, err := peer.Sync(t.Context(), id)
+			if err != nil || remote.Status != "disconnected" {
+				t.Fatal("peer did not learn of closure")
+			}
+		})
+	}
+}
+
+type closeOnlyTransport struct {
+	localEventRelay
+	online bool
+	ops    []string
+}
+
+func (r *closeOnlyTransport) Call(ctx context.Context, url string, req relay.Request) (relay.Response, error) {
+	r.ops = append(r.ops, req.Op)
+	if !r.online {
+		return relay.Response{}, context.DeadlineExceeded
+	}
+	return r.localEventRelay.Call(ctx, url, req)
+}

@@ -111,6 +111,32 @@ func (s *Service) Listen(ctx context.Context, id string, changes <-chan struct{}
 	var expiring string
 	attempted := map[string]int64{}
 	notify := func(kind, key string) error { return emit(InboxEvent{kind, key}) }
+	// A local disconnect permanently closes the chat and removes its stream.
+	// Keep failed closure writes independent of that stream. No inbox requests
+	// or reconnect events are needed, even if this was the last subscription.
+	pendingCloses := map[string]bool{}
+	var retryClose <-chan time.Time
+	closeDelay := time.Second
+	sendClose := func(key string) error {
+		if s.syncEvent(ctx, key) {
+			delete(pendingCloses, key)
+			return notify("synced", key)
+		}
+		if !pendingCloses[key] {
+			pendingCloses[key] = true
+			return notify("sync_failed", key)
+		}
+		return nil
+	}
+	scheduleClose := func() {
+		if len(pendingCloses) == 0 {
+			retryClose = nil
+			closeDelay = time.Second
+		} else if retryClose == nil {
+			retryClose = time.After(closeDelay)
+			closeDelay = min(time.Minute, 2*closeDelay)
+		}
+	}
 	refresh := func() error {
 		var st State
 		if e := s.Store.Read(&st); e != nil {
@@ -149,12 +175,20 @@ func (s *Service) Listen(ctx context.Context, id string, changes <-chan struct{}
 					return e
 				}
 			}
-			if c.Closed || !c.Admitted {
-				if (c.ClosePending || !c.Closed) && last == nil && previous == nil {
-					if !s.syncEvent(ctx, key) {
-						if e := notify("sync_failed", key); e != nil {
-							return e
-						}
+			if c.Closed {
+				if !c.ClosePending {
+					delete(pendingCloses, key)
+				} else if !pendingCloses[key] {
+					if e := sendClose(key); e != nil {
+						return e
+					}
+				}
+				continue
+			}
+			if !c.Admitted {
+				if previous == nil && !s.syncEvent(ctx, key) {
+					if e := notify("sync_failed", key); e != nil {
+						return e
 					}
 				}
 				continue
@@ -197,6 +231,7 @@ func (s *Service) Listen(ctx context.Context, id string, changes <-chan struct{}
 			streams[origin] = l
 			go l.run(work, t, origin, updates)
 		}
+		scheduleClose()
 		previous = st.Conversations
 		return nil
 	}
@@ -217,6 +252,17 @@ func (s *Service) Listen(ctx context.Context, id string, changes <-chan struct{}
 			if e := refresh(); e != nil {
 				return e
 			}
+		case <-retryClose:
+			retryClose = nil
+			for key := range pendingCloses {
+				if ctx.Err() != nil {
+					return nil
+				}
+				if e := sendClose(key); e != nil {
+					return e
+				}
+			}
+			scheduleClose()
 		case <-deadline:
 			attempted[expiring] = previous[expiring].Expires
 			if !s.syncEvent(ctx, expiring) {
