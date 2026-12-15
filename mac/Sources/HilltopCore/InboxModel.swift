@@ -659,6 +659,14 @@ public final class InboxModel: ObservableObject {
         uiState.fields[field.rawValue + ":" + scope] = nil
         scheduleSave()
     }
+    public var invitationsExpanded: Bool {
+        get { uiState.invitationsExpanded }
+        set {
+            guard newValue != uiState.invitationsExpanded else { return }
+            uiState.invitationsExpanded = newValue
+            scheduleSave()
+        }
+    }
     public var chosenGroupContacts: [String] { uiState.groupContacts }
     public func setGroupContacts(_ ids: [String]) { uiState.groupContacts = ids; scheduleSave() }
     public func rosterDraft(for id: String) -> [String] { Array(((uiState.rosterDrafts[id] ?? []) + ["", ""]).prefix(2)) }

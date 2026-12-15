@@ -10,6 +10,7 @@ public struct UIState: Codable, Equatable, Sendable {
     public var version = 2
     public var drafts: [String: String] = [:]
     public var selected: String?
+    public var invitationsExpanded = true
     public var replies: [String: String] = [:]
     public var readingAnchors: [String: String] = [:]
     public var fields: [String: String] = [:]
@@ -26,6 +27,7 @@ public struct UIState: Codable, Equatable, Sendable {
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
         drafts = try c.decodeIfPresent([String: String].self, forKey: .drafts) ?? [:]
         selected = try c.decodeIfPresent(String.self, forKey: .selected)
+        invitationsExpanded = try c.decodeIfPresent(Bool.self, forKey: .invitationsExpanded) ?? true
         replies = try c.decodeIfPresent([String: String].self, forKey: .replies) ?? [:]
         readingAnchors = try c.decodeIfPresent([String: String].self, forKey: .readingAnchors) ?? [:]
         // Only named, safe form fields are supported. Invitation input and matching words have

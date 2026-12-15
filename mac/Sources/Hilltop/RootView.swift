@@ -112,10 +112,12 @@ struct Sidebar: View {
                 Text(search.isEmpty ? "No chats yet" : "No matching chats").foregroundStyle(.secondary)
             }
             if !invitations.isEmpty {
-                Section("Invitations") {
+                Section(isExpanded: search.isEmpty ? $model.invitationsExpanded : .constant(true)) {
                     ForEach(invitations) { chat in
                         ChatRow(chat: chat).tag(InboxModel.Selection.chat(chat.id)).id("invitation-" + chat.id)
                     }
+                } header: {
+                    Text("Invitations (\(invitations.count))")
                 }
             }
             if !chats.isEmpty {
@@ -139,6 +141,9 @@ struct Sidebar: View {
         .remember($search, .search)
         .onChange(of: search) { _, text in if !text.isEmpty { closed = true } }
         .listStyle(.sidebar)
+        // Keep the native selection tall enough for both lines as the same
+        // conversation moves from Invitations to Chats.
+        .environment(\.defaultMinListRowHeight, 44)
         .onChange(of: model.selection) { _, new in
             if new == .example, model.example == nil {
                 Task { await model.openExampleConversation() }

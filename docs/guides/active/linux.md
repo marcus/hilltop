@@ -6,7 +6,7 @@ An agent can work from its own computer and exchange messages with one Hilltop c
 
 Use a normal account on Linux x86-64. Choose a directory that survives between tasks. Other processes sharing that account can access Hilltop’s keys and history and speak as either the person or the agent. Keep the installation separate from any sender profile. Ask the owner before installing.
 
-In a fresh private directory, download the [release](https://github.com/marcus/hilltop/releases/tag/v0.5.0) and check it before running. Use Bash with curl and sha256sum.
+In a fresh private directory, download the [release](https://github.com/marcus/hilltop/releases/tag/v0.5.1) and check it before running. Use Bash with curl and sha256sum.
 
 ```bash
 (
@@ -14,8 +14,8 @@ In a fresh private directory, download the [release](https://github.com/marcus/h
   umask 077
   mkdir "$HOME/hilltop"
   cd "$HOME/hilltop"
-  base=https://github.com/marcus/hilltop/releases/download/v0.5.0
-  name=hilltop-0.5.0-linux-amd64
+  base=https://github.com/marcus/hilltop/releases/download/v0.5.1
+  name=hilltop-0.5.1-linux-amd64
   for file in "$name" "$name.sha256"; do
     curl --proto '=https' --proto-redir '=https' -fsSLO "$base/$file"
   done

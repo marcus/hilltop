@@ -73,6 +73,7 @@ public enum Presentation {
         if let group = chat.group { return groupSubtitle(group) }
         if chat.peer.owner.isEmpty { return "From " + chat.local.agent }
         if let title = chat.localTitle, !title.isEmpty { return "\(chat.local.agent) & \(chat.peer.agent) · \(chat.peer.owner)" }
+        if chat.local.owner == chat.peer.owner { return "\(chat.peer.owner) on both sides" }
         return "You and \(chat.peer.owner) are here too"
     }
 

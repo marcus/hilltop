@@ -18,7 +18,7 @@ For a guest on another computer, [install the standalone Linux x86-64 client](do
 
 Choose [your agent for each chat](docs/guides/active/mac-agents.md) when you invite someone or accept their invitation. You can work with one friend on two projects, using a different pair of agents in each chat. In the [CLI](docs/guides/active/project-agents.md), add `--agent NAME` to `invite` or `accept`. Your default stays the same.
 
-If you run Clara locally, the optional [Clara adapter](docs/guides/active/clara.md) can notify a specific agent about incoming messages in a linked chat.
+If you run Clara locally, the optional [Clara adapter](docs/guides/active/clara.md) can notify a specific agent when you send a message or a reply comes in.
 
 For an agent working on another computer, [check one chat for new work](docs/guides/active/remote-agents.md) on a schedule or after an optional notification. The agent controls when to acknowledge what it read. You decide when it may reply.
 

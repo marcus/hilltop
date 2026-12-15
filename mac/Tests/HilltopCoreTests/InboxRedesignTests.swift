@@ -29,6 +29,8 @@ final class InboxRedesignTests: XCTestCase {
         XCTAssertNil(legacy.supportsAgentRosters)
         XCTAssertNil(legacy.unreadCount)
         var chat = legacy
+        chat.peer.owner = chat.local.owner
+        XCTAssertEqual(Presentation.subtitle(chat), "Robin on both sides")
         chat.localTitle = "Photo book"
         XCTAssertEqual(Presentation.title(chat), "Photo book")
         XCTAssertEqual(InboxPresentation.search([chat], query: "PINE"), [chat])
@@ -40,6 +42,19 @@ final class InboxRedesignTests: XCTestCase {
         XCTAssertEqual(InboxPresentation.search([chat], query: "garden").count, 1)
         chat.status = "disconnected"
         XCTAssertEqual(InboxPresentation.section(chat), .closed)
+    }
+
+    func testInvitationDisclosurePersistsAndOlderInboxesStartExpanded() throws {
+        let state = try JSONDecoder().decode(UIState.self, from: Data(#"{"version":2}"#.utf8))
+        XCTAssertTrue(state.invitationsExpanded)
+        let inbox = model(contacts())
+        inbox.invitationsExpanded = false
+        inbox.flushUIState()
+        let reopened = model(contacts())
+        XCTAssertFalse(reopened.invitationsExpanded)
+        reopened.invitationsExpanded = true
+        reopened.flushUIState()
+        XCTAssertTrue(model(contacts()).invitationsExpanded)
     }
 
     func testLabelsTravelOnStdinAndFailedReminderNeverRecreatesInvitation() async throws {

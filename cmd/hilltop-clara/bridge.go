@@ -179,12 +179,19 @@ func (b bridge) deliver(id string, p *pin) (int, error) {
 	// not affect delivery. Never use a peer's timestamp to order messages.
 	end := p.Cursor
 	var ids []string
-	for end < len(history) && len(ids) < batchSize {
+	// A local send can append a new message between sync and history.
+	// Leave anything newer than the synced snapshot for the next pass.
+	for end < *v.Messages && len(ids) < batchSize {
 		m := history[end]
 		if !hilltopID.MatchString(m.ID) || m.Outgoing == nil {
 			return 0, errors.New("invalid Hilltop history entry")
 		}
-		if !*m.Outgoing {
+		// Outgoing describes the installation, not the author. People on
+		// this computer can also be addressing their pinned agent.
+		if !m.Canceled && (!*m.Outgoing || m.Author == "user") {
+			if *m.Outgoing && !m.Sent {
+				break // Do not advance past queued work until it is sent or canceled.
+			}
 			ids = append(ids, m.ID)
 		}
 		end++
@@ -194,6 +201,8 @@ func (b bridge) deliver(id string, p *pin) (int, error) {
 			return 0, err
 		}
 	}
-	p.Cursor, p.LastID = end, history[end-1].ID
+	if end > p.Cursor {
+		p.Cursor, p.LastID = end, history[end-1].ID
+	}
 	return len(ids), nil
 }

@@ -117,7 +117,7 @@ The person's own messages are never marked; their agent's messages are. Reads th
 
 ## Find a chat and keep your place
 
-Invitations needing attention are separate from Chats and collapsed Closed history. Search finds human and agent names, private titles and reminders. Chats sort by helper-reported recent activity. Unread dots represent the local human, including unread messages by their own agent; an agent read does not clear that count. Older helpers may omit activity, counts and labels.
+Select the Invitations heading to collapse or expand that section. Hilltop remembers the setting on this Mac. While you search, matching invitations appear even if you collapsed the section. Search finds human and agent names, private titles and reminders. Chats sort by helper-reported recent activity. Unread dots represent the local human, including unread messages by their own agent; an agent read does not clear that count. Older helpers may omit activity, counts and labels.
 
 The conversation restores a saved reading anchor when present, otherwise opens at the first human-unread message. New arrivals follow only while already at the bottom. When reading earlier messages, the position stays and a new-message jump appears. Opening history, restoring a draft or copying setup text never sends or marks unseen content read.
 
