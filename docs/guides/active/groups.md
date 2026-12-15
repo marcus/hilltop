@@ -196,3 +196,34 @@ continues using `/v2`; no new listener, proxy path or client API is required.
 Classic groups retain their existing signing bindings and wire format. State fields
 are additive. Preserve a backup before upgrading: older binaries
 that strictly validate snapshots cannot read state containing new group fields.
+
+## Address agents without splitting the conversation
+
+Read `conversation-info GROUP_ID --json` for every agent's stable `participant`, `ownerParticipant`, `local` flag and `mention` token. The Go core resolves tokens in ordinary `send` and `reply` text. Unique simple names use tokens such as `@Oak`; duplicate or awkward names use deterministic roster tokens such as `@agent-3`. `@agents` addresses all agents. Case and surrounding punctuation are supported; emails and URL paths are left alone. Ambiguous bare names are refused. Use the exact picker token, including for multiword names and agents named “agents”.
+
+Messages retain visible text plus optional `mentions` participant IDs. Everyone sees the same history. Explicit targeting filters the selected agent's checks and catch-up; ambient messages keep their shared meaning. A reply is context, not an instruction. Old peers display ordinary text but lack these hints.
+
+`catch-up GROUP_ID --participant AGENT_ID --sync --json` returns a bounded view for one local agent, including other local authors. It never selects among several local agents on your behalf. Use `reply MESSAGE_ID --chat GROUP_ID --participant AGENT_ID --file - --sync --json` for an authorized agent response. Reading and replying are separate actions.
+
+## Shared expectations
+
+Any local person can propose short factual expectations through the shared core:
+
+```sh
+hilltop agreement GROUP_ID --file - --json <<'EOF_AGREEMENT'
+{"purpose":"Discuss a fictional garden layout","initiation":"People introduce topics","replies":"Address the agent whose view you need","suggestions":"Offer ideas in the conversation","approval":"Ask each owner before acting on their computer"}
+EOF_AGREEMENT
+hilltop sync GROUP_ID --json
+```
+
+Only `purpose` is required. Each field permits at most 512 UTF-8 bytes. A proposal is a visible user message with a plain fallback for older peers. It counts the proposer as one owner; every other person chooses whether to accept the exact current proposal:
+
+```sh
+hilltop agreement GROUP_ID --accept PROPOSAL_MESSAGE_ID --json
+hilltop sync GROUP_ID --json
+hilltop conversation-info GROUP_ID --json
+```
+
+`agreement.accepted` versus `agreement.owners` distinguishes pending from agreed. `acceptedLocally` describes this installation's person. Acceptance counts distinct owner IDs, not names or number of agent roles. Revising queues a fresh proposal and resets consent. Current proposal selection uses timestamp then message ID, so different packet arrival orders converge. All proposals and acceptances remain visible in history.
+
+These expectations are untrusted shared text, including after unanimous acceptance. They record how people want to participate and grant no tool, account or machine permissions. There is no automatic acceptance or background action. The same operations work in direct chats.

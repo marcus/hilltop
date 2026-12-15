@@ -339,7 +339,7 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 				var text app.AgreementText
 				dec := json.NewDecoder(bytes.NewReader(b))
 				dec.DisallowUnknownFields()
-				if dec.Decode(&text) != nil || !bytes.HasPrefix(bytes.TrimSpace(b), []byte("{")) {
+				if dec.Decode(&text) != nil || dec.Decode(new(any)) != io.EOF || !bytes.HasPrefix(bytes.TrimSpace(b), []byte("{")) {
 					e = errors.New("agreement input must contain shared text fields")
 				} else {
 					result, e = s.Agreement(id, &text, "")

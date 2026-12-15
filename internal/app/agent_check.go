@@ -29,7 +29,7 @@ func (s *Service) CheckAgent(ctx context.Context, id string) (AgentCheck, error)
 
 func (s *Service) CheckAgentParticipant(ctx context.Context, id, selected string) (AgentCheck, error) {
 	out := AgentCheck{IDs: []string{}}
-	if err := s.update(func(st *State) error {
+	if err := s.read(func(st *State) error {
 		c, err := lookup(st, id)
 		if err != nil {
 			return err
@@ -59,9 +59,6 @@ func (s *Service) CheckAgentParticipant(ctx context.Context, id, selected string
 		if err != nil {
 			return err
 		}
-		if err = s.recordCheck(c, actor, nil); err != nil {
-			return err
-		}
 		for _, m := range c.Messages {
 			if !m.Sent || !addressed(m, actor.Participant) || m.Canceled || c.Group == nil && m.Outgoing || c.Group != nil && m.Participant == actor.Participant {
 				continue
@@ -77,7 +74,11 @@ func (s *Service) CheckAgentParticipant(ctx context.Context, id, selected string
 				out.IDs = append(out.IDs, m.ID)
 			}
 		}
-		return nil
+		scope := map[string]bool{}
+		for _, id := range out.IDs {
+			scope[id] = true
+		}
+		return s.recordCheck(c, actor, scope)
 	})
 	if err != nil {
 		return AgentCheck{}, err

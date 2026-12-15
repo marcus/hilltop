@@ -77,6 +77,14 @@ func (c *Conversation) actors() []ReadRecord {
 		return out
 	}
 	for side := 0; side < 2; side++ {
+		person := c.Local
+		if side != c.Side {
+			person = c.Peer
+		}
+		// A pending invitation has no peer identity or public key yet.
+		if person.Owner == "" || len(c.Public[side]) != 32 {
+			continue
+		}
 		out = append(out, c.actor(side, "user", 0), c.actor(side, "agent", 0))
 	}
 	return out

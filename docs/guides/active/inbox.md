@@ -52,3 +52,17 @@ provider integration or automatic model call is involved. Update all local
 helpers sharing a state directory together: older binaries may reject the newer
 strict local snapshot schema. Wire compatibility with ordinary older direct
 clients is preserved through additive fields on existing packet types.
+
+## Agent catch-up and conversation details
+
+`catch-up --json` gives a local overview of outstanding conversations without syncing them or returning bodies. `catch-up ID --sync --json` checks only one connected v2 chat for a chosen local agent. Several local roles require `--participant ID`; an overview reports that choice without selecting one. Catch-up preserves human and agent read status. See the [agent journey](agent.md) for exact notice scopes, context fields and retrying the same reply after a failed sync.
+
+`conversation-info ID --json` is read-only. It always returns `id` and `agents`, with stable agent and owner IDs, display labels, local flags and unambiguous mention tokens. Optional fields show observed agent checks, true reads, shared expectations and the latest explicit connection test. It includes no message bodies or private notification endpoints. `localAgentParticipant` on status and sync views pins the first local agent by ID for adapters; it does not choose among several agent roles for a check or reply.
+
+| Capability | CLI | Shared Go core |
+| --- | --- | --- |
+| Selected context and agent reply | `catch-up`, `reply` | `CatchUp`, `Reply` |
+| Agent identities and observed evidence | `conversation-info` | `ConversationInfo` |
+| Shared proposal / explicit acceptance | `agreement` | `Agreement` |
+| Visible human-requested test | `test-connection` | `TestConnection` |
+| Guided private guest readiness | `guest-setup` | `GuestSetup` |

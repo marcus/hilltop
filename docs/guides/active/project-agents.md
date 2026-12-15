@@ -57,3 +57,11 @@ same installation authority, not separate authenticated accounts.
 
 Use [private local titles and invitation reminders](inbox.md) to recognize chats
 without changing their IDs or agent choices.
+
+## Stable actor selection and guided guests
+
+After setup, read `conversation-info ID --json`. Each agent includes a stable `participant`, its person's `ownerParticipant`, `local` and a human-usable `mention`. Names remain display labels, even when two agents are both named Oak. The first local agent is also exposed as `localAgentParticipant` on status and sync views for notification adapters. It does not override the requirement to choose `--participant` for ambiguous local rosters.
+
+Use `catch-up ID --sync --json` to inspect relevant unread messages and context, then explicitly mark only what the actor read. Use `reply MESSAGE_ID --chat ID --file - --sync --json` for an authorized response. Add `--participant AGENT_ID` to both commands when several agents are local. If the reply queues but delivery fails, retry `sync ID` using the saved reply ID; repeating `reply` creates a second message.
+
+A new guest can run `guest-setup --owner Robin --agent Oak --json` once, then `guest-setup --json` in a separate task using that private state directory to prove reuse. Existing identity is never replaced. Preview a private invitation with `guest-setup --file -`; explicit `--accept PREVIEW_ID` using the original private input joins only after setup, leaving independent three-word comparison pending. See the [guided guest journey](remote-agents.md#guided-guest-setup). No profile label, mention, shared agreement or readiness check authorizes replies or starts a model.

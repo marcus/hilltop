@@ -319,3 +319,99 @@ func TestGroupAgreementArrivalOrderAndSelectedChecks(t *testing.T) {
 	}
 	_ = proposals
 }
+
+func TestBoundedCatchUpDoesNotClaimUnreturnedTestChecked(t *testing.T) {
+	f, id := pairV2(t)
+	for range 64 {
+		if _, e := f.a.Send(id, "user", "A fictional earlier turn", ""); e != nil {
+			t.Fatal(e)
+		}
+	}
+	test, e := f.a.TestConnection(id)
+	if e != nil {
+		t.Fatal(e)
+	}
+	syncOK(t, f.a, id)
+	syncOK(t, f.b, id)
+	caught, e := f.b.CatchUp(t.Context(), id, "", false, nil)
+	if e != nil || !caught.More {
+		t.Fatal("bounded catch-up", e)
+	}
+	info, e := f.b.ConversationInfo(id)
+	if e != nil || info.Test.ID != test.ID || len(info.Test.CheckedBy) != 0 {
+		t.Fatal("unreturned test claimed checked", e)
+	}
+	for _, m := range caught.Messages {
+		if m.ID == test.ID {
+			t.Fatal("test was unexpectedly returned")
+		}
+	}
+	ids := []string{}
+	for _, m := range caught.Messages {
+		if !m.Context {
+			ids = append(ids, m.ID)
+		}
+	}
+	if _, e = f.b.Read(id, "agent", ids); e != nil {
+		t.Fatal(e)
+	}
+	caught, e = f.b.CatchUp(t.Context(), id, "", false, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	info, _ = f.b.ConversationInfo(id)
+	if len(info.Test.CheckedBy) != 1 {
+		t.Fatal("returned test check missing")
+	}
+}
+
+func TestGroupMentionTargetsExactDuplicateAgent(t *testing.T) {
+	ss, _, id := groupFixtureWith(t, 3, true)
+	info, e := ss[0].ConversationInfo(id)
+	if e != nil {
+		t.Fatal(e)
+	}
+	target := info.Agents[3]
+	m, e := ss[0].Send(id, "user", target.Mention+", review a fictional sketch", "")
+	if e != nil || !reflect.DeepEqual(m.Mentions, []string{target.Participant}) {
+		t.Fatal("duplicate group agent routing", e)
+	}
+	for range 2 {
+		for _, s := range ss {
+			syncOK(t, s, id)
+		}
+	}
+	for _, s := range ss {
+		info, e := s.ConversationInfo(id)
+		if e != nil {
+			t.Fatal(e)
+		}
+		for _, a := range info.Agents {
+			if !a.Local {
+				continue
+			}
+			check, e := s.CheckAgentParticipant(t.Context(), id, a.Participant)
+			if e != nil {
+				t.Fatal(e)
+			}
+			want := []string{}
+			if a.Participant == target.Participant {
+				want = []string{m.ID}
+			}
+			if !reflect.DeepEqual(check.IDs, want) {
+				t.Fatal("explicit target escaped actor selection")
+			}
+		}
+	}
+}
+func TestPendingConversationInfoDoesNotInventPeer(t *testing.T) {
+	f := newFixture(t)
+	v, _, e := f.a.InviteVersion(t.Context(), "http://127.0.0.1:8787", time.Minute, 2)
+	if e != nil {
+		t.Fatal(e)
+	}
+	info, e := f.a.ConversationInfo(v.ID)
+	if e != nil || len(info.Agents) != 1 || !info.Agents[0].Local || info.Agents[0].Name != "Oak" {
+		t.Fatal("invented unknown peer", e)
+	}
+}

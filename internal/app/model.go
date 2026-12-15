@@ -2,9 +2,10 @@ package app
 
 import (
 	"encoding/json"
+	"time"
+
 	"github.com/marcus/hilltop/internal/relay"
 	"github.com/marcus/hilltop/internal/storage"
-	"time"
 )
 
 type Identity struct {
@@ -31,13 +32,12 @@ type Message struct {
 	Name        string       `json:"name"`
 	Body        string       `json:"body"`
 	ReplyTo     string       `json:"reply_to,omitempty"`
-	Time        int64        `json:"time"
- "encoding/json"`
-	Outgoing bool         `json:"outgoing"`
-	Sent     bool         `json:"sent"`
-	Arrived  bool         `json:"arrived"`
-	Reads    []ReadRecord `json:"reads,omitempty"`
-	Canceled bool         `json:"canceled"`
+	Time        int64        `json:"time"`
+	Outgoing    bool         `json:"outgoing"`
+	Sent        bool         `json:"sent"`
+	Arrived     bool         `json:"arrived"`
+	Reads       []ReadRecord `json:"reads,omitempty"`
+	Canceled    bool         `json:"canceled"`
 }
 type payload struct {
 	wireMetadata

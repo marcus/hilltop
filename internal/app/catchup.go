@@ -202,9 +202,6 @@ func (s *Service) CatchUp(ctx context.Context, id, selected string, sync bool, i
 				scope[id] = true
 			}
 		}
-		if e = s.recordCheck(c, a, scope); e != nil {
-			return e
-		}
 		out.ID = c.ID
 		out.Participant = a.Participant
 		out.Messages = []CatchUpItem{}
@@ -240,6 +237,15 @@ func (s *Service) CatchUp(ctx context.Context, id, selected string, sync bool, i
 					}
 				}
 			}
+		}
+		checked := map[string]bool{}
+		for i, m := range c.Messages {
+			if relevant[i] || context[i] {
+				checked[m.ID] = true
+			}
+		}
+		if e = s.recordCheck(c, a, checked); e != nil {
+			return e
 		}
 		for i, m := range c.Messages {
 			if !relevant[i] && !context[i] {

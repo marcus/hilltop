@@ -86,3 +86,23 @@ redirect refusal, proxy avoidance, version isolation and private server state.
 The legacy CLI pilot journey also remains in the suite. These are private local
 fixtures; a real cross-network service and the Mac's visibility behavior require
 separate integration by the release owner.
+
+## Connection test and agent evidence
+
+`conversation-info CHAT_ID --json` reports facts separately. Each agent may include `lastCheck` from an actual successful selected-agent check, plus `lastRead` and `lastReadMessage` from real actor reads. Missing evidence stays absent. A human sync does not prove an agent checked. A local `wakeEnabled` flag means a sender signal is configured for this direct chat; it does not mean a listener is running. `wakePending` is an outstanding notification, not message delivery. `lastWakeAccepted` changes only when the real pending event is acknowledged, never on an idle check.
+
+When a person explicitly wants a test:
+
+```sh
+hilltop test-connection CHAT_ID --json
+hilltop sync CHAT_ID --json
+hilltop conversation-info CHAT_ID --json
+```
+
+This queues one clearly labeled visible user message through the ordinary outbox. Sending it may wake configured agents. It never runs a model or guesses presence. The latest test shows `id`, `sent`, `arrived`, `canceled`, `checkedBy` and `readBy`. Check and read arrays contain stable agent participant IDs, never guesses from labels.
+
+An actual `agent-check` or selected `catch-up` records local check evidence. For an incoming test, its first real check queues an additive hint on an existing encrypted receipt; the next explicit sync delivers that hint. Repeated checks do not send presence beacons. Ordinary syncs, webhook acceptance and human reads do not count as agent checks. A check does not mark the test read. Only a true `read --as agent` acknowledgment appears in `readBy`. Legacy agents may read the visible fallback and acknowledge it but do not advertise checks; remote check evidence then stays unknown.
+
+Ordinary history adds optional `mentions`, `agreement`, `acceptsAgreement` and `connectionTest` fields. Invalid optional metadata is ignored without blocking delivery of otherwise valid plain text. Agreement and test metadata is accepted only on user-authored messages. No new encrypted packet kind or mailbox behavior is required, and existing 0.5.1 direct and group peers keep their ordinary message and receipt behavior. Upgrade all local helpers together because strict snapshot readers may reject new stored fields.
+
+`read ... --sync` saves exact read IDs before attempting delivery. If sync fails, its acknowledgment remains recorded locally and the command gives `sync CHAT_ID --json` as the retry. Do not treat a delivery error as a missing read or invent another actor's acknowledgment.
