@@ -236,7 +236,7 @@ func (s *Service) Sync(ctx context.Context, id string) (View, error) {
 					if p.Author == "agent" {
 						name = c.Peer.Agent
 					}
-					c.Messages = append(c.Messages, Message{ID: p.ID, Author: p.Author, Owner: c.Peer.Owner, Name: name, Body: p.Body, ReplyTo: p.Ref, Time: p.Time, Arrived: true, Sent: true})
+					c.Messages = append(c.Messages, Message{MessageMetadata: c.metadata(p.wireMetadata, p.Author), Participant: c.actor(1-c.Side, p.Author, p.Time).Participant, ID: p.ID, Author: p.Author, Owner: c.Peer.Owner, Name: name, Body: p.Body, ReplyTo: p.Ref, Time: p.Time, Arrived: true, Sent: true})
 					receipt, e := c.seal(payload{ID: cryptokit.ID(), Kind: "receipt", Ref: p.ID})
 					if e != nil {
 						return e
@@ -248,7 +248,9 @@ func (s *Service) Sync(ctx context.Context, id string) (View, error) {
 					}
 				case "receipt":
 					for j := range c.Messages {
-						if c.Messages[j].Outgoing && c.Messages[j].ID == p.Ref {
+						if c.Messages[j].ID == p.Ref && len(p.Check) > 0 {
+							c.receiveCheck(&c.Messages[j], p.Check, p.Author, p.Time, "", 1-c.Side)
+						} else if c.Messages[j].Outgoing && c.Messages[j].ID == p.Ref {
 							c.Messages[j].Arrived = true
 						}
 					}

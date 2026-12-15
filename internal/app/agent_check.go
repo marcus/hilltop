@@ -29,7 +29,7 @@ func (s *Service) CheckAgent(ctx context.Context, id string) (AgentCheck, error)
 
 func (s *Service) CheckAgentParticipant(ctx context.Context, id, selected string) (AgentCheck, error) {
 	out := AgentCheck{IDs: []string{}}
-	if err := s.read(func(st *State) error {
+	if err := s.update(func(st *State) error {
 		c, err := lookup(st, id)
 		if err != nil {
 			return err
@@ -47,7 +47,7 @@ func (s *Service) CheckAgentParticipant(ctx context.Context, id, selected string
 	if _, err := s.Sync(ctx, id); err != nil {
 		return AgentCheck{}, err
 	}
-	err := s.read(func(st *State) error {
+	err := s.update(func(st *State) error {
 		c, err := lookup(st, id)
 		if err != nil {
 			return err
@@ -55,12 +55,15 @@ func (s *Service) CheckAgentParticipant(ctx context.Context, id, selected string
 		if err = agentCheckable(c); err != nil {
 			return err
 		}
-		actor, err := c.selectActor("agent", selected, 0)
+		actor, err := c.selectActor("agent", selected, s.now().Unix())
 		if err != nil {
 			return err
 		}
+		if err = s.recordCheck(c, actor, nil); err != nil {
+			return err
+		}
 		for _, m := range c.Messages {
-			if m.Canceled || c.Group == nil && m.Outgoing || c.Group != nil && m.Participant == actor.Participant {
+			if !m.Sent || !addressed(m, actor.Participant) || m.Canceled || c.Group == nil && m.Outgoing || c.Group != nil && m.Participant == actor.Participant {
 				continue
 			}
 			read := false

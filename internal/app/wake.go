@@ -9,10 +9,11 @@ import (
 // WakeState is local bookkeeping, never sent to the relay or selected by a peer.
 // History is bounded by the existing 4000-message pilot limit.
 type WakeState struct {
-	Seen    []string
-	Pending []string
-	Event   string
-	Acked   string
+	Seen     []string
+	Pending  []string
+	Event    string
+	Accepted int64 `json:",omitempty"`
+	Acked    string
 }
 
 // WakeSignal is safe for a trusted operator's notification route. Event is a
@@ -76,6 +77,7 @@ func (s *Service) Wake(id, action, event string) (WakeSignal, error) {
 			}
 			w.Seen = append(w.Seen, w.Pending...)
 			w.Pending = nil
+			w.Accepted = s.now().Unix()
 			w.Acked = w.Event
 			w.Event = ""
 			return nil
@@ -86,7 +88,7 @@ func (s *Service) Wake(id, action, event string) (WakeSignal, error) {
 				seen[id] = true
 			}
 			for _, m := range c.Messages {
-				if m.Outgoing && m.Sent && !m.Canceled && !seen[m.ID] {
+				if m.Outgoing && m.Sent && !m.Canceled && !seen[m.ID] && addressed(m, c.actor(1-c.Side, "agent", 0).Participant) {
 					w.Pending = append(w.Pending, m.ID)
 				}
 			}

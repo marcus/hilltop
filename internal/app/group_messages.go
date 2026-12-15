@@ -12,6 +12,8 @@ import (
 )
 
 type groupPayload struct {
+	wireMetadata
+	Check       json.RawMessage `json:"check,omitempty"`
 	ID          string
 	Kind        string
 	Author      string
@@ -78,41 +80,6 @@ func (c *Conversation) openGroup(packet relay.Packet) (groupPayload, error) {
 	}
 	return p, nil
 }
-func (s *Service) groupSend(c *Conversation, role, body, reply, selected string) (Message, error) {
-	if c.Closed || !c.Group.Ready {
-		return Message{}, errors.New("group is not connected; all owners must consent and sync")
-	}
-	if !validRole(role) || !validBody(body) || !validTime(s.now().Unix()) || len(c.Messages) >= 4000 || len(c.Outbox) >= 128 {
-		return Message{}, errors.New("invalid message or group history/outbox limit reached")
-	}
-	if reply != "" {
-		found := false
-		for _, m := range c.Messages {
-			if m.ID == reply {
-				found = true
-			}
-		}
-		if !found {
-			return Message{}, errors.New("reply target is not in this conversation")
-		}
-	}
-	actor, e := c.selectActor(role, selected, s.now().Unix())
-	if e != nil {
-		return Message{}, e
-	}
-	p := groupPayload{ID: cryptokit.ID(), Kind: "message", Author: role, Body: body, Ref: reply, Time: s.now().Unix()}
-	if extendedRoster(c.Group.Members) {
-		p.Participant = actor.Participant
-	}
-	packet, e := c.sealGroup(p)
-	if e != nil {
-		return Message{}, e
-	}
-	m := Message{ID: p.ID, Participant: actor.Participant, Author: role, Owner: actor.Owner, Name: actor.Name, Body: body, ReplyTo: reply, Time: p.Time, Outgoing: true}
-	c.Messages = append(c.Messages, m)
-	c.Outbox = append(c.Outbox, packet)
-	return m, nil
-}
 func (s *Service) groupRead(c *Conversation, role string, ids []string, selected string) (int, error) {
 	if c.Closed || !c.Group.Ready || !validRole(role) || len(ids) > 128 || !validTime(s.now().Unix()) {
 		return 0, errors.New("read requires a connected group, an actor and at most 128 exact message IDs")
@@ -177,6 +144,8 @@ func (c *Conversation) applyGroupEvent(p groupPayload, ref string) bool {
 		if p.Kind == "read" {
 			actor, _ := c.groupPayloadActor(p)
 			addRead(m, actor)
+		} else if len(p.Check) > 0 {
+			c.receiveCheck(m, p.Check, p.Author, p.Time, p.Participant, p.Sender)
 		} else if !memberAuthored(g.Members[p.Sender], m.Participant) {
 			m.DeliveredTo = appendUnique(m.DeliveredTo, participant(g.Members[p.Sender], "user"))
 			if m.Outgoing {
@@ -207,7 +176,7 @@ func (s *Service) receiveGroupPacket(c *Conversation, packet relay.Packet) error
 		if e != nil {
 			return e
 		}
-		c.Messages = append(c.Messages, Message{ID: p.ID, Participant: a.Participant, Author: p.Author, Owner: a.Owner, Name: a.Name, Body: p.Body, ReplyTo: p.Ref, Time: p.Time, Sent: true, Arrived: true, DeliveredTo: []string{participant(g.Members[g.Index], "user")}})
+		c.Messages = append(c.Messages, Message{MessageMetadata: c.metadata(p.wireMetadata, p.Author), ID: p.ID, Participant: a.Participant, Author: p.Author, Owner: a.Owner, Name: a.Name, Body: p.Body, ReplyTo: p.Ref, Time: p.Time, Sent: true, Arrived: true, DeliveredTo: []string{participant(g.Members[g.Index], "user")}})
 		receipt, e := c.sealGroup(groupPayload{ID: cryptokit.ID(), Kind: "receipt", Ref: p.ID})
 		if e != nil {
 			return e

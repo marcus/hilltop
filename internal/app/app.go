@@ -98,9 +98,11 @@ func lookup(st *State, id string) (*Conversation, error) {
 }
 func (s *Service) view(c *Conversation) View {
 	if c.Group != nil {
-		return inboxView(c, groupView(c))
+		v := inboxView(c, groupView(c))
+		v.LocalAgentParticipant = c.pinnedAgent()
+		return v
 	}
-	v := View{SupportsAgentRosters: c.Invitation.Version == 2 && c.Confirmed && c.PeerConfirmed && !c.Closed && c.AgentRostersAdvertised && c.PeerSupportsAgentRosters, CanCopyLink: s.canCopyLink(c), SupportsGroups: c.Invitation.Version == 2 && c.PeerSupportsGroups, SupportsReads: c.Invitation.Version == 2, ID: c.ID, Status: "waiting_for_peer", Local: c.Local, Peer: c.Peer, Queued: len(c.Outbox), Messages: len(c.Messages), Next: "Hand off the private invitation, then sync."}
+	v := View{LocalAgentParticipant: c.pinnedAgent(), SupportsAgentRosters: c.Invitation.Version == 2 && c.Confirmed && c.PeerConfirmed && !c.Closed && c.AgentRostersAdvertised && c.PeerSupportsAgentRosters, CanCopyLink: s.canCopyLink(c), SupportsGroups: c.Invitation.Version == 2 && c.PeerSupportsGroups, SupportsReads: c.Invitation.Version == 2, ID: c.ID, Status: "waiting_for_peer", Local: c.Local, Peer: c.Peer, Queued: len(c.Outbox), Messages: len(c.Messages), Next: "Hand off the private invitation, then sync."}
 	if !c.Closed && !(c.Confirmed && c.PeerConfirmed) {
 		v.Expires = c.Expires
 	}
@@ -459,57 +461,13 @@ func (s *Service) Send(id, author, body, reply string) (Message, error) {
 
 func (s *Service) SendParticipant(id, author, body, reply, selected string) (Message, error) {
 	var m Message
-	e := s.update(func(st *State) error {
-		c, e := lookup(st, id)
-		if e != nil {
-			return e
+	err := s.update(func(st *State) error {
+		c, err := lookup(st, id)
+		if err != nil {
+			return err
 		}
-		if c.Group != nil {
-			m, e = s.groupSend(c, author, body, reply, selected)
-			return e
-		}
-		if _, e = c.selectActor(author, selected, s.now().Unix()); e != nil {
-			return e
-		}
-		if c.Closed || !c.Confirmed || !c.PeerConfirmed {
-			return errors.New("conversation is not connected; confirm and sync first")
-		}
-		if author != "user" && author != "agent" {
-			return errors.New("author must be user or agent")
-		}
-		if !validBody(body) {
-			return errors.New("message must be 1–8192 bytes of UTF-8 without terminal control characters")
-		}
-		if len(c.Outbox) >= 128 || len(c.Messages) >= 4000 {
-			return errors.New("pilot message limit reached")
-		}
-		if reply != "" {
-			found := false
-			for _, m := range c.Messages {
-				if m.ID == reply {
-					found = true
-				}
-			}
-			if !found {
-				return errors.New("reply target is not in this conversation")
-			}
-		}
-		if !validTime(s.now().Unix()) {
-			return errors.New("check the system clock before sending")
-		}
-		p := payload{ID: cryptokit.ID(), Kind: "message", Author: author, Body: body, Ref: reply, Time: s.now().Unix()}
-		packet, e := c.seal(p)
-		if e != nil {
-			return e
-		}
-		name := c.Local.Owner
-		if author == "agent" {
-			name = c.Local.Agent
-		}
-		m = Message{ID: p.ID, Author: author, Owner: c.Local.Owner, Name: name, Body: body, ReplyTo: reply, Time: p.Time, Outgoing: true}
-		c.Messages = append(c.Messages, m)
-		c.Outbox = append(c.Outbox, packet)
-		return nil
+		m, err = s.queueMessage(c, author, body, reply, selected, MessageMetadata{})
+		return err
 	})
-	return m, e
+	return m, err
 }
