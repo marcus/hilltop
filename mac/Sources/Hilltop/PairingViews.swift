@@ -157,6 +157,7 @@ struct InviteSheet: View {
                     Text("Confirm by \(deadline.formatted(date: .abbreviated, time: .shortened)).")
                 }
                 Participant(name: createdChat.local.agent, role: "Your agent", speaker: .myAgent)
+                GuestSetupAction()
             } else {
                 SheetHeader(title: "Invite someone",
                             subtitle: "Choose your agent for this chat. Both sides have 14 days to compare three words and confirm.")
@@ -554,6 +555,9 @@ struct ConnectionSheet: View {
                 .onAppear {
                     title = model.field(.labelTitle, scope: chat.id, fallback: chat.localTitle ?? "")
                     reminder = model.field(.labelFor, scope: chat.id, fallback: chat.invitationFor ?? "")
+                }
+                if chat.phase == .connected || chat.phase == .disconnected {
+                    ConversationEvidenceView(chat: chat)
                 }
                 if chat.phase == .connected { AgentSetupAction(chat: chat) }
                 DisclosureList()

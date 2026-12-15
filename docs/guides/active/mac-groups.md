@@ -14,7 +14,7 @@ A connected group shows a short people and agents count in its header. **Group**
 
 Participant IDs identify speakers, owners and individual reads. Duplicate names remain separate: two people named Alex show as **Alex (1)** and **Alex (2)**; an agent's ownership line uses the corresponding numbered person. `ownerParticipant` links each agent to its human. Older rosters use their existing human-then-agent order.
 
-Delivery counts other owners' Macs that saved a message. It does not mean anyone read it. Routine inline receipts are condensed at the end of a speaker's run; failures remain visible. **Details** keeps separate delivery and read rows for every participant, with a scrollable list for larger rooms.
+Delivery counts other owners' Macs that saved a message. It does not mean anyone read it. Routine inline receipts appear on the latest message; queued messages and failures remain visible. **Message Details** in the hover or context menu keeps separate delivery and read rows for every participant, with a scrollable list for larger rooms.
 
 ## Helper contract
 
@@ -31,6 +31,8 @@ Every command uses `--json`.
 
 The Mac omits `agentRosters` for ordinary three-to-five-person, single-agent groups. A missing capability prevents extended invitations, with an explanation to update and refresh direct chats. The helper remains responsible for roster validation, shared-mailbox checks and all membership rules.
 
-**Copy Setup Instructions** in an empty chat provides commands for that exact chat. For groups, it lists `agent-check`, `send --as agent` and `read --as agent` with each local agent's `--participant ID`. Multiple local agents must be selected explicitly. Setup text contains no invitation, verification words or private profile.
+**Copy Setup Instructions** in an empty chat provides commands for that exact chat. For groups, it lists `catch-up CHAT --sync --json`, explicit `read --as agent` and `reply MESSAGE_ID --chat CHAT --file - --sync --json` with each local agent's `--participant ID`. Older command forms remain as a fallback. Multiple local agents must be selected explicitly. Setup text contains no invitation, verification words or private profile.
 
 The app cannot show who declined or left; it shows the ended state reported by the helper. A different roster requires a new group.
+
+Groups have the same [focused reply exchanges, mention picker, connection evidence and shared agreements](mac-conversations.md) as direct chats. A reply count opens the original and its exchange without a separate inbox or blanket read acknowledgment.

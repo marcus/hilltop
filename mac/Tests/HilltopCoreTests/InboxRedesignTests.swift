@@ -207,7 +207,8 @@ final class InboxRedesignTests: XCTestCase {
         XCTAssertNil(inbox.setupInstructions(for: chat, participant: group.agents.first { !$0.local }?.id))
         for agent in agents {
             let setup = try XCTUnwrap(inbox.setupInstructions(for: chat, participant: agent.id))
-            XCTAssertEqual(setup.components(separatedBy: "--participant " + agent.id + " ").count, 4)
+            XCTAssertTrue(setup.contains("catch-up " + chat.id + " --participant " + agent.id + " --sync --json"))
+            XCTAssertTrue(setup.contains("reply MESSAGE_ID --chat " + chat.id + " --participant " + agent.id + " --file - --sync --json"))
             for other in agents where other.id != agent.id {
                 XCTAssertFalse(setup.contains("--participant " + other.id + " "))
             }

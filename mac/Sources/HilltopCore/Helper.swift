@@ -266,6 +266,23 @@ public struct HelperClient: Sendable {
         return try decode(Message.self, try await call(command, stdin: Data(body.utf8)))
     }
 
+    /// Read-only evidence. An older helper may reject this command without affecting history.
+    public func conversationInfo(_ id: String) async throws -> ConversationInfo {
+        try decode(ConversationInfo.self, try await call(["conversation-info", id]))
+    }
+
+    public func proposeAgreement(_ id: String, text: AgreementText) async throws -> Message {
+        try decode(Message.self, try await call(["agreement", id, "--file", "-"], stdin: JSONEncoder().encode(text)))
+    }
+
+    public func acceptAgreement(_ id: String, proposal: String) async throws -> Message {
+        try decode(Message.self, try await call(["agreement", id, "--accept", proposal]))
+    }
+
+    public func testConnection(_ id: String) async throws -> Message {
+        try decode(Message.self, try await call(["test-connection", id]))
+    }
+
     public func disconnect(_ id: String) async throws -> ChatView {
         try decode(ChatView.self, try await call(["disconnect", id]))
     }

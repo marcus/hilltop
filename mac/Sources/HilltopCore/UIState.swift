@@ -6,6 +6,7 @@ public struct UIState: Codable, Equatable, Sendable {
     public enum Field: String, Codable, Sendable {
         case welcomeOwner, welcomeAgent, inviteAgent, invitationFor, acceptOwner, acceptAgent
         case groupTitle, search, labelTitle, labelFor, testRelay
+        case agreementPurpose, agreementInitiation, agreementReplies, agreementSuggestions, agreementApproval
     }
     public var version = 2
     public var drafts: [String: String] = [:]

@@ -147,6 +147,62 @@ enum ProofRenderer {
         await shoot("first-exchange-780", RootView(), sample: empty, size: NSSize(width: 780, height: 540))
         await shoot("reads", MessageList(messages: readSampleMessages(), chat: readSampleChat))
         await shoot("message-details", MessageDetails(message: readSampleMessages()[2], chat: readSampleChat).fixedSize())
+        // Shared-conversation acceptance uses the actual views and a deterministic CLI adapter.
+        for room in [false, true] {
+            let runner = ExchangeProofRunner(room: room)
+            let sample = InboxModel(helper: HelperClient(runner: runner, state: state),
+                                    uiStore: UIStateStore(directory: state.appendingPathComponent(room ? "exchange-room" : "exchange-direct")))
+            await sample.start()
+            await sample.selectChat("exchange")
+            sample.setReadingAnchor("exchange-1", for: "exchange")
+            sample.setDraft("Keep the captions short.", for: "exchange")
+            guard let chat = sample.selectedChat else { continue }
+            let kind = room ? "group12" : "direct"
+            for size in [NSSize(width: 780, height: 540), NSSize(width: 980, height: 680)] {
+                await shoot("conversation-060-\(kind)-original-\(Int(size.width))", RootView(), sample: sample, size: size)
+                await shoot("conversation-060-\(kind)-focused-\(Int(size.width))",
+                            ProofExchangeShell(chat: chat, focus: "exchange-4"), sample: sample, size: size)
+            }
+            sample.setDraft("Could you check this, @Pi", for: "exchange")
+            sample.setReply("exchange-3", for: "exchange")
+            await shoot("conversation-060-\(kind)-mention-780", RootView(), sample: sample, size: NSSize(width: 780, height: 540))
+            sample.setDraft("Could everyone check this, @", for: "exchange")
+            await shoot("conversation-060-\(kind)-mention-all-780", RootView(), sample: sample, size: NSSize(width: 780, height: 540))
+            await shoot("conversation-060-\(kind)-details", ConnectionSheet(chatID: chat.id), sample: sample, size: NSSize(width: 520, height: 434))
+            await shoot("conversation-060-\(kind)-agreement", VStack(alignment: .leading, spacing: 18) {
+                SheetHeader(title: "Shared agreement", subtitle: Presentation.title(chat))
+                ConversationEvidenceView(chat: chat)
+                Spacer(minLength: 0)
+            }.padding(24), sample: sample, size: NSSize(width: 520, height: 580))
+            await shoot("conversation-060-\(kind)-health", ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    SheetHeader(title: "Conversation details", subtitle: Presentation.title(chat))
+                    ConversationEvidenceView(chat: chat, expanded: true, evidenceOnly: true)
+                }.padding(24)
+            }, sample: sample, size: NSSize(width: 520, height: room ? 1260 : 870))
+            if let group = chat.group {
+                await shoot("conversation-060-group12-roster", GroupRosterList(group: group, showJoined: false).padding(24),
+                            sample: sample, size: NSSize(width: 520, height: 740))
+            }
+            await shoot("conversation-060-\(kind)-agreement-draft", ScrollView {
+                ConversationEvidenceView(chat: chat, editing: true).padding(24)
+            }, sample: sample, size: NSSize(width: 520, height: 850))
+            let accepted = InboxModel(helper: HelperClient(runner: ExchangeProofRunner(room: room, agreed: true), state: state),
+                                      uiStore: UIStateStore(directory: state.appendingPathComponent("accepted-" + kind)))
+            await accepted.start()
+            await accepted.selectChat("exchange")
+            await shoot("conversation-060-\(kind)-agreement-accepted", VStack(alignment: .leading, spacing: 18) {
+                SheetHeader(title: "Conversation details", subtitle: Presentation.title(chat))
+                ConversationEvidenceView(chat: chat)
+                Spacer(minLength: 0)
+            }.padding(24), sample: accepted, size: NSSize(width: 520, height: 580))
+            accepted.flushUIState()
+            sample.flushUIState()
+        }
+        var waiting = ChatView(id: "synthetic-waiting", status: "waiting_for_peer", local: Identity(owner: "Robin", agent: "Oak"),
+                               peer: Identity(owner: "", agent: ""))
+        waiting.canCopyLink = true
+        await shoot("conversation-060-guest-setup", InviteSheet(showing: waiting), size: NSSize(width: 520, height: 434))
         let summary: [String: Any] = ["written": written, "synthetic": true, "helperProcesses": 0]
         if let data = try? JSONSerialization.data(withJSONObject: summary, options: [.sortedKeys]) {
             FileHandle.standardOutput.write(data)
