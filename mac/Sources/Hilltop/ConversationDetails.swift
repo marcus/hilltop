@@ -2,14 +2,14 @@ import AppKit
 import SwiftUI
 import HilltopCore
 
-/// Shared by direct and group details. Display evidence without treating a signal as presence.
+/// Shared by direct and group details. Display observed evidence honestly without treating a signal as presence.
 struct ConversationEvidenceView: View {
     @EnvironmentObject private var model: InboxModel
     let chat: ChatView
     @State private var editing = false
     var expanded = false
     var evidenceOnly = false
-    @State private var healthExpanded = false
+    @State private var healthExpanded: Bool
     @State private var purpose = ""
     @State private var initiation = ""
     @State private var replies = ""
@@ -21,6 +21,7 @@ struct ConversationEvidenceView: View {
         self.chat = chat
         self.expanded = expanded
         self.evidenceOnly = evidenceOnly
+        self._healthExpanded = State(initialValue: expanded)
         self._editing = State(initialValue: editing)
     }
 
@@ -31,22 +32,30 @@ struct ConversationEvidenceView: View {
         VStack(alignment: .leading, spacing: 18) {
             if let problem = model.conversationInfoProblems[chat.id] {
                 Text(problem).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Button("Refresh Status") { Task { await model.loadConversationInfo(chat.id) } }
             }
             if let info {
-                DisclosureGroup(isExpanded: Binding(get: { expanded || healthExpanded }, set: { healthExpanded = $0 })) {
+                DisclosureGroup(isExpanded: $healthExpanded) {
                     evidence(info).padding(.top, 10)
-                } label: { Text("Connection status").font(.headline) }
+                } label: {
+                    Text("Connection status").font(.headline)
+                }
                 if !evidenceOnly {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             Text("Shared agreement").font(.headline)
                             Spacer()
                             if chat.phase == .connected, info.canPropose != false {
-                                Button(editing ? "Close Draft" : info.agreement == nil ? "Propose…" : "Revise…") { editing.toggle() }
+                                Button(editing ? "Cancel" : info.agreement == nil ? "Propose…" : "Revise…") {
+                                    if !editing { seeded = false }
+                                    editing.toggle()
+                                }
                             }
                         }
-                        if let agreement = info.agreement {
+                        if editing {
+                            agreementEditor
+                        } else if let agreement = info.agreement {
                             Text(agreement.summary).font(.callout.weight(.medium)).foregroundStyle(Theme.brand)
                             Text("Proposed by \(agreement.author)").font(.caption).foregroundStyle(.secondary)
                             ForEach(Array(agreement.text.rows.enumerated()), id: \.offset) { _, row in
@@ -58,7 +67,10 @@ struct ConversationEvidenceView: View {
                             if agreement.acceptedLocally != true, chat.phase == .connected {
                                 Button("Agree to This Version") {
                                     Task { await model.acceptAgreement(chat.id, proposal: agreement.id) }
-                                }.disabled(busy)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(Theme.brand)
+                                .disabled(busy)
                             } else if agreement.acceptedLocally == true {
                                 Label("You agreed to this version", systemImage: "checkmark").font(.caption).foregroundStyle(.secondary)
                             }
@@ -68,10 +80,8 @@ struct ConversationEvidenceView: View {
                         }
                         Text("A mention asks for attention. An agreement records expectations. Neither grants permission to use a computer, files or accounts.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        if editing { agreementEditor }
                     }
                 }
-
             } else if model.conversationInfoProblems[chat.id] == nil {
                 Text("Loading connection status…").foregroundStyle(.secondary)
             }
@@ -112,15 +122,23 @@ struct ConversationEvidenceView: View {
                     .accessibilityLabel("Ask before acting")
                     .remember($approval, .agreementApproval, scope: chat.id)
             }
-            Text("Up to 512 UTF-8 bytes per field. A revision starts a new version for everyone to consider.")
+            Text("Keep each field brief (about a paragraph). A revision starts a new version for everyone to consider.")
                 .font(.caption).foregroundStyle(.secondary)
-            Button("Share Proposal") {
-                let text = AgreementText(purpose: purpose, initiation: optional(initiation), replies: optional(replies),
-                                         suggestions: optional(suggestions), approval: optional(approval))
-                Task {
-                    if await model.proposeAgreement(chat.id, text: text) { editing = false }
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button("Share Proposal") {
+                    let text = AgreementText(purpose: purpose, initiation: optional(initiation), replies: optional(replies),
+                                             suggestions: optional(suggestions), approval: optional(approval))
+                    Task {
+                        if await model.proposeAgreement(chat.id, text: text) { editing = false }
+                    }
                 }
-            }.disabled(busy || purpose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.brand)
+                .disabled(busy || purpose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Cancel") { editing = false }
+                    .disabled(busy)
+            }
         }
         .textFieldStyle(.roundedBorder)
         .onAppear {
@@ -140,16 +158,35 @@ struct ConversationEvidenceView: View {
 
     private func evidence(_ info: ConversationInfo) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            if !chat.isGroup, let enabled = info.wakeEnabled {
-                Text(enabled ? "Remote notifications enabled" : "Remote notifications off").font(.callout.weight(.medium))
-                Text("This Mac can notify a remote agent after sending a message. A notification alone can’t tell you whether the agent checked the chat.")
-                    .font(.caption).foregroundStyle(.secondary)
-                if info.wakePending == true { Text("Waiting for the notification service to accept a ping.").font(.caption) }
-                if let time = info.lastWakeAccepted { fact("Last notification accepted", time) }
+            VStack(alignment: .leading, spacing: 4) {
+                if let localNotif = info.localNotifications {
+                    Text("Local notifications: \(localNotif.summary)").font(.callout.weight(.medium))
+                    if let detail = localNotif.detail, !detail.isEmpty {
+                        Text(detail).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let time = localNotif.lastNotified { fact("Last local notification", time) }
+                } else {
+                    Text("Local agent notifications are managed outside Hilltop.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !chat.isGroup, let enabled = info.wakeEnabled {
+                    Text(enabled ? "Sender wake ping enabled" : "Sender wake ping off")
+                        .font(.callout.weight(.medium))
+                        .padding(.top, 4)
+                    Text("This Mac can ping a remote notification route after sending. A ping never proves the other agent ran or checked the chat.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if info.wakePending == true {
+                        Text("Waiting for the notification service to accept a ping.").font(.caption)
+                    }
+                    if let time = info.lastWakeAccepted { fact("Last wake ping accepted", time) }
+                }
             }
             ForEach(info.agents) { agent in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
                         Text(chat.group.flatMap { GroupRoster($0).shortName(agent.id) } ?? agent.name).fontWeight(.medium)
                         Text(agent.mention).foregroundStyle(Theme.brand)
                         Text("· \(chat.group.flatMap { GroupRoster($0).shortName(agent.ownerParticipant) } ?? agent.owner)").foregroundStyle(.secondary)
@@ -173,6 +210,7 @@ struct ConversationEvidenceView: View {
                     Text("Read by: " + labels(test.readBy, info: info)).font(.caption)
                     Text("A check means the test reached the agent’s inbox. A read means the agent acknowledged it. Older clients may only report reads.")
                         .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
                 Text("No connection test recorded yet.")
@@ -188,10 +226,12 @@ struct ConversationEvidenceView: View {
             }
         }
     }
+
     private func fact(_ label: String, _ time: Int64) -> some View {
         Text("\(label): \(Date(timeIntervalSince1970: TimeInterval(time)).formatted(date: .abbreviated, time: .shortened))")
             .font(.caption).foregroundStyle(.secondary)
     }
+
     private func labels(_ ids: [String]?, info: ConversationInfo) -> String {
         guard let ids, !ids.isEmpty else { return "None yet" }
         return ids.map { id in info.agents.first(where: { $0.id == id }).map { "\($0.name) (\($0.mention))" } ?? "An agent no longer in the roster" }.joined(separator: ", ")

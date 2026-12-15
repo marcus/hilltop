@@ -23,7 +23,9 @@ struct FocusedExchangeView: View {
                 Text("\(exchange.replyCount) \(exchange.replyCount == 1 ? "reply" : "replies")")
                     .font(.callout.weight(.semibold))
                 Spacer()
-                Image(systemName: "bubble.left.and.bubble.right").foregroundStyle(.secondary)
+                Text("Esc")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
             }.padding(.horizontal, 20).padding(.vertical, 13)
             Divider()
@@ -43,71 +45,104 @@ struct FocusedExchangeView: View {
     }
 }
 
+struct MentionOption: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let detail: String
+    let token: String
+
+    static func list(agents: [ConversationAgent], group: GroupInfo?, query: String) -> [MentionOption] {
+        var items: [MentionOption] = []
+        if query.isEmpty || "agents".hasPrefix(query.lowercased()) {
+            items.append(MentionOption(id: "@agents", name: "All agents", detail: "Everyone’s agents", token: "@agents"))
+        }
+        let roster = group.map(GroupRoster.init)
+        let matches = agents.filter {
+            query.isEmpty || $0.mention.lowercased().contains(query.lowercased()) || $0.name.localizedCaseInsensitiveContains(query)
+        }
+        for agent in matches {
+            let owner = roster?.shortName(agent.ownerParticipant) ?? agent.owner
+            items.append(MentionOption(
+                id: agent.id,
+                name: roster?.shortName(agent.id) ?? agent.name,
+                detail: agent.local ? "\(owner) · This Mac" : owner,
+                token: agent.mention
+            ))
+        }
+        return items
+    }
+}
+
 struct MentionPicker: View {
-    let agents: [ConversationAgent]
-    var group: GroupInfo? = nil
-    var query = ""
+    let options: [MentionOption]
+    var selectedIndex: Int = 0
     let select: (String) -> Void
     let close: () -> Void
 
-    private var matches: [ConversationAgent] {
-        agents.filter { query.isEmpty || $0.mention.lowercased().contains(query.lowercased()) || $0.name.localizedCaseInsensitiveContains(query) }
-    }
-    private var showsAll: Bool { query.isEmpty || "agents".hasPrefix(query.lowercased()) }
-    private var count: Int { matches.count + (showsAll ? 1 : 0) }
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("Mention an agent").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
+                Text("↑↓ · Return")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
                 Button(action: close) { Image(systemName: "xmark") }
                     .buttonStyle(.plain).accessibilityLabel("Close mentions")
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    if showsAll {
-                        option(name: "All agents", detail: "Everyone’s agents", token: "@agents")
+                    ForEach(Array(options.enumerated()), id: \.element.id) { index, item in
+                        Button { select(item.token) } label: {
+                            HStack(spacing: 9) {
+                                Image(systemName: "at").foregroundStyle(Theme.brand).frame(width: 20)
+                                Text(item.name).fontWeight(.medium)
+                                Text(item.detail).foregroundStyle(.secondary).lineLimit(1)
+                                Spacer(minLength: 5)
+                                Text(item.token).foregroundStyle(Theme.brand)
+                            }
+                            .font(.callout)
+                            .padding(.vertical, 5)
+                            .padding(.horizontal, 6)
+                            .background(
+                                index == selectedIndex ? Theme.brand.opacity(0.12) : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    ForEach(matches) { agent in
-                        let roster = group.map(GroupRoster.init)
-                        let owner = roster?.shortName(agent.ownerParticipant) ?? agent.owner
-                        option(name: roster?.shortName(agent.id) ?? agent.name,
-                               detail: agent.local ? "\(owner) · This Mac" : owner, token: agent.mention)
+                    if options.isEmpty {
+                        Text("No matching agent").font(.callout).foregroundStyle(.secondary).padding(.vertical, 6)
                     }
-                    if count == 0 { Text("No matching agent").font(.callout).foregroundStyle(.secondary).padding(.vertical, 6) }
                 }
-            }.frame(height: CGFloat(max(1, min(4, count))) * 30)
+            }
+            .frame(height: CGFloat(max(1, min(3, options.count))) * 30 + (options.count > 3 ? 14 : 0))
         }
-        .padding(12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-    }
-    private func option(name: String, detail: String, token: String) -> some View {
-        Button { select(token) } label: {
-            HStack(spacing: 9) {
-                Image(systemName: "at").foregroundStyle(Theme.brand).frame(width: 20)
-                Text(name).fontWeight(.medium)
-                Text(detail).foregroundStyle(.secondary).lineLimit(1)
-                Spacer(minLength: 5)
-                Text(token).foregroundStyle(Theme.brand)
-            }.font(.callout).padding(.vertical, 6).padding(.horizontal, 4).contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        .padding(11)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
-/// A guest can receive this before joining. It is separate from every invitation capability.
+/// A remote guest can receive this before joining. Separate from every invitation capability,
+/// and only shown inside the pre-join remote-guest disclosure so it never silently overwrites
+/// a copied invitation link.
 struct GuestSetupAction: View {
     @State private var copied = false
+
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
             Button("Copy Remote Guest Setup Prompt") {
                 NSPasteboard.general.clearContents()
                 copied = NSPasteboard.general.setString(InboxModel.guestSetupPrompt, forType: .string)
             }
             if copied {
-                Text("Guest prompt copied · share separately from the invitation")
-                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text("Clipboard updated with guest setup prompt. Copy the invitation link again when you’re ready to share it.")
+                    .font(.caption).foregroundStyle(Theme.brand)
+                    .fixedSize(horizontal: false, vertical: true)
                     .task {
-                        try? await Task.sleep(for: .seconds(3))
+                        try? await Task.sleep(for: .seconds(5))
                         if !Task.isCancelled { copied = false }
                     }
             }

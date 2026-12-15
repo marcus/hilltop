@@ -1,7 +1,7 @@
 import SwiftUI
 import HilltopCore
 
-/// Starting a fixed project group with two to four people this Mac is already connected with.
+/// Starting a fixed project group with people this Mac is already connected with.
 struct NewGroupSheet: View {
     @EnvironmentObject private var model: InboxModel
     @Environment(\.dismiss) private var dismiss
@@ -9,6 +9,7 @@ struct NewGroupSheet: View {
     @State private var chosen: [String] = []
     @State private var working = false
     @State private var error: String?
+    @State private var extraAgentsExpanded = false
 
     init(title: String = "", chosen: [String] = []) {
         _title = State(initialValue: title)
@@ -30,19 +31,25 @@ struct NewGroupSheet: View {
     private func extras(_ id: String) -> [String] {
         model.rosterDraft(for: id).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }
+    private var hasExtraDrafts: Bool {
+        !extras("organizer").isEmpty || chosen.contains { !extras($0).isEmpty }
+    }
     private var refusal: String? {
         GroupRules.refusal(title: title, contacts: chosen, eligible: contacts, agentRosters: agentRosters)
     }
 
     var body: some View {
-        PairingForm {
+        PairingForm(height: 496) {
             SheetHeader(title: "Start a project group",
                         subtitle: "Choose one to four people from chats where you use the same agent.")
-            TextField("Project name", text: $title)
-                .textFieldStyle(.roundedBorder)
-                .remember($title, .groupTitle)
-                .font(.title3)
-                .disabled(working)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Project name").font(.headline)
+                TextField("For example, Photo book", text: $title)
+                    .textFieldStyle(.roundedBorder)
+                    .remember($title, .groupTitle)
+                    .accessibilityLabel("Project name")
+                    .disabled(working)
+            }
             if title.trimmingCharacters(in: .whitespacesAndNewlines).utf8.count > 64, let refusal {
                 Text(refusal).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
@@ -62,7 +69,7 @@ struct NewGroupSheet: View {
                     ForEach(contacts) { chat in
                         Toggle(isOn: binding(chat.id)) {
                             HStack {
-                                Participant(name: chat.peer.owner, role: "with \(chat.peer.agent)", speaker: .them)
+                                Participant(name: chat.peer.owner, role: "with \(chat.peer.agent)", speaker: .them, avatarSize: 28)
                                 Spacer()
                                 Text("Your agent · \(chat.local.agent)")
                                     .font(.callout)
@@ -74,18 +81,23 @@ struct NewGroupSheet: View {
                     }
                 }
                 if let organizerAgent {
-                    rosterFields("Your agents", anchor: organizerAgent, id: "organizer", enabled: allSupportRosters)
-                    ForEach(chosen, id: \.self) { id in
-                        if let contact = contacts.first(where: { $0.id == id }) {
-                            rosterFields("\(contact.peer.owner)’s agents", anchor: contact.peer.agent, id: id,
-                                         enabled: allSupportRosters)
+                    DisclosureGroup("Add extra agents (optional)", isExpanded: $extraAgentsExpanded) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            rosterFields("Your agents", anchor: organizerAgent, id: "organizer", enabled: allSupportRosters)
+                            ForEach(chosen, id: \.self) { id in
+                                if let contact = contacts.first(where: { $0.id == id }) {
+                                    rosterFields("\(contact.peer.owner)’s agents", anchor: contact.peer.agent, id: id,
+                                                 enabled: allSupportRosters)
+                                }
+                            }
+                            Text("Each person reviews the full list before joining. Agents share their owner’s access. Adding a name here won’t start an agent.")
+                                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            if !allSupportRosters {
+                                Text("Extra agents and two-person groups need updated Hilltop on every computer. Refresh the direct chats after updating. Single-agent groups with three to five people still work.")
+                                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            }
                         }
-                    }
-                    Text("Each person reviews the full list before joining. Agents share their owner’s access. Adding a name here won’t start an agent.")
-                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    if !allSupportRosters {
-                        Text("Extra agents and two-person groups need updated Hilltop on every computer. Refresh the direct chats after updating. Single-agent groups with three to five people still work.")
-                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 8)
                     }
                 }
             }
@@ -96,7 +108,7 @@ struct NewGroupSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             if let error {
                 Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
-            } else if !chosen.isEmpty, let refusal {
+            } else if !chosen.isEmpty, let refusal, refusal != GroupRules.mixedAgents {
                 Text(refusal).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         } actions: {
@@ -118,6 +130,8 @@ struct NewGroupSheet: View {
             Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(working)
             Button("Send Invitations") { Task { await create() } }
                 .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.brand)
                 .disabled(working || refusal != nil)
                 .help(refusal ?? "Invite everyone you chose")
         }
@@ -128,6 +142,7 @@ struct NewGroupSheet: View {
                 chosen.removeAll { !known.contains($0) }
                 error = "A saved contact is no longer eligible. Check who to invite."
             }
+            if hasExtraDrafts { extraAgentsExpanded = true }
         }
         .onChange(of: chosen) { _, ids in model.setGroupContacts(ids) }
         .onChange(of: contacts.map(\.id)) { _, ids in
@@ -143,9 +158,9 @@ struct NewGroupSheet: View {
     }
 
     private func rosterFields(_ title: String, anchor: String, id: String, enabled: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text(title).font(.headline)
-            Text("\(anchor) · original agent").foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.subheadline.weight(.semibold))
+            Text("\(anchor) · original agent").font(.caption).foregroundStyle(.secondary)
             ForEach(0..<2, id: \.self) { index in
                 TextField("Optional agent \(index + 2)", text: Binding(
                     get: { model.rosterDraft(for: id)[index] },
@@ -208,8 +223,8 @@ struct GroupDisclosureList: View {
     }
 }
 
-/// Everyone in a group, in roster order, with their own label and, while the group forms,
-/// whether they've joined. Only what the helper reports.
+/// Everyone in a group, in roster order, compactly grouping each person's agents underneath them
+/// while keeping every agent explicit for consent.
 struct GroupRosterList: View {
     let group: GroupInfo
     var showJoined = true
@@ -218,21 +233,37 @@ struct GroupRosterList: View {
         let roster = GroupRoster(group)
         VStack(alignment: .leading, spacing: 10) {
             ForEach(group.people) { owner in
-                VStack(alignment: .leading, spacing: 7) {
+                let ownerAgents = group.members(of: owner).filter { $0.role == .agent }
+                VStack(alignment: .leading, spacing: 5) {
                     HStack {
-                        Participant(name: roster.shortName(owner.participant) ?? owner.owner,
-                                    role: roster.role(owner), speaker: owner.local ? .me : .them)
+                        Participant(
+                            name: roster.shortName(owner.participant) ?? owner.owner,
+                            role: roster.role(owner),
+                            speaker: owner.local ? .me : .them,
+                            avatarName: owner.owner.isEmpty ? nil : owner.owner,
+                            avatarSize: 28
+                        )
                         Spacer(minLength: 8)
                         if showJoined {
                             Label(owner.joined ? "Joined" : "Not yet", systemImage: owner.joined ? "checkmark.circle.fill" : "clock")
                                 .font(.caption).foregroundStyle(owner.joined ? Theme.brand : .secondary)
                         }
                     }
-                    ForEach(group.members(of: owner).filter { $0.role == .agent }) { agent in
-                        Participant(name: roster.shortName(agent.participant) ?? agent.name,
-                                    role: "Agent role · \(roster.shortName(owner.participant) ?? owner.owner)",
-                                    speaker: owner.local ? .myAgent : .theirAgent)
-                            .padding(.leading, 18)
+                    if !ownerAgents.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(ownerAgents) { agent in
+                                HStack(spacing: 7) {
+                                    Avatar(name: agent.name, speaker: owner.local ? .myAgent : .theirAgent, size: 20)
+                                    Text(roster.shortName(agent.participant) ?? agent.name)
+                                        .font(.callout.weight(.medium))
+                                    Text("· \(owner.local ? "Your agent" : "\(roster.shortName(owner.participant) ?? owner.owner)’s agent")")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .accessibilityElement(children: .combine)
+                            }
+                        }
+                        .padding(.leading, 36)
                     }
                 }
                 .accessibilityElement(children: .contain)
@@ -242,7 +273,7 @@ struct GroupRosterList: View {
 }
 
 /// Fills the conversation while a group is offered or forming: who's in it, what joining means,
-/// and the choice. Invited groups have no composer.
+/// and a pinned decision footer so actions stay visible on small windows.
 struct GroupSetupView: View {
     @EnvironmentObject private var model: InboxModel
     let chat: ChatView
@@ -254,47 +285,53 @@ struct GroupSetupView: View {
     private var organizer: String { roster.shortName(group.organizer) ?? "The organizer" }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label(Presentation.groupPhaseLabel(chat), systemImage: chat.phase == .invited ? "envelope.open" : "hourglass")
-                        .font(.headline)
-                        .foregroundStyle(Theme.brand)
-                    Text(group.title.isEmpty ? "Project group" : group.title)
-                        .font(.title.weight(.semibold))
-                    Text(intro)
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label(Presentation.groupPhaseLabel(chat), systemImage: chat.phase == .invited ? "envelope.open" : "hourglass")
+                            .font(.headline)
+                            .foregroundStyle(Theme.brand)
+                        Text(group.title.isEmpty ? "Project group" : group.title)
+                            .font(.title.weight(.semibold))
+                        Text(intro)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("\(group.people.count) people · \(group.agents.count) agents").font(.headline)
+                        GroupRosterList(group: group)
+                    }
+                    GroupDisclosureList(expandedByDefault: false)
+                    Text(consequence)
+                        .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("\(group.people.count) people · \(group.agents.count) agents").font(.headline)
-                    GroupRosterList(group: group)
-                }
-                GroupDisclosureList(expandedByDefault: chat.phase == .invited)
-                Text(consequence)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack {
-                    if chat.phase == .invited {
-                        Button("Join Group") { Task { await join() } }
-                            .buttonStyle(.borderedProminent)
-                            .tint(Theme.brand)
-                        Button("Decline…") { confirmingEnd = true }
-                    } else {
-                        Button("Check Now") { Task { await model.syncAll(userInitiated: true) } }
-                            .disabled(model.syncing)
-                        Spacer()
-                        Button("End Group…", role: .destructive) { confirmingEnd = true }
-                    }
-                    if working { ProgressView().controlSize(.small) }
-                }
-                .controlSize(.large)
-                .disabled(working)
+                .frame(maxWidth: 560, alignment: .leading)
+                .padding(.horizontal, 28)
+                .padding(.vertical, 24)
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: 560, alignment: .leading)
-            .padding(32)
-            .frame(maxWidth: .infinity)
+            Divider()
+            HStack(spacing: 12) {
+                if chat.phase == .invited {
+                    Button("Decline…", role: .destructive) { confirmingEnd = true }
+                    Spacer()
+                    if working { ProgressView().controlSize(.small) }
+                    Button("Join Group") { Task { await join() } }
+                        .buttonStyle(InvitationAction())
+                } else {
+                    Button("End Group…", role: .destructive) { confirmingEnd = true }
+                    Spacer()
+                    if working { ProgressView().controlSize(.small) }
+                    Button("Check Now") { Task { await model.syncAll(userInitiated: true) } }
+                        .disabled(model.syncing)
+                }
+            }
+            .disabled(working)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 14)
         }
         .confirmationDialog(chat.phase == .invited ? "Decline \(Presentation.title(chat))?" : "End \(Presentation.title(chat))?",
                             isPresented: $confirmingEnd) {
@@ -330,7 +367,7 @@ struct GroupSetupView: View {
     }
 }
 
-/// The group version of the Connection sheet: everyone in it, what it shares, and the way out.
+/// The group version of the Connection sheet: everyone in it, observed evidence, setup, and the way out.
 struct GroupDetailsSheet: View {
     @EnvironmentObject private var model: InboxModel
     @Environment(\.dismiss) private var dismiss
@@ -339,16 +376,21 @@ struct GroupDetailsSheet: View {
     @State private var confirming = false
 
     var body: some View {
-        PairingForm {
+        PairingForm(height: 510) {
             SheetHeader(title: Presentation.title(chat), subtitle: Presentation.groupPhaseLabel(chat))
             VStack(alignment: .leading, spacing: 10) {
                 Text("\(group.people.count) people · \(group.agents.count) agents").font(.headline)
                 GroupRosterList(group: group, showJoined: chat.phase == .invited || chat.phase == .forming)
             }
             if chat.phase == .connected || chat.phase == .disconnected {
-                ConversationEvidenceView(chat: chat)
+                ConversationEvidenceView(chat: chat, expanded: chat.phase == .connected)
             }
-            if chat.phase == .connected { AgentSetupAction(chat: chat) }
+            if chat.phase == .connected {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Local agent setup").font(.headline)
+                    AgentSetupAction(chat: chat)
+                }
+            }
             GroupDisclosureList()
             Text("This group is separate from your private chats. Nobody can be added. A different set of people means a new group.")
                 .font(.callout)

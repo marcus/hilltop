@@ -191,8 +191,15 @@ struct MessageDetails: View {
     let chat: ChatView
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Message details").font(.headline)
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Message details").font(.headline)
+                if let summary = Presentation.messageDetailsSummary(message, chat: chat) {
+                    Text(summary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
             ScrollView {
                 Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 8) {
                     ForEach(Presentation.details(message, chat: chat)) { row in
@@ -203,7 +210,10 @@ struct MessageDetails: View {
                         }
                     }
                 }
-            }.frame(maxHeight: 330)
+                .padding(.trailing, 4)
+            }
+            .scrollIndicators(.visible)
+            .frame(maxHeight: 330)
             if chat.readsEnabled {
                 Text(Presentation.readHelp)
                     .font(.caption)
