@@ -95,12 +95,12 @@ struct HilltopApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("Invite Someone…") { router.sheet = .invite }
                     .keyboardShortcut("n")
-                    .disabled(model.startup != .ready || updates.busy)
+                    .disabled(model.startup != .ready || updates.busy || router.sheet != nil)
                 Button("Start a Project Group…") { router.sheet = .newGroup }
                     .disabled(model.startup != .ready || updates.busy || router.sheet != nil)
                 Button("Open Invitation…") { router.sheet = .accept }
                     .keyboardShortcut("o")
-                    .disabled(model.startup != .ready || updates.busy)
+                    .disabled(model.startup != .ready || updates.busy || router.sheet != nil)
                 Divider()
                 Button("Try the Example") { Task { await model.openExampleConversation() } }
                     .keyboardShortcut("e", modifiers: [.command, .shift])

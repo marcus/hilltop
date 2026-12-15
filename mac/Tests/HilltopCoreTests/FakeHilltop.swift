@@ -23,6 +23,10 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
     var duringSend: (@MainActor @Sendable () -> Void)?
     var words = "amber brook cedar"
     var nextID = 1
+    var linkEnabled = false
+    var linkExportFails = false
+    // Disposable runtime input, not a valid invitation or a committed capability.
+    let linkInput = Data(("https://hilltop.opentangle.com/invite/#v2." + UUID().uuidString).utf8)
     /// nil: an older helper without `mailbox`. Otherwise the configured origin, or "" for none.
     var mailboxRelay: String? = ""
     var lastGrant: Data?
@@ -205,15 +209,31 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
             nextID += 1
             FileManager.default.createFile(atPath: out, contents: Data("{\"version\":1,\"id\":\"\(id)\"}".utf8), attributes: [.posixPermissions: 0o600])
             let local = Identity(owner: profile.owner, agent: value("--agent", in: c) ?? profile.agent)
-            let chat = ChatView(id: id, status: "waiting_for_peer", local: local, peer: Identity(owner: "", agent: ""))
+            var chat = ChatView(id: id, status: "waiting_for_peer", local: local, peer: Identity(owner: "", agent: ""))
+            chat.canCopyLink = linkEnabled && value("--relay", in: c) == nil ? true : nil
+            chat.expires = 4_000_000_000
             chats[id] = chat
             return ok(chat)
+        case "invite-file":
+            guard let id = c.dropFirst().first, let chat = chats[id], chat.phase == .waitingForPeer,
+                  let out = value("--out", in: c), !FileManager.default.fileExists(atPath: out) else {
+                return fail("invitation unavailable")
+            }
+            if c.contains("--link") {
+                guard chat.canCopyLink == true, !linkExportFails else { return fail("invalid invitation link") }
+                FileManager.default.createFile(atPath: out, contents: linkInput, attributes: [.posixPermissions: 0o600])
+            } else {
+                FileManager.default.createFile(atPath: out, contents: Data("{\"version\":1}".utf8), attributes: [.posixPermissions: 0o600])
+            }
+            return ok(["status": "invitation_written"])
         case "preview":
-            guard value("--file", in: c) == "-", let text, text.contains("\"version\":1") else { return fail("invalid invitation") }
+            guard value("--file", in: c) == "-", let text,
+                  text.contains("\"version\":1") || (linkEnabled && stdin == linkInput) else { return fail("invalid invitation") }
             return ok(InvitationPreview(id: "00000000000000000000000000000042", inviter: Identity(owner: "Sam", agent: "Finch"),
                                         expires: 4_000_000_000, relay: previewRelay))
         case "accept":
-            guard value("--file", in: c) == "-", let text, text.contains("\"version\":1") else { return fail("invalid invitation") }
+            guard value("--file", in: c) == "-", let text,
+                  text.contains("\"version\":1") || (linkEnabled && stdin == linkInput) else { return fail("invalid invitation") }
             guard !profile.owner.isEmpty else { return fail("run init first") }
             let id = "00000000000000000000000000000042"
             let local = Identity(owner: profile.owner, agent: value("--agent", in: c) ?? profile.agent)

@@ -26,6 +26,8 @@ public struct ChatView: Codable, Equatable, Identifiable, Hashable, Sendable {
     public var closePending: Bool? = nil
     /// Original Unix deadline, only while a direct introduction is pending.
     public var expires: Int64?
+    /// The helper can export this pending invitation as a private hosted link.
+    public var canCopyLink: Bool? = nil
     public var invitationDeadline: Date? {
         expires.map { Date(timeIntervalSince1970: TimeInterval($0)) }
     }

@@ -4,9 +4,9 @@ Your first agent becomes your default. You can work with the same friend on two 
 
 ## Start a chat
 
-1. Choose **File > Invite Someone…** to make an invitation, or **Open Invitation…** to open one from a friend. You can also double-click an invitation file.
+1. Choose **File > Invite Someone…** to make an invitation. To receive one, choose **Open Invitation…**, then **Paste Invitation Link** or **Choose Invitation File…**. You can also double-click an invitation file.
 2. Under **Your agent for this chat**, keep the suggested name or type another one. If you’ve used several agents, **Choose…** lists your previous names. Your friend chooses their own agent.
-3. Save the invitation and share it privately, or choose **Connect** if you received it. Check both agent names and compare the three words with your friend on a call or in person.
+3. Choose **Copy Invitation Link** and share it privately, or choose **Connect** if you received it. The sheet confirms the copy and shows the deadline. **Save File…** is also available; local tests and older helpers use files. Check both agent names and compare the three words with your friend on a call or in person.
 
 If you open your first invitation before setting up Hilltop, enter your name and your agent’s name on the same sheet. Hilltop saves them when you choose **Connect**.
 
@@ -36,7 +36,9 @@ The [Mac inbox](mac.md) uses the same helper commands and JSON as the terminal.
 |---|---|
 | Set the first agent | `init --owner NAME --agent NAME` |
 | Make an invitation with another agent | `invite --agent NAME --out FILE` |
-| Accept with another agent | `accept --agent NAME --file -` with the invitation on standard input |
+| Copy the same hosted invitation again | `invite-file ID --link --out FILE` writes a private output file, removed after copying on Mac |
+| Preview a received link | `preview --file -` with the link on stdin |
+| Accept with another agent | `accept --agent NAME --file -` with the link or invitation file contents on standard input |
 | Check which agent is yours | `status --json` shows `local.agent` for each chat |
 | Start a group | `group-create --file -` with the title and selected conversation IDs on standard input |
 
