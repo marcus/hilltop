@@ -35,6 +35,7 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
     var previewRelay: String? = "https://relay.example.test"
     /// An older helper without groups; a reason `group-join` refuses with.
     var groupUnsupported = false
+    var labelFails = false
     var joinFails: String?
 
     static let exampleChat = ChatView(id: "example", status: "connected",
@@ -104,10 +105,14 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
             guard let body = text, value("--file", in: c) == "-" else { return fail("a private input file or - for stdin is required") }
             let author = value("--as", in: c) ?? "user"
             await duringSend?()
-            let me = chat.group?.participants.first { $0.local && $0.role.rawValue == author }
+            let candidates = chat.group?.participants.filter { $0.local && $0.role.rawValue == author } ?? []
+            let selectedID = value("--participant", in: c)
+            if candidates.count > 1 && selectedID == nil { return fail("choose a local agent participant") }
+            let me = candidates.first { selectedID == nil || $0.participant == selectedID }
+            if selectedID != nil && me == nil { return fail("participant is not a local agent") }
             let m = Message(id: "m\(nextID)", author: author, owner: chat.local.owner,
-                            name: author == "agent" ? chat.local.agent : chat.local.owner, body: body,
-                            time: 2_000 + Int64(nextID), outgoing: true, participant: me?.participant)
+                            name: me?.name ?? (author == "agent" ? chat.local.agent : chat.local.owner), body: body,
+                            replyTo: value("--reply-to", in: c), time: 2_000 + Int64(nextID), outgoing: true, participant: me?.participant)
             nextID += 1
             history[id, default: []].append(m)
             chats[id]?.queued += 1
@@ -117,9 +122,9 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
             if groupUnsupported { return fail("unknown command; use --help") }
             guard !profile.owner.isEmpty else { return fail("run init first") }
             guard value("--file", in: c) == "-", let stdin else { return fail("a private input file or - for stdin is required") }
-            struct Request: Decodable { var title: String; var contacts: [String] }
+            struct Request: Decodable { var title: String; var contacts: [String]; var agentRosters: [[String]]? }
             guard let req = try? JSONDecoder().decode(Request.self, from: stdin) else { return fail("invalid group request") }
-            guard req.contacts.count >= 2, Set(req.contacts).count == req.contacts.count else {
+            guard req.contacts.count >= (req.agentRosters == nil ? 2 : 1), Set(req.contacts).count == req.contacts.count else {
                 return fail("group needs at least two distinct contacts")
             }
             guard let local = chats[req.contacts[0]]?.local else { return fail("conversation not found") }
@@ -133,10 +138,30 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
                 people.append(GroupParticipant(participant: "p\(i)", owner: contact.peer.owner, name: contact.peer.owner, role: .user, local: false, joined: false))
                 people.append(GroupParticipant(participant: "a\(i)", owner: contact.peer.owner, name: contact.peer.agent, role: .agent, local: false, joined: false))
             }
+            if let rosters = req.agentRosters {
+                let owners = people.filter { $0.role == .user }
+                people = []
+                for (i, owner) in owners.enumerated() {
+                    people.append(owner)
+                    for (j, name) in rosters[i].enumerated() {
+                        people.append(GroupParticipant(participant: "agent-\(i)-\(j)", owner: owner.owner, name: name,
+                                                       role: .agent, local: owner.local, joined: owner.joined,
+                                                       ownerParticipant: owner.participant))
+                    }
+                }
+            }
             let id = String(format: "g%031d", nextID)
             nextID += 1
             let chat = ChatView(id: id, status: "forming", local: local, peer: Identity(owner: "", agent: ""),
                                 supportsReads: true, group: GroupInfo(title: req.title, organizer: "p-me", participants: people))
+            chats[id] = chat
+            return ok(chat)
+        case "chat-label":
+            if labelFails { return fail("labels unavailable") }
+            guard let id = c.dropFirst().first, var chat = chats[id], let stdin,
+                  let labels = try? JSONDecoder().decode([String: String].self, from: stdin) else { return fail("invalid labels") }
+            if let title = labels["localTitle"] { chat.localTitle = title }
+            if let reminder = labels["invitationFor"] { chat.invitationFor = reminder }
             chats[id] = chat
             return ok(chat)
         case "group-join":
@@ -182,13 +207,18 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
                 return fail("read needs --as user|agent and a JSON array on stdin")
             }
             let local = chat.local
-            let reader = chat.group?.participants.first { $0.local && $0.role == role }?.participant ?? "local-\(role.rawValue)"
+            let candidates = chat.group?.participants.filter { $0.local && $0.role == role } ?? []
+            let selectedID = value("--participant", in: c)
+            if candidates.count > 1 && selectedID == nil { return fail("choose a local agent participant") }
+            let chosen = candidates.first { selectedID == nil || $0.participant == selectedID }
+            if selectedID != nil && chosen == nil { return fail("participant is not local") }
+            let reader = chosen?.participant ?? "local-\(role.rawValue)"
             var marked = 0
             history[id] = (history[id] ?? []).map { m in
                 var m = m
-                if ids.contains(m.id), !m.reads.contains(where: { $0.local && $0.role == role }) {
+                if ids.contains(m.id), m.participant != reader, !m.reads.contains(where: { $0.participant == reader }) {
                     m.reads.append(ReadRecord(participant: reader, owner: local.owner,
-                                              name: role == .agent ? local.agent : local.owner,
+                                              name: chosen?.name ?? (role == .agent ? local.agent : local.owner),
                                               role: role, time: 3_000, local: true))
                     marked += 1
                 }

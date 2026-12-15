@@ -62,6 +62,8 @@ public enum Presentation {
     /// Sidebar and header title: the two agents working together.
     public static func title(_ chat: ChatView) -> String {
         if let group = chat.group { return group.title.isEmpty ? "Project group" : group.title }
+        if chat.phase != .connected, chat.phase != .disconnected, let reminder = chat.invitationFor, !reminder.isEmpty { return "For " + reminder }
+        if let title = chat.localTitle, !title.isEmpty { return title }
         if chat.peer.agent.isEmpty { return "Invitation from \(chat.local.agent)" }
         return "\(chat.local.agent) & \(chat.peer.agent)"
     }
@@ -69,7 +71,8 @@ public enum Presentation {
     /// Who else is here.
     public static func subtitle(_ chat: ChatView) -> String {
         if let group = chat.group { return groupSubtitle(group) }
-        if chat.peer.owner.isEmpty { return "Waiting for someone to accept" }
+        if chat.peer.owner.isEmpty { return "From " + chat.local.agent }
+        if let title = chat.localTitle, !title.isEmpty { return "\(chat.local.agent) & \(chat.peer.agent) · \(chat.peer.owner)" }
         return "You and \(chat.peer.owner) are here too"
     }
 
@@ -92,7 +95,8 @@ public enum Presentation {
     }
 
     public static func initials(_ name: String) -> String {
-        let parts = name.split(whereSeparator: { $0.isWhitespace }).prefix(2)
+        let parts = name.split(whereSeparator: { $0.isWhitespace })
+            .filter { $0.first?.isLetter == true || $0.first?.isNumber == true }.prefix(2)
         let letters = parts.compactMap { $0.first.map(String.init) }.joined()
         return letters.isEmpty ? "?" : letters.uppercased()
     }

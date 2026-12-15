@@ -274,8 +274,8 @@ final class GroupTests: XCTestCase {
         let roster = GroupRoster(Self.twinRoster)
         XCTAssertEqual(roster.label("u1"), "Alex (1)")
         XCTAssertEqual(roster.label("u2"), "Alex (2)")
-        XCTAssertEqual(roster.label("g1"), "Oak (1) · Alex’s agent")
-        XCTAssertEqual(roster.label("g2"), "Oak (2) · Alex’s agent")
+        XCTAssertEqual(roster.label("g1"), "Oak (1) · Alex (1)’s agent")
+        XCTAssertEqual(roster.label("g2"), "Oak (2) · Alex (2)’s agent")
         XCTAssertEqual(roster.label("me"), "You")
         XCTAssertEqual(roster.label("mine"), "Wren · Your agent")
         XCTAssertEqual(roster.shortName("g2"), "Oak (2)")
@@ -283,8 +283,7 @@ final class GroupTests: XCTestCase {
         XCTAssertEqual(roster.waitingFor.map(\.participant), ["u2", "me"])
         XCTAssertNil(roster.label("stranger"))
         let chat = ChatView(id: "g", status: "connected", local: .init(owner: "Robin", agent: "Wren"), peer: .init(owner: "", agent: ""), group: Self.twinRoster)
-        XCTAssertTrue(Presentation.subtitle(chat).hasPrefix("You, Alex (1)"))
-        XCTAssertTrue(Presentation.subtitle(chat).hasSuffix("with 3 agents"))
+        XCTAssertEqual(Presentation.subtitle(chat), "3 people · 3 agents")
 
         // A person here and an agent elsewhere with the same name never collide either.
         let mixed = GroupRoster(GroupInfo(title: "", organizer: "a", participants: [
@@ -325,7 +324,7 @@ final class GroupTests: XCTestCase {
         XCTAssertEqual(rows.filter { $0.title.hasPrefix("Delivery") }.map(\.title), ["Delivery · Alex (1)", "Delivery · Alex (2)"])
         // One read row per other roster entry, not the author, including my own agent.
         XCTAssertEqual(rows.filter { !$0.title.hasPrefix("Delivery") && $0.title != "Written" }.map(\.title),
-                       ["Alex (1)", "Oak (1) · Alex’s agent", "Alex (2)", "Oak (2) · Alex’s agent", "Wren · Your agent"])
+                       ["Alex (1)", "Oak (1) · Alex (1)’s agent", "Alex (2)", "Oak (2) · Alex (2)’s agent", "Wren · Your agent"])
         XCTAssertTrue(rows.filter { $0.title.hasPrefix("Alex") }.allSatisfy { !$0.done })
     }
 

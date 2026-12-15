@@ -114,12 +114,13 @@ final class ReadingTracker {
     var foreground = false
     var covered = false
 
-    func snapshot(chat: String, noticeFrame: CGRect) -> ReadingSnapshot {
+    func snapshot(chat: String, noticeFrame: CGRect, overlays: [CGRect] = []) -> ReadingSnapshot {
         let visible = foreground && !covered
             ? ReadVisibility.readable(frames, viewport: onScreen.isNull ? viewport : viewport.intersection(onScreen),
-                                      covers: [noticeFrame])
+                                      covers: [noticeFrame] + overlays)
             : []
-        return ReadingSnapshot(chat: chat, visible: visible, foreground: foreground && !covered)
+        return ReadingSnapshot(chat: chat, visible: visible, foreground: foreground && !covered,
+                               geometry: frames.filter { visible.contains($0.key) })
     }
 }
 
@@ -129,6 +130,8 @@ struct MessageStatus: View {
     let message: Message
     let chat: ChatView?
     @State private var showDetails = false
+    @State private var overlayID = UUID()
+    @EnvironmentObject private var model: InboxModel
 
     static func text(_ message: Message, chat: ChatView?) -> String? {
         let parts = [Presentation.receipt(message, chat: chat),
@@ -165,6 +168,8 @@ struct MessageStatus: View {
             .compactMap { $0 }.joined(separator: " "))
         .accessibilityLabel([receipt, read].compactMap { $0 }.joined(separator: ". "))
         .accessibilityHint(chat != nil ? "Shows message details" : "")
+        .onChange(of: showDetails) { _, visible in model.setReadingOverlay(overlayID, visible: visible) }
+        .onDisappear { model.setReadingOverlay(overlayID, visible: false) }
         .popover(isPresented: $showDetails, arrowEdge: .bottom) {
             if let chat { MessageDetails(message: message, chat: chat) }
         }
@@ -188,15 +193,17 @@ struct MessageDetails: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Message details").font(.headline)
-            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 8) {
-                ForEach(Presentation.details(message, chat: chat)) { row in
-                    GridRow {
-                        Text(row.title).foregroundStyle(.secondary)
-                        Label(row.value, systemImage: row.done ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(row.done ? Color.primary : Color.secondary)
+            ScrollView {
+                Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 8) {
+                    ForEach(Presentation.details(message, chat: chat)) { row in
+                        GridRow {
+                            Text(row.title).foregroundStyle(.secondary)
+                            Label(row.value, systemImage: row.done ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(row.done ? Color.primary : Color.secondary)
+                        }
                     }
                 }
-            }
+            }.frame(maxHeight: 330)
             if chat.readsEnabled {
                 Text(Presentation.readHelp)
                     .font(.caption)

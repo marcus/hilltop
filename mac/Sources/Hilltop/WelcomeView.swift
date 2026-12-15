@@ -26,20 +26,14 @@ struct WelcomeView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        Button {
-                            Task { await model.openExampleConversation() }
-                        } label: {
-                            Label("Try an example conversation", systemImage: "sparkles")
-                                .padding(.horizontal, 4)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Theme.brand)
-                        .controlSize(.large)
-                        Text("No setup needed. The example stays on this Mac.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+                    Button { router.sheet = .accept } label: {
+                        Label("Paste Invitation Link…", systemImage: "link")
                     }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.brand)
+                    .controlSize(.large)
+                    Text("Have an invitation? Preview it before setting up your profile.")
+                        .foregroundStyle(.secondary)
 
                     Divider()
 
@@ -54,6 +48,7 @@ struct WelcomeView: View {
                                 Text("Your name").gridColumnAlignment(.trailing)
                                 TextField("For example, Robin", text: $owner)
                                     .textFieldStyle(.roundedBorder)
+                                    .remember($owner, .welcomeOwner)
                                     .focused($focused, equals: .owner)
                                     .onSubmit { focused = .agent }
                             }
@@ -61,6 +56,7 @@ struct WelcomeView: View {
                                 Text("Default agent")
                                 TextField("For example, Wren", text: $agent)
                                     .textFieldStyle(.roundedBorder)
+                                    .remember($agent, .welcomeAgent)
                                     .focused($focused, equals: .agent)
                                     .onSubmit(submit)
                             }
@@ -77,8 +73,7 @@ struct WelcomeView: View {
                         Text("Already set up in the terminal? Your conversations will appear here.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
-                        Button("Someone sent me an invitation…") { router.sheet = .accept }
-                            .buttonStyle(.link)
+
                     }
                 }
                 .padding(.horizontal, 36)

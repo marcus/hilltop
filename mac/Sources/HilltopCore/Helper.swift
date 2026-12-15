@@ -259,9 +259,10 @@ public struct HelperClient: Sendable {
         try decode(ChatView.self, try await call(["sync", id]))
     }
 
-    public func send(_ id: String, body: String, as author: String = "user", replyTo: String? = nil) async throws -> Message {
+    public func send(_ id: String, body: String, as author: String = "user", replyTo: String? = nil, participant: String? = nil) async throws -> Message {
         var command = ["send", id, "--as", author, "--file", "-"]
         if let replyTo { command += ["--reply-to", replyTo] }
+        if let participant { command += ["--participant", participant] }
         return try decode(Message.self, try await call(command, stdin: Data(body.utf8)))
     }
 
@@ -271,10 +272,16 @@ public struct HelperClient: Sendable {
 
     /// Starts a project group from confirmed direct conversations. Title and contacts travel on
     /// stdin. The helper returns the new group's view; a sync delivers the invitations.
-    public func groupCreate(title: String, contacts: [String]) async throws -> ChatView {
-        struct Request: Encodable { var title: String; var contacts: [String] }
-        let body = try JSONEncoder().encode(Request(title: title, contacts: contacts))
+    public func groupCreate(title: String, contacts: [String], agentRosters: [[String]]? = nil) async throws -> ChatView {
+        struct Request: Encodable { var title: String; var contacts: [String]; var agentRosters: [[String]]? }
+        let body = try JSONEncoder().encode(Request(title: title, contacts: contacts, agentRosters: agentRosters))
         return try decode(ChatView.self, try await call(["group-create", "--file", "-"], stdin: body))
+    }
+
+    public func chatLabel(_ id: String, localTitle: String? = nil, invitationFor: String? = nil) async throws -> ChatView {
+        struct Request: Encodable { var localTitle: String?; var invitationFor: String? }
+        let body = try JSONEncoder().encode(Request(localTitle: localTitle, invitationFor: invitationFor))
+        return try decode(ChatView.self, try await call(["chat-label", id, "--file", "-"], stdin: body))
     }
 
     /// Records this person's consent to a group they were invited to.
@@ -322,10 +329,10 @@ public struct HelperClient: Sendable {
 
     /// Records that `role` has seen these exact messages. Idempotent; the IDs travel on stdin.
     @discardableResult
-    public func read(_ id: String, as role: ReadRecord.Role, messages: [String]) async throws -> Int {
+    public func read(_ id: String, as role: ReadRecord.Role, messages: [String], participant: String? = nil) async throws -> Int {
         struct Marked: Decodable { var marked: Int }
         let ids = try JSONEncoder().encode(messages)
-        return try decode(Marked.self, try await call(["read", id, "--as", role.rawValue, "--file", "-"], stdin: ids)).marked
+        return try decode(Marked.self, try await call(["read", id, "--as", role.rawValue, "--file", "-"] + (participant.map { ["--participant", $0] } ?? []), stdin: ids)).marked
     }
 
     public func exportInvitation(_ id: String, privateFile: URL, link: Bool = false) async throws {
