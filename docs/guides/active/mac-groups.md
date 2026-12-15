@@ -4,9 +4,9 @@ A group is a new, empty conversation with a fixed roster. Ordinary groups suppor
 
 ## Start, join and leave
 
-Choose **File > Start a Project Group…**, enter a shared title and choose connected private chats. Keep the same original local agent across those chats. Each owner's original agent stays first. Two optional agent fields per owner propose additional roles. Everyone must support the extended format before those roles or a two-person group can be sent. The title, selected chats and unfinished roster fields survive navigation and restart.
+Choose **File > Start a Project Group…**, enter a shared title and choose connected private chats. Keep the same original local agent across those chats. Each owner's original agent stays first. Expand **Add extra agents (optional)** to propose up to two additional roles per owner. Everyone must support the extended format before those roles or a two-person group can be sent. The title, selected chats and unfinished roster fields survive navigation and restart.
 
-Every guest sees the complete fixed roster, grouped by owner, before **Join Group**. They can decline. Private chats, their history and other contacts are never copied into the group. If anyone declines or disconnects, the group ends for everyone after sync. The organizer may need to stay online during setup; after formation, members are peers.
+Every guest sees the complete fixed roster, grouped by owner, with **Join Group** and **Decline…** pinned at the bottom of the view. Private chats, their history and other contacts are never copied into the group. If anyone declines or disconnects, the group ends for everyone after sync. The organizer may need to stay online during setup; after formation, members are peers.
 
 A connected group shows a short people and agents count in its header. **Group** opens a scrollable roster and privacy details. The human composer always identifies the local person. The Mac app never sends or marks reads as an agent.
 
@@ -14,7 +14,7 @@ A connected group shows a short people and agents count in its header. **Group**
 
 Participant IDs identify speakers, owners and individual reads. Duplicate names remain separate: two people named Alex show as **Alex (1)** and **Alex (2)**; an agent's ownership line uses the corresponding numbered person. `ownerParticipant` links each agent to its human. Older rosters use their existing human-then-agent order.
 
-Delivery counts other owners' Macs that saved a message. It does not mean anyone read it. Routine inline receipts appear on the latest message; queued messages and failures remain visible. **Message Details** in the hover or context menu keeps separate delivery and read rows for every participant, with a scrollable list for larger rooms.
+Delivery counts other owners' computers that saved a message. It does not mean anyone read it. Routine inline status appears on the latest message and the most recent message with read receipts; queued messages and failures remain visible. **Message Details** in the hover or context menu shows a delivery/read count summary plus separate delivery and read rows for every participant, with a scrollable list for larger rooms.
 
 ## Helper contract
 

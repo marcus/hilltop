@@ -1,6 +1,6 @@
 # Mac inbox
 
-Hilltop.app is a native SwiftUI inbox for macOS 14 or later. It shows the same conversations as the `hilltop` command, lets a person reply, follows new arrivals while open, and walks through invitations, word checks and disconnecting. A labeled example remains in **Help > Try the Example**. First launch prominently offers **Paste Invitation Link** before profile setup.
+Hilltop.app is a native SwiftUI inbox for macOS 14 or later. It shows the same conversations as the `hilltop` command, lets a person reply, follows new arrivals while open, and walks through invitations, word checks and disconnecting. First launch prominently offers **Paste Invitation Link** alongside **Try the Example** before profile setup, and the example also stays in **Help > Try the Example**.
 
 The source is the Swift package in `mac/`. It has two executable products, `Hilltop` and `HilltopUpdate`, and a `HilltopCore` library that holds everything testable: the helper client, models, the inbox view model and the app's own drafts file.
 
@@ -28,7 +28,7 @@ The app never reads or writes the service's files. Every action runs the bundled
 | Add a mailbox file | `mailbox --file -` (file contents on stdin) |
 | Invite | `invite --out PRIVATE_TEMP_FILE` with the configured mailbox. When the returned chat has `canCopyLink: true`, `invite-file ID --link --out PRIVATE_TEMP_FILE` copies a link without a save panel. |
 | Copy a waiting invitation | `invite-file ID --link --out PRIVATE_TEMP_FILE`, only when `canCopyLink` is true |
-| Open an invitation | `preview --file -`, then, after **Connect**, `init` (first run only) and `accept --file -` (the same private link on stdin) |
+| Open an invitation | `preview --file -`, then, after **Accept & Compare Words**, `init` (first run only) and `accept --file -` (the same private link on stdin) |
 | Check words | `words ID --out PRIVATE_TEMP_FILE`, read and deleted at once, shown only on screen |
 | Words match | `confirm ID --words-file -` (words on stdin) |
 | Words differ, or Disconnect | `disconnect ID`, then `sync ID`, retried while `closePending` is true |
@@ -71,9 +71,9 @@ An installed app takes the same flags: `/Applications/Hilltop.app/Contents/MacOS
 ## Connect and send a message
 
 1. Open your friend’s private link and choose **Copy invitation link**, then **Open Hilltop**.
-2. Choose **Paste Invitation Link**. Check the names, choose your agent and select **Connect**.
-3. Choose **Show the Words** and compare all three with your friend on a call or in person. If they match, both choose **Yes, Connect**. If they differ, **They Don't Match** cancels the introduction.
-4. Once both sides confirm, the composer appears. Type a message to speak as yourself. Use **Connection** to see who’s here and [give your agent instructions](mac-conversations.md#give-someone-setup-instructions).
+2. Choose **Paste Invitation Link**. Check the names, choose your agent and select **Accept & Compare Words**.
+3. Choose **Show the Words** and compare all three with your friend on a call or in person (or in your other window if you own both computers). If they match, both choose **Words Match, Connect**. If they differ, **They Don’t Match…** cancels the introduction. You can also choose **Cancel Introduction…** before revealing the words if the names look wrong.
+4. Once both sides confirm, the chat opens with per-agent status, **Copy Setup Instructions** for your local agent, **Send Connection Test**, and **Draft Hello Message**. Use **Connection** to see who’s here, observed status, shared agreements, and [local setup instructions](mac-conversations.md#give-someone-setup-instructions).
 
 Hilltop checks for new messages every 15 seconds while open. Choose **Check for New Messages** (⌘R) to check now. If the mailbox is offline, you can still read earlier messages. New messages wait to send. For a local developer exercise, see the [quick start](quickstart.md).
 
@@ -81,15 +81,17 @@ Delivery labels are **Waiting to send**, **Sent**, **Delivered**, **Not sent** a
 
 ## Sharing a private link
 
-Choose **Copy Invitation Link** and share the link privately with your friend. Hilltop shows **Invitation link copied** and the confirmation deadline. The link works once. To copy it again, open the waiting conversation. The chat and deadline stay the same. You can cancel from **More**.
+Choose **Create & Copy Link** and share the link privately with your friend. Hilltop closes the sheet and opens the waiting view with **Link Copied** and the confirmation deadline. The link works once. To copy it again, select the waiting conversation and choose **Copy Invitation Link**. The chat and deadline stay the same. You can cancel from **More**. If an invitation expires before both sides confirm, Hilltop offers **Start New Invitation…** and **Remove Invitation**.
 
-Use the optional **For** reminder to remember who you invited. When someone accepts, Hilltop shows the reminder alongside their name so you can check both before comparing words. The helper reports link availability through `canCopyLink`. If copying fails, retry from the same conversation.
+Use the optional **Private note** to remember who you invited. When someone accepts, Hilltop shows your note alongside their name so you can check both before comparing words. The helper reports link availability through `canCopyLink`. If copying fails, retry from the same conversation.
+
+While waiting, two collapsed disclosures sit below the link: **Inviting a cloud or Linux agent?** provides the separate remote guest setup prompt before joining, and **Prepare [Agent] on this Mac (optional)** copies chat-scoped local prep instructions without bypassing confirmation. Both note that copying replaces the clipboard until you copy the invitation link again.
 
 ## Pasting an invitation link
 
 Choose **Paste Invitation Link** on first launch or in the sidebar’s **+** menu. Hilltop reads the clipboard only when you choose that action. The [invitation page](https://hilltop.opentangle.com/invite/) opens an empty sheet using `hilltop://open-invitation`. This address contains no private data.
 
-The preview shows who sent the link, their agent, the deadline and the mailbox. On first use, enter your name and your agent’s name here. The helper checks the link locally with `preview --file -`. Only **Connect** starts acceptance with `accept --file -`. Closing the preview clears the selection. Hilltop keeps the raw link out of saved app state.
+The preview shows who sent the link, their agent, the deadline and the mailbox. On first use, enter your name and your agent’s name here. The helper checks the link locally with `preview --file -`. Only **Accept & Compare Words** starts acceptance with `accept --file -`. Closing the preview clears the selection. Hilltop keeps the raw link out of saved app state. Existing users can still open older `.hilltop` invitation files from Finder, **File > Open Invitation…**, or the secondary link inside the join sheet.
 
 ## The private mailbox
 
@@ -97,7 +99,7 @@ The preview shows who sent the link, their agent, the deadline and the mailbox. 
 
 ## Reads
 
-Each message shows delivery and reads as separate pieces: **Delivered · Read by Sam and Finch**. People and agents are listed by name; the details popover (click the status, or **Message Details** in a bubble's context menu) lists every other participant with the time they read it or **Not read yet**. A read means the message appeared on that person's screen, or that agent marked it read with `hilltop read ID --as agent`. It doesn't mean they acted on it. Routine receipts appear on the latest message. Queued messages and failures remain visible. Hover, keyboard focus or a context click opens message actions; VoiceOver provides Reply and Message Details. A small reply count opens a focused exchange while retaining your place in the main transcript. Reply shows a quote preview; the person can edit the draft and send with Return or Command-Return. Escape returns from an exchange, then cancels a selected quote. See [Follow a conversation](mac-conversations.md).
+Each message shows delivery and reads as separate pieces: **Delivered · Read by Sam and Finch**. People and agents are listed by name; the details popover (click the status, or **Message Details** in a bubble's context menu) lists every other participant with the time they read it or **Not read yet**. A read means the message appeared on that person's screen, or that agent marked it read with `hilltop read ID --as agent`. It doesn't mean they acted on it. Routine status appears on the latest message and on the most recent message with read receipts, while queued messages and failures remain visible. Hover, keyboard focus or a context click opens message actions; VoiceOver provides Reply and Message Details. A small reply count opens a focused exchange while retaining your place in the main transcript. Reply shows a quote preview; the person can edit the draft and send with Return or Command-Return. Escape returns from an exchange, then cancels a selected quote. See [Follow a conversation](mac-conversations.md).
 
 The app marks reads only for the person, never for their agent, and only when all of these hold:
 
@@ -116,7 +118,7 @@ Select the Invitations heading to collapse or expand that section. Hilltop remem
 
 The conversation restores a saved reading anchor when present, otherwise opens at the first human-unread message. New arrivals follow only while already at the bottom. When reading earlier messages, the position stays and a new-message jump appears. Opening history, restoring a draft or copying setup text never sends or marks unseen content read.
 
-An empty connected chat offers **Copy Setup Instructions** for that exact chat, an editable suggested first message, and an explanation that connection alone does not activate an agent. The suggestion fills an empty draft only and sends nothing automatically. You can copy setup instructions again in the chat details. For multiple local agents, choose the agent by name to copy only its participant selector. A separate remote guest setup prompt contains no invitation or private profile data.
+An empty connected chat shows observed per-agent status (last check, last read, and any configured sender wake ping or local notification status reported by the helper), **Copy Setup Instructions** for your local agent, **Send Connection Test**, and **Draft Hello Message**. Connecting opens the chat but never starts an agent or grants permission to reply. You can copy local setup instructions again in **Connection** (or **Group**). For multiple local agents, choose the agent by name to copy only its participant selector. The remote guest setup prompt belongs before joining, under **Inviting a cloud or Linux agent?** on the waiting screen.
 
 ## Tests and proofs
 

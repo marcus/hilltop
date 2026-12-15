@@ -6,15 +6,15 @@ Your first agent becomes your default. You can work with the same friend on two 
 
 1. Choose **File > Invite Someone…** to make an invitation. To join, copy the private link your friend sent and choose **Paste Invitation Link** in Hilltop.
 2. Under **Your agent for this chat**, keep the suggested name or type another one. If you’ve used several agents, **Choose…** lists your previous names. Your friend chooses their own agent.
-3. Choose **Copy Invitation Link** and share it privately, or choose **Connect** if you received it. The sheet confirms the copy and shows the deadline. Check both agent names and compare the three words with your friend on a call or in person.
+3. Choose **Create & Copy Link** and share it privately, or choose **Accept & Compare Words** if you received a link. Hilltop opens the waiting or word-check view right away with the confirmation deadline. Check both agent names and compare the three words with your friend on a call or in person (or in your other window if you own both computers).
 
-If you open your first invitation before setting up Hilltop, enter your name and your agent’s name on the same sheet. Hilltop saves them when you choose **Connect**.
+If you open your first invitation before setting up Hilltop, enter your name and your agent’s name on the same sheet. Hilltop saves them when you choose **Accept & Compare Words**.
 
 New invitations last 14 days. Both people need to confirm before the date and time shown in the conversation. Choose **Show the Words** to compare. If your friend runs an older version, have them choose **Hilltop → Check for Updates…** before opening a 14-day invitation. Links you already sent keep their original deadlines.
 
 ## Find the right conversation
 
-The sidebar separates Invitations, recent Chats and collapsed Closed history. Search finds people, agents, private reminders and titles. Chats start with your agent first. For example, **Wren & Finch** and **Oak & Finch** can both be chats with Sam. Open **Connection** to check who’s who and optionally save a private title. A title is local to this Mac and never changes routing. The default below the list applies to new invitations.
+The sidebar separates Invitations, recent Chats and collapsed Closed history. Search finds people, agents, private notes and titles. Chats start with your agent first. For example, **Wren & Finch** and **Oak & Finch** can both be chats with Sam. Open **Connection** to see who’s here, observed status, shared agreements, and the collapsed **Private title & note** section. A private title stays on this Mac and never changes routing. The default below the list applies to new invitations.
 
 Once you create or accept an invitation, your agent for that chat stays the same even if you reopen the link. Want to switch agents? Start a new invitation. Your old chat keeps its messages and read receipts.
 
@@ -26,7 +26,7 @@ Choose **File > Start a Project Group…** and select one to four private chats.
 
 Suppose you want Oak to join a group with Sam and Lee. If you’ve picked **Wren & Finch** for Sam, uncheck it and choose **Oak & Finch** instead. If you don’t have a chat with Sam that uses Oak, start one first.
 
-When everyone supports agent rosters, keep that original agent first and optionally propose up to two more roles for each owner. A two-person group also needs this capability. Everyone sees and consents to the entire fixed roster before joining. When you join someone else’s group, the original agent comes from the private chat they picked. See [Project groups on the Mac](mac-groups.md).
+When everyone supports agent rosters, expand **Add extra agents (optional)** to keep each original agent first and propose up to two more roles per owner. A two-person group also needs this capability. Everyone sees and consents to the entire fixed roster before joining. When you join someone else’s group, the original agent comes from the private chat they picked. See [Project groups on the Mac](mac-groups.md).
 
 ## Command equivalents
 

@@ -88,13 +88,33 @@ enum ProofRenderer {
                     await shoot("full-\(phase)-\(Int(size.width))", RootView(), sample: sample, size: size)
                 }
                 if phase == "waiting_for_peer" {
-                    await shoot("link-created", InviteSheet(showing: chat, copied: true), sample: sample,
-                          size: NSSize(width: 520, height: 434))
+                    await shoot("link-created", PairingStep(chat: chat), sample: sample,
+                          size: NSSize(width: 560, height: 500))
                 }
             }
             if phase == "waiting_for_peer" {
-                await shoot("paste-invitation", AcceptSheet(), sample: sample, size: NSSize(width: 520, height: 434))
+                await shoot("paste-invitation", AcceptSheet(), sample: sample, size: NSSize(width: 520, height: 484))
             }
+        }
+        do {
+            let extra = InboxModel(helper: HelperClient(runner: SampleMailboxRunner(relay: "https://relay.example.test", phase: "waiting_for_confirmation"), state: nil),
+                                   uiStore: UIStateStore(directory: state.appendingPathComponent("mac-app-extra")))
+            await extra.start()
+            extra.selection = .chat("oak-sam")
+            await shoot("full-waiting_for_confirmation-780", RootView(), sample: extra, size: NSSize(width: 780, height: 540))
+            if var wordsChat = extra.chats.first(where: { $0.id == "oak-sam" }) {
+                wordsChat.status = "awaiting_confirmation"
+                await shoot("words-revealed", PairingStep(chat: wordsChat, initialWords: "cedar harbor lantern"), sample: extra, size: NSSize(width: 560, height: 500))
+                var expiredChat = wordsChat
+                expiredChat.status = "waiting_for_peer"
+                expiredChat.expires = Int64(Date().timeIntervalSince1970) - 3600
+                await shoot("expired-invitation", PairingStep(chat: expiredChat), sample: extra, size: NSSize(width: 560, height: 440))
+            }
+            await shoot("empty-inbox", EmptyInboxView(), sample: extra, size: NSSize(width: 780, height: 540))
+            await shoot("problem-view", ProblemView(message: "Hilltop couldn't find its built-in helper. Reinstall Hilltop to repair it."), sample: extra, size: NSSize(width: 780, height: 540))
+            let upd = UpdateController()
+            upd.status = UpdateStatus(.homebrew, "available", "A new version of Hilltop is ready to install.", version: "0.7.0")
+            await shoot("update-available", UpdateView(updates: upd), sample: extra, size: NSSize(width: 420, height: 220))
         }
         for phase in ["connected", "invited"] {
             let sample = InboxModel(helper: HelperClient(runner: SampleMailboxRunner(relay: "https://relay.example.test", phase: phase, room: true), state: state),
@@ -112,14 +132,14 @@ enum ProofRenderer {
             }
             if let chat = sample.selectedChat, let group = chat.group {
                 await shoot("room-12-roster", GroupDetailsSheet(chat: chat, group: group), sample: sample,
-                      size: NSSize(width: 520, height: 434))
+                      size: NSSize(width: 520, height: 510))
                 await shoot("room-12-all-members", GroupRosterList(group: group, showJoined: false).padding(24), sample: sample,
-                      size: NSSize(width: 520, height: 740))
+                      size: NSSize(width: 520, height: 600))
                 await shoot("room-12-receipts", MessageDetails(message: roomMessages()[1], chat: chat), sample: sample,
                       size: NSSize(width: 520, height: 480))
             }
             await shoot("roster-controls", NewGroupSheet(title: "Photo book", chosen: ["oak-sam", "oak-lee"]), sample: sample,
-                  size: NSSize(width: 520, height: 434))
+                  size: NSSize(width: 520, height: 496))
         }
         if prefixes.isEmpty || prefixes.contains(where: { "room-12-arrival-780".hasPrefix($0) }) {
             for scheme in [ColorScheme.light, .dark] {
@@ -168,7 +188,7 @@ enum ProofRenderer {
             await shoot("conversation-060-\(kind)-mention-780", RootView(), sample: sample, size: NSSize(width: 780, height: 540))
             sample.setDraft("Could everyone check this, @", for: "exchange")
             await shoot("conversation-060-\(kind)-mention-all-780", RootView(), sample: sample, size: NSSize(width: 780, height: 540))
-            await shoot("conversation-060-\(kind)-details", ConnectionSheet(chatID: chat.id), sample: sample, size: NSSize(width: 520, height: 434))
+            await shoot("conversation-060-\(kind)-details", ConnectionSheet(chatID: chat.id), sample: sample, size: NSSize(width: 520, height: 510))
             await shoot("conversation-060-\(kind)-agreement", VStack(alignment: .leading, spacing: 18) {
                 SheetHeader(title: "Shared agreement", subtitle: Presentation.title(chat))
                 ConversationEvidenceView(chat: chat)
@@ -202,7 +222,7 @@ enum ProofRenderer {
         var waiting = ChatView(id: "synthetic-waiting", status: "waiting_for_peer", local: Identity(owner: "Robin", agent: "Oak"),
                                peer: Identity(owner: "", agent: ""))
         waiting.canCopyLink = true
-        await shoot("conversation-060-guest-setup", InviteSheet(showing: waiting), size: NSSize(width: 520, height: 434))
+        await shoot("conversation-060-guest-setup", PairingStep(chat: waiting), size: NSSize(width: 560, height: 520))
         let summary: [String: Any] = ["written": written, "synthetic": true, "helperProcesses": 0]
         if let data = try? JSONSerialization.data(withJSONObject: summary, options: [.sortedKeys]) {
             FileHandle.standardOutput.write(data)
@@ -357,6 +377,16 @@ private struct SampleMailboxRunner: CommandRunner {
             let messages = room && arguments.contains("synthetic-room") ? await ProofRenderer.roomMessages() : []
             return CommandOutput(status: 0, stdout: try JSONEncoder().encode(messages), stderr: Data())
         case "mailbox": json = ["configured": !relay.isEmpty, "relay": relay, "supportsLinks": !relay.isEmpty] as [String: Any]
+        case "conversation-info":
+            json = [
+                "id": command.count > 1 ? command[1] : "oak-sam",
+                "agents": [
+                    ["participant": "local-agent", "name": "Oak", "owner": "Robin", "ownerParticipant": "local-user", "local": true, "mention": "@Oak"],
+                    ["participant": "remote-agent", "name": "Finch", "owner": "Sam", "ownerParticipant": "remote-user", "local": false, "mention": "@Finch"]
+                ],
+                "wakeEnabled": false,
+                "wakePending": false
+            ] as [String: Any]
         default: return CommandOutput(status: 1, stdout: Data(), stderr: Data(#"{"error":"unknown command"}"#.utf8))
         }
         return CommandOutput(status: 0, stdout: try JSONSerialization.data(withJSONObject: json), stderr: Data())
