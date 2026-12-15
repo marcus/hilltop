@@ -1,4 +1,5 @@
 import XCTest
+import Combine
 @testable import HilltopCore
 
 /// Runs the app's client against a real `hilltop` binary in a throwaway state directory.
@@ -171,8 +172,18 @@ extension RealHelperTests {
         XCTAssertEqual(b.selectedChat?.phase, .connected)
 
         _ = try await b.helper.send(chat.id, body: "Where should Share go?", as: "agent")
-        await b.syncAll()
-        await a.syncAll()
+        if includeGroup {
+            await b.syncAll()
+            await a.syncAll()
+        } else {
+            let delivered = expectation(description: "Incoming change reaches the visible chat")
+            let token = a.$messages.first { $0.first?.name == guest }.sink { _ in delivered.fulfill() }
+            a.startAutoSync()
+            await b.syncAll()
+            await fulfillment(of: [delivered], timeout: 8)
+            a.stopAutoSync()
+            token.cancel()
+        }
         XCTAssertEqual(a.messages.first?.name, guest)
         a.setDraft("Next to Export", for: chat.id)
         await a.sendDraft()

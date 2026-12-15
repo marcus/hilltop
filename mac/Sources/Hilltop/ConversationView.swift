@@ -778,7 +778,7 @@ struct ConnectedEmptyState: View {
             Avatar(name: chat.peer.agent, speaker: .theirAgent, size: 28)
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(chat.peer.agent) · \(chat.peer.owner)’s agent").font(.callout.weight(.semibold))
-                Text("Remote agents check via events, a schedule, or when asked · No check reported yet")
+                Text("Remote agents check on new messages or when asked · No check reported yet")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -794,10 +794,10 @@ struct ConnectedEmptyState: View {
         }
         if !chat.isGroup, let wake = info.wakeEnabled {
             return wake
-                ? "Sender wake ping on (does not prove the remote agent ran)"
-                : "Sender wake ping off · Remote checks run via events, schedule, or manual run"
+                ? "Outgoing alerts enabled · Check below for a response"
+                : "No outgoing alert set up here · Ask how this agent checks"
         }
-        return "Remote checks run via events, schedule, or manual run"
+        return "Remote agents check on new messages or when asked"
     }
 
     private func evidenceLine(for agent: ConversationAgent) -> String {
@@ -923,7 +923,6 @@ struct PairingStep: View {
                 }
                 .buttonStyle(InvitationAction())
                 Menu {
-                    if chat.canCopyLink == true { Button("Save Invitation File…") { Task { await saveAgain() } } }
                     Button("Cancel Invitation…", role: .destructive) { cancelInvitation = true }
                 } label: { Label("More", systemImage: "ellipsis.circle").labelStyle(.iconOnly) }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
@@ -1039,7 +1038,7 @@ struct PairingStep: View {
                 Button("Cancel Introduction…", role: .destructive) { cancelInvitation = true }
                     .disabled(working)
             }
-            Text("Hilltop checks automatically every 15 seconds.")
+            Text(model.liveDeliveryIssue ?? "This chat opens when the other computer confirms.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Divider().padding(.top, 6)

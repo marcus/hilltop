@@ -336,12 +336,6 @@ struct AcceptSheet: View {
                     }
                     .buttonStyle(InvitationAction())
                     .disabled(accepting)
-                    Button("Open an older invitation file…") { choose() }
-                        .buttonStyle(.plain)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 2)
-                        .disabled(accepting)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.top, 8)
@@ -352,10 +346,7 @@ struct AcceptSheet: View {
         } actions: {
             if working { ProgressView().controlSize(.small) }
             if preview != nil {
-                Menu("Different Link…") {
-                    Button("Paste Invitation Link") { paste() }
-                    Button("Open an Older Invitation File…") { choose() }
-                }
+                Button("Paste a Different Link") { paste() }
                 .fixedSize()
                 .disabled(accepting)
             }
@@ -401,24 +392,6 @@ struct AcceptSheet: View {
         }
         review.clear()
         Task { await load(data) }
-    }
-
-    private func choose() {
-        guard !accepting else { return }
-        let panel = NSOpenPanel()
-        panel.title = "Open Invitation"
-        panel.allowedContentTypes = [PrivateFile.invitationType, .json]
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        error = nil
-        do {
-            let data = try PrivateFile.read(url, kind: .invitation)
-            review.clear()
-            Task { await load(data) }
-        } catch {
-            review.refuse(error.localizedDescription)
-        }
     }
 
     private func load(_ data: Data) async {
@@ -590,5 +563,17 @@ struct ConnectionSheet: View {
         } message: {
             Text("Hilltop will stop sending and accepting messages here, even offline. Your other conversations won't change. It can't take back messages already delivered, and you'll need a new invitation to reconnect.")
         }
+    }
+}
+
+@MainActor
+extension InboxModel {
+    func chooseInvitation() {
+        let panel = NSOpenPanel()
+        panel.title = "Open Invitation"
+        panel.allowedContentTypes = [PrivateFile.invitationType, .json]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        if panel.runModal() == .OK, let url = panel.url { openInvitationFile(url) }
     }
 }

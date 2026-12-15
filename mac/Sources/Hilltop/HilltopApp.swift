@@ -93,6 +93,7 @@ struct HilltopApp: App {
                     model.startAutoSync()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                    model.stopAutoSync()
                     model.flushUIState()
                 }
         }
@@ -105,7 +106,7 @@ struct HilltopApp: App {
                     .disabled(model.startup != .ready || updates.busy || router.sheet != nil)
                 Button("Paste Invitation Link") { model.openPastedInvitation(InvitationClipboard.paste()) }
                     .disabled(model.startup == .loading || updates.busy || router.sheet != nil)
-                Button("Open Invitation…") { router.sheet = .accept }
+                Button("Open Invitation…") { model.chooseInvitation() }
                     .keyboardShortcut("o")
                     .disabled(model.startup == .loading || updates.busy || router.sheet != nil)
                 Divider()

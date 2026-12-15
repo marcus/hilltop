@@ -159,7 +159,7 @@ struct Sidebar: View {
                 Menu {
                     Button("Invite Someone…") { router.sheet = .invite }
                     Button("Paste Invitation Link") { model.openPastedInvitation(InvitationClipboard.paste()) }
-                    Button("Open Invitation…") { router.sheet = .accept }
+                    Button("Open Invitation…") { model.chooseInvitation() }
                     Divider()
                     Button("Start a Project Group…") { router.sheet = .newGroup }
                 } label: {
@@ -241,7 +241,14 @@ struct ProfileFooter: View {
                     .lineLimit(1)
             }
             Spacer()
-            if model.offline {
+            if let issue = model.liveDeliveryIssue {
+                Button { Task { await model.syncAll(userInitiated: true) } } label: {
+                    Image(systemName: "exclamationmark.circle")
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(issue)
+                .help(issue)
+            } else if model.offline {
                 Image(systemName: "wifi.slash")
                     .foregroundStyle(.secondary)
                     .help("Can't reach the mailbox. Messages are saved and will send when it's back.")
@@ -309,6 +316,7 @@ struct ProblemView: View {
                     retrying = true
                     Task {
                         await model.start()
+                        model.startAutoSync()
                         retrying = false
                     }
                 }
