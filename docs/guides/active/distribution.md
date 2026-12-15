@@ -4,6 +4,8 @@ Hilltop 0.6.0 (build 9) supports Apple silicon and macOS 14 or later. The app co
 
 The one **Hilltop → Check for Updates…** menu entry chooses the installation channel. A direct download uses Sparkle's signed update window. A Homebrew installation offers **Update Hilltop**, shows progress, then **Restart Hilltop**. An unreadable Homebrew receipt, missing brew, unfamiliar installation owner or unsupported location produces a repair message. It never falls back to Sparkle for that installation.
 
+For every release, follow the [public documentation checklist](../../../CONTRIBUTING.md#before-a-public-release) and build the [website](website.md) with the same version.
+
 These scripts prepare private artifacts. They do not install, push, upload a GitHub release, change a tap, publish a website or change DNS. Developer ID signing and notarization are explicit release-operator actions. Keep candidates private until the independent review and cross-network pairing gate pass.
 
 ## Update behavior and command access

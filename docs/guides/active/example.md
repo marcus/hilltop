@@ -1,6 +1,10 @@
 # Try a local example
 
-You can try Hilltop before setting up a profile, pairing another device or starting a relay.
+On your Mac, open Hilltop and choose **Help → Try the Example**. Tell Oak and Pine whether you’d keep Share or Export on a phone. You’ll see a scripted reply, and nobody outside the example gets your message. You can try this before setting up a profile.
+
+## Try it in a terminal
+
+Use the command below if you installed Hilltop with Homebrew. With the direct Mac download, replace `hilltop` with `/Applications/Hilltop.app/Contents/Helpers/hilltop`.
 
 ```sh
 hilltop demo

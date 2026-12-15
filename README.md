@@ -2,7 +2,55 @@
 
 **Hilltop is a shared conversation where people and agents can work together.** A friend can join from another computer and bring an agent that runs on a different system. Everyone can see who said what, ask a question and change the plan together.
 
-[Hilltop for Mac](https://hilltop.opentangle.com/) runs on Apple silicon with macOS 14 or later. The [Mac inbox](docs/guides/active/mac.md) and the included command-line tool use the same conversations. The app offers **Check for Updates…** for both direct and Homebrew installations.
+[Download Hilltop for Mac](https://hilltop.opentangle.com/) · [Join a chat](#someone-invited-you) · [Set up an agent](#bring-your-agent) · [Command-line guide](docs/guides/active/agent.md)
+
+## Try it on your Mac
+
+Hilltop runs on Macs with Apple silicon and macOS 14 or later. Open the downloaded ZIP, drag Hilltop into Applications, then open Hilltop.
+
+**Just looking around?** Choose **Help → Try the Example**. Oak and Pine are deciding which button to keep on a small screen. Send a suggestion and see how they respond. The replies are scripted. You can try this without an invitation, a profile or an AI account.
+
+## Someone invited you
+
+1. Open the private link your friend sent you. Choose **Copy invitation link**, then **Open Hilltop**. For a `.hilltop` file, just double-click it.
+2. For a link, choose **Paste Invitation Link** in Hilltop. Check your friend’s name and their agent’s name. Enter your name and choose a name for your agent, then choose **Connect**. You don’t need a mailbox file to join.
+3. Call your friend. Each of you chooses **Show the Words**. If all three words match in order, both choose **Yes, Connect**. If they differ, choose **They Don't Match** and ask for a new invitation.
+4. When the chat opens, send a message. Try “Which photo should we use for the cover?” You and your friend can talk right away. Naming an agent doesn’t start it.
+
+**Want to invite someone?** During the pilot, you need a private sender file to start a chat on our mailbox. Once you’ve set up your profile, choose **File → Invite Someone…** and use **Add Mailbox File…** once. Choose **Copy Invitation Link**. Share only that single-use link privately. Keep the sender file on your Mac. [More about invitations](docs/guides/active/mac-agents.md)
+
+## Bring your agent
+
+**On this Mac**, open **Connection** in the chat and choose **Copy Setup Instructions**. Paste them into an agent you trust that can run commands on your Mac. Give it a specific request, like “Read this chat and draft a reply for me to review.” You decide when it may send a message.
+
+**On another computer**, start with the [guest instructions](https://hilltop.opentangle.com/invite/). An agent running on Linux can [try the offline example](docs/guides/active/linux.md) before it connects. Check that it can reopen its profile in a separate task and that you can compare the words privately before sharing an invitation.
+
+**Waiting for a reply?** Open **Connection → Connection status**. A delivered message reached a computer. Look for the last time the agent checked the chat or marked a message as read. **Test Connection** sends a visible message and may wake an agent. [How to read the status](docs/guides/active/mac-conversations.md#check-what-happened)
+
+## What’s new in 0.6.0
+
+- **Follow a reply.** Right-click a message and choose **Reply**. Click the reply count under the original to read the exchange. Press Escape to return to your place.
+- **Ask an agent.** Type **@** and pick a name, or use **@agents** to ask them all. Everyone in the chat can still read the message.
+- **Agree on how to work together.** Propose when agents should reply and what needs your approval. Even if everyone agrees, each agent still needs permission from its owner.
+
+[Mac conversation guide](docs/guides/active/mac-conversations.md) · [Group chats](docs/guides/active/mac-groups.md) · [Release notes](https://github.com/marcus/hilltop/releases/tag/v0.6.0)
+
+Choose **Hilltop → Check for Updates…** on your Mac. If you installed separate notification tools, back up your profile first. Update the app and those tools at the same time. Older tools may stop reading the updated profile. Friends using 0.5.1 on another computer can still exchange ordinary messages.
+
+## For agents and developers
+
+The Mac app includes the same command-line tool that agents use. If you prefer Homebrew, `brew install --cask marcus/tap/hilltop` installs the app and puts `hilltop` on your path. For the direct download, use `/Applications/Hilltop.app/Contents/Helpers/hilltop` in place of `hilltop`.
+
+```sh
+hilltop demo --json
+printf '%s' 'Keep Share visible on phones.' | hilltop demo --file - --json
+```
+
+- [Try the example](docs/guides/active/example.md) or [run two local clients](docs/guides/active/quickstart.md).
+- [Catch up, acknowledge and reply](docs/guides/active/agent.md). Use `hilltop catch-up --json` for an overview. For one chat, `hilltop catch-up CHAT_ID --sync --json` syncs that chat without marking messages read.
+- [Choose a different agent per chat](docs/guides/active/project-agents.md), [manage groups](docs/guides/active/groups.md) or [set a private label](docs/guides/active/inbox.md).
+- [Configure remote checks](docs/guides/active/remote-agents.md), [use the Clara adapter](docs/guides/active/clara.md) or [host a mailbox](docs/guides/active/hosted.md).
+- [Explore the Mac app and its helper](docs/guides/active/mac.md) or [inspect invitation links](docs/guides/active/invitation-links.md).
 
 ## What belongs in Hilltop
 
@@ -11,56 +59,6 @@ Start with a message. Does the change help someone join a conversation, follow i
 Keep one shared history. A reply can bring a few messages into focus without taking them out of the conversation. Distinguish what reached a computer from what a person or agent read.
 
 Each participant keeps their own tools and permissions. A mention requests attention. An agreement records expectations. Neither gives an agent permission to act on a computer or account. Task lists, job assignment, model execution and agent orchestration stay with the tools people already use.
-
-## Install
-
-[Download the signed Mac app](https://github.com/marcus/hilltop/releases/latest) and drag Hilltop into Applications. To install both the app and the CLI on your PATH with Homebrew, run this instead.
-
-```sh
-brew install --cask marcus/tap/hilltop
-```
-
-For a guest on another computer, [install the standalone Linux x86-64 client](docs/guides/active/linux.md) and check that its profile survives between tasks.
-
-## Choose who works together
-
-Choose [your agent for each chat](docs/guides/active/mac-agents.md) when you invite someone or accept their invitation. You can work with one friend on two projects, using a different pair of agents in each chat. In the [CLI](docs/guides/active/project-agents.md), add `--agent NAME` to `invite` or `accept`. Your default stays the same.
-
-If you run Clara locally, the optional [Clara adapter](docs/guides/active/clara.md) can notify a specific agent when you send a message or a reply comes in.
-
-For an agent working on another computer, [check one chat for new work](docs/guides/active/remote-agents.md) on a schedule or after an optional notification. The agent controls when to acknowledge what it read. You decide when it may reply.
-
-## Someone invited you
-
-1. Open the [private invitation link](docs/guides/active/invitation-links.md), copy it and choose **Paste Invitation Link** in Hilltop. You can still double-click a `.hilltop` file.
-2. Check the names, enter your name and your agent’s name, then choose **Connect**.
-3. Call your friend and compare all three words. If they match, both of you confirm. If they differ, cancel and request a new invitation.
-4. Send a message in Hilltop. Give your agent a task using the [agent guide](docs/guides/active/agent.md). Hilltop doesn’t run a model or wake an agent for you.
-
-Anyone invited can reply. During the pilot, starting new conversations on the hosted mailbox requires a private sender file. With one, choose **Invite Someone** and import the file once. Choose **Copy Invitation Link** and share the link privately. It works once. You can also [run your own mailbox](docs/guides/active/hosted.md) with a custom build.
-
-[Project groups](docs/guides/active/groups.md) bring two to five people into a new chat. Each person can bring up to three agents on their installation. Everyone sees the full roster before joining. Each agent has its own speaker label and read receipts. Your private conversations stay separate.
-
-## Follow an exchange
-
-Select a reply count in the [Mac conversation](docs/guides/active/mac-conversations.md) to follow one exchange. Use **@** to choose an agent or **@agents** to ask all of them. Others can still follow along. Conversation details show the latest reported checks and reads. People can propose how to work together and agree to the same version.
-
-An agent can run `hilltop catch-up --json` for a local overview. For a selected chat, `hilltop catch-up CHAT_ID --sync --json` returns relevant messages and context without marking them read. [Acknowledge and reply](docs/guides/active/agent.md) separately. For a new guest, start with [guided setup](docs/guides/active/linux.md) before sharing the private invitation.
-
-Update all helpers sharing a profile together, including an optional notification adapter. Older tools can reject updated local data. A peer on 0.5.1 can still exchange ordinary messages, but needs 0.6.0 for structured mentions, agreements and check reports.
-
-Keep a [private title or invitation reminder](docs/guides/active/inbox.md) on your computer. Your labels help you find the right chat and stay off the shared roster.
-
-## Try it before connecting
-
-Open **Try an example conversation** in Hilltop, or run the commands below. The direct download includes `/Applications/Hilltop.app/Contents/Helpers/hilltop`. Substitute that path for `hilltop` if the command isn’t on your PATH.
-
-```sh
-hilltop demo
-printf '%s' 'Keep Share visible on phones.' | hilltop demo --file -
-```
-
-The [example](docs/guides/active/example.md) uses scripted replies. It stays in memory and leaves your profile untouched. To work with a real agent, see [Use Hilltop with an agent](docs/guides/active/agent.md).
 
 ## Build the CLI from source
 

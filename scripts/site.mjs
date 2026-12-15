@@ -9,9 +9,29 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const [mode = 'preview', output = 'dist/site', feed] = process.argv.slice(2)
 assert(['release', 'preview'].includes(mode), 'Use preview or release')
 const source = path => read(join(root, 'site', path))
-const version = read(join(root, 'packaging/macos/version.env'), 'utf8').match(/^HILLTOP_VERSION=(\d+\.\d+\.\d+)$/m)[1]
-const download = 'https://github.com/marcus/hilltop/releases/download/v' + version + '/Hilltop-' + version + '-macos-arm64.zip'
-const linux = 'https://github.com/marcus/hilltop/releases/download/v' + version + '/hilltop-' + version + '-linux-amd64'
+const projectText = path => read(join(root, path), 'utf8')
+const release = projectText('packaging/macos/version.env')
+const build = release.match(/^HILLTOP_BUILD=(\d+)$/m)[1]
+const version = release.match(/^HILLTOP_VERSION=(\d+\.\d+\.\d+)$/m)[1]
+const releases = 'https://github.com/marcus/hilltop/releases'
+const tag = `${releases}/tag/v${version}`
+const base = `${releases}/download/v${version}`
+const download = `${base}/Hilltop-${version}-macos-arm64.zip`
+const linux = `${base}/hilltop-${version}-linux-amd64`
+
+// The two summaries are written for each release. Substituting a template
+// version here would let last release’s advice pass without a fresh look.
+const readme = projectText('README.md')
+const linuxGuide = projectText('docs/guides/active/linux.md')
+const distribution = projectText('docs/guides/active/distribution.md')
+assert(readme.includes(`## What’s new in ${version}\n`) && readme.includes(`(${tag})`),
+  'Review README.md and update the release summary and notes link for ' + version)
+assert(linuxGuide.includes(`(${tag})`) && linuxGuide.includes(`base=${base}\n`) &&
+  linuxGuide.includes(`name=hilltop-${version}-linux-amd64\n`), 'Update the Linux guide download instructions for ' + version)
+assert(distribution.includes(`Hilltop ${version} (build ${build})`) && distribution.includes(download),
+  'Update the distribution guide for ' + version + ' build ' + build)
+for (const [, path] of readme.matchAll(/\]\((docs\/[^)#]+)(?:#[^)]*)?\)/g)) projectText(path)
+
 const assets = new Map()
 function add(name, bytes) {
   const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 12)
@@ -41,6 +61,11 @@ for (const [sourceName, outputName, prefix] of [
   ['index.html', 'index.html', ''], ['invite.html', 'invite/index.html', '../']
 ]) {
   const html = render(source(sourceName), prefix)
+  assert(html.includes(`What’s new in ${version}?`), 'Review site/steps.html for ' + version)
+  if (mode === 'release') {
+    assert(html.includes(`href="${tag}"`), 'Missing release notes in ' + sourceName)
+    for (const [, path] of html.matchAll(/href="https:\/\/github\.com\/marcus\/hilltop\/blob\/main\/(docs\/[^"#]+)"/g)) projectText(path)
+  }
   if (mode === 'preview') assert(!html.includes('github.com/'))
   assert(!html.includes('{{') && !html.includes('<!-- release -->'))
   assert.equal(html.includes(download), mode === 'release')

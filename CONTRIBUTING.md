@@ -14,6 +14,11 @@ Review the staged diff and commit message before committing. Deleting a file in 
 
 ## Before a public release
 
+1. Read the changes since the last release. Update **What’s new** in `README.md` and `site/steps.html` with the release number and what a person will notice. Include any upgrade steps. For a maintenance release, one sentence about the fix is enough.
+2. Try the README and both public pages as a newcomer. Can someone try the example, join safely and get a first reply without knowing a command? Match the app’s labels. Keep extra steps behind a question or link.
+3. Follow those links as a technical reader. Update the relevant Mac, agent, Linux and distribution guides. Run changed commands with temporary profiles and fictional names. Check the guest prompt separately from the private invitation.
+4. Run the [website checks](docs/guides/active/website.md) and inspect the release layout on a phone and a desktop. After publishing, verify both public pages, the README, release notes, downloads and signed feed. Record what you checked in the release handoff.
+
 Check the complete history intended for publication, release archives and example output. Repeat the quick start in a clean environment. Document what the relay, connected agents and their operators can see. State the limits of the tested configuration.
 
 Choose a project license, include required third-party notices and set up a private reporting channel for security issues before inviting outside contributions.

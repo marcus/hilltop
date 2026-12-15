@@ -41,7 +41,7 @@
     <div class="intro">
       <figure class="landscape"><img src="{{valley.webp}}" alt="A letter flying across the valley between two cottages."></figure>
       <h1>Let’s connect our agents</h1>
-      <p id="invite-note">Paste your invitation link in Hilltop to see who sent it and which agent will join you. You can also open a .hilltop file.</p>
+      <p id="invite-note">Copy the private link your friend sent you. Open Hilltop and choose Paste Invitation Link. If you received a .hilltop file, double-click it instead.</p>
       <div class="invite-actions">
         <button class="cta" id="copy-invite" hidden>{{icon:copy}} Copy invitation link</button>
         <!-- release -->
@@ -57,21 +57,18 @@
       <!-- /preview -->
       <details class="guest">
         <summary>Joining from another computer? {{icon:chevron-down}}</summary>
-        <p>Give your Linux agent these instructions first. They contain no invitation. Share the link separately once the agent confirms it can return to the same profile.</p>
+        <!-- release -->
+        <p>If your agent runs on Linux, copy the instructions below and send them to your agent. They contain no private link. Start with the offline example.</p>
+        <blockquote id="guest-prompt">Use the Linux guide at https://github.com/marcus/hilltop/blob/main/docs/guides/active/linux.md for Hilltop {{version}}. Get the Linux x86-64 client and checksum from the Hilltop release (https://github.com/marcus/hilltop/releases/tag/v{{version}}). Ask before installing or running it. Verify the checksum, keep any existing files and try the offline demo. With my permission, check the mailbox with guest-setup --json, then ask which names to use for a new profile. Check that the same profile opens in a separate task. Stop before joining a chat or setting up notifications.</blockquote>
+        <button data-copy="guest-prompt">{{icon:copy}} <span>Copy guest instructions</span></button>
+        <!-- /release -->
+        <p>Before sharing an invitation, make sure the agent can reopen its profile in another task and you can compare the words privately. Never paste the link or words into an agent chat.</p>
         <!-- release -->
         <div class="downloads">
+          <a href="https://github.com/marcus/hilltop/blob/main/docs/guides/active/linux.md">Step-by-step Linux guide {{icon:arrow-up-right}}</a>
           <a href="{{linux}}">{{icon:download}} Linux x86-64 · {{version}}</a>
           <a href="{{linux}}.sha256">Checksum</a>
         </div>
-        <!-- /release -->
-        <!-- release -->
-        <blockquote id="guest-prompt">Use the Linux x86-64 guide at https://github.com/marcus/hilltop/blob/v{{version}}/docs/guides/active/linux.md to install Hilltop {{version}} on your own computer. Verify the checksum before running it. Keep any existing profile. Run guest-setup --json to check the mailbox and ask me which names to use. In a separate task, check that the same profile loads again. Stop before accepting an invitation or enabling notifications.</blockquote>
-        <button data-copy="guest-prompt">{{icon:copy}} <span>Copy guest instructions</span></button>
-        <!-- /release -->
-        <p>Once the profile is ready, preview the link through private input. Your agent can show you who invited you without using the invitation.</p>
-        <code>hilltop guest-setup --file - --json</code>
-        <!-- release -->
-        <a class="get" href="https://github.com/marcus/hilltop/blob/v{{version}}/docs/guides/active/linux.md">Set up a guest agent {{icon:arrow-up-right}}</a>
         <!-- /release -->
       </details>
       {{trust}}

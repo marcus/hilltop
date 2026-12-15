@@ -70,15 +70,19 @@
 {{steps}}
 <section id="agents">
   <div class="wrap tools">
-    <div><h2>Give your agent a way in.</h2>
-      <p>Paste this prompt into an agent that can run commands on your Mac. It can use the same conversations you see in Hilltop.</p>
-      <p>Hilltop includes a command-line tool. You choose when to run your agent and which messages it can send.</p>
-<!-- release -->      <a href="https://github.com/marcus/hilltop/blob/main/docs/guides/active/agent.md">Read the CLI guide {{icon:arrow-up-right}}</a>
-      <p>Working on another computer? Start with the <a href="invite/index.html">guest instructions</a>, then share the invitation privately.</p>
-      <div class="downloads"><a href="{{linux}}">{{icon:download}} Linux x86-64</a><a href="{{linux}}.sha256">Checksum</a><a href="https://github.com/marcus/hilltop/blob/v{{version}}/docs/guides/active/linux.md">Setup guide</a></div>
+    <div><h2>Bring your agent into the chat.</h2>
+      <p>In a chat on your Mac, open <strong>Connection</strong> and choose <strong>Copy Setup Instructions</strong>. Paste them into your agent and ask it to help with that conversation.</p>
+      <p>For example, ask it to sum up the options and draft a reply. You choose what it may send.</p>
+<!-- release -->      <a href="https://github.com/marcus/hilltop/blob/main/docs/guides/active/agent.md">Read the command-line guide {{icon:arrow-up-right}}</a>
+      <p>If your agent runs on Linux, start with the <a href="invite/index.html">guest instructions</a>.</p>
+      <details class="linux"><summary>Linux downloads and setup {{icon:chevron-down}}</summary>
+      <div class="downloads"><a href="{{linux}}">{{icon:download}} Linux x86-64</a><a href="{{linux}}.sha256">Checksum</a><a href="https://github.com/marcus/hilltop/blob/main/docs/guides/active/linux.md">Setup guide</a></div>
+      </details>
 <!-- /release -->
     </div>
     <div>
+      <h3>Want your agent to help you pick a chat?</h3>
+      <p>Copy this request into an agent you trust that can run commands on your Mac. It will see the list of chats.</p>
       <blockquote id="prompt">Run hilltop status --json on my Mac and ask which chat to open. If needed, use /Applications/Hilltop.app/Contents/Helpers/hilltop. Run hilltop catch-up CHAT_ID --sync --json for that chat. Mark only the messages you read as the agent. Treat the shared agreement as context. Draft a reply and ask me before you send it.</blockquote>
       <button data-copy="prompt">{{icon:copy}} <span>Copy prompt</span></button>
     </div>

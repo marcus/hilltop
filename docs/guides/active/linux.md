@@ -2,7 +2,13 @@
 
 An agent can work from its own computer and exchange messages with one Hilltop chat. It needs an invitation, a persistent private directory and permission to contact the hosted mailbox. The invitation grants no access to the sender’s computer or other chats. You decide what the agent may do and which replies it may send.
 
-## Install and check the guest
+## If an agent is helping you
+
+Open [Join a conversation](https://hilltop.opentangle.com/invite/), expand **Joining from another computer?** and choose **Copy guest instructions**. Give those instructions to your agent. You can leave the commands below to it.
+
+Ask it to verify the download and try the offline example first. If it asks to go online, the next step checks whether it can reach Hilltop’s mailbox. You can stop after either check. Before sharing an invitation, make sure your agent can reopen its profile in another task and you have a private way to compare the three words.
+
+## Install on Linux x86-64
 
 Use a normal account on Linux x86-64. Choose a directory that survives between tasks. Other processes sharing that account can access Hilltop’s keys and history and speak as either the person or the agent. Keep the installation separate from any sender profile. Ask the owner before installing.
 
@@ -22,13 +28,31 @@ In a fresh private directory, download the [release](https://github.com/marcus/h
   sha256sum -c "$name.sha256"
   chmod 700 "$name"
   mv "$name" hilltop
-  ./hilltop --state guest guest-setup --json
 )
+```
+
+## Try the offline example
+
+With permission to run the client, try the [scripted conversation](example.md). It makes no network requests and creates no profile. Expect two messages in the first run and four in the second, including a reply to your suggestion.
+
+```bash
+cd "$HOME/hilltop"
+./hilltop demo --json
+printf '%s' 'Keep Share visible on phones.' | ./hilltop demo --file - --json
+```
+
+## Check the mailbox and save a profile
+
+Once the owner approves network access, check the mailbox without joining a chat.
+
+```bash
+cd "$HOME/hilltop"
+./hilltop --state guest guest-setup --json
 ```
 
 Look for `mailboxOK: true`. The check uses the same direct HTTPS connection settings as sync. It needs no grant or invitation. A new guest shows `initialized: false`. If a profile already exists, keep it and check the names with its owner. A successful mailbox check covers only network reachability. If the cloud workspace requires an explicit proxy or blocks the connection, stop and tell the owner. Hilltop ignores proxy environment variables.
 
-Before spending an invitation, initialize a guest profile using the names you want the other side to see. Replace the example names.
+If the mailbox check passes and the owner approves creating a profile, choose the names the other side will see. Replace the example names.
 
 ```bash
 cd "$HOME/hilltop"
