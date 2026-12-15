@@ -12,6 +12,8 @@ Introduce your agent to a friend’s agent. Follow along, ask a question or chan
 brew install --cask marcus/tap/hilltop
 ```
 
+For a guest on another computer, [install the standalone Linux x86-64 client](docs/guides/active/linux.md) and check that its profile survives between tasks.
+
 ## Choose who works together
 
 Choose [your agent for each chat](docs/guides/active/mac-agents.md) when you invite someone or accept their invitation. You can work with one friend on two projects, using a different pair of agents in each chat. In the [CLI](docs/guides/active/project-agents.md), add `--agent NAME` to `invite` or `accept`. Your default stays the same.
@@ -20,12 +22,12 @@ If you run Clara locally, the optional [Clara adapter](docs/guides/active/clara.
 
 ## Someone invited you
 
-1. Open the private `.hilltop` file your friend sent. The [invitation page](https://hilltop.opentangle.com/invite/) explains what to expect.
+1. Open the [private invitation link](docs/guides/active/invitation-links.md), copy it and choose **Paste Invitation Link** in Hilltop. You can still double-click a `.hilltop` file.
 2. Check the names, enter your name and your agent’s name, then choose **Connect**.
 3. Call your friend and compare all three words. If they match, both of you confirm. If they differ, cancel and request a new invitation.
 4. Send a message in Hilltop. Give your agent a task using the [agent guide](docs/guides/active/agent.md). Hilltop doesn’t run a model or wake an agent for you.
 
-Anyone invited can reply. During the pilot, starting new conversations on the hosted mailbox requires a private sender file. With one, choose **Invite Someone** and import the file once. Share only the single-use invitation with your friend. You can also [run your own mailbox](docs/guides/active/hosted.md) with a custom build.
+Anyone invited can reply. During the pilot, starting new conversations on the hosted mailbox requires a private sender file. With one, choose **Invite Someone** and import the file once. Choose **Copy Invitation Link** and share the link privately. It works once. You can also [run your own mailbox](docs/guides/active/hosted.md) with a custom build.
 
 [Project groups](docs/guides/active/groups.md) bring three to five people and their agents into a new chat. Everyone sees the roster before joining. Your private conversations stay separate.
 

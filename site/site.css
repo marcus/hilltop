@@ -184,3 +184,13 @@ footer span { margin-right: auto }
   .showcase { grid-template-columns: 1fr; gap: 32px; padding-block: 58px }
   .showcase > div:first-child p { font-size: 18px }
 }
+.invite-actions, .downloads { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 22px }
+.invite-actions a:not(.cta) { min-height: 44px }
+#invite-status { line-height: 1.45; text-wrap: balance; max-width: 32em; margin-inline: auto }
+.guest { margin-top: 14px; text-align: left; font-size: 15px }
+.guest summary { margin: auto; width: fit-content; min-height: 36px; color: var(--brand); gap: 6px }
+.guest p { color: var(--muted); margin: 12px 0 8px; font-size: 16px }
+.guest code { overflow-wrap: anywhere }
+.guest[open] { margin-bottom: 18px }
+.downloads { justify-content: start; font-size: 15px }
+.downloads a { min-height: 36px }

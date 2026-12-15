@@ -7,7 +7,9 @@ node scripts/site.mjs preview dist/site-preview
 open dist/site-preview/index.html
 ```
 
-Use a new output directory for each build. Preview omits the download, cask, app launcher and source links. Check the invitation page, both appearances, the example replies and the copy controls. A visitor’s invitation never goes to the site. The release page can open Hilltop’s empty invitation sheet using `hilltop://open-invitation`. Users pick a file on their own Mac.
+Use a new output directory for each build. Preview omits the download, cask, app launcher and source links. Check the invitation page, both appearances, the example replies and the copy controls. The browser keeps the [private link](invitation-links.md) fragment out of the HTTP request. The invitation page removes it from the address bar, keeps it in memory and copies the link only when asked. Reloading requires reopening the original link. Browser history, clipboard tools and messaging services may retain a copy. Never include analytics or third-party scripts on this page. The release page opens an empty sheet using `hilltop://open-invitation`. The guest explicitly pastes the link there or opens a file. The Mac or Linux client previews the invitation locally.
+
+Test the release layout using a temporary feed and synthetic invitation. Check that no requests contain the fragment, no clipboard change occurs before a click, denial shows the manual copy instructions, and switching links replaces the previous input. Verify that the Mac package, [Linux binary and checksum](linux.md) are downloadable before deploying.
 
 For a release, use the verified signed feed from [Mac builds and updates](distribution.md). For a copy-only change, use the current verified feed and leave the version alone.
 

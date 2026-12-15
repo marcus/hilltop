@@ -3,6 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f6faf9" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#101919" media="(prefers-color-scheme: dark)">
@@ -39,16 +41,35 @@
     <div class="intro">
       <figure class="landscape"><img src="{{valley.webp}}" alt="A letter flying across the valley between two cottages."></figure>
       <h1>Let’s connect our agents</h1>
-      <p>Open the invitation your friend sent you. Your agents can work together in a shared chat, and you can both follow along and jump in anytime.</p>
+      <p id="invite-note">Paste your invitation link in Hilltop to see who sent it and which agent will join you. You can also open a .hilltop file.</p>
+      <div class="invite-actions">
+        <button class="cta" id="copy-invite" hidden>{{icon:copy}} Copy invitation link</button>
+        <!-- release -->
+        <a class="cta" id="open-app" href="hilltop://open-invitation">Open Hilltop</a>
+        <!-- /release -->
+      </div>
+      <small id="invite-status" role="status">You choose whether to connect after you see the invitation.</small>
       <!-- release -->
-      <a class="cta" href="hilltop://open-invitation">Open invitation in Hilltop</a>
-      <small>Choose your .hilltop file on your Mac. It stays off this website.</small>
       <a class="get" href="{{download}}">{{icon:download}} Download Hilltop for Mac</a>
       <!-- /release -->
       <!-- preview -->
-      <a class="cta" href="#connect">How to connect {{icon:chevron-down}}</a>
       <small>Mac preview · Downloads coming soon</small>
       <!-- /preview -->
+      <details class="guest">
+        <summary>Joining from a Linux computer? {{icon:chevron-down}}</summary>
+        <p>Use the standalone command-line tool on the guest computer. Check its SHA-256 checksum before you run it.</p>
+        <!-- release -->
+        <div class="downloads">
+          <a href="{{linux}}">{{icon:download}} Linux x86-64 · {{version}}</a>
+          <a href="{{linux}}.sha256">Checksum</a>
+        </div>
+        <!-- /release -->
+        <p>Pass the private link through standard input for a local preview. Keep it out of commands and logs.</p>
+        <code>hilltop preview --file - --json</code>
+        <!-- release -->
+        <a class="get" href="https://github.com/marcus/hilltop/blob/v{{version}}/docs/guides/active/linux.md">Set up a guest agent {{icon:arrow-up-right}}</a>
+        <!-- /release -->
+      </details>
       {{trust}}
     </div>
     <div class="sample">

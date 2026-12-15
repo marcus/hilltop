@@ -11,6 +11,7 @@ assert(['release', 'preview'].includes(mode), 'Use preview or release')
 const source = path => read(join(root, 'site', path))
 const version = read(join(root, 'packaging/macos/version.env'), 'utf8').match(/^HILLTOP_VERSION=(\d+\.\d+\.\d+)$/m)[1]
 const download = 'https://github.com/marcus/hilltop/releases/download/v' + version + '/Hilltop-' + version + '-macos-arm64.zip'
+const linux = 'https://github.com/marcus/hilltop/releases/download/v' + version + '/hilltop-' + version + '-linux-amd64'
 const assets = new Map()
 function add(name, bytes) {
   const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 12)
@@ -30,6 +31,7 @@ const render = (text, prefix = '') => String(text).replace(
   if (['conversation', 'trust', 'steps'].includes(key)) return render(source(key + '.html'), prefix)
   if (key === 'version') return version
   if (key === 'download') return download
+  if (key === 'linux') return linux
   assert(assets.has(key), 'Unknown asset ' + key)
   return (key === "preview.png" ? "" : prefix) + assets.get(key).path
 })
@@ -43,6 +45,8 @@ for (const [sourceName, outputName, prefix] of [
   assert(!html.includes('{{') && !html.includes('<!-- release -->'))
   assert.equal(html.includes(download), mode === 'release')
   assert.equal(html.includes('brew install --cask marcus/tap/hilltop'), mode === 'release' && !prefix)
+  assert.equal(html.includes(linux), mode === 'release')
+  assert.equal(html.includes(linux + '.sha256'), mode === 'release')
   assert.equal(html.includes('hilltop://open-invitation'), mode === 'release' && !!prefix)
   assert(html.includes('End-to-end encrypted') && !html.includes('Personal, encrypted, revocable'))
   for (const [, id] of html.matchAll(/(?:href="#|data-copy=")([^"]+)"/g)) assert(html.includes('id="' + id + '"'), id)

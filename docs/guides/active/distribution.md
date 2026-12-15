@@ -1,6 +1,6 @@
 # Mac builds and updates
 
-Hilltop 0.3.1 (build 4) supports Apple silicon and macOS 14 or later. The app contains its matching CLI and updater command. Change `packaging/macos/version.env` for the next release; `VERSION` and `BUILD_NUMBER` may override those defaults for a candidate. Increase the build number for every published update.
+Hilltop 0.4.0 (build 5) supports Apple silicon and macOS 14 or later. The app contains its matching CLI and updater command. Change `packaging/macos/version.env` for the next release; `VERSION` and `BUILD_NUMBER` may override those defaults for a candidate. Increase the build number for every published update.
 
 The one **Hilltop → Check for Updates…** menu entry chooses the installation channel. A direct download uses Sparkle's signed update window. A Homebrew installation offers **Update Hilltop**, shows progress, then **Restart Hilltop**. An unreadable Homebrew receipt, missing brew, unfamiliar installation owner or unsupported location produces a repair message. It never falls back to Sparkle for that installation.
 
@@ -79,7 +79,7 @@ From a clean, independently reviewed checkout, with the operator's environment s
 make mac-release
 # The same prebuilt flags are supported by mac-package.sh release.
 ./scripts/mac-appcast.sh \
-  --archive dist/mac-release/Hilltop-0.3.1-macos-arm64.zip \
+  --archive dist/mac-release/Hilltop-0.4.0-macos-arm64.zip \
   --tools dist/sparkle-tools \
   --output dist/feed-candidate
 ```
@@ -89,7 +89,7 @@ Packaging signs every nested Mach-O and Sparkle bundle inside-out, then the upda
 The publisher script verifies the pinned tools and framework, release metadata, final ZIP digest, embedded public key, signed-feed requirement, app signature, staple and Gatekeeper assessment. It invokes `generate_appcast` with the explicit account and `--maximum-deltas 0`, then verifies both the signed feed and the archive's EdDSA enclosure signature with `sign_update --account … --verify`. The enclosure length must match the ZIP and its URL must be exactly:
 
 ```text
-https://github.com/marcus/hilltop/releases/download/v0.3.1/Hilltop-0.3.1-macos-arm64.zip
+https://github.com/marcus/hilltop/releases/download/v0.4.0/Hilltop-0.4.0-macos-arm64.zip
 ```
 
 It prepares only `appcast.xml`; it never uploads. Keep a private copy of earlier feed candidates for rollback diagnosis. This initial publisher emits one full update and no delta or externally hosted release-note files. It intentionally replaces the feed with the current reviewed full release, suitable for every earlier supported build. Never edit a signed feed after generation.
@@ -102,9 +102,9 @@ Generate the digest-pinned cask from the final release package:
 
 ```sh
 ./scripts/mac-cask.sh \
-  --archive dist/mac-release/Hilltop-0.3.1-macos-arm64.zip \
+  --archive dist/mac-release/Hilltop-0.4.0-macos-arm64.zip \
   --homepage https://hilltop.opentangle.com/ \
-  --url https://github.com/marcus/hilltop/releases/download/v0.3.1/Hilltop-0.3.1-macos-arm64.zip \
+  --url https://github.com/marcus/hilltop/releases/download/v0.4.0/Hilltop-0.4.0-macos-arm64.zip \
   --output dist/cask/hilltop.rb
 ```
 
@@ -127,3 +127,8 @@ make mac-test-package
 It never executes the inert input, compiles, installs or contacts Apple. It verifies the framework pin, license, disabled developer updates, bundle and ZIP, digest, permissions, cask parsing and refusals in disposable output. The operator still needs a private native acceptance pass for direct Sparkle consent/errors/postponed drafts/relaunch and managed-cask progress/failure/relaunch using disposable fixtures. Developer ID signing, notarization, public feed verification and actual installation/update are separate operator gates. No production signing or actual upgrade is claimed by the mock tests.
 
 References: [Sparkle setup](https://sparkle-project.org/documentation/), [publishing](https://sparkle-project.org/documentation/publishing/), [configuration](https://sparkle-project.org/documentation/customization/), [upstream pinned manifest](https://github.com/sparkle-project/Sparkle/blob/2.11.0/Package.swift), [Homebrew command reference](https://docs.brew.sh/Manpage), [Cask Cookbook](https://docs.brew.sh/Cask-Cookbook), [Apple notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
+
+
+## Linux guest
+
+Run `./scripts/linux-package.sh` to stage the standalone x86-64 executable and its companion .sha256 file in a new dist/linux-release directory. Publish both on the same release as the Mac package. Leave the Mac SHA256SUMS file unchanged. Verify both downloads against the staged files and run the [guest check](linux.md) from Linux before switching the site.
