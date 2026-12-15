@@ -205,6 +205,7 @@ public final class InboxModel: ObservableObject {
     }
 
     private func selectionChanged() {
+        showWordsFor = nil
         stopReading()
         if case .chat(let id) = selection {
             uiState.selected = id
@@ -569,6 +570,21 @@ public final class InboxModel: ObservableObject {
         return chat
     }
 
+    /// An explicit request in the preview can reveal the guest's words once.
+    /// A remote acceptance, a later launch or a switch to another chat cannot.
+    @Published public private(set) var showWordsFor: String?
+
+    public func requestComparison(for chat: ChatView) {
+        guard selection == .chat(chat.id), chat.phase == .awaitingConfirmation else { return }
+        showWordsFor = chat.id
+    }
+
+    public func takeComparison(for id: String) -> Bool {
+        guard showWordsFor == id, selection == .chat(id) else { return false }
+        showWordsFor = nil
+        return true
+    }
+
     /// Accepts after the person chose Connect. On first run it sets up their profile with the
     /// names they typed in the same step; nothing reaches the mailbox before that choice.
     public func accept(invitation: Data, owner: String, agent: String) async throws -> ChatView {
@@ -776,7 +792,7 @@ public final class InboxModel: ObservableObject {
         Inspect the returned context and exact reply parent. Mark only the messages you actually read: pipe a JSON array of their IDs into hilltop read \(id) --as agent\(selector) --file - --sync --json
         After my approval, pipe the original reply text into hilltop reply MESSAGE_ID --chat \(id)\(selector) --file - --sync --json
         If a reply was queued but sync failed, keep its returned ID and retry hilltop sync \(id) --json. Do not send the reply again.
-        Older helpers: use hilltop agent-check \(id)\(selector) --json, hilltop history \(id) --json, explicit read, then send --reply-to MESSAGE_ID and sync. Ask before setting up notifications. Use incoming events only. Never poll. If no event is available, check only when asked.
+        Older helpers: use hilltop agent-check \(id)\(selector) --json, hilltop history \(id) --json, explicit read, then send --reply-to MESSAGE_ID and sync. Ask before setting up notifications. If you support incoming events and no adapter is active, use hilltop listen \(id) --as agent\(selector) --json. Only new relevant message IDs should wake you. Never poll. If no event is available, check only when asked.
         """
     }
 

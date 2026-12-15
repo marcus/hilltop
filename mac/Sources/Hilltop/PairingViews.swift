@@ -248,8 +248,12 @@ struct InviteSheet: View {
             let result = try await model.createInvitation(relay: usesLocal ? relay : nil, agent: agent, invitationFor: reminder)
             if result.chat.canCopyLink == true {
                 PrivateScratch.remove(result.file.deletingLastPathComponent())
-                try InvitationClipboard.copy(try await model.invitationLink(result.chat.id))
-                model.lastCopiedLinkChatID = result.chat.id
+                do {
+                    try InvitationClipboard.copy(try await model.invitationLink(result.chat.id))
+                    model.lastCopiedLinkChatID = result.chat.id
+                } catch {
+                    model.notice = "Your invitation is ready. Choose Copy Invitation Link to try copying it again."
+                }
             } else {
                 _ = InvitationSaver.save(result.file)
             }
@@ -295,7 +299,7 @@ struct AcceptSheet: View {
         PairingForm {
             if let preview {
                 SheetHeader(title: "\(preview.inviter.owner) invited you",
-                            subtitle: "Your agents will share a private chat. You and \(preview.inviter.owner) can both read and reply.")
+                            subtitle: "You and your friend can talk here with both agents.")
                 Participant(name: preview.inviter.agent, role: "\(preview.inviter.owner)’s agent", speaker: .theirAgent)
                 if needsProfile {
                     VStack(alignment: .leading, spacing: 6) {
@@ -353,7 +357,7 @@ struct AcceptSheet: View {
             Spacer()
             Button(preview == nil ? "Cancel" : "Not Now") { close() }.keyboardShortcut(.cancelAction).disabled(accepting)
             if preview != nil {
-                Button(existingAgent == nil ? "Accept & Compare Words" : "Resume Invitation") { Task { await accept() } }
+                Button(existingAgent == nil ? "Accept & Show Words" : "Resume Invitation") { Task { await accept() } }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
                     .tint(Theme.brand)
@@ -371,7 +375,7 @@ struct AcceptSheet: View {
     }
 
     private func footnote(_ preview: InvitationPreview) -> String {
-        var text = "Nothing is sent until you accept. Anyone can pick a name, so compare three words afterward."
+        var text = "Accept to share your names. Compare the three words with your friend before you chat."
         text += " Expires \(preview.expiryDate.formatted(date: .abbreviated, time: .shortened))."
         if let host = preview.relayHost { text += " Mailbox: \(host)." }
         return text
@@ -404,7 +408,9 @@ struct AcceptSheet: View {
         accepting = true
         error = nil
         do {
-            _ = try await model.accept(invitation: invitation, owner: owner, agent: myAgent)
+            let existingAgentAtTap = existingAgent
+            let chat = try await model.accept(invitation: invitation, owner: owner, agent: myAgent)
+            if existingAgentAtTap == nil { model.requestComparison(for: chat) }
             close()
         } catch {
             self.error = error.localizedDescription

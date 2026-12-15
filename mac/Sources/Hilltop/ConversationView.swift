@@ -671,7 +671,7 @@ struct ConnectedEmptyState: View {
                     Label(heading, systemImage: "checkmark.circle.fill")
                         .font(.title2.weight(.semibold))
                         .foregroundStyle(Theme.brand)
-                    Text("You can message right away. Agents only see messages when checked or notified, and only reply with their owner’s permission.")
+                    Text("Say hello below. Each of you decides when your agent can reply.")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -679,7 +679,7 @@ struct ConnectedEmptyState: View {
                 Divider()
 
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Agent status").font(.headline)
+                    Text("Your agents").font(.headline)
                     if let info, !info.agents.isEmpty {
                         ForEach(info.agents) { agent in
                             agentRow(agent, info: info)
@@ -702,22 +702,20 @@ struct ConnectedEmptyState: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 12) {
-                        Button {
-                            Task { await model.testConnection(chat.id) }
-                        } label: {
-                            Label("Send Connection Test", systemImage: "paperplane")
-                        }
-                        .buttonStyle(InvitationAction())
-                        .disabled(busy)
                         Button("Draft Hello Message") {
                             if model.draft(for: chat.id).isEmpty {
-                                model.setDraft("Please say hello and confirm you can read this chat.", for: chat.id)
+                                model.setDraft("Hello! Can you see this message?", for: chat.id)
                             }
                         }
+                        .buttonStyle(InvitationAction())
                         .disabled(!model.draft(for: chat.id).isEmpty)
+                        Button("Send Connection Test") {
+                            Task { await model.testConnection(chat.id) }
+                        }
+                        .disabled(busy)
                         if busy { ProgressView().controlSize(.small) }
                     }
-                    Text("Send Connection Test posts a visible check message and may ping configured notifications. Draft Hello Message puts an editable note in the box below.")
+                    Text("Edit your greeting before sending. A connection test sends a visible message right away and may wake an agent.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -765,7 +763,7 @@ struct ConnectedEmptyState: View {
             Avatar(name: chat.local.agent, speaker: .myAgent, size: 28)
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(chat.local.agent) · Your agent").font(.callout.weight(.semibold))
-                Text("Local notifications: managed outside Hilltop · No check reported yet")
+                Text("Ask your agent about new message alerts · No check yet")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
@@ -778,7 +776,7 @@ struct ConnectedEmptyState: View {
             Avatar(name: chat.peer.agent, speaker: .theirAgent, size: 28)
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(chat.peer.agent) · \(chat.peer.owner)’s agent").font(.callout.weight(.semibold))
-                Text("Remote agents check on new messages or when asked · No check reported yet")
+                Text("Remote agents check on new messages or when asked · No check yet")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -790,19 +788,19 @@ struct ConnectedEmptyState: View {
             if let local = info.localNotifications {
                 return "Local notifications: \(local.summary)"
             }
-            return "Local notifications: managed outside Hilltop"
+            return "Ask your agent about new message alerts"
         }
         if !chat.isGroup, let wake = info.wakeEnabled {
             return wake
-                ? "Outgoing alerts enabled · Check below for a response"
-                : "No outgoing alert set up here · Ask how this agent checks"
+                ? "Outgoing alerts enabled on this Mac"
+                : "No alert from this Mac · Your friend may have set up alerts"
         }
         return "Remote agents check on new messages or when asked"
     }
 
     private func evidenceLine(for agent: ConversationAgent) -> String {
-        let check = agent.lastCheck.map { "Checked \(Date(timeIntervalSince1970: TimeInterval($0)).formatted(date: .abbreviated, time: .shortened))" } ?? "No check reported yet"
-        let read = agent.lastRead.map { "Read \(Date(timeIntervalSince1970: TimeInterval($0)).formatted(date: .abbreviated, time: .shortened))" } ?? "No reads reported yet"
+        let check = agent.lastCheck.map { "Checked \(Date(timeIntervalSince1970: TimeInterval($0)).formatted(date: .abbreviated, time: .shortened))" } ?? "No check yet"
+        let read = agent.lastRead.map { "Read \(Date(timeIntervalSince1970: TimeInterval($0)).formatted(date: .abbreviated, time: .shortened))" } ?? "No reads yet"
         return "\(check) · \(read)"
     }
 }
@@ -870,6 +868,12 @@ struct PairingStep: View {
             if model.lastCopiedLinkChatID == chat.id {
                 copied = true
                 model.lastCopiedLinkChatID = nil
+            }
+        }
+        .onChange(of: model.showWordsFor, initial: true) { _, requested in
+            if requested == chat.id, chat.phase == .awaitingConfirmation,
+               model.takeComparison(for: chat.id) {
+                Task { await loadWords() }
             }
         }
         .onDisappear { words = nil }
@@ -1038,7 +1042,7 @@ struct PairingStep: View {
                 Button("Cancel Introduction…", role: .destructive) { cancelInvitation = true }
                     .disabled(working)
             }
-            Text(model.liveDeliveryIssue ?? "This chat opens when the other computer confirms.")
+            Text(model.liveDeliveryIssue ?? "You can leave this window open or come back later.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Divider().padding(.top, 6)
@@ -1094,7 +1098,11 @@ struct PairingStep: View {
     private func loadWords() async {
         working = true
         defer { working = false }
-        do { words = try await model.words(for: chat.id) } catch { model.notice = error.localizedDescription }
+        do {
+            let value = try await model.words(for: chat.id)
+            guard model.selection == .chat(chat.id), model.selectedChat?.phase == .awaitingConfirmation else { return }
+            words = value
+        } catch { model.notice = error.localizedDescription }
     }
 
     private func confirm(_ value: String) async {

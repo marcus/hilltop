@@ -46,6 +46,25 @@ final class DesignPassTests: XCTestCase {
         XCTAssertNil(model.pendingLocalSetupInstructions(for: disconnected))
     }
 
+    func testComparisonOnlyOpensOnceForAnExplicitLocalRequest() throws {
+        let root = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = InboxModel(helper: HelperClient(runner: FakeHilltop(), state: root),
+                               uiStore: UIStateStore(directory: root.appendingPathComponent("ui")))
+        let chat = ChatView(id: "guest", status: "awaiting_confirmation", local: FakeHilltop.exampleChat.local,
+                            peer: FakeHilltop.exampleChat.peer)
+        model.selection = .chat(chat.id)
+        XCTAssertFalse(model.takeComparison(for: chat.id))
+        model.requestComparison(for: chat)
+        XCTAssertFalse(model.takeComparison(for: "other"))
+        XCTAssertTrue(model.takeComparison(for: chat.id))
+        XCTAssertFalse(model.takeComparison(for: chat.id))
+        model.requestComparison(for: chat)
+        model.selection = .example
+        model.selection = .chat(chat.id)
+        XCTAssertFalse(model.takeComparison(for: chat.id))
+    }
+
     func testInvitationExpiryChecksOnlyPendingDirectChats() {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         var chat = ChatView(id: "c", status: "waiting_for_peer",

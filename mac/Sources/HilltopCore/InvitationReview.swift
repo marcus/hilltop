@@ -29,7 +29,7 @@ public final class InvitationReview: ObservableObject {
     public func load(_ data: Data, using helper: HelperClient) async {
         clear()
         guard !data.isEmpty, data.count <= 16384 else {
-            error = "Choose an invitation file or paste a private invitation link."
+            error = "Paste the private link your friend sent you."
             return
         }
         let request = revision
