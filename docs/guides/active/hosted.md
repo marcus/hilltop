@@ -8,8 +8,9 @@ This guide describes setup for an operator. It does not deploy anything. Keep th
 Go listener on loopback, behind a separate HTTPS reverse proxy. The public pilot
 origin is `https://relay.hilltop.opentangle.com`. The client accepts that exact
 origin: no alternate port, trailing slash, path, query, user information or
-lookalike hostname. TLS uses the system trust store. Redirects and HTTP proxies
-are disabled, including when proxy environment variables are set.
+lookalike hostname. TLS uses the system trust store. Redirects are disabled. Connections are direct by default, even in a workspace with proxy settings.
+
+A guest can explicitly [use the workspace HTTPS proxy](linux.md#when-a-workspace-requires-a-proxy) for the approved mailbox. The client uses the same route for health and messaging. This option accepts HTTP or HTTPS proxies for the TLS connection. It refuses sender grants and keeps loopback traffic direct. The Mac app and webhook adapter keep their existing direct connections.
 
 ## Provision offline
 

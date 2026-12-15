@@ -74,7 +74,7 @@ for (const [sourceName, outputName, prefix] of [
   assert(html.includes(`What’s new in ${version}?`), 'Review site/steps.html for ' + version)
   if (mode === 'release') {
     assert(html.includes(`href="${tag}"`), 'Missing release notes in ' + sourceName)
-    for (const [, path] of html.matchAll(/href="https:\/\/github\.com\/marcus\/hilltop\/blob\/main\/(docs\/[^"#]+)"/g)) projectText(path)
+    for (const [, path] of html.matchAll(/href="https:\/\/github\.com\/marcus\/hilltop\/blob\/main\/(docs\/[^"#]+)(?:#[^"]*)?"/g)) projectText(path)
   }
   if (mode === 'preview') assert(!html.includes('github.com/'))
   assert(!html.includes('{{') && !html.includes('<!-- release -->'))

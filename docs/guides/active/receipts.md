@@ -82,7 +82,7 @@ Application tests cover all four actors on every message, offline reopening,
 interrupted acknowledgment, receipt loop absence, stable identity, legacy
 refusal, private invitation key binding and unchanged-state persistence.
 Synthetic TLS API tests cover origin pinning, provisioning, grant rotation,
-redirect refusal, proxy avoidance, version isolation and private server state.
+redirect refusal, direct connections by default, explicit guest proxy checks, version isolation and private server state.
 The legacy CLI pilot journey also remains in the suite. These are private local
 fixtures; a real cross-network service and the Mac's visibility behavior require
 separate integration by the release owner.

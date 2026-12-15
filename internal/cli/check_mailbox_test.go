@@ -45,3 +45,25 @@ func TestMailboxCheckNeedsNoProfile(t *testing.T) {
 		}
 	}
 }
+
+func TestGuestProxyOption(t *testing.T) {
+	state := t.TempDir() + "/unused"
+	var out, diag bytes.Buffer
+	call := func(args ...string) int {
+		out.Reset()
+		diag.Reset()
+		return run(t.Context(), append([]string{"--state", state, "--json"}, args...), bytes.NewReader(nil), &out, &diag, mailboxCheck{})
+	}
+	if call("check-mailbox", "--use-https-proxy") != 0 || !bytes.Contains(out.Bytes(), []byte(`"proxy":true`)) {
+		t.Fatal("missing selected route")
+	}
+	if call("check-mailbox") != 0 || bytes.Contains(out.Bytes(), []byte("proxy")) {
+		t.Fatal("route persisted")
+	}
+	if call("--use-https-proxy", "invite", "--out", state) != 1 || !bytes.Contains(diag.Bytes(), []byte("direct connection")) {
+		t.Fatal("hosted invitation should be refused before creating state")
+	}
+	if _, err := os.Stat(state); !os.IsNotExist(err) {
+		t.Fatal("unexpected guest state")
+	}
+}

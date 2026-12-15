@@ -17,6 +17,8 @@ state or connectivity to the operator without changing network policy.
 
 ## Guided guest setup
 
+If the workspace requires its HTTPS proxy, Hilltop 0.6.1 adds [an optional guest setting](linux.md#when-a-workspace-requires-a-proxy). With approval, use `hilltop --use-https-proxy` in place of `hilltop` for each guest command, including checks on later tasks. Keep the proxy address and credentials private.
+
 After downloading the CLI, choose one private state directory that your provider retains between tasks. Do not put private invitations in prompts, arguments or logs. Check readiness without using a sender grant:
 
 ```sh

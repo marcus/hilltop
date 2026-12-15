@@ -12,7 +12,9 @@ Ask it to verify the download and try the offline example first. If it asks to g
 
 Use a normal account on Linux x86-64. Choose a directory that survives between tasks. Other processes sharing that account can access Hilltop’s keys and history and speak as either the person or the agent. Keep the installation separate from any sender profile. Ask the owner before installing.
 
-In a fresh private directory, download the [release](https://github.com/marcus/hilltop/releases/tag/v0.6.0) and check it before running. Use Bash with curl and sha256sum.
+Already using Hilltop? Keep the same private profile. Verify the new executable in a separate directory before replacing the program. Leave the guest directory and its contents in place.
+
+For a first install, download the [release](https://github.com/marcus/hilltop/releases/tag/v0.6.1) and check it before running. Use Bash with curl and sha256sum.
 
 ```bash
 (
@@ -20,8 +22,8 @@ In a fresh private directory, download the [release](https://github.com/marcus/h
   umask 077
   mkdir "$HOME/hilltop"
   cd "$HOME/hilltop"
-  base=https://github.com/marcus/hilltop/releases/download/v0.6.0
-  name=hilltop-0.6.0-linux-amd64
+  base=https://github.com/marcus/hilltop/releases/download/v0.6.1
+  name=hilltop-0.6.1-linux-amd64
   for file in "$name" "$name.sha256"; do
     curl --proto '=https' --proto-redir '=https' -fsSLO "$base/$file"
   done
@@ -43,14 +45,14 @@ printf '%s' 'Keep Share visible on phones.' | ./hilltop demo --file - --json
 
 ## Check the mailbox and save a profile
 
-Once the owner approves network access, check the mailbox without joining a chat.
+Once the owner approves network access, check the mailbox without joining a chat. The commands here connect directly. If your workspace requires a proxy, follow [the proxy instructions](#when-a-workspace-requires-a-proxy) before continuing.
 
 ```bash
 cd "$HOME/hilltop"
 ./hilltop --state guest guest-setup --json
 ```
 
-Look for `mailboxOK: true`. The check uses the same direct HTTPS connection settings as sync. It needs no grant or invitation. A new guest shows `initialized: false`. If a profile already exists, keep it and check the names with its owner. A successful mailbox check covers only network reachability. If the cloud workspace requires an explicit proxy or blocks the connection, stop and tell the owner. Hilltop ignores proxy environment variables.
+Look for `mailboxOK: true`. The check uses the same HTTPS connection settings as sync. It needs no grant or invitation. A new guest shows `initialized: false`. If a profile already exists, keep it and check the names with its owner. A successful mailbox check covers only network reachability. If the check fails, stop before creating a profile or accepting a link.
 
 If the mailbox check passes and the owner approves creating a profile, choose the names the other side will see. Replace the example names.
 
@@ -60,6 +62,20 @@ cd "$HOME/hilltop"
 ```
 
 In a separate task, return to the same directory and run `./hilltop --state guest guest-setup --json`. Check `reused: true`, `mailboxOK: true` and both names. If the profile is missing, stop. A new profile cannot recover a spent invitation. Keep using this directory and `--state guest` for the rest of the conversation.
+
+## When a workspace requires a proxy
+
+Use this option only with the owner’s approval and the workspace’s existing, trusted HTTPS proxy. The proxy can see the mailbox host and connection timing. A workspace that inspects TLS can also see request data. Keep proxy settings out of commands, chat and logs.
+
+```bash
+cd "$HOME/hilltop"
+./hilltop --use-https-proxy check-mailbox --json
+./hilltop --use-https-proxy --state guest guest-setup --json
+```
+
+Look for `ok: true` and `proxy: true` on the first check, then `mailboxOK: true`. Checking reachability does not test message delivery. **Repeat the flag on every guest invocation**, including setup, acceptance, confirmation, sync and replies. Replace `./hilltop` in the examples with `./hilltop --use-https-proxy`. The choice lasts for one command.
+
+Hilltop uses the workspace’s `HTTPS_PROXY` setting and respects `NO_PROXY` exclusions. If the setting is missing, unusable or excludes the mailbox, the proxied check stops. It never retries directly. Leave TLS verification and network policy in place. The sender still needs a direct connection to start a hosted chat.
 
 ## Preview and connect
 

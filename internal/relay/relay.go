@@ -67,14 +67,40 @@ type Transport interface {
 }
 
 type HTTP struct {
-	Client *http.Client
-	once   sync.Once
-	client *http.Client
+	guestProxy bool
+	Client     *http.Client
+	once       sync.Once
+	client     *http.Client
 }
 
 func NewHTTP() *HTTP {
 	return &HTTP{Client: &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: nil, ForceAttemptHTTP2: true}, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("redirect refused") }}}
 }
+
+// NewProxiedGuestHTTP opts this client into the workspace's HTTPS proxy.
+// It is intentionally unavailable to sender grants and never changes local traffic.
+func NewProxiedGuestHTTP() *HTTP {
+	h := NewHTTP()
+	h.guestProxy = true
+	return h
+}
+
+func guestProxyURL(req *http.Request) (*url.URL, error) {
+	// Only literal loopback passes ValidateURL for plain HTTP.
+	if req.URL.Scheme == "http" {
+		return nil, nil
+	}
+	if req.URL.Scheme+"://"+req.URL.Host != ApprovedOrigin {
+		return nil, errors.New("unapproved mailbox")
+	}
+	proxy, err := http.ProxyFromEnvironment(req)
+	// Missing, invalid, or excluded by NO_PROXY: never fall back to direct HTTPS.
+	if err != nil || proxy == nil || proxy.Hostname() == "" || (proxy.Scheme != "http" && proxy.Scheme != "https") {
+		return nil, errors.New("no applicable HTTPS proxy for this mailbox")
+	}
+	return proxy, nil
+}
+
 func ValidateURL(raw string) error {
 	u, e := url.Parse(raw)
 	if e == nil && raw == ApprovedOrigin && ValidApprovedOrigin() {
@@ -97,7 +123,7 @@ func ValidApprovedOrigin() bool {
 }
 
 func (h *HTTP) httpClient() *http.Client {
-	// Keep configured TLS roots and dialers, but never forward through proxies.
+	// Keep TLS roots and dialers. Ignore inherited proxy settings unless selected here.
 	h.once.Do(func() {
 		client := *h.Client
 		client.CheckRedirect = func(*http.Request, []*http.Request) error { return errors.New("redirect refused") }
@@ -108,6 +134,9 @@ func (h *HTTP) httpClient() *http.Client {
 		if standard, ok := tr.(*http.Transport); ok {
 			copy := standard.Clone()
 			copy.Proxy = nil
+			if h.guestProxy {
+				copy.Proxy = guestProxyURL
+			}
 			client.Transport = copy
 		}
 		h.client = &client
@@ -127,6 +156,9 @@ func (h *HTTP) CheckMailbox(ctx context.Context) error {
 	}
 	res, err := h.httpClient().Do(req)
 	if err != nil {
+		if h.guestProxy {
+			return errors.New("cannot reach the hosted mailbox through the workspace HTTPS proxy; check HTTPS_PROXY, NO_PROXY and network access")
+		}
 		return errors.New("cannot reach the hosted mailbox directly over HTTPS")
 	}
 	defer res.Body.Close()
@@ -151,7 +183,7 @@ func (h *HTTP) Call(ctx context.Context, base string, r Request) (Response, erro
 	if strings.HasPrefix(base, "https:") && r.Version != 2 {
 		return out, errors.New("HTTPS requires protocol v2")
 	}
-	if r.Grant != "" && ((r.Op != "create" && r.Op != "group-create") || r.Version != 2 || base != ApprovedOrigin || !strings.HasPrefix(base, "https://")) {
+	if r.Grant != "" && (h.guestProxy || (r.Op != "create" && r.Op != "group-create") || r.Version != 2 || base != ApprovedOrigin || !strings.HasPrefix(base, "https://")) {
 		return out, errors.New("sender grant endpoint refused")
 	}
 	wire := r

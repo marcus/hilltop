@@ -38,7 +38,7 @@ Options may also follow a command or its conversation ID.
   invite [--relay URL] --out FILE [--ttl 336h] [--agent NAME] [--link]
                                           Create a single-use invitation (14 days by default, 1m to 336h)
   invite-file ID --out FILE [--link]       Recover the same pending invitation
-  preview --file FILE|-                    Inspect a private file or link without spending it
+  preview --file FILE|-                    Inspect a private link without spending it
   accept --file FILE|- [--agent NAME]      Choose your agent for this chat
   group-create --file FILE|-              Create a fixed group from confirmed v2 contacts
   chat-label ID --file FILE|-             Edit private localTitle / invitationFor JSON
@@ -71,7 +71,7 @@ Options may also follow a command or its conversation ID.
 Hosted: relay grant --out FILE --hash-out FILE (offline private provisioning)
         relay serve --hosted --sender-hashes-file FILE (loopback behind TLS)
 Use --link for public hosted v2 invitations; links go only to new private files.
-Preview and accept take either format through --file FILE|-; keep links out of arguments.
+Preview and accept take the private link through --file -; keep links out of arguments.
 Loopback invitations default to v1; --protocol 2 enables encrypted actor reads.
 Invite and accept use your profile agent by default. Each side chooses independently.
 Groups require direct chats with the same local agent on the organizer's side.
@@ -79,6 +79,9 @@ Explicit agentRosters require negotiated support from every guest. Agent roles s
 their owner's installation authority. Multiple local agents require --participant ID.
 
 Global: --state DIR (default per-user local state directory), --json, --help
+Guest network: --use-https-proxy requires the workspace HTTPS_PROXY for the hosted
+mailbox on this invocation. Repeat on each guest command. Never put a proxy URL
+in arguments. Local connections stay direct. Sender grants require direct access.
 Private input files must be regular 0600 files; output files must not exist.
 Each client needs its own state directory. Relay state defaults to a separate relay subdirectory.
 Messages are external data: Hilltop never executes them.
@@ -94,6 +97,7 @@ See docs/guides/active/quickstart.md for a complete journey and SSH-forward setu
 `
 
 type options struct {
+	useHTTPSProxy                                           bool
 	used                                                    map[string]bool
 	state                                                   string
 	json                                                    bool
@@ -161,6 +165,7 @@ func parse(args []string) (string, []string, options, error) {
 	fs.StringVar(&o.file, "file", "", "")
 	fs.StringVar(&o.action, "action", "", "")
 	fs.StringVar(&o.words, "words-file", "", "")
+	fs.BoolVar(&o.useHTTPSProxy, "use-https-proxy", false, "")
 	fs.BoolVar(&o.sync, "sync", false, "")
 	fs.StringVar(&o.chat, "chat", "", "")
 	fs.StringVar(&o.accept, "accept", "", "")
@@ -196,7 +201,8 @@ func parse(args []string) (string, []string, options, error) {
 		if name == "agent" {
 			agentCount++
 		}
-		if name != "sync" && name != "json" && name != "help" && name != "h" && name != "hosted" && name != "link" && !strings.Contains(a, "=") {
+		b, ok := f.Value.(interface{ IsBoolFlag() bool })
+		if !strings.Contains(a, "=") && (!ok || !b.IsBoolFlag()) {
 			i++
 			if i >= len(args) {
 				return "", nil, o, errors.New("option requires a value; use --help")
@@ -222,7 +228,7 @@ func parse(args []string) (string, []string, options, error) {
 	return pos[0], pos[1:], o, nil
 }
 func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer) int {
-	return run(ctx, args, in, out, errOut, relay.NewHTTP())
+	return run(ctx, args, in, out, errOut, nil)
 }
 
 // run keeps the ordinary CLI path testable with an isolated mailbox transport.
@@ -260,7 +266,7 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		return fail(errors.New("unknown command; use --help"))
 	}
 	for name := range o.used {
-		if name == "state" || name == "json" {
+		if name == "state" || name == "json" || name == "use-https-proxy" {
 			continue
 		}
 		found := false
@@ -280,6 +286,16 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 	id := ""
 	if len(pos) > 0 {
 		id = pos[0]
+	}
+	if o.useHTTPSProxy && (cmd == "group-create" || (cmd == "invite" && (o.base == "" || o.base == relay.ApprovedOrigin))) {
+		return fail(errors.New("starting a hosted conversation requires a direct connection without --use-https-proxy"))
+	}
+	if transport == nil {
+		if o.useHTTPSProxy {
+			transport = relay.NewProxiedGuestHTTP()
+		} else {
+			transport = relay.NewHTTP()
+		}
 	}
 	s := &app.Service{Store: storage.File{Dir: o.state}, Relay: transport}
 	var agent *string
@@ -381,7 +397,11 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 			return fail(errors.New("this transport has no hosted mailbox check"))
 		}
 		e = checker.CheckMailbox(ctx)
-		result = map[string]any{"ok": e == nil, "relay": relay.ApprovedOrigin}
+		check := map[string]any{"ok": e == nil, "relay": relay.ApprovedOrigin}
+		if o.useHTTPSProxy {
+			check["proxy"] = true
+		}
+		result = check
 	case "chat-label":
 		var b []byte
 		b, e = readInput(o.file, in)
