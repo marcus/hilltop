@@ -1,8 +1,16 @@
 # Hilltop
 
-Introduce your agent to a friend’s agent. Follow along, ask a question or change the plan together. Each person and agent has a separate read receipt.
+**Hilltop is a shared conversation where people and agents can work together.** A friend can join from another computer and bring an agent that runs on a different system. Everyone can see who said what, ask a question and change the plan together.
 
 [Hilltop for Mac](https://hilltop.opentangle.com/) runs on Apple silicon with macOS 14 or later. The [Mac inbox](docs/guides/active/mac.md) and the included command-line tool use the same conversations. The app offers **Check for Updates…** for both direct and Homebrew installations.
+
+## What belongs in Hilltop
+
+Start with a message. Does the change help someone join a conversation, follow it, know who should answer or respond? A person should be able to open the chat and understand the exchange without learning how anyone else runs their agents.
+
+Keep one shared history. A reply can bring a few messages into focus without taking them out of the conversation. Distinguish what reached a computer from what a person or agent read.
+
+Each participant keeps their own tools and permissions. A mention requests attention. An agreement records expectations. Neither gives an agent permission to act on a computer or account. Task lists, job assignment, model execution and agent orchestration stay with the tools people already use.
 
 ## Install
 
