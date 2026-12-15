@@ -28,22 +28,23 @@ enum InvitationSaver {
 
 /// Let the content grow without pushing actions outside the sheet.
 struct PairingForm<Content: View, Actions: View>: View {
+    var height: CGFloat = 484
     @ViewBuilder var content: Content
     @ViewBuilder var actions: Actions
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) { content }
+                VStack(alignment: .leading, spacing: 16) { content }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(24)
             }
             Divider()
             HStack { actions }
-                .padding(.vertical, 15)
+                .padding(.vertical, 14)
                 .padding(.horizontal, 24)
         }
-        .frame(width: 520, height: 434)
+        .frame(width: 520, height: height)
     }
 }
 
@@ -74,7 +75,7 @@ struct SheetHeader: View {
     let subtitle: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             Text(title).font(.title2.weight(.semibold))
             Text(subtitle)
                 .foregroundStyle(.secondary)
@@ -127,18 +128,9 @@ struct InviteSheet: View {
     @State private var agent: String?
     @State private var working = false
     @State private var reminder = ""
-    @State private var createdChat: ChatView?
-    @State private var saved = false
-    @State private var copied = false
     @State private var error: String?
 
     init() {}
-
-    /// Synthetic proof state without a private invitation or clipboard access.
-    init(showing chat: ChatView, copied: Bool = false) {
-        _createdChat = State(initialValue: chat)
-        _copied = State(initialValue: copied)
-    }
 
     /// The mailbox this invitation will use, or nil when only a local test is possible.
     private var mailbox: MailboxStatus? { model.mailbox?.configured == true ? model.mailbox : nil }
@@ -147,69 +139,46 @@ struct InviteSheet: View {
 
     var body: some View {
         PairingForm {
-            if let createdChat {
-                SheetHeader(title: copied ? "Invitation link copied" : saved ? "Invitation file saved" : "Invitation ready",
-                            subtitle: createdChat.canCopyLink == true && !saved
-                            ? "Share the link privately with your friend. It works once. Then compare three words together."
-                            : saved ? "Send the file privately. It works once. Then compare three words together."
-                            : "Save the file here or from the conversation later.")
-                if let deadline = createdChat.invitationDeadline {
-                    Text("Confirm by \(deadline.formatted(date: .abbreviated, time: .shortened)).")
-                }
-                Participant(name: createdChat.local.agent, role: "Your agent", speaker: .myAgent)
-                GuestSetupAction()
-            } else {
-                SheetHeader(title: "Invite someone",
-                            subtitle: "Choose your agent for this chat. Both sides have 14 days to compare three words and confirm.")
-                IntroductionAgentField(name: $agent).disabled(working)
-                TextField("For (optional private reminder)", text: $reminder)
-                    .textFieldStyle(.roundedBorder).remember($reminder, .invitationFor)
+            SheetHeader(title: "Invite someone",
+                        subtitle: "Choose your agent for this chat. Both sides have 14 days to compare three words and confirm.")
+            IntroductionAgentField(name: $agent).disabled(working)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Private note (optional)").font(.headline)
+                TextField("For example, Sam or Garden guest", text: $reminder)
+                    .textFieldStyle(.roundedBorder)
+                    .remember($reminder, .invitationFor)
                     .disabled(working)
-                    .accessibilityLabel("For, optional private reminder")
-                Text("This reminder stays on your Mac. You’ll see who accepted before you confirm.")
+                    .accessibilityLabel("Private note, optional")
+                Text("Stays on this Mac. You’ll see who accepted before you confirm.")
                     .font(.caption).foregroundStyle(.secondary)
-                DisclosureList()
-                if model.mailbox == nil {
-                    ProgressView().controlSize(.small)
-                } else if let mailbox, !useLocal {
-                    Label("Uses your private mailbox at \(mailbox.host)", systemImage: "tray.full")
-                        .fixedSize(horizontal: false, vertical: true)
-                } else if model.mailboxSupported, !useLocal {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("This Mac can't start conversations yet. If the person who runs your mailbox gave you a mailbox file, add it here. People you invite don't need one.")
-                            .fixedSize(horizontal: false, vertical: true)
-                        Button("Add Mailbox File…") { Task { await addMailboxFile() } }
-                            .disabled(working)
-                    }
-                }
-                advancedOptions
             }
+            DisclosureList()
+            if model.mailbox == nil {
+                ProgressView().controlSize(.small)
+            } else if let mailbox, !useLocal {
+                Label("Uses your private mailbox at \(mailbox.host)", systemImage: "tray.full")
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if model.mailboxSupported, !useLocal {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("This Mac can't start conversations yet. If the person who runs your mailbox gave you a mailbox file, add it here. People you invite don't need one.")
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Add Mailbox File…") { Task { await addMailboxFile() } }
+                        .disabled(working)
+                }
+            }
+            advancedOptions
             if let error {
                 Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
         } actions: {
             if working { ProgressView().controlSize(.small) }
             Spacer()
-            Button(createdChat == nil ? "Cancel" : "Done") { dismiss() }
+            Button("Cancel") { dismiss() }
                 .keyboardShortcut(.cancelAction).disabled(working)
-            if let createdChat {
-                Button("Save File…") { Task { await saveFile() } }.disabled(working)
-                if createdChat.canCopyLink == true {
-                    Button("Copy Invitation Link") { Task { await copyLink(createdChat.id) } }
-                        .buttonStyle(.borderedProminent).tint(Theme.brand)
-                        .disabled(working)
-                }
-            } else {
-                if offersLink {
-                    Button("Save File…") { Task { await create(asFile: true) } }
-                        .disabled(working || !canCreate)
-                }
-                Button(offersLink
-                       ? "Copy Invitation Link" : "Create Invitation…") { Task { await create() } }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent).tint(Theme.brand)
-                    .disabled(working || !canCreate)
-            }
+            Button(offersLink ? "Create & Copy Link" : "Create & Save File…") { Task { await create() } }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent).tint(Theme.brand)
+                .disabled(working || !canCreate)
         }
         .interactiveDismissDisabled(working)
         .task {
@@ -270,56 +239,30 @@ struct InviteSheet: View {
         }
     }
 
-    private func create(asFile: Bool = false) async {
-        guard !working, createdChat == nil else { return }
+    private func create() async {
+        guard !working else { return }
         working = true
         error = nil
         defer { working = false }
         do {
             let result = try await model.createInvitation(relay: usesLocal ? relay : nil, agent: agent, invitationFor: reminder)
-            createdChat = result.chat
-            if result.chat.canCopyLink == true && !asFile {
+            if result.chat.canCopyLink == true {
                 PrivateScratch.remove(result.file.deletingLastPathComponent())
                 try InvitationClipboard.copy(try await model.invitationLink(result.chat.id))
-                copied = true
+                model.lastCopiedLinkChatID = result.chat.id
             } else {
-                saved = InvitationSaver.save(result.file)
+                _ = InvitationSaver.save(result.file)
             }
+            dismiss()
         } catch {
             self.error = error.localizedDescription
         }
     }
-
-    private func copyLink(_ id: String) async {
-        guard !working else { return }
-        working = true
-        error = nil
-        copied = false
-        defer { working = false }
-        do {
-            try InvitationClipboard.copy(try await model.invitationLink(id))
-            copied = true
-            saved = false
-        } catch { self.error = error.localizedDescription }
-    }
-
-    private func saveFile() async {
-        guard !working, let createdChat else { return }
-        working = true
-        error = nil
-        defer { working = false }
-        do {
-            if InvitationSaver.save(try await model.exportInvitation(createdChat.id)) {
-                saved = true
-                copied = false
-            }
-        } catch { self.error = error.localizedDescription }
-    }
 }
 
-/// Opening an invitation: from Finder, the Open panel or the menu. Shows who it's from using
-/// only this Mac, lets a first-time person name themselves and their agent, and sends nothing
-/// until they choose Connect.
+/// Opening an invitation: from a pasted private link, Finder, the Open panel, or the menu.
+/// Shows who it's from using only this Mac, lets a first-time person name themselves and their
+/// agent, and sends nothing until they choose Accept.
 struct AcceptSheet: View {
     @EnvironmentObject private var model: InboxModel
     @Environment(\.dismiss) private var dismiss
@@ -355,7 +298,7 @@ struct AcceptSheet: View {
                             subtitle: "Your agents will share a private chat. You and \(preview.inviter.owner) can both read and reply.")
                 Participant(name: preview.inviter.agent, role: "\(preview.inviter.owner)’s agent", speaker: .theirAgent)
                 if needsProfile {
-                    HStack {
+                    VStack(alignment: .leading, spacing: 6) {
                         Text("Your name").font(.headline)
                         TextField("For example, Robin", text: $owner)
                             .textFieldStyle(.roundedBorder)
@@ -368,6 +311,7 @@ struct AcceptSheet: View {
                     Participant(name: existingAgent, role: "Your agent", speaker: .myAgent)
                     Text("You’ve already chosen an agent for this chat. To use a different agent, start a new invitation.")
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 } else {
                     IntroductionAgentField(name: $agent).disabled(working)
                 }
@@ -378,27 +322,29 @@ struct AcceptSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 VStack(spacing: 14) {
-                    if let url = Bundle.main.url(forResource: "valley", withExtension: "webp"),
-                       let image = NSImage(contentsOf: url) {
-                        Image(nsImage: image)
-                            .resizable().scaledToFill()
-                            .frame(width: 466, height: 164, alignment: .center)
-                            .clipShape(Ellipse())
-                            .accessibilityHidden(true)
-                    }
-                    Text("Let’s connect our agents").font(.title.weight(.semibold))
-                    Text("Paste your friend’s private link or choose their invitation file. Check the names before you connect.")
+                    ValleyArt()
+                        .aspectRatio(2.48, contentMode: .fit)
+                        .frame(maxWidth: 440)
+                    Text("Join a conversation").font(.title.weight(.semibold))
+                    Text("Paste the private link your friend sent you. Nothing is sent until you accept.")
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button("Paste Invitation Link") { paste() }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .tint(Theme.brand)
+                        .frame(maxWidth: 400)
+                    Button { paste() } label: {
+                        Label("Paste Invitation Link", systemImage: "link")
+                    }
+                    .buttonStyle(InvitationAction())
+                    .disabled(accepting)
+                    Button("Open an older invitation file…") { choose() }
+                        .buttonStyle(.plain)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 2)
                         .disabled(accepting)
-                    Button("Choose Invitation File…") { choose() }.disabled(accepting)
                 }
                 .frame(maxWidth: .infinity)
+                .padding(.top, 8)
             }
             if let error = error ?? review.error {
                 Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
@@ -406,16 +352,20 @@ struct AcceptSheet: View {
         } actions: {
             if working { ProgressView().controlSize(.small) }
             if preview != nil {
-                Menu("Open Another…") {
+                Menu("Different Link…") {
                     Button("Paste Invitation Link") { paste() }
-                    Button("Choose Invitation File…") { choose() }
-                }.disabled(accepting)
+                    Button("Open an Older Invitation File…") { choose() }
+                }
+                .fixedSize()
+                .disabled(accepting)
             }
             Spacer()
             Button(preview == nil ? "Cancel" : "Not Now") { close() }.keyboardShortcut(.cancelAction).disabled(accepting)
             if preview != nil {
-                Button("Connect") { Task { await accept() } }
+                Button(existingAgent == nil ? "Accept & Compare Words" : "Resume Invitation") { Task { await accept() } }
                     .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.brand)
                     .disabled(working || review.invitation == nil || !canConnect)
             }
         }
@@ -430,7 +380,7 @@ struct AcceptSheet: View {
     }
 
     private func footnote(_ preview: InvitationPreview) -> String {
-        var text = "Nothing is sent until you choose Connect. Anyone can pick a name, so compare three words on a call or in person."
+        var text = "Nothing is sent until you accept. Anyone can pick a name, so compare three words afterward."
         text += " Expires \(preview.expiryDate.formatted(date: .abbreviated, time: .shortened))."
         if let host = preview.relayHost { text += " Mailbox: \(host)." }
         return text
@@ -500,10 +450,12 @@ struct Participant: View {
     let name: String
     let role: String
     let speaker: Speaker
+    var avatarName: String? = nil
+    var avatarSize: CGFloat = 32
 
     var body: some View {
         HStack(spacing: 8) {
-            Avatar(name: name, speaker: speaker, size: 32)
+            Avatar(name: avatarName ?? name, speaker: speaker, size: avatarSize)
             VStack(alignment: .leading, spacing: 0) {
                 Text(name).font(.body.weight(.medium))
                 Text(role).font(.caption).foregroundStyle(.secondary)
@@ -513,7 +465,7 @@ struct Participant: View {
     }
 }
 
-/// Who's here, what the connection grants, and the way out.
+/// Who's here, observed connection evidence, local agent setup, shared agreement, private labels, and disconnect.
 struct ConnectionSheet: View {
     @EnvironmentObject private var model: InboxModel
     @Environment(\.dismiss) private var dismiss
@@ -522,6 +474,8 @@ struct ConnectionSheet: View {
     @State private var title = ""
     @State private var reminder = ""
     @State private var saving = false
+    @State private var labelsSaved = false
+    @State private var labelsExpanded = false
 
     var body: some View {
         if let chat = model.chats.first(where: { $0.id == chatID }), let group = chat.group {
@@ -533,43 +487,84 @@ struct ConnectionSheet: View {
 
     @ViewBuilder private var directBody: some View {
         let chat = model.chats.first { $0.id == chatID }
-        PairingForm {
+        PairingForm(height: 510) {
             if let chat {
                 SheetHeader(title: Presentation.title(chat), subtitle: Presentation.phaseLabel(chat.phase))
                 VStack(alignment: .leading, spacing: 8) {
-                    TextField("Private chat title (optional)", text: $title)
-                        .textFieldStyle(.roundedBorder).remember($title, .labelTitle, scope: chat.id)
-                    TextField("Who was it for? (private reminder)", text: $reminder)
-                        .textFieldStyle(.roundedBorder).remember($reminder, .labelFor, scope: chat.id)
-                    Button("Save Private Labels") {
-                        Task {
-                            saving = true
-                            defer { saving = false }
-                            do { try await model.labelChat(chat.id, title: title, reminder: reminder); dismiss() }
-                            catch { model.notice = error.localizedDescription }
+                    Text("Who’s here").font(.headline)
+                    Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 8) {
+                        GridRow {
+                            Participant(name: chat.local.owner, role: "You", speaker: .me, avatarSize: 28)
+                            Participant(name: chat.local.agent, role: "Your agent", speaker: .myAgent, avatarSize: 28)
                         }
-                    }.disabled(saving)
-                    Text("Private to this Mac. Names and reminders do not verify who accepted.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        if !chat.peer.owner.isEmpty {
+                            GridRow {
+                                Participant(name: chat.peer.owner, role: "Other person", speaker: .them, avatarSize: 28)
+                                Participant(name: chat.peer.agent, role: "\(chat.peer.owner)’s agent", speaker: .theirAgent, avatarSize: 28)
+                            }
+                        }
+                    }
+                }
+                if chat.phase == .connected || chat.phase == .disconnected {
+                    ConversationEvidenceView(chat: chat, expanded: chat.phase == .connected)
+                }
+                if chat.phase == .connected {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Local agent setup").font(.headline)
+                        AgentSetupAction(chat: chat)
+                    }
+                }
+                DisclosureGroup("Private title & note", isExpanded: $labelsExpanded) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Private chat title").font(.caption).foregroundStyle(.secondary)
+                            TextField("Optional local title", text: $title)
+                                .textFieldStyle(.roundedBorder)
+                                .remember($title, .labelTitle, scope: chat.id)
+                                .accessibilityLabel("Private chat title")
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Private note").font(.caption).foregroundStyle(.secondary)
+                            TextField("Who was this for?", text: $reminder)
+                                .textFieldStyle(.roundedBorder)
+                                .remember($reminder, .labelFor, scope: chat.id)
+                                .accessibilityLabel("Private note")
+                        }
+                        HStack(spacing: 10) {
+                            Button("Save Private Labels") {
+                                Task {
+                                    saving = true
+                                    labelsSaved = false
+                                    defer { saving = false }
+                                    do {
+                                        try await model.labelChat(chat.id, title: title, reminder: reminder)
+                                        labelsSaved = true
+                                    } catch {
+                                        model.notice = error.localizedDescription
+                                    }
+                                }
+                            }
+                            .disabled(saving)
+                            if labelsSaved {
+                                Label("Saved", systemImage: "checkmark")
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.brand)
+                            }
+                        }
+                        Text("Private to this Mac. Titles and notes never verify who accepted.")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.top, 8)
                 }
                 .onAppear {
                     title = model.field(.labelTitle, scope: chat.id, fallback: chat.localTitle ?? "")
                     reminder = model.field(.labelFor, scope: chat.id, fallback: chat.invitationFor ?? "")
-                }
-                if chat.phase == .connected || chat.phase == .disconnected {
-                    ConversationEvidenceView(chat: chat)
-                }
-                if chat.phase == .connected { AgentSetupAction(chat: chat) }
-                DisclosureList()
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Who's here").font(.headline)
-                    Participant(name: chat.local.owner, role: "You", speaker: .me)
-                    Participant(name: chat.local.agent, role: "Your agent", speaker: .myAgent)
-                    if !chat.peer.owner.isEmpty {
-                        Participant(name: chat.peer.owner, role: "The other person", speaker: .them)
-                        Participant(name: chat.peer.agent, role: "\(chat.peer.owner)’s agent", speaker: .theirAgent)
+                    if !model.field(.labelTitle, scope: chat.id).isEmpty || !model.field(.labelFor, scope: chat.id).isEmpty {
+                        labelsExpanded = true
                     }
                 }
+                DisclosureList()
                 Text("To use a different agent, start a new invitation. Either side can end this connection at any time.")
                     .font(.callout)
                     .foregroundStyle(.secondary)

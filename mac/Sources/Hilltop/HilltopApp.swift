@@ -67,8 +67,15 @@ struct HilltopApp: App {
                 .disabled(updates.busy)
                 .modifier(UpdateWindowObserver(updates: updates))
                 .task {
+                    updates.updateBlocker = {
+                        if router.sheet != nil { return "Close the open sheet before updating Hilltop." }
+                        if !model.exampleDraft.isEmpty { return "Finish or clear your example draft before updating Hilltop." }
+                        if model.sending || model.changingMembership || model.syncing { return "Wait for messages and sync to finish, then try again." }
+                        if model.startup == .loading { return "Wait for Hilltop to finish opening, then try again." }
+                        return nil
+                    }
                     updates.prepareForUpdate = {
-                        guard model.startup != .loading, !model.sending, !model.changingMembership, !model.syncing, router.sheet == nil, model.exampleDraft.isEmpty else { return false }
+                        guard updates.updateBlocker() == nil else { return false }
                         model.flushUIState()
                         guard model.uiStateIsSaved else { return false }
                         return true
@@ -96,10 +103,13 @@ struct HilltopApp: App {
                 Button("Invite Someone…") { router.sheet = .invite }
                     .keyboardShortcut("n")
                     .disabled(model.startup != .ready || updates.busy || router.sheet != nil)
-                Button("Start a Project Group…") { router.sheet = .newGroup }
-                    .disabled(model.startup != .ready || updates.busy || router.sheet != nil)
+                Button("Paste Invitation Link") { model.openPastedInvitation(InvitationClipboard.paste()) }
+                    .disabled(model.startup == .loading || updates.busy || router.sheet != nil)
                 Button("Open Invitation…") { router.sheet = .accept }
                     .keyboardShortcut("o")
+                    .disabled(model.startup == .loading || updates.busy || router.sheet != nil)
+                Divider()
+                Button("Start a Project Group…") { router.sheet = .newGroup }
                     .disabled(model.startup != .ready || updates.busy || router.sheet != nil)
             }
             CommandGroup(after: .help) {

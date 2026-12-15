@@ -13,6 +13,7 @@ final class UpdateController: NSObject, ObservableObject, SPUUpdaterDelegate {
     private var deferredInstall: (() -> Void)?
     private var sparkle: SPUStandardUpdaterController?
     var prepareForUpdate: () -> Bool = { false }
+    var updateBlocker: () -> String? = { nil }
 
     static func installation() -> UpdateInstallation {
         UpdateProbe.installation(app: Bundle.main.bundleURL,
@@ -40,7 +41,8 @@ final class UpdateController: NSObject, ObservableObject, SPUUpdaterDelegate {
     func update() async {
         guard !busy else { return }
         guard prepareForUpdate() else {
-            status = .init(Self.installation().channel, "save_needed", "Finish the open invitation or example, wait for messages to finish, then try again. Your drafts must be saved before updating.")
+            let reason = updateBlocker() ?? "Your drafts must be saved before updating. Try again in a moment."
+            status = .init(Self.installation().channel, "save_needed", reason)
             return
         }
         pauseSync()
@@ -72,7 +74,8 @@ final class UpdateController: NSObject, ObservableObject, SPUUpdaterDelegate {
         guard prepareForUpdate(), Self.installation().channel == .direct else {
             deferredInstall = installHandler
             hasDeferredInstall = true
-            status = .init(.direct, "save_needed", "Finish the open invitation or example and wait for messages to finish, then continue the update. Your drafts must be saved first.")
+            let reason = updateBlocker() ?? "Your drafts must be saved before continuing the update."
+            status = .init(.direct, "save_needed", reason)
             return true
         }
         pauseSync()
@@ -126,11 +129,14 @@ struct UpdateView: View {
             HStack {
                 Spacer()
                 if updates.hasDeferredInstall {
-                    Button("Continue Update") { updates.continueInstall() }.buttonStyle(.borderedProminent)
+                    Button("Continue Update") { updates.continueInstall() }
+                        .buttonStyle(.borderedProminent).tint(Theme.brand)
                 } else if updates.status.state == "available" {
-                    Button("Update Hilltop") { Task { await updates.update() } }.buttonStyle(.borderedProminent)
+                    Button("Update Hilltop") { Task { await updates.update() } }
+                        .buttonStyle(.borderedProminent).tint(Theme.brand)
                 } else if updates.status.state == "restart" {
-                    Button("Restart Hilltop") { updates.restart() }.buttonStyle(.borderedProminent)
+                    Button("Restart Hilltop") { updates.restart() }
+                        .buttonStyle(.borderedProminent).tint(Theme.brand)
                 } else if !updates.busy {
                     Button("Check Again") { Task { await updates.check() } }
                 }

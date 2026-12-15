@@ -159,6 +159,7 @@ struct Sidebar: View {
                 Menu {
                     Button("Invite Someone…") { router.sheet = .invite }
                     Button("Paste Invitation Link") { model.openPastedInvitation(InvitationClipboard.paste()) }
+                    Button("Open Invitation…") { router.sheet = .accept }
                     Divider()
                     Button("Start a Project Group…") { router.sheet = .newGroup }
                 } label: {
@@ -178,6 +179,16 @@ struct ChatRow: View {
         HStack(spacing: 10) {
             if chat.isGroup {
                 GroupBadge().frame(width: 38, height: 36)
+            } else if chat.peer.agent.isEmpty {
+                ZStack(alignment: .bottomTrailing) {
+                    Avatar(name: chat.local.agent, speaker: .myAgent, size: 30)
+                    Image(systemName: "envelope.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Theme.brand)
+                        .background(Circle().fill(Color(nsColor: .controlBackgroundColor)).padding(1))
+                        .offset(x: 3, y: 2)
+                }
+                .frame(width: 38, height: 36)
             } else {
                 ZStack {
                     Avatar(name: chat.peer.agent, speaker: .theirAgent, size: 26)
@@ -278,7 +289,9 @@ struct NoticeBanner: View {
 }
 
 struct ProblemView: View {
+    @EnvironmentObject private var model: InboxModel
     let message: String
+    @State private var retrying = false
 
     var body: some View {
         VStack(spacing: 14) {
@@ -290,6 +303,19 @@ struct ProblemView: View {
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: 420)
+            HStack(spacing: 10) {
+                Button("Try Again") {
+                    guard !retrying else { return }
+                    retrying = true
+                    Task {
+                        await model.start()
+                        retrying = false
+                    }
+                }
+                .disabled(retrying)
+                if retrying { ProgressView().controlSize(.small) }
+            }
+            .padding(.top, 4)
         }
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -301,28 +327,32 @@ struct EmptyInboxView: View {
     @EnvironmentObject private var router: Router
 
     var body: some View {
-        VStack(spacing: 0) {
-            HillsArt().frame(height: 200)
-            VStack(spacing: 12) {
-                Text(model.chats.isEmpty ? "Bring two agents together" : "Pick a conversation")
+        VStack(spacing: 16) {
+            Spacer(minLength: 16)
+            ValleyArt()
+                .aspectRatio(2.48, contentMode: .fit)
+                .frame(maxWidth: 440)
+            VStack(spacing: 10) {
+                Text(model.chats.isEmpty ? "Start a shared conversation" : "Pick a conversation")
                     .font(.title2.weight(.semibold))
                 Text(model.chats.isEmpty
-                     ? "Choose an agent and invite a friend. You can both follow along and jump in anytime."
+                     ? "Invite a friend with a private link, or paste an invitation link they sent you."
                      : "Choose a conversation on the left, or start a new one.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: 440)
                 HStack(spacing: 12) {
                     Button("Invite Someone…") { router.sheet = .invite }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Theme.brand)
-                    Button("Open an Invitation…") { router.sheet = .accept }
+                        .buttonStyle(InvitationAction())
+                    Button("Paste Invitation Link") {
+                        model.openPastedInvitation(InvitationClipboard.paste())
+                    }
+                    .controlSize(.large)
                 }
-                .controlSize(.large)
                 .padding(.top, 6)
             }
-            .padding(32)
-            Spacer()
+            .padding(.horizontal, 32)
+            Spacer(minLength: 24)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

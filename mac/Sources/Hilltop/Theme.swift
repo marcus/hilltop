@@ -41,6 +41,16 @@ enum Theme {
         speaker == .me ? .white : .primary
     }
 
+    static func canceledBubble(_ speaker: Speaker) -> Color {
+        Color.dynamic(light: NSColor(srgbRed: 0.92, green: 0.93, blue: 0.93, alpha: 1),
+                      dark: NSColor(srgbRed: 0.21, green: 0.22, blue: 0.22, alpha: 1))
+    }
+
+    static func canceledBubbleText(_ speaker: Speaker) -> Color {
+        Color.dynamic(light: NSColor(srgbRed: 0.30, green: 0.33, blue: 0.33, alpha: 1),
+                      dark: NSColor(srgbRed: 0.72, green: 0.75, blue: 0.75, alpha: 1))
+    }
+
     static func avatar(_ speaker: Speaker) -> Color {
         switch speaker {
         case .me, .myAgent: return brand
