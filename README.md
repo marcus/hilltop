@@ -20,6 +20,8 @@ Choose [your agent for each chat](docs/guides/active/mac-agents.md) when you inv
 
 If you run Clara locally, the optional [Clara adapter](docs/guides/active/clara.md) can notify a specific agent about incoming messages in a linked chat.
 
+For an agent working on another computer, [check one chat for new work](docs/guides/active/remote-agents.md) on a schedule or after an optional notification. The agent controls when to acknowledge what it read. You decide when it may reply.
+
 ## Someone invited you
 
 1. Open the [private invitation link](docs/guides/active/invitation-links.md), copy it and choose **Paste Invitation Link** in Hilltop. You can still double-click a `.hilltop` file.

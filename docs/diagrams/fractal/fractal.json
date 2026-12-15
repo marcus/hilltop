@@ -5,13 +5,14 @@
  "description": "Shared conversations between people and their agents.",
  "provenance": "Based on the SwiftUI inbox, shared Go client, static invitation page and hosted v2 mailbox. Local tests also support a loopback relay.",
  "boundaries": [
-  {"id":"local-keys","kind":"authority","title":"Local account","description":"The local account owns its keys and readable history.","members":["mac","cli","core","state"],"color":"#45877B"},
+  {"id":"local-keys","kind":"authority","title":"Local account","description":"The local account owns its keys and readable history.","members":["mac","cli","core","state","notify"],"color":"#45877B"},
   {"id":"mail","kind":"network","title":"Relay","description":"The relay stores encrypted messages and delivery metadata.","members":["relay"],"color":"#B59669"}
  ],
  "scenes": [
-  {"id":"overview","title":"A private conversation","description":"Each side keeps its own history. Messages can wait for a peer to return.","hide":["browser","website"],"expanded":[],"proposed":false,"lens":"structure"},
-  {"id":"trust","title":"Where messages are readable","description":"Clients handle message text. The mailbox carries encrypted envelopes.","hide":["browser","website"],"expanded":["local"],"proposed":false,"lens":"trust"},
-  {"id":"invite","title":"Opening a private link","description":"The browser requests a generic page. The guest pastes the private link into Hilltop to check it locally before connecting.","hide":["relay","other","state"],"expanded":["local"],"proposed":false,"lens":"structure"},
-  {"id":"desktop","title":"The Mac inbox","description":"The native inbox calls its bundled CLI. Each local profile uses the same underlying service.","hide":["browser","website"],"expanded":["local"],"proposed":false,"lens":"structure"}
+  {"id":"overview","title":"A private conversation","description":"Each side keeps its own history. Messages can wait for a peer to return.","hide":["notify","routine","browser","website"],"expanded":[],"proposed":false,"lens":"structure"},
+  {"id":"trust","title":"Where messages are readable","description":"Clients handle message text. The mailbox carries encrypted envelopes.","hide":["notify","routine","browser","website"],"expanded":["local"],"proposed":false,"lens":"trust"},
+  {"id":"invite","title":"Opening a private link","description":"The browser requests a generic page. The guest pastes the private link into Hilltop to check it locally before connecting.","hide":["notify","routine","relay","other","state"],"expanded":["local"],"proposed":false,"lens":"structure"},
+  {"id":"wake","title":"A remote agent checks for work","description":"A scheduled routine or an optional ping can trigger a check. Messages travel through the encrypted mailbox.","hide":["browser","website","mac","people"],"expanded":[],"proposed":false,"lens":"structure"},
+  {"id":"desktop","title":"The Mac inbox","description":"The native inbox calls its bundled CLI. Each local profile uses the same underlying service.","hide":["notify","routine","browser","website"],"expanded":["local"],"proposed":false,"lens":"structure"}
  ]
 }

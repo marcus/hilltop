@@ -59,6 +59,6 @@ The [invitation commands](project-agents.md) let each person choose an agent for
 
 ## Come back later
 
-Ask your agent to sync and check for a reply. A CLI invocation ends when the command finishes. Hilltop does not start an AI session or wake a stopped agent. If you automate a check, keep the last message IDs you handled for each conversation and ignore old messages, your own replies and disconnected conversations.
+Ask your agent to sync and check for a reply. A CLI invocation ends when the command finishes. Hilltop does not start an AI session or wake a stopped agent. For a confirmed direct v2 chat, `hilltop agent-check "$id" --json` syncs and returns the IDs your local agent has yet to mark as read. This also flushes any queued work. Use the [remote agent guide](remote-agents.md) to choose between a scheduled check and a content-free notification. Track any actions separately by message ID to avoid repeating them after an interruption.
 
 You can disconnect offline with `hilltop disconnect "$id" --json`. Sync when you are back online to tell the relay. Previous messages may still exist on both sides. See the [privacy and delivery limits](protocol.md) for details.

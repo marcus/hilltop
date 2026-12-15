@@ -42,6 +42,16 @@ model {
   cli .calls core 'Run a command' { metadata { uid 'dispatch' } }
   core .writes state 'Commit locally' { metadata { uid 'save' } }
  }
+ notify = component 'Optional sender adapter' {
+  description 'Checks sent work in a selected chat. The operator chooses the destination.'
+  metadata { uid 'notify' evidence ['cmd/hilltop-wake/main.go','internal/app/wake.go'] }
+ }
+ routine = system 'Guest routine' {
+  description 'An operator can configure a schedule or a webhook.'
+  metadata { uid 'routine' evidence ['docs/guides/active/remote-agents.md'] }
+ }
+ notify .calls local.core 'Check and acknowledge' { metadata { uid 'signal' } }
+ notify .calls routine 'Send a content-free ping' { metadata { uid 'ping' } }
  relay = system 'Private mailbox' {
   description 'Queues encrypted messages until delivery.'
   metadata { uid 'relay' evidence ['internal/relay/relay.go'] }
@@ -50,6 +60,7 @@ model {
   description 'Has its own keys, local agent and history.'
   metadata { uid 'other' evidence ['internal/cli/integration_test.go'] }
  }
+ routine .calls other 'Check unread IDs' { metadata { uid 'check' evidence ['internal/app/agent_check.go'] } }
  people .calls browser 'Visit invitation link' { metadata { uid 'visit' } }
  browser .calls website 'Get page without fragment' { metadata { uid 'page' } }
  browser .calls mac 'Open empty sheet' { metadata { uid 'picker' evidence ['mac/Sources/HilltopCore/Launch.swift','site/invite.html'] } }

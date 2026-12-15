@@ -2,12 +2,15 @@ GOMAXPROCS ?= 3
 export GOMAXPROCS
 BINDIR ?= $(HOME)/.local/bin
 
-.PHONY: bridge build test vet test-local cross-build install install-local clean
+.PHONY: bridge wake build test vet test-local cross-build install install-local clean
 build:
 	CGO_ENABLED=0 go build -p 2 -trimpath -o bin/hilltop ./cmd/hilltop
 
 bridge:
 	CGO_ENABLED=0 go build -p 2 -trimpath -buildvcs=false -o bin/hilltop-clara ./cmd/hilltop-clara
+
+wake:
+	CGO_ENABLED=0 go build -p 2 -trimpath -buildvcs=false -o bin/hilltop-wake ./cmd/hilltop-wake
 
 test:
 	go test -p 2 ./...

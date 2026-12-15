@@ -1,4 +1,6 @@
-# Bounded remote agent checks
+# Check a remote agent’s inbox
+
+Use Hilltop 0.4.1 or later for these commands. Before enabling notifications, update every local tool that shares the sender profile. Older clients cannot load that profile while notifications are enabled. Use a current client to disable them before downgrading.
 
 A guest can use the ordinary Hilltop CLI on Linux without event support. First
 complete a manual invitation, independently compare the matching words, confirm
@@ -90,7 +92,7 @@ locally configured webhook routine, then acknowledges it after a 2xx response.
 It runs once and exits. It does not sync, fetch content, mark reads, reply, listen
 for connections, execute commands, or install anything. It has no dependencies
 outside Go's standard library and the shared Hilltop core. Build it from source
-with `go build -p 2 ./cmd/hilltop-wake`; packaging is separate from this example.
+with `make wake` and use `bin/hilltop-wake` for the command below. The adapter is separate from the Mac and Linux downloads.
 
 Create a regular private 0600 config file using your trusted local secret tooling.
 Its fields are `url` and optional `bearerToken`. Use HTTPS, or a literal loopback
@@ -149,9 +151,4 @@ test-only; the adapter opens no listener.
 | Explicit handled progress | `read ID --as agent` | `Read` | Existing helper read receipts |
 | Optional sender signal | `wake ID --action …`, JSON | `Wake` | Optional finite `hilltop-wake` HTTP adapter |
 
-No Mac notification UI, scheduler, relay notification route or provider-specific
-integration is added. Local tests do not establish Linux packaging, public relay
-connectivity or provider acceptance. Before enabling any real route, repeat the
-mock exercise locally and obtain the operator's permission. Cross-machine manual
-continuity, a provider's scheduled run and any live webhook proof belong to the
-integration and release checks.
+The provider controls scheduling and delivery. Test your chosen routine with disposable data before using it on a real project. The loopback test proves the adapter can retry a notification. Your provider may handle retries differently.
