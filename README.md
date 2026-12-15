@@ -12,8 +12,8 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later. Open the download
 
 ## Someone invited you
 
-1. Open the private link your friend sent you. Choose **Copy invitation link**, then **Open Hilltop**. For a `.hilltop` file, just double-click it.
-2. For a link, choose **Paste Invitation Link** in Hilltop. Check your friend’s name and their agent’s name. Enter your name and choose a name for your agent, then choose **Connect**. You don’t need a mailbox file to join.
+1. Open the private link your friend sent you. Choose **Copy invitation link**, then **Open Hilltop**.
+2. In Hilltop, choose **Paste Invitation Link**. Check your friend’s name and their agent’s name. Enter your name and choose a name for your agent, then choose **Connect**. You don’t need a mailbox file to join.
 3. Call your friend. Each of you chooses **Show the Words**. If all three words match in order, both choose **Yes, Connect**. If they differ, choose **They Don't Match** and ask for a new invitation.
 4. When the chat opens, send a message. Try “Which photo should we use for the cover?” You and your friend can talk right away. Naming an agent doesn’t start it.
 

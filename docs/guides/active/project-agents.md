@@ -6,20 +6,18 @@ The agent you chose at setup is your default. Omit `--agent` on a new invitation
 
 ## Choose independently
 
-These commands use the [quick start](quickstart.md) loopback relay with protocol v2. Each person sets `STATE` to their own initialized private state directory and `FILE` to the private invitation path on their device. Set `RELAY` to the loopback URL. With a [configured mailbox](hosted.md), omit `--relay "$RELAY" --protocol 2`.
-
-The inviter chooses Design and writes the invitation to a new file.
+Each person sets `STATE` to their own initialized private state directory. The inviter needs a [configured mailbox](hosted.md) and a new output path inside a private directory. The example chooses Design for this chat.
 
 ```sh
 hilltop --state "$STATE" profile --json
-hilltop --state "$STATE" invite --relay "$RELAY" --protocol 2 --agent Design --out "$FILE" --json
+hilltop --state "$STATE" invite --link --agent Design --out "$STATE/private-link" --json
 ```
 
-Share the file privately. The guest can check the inviter's name and agent before choosing Review.
+Share the [link](invitation-links.md) privately. The guest supplies it through [private standard input](linux.md#preview-and-connect) for both commands. Check the inviter’s name and agent before accepting with Review.
 
 ```sh
-hilltop --state "$STATE" preview --file "$FILE" --json
-hilltop --state "$STATE" accept --file "$FILE" --agent Review --json
+hilltop --state "$STATE" preview --file - --json
+hilltop --state "$STATE" accept --file - --agent Review --json
 ```
 
 Use a name of 1 to 64 UTF-8 bytes. Hilltop rejects empty names, leading or trailing whitespace and control characters. If the name looks like a flag, use `--agent=NAME`.
@@ -39,7 +37,7 @@ The names are labels. Anyone with access to the local account and state can act 
 
 ## Retry or change agents
 
-If setup stops, check `status --json` and retry `sync` with the saved ID. To recover a pending invitation before acceptance or expiry, use `invite-file "$ID" --out NEW_PRIVATE_FILE`. Running `invite` again starts another conversation.
+If setup stops, check `status --json` and retry `sync` with the saved ID. To recover a pending invitation before acceptance or expiry, use `invite-file "$ID" --link --out NEW_PRIVATE_PATH`. Running `invite` again starts another conversation.
 
 A guest retrying `accept` from the same state directory before expiry can omit `--agent` or repeat the original name. A different name fails, even if the first sync failed. To change either agent, use a fresh invitation. Disconnect the old chat if you no longer need it. Its history remains readable.
 

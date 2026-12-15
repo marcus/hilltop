@@ -37,7 +37,7 @@ In Alice's terminal:
 "$HILLTOP" --state "$PILOT/alice" invite --relay http://127.0.0.1:8787 --out "$PILOT/invite.json" --json
 ```
 
-Copy the returned public `id` into `ID` in both client terminals. The ID is safe in arguments and diagnostics. The invite file contains a live capability and must stay private. It never appears on stdout. If creation reaches the relay but writing the file fails, `status --json` lists the ID; retry sync and use `invite-file "$ID" --out NEW_PRIVATE_FILE` to recover it. Both people have 14 days to confirm by default. For a shorter window, pass `--ttl 30m`, for example. The range is `1m` to `336h`. The `expires` field in `invite`, `preview` and pending `status` results gives the deadline in Unix seconds. Saving another copy keeps the same deadline.
+Copy the returned public `id` into `ID` in both client terminals. The ID is safe in arguments and diagnostics. Keep the test invitation private. It allows one guest to join. It never appears on stdout. If creation reaches the relay but writing the file fails, `status --json` lists the ID; retry sync and use `invite-file "$ID" --out NEW_PRIVATE_FILE` to recover it. Both people have 14 days to confirm by default. For a shorter window, pass `--ttl 30m`, for example. The range is `1m` to `336h`. The `expires` field in `invite`, `preview` and pending `status` results gives the deadline in Unix seconds. Saving another copy keeps the same deadline.
 
 Use Hilltop 0.3.1 or later on both Macs and the relay for 14-day invitations. For an older guest or relay, use `--ttl 12h`. Existing invitations keep their original deadlines.
 
@@ -134,7 +134,7 @@ Record the revision and checksums. These steps describe the intended proof; a lo
 
 1. Start the relay on Alice's host at `127.0.0.1:8787`. Ensure Bob's local port 8787 is free.
 2. On Bob's host, keep this forward in the foreground: `ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8787:127.0.0.1:8787 ALICE_SSH_HOST`. Both CLIs use exactly `http://127.0.0.1:8787`. Never change the invite URL to a public address.
-3. Run Alice's init and invite above. Transfer the invite file over the existing trusted private channel, preserve mode 0600, and place it in Bob's private pilot directory. Run Bob's preview and accept there. Copy only the public ID into shell variables.
+3. Run Alice's init and invite above. Transfer the test data over the existing trusted private channel, preserve mode 0600, and place it in Bob's private pilot directory. Run Bob's preview and accept there. Copy only the public ID into shell variables.
 4. Run Alice's sync and each host's words command. Compare privately through the trusted channel. For noninteractive proof, transfer each word file privately to the other host and run `cmp -s LOCAL_WORD_FILE PEER_WORD_FILE` on each host, then confirm using the peer file. Do not pass words or capabilities as command arguments. Delete transfer copies when finished.
 5. Follow the message and restart steps above. Do not run Bob's client until after Alice's send and relay restart. Bob's subsequent sync proves store-and-forward recovery across both process boundaries. Check the arrival receipt on Alice and human reply there. Run another sync to verify one copy of each message.
 6. Follow the offline-disconnect sequence above, restarting Bob's CLI with the same directory before its final sync. Inspect history and assert that the undelivered message never appears. Check a separate conversation still works.

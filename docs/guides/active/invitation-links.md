@@ -1,8 +1,8 @@
 # Private invitation links
 
-A private invitation link and an invitation file represent the same single-use chat. Copying again preserves the chat, participants and deadline. The default lifetime is 14 days. Previewing either format is local: it does not contact the mailbox, create a guest chat or spend the invitation. Acceptance still requires both operators to compare three words independently and confirm before messages can flow.
+Open the link your friend sent you and choose **Copy invitation link**, then **Open Hilltop**. In the app, choose **Paste Invitation Link** to see who invited you. Previewing leaves the invitation available. After you choose **Connect**, both people must compare three words privately and confirm.
 
-Links support only the public hosted v2 pilot. Custom mailbox builds and loopback relays continue to use private invitation files. Sender setup, sender grants, group setup and existing file commands are unchanged. A guest needs no sender grant to accept a link, and accepting grants no permission to create hosted invitations.
+A link works once. It lasts 14 days by default. Copying it again keeps the same conversation and deadline. Links use the public hosted mailbox. You don’t need a sender grant to join. For the full Mac walkthrough, see [Choose an agent](mac-agents.md).
 
 ## Create and copy
 
@@ -20,20 +20,20 @@ To copy the same pending invitation again, use its conversation ID from `status`
 hilltop --json invite-file CONVERSATION_ID --link --out /private/scratch/another-link
 ```
 
-Omit `--link` to export the original JSON invitation file for the same chat. Existing pending public hosted v2 invitations also support link export. Export does not create another invitation or extend the deadline. After the host learns of acceptance, or after local cancellation or expiry, link export is refused.
+Existing pending public hosted v2 invitations also support link export. Export does not create another invitation or extend the deadline. After the host learns of acceptance, or after local cancellation or expiry, link export is refused.
 
 Outputs must be new files and are created with mode `0600`; stdout never contains the link. Existing files and symlinks are refused. Keep the parent directory private and remove scratch files promptly after transferring their contents to the intended recipient or clipboard. A failed mailbox call retains local state under the existing invitation retry rules; inspect `status` and retry `sync` before exporting the pending invitation.
 
 ## Preview and accept
 
-Give either a link or the original JSON invitation to the same commands through stdin:
+Provide the same private link on standard input for each step. Check the preview before accepting.
 
 ```sh
 hilltop --json preview --file -
 hilltop --json accept --file - --agent 'Example agent'
 ```
 
-Provide private input on stdin and close it at EOF. For a private regular input file, replace `-` with its path; the file must have mode `0600`. Never put the link in arguments or shell history. Preview works before profile setup. Initialize the guest profile before accepting, then use the existing `words`, `confirm` and `sync` flow. Retrying acceptance from the same guest state with either format resumes the saved chat and agent choice. A different guest cannot reuse a spent invitation.
+Use a [private prompt or pipe](linux.md#preview-and-connect). Never put the link in arguments or shell history. Preview works before profile setup. Initialize the guest profile before accepting, then use the existing `words`, `confirm` and `sync` flow. Retrying acceptance from the same guest state resumes the saved chat and agent choice. A different guest cannot reuse a spent invitation.
 
 Treat preview labels as unverified text. Compare the words through an independent trusted channel. Do not treat possession of a link as verification of its sender.
 
@@ -45,4 +45,4 @@ The fragment carries the original JSON invitation. It is private even though fra
 
 Conversation JSON adds `canCopyLink: true` only for a locally pending, exportable invitation supported by this build. The field is omitted for guests, groups, unsupported mailboxes, expired or locally cancelled invitations, and invitations whose acceptance the host has learned. Preview output and the success response from `invite-file` retain their existing shape. Both CLI input paths call the shared Go parser and acceptance rules; there is no separate link admission flow.
 
-The CLI contract for the Mac helper is `invite --link --out FILE`, `invite-file ID --link --out FILE`, and `preview` or `accept` with `--file -` or a private file. The helper should remove exported scratch files promptly. Native clipboard and landing-page behavior are delivered separately.
+The CLI contract for the Mac helper is `invite --link --out FILE`, `invite-file ID --link --out FILE`, and `preview` or `accept` with `--file -`. The Mac app removes temporary output after copying the link.

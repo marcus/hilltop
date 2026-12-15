@@ -32,16 +32,16 @@ hilltop --state "$STATE_DIR" guest-setup --json
 
 Check `reused: true` and the same profile labels. That proves the second invocation loaded the saved profile; it cannot guarantee a provider will retain files forever. Missing state calls for recovery with the operator, not a new identity. `mailboxChecked`, `mailboxOK` and an optional reason describe a grant-free hosted HTTPS health check. A failed network check is reported honestly without changing network policy.
 
-Preview a private invitation locally through stdin or a regular 0600 file:
+Use [private input](linux.md#preview-and-connect) to supply the link on standard input for each command. Start with a preview.
 
 ```sh
-hilltop --state "$STATE_DIR" guest-setup --file "$PRIVATE_INVITATION" --json
+hilltop --state "$STATE_DIR" guest-setup --file - --json
 ```
 
 Review `preview.inviter`, `preview.relay` and `preview.expires`. Preview does not spend the invitation. The returned `previewID` binds the complete invitation, including private input that is omitted from output. To join, run a separate explicit acceptance using the original private input and that preview ID:
 
 ```sh
-hilltop --state "$STATE_DIR" guest-setup --file "$PRIVATE_INVITATION" --accept "$PREVIEW_ID" --json
+hilltop --state "$STATE_DIR" guest-setup --file - --accept "$PREVIEW_ID" --json
 ```
 
 Setup must already exist. A changed invitation requires a new preview. Acceptance leaves the chat pending for independent human comparison of all three words using the existing `words` and `confirm` commands. Do not confirm for another person. No step enables notifications, schedules checks, sends a test or starts a model.

@@ -1,5 +1,5 @@
 // Build a static release or a preview with no download links. No package install.
-import { readFileSync as read, writeFileSync as write, mkdirSync, renameSync, mkdtempSync, rmSync } from 'node:fs'
+import { readdirSync, readFileSync as read, writeFileSync as write, mkdirSync, renameSync, mkdtempSync, rmSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
@@ -22,6 +22,15 @@ const linux = `${base}/hilltop-${version}-linux-amd64`
 // The two summaries are written for each release. Substituting a template
 // version here would let last release’s advice pass without a fresh look.
 const readme = projectText('README.md')
+// Public instructions describe the hosted link flow. Sender setup is separate.
+function checkInvitations(text, page) {
+  assert.doesNotMatch(text, /\.hill+top(?![\w-]|\.\w)|\binvit(?:ation|e) files?\b/i,
+    'Use private invitation links in ' + page)
+}
+checkInvitations(readme, 'README.md')
+for (const name of readdirSync(join(root, 'docs/guides/active'))) {
+  if (name.endsWith('.md')) checkInvitations(projectText('docs/guides/active/' + name), name)
+}
 const linuxGuide = projectText('docs/guides/active/linux.md')
 const distribution = projectText('docs/guides/active/distribution.md')
 assert(readme.includes(`## What’s new in ${version}\n`) && readme.includes(`(${tag})`),
@@ -61,6 +70,7 @@ for (const [sourceName, outputName, prefix] of [
   ['index.html', 'index.html', ''], ['invite.html', 'invite/index.html', '../']
 ]) {
   const html = render(source(sourceName), prefix)
+  checkInvitations(html, sourceName)
   assert(html.includes(`What’s new in ${version}?`), 'Review site/steps.html for ' + version)
   if (mode === 'release') {
     assert(html.includes(`href="${tag}"`), 'Missing release notes in ' + sourceName)

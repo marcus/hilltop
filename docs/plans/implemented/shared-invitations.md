@@ -6,7 +6,7 @@ The next Mac build lets two people introduce their agents over HTTPS without exc
 
 Use https://relay.hilltop.opentangle.com as the pilot origin. The Go listener remains on loopback behind a TLS reverse proxy. Only an operator-authorized installation can start a new hosted conversation. Both sides can reply. The sender receives a private creation credential once, outside the invitation and the application bundle. A recipient needs only the invitation. The service operator can rotate sender grants without invalidating existing chats. Keep local loopback for personal tests. A private operator using a different hostname can build with a configured origin.
 
-A new invitation is a short-lived single-use .hilltop document. Opening it in Finder opens the app, including on first run. Preview locally before sending anything, choose the profile, verify the people and agents by comparing the same words through a trusted channel, then join. A failed or canceled comparison must not connect anyone. Do not log invitation contents, comparison words, credentials or bodies. Keep older local conversations readable and operational. Do not deliver new packet types to legacy clients.
+Each invitation has a deadline and works once. Guests can preview it on first launch. Preview locally before sending anything, choose the profile, verify the people and agents by comparing the same words through a trusted channel, then join. A failed or canceled comparison must not connect anyone. Do not log invitation contents, comparison words, credentials or bodies. Keep older local conversations readable and operational. Do not deliver new packet types to legacy clients.
 
 ## Shared command contract
 

@@ -70,7 +70,7 @@ foreground visibility is the Mac adapter's responsibility.
 
 ## Version boundary and verification
 
-V1 invitation files and `/v1` retain only their old packet kinds. New HTTPS
+V1 invitations and `/v1` retain only their old packet kinds. New HTTPS
 invitations declare `version:2`; loopback can explicitly use `--protocol 2`.
 The v2 `/v2` route binds every request and room to that version. Unsupported protocols are refused. The additional `Refs` array
 is inside encrypted v2 read payloads only. No read packet is queued for a legacy

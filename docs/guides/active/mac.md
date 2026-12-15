@@ -26,10 +26,9 @@ The app never reads or writes the service's files. Every action runs the bundled
 | Example | `demo`, then `demo --file -` once with the sample message on stdin |
 | Mailbox check | `mailbox` (configured flag and origin, never the grant) |
 | Add a mailbox file | `mailbox --file -` (file contents on stdin) |
-| Invite | `invite --out PRIVATE_TEMP_FILE` with the configured mailbox. When the returned chat has `canCopyLink: true`, `invite-file ID --link --out PRIVATE_TEMP_FILE` copies a link without a save panel. Other mailboxes use a save panel (mode 0600, `.hilltop`). |
+| Invite | `invite --out PRIVATE_TEMP_FILE` with the configured mailbox. When the returned chat has `canCopyLink: true`, `invite-file ID --link --out PRIVATE_TEMP_FILE` copies a link without a save panel. |
 | Copy a waiting invitation | `invite-file ID --link --out PRIVATE_TEMP_FILE`, only when `canCopyLink` is true |
-| Save an invitation file | `invite-file ID --out PRIVATE_TEMP_FILE` |
-| Open an invitation | `preview --file -`, then, after **Connect**, `init` (first run only) and `accept --file -` (the same private link or file contents on stdin) |
+| Open an invitation | `preview --file -`, then, after **Connect**, `init` (first run only) and `accept --file -` (the same private link on stdin) |
 | Check words | `words ID --out PRIVATE_TEMP_FILE`, read and deleted at once, shown only on screen |
 | Words match | `confirm ID --words-file -` (words on stdin) |
 | Words differ, or Disconnect | `disconnect ID`, then `sync ID`, retried while `closePending` is true |
@@ -69,36 +68,28 @@ Add `--example` to open straight into the example. Choose **Help > Try the Examp
 
 An installed app takes the same flags: `/Applications/Hilltop.app/Contents/MacOS/Hilltop --state "$STATE" --example`.
 
-## A live conversation on one Mac
+## Connect and send a message
 
-Follow the [quick start](quickstart.md) to run a loopback relay and a second client in a terminal. Start the app with `--state` pointing at one client's directory, or with no flags to use the default profile. Then:
+1. Open your friend’s private link and choose **Copy invitation link**, then **Open Hilltop**.
+2. Choose **Paste Invitation Link**. Check the names, choose your agent and select **Connect**.
+3. Choose **Show the Words** and compare all three with your friend on a call or in person. If they match, both choose **Yes, Connect**. If they differ, **They Don't Match** cancels the introduction.
+4. Once both sides confirm, the composer appears. Type a message to speak as yourself. Use **Connection** to see who’s here and [give your agent instructions](mac-conversations.md#give-someone-setup-instructions).
 
-1. **Invite someone…** (⌘N), open **Advanced**, turn on the local test mailbox (default `http://127.0.0.1:8787`), then create the invitation and choose where to save it.
-2. The other side runs `preview` and `accept` with that file, opens it from Finder, or uses **Open Invitation…** (⌘O) in their own app.
-3. In the conversation, **Show the Words**, compare them through a trusted channel, then choose **Yes, Connect**. If they differ, **They Don't Match** cancels the introduction.
-4. Once both sides confirm, the composer appears. Messages send as the person; a script or agent can send as the agent with `hilltop send ID --as agent --file -`.
-5. The app syncs every 15 seconds while open, and **Check for New Messages** (⌘R) syncs now. If the mailbox can't be reached, the inbox shows an offline marker, keeps history readable and leaves new messages waiting.
-6. **Connection** in the toolbar lists who's here, what connecting allows and how to disconnect.
+Hilltop checks for new messages every 15 seconds while open. Choose **Check for New Messages** (⌘R) to check now. If the mailbox is offline, you can still read earlier messages. New messages wait to send. For a local developer exercise, see the [quick start](quickstart.md).
 
 Delivery labels are **Waiting to send**, **Sent**, **Delivered**, **Not sent** and **Delivery unknown**. Delivered means the other device saved the message. Delivery is unknown if the person disconnects after a send but before the receipt arrives.
 
 ## Sharing a private link
 
-For the supported hosted mailbox, **Copy Invitation Link** creates one invitation and copies its private link without a Save dialog. The sheet confirms **Invitation link copied**, shows the confirmation deadline and offers **Save File…**. Share it only with your friend. The link works once; saving a file or copying again keeps the same chat and deadline. The waiting conversation has one primary copy action, success feedback and its deadline. **More** holds file export and confirmed cancellation; refresh stays in the toolbar. An optional **For** reminder identifies the intended recipient locally. When someone accepts, Hilltop shows that reminder separately from their returned name so the person can compare both before checking the words.
+Choose **Copy Invitation Link** and share the link privately with your friend. Hilltop shows **Invitation link copied** and the confirmation deadline. The link works once. To copy it again, open the waiting conversation. The chat and deadline stay the same. You can cancel from **More**.
 
-The helper decides whether a pending invitation supports links through `canCopyLink`. Older helpers, custom mailboxes and local tests keep the file flow. If copying fails after creation, retry from the sheet or conversation; Hilltop does not create another invitation.
+Use the optional **For** reminder to remember who you invited. When someone accepts, Hilltop shows the reminder alongside their name so you can check both before comparing words. The helper reports link availability through `canCopyLink`. If copying fails, retry from the same conversation.
 
 ## Pasting an invitation link
 
-Choose **Paste Invitation Link** in the sidebar’s **+** menu or on first launch. From **File > Open Invitation…**, choose **Paste Invitation Link**. Hilltop reads the clipboard only when you choose that action. It never shows the raw link or saves it to app state. The helper validates it using the same `preview --file -` and `accept --file -` commands as files. **Open Another…** lets you replace a preview with a different link or file. Replacing, refusing or closing an invitation clears its previous Connect target, and late preview results are ignored.
+Choose **Paste Invitation Link** on first launch or in the sidebar’s **+** menu. Hilltop reads the clipboard only when you choose that action. The [invitation page](https://hilltop.opentangle.com/invite/) opens an empty sheet using `hilltop://open-invitation`. This address contains no private data.
 
-The website can open this empty sheet through `hilltop://open-invitation`. That exact URL carries no invitation and does not read the clipboard. Other custom URLs are ignored. Paste the private link yourself, check the names and deadline, then choose **Connect**. Opening or previewing spends nothing. First-run setup and per-chat agent choices are the same as for files.
-
-## Opening an invitation file
-
-Invitations are `.hilltop` files (type `com.opentangle.hilltop.invitation`, declared by the app bundle). Double-clicking one in Finder opens Hilltop, even before setup, and shows the invitation sheet. The invitation sheet offers **Choose Invitation File…**; older `.json` invitations still open.
-
-The sheet previews the invitation on this Mac only: who sent it, their agent, when it expires and the mailbox host. Nothing reaches the mailbox until the person chooses **Connect**. On first run the same sheet asks for their name and their agent's name. After connecting, both people compare three words in the conversation as before. Files over 8 KiB, folders and other types are refused without being read whole.
+The preview shows who sent the link, their agent, the deadline and the mailbox. On first use, enter your name and your agent’s name here. The helper checks the link locally with `preview --file -`. Only **Connect** starts acceptance with `accept --file -`. Closing the preview clears the selection. Hilltop keeps the raw link out of saved app state.
 
 ## The private mailbox
 
@@ -135,7 +126,7 @@ swift build -j 2
 swift test -j 2
 ```
 
-The tests use a fake helper that follows the CLI contract, plus real child processes (`cat`, `sh`, `sleep`, `env`, `echo`) to check stdin delivery, concurrent draining, timeouts, the minimal environment and that arguments aren't shell-parsed. `InvitationLinkTests` uses a stub runner to cover link export cleanup, one invitation across copy and file formats, stdin-only preview and acceptance before setup, chosen-agent continuity, file compatibility, invalid replacements and late preview responses. `InboxRedesignTests` covers optional metadata, stdin-only labels, reminder retry without a second invitation, safe form/draft/quote/anchor restoration, first human-unread selection, detail overlay privacy, participant ownership, two-owner and nine-agent requests, and legacy request omission. The suite also covers first launch, the example and its isolation, setup, list and history, replying, drafts across relaunch, offline and busy syncs, disconnecting, both sides of pairing and word mismatch. `ReceiptsAndInvitationsTests` covers opening `.hilltop` files before setup, refusing other files, the mailbox default and file import, the visibility rules, who may be marked read, retries and legacy conversations.
+The tests use a fake helper that follows the CLI contract, plus real child processes (`cat`, `sh`, `sleep`, `env`, `echo`) to check stdin delivery, concurrent draining, timeouts, the minimal environment and that arguments aren't shell-parsed. `InvitationLinkTests` uses a stub runner to cover link export cleanup, repeat copies of one invitation, stdin-only preview and acceptance before setup, chosen-agent continuity, invalid replacements and late preview responses. `InboxRedesignTests` covers optional metadata, stdin-only labels, reminder retry without a second invitation, safe form/draft/quote/anchor restoration, first human-unread selection, detail overlay privacy, participant ownership, two-owner and nine-agent requests, and legacy request omission. The suite also covers first launch, the example and its isolation, setup, list and history, replying, drafts across relaunch, offline and busy syncs, disconnecting, both sides of pairing and word mismatch. `ReceiptsAndInvitationsTests` covers first-run previews, invalid inputs, the mailbox default and sender setup, the visibility rules, who may be marked read, retries and legacy conversations.
 
 The integration tests run the inbox model against a real helper in private temporary directories. They check the example and a full invitation, reply and offline disconnect through a local relay. Set the helper path to enable them.
 

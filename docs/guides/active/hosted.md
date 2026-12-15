@@ -38,7 +38,7 @@ On the sender installation, import before or after creating the profile:
 ```sh
 hilltop --state client-state mailbox --file sender.hilltop-grant --json
 hilltop --state client-state init --owner 'Your chosen label' --agent 'Your agent label' --json
-hilltop --state client-state invite --out invitation.hilltop --json
+hilltop --state client-state invite --link --out private-link --json
 ```
 
 `mailbox --file - --json` accepts the same JSON on stdin. A file input must be a
@@ -96,7 +96,7 @@ Existing loopback commands remain supported:
 
 ```sh
 hilltop --state local-mailbox relay serve --listen 127.0.0.1:8787 --json
-hilltop --state client-state invite --relay http://127.0.0.1:8787 --out local.hilltop --json
+hilltop --state client-state invite --relay http://127.0.0.1:8787 --out local-test.json --json
 ```
 
 Loopback defaults to v1. Add `--protocol 2` when both clients support independent
@@ -119,7 +119,7 @@ and repeated confirmations read committed snapshots without rewriting them;
 unchanged client sync and other no-op updates also skip snapshot replacement.
 Invitations last 14 days by default. A sender can choose a shorter lifetime down to
 one minute. Update the relay first, then both clients to 0.3.1 or later. Older
-releases reject deadlines more than 24 hours away. The relay and file preview
+releases reject deadlines more than 24 hours away. The relay and local preview
 allow five minutes of clock difference when checking the maximum lifetime.
 Both people must still confirm before the original deadline. Established chats do not
 expire just because the invitation has expired. Set the system clock correctly;

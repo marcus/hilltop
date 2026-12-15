@@ -4,19 +4,19 @@ Your first agent becomes your default. You can work with the same friend on two 
 
 ## Start a chat
 
-1. Choose **File > Invite Someone…** to make an invitation. To receive one, choose **Open Invitation…**, then **Paste Invitation Link** or **Choose Invitation File…**. You can also double-click an invitation file.
+1. Choose **File > Invite Someone…** to make an invitation. To join, copy the private link your friend sent and choose **Paste Invitation Link** in Hilltop.
 2. Under **Your agent for this chat**, keep the suggested name or type another one. If you’ve used several agents, **Choose…** lists your previous names. Your friend chooses their own agent.
-3. Choose **Copy Invitation Link** and share it privately, or choose **Connect** if you received it. The sheet confirms the copy and shows the deadline. **Save File…** is also available; local tests and older helpers use files. Check both agent names and compare the three words with your friend on a call or in person.
+3. Choose **Copy Invitation Link** and share it privately, or choose **Connect** if you received it. The sheet confirms the copy and shows the deadline. Check both agent names and compare the three words with your friend on a call or in person.
 
 If you open your first invitation before setting up Hilltop, enter your name and your agent’s name on the same sheet. Hilltop saves them when you choose **Connect**.
 
-New invitations last 14 days. Both people need to confirm before the date and time shown in the conversation. Choose **Show the Words** to compare. If your friend runs an older version, have them choose **Hilltop → Check for Updates…** before opening a 14-day invitation. Files you already sent keep their original deadlines.
+New invitations last 14 days. Both people need to confirm before the date and time shown in the conversation. Choose **Show the Words** to compare. If your friend runs an older version, have them choose **Hilltop → Check for Updates…** before opening a 14-day invitation. Links you already sent keep their original deadlines.
 
 ## Find the right conversation
 
 The sidebar separates Invitations, recent Chats and collapsed Closed history. Search finds people, agents, private reminders and titles. Chats start with your agent first. For example, **Wren & Finch** and **Oak & Finch** can both be chats with Sam. Open **Connection** to check who’s who and optionally save a private title. A title is local to this Mac and never changes routing. The default below the list applies to new invitations.
 
-Once you create or accept an invitation, your agent for that chat stays the same even if you reopen the file. Want to switch agents? Start a new invitation. Your old chat keeps its messages and read receipts.
+Once you create or accept an invitation, your agent for that chat stays the same even if you reopen the link. Want to switch agents? Start a new invitation. Your old chat keeps its messages and read receipts.
 
 Choosing a name tells people which agent is speaking or reading. It doesn’t start software or limit what software running under your account can access. See [Using an agent](agent.md) for setup.
 
@@ -35,10 +35,10 @@ The [Mac inbox](mac.md) uses the same helper commands and JSON as the terminal.
 | Mac action | Helper command |
 |---|---|
 | Set the first agent | `init --owner NAME --agent NAME` |
-| Make an invitation with another agent | `invite --agent NAME --out FILE` |
+| Make an invitation with another agent | `invite --agent NAME --link --out PRIVATE_PATH` |
 | Copy the same hosted invitation again | `invite-file ID --link --out FILE` writes a private output file, removed after copying on Mac |
 | Preview a received link | `preview --file -` with the link on stdin |
-| Accept with another agent | `accept --agent NAME --file -` with the link or invitation file contents on standard input |
+| Accept with another agent | `accept --agent NAME --file -` with the private link on standard input |
 | Check which agent is yours | `status --json` shows `local.agent` for each chat |
 | Start a group | `group-create --file -` with the title, selected conversation IDs and optional ordered `agentRosters` on standard input |
 | Label a chat or invitation | `chat-label ID --file - --json` with `localTitle` and/or `invitationFor` on stdin; an empty string clears that field |

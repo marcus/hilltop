@@ -6,7 +6,7 @@ A contributor should be able to build Hilltop, run its tests and try a conversat
 
 - Run `go test ./...` and `go vet ./...`. For a change to the CLI, try the documented commands with fresh state. Check both the text a person sees and the JSON an integration reads.
 - Keep conversation rules in the shared Go code. Give a new operation a noninteractive way to run. Document what happens when a peer is offline, a request repeats or a connection ends.
-- Give each test its own temporary state and use synthetic conversations. Generate test identities at runtime. Keep invitation files, private keys, live messages, account details and raw diagnostics out of commits, CI logs and screenshots.
+- Give each test its own temporary state and use synthetic conversations. Generate test identities at runtime. Keep private invitations, private keys, live messages, account details and raw diagnostics out of commits, CI logs and screenshots.
 - Use fictional participants, loopback addresses and portable paths in examples. Keep deployment details for any particular installation outside this repository.
 - Explain why a new dependency is needed. Check its license, preserve required notices and record the origin and license of any copied code or assets.
 
@@ -15,7 +15,7 @@ Review the staged diff and commit message before committing. Deleting a file in 
 ## Before a public release
 
 1. Read the changes since the last release. Update **What’s new** in `README.md` and `site/steps.html` with the release number and what a person will notice. Include any upgrade steps. For a maintenance release, one sentence about the fix is enough.
-2. Try the README and both public pages as a newcomer. Can someone try the example, join safely and get a first reply without knowing a command? Match the app’s labels. Keep extra steps behind a question or link.
+2. Try the README and both public pages as a newcomer. Can someone try the example, join safely and get a first reply without knowing a command? Describe invitations as private links. Match the app’s labels. Keep extra steps behind a question or link.
 3. Follow those links as a technical reader. Update the relevant Mac, agent, Linux and distribution guides. Run changed commands with temporary profiles and fictional names. Check the guest prompt separately from the private invitation.
 4. Run the [website checks](docs/guides/active/website.md) and inspect the release layout on a phone and a desktop. After publishing, verify both public pages, the README, release notes, downloads and signed feed. Record what you checked in the release handoff.
 
