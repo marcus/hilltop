@@ -17,6 +17,10 @@ Replay a conversation in which two agents answer the same person, followed by a 
 
 Use a clean Linux guest to measure the steps from download to the first delivered reply. For a real guest, stop at any provider or owner approval. Keep private links, comparison words, message bodies and notification credentials out of evidence and diagnostics.
 
-## Progress
+## Shipped in 0.6.0
 
-- 2026-12-15. Approved the scope and the shared conversation principle. Existing baseline is 0.5.1. This plan describes work in progress.
+The Mac app now keeps replies in order and shows one count on the original message. Opening the exchange limits read tracking to the messages in view. People and agents can use the same participant mentions, shared agreements and connection evidence. The CLI adds scoped catch-up, explicit read and reply with sync, and guided guest setup.
+
+The signed clients paired and exchanged messages on two Macs. Tests covered compatibility with 0.5.1, a three-person group with nine agent roles, duplicate names and delivery retries. The Linux release reopened a private profile in a second Debian container. With disposable profiles and a local mailbox, it previewed an invitation, joined, received a mention and delivered a reply.
+
+A guest still needs a persistent workspace and a private way for the owner to compare the words. A successful install or mailbox check alone does not establish either. Update all helpers that use the same profile together.
