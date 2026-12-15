@@ -31,6 +31,12 @@ public struct ChatView: Codable, Equatable, Identifiable, Hashable, Sendable {
     public var invitationDeadline: Date? {
         expires.map { Date(timeIntervalSince1970: TimeInterval($0)) }
     }
+    /// True when a pending direct introduction has passed its original deadline.
+    public func isInvitationExpired(at now: Date = Date()) -> Bool {
+        guard !isGroup, phase == .waitingForPeer || phase == .awaitingConfirmation || phase == .waitingForConfirmation,
+              let deadline = invitationDeadline else { return false }
+        return deadline <= now
+    }
     /// The conversation exchanges per-person and per-agent reads. Absent (older conversations
     /// and older helpers) means no: the app shows delivery only and never marks anything read.
     public var supportsReads: Bool? = nil

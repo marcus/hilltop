@@ -74,6 +74,35 @@ public struct ConnectionTest: Codable, Equatable, Sendable {
     }
 }
 
+/// Optional seam for local notification readiness reported by the shared CLI during integration.
+/// Absent from older or external-bridge setups; never invented by the Mac app.
+public struct LocalNotificationStatus: Codable, Equatable, Sendable {
+    /// Expected values when provided: "events", "scheduled", "manual", "unconfigured".
+    public var mode: String?
+    /// Plain-language detail from the shared CLI (never secrets or provider credentials).
+    public var detail: String?
+    /// Last Unix timestamp a local notification was accepted, if observed.
+    public var lastNotified: Int64?
+
+    public init(mode: String? = nil, detail: String? = nil, lastNotified: Int64? = nil) {
+        self.mode = mode
+        self.detail = detail
+        self.lastNotified = lastNotified
+    }
+
+    public var summary: String {
+        switch mode?.lowercased() {
+        case "events": return "Events ready"
+        case "scheduled": return "Scheduled checks"
+        case "manual": return "Manual checks only"
+        case "unconfigured": return "Not set up yet"
+        default:
+            if let detail, !detail.isEmpty { return detail }
+            return "Managed outside Hilltop"
+        }
+    }
+}
+
 /// Only observed facts from `conversation-info`. Missing evidence stays unknown.
 public struct ConversationInfo: Codable, Equatable, Sendable {
     public var id: String
@@ -81,6 +110,7 @@ public struct ConversationInfo: Codable, Equatable, Sendable {
     public var wakeEnabled: Bool?
     public var wakePending: Bool?
     public var lastWakeAccepted: Int64?
+    public var localNotifications: LocalNotificationStatus?
     public var agreement: ConversationAgreement?
     public var test: ConnectionTest?
     public var canPropose: Bool?

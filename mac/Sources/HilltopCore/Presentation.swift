@@ -51,7 +51,7 @@ public enum Presentation {
     public static func receiptHelp(_ message: Message, chat: ChatView?) -> String? {
         guard message.outgoing else { return nil }
         if chat?.isGroup == true, !message.canceled, message.sent || message.arrived {
-            return "Delivered counts each person’s Mac that saved it. That doesn't mean anyone has read it yet."
+            return "Delivered counts each person’s computer that saved it. That doesn't mean anyone has read it yet."
         }
         if message.canceled { return message.sent ? "You disconnected before a receipt arrived." : "This message was canceled before it left your device." }
         if message.arrived { return "It reached their device. That doesn't mean anyone has read it yet." }
@@ -100,6 +100,12 @@ public enum Presentation {
             .filter { $0.first?.isLetter == true || $0.first?.isNumber == true }.prefix(2)
         let letters = parts.compactMap { $0.first.map(String.init) }.joined()
         return letters.isEmpty ? "?" : letters.uppercased()
+    }
+
+    /// Show a calm time separator when consecutive message groups are at least 30 minutes apart.
+    public static func shouldShowTimeDivider(previous: Message?, current: Message) -> Bool {
+        guard let previous, previous.time > 0, current.time > 0 else { return false }
+        return current.time - previous.time >= 1800
     }
 
     /// Runs of consecutive messages by the same author within five minutes share one name label.

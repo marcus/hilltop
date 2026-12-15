@@ -128,7 +128,7 @@ public enum GroupRules {
     public static func refusal(title: String, contacts: [String], eligible: [ChatView], agentRosters: [[String]]? = nil) -> String? {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         if title.isEmpty { return "Give the project a name." }
-        if title.utf8.count > 64 { return "Shorten the project name to 64 bytes or fewer. Some characters use several bytes." }
+        if title.utf8.count > 64 { return "Shorten the project name." }
         if Set(contacts).count != contacts.count { return "Choose each person once." }
         let known = Set(eligible.map(\.id))
         if contacts.contains(where: { !known.contains($0) }) {
@@ -196,7 +196,7 @@ extension Presentation {
             for p in group.otherPeople {
                 let done = message.arrived || message.deliveredTo.contains(p.participant)
                 rows.append(MessageDetail(title: "Delivery · \(roster.label(p.participant) ?? p.owner)",
-                                          value: done ? "Saved on their Mac" : "Not yet", done: done))
+                                          value: done ? "Arrived on their computer" : "Not yet", done: done))
             }
         } else {
             rows.append(MessageDetail(title: "Delivery", value: "Arrived on this Mac", done: true))

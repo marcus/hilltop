@@ -127,6 +127,40 @@ extension Presentation {
         return chat.peer.owner.isEmpty ? chat.peer.agent : "\(chat.peer.agent) (\(chat.peer.owner)’s agent)"
     }
 
+    /// Which messages should display an inline status line: every canceled or unsent outgoing
+    /// message, the latest message in the transcript, and the most recent message that has
+    /// read receipts so earlier reads stay visible after a follow-up is sent.
+    public static func statusMessageIDs(_ messages: [Message], chat: ChatView?) -> Set<String> {
+        var ids = Set<String>()
+        if let last = messages.last { ids.insert(last.id) }
+        for m in messages where m.canceled || (m.outgoing && !m.sent) {
+            ids.insert(m.id)
+        }
+        if chat?.readsEnabled == true,
+           let latestRead = messages.last(where: { readSummary($0, readsEnabled: true, chat: chat) != nil }) {
+            ids.insert(latestRead.id)
+        }
+        return ids
+    }
+
+    /// Compact delivery and read count summary for multi-participant message details.
+    public static func messageDetailsSummary(_ message: Message, chat: ChatView) -> String? {
+        guard let group = chat.group else { return nil }
+        var parts: [String] = []
+        if message.outgoing {
+            let others = group.otherPeople
+            let reached = message.arrived ? others.count : others.filter { message.deliveredTo.contains($0.participant) }.count
+            parts.append("Delivered to \(reached) of \(others.count)")
+        }
+        if chat.readsEnabled {
+            let totalReaders = group.participants.filter { $0.participant != message.participant }.count
+            let knownIDs = Set(group.participants.map(\.participant))
+            let readCount = Set(message.reads.map(\.participant)).filter { $0 != message.participant && knownIDs.contains($0) }.count
+            parts.append("Read by \(readCount) of \(totalReaders)")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     /// The full story of one message: delivery, then each other participant's read.
     public static func details(_ message: Message, chat: ChatView) -> [MessageDetail] {
         var rows: [MessageDetail] = []
