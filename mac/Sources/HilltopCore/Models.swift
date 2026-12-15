@@ -271,13 +271,18 @@ public struct MailboxStatus: Codable, Equatable, Sendable {
     public var configured: Bool
     public var relay: String
 
-    public init(configured: Bool, relay: String) {
+    /// Advertised by the same helper that owns link creation and validation.
+    public var supportsLinks: Bool
+
+    public init(configured: Bool, relay: String, supportsLinks: Bool = false) {
+        self.supportsLinks = supportsLinks
         self.configured = configured
         self.relay = relay
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        supportsLinks = try c.decodeIfPresent(Bool.self, forKey: .supportsLinks) ?? false
         configured = try c.decodeIfPresent(Bool.self, forKey: .configured) ?? false
         relay = try c.decodeIfPresent(String.self, forKey: .relay) ?? ""
     }

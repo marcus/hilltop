@@ -16,6 +16,26 @@ final class RealHelperTests: XCTestCase {
         return URL(fileURLWithPath: path)
     }
 
+    func testMailboxLinkCapabilityBeforePairing() async throws {
+        let root = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let runner = ProcessRunner(executable: try helper())
+        let client = HelperClient(runner: runner, state: root.appendingPathComponent("guest"))
+        let empty = try await client.mailbox()
+        XCTAssertFalse(empty.supportsLinks)
+        let grant = root.appendingPathComponent("synthetic")
+        _ = try await client.call(["relay", "grant", "--out", grant.path,
+                                   "--hash-out", root.appendingPathComponent("hashes").path])
+        let configured = try await client.importMailbox(grant: Data(contentsOf: grant))
+        XCTAssertTrue(configured.configured)
+        XCTAssertTrue(configured.supportsLinks)
+        let loaded = try await client.mailbox()
+        XCTAssertEqual(configured, loaded)
+        let legacy = try JSONDecoder().decode(MailboxStatus.self,
+            from: Data(#"{"configured":true,"relay":"https://relay.example.test"}"#.utf8))
+        XCTAssertFalse(legacy.supportsLinks)
+    }
+
     func testContractAgainstRealHelper() async throws {
         let binary = try helper()
         let root = try makeTempDirectory()

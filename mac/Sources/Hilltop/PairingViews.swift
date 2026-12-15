@@ -157,6 +157,7 @@ struct InviteSheet: View {
     /// The mailbox this invitation will use, or nil when only a local test is possible.
     private var mailbox: MailboxStatus? { model.mailbox?.configured == true ? model.mailbox : nil }
     private var usesLocal: Bool { useLocal || mailbox == nil }
+    private var offersLink: Bool { !usesLocal && mailbox?.supportsLinks == true }
 
     var body: some View {
         PairingForm {
@@ -206,11 +207,11 @@ struct InviteSheet: View {
                         .disabled(working)
                 }
             } else {
-                if mailbox?.relay == "https://hilltop.opentangle.com" && !usesLocal {
+                if offersLink {
                     Button("Save File…") { Task { await create(asFile: true) } }
                         .disabled(working || !canCreate)
                 }
-                Button(mailbox?.relay == "https://hilltop.opentangle.com" && !usesLocal
+                Button(offersLink
                        ? "Copy Invitation Link" : "Create Invitation…") { Task { await create() } }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent).tint(Theme.brand)

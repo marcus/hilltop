@@ -54,7 +54,7 @@ enum ProofRenderer {
         shoot("invite-local-only", InviteSheet())
         // The configured and unconfigured mailbox states, answered by a fixed fictional profile
         // so they render even with a helper that predates `mailbox`.
-        for (name, relay) in [("invite-mailbox", "https://hilltop.opentangle.com"), ("invite-no-mailbox", "")] {
+        for (name, relay) in [("invite-mailbox", "https://relay.example.test"), ("invite-no-mailbox", "")] {
             let sample = InboxModel(helper: HelperClient(runner: SampleMailboxRunner(relay: relay), state: nil),
                                     uiStore: UIStateStore(directory: (state ?? output).appendingPathComponent("mac-app-sample")))
             await sample.start()
@@ -173,7 +173,7 @@ private struct SampleMailboxRunner: CommandRunner {
             }
             return CommandOutput(status: 0, stdout: try JSONEncoder().encode(chats), stderr: Data())
         case "history": json = [Any]()
-        case "mailbox": json = ["configured": !relay.isEmpty, "relay": relay] as [String: Any]
+        case "mailbox": json = ["configured": !relay.isEmpty, "relay": relay, "supportsLinks": !relay.isEmpty] as [String: Any]
         default: return CommandOutput(status: 1, stdout: Data(), stderr: Data(#"{"error":"unknown command"}"#.utf8))
         }
         return CommandOutput(status: 0, stdout: try JSONSerialization.data(withJSONObject: json), stderr: Data())

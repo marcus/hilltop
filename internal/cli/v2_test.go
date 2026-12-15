@@ -49,7 +49,7 @@ func TestCLIPrivateProvisioningAndV2Reads(t *testing.T) {
 	if json.Unmarshal(grant, &g) != nil {
 		t.Fatal("invalid private grant")
 	}
-	if string(run("a", grant, "mailbox", "--file", "-")) != "{\"configured\":true,\"relay\":\""+relay.ApprovedOrigin+"\"}\n" {
+	if string(run("a", grant, "mailbox", "--file", "-")) != "{\"configured\":true,\"relay\":\""+relay.ApprovedOrigin+"\",\"supportsLinks\":true}\n" {
 		t.Fatal("pre-init grant import shape")
 	}
 	if string(run("a", nil, "profile")) != "{\"owner\":\"\",\"agent\":\"\"}\n" {

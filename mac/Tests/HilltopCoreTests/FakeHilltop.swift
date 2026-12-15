@@ -170,9 +170,9 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
                 guard let stdin, let text, text.contains("grant") else { return fail("invalid mailbox file") }
                 lastGrant = stdin
                 mailboxRelay = "https://relay.example.test"
-                return ok(MailboxStatus(configured: true, relay: mailboxRelay!))
+                return ok(MailboxStatus(configured: true, relay: mailboxRelay!, supportsLinks: linkEnabled))
             }
-            return ok(MailboxStatus(configured: !configured.isEmpty, relay: configured))
+            return ok(MailboxStatus(configured: !configured.isEmpty, relay: configured, supportsLinks: linkEnabled && !configured.isEmpty))
         case "read":
             if readUnsupported { return fail("unknown command; use --help") }
             if readFails { return fail("state busy; retry after the other command finishes") }

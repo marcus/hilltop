@@ -44,8 +44,8 @@ hilltop --state client-state invite --out invitation.hilltop --json
 `mailbox --file - --json` accepts the same JSON on stdin. A file input must be a
 regular private file, with no symlink. Import never creates a person or agent.
 `mailbox --json` returns `{"configured":false,"relay":""}` before import and
-`{"configured":true,"relay":"https://relay.hilltop.opentangle.com"}` afterward.
-Neither response contains a credential. The imported grant stays in the local
+`{"configured":true,"relay":"https://relay.hilltop.opentangle.com","supportsLinks":true}` afterward.
+The optional `supportsLinks` field tells the app when to offer private links. Neither response contains a credential. The imported grant stays in the local
 0600 `client-state/state.json`. The invitation contains its own single-use
 capability, never the sender grant. A guest's configured grant, if any, is not
 attached to acceptance or replies.

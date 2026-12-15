@@ -16,8 +16,9 @@ type SenderGrant struct {
 	Token string `json:"token"`
 }
 type MailboxView struct {
-	Configured bool   `json:"configured"`
-	Relay      string `json:"relay"`
+	Configured    bool   `json:"configured"`
+	Relay         string `json:"relay"`
+	SupportsLinks bool   `json:"supportsLinks,omitempty"`
 }
 
 func NewSenderGrant() (SenderGrant, []string, error) {
@@ -33,6 +34,7 @@ func (s *Service) Mailbox() (MailboxView, error) {
 		if st.Mailbox != nil {
 			v.Configured = true
 			v.Relay = st.Mailbox.Relay
+			v.SupportsLinks = supportsInvitationLink(2, v.Relay)
 		}
 		return nil
 	})

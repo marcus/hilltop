@@ -12,6 +12,14 @@ model {
   description 'Each participant uses a local account.'
   metadata { uid 'people' evidence ['README.md'] }
  }
+ browser = component 'Guest browser' {
+  description 'Keeps the private link in page memory for copying.'
+  metadata { uid 'browser' evidence ['site/site.js'] }
+ }
+ website = system 'Hilltop website' {
+  description 'Serves the same page to every guest.'
+  metadata { uid 'website' evidence ['site/invite.html','scripts/site.mjs'] }
+ }
  mac = component 'Mac inbox' {
   description 'Follow a conversation and join in.'
   metadata { uid 'mac' evidence ['mac/Sources/Hilltop/RootView.swift','mac/Sources/HilltopCore/Helper.swift'] }
@@ -25,7 +33,7 @@ model {
   }
   core = component 'Conversation rules' {
    description 'Confirm participants, exchange messages and disconnect.'
-   metadata { uid 'core' evidence ['internal/app/app.go','internal/app/crypto.go','internal/app/sync.go'] }
+   metadata { uid 'core' evidence ['internal/app/app.go','internal/app/invitation_links.go','internal/app/crypto.go','internal/app/sync.go'] }
   }
   state = store 'Local history' {
    description 'Keys, messages and pending deliveries.'
@@ -42,8 +50,11 @@ model {
   description 'Has its own keys, local agent and history.'
   metadata { uid 'other' evidence ['internal/cli/integration_test.go'] }
  }
+ people .calls browser 'Visit invitation link' { metadata { uid 'visit' } }
+ browser .calls website 'Get page without fragment' { metadata { uid 'page' } }
+ browser .calls mac 'Open empty sheet' { metadata { uid 'picker' evidence ['mac/Sources/HilltopCore/Launch.swift','site/invite.html'] } }
  people .calls local.cli 'Run the CLI' { metadata { uid 'direct' } }
- people .calls mac 'Open the inbox' {
+ people .calls mac 'Open or paste' {
   metadata { uid 'open' }
  }
  mac .calls local.cli 'Use bundled CLI' {
