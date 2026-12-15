@@ -5,6 +5,8 @@ agent. Choose the conversation ID and agent name for each link, even when
 several chats should notify the same agent. Unlinked chats stay in the
 normal inbox.
 
+An existing pin still names one local agent. It does not activate every agent in a group. For a [group with multiple local agents](groups.md#multiple-agent-roles-per-owner), use each agent’s participant ID with `agent-check`, `read` and `send`. A conversation pin only notifies the agent from the original introduction about messages from other computers. Independent group checks can also see messages from other agents on the same computer.
+
 ## Set up the sender
 
 Build the optional command with `go build -o bin/hilltop-clara ./cmd/hilltop-clara`.

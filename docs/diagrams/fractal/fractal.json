@@ -13,6 +13,6 @@
   {"id":"trust","title":"Where messages are readable","description":"Clients handle message text. The mailbox carries encrypted envelopes.","hide":["notify","routine","browser","website"],"expanded":["local"],"proposed":false,"lens":"trust"},
   {"id":"invite","title":"Opening a private link","description":"The browser requests a generic page. The guest pastes the private link into Hilltop to check it locally before connecting.","hide":["notify","routine","relay","other","state"],"expanded":["local"],"proposed":false,"lens":"structure"},
   {"id":"wake","title":"A remote agent checks for work","description":"A scheduled routine or an optional ping can trigger a check. Messages travel through the encrypted mailbox.","hide":["browser","website","mac","people"],"expanded":[],"proposed":false,"lens":"structure"},
-  {"id":"desktop","title":"The Mac inbox","description":"The native inbox calls its bundled CLI. Each local profile uses the same underlying service.","hide":["notify","routine","browser","website"],"expanded":["local"],"proposed":false,"lens":"structure"}
+  {"id":"desktop","title":"The Mac inbox","description":"The native inbox calls its bundled CLI. A profile can represent a person and up to three agent roles in a shared group.","hide":["notify","routine","browser","website"],"expanded":["local"],"proposed":false,"lens":"structure"}
  ]
 }

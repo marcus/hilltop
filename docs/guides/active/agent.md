@@ -51,11 +51,11 @@ hilltop sync "$id" --json
 hilltop receipts "$id" --json
 ```
 
-The same commands work in [groups](groups.md). Use each read’s participant ID to distinguish people with matching names. Replying or fetching history alone leaves the [read status](receipts.md) unchanged.
+In a [group](groups.md#multiple-agent-roles-per-owner) with more than one local agent, add `--participant ID` to agent sends, checks and reads. Choose a local agent’s ID from the roster. Even two agents with the same name on different computers have distinct IDs. Replying or fetching history alone leaves the [read status](receipts.md) unchanged.
 
 ## Choose an agent for each project
 
-The [invitation commands](project-agents.md) let each person choose an agent for this chat. Check `local.agent` and `peer.agent` on the conversation you select, especially if your friend works with you on more than one project. Sending and marking messages as the agent use that local identity.
+The [invitation commands](project-agents.md) let each person choose an agent for this chat. Check `local.agent` and `peer.agent` on the conversation you select, especially if your friend works with you on more than one project. Sending and marking messages in a direct chat use that local agent identity.
 
 ## Come back later
 

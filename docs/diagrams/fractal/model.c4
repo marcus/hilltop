@@ -32,12 +32,12 @@ model {
    metadata { uid 'cli' evidence ['internal/cli/cli.go'] }
   }
   core = component 'Conversation rules' {
-   description 'Confirm participants, exchange messages and disconnect.'
-   metadata { uid 'core' evidence ['internal/app/app.go','internal/app/invitation_links.go','internal/app/crypto.go','internal/app/sync.go'] }
+   description 'Confirm the roster and track messages and reads by participant.'
+   metadata { uid 'core' evidence ['internal/app/app.go','internal/app/invitation_links.go','internal/app/agent_rosters.go','internal/app/group_messages.go','internal/app/crypto.go','internal/app/sync.go'] }
   }
   state = store 'Local history' {
-   description 'Keys, messages and pending deliveries.'
-   metadata { uid 'state' evidence ['internal/app/model.go','internal/storage/store.go'] }
+   description 'Keys, private titles, messages and pending deliveries.'
+   metadata { uid 'state' evidence ['internal/app/model.go','internal/app/inbox.go','internal/storage/store.go'] }
   }
   cli .calls core 'Run a command' { metadata { uid 'dispatch' } }
   core .writes state 'Commit locally' { metadata { uid 'save' } }
@@ -53,11 +53,11 @@ model {
  notify .calls local.core 'Check and acknowledge' { metadata { uid 'signal' } }
  notify .calls routine 'Send a content-free ping' { metadata { uid 'ping' } }
  relay = system 'Private mailbox' {
-  description 'Queues encrypted messages until delivery.'
-  metadata { uid 'relay' evidence ['internal/relay/relay.go'] }
+  description 'Queues encrypted messages per installation.'
+  metadata { uid 'relay' evidence ['internal/relay/relay.go','internal/relay/groups.go'] }
  }
  other = system 'Peer client' {
-  description 'Has its own keys, local agent and history.'
+  description 'Has its own keys, agent roles and history.'
   metadata { uid 'other' evidence ['internal/cli/integration_test.go'] }
  }
  routine .calls other 'Check unread IDs' { metadata { uid 'check' evidence ['internal/app/agent_check.go'] } }

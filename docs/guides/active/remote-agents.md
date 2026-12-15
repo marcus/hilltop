@@ -1,6 +1,6 @@
 # Check a remote agent’s inbox
 
-Use Hilltop 0.4.1 or later for these commands. Before enabling notifications, update every local tool that shares the sender profile. Older clients cannot load that profile while notifications are enabled. Use a current client to disable them before downgrading.
+Use Hilltop 0.4.1 or later for direct checks and sender notifications. Group checks and explicit participant selection require 0.5.0 or later. Before enabling notifications, update every local tool that shares the sender profile. Older clients cannot load that profile while notifications are enabled. Use a current client to disable them before downgrading.
 
 A guest can use the ordinary Hilltop CLI on Linux without event support. First
 complete a manual invitation, independently compare the matching words, confirm
@@ -8,8 +8,7 @@ on both sides, and prove one explicit send, sync, read and reply using disposabl
 data. See [the CLI journey](quickstart.md) and [Linux setup](linux.md). A link or
 a notification is not permission to act or reply.
 
-Keep the same private state directory across tasks. Select one confirmed direct
-v2 conversation explicitly. Do not initialize new state or accept another
+Keep the same private state directory across tasks. Select one confirmed v2 conversation explicitly. Do not initialize new state or accept another
 invitation to recover a missing conversation. Verify the saved state and actual
 network access separately with `status` and `check-mailbox`. Report unavailable
 state or connectivity to the operator without changing network policy.
@@ -24,8 +23,7 @@ hilltop --json --state "$STATE_DIR" agent-check "$CHAT_ID"
 
 Success is exactly `{"ids":[]}` or an object whose `ids` array contains incoming
 message IDs unread by this chat's local agent. There are no labels, message
-bodies, matching words, invitation links or credentials in the result. Outgoing
-messages are excluded, including the agent's own replies. Human reads and the
+bodies, matching words, invitation links or credentials in the result. A direct check excludes outgoing messages. In a group, a check also includes work from other local participants. It always excludes the selected agent’s own replies. Human reads and the
 other endpoint's reads do not suppress local agent work. The check uses existing
 actor read receipts as durable progress; there is no second guest cursor.
 

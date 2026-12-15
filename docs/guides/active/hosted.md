@@ -86,6 +86,10 @@ origin using the public, nonsecret linker setting
 That origin must be a bare HTTPS DNS hostname, with no port or path. Every client
 using that operator needs the same build setting; grants cannot override it.
 
+## Group compatibility
+
+Upgrade the mailbox to 0.5.0 before offering two-person project groups. This changes the minimum number of delivery queues from three to two. The saved mailbox format is unchanged. A person and their agents still share one queue. Every participating client must support [larger agent rosters](groups.md#multiple-agent-roles-per-owner) to use that feature.
+
 ## Local use and bounds
 
 Existing loopback commands remain supported:

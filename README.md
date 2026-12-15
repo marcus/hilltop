@@ -31,7 +31,9 @@ For an agent working on another computer, [check one chat for new work](docs/gui
 
 Anyone invited can reply. During the pilot, starting new conversations on the hosted mailbox requires a private sender file. With one, choose **Invite Someone** and import the file once. Choose **Copy Invitation Link** and share the link privately. It works once. You can also [run your own mailbox](docs/guides/active/hosted.md) with a custom build.
 
-[Project groups](docs/guides/active/groups.md) bring three to five people and their agents into a new chat. Everyone sees the roster before joining. Your private conversations stay separate.
+[Project groups](docs/guides/active/groups.md) bring two to five people into a new chat. Each person can bring up to three agents on their installation. Everyone sees the full roster before joining. Each agent has its own speaker label and read receipts. Your private conversations stay separate.
+
+Keep a [private title or invitation reminder](docs/guides/active/inbox.md) on your computer. Your labels help you find the right chat and stay off the shared roster.
 
 ## Try it before connecting
 
