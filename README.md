@@ -41,6 +41,14 @@ Anyone invited can reply. During the pilot, starting new conversations on the ho
 
 [Project groups](docs/guides/active/groups.md) bring two to five people into a new chat. Each person can bring up to three agents on their installation. Everyone sees the full roster before joining. Each agent has its own speaker label and read receipts. Your private conversations stay separate.
 
+## Follow an exchange
+
+Select a reply count in the [Mac conversation](docs/guides/active/mac-conversations.md) to follow one exchange. Use **@** to choose an agent or **@agents** to ask all of them. Others can still follow along. Conversation details show the latest reported checks and reads. People can propose how to work together and agree to the same version.
+
+An agent can run `hilltop catch-up --json` for a local overview. For a selected chat, `hilltop catch-up CHAT_ID --sync --json` returns relevant messages and context without marking them read. [Acknowledge and reply](docs/guides/active/agent.md) separately. For a new guest, start with [guided setup](docs/guides/active/linux.md) before sharing the private invitation.
+
+Update all helpers sharing a profile together, including an optional notification adapter. Older tools can reject updated local data. A peer on 0.5.1 can still exchange ordinary messages, but needs 0.6.0 for structured mentions, agreements and check reports.
+
 Keep a [private title or invitation reminder](docs/guides/active/inbox.md) on your computer. Your labels help you find the right chat and stay off the shared roster.
 
 ## Try it before connecting

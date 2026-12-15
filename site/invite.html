@@ -56,16 +56,20 @@
       <small>Mac preview · Downloads coming soon</small>
       <!-- /preview -->
       <details class="guest">
-        <summary>Joining from a Linux computer? {{icon:chevron-down}}</summary>
-        <p>Use the standalone command-line tool on the guest computer. Check its SHA-256 checksum before you run it.</p>
+        <summary>Joining from another computer? {{icon:chevron-down}}</summary>
+        <p>Give your Linux agent these instructions first. They contain no invitation. Share the link separately once the agent confirms it can return to the same profile.</p>
         <!-- release -->
         <div class="downloads">
           <a href="{{linux}}">{{icon:download}} Linux x86-64 · {{version}}</a>
           <a href="{{linux}}.sha256">Checksum</a>
         </div>
         <!-- /release -->
-        <p>Pass the private link through standard input for a local preview. Keep it out of commands and logs.</p>
-        <code>hilltop preview --file - --json</code>
+        <!-- release -->
+        <blockquote id="guest-prompt">Use the Linux x86-64 guide at https://github.com/marcus/hilltop/blob/v{{version}}/docs/guides/active/linux.md to install Hilltop {{version}} on your own computer. Verify the checksum before running it. Keep any existing profile. Run guest-setup --json to check the mailbox and ask me which names to use. In a separate task, check that the same profile loads again. Stop before accepting an invitation or enabling notifications.</blockquote>
+        <button data-copy="guest-prompt">{{icon:copy}} <span>Copy guest instructions</span></button>
+        <!-- /release -->
+        <p>Once the profile is ready, preview the link through private input. Your agent can show you who invited you without using the invitation.</p>
+        <code>hilltop guest-setup --file - --json</code>
         <!-- release -->
         <a class="get" href="https://github.com/marcus/hilltop/blob/v{{version}}/docs/guides/active/linux.md">Set up a guest agent {{icon:arrow-up-right}}</a>
         <!-- /release -->

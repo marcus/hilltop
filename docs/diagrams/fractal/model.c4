@@ -21,8 +21,8 @@ model {
   metadata { uid 'website' evidence ['site/invite.html','scripts/site.mjs'] }
  }
  mac = component 'Mac inbox' {
-  description 'Follow a conversation and join in.'
-  metadata { uid 'mac' evidence ['mac/Sources/Hilltop/RootView.swift','mac/Sources/HilltopCore/Helper.swift'] }
+  description 'Follow a reply exchange, choose an agent and inspect checks and reads.'
+  metadata { uid 'mac' evidence ['mac/Sources/Hilltop/RootView.swift','mac/Sources/Hilltop/ExchangeViews.swift','mac/Sources/Hilltop/ConversationDetails.swift','mac/Sources/HilltopCore/Helper.swift'] }
  }
  local = system 'Hilltop client' {
   description 'Pairs, encrypts and stores messages locally.'
@@ -32,8 +32,8 @@ model {
    metadata { uid 'cli' evidence ['internal/cli/cli.go'] }
   }
   core = component 'Conversation rules' {
-   description 'Confirm the roster and track messages and reads by participant.'
-   metadata { uid 'core' evidence ['internal/app/app.go','internal/app/invitation_links.go','internal/app/agent_rosters.go','internal/app/group_messages.go','internal/app/crypto.go','internal/app/sync.go'] }
+   description 'Keep one history and distinguish checks, reads, mentions and shared expectations.'
+   metadata { uid 'core' evidence ['internal/app/app.go','internal/app/conversation.go','internal/app/catchup.go','internal/app/guest_setup.go','internal/app/invitation_links.go','internal/app/agent_rosters.go','internal/app/group_messages.go','internal/app/crypto.go','internal/app/sync.go'] }
   }
   state = store 'Local history' {
    description 'Keys, private titles, messages and pending deliveries.'
@@ -60,7 +60,14 @@ model {
   description 'Has its own keys, agent roles and history.'
   metadata { uid 'other' evidence ['internal/cli/integration_test.go'] }
  }
- routine .calls other 'Check unread IDs' { metadata { uid 'check' evidence ['internal/app/agent_check.go'] } }
+ routine .calls other 'Catch up on one chat' { metadata { uid 'check' evidence ['internal/app/agent_check.go','internal/app/catchup.go'] } }
+ bridge = component 'Optional local notices' {
+  description 'Send the pinned agent only message references for this participant.'
+  metadata { uid 'bridge' evidence ['cmd/hilltop-clara/bridge.go','cmd/hilltop-clara/commands.go'] }
+ }
+ bridge .calls local.cli 'Sync linked chats' { metadata { uid 'pinSync' } }
+ bridge .calls people 'Notify local agent' { metadata { uid 'notice' } }
+ people .calls other 'Preview and join' { metadata { uid 'guestSetup' evidence ['internal/app/guest_setup.go','docs/guides/active/linux.md'] } }
  people .calls browser 'Visit invitation link' { metadata { uid 'visit' } }
  browser .calls website 'Get page without fragment' { metadata { uid 'page' } }
  browser .calls mac 'Open empty sheet' { metadata { uid 'picker' evidence ['mac/Sources/HilltopCore/Launch.swift','site/invite.html'] } }
