@@ -26,21 +26,6 @@ enum InvitationSaver {
     }
 }
 
-/// The clipboard is touched only by an explicit Copy or Paste action.
-@MainActor
-enum InvitationClipboard {
-    static func copy(_ link: String) throws {
-        let clipboard = NSPasteboard.general
-        clipboard.clearContents()
-        guard clipboard.setString(link, forType: .string) else {
-            throw Refusal(message: "Couldn’t copy the link. Try again.")
-        }
-        // Ask clipboard managers to avoid retaining this private capability.
-        clipboard.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
-        clipboard.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
-    }
-}
-
 /// Let the content grow without pushing actions outside the sheet.
 struct PairingForm<Content: View, Actions: View>: View {
     @ViewBuilder var content: Content
@@ -442,11 +427,10 @@ struct AcceptSheet: View {
     private func paste() {
         guard !accepting else { return }
         error = nil
-        guard let text = NSPasteboard.general.string(forType: .string) else {
+        guard let data = InvitationClipboard.paste() else {
             review.refuse("Copy your friend’s invitation link first, then choose Paste Invitation Link.")
             return
         }
-        let data = Data(text.utf8)
         review.clear()
         Task { await load(data) }
     }

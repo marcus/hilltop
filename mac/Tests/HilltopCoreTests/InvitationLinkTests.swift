@@ -1,8 +1,28 @@
+import AppKit
 import XCTest
 @testable import HilltopCore
 
 @MainActor
 final class InvitationLinkTests: XCTestCase {
+    func testCopyPasteUsesOnePrivateItemAndPreviewsWithoutAccepting() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let fake = FakeHilltop()
+        fake.linkEnabled = true
+        let review = InvitationReview()
+        XCTAssertNil(InvitationClipboard.paste(from: board))
+        try InvitationClipboard.copy(String(decoding: fake.linkInput, as: UTF8.self), to: board)
+        XCTAssertEqual(board.pasteboardItems?.count, 1)
+        for type in ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType"] {
+            XCTAssertTrue(board.types?.contains(.init(type)) == true)
+        }
+        let data = try XCTUnwrap(InvitationClipboard.paste(from: board))
+        XCTAssertTrue(data == fake.linkInput)
+        await review.load(data, using: HelperClient(runner: fake, state: nil))
+        XCTAssertNotNil(review.preview)
+        XCTAssertEqual(fake.calls.map { $0.command.first }, ["preview"])
+    }
+
     func testShareAgainAndSaveReuseOneInvitationAndRemoveScratch() async throws {
         let root = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
