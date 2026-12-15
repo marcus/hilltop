@@ -114,3 +114,70 @@ func TestListenReceivesAfterPairingWithoutIdleFetches(t *testing.T) {
 		t.Fatal("listener did not stop")
 	}
 }
+
+type localEventRelay struct{ *localRelay }
+
+func (l localEventRelay) Subscribe(ctx context.Context, _ string, _ []relay.Subscription, _ func(relay.StreamEvent) error) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestAgentEventsScopeAndReadEvidence(t *testing.T) {
+	f, id := pairV2(t)
+	f.a.Relay = localEventRelay{f.r}
+	if e := f.a.AgentEvents(t.Context(), id, "other:agent", nil, nil); e == nil {
+		t.Fatal("unexpected participant")
+	}
+	if _, e := f.a.Send(id, "agent", "Own post", ""); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := f.a.Send(id, "user", "@Pine Across the room", ""); e != nil {
+		t.Fatal(e)
+	}
+	first, e := f.a.Send(id, "user", "@Oak Local request", "")
+	if e != nil {
+		t.Fatal(e)
+	}
+	syncOK(t, f.a, id)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	events := make(chan struct{}, 1)
+	count := 0
+	var second Message
+	err := f.a.AgentEvents(ctx, id, "", events, func(ids []string) error {
+		count++
+		if len(ids) != 1 {
+			t.Fatal("unexpected batch size")
+		}
+		if count == 1 {
+			if ids[0] != first.ID {
+				t.Fatal("echo or wrong addressee")
+			}
+			second, e = f.b.Send(id, "user", "Another request", "")
+			if e != nil {
+				t.Fatal(e)
+			}
+			syncOK(t, f.b, id)
+			syncOK(t, f.a, id)
+			events <- struct{}{}
+		} else {
+			if ids[0] != second.ID {
+				t.Fatal("duplicate notification or missing request")
+			}
+			cancel()
+		}
+		return nil
+	})
+	if err != nil || count != 2 {
+		t.Fatal("expected two notifications", count, err)
+	}
+	info, e := f.a.ConversationInfo(id)
+	if e != nil {
+		t.Fatal(e)
+	}
+	for _, agent := range info.Agents {
+		if agent.LastRead != 0 || agent.LastCheck != 0 {
+			t.Fatal("a listener claimed an agent check or read")
+		}
+	}
+}

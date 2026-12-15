@@ -43,6 +43,7 @@ Options may also follow a command or its conversation ID.
   group-create --file FILE|-              Create a fixed group from confirmed v2 contacts
   chat-label ID --file FILE|-             Edit private localTitle / invitationFor JSON
   group-join ID                           Consent to the displayed fixed roster
+  listen ID --as agent [--participant ID]  Emit only relevant unread message IDs, no check or read
   listen [ID] [--file -]                  Sync on mailbox events, stream JSON lines; - stops at stdin EOF
   sync ID                                 Send queued work, receive, and issue receipts
   conversation-info ID --json             Read agents, mention tokens and observed evidence
@@ -261,7 +262,7 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		return 0
 	}
 	// Refuse command-specific typos rather than silently ignoring accepted global flags.
-	allowed := map[string]string{"listen": "file", "conversation-info": "", "catch-up": "sync participant file", "reply": "file sync chat participant", "agreement": "file accept", "test-connection": "", "guest-setup": "owner agent file accept", "chat-label": "file", "agent-check": "participant", "wake": "action file", "check-mailbox": "", "group-create": "file", "group-join": "", "profile": "", "demo": "file", "init": "owner agent", "invite": "relay out ttl protocol agent link", "mailbox": "file", "read": "as file participant sync", "receipts": "", "invite-file": "out link", "preview": "file", "accept": "file agent", "words": "out", "confirm": "words-file", "send": "as file reply-to participant", "sync": "", "status": "", "history": "", "disconnect": "", "relay": "listen hosted sender-hashes-file out hash-out"}
+	allowed := map[string]string{"listen": "file as participant", "conversation-info": "", "catch-up": "sync participant file", "reply": "file sync chat participant", "agreement": "file accept", "test-connection": "", "guest-setup": "owner agent file accept", "chat-label": "file", "agent-check": "participant", "wake": "action file", "check-mailbox": "", "group-create": "file", "group-join": "", "profile": "", "demo": "file", "init": "owner agent", "invite": "relay out ttl protocol agent link", "mailbox": "file", "read": "as file participant sync", "receipts": "", "invite-file": "out link", "preview": "file", "accept": "file agent", "words": "out", "confirm": "words-file", "send": "as file reply-to participant", "sync": "", "status": "", "history": "", "disconnect": "", "relay": "listen hosted sender-hashes-file out hash-out"}
 	permitted, ok := allowed[cmd]
 	if !ok {
 		return fail(errors.New("unknown command; use --help"))
@@ -306,6 +307,9 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 	var result any
 	switch cmd {
 	case "listen":
+		if o.used["as"] && o.as != "agent" || o.used["participant"] && o.as != "agent" || o.as == "agent" && id == "" {
+			return fail(errors.New("use listen ID --as agent with an optional participant"))
+		}
 		if o.used["file"] && o.file != "-" {
 			return fail(errors.New("listen accepts only --file - for parent lifetime"))
 		}
@@ -318,7 +322,13 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		if err != nil {
 			return fail(errors.New("cannot subscribe to local changes"))
 		}
-		err = s.Listen(live, id, changes, func(ev app.InboxEvent) error { return emit(out, ev, true) })
+		if o.as == "agent" {
+			err = s.AgentEvents(live, id, o.participant, changes, func(ids []string) error {
+				return emit(out, map[string][]string{"ids": ids}, true)
+			})
+		} else {
+			err = s.Listen(live, id, changes, func(ev app.InboxEvent) error { return emit(out, ev, true) })
+		}
 		if err != nil && live.Err() == nil {
 			return fail(err)
 		}
