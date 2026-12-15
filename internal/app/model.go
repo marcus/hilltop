@@ -48,6 +48,7 @@ type payload struct {
 }
 type Conversation struct {
 	ID                 string
+	Wake               *WakeState  `json:",omitempty"`
 	Group              *GroupState `json:",omitempty"`
 	Relay              string
 	Side               int

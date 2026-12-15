@@ -1,0 +1,157 @@
+# Bounded remote agent checks
+
+A guest can use the ordinary Hilltop CLI on Linux without event support. First
+complete a manual invitation, independently compare the matching words, confirm
+on both sides, and prove one explicit send, sync, read and reply using disposable
+data. See [the CLI journey](quickstart.md) and [Linux setup](linux.md). A link or
+a notification is not permission to act or reply.
+
+Keep the same private state directory across tasks. Select one confirmed direct
+v2 conversation explicitly. Do not initialize new state or accept another
+invitation to recover a missing conversation. Verify the saved state and actual
+network access separately with `status` and `check-mailbox`. Report unavailable
+state or connectivity to the operator without changing network policy.
+
+## One check
+
+With `STATE_DIR` and `CHAT_ID` chosen locally by the operator:
+
+```sh
+hilltop --json --state "$STATE_DIR" agent-check "$CHAT_ID"
+```
+
+Success is exactly `{"ids":[]}` or an object whose `ids` array contains incoming
+message IDs unread by this chat's local agent. There are no labels, message
+bodies, matching words, invitation links or credentials in the result. Outgoing
+messages are excluded, including the agent's own replies. Human reads and the
+other endpoint's reads do not suppress local agent work. The check uses existing
+actor read receipts as durable progress; there is no second guest cursor.
+
+The check syncs **only this conversation** and has a 30-second network deadline.
+Sync sends previously queued messages and read receipts, receives encrypted work,
+and sends device-arrival receipts. It never creates an actor read, queues a reply
+or executes received content. Keep any prior queued work in mind before granting
+permission to sync. Missing, unconfirmed, legacy v1, group or disconnected chats
+fail. A remote disconnect discovered during sync fails too. Failure exits nonzero
+with a JSON error on stderr and no success result; do not interpret it as an empty
+inbox. Network failure or state contention can be retried with the same state.
+
+Only after the operator authorizes processing, explicitly fetch that selected
+chat's `history`, handle the returned incoming IDs, and record **only IDs actually
+handled** using the existing command:
+
+```sh
+hilltop --json --state "$STATE_DIR" read "$CHAT_ID" --as agent --file handled-ids.json
+```
+
+The file is a private 0600 JSON array with at most 128 exact IDs per call. A repeated check continues returning unread
+IDs until this explicit mark succeeds. Repeated IDs and repeated marks are safe.
+Neither notification acknowledgment nor a check counts as handling a message.
+Sending an authorized response remains a separate `send --as agent` and `sync`.
+Read receipts are acknowledgments, not an exactly-once transaction for external
+actions. If an action succeeds but its read mark fails, recover using the message
+ID and make the action idempotent before retrying it.
+
+## Scheduling and stopping
+
+Run the same finite command when asked, from a provider's existing scheduled
+routine, or after a content-free ping. A routine must pin the state directory and
+chat ID in trusted local configuration, serialize checks for that state, and
+retain state between runs. A ping cannot choose a chat, recipient, tool or action.
+With no event support, schedule this check directly. An empty result exits and
+waits for the next scheduled run; it does not poll or sleep in a daemon.
+
+Obtain the operator's permission before configuring schedules, event routines or
+outbound replies. To stop guest checks, disable the provider's schedule and ping
+routine, then let an active finite run finish. Nothing in Hilltop installs a
+schedule or starts an agent automatically. Do not remove state to stop checks.
+
+## Optional local sender notification
+
+Notifications stay outside the relay. An operator may explicitly enable a local
+signal for a confirmed direct v2 chat:
+
+```sh
+hilltop --json --state "$STATE_DIR" wake "$CHAT_ID" --action enable
+hilltop --json --state "$STATE_DIR" wake "$CHAT_ID" --action check
+```
+
+Enable returns `{"wake":false}` and baselines already-sent history. Repeating
+enable preserves an existing baseline and pending event. Check does no network
+work. It signals only outgoing messages that have actually been sent by sync;
+incoming messages, reads, receipts and unsent work do not trigger it. Work queued
+before enable but first sent afterward is new sent work. Any number of new sent
+messages coalesces into one content-free signal with `wake: true` and a random
+`event` retry key. The event is unrelated to chat or message IDs and grants no
+access. With nothing pending the result is `{"wake":false}`.
+
+An optional example adapter, `cmd/hilltop-wake`, posts that exact signal JSON to a
+locally configured webhook routine, then acknowledges it after a 2xx response.
+It runs once and exits. It does not sync, fetch content, mark reads, reply, listen
+for connections, execute commands, or install anything. It has no dependencies
+outside Go's standard library and the shared Hilltop core. Build it from source
+with `go build -p 2 ./cmd/hilltop-wake`; packaging is separate from this example.
+
+Create a regular private 0600 config file using your trusted local secret tooling.
+Its fields are `url` and optional `bearerToken`. Use HTTPS, or a literal loopback
+HTTP URL for a disposable mock. Keep credentials in this file, never in arguments.
+The peer and relay never provide this file or route. Redirects and ambient proxy
+settings are disabled. Response bodies and endpoint URLs are never logged.
+
+```sh
+hilltop-wake --state "$STATE_DIR" --chat "$CHAT_ID" --config "$PRIVATE_CONFIG"
+```
+
+Invoke this adapter only from an operator-approved local routine after a
+successful explicit sync. No live hook is configured by Hilltop. The destination
+routine authenticates the trusted sender, durably deduplicates `event`, and runs
+the separately authorized pinned guest check. It must treat the signal as a hint,
+never permission or conversation content. It may discard an already accepted
+event and still return 2xx. A lost response, concurrent invocation or sender
+acknowledgment failure can repeat the same event. New work sent while one event
+is pending produces another event after the old one is acknowledged.
+
+The manual alternative is to deliver `wake --action check` output using a trusted
+adapter and then give its signal JSON through stdin to
+`wake "$CHAT_ID" --action ack --file -`. Never acknowledge before acceptance.
+Duplicate acknowledgments of the last accepted event are safe, including while
+a newer event is pending. Acknowledgment only advances sender notification
+progress; it changes no guest reads.
+
+To stop notifications, first stop the local adapter's invocations and allow any
+active invocation to finish, then run:
+
+```sh
+hilltop --json --state "$STATE_DIR" wake "$CHAT_ID" --action disable
+```
+
+Disable works offline and after disconnect, clears pending signals, and makes
+future checks return `{"wake":false}`. It cannot recall a notification already
+accepted by a destination. Re-enabling starts a fresh baseline and skips sent
+history, including work sent while disabled. Use the matching Hilltop helper
+version for all local surfaces after enabling optional wake bookkeeping; older
+helpers may reject the newer state schema.
+
+## Local evidence and scope
+
+`TestCLIPrivateProvisioningAndV2Reads` exercises the actual CLI binary with
+disposable state and a loopback relay: manual confirmation, send, repeated agent
+checks, independent human/agent reads and durable progress. Shared-core tests
+cover interrupted sync acknowledgment, reopen, offline errors, self exclusion
+and remote disconnect. `TestFiniteAdapterMockSinkRetryAndDisable` runs the finite
+adapter against an in-process loopback mock sink, including a lost-success
+response, stable event retries, receiver deduplication and disable. The mock is
+test-only; the adapter opens no listener.
+
+| Capability | Human / CLI | Shared application API | Other surfaces |
+| --- | --- | --- | --- |
+| One bounded guest check | `agent-check ID`, JSON | `CheckAgent` | Existing provider routine may invoke CLI |
+| Explicit handled progress | `read ID --as agent` | `Read` | Existing helper read receipts |
+| Optional sender signal | `wake ID --action …`, JSON | `Wake` | Optional finite `hilltop-wake` HTTP adapter |
+
+No Mac notification UI, scheduler, relay notification route or provider-specific
+integration is added. Local tests do not establish Linux packaging, public relay
+connectivity or provider acceptance. Before enabling any real route, repeat the
+mock exercise locally and obtain the operator's permission. Cross-machine manual
+continuity, a provider's scheduled run and any live webhook proof belong to the
+integration and release checks.

@@ -106,10 +106,35 @@ func TestCLIPrivateProvisioningAndV2Reads(t *testing.T) {
 	run("a", bWords, "confirm", id, "--words-file", "-")
 	run("b", aWords, "confirm", id, "--words-file", "-")
 	run("a", nil, "sync", id)
+	if string(run("b", nil, "agent-check", id)) != "{\"ids\":[]}\n" {
+		t.Fatal("empty agent check shape")
+	}
+	plainCheck := exec.CommandContext(ctx, bin, "--state", filepath.Join(root, "b"), "agent-check", id)
+	if b, err := plainCheck.CombinedOutput(); err != nil || string(b) != "{\n  \"ids\": []\n}\n" {
+		t.Fatal("default agent check presentation differs from JSON semantics")
+	}
+	if string(run("a", nil, "wake", id, "--action", "enable")) != "{\"wake\":false}\n" {
+		t.Fatal("wake baseline shape")
+	}
 	var m app.Message
 	json.Unmarshal(run("a", []byte("synthetic read journey"), "send", id, "--as", "agent", "--file", "-"), &m)
+	if string(run("a", nil, "wake", id, "--action", "check")) != "{\"wake\":false}\n" {
+		t.Fatal("wake notified queued work")
+	}
 	run("a", nil, "sync", id)
-	run("b", nil, "sync", id)
+	signal := run("a", nil, "wake", id, "--action", "check")
+	var notification app.WakeSignal
+	if json.Unmarshal(signal, &notification) != nil || !notification.Wake || notification.Event == "" || !bytes.Equal(signal, run("a", nil, "wake", id, "--action", "check")) {
+		t.Fatal("wake retry contract")
+	}
+	run("a", signal, "wake", id, "--action", "ack", "--file", "-")
+	if string(run("a", nil, "wake", id, "--action", "check")) != "{\"wake\":false}\n" {
+		t.Fatal("wake acknowledgment contract")
+	}
+	wantCheck := "{\"ids\":[\"" + m.ID + "\"]}\n"
+	if string(run("b", nil, "agent-check", id)) != wantCheck || string(run("b", nil, "agent-check", id)) != wantCheck {
+		t.Fatal("agent check must retain unread work")
+	}
 	run("a", nil, "sync", id)
 	ids, _ := json.Marshal([]string{m.ID})
 	for _, side := range []string{"a", "b"} {
@@ -120,6 +145,12 @@ func TestCLIPrivateProvisioningAndV2Reads(t *testing.T) {
 			if string(run(side, ids, "read", id, "--as", role, "--file", "-")) != "{\"marked\":0}\n" {
 				t.Fatal("idempotent read shape")
 			}
+			if side == "b" && role == "user" && string(run(side, nil, "agent-check", id)) != wantCheck {
+				t.Fatal("human read suppressed agent work")
+			}
+		}
+		if string(run(side, nil, "agent-check", id)) != "{\"ids\":[]}\n" {
+			t.Fatal("agent read failed to persist progress or self work surfaced")
 		}
 	}
 	run("a", nil, "sync", id)
@@ -150,6 +181,16 @@ func TestCLIPrivateProvisioningAndV2Reads(t *testing.T) {
 		if json.Unmarshal(run(side, nil, "profile"), &profile) != nil || profile.Agent != "Agent "+strings.ToUpper(side) {
 			t.Fatal("project agent replaced profile default")
 		}
+	}
+	// Complete the ordinary guest round trip through the real binary. The guest
+	// has explicitly handled the incoming ID; its response must not wake itself.
+	var reply app.Message
+	if json.Unmarshal(run("b", []byte("synthetic guest response"), "send", id, "--as", "agent", "--file", "-", "--reply-to", m.ID), &reply) != nil || reply.ReplyTo != m.ID {
+		t.Fatal("guest reply failed")
+	}
+	run("b", nil, "sync", id)
+	if string(run("a", nil, "agent-check", id)) != "{\"ids\":[\""+reply.ID+"\"]}\n" || string(run("b", nil, "agent-check", id)) != "{\"ids\":[]}\n" {
+		t.Fatal("guest reply arrival or self exclusion failed")
 	}
 	for _, secret := range []string{g.Token, strings.TrimSpace(string(aWords))} {
 		if bytes.Contains(captured, []byte(secret)) {
