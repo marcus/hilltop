@@ -14,6 +14,7 @@ if (copyInvitation) {
     link = null
     copyInvitation.classList.add('cta')
     copyInvitation.hidden = true
+    if (open) { open.hidden = false; open.textContent = 'Open Hilltop' }
     open?.classList.add('cta')
     note.textContent = originalNote
     status.textContent = originalStatus
@@ -25,10 +26,11 @@ if (copyInvitation) {
       return
     }
     link = 'https://hilltop.opentangle.com/invite/' + hash
-    note.textContent = 'Copy your link, open Hilltop and choose Paste Invitation Link to review the names and deadline.'
+    note.textContent = 'On your Mac, open the link below and choose Paste Invitation Link in Hilltop. Then compare three words with your friend.'
     status.textContent = 'Keep this single-use link private. Opening this page doesn’t use it.'
     copyInvitation.hidden = false
-    open?.classList.remove('cta')
+    if (open) open.hidden = true
+    else copyInvitation.textContent = 'Copy invitation link'
   }
   readFragment()
   window.addEventListener('hashchange', readFragment)
@@ -40,11 +42,15 @@ if (copyInvitation) {
       if (link !== current) return
       status.textContent = 'Link copied. Choose Paste Invitation Link in Hilltop.'
       if (open) {
-        open.classList.add('cta')
-        copyInvitation.classList.remove('cta')
+        open.hidden = false
+        open.classList.remove('cta')
+        open.textContent = 'Open again'
+        open.click()
       }
     } catch {
-      if (link === current) status.textContent = 'Copy the full link from the original message and paste it in Hilltop.'
+      if (link !== current) return
+      status.textContent = 'Copy the full link from the original message and paste it in Hilltop.'
+      if (open) { open.hidden = false; open.classList.remove('cta') }
     }
   })
 }
@@ -70,6 +76,11 @@ for (const button of document.querySelectorAll('[data-copy]')) {
     try {
       await navigator.clipboard.writeText(source.textContent)
       label.textContent = 'Copied'
+      if (button.dataset.copy === 'friend-prompt' && copyInvitation && !copyInvitation.hidden) {
+        document.getElementById('invite-status').textContent = 'Prompt copied. After you paste it into your agent, choose Copy link & open Hilltop above.'
+        const open = document.getElementById('open-app')
+        if (open) open.hidden = true
+      }
     } catch {
       const range = document.createRange()
       range.selectNodeContents(source)

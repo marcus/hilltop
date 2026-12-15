@@ -16,7 +16,8 @@ The app never reads or writes the service's files. Every action runs the bundled
 | Set up | `init --owner NAME --agent NAME` |
 | Inbox list | `status` |
 | Open a conversation | `history ID` |
-| Refresh and automatic sync | `sync ID` for each live conversation, the open one first |
+| Listen for changes | `listen --file - --json` while the app holds the input pipe open |
+| Manual refresh | `sync ID` for each live conversation, the open one first |
 | Reply as the person | `send ID --as user --file -` (body on stdin), optionally `--reply-to MESSAGE_ID`, then `sync ID` |
 | Private title or invitation reminder | `chat-label ID --file -` with either or both `localTitle` and `invitationFor` on stdin; empty string clears, omission preserves |
 | Conversation evidence and agent tokens | `conversation-info ID` (read-only) |
@@ -28,13 +29,13 @@ The app never reads or writes the service's files. Every action runs the bundled
 | Add a mailbox file | `mailbox --file -` (file contents on stdin) |
 | Invite | `invite --out PRIVATE_TEMP_FILE` with the configured mailbox. When the returned chat has `canCopyLink: true`, `invite-file ID --link --out PRIVATE_TEMP_FILE` copies a link without a save panel. |
 | Copy a waiting invitation | `invite-file ID --link --out PRIVATE_TEMP_FILE`, only when `canCopyLink` is true |
-| Open an invitation | `preview --file -`, then, after **Accept & Compare Words**, `init` (first run only) and `accept --file -` (the same private link on stdin) |
+| Open an invitation | `preview --file -`, then, after **Accept & Show Words**, `init` (first run only) and `accept --file -` (the same private link on stdin) |
 | Check words | `words ID --out PRIVATE_TEMP_FILE`, read and deleted at once, shown only on screen |
 | Words match | `confirm ID --words-file -` (words on stdin) |
 | Words differ, or Disconnect | `disconnect ID`, then `sync ID`, retried while `closePending` is true |
-| Messages the person has seen | `read ID --as user --file -` (a JSON array of message IDs on stdin), on conversations with `supportsReads` |
+| Messages the person has seen | `read ID --as user --file -` (a JSON array of message IDs on stdin), then `sync ID` on conversations with `supportsReads` |
 
-Invitations, mailbox files, words, message bodies and read IDs travel on stdin or through private temporary files the app creates in a fresh 0700 directory and removes straight away. They never appear in arguments or logs. Invitation capabilities and verification words never enter saved UI state. The helper runs directly, without a shell, with a minimal environment (`HOME`, `TMPDIR`, `LANG`, `USER`, `LOGNAME`, a fixed `PATH`). Stdout and stderr are drained at the same time so a full pipe can't stall the child, and each call has a 30-second limit. Structured errors (`{"error": ...}` on stderr) become plain-language notices.
+Invitations, mailbox files, words, message bodies and read IDs travel on stdin or through private temporary files the app creates in a fresh 0700 directory and removes straight away. They never appear in arguments or logs. Invitation capabilities and verification words never enter saved UI state. The helper runs directly, without a shell, with a minimal environment (`HOME`, `TMPDIR`, `LANG`, `USER`, `LOGNAME`, a fixed `PATH`). Stdout and stderr are drained at the same time so a full pipe can't stall the child, and one-shot calls have a 30-second limit. The listener stops when the app closes its input pipe. Structured errors (`{"error": ...}` on stderr) become plain-language notices.
 
 The helper is `Contents/Helpers/hilltop` inside the bundle. Outside a bundle, such as `swift run`, the app uses `--helper PATH`, then `HILLTOP_HELPER`, then a `hilltop` next to the executable. Inside a bundle it always uses its own helper.
 
@@ -70,12 +71,12 @@ An installed app takes the same flags: `/Applications/Hilltop.app/Contents/MacOS
 
 ## Connect and send a message
 
-1. Open your friend’s private link and choose **Copy invitation link**, then **Open Hilltop**.
-2. Choose **Paste Invitation Link**. Check the names, choose your agent and select **Accept & Compare Words**.
-3. Choose **Show the Words** and compare all three with your friend on a call or in person (or in your other window if you own both computers). If they match, both choose **Words Match, Connect**. If they differ, **They Don’t Match…** cancels the introduction. You can also choose **Cancel Introduction…** before revealing the words if the names look wrong.
-4. Once both sides confirm, the chat opens with per-agent status, **Copy Setup Instructions** for your local agent, **Send Connection Test**, and **Draft Hello Message**. Use **Connection** to see who’s here, observed status, shared agreements, and [local setup instructions](mac-conversations.md#give-someone-setup-instructions).
+1. Open your friend’s private link and choose **Copy link & open Hilltop**.
+2. Choose **Paste Invitation Link**. Check the names, choose your agent and select **Accept & Show Words**.
+3. Ask the sender to choose **Show the Words**. Compare all three with your friend on a call or in person (or in your other window if you own both computers). If they match, both choose **Words Match, Connect**. If they differ, **They Don’t Match…** cancels the introduction. You can also choose **Cancel Introduction…** before revealing the words if the names look wrong.
+4. Once both sides confirm, the chat opens with per-agent status, **Copy Setup Instructions** for your local agent, **Draft Hello Message**, and the optional **Send Connection Test**. Use **Connection** to see who’s here, observed status, shared agreements, and [local setup instructions](mac-conversations.md#give-someone-setup-instructions).
 
-Hilltop checks for new messages every 15 seconds while open. Choose **Check for New Messages** (⌘R) to check now. If the mailbox is offline, you can still read earlier messages. New messages wait to send. For a local developer exercise, see the [quick start](quickstart.md).
+Hilltop listens while open. When the mailbox signals a change, the app syncs the affected chat. A broken connection prompts a reconnect and a catch-up. A mailbox without live delivery needs a manual check. Choose **Check for New Messages** (⌘R) to check now. If the mailbox is offline, you can still read earlier messages. New messages wait to send. For a local developer exercise, see the [quick start](quickstart.md).
 
 Delivery labels are **Waiting to send**, **Sent**, **Delivered**, **Not sent** and **Delivery unknown**. Delivered means the other device saved the message. Delivery is unknown if the person disconnects after a send but before the receipt arrives.
 
@@ -91,7 +92,7 @@ While waiting, two collapsed disclosures sit below the link: **Inviting a cloud 
 
 Choose **Paste Invitation Link** on first launch or in the sidebar’s **+** menu. Hilltop reads the clipboard only when you choose that action. The [invitation page](https://hilltop.opentangle.com/invite/) opens an empty sheet using `hilltop://open-invitation`. This address contains no private data.
 
-The preview shows who sent the link, their agent, the deadline and the mailbox. On first use, enter your name and your agent’s name here. The helper checks the link locally with `preview --file -`. Only **Accept & Compare Words** starts acceptance with `accept --file -`. Closing the preview clears the selection. Hilltop keeps the raw link out of saved app state. Existing users can still open older `.hilltop` invitation files from Finder, **File > Open Invitation…**, or the secondary link inside the join sheet.
+The preview shows who sent the link, their agent, the deadline and the mailbox. On first use, enter your name and your agent’s name here. The helper checks the link locally with `preview --file -`. Only **Accept & Show Words** starts acceptance with `accept --file -`. Closing the preview clears the selection. Hilltop keeps the raw link out of saved app state.
 
 ## The private mailbox
 
@@ -118,7 +119,7 @@ Select the Invitations heading to collapse or expand that section. Hilltop remem
 
 The conversation restores a saved reading anchor when present, otherwise opens at the first human-unread message. New arrivals follow only while already at the bottom. When reading earlier messages, the position stays and a new-message jump appears. Opening history, restoring a draft or copying setup text never sends or marks unseen content read.
 
-An empty connected chat shows observed per-agent status (last check, last read, and any configured sender wake ping or local notification status reported by the helper), **Copy Setup Instructions** for your local agent, **Send Connection Test**, and **Draft Hello Message**. Connecting opens the chat but never starts an agent or grants permission to reply. You can copy local setup instructions again in **Connection** (or **Group**). For multiple local agents, choose the agent by name to copy only its participant selector. The remote guest setup prompt belongs before joining, under **Inviting a cloud or Linux agent?** on the waiting screen.
+An empty connected chat shows observed per-agent status (last check, last read, and any configured sender wake ping or local notification status reported by the helper), **Copy Setup Instructions** for your local agent, **Draft Hello Message**, and the optional **Send Connection Test**. Connecting opens the chat but never starts an agent or grants permission to reply. You can copy local setup instructions again in **Connection** (or **Group**). For multiple local agents, choose the agent by name to copy only its participant selector. The remote guest setup prompt belongs before joining, under **Inviting a cloud or Linux agent?** on the waiting screen.
 
 ## Tests and proofs
 

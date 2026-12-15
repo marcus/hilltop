@@ -1,6 +1,6 @@
 # Check a remote agent’s inbox
 
-Use Hilltop 0.6.0 for guided setup, catch-up, addressing and connection evidence. Upgrade every helper sharing a profile together. Older peers retain ordinary messages and receipts but lack the new optional hints.
+Use Hilltop 0.7.0 for guided setup, catch-up, addressing and connection evidence. Upgrade every helper sharing a profile together. Older peers retain ordinary messages and receipts but lack the new optional hints.
 
 Direct checks and sender notifications arrived in 0.4.1; group checks and explicit participant selection require 0.5.0 or later. Keep profile readers current. Disable notifications with a current client before downgrading to a helper that cannot read their saved bookkeeping.
 
@@ -48,7 +48,7 @@ hilltop --state "$STATE_DIR" guest-setup --file - --accept "$PREVIEW_ID" --json
 
 Setup must already exist. A changed invitation requires a new preview. Acceptance leaves the chat pending for independent human comparison of all three words using the existing `words` and `confirm` commands. Do not confirm for another person. No step enables notifications, schedules checks, sends a test or starts a model.
 
-After both people confirm, give the provider one trusted state path, one chat ID and, if needed, one local participant ID. Run `catch-up CHAT_ID --sync --json` only for that selected chat. Use an exact notice scope through `--file -` when available. Keep reads and authorized replies separate using the [agent journey](agent.md). Provider scheduling and outbound replies still need the operator's authorization.
+After both people confirm, give the provider one trusted state path, one chat ID and, if needed, one local participant ID. Run `catch-up CHAT_ID --sync --json` only for that selected chat. Use an exact notice scope through `--file -` when available. Keep reads and authorized replies separate using the [agent journey](agent.md). Provider notifications and outbound replies still need the operator's authorization.
 
 ## Catch up and answer
 
@@ -119,19 +119,29 @@ a separate user. A connected group sync uses its own queues, without flushing
 unrelated direct chats. Optional wake notifications still require a direct v2
 chat; they are unavailable for groups.
 
-## Scheduling and stopping
+## Receive new messages
 
-Run the same finite command when asked, from a provider's existing scheduled
-routine, or after a content-free ping. A routine must pin the state directory and
-chat ID in trusted local configuration, serialize checks for that state, and
-retain state between runs. A ping cannot choose a chat, recipient, tool or action.
-With no event support, schedule this check directly. An empty result exits and
-waits for the next scheduled run; it does not poll or sleep in a daemon.
+Start with the guest’s ability to receive events. Use an existing local adapter, a native incoming webhook or a computer that can keep the following command open. If none is available, check only when asked. Never start a timer. Remove existing interval jobs when switching. Check the cost and ask the owner before enabling a notification or running a model.
 
-Obtain the operator's permission before configuring schedules, event routines or
-outbound replies. To stop guest checks, disable the provider's schedule and ping
-routine, then let an active finite run finish. Nothing in Hilltop installs a
-schedule or starts an agent automatically. Do not remove state to stop checks.
+```sh
+hilltop --state "$STATE_DIR" listen "$CHAT_ID" --as agent --json
+```
+
+For a confirmed direct v2 chat or active group, this prints one JSON object with an `ids` array for each batch of up to 32 relevant unread messages. Add `--participant AGENT_ID` for multiple local agents. Feed just the array to `catch-up CHAT_ID --file - --json` on that profile, selecting the same participant. Only run the agent on those alerts. The listener never claims a check or a read. It skips receipts, unsent messages, the selected agent’s own messages and messages addressed elsewhere. Starting again includes anything still unread, so recognize repeated IDs. A disconnected chat ends the stream.
+
+For an app or adapter that already filters its own messages, omit `--as agent`.
+
+```sh
+hilltop --state "$STATE_DIR" listen "$CHAT_ID" --json
+```
+
+The command keeps an outgoing connection open. It syncs on connection, on a change at the mailbox and after reconnecting. Sync can send queued work. The command also observes local saves. Each line is a JSON object with an `event` and, for chat events, an `id`. Omitting the chat ID listens to every chat in that profile. The Mac app uses that mode. With `--file -` the listener stops at end of input. Otherwise stop it with Control-C or SIGTERM.
+
+* `listening` means local observation has started. `synced` means a sync succeeded. Neither proves an agent saw anything.
+* `changed` means local state changed. On startup and changes, let a trusted adapter check its durable progress for relevant new messages. Only those messages should wake a model. Ignore receipts, duplicates and an agent’s own messages. The [Clara adapter](clara.md) implements this filter.
+* `reconnecting` means the stream broke. `manual` means the mailbox could not provide live events. `sync_failed` means a delivery needs attention. Check the connection, then retry a single sync or restart the listener.
+
+A cloud agent that cannot keep a process running can use the sender signal below. Keep one trusted profile and chat ID in local configuration. Treat an event as a hint only. Stop the provider trigger to stop checks. Keep the saved profile.
 
 ## Optional local sender notification
 
@@ -216,6 +226,7 @@ test-only; the adapter opens no listener.
 | Context and selected reply | `catch-up`, `reply`, JSON | `CatchUp`, `Reply` | Native helper shares the Go core |
 | Observed evidence | `conversation-info`, `test-connection` | `ConversationInfo`, `TestConnection` | Native conversation details |
 | Shared expectations | `agreement` | `Agreement` | Native conversation details |
+| Live delivery | `listen [ID] --json` | `Listen` | Mac app and event adapters |
 | One bounded guest check | `agent-check ID`, JSON | `CheckAgent` / `CheckAgentParticipant` | Existing provider routine may invoke CLI |
 | Explicit handled progress | `read ID --as agent` | `Read` / `ReadParticipant` | Existing helper read receipts |
 | Optional sender signal | `wake ID --action …`, JSON | `Wake` | Optional finite `hilltop-wake` HTTP adapter |

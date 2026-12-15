@@ -55,15 +55,18 @@ binding to skip messages still waiting at the mailbox too.
 
 ## Run a pass
 
-For periodic delivery, schedule the `once` command above with launchd
-`StartInterval` set to 30 seconds. Supply absolute paths, the same account
-and profile, a trusted `PATH` and any Comms socket settings. Each pass exits.
-Keep its output private.
+For automatic delivery, keep the app open or run `hilltop listen "$ID" --json` on the approved profile. When the listener starts and on a `changed` event, have your local integration run the following command. It checks saved messages against the pins, sends notices for eligible new messages and drains any additional batches. It never contacts the mailbox.
+
+```sh
+hilltop-clara --dir "$DIR" deliver --as "$SENDER" --json
+```
+
+Remove old interval jobs. Serialize deliveries and keep the output private. A local profile change can also wake this command while the app is listening. Keep the existing pin and cursor across upgrades. Use `once` for a single explicit sync and delivery pass.
 
 * Each linked chat syncs independently. Sync also sends any previously queued
   Hilltop work and issues normal arrival receipts. A disconnected chat stops
   generating notices. A notice already sent cannot be recalled.
-* Comms receives at most one direct notice per chat per pass, with the chat
+* Each batch sends one direct notice to Comms with the chat
   ID and up to 32 new message IDs. Later passes drain the rest.
   No message bodies or participant names go into the notice. On a current
   v2 chat, the notice supplies the pinned participant and a JSON array of

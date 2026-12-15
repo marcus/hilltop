@@ -1,6 +1,6 @@
 # Private invitation links
 
-Open the link your friend sent you and choose **Copy invitation link**, then **Open Hilltop**. In the app, choose **Paste Invitation Link** to see who invited you. Previewing leaves the invitation available. After you choose **Connect**, both people must compare three words privately and confirm.
+Open the link your friend sent you and choose **Copy link & open Hilltop**. In the app, choose **Paste Invitation Link** to see who invited you. Previewing leaves the invitation available. With **Accept & Show Words**, the Mac shows your three words. The sender chooses **Show the Words**. Compare them privately and confirm only if they match in order.
 
 A link works once. It lasts 14 days by default. Copying it again keeps the same conversation and deadline. Links use the public hosted mailbox. You don’t need a sender grant to join. For the full Mac walkthrough, see [Choose an agent](mac-agents.md).
 

@@ -71,7 +71,7 @@ before starting more conversations. Removing all hashes disables startup; keep
 at least one valid provisioned hash if existing conversations must remain online.
 
 Configure the reverse proxy separately to terminate trusted HTTPS at the exact
-approved origin and forward only `POST /v2` and optionally `GET /health` to the
+approved origin and forward only `POST /v2`, `POST /v2/events` and optionally `GET /health` to the
 loopback listener. Never log request bodies or authorization data. Disable body
 capture in error tracing too. Keep the loopback port inaccessible from other
 machines. Apply the operator's normal connection and request rate limits at the
@@ -86,6 +86,14 @@ origin using the public, nonsecret linker setting
 `-X github.com/marcus/hilltop/internal/relay.ApprovedOrigin=https://mailbox.example.org`.
 That origin must be a bare HTTPS DNS hostname, with no port or path. Every client
 using that operator needs the same build setting; grants cannot override it.
+
+## Live delivery
+
+Upgrade the mailbox to 0.7.0 first and retain its data directory. Route `POST /v2/events` to the same service with response buffering off, a read timeout of at least 90 seconds, and the same body, privacy and access limits as `/v2`. Each listener opens one stream per origin, with up to 128 rooms. The server admits at most 256 streams separately from ordinary operations. Existing clients can still sync.
+
+The request proves access separately for each endpoint. Its body is private. The initial JSON line lists accepted positions within that request. The server registers the stream before the client catches up, then reports affected positions after each committed change. A blank line every 25 seconds keeps the stream open. It reads no mailbox state and never reaches an agent. Subscribing together lets the mailbox associate those rooms with one client. It already sees addresses, connection times, packet sizes and direction.
+
+On interruption, the client backs off and reconnects. It catches up from the durable queues after subscribing. A refused subscription requires manual attention. No subscription marks reads or confirms words. Older servers can return a manual-only status. Stop the listener to stop live delivery.
 
 ## Group compatibility
 

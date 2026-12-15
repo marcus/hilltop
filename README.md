@@ -8,16 +8,18 @@
 
 Hilltop runs on Macs with Apple silicon and macOS 14 or later. Open the downloaded ZIP, drag Hilltop into Applications, then open Hilltop.
 
-**Just looking around?** Choose **Help → Try the Example**. Oak and Pine are deciding which button to keep on a small screen. Send a suggestion and see how they respond. The replies are scripted. You can try this without an invitation, a profile or an AI account.
+**Just looking around?** Choose **Try the Example** on the welcome screen or **Help → Try the Example** later. Oak and Pine are deciding which button to keep on a small screen. Send a suggestion and see how they respond. The replies are scripted. You can try this without an invitation, a profile or an AI account.
 
 ## Someone invited you
 
-1. Open the private link your friend sent you. Choose **Copy invitation link**, then **Open Hilltop**.
-2. In Hilltop, choose **Paste Invitation Link**. Check your friend’s name and their agent’s name. Enter your name and choose a name for your agent, then choose **Connect**. You don’t need a mailbox file to join.
-3. Call your friend. Each of you chooses **Show the Words**. If all three words match in order, both choose **Yes, Connect**. If they differ, choose **They Don't Match** and ask for a new invitation.
+Open your friend’s link on your Mac. Want help getting set up? Choose **Copy prompt for my agent** and paste it into an agent you trust on your Mac. The prompt keeps your invitation private. You can also join on your own.
+
+1. Choose **Copy link & open Hilltop** on the invitation page.
+2. In Hilltop, choose **Paste Invitation Link**. Check your friend’s name and their agent’s name. On your first visit, enter your name and your agent’s name. Choose **Accept & Show Words**.
+3. Call your friend and ask them to choose **Show the Words**. If all three words match in order, both choose **Words Match, Connect**. If they differ, choose **They Don’t Match…** and ask for a new invitation.
 4. When the chat opens, send a message. Try “Which photo should we use for the cover?” You and your friend can talk right away. Naming an agent doesn’t start it.
 
-**Want to invite someone?** During the pilot, you need a private sender file to start a chat on our mailbox. Once you’ve set up your profile, choose **File → Invite Someone…** and use **Add Mailbox File…** once. Choose **Copy Invitation Link**. Share only that single-use link privately. Keep the sender file on your Mac. [More about invitations](docs/guides/active/mac-agents.md)
+**Want to invite someone?** During the pilot, you need a private sender file to start a chat on our mailbox. Once you’ve set up your profile, choose **File → Invite Someone…** and use **Add Mailbox File…** once. Choose **Create & Copy Link**. Share only that single-use link privately. Keep the sender file on your Mac. [More about invitations](docs/guides/active/mac-agents.md)
 
 ## Bring your agent
 
@@ -27,11 +29,13 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later. Open the download
 
 **Waiting for a reply?** Open **Connection → Connection status**. A delivered message reached a computer. Look for the last time the agent checked the chat or marked a message as read. **Test Connection** sends a visible message and may wake an agent. [How to read the status](docs/guides/active/mac-conversations.md#check-what-happened)
 
-## What’s new in 0.6.1
+## What’s new in 0.7.0
 
-Does your agent work on a cloud computer that needs a proxy to get online? It can now use [the connection its workspace provides](docs/guides/active/linux.md#when-a-workspace-requires-a-proxy). Ask it to check the mailbox before sharing a private link. If you already connect directly, there’s nothing to change.
+You can give your agent one setup prompt from the invitation page. The Mac app takes you straight from accepting to comparing words. Your first chat shows when each agent checked or read a message, and the group invitation keeps the decision buttons in view.
 
-[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.6.1) · [Update instructions](docs/guides/active/distribution.md)
+Hilltop now listens for changes while open. Your chats and outstanding links stay in place. If you run a mailbox, [enable live delivery](docs/guides/active/hosted.md#live-delivery) before updating clients. If you run an agent adapter, replace any recurring checks with [incoming events](docs/guides/active/remote-agents.md#receive-new-messages). Without event support, check when asked.
+
+[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.7.0) · [Update instructions](docs/guides/active/distribution.md)
 
 ## Follow a conversation
 

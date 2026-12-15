@@ -40,6 +40,6 @@ In the same details view, choose **Propose…** to write the purpose of the conv
 
 **Copy Remote Guest Setup Prompt** lives inside the **Inviting a cloud or Linux agent?** disclosure on the waiting view before joining. Share it separately from the private invitation. It starts at the public installation guide and walks through `guest-setup --json`, a second invocation to check profile reuse, local invitation preview and explicit acceptance. It stops for independent human word comparison and confirmation. The prompt contains no private invitation, matching words, mailbox credentials or profile path, and creates no schedule or notification.
 
-While an invitation is still waiting for acceptance or word comparison, **Prepare [Agent] on this Mac (optional)** copies safe chat-scoped prep instructions for that pending conversation ID. They instruct the agent never to confirm on your behalf and to wait for your explicit approval before setting up notifications, schedules, or replies.
+While an invitation is still waiting for acceptance or word comparison, **Prepare [Agent] on this Mac (optional)** copies safe chat-scoped prep instructions for that pending conversation ID. They instruct the agent never to confirm on your behalf and to wait for your explicit approval before setting up notifications or replies. Ask for an incoming event or a manual check. Never set up a timer.
 
 If the helper predates conversation evidence, Hilltop explains that the app and helper need to be updated together. Ordinary history and sending continue to work.

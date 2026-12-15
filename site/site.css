@@ -198,3 +198,9 @@ footer span { margin-right: auto }
 .guest[open] { margin-bottom: 18px }
 .downloads { justify-content: start; font-size: 15px }
 .downloads a { min-height: 36px }
+
+.agent-help { margin: 24px auto 4px; max-width: 27em; border-top: 1px solid var(--line); padding-top: 20px }
+.agent-help h2 { font-size: 20px; line-height: 1.22; letter-spacing: -.025em }
+.agent-help p { font-size: 16px; margin-top: 8px; color: var(--muted) }
+.agent-help summary { justify-content: center; min-height: 32px; font-size: 14px; color: var(--muted) }
+.agent-help blockquote { text-align: left; margin: 8px auto; overflow-wrap: anywhere; font-size: 15px }
