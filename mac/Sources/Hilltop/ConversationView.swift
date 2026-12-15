@@ -301,18 +301,23 @@ struct Composer: View {
     let send: () -> Void
     @FocusState private var focused: Bool
 
+    private var mentionVisible: Bool {
+        !agents.isEmpty && (choosingMention || (MentionCompletion.query(in: text) != nil && dismissedQuery != text))
+    }
+    private func closeMention() { choosingMention = false; dismissedQuery = text }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !agents.isEmpty, choosingMention || (MentionCompletion.query(in: text) != nil && dismissedQuery != text) {
+            if mentionVisible {
                 MentionPicker(agents: agents, group: group, query: choosingMention ? "" : MentionCompletion.query(in: text) ?? "") { token in
                     text = MentionCompletion.inserting(token, into: text)
                     choosingMention = false
                     focused = true
-                } close: { choosingMention = false; dismissedQuery = text }
+                } close: { closeMention() }
             }
             HStack(alignment: .bottom, spacing: 8) {
                 if !agents.isEmpty {
-                    Button { choosingMention.toggle() } label: { Image(systemName: "at") }
+                    Button { if mentionVisible { closeMention() } else { choosingMention = true } } label: { Image(systemName: "at") }
                         .buttonStyle(.plain).foregroundStyle(.secondary)
                         .frame(width: 22, height: 30).help("Mention an agent")
                         .accessibilityLabel("Mention an agent")
@@ -342,6 +347,7 @@ struct Composer: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .onAppear { focused = true }
+        .onExitCommand(perform: mentionVisible ? { closeMention() } : nil)
         .onChange(of: focusToken) { _, target in if target != nil { focused = true } }
     }
 
