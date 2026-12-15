@@ -24,6 +24,11 @@ public struct ChatView: Codable, Equatable, Identifiable, Hashable, Sendable {
     public var messages: Int
     public var next: String
     public var closePending: Bool? = nil
+    /// Original Unix deadline, only while a direct introduction is pending.
+    public var expires: Int64?
+    public var invitationDeadline: Date? {
+        expires.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+    }
     /// The conversation exchanges per-person and per-agent reads. Absent (older conversations
     /// and older helpers) means no: the app shows delivery only and never marks anything read.
     public var supportsReads: Bool? = nil

@@ -124,13 +124,18 @@ extension RealHelperTests {
 
         let organizer = includeGroup ? "Cedar" : "Oak"
         let guest = includeGroup ? "Heron" : "Pine"
+        let earliestDeadline = Date().addingTimeInterval(14 * 86400).timeIntervalSince1970.rounded(.down)
         let offer = try await a.createInvitation(relay: "http://" + address, agent: organizer)
         defer { PrivateScratch.remove(offer.file.deletingLastPathComponent()) }
         let invitation = try Data(contentsOf: offer.file)
         let preview = try await b.preview(invitation: invitation)
         XCTAssertEqual(preview.inviter.agent, organizer)
+        XCTAssertEqual(offer.chat.invitationDeadline, preview.expiryDate)
+        XCTAssertGreaterThanOrEqual(preview.expiryDate.timeIntervalSince1970, earliestDeadline)
+        XCTAssertLessThanOrEqual(preview.expiryDate.timeIntervalSinceNow, 14 * 86400)
         let chat = try await b.accept(invitation: invitation, agent: guest)
         XCTAssertEqual(chat.local.agent, guest)
+        XCTAssertEqual(chat.invitationDeadline, preview.expiryDate)
         XCTAssertEqual(a.profile.agent, "Oak")
         XCTAssertEqual(b.profile.agent, "Pine")
         XCTAssertEqual(chat.id, offer.chat.id)
@@ -142,6 +147,7 @@ extension RealHelperTests {
         try await b.confirmMatch(chat.id, words: fromA)
         await a.syncAll()
         XCTAssertEqual(a.selectedChat?.phase, .connected)
+        XCTAssertNil(a.selectedChat?.invitationDeadline)
         XCTAssertEqual(b.selectedChat?.phase, .connected)
 
         _ = try await b.helper.send(chat.id, body: "Where should Share go?", as: "agent")

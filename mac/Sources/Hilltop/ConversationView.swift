@@ -188,6 +188,10 @@ struct ConversationView: View {
         VStack(spacing: 0) {
             if let group = chat.group, chat.phase != .connected, chat.phase != .disconnected {
                 GroupSetupView(chat: chat, group: group)
+            } else if chat.phase != .connected && chat.phase != .disconnected {
+                // Pairing text can wrap to many lines during split-view minimum sizing.
+                // Keep its ideal height from stretching both panes beyond the window.
+                ScrollView { PairingStep(chat: chat) }
             } else {
                 conversation
             }
@@ -216,17 +220,13 @@ struct ConversationView: View {
     }
 
     @ViewBuilder private var conversation: some View {
-            if chat.phase != .connected && chat.phase != .disconnected {
-                PairingStep(chat: chat)
-                Divider()
-            }
             if model.messages.isEmpty {
                 VStack(spacing: 8) {
                     Spacer()
                     Image(systemName: "bubble.left.and.bubble.right")
                         .font(.system(size: 34))
                         .foregroundStyle(.tertiary)
-                    Text(chat.phase == .connected || chat.phase == .disconnected ? "No messages yet" : "Messages will appear here once you're connected")
+                    Text("No messages yet")
                         .foregroundStyle(.secondary)
                     Spacer()
                 }
@@ -269,7 +269,7 @@ struct ConversationView: View {
     }
 }
 
-/// The next step while a connection is being set up, shown above the (empty) conversation.
+/// The next step until both people finish connecting.
 struct PairingStep: View {
     @EnvironmentObject private var model: InboxModel
     let chat: ChatView
@@ -281,14 +281,17 @@ struct PairingStep: View {
         VStack(alignment: .leading, spacing: 12) {
             Label(Presentation.phaseLabel(chat.phase), systemImage: icon)
                 .font(.headline)
+            if let deadline = chat.invitationDeadline {
+                Text("Both of you need to confirm by \(deadline.formatted(date: .abbreviated, time: .shortened)).")
+                    .foregroundStyle(.secondary)
+            }
             switch chat.phase {
             case .waitingForPeer:
-                Text("Send the invitation file privately, for example by AirDrop or in person. It works once and expires soon. When they accept, Hilltop shows three words to check together.")
+                Text("Send the file privately. It works once. When they accept, compare the three words together.")
                     .fixedSize(horizontal: false, vertical: true)
-                HStack {
+                VStack(alignment: .leading, spacing: 12) {
                     Button("Save Invitation Again…") { Task { await saveAgain() } }
                     Button("Check Now") { Task { await model.syncAll(userInitiated: true) } }
-                    Spacer()
                     Button("Cancel Invitation", role: .destructive) { Task { await model.disconnect(chat.id) } }
                 }
             case .awaitingConfirmation:

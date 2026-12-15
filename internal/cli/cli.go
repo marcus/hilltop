@@ -34,8 +34,8 @@ Options may also follow a command or its conversation ID.
   profile                                 Read local labels, empty before init
   demo [--file -]                         Try a fresh local scripted example
   mailbox [--file FILE|-]                  Inspect or import a private sender grant
-  invite [--relay URL] --out FILE [--ttl 15m] [--agent NAME]
-                                          Create a single-use private invitation
+  invite [--relay URL] --out FILE [--ttl 336h] [--agent NAME]
+                                          Create a single-use invitation (14 days by default, 1m to 336h)
   invite-file ID --out FILE                Recover a pending invitation file
   preview --file FILE|-                    Inspect without spending an invitation
   accept --file FILE|- [--agent NAME]      Choose your agent for this chat
@@ -119,7 +119,7 @@ func readInput(path string, in io.Reader) ([]byte, error) {
 
 // parse supports familiar interspersed flags without putting their values in errors.
 func parse(args []string) (string, []string, options, error) {
-	o := options{state: defaultState(), ttl: 15 * time.Minute, listen: "127.0.0.1:8787"}
+	o := options{state: defaultState(), ttl: relay.MaxInvitationLifetime, listen: "127.0.0.1:8787"}
 	fs := flag.NewFlagSet("hilltop", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&o.state, "state", o.state, "")

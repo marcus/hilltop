@@ -100,6 +100,9 @@ func view(c *Conversation) View {
 		return groupView(c)
 	}
 	v := View{SupportsGroups: c.Invitation.Version == 2 && c.PeerSupportsGroups, SupportsReads: c.Invitation.Version == 2, ID: c.ID, Status: "waiting_for_peer", Local: c.Local, Peer: c.Peer, Queued: len(c.Outbox), Messages: len(c.Messages), Next: "Hand off the private invitation, then sync."}
+	if !c.Closed && !(c.Confirmed && c.PeerConfirmed) {
+		v.Expires = c.Expires
+	}
 	if c.Peer.Owner != "" {
 		v.Status = "awaiting_confirmation"
 		v.Next = "Write matching words to a private file, compare through your trusted channel, then confirm."
@@ -178,8 +181,8 @@ func (s *Service) InviteWithAgent(ctx context.Context, base string, ttl time.Dur
 	if !validTime(s.now().Unix()) {
 		return View{}, nil, errors.New("check the system clock before creating an invitation")
 	}
-	if ttl < time.Minute || ttl > 24*time.Hour {
-		return View{}, nil, errors.New("invitation lifetime must be between 1m and 24h")
+	if ttl < time.Minute || ttl > relay.MaxInvitationLifetime {
+		return View{}, nil, errors.New("invitation lifetime must be between 1m and 336h (14 days)")
 	}
 	e := s.update(func(st *State) error {
 		if strings.HasPrefix(base, "https:") && (st.Mailbox == nil || st.Mailbox.Relay != base) {
@@ -227,7 +230,7 @@ func ParseInvite(b []byte, now time.Time) (Invite, error) {
 	if i.Version == 1 && strings.HasPrefix(i.Relay, "https:") {
 		return i, errors.New("HTTPS requires protocol v2")
 	}
-	if i.Expires > now.Add(24*time.Hour).Unix() {
+	if relay.InvitationTooFar(i.Expires, now) {
 		return i, errors.New("invitation lifetime exceeds limit")
 	}
 	if now.Unix() >= i.Expires {

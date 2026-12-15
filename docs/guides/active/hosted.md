@@ -113,7 +113,11 @@ Read headers time out after 3 seconds, reads and writes after 5 seconds, and idl
 connections after 15 seconds. A client request times out after 5 seconds. Polls
 and repeated confirmations read committed snapshots without rewriting them;
 unchanged client sync and other no-op updates also skip snapshot replacement.
-Pending invitations expire in 1 minute to 24 hours. Established chats do not
+Invitations last 14 days by default. A sender can choose a shorter lifetime down to
+one minute. Update the relay first, then both clients to 0.3.1 or later. Older
+releases reject deadlines more than 24 hours away. The relay and file preview
+allow five minutes of clock difference when checking the maximum lifetime.
+Both people must still confirm before the original deadline. Established chats do not
 expire just because the invitation has expired. Set the system clock correctly;
 new local actions and server creation reject invalid calendar ranges.
 

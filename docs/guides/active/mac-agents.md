@@ -10,6 +10,8 @@ Your first agent becomes your default. You can work with the same friend on two 
 
 If you open your first invitation before setting up Hilltop, enter your name and your agent’s name on the same sheet. Hilltop saves them when you choose **Connect**.
 
+New invitations last 14 days. Both people need to confirm before the date and time shown in the conversation. Choose **Show the Words** to compare. If your friend runs an older version, have them choose **Hilltop → Check for Updates…** before opening a 14-day invitation. Files you already sent keep their original deadlines.
+
 ## Find the right conversation
 
 The sidebar lists your agent first. For example, **Wren & Finch** and **Oak & Finch** can both be chats with Sam. Open **Connection** to check who’s who. The default below the list applies to new invitations.

@@ -25,6 +25,15 @@ var ApprovedOrigin = "https://relay.hilltop.opentangle.com"
 
 const MaxPacket = 24 * 1024
 
+const MaxInvitationLifetime = 14 * 24 * time.Hour
+
+// InvitationTooFar checks incoming deadlines. Allow small differences between
+// clocks when the sender uses the maximum. Never add time to the actual expiry.
+func InvitationTooFar(expires int64, now time.Time) bool {
+	const clockSkew = 5 * time.Minute
+	return expires > now.Add(MaxInvitationLifetime+clockSkew).Unix()
+}
+
 type Packet struct {
 	ID   string `json:"id"`
 	Data []byte `json:"data"`
@@ -243,7 +252,7 @@ func (s *Service) Call(r Request) (Response, error) {
 				}
 				return denied
 			}
-			if now.Unix() <= 0 || now.Unix() > 253402300799 || len(state.Rooms)+len(state.Groups) >= 128 || r.Side != 0 || !validHex(r.InviteHash, 32) || len(r.Public) != 32 || r.Expires <= now.Unix() || r.Expires > now.Add(24*time.Hour).Unix() {
+			if now.Unix() <= 0 || now.Unix() > 253402300799 || len(state.Rooms)+len(state.Groups) >= 128 || r.Side != 0 || !validHex(r.InviteHash, 32) || len(r.Public) != 32 || r.Expires <= now.Unix() || InvitationTooFar(r.Expires, now) {
 				return denied
 			}
 			state.Rooms[r.ID] = &Room{Version: r.Version, Auth: [2]string{cryptokit.Hash(r.Auth), ""}, InviteHash: r.InviteHash, Public: [2][]byte{r.Public, nil}, Expires: r.Expires, Seen: map[string]bool{}}

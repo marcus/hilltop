@@ -37,7 +37,9 @@ In Alice's terminal:
 "$HILLTOP" --state "$PILOT/alice" invite --relay http://127.0.0.1:8787 --out "$PILOT/invite.json" --json
 ```
 
-Copy the returned public `id` into `ID` in both client terminals. The ID is safe in arguments and diagnostics. The invite file contains a live capability and must stay private. It never appears on stdout. If creation reaches the relay but writing the file fails, `status --json` lists the ID; retry sync and use `invite-file "$ID" --out NEW_PRIVATE_FILE` to recover it. Invitation lifetime defaults to 15 minutes; `--ttl` allows 1 minute to 24 hours.
+Copy the returned public `id` into `ID` in both client terminals. The ID is safe in arguments and diagnostics. The invite file contains a live capability and must stay private. It never appears on stdout. If creation reaches the relay but writing the file fails, `status --json` lists the ID; retry sync and use `invite-file "$ID" --out NEW_PRIVATE_FILE` to recover it. Both people have 14 days to confirm by default. For a shorter window, pass `--ttl 30m`, for example. The range is `1m` to `336h`. The `expires` field in `invite`, `preview` and pending `status` results gives the deadline in Unix seconds. Saving another copy keeps the same deadline.
+
+Use Hilltop 0.3.1 or later on both Macs and the relay for 14-day invitations. For an older guest or relay, use `--ttl 12h`. Existing invitations keep their original deadlines.
 
 In Bob's terminal:
 

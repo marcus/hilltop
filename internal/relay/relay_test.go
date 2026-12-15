@@ -174,3 +174,18 @@ func TestSimultaneousClientPolls(t *testing.T) {
 		t.Fatalf("%d of 80 authorized polls failed", failed)
 	}
 }
+
+func TestInvitationHorizon(t *testing.T) {
+	now := time.Now()
+	s := Service{Store: storage.File{Dir: t.TempDir() + "/relay"}, Now: func() time.Time { return now }}
+	_, public, _ := cryptokit.Keypair()
+	create := Request{Op: "create", ID: cryptokit.ID(), Auth: cryptokit.Token(), InviteHash: cryptokit.Hash(cryptokit.Token()), Public: public}
+	create.Expires = now.Add(15 * 24 * time.Hour).Unix()
+	if _, err := s.Call(create); err == nil {
+		t.Fatal("accepted a 15-day invitation")
+	}
+	create.Expires = now.Add(14*24*time.Hour + time.Minute).Unix()
+	if _, err := s.Call(create); err != nil {
+		t.Fatal("sender clock one minute ahead", err)
+	}
+}

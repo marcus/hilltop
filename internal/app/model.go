@@ -76,6 +76,7 @@ type State struct {
 	Conversations map[string]*Conversation
 }
 type View struct {
+	Expires        int64      `json:"expires,omitempty"`
 	SupportsGroups bool       `json:"supportsGroups,omitempty"`
 	Group          *GroupView `json:"group,omitempty"`
 	SupportsReads  bool       `json:"supportsReads"`

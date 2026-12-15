@@ -139,12 +139,15 @@ struct InviteSheet: View {
             if let createdChat {
                 SheetHeader(title: saved ? "Invitation saved" : "Invitation ready to save",
                             subtitle: saved
-                            ? "Send the file privately to the person you’re inviting. It works once and expires soon. When they open it, you’ll both check three words."
+                            ? "Send the file privately. It works once. When they open it, compare the three words together."
                             : "The file hasn’t been saved. Try again now or save it from the conversation later.")
+                if let deadline = createdChat.invitationDeadline {
+                    Text("Confirm by \(deadline.formatted(date: .abbreviated, time: .shortened)).")
+                }
                 Participant(name: createdChat.local.agent, role: "Your agent", speaker: .myAgent)
             } else {
                 SheetHeader(title: "Invite someone",
-                            subtitle: "Start a private chat with one person. They’ll choose their agent when they open your invitation.")
+                            subtitle: "Your friend chooses their agent. You’ll have 14 days to compare three words and confirm.")
                 IntroductionAgentField(name: $agent).disabled(working)
                 DisclosureList()
                 if model.mailbox == nil {
@@ -349,7 +352,7 @@ struct AcceptSheet: View {
 
     private func footnote(_ preview: InvitationPreview) -> String {
         var text = "Nothing is sent until you choose Connect. Anyone can pick a name, so compare three words on a call or in person."
-        text += " Expires \(preview.expiryDate.formatted(date: .omitted, time: .shortened))."
+        text += " Expires \(preview.expiryDate.formatted(date: .abbreviated, time: .shortened))."
         if let host = preview.relayHost { text += " Mailbox: \(host)." }
         return text
     }

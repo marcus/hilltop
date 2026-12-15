@@ -104,6 +104,7 @@ func TestCLIJourney(t *testing.T) {
 	run("b", nil, "init", "--owner", "Bob", "--agent", "Pine")
 	run("c", nil, "init", "--owner", "Carol", "--agent", "Elm")
 	inv := filepath.Join(root, "invitation")
+	earliest := time.Now().Add(14 * 24 * time.Hour).Unix()
 	b := run("a", nil, "invite", "--relay", "http://"+address, "--out", inv)
 	var created app.View
 	if json.Unmarshal(b, &created) != nil || created.ID == "" {
@@ -115,7 +116,10 @@ func TestCLIJourney(t *testing.T) {
 		t.Fatal(e)
 	}
 	var secret app.Invite
-	json.Unmarshal(invitation, &secret)
+	if json.Unmarshal(invitation, &secret) != nil || created.Expires != secret.Expires ||
+		created.Expires < earliest || created.Expires > time.Now().Add(14*24*time.Hour).Unix() {
+		t.Fatal("default invitation and status must agree on a 14-day deadline")
+	}
 	for i := 0; i < 2; i++ {
 		run("b", invitation, "preview", "--file", "-")
 	}

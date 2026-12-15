@@ -329,3 +329,46 @@ func TestDisconnectBeforeRelayAdmission(t *testing.T) {
 		t.Fatalf("could not finish cancellation: %v", err)
 	}
 }
+
+func TestInvitationDeadline(t *testing.T) {
+	f := newFixture(t)
+	now := time.Now().Truncate(time.Second)
+	f.a.Now = func() time.Time { return now }
+	f.b.Now = func() time.Time { return now }
+	f.r.service.Now = f.b.Now
+	const base = "http://127.0.0.1:8787"
+	const fortnight = 14 * 24 * time.Hour
+	for _, ttl := range []time.Duration{time.Minute - time.Second, fortnight + time.Second} {
+		if _, _, err := f.a.Invite(f.ctx, base, ttl); err == nil {
+			t.Fatalf("accepted %v", ttl)
+		}
+	}
+	short, _, err := f.a.Invite(f.ctx, base, 30*time.Minute)
+	if err != nil || short.Expires != now.Add(30*time.Minute).Unix() {
+		t.Fatal("custom duration changed", err)
+	}
+	offer, file, err := f.a.InviteVersion(f.ctx, base, fortnight, 2)
+	if err != nil || offer.Expires != now.Add(fortnight).Unix() {
+		t.Fatal("wrong deadline", err)
+	}
+	if _, err = ParseInvite(file, now.Add(-time.Minute)); err != nil {
+		t.Fatal("small clock difference blocked a fresh file", err)
+	}
+	if _, err = ParseInvite(file, now.Add(-time.Hour)); err == nil {
+		t.Fatal("unreasonably distant deadline")
+	}
+	now = now.Add(fortnight - time.Second)
+	if _, err = f.b.Accept(f.ctx, file); err != nil {
+		t.Fatal("could not accept just before expiry", err)
+	}
+	if v, err := f.a.Sync(f.ctx, offer.ID); err != nil || v.Status != "awaiting_confirmation" || v.Expires != offer.Expires {
+		t.Fatal("deadline changed at acceptance", err)
+	}
+	now = now.Add(time.Second)
+	if _, err = f.b.Preview(file); err == nil {
+		t.Fatal("preview valid at expiry")
+	}
+	if v, err := f.a.Sync(f.ctx, offer.ID); err != nil || v.Status != "disconnected" || v.Expires != 0 {
+		t.Fatal("unfinished pairing must close at its exact deadline", err)
+	}
+}
