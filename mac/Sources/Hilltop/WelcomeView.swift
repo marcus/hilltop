@@ -4,7 +4,6 @@ import HilltopCore
 /// First launch: what Hilltop is, a no-setup example, and the two names it needs.
 struct WelcomeView: View {
     @EnvironmentObject private var model: InboxModel
-    @EnvironmentObject private var router: Router
     @State private var owner = ""
     @State private var agent = ""
     @State private var working = false
@@ -26,8 +25,8 @@ struct WelcomeView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    Button { router.sheet = .accept } label: {
-                        Label("Paste Invitation Link…", systemImage: "link")
+                    Button { model.openPastedInvitation(InvitationClipboard.paste()) } label: {
+                        Label("Paste Invitation Link", systemImage: "link")
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(Theme.brand)

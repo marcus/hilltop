@@ -1,6 +1,6 @@
 # Mac inbox
 
-Hilltop.app is a native SwiftUI inbox for macOS 14 or later. It shows the same conversations as the `hilltop` command, lets a person reply, follows new arrivals while open, and walks through invitations, word checks and disconnecting. A labeled example remains in **Help > Try the Example**. First launch prominently offers **Paste Invitation Link…** before profile setup.
+Hilltop.app is a native SwiftUI inbox for macOS 14 or later. It shows the same conversations as the `hilltop` command, lets a person reply, follows new arrivals while open, and walks through invitations, word checks and disconnecting. A labeled example remains in **Help > Try the Example**. First launch prominently offers **Paste Invitation Link** before profile setup.
 
 The source is the Swift package in `mac/`. It has two executable products, `Hilltop` and `HilltopUpdate`, and a `HilltopCore` library that holds everything testable: the helper client, models, the inbox view model and the app's own drafts file.
 
@@ -86,7 +86,7 @@ The helper decides whether a pending invitation supports links through `canCopyL
 
 ## Pasting an invitation link
 
-Choose **Paste Invitation Link…** in the sidebar’s **+** menu or on first launch, or **File > Open Invitation…**, then **Paste Invitation Link**. Hilltop reads the clipboard only when you choose that action. It never shows the raw link or saves it to app state. The helper validates it using the same `preview --file -` and `accept --file -` commands as files. **Open Another…** lets you replace a preview with a different link or file. Replacing, refusing or closing an invitation clears its previous Connect target, and late preview results are ignored.
+Choose **Paste Invitation Link** in the sidebar’s **+** menu or on first launch. From **File > Open Invitation…**, choose **Paste Invitation Link**. Hilltop reads the clipboard only when you choose that action. It never shows the raw link or saves it to app state. The helper validates it using the same `preview --file -` and `accept --file -` commands as files. **Open Another…** lets you replace a preview with a different link or file. Replacing, refusing or closing an invitation clears its previous Connect target, and late preview results are ignored.
 
 The website can open this empty sheet through `hilltop://open-invitation`. That exact URL carries no invitation and does not read the clipboard. Other custom URLs are ignored. Paste the private link yourself, check the names and deadline, then choose **Connect**. Opening or previewing spends nothing. First-run setup and per-chat agent choices are the same as for files.
 
@@ -121,7 +121,7 @@ Invitations needing attention are separate from Chats and collapsed Closed histo
 
 The conversation restores a saved reading anchor when present, otherwise opens at the first human-unread message. New arrivals follow only while already at the bottom. When reading earlier messages, the position stays and a new-message jump appears. Opening history, restoring a draft or copying setup text never sends or marks unseen content read.
 
-An empty connected chat offers **Copy Setup Instructions** for that exact chat, an editable suggested first message, and an explanation that connection alone does not activate an agent. The suggestion fills an empty draft only and sends nothing automatically.
+An empty connected chat offers **Copy Setup Instructions** for that exact chat, an editable suggested first message, and an explanation that connection alone does not activate an agent. The suggestion fills an empty draft only and sends nothing automatically. You can copy setup instructions again in the chat details. For multiple local agents, choose the agent by name to copy only its participant selector.
 
 ## Tests and proofs
 

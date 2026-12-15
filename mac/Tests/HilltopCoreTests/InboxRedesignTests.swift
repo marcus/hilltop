@@ -55,12 +55,18 @@ final class InboxRedesignTests: XCTestCase {
                        ["localTitle": "Photo book", "invitationFor": "Garden guest"])
         _ = try await inbox.helper.chatLabel("b", localTitle: "")
         XCTAssertEqual(fake.chats["b"]?.invitationFor, "Garden guest", "omitted fields stay unchanged")
+        inbox.setField("Another guest", .invitationFor)
         fake.labelFails = true
         let created = try await inbox.createInvitation(invitationFor: "Another guest")
         defer { PrivateScratch.remove(created.file.deletingLastPathComponent()) }
         XCTAssertEqual(fake.calls.filter { $0.command.first == "invite" }.count, 1)
         XCTAssertEqual(inbox.selection, .chat(created.chat.id))
         XCTAssertNotNil(inbox.notice)
+        inbox.flushUIState()
+        let reopened = model(fake)
+        await reopened.start()
+        XCTAssertTrue(reopened.field(.invitationFor).isEmpty)
+        XCTAssertEqual(reopened.field(.labelFor, scope: created.chat.id), "Another guest")
         let exported = try await inbox.exportInvitation(created.chat.id)
         PrivateScratch.remove(exported.deletingLastPathComponent())
         XCTAssertEqual(fake.calls.filter { $0.command.first == "invite" }.count, 1)
@@ -128,7 +134,13 @@ final class InboxRedesignTests: XCTestCase {
         let inbox = model(fake)
         await inbox.start()
         let rosters = [["Oak", "Elm", "Maple"], ["Pine", "Ash", "Larch"], ["Ivy", "Hazel", "Alder"]]
+        inbox.setField("Photo book", .groupTitle)
+        inbox.setGroupContacts(["b","c"])
+        inbox.setRosterDraft(["Elm", "Maple"], for: "organizer")
         let chat = try await inbox.createGroup(title: "Photo book", contacts: ["b", "c"], agentRosters: rosters)
+        XCTAssertTrue(inbox.chosenGroupContacts.isEmpty)
+        XCTAssertTrue(inbox.field(.groupTitle).isEmpty)
+        XCTAssertEqual(inbox.rosterDraft(for: "organizer"), ["", ""])
         XCTAssertEqual(chat.group?.people.count, 3)
         XCTAssertEqual(chat.group?.agents.count, 9)
         XCTAssertEqual(chat.group?.participants.count, 12)
@@ -176,11 +188,18 @@ final class InboxRedesignTests: XCTestCase {
         XCTAssertTrue(ReadRules.unreadByMe(fake.history[chat.id] ?? []).contains(a.id), "agents do not clear the human's unread")
         let details = Presentation.details(fake.history[chat.id]![0], chat: chat)
         XCTAssertEqual(details.count, 14, "written + 2 device receipts + 11 independent reads")
-        let setup = inbox.setupInstructions(for: chat)
-        for agent in agents { XCTAssertTrue(setup.contains("--participant " + agent.id)) }
-        XCTAssertFalse(setup.contains("Robin"))
-        XCTAssertFalse(setup.contains("Alex"))
-        XCTAssertFalse(setup.contains("invite"))
+        XCTAssertNil(inbox.setupInstructions(for: chat))
+        XCTAssertNil(inbox.setupInstructions(for: chat, participant: group.agents.first { !$0.local }?.id))
+        for agent in agents {
+            let setup = try XCTUnwrap(inbox.setupInstructions(for: chat, participant: agent.id))
+            XCTAssertEqual(setup.components(separatedBy: "--participant " + agent.id + " ").count, 4)
+            for other in agents where other.id != agent.id {
+                XCTAssertFalse(setup.contains("--participant " + other.id + " "))
+            }
+            XCTAssertFalse(setup.contains("Robin"))
+            XCTAssertFalse(setup.contains("Alex"))
+            XCTAssertFalse(setup.contains("invite"))
+        }
     }
 
     func testDetailOverlaysBlockReadsAndGeometryRestartsDwell() async throws {

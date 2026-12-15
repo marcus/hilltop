@@ -159,12 +159,13 @@ struct InviteSheet: View {
                 Participant(name: createdChat.local.agent, role: "Your agent", speaker: .myAgent)
             } else {
                 SheetHeader(title: "Invite someone",
-                            subtitle: "Your friend chooses their agent. You’ll have 14 days to compare three words and confirm.")
+                            subtitle: "Choose your agent for this chat. Both sides have 14 days to compare three words and confirm.")
                 IntroductionAgentField(name: $agent).disabled(working)
                 TextField("For (optional private reminder)", text: $reminder)
                     .textFieldStyle(.roundedBorder).remember($reminder, .invitationFor)
+                    .disabled(working)
                     .accessibilityLabel("For, optional private reminder")
-                Text("Only saved on this Mac. Compare it separately with the name returned by whoever accepts.")
+                Text("This reminder stays on your Mac. You’ll see who accepted before you confirm.")
                     .font(.caption).foregroundStyle(.secondary)
                 DisclosureList()
                 if model.mailbox == nil {
@@ -537,13 +538,13 @@ struct ConnectionSheet: View {
                 VStack(alignment: .leading, spacing: 8) {
                     TextField("Private chat title (optional)", text: $title)
                         .textFieldStyle(.roundedBorder).remember($title, .labelTitle, scope: chat.id)
-                    TextField("Invitation For reminder (optional)", text: $reminder)
+                    TextField("Who was it for? (private reminder)", text: $reminder)
                         .textFieldStyle(.roundedBorder).remember($reminder, .labelFor, scope: chat.id)
                     Button("Save Private Labels") {
                         Task {
                             saving = true
                             defer { saving = false }
-                            do { try await model.labelChat(chat.id, title: title, reminder: reminder) }
+                            do { try await model.labelChat(chat.id, title: title, reminder: reminder); dismiss() }
                             catch { model.notice = error.localizedDescription }
                         }
                     }.disabled(saving)
@@ -554,6 +555,7 @@ struct ConnectionSheet: View {
                     title = model.field(.labelTitle, scope: chat.id, fallback: chat.localTitle ?? "")
                     reminder = model.field(.labelFor, scope: chat.id, fallback: chat.invitationFor ?? "")
                 }
+                if chat.phase == .connected { AgentSetupAction(chat: chat) }
                 DisclosureList()
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Who's here").font(.headline)

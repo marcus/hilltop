@@ -74,7 +74,7 @@ struct MessageList: View {
             }
             .overlay(alignment: .bottom) {
                 if newCount > 0 && !atBottom {
-                    Button("\(newCount) new messages ↓") {
+                    Button(newCount == 1 ? "1 new message ↓" : "\(newCount) new messages ↓") {
                         proxy.scrollTo("bottom", anchor: .bottom)
                         newCount = 0
                     }
@@ -265,6 +265,42 @@ struct Composer: View {
     }
 }
 
+/// Give one local agent its own participant selector. A copied prompt never
+/// suggests that one agent should read or speak as another.
+struct AgentSetupAction: View {
+    @EnvironmentObject private var model: InboxModel
+    let chat: ChatView
+    @State private var feedback: String?
+
+    var body: some View {
+        let agents = chat.group?.agents.filter(\.local) ?? []
+        VStack(spacing: 4) {
+            if agents.count > 1 {
+                Menu("Copy Setup Instructions") {
+                    ForEach(agents) { actor in
+                        Button("For \(actor.name)") { copy(actor.id) }
+                    }
+                }.fixedSize()
+            } else {
+                Button("Copy Setup Instructions") { copy(agents.first?.id) }
+            }
+            if let feedback {
+                Text(feedback).font(.caption).foregroundStyle(.secondary)
+                    .task { try? await Task.sleep(for: .seconds(3)); if !Task.isCancelled { self.feedback = nil } }
+            }
+        }
+    }
+
+    private func copy(_ participant: String?) {
+        guard let text = model.setupInstructions(for: chat, participant: participant) else {
+            feedback = "Choose an agent in this chat."
+            return
+        }
+        NSPasteboard.general.clearContents()
+        feedback = NSPasteboard.general.setString(text, forType: .string) ? "Instructions copied" : "Couldn’t copy instructions."
+    }
+}
+
 struct ConversationView: View {
     @EnvironmentObject private var model: InboxModel
     @EnvironmentObject private var router: Router
@@ -315,18 +351,15 @@ struct ConversationView: View {
                     Image(systemName: "bubble.left.and.bubble.right").font(.system(size: 32)).foregroundStyle(Theme.brand)
                     Text(chat.phase == .connected ? "Ready for a first exchange" : "No messages").font(.title2.weight(.semibold))
                     if chat.phase == .connected {
-                        Text("Give your local agent the setup instructions for this exact chat, then send a message when you’re ready.")
+                        Text("Give your agent the instructions for this chat. You can edit the suggested message before sending it.")
                             .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 400)
-                        Button("Copy Setup Instructions") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(model.setupInstructions(for: chat), forType: .string)
-                        }
+                        AgentSetupAction(chat: chat)
                         Button("Use suggested first message") {
                             if model.draft(for: chat.id).isEmpty {
                                 model.setDraft("Please say hello and confirm you can read this chat.", for: chat.id)
                             }
                         }.disabled(!model.draft(for: chat.id).isEmpty)
-                        Text("Delivery and individual reads appear only when reported. Connecting does not start an agent.")
+                        Text("Connecting opens the chat. Your agent starts when you ask it to.")
                             .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 400)
                     }
                     Spacer(minLength: 16)
@@ -391,41 +424,62 @@ struct PairingStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if chat.phase == .waitingForPeer { ValleyArt().frame(height: 150) }
-            Label(chat.phase == .awaitingConfirmation ? "Compare three words" : Presentation.title(chat), systemImage: icon)
-                .font(.title2.weight(.semibold))
-            if let reminder = chat.invitationFor, !reminder.isEmpty, chat.phase != .waitingForPeer {
-                Text("Your private reminder · For \(reminder)").foregroundStyle(.secondary)
-                Text("Accepted as \(chat.peer.owner) · Agent \(chat.peer.agent)").fontWeight(.medium)
-                Text("Compare who accepted with your reminder, then compare the words independently.")
-                    .font(.callout).foregroundStyle(.secondary)
+            if chat.phase != .waitingForPeer {
+                Label(chat.phase == .awaitingConfirmation ? "Compare three words" : Presentation.title(chat), systemImage: icon)
+                    .font(.title2.weight(.semibold))
             }
-            if let deadline = chat.invitationDeadline {
-                Text("Both of you need to confirm by \(deadline.formatted(date: .abbreviated, time: .shortened)).")
+            if let reminder = chat.invitationFor, !reminder.isEmpty, chat.phase != .waitingForPeer {
+                Text("Your reminder · \(reminder)").foregroundStyle(.secondary)
+                Text("Accepted as \(chat.peer.owner) · Agent \(chat.peer.agent)").fontWeight(.medium)
+            }
+            if chat.phase != .waitingForPeer, let deadline = chat.invitationDeadline {
+                Text("Confirm by \(deadline.formatted(date: .abbreviated, time: .shortened)).")
                     .foregroundStyle(.secondary)
             }
             switch chat.phase {
             case .waitingForPeer:
-                Text(chat.canCopyLink == true
-                     ? "Share the private link with the other computer. After acceptance, compare three words."
-                     : "Send the file privately to the other computer. It works once. After acceptance, compare three words.")
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 12) {
-                    if chat.canCopyLink == true {
-                        Button("Copy Invitation Link") { Task { await copyLink() } }
-                            .buttonStyle(.borderedProminent).tint(Theme.brand)
-                    } else {
-                        Button("Save Invitation File…") { Task { await saveAgain() } }
-                            .buttonStyle(.borderedProminent).tint(Theme.brand)
+                VStack(spacing: 16) {
+                    ValleyArt().aspectRatio(2.48, contentMode: .fit)
+                        .frame(maxWidth: 500)
+                    Text(chat.invitationFor.flatMap { $0.isEmpty ? nil : "Waiting for \($0) to join" } ?? "Waiting for someone to join")
+                        .font(.largeTitle.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(chat.canCopyLink == true
+                         ? "Share the link privately. When the invitation is accepted, compare three words on both computers."
+                         : "Share the file privately. When the invitation is accepted, compare three words on both computers.")
+                        .font(.title3).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 420)
+                    HStack(spacing: 12) {
+                        Button {
+                            Task { if chat.canCopyLink == true { await copyLink() } else { await saveAgain() } }
+                        } label: {
+                            Label(chat.canCopyLink == true ? (copied ? "Link Copied" : "Copy Invitation Link") : "Save Invitation File…",
+                                  systemImage: copied ? "checkmark" : chat.canCopyLink == true ? "link" : "doc")
+                            .fontWeight(.semibold)
+                            .padding(.horizontal, 8)
+                        }
+                        .buttonStyle(InvitationAction())
+                        Menu {
+                            if chat.canCopyLink == true { Button("Save Invitation File…") { Task { await saveAgain() } } }
+                            Button("Cancel Invitation…", role: .destructive) { cancelInvitation = true }
+                        } label: { Label("More", systemImage: "ellipsis.circle").labelStyle(.iconOnly) }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                        .font(.title2).help("More invitation options")
+                    }.disabled(working)
+                    if let deadline = chat.invitationDeadline {
+                        Text("Confirm by \(deadline.formatted(date: .abbreviated, time: .shortened))")
+                            .font(.callout).foregroundStyle(.secondary)
                     }
-                    Menu {
-                        if chat.canCopyLink == true { Button("Save Invitation File…") { Task { await saveAgain() } } }
-                        Button("Cancel Invitation…", role: .destructive) { cancelInvitation = true }
-                    } label: { Label("More", systemImage: "ellipsis") }
-                        .menuStyle(.borderlessButton).fixedSize()
                 }
-                .disabled(working)
-                if copied { Label("Invitation link copied", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.brand) }
+                .multilineTextAlignment(.center)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity)
+                .task(id: copied) {
+                    guard copied else { return }
+                    try? await Task.sleep(for: .seconds(3))
+                    if !Task.isCancelled { copied = false }
+                }
             case .awaitingConfirmation:
                 HStack(spacing: 18) {
                     Participant(name: chat.local.agent, role: "Your agent", speaker: .myAgent)
@@ -450,7 +504,7 @@ struct PairingStep: View {
                     }
                     .disabled(working)
                 } else {
-                    Text("Before connecting, compare the same three words on both computers.")
+                    Text("Check the names, then compare the words on both computers.")
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Show the Words") { Task { await loadWords() } }
                         .buttonStyle(.borderedProminent)

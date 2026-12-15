@@ -103,22 +103,34 @@ struct Sidebar: View {
     private var filtered: [ChatView] { InboxPresentation.search(model.chats, query: search) }
 
     var body: some View {
+        let matches = filtered
+        let invitations = matches.filter { InboxPresentation.section($0) == .invitations }
+        let chats = matches.filter { InboxPresentation.section($0) == .chats }
+        let history = matches.filter { InboxPresentation.section($0) == .closed }
         List(selection: $model.selection) {
-            Section("Invitations") {
-                ForEach(filtered.filter { InboxPresentation.section($0) == .invitations }) { chat in
-                    ChatRow(chat: chat).tag(InboxModel.Selection.chat(chat.id)).id("invitation-" + chat.id)
+            if matches.isEmpty {
+                Text(search.isEmpty ? "No chats yet" : "No matching chats").foregroundStyle(.secondary)
+            }
+            if !invitations.isEmpty {
+                Section("Invitations") {
+                    ForEach(invitations) { chat in
+                        ChatRow(chat: chat).tag(InboxModel.Selection.chat(chat.id)).id("invitation-" + chat.id)
+                    }
                 }
             }
-            Section("Chats") {
-                ForEach(filtered.filter { InboxPresentation.section($0) == .chats }) { chat in
-                    ChatRow(chat: chat).tag(InboxModel.Selection.chat(chat.id)).id("chat-" + chat.id)
+            if !chats.isEmpty {
+                Section("Chats") {
+                    ForEach(chats) { chat in
+                        ChatRow(chat: chat).tag(InboxModel.Selection.chat(chat.id)).id("chat-" + chat.id)
+                    }
                 }
-                if model.chats.isEmpty { Text("No chats yet").foregroundStyle(.secondary) }
             }
-            Section {
-                DisclosureGroup("Closed", isExpanded: $closed) {
-                    ForEach(filtered.filter { InboxPresentation.section($0) == .closed }) { chat in
-                        ChatRow(chat: chat).tag(InboxModel.Selection.chat(chat.id)).id("closed-" + chat.id)
+            if !history.isEmpty {
+                Section {
+                    DisclosureGroup("Closed", isExpanded: $closed) {
+                        ForEach(history) { chat in
+                            ChatRow(chat: chat).tag(InboxModel.Selection.chat(chat.id)).id("closed-" + chat.id)
+                        }
                     }
                 }
             }
@@ -141,7 +153,7 @@ struct Sidebar: View {
             ToolbarItem {
                 Menu {
                     Button("Invite Someone…") { router.sheet = .invite }
-                    Button("Paste Invitation Link…") { router.sheet = .accept }
+                    Button("Paste Invitation Link") { model.openPastedInvitation(InvitationClipboard.paste()) }
                     Divider()
                     Button("Start a Project Group…") { router.sheet = .newGroup }
                 } label: {
@@ -180,6 +192,7 @@ struct ChatRow: View {
                     .foregroundStyle(chat.phase == .invited ? Theme.brand : .secondary)
                     .lineLimit(1)
             }
+            Spacer(minLength: 0)
             if (chat.unreadCount ?? 0) > 0 {
                 Circle().fill(Theme.brand).frame(width: 7, height: 7)
                     .accessibilityLabel("\(chat.unreadCount ?? 0) unread for you")
@@ -191,6 +204,7 @@ struct ChatRow: View {
     }
 
     private var rowSubtitle: String {
+        if chat.phase == .waitingForPeer, chat.invitationFor?.isEmpty == false { return "From " + chat.local.agent }
         if chat.isGroup, chat.phase != .connected { return Presentation.groupPhaseLabel(chat) }
         if chat.phase == .connected {
             return chat.queued > 0 ? "\(chat.queued) waiting to send" : Presentation.subtitle(chat)

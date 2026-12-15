@@ -10,8 +10,6 @@ Run the Mac adapter checks with two jobs:
 swift test --package-path mac --jobs 2 --filter 'InboxRedesignTests|GroupTests|InboxModelTests|ReceiptsAndInvitationsTests|InvitationLinkTests|UIStateStoreTests|HelperTests'
 ```
 
-The builder's final run executed 84 tests, with four real-helper tests skipped and no failures. It compiled the app without warnings. No Go files changed; combined Go checks and packaged-helper verification belong to integration.
-
 The tests cover optional old-helper fields, labels on stdin, preserving omitted label fields, one invitation after a failed reminder update, per-chat drafts and quote IDs across restart, safe form fields, reading anchors, recent activity, first human-unread selection, detail overlay read blocking, geometry-sensitive dwell, and quit/update protection for every saved field. Group checks cover the two-owner format, three owners with nine agents, fixed anchors, missing capability, unchanged legacy requests, duplicate owner labels, and separate local agent sends and read acknowledgements via participant IDs. The UI always composes as the human.
 
 ## Synthetic evidence
@@ -38,8 +36,6 @@ Rendering uses a fresh private UI store and synthetic runner, ignoring helper an
 
 Every scene has light and dark output. The app bundle uses the existing valley asset; a Swift-package development run uses the existing native hills drawing as fallback.
 
-## Integration handoff
+## Real helper
 
-The Go builder must supply `chat-label` with stdin JSON, optional `localTitle`, `invitationFor`, `lastActivity`, `unreadCount` and `supportsAgentRosters`, ordered `agentRosters` input, and roster `ownerParticipant`. No extra response shape is required by Mac. Ordinary groups omit the extension. Missing capability blocks extended groups before a helper call.
-
-Doc owns the single independent integration review, combined helper proof, release and landing. Verify the signed 0.4.1 app still exchanges ordinary direct messages with the integrated helper and that extended group negotiation, two-owner relay creation, consent and participant-specific agent checks work through the real Go implementation. The Mac builder used stub runners only. No live integrations or production actions were exercised.
+Set `HILLTOP_TEST_HELPER` to the new executable and run `swift test --package-path mac --jobs 2 --filter RealHelperTests`. This exercises private labels, fixed roster acceptance, distinct local agent messages and reads, and a quoted human reply in a group with three people and nine agents. The setup uses disposable local profiles.

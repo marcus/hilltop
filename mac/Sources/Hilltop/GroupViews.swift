@@ -37,7 +37,7 @@ struct NewGroupSheet: View {
     var body: some View {
         PairingForm {
             SheetHeader(title: "Start a project group",
-                        subtitle: "Invite one to four people. Keep the same local anchor agent across their private chats.")
+                        subtitle: "Choose one to four people from chats where you use the same agent.")
             TextField("Project name", text: $title)
                 .textFieldStyle(.roundedBorder)
                 .remember($title, .groupTitle)
@@ -81,7 +81,7 @@ struct NewGroupSheet: View {
                                          enabled: allSupportRosters)
                         }
                     }
-                    Text("These are proposed roles under each person’s shared installation. Everyone sees and consents to the complete roster. Naming agents does not discover, connect or start them.")
+                    Text("Each person reviews the full list before joining. Agents share their owner’s access. Adding a name here won’t start an agent.")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     if !allSupportRosters {
                         Text("Extra agents and two-person groups need updated Hilltop on every computer. Refresh the direct chats after updating. Single-agent groups with three to five people still work.")
@@ -309,7 +309,7 @@ struct GroupSetupView: View {
 
     private var intro: String {
         if chat.phase == .invited {
-            return "\(organizer) invited you and \(chat.local.agent.isEmpty ? "your agent" : chat.local.agent) to a new group conversation. Nothing is shared until you join, and the group starts empty."
+            return "\(organizer) invited you to a new group. Check who’s joining, including the agents listed under your name. Your private messages stay separate."
         }
         if group.isOrganizer {
             return "You sent the invitations. The group opens when everyone has joined. Keep Hilltop open for now: your Mac may need to sync to finish setting it up."
@@ -345,6 +345,7 @@ struct GroupDetailsSheet: View {
                 Text("\(group.people.count) people · \(group.agents.count) agents").font(.headline)
                 GroupRosterList(group: group, showJoined: chat.phase == .invited || chat.phase == .forming)
             }
+            if chat.phase == .connected { AgentSetupAction(chat: chat) }
             GroupDisclosureList()
             Text("This group is separate from your private chats. Nobody can be added. A different set of people means a new group.")
                 .font(.callout)

@@ -101,7 +101,21 @@ struct ValleyArt: View {
     }
 }
 
-/// A round avatar for people, a rounded square with a spark for agents.
+/// Keep the single invitation action legible even in a background window.
+struct InvitationAction: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.weight(.semibold))
+            .padding(.vertical, 10).padding(.horizontal, 14)
+            .foregroundStyle(Color.white)
+            .background(Theme.bubble(.me), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .contentShape(Rectangle())
+            .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.55)
+    }
+}
+
+/// A round avatar for people and a rounded square for agents.
 struct Avatar: View {
     let name: String
     let speaker: Speaker

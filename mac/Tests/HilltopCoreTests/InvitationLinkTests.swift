@@ -18,7 +18,13 @@ final class InvitationLinkTests: XCTestCase {
         }
         let data = try XCTUnwrap(InvitationClipboard.paste(from: board))
         XCTAssertTrue(data == fake.linkInput)
-        await review.load(data, using: HelperClient(runner: fake, state: nil))
+        let root = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inbox = InboxModel(helper: HelperClient(runner: fake, state: root),
+                               uiStore: UIStateStore(directory: root.appendingPathComponent("ui")))
+        inbox.openPastedInvitation(data)
+        await review.load(try XCTUnwrap(inbox.takeOpenedInvitation()), using: inbox.helper)
+        XCTAssertNil(inbox.takeOpenedInvitation())
         XCTAssertNotNil(review.preview)
         XCTAssertEqual(fake.calls.map { $0.command.first }, ["preview"])
     }
