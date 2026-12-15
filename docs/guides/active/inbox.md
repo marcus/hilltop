@@ -21,7 +21,7 @@ The invitation reminder and actual accepting identity must be checked separately
 After creating an invitation, set its reminder on that returned ID. Retry
 `chat-label` after an error; do not create another invitation.
 
-Unread counts reflect the local human's explicit reads, including messages from
+Unread counts are zero for closed or legacy chats that cannot record reads. In a connected v2 chat they reflect the local human's explicit reads, including messages from
 their own agent roles. The human's own messages, canceled messages and messages
 read by that human are excluded. Agent-only reads never clear the human's count.
 Fetching status or history, syncing, sending and checking never mark unseen

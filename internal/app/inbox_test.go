@@ -59,3 +59,32 @@ func TestInboxLocalLabelsAndHumanUnread(t *testing.T) {
 		t.Fatal("canceled counted as unread")
 	}
 }
+
+func TestInboxBadgeRequiresReadableChat(t *testing.T) {
+	for _, legacy := range []bool{true, false} {
+		var f fixture
+		var id string
+		if legacy {
+			f = newFixture(t)
+			id = f.pair(t)
+		} else {
+			f, id = pairV2(t)
+		}
+		msg, err := f.a.Send(id, "agent", "A new message", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !legacy {
+			syncOK(t, f.a, id)
+			syncOK(t, f.b, id)
+			syncOK(t, f.a, id)
+			if _, err := f.a.Disconnect(id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		views, err := f.a.Status(id)
+		if err != nil || len(views) != 1 || views[0].UnreadCount != 0 || views[0].LastActivity != msg.Time {
+			t.Fatalf("chat without read support has a stuck badge or lost activity (legacy=%v)", legacy)
+		}
+	}
+}

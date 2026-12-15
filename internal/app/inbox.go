@@ -55,7 +55,8 @@ func inboxView(c *Conversation, v View) View {
 		if m.Time > v.LastActivity {
 			v.LastActivity = m.Time
 		}
-		if m.Canceled || m.Outgoing && m.Author == "user" {
+		// Closed and legacy chats cannot acknowledge reads, so no badge can clear.
+		if !v.SupportsReads || v.Status != "connected" || m.Canceled || m.Outgoing && m.Author == "user" {
 			continue
 		}
 		read := false
