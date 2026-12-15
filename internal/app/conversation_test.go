@@ -2,10 +2,13 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/marcus/hilltop/internal/storage"
 )
 
 func TestConversationMentionsCatchUpAndWake(t *testing.T) {
@@ -100,6 +103,14 @@ func TestConversationMentionsCatchUpAndWake(t *testing.T) {
 	if !reflect.DeepEqual(relevant, []string{ambient.ID, localWork.ID}) {
 		t.Fatal("catch-up did not include same-computer human", relevant)
 	}
+	overview, e := f.b.CatchUp(t.Context(), "", "", false, nil)
+	if e != nil || len(overview.Conversations) != 1 || len(overview.Messages) != 0 {
+		t.Fatal("expected a body-free local overview", e)
+	}
+	row := overview.Conversations[0]
+	if row.Title == "" || row.LocalAgent != remote.Name || row.Addressed != 1 || row.Unread != 2 {
+		t.Fatal("overview lost actor or mixed explicit and ambient attention")
+	}
 	scoped, e := f.b.CatchUp(t.Context(), id, "", false, []string{localWork.ID})
 	if e != nil || len(scoped.Messages) != 1 || !scoped.Messages[0].AddressedToMe {
 		t.Fatal("notice scope leaked unrelated content", e)
@@ -133,7 +144,7 @@ func TestMentionTokenBoundariesAndReservedNames(t *testing.T) {
 	if e != nil || len(ids) != 6 {
 		t.Fatal("all agents", e)
 	}
-	for _, text := range []string{"mail@Pine.example", "https://example.test/@Pine", "x@Pine", "@Pineapple", "@Pine/path"} {
+	for _, text := range []string{"mail@Pine.example", "https://example.test/@Pine", "x@Pine", "@Pineapple", "@Pine/path", "https://example.test/?user=@Pine", "https://example.test/#@Pine"} {
 		ids, e := c.resolveMentions(text)
 		if e != nil || len(ids) > 0 {
 			t.Fatal("email, URL or longer token routed", text)
@@ -413,5 +424,28 @@ func TestPendingConversationInfoDoesNotInventPeer(t *testing.T) {
 	info, e := f.a.ConversationInfo(v.ID)
 	if e != nil || len(info.Agents) != 1 || !info.Agents[0].Local || info.Agents[0].Name != "Oak" {
 		t.Fatal("invented unknown peer", e)
+	}
+}
+
+type refusedCommit struct{ storage.Store }
+
+func (f refusedCommit) Update(v any, change func() error) error {
+	return f.Store.Update(v, func() error {
+		if e := change(); e != nil {
+			return e
+		}
+		return errors.New("synthetic storage failure")
+	})
+}
+func TestReplyNotQueuedWhenStoreRejectsCommit(t *testing.T) {
+	f, id := pairV2(t)
+	question, e := f.a.Send(id, "user", "Which layout?", "")
+	if e != nil {
+		t.Fatal(e)
+	}
+	f.a.Store = refusedCommit{f.a.Store}
+	m, _, e := f.a.Reply(t.Context(), question.ID, id, "", "The first one.", true)
+	if e == nil || m.ID != "" {
+		t.Fatal("uncommitted reply reported a durable ID")
 	}
 }

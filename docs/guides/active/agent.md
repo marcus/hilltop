@@ -17,7 +17,7 @@ hilltop catch-up --json
 hilltop conversation-info CHAT_ID --json
 ```
 
-The overview reads local state without syncing or exposing message bodies. It lists outstanding chats, unread counts and the selected participant ID. A group with several local agents instead asks you to choose `--participant`; it never guesses from names.
+The overview reads local state without syncing or exposing message bodies. Each row identifies the chat by title and ID. It shows the local agent, the selected participant ID and how many unread messages explicitly mention that agent. A group with several local agents instead asks you to choose `--participant`; it never guesses from names.
 
 An example task for the fictional agent Oak:
 

@@ -209,7 +209,11 @@ func typedMention(body, token string) bool {
 			after = mentionBoundary(r) || strings.ContainsRune(".,:;!?", r) && (end+1 == len(lower) || !strings.ContainsRune("/@", rune(lower[end+1])))
 		}
 		if before && after {
-			return true
+			// Query strings and URL fragments may contain a name after punctuation.
+			prefix := lower[strings.LastIndexFunc(lower[:i], unicode.IsSpace)+1 : i]
+			if !strings.Contains(prefix, "://") && !strings.HasPrefix(prefix, "www.") {
+				return true
+			}
 		}
 		offset = end
 	}

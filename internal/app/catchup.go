@@ -98,6 +98,9 @@ type CatchUpItem struct {
 	Context       bool   `json:"context"`
 }
 type CatchUpConversation struct {
+	Title       string `json:"title"`
+	LocalAgent  string `json:"localAgent,omitempty"`
+	Addressed   int    `json:"addressed"`
 	ID          string `json:"id"`
 	Participant string `json:"participant,omitempty"`
 	Unread      int    `json:"unread"`
@@ -128,18 +131,29 @@ func (s *Service) CatchUp(ctx context.Context, id, selected string, sync bool, i
 		out.Conversations = []CatchUpConversation{}
 		err := s.read(func(st *State) error {
 			for _, c := range st.Conversations {
-				row := CatchUpConversation{ID: c.ID}
 				if e := agentCheckable(c); e != nil {
 					continue
+				}
+				row := CatchUpConversation{ID: c.ID, Title: c.LocalTitle}
+				if row.Title == "" {
+					if c.Group != nil {
+						row.Title = c.Group.Title
+					} else {
+						row.Title = c.Local.Agent + " & " + c.Peer.Agent
+					}
 				}
 				a, e := c.selectActor("agent", "", 0)
 				if e != nil {
 					row.Reason = "choose --participant from conversation-info"
 				} else {
 					row.Participant = a.Participant
+					row.LocalAgent = a.Name
 					for _, m := range c.Messages {
 						if unreadFor(c, m, a) {
 							row.Unread++
+							if len(m.Mentions) > 0 {
+								row.Addressed++
+							}
 						}
 					}
 				}
@@ -290,7 +304,8 @@ func (s *Service) Reply(ctx context.Context, target, chat, selected, body string
 	}
 	m, err := s.SendParticipant(id, "agent", body, target, selected)
 	if err != nil {
-		return m, id, err
+		// An ID assigned inside an update does not prove the store committed.
+		return Message{}, id, err
 	}
 	if sync {
 		_, err = s.Sync(ctx, id)
