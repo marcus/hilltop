@@ -194,6 +194,8 @@ final class InboxModelTests: XCTestCase {
         XCTAssertTrue(model.offline)
         XCTAssertEqual(model.messages.last?.body, "later")
         XCTAssertEqual(model.messages.last.flatMap(Presentation.receipt), "Waiting to send")
+        XCTAssertTrue(model.notice?.contains(model.messages.last!.id) == true)
+        XCTAssertTrue(model.notice?.contains("don’t send it again") == true)
     }
 
     func testDisconnectWhileOfflineRetriesAfterRestart() async {

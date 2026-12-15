@@ -120,6 +120,55 @@ final class ConversationActionTests: XCTestCase {
         XCTAssertEqual(model.uiStore.load().fields["agreementApproval:c"], "Ask before editing files")
     }
 
+    func testSetupPromptIsPortableAndStopsForHumanVerification() async throws {
+        let prompt = InboxModel.guestSetupPrompt
+        XCTAssertTrue(prompt.contains("https://hilltop.opentangle.com/invite/"))
+        XCTAssertTrue(prompt.contains("guest-setup --json again"))
+        XCTAssertTrue(prompt.contains("independent three-word comparison"))
+        XCTAssertTrue(prompt.contains("Never confirm on their behalf"))
+        XCTAssertFalse(prompt.contains("--state"))
+        XCTAssertFalse(prompt.contains("#v2."))
+        XCTAssertFalse(prompt.contains("/Users/"))
+    }
+
+    func testFocusedReadsOnlyAcknowledgeVisibleMessagesAndPreserveDraftAndQuote() async throws {
+        let directory = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fake = FakeHilltop()
+        fake.profile = Identity(owner: "Robin", agent: "Oak")
+        fake.chats["c"] = ChatView(id: "c", status: "connected", local: fake.profile,
+                                   peer: Identity(owner: "Sam", agent: "Pine"), supportsReads: true)
+        fake.history["c"] = [
+            Message(id: "root", author: "agent", owner: "Sam", name: "Pine", body: "Original", time: 1, outgoing: false),
+            Message(id: "outside", author: "agent", owner: "Sam", name: "Pine", body: "Outside", time: 2, outgoing: false),
+            Message(id: "reply", author: "agent", owner: "Robin", name: "Oak", body: "Reply", replyTo: "root", time: 3, outgoing: true)
+        ]
+        let model = InboxModel(helper: HelperClient(runner: fake, state: directory), uiStore: UIStateStore(directory: directory.appendingPathComponent("ui")))
+        await model.start()
+        await model.selectChat("c")
+        model.setDraft("An unfinished note", for: "c")
+        model.setReply("outside", for: "c")
+        model.setReadingAnchor("outside", for: "c")
+        // Root exists in the projection but is scrolled offscreen. The hidden main transcript
+        // contributes no snapshot; only the visible reply contributes a dwell.
+        XCTAssertEqual(ReplyExchange(focusing: "reply", in: model.messages).messages.map(\.id), ["root", "reply"])
+        model.reportReading(ReadingSnapshot(chat: "c", visible: ["reply"], foreground: true))
+        await model.commitReading()
+        model.stopReading()
+        let reads = fake.calls.filter { $0.command.first == "read" }
+        XCTAssertEqual(reads.count, 1)
+        XCTAssertEqual(try JSONDecoder().decode([String].self, from: XCTUnwrap(reads.first?.stdin)), ["reply"])
+        XCTAssertTrue(fake.history["c"]![0].reads.isEmpty)
+        XCTAssertTrue(fake.history["c"]![1].reads.isEmpty)
+        XCTAssertEqual(model.readingAnchor(for: "c"), "outside")
+        XCTAssertEqual(model.replyTarget(for: "c"), "outside")
+        XCTAssertEqual(model.draft(for: "c"), "An unfinished note")
+        // A focused send must respect a deliberately chosen target outside the exchange.
+        await model.sendDraft(replyFallback: "root")
+        XCTAssertEqual(fake.history["c"]?.last?.replyTo, "outside")
+        model.flushUIState()
+    }
+
     func testOlderHelperShowsReasonAndOrdinaryMessagesStillSendOriginalText() async throws {
         let directory = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

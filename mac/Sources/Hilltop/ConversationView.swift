@@ -77,7 +77,7 @@ struct MessageList: View {
                 else if old.last?.id != current.last?.id {
                     let oldIDs = Set(old.map(\.id))
                     let added = current.filter { !oldIDs.contains($0.id) }
-                    if atBottom {
+                    if atBottom && !covered {
                         withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) }
                     } else { newCount += added.count }
                 }
@@ -169,7 +169,7 @@ struct MessageGroup: View {
                     }
                     Bubble(message: message, speaker: speaker, chat: chat, history: history,
                            focusedRoot: focusedRoot, openExchange: openExchange)
-                        .id(message.id)
+                        .id(message.id == first.id ? "bubble-" + message.id : message.id)
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                             bubbleFrame?(message.id, frame)
                         }
@@ -183,6 +183,7 @@ struct MessageGroup: View {
             }
             if speaker.isLocal { Avatar(name: first.name, speaker: speaker) } else { Spacer(minLength: 38) }
         }
+        .id(first.id)
     }
 }
 
@@ -204,13 +205,13 @@ struct Bubble: View {
 
     var body: some View {
         VStack(alignment: alignment, spacing: 5) {
-            if let parent = message.replyTo, message.id != focusedRoot {
+            if let parent = message.replyTo, message.id != focusedRoot, parent != focusedRoot {
                 Button { openExchange?(parent) } label: {
                     Label(parentLabel(parent), systemImage: "arrow.turn.up.left")
                         .lineLimit(1)
                 }
                 .buttonStyle(.plain).font(.caption2).foregroundStyle(.secondary)
-                .help("Show the original and its replies")
+                .help(message.replyTo.flatMap { id in history.first { $0.id == id } }.map { "Reply to " + Presentation.authorLabel($0, chat: chat) + ": " + $0.body } ?? "The original message is unavailable")
                 .disabled(openExchange == nil)
             }
             HStack(spacing: 6) {
@@ -239,7 +240,7 @@ struct Bubble: View {
                     }
                 if !speaker.isLocal { actions }
             }
-            if replyCount > 0, openExchange != nil {
+            if replyCount > 0, openExchange != nil, focusedRoot == nil {
                 Button { openExchange?(message.id) } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "bubble.left.and.bubble.right").imageScale(.small)
@@ -278,7 +279,8 @@ struct Bubble: View {
 
     private func parentLabel(_ id: String) -> String {
         guard let parent = history.first(where: { $0.id == id }) else { return "Earlier message unavailable" }
-        return "To " + Presentation.authorLabel(parent, chat: chat)
+        if let group = chat?.group, let id = parent.participant, let name = GroupRoster(group).shortName(id) { return "To " + name }
+        return "To " + (Speaker(parent) == .me ? "You" : parent.name)
     }
     private func reply() {
         guard let chat, chat.phase == .connected else { return }
@@ -293,6 +295,7 @@ struct Composer: View {
     let sending: Bool
     var focusToken: String? = nil
     var agents: [ConversationAgent] = []
+    var group: GroupInfo? = nil
     @State private var choosingMention = false
     @State private var dismissedQuery: String?
     let send: () -> Void
@@ -301,39 +304,39 @@ struct Composer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !agents.isEmpty, choosingMention || (MentionCompletion.query(in: text) != nil && dismissedQuery != text) {
-                MentionPicker(agents: agents, query: choosingMention ? "" : MentionCompletion.query(in: text) ?? "") { token in
+                MentionPicker(agents: agents, group: group, query: choosingMention ? "" : MentionCompletion.query(in: text) ?? "") { token in
                     text = MentionCompletion.inserting(token, into: text)
                     choosingMention = false
                     focused = true
                 } close: { choosingMention = false; dismissedQuery = text }
             }
             HStack(alignment: .bottom, spacing: 8) {
-            if !agents.isEmpty {
-                Button { choosingMention.toggle() } label: { Image(systemName: "at") }
-                    .buttonStyle(.plain).foregroundStyle(.secondary)
-                    .frame(width: 22, height: 30).help("Mention an agent")
-                    .accessibilityLabel("Mention an agent")
-            }
-            TextField(placeholder, text: $text, axis: .vertical)
-                .textFieldStyle(.plain)
-                .lineLimit(1...6)
-                .focused($focused)
-                .onSubmit(send)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .strokeBorder(Color.secondary.opacity(0.35), lineWidth: 1)
-                )
-            Button(action: send) {
-                Image(systemName: "arrow.up.circle.fill")
-                    .font(.system(size: 26))
-                    .foregroundStyle(canSend ? Theme.brand : Color.secondary.opacity(0.5))
-            }
-            .buttonStyle(.plain)
-            .disabled(!canSend)
-            .keyboardShortcut(.return, modifiers: .command)
-            .accessibilityLabel("Send")
+                if !agents.isEmpty {
+                    Button { choosingMention.toggle() } label: { Image(systemName: "at") }
+                        .buttonStyle(.plain).foregroundStyle(.secondary)
+                        .frame(width: 22, height: 30).help("Mention an agent")
+                        .accessibilityLabel("Mention an agent")
+                }
+                TextField(placeholder, text: $text, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .lineLimit(1...6)
+                    .focused($focused)
+                    .onSubmit(send)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(
+                        RoundedRectangle(cornerRadius: 15, style: .continuous)
+                            .strokeBorder(Color.secondary.opacity(0.35), lineWidth: 1)
+                    )
+                Button(action: send) {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.system(size: 26))
+                        .foregroundStyle(canSend ? Theme.brand : Color.secondary.opacity(0.5))
+                }
+                .buttonStyle(.plain)
+                .disabled(!canSend)
+                .keyboardShortcut(.return, modifiers: .command)
+                .accessibilityLabel("Send")
             }
         }
         .padding(.horizontal, 16)
@@ -357,11 +360,7 @@ struct AgentSetupAction: View {
     var body: some View {
         let agents = chat.group?.agents.filter(\.local) ?? []
         VStack(spacing: 8) {
-            Button("Copy Remote Guest Setup Prompt") {
-                NSPasteboard.general.clearContents()
-                feedback = NSPasteboard.general.setString(InboxModel.guestSetupPrompt, forType: .string)
-                    ? "Guest prompt copied · share separately from the invitation" : "Couldn’t copy prompt."
-            }
+            GuestSetupAction()
             if agents.count > 1 {
                 Menu("Copy Setup Instructions") {
                     ForEach(agents) { actor in
@@ -406,7 +405,7 @@ struct ConversationView: View {
                 conversation
             }
         }
-                .onExitCommand {
+        .onExitCommand {
             if focusedMessage != nil { focusedMessage = nil }
             else { model.setReply(nil, for: chat.id) }
         }
@@ -489,9 +488,9 @@ struct ConversationView: View {
                 }
                 Composer(text: Binding(get: { model.draft(for: chat.id) },
                                        set: { model.setDraft($0, for: chat.id) }),
-                         placeholder: chat.isGroup ? "Message the group as \(chat.local.owner)" : "Message as \(chat.local.owner)",
+                         placeholder: focusedMessage != nil ? "Reply as \(chat.local.owner)" : chat.isGroup ? "Message the group as \(chat.local.owner)" : "Message as \(chat.local.owner)",
                          sending: model.sending, focusToken: model.replyTarget(for: chat.id),
-                         agents: model.conversationInfos[chat.id]?.agents ?? []) {
+                         agents: model.conversationInfos[chat.id]?.agents ?? [], group: chat.group) {
                     let root = focusedMessage.map { ReplyExchange(focusing: $0, in: model.messages).rootID }
                     Task { await model.sendDraft(replyFallback: model.messages.contains(where: { $0.id == root }) ? root : nil) }
                 }
@@ -571,6 +570,7 @@ struct PairingStep: View {
                         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                         .font(.title2).help("More invitation options")
                     }.disabled(working)
+                    GuestSetupAction()
                     if let deadline = chat.invitationDeadline {
                         Text("Confirm by \(deadline.formatted(date: .abbreviated, time: .shortened))")
                             .font(.callout).foregroundStyle(.secondary)

@@ -8,6 +8,7 @@ struct ConversationEvidenceView: View {
     let chat: ChatView
     @State private var editing = false
     var expanded = false
+    var evidenceOnly = false
     @State private var healthExpanded = false
     @State private var purpose = ""
     @State private var initiation = ""
@@ -15,6 +16,13 @@ struct ConversationEvidenceView: View {
     @State private var suggestions = ""
     @State private var approval = ""
     @State private var seeded = false
+
+    init(chat: ChatView, expanded: Bool = false, evidenceOnly: Bool = false, editing: Bool = false) {
+        self.chat = chat
+        self.expanded = expanded
+        self.evidenceOnly = evidenceOnly
+        self._editing = State(initialValue: editing)
+    }
 
     private var info: ConversationInfo? { model.conversationInfos[chat.id] }
     private var busy: Bool { model.conversationActions.contains(chat.id) }
@@ -26,37 +34,39 @@ struct ConversationEvidenceView: View {
                 Button("Refresh Evidence") { Task { await model.loadConversationInfo(chat.id) } }
             }
             if let info {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text("Shared agreement").font(.headline)
-                        Spacer()
-                        if chat.phase == .connected, info.canPropose != false {
-                            Button(editing ? "Close Draft" : info.agreement == nil ? "Propose…" : "Revise…") { editing.toggle() }
-                        }
-                    }
-                    if let agreement = info.agreement {
-                        Text(agreement.summary).font(.callout.weight(.medium)).foregroundStyle(Theme.brand)
-                        Text("Proposed by \(agreement.author)").font(.caption).foregroundStyle(.secondary)
-                        ForEach(Array(agreement.text.rows.enumerated()), id: \.offset) { _, row in
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(row.0).font(.caption).foregroundStyle(.secondary)
-                                Text(row.1).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                if !evidenceOnly {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("Shared agreement").font(.headline)
+                            Spacer()
+                            if chat.phase == .connected, info.canPropose != false {
+                                Button(editing ? "Close Draft" : info.agreement == nil ? "Propose…" : "Revise…") { editing.toggle() }
                             }
                         }
-                        if agreement.acceptedLocally != true, chat.phase == .connected {
-                            Button("Agree to This Version") {
-                                Task { await model.acceptAgreement(chat.id, proposal: agreement.id) }
-                            }.disabled(busy)
-                        } else if agreement.acceptedLocally == true {
-                            Label("You agreed to this version", systemImage: "checkmark").font(.caption).foregroundStyle(.secondary)
+                        if let agreement = info.agreement {
+                            Text(agreement.summary).font(.callout.weight(.medium)).foregroundStyle(Theme.brand)
+                            Text("Proposed by \(agreement.author)").font(.caption).foregroundStyle(.secondary)
+                            ForEach(Array(agreement.text.rows.enumerated()), id: \.offset) { _, row in
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(row.0).font(.caption).foregroundStyle(.secondary)
+                                    Text(row.1).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                            if agreement.acceptedLocally != true, chat.phase == .connected {
+                                Button("Agree to This Version") {
+                                    Task { await model.acceptAgreement(chat.id, proposal: agreement.id) }
+                                }.disabled(busy)
+                            } else if agreement.acceptedLocally == true {
+                                Label("You agreed to this version", systemImage: "checkmark").font(.caption).foregroundStyle(.secondary)
+                            }
+                        } else {
+                            Text("No shared agreement yet. Propose what this conversation is for and how you’d like people and agents to participate.")
+                                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
-                    } else {
-                        Text("No shared agreement yet. Propose what this conversation is for and how you’d like people and agents to participate.")
-                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text("A mention asks for attention. An agreement records expectations. Neither grants permission to use a computer, files or accounts.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        if editing { agreementEditor }
                     }
-                    Text("A mention asks for attention. An agreement records expectations. Neither grants permission to use a computer, files or accounts.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    if editing { agreementEditor }
                 }
                 DisclosureGroup(isExpanded: Binding(get: { expanded || healthExpanded }, set: { healthExpanded = $0 })) {
                     evidence(info).padding(.top, 10)
@@ -71,16 +81,36 @@ struct ConversationEvidenceView: View {
     private var agreementEditor: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Proposal draft").font(.subheadline.weight(.semibold))
-            TextField("Purpose (required)", text: $purpose, axis: .vertical)
-                .remember($purpose, .agreementPurpose, scope: chat.id)
-            TextField("Who starts an exchange?", text: $initiation, axis: .vertical)
-                .remember($initiation, .agreementInitiation, scope: chat.id)
-            TextField("When should agents reply?", text: $replies, axis: .vertical)
-                .remember($replies, .agreementReplies, scope: chat.id)
-            TextField("When are suggestions welcome?", text: $suggestions, axis: .vertical)
-                .remember($suggestions, .agreementSuggestions, scope: chat.id)
-            TextField("What needs explicit approval?", text: $approval, axis: .vertical)
-                .remember($approval, .agreementApproval, scope: chat.id)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Purpose").font(.caption).foregroundStyle(.secondary)
+                TextField("Purpose (required)", text: $purpose, axis: .vertical)
+                    .accessibilityLabel("Purpose")
+                    .remember($purpose, .agreementPurpose, scope: chat.id)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Starting an exchange").font(.caption).foregroundStyle(.secondary)
+                TextField("Who starts an exchange?", text: $initiation, axis: .vertical)
+                    .accessibilityLabel("Starting an exchange")
+                    .remember($initiation, .agreementInitiation, scope: chat.id)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Replies").font(.caption).foregroundStyle(.secondary)
+                TextField("When should agents reply?", text: $replies, axis: .vertical)
+                    .accessibilityLabel("Replies")
+                    .remember($replies, .agreementReplies, scope: chat.id)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Suggestions").font(.caption).foregroundStyle(.secondary)
+                TextField("When are suggestions welcome?", text: $suggestions, axis: .vertical)
+                    .accessibilityLabel("Suggestions")
+                    .remember($suggestions, .agreementSuggestions, scope: chat.id)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Ask before acting").font(.caption).foregroundStyle(.secondary)
+                TextField("What needs explicit approval?", text: $approval, axis: .vertical)
+                    .accessibilityLabel("Ask before acting")
+                    .remember($approval, .agreementApproval, scope: chat.id)
+            }
             Text("Up to 512 UTF-8 bytes per field. A revision starts a new version for everyone to consider.")
                 .font(.caption).foregroundStyle(.secondary)
             Button("Share Proposal") {
@@ -93,7 +123,8 @@ struct ConversationEvidenceView: View {
         }
         .textFieldStyle(.roundedBorder)
         .onAppear {
-            guard !seeded else { return }; seeded = true
+            guard !seeded else { return }
+            seeded = true
             if let a = info?.agreement {
                 purpose = model.field(.agreementPurpose, scope: chat.id, fallback: a.purpose)
                 initiation = model.field(.agreementInitiation, scope: chat.id, fallback: a.initiation ?? "")
@@ -118,14 +149,17 @@ struct ConversationEvidenceView: View {
             ForEach(info.agents) { agent in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text(agent.name).fontWeight(.medium)
+                        Text(chat.group.flatMap { GroupRoster($0).shortName(agent.id) } ?? agent.name).fontWeight(.medium)
                         Text(agent.mention).foregroundStyle(Theme.brand)
-                        Text("· \(agent.owner)").foregroundStyle(.secondary)
+                        Text("· \(chat.group.flatMap { GroupRoster($0).shortName(agent.ownerParticipant) } ?? agent.owner)").foregroundStyle(.secondary)
                     }.font(.callout)
                     if let check = agent.lastCheck { fact("Last observed check", check) }
                     else { Text("No check evidence available").font(.caption).foregroundStyle(.secondary) }
                     if let read = agent.lastRead { fact("Last explicit read", read) }
-                    else { Text("No read evidence available").font(.caption).foregroundStyle(.secondary) }
+                    if let messageID = agent.lastReadMessage {
+                        Text("Read acknowledgment for message " + messageID).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                    if agent.lastRead == nil { Text("No read evidence available").font(.caption).foregroundStyle(.secondary) }
                 }
             }
             if let test = info.test {
@@ -142,7 +176,7 @@ struct ConversationEvidenceView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             if chat.phase == .connected {
-                Text("Send one visible test message. It may wake configured agents. It won’t run a model or grant permissions.")
+                Text("Send one visible test message. It may wake configured agents. It doesn’t grant permissions.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button("Test Connection") { Task { await model.testConnection(chat.id) } }.disabled(busy)

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import HilltopCore
 
@@ -31,7 +32,10 @@ struct FocusedExchangeView: View {
                     .font(.caption).foregroundStyle(.secondary).padding(12)
             }
             MessageList(messages: exchange.messages, chat: chat, covered: covered, allMessages: model.messages,
-                        focusedRoot: exchange.rootID, openExchange: { jump = $0 }, initialTarget: exchange.original?.id,
+                        focusedRoot: exchange.rootID, openExchange: { id in
+                            jump = nil
+                            DispatchQueue.main.async { jump = id }
+                        }, initialTarget: exchange.original?.id,
                         persistAnchor: false, scrollRequest: jump)
                 .id(exchange.rootID)
         }
@@ -41,10 +45,16 @@ struct FocusedExchangeView: View {
 
 struct MentionPicker: View {
     let agents: [ConversationAgent]
+    var group: GroupInfo? = nil
     var query = ""
     let select: (String) -> Void
     let close: () -> Void
 
+    private var matches: [ConversationAgent] {
+        agents.filter { query.isEmpty || $0.mention.lowercased().contains(query.lowercased()) || $0.name.localizedCaseInsensitiveContains(query) }
+    }
+    private var showsAll: Bool { query.isEmpty || "agents".hasPrefix(query.lowercased()) }
+    private var count: Int { matches.count + (showsAll ? 1 : 0) }
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
@@ -55,14 +65,18 @@ struct MentionPicker: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    if query.isEmpty || "agents".hasPrefix(query.lowercased()) {
+                    if showsAll {
                         option(name: "All agents", detail: "Everyone’s agents", token: "@agents")
                     }
-                    ForEach(agents.filter { query.isEmpty || $0.mention.lowercased().contains(query.lowercased()) || $0.name.localizedCaseInsensitiveContains(query) }) { agent in
-                        option(name: agent.name, detail: agent.local ? "\(agent.owner) · This Mac" : agent.owner, token: agent.mention)
+                    ForEach(matches) { agent in
+                        let roster = group.map(GroupRoster.init)
+                        let owner = roster?.shortName(agent.ownerParticipant) ?? agent.owner
+                        option(name: roster?.shortName(agent.id) ?? agent.name,
+                               detail: agent.local ? "\(owner) · This Mac" : owner, token: agent.mention)
                     }
+                    if count == 0 { Text("No matching agent").font(.callout).foregroundStyle(.secondary).padding(.vertical, 6) }
                 }
-            }.frame(maxHeight: 150)
+            }.frame(height: CGFloat(max(1, min(4, count))) * 30)
         }
         .padding(12)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
@@ -77,5 +91,26 @@ struct MentionPicker: View {
                 Text(token).foregroundStyle(Theme.brand)
             }.font(.callout).padding(.vertical, 6).padding(.horizontal, 4).contentShape(Rectangle())
         }.buttonStyle(.plain)
+    }
+}
+
+/// A guest can receive this before joining. It is separate from every invitation capability.
+struct GuestSetupAction: View {
+    @State private var copied = false
+    var body: some View {
+        VStack(spacing: 4) {
+            Button("Copy Remote Guest Setup Prompt") {
+                NSPasteboard.general.clearContents()
+                copied = NSPasteboard.general.setString(InboxModel.guestSetupPrompt, forType: .string)
+            }
+            if copied {
+                Text("Guest prompt copied · share separately from the invitation")
+                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .task {
+                        try? await Task.sleep(for: .seconds(3))
+                        if !Task.isCancelled { copied = false }
+                    }
+            }
+        }
     }
 }

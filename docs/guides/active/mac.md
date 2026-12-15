@@ -4,7 +4,7 @@ Hilltop.app is a native SwiftUI inbox for macOS 14 or later. It shows the same c
 
 The source is the Swift package in `mac/`. It has two executable products, `Hilltop` and `HilltopUpdate`, and a `HilltopCore` library that holds everything testable: the helper client, models, the inbox view model and the app's own drafts file.
 
-See [project groups](mac-groups.md) for starting a group with connected friends and [Mac updates](distribution.md) for the built-in update menu.
+See [following replies, mentions and shared agreements](mac-conversations.md), [project groups](mac-groups.md) for starting a group with connected friends and [Mac updates](distribution.md) for the built-in update menu.
 
 ## How the app talks to Hilltop
 
@@ -19,6 +19,10 @@ The app never reads or writes the service's files. Every action runs the bundled
 | Refresh and automatic sync | `sync ID` for each live conversation, the open one first |
 | Reply as the person | `send ID --as user --file -` (body on stdin), optionally `--reply-to MESSAGE_ID`, then `sync ID` |
 | Private title or invitation reminder | `chat-label ID --file -` with either or both `localTitle` and `invitationFor` on stdin; empty string clears, omission preserves |
+| Conversation evidence and agent tokens | `conversation-info ID` (read-only) |
+| Propose expectations | `agreement ID --file -` with purpose and optional shared text fields on stdin, then `sync ID` |
+| Agree to the exact proposal | `agreement ID --accept MESSAGE_ID`, then `sync ID` |
+| Explicit visible connection test | `test-connection ID`, then `sync ID` |
 | Example | `demo`, then `demo --file -` once with the sample message on stdin |
 | Mailbox check | `mailbox` (configured flag and origin, never the grant) |
 | Add a mailbox file | `mailbox --file -` (file contents on stdin) |
@@ -42,7 +46,7 @@ The helper is `Contents/Helpers/hilltop` inside the bundle. Outside a bundle, su
 | Normal | the helper's default per-user directory | `~/Library/Application Support/Hilltop/ui.json` |
 | `--state DIR` | `DIR`, exactly as `hilltop --state DIR` | `DIR/mac-app/ui.json` |
 
-The app does not use UserDefaults for its own data. Drafts, quoted target IDs, reading anchors and safe form fields persist through switching conversations and relaunching. Safe fields include profile names, invitation reminders, agent roster proposals, the group title, search and unfinished label edits. Invitation paste input and verification words stay only in memory. The example lives only in memory and is never saved. A window marked **Test state** in the toolbar was launched with `--state`.
+The app does not use UserDefaults for its own data. Drafts, quoted target IDs, reading anchors and safe form fields persist through switching conversations and relaunching. Safe fields include profile names, invitation reminders, agent roster proposals, the group title, search, unfinished label edits and shared-agreement drafts. Invitation paste input and verification words stay only in memory. The example lives only in memory and is never saved. A window marked **Test state** in the toolbar was launched with `--state`.
 
 ## Try the first launch without touching real state
 
@@ -102,7 +106,7 @@ The sheet previews the invitation on this Mac only: who sent it, their agent, wh
 
 ## Reads
 
-Each message shows delivery and reads as separate pieces: **Delivered · Read by Sam and Finch**. People and agents are listed by name; the details popover (click the status, or **Message Details** in a bubble's context menu) lists every other participant with the time they read it or **Not read yet**. A read means the message appeared on that person's screen, or that agent marked it read with `hilltop read ID --as agent`. It doesn't mean they acted on it. Routine receipts appear at the end of each speaker’s run. Failures remain visible. Every message has visible native **Reply** and **Details** actions. Reply shows a quote preview; the person can edit the draft, cancel the quote with Escape, and send with Return or Command-Return.
+Each message shows delivery and reads as separate pieces: **Delivered · Read by Sam and Finch**. People and agents are listed by name; the details popover (click the status, or **Message Details** in a bubble's context menu) lists every other participant with the time they read it or **Not read yet**. A read means the message appeared on that person's screen, or that agent marked it read with `hilltop read ID --as agent`. It doesn't mean they acted on it. Routine receipts appear on the latest message. Queued messages and failures remain visible. Hover, keyboard focus or a context click opens message actions; VoiceOver provides Reply and Message Details. A small reply count opens a focused exchange while retaining your place in the main transcript. Reply shows a quote preview; the person can edit the draft and send with Return or Command-Return. Escape returns from an exchange, then cancels a selected quote. See [Follow a conversation](mac-conversations.md).
 
 The app marks reads only for the person, never for their agent, and only when all of these hold:
 
@@ -121,7 +125,7 @@ Select the Invitations heading to collapse or expand that section. Hilltop remem
 
 The conversation restores a saved reading anchor when present, otherwise opens at the first human-unread message. New arrivals follow only while already at the bottom. When reading earlier messages, the position stays and a new-message jump appears. Opening history, restoring a draft or copying setup text never sends or marks unseen content read.
 
-An empty connected chat offers **Copy Setup Instructions** for that exact chat, an editable suggested first message, and an explanation that connection alone does not activate an agent. The suggestion fills an empty draft only and sends nothing automatically. You can copy setup instructions again in the chat details. For multiple local agents, choose the agent by name to copy only its participant selector.
+An empty connected chat offers **Copy Setup Instructions** for that exact chat, an editable suggested first message, and an explanation that connection alone does not activate an agent. The suggestion fills an empty draft only and sends nothing automatically. You can copy setup instructions again in the chat details. For multiple local agents, choose the agent by name to copy only its participant selector. A separate remote guest setup prompt contains no invitation or private profile data.
 
 ## Tests and proofs
 
@@ -145,7 +149,7 @@ To render first launch, the example before and after a reply, a sample with all 
 .build/debug/Hilltop --render-proofs /path/to/proof-dir
 ```
 
-It uses a synthetic runner and a fresh private UI store, renders offscreen windows, never activates, prints structured output and exits. It ignores `--state` and `--helper` for rendering, accesses no real profile or notices, and runs no helper processes. Link proofs contain no private links or comparison words. They include the empty paste sheet, copied feedback, and the entire sidebar with waiting and word-check views at 780 × 540 and 980 × 680 in both appearances. Larger-room proofs include three people and nine agents at both sizes, duplicate labels, independent receipts, full owner-grouped roster, consent and a preserved quoted draft. Repeat `--proof-only PREFIX` to render selected scenes, for example `--proof-only room-12 --proof-only full-`. The combined packaged-helper and network proof is a separate integration check.
+It uses a synthetic runner and a fresh private UI store, renders offscreen windows, never activates, prints structured output and exits. It ignores `--state` and `--helper` for rendering, accesses no real profile or notices, and runs no helper processes. Link proofs contain no private links or comparison words. They include the empty paste sheet, copied feedback, and the entire sidebar with waiting and word-check views at 780 × 540 and 980 × 680 in both appearances. Larger-room proofs include three people and nine agents at both sizes, duplicate labels, independent receipts, full owner-grouped roster, consent and a preserved quoted draft. Repeat `--proof-only PREFIX` to render selected scenes, for example `--proof-only room-12 --proof-only full-`. Shared-conversation scenes use `--proof-only conversation-060` for direct and 12-member chronological and focused views, nested replies, two people replying to one message, mention pickers, details, pending and accepted agreements, proposal drafts and connection evidence. Both window sizes and appearances use the same synthetic CLI adapter. The combined packaged-helper and network proof is a separate integration check.
 
 ## Limits
 

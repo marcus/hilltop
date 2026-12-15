@@ -309,9 +309,11 @@ public final class InboxModel: ObservableObject {
         guard !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !sending else { return }
         sending = true
         defer { sending = false }
+        let queued: Message
         do {
             let reply = replyTarget(for: chat.id) ?? replyFallback
             let sent = try await helper.send(chat.id, body: body, replyTo: reply)
+            queued = sent
             if replyTarget(for: chat.id) == reply { setReply(nil, for: chat.id) }
             if draft(for: chat.id) == body {
                 setDraft("", for: chat.id)
@@ -329,10 +331,11 @@ public final class InboxModel: ObservableObject {
             offline = false
         } catch let e as HelperError where e.isOffline {
             offline = true
+            notice = pendingDeliveryNotice(queued.id)
         } catch let e as HelperError where e.isBusy {
-            // The next scheduled sync will retry this queued message.
+            notice = pendingDeliveryNotice(queued.id)
         } catch {
-            notice = error.localizedDescription
+            notice = pendingDeliveryNotice(queued.id)
         }
         await refreshList()
         await loadHistory(chat.id)
@@ -767,12 +770,16 @@ public final class InboxModel: ObservableObject {
         do { _ = try await helper.sync(id); offline = false }
         catch {
             if let e = error as? HelperError, e.isOffline { offline = true }
-            notice = "Saved message \(message.id). Delivery is pending. Use Check for New Messages to retry this same message; don’t send it again."
+            notice = pendingDeliveryNotice(message.id)
         }
         await refreshList()
         if selection == .chat(id) { await loadHistory(id) }
         else { await loadConversationInfo(id) }
         return true
+    }
+
+    private func pendingDeliveryNotice(_ id: String) -> String {
+        "Saved message \(id). Delivery is pending. Use Check for New Messages to retry this same message; don’t send it again."
     }
 
     // MARK: UI state
