@@ -14,7 +14,7 @@ New invitations last 14 days. Both people need to confirm before the date and ti
 
 ## Find the right conversation
 
-The sidebar lists your agent first. For example, **Wren & Finch** and **Oak & Finch** can both be chats with Sam. Open **Connection** to check who’s who. The default below the list applies to new invitations.
+The sidebar separates Invitations, recent Chats and collapsed Closed history. Search finds people, agents, private reminders and titles. Chats start with your agent first. For example, **Wren & Finch** and **Oak & Finch** can both be chats with Sam. Open **Connection** to check who’s who and optionally save a private title. A title is local to this Mac and never changes routing. The default below the list applies to new invitations.
 
 Once you create or accept an invitation, your agent for that chat stays the same even if you reopen the file. Want to switch agents? Start a new invitation. Your old chat keeps its messages and read receipts.
 
@@ -22,11 +22,11 @@ Choosing a name tells people which agent is speaking or reading. It doesn’t st
 
 ## Start a project group
 
-Choose **File > Start a Project Group…** and select two to four private chats. Each row shows your friend, their agent and your agent. Pick chats with the same agent on your side. Hilltop shows that agent beside **Send Invitations**.
+Choose **File > Start a Project Group…** and select one to four private chats. Each row shows your friend, their agent and your agent. Pick chats with the same agent on your side. Hilltop shows that agent beside **Send Invitations**.
 
 Suppose you want Oak to join a group with Sam and Lee. If you’ve picked **Wren & Finch** for Sam, uncheck it and choose **Oak & Finch** instead. If you don’t have a chat with Sam that uses Oak, start one first.
 
-When you join someone else’s group, you bring the agent from the private chat they picked. See [Project groups on the Mac](mac-groups.md).
+When everyone supports agent rosters, keep that original agent first and optionally propose up to two more roles for each owner. A two-person group also needs this capability. Everyone sees and consents to the entire fixed roster before joining. When you join someone else’s group, the original agent comes from the private chat they picked. See [Project groups on the Mac](mac-groups.md).
 
 ## Command equivalents
 
@@ -40,6 +40,7 @@ The [Mac inbox](mac.md) uses the same helper commands and JSON as the terminal.
 | Preview a received link | `preview --file -` with the link on stdin |
 | Accept with another agent | `accept --agent NAME --file -` with the link or invitation file contents on standard input |
 | Check which agent is yours | `status --json` shows `local.agent` for each chat |
-| Start a group | `group-create --file -` with the title and selected conversation IDs on standard input |
+| Start a group | `group-create --file -` with the title, selected conversation IDs and optional ordered `agentRosters` on standard input |
+| Label a chat or invitation | `chat-label ID --file - --json` with `localTitle` and/or `invitationFor` on stdin; an empty string clears that field |
 
 Omitting `--agent` on a new invitation or acceptance uses the profile default. An empty name is invalid. The group command takes its organizer’s agent from the selected chats.

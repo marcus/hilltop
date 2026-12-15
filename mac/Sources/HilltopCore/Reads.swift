@@ -36,11 +36,14 @@ public struct ReadingSnapshot: Equatable, Sendable {
     public var chat: String
     public var visible: Set<String>
     public var foreground: Bool
+    /// Frames make even a small movement restart the dwell, while the same IDs remain visible.
+    public var geometry: [String: CGRect]
 
-    public init(chat: String, visible: Set<String>, foreground: Bool) {
+    public init(chat: String, visible: Set<String>, foreground: Bool, geometry: [String: CGRect] = [:]) {
         self.chat = chat
         self.visible = visible
         self.foreground = foreground
+        self.geometry = geometry
     }
 }
 

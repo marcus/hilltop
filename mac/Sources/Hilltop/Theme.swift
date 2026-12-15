@@ -87,6 +87,20 @@ struct HillsArt: View {
     }
 }
 
+/// The shipped valley illustration, with the existing native drawing as a development fallback.
+struct ValleyArt: View {
+    var body: some View {
+        GeometryReader { geo in
+            if let url = Bundle.main.url(forResource: "valley", withExtension: "webp"), let image = NSImage(contentsOf: url) {
+                Image(nsImage: image).resizable().scaledToFill()
+                    .frame(width: geo.size.width, height: geo.size.height).clipped()
+            } else { HillsArt() }
+        }
+        .clipShape(Ellipse())
+        .accessibilityHidden(true)
+    }
+}
+
 /// A round avatar for people, a rounded square with a spark for agents.
 struct Avatar: View {
     let name: String
@@ -97,8 +111,8 @@ struct Avatar: View {
         ZStack {
             if speaker.isAgent {
                 RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).fill(Theme.avatar(speaker).opacity(0.18))
-                Image(systemName: "sparkle")
-                    .font(.system(size: size * 0.46, weight: .semibold))
+                Text(Presentation.initials(name))
+                    .font(.system(size: size * 0.34, weight: .semibold, design: .rounded))
                     .foregroundStyle(Theme.avatar(speaker))
             } else {
                 Circle().fill(speaker == .me ? Theme.bubble(.me) : Theme.avatar(speaker))

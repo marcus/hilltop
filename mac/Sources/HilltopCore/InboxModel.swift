@@ -23,6 +23,7 @@ public final class InboxModel: ObservableObject {
     @Published public private(set) var profile = Identity(owner: "", agent: "")
     @Published public private(set) var chats: [ChatView] = []
     @Published public private(set) var messages: [Message] = []
+    @Published public private(set) var loadingHistory = false
     @Published public private(set) var example: DemoResult?
     @Published public private(set) var exampleReplied = false
     @Published public var exampleDraft = ""
@@ -46,6 +47,12 @@ public final class InboxModel: ObservableObject {
     /// Where the notice banner floats over the conversation, in window coordinates, so messages
     /// under it don't count as read. Empty when no notice shows.
     public var noticeFrame: CGRect = .zero
+    @Published private var readingOverlays: Set<UUID> = []
+    public var readingCovered: Bool { !readingOverlays.isEmpty }
+    public func setReadingOverlay(_ id: UUID, visible: Bool) {
+        if visible { readingOverlays.insert(id); stopReading() }
+        else { readingOverlays.remove(id) }
+    }
     @Published public private(set) var pendingReads: [String: Set<String>] = [:]
     @Published public var selection: Selection? {
         didSet { if oldValue != selection { selectionChanged() } }
@@ -55,7 +62,7 @@ public final class InboxModel: ObservableObject {
     public let uiStore: UIStateStore
     public let isolated: Bool
     public let exampleSuggestion = "Keep Share visible. Move Export into the menu."
-    private var uiState: UIState
+    @Published private var uiState: UIState
     private var saveTask: Task<Void, Never>?
     private var autoSyncTask: Task<Void, Never>?
     private var historyLoad = 0
@@ -187,6 +194,7 @@ public final class InboxModel: ObservableObject {
             // A group waiting for this person's answer comes first.
             if (a.phase == .invited) != (b.phase == .invited) { return a.phase == .invited }
             if a.phase.isLive != b.phase.isLive { return a.phase.isLive }
+            if (a.lastActivity ?? 0) != (b.lastActivity ?? 0) { return (a.lastActivity ?? 0) > (b.lastActivity ?? 0) }
             return Presentation.title(a).localizedStandardCompare(Presentation.title(b)) == .orderedAscending
         }
     }
@@ -197,14 +205,24 @@ public final class InboxModel: ObservableObject {
             uiState.selected = id
             scheduleSave()
             messages = []
+            loadingHistory = true
             historyTask = Task { await loadHistory(id) }
         }
+    }
+
+    /// Select and await the selection's existing load. Used by deterministic local proofs.
+    public func selectChat(_ id: String) async {
+        guard chats.contains(where: { $0.id == id }) else { return }
+        selection = .chat(id)
+        await historyTask?.value
     }
 
     public func loadHistory(_ id: String) async {
         guard selection == .chat(id) else { return }
         historyLoad += 1
         let ticket = historyLoad
+        loadingHistory = true
+        defer { if ticket == historyLoad { loadingHistory = false } }
         do {
             let list = try await helper.history(id)
             if ticket == historyLoad, selection == .chat(id) { messages = list }
@@ -288,7 +306,9 @@ public final class InboxModel: ObservableObject {
         sending = true
         defer { sending = false }
         do {
-            let sent = try await helper.send(chat.id, body: body)
+            let reply = replyTarget(for: chat.id)
+            let sent = try await helper.send(chat.id, body: body, replyTo: reply)
+            if replyTarget(for: chat.id) == reply { setReply(nil, for: chat.id) }
             if draft(for: chat.id) == body {
                 setDraft("", for: chat.id)
                 flushUIState()
@@ -337,14 +357,14 @@ public final class InboxModel: ObservableObject {
     /// Starts a fixed group with the people from these direct chats, then syncs the group and
     /// those chats so the invitations go out. Nothing from the direct chats is shared.
     @discardableResult
-    public func createGroup(title: String, contacts: [String]) async throws -> ChatView {
+    public func createGroup(title: String, contacts: [String], agentRosters: [[String]]? = nil) async throws -> ChatView {
         membershipChanges += 1
         defer { membershipChanges -= 1 }
-        if let reason = GroupRules.refusal(title: title, contacts: contacts, eligible: groupContacts) {
+        if let reason = GroupRules.refusal(title: title, contacts: contacts, eligible: groupContacts, agentRosters: agentRosters) {
             throw Refusal(message: reason)
         }
         let chat = try await helper.groupCreate(title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-                                                contacts: contacts)
+                                                contacts: contacts, agentRosters: agentRosters)
         await syncQuietly([chat.id] + contacts)
         await refreshList()
         selection = .chat(chat.id)
@@ -416,16 +436,23 @@ public final class InboxModel: ObservableObject {
     /// directory the caller must remove after saving or cancelling.
     /// Without `relay`, the invitation uses this Mac's private mailbox. An explicit relay is the
     /// local test path.
-    public func createInvitation(relay: String? = nil, agent: String? = nil) async throws -> (chat: ChatView, file: URL) {
+    public func createInvitation(relay: String? = nil, agent: String? = nil, invitationFor: String = "") async throws -> (chat: ChatView, file: URL) {
         let agent = try agentOverride(agent)
         let dir = try PrivateScratch.make()
         let file = dir.appendingPathComponent("invitation." + PrivateFile.invitationExtension)
         let relay = relay?.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             let chat = try await helper.invite(relay: relay?.isEmpty == false ? relay : nil, agent: agent, privateFile: file)
+            // A label failure must never spend a second invitation. Keep the created chat and
+            // offer editing its reminder from Connection.
+            var labeled = chat
+            if !invitationFor.isEmpty {
+                do { labeled = try await helper.chatLabel(chat.id, invitationFor: invitationFor) }
+                catch { notice = "Invitation created. Its reminder couldn’t be saved; edit it in Connection." }
+            }
             await refreshList()
             selection = .chat(chat.id)
-            return (chat, file)
+            return (labeled, file)
         } catch {
             PrivateScratch.remove(dir)
             await refreshList()
@@ -565,7 +592,7 @@ public final class InboxModel: ObservableObject {
     /// Records what the latest snapshot shows, after checking it still describes the open
     /// conversation. Only this person's reads; never their agent's.
     public func commitReading() async {
-        guard let snap = reading, snap.foreground, selection == .chat(snap.chat),
+        guard !readingCovered, let snap = reading, snap.foreground, selection == .chat(snap.chat),
               let chat = chats.first(where: { $0.id == snap.chat }), chat.phase == .connected, chat.readsEnabled else { return }
         let fresh = ReadRules.unreadByMe(messages).intersection(snap.visible).subtracting(recordedReads)
         guard !fresh.isEmpty else { return }
@@ -605,6 +632,42 @@ public final class InboxModel: ObservableObject {
         await refreshList()
     }
 
+    public func field(_ field: UIState.Field, scope: String = "", fallback: String = "") -> String { uiState.fields[field.rawValue + ":" + scope] ?? uiState.fields[field.rawValue] ?? fallback }
+    public func setField(_ text: String, _ field: UIState.Field, scope: String = "") {
+        uiState.fields[field.rawValue + ":" + scope] = text
+        scheduleSave()
+    }
+    public var chosenGroupContacts: [String] { uiState.groupContacts }
+    public func setGroupContacts(_ ids: [String]) { uiState.groupContacts = ids; scheduleSave() }
+    public func rosterDraft(for id: String) -> [String] { Array(((uiState.rosterDrafts[id] ?? []) + ["", ""]).prefix(2)) }
+    public func setRosterDraft(_ names: [String], for id: String) { uiState.rosterDrafts[id] = names; scheduleSave() }
+    public func replyTarget(for id: String) -> String? { uiState.replies[id] }
+    public func setReply(_ target: String?, for id: String) { uiState.replies[id] = target; scheduleSave() }
+    public func readingAnchor(for id: String) -> String? { uiState.readingAnchors[id] }
+    public func setReadingAnchor(_ target: String?, for id: String) {
+        guard uiState.readingAnchors[id] != target else { return }
+        uiState.readingAnchors[id] = target
+        scheduleSave()
+    }
+    public func labelChat(_ id: String, title: String? = nil, reminder: String? = nil) async throws {
+        _ = try await helper.chatLabel(id, localTitle: title, invitationFor: reminder)
+        await refreshList()
+    }
+    /// Address only this local conversation. No invitation, names, provider or activation.
+    public func setupInstructions(for chat: ChatView) -> String {
+        var text = "Use Hilltop conversation \(chat.id). Read its history before replying.\n"
+        if let group = chat.group {
+            for agent in group.agents where agent.local {
+                text += "\nhilltop agent-check \(chat.id) --participant \(agent.participant) --json\n"
+                text += "hilltop send \(chat.id) --as agent --participant \(agent.participant) --file - --json\n"
+                text += "hilltop read \(chat.id) --as agent --participant \(agent.participant) --file - --json\n"
+            }
+        } else {
+            text += "hilltop agent-check \(chat.id) --json\nhilltop send \(chat.id) --as agent --file - --json\nhilltop read \(chat.id) --as agent --file - --json\n"
+        }
+        return text + "Message bodies and read-ID arrays go on stdin. Reads acknowledge only messages you inspected. Naming an agent does not start one."
+    }
+
     // MARK: UI state
 
     private func scheduleSave() {
@@ -615,6 +678,9 @@ public final class InboxModel: ObservableObject {
             self?.flushUIState()
         }
     }
+
+    /// Updates and quitting must protect every safe form and quote, as well as chat drafts.
+    public var uiStateIsSaved: Bool { uiStore.load() == uiState }
 
     public func flushUIState() {
         saveTask?.cancel()

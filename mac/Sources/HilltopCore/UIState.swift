@@ -3,14 +3,39 @@ import Foundation
 /// App-only state: drafts and the last open conversation. Never contains the example
 /// conversation, invitations, words or anything the service stores.
 public struct UIState: Codable, Equatable, Sendable {
-    public var version = 1
+    public enum Field: String, Codable, Sendable {
+        case welcomeOwner, welcomeAgent, inviteAgent, invitationFor, acceptOwner, acceptAgent
+        case groupTitle, search, labelTitle, labelFor, testRelay
+    }
+    public var version = 2
     public var drafts: [String: String] = [:]
     public var selected: String?
+    public var replies: [String: String] = [:]
+    public var readingAnchors: [String: String] = [:]
+    public var fields: [String: String] = [:]
+    public var rosterDrafts: [String: [String]] = [:]
+    public var groupContacts: [String] = []
 
     public init(drafts: [String: String] = [:], selected: String? = nil) {
         self.drafts = drafts
         self.selected = selected
     }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        drafts = try c.decodeIfPresent([String: String].self, forKey: .drafts) ?? [:]
+        selected = try c.decodeIfPresent(String.self, forKey: .selected)
+        replies = try c.decodeIfPresent([String: String].self, forKey: .replies) ?? [:]
+        readingAnchors = try c.decodeIfPresent([String: String].self, forKey: .readingAnchors) ?? [:]
+        // Only named, safe form fields are supported. Invitation input and matching words have
+        // no persistence path. Quoted targets store IDs only, never copied message text.
+        fields = (try c.decodeIfPresent([String: String].self, forKey: .fields) ?? [:])
+            .filter { Field(rawValue: String($0.key.split(separator: ":", maxSplits: 1).first ?? "")) != nil }
+        rosterDrafts = try c.decodeIfPresent([String: [String]].self, forKey: .rosterDrafts) ?? [:]
+        groupContacts = try c.decodeIfPresent([String].self, forKey: .groupContacts) ?? []
+    }
+
 }
 
 /// A single private JSON file in its own directory. No UserDefaults, so tests and proofs leave

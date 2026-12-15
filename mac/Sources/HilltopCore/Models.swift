@@ -36,6 +36,11 @@ public struct ChatView: Codable, Equatable, Identifiable, Hashable, Sendable {
     public var supportsReads: Bool? = nil
     /// Only a contact that advertised group support can receive an invitation.
     public var supportsGroups: Bool? = nil
+    public var supportsAgentRosters: Bool? = nil
+    public var localTitle: String? = nil
+    public var invitationFor: String? = nil
+    public var lastActivity: Int64? = nil
+    public var unreadCount: Int? = nil
     /// Present on project groups: the title, organizer and fixed roster. Nil on direct chats.
     public var group: GroupInfo? = nil
 
@@ -85,6 +90,18 @@ public struct GroupInfo: Codable, Equatable, Hashable, Sendable {
         return participants.first { $0.participant == id }
     }
 
+    /// Legacy rosters list the human before that installation's agent. Never group by a name.
+    public func ownerID(for p: GroupParticipant) -> String? {
+        if p.role == .user { return p.participant }
+        if let owner = p.ownerParticipant { return owner }
+        guard let index = participants.firstIndex(where: { $0.participant == p.participant }) else { return nil }
+        return participants[..<index].last(where: { $0.role == .user })?.participant
+    }
+
+    public func members(of owner: GroupParticipant) -> [GroupParticipant] {
+        participants.filter { ownerID(for: $0) == owner.participant }
+    }
+
     public var people: [GroupParticipant] { participants.filter { $0.role == .user } }
     public var agents: [GroupParticipant] { participants.filter { $0.role == .agent } }
     /// People on other Macs: the installations whose delivery receipts count.
@@ -103,16 +120,18 @@ public struct GroupParticipant: Codable, Equatable, Hashable, Sendable, Identifi
     public var local: Bool
     /// This person (or their agent) has consented to the group.
     public var joined: Bool
+    public var ownerParticipant: String? = nil
 
     public var id: String { participant }
 
-    public init(participant: String, owner: String, name: String, role: ReadRecord.Role, local: Bool, joined: Bool) {
+    public init(participant: String, owner: String, name: String, role: ReadRecord.Role, local: Bool, joined: Bool, ownerParticipant: String? = nil) {
         self.participant = participant
         self.owner = owner
         self.name = name
         self.role = role
         self.local = local
         self.joined = joined
+        self.ownerParticipant = ownerParticipant
     }
 
     public init(from decoder: Decoder) throws {
@@ -124,6 +143,7 @@ public struct GroupParticipant: Codable, Equatable, Hashable, Sendable, Identifi
         role = (try? c.decode(ReadRecord.Role.self, forKey: .role)) ?? .user
         local = try c.decodeIfPresent(Bool.self, forKey: .local) ?? false
         joined = try c.decodeIfPresent(Bool.self, forKey: .joined) ?? false
+        ownerParticipant = try c.decodeIfPresent(String.self, forKey: .ownerParticipant)
     }
 }
 

@@ -97,32 +97,35 @@ struct Sidebar: View {
     @EnvironmentObject private var router: Router
     @EnvironmentObject private var updates: UpdateController
 
+    @State private var search = ""
+    @State private var closed = false
+
+    private var filtered: [ChatView] { InboxPresentation.search(model.chats, query: search) }
+
     var body: some View {
         List(selection: $model.selection) {
-            if model.startup == .ready {
-                Section("Conversations") {
-                    if model.chats.isEmpty {
-                        Text("No conversations yet")
-                            .foregroundStyle(.secondary)
-                            .font(.callout)
-                    }
-                    ForEach(model.chats) { chat in
-                        ChatRow(chat: chat)
-                            .tag(InboxModel.Selection.chat(chat.id))
-                    }
+            Section("Invitations") {
+                ForEach(filtered.filter { InboxPresentation.section($0) == .invitations }) { chat in
+                    ChatRow(chat: chat).tag(InboxModel.Selection.chat(chat.id)).id("invitation-" + chat.id)
                 }
             }
-            Section("Try it") {
-                Label {
-                    Text("Example conversation")
-                } icon: {
-                    Image(systemName: "sparkles")
-                        .foregroundStyle(Theme.brand)
+            Section("Chats") {
+                ForEach(filtered.filter { InboxPresentation.section($0) == .chats }) { chat in
+                    ChatRow(chat: chat).tag(InboxModel.Selection.chat(chat.id)).id("chat-" + chat.id)
                 }
-                .tag(InboxModel.Selection.example)
-                .accessibilityLabel("Example conversation, fictional and local only")
+                if model.chats.isEmpty { Text("No chats yet").foregroundStyle(.secondary) }
+            }
+            Section {
+                DisclosureGroup("Closed", isExpanded: $closed) {
+                    ForEach(filtered.filter { InboxPresentation.section($0) == .closed }) { chat in
+                        ChatRow(chat: chat).tag(InboxModel.Selection.chat(chat.id)).id("closed-" + chat.id)
+                    }
+                }
             }
         }
+        .searchable(text: $search, placement: .sidebar, prompt: "Name or title")
+        .remember($search, .search)
+        .onChange(of: search) { _, text in if !text.isEmpty { closed = true } }
         .listStyle(.sidebar)
         .onChange(of: model.selection) { _, new in
             if new == .example, model.example == nil {
@@ -138,7 +141,7 @@ struct Sidebar: View {
             ToolbarItem {
                 Menu {
                     Button("Invite Someone…") { router.sheet = .invite }
-                    Button("Open Invitation…") { router.sheet = .accept }
+                    Button("Paste Invitation Link…") { router.sheet = .accept }
                     Divider()
                     Button("Start a Project Group…") { router.sheet = .newGroup }
                 } label: {
@@ -176,12 +179,10 @@ struct ChatRow: View {
                     .fontWeight(chat.phase == .invited ? .semibold : .regular)
                     .foregroundStyle(chat.phase == .invited ? Theme.brand : .secondary)
                     .lineLimit(1)
-                if chat.isGroup {
-                    Text("Your agent · \(chat.local.agent)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
+            }
+            if (chat.unreadCount ?? 0) > 0 {
+                Circle().fill(Theme.brand).frame(width: 7, height: 7)
+                    .accessibilityLabel("\(chat.unreadCount ?? 0) unread for you")
             }
         }
         .padding(.vertical, 3)
@@ -300,9 +301,6 @@ struct EmptyInboxView: View {
                 }
                 .controlSize(.large)
                 .padding(.top, 6)
-                Button("Try the example first") { Task { await model.openExampleConversation() } }
-                    .buttonStyle(.link)
-                    .padding(.top, 4)
             }
             .padding(32)
             Spacer()

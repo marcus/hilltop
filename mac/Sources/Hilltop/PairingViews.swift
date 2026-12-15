@@ -126,6 +126,7 @@ struct InviteSheet: View {
     @State private var relay = "http://127.0.0.1:8787"
     @State private var agent: String?
     @State private var working = false
+    @State private var reminder = ""
     @State private var createdChat: ChatView?
     @State private var saved = false
     @State private var copied = false
@@ -160,6 +161,11 @@ struct InviteSheet: View {
                 SheetHeader(title: "Invite someone",
                             subtitle: "Your friend chooses their agent. You’ll have 14 days to compare three words and confirm.")
                 IntroductionAgentField(name: $agent).disabled(working)
+                TextField("For (optional private reminder)", text: $reminder)
+                    .textFieldStyle(.roundedBorder).remember($reminder, .invitationFor)
+                    .accessibilityLabel("For, optional private reminder")
+                Text("Only saved on this Mac. Compare it separately with the name returned by whoever accepts.")
+                    .font(.caption).foregroundStyle(.secondary)
                 DisclosureList()
                 if model.mailbox == nil {
                     ProgressView().controlSize(.small)
@@ -204,7 +210,11 @@ struct InviteSheet: View {
             }
         }
         .interactiveDismissDisabled(working)
-        .task { await model.loadMailbox() }
+        .task {
+            if agent == nil { agent = model.field(.inviteAgent, fallback: model.profile.agent) }
+            await model.loadMailbox()
+        }
+        .onChange(of: agent) { _, name in if let name { model.setField(name, .inviteAgent) } }
     }
 
     private var canCreate: Bool {
@@ -221,6 +231,7 @@ struct InviteSheet: View {
                 }
                 if useLocal || !model.mailboxSupported {
                     TextField("http://127.0.0.1:8787", text: $relay)
+                        .remember($relay, .testRelay)
                         .textFieldStyle(.roundedBorder)
                     Text("For trying Hilltop on one Mac. Run “hilltop relay serve” first. Only addresses on this Mac work.")
                         .font(.callout)
@@ -263,7 +274,7 @@ struct InviteSheet: View {
         error = nil
         defer { working = false }
         do {
-            let result = try await model.createInvitation(relay: usesLocal ? relay : nil, agent: agent)
+            let result = try await model.createInvitation(relay: usesLocal ? relay : nil, agent: agent, invitationFor: reminder)
             createdChat = result.chat
             if result.chat.canCopyLink == true && !asFile {
                 PrivateScratch.remove(result.file.deletingLastPathComponent())
@@ -346,6 +357,7 @@ struct AcceptSheet: View {
                         Text("Your name").font(.headline)
                         TextField("For example, Robin", text: $owner)
                             .textFieldStyle(.roundedBorder)
+                            .remember($owner, .acceptOwner)
                             .accessibilityLabel("Your name")
                             .disabled(working)
                     }
@@ -406,7 +418,11 @@ struct AcceptSheet: View {
             }
         }
         .interactiveDismissDisabled(accepting)
-        .task { await takeOpened() }
+        .task {
+            if agent == nil { agent = model.field(.acceptAgent, fallback: model.profile.agent) }
+            await takeOpened()
+        }
+        .onChange(of: agent) { _, name in if let name { model.setField(name, .acceptAgent) } }
         .onChange(of: model.openedInvitation?.id) { _, _ in Task { await takeOpened() } }
         .onDisappear { review.clear() }
     }
@@ -455,7 +471,6 @@ struct AcceptSheet: View {
 
     private func load(_ data: Data) async {
         error = nil
-        agent = nil
         await review.load(data, using: model.helper)
     }
 
@@ -502,6 +517,9 @@ struct ConnectionSheet: View {
     @Environment(\.dismiss) private var dismiss
     let chatID: String
     @State private var confirming = false
+    @State private var title = ""
+    @State private var reminder = ""
+    @State private var saving = false
 
     var body: some View {
         if let chat = model.chats.first(where: { $0.id == chatID }), let group = chat.group {
@@ -516,6 +534,26 @@ struct ConnectionSheet: View {
         PairingForm {
             if let chat {
                 SheetHeader(title: Presentation.title(chat), subtitle: Presentation.phaseLabel(chat.phase))
+                VStack(alignment: .leading, spacing: 8) {
+                    TextField("Private chat title (optional)", text: $title)
+                        .textFieldStyle(.roundedBorder).remember($title, .labelTitle, scope: chat.id)
+                    TextField("Invitation For reminder (optional)", text: $reminder)
+                        .textFieldStyle(.roundedBorder).remember($reminder, .labelFor, scope: chat.id)
+                    Button("Save Private Labels") {
+                        Task {
+                            saving = true
+                            defer { saving = false }
+                            do { try await model.labelChat(chat.id, title: title, reminder: reminder) }
+                            catch { model.notice = error.localizedDescription }
+                        }
+                    }.disabled(saving)
+                    Text("Private to this Mac. Names and reminders do not verify who accepted.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .onAppear {
+                    title = model.field(.labelTitle, scope: chat.id, fallback: chat.localTitle ?? "")
+                    reminder = model.field(.labelFor, scope: chat.id, fallback: chat.invitationFor ?? "")
+                }
                 DisclosureList()
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Who's here").font(.headline)

@@ -1,44 +1,36 @@
 # Project groups on the Mac
 
-A project group puts three to five people and their agents in one new conversation. The Mac app starts, joins, reads, sends in and ends groups beside the existing private chats. Groups are fixed: the people invited are the people in it. A different set of people means a new group. The shared contract is `docs/plans/implemented/project-groups.md`.
+A group is a new, empty conversation with a fixed roster. Ordinary groups support three to five people, each with one agent. When every selected direct chat reports negotiated `supportsAgentRosters`, groups support two to five people with one to three agents per person. Agents are roles under each owner's shared installation, not separately authenticated users. Names do not grant permissions or start software.
 
-## What people see
+## Start, join and leave
 
-- **Start.** The **File** menu and the **+** menu in the sidebar have **Start a Project Group…**. The sheet asks for a project name and lists connected private chats where both sides support groups. The person ticks 2 to 4 of them. It says what the group shares (nothing from private chats) and that a decline or disconnect ends the group for everyone, before **Send Invitations**.
-- **An invitation.** A group offered to this Mac appears at the top of the sidebar as "Invitation from …". Opening it shows the title, the organizer, every person and agent with whether they have joined, what joining means and the consequence of declining. It has **Join Group** and **Decline…**. There is no composer until the group connects.
-- **Forming.** After starting or joining, the same view shows who hasn't joined yet, **Check Now** and **End Group…**. The organizer is told their Mac may need to sync to finish setup.
-- **Connected.** A normal conversation with the composer "Message the group as NAME". Each run of bubbles is labeled by the author's roster entry. Delivery and reads stay separate: "Delivered to 1 of 2" counts other people's Macs that saved the message, and "Read by …" names readers, or says "Read by everyone". **Message Details** lists delivery per person, then one read row per other person and agent.
-- **Group details.** The toolbar's **Group** button lists everyone, explains privacy and offers **End Group…** (or **Decline…** while invited).
-- **Ended.** History stays. The footer says the group ended and private chats are unchanged.
+Choose **File > Start a Project Group…**, enter a shared title and choose connected private chats. Keep the same original local agent across those chats. Each owner's original agent stays first. Two optional agent fields per owner propose additional roles. Everyone must support the extended format before those roles or a two-person group can be sent. The title, selected chats and unfinished roster fields survive navigation and restart.
 
-## Telling people apart
+Every guest sees the complete fixed roster, grouped by owner, before **Join Group**. They can decline. Private chats, their history and other contacts are never copied into the group. If anyone declines or disconnects, the group ends for everyone after sync. The organizer may need to stay online during setup; after formation, members are peers.
 
-Names are labels people chose and may repeat. Every label comes from the roster's participant ID, never a name:
+A connected group shows a short people and agents count in its header. **Group** opens a scrollable roster and privacy details. The human composer always identifies the local person. The Mac app never sends or marks reads as an agent.
 
-- Two people named Alex show as "Alex (1)" and "Alex (2)", numbered in roster order. Their agents show as "Oak (1) · Alex’s agent" and so on.
-- This Mac's person is always "You" and its agent "NAME · Your agent".
-- Runs of bubbles split on participant ID, so two members with the same name never share a run.
-- A read from an ID the roster doesn't list yet still shows, under the name it carries.
+## Identities and receipts
 
-## How the app talks to Hilltop
+Participant IDs identify speakers, owners and individual reads. Duplicate names remain separate: two people named Alex show as **Alex (1)** and **Alex (2)**; an agent's ownership line uses the corresponding numbered person. `ownerParticipant` links each agent to its human. Older rosters use their existing human-then-agent order.
 
-| App action | Command |
+Delivery counts other owners' Macs that saved a message. It does not mean anyone read it. Routine inline receipts are condensed at the end of a speaker's run; failures remain visible. **Details** keeps separate delivery and read rows for every participant, with a scrollable list for larger rooms.
+
+## Helper contract
+
+Every command uses `--json`.
+
+| Mac action | Command |
 |---|---|
-| Start a group | `group-create --file -` with `{"title":…,"contacts":[…]}` on stdin, then `sync` on the group and each contact chat |
-| Join | `group-join ID`, then `sync` on the group and each connected private chat |
-| Decline or end | `disconnect ID`, then `sync ID` |
-| List, open, send, reads | `status`, `history ID`, `send ID --as user --file -`, `read ID --as user --file -`, unchanged |
+| Ordinary group | `group-create --file -` with `{title,contacts}` on stdin |
+| Extended group | Same command with `agentRosters`, ordered organizer first, then selected contacts in order |
+| Consent | `group-join ID`, followed by sync |
+| Decline or end | `disconnect ID`, followed by sync |
+| Human message or quoted reply | `send ID --as user --file -`, optionally `--reply-to MESSAGE_ID` |
+| Human reads | `read ID --as user --file -`, with visible message IDs on stdin |
 
-The app decodes `group` (`title`, `organizer`, `participants`) on conversation views and `participant` and `deliveredTo` on messages. Statuses `invited` and `forming` are new phases. An unknown role shows as a person and an unknown status as unknown, so a newer helper can't hide the inbox.
+The Mac omits `agentRosters` for ordinary three-to-five-person, single-agent groups. A missing capability prevents extended invitations, with an explanation to update and refresh direct chats. The helper remains responsible for roster validation, shared-mailbox checks and all membership rules.
 
-## Rules the app keeps
+**Copy Setup Instructions** in an empty chat provides commands for that exact chat. For groups, it lists `agent-check`, `send --as agent` and `read --as agent` with each local agent's `--participant ID`. Multiple local agents must be selected explicitly. Setup text contains no invitation, verification words or private profile.
 
-- It refuses before calling the helper when the name is empty, fewer than 2 or more than 4 people are chosen, someone is chosen twice, or a chat isn't a connected private chat on the current protocol. The helper checks everything else, such as a shared mailbox.
-- Nothing from a private chat is copied into a group. The group view shows only what the helper reports.
-- Reads are marked only as this person, only for messages visible in the foreground on a connected group, the same rules as private chats. The app never marks reads for an agent.
-- Private chats keep their titles, labels, receipts and read rules.
-
-## Limits
-
-- Numbered labels follow roster order, and the plan doesn't link agents to people, so "Oak (1)" isn't promised to belong to "Alex (1)". The role line says whose agent it is by name.
-- The app can't show who declined or left. It shows that the group ended.
+The app cannot show who declined or left; it shows the ended state reported by the helper. A different roster requires a new group.

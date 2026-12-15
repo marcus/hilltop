@@ -27,6 +27,14 @@ public struct GroupRoster: Sendable, Equatable {
                 labels[id] = p.name + p.suffix
             }
         }
+        // Tie agent ownership to human IDs, including duplicate owner labels. Legacy rosters
+        // get the same association from their user-then-agent order.
+        for p in group.agents where !p.local {
+            if let owner = group.ownerID(for: p), let ownerLabel = labels[owner],
+               let label = labels[p.participant], !p.owner.isEmpty {
+                labels[p.participant] = label.replacingOccurrences(of: " · \(p.owner)’s agent", with: " · \(ownerLabel)’s agent")
+            }
+        }
         self.labels = labels
         self.ordinals = ordinals
     }
@@ -70,7 +78,9 @@ public struct GroupRoster: Sendable, Equatable {
         case (.user, true): parts.append(p.owner.isEmpty ? "You" : p.owner)
         case (.agent, true): parts.append("Your agent")
         case (.user, false): parts.append("Person")
-        case (.agent, false): parts.append(p.owner.isEmpty ? "Agent" : "\(p.owner)’s agent")
+        case (.agent, false):
+            let owner = group.ownerID(for: p).flatMap { shortName($0) } ?? p.owner
+            parts.append(owner.isEmpty ? "Agent" : "\(owner)’s agent")
         }
         if p.participant == group.organizer { parts.append("Organizer") }
         return parts.joined(separator: " · ")
@@ -115,7 +125,7 @@ public enum GroupRules {
     }
 
     /// Nil when the request can go to the helper, otherwise why not, in plain language.
-    public static func refusal(title: String, contacts: [String], eligible: [ChatView]) -> String? {
+    public static func refusal(title: String, contacts: [String], eligible: [ChatView], agentRosters: [[String]]? = nil) -> String? {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         if title.isEmpty { return "Give the project a name." }
         if title.utf8.count > 64 { return "Shorten the project name to 64 bytes or fewer. Some characters use several bytes." }
@@ -124,7 +134,20 @@ public enum GroupRules {
         if contacts.contains(where: { !known.contains($0) }) {
             return "Groups can only include people you’re already connected with."
         }
-        if contacts.count < minimumOthers { return "Choose at least \(minimumOthers) people." }
+        if let rosters = agentRosters {
+            let selected = contacts.compactMap { id in eligible.first { $0.id == id } }
+            if contacts.isEmpty { return "Choose at least one person." }
+            if selected.contains(where: { $0.supportsAgentRosters != true }) {
+                return "Everyone needs support for agent rosters. Update Hilltop on both computers, then refresh the direct chats."
+            }
+            guard rosters.count == contacts.count + 1,
+                  rosters.allSatisfy({ (1...3).contains($0.count) && Set($0).count == $0.count && $0.allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }),
+                  rosters.first?.first == organizerAgent(contacts: contacts, eligible: eligible),
+                  zip(selected, rosters.dropFirst()).allSatisfy({ $0.peer.agent == $1.first }) else {
+                return "Keep each original agent first and choose one to three distinct names per person."
+            }
+        }
+        if contacts.count < (agentRosters == nil ? minimumOthers : 1) { return "Choose at least \(minimumOthers) people." }
         if contacts.count > maximumOthers { return "A project group can include up to \(maximumOthers) other people." }
         if organizerAgent(contacts: contacts, eligible: eligible) == nil { return mixedAgents }
         return nil
@@ -149,11 +172,7 @@ extension Presentation {
 
     /// "You, Sam and Lee, with your agents".
     static func groupSubtitle(_ group: GroupInfo) -> String {
-        let roster = GroupRoster(group)
-        let people = (group.people.filter(\.local) + group.people.filter { !$0.local })
-            .compactMap { roster.shortName($0.participant) }
-        guard !people.isEmpty else { return "Project group" }
-        return ListFormatter.localizedString(byJoining: people) + ", with " + (group.agents.count == 1 ? "1 agent" : "\(group.agents.count) agents")
+        "\(group.people.count) people · \(group.agents.count) agents"
     }
 
     /// Delivery for a group message sent from here: everyone, some, or nobody yet.
@@ -207,7 +226,7 @@ public enum GroupDisclosure {
         ("What does the group see?",
          "Only what's written in the group. It starts empty. Your private chats, their history and your other contacts stay private."),
         ("Who's in it?",
-         "The people and agents listed here, chosen by the organizer. Nobody can be added later. A different set of people means a new group."),
+         "The complete fixed roster listed here, proposed by the organizer. Agents are roles under each owner’s shared installation, not separately authenticated users. Everyone must consent. Nobody can be added later."),
         ("What if someone says no or leaves?",
          "If anyone declines or disconnects, the group ends for everyone once their Macs sync. Everyone's private chats stay connected."),
         ("Does the organizer need to stay online?",

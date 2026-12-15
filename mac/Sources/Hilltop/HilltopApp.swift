@@ -70,7 +70,7 @@ struct HilltopApp: App {
                     updates.prepareForUpdate = {
                         guard model.startup != .loading, !model.sending, !model.changingMembership, !model.syncing, router.sheet == nil, model.exampleDraft.isEmpty else { return false }
                         model.flushUIState()
-                        guard uiStore.load().drafts == model.drafts else { return false }
+                        guard model.uiStateIsSaved else { return false }
                         return true
                     }
                     updates.pauseSync = { model.stopAutoSync() }
@@ -79,7 +79,7 @@ struct HilltopApp: App {
                         guard !updates.busy else { return false }
                         guard !model.sending, !model.changingMembership else { return false }
                         model.flushUIState()
-                        return uiStore.load().drafts == model.drafts
+                        return model.uiStateIsSaved
                     }
                     if CommandLine.arguments.contains("--check-for-updates") { await updates.check() }
                     await model.start(openExample: options.openExample)
@@ -101,7 +101,8 @@ struct HilltopApp: App {
                 Button("Open Invitation…") { router.sheet = .accept }
                     .keyboardShortcut("o")
                     .disabled(model.startup != .ready || updates.busy || router.sheet != nil)
-                Divider()
+            }
+            CommandGroup(after: .help) {
                 Button("Try the Example") { Task { await model.openExampleConversation() } }
                     .keyboardShortcut("e", modifiers: [.command, .shift])
                     .disabled(updates.busy)

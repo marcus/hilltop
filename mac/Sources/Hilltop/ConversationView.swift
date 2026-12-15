@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import HilltopCore
 
@@ -11,18 +12,28 @@ struct MessageList: View {
     /// Something the conversation shows over the list (a sheet or dialog it owns).
     var covered = false
     @State private var tracker = ReadingTracker()
+    @State private var opened = false
+    @State private var atBottom = true
+    @State private var newCount = 0
+    @State private var firstUnread: String?
+    @State private var bottomFrame: CGRect = .zero
+    @State private var jumpFrame: CGRect = .zero
 
-    private var tracking: Bool { chat?.readsEnabled == true }
+    private var tracking: Bool { chat != nil }
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 // One ForEach keyed by the group's first message: no sibling lists to confuse reuse.
-                LazyVStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 14) {
                     ForEach(Presentation.groups(messages), id: \.first!.id) { group in
-                        MessageGroup(messages: group, chat: chat, bubbleFrame: tracking ? bubbleFrame : nil)
+                        MessageGroup(messages: group, chat: chat, firstUnread: firstUnread, bubbleFrame: tracking ? bubbleFrame : nil)
                     }
                     Color.clear.frame(height: 1).id("bottom")
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                            bottomFrame = frame
+                            updateBottom()
+                        }
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 16)
@@ -37,6 +48,7 @@ struct MessageList: View {
                               height: max(0, f.height - i.top - i.bottom))
             } action: { frame in
                 tracker.viewport = frame
+                updateBottom()
                 report()
             }
             .background {
@@ -48,18 +60,56 @@ struct MessageList: View {
                     }
                 }
             }
-            .onAppear { proxy.scrollTo("bottom", anchor: .bottom) }
-            .onChange(of: messages.last?.id) { _, _ in
-                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) }
+            .onAppear { open(proxy) }
+            .onChange(of: messages) { old, current in
+                if !opened { open(proxy) }
+                else if old.last?.id != current.last?.id {
+                    let oldIDs = Set(old.map(\.id))
+                    let added = current.filter { !oldIDs.contains($0.id) }
+                    if atBottom {
+                        withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) }
+                    } else { newCount += added.count }
+                }
+                report()
             }
-            .onChange(of: messages) { _, _ in report() }
+            .overlay(alignment: .bottom) {
+                if newCount > 0 && !atBottom {
+                    Button("\(newCount) new messages ↓") {
+                        proxy.scrollTo("bottom", anchor: .bottom)
+                        newCount = 0
+                    }
+                    .buttonStyle(.borderedProminent).tint(Theme.brand).padding(10)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { jumpFrame = $0; report() }
+                    .onDisappear { jumpFrame = .zero; report() }
+                }
+            }
             .onChange(of: covered) { _, new in
                 tracker.covered = new
                 report()
             }
+            .onChange(of: model.readingCovered) { _, _ in report() }
             .onChange(of: model.notice) { _, _ in report() }
             .onDisappear { if tracking { model.stopReading() } }
         }
+    }
+
+    private func open(_ proxy: ScrollViewProxy) {
+        guard !opened, !messages.isEmpty else { return }
+        opened = true
+        let saved = chat.flatMap { model.readingAnchor(for: $0.id) }
+        firstUnread = chat?.readsEnabled == true ? InboxPresentation.initialTarget(messages: messages, saved: nil) : nil
+        let target = saved.flatMap { id in messages.contains { $0.id == id } ? id : nil } ?? firstUnread
+        // The unread divider changes layout. Apply the anchor after that layout pass so the
+        // first render and a reopened chat land on the intended message.
+        DispatchQueue.main.async {
+            proxy.scrollTo(target ?? "bottom", anchor: target == nil ? .bottom : .top)
+        }
+    }
+
+    private func updateBottom() {
+        guard !tracker.viewport.isEmpty, !bottomFrame.isEmpty else { return }
+        atBottom = bottomFrame.minY <= tracker.viewport.maxY + 20 && bottomFrame.maxY >= tracker.viewport.minY
+        if atBottom { newCount = 0 }
     }
 
     private func bubbleFrame(_ id: String, _ frame: CGRect?) {
@@ -69,14 +119,21 @@ struct MessageList: View {
 
     private func report() {
         guard tracking, let chat else { return }
-        tracker.covered = covered
-        model.reportReading(tracker.snapshot(chat: chat.id, noticeFrame: model.notice == nil ? .zero : model.noticeFrame))
+        if opened, tracker.foreground, !covered {
+            let anchor = tracker.frames.filter { $0.value.maxY > tracker.viewport.minY && $0.value.minY < tracker.viewport.maxY }
+                .min { $0.value.minY < $1.value.minY }?.key
+            if let anchor { model.setReadingAnchor(atBottom ? nil : anchor, for: chat.id) }
+        }
+        tracker.covered = covered || model.readingCovered
+        model.reportReading(tracker.snapshot(chat: chat.id, noticeFrame: model.notice == nil ? .zero : model.noticeFrame,
+                                             overlays: [jumpFrame]))
     }
 }
 
 struct MessageGroup: View {
     let messages: [Message]
     var chat: ChatView? = nil
+    var firstUnread: String? = nil
     /// Called with each bubble's on-screen frame, and nil when it leaves the list.
     var bubbleFrame: ((String, CGRect?) -> Void)? = nil
 
@@ -91,14 +148,18 @@ struct MessageGroup: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 10)
                 ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
+                    if message.id == firstUnread {
+                        Text("New messages").font(.caption.weight(.medium)).foregroundStyle(Theme.brand).padding(.vertical, 6)
+                    }
                     Bubble(message: message, speaker: speaker, chat: chat)
+                        .id(message.id)
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                             bubbleFrame?(message.id, frame)
                         }
                         .onDisappear { bubbleFrame?(message.id, nil) }
-                    // Each message's own status, unless the next one in the run says the same.
-                    if let text = MessageStatus.text(message, chat: chat),
-                       index == messages.count - 1 || MessageStatus.text(messages[index + 1], chat: chat) != text {
+                    // Keep every failure; condense routine receipts to the end of a run.
+                    if MessageStatus.text(message, chat: chat) != nil,
+                       message.canceled || index == messages.count - 1 {
                         MessageStatus(message: message, chat: chat)
                     }
                 }
@@ -113,9 +174,18 @@ struct Bubble: View {
     let speaker: Speaker
     var chat: ChatView? = nil
     @State private var showDetails = false
+    @State private var overlayID = UUID()
+    @EnvironmentObject private var model: InboxModel
 
     var body: some View {
-        Text(message.body)
+        VStack(alignment: speaker.isLocal ? .trailing : .leading, spacing: 5) {
+            if let reply = message.replyTo {
+                let target = model.messages.first { $0.id == reply }
+                Label(target.map { "\(Presentation.authorLabel($0, chat: chat)): \($0.body)" } ?? "Quoted message unavailable",
+                      systemImage: "arrowshape.turn.up.left")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
+            Text(message.body)
             .textSelection(.enabled)
             .font(.body)
             .foregroundStyle(Theme.bubbleText(speaker))
@@ -135,6 +205,20 @@ struct Bubble: View {
             .popover(isPresented: $showDetails, arrowEdge: speaker.isLocal ? .leading : .trailing) {
                 if let chat { MessageDetails(message: message, chat: chat) }
             }
+            if let chat {
+                HStack(spacing: 12) {
+                    if chat.phase == .connected {
+                        Button { model.setReply(message.id, for: chat.id) } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") }
+                    }
+                    Button("Details") { showDetails = true }
+                }
+                .buttonStyle(.borderless).font(.caption)
+                .accessibilityLabel("Actions for \(Presentation.authorLabel(message, chat: chat))’s message")
+            }
+        }
+        .frame(maxWidth: 560, alignment: speaker.isLocal ? .trailing : .leading)
+        .onChange(of: showDetails) { _, visible in model.setReadingOverlay(overlayID, visible: visible) }
+        .onDisappear { model.setReadingOverlay(overlayID, visible: false) }
     }
 }
 
@@ -143,6 +227,7 @@ struct Composer: View {
     @Binding var text: String
     let placeholder: String
     let sending: Bool
+    var focusToken: String? = nil
     let send: () -> Void
     @FocusState private var focused: Bool
 
@@ -172,6 +257,7 @@ struct Composer: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .onAppear { focused = true }
+        .onChange(of: focusToken) { _, target in if target != nil { focused = true } }
     }
 
     private var canSend: Bool {
@@ -196,6 +282,7 @@ struct ConversationView: View {
                 conversation
             }
         }
+        .onExitCommand { model.setReply(nil, for: chat.id) }
         .navigationTitle(Presentation.title(chat))
         .navigationSubtitle(Presentation.subtitle(chat))
         .toolbar {
@@ -220,17 +307,30 @@ struct ConversationView: View {
     }
 
     @ViewBuilder private var conversation: some View {
-            if model.messages.isEmpty {
-                VStack(spacing: 8) {
-                    Spacer()
-                    Image(systemName: "bubble.left.and.bubble.right")
-                        .font(.system(size: 34))
-                        .foregroundStyle(.tertiary)
-                    Text("No messages yet")
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity)
+            if model.loadingHistory && model.messages.isEmpty {
+                ProgressView("Opening conversation…").frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if model.messages.isEmpty {
+                VStack(spacing: 14) {
+                    Spacer(minLength: 16)
+                    Image(systemName: "bubble.left.and.bubble.right").font(.system(size: 32)).foregroundStyle(Theme.brand)
+                    Text(chat.phase == .connected ? "Ready for a first exchange" : "No messages").font(.title2.weight(.semibold))
+                    if chat.phase == .connected {
+                        Text("Give your local agent the setup instructions for this exact chat, then send a message when you’re ready.")
+                            .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 400)
+                        Button("Copy Setup Instructions") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(model.setupInstructions(for: chat), forType: .string)
+                        }
+                        Button("Use suggested first message") {
+                            if model.draft(for: chat.id).isEmpty {
+                                model.setDraft("Please say hello and confirm you can read this chat.", for: chat.id)
+                            }
+                        }.disabled(!model.draft(for: chat.id).isEmpty)
+                        Text("Delivery and individual reads appear only when reported. Connecting does not start an agent.")
+                            .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 400)
+                    }
+                    Spacer(minLength: 16)
+                }.padding(20).frame(maxWidth: .infinity)
             } else {
                 MessageList(messages: model.messages, chat: chat, covered: router.sheet != nil)
             }
@@ -242,10 +342,20 @@ struct ConversationView: View {
                         .foregroundStyle(.secondary)
                         .padding(.top, 8)
                 }
+                if let target = model.replyTarget(for: chat.id) {
+                    HStack {
+                        Label(model.messages.first(where: { $0.id == target }).map { "Replying to \(Presentation.authorLabel($0, chat: chat)): \($0.body)" } ?? "Replying to an earlier message",
+                              systemImage: "arrowshape.turn.up.left")
+                            .font(.caption).lineLimit(2)
+                        Spacer()
+                        Button { model.setReply(nil, for: chat.id) } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.borderless).accessibilityLabel("Cancel quoted reply")
+                    }.padding(.horizontal, 18).padding(.top, 10)
+                }
                 Composer(text: Binding(get: { model.draft(for: chat.id) },
                                        set: { model.setDraft($0, for: chat.id) }),
                          placeholder: chat.isGroup ? "Message the group as \(chat.local.owner)" : "Message as \(chat.local.owner)",
-                         sending: model.sending) {
+                         sending: model.sending, focusToken: model.replyTarget(for: chat.id)) {
                     Task { await model.sendDraft() }
                 }
             } else if chat.phase == .disconnected {
@@ -277,11 +387,19 @@ struct PairingStep: View {
     @State private var working = false
     @State private var confirmMismatch = false
     @State private var copied = false
+    @State private var cancelInvitation = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(Presentation.phaseLabel(chat.phase), systemImage: icon)
-                .font(.headline)
+            if chat.phase == .waitingForPeer { ValleyArt().frame(height: 150) }
+            Label(chat.phase == .awaitingConfirmation ? "Compare three words" : Presentation.title(chat), systemImage: icon)
+                .font(.title2.weight(.semibold))
+            if let reminder = chat.invitationFor, !reminder.isEmpty, chat.phase != .waitingForPeer {
+                Text("Your private reminder · For \(reminder)").foregroundStyle(.secondary)
+                Text("Accepted as \(chat.peer.owner) · Agent \(chat.peer.agent)").fontWeight(.medium)
+                Text("Compare who accepted with your reminder, then compare the words independently.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
             if let deadline = chat.invitationDeadline {
                 Text("Both of you need to confirm by \(deadline.formatted(date: .abbreviated, time: .shortened)).")
                     .foregroundStyle(.secondary)
@@ -289,23 +407,25 @@ struct PairingStep: View {
             switch chat.phase {
             case .waitingForPeer:
                 Text(chat.canCopyLink == true
-                     ? "Share the private link with your friend. When they accept, compare three words together."
-                     : "Send the file privately. It works once. When they accept, compare the three words together.")
+                     ? "Share the private link with the other computer. After acceptance, compare three words."
+                     : "Send the file privately to the other computer. It works once. After acceptance, compare three words.")
                     .fixedSize(horizontal: false, vertical: true)
-                VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
                     if chat.canCopyLink == true {
                         Button("Copy Invitation Link") { Task { await copyLink() } }
                             .buttonStyle(.borderedProminent).tint(Theme.brand)
-                        if copied {
-                            Label("Invitation link copied", systemImage: "checkmark.circle.fill")
-                                .foregroundStyle(Theme.brand).font(.callout)
-                        }
+                    } else {
+                        Button("Save Invitation File…") { Task { await saveAgain() } }
+                            .buttonStyle(.borderedProminent).tint(Theme.brand)
                     }
-                    Button("Save Invitation File…") { Task { await saveAgain() } }
-                    Button("Check Now") { Task { await model.syncAll(userInitiated: true) } }
-                    Button("Cancel Invitation", role: .destructive) { Task { await model.disconnect(chat.id) } }
+                    Menu {
+                        if chat.canCopyLink == true { Button("Save Invitation File…") { Task { await saveAgain() } } }
+                        Button("Cancel Invitation…", role: .destructive) { cancelInvitation = true }
+                    } label: { Label("More", systemImage: "ellipsis") }
+                        .menuStyle(.borderlessButton).fixedSize()
                 }
                 .disabled(working)
+                if copied { Label("Invitation link copied", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.brand) }
             case .awaitingConfirmation:
                 HStack(spacing: 18) {
                     Participant(name: chat.local.agent, role: "Your agent", speaker: .myAgent)
@@ -318,7 +438,7 @@ struct PairingStep: View {
                         .foregroundStyle(Theme.brand)
                         .textSelection(.enabled)
                         .accessibilityLabel("Your words: \(words)")
-                    Text("Ask \(chat.peer.owner) which words they see, on a call or in person. Do they match exactly?")
+                    Text("Compare the words on both computers, on a call or in person. Do they match exactly?")
                         .fixedSize(horizontal: false, vertical: true)
                     HStack {
                         Button("Yes, Connect") {
@@ -330,7 +450,7 @@ struct PairingStep: View {
                     }
                     .disabled(working)
                 } else {
-                    Text("Before connecting, check that you and \(chat.peer.owner) see the same three words.")
+                    Text("Before connecting, compare the same three words on both computers.")
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Show the Words") { Task { await loadWords() } }
                         .buttonStyle(.borderedProminent)
@@ -358,6 +478,10 @@ struct PairingStep: View {
         } message: {
             Text("If the words don't match, someone else may be in the middle. Ask \(chat.peer.owner) for a new invitation.")
         }
+        .confirmationDialog("Cancel this invitation?", isPresented: $cancelInvitation) {
+            Button("Cancel Invitation", role: .destructive) { Task { await model.disconnect(chat.id) } }
+            Button("Keep Invitation", role: .cancel) {}
+        } message: { Text("The invitation will stop working. You can make a new invitation later.") }
         .onDisappear { words = nil }
     }
 
