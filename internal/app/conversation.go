@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -227,16 +228,11 @@ func (c *Conversation) resolveMentions(body string) ([]string, error) {
 	}
 	return out, nil
 }
-func addressed(m Message, actor string) bool {
-	if len(m.Mentions) == 0 {
-		return true
-	}
-	for _, id := range m.Mentions {
-		if id == actor {
-			return true
-		}
-	}
-	return false
+
+// IncludesAgent applies the same attention rule in catch-up, wake and
+// notification adapters. No explicit mentions means a shared conversation.
+func IncludesAgent(mentions []string, participant string) bool {
+	return len(mentions) == 0 || participant != "" && slices.Contains(mentions, participant)
 }
 func (s *Service) queueMessage(c *Conversation, role, body, reply, selected string, meta MessageMetadata) (Message, error) {
 	if c.Group != nil {

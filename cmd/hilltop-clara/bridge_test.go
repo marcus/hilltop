@@ -23,7 +23,7 @@ var (
 )
 
 type chat struct {
-	local, status               string
+	local, status, participant  string
 	history                     []map[string]any
 	offline, closeDuringHistory bool
 	syncs                       int
@@ -83,6 +83,10 @@ func (f *fixture) command(program string, args ...string) ([]byte, error) {
 			"local": map[string]string{"agent": c.local},
 			"peer":  map[string]string{"owner": "PRIVATE peer", "agent": "Pine"},
 			"group": map[string]string{"title": "PRIVATE title"},
+		}
+		if c.participant != "" {
+			v["localAgentParticipant"] = c.participant
+			v["supportsReads"] = true
 		}
 		switch args[2] {
 		case "sync":
@@ -220,6 +224,55 @@ func TestLocalHumanDeliveryWaitsForSendAndNeverEchoesAgent(t *testing.T) {
 	body := f.sent[0].body
 	if !strings.Contains(body, human) || !strings.Contains(body, peer) || strings.Contains(body, canceled) || strings.Contains(body, own) {
 		t.Fatal("wrong authors in notice")
+	}
+	f.pass(false)
+	if len(f.sent) != 1 {
+		t.Fatal("notification repeated")
+	}
+}
+
+func TestNoticeFollowsExactMentionAndOffersScopedCatchUp(t *testing.T) {
+	f := setup(t)
+	c := f.chats[first]
+	local, other := first+":agent", second+":agent"
+	c.participant = local
+	f.link(first, "Oak")
+	add := func(n int, outgoing bool, author, actor string, targets ...string) string {
+		id := c.add(n, outgoing)
+		m := c.history[len(c.history)-1]
+		m["author"], m["participant"], m["mentions"] = author, actor, targets
+		return id
+	}
+	excluded := []string{
+		add(101, true, "user", first+":user", other),
+		add(102, false, "user", second+":user", other),
+		add(103, true, "agent", local, local, other),
+	}
+	if f.pass(false).Links[first].Cursor != 3 || len(f.sent) != 0 {
+		t.Fatal("misrouted a mention or echoed the author")
+	}
+	included := []string{
+		add(104, true, "user", first+":user", local),
+		add(105, false, "agent", other, local, other),
+		add(106, false, "user", second+":user"),
+		add(107, true, "agent", local+":1", local),
+	}
+	if f.pass(false).Delivered[first] != len(included) || len(f.sent) != 1 {
+		t.Fatal("missed local or incoming mention")
+	}
+	b := f.sent[0].body
+	for _, id := range excluded {
+		if strings.Contains(b, id) {
+			t.Fatal("irrelevant ID in notice")
+		}
+	}
+	for _, id := range included {
+		if !strings.Contains(b, id) {
+			t.Fatal("missing relevant ID")
+		}
+	}
+	if !strings.Contains(b, "catch-up "+first+" --participant "+local+" --file - --json") || strings.Contains(b, "history") {
+		t.Fatal("notice needs a scoped command")
 	}
 	f.pass(false)
 	if len(f.sent) != 1 {

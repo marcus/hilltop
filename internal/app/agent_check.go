@@ -60,7 +60,7 @@ func (s *Service) CheckAgentParticipant(ctx context.Context, id, selected string
 			return err
 		}
 		for _, m := range c.Messages {
-			if !m.Sent || !addressed(m, actor.Participant) || m.Canceled || c.Group == nil && m.Outgoing || c.Group != nil && m.Participant == actor.Participant {
+			if !m.Sent || !IncludesAgent(m.Mentions, actor.Participant) || m.Canceled || c.Group == nil && m.Outgoing || c.Group != nil && m.Participant == actor.Participant {
 				continue
 			}
 			read := false

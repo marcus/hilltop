@@ -88,7 +88,7 @@ func (s *Service) Wake(id, action, event string) (WakeSignal, error) {
 				seen[id] = true
 			}
 			for _, m := range c.Messages {
-				if m.Outgoing && m.Sent && !m.Canceled && !seen[m.ID] && addressed(m, c.actor(1-c.Side, "agent", 0).Participant) {
+				if m.Outgoing && m.Sent && !m.Canceled && !seen[m.ID] && IncludesAgent(m.Mentions, c.actor(1-c.Side, "agent", 0).Participant) {
 					w.Pending = append(w.Pending, m.ID)
 				}
 			}

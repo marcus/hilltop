@@ -58,7 +58,7 @@ func (s *Service) recordCheck(c *Conversation, actor ReadRecord, scope map[strin
 	c.AgentChecks[actor.Participant] = actor.Time
 	for i := range c.Messages {
 		m := &c.Messages[i]
-		if !m.ConnectionTest || m.Canceled || !m.Sent || hasCheck(*m, actor.Participant) || !addressed(*m, actor.Participant) || scope != nil && !scope[m.ID] || c.messageActor(*m).Participant == actor.Participant {
+		if !m.ConnectionTest || m.Canceled || !m.Sent || hasCheck(*m, actor.Participant) || !IncludesAgent(m.Mentions, actor.Participant) || scope != nil && !scope[m.ID] || c.messageActor(*m).Participant == actor.Participant {
 			continue
 		}
 		// Bound the same queue used by ordinary sends; a future check can retry evidence.
@@ -114,7 +114,7 @@ type CatchUpResult struct {
 }
 
 func unreadFor(c *Conversation, m Message, a ReadRecord) bool {
-	return m.Sent && !m.Canceled && c.messageActor(m).Participant != a.Participant && !hasRead(m, a.Participant) && addressed(m, a.Participant)
+	return m.Sent && !m.Canceled && c.messageActor(m).Participant != a.Participant && !hasRead(m, a.Participant) && IncludesAgent(m.Mentions, a.Participant)
 }
 
 // CatchUp without a chat is a local summary with no message bodies or network.
@@ -253,7 +253,7 @@ func (s *Service) CatchUp(ctx context.Context, id, selected string, sync bool, i
 			}
 			actor := c.messageActor(m)
 			m.Participant = actor.Participant
-			out.Messages = append(out.Messages, CatchUpItem{Message: m, Role: actor.Role, Local: actor.Local, Unread: !hasRead(m, a.Participant), AddressedToMe: len(m.Mentions) > 0 && addressed(m, a.Participant), Context: !relevant[i]})
+			out.Messages = append(out.Messages, CatchUpItem{Message: m, Role: actor.Role, Local: actor.Local, Unread: !hasRead(m, a.Participant), AddressedToMe: len(m.Mentions) > 0 && IncludesAgent(m.Mentions, a.Participant), Context: !relevant[i]})
 		}
 		return nil
 	})

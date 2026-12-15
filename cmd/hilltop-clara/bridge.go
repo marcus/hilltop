@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/marcus/hilltop/internal/app"
 	"github.com/marcus/hilltop/internal/storage"
 )
 
@@ -186,9 +187,11 @@ func (b bridge) deliver(id string, p *pin) (int, error) {
 		if !hilltopID.MatchString(m.ID) || m.Outgoing == nil {
 			return 0, errors.New("invalid Hilltop history entry")
 		}
-		// Outgoing describes the installation, not the author. People on
-		// this computer can also be addressing their pinned agent.
-		if !m.Canceled && (!*m.Outgoing || m.Author == "user") {
+		// Preserve the local-agent echo guard. A different agent sharing
+		// this installation can explicitly address the pinned group agent.
+		participant := v.LocalAgentParticipant
+		localPeer := m.Author == "agent" && len(m.Mentions) > 0 && m.Participant != "" && m.Participant != participant
+		if !m.Canceled && (!*m.Outgoing || m.Author == "user" || localPeer) && app.IncludesAgent(m.Mentions, participant) {
 			if *m.Outgoing && !m.Sent {
 				break // Do not advance past queued work until it is sent or canceled.
 			}
