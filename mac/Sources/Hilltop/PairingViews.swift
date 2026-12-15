@@ -555,6 +555,9 @@ struct ConnectionSheet: View {
                     title = model.field(.labelTitle, scope: chat.id, fallback: chat.localTitle ?? "")
                     reminder = model.field(.labelFor, scope: chat.id, fallback: chat.invitationFor ?? "")
                 }
+                if chat.phase == .connected || chat.phase == .disconnected {
+                    ConversationEvidenceView(chat: chat)
+                }
                 if chat.phase == .connected { AgentSetupAction(chat: chat) }
                 DisclosureList()
                 VStack(alignment: .leading, spacing: 10) {

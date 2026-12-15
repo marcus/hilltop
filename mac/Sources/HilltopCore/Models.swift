@@ -37,6 +37,7 @@ public struct ChatView: Codable, Equatable, Identifiable, Hashable, Sendable {
     /// Only a contact that advertised group support can receive an invitation.
     public var supportsGroups: Bool? = nil
     public var supportsAgentRosters: Bool? = nil
+    public var localAgentParticipant: String? = nil
     public var localTitle: String? = nil
     public var invitationFor: String? = nil
     public var lastActivity: Int64? = nil
@@ -184,7 +185,13 @@ public struct Message: Codable, Equatable, Identifiable, Hashable, Sendable {
     /// In a group, the people whose Macs saved this message (device receipts, never reads).
     public var deliveredTo: [String]
 
+    public var mentions: [String] = []
+    public var agreement: AgreementText? = nil
+    public var acceptsAgreement: String? = nil
+    public var connectionTest: Bool? = nil
+
     enum CodingKeys: String, CodingKey {
+        case mentions, agreement, acceptsAgreement, connectionTest
         case id, author, owner, name, body, time, outgoing, sent, arrived, canceled, reads, participant, deliveredTo
         case replyTo = "reply_to"
     }
@@ -224,6 +231,10 @@ public struct Message: Codable, Equatable, Identifiable, Hashable, Sendable {
         reads = try c.decodeIfPresent([ReadRecord].self, forKey: .reads) ?? []
         participant = try c.decodeIfPresent(String.self, forKey: .participant)
         deliveredTo = try c.decodeIfPresent([String].self, forKey: .deliveredTo) ?? []
+        mentions = (try? c.decodeIfPresent([String].self, forKey: .mentions)) ?? []
+        agreement = try? c.decodeIfPresent(AgreementText.self, forKey: .agreement)
+        acceptsAgreement = try? c.decodeIfPresent(String.self, forKey: .acceptsAgreement)
+        connectionTest = try? c.decodeIfPresent(Bool.self, forKey: .connectionTest)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -242,6 +253,10 @@ public struct Message: Codable, Equatable, Identifiable, Hashable, Sendable {
         try c.encode(reads, forKey: .reads)
         try c.encodeIfPresent(participant, forKey: .participant)
         if !deliveredTo.isEmpty { try c.encode(deliveredTo, forKey: .deliveredTo) }
+        if !mentions.isEmpty { try c.encode(mentions, forKey: .mentions) }
+        try c.encodeIfPresent(agreement, forKey: .agreement)
+        try c.encodeIfPresent(acceptsAgreement, forKey: .acceptsAgreement)
+        try c.encodeIfPresent(connectionTest, forKey: .connectionTest)
     }
 
     public var isAgent: Bool { author == "agent" }

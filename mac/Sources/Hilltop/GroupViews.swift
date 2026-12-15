@@ -345,6 +345,9 @@ struct GroupDetailsSheet: View {
                 Text("\(group.people.count) people · \(group.agents.count) agents").font(.headline)
                 GroupRosterList(group: group, showJoined: chat.phase == .invited || chat.phase == .forming)
             }
+            if chat.phase == .connected || chat.phase == .disconnected {
+                ConversationEvidenceView(chat: chat)
+            }
             if chat.phase == .connected { AgentSetupAction(chat: chat) }
             GroupDisclosureList()
             Text("This group is separate from your private chats. Nobody can be added. A different set of people means a new group.")

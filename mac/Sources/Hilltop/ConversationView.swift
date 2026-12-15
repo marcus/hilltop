@@ -11,6 +11,12 @@ struct MessageList: View {
     var chat: ChatView? = nil
     /// Something the conversation shows over the list (a sheet or dialog it owns).
     var covered = false
+    var allMessages: [Message]? = nil
+    var focusedRoot: String? = nil
+    var openExchange: ((String) -> Void)? = nil
+    var initialTarget: String? = nil
+    var persistAnchor = true
+    var scrollRequest: String? = nil
     @State private var tracker = ReadingTracker()
     @State private var opened = false
     @State private var atBottom = true
@@ -27,7 +33,9 @@ struct MessageList: View {
                 // One ForEach keyed by the group's first message: no sibling lists to confuse reuse.
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(Presentation.groups(messages), id: \.first!.id) { group in
-                        MessageGroup(messages: group, chat: chat, firstUnread: firstUnread, bubbleFrame: tracking ? bubbleFrame : nil)
+                        MessageGroup(messages: group, chat: chat, firstUnread: firstUnread,
+                                     history: allMessages ?? messages, focusedRoot: focusedRoot, openExchange: openExchange,
+                                     latestStatusID: messages.last?.id, bubbleFrame: tracking ? bubbleFrame : nil)
                     }
                     Color.clear.frame(height: 1).id("bottom")
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
@@ -61,6 +69,9 @@ struct MessageList: View {
                 }
             }
             .onAppear { open(proxy) }
+            .onChange(of: scrollRequest) { _, target in
+                if let target { proxy.scrollTo(target, anchor: .center) }
+            }
             .onChange(of: messages) { old, current in
                 if !opened { open(proxy) }
                 else if old.last?.id != current.last?.id {
@@ -85,7 +96,8 @@ struct MessageList: View {
             }
             .onChange(of: covered) { _, new in
                 tracker.covered = new
-                report()
+                if new { model.stopReading() }
+                else { DispatchQueue.main.async { report() } }
             }
             .onChange(of: model.readingCovered) { _, _ in report() }
             .onChange(of: model.notice) { _, _ in report() }
@@ -96,8 +108,8 @@ struct MessageList: View {
     private func open(_ proxy: ScrollViewProxy) {
         guard !opened, !messages.isEmpty else { return }
         opened = true
-        let saved = chat.flatMap { model.readingAnchor(for: $0.id) }
-        firstUnread = chat?.readsEnabled == true ? InboxPresentation.initialTarget(messages: messages, saved: nil) : nil
+        let saved = persistAnchor ? chat.flatMap { model.readingAnchor(for: $0.id) } : initialTarget
+        firstUnread = persistAnchor && chat?.readsEnabled == true ? InboxPresentation.initialTarget(messages: messages, saved: nil) : nil
         let target = saved.flatMap { id in messages.contains { $0.id == id } ? id : nil } ?? firstUnread
         // The unread divider changes layout. Apply the anchor after that layout pass so the
         // first render and a reopened chat land on the intended message.
@@ -118,8 +130,8 @@ struct MessageList: View {
     }
 
     private func report() {
-        guard tracking, let chat else { return }
-        if opened, tracker.foreground, !covered {
+        guard tracking, let chat, !covered else { return }
+        if persistAnchor, opened, tracker.foreground, !covered {
             let anchor = tracker.frames.filter { $0.value.maxY > tracker.viewport.minY && $0.value.minY < tracker.viewport.maxY }
                 .min { $0.value.minY < $1.value.minY }?.key
             if let anchor { model.setReadingAnchor(atBottom ? nil : anchor, for: chat.id) }
@@ -134,6 +146,10 @@ struct MessageGroup: View {
     let messages: [Message]
     var chat: ChatView? = nil
     var firstUnread: String? = nil
+    var history: [Message] = []
+    var focusedRoot: String? = nil
+    var openExchange: ((String) -> Void)? = nil
+    var latestStatusID: String? = nil
     /// Called with each bubble's on-screen frame, and nil when it leaves the list.
     var bubbleFrame: ((String, CGRect?) -> Void)? = nil
 
@@ -141,17 +157,18 @@ struct MessageGroup: View {
         let first = messages[0]
         let speaker = Speaker(first)
         HStack(alignment: .bottom, spacing: 8) {
-            if speaker.isLocal { Spacer(minLength: 80) } else { Avatar(name: first.name, speaker: speaker) }
+            if speaker.isLocal { Spacer(minLength: 38) } else { Avatar(name: first.name, speaker: speaker) }
             VStack(alignment: speaker.isLocal ? .trailing : .leading, spacing: 3) {
                 Text(Presentation.authorLabel(first, chat: chat))
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 10)
-                ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
+                ForEach(messages) { message in
                     if message.id == firstUnread {
                         Text("New messages").font(.caption.weight(.medium)).foregroundStyle(Theme.brand).padding(.vertical, 6)
                     }
-                    Bubble(message: message, speaker: speaker, chat: chat)
+                    Bubble(message: message, speaker: speaker, chat: chat, history: history,
+                           focusedRoot: focusedRoot, openExchange: openExchange)
                         .id(message.id)
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                             bubbleFrame?(message.id, frame)
@@ -159,12 +176,12 @@ struct MessageGroup: View {
                         .onDisappear { bubbleFrame?(message.id, nil) }
                     // Keep every failure; condense routine receipts to the end of a run.
                     if MessageStatus.text(message, chat: chat) != nil,
-                       message.canceled || index == messages.count - 1 {
+                       message.canceled || (message.outgoing && !message.sent) || message.id == latestStatusID {
                         MessageStatus(message: message, chat: chat)
                     }
                 }
             }
-            if speaker.isLocal { Avatar(name: first.name, speaker: speaker) } else { Spacer(minLength: 80) }
+            if speaker.isLocal { Avatar(name: first.name, speaker: speaker) } else { Spacer(minLength: 38) }
         }
     }
 }
@@ -173,52 +190,99 @@ struct Bubble: View {
     let message: Message
     let speaker: Speaker
     var chat: ChatView? = nil
+    var history: [Message] = []
+    var focusedRoot: String? = nil
+    var openExchange: ((String) -> Void)? = nil
     @State private var showDetails = false
+    @State private var hovered = false
     @State private var overlayID = UUID()
+    @FocusState private var actionFocused: Bool
     @EnvironmentObject private var model: InboxModel
 
+    private var replyCount: Int { ReplyExchange.count(replyingTo: message.id, in: history) }
+    private var alignment: HorizontalAlignment { speaker.isLocal ? .trailing : .leading }
+
     var body: some View {
-        VStack(alignment: speaker.isLocal ? .trailing : .leading, spacing: 5) {
-            if let reply = message.replyTo {
-                let target = model.messages.first { $0.id == reply }
-                Label(target.map { "\(Presentation.authorLabel($0, chat: chat)): \($0.body)" } ?? "Quoted message unavailable",
-                      systemImage: "arrowshape.turn.up.left")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-            }
-            Text(message.body)
-            .textSelection(.enabled)
-            .font(.body)
-            .foregroundStyle(Theme.bubbleText(speaker))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(Theme.bubble(speaker), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-            .opacity(message.canceled ? 0.55 : 1)
-            .help(message.date.formatted(date: .abbreviated, time: .shortened))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(Presentation.authorLabel(message, chat: chat)): \(message.body)")
-            .accessibilityHint(message.date.formatted(date: .abbreviated, time: .shortened))
-            .contextMenu {
-                if chat != nil {
-                    Button("Message Details") { showDetails = true }
+        VStack(alignment: alignment, spacing: 5) {
+            if let parent = message.replyTo, message.id != focusedRoot {
+                Button { openExchange?(parent) } label: {
+                    Label(parentLabel(parent), systemImage: "arrow.turn.up.left")
+                        .lineLimit(1)
                 }
+                .buttonStyle(.plain).font(.caption2).foregroundStyle(.secondary)
+                .help("Show the original and its replies")
+                .disabled(openExchange == nil)
             }
-            .popover(isPresented: $showDetails, arrowEdge: speaker.isLocal ? .leading : .trailing) {
-                if let chat { MessageDetails(message: message, chat: chat) }
-            }
-            if let chat {
-                HStack(spacing: 12) {
-                    if chat.phase == .connected {
-                        Button { model.setReply(message.id, for: chat.id) } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") }
+            HStack(spacing: 6) {
+                if speaker.isLocal { actions }
+                Text(message.body)
+                    .textSelection(.enabled)
+                    .font(.body)
+                    .foregroundStyle(Theme.bubbleText(speaker))
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(Theme.bubble(speaker), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .opacity(message.canceled ? 0.55 : 1)
+                    .help(message.date.formatted(date: .abbreviated, time: .shortened))
+                    .accessibilityLabel("\(Presentation.authorLabel(message, chat: chat)): \(message.body)")
+                    .accessibilityAction(named: Text("Reply")) { reply() }
+                    .accessibilityAction(named: Text("Message Details")) { showDetails = true }
+                    .contextMenu {
+                        if chat?.phase == .connected { Button("Reply") { reply() } }
+                        if openExchange != nil, replyCount > 0 || message.replyTo != nil {
+                            Button("Show Exchange") { openExchange?(message.id) }
+                        }
+                        if chat != nil { Button("Message Details") { showDetails = true } }
+                        Button("Copy Message") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(message.body, forType: .string)
+                        }
                     }
-                    Button("Details") { showDetails = true }
+                if !speaker.isLocal { actions }
+            }
+            if replyCount > 0, openExchange != nil {
+                Button { openExchange?(message.id) } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "bubble.left.and.bubble.right").imageScale(.small)
+                        Text(replyCount == 1 ? "1 reply" : "\(replyCount) replies")
+                        Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold))
+                    }
                 }
-                .buttonStyle(.borderless).font(.caption)
-                .accessibilityLabel("Actions for \(Presentation.authorLabel(message, chat: chat))’s message")
+                .buttonStyle(.plain).font(.caption.weight(.medium)).foregroundStyle(Theme.brand)
+                .padding(.horizontal, 10).padding(.vertical, 2)
+                .accessibilityHint("Focuses this exchange without leaving the conversation")
             }
         }
         .frame(maxWidth: 560, alignment: speaker.isLocal ? .trailing : .leading)
+        .onHover { hovered = $0 }
+        .popover(isPresented: $showDetails, arrowEdge: speaker.isLocal ? .leading : .trailing) {
+            if let chat { MessageDetails(message: message, chat: chat) }
+        }
         .onChange(of: showDetails) { _, visible in model.setReadingOverlay(overlayID, visible: visible) }
         .onDisappear { model.setReadingOverlay(overlayID, visible: false) }
+    }
+
+    @ViewBuilder private var actions: some View {
+        if chat != nil {
+            Menu {
+                if chat?.phase == .connected { Button("Reply") { reply() } }
+                if openExchange != nil { Button("Show Exchange") { openExchange?(message.id) } }
+                Button("Message Details") { showDetails = true }
+            } label: { Image(systemName: "ellipsis.circle").font(.body) }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .focused($actionFocused)
+            .opacity(hovered || actionFocused ? 1 : 0)
+            .accessibilityLabel("Actions for \(Presentation.authorLabel(message, chat: chat))’s message")
+            .help("Reply, show exchange or message details")
+        }
+    }
+
+    private func parentLabel(_ id: String) -> String {
+        guard let parent = history.first(where: { $0.id == id }) else { return "Earlier message unavailable" }
+        return "To " + Presentation.authorLabel(parent, chat: chat)
+    }
+    private func reply() {
+        guard let chat, chat.phase == .connected else { return }
+        model.setReply(message.id, for: chat.id)
     }
 }
 
@@ -228,11 +292,28 @@ struct Composer: View {
     let placeholder: String
     let sending: Bool
     var focusToken: String? = nil
+    var agents: [ConversationAgent] = []
+    @State private var choosingMention = false
+    @State private var dismissedQuery: String?
     let send: () -> Void
     @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
+            if !agents.isEmpty, choosingMention || (MentionCompletion.query(in: text) != nil && dismissedQuery != text) {
+                MentionPicker(agents: agents, query: choosingMention ? "" : MentionCompletion.query(in: text) ?? "") { token in
+                    text = MentionCompletion.inserting(token, into: text)
+                    choosingMention = false
+                    focused = true
+                } close: { choosingMention = false; dismissedQuery = text }
+            }
+            HStack(alignment: .bottom, spacing: 8) {
+            if !agents.isEmpty {
+                Button { choosingMention.toggle() } label: { Image(systemName: "at") }
+                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                    .frame(width: 22, height: 30).help("Mention an agent")
+                    .accessibilityLabel("Mention an agent")
+            }
             TextField(placeholder, text: $text, axis: .vertical)
                 .textFieldStyle(.plain)
                 .lineLimit(1...6)
@@ -253,6 +334,7 @@ struct Composer: View {
             .disabled(!canSend)
             .keyboardShortcut(.return, modifiers: .command)
             .accessibilityLabel("Send")
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -274,7 +356,12 @@ struct AgentSetupAction: View {
 
     var body: some View {
         let agents = chat.group?.agents.filter(\.local) ?? []
-        VStack(spacing: 4) {
+        VStack(spacing: 8) {
+            Button("Copy Remote Guest Setup Prompt") {
+                NSPasteboard.general.clearContents()
+                feedback = NSPasteboard.general.setString(InboxModel.guestSetupPrompt, forType: .string)
+                    ? "Guest prompt copied · share separately from the invitation" : "Couldn’t copy prompt."
+            }
             if agents.count > 1 {
                 Menu("Copy Setup Instructions") {
                     ForEach(agents) { actor in
@@ -305,6 +392,7 @@ struct ConversationView: View {
     @EnvironmentObject private var model: InboxModel
     @EnvironmentObject private var router: Router
     let chat: ChatView
+    @State var focusedMessage: String? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -318,7 +406,10 @@ struct ConversationView: View {
                 conversation
             }
         }
-        .onExitCommand { model.setReply(nil, for: chat.id) }
+                .onExitCommand {
+            if focusedMessage != nil { focusedMessage = nil }
+            else { model.setReply(nil, for: chat.id) }
+        }
         .navigationTitle(Presentation.title(chat))
         .navigationSubtitle(Presentation.subtitle(chat))
         .toolbar {
@@ -365,7 +456,18 @@ struct ConversationView: View {
                     Spacer(minLength: 16)
                 }.padding(20).frame(maxWidth: .infinity)
             } else {
-                MessageList(messages: model.messages, chat: chat, covered: router.sheet != nil)
+                ZStack {
+                    MessageList(messages: model.messages, chat: chat, covered: router.sheet != nil || focusedMessage != nil,
+                                openExchange: { model.stopReading(); focusedMessage = $0 })
+                        .opacity(focusedMessage == nil ? 1 : 0)
+                        .allowsHitTesting(focusedMessage == nil).accessibilityHidden(focusedMessage != nil)
+                    if let focusedMessage {
+                        FocusedExchangeView(chat: chat, focus: focusedMessage, covered: router.sheet != nil) {
+                            model.stopReading()
+                            self.focusedMessage = nil
+                        }
+                    }
+                }
             }
             if chat.phase == .connected {
                 Divider()
@@ -388,8 +490,10 @@ struct ConversationView: View {
                 Composer(text: Binding(get: { model.draft(for: chat.id) },
                                        set: { model.setDraft($0, for: chat.id) }),
                          placeholder: chat.isGroup ? "Message the group as \(chat.local.owner)" : "Message as \(chat.local.owner)",
-                         sending: model.sending, focusToken: model.replyTarget(for: chat.id)) {
-                    Task { await model.sendDraft() }
+                         sending: model.sending, focusToken: model.replyTarget(for: chat.id),
+                         agents: model.conversationInfos[chat.id]?.agents ?? []) {
+                    let root = focusedMessage.map { ReplyExchange(focusing: $0, in: model.messages).rootID }
+                    Task { await model.sendDraft(replyFallback: model.messages.contains(where: { $0.id == root }) ? root : nil) }
                 }
             } else if chat.phase == .disconnected {
                 Divider()
