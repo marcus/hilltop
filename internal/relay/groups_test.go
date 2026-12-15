@@ -10,9 +10,15 @@ import (
 )
 
 func TestGroupAdmissionGrantFanoutAndBounds(t *testing.T) {
+	for _, owners := range []int{2, 3} {
+		t.Run(string(rune('0'+owners))+" owners", func(t *testing.T) { testGroupAdmission(t, owners) })
+	}
+}
+
+func testGroupAdmission(t *testing.T, owners int) {
 	grant := cryptokit.Token()
 	s := &Service{Store: storage.File{Dir: t.TempDir() + "/private"}, Hosted: true, SenderHashes: []string{cryptokit.Hash(grant)}}
-	auth := []string{cryptokit.Token(), cryptokit.Token(), cryptokit.Token()}
+	auth := []string{cryptokit.Token(), cryptokit.Token(), cryptokit.Token()}[:owners]
 	hashes := []string{}
 	for _, a := range auth {
 		hashes = append(hashes, cryptokit.Hash(a))
@@ -23,9 +29,9 @@ func TestGroupAdmissionGrantFanoutAndBounds(t *testing.T) {
 		t.Fatal("ungranted creation allowed")
 	}
 	req.Grant = grant
-	req.Members = hashes[:2]
+	req.Members = hashes[:1]
 	if _, e := s.Call(req); e == nil {
-		t.Fatal("two person group allowed")
+		t.Fatal("single owner group allowed")
 	}
 	req.Members = hashes
 	if _, e := s.Call(req); e != nil {
@@ -43,7 +49,7 @@ func TestGroupAdmissionGrantFanoutAndBounds(t *testing.T) {
 	if _, e := s.Call(req); e != nil {
 		t.Fatal(e)
 	}
-	for _, side := range []int{-1, 3} {
+	for _, side := range []int{-1, owners} {
 		bad := req
 		bad.Side = side
 		if _, e := s.Call(bad); e == nil {
@@ -70,7 +76,7 @@ func TestGroupAdmissionGrantFanoutAndBounds(t *testing.T) {
 	if _, e := s.Call(bad); e == nil {
 		t.Fatal("oversized packet accepted")
 	}
-	for side := 1; side < 3; side++ {
+	for side := 1; side < owners; side++ {
 		poll := Request{Version: 2, ID: id, Op: "group-poll", Side: side, Auth: auth[side]}
 		out, e := s.Call(poll)
 		if e != nil || len(out.Packets) != 1 {
@@ -92,7 +98,7 @@ func TestGroupAdmissionGrantFanoutAndBounds(t *testing.T) {
 			t.Fatal("plaintext capability persisted at relay")
 		}
 	}
-	close := Request{Version: 2, ID: id, Op: "group-close", Side: 2, Auth: auth[2]}
+	close := Request{Version: 2, ID: id, Op: "group-close", Side: owners - 1, Auth: auth[owners-1]}
 	if _, e := s.Call(close); e != nil {
 		t.Fatal(e)
 	}

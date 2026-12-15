@@ -256,5 +256,94 @@ func TestCLIThreePeopleFixedGroup(t *testing.T) {
 	run(true, "b", []byte("Synthetic direct chat remains usable"), "send", contacts[0], "--as", "agent", "--file", "-")
 	run(true, "b", nil, "sync", contacts[0])
 	run(true, "a", nil, "sync", contacts[0])
+
+	// Extended groups run through independent CLI processes with no persistent client.
+	for _, owners := range []int{2, 3} {
+		rosters := [][]string{{"Agent A", "Branch", "Leaf"}, {"Agent B", "Branch", "Leaf"}, {"Agent C", "Branch", "Leaf"}}[:owners]
+		input, _ := json.Marshal(app.GroupCreateInput{Title: "Synthetic role room", Contacts: contacts[:owners-1], AgentRosters: rosters})
+		var room app.View
+		if json.Unmarshal(run(true, "a", input, "group-create", "--file", "-"), &room) != nil || room.Group == nil || len(room.Group.Participants) != owners*4 {
+			t.Fatal("extended create shape")
+		}
+		run(true, "a", nil, "sync", room.ID)
+		for i, p := range people[1:owners] {
+			run(true, p, nil, "sync", contacts[i])
+			var invited []app.View
+			json.Unmarshal(run(true, p, nil, "status", room.ID), &invited)
+			if len(invited) != 1 || invited[0].Status != "invited" || len(invited[0].Group.Participants) != owners*4 {
+				t.Fatal("consent roster missing")
+			}
+			run(false, p, []byte("Synthetic premature turn"), "send", room.ID, "--as", "user", "--file", "-")
+			run(true, p, nil, "group-join", room.ID)
+			run(true, p, nil, "sync", room.ID)
+		}
+		run(true, "a", nil, "sync", room.ID)
+		for _, p := range people[1:owners] {
+			run(true, p, nil, "sync", room.ID)
+		}
+		var agents [][]string
+		var sent []app.Message
+		for _, p := range people[:owners] {
+			var views []app.View
+			json.Unmarshal(run(true, p, nil, "status", room.ID), &views)
+			ids := []string{}
+			for _, actor := range views[0].Group.Participants {
+				if actor.OwnerParticipant == "" {
+					t.Fatal("missing owner ID")
+				}
+				if actor.Local && actor.Role == "agent" {
+					ids = append(ids, actor.Participant)
+				}
+			}
+			agents = append(agents, ids)
+			run(false, p, []byte("Synthetic ambiguous turn"), "send", room.ID, "--as", "agent", "--file", "-")
+			run(false, p, nil, "agent-check", room.ID)
+			run(false, p, []byte("[]"), "read", room.ID, "--as", "agent", "--file", "-")
+			for _, actor := range ids {
+				var m app.Message
+				if json.Unmarshal(run(true, p, []byte("Synthetic named role turn"), "send", room.ID, "--as", "agent", "--participant", actor, "--file", "-"), &m) != nil || m.Participant != actor {
+					t.Fatal("participant send")
+				}
+				sent = append(sent, m)
+			}
+		}
+		for range 3 {
+			for _, p := range people[:owners] {
+				run(true, p, nil, "sync", room.ID)
+			}
+		}
+		for i, p := range people[:owners] {
+			for _, actor := range agents[i] {
+				var check app.AgentCheck
+				json.Unmarshal(run(true, p, nil, "agent-check", room.ID, "--participant", actor), &check)
+				if len(check.IDs) != owners*3-1 {
+					t.Fatal("local peers missing from check")
+				}
+				refs, _ := json.Marshal(check.IDs)
+				run(true, p, refs, "read", room.ID, "--as", "agent", "--participant", actor, "--file", "-")
+				json.Unmarshal(run(true, p, nil, "agent-check", room.ID, "--participant", actor), &check)
+				if len(check.IDs) != 0 {
+					t.Fatal("independent check progress lost")
+				}
+			}
+		}
+		run(true, "a", []byte("Synthetic human reply"), "send", room.ID, "--as", "user", "--reply-to", sent[0].ID, "--file", "-")
+		var label app.View
+		if json.Unmarshal(run(true, "a", []byte(`{"localTitle":"Synthetic private title","invitationFor":"Synthetic reminder"}`), "chat-label", room.ID, "--file", "-"), &label) != nil || label.LocalTitle != "Synthetic private title" || label.UnreadCount != owners*3 {
+			t.Fatal("local labels or human unread")
+		}
+		run(true, "a", []byte(`{"localTitle":""}`), "chat-label", room.ID, "--file", "-")
+		var views []app.View
+		json.Unmarshal(run(true, "a", nil, "status", room.ID), &views)
+		if views[0].LocalTitle != "" || views[0].InvitationFor != "Synthetic reminder" || views[0].LastActivity == 0 {
+			t.Fatal("label update persistence")
+		}
+		// Text output remains structured and contains the same stable fields.
+		textCmd := exec.CommandContext(ctx, bin, "--state", filepath.Join(root, "a"), "status", room.ID)
+		textOut, e := textCmd.CombinedOutput()
+		if e != nil || !bytes.Contains(textOut, []byte(`"unreadCount"`)) {
+			t.Fatal("text status")
+		}
+	}
 	stop()
 }

@@ -11,16 +11,18 @@ import (
 )
 
 type GroupCreateInput struct {
-	Title    string   `json:"title"`
-	Contacts []string `json:"contacts"`
+	Title        string     `json:"title"`
+	Contacts     []string   `json:"contacts"`
+	AgentRosters [][]string `json:"agentRosters,omitempty"`
 }
 type GroupParticipant struct {
-	Participant string `json:"participant"`
-	Owner       string `json:"owner"`
-	Name        string `json:"name"`
-	Role        string `json:"role"`
-	Local       bool   `json:"local"`
-	Joined      bool   `json:"joined"`
+	Participant      string `json:"participant"`
+	OwnerParticipant string `json:"ownerParticipant"`
+	Owner            string `json:"owner"`
+	Name             string `json:"name"`
+	Role             string `json:"role"`
+	Local            bool   `json:"local"`
+	Joined           bool   `json:"joined"`
 }
 type GroupView struct {
 	Title        string             `json:"title"`
@@ -35,6 +37,7 @@ type GroupMember struct {
 	Person Identity
 	Public []byte
 	Joined bool
+	Agents []string `json:",omitempty"`
 }
 type GroupState struct {
 	Title        string
@@ -75,12 +78,8 @@ func groupView(c *Conversation) View {
 	v := View{ID: c.ID, Local: c.Local, Peer: c.Peer, SupportsReads: true, Queued: len(c.Outbox), Messages: len(c.Messages), Status: "forming", Next: "Sync this group and its introduction chats to finish setup."}
 	v.Group = &GroupView{Title: g.Title, Organizer: participant(g.Members[0], "user"), Participants: []GroupParticipant{}}
 	for i, m := range g.Members {
-		for _, role := range []string{"user", "agent"} {
-			name := m.Person.Owner
-			if role == "agent" {
-				name = m.Person.Agent
-			}
-			v.Group.Participants = append(v.Group.Participants, GroupParticipant{participant(m, role), m.Person.Owner, name, role, i == g.Index, m.Joined})
+		for _, actor := range memberActors(m, i == g.Index, 0) {
+			v.Group.Participants = append(v.Group.Participants, GroupParticipant{Participant: actor.Participant, OwnerParticipant: participant(m, "user"), Owner: actor.Owner, Name: actor.Name, Role: actor.Role, Local: actor.Local, Joined: m.Joined})
 		}
 	}
 	if !g.Members[g.Index].Joined {
@@ -101,8 +100,11 @@ func groupView(c *Conversation) View {
 func (s *Service) GroupCreate(in GroupCreateInput) (View, error) {
 	var out View
 	err := s.update(func(st *State) error {
-		if !validName(in.Title) || len(in.Contacts) < 2 || len(in.Contacts) > 4 || len(st.Conversations) >= 128 || !validIdentity(st.Profile) {
-			return errors.New("group requires a title and two to four distinct confirmed v2 contacts")
+		if !validName(in.Title) || (len(in.Contacts) < 2 && in.AgentRosters == nil || len(in.Contacts) < 1) || len(in.Contacts) > 4 || len(st.Conversations) >= 128 || !validIdentity(st.Profile) {
+			return errors.New("group requires a title and two to four confirmed contacts, or one to four with explicit agentRosters")
+		}
+		if in.AgentRosters != nil && len(in.AgentRosters) != len(in.Contacts)+1 {
+			return errors.New("agentRosters must contain organizer then each contact roster")
 		}
 		var organizer Identity
 		members := make([]GroupMember, 1+len(in.Contacts))
@@ -115,8 +117,8 @@ func (s *Service) GroupCreate(in GroupCreateInput) (View, error) {
 				return e
 			}
 			endpoint := hex.EncodeToString(c.Public[1-c.Side])
-			if seen[id] || endpoints[endpoint] || c.Group != nil || c.Invitation.Version != 2 || c.Closed || !c.Confirmed || !c.PeerConfirmed || !c.PeerSupportsGroups || base != "" && base != c.Relay {
-				return errors.New("choose distinct connected v2 contacts on the same mailbox; upgrade and sync both ends for group support")
+			if seen[id] || endpoints[endpoint] || c.Group != nil || c.Invitation.Version != 2 || c.Closed || !c.Confirmed || !c.PeerConfirmed || !c.PeerSupportsGroups || in.AgentRosters != nil && (!c.PeerSupportsAgentRosters || !c.AgentRostersAdvertised) || base != "" && base != c.Relay {
+				return errors.New("choose distinct connected v2 contacts on the same mailbox; upgrade and sync both ends for the requested group format")
 			}
 			// Each guest checks the organizer against their direct introduction.
 			if i == 0 {
@@ -130,6 +132,15 @@ func (s *Service) GroupCreate(in GroupCreateInput) (View, error) {
 			base = c.Relay
 			members[i+1] = GroupMember{ID: cryptokit.ID(), Person: c.Peer}
 		}
+		if in.AgentRosters != nil {
+			members[0].Person = organizer
+			for i := range members {
+				if !validAgents(in.AgentRosters[i], members[i].Person.Agent) {
+					return errors.New("each roster requires one to three unique agent names with the direct chat anchor first")
+				}
+				members[i].Agents = append([]string(nil), in.AgentRosters[i]...)
+			}
+		}
 		if base == relay.ApprovedOrigin && (st.Mailbox == nil || st.Mailbox.Relay != base) {
 			return errors.New("import a private sender grant before creating hosted groups")
 		}
@@ -137,7 +148,7 @@ func (s *Service) GroupCreate(in GroupCreateInput) (View, error) {
 			return errors.New("invalid mailbox")
 		}
 		private, public := newSigningKey()
-		members[0] = GroupMember{ID: cryptokit.ID(), Person: organizer, Public: public, Joined: true}
+		members[0] = GroupMember{ID: cryptokit.ID(), Person: organizer, Public: public, Joined: true, Agents: members[0].Agents}
 		g := &GroupState{Title: in.Title, Contacts: append([]string(nil), in.Contacts...), Members: members, Private: private, Key: cryptokit.Random(32)}
 		// Hosted creation will also be checked by the relay; guests receive no grant.
 		for range g.Members {
@@ -195,13 +206,13 @@ func (s *Service) GroupJoin(id string) (View, error) {
 	return out, err
 }
 func validRoster(ms []GroupMember, final bool) bool {
-	if len(ms) < 3 || len(ms) > 5 {
+	if len(ms) < 2 || len(ms) > 5 || len(ms) == 2 && !extendedRoster(ms) {
 		return false
 	}
 	seen := map[string]bool{}
 	keys := map[string]bool{}
 	for i, m := range ms {
-		if !hexSize(m.ID, 16) || seen[m.ID] || !validIdentity(m.Person) {
+		if !hexSize(m.ID, 16) || seen[m.ID] || !validIdentity(m.Person) || (extendedRoster(ms) && !validAgents(m.Agents, m.Person.Agent)) || (!extendedRoster(ms) && m.Agents != nil) {
 			return false
 		}
 		seen[m.ID] = true
@@ -221,7 +232,7 @@ func sameRoster(a, b []GroupMember) bool {
 		return false
 	}
 	for i := range a {
-		if a[i].ID != b[i].ID || a[i].Person != b[i].Person {
+		if a[i].ID != b[i].ID || a[i].Person != b[i].Person || !equalAgents(a[i].Agents, b[i].Agents) {
 			return false
 		}
 	}
@@ -236,7 +247,10 @@ func (s *Service) receiveGroupControl(st *State, dm *Conversation, x *groupContr
 	}
 	c := st.Conversations[x.ID]
 	switch x.Kind {
-	case "offer":
+	case "offer", "offer-rosters":
+		if (x.Kind == "offer-rosters") != extendedRoster(x.Members) || x.Kind == "offer-rosters" && (!dm.AgentRostersAdvertised || !dm.PeerSupportsAgentRosters) {
+			return
+		}
 		if c != nil || len(st.Conversations) >= 128 || !validName(x.Title) || !validRoster(x.Members, false) || x.Index < 1 || x.Index >= len(x.Members) || x.Members[0].Person != dm.Peer || x.Members[x.Index].Person != dm.Local || !hexSize(x.Auth, 32) || len(x.Key) != 0 {
 			return
 		}
@@ -262,7 +276,10 @@ func (s *Service) receiveGroupControl(st *State, dm *Conversation, x *groupContr
 				return
 			}
 		}
-	case "final":
+	case "final", "final-rosters":
+		if (x.Kind == "final-rosters") != extendedRoster(x.Members) {
+			return
+		}
 		if c == nil || c.Closed || c.Group == nil {
 			return
 		}

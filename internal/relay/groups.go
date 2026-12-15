@@ -41,7 +41,7 @@ func (s *Service) groupCall(r Request) (Response, error) {
 				}
 				return denied
 			}
-			if len(st.Groups)+len(st.Rooms) >= 128 || r.Side != 0 || len(r.Members) < 3 || len(r.Members) > 5 || !equal(r.Members[0], cryptokit.Hash(r.Auth)) {
+			if len(st.Groups)+len(st.Rooms) >= 128 || r.Side != 0 || len(r.Members) < 2 || len(r.Members) > 5 || !equal(r.Members[0], cryptokit.Hash(r.Auth)) {
 				return denied
 			}
 			seen := map[string]bool{}

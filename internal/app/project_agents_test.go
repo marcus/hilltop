@@ -125,7 +125,7 @@ func TestProjectAgentsShareOneProfilePerPerson(t *testing.T) {
 		t.Fatal("legacy delivery changed", err)
 	}
 
-	if _, err := f.a.GroupCreate(GroupCreateInput{"Mixed", []string{editing, other}}); err == nil || !strings.Contains(err.Error(), "same local agent") {
+	if _, err := f.a.GroupCreate(GroupCreateInput{Title: "Mixed", Contacts: []string{editing, other}}); err == nil || !strings.Contains(err.Error(), "same local agent") {
 		t.Fatal("mixed group must explain which chats to choose")
 	}
 	views, err := f.a.Status("")
@@ -138,7 +138,7 @@ func TestProjectAgentsShareOneProfilePerPerson(t *testing.T) {
 		}
 	}
 	// The organizer invited one guest and accepted the other guest's invitation.
-	g, err := f.a.GroupCreate(GroupCreateInput{"Shared", []string{design, other}})
+	g, err := f.a.GroupCreate(GroupCreateInput{Title: "Shared", Contacts: []string{design, other}})
 	if err != nil || g.Local != designer {
 		t.Fatal("wrong organizer", err)
 	}

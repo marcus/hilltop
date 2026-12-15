@@ -36,40 +36,45 @@ type Message struct {
 	Canceled    bool         `json:"canceled"`
 }
 type payload struct {
-	ID             string
-	Kind           string
-	Body           string
-	Author         string
-	Ref            string
-	Time           int64
-	Refs           []string      `json:",omitempty"`
-	SupportsGroups bool          `json:",omitempty"`
-	Group          *groupControl `json:",omitempty"`
+	ID                   string
+	Kind                 string
+	Body                 string
+	Author               string
+	Ref                  string
+	Time                 int64
+	Refs                 []string      `json:",omitempty"`
+	SupportsAgentRosters bool          `json:",omitempty"`
+	SupportsGroups       bool          `json:",omitempty"`
+	Group                *groupControl `json:",omitempty"`
 }
 type Conversation struct {
-	ID                 string
-	Wake               *WakeState  `json:",omitempty"`
-	Group              *GroupState `json:",omitempty"`
-	Relay              string
-	Side               int
-	Private            []byte
-	Public             [2][]byte
-	Auth               string
-	Invitation         Invite
-	Local              Identity
-	Peer               Identity
-	Expires            int64
-	Admitted           bool
-	Confirmed          bool
-	GroupsAdvertised   bool `json:",omitempty"`
-	PeerSupportsGroups bool `json:",omitempty"`
-	PeerConfirmed      bool
-	Confirmation       []byte
-	Closed             bool
-	ClosePending       bool
-	Messages           []Message
-	Outbox             []relay.Packet
-	Seen               map[string]bool
+	ID                       string
+	LocalTitle               string      `json:",omitempty"`
+	InvitationFor            string      `json:",omitempty"`
+	AgentRostersAdvertised   bool        `json:",omitempty"`
+	PeerSupportsAgentRosters bool        `json:",omitempty"`
+	Wake                     *WakeState  `json:",omitempty"`
+	Group                    *GroupState `json:",omitempty"`
+	Relay                    string
+	Side                     int
+	Private                  []byte
+	Public                   [2][]byte
+	Auth                     string
+	Invitation               Invite
+	Local                    Identity
+	Peer                     Identity
+	Expires                  int64
+	Admitted                 bool
+	Confirmed                bool
+	GroupsAdvertised         bool `json:",omitempty"`
+	PeerSupportsGroups       bool `json:",omitempty"`
+	PeerConfirmed            bool
+	Confirmation             []byte
+	Closed                   bool
+	ClosePending             bool
+	Messages                 []Message
+	Outbox                   []relay.Packet
+	Seen                     map[string]bool
 }
 type State struct {
 	Mailbox       *SenderGrant `json:",omitempty"`
@@ -77,19 +82,24 @@ type State struct {
 	Conversations map[string]*Conversation
 }
 type View struct {
-	CanCopyLink    bool       `json:"canCopyLink,omitempty"`
-	Expires        int64      `json:"expires,omitempty"`
-	SupportsGroups bool       `json:"supportsGroups,omitempty"`
-	Group          *GroupView `json:"group,omitempty"`
-	SupportsReads  bool       `json:"supportsReads"`
-	ID             string     `json:"id"`
-	Status         string     `json:"status"`
-	Local          Identity   `json:"local"`
-	Peer           Identity   `json:"peer"`
-	Queued         int        `json:"queued"`
-	Messages       int        `json:"messages"`
-	Next           string     `json:"next"`
-	ClosePending   bool       `json:"closePending,omitempty"`
+	LocalTitle           string     `json:"localTitle,omitempty"`
+	InvitationFor        string     `json:"invitationFor,omitempty"`
+	LastActivity         int64      `json:"lastActivity"`
+	UnreadCount          int        `json:"unreadCount"`
+	SupportsAgentRosters bool       `json:"supportsAgentRosters,omitempty"`
+	CanCopyLink          bool       `json:"canCopyLink,omitempty"`
+	Expires              int64      `json:"expires,omitempty"`
+	SupportsGroups       bool       `json:"supportsGroups,omitempty"`
+	Group                *GroupView `json:"group,omitempty"`
+	SupportsReads        bool       `json:"supportsReads"`
+	ID                   string     `json:"id"`
+	Status               string     `json:"status"`
+	Local                Identity   `json:"local"`
+	Peer                 Identity   `json:"peer"`
+	Queued               int        `json:"queued"`
+	Messages             int        `json:"messages"`
+	Next                 string     `json:"next"`
+	ClosePending         bool       `json:"closePending,omitempty"`
 }
 type Service struct {
 	Store storage.Store

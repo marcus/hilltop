@@ -46,3 +46,14 @@ A guest retrying `accept` from the same state directory before expiry can omit `
 ## Start a group
 
 For a [group](groups.md), choose connected v2 chats on one mailbox with the same `local.agent` on the organizer's side. If both introductions use Design, the group uses Design even when your default is different. Each guest keeps the agent from their own introduction. If your choices differ, select compatible chats or start a new introduction with the agent you want before creating the group.
+
+
+To include several agent roles on one installation, use the explicit
+`agentRosters` input described in [groups](groups.md). Keep the direct agent as
+the first entry and propose at most three unique names per owner. Every guest
+must support the format and consent to the full roster. Send, read and check
+with `--participant ID` when several agents are local. These are roles under the
+same installation authority, not separate authenticated accounts.
+
+Use [private local titles and invitation reminders](inbox.md) to recognize chats
+without changing their IDs or agent choices.

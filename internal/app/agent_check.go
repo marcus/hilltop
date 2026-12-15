@@ -24,13 +24,21 @@ func checkable(c *Conversation) error {
 // CheckAgent syncs only the explicitly selected confirmed chat. Sync flushes
 // previously queued work, but checking never invents a read or a reply.
 func (s *Service) CheckAgent(ctx context.Context, id string) (AgentCheck, error) {
+	return s.CheckAgentParticipant(ctx, id, "")
+}
+
+func (s *Service) CheckAgentParticipant(ctx context.Context, id, selected string) (AgentCheck, error) {
 	out := AgentCheck{IDs: []string{}}
 	if err := s.read(func(st *State) error {
 		c, err := lookup(st, id)
 		if err != nil {
 			return err
 		}
-		return checkable(c)
+		if err = agentCheckable(c); err != nil {
+			return err
+		}
+		_, err = c.selectActor("agent", selected, 0)
+		return err
 	}); err != nil {
 		return AgentCheck{}, err
 	}
@@ -44,16 +52,20 @@ func (s *Service) CheckAgent(ctx context.Context, id string) (AgentCheck, error)
 		if err != nil {
 			return err
 		}
-		if err = checkable(c); err != nil {
+		if err = agentCheckable(c); err != nil {
+			return err
+		}
+		actor, err := c.selectActor("agent", selected, 0)
+		if err != nil {
 			return err
 		}
 		for _, m := range c.Messages {
-			if m.Outgoing || m.Canceled {
+			if m.Canceled || c.Group == nil && m.Outgoing || c.Group != nil && m.Participant == actor.Participant {
 				continue
 			}
 			read := false
 			for _, r := range m.Reads {
-				if r.Local && r.Role == "agent" {
+				if r.Participant == actor.Participant {
 					read = true
 					break
 				}
@@ -68,4 +80,14 @@ func (s *Service) CheckAgent(ctx context.Context, id string) (AgentCheck, error)
 		return AgentCheck{}, err
 	}
 	return out, nil
+}
+
+func agentCheckable(c *Conversation) error {
+	if c.Group == nil {
+		return checkable(c)
+	}
+	if c.Closed || !c.Group.Ready {
+		return errors.New("group is not connected; all owners must consent and sync")
+	}
+	return nil
 }

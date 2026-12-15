@@ -51,7 +51,10 @@ func (s *Service) syncGroup(ctx context.Context, id string) (View, error) {
 				if e != nil {
 					return e
 				}
-				if e = queueControl(dm, groupControl{Kind: "offer", ID: c.ID, Title: g.Title, Members: g.Members, Index: i + 1, Auth: g.Admissions[i+1]}); e != nil {
+				if extendedRoster(g.Members) && (!dm.PeerSupportsAgentRosters || !dm.AgentRostersAdvertised) {
+					return errors.New("peer must upgrade and sync for agent rosters")
+				}
+				if e = queueControl(dm, groupControl{Kind: rosterControl(g.Members, "offer"), ID: c.ID, Title: g.Title, Members: g.Members, Index: i + 1, Auth: g.Admissions[i+1]}); e != nil {
 					return e
 				}
 			}
@@ -121,7 +124,7 @@ func (s *Service) syncGroup(ctx context.Context, id string) (View, error) {
 					if e != nil {
 						return e
 					}
-					if e = queueControl(dm, groupControl{Kind: "final", ID: id, Title: g.Title, Members: g.Members, Key: g.Key}); e != nil {
+					if e = queueControl(dm, groupControl{Kind: rosterControl(g.Members, "final"), ID: id, Title: g.Title, Members: g.Members, Key: g.Key}); e != nil {
 						return e
 					}
 				}

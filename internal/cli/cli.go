@@ -41,17 +41,18 @@ Options may also follow a command or its conversation ID.
   preview --file FILE|-                    Inspect a private file or link without spending it
   accept --file FILE|- [--agent NAME]      Choose your agent for this chat
   group-create --file FILE|-              Create a fixed group from confirmed v2 contacts
+  chat-label ID --file FILE|-             Edit private localTitle / invitationFor JSON
   group-join ID                           Consent to the displayed fixed roster
   sync ID                                 Send queued work, receive, and issue receipts
-  agent-check ID                          Sync one confirmed chat; return unread incoming IDs only
+  agent-check ID [--participant ID]       Sync one confirmed chat; return unread IDs only
   wake ID --action enable|check|ack|disable [--file FILE|-]
                                           Optional local sender signal; ack takes signal JSON
   words ID --out FILE                      Write matching words privately (never stdout)
   confirm ID --words-file FILE|-           Confirm words from the trusted channel
   status [ID]                             Show participants and next action
-  send ID --as user|agent --file FILE|- [--reply-to MESSAGE_ID]
+  send ID --as user|agent --file FILE|- [--reply-to MESSAGE_ID] [--participant ID]
                                           Queue a message; sync to deliver it
-  read ID --as user|agent --file FILE|-    Mark exact message IDs from a JSON array
+  read ID --as user|agent --file FILE|-    Mark exact IDs from a JSON array; --participant ID selects an agent
   receipts ID                             Show arrival and separate actor reads
   history ID                              Read local history, including after disconnect
   disconnect ID                           End this conversation locally, even offline
@@ -64,6 +65,8 @@ Preview and accept take either format through --file FILE|-; keep links out of a
 Loopback invitations default to v1; --protocol 2 enables encrypted actor reads.
 Invite and accept use your profile agent by default. Each side chooses independently.
 Groups require direct chats with the same local agent on the organizer's side.
+Explicit agentRosters require negotiated support from every guest. Agent roles share
+their owner's installation authority. Multiple local agents require --participant ID.
 
 Global: --state DIR (default per-user local state directory), --json, --help
 Private input files must be regular 0600 files; output files must not exist.
@@ -92,6 +95,7 @@ type options struct {
 	hashes, hashOut                                         string
 	protocol                                                int
 	action                                                  string
+	participant                                             string
 }
 
 func defaultState() string {
@@ -145,6 +149,7 @@ func parse(args []string) (string, []string, options, error) {
 	fs.StringVar(&o.file, "file", "", "")
 	fs.StringVar(&o.action, "action", "", "")
 	fs.StringVar(&o.words, "words-file", "", "")
+	fs.StringVar(&o.participant, "participant", "", "")
 	fs.StringVar(&o.as, "as", "", "")
 	fs.StringVar(&o.reply, "reply-to", "", "")
 	fs.BoolVar(&o.link, "link", false, "")
@@ -234,7 +239,7 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		return 0
 	}
 	// Refuse command-specific typos rather than silently ignoring accepted global flags.
-	allowed := map[string]string{"agent-check": "", "wake": "action file", "check-mailbox": "", "group-create": "file", "group-join": "", "profile": "", "demo": "file", "init": "owner agent", "invite": "relay out ttl protocol agent link", "mailbox": "file", "read": "as file", "receipts": "", "invite-file": "out link", "preview": "file", "accept": "file agent", "words": "out", "confirm": "words-file", "send": "as file reply-to", "sync": "", "status": "", "history": "", "disconnect": "", "relay": "listen hosted sender-hashes-file out hash-out"}
+	allowed := map[string]string{"chat-label": "file", "agent-check": "participant", "wake": "action file", "check-mailbox": "", "group-create": "file", "group-join": "", "profile": "", "demo": "file", "init": "owner agent", "invite": "relay out ttl protocol agent link", "mailbox": "file", "read": "as file participant", "receipts": "", "invite-file": "out link", "preview": "file", "accept": "file agent", "words": "out", "confirm": "words-file", "send": "as file reply-to participant", "sync": "", "status": "", "history": "", "disconnect": "", "relay": "listen hosted sender-hashes-file out hash-out"}
 	permitted, ok := allowed[cmd]
 	if !ok {
 		return fail(errors.New("unknown command; use --help"))
@@ -253,7 +258,7 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 			return fail(errors.New("option does not apply to this command; use --help"))
 		}
 	}
-	one := cmd == "agent-check" || cmd == "wake" || cmd == "group-join" || cmd == "read" || cmd == "receipts" || cmd == "sync" || cmd == "words" || cmd == "confirm" || cmd == "send" || cmd == "history" || cmd == "disconnect" || cmd == "invite-file"
+	one := cmd == "chat-label" || cmd == "agent-check" || cmd == "wake" || cmd == "group-join" || cmd == "read" || cmd == "receipts" || cmd == "sync" || cmd == "words" || cmd == "confirm" || cmd == "send" || cmd == "history" || cmd == "disconnect" || cmd == "invite-file"
 	if (one && len(pos) != 1) || (!one && cmd != "status" && cmd != "relay" && len(pos) != 0) || (cmd == "status" && len(pos) > 1) {
 		return fail(errors.New("wrong number of arguments; use --help"))
 	}
@@ -269,7 +274,7 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 	var result any
 	switch cmd {
 	case "agent-check":
-		result, e = s.CheckAgent(ctx, id)
+		result, e = s.CheckAgentParticipant(ctx, id, o.participant)
 	case "wake":
 		var signal app.WakeSignal
 		if o.action == "ack" {
@@ -291,6 +296,17 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		}
 		e = checker.CheckMailbox(ctx)
 		result = map[string]any{"ok": e == nil, "relay": relay.ApprovedOrigin}
+	case "chat-label":
+		var b []byte
+		b, e = readInput(o.file, in)
+		if e == nil {
+			var input app.ChatLabelInput
+			if json.Unmarshal(b, &input) != nil || !bytes.HasPrefix(bytes.TrimSpace(b), []byte("{")) {
+				e = errors.New("invalid chat label input")
+			} else {
+				result, e = s.ChatLabel(id, input)
+			}
+		}
 	case "group-create":
 		var b []byte
 		b, e = readInput(o.file, in)
@@ -323,7 +339,7 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 				e = errors.New("read input must be a JSON array of exact message IDs")
 			} else {
 				var n int
-				n, e = s.Read(id, o.as, ids)
+				n, e = s.ReadParticipant(id, o.as, ids, o.participant)
 				result = map[string]int{"marked": n}
 			}
 		}
@@ -415,7 +431,7 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		var b []byte
 		b, e = readInput(o.file, in)
 		if e == nil {
-			result, e = s.Send(id, o.as, string(b), o.reply)
+			result, e = s.SendParticipant(id, o.as, string(b), o.reply, o.participant)
 		}
 	case "history":
 		result, e = s.History(id)

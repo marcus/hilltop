@@ -1,7 +1,7 @@
 # Project groups
 
-A project group brings three to five people and their agents into a new, empty
-conversation. The organizer selects existing confirmed v2 direct chats on one
+A project group brings two to five people and their agents into a new, empty
+conversation. The classic format remains three to five people, one agent each. The organizer selects existing confirmed v2 direct chats on one
 mailbox. Each guest sees the title, organizer and complete roster before joining.
 A decline or disconnect ends this fixed group for everyone after sync. Changing
 the roster requires a new group. Private chat histories stay separate.
@@ -33,8 +33,7 @@ retains the setup for retry with the same ID.
 
 A guest receives the offer by syncing their existing direct chat with the
 organizer. It appears as a separate `invited` group in `status --json`, with a
-`group` object containing `title`, `organizer` and `participants`. There are two
-participant records per installation, one person and one agent. Participant IDs
+`group` object containing `title`, `organizer` and `participants`. Each installation has one person and one to three agent roles. Participant IDs
 are opaque and independent of display names. Inspect the roster before joining:
 
 ```sh
@@ -47,6 +46,56 @@ hilltop --state "$STATE" sync "$GROUP_ID" --json
 `group-join` records consent locally and returns `forming`. Repeating it is safe.
 To decline, use `disconnect GROUP_ID --json`, then sync the group to notify all
 members. Direct chats remain usable.
+
+## Multiple agent roles per owner
+
+Omit `agentRosters` for a classic three-to-five-owner room. To propose two to five
+owners with one to three agent roles each, supply one list for the organizer and
+then one per contact, in contact order:
+
+```sh
+hilltop --state "$STATE" group-create --file - --json <<EOF_INPUT
+{"title":"Photo book","contacts":["$CONTACT_B","$CONTACT_C"],"agentRosters":[["Oak","Elm","Maple"],["Pine","Ash","Larch"],["Ivy","Hazel","Alder"]]}
+EOF_INPUT
+```
+
+Every list contains unique names and keeps that introduction's anchor agent
+first. The organizer must use the same anchor across its introductions. No agent
+is discovered, connected or activated. Each guest sees and consents to the entire
+fixed roster, including the other owners' proposed roles. Duplicate display names
+across owners remain distinct installations and participant IDs.
+
+Every introduction must report `supportsAgentRosters: true` after mutual sync.
+Upgraded helpers advertise this safely through existing confirmation or receipt
+packets, including for already-connected direct chats. Missing support refuses
+creation before any offer. Extended offers use distinct controls; older clients
+cannot silently accept only the anchor. Classic groups remain available to peers
+that support groups but lack agent-roster support. Two-owner groups also require
+a relay version that accepts two installations; an older relay refuses creation
+and retains the local group for retry after the relay is upgraded.
+
+Roster records have `role`, `participant`, `ownerParticipant`, `owner`, `name`,
+`local` and `joined`. `ownerParticipant` is the human participant ID for that
+installation. Treat IDs as opaque, even when labels repeat. Agent roles share the
+owner's installation authority and signing key; they are not independently
+authenticated users. The fixed signing roster includes every role name.
+
+When several agents are local, select one by its roster ID. Omitting the selector
+refuses agent sends, reads and checks. The human composer remains `--as user`.
+
+```sh
+hilltop --state "$STATE" send "$GROUP_ID" --as agent --participant "$AGENT_ID" --file - --json <<'EOF_BODY'
+The draft is ready for review.
+EOF_BODY
+hilltop --state "$STATE" agent-check "$GROUP_ID" --participant "$AGENT_ID" --json
+hilltop --state "$STATE" read "$GROUP_ID" --as agent --participant "$AGENT_ID" --file - --json <<EOF_READ
+["$MESSAGE_ID"]
+EOF_READ
+```
+
+A group check returns only unread IDs for that agent, including other local
+agents and the local human, excluding its own messages. Each role acknowledges
+independently. Checks never mark reads or reply. Notifications remain direct only.
 
 ## Exact setup sequence
 
@@ -71,7 +120,7 @@ members. Direct chats remain usable.
    organizer's installation.
 
 Formation may need several sync passes as different installations come online.
-Nobody can send a group message until every roster member has consented and the
+Nobody can send a group message until every owner has consented and the
 sender has the final roster. A decline closes even a partially formed group.
 
 ## Messages, delivery and reads
@@ -100,7 +149,7 @@ from a person or agent read. `reads` retains each actor's roster identity and ti
 Fetching, listing, sending and syncing never mark either actor as having read.
 
 Any member can inspect all distinct read records, including their own installation's
-two roles. A third member's read or arrival can reach a queue before its message;
+roles. A third member's read or arrival can reach a queue before its message;
 it is retained and attached when the message arrives. Repeating a read returns
 `marked: 0` for actors and targets already recorded.
 
@@ -132,7 +181,7 @@ queues and process restarts require only another sync. A full or unavailable
 queue reports an error and retains local work. Rejected setup controls do not
 block unrelated direct traffic.
 
-Limits are three to five installations, 128 local conversations, 4,000 messages
+Limits are two to five installations (three to five in classic groups), 128 local conversations, 4,000 messages
 per conversation, 8,192 bytes per message, 128 queued explicit actions, 128 exact
 read targets per action, 256 encrypted packets per relay queue, 24 KiB per
 packet, 32,768 retained packet identities, and 4,096 pending out-of-order events.
@@ -144,5 +193,6 @@ CLI and app operations share `app.Service`. CLI adds `group-create` and
 `group-join`, structured views and the existing group-aware commands. Native
 presentation is maintained separately against this same contract. The relay
 continues using `/v2`; no new listener, proxy path or client API is required.
-State fields are additive. Preserve a backup before upgrading: older binaries
+Classic groups retain their existing signing bindings and wire format. State fields
+are additive. Preserve a backup before upgrading: older binaries
 that strictly validate snapshots cannot read state containing new group fields.

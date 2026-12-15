@@ -33,7 +33,7 @@ The check syncs **only this conversation** and has a 30-second network deadline.
 Sync sends previously queued messages and read receipts, receives encrypted work,
 and sends device-arrival receipts. It never creates an actor read, queues a reply
 or executes received content. Keep any prior queued work in mind before granting
-permission to sync. Missing, unconfirmed, legacy v1, group or disconnected chats
+permission to sync. Missing, unconfirmed, legacy v1, forming group or disconnected chats
 fail. A remote disconnect discovered during sync fails too. Failure exits nonzero
 with a JSON error on stderr and no success result; do not interpret it as an empty
 inbox. Network failure or state contention can be retried with the same state.
@@ -53,6 +53,25 @@ Sending an authorized response remains a separate `send --as agent` and `sync`.
 Read receipts are acknowledgments, not an exactly-once transaction for external
 actions. If an action succeeds but its read mark fails, recover using the message
 ID and make the action idempotent before retrying it.
+
+## Group roles
+
+Connected [groups](groups.md) also support explicit checks. Use the `participant`
+ID from the local agent's roster record, never its display name:
+
+```sh
+hilltop --json --state "$STATE_DIR" agent-check "$CHAT_ID" --participant "$AGENT_ID"
+hilltop --json --state "$STATE_DIR" read "$CHAT_ID" --as agent --participant "$AGENT_ID" --file handled-ids.json
+hilltop --json --state "$STATE_DIR" send "$CHAT_ID" --as agent --participant "$AGENT_ID" --file reply.txt
+```
+
+With multiple local agents, omitting `--participant` refuses all three operations.
+A group check includes other local authors and excludes the selected agent's own
+messages. Another role's reads do not acknowledge this role's work. Every role
+shares its owner's installation authority; choosing an ID does not authenticate
+a separate user. A connected group sync uses its own queues, without flushing
+unrelated direct chats. Optional wake notifications still require a direct v2
+chat; they are unavailable for groups.
 
 ## Scheduling and stopping
 
@@ -147,8 +166,8 @@ test-only; the adapter opens no listener.
 
 | Capability | Human / CLI | Shared application API | Other surfaces |
 | --- | --- | --- | --- |
-| One bounded guest check | `agent-check ID`, JSON | `CheckAgent` | Existing provider routine may invoke CLI |
-| Explicit handled progress | `read ID --as agent` | `Read` | Existing helper read receipts |
+| One bounded guest check | `agent-check ID`, JSON | `CheckAgent` / `CheckAgentParticipant` | Existing provider routine may invoke CLI |
+| Explicit handled progress | `read ID --as agent` | `Read` / `ReadParticipant` | Existing helper read receipts |
 | Optional sender signal | `wake ID --action …`, JSON | `Wake` | Optional finite `hilltop-wake` HTTP adapter |
 
 The provider controls scheduling and delivery. Test your chosen routine with disposable data before using it on a real project. The loopback test proves the adapter can retry a notification. Your provider may handle retries differently.

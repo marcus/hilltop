@@ -15,10 +15,18 @@ import (
 
 func groupFixture(t *testing.T) ([]*Service, *localRelay, string) {
 	t.Helper()
+	return groupFixtureWith(t, 3, false)
+}
+
+func groupFixtureWith(t *testing.T, owners int, expanded bool) ([]*Service, *localRelay, string) {
+	t.Helper()
 	ctx := context.Background()
 	r := &localRelay{service: &relay.Service{Store: storage.File{Dir: t.TempDir() + "/private"}}}
 	ss := []*Service{}
-	for _, p := range []Identity{{"Person A", "Agent A"}, {"Person B", "Agent B"}, {"Person C", "Agent C"}} {
+	for _, p := range []Identity{{"Person A", "Agent A"}, {"Person B", "Agent B"}, {"Person C", "Agent C"}}[:owners] {
+		if expanded {
+			p = Identity{"Person", "Anchor"}
+		}
 		s := &Service{Store: storage.File{Dir: t.TempDir() + "/private"}, Relay: r}
 		if e := s.Init(p); e != nil {
 			t.Fatal(e)
@@ -56,7 +64,13 @@ func groupFixture(t *testing.T) ([]*Service, *localRelay, string) {
 		}
 		contacts = append(contacts, v.ID)
 	}
-	v, e := ss[0].GroupCreate(GroupCreateInput{"Synthetic project", contacts})
+	input := GroupCreateInput{Title: "Synthetic project", Contacts: contacts}
+	if expanded {
+		for range owners {
+			input.AgentRosters = append(input.AgentRosters, []string{"Anchor", "Branch", "Leaf"})
+		}
+	}
+	v, e := ss[0].GroupCreate(input)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -244,7 +258,7 @@ func TestGroupSupportUpgradeOverCompatibleReceipt(t *testing.T) {
 			}
 		}
 	}
-	if _, e := ss[0].GroupCreate(GroupCreateInput{"Synthetic upgrade", g.Contacts}); e == nil {
+	if _, e := ss[0].GroupCreate(GroupCreateInput{Title: "Synthetic upgrade", Contacts: g.Contacts}); e == nil {
 		t.Fatal("unadvertised peers received group controls")
 	}
 	for n := 0; n < 2; n++ {
@@ -256,7 +270,7 @@ func TestGroupSupportUpgradeOverCompatibleReceipt(t *testing.T) {
 			}
 		}
 	}
-	if _, e := ss[0].GroupCreate(GroupCreateInput{"Synthetic upgrade", g.Contacts}); e != nil {
+	if _, e := ss[0].GroupCreate(GroupCreateInput{Title: "Synthetic upgrade", Contacts: g.Contacts}); e != nil {
 		t.Fatal("compatible upgrade advertisement not received", e)
 	}
 	for _, contact := range g.Contacts {

@@ -98,9 +98,9 @@ func lookup(st *State, id string) (*Conversation, error) {
 }
 func (s *Service) view(c *Conversation) View {
 	if c.Group != nil {
-		return groupView(c)
+		return inboxView(c, groupView(c))
 	}
-	v := View{CanCopyLink: s.canCopyLink(c), SupportsGroups: c.Invitation.Version == 2 && c.PeerSupportsGroups, SupportsReads: c.Invitation.Version == 2, ID: c.ID, Status: "waiting_for_peer", Local: c.Local, Peer: c.Peer, Queued: len(c.Outbox), Messages: len(c.Messages), Next: "Hand off the private invitation, then sync."}
+	v := View{SupportsAgentRosters: c.Invitation.Version == 2 && c.Confirmed && c.PeerConfirmed && !c.Closed && c.AgentRostersAdvertised && c.PeerSupportsAgentRosters, CanCopyLink: s.canCopyLink(c), SupportsGroups: c.Invitation.Version == 2 && c.PeerSupportsGroups, SupportsReads: c.Invitation.Version == 2, ID: c.ID, Status: "waiting_for_peer", Local: c.Local, Peer: c.Peer, Queued: len(c.Outbox), Messages: len(c.Messages), Next: "Hand off the private invitation, then sync."}
 	if !c.Closed && !(c.Confirmed && c.PeerConfirmed) {
 		v.Expires = c.Expires
 	}
@@ -124,7 +124,7 @@ func (s *Service) view(c *Conversation) View {
 			v.Next += " Sync to notify the relay when reachable."
 		}
 	}
-	return v
+	return inboxView(c, v)
 }
 func (s *Service) Status(id string) ([]View, error) {
 	out := []View{}
@@ -382,11 +382,12 @@ func (s *Service) Confirm(ctx context.Context, id string, words []byte) (View, e
 			mismatch = true
 			return nil
 		}
-		p, e := c.seal(payload{ID: cryptokit.ID(), Kind: "confirm", SupportsGroups: c.Invitation.Version == 2})
+		p, e := c.seal(payload{ID: cryptokit.ID(), Kind: "confirm", SupportsAgentRosters: c.Invitation.Version == 2, SupportsGroups: c.Invitation.Version == 2})
 		if e != nil {
 			return e
 		}
 		c.GroupsAdvertised = c.Invitation.Version == 2
+		c.AgentRostersAdvertised = c.Invitation.Version == 2
 		c.Confirmation = p.Data
 		c.Confirmed = true
 		return nil
@@ -453,6 +454,10 @@ func validBody(body string) bool {
 
 // Send commits the encrypted outbox and local history; sync handles transport separately.
 func (s *Service) Send(id, author, body, reply string) (Message, error) {
+	return s.SendParticipant(id, author, body, reply, "")
+}
+
+func (s *Service) SendParticipant(id, author, body, reply, selected string) (Message, error) {
 	var m Message
 	e := s.update(func(st *State) error {
 		c, e := lookup(st, id)
@@ -460,7 +465,10 @@ func (s *Service) Send(id, author, body, reply string) (Message, error) {
 			return e
 		}
 		if c.Group != nil {
-			m, e = s.groupSend(c, author, body, reply)
+			m, e = s.groupSend(c, author, body, reply, selected)
+			return e
+		}
+		if _, e = c.selectActor(author, selected, s.now().Unix()); e != nil {
 			return e
 		}
 		if c.Closed || !c.Confirmed || !c.PeerConfirmed {

@@ -44,6 +44,10 @@ func addRead(m *Message, r ReadRecord) bool {
 // Read records only an explicit actor action; fetching and sending never call it.
 // The entire batch is validated before any state or encrypted outbox is committed.
 func (s *Service) Read(id, role string, ids []string) (int, error) {
+	return s.ReadParticipant(id, role, ids, "")
+}
+
+func (s *Service) ReadParticipant(id, role string, ids []string, selected string) (int, error) {
 	marked := 0
 	err := s.update(func(st *State) error {
 		c, err := lookup(st, id)
@@ -51,7 +55,10 @@ func (s *Service) Read(id, role string, ids []string) (int, error) {
 			return err
 		}
 		if c.Group != nil {
-			marked, err = s.groupRead(c, role, ids)
+			marked, err = s.groupRead(c, role, ids, selected)
+			return err
+		}
+		if _, err = c.selectActor(role, selected, s.now().Unix()); err != nil {
 			return err
 		}
 		if c.Invitation.Version != 2 {

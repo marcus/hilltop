@@ -54,6 +54,9 @@ func (s *Service) absorb(c *Conversation, r relay.Response) error {
 			return errors.New("invalid peer confirmation")
 		}
 		c.PeerConfirmed = true
+		if p.SupportsAgentRosters && c.Invitation.Version == 2 {
+			c.PeerSupportsAgentRosters = true
+		}
 		if p.SupportsGroups && c.Invitation.Version == 2 {
 			c.PeerSupportsGroups = true
 		}
@@ -188,13 +191,14 @@ func (s *Service) Sync(ctx context.Context, id string) (View, error) {
 		if c.Confirmed && c.PeerConfirmed {
 			// Existing v2 clients accept receipt packets and ignore additive fields.
 			// Advertise once when upgrading an already-confirmed introduction.
-			if c.Invitation.Version == 2 && !c.GroupsAdvertised && len(c.Outbox) < 128 {
-				packet, e := c.seal(payload{ID: cryptokit.ID(), Kind: "receipt", SupportsGroups: true})
+			if c.Invitation.Version == 2 && (!c.GroupsAdvertised || !c.AgentRostersAdvertised) && len(c.Outbox) < 128 {
+				packet, e := c.seal(payload{ID: cryptokit.ID(), Kind: "receipt", SupportsGroups: true, SupportsAgentRosters: true})
 				if e != nil {
 					return e
 				}
 				c.Outbox = append(c.Outbox, packet)
 				c.GroupsAdvertised = true
+				c.AgentRostersAdvertised = true
 			}
 			for _, packet := range packets {
 				idBytes, idErr := hex.DecodeString(packet.ID)
@@ -214,6 +218,9 @@ func (s *Service) Sync(ctx context.Context, id string) (View, error) {
 				}
 				if p.SupportsGroups && c.Invitation.Version == 2 {
 					c.PeerSupportsGroups = true
+				}
+				if p.SupportsAgentRosters && c.Invitation.Version == 2 {
+					c.PeerSupportsAgentRosters = true
 				}
 				switch p.Kind {
 				case "group":
