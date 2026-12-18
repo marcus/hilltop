@@ -1,0 +1,826 @@
+package server
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+
+	_ "modernc.org/sqlite"
+
+	"github.com/marcus/hilltop/internal/cryptokit"
+	"github.com/marcus/hilltop/internal/meet/proto"
+	"github.com/marcus/hilltop/internal/storage"
+)
+
+// Store is everything the server remembers. Each method is one transaction
+// that checks the caller's seat itself, so a seat that has just left or been
+// removed is refused by the very next call.
+type Store interface {
+	Epoch() (epoch, prev string, err error)
+	CreateChat(r proto.CreateChat, now int64) (Change, error)
+	AddLink(chat, cred string, l proto.CreateLink, now int64) (Change, error)
+	RevokeLink(chat, cred, link string) (Change, error)
+	Look(link, proofHash string, now int64) (proto.LookResponse, error)
+	Join(link string, r proto.JoinRequest, now int64) (proto.JoinResponse, Change, error)
+	Log(chat, cred string, after int64) (proto.LogResponse, error)
+	Post(chat, cred string, r proto.PostRequest, now int64) (int64, Change, error)
+	State(chat, cred string, now int64) (proto.StateResponse, error)
+	PutSeat(chat, cred string, r proto.PutSeat) (Change, error)
+	EndSeat(chat, cred, target string, sig []byte, now int64) (Change, error)
+	Replay(chat, cred string, entries []proto.Entry, now int64) (Change, error)
+	Watch(chat, cred string) (seat string, c Change, err error)
+	Sweep(now int64) error
+	Close() error
+}
+
+// Change is what a committed write tells open streams.
+type Change struct {
+	Chat    string
+	Head    int64
+	Rev     int64
+	Ended   []string // seats whose place just ended
+	Reason  string   // why, for Ended: left or removed
+	Deleted bool     // the last seat left and the chat is gone
+}
+
+type DB struct{ db *sql.DB }
+
+const schema = `
+CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS chats(id TEXT PRIMARY KEY, head INTEGER NOT NULL, rev INTEGER NOT NULL, bytes INTEGER NOT NULL, base INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS seats(chat TEXT NOT NULL, id TEXT NOT NULL, cred_hash TEXT NOT NULL, from_pos INTEGER NOT NULL, invited_by TEXT NOT NULL, joined INTEGER NOT NULL, card BLOB, marker BLOB, state TEXT NOT NULL, ended INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat, id));
+CREATE UNIQUE INDEX IF NOT EXISTS seats_cred ON seats(chat, cred_hash);
+CREATE TABLE IF NOT EXISTS log(chat TEXT NOT NULL, pos INTEGER NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL, seat TEXT NOT NULL, by TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, body BLOB, sig BLOB, PRIMARY KEY(chat, pos));
+CREATE UNIQUE INDEX IF NOT EXISTS log_id ON log(chat, id);
+CREATE TABLE IF NOT EXISTS links(id TEXT PRIMARY KEY, chat TEXT NOT NULL, proof_hash TEXT NOT NULL, note BLOB, made_by TEXT NOT NULL, history TEXT NOT NULL, expires INTEGER NOT NULL, state TEXT NOT NULL, used_by TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS links_chat ON links(chat);
+`
+
+func dsn(path string, readonly bool) string {
+	mode := ""
+	if readonly {
+		mode = "&mode=ro"
+	}
+	return "file:" + path + "?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_txlock=immediate" + mode
+}
+
+// Open creates or opens the server's database in a private directory.
+func Open(dir string) (*DB, error) {
+	if err := storage.PrivateDir(dir); err != nil {
+		return nil, err
+	}
+	path := filepath.Join(dir, "server.db")
+	db, err := sql.Open("sqlite", dsn(path, false))
+	if err != nil {
+		return nil, errors.New("cannot open the server database")
+	}
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(schema); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("cannot prepare the server database: %w", err)
+	}
+	if _, err := db.Exec(`INSERT OR IGNORE INTO meta VALUES('epoch', ?)`, cryptokit.ID()); err != nil {
+		db.Close()
+		return nil, err
+	}
+	_ = os.Chmod(path, 0600)
+	return &DB{db}, nil
+}
+
+func (d *DB) Close() error { return d.db.Close() }
+
+func refuse(code string) error { return &proto.Error{Code: code} }
+
+func (d *DB) tx(fn func(*sql.Tx) error) error {
+	tx, err := d.db.BeginTx(context.Background(), nil)
+	if err != nil {
+		return err
+	}
+	if err := fn(tx); err != nil {
+		tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
+func (d *DB) Epoch() (epoch, prev string, err error) {
+	err = d.tx(func(tx *sql.Tx) error { epoch, prev = epochs(tx); return nil })
+	return
+}
+
+func epochs(tx *sql.Tx) (epoch, prev string) {
+	tx.QueryRow(`SELECT value FROM meta WHERE key='epoch'`).Scan(&epoch)
+	tx.QueryRow(`SELECT value FROM meta WHERE key='prev_epoch'`).Scan(&prev)
+	return
+}
+
+type seat struct {
+	id      string
+	from    int64
+	state   string
+	invited string
+}
+
+// member finds the seat a credential proves. Every refusal for a chat the
+// caller has no seat in is the same not_found, whether or not the chat exists.
+func member(tx *sql.Tx, chat, cred string) (seat, error) {
+	var s seat
+	if !proto.ValidID(chat, 16) || !proto.ValidID(cred, 32) {
+		return s, refuse(proto.ErrNotFound)
+	}
+	err := tx.QueryRow(`SELECT id, from_pos, state, invited_by FROM seats WHERE chat=? AND cred_hash=?`, chat, cryptokit.Hash(cred)).Scan(&s.id, &s.from, &s.state, &s.invited)
+	if err != nil {
+		return s, refuse(proto.ErrNotFound)
+	}
+	if s.state != "in" {
+		return s, refuse(s.state)
+	}
+	return s, nil
+}
+
+func heads(tx *sql.Tx, chat string) (c Change) {
+	c.Chat = chat
+	tx.QueryRow(`SELECT head, rev FROM chats WHERE id=?`, chat).Scan(&c.Head, &c.Rev)
+	return
+}
+
+// appendLog adds one entry and returns its position.
+func appendLog(tx *sql.Tx, chat string, e proto.Entry, bumpRev bool) (int64, error) {
+	var body []byte
+	if e.Body != nil {
+		body, _ = json.Marshal(e.Body)
+	}
+	rev := 0
+	if bumpRev {
+		rev = 1
+	}
+	var pos int64
+	err := tx.QueryRow(`UPDATE chats SET head=head+1, rev=rev+?, bytes=bytes+? WHERE id=? RETURNING head`, rev, len(body), chat).Scan(&pos)
+	if err != nil {
+		return 0, err
+	}
+	_, err = tx.Exec(`INSERT INTO log(chat,pos,id,kind,seat,by,at,body,sig) VALUES(?,?,?,?,?,?,?,?,?)`, chat, pos, e.ID, e.Kind, e.Seat, e.By, e.At, body, e.Sig)
+	return pos, err
+}
+
+func validSealed(s proto.Sealed, max int) bool {
+	return s.K > 0 && len(s.C) > 0 && len(s.C) <= max && len(s.S) == 64
+}
+
+func (d *DB) CreateChat(r proto.CreateChat, now int64) (c Change, err error) {
+	if !proto.ValidID(r.Chat, 16) || !proto.ValidID(r.Seat, 32) || !proto.ValidID(r.CredentialHash, 32) || !validSealed(r.Card, CardBytes) || !proto.Signed(r.Card, proto.ForCard, r.Chat, r.Seat, "") {
+		return c, refuse(proto.ErrBadRequest)
+	}
+	err = d.tx(func(tx *sql.Tx) error {
+		var hash string
+		switch e := tx.QueryRow(`SELECT cred_hash FROM seats WHERE chat=? AND id=?`, r.Chat, r.Seat).Scan(&hash); {
+		case e == nil && hash == r.CredentialHash:
+			c = heads(tx, r.Chat) // the same request again
+			return nil
+		case e == nil:
+			return refuse(proto.ErrConflict)
+		}
+		var n int
+		if tx.QueryRow(`SELECT COUNT(*) FROM chats WHERE id=?`, r.Chat).Scan(&n); n > 0 {
+			return refuse(proto.ErrConflict)
+		}
+		card, _ := json.Marshal(r.Card)
+		if _, err := tx.Exec(`INSERT INTO chats(id,head,rev,bytes,created) VALUES(?,0,0,0,?)`, r.Chat, now); err != nil {
+			return err
+		}
+		pos, err := appendLog(tx, r.Chat, proto.Entry{ID: cryptokit.ID(), Kind: proto.Joined, Seat: r.Seat, At: now}, true)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(`INSERT INTO seats(chat,id,cred_hash,from_pos,invited_by,joined,card,state) VALUES(?,?,?,?,'',?,?,'in')`, r.Chat, r.Seat, r.CredentialHash, pos, pos, card)
+		c = heads(tx, r.Chat)
+		return err
+	})
+	return
+}
+
+func (d *DB) AddLink(chat, cred string, l proto.CreateLink, now int64) (c Change, err error) {
+	if !proto.ValidID(l.ID, 16) || !proto.ValidID(l.ProofHash, 32) || len(l.Note) == 0 || len(l.Note) > NoteBytes || (l.History != "now" && l.History != "all") {
+		return c, refuse(proto.ErrBadRequest)
+	}
+	err = d.tx(func(tx *sql.Tx) error {
+		s, err := member(tx, chat, cred)
+		if err != nil {
+			return err
+		}
+		var by, in, proof string
+		if tx.QueryRow(`SELECT made_by, chat, proof_hash FROM links WHERE id=?`, l.ID).Scan(&by, &in, &proof) == nil {
+			if by == s.id && in == chat && proof == l.ProofHash {
+				c = heads(tx, chat)
+				return nil
+			}
+			return refuse(proto.ErrConflict)
+		}
+		var used int64
+		if tx.QueryRow(`SELECT bytes FROM chats WHERE id=?`, chat).Scan(&used); used+int64(len(l.Note)) > ChatBytes {
+			return refuse(proto.ErrFull)
+		}
+		if _, err := tx.Exec(`INSERT INTO links(id,chat,proof_hash,note,made_by,history,expires,state) VALUES(?,?,?,?,?,?,?,'open')`, l.ID, chat, l.ProofHash, l.Note, s.id, l.History, now+LinkLife.Milliseconds()); err != nil {
+			return err
+		}
+		_, err = tx.Exec(`UPDATE chats SET rev=rev+1, bytes=bytes+? WHERE id=?`, len(l.Note), chat)
+		c = heads(tx, chat)
+		return err
+	})
+	return
+}
+
+func (d *DB) RevokeLink(chat, cred, link string) (c Change, err error) {
+	err = d.tx(func(tx *sql.Tx) error {
+		s, err := member(tx, chat, cred)
+		if err != nil {
+			return err
+		}
+		var by string
+		if tx.QueryRow(`SELECT made_by FROM links WHERE id=? AND chat=?`, link, chat).Scan(&by) != nil {
+			return refuse(proto.ErrNotFound)
+		}
+		if by != s.id {
+			return refuse(proto.ErrForbidden)
+		}
+		// Only an open link changes. Revoking twice, or after use, is not an error.
+		if _, err := tx.Exec(`UPDATE links SET state='revoked', note=NULL WHERE id=? AND state='open'`, link); err != nil {
+			return err
+		}
+		_, err = tx.Exec(`UPDATE chats SET rev=rev+1 WHERE id=?`, chat)
+		c = heads(tx, chat)
+		return err
+	})
+	return
+}
+
+type link struct {
+	chat, proof, madeBy, history, state, usedBy string
+	note                                        []byte
+	expires                                     int64
+}
+
+// openLink finds a link and settles whether it has expired. A wrong proof
+// looks exactly like a link that never existed.
+func openLink(tx *sql.Tx, id, proofHash string, now int64) (link, error) {
+	var l link
+	if !proto.ValidID(id, 16) || tx.QueryRow(`SELECT chat, proof_hash, note, made_by, history, expires, state, used_by FROM links WHERE id=?`, id).Scan(&l.chat, &l.proof, &l.note, &l.madeBy, &l.history, &l.expires, &l.state, &l.usedBy) != nil || l.proof != proofHash {
+		return l, refuse(proto.ErrNotFound)
+	}
+	if l.state == "open" && now >= l.expires {
+		l.state, l.note = "expired", nil
+		if _, err := tx.Exec(`UPDATE links SET state='expired', note=NULL WHERE id=?`, id); err != nil {
+			return l, err
+		}
+	}
+	return l, nil
+}
+
+func linkRefusal(state string) error {
+	switch state {
+	case "used":
+		return refuse(proto.ErrLinkUsed)
+	case "revoked":
+		return refuse(proto.ErrLinkRevoked)
+	default:
+		return refuse(proto.ErrLinkExpired)
+	}
+}
+
+func (d *DB) Look(id, proofHash string, now int64) (r proto.LookResponse, err error) {
+	var l link
+	// The expiry update must commit even though the look is then refused.
+	err = d.tx(func(tx *sql.Tx) (e error) { l, e = openLink(tx, id, proofHash, now); return })
+	if err != nil {
+		return r, err
+	}
+	if l.state != "open" {
+		return r, linkRefusal(l.state)
+	}
+	return proto.LookResponse{Chat: l.chat, Note: l.note, Expires: l.expires}, nil
+}
+
+func (d *DB) Join(id string, r proto.JoinRequest, now int64) (res proto.JoinResponse, c Change, err error) {
+	if !proto.ValidID(r.Seat, 32) || !proto.ValidID(r.CredentialHash, 32) || !validSealed(r.Card, CardBytes) {
+		return res, c, refuse(proto.ErrBadRequest)
+	}
+	var l link
+	err = d.tx(func(tx *sql.Tx) (e error) { l, e = openLink(tx, id, cryptokit.Hash(r.Proof), now); return })
+	if err != nil {
+		return res, c, err
+	}
+	if !proto.Signed(r.Card, proto.ForCard, l.chat, r.Seat, "") {
+		return res, c, refuse(proto.ErrBadRequest)
+	}
+	// Spending the link and taking the seat happen together or not at all.
+	err = d.tx(func(tx *sql.Tx) error {
+		l, err := openLink(tx, id, cryptokit.Hash(r.Proof), now)
+		if err != nil {
+			return err
+		}
+		if l.state == "used" && l.usedBy == r.Seat {
+			var hash, state string
+			if tx.QueryRow(`SELECT cred_hash, from_pos, state FROM seats WHERE chat=? AND id=?`, l.chat, r.Seat).Scan(&hash, &res.From, &state) == nil && hash == r.CredentialHash && state == "in" {
+				res.Chat, res.InvitedBy = l.chat, l.madeBy
+				return nil // the same join again, after a lost response
+			}
+		}
+		if l.state != "open" {
+			return linkRefusal(l.state)
+		}
+		var n int
+		if tx.QueryRow(`SELECT COUNT(*) FROM seats WHERE chat=? AND (id=? OR cred_hash=?)`, l.chat, r.Seat, r.CredentialHash).Scan(&n); n > 0 {
+			return refuse(proto.ErrConflict)
+		}
+		pos, err := appendLog(tx, l.chat, proto.Entry{ID: cryptokit.ID(), Kind: proto.Joined, Seat: r.Seat, By: l.madeBy, At: now}, true)
+		if err != nil {
+			return err
+		}
+		from := pos
+		if l.history == "all" {
+			// Never further back than the inviter could see when they made the link.
+			if err := tx.QueryRow(`SELECT from_pos FROM seats WHERE chat=? AND id=?`, l.chat, l.madeBy).Scan(&from); err != nil {
+				return err
+			}
+		}
+		card, _ := json.Marshal(r.Card)
+		if _, err := tx.Exec(`INSERT INTO seats(chat,id,cred_hash,from_pos,invited_by,joined,card,state) VALUES(?,?,?,?,?,?,?,'in')`, l.chat, r.Seat, r.CredentialHash, from, l.madeBy, pos, card); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE links SET state='used', used_by=?, note=NULL WHERE id=?`, r.Seat, id); err != nil {
+			return err
+		}
+		res = proto.JoinResponse{Chat: l.chat, From: from, InvitedBy: l.madeBy}
+		c = heads(tx, l.chat)
+		return nil
+	})
+	return
+}
+
+func scanEntries(rows *sql.Rows) (out []proto.Entry, size int, err error) {
+	defer rows.Close()
+	for rows.Next() {
+		var e proto.Entry
+		var body []byte
+		if err := rows.Scan(&e.Pos, &e.ID, &e.Kind, &e.Seat, &e.By, &e.At, &body, &e.Sig); err != nil {
+			return nil, 0, err
+		}
+		if len(body) > 0 {
+			e.Body = new(proto.Sealed)
+			if json.Unmarshal(body, e.Body) != nil {
+				return nil, 0, errors.New("damaged entry")
+			}
+		}
+		size += len(body)
+		out = append(out, e)
+		if size > LogPageBytes {
+			break
+		}
+	}
+	return out, size, rows.Err()
+}
+
+func (d *DB) Log(chat, cred string, after int64) (r proto.LogResponse, err error) {
+	r.Entries = []proto.Entry{}
+	err = d.tx(func(tx *sql.Tx) error {
+		s, err := member(tx, chat, cred)
+		if err != nil {
+			return err
+		}
+		// A seat reads from where it was let in, whatever position it asks for.
+		after = max(after, s.from-1)
+		r.Head = heads(tx, chat).Head
+		rows, err := tx.Query(`SELECT pos,id,kind,seat,by,at,body,sig FROM log WHERE chat=? AND pos>? ORDER BY pos LIMIT ?`, chat, after, LogPageEntries)
+		if err != nil {
+			return err
+		}
+		if out, _, err := scanEntries(rows); err != nil {
+			return err
+		} else if out != nil {
+			r.Entries = out
+		}
+		return nil
+	})
+	return
+}
+
+func (d *DB) Post(chat, cred string, r proto.PostRequest, now int64) (pos int64, c Change, err error) {
+	if !proto.ValidID(r.ID, 16) || !validSealed(r.Body, EntryBytes) {
+		return 0, c, refuse(proto.ErrBadRequest)
+	}
+	err = d.tx(func(tx *sql.Tx) error {
+		s, err := member(tx, chat, cred)
+		if err != nil {
+			return err
+		}
+		if !proto.Signed(r.Body, proto.ForEntry, chat, s.id, r.ID) {
+			return refuse(proto.ErrForbidden)
+		}
+		var by string
+		if tx.QueryRow(`SELECT seat, pos FROM log WHERE chat=? AND id=?`, chat, r.ID).Scan(&by, &pos) == nil {
+			if by != s.id {
+				return refuse(proto.ErrConflict)
+			}
+			return nil // already posted
+		}
+		var used int64
+		if tx.QueryRow(`SELECT bytes FROM chats WHERE id=?`, chat).Scan(&used); used+int64(len(r.Body.C)) > ChatBytes {
+			return refuse(proto.ErrFull)
+		}
+		pos, err = appendLog(tx, chat, proto.Entry{ID: r.ID, Kind: proto.Post, Seat: s.id, At: now, Body: &r.Body}, false)
+		c = heads(tx, chat)
+		return err
+	})
+	return
+}
+
+func eldest(tx *sql.Tx, chat string) (id string) {
+	tx.QueryRow(`SELECT id FROM seats WHERE chat=? AND state='in' ORDER BY joined LIMIT 1`, chat).Scan(&id)
+	return
+}
+
+func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err error) {
+	r.Seats, r.Links = []proto.Seat{}, []proto.Link{}
+	err = d.tx(func(tx *sql.Tx) error {
+		s, err := member(tx, chat, cred)
+		if err != nil {
+			return err
+		}
+		r.Epoch, r.PrevEpoch = epochs(tx)
+		if err := tx.QueryRow(`SELECT head, rev, base FROM chats WHERE id=?`, chat).Scan(&r.Head, &r.Rev, &r.Base); err != nil {
+			return err
+		}
+		r.Seat, r.From, r.Eldest = s.id, s.from, eldest(tx, chat)
+		// Seats that ended before this one could see are none of its business.
+		rows, err := tx.Query(`SELECT id, card, marker, invited_by, joined, state FROM seats WHERE chat=? AND (state='in' OR ended>=?) ORDER BY joined`, chat, s.from)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var x proto.Seat
+			var card, marker []byte
+			if err := rows.Scan(&x.ID, &card, &marker, &x.InvitedBy, &x.Joined, &x.State); err != nil {
+				return err
+			}
+			if len(card) > 0 {
+				x.Card = new(proto.Sealed)
+				json.Unmarshal(card, x.Card)
+			}
+			if len(marker) > 0 {
+				x.Marker = new(proto.Sealed)
+				json.Unmarshal(marker, x.Marker)
+			}
+			r.Seats = append(r.Seats, x)
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE links SET state='expired', note=NULL WHERE chat=? AND state='open' AND expires<=?`, chat, now); err != nil {
+			return err
+		}
+		// Open links belong to the chat's details. Finished ones matter only to their maker.
+		lr, err := tx.Query(`SELECT id, made_by, history, expires, state, used_by FROM links WHERE chat=? AND (state='open' OR made_by=?) ORDER BY expires`, chat, s.id)
+		if err != nil {
+			return err
+		}
+		defer lr.Close()
+		for lr.Next() {
+			var l proto.Link
+			if err := lr.Scan(&l.ID, &l.MadeBy, &l.History, &l.Expires, &l.State, &l.UsedBy); err != nil {
+				return err
+			}
+			r.Links = append(r.Links, l)
+		}
+		return lr.Err()
+	})
+	return
+}
+
+func (d *DB) PutSeat(chat, cred string, r proto.PutSeat) (c Change, err error) {
+	err = d.tx(func(tx *sql.Tx) error {
+		s, err := member(tx, chat, cred)
+		if err != nil {
+			return err
+		}
+		if r.Card != nil {
+			if !validSealed(*r.Card, CardBytes) || !proto.Signed(*r.Card, proto.ForCard, chat, s.id, "") {
+				return refuse(proto.ErrBadRequest)
+			}
+			b, _ := json.Marshal(r.Card)
+			if _, err := tx.Exec(`UPDATE seats SET card=? WHERE chat=? AND id=?`, b, chat, s.id); err != nil {
+				return err
+			}
+		}
+		if r.Marker != nil {
+			if !validSealed(*r.Marker, MarkerBytes) || !proto.Signed(*r.Marker, proto.ForMarker, chat, s.id, "") {
+				return refuse(proto.ErrBadRequest)
+			}
+			b, _ := json.Marshal(r.Marker)
+			if _, err := tx.Exec(`UPDATE seats SET marker=? WHERE chat=? AND id=?`, b, chat, s.id); err != nil {
+				return err
+			}
+		}
+		_, err = tx.Exec(`UPDATE chats SET rev=rev+1 WHERE id=?`, chat)
+		c = heads(tx, chat)
+		return err
+	})
+	return
+}
+
+// end closes target's seat. Its open links close with it, since nobody could
+// revoke them afterwards. When no seat is left the chat's data is deleted.
+func end(tx *sql.Tx, chat, target, by string, sig []byte, now int64) (c Change, err error) {
+	e := proto.Entry{ID: proto.EndID(chat, target), Kind: proto.Left, Seat: target, At: now, Sig: sig}
+	if by != target {
+		e.Kind, e.By = proto.Removed, by
+	}
+	pos, err := appendLog(tx, chat, e, true)
+	if err != nil {
+		return c, err
+	}
+	if _, err = tx.Exec(`UPDATE seats SET state=?, ended=? WHERE chat=? AND id=?`, e.Kind, pos, chat, target); err != nil {
+		return c, err
+	}
+	if _, err = tx.Exec(`UPDATE links SET state='revoked', note=NULL WHERE chat=? AND made_by=? AND state='open'`, chat, target); err != nil {
+		return c, err
+	}
+	c = heads(tx, chat)
+	c.Ended, c.Reason = []string{target}, e.Kind
+	var n int
+	if tx.QueryRow(`SELECT COUNT(*) FROM seats WHERE chat=? AND state='in'`, chat).Scan(&n); n == 0 {
+		rows, err := tx.Query(`SELECT id FROM seats WHERE chat=?`, chat)
+		if err != nil {
+			return c, err
+		}
+		c.Ended = nil
+		for rows.Next() {
+			var id string
+			rows.Scan(&id)
+			c.Ended = append(c.Ended, id)
+		}
+		rows.Close()
+		for _, q := range []string{`DELETE FROM log WHERE chat=?`, `DELETE FROM seats WHERE chat=?`, `DELETE FROM links WHERE chat=?`, `DELETE FROM chats WHERE id=?`} {
+			if _, err := tx.Exec(q, chat); err != nil {
+				return c, err
+			}
+		}
+		c.Deleted, c.Reason = true, proto.ErrNotFound
+	}
+	return c, nil
+}
+
+func (d *DB) EndSeat(chat, cred, target string, sig []byte, now int64) (c Change, err error) {
+	err = d.tx(func(tx *sql.Tx) error {
+		s, err := member(tx, chat, cred)
+		if err != nil {
+			return err
+		}
+		if target != s.id {
+			var state string
+			if tx.QueryRow(`SELECT state FROM seats WHERE chat=? AND id=?`, chat, target).Scan(&state) != nil {
+				return refuse(proto.ErrNotFound)
+			}
+			if eldest(tx, chat) != s.id {
+				return refuse(proto.ErrForbidden)
+			}
+			if state != "in" {
+				c = heads(tx, chat)
+				return nil // already gone
+			}
+		}
+		if !proto.EndSigned(sig, chat, s.id, target) {
+			return refuse(proto.ErrBadRequest)
+		}
+		c, err = end(tx, chat, target, s.id, sig, now)
+		return err
+	})
+	return
+}
+
+// Replay takes back entries this server forgot when it was restored from an
+// older snapshot. Each lands once, by ID, in the order given. A post needs its
+// author's signature. A leaving needs the leaver's, and a removal the
+// signature of whoever is the longest-standing seat at that point in the
+// replay, so nobody can use a restore to remove someone they could not have
+// removed before. A join cannot be proved again and is skipped.
+func (d *DB) Replay(chat, cred string, entries []proto.Entry, now int64) (c Change, err error) {
+	err = d.tx(func(tx *sql.Tx) error {
+		if _, err := member(tx, chat, cred); err != nil {
+			return err
+		}
+		if _, prev := epochs(tx); prev == "" {
+			return refuse(proto.ErrForbidden) // this server has never been restored
+		}
+		for _, e := range entries {
+			var n int
+			if !proto.ValidID(e.ID, 16) || !proto.ValidID(e.Seat, 32) {
+				continue
+			}
+			if tx.QueryRow(`SELECT COUNT(*) FROM log WHERE chat=? AND id=?`, chat, e.ID).Scan(&n); n > 0 {
+				continue
+			}
+			at := min(e.At, now)
+			switch e.Kind {
+			case proto.Post:
+				if e.Body == nil || !validSealed(*e.Body, EntryBytes) || !proto.Signed(*e.Body, proto.ForEntry, chat, e.Seat, e.ID) {
+					continue
+				}
+				var used int64
+				if tx.QueryRow(`SELECT bytes FROM chats WHERE id=?`, chat).Scan(&used); used+int64(len(e.Body.C)) > ChatBytes {
+					return refuse(proto.ErrFull)
+				}
+				if _, err := appendLog(tx, chat, proto.Entry{ID: e.ID, Kind: proto.Post, Seat: e.Seat, At: at, Body: e.Body}, false); err != nil {
+					return err
+				}
+			case proto.Left, proto.Removed:
+				by := e.Seat
+				if e.Kind == proto.Removed {
+					by = e.By
+				}
+				var state string
+				if e.ID != proto.EndID(chat, e.Seat) || tx.QueryRow(`SELECT state FROM seats WHERE chat=? AND id=?`, chat, e.Seat).Scan(&state) != nil || state != "in" {
+					continue
+				}
+				if !proto.EndSigned(e.Sig, chat, by, e.Seat) || (e.Kind == proto.Removed && eldest(tx, chat) != by) {
+					continue
+				}
+				ch, err := end(tx, chat, e.Seat, by, e.Sig, at)
+				if err != nil {
+					return err
+				}
+				c.Ended, c.Reason = append(c.Ended, ch.Ended...), ch.Reason
+				if ch.Deleted {
+					c.Deleted, c.Chat = true, chat
+					return nil
+				}
+			}
+		}
+		ended, reason := c.Ended, c.Reason
+		c = heads(tx, chat)
+		c.Ended, c.Reason = ended, reason
+		return nil
+	})
+	return
+}
+
+func (d *DB) Watch(chat, cred string) (id string, c Change, err error) {
+	err = d.tx(func(tx *sql.Tx) error {
+		s, err := member(tx, chat, cred)
+		id, c = s.id, heads(tx, chat)
+		return err
+	})
+	return
+}
+
+// Sweep deletes the notes of links that have expired unvisited.
+func (d *DB) Sweep(now int64) error {
+	_, err := d.db.Exec(`UPDATE links SET state='expired', note=NULL WHERE state='open' AND expires<=?`, now)
+	return err
+}
+
+// Snapshot writes a consistent copy of the database to w while the server
+// keeps running. It holds only what the server holds: nothing readable.
+func Snapshot(dir string, w io.Writer) error {
+	db, err := sql.Open("sqlite", dsn(filepath.Join(dir, "server.db"), true))
+	if err != nil {
+		return errors.New("cannot open the server database")
+	}
+	defer db.Close()
+	tmp, err := os.MkdirTemp(dir, ".snapshot-")
+	if err != nil {
+		return errors.New("cannot stage a snapshot")
+	}
+	defer os.RemoveAll(tmp)
+	path := filepath.Join(tmp, "snapshot.db")
+	if _, err := db.Exec(`VACUUM INTO ?`, path); err != nil {
+		return fmt.Errorf("cannot write a snapshot: %w", err)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	_, err = io.Copy(w, f)
+	return err
+}
+
+// Report is what Check says about a snapshot or a live database.
+type Report struct {
+	OK      bool   `json:"ok"`
+	Problem string `json:"problem,omitempty"`
+	Epoch   string `json:"epoch,omitempty"`
+	Chats   int64  `json:"chats"`
+	Seats   int64  `json:"seats"`
+	Entries int64  `json:"entries"`
+	Links   int64  `json:"links"`
+	Bytes   int64  `json:"bytes"`
+	Newest  int64  `json:"newest_entry_at"` // Unix milliseconds, 0 when empty
+	SHA256  string `json:"sha256"`
+}
+
+// Check proves a snapshot file opens, is whole and has the expected tables.
+func Check(path string) Report {
+	var r Report
+	fail := func(s string) Report { r.OK, r.Problem = false, s; return r }
+	st, err := os.Stat(path)
+	if err != nil || !st.Mode().IsRegular() {
+		return fail("no such snapshot file")
+	}
+	r.Bytes = st.Size()
+	if f, err := os.Open(path); err == nil {
+		h := sha256.New()
+		io.Copy(h, f)
+		f.Close()
+		r.SHA256 = hex.EncodeToString(h.Sum(nil))
+	}
+	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro&immutable=1")
+	if err != nil {
+		return fail("cannot open")
+	}
+	defer db.Close()
+	var ok string
+	if err := db.QueryRow(`PRAGMA integrity_check`).Scan(&ok); err != nil || ok != "ok" {
+		return fail("the file is not a whole SQLite database")
+	}
+	if db.QueryRow(`SELECT value FROM meta WHERE key='epoch'`).Scan(&r.Epoch) != nil || r.Epoch == "" {
+		return fail("this is not a Hilltop server snapshot")
+	}
+	for q, dst := range map[string]*int64{`SELECT COUNT(*) FROM chats`: &r.Chats, `SELECT COUNT(*) FROM seats`: &r.Seats, `SELECT COUNT(*) FROM log`: &r.Entries, `SELECT COUNT(*) FROM links`: &r.Links, `SELECT COALESCE(MAX(at),0) FROM log`: &r.Newest} {
+		if db.QueryRow(q).Scan(dst) != nil {
+			return fail("this is not a Hilltop server snapshot")
+		}
+	}
+	r.OK = true
+	return r
+}
+
+// Restore turns a snapshot into the database of a fresh server. The snapshot
+// is older than what clients have seen, so the restored server starts a new
+// epoch: every link it knew is closed, because any of them may have been used
+// or revoked since, and each chat records where its trusted history ends so
+// clients can give back what came after.
+func Restore(dir string, snapshot io.Reader) (Report, error) {
+	if err := storage.PrivateDir(dir); err != nil {
+		return Report{}, err
+	}
+	path := filepath.Join(dir, "server.db")
+	if _, err := os.Lstat(path); err == nil {
+		return Report{}, errors.New("this directory already holds a server database; restore into an empty one")
+	}
+	tmp := path + ".restoring"
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
+	if err != nil {
+		return Report{}, errors.New("cannot write into the data directory")
+	}
+	_, err = io.Copy(f, snapshot)
+	if e := f.Sync(); err == nil {
+		err = e
+	}
+	f.Close()
+	defer os.Remove(tmp)
+	if err != nil {
+		return Report{}, errors.New("cannot read the snapshot")
+	}
+	if r := Check(tmp); !r.OK {
+		return r, errors.New("the snapshot failed its check: " + r.Problem)
+	}
+	db, err := sql.Open("sqlite", "file:"+tmp+"?_pragma=synchronous(FULL)&_txlock=immediate")
+	if err != nil {
+		return Report{}, err
+	}
+	tx, err := db.Begin()
+	if err == nil {
+		for _, q := range []string{
+			`INSERT OR REPLACE INTO meta SELECT 'prev_epoch', value FROM meta WHERE key='epoch'`,
+			`UPDATE meta SET value='` + cryptokit.ID() + `' WHERE key='epoch'`,
+			`UPDATE chats SET base=head, rev=rev+1`,
+			`UPDATE links SET state='expired', note=NULL WHERE state='open'`,
+		} {
+			if _, err = tx.Exec(q); err != nil {
+				break
+			}
+		}
+		if err == nil {
+			err = tx.Commit()
+		} else {
+			tx.Rollback()
+		}
+	}
+	db.Close()
+	if err != nil {
+		return Report{}, fmt.Errorf("cannot prepare the restored database: %w", err)
+	}
+	r := Check(tmp)
+	if err := os.Rename(tmp, path); err != nil {
+		return r, errors.New("cannot put the restored database in place")
+	}
+	return r, nil
+}
