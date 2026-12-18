@@ -107,6 +107,25 @@ import XCTest
         XCTAssertEqual(store.messages["kart"]?.filter { $0.text == "ok" }.count, 2)
     }
 
+    func testSendingThenSwitchingChatsKeepsTheConversation() async throws {
+        let source = Sample.source(), store = await ready(source)
+        let running = Task { await store.run() }
+        defer { running.cancel(); store.stop() }
+        try await Task.sleep(for: .milliseconds(50))
+        await source.hold(true)
+        store.keep.drafts["kart"] = "I can test that"
+        let sending = Task { await store.send() }
+        for _ in 0..<200 { if await source.holding == 1 { break }; try await Task.sleep(for: .milliseconds(5)) }
+        store.selection = "Mika"
+        // Something else happens there before the send has answered.
+        _ = try await source.rename("kart", to: "Tiny Kart 2")
+        await wait("the change arrives") { store.chats.contains { $0.title == "Tiny Kart 2" } }
+        await source.hold(false)
+        await sending.value
+        store.selection = "kart"
+        await wait("the whole conversation is back") { store.messages["kart"]?.count == 7 }
+    }
+
     func testReplyStepsBackThroughMessages() async {
         let store = await ready(Sample.source())
         store.replyToPrevious(); XCTAssertEqual(store.keep.replies["kart"], "k6")

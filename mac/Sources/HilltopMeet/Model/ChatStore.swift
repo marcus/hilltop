@@ -107,7 +107,7 @@ public final class ChatStore {
         switch event {
         case .ready: await load()
         case .message(let m):
-            if messages[m.chat] != nil { insert(m) }
+            insert(m)
         case .changed(let chat):
             update(chat)
             if chat.id == selection { await reload(chat.id) } else { messages[chat.id] = nil }
@@ -126,7 +126,8 @@ public final class ChatStore {
     }
 
     private func insert(_ m: Message) {
-        var list = messages[m.chat] ?? []
+        // A chat that isn't loaded is read whole when it is opened.
+        guard var list = messages[m.chat] else { return }
         if let i = list.firstIndex(where: { $0.id == m.id }) { list[i] = m } else { list.append(m) }
         messages[m.chat] = Self.ordered(list)
         settle(m.chat)
