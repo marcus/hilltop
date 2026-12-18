@@ -2,6 +2,7 @@ import SwiftUI
 
 struct Composer: View {
     @Environment(\.theme) private var theme
+    @Environment(\.motion) private var motion
     @Bindable var store: ChatStore
     let chat: Chat
     @State private var height: CGFloat = 34
@@ -23,8 +24,8 @@ struct Composer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if !names.isEmpty { suggestions }
-            if let answering { reply(answering) }
+            if !names.isEmpty { suggestions.transition(motion.rise) }
+            if let answering { reply(answering).transition(.asymmetric(insertion: motion.rise, removal: .identity)) }
             if let problem = store.problem {
                 Text(problem).font(.system(size: 12)).foregroundStyle(Color(theme.alert)).padding(.horizontal, 4).fixedSize(horizontal: false, vertical: true)
             }
@@ -49,6 +50,8 @@ struct Composer: View {
             }
         }
         .padding(.horizontal, Metrics.side).padding(.top, 8).padding(.bottom, 14)
+        .animation(motion.quick, value: answering?.id)
+        .animation(motion.quick, value: names.isEmpty)
         .onChange(of: mention) { _, now in choice = 0; if now == nil { dismissed = nil } }
     }
 
@@ -86,7 +89,11 @@ struct Composer: View {
     private func reply(_ message: Message) -> some View {
         HStack(spacing: 6) {
             Image(systemName: "arrowshape.turn.up.left").font(.system(size: 10))
-            Text("Replying to \(Text(message.from?.isMe == true ? "yourself" : message.from?.name ?? "").fontWeight(.semibold))  \(MessageBlock.plainText(message.text))").lineLimit(1)
+            Text("Replying to \(Text(message.from?.isMe == true ? "yourself" : message.from?.name ?? "").fontWeight(.semibold))").lineLimit(1)
+                .accessibilityHint(MessageBlock.plainText(message.text))
+            if message.id != store.messages[chat.id]?.last?.id {
+                Text(MessageBlock.plainText(message.text)).lineLimit(1).layoutPriority(-1)
+            }
             Spacer(minLength: 0)
             Button { store.reply(to: nil) } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).frame(width: 20, height: 20).contentShape(Rectangle()) }
                 .buttonStyle(.plain).accessibilityLabel("Cancel Reply")

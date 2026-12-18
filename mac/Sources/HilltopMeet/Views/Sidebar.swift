@@ -7,6 +7,7 @@ enum Metrics {
 
 struct Sidebar: View {
     @Environment(\.theme) private var theme
+    @Environment(\.motion) private var motion
     @Bindable var store: ChatStore
     @FocusState private var listFocused: Bool
 
@@ -30,7 +31,9 @@ struct Sidebar: View {
                                 .accessibilityAction { store.show(chat.id) }
                                 .id(chat.id)
                         }
-                    }.padding(.horizontal, 8).padding(.bottom, 8)
+                    }
+                    .animation(motion.slide, value: store.chats.map(\.id))
+                    .padding(.horizontal, 8).padding(.bottom, 8)
                 }
                 .focusable(interactions: .edit).focused($listFocused).focusEffectDisabled()
                 .onMoveCommand { way in
@@ -45,8 +48,9 @@ struct Sidebar: View {
                 Label("Not connected. Trying again…", systemImage: "wifi.slash").font(.system(size: 11.5)).foregroundStyle(Color(theme.secondary))
                     .padding(.vertical, 10).frame(maxWidth: .infinity)
             }
-            if store.update.isReady { UpdateNote(store: store) }
+            if store.update.isReady { UpdateNote(store: store).transition(motion.rise) }
         }
+        .animation(motion.quick, value: store.update.isReady)
         .frame(width: Metrics.sidebar).background(Color(theme.sidebar))
     }
 }

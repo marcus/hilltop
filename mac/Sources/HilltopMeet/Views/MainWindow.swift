@@ -9,8 +9,16 @@ public struct MainWindow: View {
     private struct Content: View {
         @Environment(\.theme) private var theme
         @Bindable var store: ChatStore
+        @Environment(\.motion) private var motion
 
         var body: some View {
+            ZStack { screen }
+                .animation(motion.quick, value: store.joining != nil)
+                .animation(motion.quick, value: store.isNew)
+                .animation(motion.quick, value: store.starting)
+        }
+
+        @ViewBuilder private var screen: some View {
             if let joining = store.joining { JoinView(store: store, joining: joining) } else {
                 switch store.phase {
                 case .loading: Color(theme.page)
@@ -30,9 +38,10 @@ public struct MainWindow: View {
                 Sidebar(store: store)
                 if store.starting { StartView(store: store) } else if let chat = store.selected {
                     ChatView(store: store, chat: chat)
-                    if store.showsInfo { InfoPanel(store: store, chat: chat).id(chat.id) }
+                        .id(chat.id).transition(.opacity)
                 } else { Color(theme.page) }
             }
+            .animation(motion.quick, value: store.selection)
         }
     }
 }

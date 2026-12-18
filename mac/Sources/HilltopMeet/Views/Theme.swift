@@ -107,3 +107,15 @@ struct FloatingButton: ViewModifier {
         }
     }
 }
+
+/// Move only the part that changed. Keep an explicit, instant path for Reduce Motion.
+struct Motion {
+    let reduced: Bool
+    var quick: Animation? { reduced ? nil : .easeOut(duration: 0.16) }
+    var slide: Animation? { reduced ? nil : .smooth(duration: 0.24) }
+    var rise: AnyTransition { reduced ? .identity : .opacity.combined(with: .offset(y: 7)) }
+}
+
+extension EnvironmentValues {
+    var motion: Motion { Motion(reduced: accessibilityReduceMotion) }
+}

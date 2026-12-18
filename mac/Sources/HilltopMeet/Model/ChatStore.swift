@@ -38,6 +38,8 @@ public final class ChatStore {
     public private(set) var isStarting = false
     public var showsInfo = false { didSet { if showsInfo { refreshLinks(); refreshAttention() } } }
     public var adding: AddPopover?
+    /// A request from a reply to show the message it answers.
+    var original: Message.ID?
     /// The last thing that went wrong, shown until the next action.
     public var problem: String?
     /// The window is in front, so what is on screen is being read.
@@ -62,6 +64,10 @@ public final class ChatStore {
     private var iconsAsked: Set<String> = []
     /// For each message on its way out, the messages that were already here.
     private var known: [Message.ID: Set<Message.ID>] = [:]
+    // Only live arrivals get a timestamp. Keep it across the handoff from
+    // a local placeholder to the command's answer, never across chat switches.
+    @ObservationIgnored private(set) var arrival: (id: Message.ID, at: ContinuousClock.Instant)?
+    @ObservationIgnored private var lastDelivery: ContinuousClock.Instant?
     static let page = 100
 
     public init(source: ChatSource, file: URL? = nil) {
@@ -141,21 +147,43 @@ public final class ChatStore {
         if chat.id == selection { markRead() }
     }
 
+    private func received(_ m: Message) {
+        guard selection == m.chat, atBottom, !starting, joining == nil else { return }
+        let time = ContinuousClock.now
+        defer { lastDelivery = time }
+        // Don't replay a burst of messages while catching up.
+        if m.from?.isMe != true, let lastDelivery, lastDelivery.duration(to: time) < .milliseconds(200) { return }
+        arrival = (m.id, time)
+    }
+
     private func insert(_ m: Message) {
         // A chat that isn't loaded is read whole when it is opened.
         guard var list = messages[m.chat] else { return }
-        if let i = list.firstIndex(where: { $0.id == m.id }) { list[i] = m } else { list.append(m) }
+        if let i = list.firstIndex(where: { $0.id == m.id }) {
+            list[i] = m
+        } else {
+            if m.from?.isMe != true { received(m) }
+            // Streamed entries normally arrive in order. Only sort if a
+            // pending message or an older entry could change that order.
+            if let pos = m.pos, let last = list.last?.pos, pos > last {
+                messages[m.chat]?.append(m)
+                return
+            }
+            list.append(m)
+        }
         messages[m.chat] = Self.ordered(list)
         settle(m.chat)
     }
 
     /// Takes away each placeholder whose message has arrived, whichever way it came.
     private func settle(_ id: Chat.ID) {
+        guard !known.isEmpty else { return }
         for place in messages[id] ?? [] where place.id.hasPrefix(Self.local) {
             guard let before = known[place.id], let real = messages[id]?.first(where: {
                 !$0.id.hasPrefix(Self.local) && !before.contains($0.id) && $0.from?.isMe == true && $0.text == place.text
             }) else { continue }
             messages[id]?.removeAll { $0.id == place.id }
+            if arrival?.id == place.id { arrival?.id = real.id }
             known[place.id] = nil
             // One message answers for one placeholder, so saying the same thing twice shows twice.
             for other in known.keys { known[other]?.insert(real.id) }
@@ -191,16 +219,29 @@ public final class ChatStore {
         if id == selection { markRead() }
     }
 
-    func loadEarlier(_ id: Chat.ID) async {
-        guard let first = messages[id]?.first(where: { $0.pos != nil })?.pos,
-              let older = try? await source.messages(id, before: first, limit: Self.page) else { return }
+    /// When following a reply, gather the intervening pages before changing
+    /// the transcript so it only has to lay out and scroll once.
+    func loadEarlier(_ id: Chat.ID, through target: Message.ID? = nil) async {
+        guard var first = messages[id]?.first(where: { $0.pos != nil })?.pos else { return }
+        if let target, messages[id]?.contains(where: { $0.id == target }) == true { return }
+        var pages: [[Message]] = []
+        let limit = target == nil ? Self.page : 1000
+        repeat {
+            guard let page = try? await source.messages(id, before: first, limit: limit),
+                  !Task.isCancelled, id == selection else { return }
+            pages.append(page)
+            guard let target, page.count == limit, !page.contains(where: { $0.id == target }),
+                  let next = page.first?.pos, next < first else { break }
+            first = next
+        } while true
         let known = Set((messages[id] ?? []).map(\.id))
-        messages[id] = older.filter { !known.contains($0.id) } + (messages[id] ?? [])
-        hasEarlier[id] = older.count >= Self.page
+        messages[id] = pages.reversed().joined().filter { !known.contains($0.id) } + (messages[id] ?? [])
+        hasEarlier[id] = pages.last?.count == limit
     }
 
     private func opened() {
-        problem = nil; adding = nil; atBottom = true
+        problem = nil; adding = nil; original = nil; atBottom = true
+        arrival = nil; lastDelivery = nil
         guard let id = selection else { return }
         starting = false
         keep.selection = id
@@ -258,6 +299,7 @@ public final class ChatStore {
                                   from: Author(seat: me.seat, name: me.name, label: me.label, icon: me.icon, mine: true), text: text.printable(lines: true),
                                   replyTo: quoted.map { .init(id: $0.id, from: $0.from?.label, excerpt: MessageBlock.plainText($0.text)) }, pending: true)
         known[placeholder.id] = Set((messages[chat.id] ?? []).map(\.id))
+        received(placeholder)
         messages[chat.id, default: []].append(placeholder)
         keep.drafts[chat.id] = nil; keep.replies[chat.id] = nil
         newFrom[chat.id] = nil
@@ -265,6 +307,7 @@ public final class ChatStore {
             let sent = try await source.send(text, to: chat.id, replyingTo: reply)
             messages[chat.id]?.removeAll { $0.id == placeholder.id }
             if known.removeValue(forKey: placeholder.id) != nil { for other in known.keys { known[other]?.insert(sent.id) } }
+            if arrival?.id == placeholder.id { arrival?.id = sent.id }
             insert(sent)
             // You're now waiting for an answer, so this is when being told about one makes sense. macOS asks only once.
             if !chat.isJustYou { notifier?.ask() }
@@ -403,7 +446,11 @@ public final class ChatStore {
     }
     public func rename(to title: String) async {
         guard let chat = selected, title != chat.savedTitle, !title.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        await change { try await self.source.rename(chat.id, to: title) }
+        await change {
+            let renamed = try await self.source.rename(chat.id, to: title)
+            if self.keep.nameDrafts[chat.id] == title { self.keep.nameDrafts[chat.id] = nil }
+            return renamed
+        }
     }
     public func leave() async {
         guard let chat = selected, chat.isActive else { return }
@@ -421,7 +468,7 @@ public final class ChatStore {
         do {
             try await source.forget(chat.id)
             chats.removeAll { $0.id == chat.id }; messages[chat.id] = nil
-            keep.drafts[chat.id] = nil; keep.replies[chat.id] = nil
+            keep.drafts[chat.id] = nil; keep.replies[chat.id] = nil; keep.nameDrafts[chat.id] = nil
             selection = chats.first?.id
         } catch { problem = ChatProblem.of(error).message }
     }

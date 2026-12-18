@@ -5,7 +5,11 @@ struct InfoPanel: View {
     @Environment(\.theme) private var theme
     @Bindable var store: ChatStore
     let chat: Chat
-    @State private var title = ""
+    private var title: Binding<String> {
+        Binding { store.keep.nameDrafts[chat.id] ?? chat.savedTitle } set: { value in
+            store.keep.nameDrafts[chat.id] = value == chat.savedTitle ? nil : value
+        }
+    }
     @State private var choosingIcon = false
 
     var body: some View {
@@ -30,8 +34,6 @@ struct InfoPanel: View {
             }
         }
         .frame(width: Metrics.panel).background(Color(theme.page))
-        .onAppear { title = chat.savedTitle }
-        .onChange(of: chat.savedTitle) { _, new in title = new }
     }
 
     private var links: [InviteLink] { chat.isActive ? store.links[chat.id] ?? [] : [] }
@@ -42,7 +44,7 @@ struct InfoPanel: View {
     private var name: some View {
         VStack(alignment: .leading, spacing: 6) {
             heading("Name")
-            PlainField(label: "Chat name", text: $title).font(.system(size: 13.5)).onSubmit { Task { await store.rename(to: title) } }
+            PlainField(label: "Chat name", text: title).font(.system(size: 13.5)).onSubmit { Task { await store.rename(to: title.wrappedValue) } }
                 .padding(.bottom, 5).overlay(alignment: .bottom) { Color(theme.outline).frame(height: 1) }
         }
     }

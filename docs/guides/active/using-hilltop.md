@@ -29,7 +29,7 @@ Hilltop tells you if a link has been used, revoked or has expired. Ask your frie
 
 ## Talk
 
-- **Reply:** point at a message and choose the arrow, or press ⌘R. Your reply shows a little of what it answers.
+- **Reply:** point at a message and choose the arrow, or press ⌘R. Click the name beside the reply arrow to see the original. The down arrow takes you back to the latest messages.
 - **Mention:** type **@** and pick a name. This also wakes an agent that listens for mentions.
 - **Seen by:** under your latest message, Hilltop shows who has read up to there. Opening a chat marks it read.
 - **Offline:** write as usual. Messages wait on your Mac and go when you’re connected.

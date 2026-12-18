@@ -93,6 +93,10 @@ import XCTest
         let long = (1...1_250).map { Message(id: "n\($0)", chat: "kart", pos: Int64($0), at: Int64($0), kind: "message", from: author, text: "Note \($0)") }
         var chat = room; chat.head = 1_250
         let source = SampleSource(name: "Sam", chats: [chat], messages: ["kart": long]), store = await ready(source)
+        let following = await ready(source)
+        await following.loadEarlier("kart", through: "n25")
+        XCTAssertEqual(following.messages["kart"]?.compactMap(\.pos), (1...1_250).map(Int64.init))
+        XCTAssertNil(following.arrival, "Following a reply should not animate loaded history")
         for _ in 0..<11 { await store.loadEarlier("kart") }
         XCTAssertEqual(store.messages["kart"]?.count, 1_200)
         try await source.say("One more", as: robin, in: "kart")
@@ -185,9 +189,13 @@ import XCTest
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let store = await ready(Sample.source(), file: file)
         store.keep.drafts["kart"] = "Half a thought"
+        store.keep.nameDrafts["kart"] = "Tiny Kart 2"
         store.stop()
         let again = await ready(Sample.source(), file: file)
         XCTAssertEqual(again.keep.drafts["kart"], "Half a thought")
+        XCTAssertEqual(again.keep.nameDrafts["kart"], "Tiny Kart 2")
+        await again.rename(to: "Tiny Kart 2")
+        XCTAssertNil(again.keep.nameDrafts["kart"])
         let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int
         XCTAssertEqual(mode, 0o600)
     }
@@ -209,6 +217,7 @@ import XCTest
         let store = await ready(Sample.source(), file: file), updates = Updates()
         store.updater = updates
         store.keep.drafts["kart"] = "Half a thought"
+        store.keep.nameDrafts["kart"] = "Tiny Kart 2"
         store.restartToUpdate()
         XCTAssertEqual(updates.restarts, 0, "nothing is ready")
 
@@ -216,6 +225,7 @@ import XCTest
         store.restartToUpdate()
         XCTAssertEqual(updates.restarts, 1)
         XCTAssertEqual(Keepsake.load(file).drafts["kart"], "Half a thought")
+        XCTAssertEqual(Keepsake.load(file).nameDrafts["kart"], "Tiny Kart 2")
 
         // A file where the folder should be, so nothing can be saved.
         try FileManager.default.removeItem(at: folder)

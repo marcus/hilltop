@@ -4,10 +4,12 @@ import SwiftUI
 /// One message. Everyone, the reader included, speaks from the same column.
 struct MessageRow: View {
     @Environment(\.theme) private var theme
+    @Environment(\.motion) private var motion
     let chat: Chat
     let message: Message
     /// Follows another message from the same member, so the icon and name are left out.
     var continues = false
+    var repliesToPrevious = false
     var onReply: () -> Void = {}
     var onShowQuoted: () -> Void = {}
     @State private var hovering = false
@@ -17,18 +19,17 @@ struct MessageRow: View {
             if continues { Color.clear.frame(width: Metrics.icon, height: 1) } else { icon(message.from, size: Metrics.icon) }
             VStack(alignment: .leading, spacing: 4) {
                 if !continues { byline }
-                if let quoted = message.replyTo { quote(quoted) }
                 MessageText(text: message.text, names: names)
                 if let failed = message.failed, !failed.isEmpty {
                     Text("Not sent. \(failed)").font(.system(size: 11.5)).foregroundStyle(Color(theme.alert))
                 } else if message.pending == true, !message.id.hasPrefix("sending-") {
-                    Text("Waiting to send").font(.system(size: 11.5)).foregroundStyle(Color(theme.secondary))
+                    Text("Waiting to send").font(.system(size: 11.5)).foregroundStyle(Color(theme.secondary)).transition(.opacity)
                 }
             }
             .frame(maxWidth: Metrics.measure, alignment: .leading)
             Spacer(minLength: 0)
         }
-        .opacity(message.pending == true ? 0.75 : 1)
+        .animation(motion.quick, value: message.pending == true)
         .overlay(alignment: .topTrailing) {
             if hovering, canReply { ToolButton("Reply", symbol: "arrowshape.turn.up.left", action: onReply).background(Color(theme.page), in: Circle()) }
         }
@@ -40,7 +41,10 @@ struct MessageRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
         .accessibilityAddTraits(.isStaticText)
-        .accessibilityAction(named: "Reply") { if canReply { onReply() } }
+        .accessibilityActions {
+            if canReply { Button("Reply", action: onReply) }
+            if message.replyTo?.from != nil { Button("Show Original Message", action: onShowQuoted) }
+        }
     }
 
     private var canReply: Bool { chat.isActive && message.pos != nil }
@@ -49,7 +53,10 @@ struct MessageRow: View {
 
     private var spoken: String {
         var parts = [message.from?.isMe == true ? "You" : message.from?.label ?? "", ChatTime.clock(message.date)]
-        if let r = message.replyTo, let from = r.from { parts.append("replying to \(from)") }
+        if let r = message.replyTo {
+            parts.append("replying to " + (r.from ?? "an earlier message"))
+            if let excerpt = r.excerpt { parts.append(MessageBlock.spoken(excerpt)) }
+        }
         parts.append(MessageBlock.spoken(message.text))
         if message.pending == true { parts.append("Waiting to send") }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
@@ -67,20 +74,29 @@ struct MessageRow: View {
                 .foregroundStyle(Color(message.from?.isMe == true ? theme.accent : theme.ink))
             if let ownership { Text(ownership).font(.system(size: 12)).foregroundStyle(Color(theme.secondary)) }
             Text(ChatTime.clock(message.date)).font(.system(size: 11)).foregroundStyle(Color(theme.secondary))
+            if let quoted = message.replyTo { quote(quoted).layoutPriority(-1) }
         }.lineLimit(1)
     }
 
-    private func quote(_ quoted: Message.Reply) -> some View {
-        let who = chat.members.first { $0.label == quoted.from }
-        return Button(action: onShowQuoted) {
-            HStack(spacing: 5) {
-                Image(systemName: "arrowshape.turn.up.left").font(.system(size: 10))
-                if let who { MemberIcon(who, in: chat, size: 16) }
-                if let from = quoted.from { Text(who?.isMe == true ? "You" : who?.name ?? from).fontWeight(.semibold) }
-                Text(quoted.excerpt.map(MessageBlock.plainText) ?? "An earlier message")
+    @ViewBuilder private func quote(_ quoted: Message.Reply) -> some View {
+        if let from = quoted.from {
+            let who = chat.members.first { $0.label == from }
+            Button(action: onShowQuoted) {
+                HStack(spacing: 4) {
+                    Image(systemName: "arrowshape.turn.up.left").font(.system(size: 10))
+                    Text(who?.isMe == true ? "You" : who?.name ?? from).fontWeight(.medium)
+                    if !repliesToPrevious, let excerpt = quoted.excerpt {
+                        Text(MessageBlock.plainText(excerpt)).foregroundStyle(Color(theme.secondary))
+                            .frame(maxWidth: 220, alignment: .leading).layoutPriority(-1)
+                    }
+                }
+                .font(.system(size: 12)).foregroundStyle(Color(theme.accent)).contentShape(Rectangle())
             }
-            .font(.system(size: 12)).foregroundStyle(Color(theme.secondary)).lineLimit(1).contentShape(Rectangle())
-        }.buttonStyle(.plain)
+            .buttonStyle(.plain).help(quoted.excerpt.map(MessageBlock.plainText) ?? "Show Original Message")
+        } else {
+            Label("Earlier message", systemImage: "arrowshape.turn.up.left")
+                .font(.system(size: 12)).foregroundStyle(Color(theme.secondary))
+        }
     }
 }
 

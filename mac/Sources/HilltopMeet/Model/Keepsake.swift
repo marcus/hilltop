@@ -9,6 +9,7 @@ public struct Keepsake: Codable, Equatable, Sendable {
     public var icon: String?
     public var name = ""
     public var newTitle = ""
+    var nameDrafts: [Chat.ID: String] = [:]
     public init() {}
 
     /// Takes whatever it can read. A newer Hilltop may keep more than the one that wrote this, and that must not cost anyone their drafts.
@@ -16,6 +17,7 @@ public struct Keepsake: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         func read<T: Decodable>(_ key: CodingKeys) -> T? { try? c.decodeIfPresent(T.self, forKey: key) }
         selection = read(.selection); icon = read(.icon)
+        nameDrafts = read(.nameDrafts) ?? [:]
         drafts = read(.drafts) ?? [:]; replies = read(.replies) ?? [:]
         name = read(.name) ?? ""; newTitle = read(.newTitle) ?? ""
     }

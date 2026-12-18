@@ -5,15 +5,30 @@ struct ChatView: View {
     @Bindable var store: ChatStore
     let chat: Chat
 
+    @Environment(\.motion) private var motion
+    private var empty: Bool { chat.isJustYou && !talk.contains(where: \.isTalk) }
+
     var body: some View {
         VStack(spacing: 0) {
             ChatHeader(store: store, chat: chat)
-            if chat.isJustYou && !talk.contains(where: \.isTalk) {
-                JustYou(store: store, chat: chat).frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                Transcript(store: store, chat: chat, talk: talk).id(chat.id)
+            HStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    ZStack {
+                        if empty {
+                            JustYou(store: store, chat: chat).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else {
+                            Transcript(store: store, chat: chat, talk: talk).transition(motion.rise)
+                        }
+                    }
+                    .animation(motion.quick, value: empty)
+                    if chat.isActive { Composer(store: store, chat: chat) } else { Ended(store: store, chat: chat) }
+                }.frame(maxWidth: .infinity).clipped()
+                if store.showsInfo {
+                    InfoPanel(store: store, chat: chat).transition(.move(edge: .trailing))
+                }
             }
-            if chat.isActive { Composer(store: store, chat: chat).id(chat.id) } else { Ended(store: store, chat: chat) }
+            .animation(motion.slide, value: store.showsInfo)
+            .clipped()
         }
         .frame(maxWidth: .infinity).background(Color(theme.page))
     }
@@ -24,14 +39,18 @@ private struct Transcript: View {
     @Environment(\.theme) private var theme
     @Bindable var store: ChatStore
     let chat: Chat, talk: [Message]
+    @Environment(\.motion) private var motion
     @State private var atBottom = true
+    @State private var destination: Message.ID?
+    @State private var highlight: Message.ID?
+    @AccessibilityFocusState private var spoken: Message.ID?
     private static let end = "end"
 
     var body: some View {
         ScrollViewReader { proxy in
             GeometryReader { frame in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         if store.hasEarlier[chat.id] == true {
                             Button("Show Earlier Messages") {
                                 let top = talk.first?.id
@@ -41,45 +60,89 @@ private struct Transcript: View {
                         }
                         ForEach(Array(talk.enumerated()), id: \.element.id) { i, message in
                             let before = i > 0 ? talk[i - 1] : nil
-                            if let before, !Calendar.current.isDate(before.date, inSameDayAs: message.date) { divider(ChatTime.day(message.date, now: store.now())) }
-                            if isFirstNew(message, before) { divider("New", accent: true) }
-                            row(message, before, proxy).id(message.id)
+                            VStack(alignment: .leading, spacing: 0) {
+                                if let before, !Calendar.current.isDate(before.date, inSameDayAs: message.date) { divider(ChatTime.day(message.date, now: store.now())) }
+                                if isFirstNew(message, before) { divider("New", accent: true) }
+                                row(message, before)
+                                    .accessibilityFocused($spoken, equals: message.id)
+                            }
+                            .id(message.id)
+                            .modifier(Arrival(at: store.arrival?.id == message.id ? store.arrival?.at : nil))
                         }
                         if let seen = seenBy, !seen.isEmpty {
                             SeenBy(chat: chat, members: seen).padding(.leading, Metrics.icon + Metrics.gutter).padding(.top, 7)
+                                .transition(.asymmetric(insertion: .opacity, removal: .identity))
                         }
                         Color.clear.frame(height: 6).id(Self.end)
-                            .background(GeometryReader { g in Color.clear.preference(key: EndKey.self, value: g.frame(in: .named("talk")).maxY) })
                     }
+                    .animation(atBottom ? motion.quick : nil, value: seenBy?.map(\.id))
                     .padding(.horizontal, Metrics.side)
+                    .onGeometryChange(for: Bool.self) { g in
+                        g.frame(in: .scrollView).maxY <= frame.size.height + 2
+                    } action: { atBottom = $0 }
                 }
-                .coordinateSpace(name: "talk")
-                .defaultScrollAnchor(.bottom)
-                .onAppear { store.scrolled(toBottom: true) }
-                .onPreferenceChange(EndKey.self) { y in
-                    let now = y <= frame.size.height + 40
-                    if now != atBottom { atBottom = now; store.scrolled(toBottom: now) }
-                }
+                .modifier(ReadingAnchor(atBottom: atBottom))
+                .onChange(of: atBottom, initial: true) { _, value in store.scrolled(toBottom: value) }
                 .onChange(of: talk.last?.id) { _, _ in
-                    // Follow the conversation, unless the reader has gone back to something. Your own words always show.
-                    if atBottom || talk.last?.from?.isMe == true { proxy.scrollTo(Self.end, anchor: .bottom) }
+                    if atBottom { proxy.scrollTo(Self.end, anchor: .bottom) }
                 }
-                .onChange(of: talk.isEmpty) { _, _ in proxy.scrollTo(Self.end, anchor: .bottom) }
-                .overlay(alignment: .bottom) {
-                    if !atBottom {
-                        Button(chat.unread > 0 ? "New Messages" : "Latest") { withAnimation { proxy.scrollTo(Self.end, anchor: .bottom) } }
-                            .buttonStyle(ActionButton(primary: chat.unread > 0)).padding(.bottom, 8)
+                .onChange(of: frame.size.height) { _, _ in
+                    if atBottom { proxy.scrollTo(Self.end, anchor: .bottom) }
+                }
+                .task(id: store.original) {
+                    guard let id = store.original else { return }
+                    await store.loadEarlier(chat.id, through: id)
+                    guard !Task.isCancelled, store.original == id else { return }
+                    guard store.messages[chat.id]?.contains(where: { $0.id == id }) == true else {
+                        store.original = nil
+                        return
                     }
+                    // Wait for the new IDs to enter the scroll view before navigating.
+                    destination = id
+                }
+                .onChange(of: destination) { _, target in
+                    guard let id = target else { return }
+                    withAnimation(motion.slide) { proxy.scrollTo(id, anchor: .center) }
+                    spoken = id
+                    withAnimation(motion.quick) { highlight = id }
+                }
+                .task(id: destination) {
+                    guard let id = destination else { return }
+                    try? await Task.sleep(for: .milliseconds(850))
+                    guard !Task.isCancelled, store.original == id else { return }
+                    withAnimation(motion.slide) { highlight = nil }
+                    destination = nil
+                    store.original = nil
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    ZStack {
+                        if !atBottom {
+                            let label = chat.unread > 0 ? "New Messages" : "Latest"
+                            Button { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } } label: {
+                                Image(systemName: "arrow.down").font(.system(size: 14, weight: .semibold))
+                            }
+                            .controlSize(.large).buttonBorderShape(.circle)
+                            .modifier(FloatingButton(primary: chat.unread > 0))
+                            .accessibilityLabel(label).help(label).padding(.trailing, Metrics.side).padding(.bottom, 8)
+                            .transition(motion.rise)
+                        }
+                    }
+                    .animation(motion.quick, value: atBottom)
                 }
             }
         }
     }
 
-    @ViewBuilder private func row(_ message: Message, _ before: Message?, _ proxy: ScrollViewProxy) -> some View {
+    @ViewBuilder private func row(_ message: Message, _ before: Message?) -> some View {
         if message.isTalk {
             let continues = before.map { $0.isTalk && $0.from?.id == message.from?.id && message.replyTo == nil && message.at - $0.at < 300_000 } ?? false
-            MessageRow(chat: chat, message: message, continues: continues, onReply: { store.reply(to: message.id) },
-                       onShowQuoted: { if let id = message.replyTo?.id { withAnimation { proxy.scrollTo(id, anchor: .center) } } })
+            MessageRow(chat: chat, message: message, continues: continues, repliesToPrevious: before?.id == message.replyTo?.id,
+                       onReply: { store.reply(to: message.id) },
+                       onShowQuoted: { store.original = message.replyTo?.id })
+                .background {
+                    RoundedRectangle(cornerRadius: 9).fill(Color(theme.selection))
+                        .opacity(highlight == message.id ? 0.75 : 0).padding(-5)
+                }
                 .padding(.top, before == nil ? 8 : continues ? 4 : 15)
         } else { EventRow(message: message).padding(.top, 12) }
     }
@@ -103,12 +166,40 @@ private struct Transcript: View {
     }
 }
 
-private struct EndKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+/// Lazy stacks may create a new cell after the scroll transaction has ended.
+/// Start on appearance, only for the live row and only for its remaining time.
+private struct Arrival: ViewModifier {
+    @Environment(\.motion) private var motion
+    let at: ContinuousClock.Instant?
+    @State private var shown = false
+
+    func body(content: Content) -> some View {
+        let duration = Duration.milliseconds(180)
+        let elapsed = at?.duration(to: .now) ?? duration
+        let remaining = motion.reduced ? 0 : max(0, 1 - elapsed / duration)
+        content
+            .opacity(shown ? 1 : 1 - 0.85 * remaining)
+            .offset(y: shown ? 0 : 9 * remaining)
+            .onAppear {
+                if remaining > 0 { withAnimation(.easeOut(duration: 0.18 * remaining)) { shown = true } }
+            }
+    }
+}
+
+private struct ReadingAnchor: ViewModifier {
+    let atBottom: Bool
+    func body(content: Content) -> some View {
+        if #available(macOS 15, *) {
+            content.defaultScrollAnchor(.bottom)
+                .defaultScrollAnchor(atBottom ? .bottom : nil, for: .sizeChanges)
+        } else {
+            content.defaultScrollAnchor(atBottom ? .bottom : nil)
+        }
+    }
 }
 
 private struct ChatHeader: View {
+    @Environment(\.motion) private var motion
     @Environment(\.theme) private var theme
     @Bindable var store: ChatStore
     let chat: Chat
@@ -131,7 +222,8 @@ private struct ChatHeader: View {
             Spacer(minLength: 0)
             // The icons give way first when the panel takes the room.
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 4) { ForEach(chat.roster.prefix(8)) { MemberIcon($0, in: chat, size: 24) } }
+                HStack(spacing: 4) { ForEach(chat.roster.prefix(8)) { MemberIcon($0, in: chat, size: 24).transition(motion.rise) } }
+                    .animation(motion.quick, value: chat.roster.map(\.id))
                 Color.clear.frame(width: 0, height: 24)
             }
             HStack(spacing: 4) {
