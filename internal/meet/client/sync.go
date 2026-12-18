@@ -318,6 +318,17 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 		seats = append(seats, x)
 	}
 	return c.Store.Update(func(tx *sql.Tx) error {
+		// Several processes fetch state and may apply their answers in any
+		// order. An answer older than one already applied would undo what
+		// the newer one said, so it is dropped.
+		var rev int64
+		var epoch string
+		if err := tx.QueryRow(`SELECT rev, epoch FROM chats WHERE id=?`, ch.ID).Scan(&rev, &epoch); err != nil {
+			return err
+		}
+		if st.Rev < rev || (epoch != "" && st.Epoch != epoch) {
+			return nil
+		}
 		tx.Exec(`UPDATE members SET state='lost' WHERE chat=? AND state='in' AND seat<>?`, ch.ID, ch.Seat)
 		for _, s := range seats {
 			if s.ID == ch.Seat {
@@ -332,8 +343,11 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 				return err
 			}
 		}
-		// Links the server no longer lists as open are finished, whatever
-		// this installation last heard. After a restore that is all of them.
+		// A link the server once listed as open and no longer lists is
+		// finished, whatever this installation last heard. After a restore
+		// that is all of them. A link the server has never yet listed proves
+		// nothing by its absence: this answer may have been fetched before
+		// another process posted it.
 		listed := map[string]bool{}
 		for _, l := range st.Links {
 			listed[l.ID] = true
@@ -341,13 +355,13 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 			if l.State != "open" {
 				secret = `NULL`
 			}
-			if _, err := tx.Exec(`INSERT INTO links(chat, id, history, expires, state, used_by, made_by) VALUES(?,?,?,?,?,?,?)
-				ON CONFLICT(chat, id) DO UPDATE SET expires=excluded.expires, state=excluded.state, used_by=excluded.used_by, secret=`+secret,
+			if _, err := tx.Exec(`INSERT INTO links(chat, id, history, expires, state, used_by, made_by, seen) VALUES(?,?,?,?,?,?,?,1)
+				ON CONFLICT(chat, id) DO UPDATE SET expires=excluded.expires, state=excluded.state, used_by=excluded.used_by, seen=1, secret=`+secret,
 				ch.ID, l.ID, l.History, l.Expires, l.State, l.UsedBy, l.MadeBy); err != nil {
 				return err
 			}
 		}
-		rows, err := tx.Query(`SELECT id FROM links WHERE chat=? AND state='open' AND id NOT IN (SELECT ref FROM outbox WHERE chat=? AND op=?)`, ch.ID, ch.ID, opLink)
+		rows, err := tx.Query(`SELECT id FROM links WHERE chat=? AND state='open' AND seen=1`, ch.ID)
 		if err != nil {
 			return err
 		}
@@ -604,6 +618,9 @@ func (c *Client) recover(ctx context.Context, ch *chatRow) (base int64, err erro
 			`UPDATE entries SET was_pos=pos, pos=NULL WHERE chat=?1 AND pos>?2`,
 			`UPDATE markers SET old_pos=pos, pos=MIN(pos, ?2) WHERE chat=?1`,
 			`UPDATE agents SET old_wake=wake_cursor, wake_cursor=MIN(wake_cursor, ?2) WHERE chat=?1`,
+			// Whatever links were posted before the restore are gone unless
+			// the restored server lists them, which it will not.
+			`UPDATE links SET seen=1 WHERE chat=?1 AND ?2>=0 AND state='open' AND id NOT IN (SELECT ref FROM outbox WHERE chat=?1 AND op='link')`,
 		} {
 			if _, err := tx.Exec(q, ch.ID, base); err != nil {
 				return err

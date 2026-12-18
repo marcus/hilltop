@@ -52,7 +52,8 @@ CREATE INDEX IF NOT EXISTS entries_thread ON entries(chat, thread);
 CREATE TABLE IF NOT EXISTS members(chat TEXT NOT NULL, seat TEXT NOT NULL, card TEXT NOT NULL DEFAULT '', marker TEXT NOT NULL DEFAULT '',
   invited_by TEXT NOT NULL DEFAULT '', joined INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL, PRIMARY KEY(chat, seat));
 CREATE TABLE IF NOT EXISTS links(chat TEXT NOT NULL, id TEXT NOT NULL, secret BLOB, history TEXT NOT NULL, expires INTEGER NOT NULL DEFAULT 0,
-  state TEXT NOT NULL, used_by TEXT NOT NULL DEFAULT '', made_by TEXT NOT NULL, for_agent TEXT NOT NULL DEFAULT '', PRIMARY KEY(chat, id));
+  state TEXT NOT NULL, used_by TEXT NOT NULL DEFAULT '', made_by TEXT NOT NULL, for_agent TEXT NOT NULL DEFAULT '',
+  seen INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat, id));
 CREATE TABLE IF NOT EXISTS outbox(n INTEGER PRIMARY KEY AUTOINCREMENT, chat TEXT NOT NULL, op TEXT NOT NULL, ref TEXT NOT NULL DEFAULT '');
 `
 
@@ -73,6 +74,8 @@ func OpenProfile(dir string) (Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("cannot prepare the profile: %w", err)
 	}
+	// Profiles made before links recorded whether the server had listed them.
+	db.Exec(`ALTER TABLE links ADD COLUMN seen INTEGER NOT NULL DEFAULT 0`)
 	_ = os.Chmod(path, 0600)
 	return &sqlStore{db}, nil
 }

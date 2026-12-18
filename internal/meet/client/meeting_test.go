@@ -677,3 +677,77 @@ func TestListenTellsAnAppWhatChanged(t *testing.T) {
 	must(sam.Leave(ctx, chat))
 	until("Sam leaving", func(e Event) bool { return e.Type == "message" && e.Message.Text == "Sam left" })
 }
+
+// failing lets every request through except those to one path.
+type failing struct{ path string }
+
+func (f failing) RoundTrip(r *http.Request) (*http.Response, error) {
+	if strings.HasSuffix(r.URL.Path, f.path) {
+		return nil, context.DeadlineExceeded
+	}
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+// Two processes share a profile and each fetches the chat's state. An answer
+// fetched earlier may be applied later. It must not undo what happened in
+// between: a link just made keeps its address, and someone who just joined
+// stays a member.
+func TestAnOlderStateAnswerUndoesNothing(t *testing.T) {
+	p := newPlace(t)
+	robin := p.person("Robin")
+	chat := must(robin.Start(ctx, "Garden plans", "", "", "")).ID
+	state := func() *proto.StateResponse {
+		ch := must(robin.Store.Chat(chat))
+		var st proto.StateResponse
+		if err := robin.in(ctx, ch, "GET", "/state", nil, &st); err != nil {
+			t.Fatal(err)
+		}
+		return &st
+	}
+	apply := func(st *proto.StateResponse) {
+		if err := robin.applyState(must(robin.Store.Chat(chat)), st); err != nil {
+			t.Fatal(err)
+		}
+	}
+	open := func() (urls int) {
+		for _, l := range must(robin.Links(chat)) {
+			if l.State == "open" && l.URL != "" {
+				urls++
+			}
+		}
+		return
+	}
+
+	// A listener fetched the state. Then a second process posted a link but
+	// has not yet heard the new state itself. Then the listener applies.
+	before := state()
+	terminal := p.process(p.dirs[robin], "")
+	terminal.HTTP = &http.Client{Transport: failing{"/state"}}
+	link := must(terminal.Invite(ctx, chat, "now", ""))
+	if link.URL == "" || link.Pending {
+		t.Fatalf("the link was not posted: %+v", link)
+	}
+	apply(before)
+	if open() != 1 {
+		t.Fatalf("an older answer lost a new link's address: %+v", must(robin.Links(chat)))
+	}
+	// The same after the newer state has been applied.
+	apply(state())
+	apply(before)
+	if open() != 1 {
+		t.Fatalf("an older answer lost a listed link's address: %+v", must(robin.Links(chat)))
+	}
+
+	// Sam joins. An answer from before Sam arrived is applied afterwards.
+	sam := p.person("Sam")
+	must(sam.Join(ctx, link.URL, "", "", ""))
+	robin.Sync(ctx, "")
+	apply(before)
+	if v := must(robin.Chat(chat)); len(v.Members) != 2 {
+		t.Fatalf("an older answer removed a new member: %+v", must(robin.Members(chat)))
+	}
+	// A link the server did list and now does not is still finished.
+	if open() != 0 || must(robin.Links(chat))[0].State != "used" {
+		t.Fatalf("the used link: %+v", must(robin.Links(chat)))
+	}
+}
