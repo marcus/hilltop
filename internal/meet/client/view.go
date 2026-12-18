@@ -218,11 +218,13 @@ func (c *Client) Members(ref string) (out []Member, err error) {
 }
 
 // mentions finds @Name in text for the members of a chat. The longest name
-// wins, and a name shared by two members mentions both.
-func mentions(tx *sql.Tx, ch *chatRow, text string) (out []Ref) {
+// wins, and a name shared by two members mentions both. unknown reports an
+// @word that matched nobody this installation knows of, who may be someone
+// that joined since it last heard from the server.
+func mentions(tx *sql.Tx, ch *chatRow, text string) (out []Ref, unknown bool) {
 	r, err := loadRoster(tx, ch)
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	ms := r.members()
 	sort.SliceStable(ms, func(i, j int) bool { return len(ms[i].Name) > len(ms[j].Name) })
@@ -246,6 +248,9 @@ func mentions(tx *sql.Tx, ch *chatRow, text string) (out []Ref) {
 				seen[ref] = true
 				out = append(out, ref)
 			}
+		}
+		if next := []rune(rest); matched == 0 && len(next) > 0 && (unicode.IsLetter(next[0]) || unicode.IsDigit(next[0])) {
+			unknown = true
 		}
 	}
 	return

@@ -715,6 +715,16 @@ func (c *Client) Send(ctx context.Context, ref, as, text, reply string) (*Messag
 			c.Sync(ctx, ch.ID)
 		}
 	}
+	if strings.Contains(text, "@") {
+		// Someone mentioned may have joined since this installation last
+		// heard from the server. Fetch first only when a name is not known
+		// here. Offline, the message is saved all the same.
+		unknown := false
+		c.Store.View(func(tx *sql.Tx) error { _, unknown = mentions(tx, ch, text); return nil })
+		if unknown {
+			c.Sync(ctx, ch.ID)
+		}
+	}
 	var id string
 	err = c.Store.Update(func(tx *sql.Tx) error {
 		who, err := actor(tx, ch, as)
@@ -743,7 +753,7 @@ func (c *Client) Send(ctx context.Context, ref, as, text, reply string) (*Messag
 				moveMarker(tx, ch.ID, who, pos.Int64)
 			}
 		}
-		b.Mentions = mentions(tx, ch, text)
+		b.Mentions, _ = mentions(tx, ch, text)
 		id, err = post(tx, ch, c.now(), b)
 		return err
 	})

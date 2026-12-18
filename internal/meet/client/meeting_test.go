@@ -997,3 +997,29 @@ func TestAClosedStreamIsNotHammered(t *testing.T) {
 	p.failLog.Store(0)
 	eventually(t, "Sam's app learns of the removal", func() bool { return must(sam.Store.Chat(chat)).State == Removed })
 }
+
+// A mention reaches someone who joined since the sender last heard from the
+// server, with no listener running and no sync in between.
+func TestAMentionFindsSomeoneWhoJustJoined(t *testing.T) {
+	p := newPlace(t)
+	robin := p.person("Robin")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	sam := p.person("Sam")
+	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
+	must(sam.Bring(ctx, chat, "Scout", ""))
+	scout := p.listen(sam, "Scout")
+	scout.next(3 * time.Second) // the wake for joining
+
+	m := must(robin.Send(ctx, chat, "", "@Scout hi", ""))
+	if len(m.Mentions) != 1 || m.Mentions[0].Label != "Scout (Sam's agent)" {
+		t.Fatalf("the mention was lost: %+v", m.Mentions)
+	}
+	if w := scout.next(4 * time.Second); w == nil || w.Reason != "mention" {
+		t.Fatalf("Scout was not woken: %+v", w)
+	}
+	// Offline, a name nobody here knows does not stop the message.
+	p.down.Store(true)
+	if m := must(robin.Send(ctx, chat, "", "@Nobody are you there? Mail me at robin@example.org", "")); !m.Pending || len(m.Mentions) != 0 {
+		t.Fatalf("offline with an unknown name: %+v", m)
+	}
+}
