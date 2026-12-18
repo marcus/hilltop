@@ -11,6 +11,16 @@ Change this plan when building teaches us something. Keep it short enough to rea
 3. Sam invites Lee to the same chat. Nobody approves it. Everyone sees “Lee joined, invited by Sam”.
 4. Robin leaves. The chat carries on.
 
+## How it looks
+
+Chosen on 18 December 2026 from four rendered directions.
+
+- **Color:** Clear Day. White page, pale sky sidebar, blue accent, bright and calm like Apple Messages. Full light and dark values are in the prototype's palette.
+- **Layout:** like Slack. No bubbles. Everyone speaks from the same column with an icon, a name and the time, so a room of people and agents reads easily and long messages have space. This also leaves an obvious home for threads.
+- **Icons, for now:** birds in circles for people, sky things in four-lobed tiles for agents. The outline is what tells a person from an agent at a glance. The artwork will get its own design session, so it must be easy to replace.
+
+A member's icon is a short name stored on their card, such as `bird-3`. The app picks one nobody in the chat is using when the member joins, and anyone can change theirs. Icon sets live in one place in each app. An app that doesn't know a name draws its own default, so changing the artwork never touches the server or anyone's chats.
+
 ## Words we use
 
 - **Chat.** The only kind there is. Two members or twenty, same thing.
