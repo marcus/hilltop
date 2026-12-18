@@ -29,6 +29,7 @@ struct Sidebar: View {
                             ChatRow(chat: chat, selected: chat.id == store.selection && !store.starting, focused: listFocused, now: store.now())
                                 .onTapGesture { store.show(chat.id) }
                                 .accessibilityAction { store.show(chat.id) }
+                                .contextMenu { ChatChoices(store: store, chat: chat) }
                                 .id(chat.id)
                         }
                     }
@@ -55,18 +56,31 @@ struct Sidebar: View {
     }
 }
 
+/// What you can do to a chat from the list. The Chat menu has the same.
+struct ChatChoices: View {
+    let store: ChatStore, chat: Chat
+
+    var body: some View {
+        Button(chat.isPinned ? "Unpin" : "Pin", systemImage: chat.isPinned ? "pin.slash" : "pin") { store.setPinned(chat.id, !chat.isPinned) }
+        if chat.isActive {
+            Button(chat.isUnread ? "Mark as Read" : "Mark as Unread", systemImage: chat.isUnread ? "message" : "message.badge") { store.setRead(chat.id, chat.isUnread) }
+        }
+    }
+}
+
 private struct ChatRow: View {
     @Environment(\.theme) private var theme
     let chat: Chat, selected: Bool, focused: Bool, now: Date
 
     var body: some View {
-        let unread = chat.isActive && chat.unread > 0
+        let unread = chat.isUnread
         HStack(spacing: 10) {
             ChatIcon(chat: chat, behind: Color(selected ? theme.selection : theme.sidebar)).opacity(chat.isActive ? 1 : 0.55)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(chat.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(theme.ink))
                     Spacer(minLength: 6)
+                    if chat.isPinned { Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(Color(theme.secondary)).transition(.opacity) }
                     Text(ChatTime.brief(chat.lastActivity, now: now)).font(.system(size: 11)).foregroundStyle(Color(theme.secondary)).layoutPriority(1)
                 }
                 HStack(spacing: 6) {
@@ -82,7 +96,7 @@ private struct ChatRow: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(chat.title). \(chat.preview)")
-        .accessibilityValue(unread ? "\(chat.unread) unread" : "")
+        .accessibilityValue([chat.unread > 0 && unread ? "\(chat.unread) unread" : unread ? "Marked unread" : nil, chat.isPinned ? "Pinned" : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }

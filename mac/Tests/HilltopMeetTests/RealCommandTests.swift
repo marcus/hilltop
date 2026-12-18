@@ -148,6 +148,15 @@ import XCTest
         await wait("nothing is waiting", seconds: 30) { !robin.isOffline && self.talk(robin).last?.pending != true }
         XCTAssertEqual(talk(sam).filter { $0.text == "Sent from the train" }.count, 1)
 
+        // A pin and an unread mark are kept by the command, and the command's own answer clears them.
+        robin.setPinned(chat, true); robin.setRead(chat, false)
+        await wait("pinned and marked") { robin.selected?.isPinned == true && robin.selected?.isUnread == true }
+        struct Kept: Decodable { var pinned_at: Int64?; var marked_unread: Bool? }
+        let kept = try JSONDecoder().decode([Kept].self, from: try run("Robin", ["chats", "--local"]))
+        XCTAssertTrue(kept.first?.pinned_at != nil && kept.first?.marked_unread == true)
+        robin.show(chat); robin.setPinned(chat, false)
+        await wait("both gone") { robin.selected?.isPinned == false && robin.selected?.isUnread == false }
+
         // Revoke an invitation.
         let second = await robin.makeLink(sharingEverything: true)
         robin.showsInfo = true

@@ -165,6 +165,38 @@ import XCTest
         await wait("looking reads it") { store.selected?.unread == 0 }
     }
 
+    func testPinnedChatsStayOnTop() async throws {
+        let source = Sample.source(), store = await ready(source)
+        let last = store.chats.last!.id, other = store.chats[1].id
+        store.setPinned(last, true)
+        await wait("it goes to the top") { store.chats.first?.id == last }
+        try await Task.sleep(for: .milliseconds(5))
+        store.setPinned(other, true)
+        await wait("the next one goes below it") { store.chats.prefix(2).map(\.id) == [last, other] }
+        store.setPinned(last, false)
+        await wait("it goes back") { store.chats.first?.id == other && store.chats.last?.id == last }
+    }
+
+    func testAChatMarkedUnreadStaysSoUntilYouGoBack() async {
+        let store = await ready(Sample.source())
+        store.isWatching = true
+        await wait("the open chat is read") { store.selected?.unread == 0 && store.messages["kart"] != nil }
+        let others = store.unreadTotal
+        store.setRead("kart", false)
+        await wait("it is marked, though it is open") { store.selected?.isUnread == true }
+        XCTAssertEqual(store.unreadTotal, others + 1)
+        await store.reload("kart")
+        store.isWatching = false; store.isWatching = true
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(store.selected?.isUnread, true, "only going to the chat clears it")
+        store.show("kart")
+        await wait("going to it clears it") { store.selected?.isUnread == false }
+        let unread = store.chats.first { $0.unread > 0 }!.id
+        store.setRead(unread, true)
+        await wait("an unread chat can be marked read") { store.chats.first { $0.id == unread }?.isUnread == false }
+        XCTAssertEqual(store.selection, "kart", "without opening it")
+    }
+
     func testLeavingKeepsTheChatUntilDeleted() async {
         let store = await ready(Sample.source())
         await store.leave()
@@ -253,6 +285,8 @@ private actor SlowList: ChatSource {
     func messages(_ chat: Chat.ID, before: Int64?, limit: Int) async throws -> [Message] { await real.messages(chat, before: before, limit: limit) }
     func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?) async throws -> Message { try await real.send(text, to: chat, replyingTo: replyingTo) }
     func read(_ chat: Chat.ID, to position: Int64) async throws -> Chat { try await real.read(chat, to: position) }
+    func markUnread(_ chat: Chat.ID) async throws -> Chat { try await real.markUnread(chat) }
+    func pin(_ chat: Chat.ID, _ on: Bool) async throws -> Chat { try await real.pin(chat, on) }
     func start(_ title: String, name: String, icon: String) async throws -> Chat { try await real.start(title, name: name, icon: icon) }
     func look(at link: String) async throws -> Invitation { try await real.look(at: link) }
     func join(_ link: String, name: String, icon: String) async throws -> Chat { try await real.join(link, name: name, icon: icon) }

@@ -93,7 +93,13 @@ public actor SampleSource: ChatSource {
     public func read(_ chat: Chat.ID, to position: Int64) throws -> Chat {
         let i = try index(chat)
         for k in list[i].members.indices where list[i].members[k].isMe { list[i].members[k].readTo = position }
-        list[i].unread = 0
+        list[i].unread = 0; list[i].markedUnread = nil
+        return changed(i)
+    }
+    public func markUnread(_ chat: Chat.ID) throws -> Chat { let i = try index(chat); list[i].markedUnread = true; return changed(i) }
+    public func pin(_ chat: Chat.ID, _ on: Bool) throws -> Chat {
+        let i = try index(chat)
+        list[i].pinnedAt = on ? list[i].pinnedAt ?? Date().milliseconds : nil
         return changed(i)
     }
     public func start(_ title: String, name: String, icon: String) throws -> Chat {

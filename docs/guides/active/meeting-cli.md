@@ -38,6 +38,8 @@ Open the link from a second profile with `HILLTOP_HOME=/tmp/sam bin/hilltop join
 
 When `automatic_title` is true, `title` shows the other members’ names or “New chat” while you’re alone. It changes as members come and go. Use the ID in commands. Only a title someone chose goes in a link. For an unnamed chat, `look` returns an empty `title` and text like “Robin invited you to a chat”.
 
+`pinned_at` is when the chat was pinned and `marked_unread` is true after `unread`. Each is left out otherwise. Both belong to this profile and are never sent. `chats` lists pinned chats first, in the order they were pinned.
+
 `state` is `active`, `left`, `removed`, `gone` (everyone left) or `lost` (the server was restored from before this installation joined). `note` says so in words. `members` lists only those still in the chat. `pending` counts messages waiting to be sent.
 
 **Member** (`members`):

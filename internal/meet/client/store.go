@@ -38,11 +38,12 @@ CREATE TABLE IF NOT EXISTS chats(
   title TEXT NOT NULL, person TEXT NOT NULL, icon TEXT NOT NULL DEFAULT '', owner TEXT NOT NULL DEFAULT '', creator INTEGER NOT NULL DEFAULT 0,
   cursor INTEGER NOT NULL DEFAULT 0, from_pos INTEGER NOT NULL DEFAULT 0, rev INTEGER NOT NULL DEFAULT -1,
   epoch TEXT NOT NULL DEFAULT '', eldest TEXT NOT NULL DEFAULT '', state TEXT NOT NULL,
-  created INTEGER NOT NULL, changed INTEGER NOT NULL DEFAULT 0);
+  created INTEGER NOT NULL, changed INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS agents(chat TEXT NOT NULL, name TEXT NOT NULL, icon TEXT NOT NULL DEFAULT '', mode TEXT NOT NULL DEFAULT 'mentions',
   snooze_until INTEGER NOT NULL DEFAULT 0, wake_cursor INTEGER NOT NULL DEFAULT 0, old_wake INTEGER NOT NULL DEFAULT 0,
   join_wake INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(chat, name));
-CREATE TABLE IF NOT EXISTS markers(chat TEXT NOT NULL, member TEXT NOT NULL, pos INTEGER NOT NULL, old_pos INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat, member));
+CREATE TABLE IF NOT EXISTS markers(chat TEXT NOT NULL, member TEXT NOT NULL, pos INTEGER NOT NULL, old_pos INTEGER NOT NULL DEFAULT 0,
+  marked INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat, member));
 CREATE TABLE IF NOT EXISTS entries(chat TEXT NOT NULL, id TEXT NOT NULL, pos INTEGER, was_pos INTEGER NOT NULL DEFAULT 0,
   kind TEXT NOT NULL, seat TEXT NOT NULL, agent TEXT NOT NULL DEFAULT '', by TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL,
   thread TEXT NOT NULL DEFAULT '', reply_to TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', wire TEXT NOT NULL DEFAULT '',
@@ -76,6 +77,9 @@ func OpenProfile(dir string) (Store, error) {
 	}
 	// Profiles made before links recorded whether the server had listed them.
 	db.Exec(`ALTER TABLE links ADD COLUMN seen INTEGER NOT NULL DEFAULT 0`)
+	// Profiles made before chats could be pinned or marked unread.
+	db.Exec(`ALTER TABLE chats ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0`)
+	db.Exec(`ALTER TABLE markers ADD COLUMN marked INTEGER NOT NULL DEFAULT 0`)
 	_ = os.Chmod(path, 0600)
 	return &sqlStore{db}, nil
 }

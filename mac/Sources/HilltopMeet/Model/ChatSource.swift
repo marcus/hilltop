@@ -10,6 +10,8 @@ public protocol ChatSource: Sendable {
     func messages(_ chat: Chat.ID, before: Int64?, limit: Int) async throws -> [Message]
     func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?) async throws -> Message
     func read(_ chat: Chat.ID, to position: Int64) async throws -> Chat
+    func markUnread(_ chat: Chat.ID) async throws -> Chat
+    func pin(_ chat: Chat.ID, _ on: Bool) async throws -> Chat
 
     func start(_ title: String, name: String, icon: String) async throws -> Chat
     func look(at link: String) async throws -> Invitation

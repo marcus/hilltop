@@ -27,6 +27,8 @@ public struct CommandSource: ChatSource {
         return sent.printable
     }
     public func read(_ chat: Chat.ID, to position: Int64) async throws -> Chat { try await chatAfter(["read", chat, "--to", "\(position)"]) }
+    public func markUnread(_ chat: Chat.ID) async throws -> Chat { try await chatAfter(["unread", chat]) }
+    public func pin(_ chat: Chat.ID, _ on: Bool) async throws -> Chat { try await chatAfter([on ? "pin" : "unpin", chat]) }
 
     public func start(_ title: String, name: String, icon: String) async throws -> Chat {
         try await chatAfter(["start", "--name=" + name, "--icon", icon] + (title.isEmpty ? [] : ["--", title]))

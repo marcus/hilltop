@@ -144,6 +144,12 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     public var head: Int64
     public var lastAt: Int64?
     public var offline: Bool?
+    /// Yours alone. Nobody else in the chat can tell.
+    public var markedUnread: Bool?
+    public var pinnedAt: Int64?
+
+    public var isPinned: Bool { pinnedAt != nil }
+    public var isUnread: Bool { isActive && (unread > 0 || markedUnread == true) }
 
     public var isActive: Bool { state == "active" }
     public var me: Member? { members.first(where: \.isMe) }

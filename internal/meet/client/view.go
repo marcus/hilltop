@@ -26,7 +26,9 @@ type ChatView struct {
 	Members        []Member `json:"members"`        // everyone still in the chat
 	Last           *Message `json:"last,omitempty"` // the newest message, for a preview
 	Unread         int      `json:"unread"`         // for the person, or the only agent
-	Pending        int      `json:"pending"`        // messages waiting to be sent
+	MarkedUnread   bool     `json:"marked_unread,omitempty"`
+	PinnedAt       int64    `json:"pinned_at,omitempty"`
+	Pending        int      `json:"pending"` // messages waiting to be sent
 	Head           int64    `json:"head"`
 	LastAt         int64    `json:"last_at,omitempty"`
 	Offline        bool     `json:"offline,omitempty"` // the server could not be reached just now
@@ -554,6 +556,8 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 		if ch.Person == "" && len(v.Agents) == 1 {
 			who = v.Agents[0]
 		}
+		tx.QueryRow(`SELECT pinned FROM chats WHERE id=?`, ch.ID).Scan(&v.PinnedAt)
+		tx.QueryRow(`SELECT marked FROM markers WHERE chat=? AND member=?`, ch.ID, who).Scan(&v.MarkedUnread)
 		pos, old := markerOf(tx, ch.ID, who)
 		tx.QueryRow(`SELECT COUNT(*) FROM entries WHERE chat=? AND kind='message' AND NOT (seat=? AND agent=?) `+unreadSQL, ch.ID, ch.Seat, who, sql.Named("marker", pos), sql.Named("old", old)).Scan(&v.Unread)
 		tx.QueryRow(`SELECT COUNT(*) FROM outbox WHERE chat=? AND op=?`, ch.ID, opPost).Scan(&v.Pending)
@@ -572,7 +576,7 @@ func (c *Client) Chat(ref string) (*ChatView, error) {
 	return c.chatView(ch.ID, false)
 }
 
-// Chats lists every chat this installation is in or was in.
+// Chats lists every chat this installation is in or was in, pinned ones first.
 func (c *Client) Chats() ([]ChatView, error) {
 	rows, err := c.Store.Chats()
 	out := []ChatView{}
@@ -583,6 +587,10 @@ func (c *Client) Chats() ([]ChatView, error) {
 		}
 		out = append(out, *v)
 	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i].PinnedAt, out[j].PinnedAt
+		return a != 0 && (b == 0 || a < b)
+	})
 	return out, err
 }
 

@@ -75,7 +75,7 @@ public final class ChatStore {
     }
 
     public var selected: Chat? { chats.first { $0.id == selection } }
-    public var unreadTotal: Int { chats.filter(\.isActive).reduce(0) { $0 + $1.unread } }
+    public var unreadTotal: Int { chats.filter(\.isActive).reduce(0) { $0 + max($1.unread, $1.markedUnread == true ? 1 : 0) } }
     public var isOffline: Bool { !offlineServers.isEmpty }
     var visibleChats: [Chat] {
         let q = search.trimmingCharacters(in: .whitespaces)
@@ -138,7 +138,11 @@ public final class ChatStore {
         }
     }
 
-    private func sorted(_ list: [Chat]) -> [Chat] { list.sorted { ($0.lastAt ?? 0, $0.id) > ($1.lastAt ?? 0, $1.id) } }
+    /// Pinned chats hold their places at the top. The rest go by what happened last.
+    private func sorted(_ list: [Chat]) -> [Chat] {
+        list.filter(\.isPinned).sorted { ($0.pinnedAt ?? 0, $0.id) < ($1.pinnedAt ?? 0, $1.id) }
+            + list.filter { !$0.isPinned }.sorted { ($0.lastAt ?? 0, $0.id) > ($1.lastAt ?? 0, $1.id) }
+    }
 
     private func update(_ chat: Chat) {
         chats = sorted(chats.filter { $0.id != chat.id } + [chat])
@@ -252,7 +256,7 @@ public final class ChatStore {
 
     /// Opens a chat from its notification.
     public func open(notified id: Chat.ID) { if chats.contains(where: { $0.id == id }) { show(id) } }
-    func show(_ id: Chat.ID) { joining = nil; starting = false; browsing = false; selection = id }
+    func show(_ id: Chat.ID) { joining = nil; starting = false; browsing = false; selection = id; unmark(id) }
 
     /// Opens the chat above or below in the list.
     public func step(_ by: Int, browsing: Bool = false) {
@@ -261,6 +265,7 @@ public final class ChatStore {
         guard !list.isEmpty else { return }
         let i = list.firstIndex { $0.id == selection } ?? (by > 0 ? -1 : list.count)
         selection = list[min(max(i + by, 0), list.count - 1)].id
+        if let selection { unmark(selection) }
     }
 
     // MARK: Reading
@@ -276,6 +281,22 @@ public final class ChatStore {
         guard isWatching, atBottom, joining == nil, !starting, let chat = selected, chat.isActive, let me = chat.me, messages[chat.id] != nil,
               chat.head > me.readTo else { return }
         Task { if let after = try? await source.read(chat.id, to: chat.head) { merge(after) } }
+    }
+
+    /// Going to a chat answers the reminder to come back to it. A chat marked while it is open keeps its mark until then.
+    private func unmark(_ id: Chat.ID) { if let chat = chats.first(where: { $0.id == id }), chat.markedUnread == true { setRead(id, true) } }
+
+    func setRead(_ id: Chat.ID, _ read: Bool) {
+        guard let chat = chats.first(where: { $0.id == id }), chat.isActive else { return }
+        if read { notifier?.clear(id) }
+        change { [source] in try await read ? source.read(id, to: chat.head) : source.markUnread(id) }
+    }
+
+    func setPinned(_ id: Chat.ID, _ on: Bool) { change { [source] in try await source.pin(id, on) } }
+
+    private func change(_ work: @escaping @Sendable () async throws -> Chat) {
+        problem = nil
+        Task { do { merge(try await work()) } catch { problem = ChatProblem.of(error).message } }
     }
 
     /// Takes a reply from the command without letting an older answer undo a newer event.

@@ -758,6 +758,7 @@ func (c *Client) Send(ctx context.Context, ref, as, text, reply string) (*Messag
 				moveMarker(tx, ch.ID, who, pos.Int64)
 			}
 		}
+		clearMark(tx, ch.ID, who)
 		b.Mentions, _ = mentions(tx, ch, text)
 		id, err = post(tx, ch, c.now(), b)
 		return err
@@ -770,6 +771,7 @@ func (c *Client) Send(ctx context.Context, ref, as, text, reply string) (*Messag
 }
 
 func moveMarker(tx *sql.Tx, chat, member string, pos int64) (moved bool) {
+	clearMark(tx, chat, member)
 	res, err := tx.Exec(`INSERT INTO markers(chat, member, pos) VALUES(?,?,?) ON CONFLICT(chat, member) DO UPDATE SET pos=excluded.pos WHERE excluded.pos>markers.pos`, chat, member, pos)
 	if err != nil {
 		return false
@@ -984,6 +986,59 @@ func (c *Client) Read(ctx context.Context, ref, as string, pos int64) (*ChatView
 		return nil, err
 	}
 	return c.chatView(ch.ID, c.Sync(ctx, ch.ID))
+}
+
+// MarkUnread leaves a member a reminder to come back to a chat. Reading or
+// answering clears it. It stays in this profile: how far the member has read,
+// which the others can see, does not change.
+func (c *Client) MarkUnread(ref, as string) (*ChatView, error) {
+	ch, err := c.active(ref)
+	if err != nil {
+		return nil, err
+	}
+	err = c.Store.Update(func(tx *sql.Tx) error {
+		who, err := actor(tx, ch, as)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(`INSERT INTO markers(chat, member, pos, marked) VALUES(?,?,0,1) ON CONFLICT(chat, member) DO UPDATE SET marked=1`, ch.ID, who)
+		touch(tx, ch.ID)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return c.chatView(ch.ID, false)
+}
+
+func clearMark(tx *sql.Tx, chat, member string) {
+	if res, err := tx.Exec(`UPDATE markers SET marked=0 WHERE chat=? AND member=? AND marked=1`, chat, member); err == nil {
+		if n, _ := res.RowsAffected(); n > 0 {
+			touch(tx, chat)
+		}
+	}
+}
+
+// Pin keeps a chat at the top of this profile's list, or lets it go again.
+// Pinned chats stay in the order they were pinned. Nobody else can tell.
+func (c *Client) Pin(ref string, on bool) (*ChatView, error) {
+	ch, err := c.Find(ref)
+	if err != nil {
+		return nil, err
+	}
+	err = c.Store.Update(func(tx *sql.Tx) error {
+		q, at := `UPDATE chats SET pinned=? WHERE id=? AND pinned<>0`, int64(0)
+		if on {
+			q, at = `UPDATE chats SET pinned=? WHERE id=? AND pinned=0`, c.now()
+		}
+		_, err := tx.Exec(q, at, ch.ID)
+		touch(tx, ch.ID)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return c.chatView(ch.ID, false)
 }
 
 // Wake modes.

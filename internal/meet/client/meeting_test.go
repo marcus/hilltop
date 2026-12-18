@@ -1194,3 +1194,89 @@ func TestChatNamedAfterItsMembers(t *testing.T) {
 		t.Fatal(v.Title)
 	}
 }
+
+// Pins and unread marks are this profile's own. Others are told nothing.
+func TestPinsAndUnreadMarks(t *testing.T) {
+	p := newPlace(t)
+	robin, sam := p.person("Robin"), p.person("Sam")
+	first := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	second := must(robin.Start(ctx, "Level editor", "", "", "")).ID
+	third := must(robin.Start(ctx, "Maps", "", "", "")).ID
+	must(sam.Join(ctx, p.invite(robin, first, "now"), "", "", ""))
+	must(sam.Send(ctx, first, "", "Ready?", ""))
+	robin.Sync(ctx, "")
+
+	order := func() (out string) {
+		for _, v := range must(robin.Chats()) {
+			out += v.Title + ","
+		}
+		return
+	}
+	must(robin.Pin(third, true))
+	time.Sleep(2 * time.Millisecond)
+	must(robin.Pin(second, true))
+	must(robin.Pin(third, true)) // again changes nothing
+	if got := order(); got != "Maps,Level editor,Tiny Kart," {
+		t.Fatalf("pinned: %s", got)
+	}
+	if v := must(robin.Pin(third, false)); v.PinnedAt != 0 || order() != "Level editor,Tiny Kart,Maps," {
+		t.Fatalf("unpinned: %s", order())
+	}
+
+	read := must(robin.Read(ctx, first, "", 0))
+	if read.Unread != 0 || read.MarkedUnread {
+		t.Fatalf("read: %+v", read)
+	}
+	seen := func() int64 {
+		sam.Sync(ctx, "")
+		for _, m := range must(sam.Chat(first)).Members {
+			if m.Name == "Robin" {
+				return m.ReadTo
+			}
+		}
+		return -1
+	}
+	before := seen()
+	must(robin.MarkUnread(first, ""))
+	robin.Sync(ctx, "")
+	if v := must(p.process(p.dirs[robin], "").Chat(first)); !v.MarkedUnread || v.Unread != 0 {
+		t.Fatalf("marked: %+v", v)
+	}
+	if after := seen(); before <= 0 || after != before {
+		t.Fatalf("Sam saw Robin's mark: %d, then %d", before, after)
+	}
+	if v := must(robin.Read(ctx, first, "", 0)); v.MarkedUnread {
+		t.Fatal("reading should clear the mark")
+	}
+	must(robin.MarkUnread(first, ""))
+	must(robin.Send(ctx, first, "", "Ready.", ""))
+	if must(robin.Chat(first)).MarkedUnread {
+		t.Fatal("answering should clear the mark")
+	}
+
+	// An agent's mark is its own.
+	must(robin.Bring(ctx, first, "Finch", ""))
+	must(robin.MarkUnread(first, "Finch"))
+	if must(robin.Chat(first)).MarkedUnread {
+		t.Fatal("Finch's mark showed up as Robin's")
+	}
+}
+
+// A profile from before pins and marks opens and keeps its chats.
+func TestAnOlderProfileGainsPins(t *testing.T) {
+	p := newPlace(t)
+	robin := p.person("Robin")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(1, robin.Store.Update(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`ALTER TABLE chats DROP COLUMN pinned`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`ALTER TABLE markers DROP COLUMN marked`)
+		return err
+	}))
+	again := p.process(p.dirs[robin], "")
+	must(again.Pin(chat, true))
+	if v := must(again.MarkUnread(chat, "")); v.PinnedAt == 0 || !v.MarkedUnread || v.Title != "Tiny Kart" {
+		t.Fatalf("%+v", v)
+	}
+}

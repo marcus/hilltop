@@ -54,6 +54,10 @@ Talking
                                --peek looks without marking.
   read CHAT [--to POS] [--as AGENT]
                                Mark read up to a position without printing.
+  unread CHAT [--as AGENT]     Mark a chat unread, to come back to. Reading or
+                               answering clears it. Nobody else can tell.
+  pin CHAT                     Keep a chat at the top of your list.
+  unpin CHAT
 
 People
   members CHAT                 Who is here, whose agent each agent is, and how
@@ -444,6 +448,16 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			return err
 		}
 		return chat(c.Read(ctx, a.pos[1], as, a.num("to")))
+	case "unread":
+		if err := a.need(1, "unread CHAT"); err != nil {
+			return err
+		}
+		return chat(c.MarkUnread(a.pos[1], as))
+	case "pin", "unpin":
+		if err := a.need(1, cmd+" CHAT"); err != nil {
+			return err
+		}
+		return chat(c.Pin(a.pos[1], cmd == "pin"))
 	case "members":
 		if err := a.need(1, "members CHAT"); err != nil {
 			return err
@@ -697,6 +711,11 @@ func printChat(w io.Writer, v client.ChatView) {
 		}
 		if v.Unread > 0 {
 			line += fmt.Sprintf(", %d unread", v.Unread)
+		} else if v.MarkedUnread {
+			line += ", marked unread"
+		}
+		if v.PinnedAt != 0 {
+			line += ", pinned"
 		}
 		if v.Pending > 0 {
 			line += fmt.Sprintf(", %d waiting to send", v.Pending)
