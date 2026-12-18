@@ -454,6 +454,14 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 			return err
 		}
 		r.Epoch, r.PrevEpoch = epochs(tx)
+		// A link that has just run out is a change like any other.
+		if res, err := tx.Exec(`UPDATE links SET state='expired', note=NULL WHERE chat=? AND state='open' AND expires<=?`, chat, now); err != nil {
+			return err
+		} else if n, _ := res.RowsAffected(); n > 0 {
+			if _, err := tx.Exec(`UPDATE chats SET rev=rev+1 WHERE id=?`, chat); err != nil {
+				return err
+			}
+		}
 		if err := tx.QueryRow(`SELECT head, rev, base FROM chats WHERE id=?`, chat).Scan(&r.Head, &r.Rev, &r.Base); err != nil {
 			return err
 		}
@@ -481,9 +489,6 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 			r.Seats = append(r.Seats, x)
 		}
 		if err := rows.Err(); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`UPDATE links SET state='expired', note=NULL WHERE chat=? AND state='open' AND expires<=?`, chat, now); err != nil {
 			return err
 		}
 		// Open links belong to the chat's details. Finished ones matter only to their maker.

@@ -23,6 +23,7 @@ Open the link from a second profile with `HILLTOP_HOME=/tmp/sam bin/hilltop-next
 - `--json` prints one JSON value. A failure prints `{"error":{"code","message"}}` and exits 1. `message` is ready to show a person.
 - A chat is named by its ID, the start of its ID or its exact title.
 - Commands work offline. What they queue is sent by any later command or by a running `listen`. Only `look` and `join` need the server at that moment.
+- `--local` answers from the profile without contacting the server. An app that keeps `listen` running passes it on every read, so nothing it shows waits on the network. What a `--local` command writes is sent by the listener.
 - A link given as `-` is read from standard input, which keeps it out of the process list.
 - A release sets its default server when it is built. See `client.DefaultServer`. `server use URL` overrides it. A build from source has none.
 
@@ -75,7 +76,7 @@ A person and their agents share a `seat`. `agent` is empty for the person. `read
 | `ready` | Attached. Load what you show now, then apply the events that follow. Sent once. |
 | `message` | `{chat, message}`. An entry arrived or was sent. Apply by `id`. |
 | `changed` | `{chat, view}`. Anything else about a chat changed. `view` is its new Chat. |
-| `connection` | `{server, online}`. Assume offline until told otherwise. |
+| `connection` | `{server, online}`. The first result for each server is always sent, then every change. |
 | `wake` | `{chat, wake:{agent, title, reason, messages, next}}`. Only with `--as AGENT`. |
 
 `listen` holds one stream open to each server and asks nothing while nothing happens. It also notices what other processes write to the profile, so a message sent from a terminal reaches the app.

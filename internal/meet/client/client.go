@@ -20,6 +20,9 @@ type Client struct {
 	Store Store
 	HTTP  *http.Client
 	Now   func() time.Time
+	// Local answers from the profile alone and leaves the server to a
+	// running Listen. What is written still waits in the profile to be sent.
+	Local bool
 
 	mu     sync.Mutex
 	epochs map[string]string // server -> epoch last seen by this process
@@ -445,7 +448,12 @@ type opened struct {
 	id, proof, server string
 }
 
+var errUnreachable = fail("offline", "Hilltop could not reach the server. Check your connection and try again. The link is still good.")
+
 func linkRefusal(err error) error {
+	if err == errOffline {
+		return errUnreachable
+	}
 	if pe, ok := err.(*proto.Error); ok {
 		switch pe.Code {
 		case proto.ErrLinkUsed:
@@ -640,7 +648,15 @@ func (c *Client) Send(ctx context.Context, ref, as, text, reply string) (*Messag
 		return nil, fail("too_long", "This message is longer than 512 KB. Send it in parts.")
 	}
 	if reply != "" {
-		c.Sync(ctx, ch.ID) // the message being answered may not have been fetched yet
+		// Fetch first only when the message being answered is not here yet.
+		// Otherwise save at once, so that what is typed next cannot overtake.
+		var n int
+		c.Store.View(func(tx *sql.Tx) error {
+			return tx.QueryRow(`SELECT COUNT(*) FROM entries WHERE chat=? AND kind='message' AND (id=? OR id LIKE ? || '%')`, ch.ID, reply, reply).Scan(&n)
+		})
+		if n == 0 {
+			c.Sync(ctx, ch.ID)
+		}
 	}
 	var id string
 	err = c.Store.Update(func(tx *sql.Tx) error {

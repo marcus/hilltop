@@ -97,6 +97,9 @@ func refusal(err error) string {
 // Sync sends what is waiting and fetches what is new, for one chat or, with
 // an empty ID, all of them. It reports whether a server could not be reached.
 func (c *Client) Sync(ctx context.Context, chat string) (offline bool) {
+	if c.Local {
+		return false
+	}
 	chats, err := c.Store.Chats()
 	if err != nil {
 		return true
@@ -326,7 +329,9 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 		if err := tx.QueryRow(`SELECT rev, epoch FROM chats WHERE id=?`, ch.ID).Scan(&rev, &epoch); err != nil {
 			return err
 		}
-		if st.Rev < rev || (epoch != "" && st.Epoch != epoch) {
+		// One that says nothing new is dropped too, so that a chat where
+		// nothing happens writes nothing and tells no app to look again.
+		if st.Rev <= rev || (epoch != "" && st.Epoch != epoch) {
 			return nil
 		}
 		tx.Exec(`UPDATE members SET state='lost' WHERE chat=? AND state='in' AND seat<>?`, ch.ID, ch.Seat)

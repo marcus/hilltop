@@ -95,6 +95,10 @@ Agents
                                it stops when its standard input closes.
 
 Offline
+  --local makes a command answer from the profile without contacting the
+  server at all. Use it beside a running listen, which keeps the profile
+  current, for answers that never wait on the network.
+
   Every command works without a connection. What you send waits in the
   profile and goes when any later command or a running listen reaches the
   server. Several processes may use one profile at once. sync sends and
@@ -121,7 +125,7 @@ type args struct {
 	flags map[string]string
 }
 
-var boolFlags = map[string]bool{"json": true, "peek": true, "wakes": true, "remote": true, "unsnooze": true, "behind-proxy": true, "help": true, "until-eof": true}
+var boolFlags = map[string]bool{"json": true, "peek": true, "wakes": true, "remote": true, "unsnooze": true, "behind-proxy": true, "help": true, "until-eof": true, "local": true}
 
 func parse(argv []string) (*args, error) {
 	a := &args{flags: map[string]string{}}
@@ -225,6 +229,7 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 	}
 	defer store.Close()
 	c := client.New(store)
+	c.Local = a.flags["local"] != "" && cmd != "listen" && cmd != "sync"
 	as := a.flags["as"]
 	if as == "" {
 		as = os.Getenv("HILLTOP_AS")

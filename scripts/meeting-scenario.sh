@@ -86,12 +86,12 @@ echo "$URL"
 say "Robin starts a chat"
 for who in robin sam lee rover; do as $who server use "$URL" > /dev/null; done
 as robin name Robin
-CHAT=$(as robin start "Garden plans" --icon bird-1 --json | get 'd["id"]')
+CHAT=$(as robin start "Tiny Kart" --icon bird-1 --json | get 'd["id"]')
 as robin chats
 
 say "Sam opens Robin's link, gives a name and joins"
 LINK=$(as robin invite "$CHAT" --json | get 'd["url"]')
-expect "the link says who and what" "$(printf '%s' "$LINK" | as sam look - --json | get 'd["text"]')" "Robin invited you to Garden plans"
+expect "the link says who and what" "$(printf '%s' "$LINK" | as sam look - --json | get 'd["text"]')" "Robin invited you to Tiny Kart"
 printf '%s' "$LINK" | as sam join - --name Sam --icon bird-2
 expect "the link works once" "$(as lee join "$LINK" --name Lee --json | get 'd["error"]["code"]')" "link_used"
 
@@ -103,11 +103,11 @@ wait_for "$WORK/Scout.wakes" '"reason":"joined"'
 echo "ok  joining woke Scout once"
 
 say "Sam invites Lee, sharing everything so far. Nobody approves it"
-as robin send "$CHAT" "Beans go in this week."
+as robin send "$CHAT" "The track editor lands this week."
 LINK=$(as sam invite "$CHAT" --history all --json | get 'd["url"]')
 as lee join "$LINK" --name Lee --icon bird-3
 expect "everyone sees who joined" "$(as robin messages "$CHAT" --json | get 'd[-1]["text"]')" "Lee joined, invited by Sam"
-expect "Lee sees what Sam could see, and no further back" "$(as lee messages "$CHAT" --json | texts)" "Sam joined, invited by Robin | Scout (Sam's agent) joined | Beans go in this week. | Lee joined, invited by Sam"
+expect "Lee sees what Sam could see, and no further back" "$(as lee messages "$CHAT" --json | texts)" "Sam joined, invited by Robin | Scout (Sam's agent) joined | The track editor lands this week. | Lee joined, invited by Sam"
 as lee bring "$CHAT" --agent Pip
 listen lee Pip
 
@@ -119,9 +119,9 @@ as robin members "$CHAT"
 expect "six members" "$(as robin chat "$CHAT" --json | get 'len(d["members"])')" "6"
 
 say "They talk, reply and mention"
-FIRST=$(as robin send "$CHAT" "What should go next to the beans?" --json | get 'd["id"]')
-as sam send "$CHAT" "Squash did well last year." --reply "$FIRST"
-as robin send "$CHAT" "@Scout what do you think? @Rover, is the hose long enough?"
+FIRST=$(as robin send "$CHAT" "What should we build after the track editor?" --json | get 'd["id"]')
+as sam send "$CHAT" "Ghost laps were fun in the prototype." --reply "$FIRST"
+as robin send "$CHAT" "@Scout what do you think? @Rover, is the build server fast enough?"
 wait_for "$WORK/Scout.wakes" '"reason":"mention"'
 wait_for "$WORK/Rover.wakes" '"reason":"mention"'
 echo "ok  the mention woke Scout and Rover"
@@ -129,36 +129,36 @@ expect "Pip was not mentioned and was not woken" "$(grep -c '"reason":"mention"'
 
 say "The agents catch up and answer"
 as rover catch-up "$CHAT"
-as rover send "$CHAT" "Fifteen metres. It reaches the far bed."
+as rover send "$CHAT" "Four minutes a build. Fast enough."
 as sam catch-up "$CHAT" --as Scout > /dev/null
-ANSWER=$(as sam send "$CHAT" --as Scout "Squash, and corn for the beans to climb." --json | get 'd["id"]')
-as robin send "$CHAT" "Corn it is." --reply "$ANSWER"
+ANSWER=$(as sam send "$CHAT" --as Scout "Ghost laps, and a lap timer to race them against." --json | get 'd["id"]')
+as robin send "$CHAT" "A lap timer it is." --reply "$ANSWER"
 wait_for "$WORK/Scout.wakes" '"reason":"reply"'
 echo "ok  a reply to Scout woke Scout"
-expect "Rover has two new messages, and its own is not one of them" "$(as rover catch-up "$CHAT" --peek --json | texts)" "Squash, and corn for the beans to climb. | Corn it is."
+expect "Rover has two new messages, and its own is not one of them" "$(as rover catch-up "$CHAT" --peek --json | texts)" "Ghost laps, and a lap timer to race them against. | A lap timer it is."
 as rover catch-up "$CHAT" > /dev/null
 expect "after catching up, nothing is unread" "$(as rover catch-up "$CHAT" --peek --json | get 'len(d["messages"])')" "0"
 
 say "Pip chooses to be woken by everything"
 as lee wake "$CHAT" --as Pip everything
-as lee send "$CHAT" "I can bring corn seed on Saturday."
+as lee send "$CHAT" "I can have kart sprites by Saturday."
 as robin send "$CHAT" "Lovely."
 wait_for "$WORK/Pip.wakes" '"reason":"message"'
 echo "ok  Pip woke for an ordinary message"
 
 say "The server goes away. Lee keeps writing"
 kill "$SERVER"; wait "$SERVER" 2>/dev/null || true
-expect "a message sent offline waits" "$(as lee send "$CHAT" "Sent from the allotment with no signal." --json | get 'd["pending"]')" "True"
+expect "a message sent offline waits" "$(as lee send "$CHAT" "Sent from the train with no signal." --json | get 'd["pending"]')" "True"
 as lee chats
 start_server
 # Lee runs nothing more. Pip's listener notices the server is back and sends
 # what waited.
 for _ in $(seq 1 40); do
   LAST=$(as robin messages "$CHAT" --limit 1 --json | get 'd[-1]["text"]')
-  [ "$LAST" = "Sent from the allotment with no signal." ] && break
+  [ "$LAST" = "Sent from the train with no signal." ] && break
   sleep 0.5
 done
-expect "it arrived by itself once the server came back" "$LAST" "Sent from the allotment with no signal."
+expect "it arrived by itself once the server came back" "$LAST" "Sent from the train with no signal."
 expect "and only once" "$(as robin messages "$CHAT" --limit 100 --json | get 'sum(m["text"].startswith("Sent from") for m in d)')" "1"
 
 say "Robin makes a link, thinks better of it and revokes it"
@@ -177,7 +177,7 @@ expect "five members remain" "$(as sam chat "$CHAT" --json | get 'len(d["members
 say "A snapshot of the running server opens and holds nothing readable"
 "$BIN" server snapshot --data "$WORK/server" > "$WORK/snapshot.db"
 "$BIN" server check "$WORK/snapshot.db"
-if grep -a -q -i -e beans -e "Garden plans" -e Robin -e Scout "$WORK/snapshot.db"; then fail "the snapshot contains readable text"; fi
+if grep -a -q -i -e sprites -e "Tiny Kart" -e "lap timer" -e Robin -e Scout "$WORK/snapshot.db"; then fail "the snapshot contains readable text"; fi
 echo "ok  no names, titles or message text in the snapshot"
 
 say "All of it worked"

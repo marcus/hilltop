@@ -135,7 +135,7 @@ func TestOfflineQueuesAndRecovers(t *testing.T) {
 	p := newPlace(t)
 	robin := p.person("Robin")
 	p.down.Store(true)
-	chat, err := robin.Start(ctx, "Garden plans", "", "", "")
+	chat, err := robin.Start(ctx, "Tiny Kart", "", "", "")
 	if err != nil || !chat.Offline {
 		t.Fatalf("starting offline: %+v %v", chat, err)
 	}
@@ -235,7 +235,7 @@ func (d *dropOnce) RoundTrip(r *http.Request) (*http.Response, error) {
 func TestJoinSurvivesALostAnswer(t *testing.T) {
 	p := newPlace(t)
 	robin := p.person("Robin")
-	chat := must(robin.Start(ctx, "Garden plans", "", "", ""))
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", ""))
 	link := p.invite(robin, chat.ID, "now")
 	sam := p.person("Sam")
 	sam.HTTP = &http.Client{Transport: &dropOnce{path: "/join"}}
@@ -313,7 +313,7 @@ func (l *listener) next(wait time.Duration) *Wake {
 func TestWakes(t *testing.T) {
 	p := newPlace(t)
 	robin := p.person("Robin")
-	chat := must(robin.Start(ctx, "Garden plans", "", "", "")).ID
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
 	sam := p.person("Sam")
 	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
 	// Scout is Sam's agent on Sam's computer. Rover has its own computer.
@@ -345,30 +345,30 @@ func TestWakes(t *testing.T) {
 	}
 
 	// Mentions is the default.
-	must(robin.Send(ctx, chat, "", "The beans are in.", ""))
+	must(robin.Send(ctx, chat, "", "The track editor is in.", ""))
 	quiet(scout, "an ordinary message")
-	must(robin.Send(ctx, chat, "", "@Scout what goes next to beans?", ""))
-	wakes(scout, "mention", "@Scout what goes next to beans?")
+	must(robin.Send(ctx, chat, "", "@Scout what comes after the editor?", ""))
+	wakes(scout, "mention", "@Scout what comes after the editor?")
 	quiet(roverWakes, "a mention of another agent")
 
 	// An agent's own messages never wake it, and a reply to them does.
-	answer := must(scoutProcess.Send(ctx, chat, "Scout", "Squash, traditionally.", ""))
+	answer := must(scoutProcess.Send(ctx, chat, "Scout", "Ghost laps, usually.", ""))
 	quiet(scout, "its own message")
 	must(robin.Send(ctx, chat, "", "Good idea", answer.ID))
 	wakes(scout, "reply", "Good idea")
 
 	// Its own person can mention it from the same seat.
-	must(sam.Send(ctx, chat, "", "@Scout and corn?", ""))
-	wakes(scout, "mention", "@Scout and corn?")
+	must(sam.Send(ctx, chat, "", "@Scout and a lap timer?", ""))
+	wakes(scout, "mention", "@Scout and a lap timer?")
 
 	// Threads adds exchanges the agent has taken part in.
-	follow := must(robin.Send(ctx, chat, "", "What about the north bed?", ""))
-	must(scoutProcess.Send(ctx, chat, "Scout", "Shady. Lettuce.", follow.ID))
-	must(robin.Send(ctx, chat, "", "And in summer?", follow.ID))
+	follow := must(robin.Send(ctx, chat, "", "What about the ice level?", ""))
+	must(scoutProcess.Send(ctx, chat, "Scout", "Slippery. Wider corners.", follow.ID))
+	must(robin.Send(ctx, chat, "", "And with drift on?", follow.ID))
 	quiet(scout, "a thread it joined, while waking on mentions only")
 	must(scoutProcess.Wake(chat, "Scout", "threads", 0))
-	must(robin.Send(ctx, chat, "", "Still shady?", follow.ID))
-	wakes(scout, "thread", "Still shady?")
+	must(robin.Send(ctx, chat, "", "Still slippery?", follow.ID))
+	wakes(scout, "thread", "Still slippery?")
 
 	// Several messages close together become one wake.
 	must(scoutProcess.Wake(chat, "Scout", "everything", 0))
@@ -417,10 +417,10 @@ func TestWakes(t *testing.T) {
 func TestUnknownKindsAreSkipped(t *testing.T) {
 	p := newPlace(t)
 	robin := p.person("Robin")
-	chat := must(robin.Start(ctx, "Garden plans", "", "", "")).ID
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
 	ch := must(robin.Store.Chat(chat))
 	id := cryptokit.ID()
-	sealed := must(proto.Seal(ch.Key, 1, ch.SeatPrivate, proto.ForEntry, chat, ch.Seat, id, []byte(`{"kind":"poll","question":"Beans?"}`)))
+	sealed := must(proto.Seal(ch.Key, 1, ch.SeatPrivate, proto.ForEntry, chat, ch.Seat, id, []byte(`{"kind":"poll","question":"Drift on by default?"}`)))
 	if err := robin.call(ctx, "POST", ch.Server, "/v1/chats/"+chat+"/log", ch.Credential, proto.PostRequest{ID: id, Body: sealed}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -446,12 +446,12 @@ func (p *place) serverFiles() []byte {
 func TestServerHoldsNothingReadable(t *testing.T) {
 	p := newPlace(t)
 	robin := p.person("Robin Featherstonehaugh")
-	chat := must(robin.Start(ctx, "Allotment committee", "", "wren-9", "")).ID
+	chat := must(robin.Start(ctx, "Starlight Kart", "", "wren-9", "")).ID
 	sam := p.person("Samphire")
 	must(sam.Join(ctx, p.invite(robin, chat, "all"), "", "", "heron-4"))
 	must(sam.Bring(ctx, chat, "Scoutling", "comet-8"))
-	must(sam.Send(ctx, chat, "", "tomatoes by the fence, @Scoutling", ""))
-	must(robin.Rename(ctx, chat, "", "Allotment subcommittee"))
+	must(sam.Send(ctx, chat, "", "drift boost on the hairpin, @Scoutling", ""))
+	must(robin.Rename(ctx, chat, "", "Starlight Kart netcode"))
 	must(robin.CatchUp(ctx, chat, "", false, 0))
 	must(robin.Invite(ctx, chat, "now", "")) // an open link, with its note
 	var snap bytes.Buffer
@@ -461,7 +461,7 @@ func TestServerHoldsNothingReadable(t *testing.T) {
 	if snap.Len() == 0 || len(p.serverFiles()) == 0 {
 		t.Fatal("nothing to inspect")
 	}
-	for _, secret := range []string{"Featherstonehaugh", "Allotment", "committee", "Samphire", "Scoutling", "tomatoes", "fence", "wren-9", "heron-4", "comet-8"} {
+	for _, secret := range []string{"Featherstonehaugh", "Starlight", "netcode", "Samphire", "Scoutling", "drift", "hairpin", "wren-9", "heron-4", "comet-8"} {
 		for where, b := range map[string][]byte{"database": p.serverFiles(), "snapshot": snap.Bytes()} {
 			if bytes.Contains(bytes.ToLower(b), []byte(strings.ToLower(secret))) {
 				t.Errorf("the server's %s contains %q", where, secret)
@@ -471,7 +471,7 @@ func TestServerHoldsNothingReadable(t *testing.T) {
 	// The same words are in Sam's own profile, so the search would find them.
 	profile, _ := os.ReadFile(filepath.Join(p.dirs[sam], "hilltop.db"))
 	wal, _ := os.ReadFile(filepath.Join(p.dirs[sam], "hilltop.db-wal"))
-	if !bytes.Contains(append(profile, wal...), []byte("tomatoes")) {
+	if !bytes.Contains(append(profile, wal...), []byte("hairpin")) {
 		t.Fatal("the search does not find text where it should be")
 	}
 }
@@ -482,7 +482,7 @@ func TestServerHoldsNothingReadable(t *testing.T) {
 func TestRestoreGoesBackInTimeWithoutUndoingTrust(t *testing.T) {
 	p := newPlace(t)
 	robin := p.person("Robin")
-	chat := must(robin.Start(ctx, "Garden plans", "", "", "")).ID
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
 	sam, lee, pat := p.person("Sam"), p.person("Lee"), p.person("Pat")
 	usedLink := p.invite(robin, chat, "all")
 	must(sam.Join(ctx, usedLink, "", "", ""))
@@ -614,7 +614,7 @@ var _ = json.Marshal
 func TestListenTellsAnAppWhatChanged(t *testing.T) {
 	p := newPlace(t)
 	robin := p.person("Robin")
-	chat := must(robin.Start(ctx, "Garden plans", "", "", "")).ID
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
 	sam := p.person("Sam")
 	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
 
@@ -695,7 +695,7 @@ func (f failing) RoundTrip(r *http.Request) (*http.Response, error) {
 func TestAnOlderStateAnswerUndoesNothing(t *testing.T) {
 	p := newPlace(t)
 	robin := p.person("Robin")
-	chat := must(robin.Start(ctx, "Garden plans", "", "", "")).ID
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
 	state := func() *proto.StateResponse {
 		ch := must(robin.Store.Chat(chat))
 		var st proto.StateResponse
@@ -750,4 +750,129 @@ func TestAnOlderStateAnswerUndoesNothing(t *testing.T) {
 	if open() != 0 || must(robin.Links(chat))[0].State != "used" {
 		t.Fatalf("the used link: %+v", must(robin.Links(chat)))
 	}
+}
+
+// counting counts requests and can run a check just before the first one.
+type counting struct {
+	n      atomic.Int64
+	before func()
+}
+
+func (c *counting) RoundTrip(r *http.Request) (*http.Response, error) {
+	if c.n.Add(1) == 1 && c.before != nil {
+		c.before()
+	}
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+// A chat where nothing happens produces no events, however often other
+// processes look at it. An app that reloads on every event must come to rest.
+func TestAnIdleChatGoesQuiet(t *testing.T) {
+	p := newPlace(t)
+	robin := p.person("Robin")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	link := p.invite(robin, chat, "now")
+	var events atomic.Int64
+	lctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		robin.Listen(lctx, ListenOptions{}, func(e Event) error { events.Add(1); return nil })
+	}()
+	defer func() { cancel(); <-done }()
+	app := p.process(p.dirs[robin], "")
+	look := func() {
+		app.Sync(ctx, "")
+		must(app.Messages(chat, 0, 0, ""))
+		must(app.Chats())
+		must(app.Links(chat))
+	}
+	time.Sleep(1500 * time.Millisecond)
+	look()
+	time.Sleep(1500 * time.Millisecond)
+	settled := events.Load()
+	for range 5 {
+		look()
+		time.Sleep(400 * time.Millisecond)
+	}
+	time.Sleep(1200 * time.Millisecond)
+	if got := events.Load(); got != settled {
+		t.Fatalf("an idle chat produced %d more events", got-settled)
+	}
+	// The listener alone keeps links current: a guest using one is noticed.
+	local := p.process(p.dirs[robin], "")
+	local.Local = true
+	must(p.person("Sam").Join(ctx, link, "", "", ""))
+	deadline := time.Now().Add(8 * time.Second)
+	for must(local.Links(chat))[0].State != "used" {
+		if time.Now().After(deadline) {
+			t.Fatalf("the listener did not bring the link up to date: %+v", must(local.Links(chat)))
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if events.Load() == settled {
+		t.Fatal("a real change produced no event")
+	}
+}
+
+// What an app needs when the network is slow or absent.
+func TestAnswersThatDoNotWaitOnTheNetwork(t *testing.T) {
+	p := newPlace(t)
+	robin := p.person("Robin")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	first := must(robin.Send(ctx, chat, "", "What comes after the editor?", ""))
+
+	// A reply to a message already here is saved before anything is fetched,
+	// so what is typed straight after cannot overtake it.
+	saved := false
+	robin.HTTP = &http.Client{Transport: &counting{before: func() {
+		ms := must(robin.Messages(chat, 0, 0, ""))
+		saved = ms[len(ms)-1].Text == "Ghost laps" && ms[len(ms)-1].Pending
+	}}}
+	must(robin.Send(ctx, chat, "", "Ghost laps", first.ID))
+	if !saved {
+		t.Fatal("the reply was not saved before the first request")
+	}
+
+	// Local answers from the profile and sends nothing.
+	counter := &counting{}
+	local := p.process(p.dirs[robin], "")
+	local.Local, local.HTTP = true, &http.Client{Transport: counter}
+	if m := must(local.Send(ctx, chat, "", "Typed with --local", "")); !m.Pending {
+		t.Fatalf("a local send should wait for a listener: %+v", m)
+	}
+	local.Sync(ctx, "")
+	must(local.Chats())
+	if counter.n.Load() != 0 {
+		t.Fatalf("--local made %d requests", counter.n.Load())
+	}
+
+	// With no connection, a link says what to do, and a listener says so.
+	link := p.invite(robin, chat, "now")
+	p.down.Store(true)
+	sam := p.person("Sam")
+	for _, err := range []error{func() error { _, err := sam.Look(ctx, link); return err }(), func() error { _, err := sam.Join(ctx, link, "", "", ""); return err }()} {
+		if code(err) != "offline" || !strings.Contains(err.Error(), "could not reach the server") {
+			t.Fatalf("offline link: %v", err)
+		}
+	}
+	lctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	offline := make(chan bool, 8)
+	go robin.Listen(lctx, ListenOptions{}, func(e Event) error {
+		if e.Type == "connection" {
+			offline <- !*e.Online
+		}
+		return nil
+	})
+	select {
+	case off := <-offline:
+		if !off {
+			t.Fatal("a listener started offline said it was online")
+		}
+	case <-time.After(8 * time.Second):
+		t.Fatal("a listener started offline never said so")
+	}
+	p.down.Store(false)
+	must(sam.Join(ctx, link, "", "", "")) // the link is still good
 }

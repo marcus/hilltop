@@ -575,6 +575,9 @@ func (c *Client) Links(ref string) (out []LinkView, err error) {
 				return err
 			}
 			l.Mine, l.MadeBy = by == ch.Seat, r.seatLabel(by)
+			if l.State == "open" && l.Expires > 0 && l.Expires <= c.now() {
+				l.State, secret = "expired", nil // run out, though no server has said so yet
+			}
 			if used != "" {
 				l.UsedBy = r.seatLabel(used)
 			}

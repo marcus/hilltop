@@ -104,6 +104,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		}
 	}()
 	online := map[string]bool{}
+	told := map[string]bool{}           // servers whose connection has been reported
 	deadlines := map[string]time.Time{} // chat -> when its gathered wake goes out
 	waiting := false                    // a wake is gathering or snoozed
 
@@ -203,8 +204,10 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 			if streams[m.server] == nil {
 				continue
 			}
-			if m.online != online[m.server] || (m.online && m.changes == nil) {
-				online[m.server] = m.online
+			// The first result for a server is reported either way, so an
+			// app started with no connection is told so.
+			if m.online != online[m.server] || !told[m.server] {
+				online[m.server], told[m.server] = m.online, true
 				on := m.online
 				if err := out(Event{Type: "connection", Server: m.server, Online: &on}); err != nil {
 					return err
