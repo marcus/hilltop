@@ -61,6 +61,7 @@ A link carries one 32-byte secret in its fragment. Derive three things from it: 
 What this gives up, on purpose:
 
 - Whoever opens a private link first gets in. Everyone in the chat sees who joined and can act on it. There is no word check.
+- “From now on” is kept by the server, not by encryption. Everyone in a chat shares one key, so a dishonest server working together with that guest could hand them earlier messages. An honest server never does.
 - The server enforces who is a seat and how far back each seat can read. The chat key does not change when someone leaves. A removed member would need the server's help to read later messages. Include a key number in each envelope so rotation can be added without a new format.
 - A dishonest server could hold back or reorder messages. It cannot read or forge them.
 - People and agents on one installation share its key. Signing in as a person separately from their agent is out of scope.
@@ -96,7 +97,7 @@ Clients skip kinds of entry they don't recognize and say “Update Hilltop to se
 
 ## Limits
 
-Limits protect the service from abuse. Someone using Hilltop normally never meets one. Limit new chats and failed link attempts by network address, and set a high ceiling on storage for each chat. Put every number in one file with the abuse it prevents. There is no cap on members, agents or chats that a real meeting would reach.
+Limits protect the service from abuse. Someone using Hilltop normally never meets one. Limit new chats, failed link attempts and open streams by network address, and set a high ceiling on storage for each chat. Only seats hold a stream open: one that names nothing its caller may watch is answered and closed. Put every number in one file with the abuse it prevents. There is no cap on members, agents or chats that a real meeting would reach.
 
 Running your own server is a setting: `hilltop server use https://chat.example.org`. A release is built with its default server. A link is an address on its server, so it always names it.
 
@@ -118,6 +119,7 @@ What this gives up, on purpose:
 - The restored server learns of a removal only when the first app that saw it reconnects. Until then a removed seat that kept its credential could read and post. The removal is replayed ahead of everything said after it, so those later messages are never exposed. Closing this window entirely means either holding every chat shut after a restore until its longest-standing member's app reconnects, or replicating the database continuously. Hourly snapshots with this window was the simpler choice.
 - A join cannot be proved again. Someone who joined after the snapshot is told what happened and needs a new link. Their app keeps their copy of the chat, and their earlier messages are still theirs when they return. Every unused link needs sending again.
 - A chat started after the snapshot is started again by its starter's app. Messages that no surviving app holds are gone.
+- On a restored server, a member can give back entries signed by a key that was never a seat. They show as from a former member. Refusing them would also drop the real messages of people who joined after the snapshot, so they are accepted.
 
 ## Proof that it is safe
 
@@ -126,7 +128,7 @@ These tests matter more than any others. Run them against the real server over H
 - Someone without a seat cannot read, post, stream, invite or see who is in a chat, even with its ID.
 - A used, revoked or expired link gets nobody in and reveals nothing. Two people racing for one link produce one seat.
 - Leaving or being removed ends access at once, including on a stream that is already open.
-- A seat that joined “from now on” cannot get earlier messages by any route. No one can share history they cannot see.
+- A seat that joined “from now on” cannot get earlier messages from the server by any route. No one can share history they cannot see.
 - A member cannot post as another seat or revoke a link they did not make.
 - The server's database and its snapshots contain no names, titles or message text.
 - After restoring an older snapshot, a removed seat and every earlier link stay refused. Messages sent since the snapshot come back once, and new ones reach everybody.

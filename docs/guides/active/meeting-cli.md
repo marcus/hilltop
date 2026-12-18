@@ -24,6 +24,7 @@ Open the link from a second profile with `HILLTOP_HOME=/tmp/sam bin/hilltop-next
 - A chat is named by its ID, the start of its ID or its exact title.
 - Commands work offline. What they queue is sent by any later command or by a running `listen`. Only `look` and `join` need the server at that moment.
 - `--local` answers from the profile without contacting the server. An app that keeps `listen` running passes it on every read, so nothing it shows waits on the network. What a `--local` command writes is sent by the listener.
+- Names, titles and messages come from other people, and a changed client can put anything in them. Text output replaces control codes and Unicode direction overrides before printing, so nothing a member wrote can repaint a terminal. JSON output carries every value exactly and writes those characters as `\u` escapes. An app that draws text itself should treat it as untrusted in the same way.
 - A link given as `-` is read from standard input, which keeps it out of the process list.
 - A release sets its default server when it is built. See `client.DefaultServer`. `server use URL` overrides it. A build from source has none.
 

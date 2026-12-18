@@ -66,6 +66,8 @@ An entry is `{pos, id, kind, seat, by, at, body, sig}`. The server writes `joine
 
 A guest invited with `now` reads from their own arrival. A guest invited with `all` reads from where their inviter could. The server enforces this on every read. Seats that ended before a reader's `from` are not listed to them.
 
+This boundary is the server's doing, not the encryption's. Every seat in a chat holds the same key, so a dishonest server working together with a guest could hand that guest earlier messages, and the guest could read them. Rotating the key when someone joins would close this. The `k` in every sealed value leaves room for it.
+
 Leaving or removal closes the seat's own open links. When the last seat leaves, the server deletes the chat.
 
 ## The stream
@@ -74,14 +76,16 @@ The answer to `POST /v1/stream` is newline-delimited JSON that stays open. The f
 
 A client subscribes first and then reads the log, so nothing falls between the two. A subscriber too slow to keep up is disconnected and catches up when it reconnects.
 
+Only seats hold a stream open. When no chat on a stream is left to report on, at the start or later, the server sends what it has to say and closes it. A client treats that as an answer, not an outage, and waits longer each time before asking again. Each network address may hold 256 streams at once. More are refused with `rate_limited`.
+
 ## Restores
 
 A restored server has gone back in time. It starts a new epoch, closes every link it knew and records for each chat the last position of the snapshot as `base`.
 
 A client that sends the `Hilltop-Epoch` it last saw is refused with `restored` until it has recovered. To recover, it reads `state`. If `prev_epoch` is the epoch it knew, positions up to `base` are unchanged. Otherwise it trusts nothing. It sends everything it holds after that point to `replay`, in order, and reads the log again from there.
 
-`replay` keeps each entry once, by ID. A post needs its author's signature. A leaving needs the leaver's. A removal needs the signature of the seat that is longest-standing at that point of the replay, the same rule as when it first happened. A join cannot be proved again and is skipped, so a seat created after the snapshot must join with a new link. `replay` is refused on a server that has never been restored.
+`replay` keeps each entry once, by ID. A post needs its author's signature, and the author need not be a seat the restored server knows, since people who joined after the snapshot wrote real messages. A member could therefore add entries under a key that was never a seat. Readers show those as from a former member. A leaving needs the leaver's. A removal needs the signature of the seat that is longest-standing at that point of the replay, the same rule as when it first happened. A join cannot be proved again and is skipped, so a seat created after the snapshot must join with a new link. `replay` is refused on a server that has never been restored.
 
 ## Limits
 
-Every limit is in `internal/meet/server/limits.go` beside the abuse it prevents. New chats and failed link attempts are counted by network address. Each chat has a storage ceiling. None is a cap on members, agents or chats.
+Every limit is in `internal/meet/server/limits.go` beside the abuse it prevents. New chats, failed link attempts and open streams are counted by network address. A request body must arrive within 30 seconds. Each chat has a storage ceiling. None is a cap on members, agents or chats.
