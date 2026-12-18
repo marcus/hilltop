@@ -10,10 +10,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -227,8 +229,10 @@ func TestStrangerGetsNothing(t *testing.T) {
 	}
 	w.post(robin, "more")
 	select {
-	case ev := <-events:
-		t.Fatalf("stranger heard %+v", ev)
+	case ev, open := <-events:
+		if open {
+			t.Fatalf("stranger heard %+v", ev)
+		}
 	case <-time.After(200 * time.Millisecond):
 	}
 	// The chat is untouched.
@@ -554,5 +558,92 @@ func TestLimitsCountFailedLinkAttempts(t *testing.T) {
 	w.mu.Unlock()
 	if _, code, _ := w.do("POST", "/v1/links/"+id+"/look", "", proto.LookRequest{Proof: proof}, nil); code != "" {
 		t.Fatalf("after the window passed: %q", code)
+	}
+}
+
+// Only seats hold streams open. A stream that names nothing its caller may
+// watch is answered and closed, and one address cannot take every stream.
+func TestStreamsAreForSeats(t *testing.T) {
+	w := newWorld(t)
+	w.s.StreamsPerAddress = 3
+	robin := w.start()
+	sam := w.mustJoin(robin, "all")
+	closed := func(name string, ch <-chan proto.StreamEvent) {
+		t.Helper()
+		for {
+			select {
+			case _, open := <-ch:
+				if !open {
+					return
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatalf("%s: the stream was held open", name)
+			}
+		}
+	}
+	// Someone with no seat, as often as they like, never holds a stream.
+	stranger := w.newSeat(robin.chat, robin.key)
+	for range 10 {
+		events := w.stream(stranger)
+		if ev := next(t, events); !ev.Ready || ev.Chats[0].Gone != proto.ErrNotFound {
+			t.Fatalf("stranger's stream: %+v", ev)
+		}
+		closed("a stranger", events)
+	}
+	// A seat's stream ends when its last chat does, and frees its place.
+	samStream := w.stream(sam)
+	next(t, samStream)
+	w.end(robin, sam.id)
+	closed("a removed seat", samStream)
+
+	limited := func() bool {
+		b, _ := json.Marshal(proto.StreamRequest{Chats: []proto.StreamChat{{Chat: robin.chat, Credential: robin.cred}}})
+		res, err := http.Post(w.url+"/v1/stream", "application/json", bytes.NewReader(b))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != 200 {
+			res.Body.Close()
+			return true
+		}
+		t.Cleanup(func() { res.Body.Close() })
+		return false
+	}
+	for i := range 3 {
+		if limited() {
+			t.Fatalf("stream %d of 3 was refused", i+1)
+		}
+	}
+	if !limited() {
+		t.Fatal("one address opened more streams than its share")
+	}
+}
+
+// A request body that dribbles in cannot hold a connection open.
+func TestSlowBodiesAreCutOff(t *testing.T) {
+	w := newWorld(t)
+	w.s.BodyTime = 300 * time.Millisecond
+	conn, err := net.Dial("tcp", strings.TrimPrefix(w.url, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.Write([]byte("POST /v1/stream HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 500\r\n\r\n{\"chats\":"))
+	conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	answer, err := io.ReadAll(conn)
+	if err != nil {
+		t.Fatalf("the server kept waiting for the rest of the body: %v", err)
+	}
+	if !strings.HasPrefix(string(answer), "HTTP/1.1 400") {
+		t.Fatalf("answer: %q", answer)
+	}
+	// A stream opened properly outlives the limit.
+	robin := w.start()
+	events := w.stream(robin)
+	next(t, events)
+	time.Sleep(600 * time.Millisecond)
+	w.post(robin, "still listening?")
+	if ev := next(t, events); ev.Chats[0].Head == 0 {
+		t.Fatalf("the stream did not outlive the body limit: %+v", ev)
 	}
 }

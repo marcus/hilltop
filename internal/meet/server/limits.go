@@ -24,7 +24,14 @@ const (
 	// A replay returns many entries at once after a restore.
 	ReplayBytes = 32 << 20
 	// Open streams exhausting file descriptors, and chats named on one stream.
-	Streams         = 4096
+	// A stream with nothing to watch is closed once it has said so, so only
+	// seats hold streams. One address holding them all: the ceiling per
+	// address is far above a house or an office full of agents, which share
+	// one address, and each of their installations needs one stream.
+	Streams           = 4096
+	StreamsPerAddress = 256
+	// A request body sent a byte at a time to hold a connection open.
+	BodyTime        = 30 * time.Second
 	ChatsPerStream  = 2048
 	LogPageEntries  = 500
 	LogPageBytes    = 8 << 20

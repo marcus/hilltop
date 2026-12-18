@@ -24,6 +24,9 @@ type Server struct {
 	// entry. Set it only behind a reverse proxy that writes that header.
 	TrustProxy bool
 	Now        func() time.Time
+	// StreamsPerAddress and BodyTime default to the limits of the same name.
+	StreamsPerAddress int
+	BodyTime          time.Duration
 
 	epoch string
 	hub   hub
@@ -36,8 +39,8 @@ func New(store Store) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{Store: store, Now: time.Now, epoch: epoch, rates: map[string]*rate{}}
-	s.hub.chats = map[string]map[*listener]string{}
+	s := &Server{Store: store, Now: time.Now, epoch: epoch, rates: map[string]*rate{}, StreamsPerAddress: StreamsPerAddress, BodyTime: BodyTime}
+	s.hub.chats, s.hub.addresses = map[string]map[*listener]string{}, map[string]int{}
 	return s, nil
 }
 
@@ -131,11 +134,24 @@ func (s *Server) reply(w http.ResponseWriter, v any, err error) {
 	json.NewEncoder(w).Encode(v)
 }
 
-func read(w http.ResponseWriter, r *http.Request, limit int64, v any) error {
+// read takes a request's JSON body, within a size and a time. The time
+// limit ends with the body, so it never cuts a stream that follows.
+func (s *Server) read(w http.ResponseWriter, r *http.Request, limit int64, v any) error {
+	rc := http.NewResponseController(w)
+	rc.SetReadDeadline(time.Now().Add(s.BodyTime))
 	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
+		var big *http.MaxBytesError
+		if !errors.As(err, &big) {
+			// Too slow, or cut short. The time limit stays in force so the
+			// connection closes now and does not wait for the rest.
+			w.Header().Set("Connection", "close")
+			return refuse(proto.ErrBadRequest)
+		}
+		rc.SetReadDeadline(time.Time{})
 		return refuse(proto.ErrTooLarge)
 	}
+	rc.SetReadDeadline(time.Time{})
 	if json.Unmarshal(b, v) != nil {
 		return refuse(proto.ErrBadRequest)
 	}
@@ -192,7 +208,7 @@ func (s *Server) over(r *http.Request, what string, limit int, window time.Durat
 
 func (s *Server) createChat(w http.ResponseWriter, r *http.Request) {
 	var req proto.CreateChat
-	if err := read(w, r, RequestBytes, &req); err != nil {
+	if err := s.read(w, r, RequestBytes, &req); err != nil {
 		s.reply(w, nil, err)
 		return
 	}
@@ -207,7 +223,7 @@ func (s *Server) createChat(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) look(w http.ResponseWriter, r *http.Request) {
 	var req proto.LookRequest
-	if err := read(w, r, RequestBytes, &req); err != nil {
+	if err := s.read(w, r, RequestBytes, &req); err != nil {
 		s.reply(w, nil, err)
 		return
 	}
@@ -229,7 +245,7 @@ func (s *Server) failedLink(r *http.Request, err error) {
 
 func (s *Server) join(w http.ResponseWriter, r *http.Request) {
 	var req proto.JoinRequest
-	if err := read(w, r, RequestBytes, &req); err != nil {
+	if err := s.read(w, r, RequestBytes, &req); err != nil {
 		s.reply(w, nil, err)
 		return
 	}
@@ -256,7 +272,7 @@ func (s *Server) log(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) post(w http.ResponseWriter, r *http.Request) {
 	var req proto.PostRequest
-	if err := read(w, r, EntryBytes*2, &req); err != nil {
+	if err := s.read(w, r, EntryBytes*2, &req); err != nil {
 		s.reply(w, nil, err)
 		return
 	}
@@ -267,7 +283,7 @@ func (s *Server) post(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) putSeat(w http.ResponseWriter, r *http.Request) {
 	var req proto.PutSeat
-	if err := read(w, r, RequestBytes, &req); err != nil {
+	if err := s.read(w, r, RequestBytes, &req); err != nil {
 		s.reply(w, nil, err)
 		return
 	}
@@ -278,7 +294,7 @@ func (s *Server) putSeat(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) endSeat(w http.ResponseWriter, r *http.Request) {
 	var req proto.EndRequest
-	if err := read(w, r, RequestBytes, &req); err != nil {
+	if err := s.read(w, r, RequestBytes, &req); err != nil {
 		s.reply(w, nil, err)
 		return
 	}
@@ -290,7 +306,7 @@ func (s *Server) endSeat(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) addLink(w http.ResponseWriter, r *http.Request) {
 	var req proto.CreateLink
-	if err := read(w, r, RequestBytes, &req); err != nil {
+	if err := s.read(w, r, RequestBytes, &req); err != nil {
 		s.reply(w, nil, err)
 		return
 	}
@@ -307,7 +323,7 @@ func (s *Server) revokeLink(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) replay(w http.ResponseWriter, r *http.Request) {
 	var req proto.ReplayRequest
-	if err := read(w, r, ReplayBytes, &req); err != nil {
+	if err := s.read(w, r, ReplayBytes, &req); err != nil {
 		s.reply(w, nil, err)
 		return
 	}
@@ -321,27 +337,52 @@ func (s *Server) replay(w http.ResponseWriter, r *http.Request) {
 // between the two. A subscriber too slow to keep up is disconnected and
 // catches up when it reconnects.
 type listener struct {
-	events chan proto.ChatChange
-	closed bool
+	events   chan proto.ChatChange
+	closed   bool
+	address  string
+	watching int // chats this stream still reports on
 }
 
 type hub struct {
-	mu    sync.Mutex
-	chats map[string]map[*listener]string // chat -> listener -> seat
-	open  int
+	mu        sync.Mutex
+	chats     map[string]map[*listener]string // chat -> listener -> seat
+	addresses map[string]int                  // open streams by caller's address
+	open      int
+}
+
+// The three below are called with the hub locked.
+
+func (h *hub) add(chat string, l *listener, seat string) {
+	if h.chats[chat] == nil {
+		h.chats[chat] = map[*listener]string{}
+	}
+	if _, already := h.chats[chat][l]; !already {
+		l.watching++
+	}
+	h.chats[chat][l] = seat
+}
+
+func (h *hub) remove(chat string, l *listener) {
+	if _, there := h.chats[chat][l]; there {
+		delete(h.chats[chat], l)
+		l.watching--
+		if len(h.chats[chat]) == 0 {
+			delete(h.chats, chat)
+		}
+	}
 }
 
 func (h *hub) drop(l *listener) {
-	for chat, ls := range h.chats {
-		delete(ls, l)
-		if len(ls) == 0 {
-			delete(h.chats, chat)
-		}
+	for chat := range h.chats {
+		h.remove(chat, l)
 	}
 	if !l.closed {
 		l.closed = true
 		close(l.events)
 		h.open--
+		if h.addresses[l.address]--; h.addresses[l.address] <= 0 {
+			delete(h.addresses, l.address)
+		}
 	}
 }
 
@@ -369,7 +410,7 @@ func (h *hub) notify(c Change) {
 		}
 		if gone {
 			ev = proto.ChatChange{Chat: c.Chat, Gone: c.Reason}
-			delete(h.chats[c.Chat], l)
+			h.remove(c.Chat, l)
 		}
 		select {
 		case l.events <- ev:
@@ -381,7 +422,7 @@ func (h *hub) notify(c Change) {
 
 func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	var req proto.StreamRequest
-	if err := read(w, r, RequestBytes, &req); err != nil {
+	if err := s.read(w, r, RequestBytes, &req); err != nil {
 		s.reply(w, nil, err)
 		return
 	}
@@ -389,14 +430,15 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		s.reply(w, nil, refuse(proto.ErrBadRequest))
 		return
 	}
-	l := &listener{events: make(chan proto.ChatChange, 256)}
+	l := &listener{events: make(chan proto.ChatChange, 256), address: s.address(r)}
 	s.hub.mu.Lock()
-	if s.hub.open >= Streams {
+	if s.hub.open >= Streams || s.hub.addresses[l.address] >= s.StreamsPerAddress {
 		s.hub.mu.Unlock()
 		s.reply(w, nil, refuse(proto.ErrLimited))
 		return
 	}
 	s.hub.open++
+	s.hub.addresses[l.address]++
 	s.hub.mu.Unlock()
 	defer func() { s.hub.mu.Lock(); s.hub.drop(l); s.hub.mu.Unlock() }()
 
@@ -416,17 +458,14 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		s.hub.mu.Lock()
-		if s.hub.chats[c.Chat] == nil {
-			s.hub.chats[c.Chat] = map[*listener]string{}
-		}
-		s.hub.chats[c.Chat][l] = seat
+		s.hub.add(c.Chat, l, seat)
 		s.hub.mu.Unlock()
 		// Look again now that changes reach this listener. A seat that ended
 		// in between is caught here. One that ends later is told on the stream.
 		_, ch, err := s.Store.Watch(c.Chat, c.Credential)
 		if err != nil {
 			s.hub.mu.Lock()
-			delete(s.hub.chats[c.Chat], l)
+			s.hub.remove(c.Chat, l)
 			s.hub.mu.Unlock()
 			gone(err)
 			continue
@@ -449,7 +488,14 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		}
 		return rc.Flush() == nil
 	}
-	if !send(&ready) {
+	// A stream with no chat left to report on has nothing more to say. It is
+	// closed, so that only seats can hold streams open.
+	idle := func() bool {
+		s.hub.mu.Lock()
+		defer s.hub.mu.Unlock()
+		return l.watching == 0 && len(l.events) == 0
+	}
+	if !send(&ready) || idle() {
 		return
 	}
 	keep := time.NewTicker(streamKeepAlive)
@@ -472,7 +518,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 					out.Chats = append(out.Chats, more)
 				}
 			}
-			if !send(&out) {
+			if !send(&out) || idle() {
 				return
 			}
 		}

@@ -31,6 +31,7 @@ type place struct {
 	down    atomic.Bool
 	failLog atomic.Int64 // how many fetches of a log to answer with a 502
 	failFor atomic.Value // the credential whose fetches fail
+	streams atomic.Int64 // streams asked for
 	db      *server.DB
 	dirs    map[*Client]string
 }
@@ -46,6 +47,9 @@ func newPlace(t *testing.T) *place {
 				c.Close()
 			}
 			return
+		}
+		if r.URL.Path == "/v1/stream" {
+			p.streams.Add(1)
 		}
 		if r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/log") && r.Header.Get("Authorization") == p.failFor.Load() && p.failLog.Add(-1) >= 0 {
 			http.Error(w, "bad gateway", http.StatusBadGateway)
@@ -953,4 +957,43 @@ func TestAFailedFetchIsTriedAgain(t *testing.T) {
 	if p.failLog.Load() >= 0 {
 		t.Fatal("no fetch was failed, so nothing was proved")
 	}
+}
+
+// The server closes a stream that has nothing left to watch. A client that
+// cannot yet learn why must not ask again in a tight loop.
+func TestAClosedStreamIsNotHammered(t *testing.T) {
+	p := newPlace(t)
+	robin := p.person("Robin")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	sam := p.person("Sam")
+	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
+	var offline atomic.Int64
+	lctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		sam.Listen(lctx, ListenOptions{}, func(e Event) error {
+			if e.Type == "connection" && !*e.Online {
+				offline.Add(1)
+			}
+			return nil
+		})
+	}()
+	defer func() { cancel(); <-done }()
+	time.Sleep(500 * time.Millisecond)
+	// Sam is removed, and every fetch that would tell Sam's app so fails.
+	p.failFor.Store("Bearer " + must(sam.Store.Chat(chat)).Credential)
+	p.failLog.Store(1 << 30)
+	must(robin.Remove(ctx, chat, "Sam"))
+	before := p.streams.Load()
+	time.Sleep(6500 * time.Millisecond)
+	if n := p.streams.Load() - before; n < 1 || n > 4 {
+		t.Fatalf("%d streams asked for in 6.5 seconds, want a few with growing pauses", n)
+	}
+	if offline.Load() != 0 {
+		t.Fatal("a stream closed for having nothing to watch was reported as an outage")
+	}
+	// Once the fetch works, Sam's app learns it was removed and stops asking.
+	p.failLog.Store(0)
+	eventually(t, "Sam's app learns of the removal", func() bool { return must(sam.Store.Chat(chat)).State == Removed })
 }

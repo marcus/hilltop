@@ -300,6 +300,10 @@ func (c *Client) stream(ctx context.Context, server string, chats []proto.Stream
 	hc.Timeout = 0
 	pause := time.Second
 	for ctx.Err() == nil {
+		// The server closes a stream that has no chat left to report on.
+		// That is an answer, not an outage: it is not reported as one, and
+		// asking again waits longer each time.
+		ready, watching := false, 0
 		func() {
 			rctx, cancel := context.WithCancel(ctx)
 			defer cancel()
@@ -328,8 +332,17 @@ func (c *Client) stream(ctx context.Context, server string, chats []proto.Stream
 				if json.Unmarshal(sc.Bytes(), &ev) != nil {
 					return
 				}
+				for _, ch := range ev.Chats {
+					if ev.Ready && ch.Gone == "" {
+						watching++
+					} else if !ev.Ready && ch.Gone != "" {
+						watching--
+					}
+				}
 				if ev.Ready {
-					pause = time.Second
+					if ready = true; watching > 0 {
+						pause = time.Second
+					}
 					if ev.Epoch != "" {
 						c.mu.Lock()
 						c.epochs[server] = ev.Epoch
@@ -346,7 +359,9 @@ func (c *Client) stream(ctx context.Context, server string, chats []proto.Stream
 		if ctx.Err() != nil {
 			return
 		}
-		send(streamMsg{online: false})
+		if !ready || watching > 0 {
+			send(streamMsg{online: false})
+		}
 		select {
 		case <-ctx.Done():
 		case <-time.After(pause):
