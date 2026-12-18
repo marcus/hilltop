@@ -185,7 +185,7 @@ public enum Sample {
     }
 
     static let kartTalk: [Message] = [
-        message(1, "Robin", at(9, 38), "Drifting feels great now, but the kart slides wide on the last corner. Can we fix that before Friday’s build?"),
+        message(1, "Robin", at(9, 38), "The kart slides wide on the last corner. Can we fix that before Friday’s build?"),
         message(2, "Wren", at(9, 41), """
             Here’s the tuning in the current build.
             ```
@@ -196,12 +196,12 @@ public enum Sample {
             ```
             """),
         message(3, "Lee", at(9, 44), "I can widen the corner in Blender tonight.",
-                reply: ("k1", "Robin", "Drifting feels great now, but the kart slides wide on the last corner. Can we fix that before Friday’s build?")),
+                reply: ("k1", "Robin", "The kart slides wide on the last corner. Can we fix that before Friday’s build?")),
         message(4, "Finch", at(9, 46), """
             I replayed 200 laps against each idea. At full speed the kart needs 9\u{a0}m to turn and the corner gives it 7\u{a0}m, which is why braking late never works.
 
             1. **Slow the kart down.** Simple, but the long straight feels dull.
-            2. **Raise the drift grip to 0.7.** Same speed, and 94% of laps stay on the track. It needs new skid marks.
+            2. **Raise the drift grip to 0.7.** Same speed and 94% clean laps. It needs new skid marks.
             3. **Widen the corner.** Easier for new players, though we lose the shortcut.
 
             I’d go with the second. We can still change our minds about the corner after Friday.
