@@ -26,16 +26,18 @@ struct Sidebar: View {
                     VStack(spacing: 2) {
                         ForEach(store.visibleChats) { chat in
                             ChatRow(chat: chat, selected: chat.id == store.selection && !store.starting, focused: listFocused, now: store.now())
-                                .onTapGesture { store.joining = nil; store.starting = false; store.selection = chat.id; listFocused = true }
-                                .accessibilityAction { store.joining = nil; store.starting = false; store.selection = chat.id }
+                                .onTapGesture { store.show(chat.id) }
+                                .accessibilityAction { store.show(chat.id) }
                                 .id(chat.id)
                         }
                     }.padding(.horizontal, 8).padding(.bottom, 8)
                 }
-                .focusable().focused($listFocused).focusEffectDisabled()
+                .focusable(interactions: .edit).focused($listFocused).focusEffectDisabled()
                 .onMoveCommand { way in
-                    if way == .up { store.step(-1) } else if way == .down { store.step(1) }
+                    if way == .up { store.step(-1, browsing: true) } else if way == .down { store.step(1, browsing: true) }
                 }
+                .onKeyPress(.return) { store.browsing = false; return .handled }
+                .onChange(of: listFocused) { _, now in if now { store.browsing = true } }
                 .onChange(of: store.selection) { _, id in if let id { proxy.scrollTo(id) } }
                 .accessibilityElement(children: .contain).accessibilityLabel("Chats")
             }

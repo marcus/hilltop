@@ -30,7 +30,7 @@ struct Composer: View {
             }
             HStack(alignment: .bottom, spacing: 8) {
                 ComposerText(text: text, height: $height, label: "Message", ink: NSColor(Color(theme.ink)), mention: $mention, completion: $completion,
-                             focusToken: AnyHashable([chat.id, store.keep.replies[chat.id] ?? ""]), onSend: { Task { await store.send() } },
+                             focusToken: store.browsing ? nil : AnyHashable([chat.id, store.keep.replies[chat.id] ?? ""]), onSend: { Task { await store.send() } },
                              onMenuKey: key, onCancel: { store.reply(to: nil) })
                     .frame(height: height)
                     .background(alignment: .topLeading) {

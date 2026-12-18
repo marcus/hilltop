@@ -28,6 +28,8 @@ public final class ChatStore {
     public var search = ""
     public var keep: Keepsake { didSet { if keep != oldValue { scheduleSave() } } }
     public var joining: Joining?
+    /// Moving through the list with the arrow keys, which keeps the keyboard there instead of in the message box.
+    public var browsing = false
     /// Naming a new chat.
     public var starting = false
     public private(set) var isStarting = false
@@ -171,8 +173,11 @@ public final class ChatStore {
         if messages[id] == nil { Task { await reload(id) } } else { markRead() }
     }
 
+    func show(_ id: Chat.ID) { joining = nil; starting = false; browsing = false; selection = id }
+
     /// Opens the chat above or below in the list.
-    public func step(_ by: Int) {
+    public func step(_ by: Int, browsing: Bool = false) {
+        self.browsing = browsing
         let list = visibleChats
         guard !list.isEmpty else { return }
         let i = list.firstIndex { $0.id == selection } ?? (by > 0 ? -1 : list.count)
@@ -226,14 +231,14 @@ public final class ChatStore {
         }
     }
 
-    public func reply(to id: Message.ID?) { if let chat = selection { keep.replies[chat] = id } }
+    public func reply(to id: Message.ID?) { browsing = false; if let chat = selection { keep.replies[chat] = id } }
 
     /// Answers the newest message, then the one before it each time it is asked again.
     public func replyToPrevious() {
         guard let chat = selected, chat.isActive else { return }
         let talk = (messages[chat.id] ?? []).filter { $0.isTalk && $0.pos != nil }
         let i = talk.firstIndex { $0.id == keep.replies[chat.id] } ?? talk.count
-        if i > 0 { keep.replies[chat.id] = talk[i - 1].id }
+        if i > 0 { browsing = false; keep.replies[chat.id] = talk[i - 1].id }
     }
 
     // MARK: Starting and joining
@@ -316,7 +321,7 @@ public final class ChatStore {
 
     private func enter(_ chat: Chat) {
         update(chat)
-        joining = nil; starting = false; search = ""
+        joining = nil; starting = false; browsing = false; search = ""
         selection = chat.id
     }
 

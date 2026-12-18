@@ -68,7 +68,7 @@ import XCTest
         XCTAssertNil(robin.problem)
         let chat = try XCTUnwrap(robin.selection)
         let made = await robin.makeLink(sharingEverything: false)
-        let link = try XCTUnwrap(made?.url)
+        let link = try XCTUnwrap(made?.url, robin.problem ?? "no link and no reason")
         sam.keep.icon = robin.selected?.me?.icon
         await sam.open(link: "hilltop:" + link)
         XCTAssertEqual(sam.joining?.invitation?.inviter, "Robin")

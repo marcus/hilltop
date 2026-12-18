@@ -11,7 +11,8 @@ struct ComposerText: NSViewRepresentable {
     @Binding var mention: String?
     /// Set to finish the mention being typed.
     @Binding var completion: String?
-    var focusToken: AnyHashable
+    /// The text area takes the keyboard when it appears and when this changes, unless it's nil.
+    var focusToken: AnyHashable?
     var onSend: () -> Void
     /// Offered Up, Down, Return, Tab and Escape first while names are showing. Returns true if it used the key.
     var onMenuKey: (MenuKey) -> Bool
@@ -23,7 +24,7 @@ struct ComposerText: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView(), view = scroll.documentView as! NSTextView
+        let scroll = FocusingTextView.scrollableTextView(), view = scroll.documentView as! NSTextView
         scroll.drawsBackground = false; scroll.hasVerticalScroller = false; scroll.borderType = .noBorder
         view.delegate = context.coordinator
         view.drawsBackground = false; view.isRichText = false; view.allowsUndo = true; view.font = Self.font
@@ -44,9 +45,20 @@ struct ComposerText: NSViewRepresentable {
         if let name = completion { DispatchQueue.main.async { c.complete(name, in: view) } }
         if c.focused != focusToken {
             c.focused = focusToken
-            DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
+            (view as? FocusingTextView)?.wantsFocus = focusToken != nil
         }
         DispatchQueue.main.async { c.measure(view) }
+    }
+
+    /// A new chat brings a new text area, which isn't in the window yet when it is first asked to take the keyboard.
+    final class FocusingTextView: NSTextView {
+        var wantsFocus = false { didSet { claim() } }
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); claim() }
+        private func claim() {
+            guard wantsFocus, window != nil else { return }
+            wantsFocus = false
+            DispatchQueue.main.async { [weak self] in if let self { self.window?.makeFirstResponder(self) } }
+        }
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
