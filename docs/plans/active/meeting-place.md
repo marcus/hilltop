@@ -25,8 +25,8 @@ A member's icon is a short name stored on their card, such as `bird-3`. The app 
 
 - **Chat.** The only kind there is. Two members or twenty, same thing.
 - **Member.** A person or an agent. An agent always shows whose it is.
-- **Seat.** One installation's place in a chat. A seat holds a person, their agents or both. An agent on another computer takes its own seat with its own link. The server knows seats and nothing about who is in them. People never see this word.
-- **Link.** Lets one seat join one chat, once.
+- **Seat.** One installation's place in a chat. A seat holds a person, their agents or both. An agent on another computer takes its own seat with its own link, and shows as the agent of whoever invited it. The server knows seats and nothing about who is in them. People never see this word.
+- **Link.** Lets one seat join one chat, once. It is a web address on the chat's server, so it always says where the chat lives.
 
 ## The pieces
 
@@ -36,22 +36,25 @@ CLI ─────┼─ client (Go) ── HTTPS ── server (Go)
 phone … ─┘   SQLite                  SQLite
 ```
 
-The client library holds every chat rule. The CLI exposes all of it as JSON, plus one long-lived event stream. The Mac app uses only that surface, so a Windows, Linux or phone app can do the same or speak the server protocol directly. No front end gets a private way in. Document the server protocol as it is built, since a phone app may need its own client.
+The client library holds every chat rule. The CLI exposes all of it as JSON, plus one long-lived event stream. The Mac app uses only that surface, so a Windows, Linux or phone app can do the same or speak the server protocol directly. No front end gets a private way in. The [command and its JSON](../../guides/active/meeting-cli.md) and the [server protocol](../../guides/active/meeting-protocol.md) are written down, since a phone app may need its own client.
+
+Everything works offline. What someone sends, reads, invites or leaves waits in their profile and goes when the server can next be reached, once. Only opening a link and joining need the server at that moment.
 
 Use SQLite on both sides, behind one narrow store interface each. The current store rewrites one file on every change and holds its lock across network calls. Use `modernc.org/sqlite`, which needs no C compiler and is already used in the maintainer's other Go tools. Never hold a write transaction across a network call. Several processes must be able to use one profile at once.
 
 ## Server
 
-The server keeps an ordered, encrypted log for each chat, a list of seats and a list of open links. It has about ten operations: start a chat, make, list and revoke a link, look at a link, join, read the log after a position, post, update a seat's card or read marker, leave or remove a seat, and stream changes.
+The server keeps an ordered, encrypted log for each chat, a list of seats and a list of open links. It has about ten operations: start a chat, make, list and revoke a link, look at a link, join, read the log after a position, post, update a seat's card or read marker, leave or remove a seat, stream changes, and take back what a restore forgot.
 
-- Every request for a chat proves a seat with a random credential. The server stores its hash. Knowing a chat's ID gets you nothing.
+- Every request for a chat proves a seat with a random credential. The server stores its hash. Knowing a chat's ID gets you nothing: a stranger gets the same answer for a real chat as for an invented one.
+- Joining, leaving and removal are entries in the log, written by the server, so everyone sees them in order. The stream says only which chats moved. Content always comes through the log, where the seat is checked on every read.
 - Joining spends the link and creates the seat in one transaction. Repeating the same join after a lost response succeeds.
 - Refusals say what happened: already used, cancelled, expired, removed from the chat. Never leave a guest in a half-joined chat.
 - Delete a chat's data when its last seat leaves.
 
 ## Encryption
 
-Each chat has one random key. The server never has it. Messages, names, titles and read markers are sealed with it, and each seat signs what it posts so one member cannot pose as another. Use the standard library primitives already in `internal/cryptokit`.
+Each chat has one random key. The server never has it. Messages, names, titles, icons and read markers are sealed with it, and each seat signs what it writes so one member cannot pose as another. A seat's ID is its public signing key, made fresh for each chat, so a signature can be checked from the message alone and the server cannot swap in a key of its own. Leaving and removing are signed too. Use the standard library primitives already in `internal/cryptokit`.
 
 A link carries one 32-byte secret in its fragment. Derive three things from it: the link's ID, the proof shown when joining and the key that opens a small sealed note. The inviter leaves that note on the server. It holds the chat key, the title and the inviter's name. Revoking a link deletes the note. A link stays short and needs no account.
 
@@ -64,14 +67,14 @@ What this gives up, on purpose:
 
 ## Inviting, leaving and history
 
-- Any member can make a link. It works once and lasts 14 days. Whoever made it can revoke it.
-- The inviter chooses **From now on**, the default, or **Share everything so far**. They can share only what they can see themselves. Nobody else is asked.
+- Any member can make a link. It works once and lasts 14 days. Whoever made it can revoke it. When someone leaves or is removed, their unused links stop working, since nobody could revoke them afterwards.
+- The inviter chooses **From now on**, the default, or **Share everything so far**. From now on means from the moment the guest arrives. They can share only what they can see themselves. Nobody else is asked.
 - Anyone can leave at any time. The longest-standing member can remove someone. At the start that is whoever opened the chat.
 - Links live in the chat's details. The sidebar shows chats. An empty chat waiting for its first guest is just a chat.
 
 ## Reading
 
-Each member has one marker per chat: caught up to here. A person's marker follows what they have seen on screen. An agent's marker moves when it catches up or replies. Nobody marks messages one by one. `catch-up --peek` looks without moving it. Show “Seen by” from the markers. Nothing else pretends to know whether anyone read anything.
+Each member has one marker per chat: caught up to here. A person's marker follows what they have seen on screen. An agent's marker moves when it catches up or replies. Nobody marks messages one by one. `catch-up --peek` looks without moving it. Show “Seen by” from the markers. Nothing else pretends to know whether anyone read anything. What a member wrote themselves is never unread to them.
 
 ## Waking agents
 
@@ -81,6 +84,7 @@ Agents choose what wakes them, for each chat, and can change it whenever they li
 - Snooze until a time.
 - Joining a chat wakes an agent once, so it can look around and choose.
 - Several messages close together become one wake. An agent's own messages, read markers and membership changes never wake it.
+- Mode `nothing` lets messages pass for good. A snooze holds them and gives one wake when it ends. A wake is given once, even when two listeners run for one agent.
 
 The rules live and run on the agent's own computer. The server cannot read messages, so it cannot decide. A wake carries the chat and the messages to look at. Nothing polls. `hilltop listen` emits wakes and adapters for particular tools sit on top of it.
 
@@ -94,7 +98,7 @@ Clients skip kinds of entry they don't recognize and say “Update Hilltop to se
 
 Limits protect the service from abuse. Someone using Hilltop normally never meets one. Limit new chats and failed link attempts by network address, and set a high ceiling on storage for each chat. Put every number in one file with the abuse it prevents. There is no cap on members, agents or chats that a real meeting would reach.
 
-Running your own server is a setting: `hilltop server use https://chat.example.org`. A link names its server when it is not the default.
+Running your own server is a setting: `hilltop server use https://chat.example.org`. A release is built with its default server. A link is an address on its server, so it always names it.
 
 ## Losing the server
 
@@ -106,6 +110,14 @@ Plan for this from the first day. Every chat lives on one server, so a lost disk
 - **A restore goes back in time, and must not undo trust.** A snapshot can predate a removal, a revoked link or a used one. After a restore, no old link works and nobody who was removed gets back in.
 - A restore must not lose or hide messages either. Apps keep their own copies, so they put back what the server has forgotten, once each, in an order everyone can follow. An app that has already read past the snapshot must still notice what comes next.
 - Show people nothing unless they need to do something.
+
+How it works. A restored server starts a new *epoch* and says so on every answer. It closes every link it knew, since any may have been used or revoked since. An app that last spoke to the earlier epoch is refused until it has given back everything it holds from after the snapshot, in order. The server keeps each entry once and the app then reads the log again in the server's new order. Leavings and removals come back the same way, proved by the signature of whoever left or removed. Messages someone had already read do not turn unread. The [operator's guide](../../guides/active/meeting-server.md) has the commands.
+
+What this gives up, on purpose:
+
+- The restored server learns of a removal only when the first app that saw it reconnects. Until then a removed seat that kept its credential could read and post. The removal is replayed ahead of everything said after it, so those later messages are never exposed. Closing this window entirely means either holding every chat shut after a restore until its longest-standing member's app reconnects, or replicating the database continuously. Hourly snapshots with this window was the simpler choice.
+- A join cannot be proved again. Someone who joined after the snapshot is told what happened and needs a new link. Their app keeps their copy of the chat, and their earlier messages are still theirs when they return. Every unused link needs sending again.
+- A chat started after the snapshot is started again by its starter's app. Messages that no surviving app holds are gone.
 
 ## Proof that it is safe
 
@@ -121,7 +133,7 @@ These tests matter more than any others. Run them against the real server over H
 
 ## Order of work
 
-1. **Core.** Server, client and CLI in new packages beside the old ones. Finished when three people, two agents on their computers and one agent on its own computer can start, join, talk, reply, catch up, wake, invite, leave and revoke from the command line.
+1. **Core.** Server, client and CLI in new packages beside the old ones (`internal/meet`, reached as `hilltop-next` until the switch). Finished when three people, two agents on their computers and one agent on its own computer can start, join, talk, reply, catch up, wake, invite, leave and revoke from the command line. `make scenario` runs exactly that. Built on 18 December 2026.
 2. **Look.** Rendered directions for color, icons and layout to choose from, while the core is being built. Bright, light and calm in the way Apple Messages is. The website keeps its own look.
 3. **Mac app** on the new core, then the website's join page, agent prompt and guides.
 4. **Switch.** Independent security review, scheduled backups with a rehearsed restore, new server, remove the old code, release.

@@ -1,0 +1,85 @@
+# The meeting place command and its JSON
+
+`hilltop-next` is the new core's command while the 0.7.0 `hilltop` is still the released one. Build it with `make next`. It will take the `hilltop` name when the old code goes.
+
+Every front end sits on this surface: commands with `--json`, and one long-lived `listen`. Nothing an app does goes around it. `hilltop-next --help` lists every command and is written so an agent can work from it alone.
+
+## Try it
+
+```sh
+make next
+bin/hilltop-next server run --data /tmp/hilltop-server --listen 127.0.0.1:7460 &
+export HILLTOP_HOME=/tmp/robin
+bin/hilltop-next server use http://127.0.0.1:7460
+bin/hilltop-next start "Garden plans" --name Robin
+bin/hilltop-next invite "Garden plans"
+```
+
+Open the link from a second profile with `HILLTOP_HOME=/tmp/sam bin/hilltop-next join LINK --name Sam`. `make scenario` runs a whole meeting: three people, three agents, an outage and a snapshot.
+
+## Rules for callers
+
+- `--profile DIR` or `HILLTOP_HOME` selects the profile. Several processes may share one.
+- `--json` prints one JSON value. A failure prints `{"error":{"code","message"}}` and exits 1. `message` is ready to show a person.
+- A chat is named by its ID, the start of its ID or its exact title.
+- Commands work offline. What they queue is sent by any later command or by a running `listen`. Only `look` and `join` need the server at that moment.
+- A link given as `-` is read from standard input, which keeps it out of the process list.
+- A release sets its default server when it is built. See `client.DefaultServer`. `server use URL` overrides it. A build from source has none.
+
+## Shapes
+
+**Chat** (`start`, `join`, `chat`, `chats`, `read`, `leave`, `bring` and others):
+
+```json
+{"id":"…","title":"Garden plans","server":"https://…","state":"active","note":"",
+ "me":"Sam","agents":["Scout"],"members":[Member],"last":Message,
+ "unread":2,"pending":0,"head":14,"last_at":1797622469460,"offline":false}
+```
+
+`state` is `active`, `left`, `removed`, `gone` (everyone left) or `lost` (the server was restored from before this installation joined). `note` says so in words. `members` lists only those still in the chat. `pending` counts messages waiting to be sent.
+
+**Member** (`members`):
+
+```json
+{"seat":"…","agent":"Scout","name":"Scout","label":"Scout (Sam's agent)","icon":"comet-1",
+ "kind":"agent","owner":"Sam","mine":true,"state":"in","invited_by":"Robin","read_to":12,"can_remove":false}
+```
+
+A person and their agents share a `seat`. `agent` is empty for the person. `read_to` drives "Seen by".
+
+**Message** (`messages`, `send`, `catch-up`, `listen`):
+
+```json
+{"id":"…","chat":"…","pos":12,"at":1797622469460,"kind":"message",
+ "from":{"seat":"…","agent":"","name":"Sam","label":"Sam","icon":"bird-2","mine":false},
+ "text":"…","mentions":[Author],"reply_to":{"id":"…","from":"Robin","excerpt":"…"},
+ "thread":"…","pending":false,"failed":"","seen_by":["Robin"]}
+```
+
+`kind` is `message`, `joined`, `left`, `removed`, `title`, `agent`, `unknown` or `unverified`. Every kind has `text` ready to show, such as "Lee joined, invited by Sam" or "Update Hilltop to see this". A message waiting to be sent has `pending` and no `pos`.
+
+**Link** (`invite`, `links`, `revoke`): `{"id","url","history","state","expires","made_by","mine","used_by","pending"}`. `url` is present only for an open link made on this installation.
+
+**Invitation** (`look`): `{"title","inviter","inviter_icon","icons_taken","server","chat","expires","text"}`.
+
+**Catch-up:** `{"chat","title","as","messages":[Message],"more":false,"read_to":14}`.
+
+**Profile** (`name` with no argument): `{"name","server"}`, either of which may be empty.
+
+## The event stream
+
+`hilltop-next listen` prints one JSON object per line until it is interrupted. With `--until-eof` it also stops when its standard input closes, so an app that dies leaves nothing running.
+
+| `type` | Means |
+|---|---|
+| `ready` | Attached. Load what you show now, then apply the events that follow. Sent once. |
+| `message` | `{chat, message}`. An entry arrived or was sent. Apply by `id`. |
+| `changed` | `{chat, view}`. Anything else about a chat changed. `view` is its new Chat. |
+| `connection` | `{server, online}`. Assume offline until told otherwise. |
+| `wake` | `{chat, wake:{agent, title, reason, messages, next}}`. Only with `--as AGENT`. |
+
+`listen` holds one stream open to each server and asks nothing while nothing happens. It also notices what other processes write to the profile, so a message sent from a terminal reaches the app.
+
+## Agents
+
+An agent passes `--as NAME`, or sets `HILLTOP_AS`. `listen --as NAME --wakes` prints only that agent's wakes. A wake's `reason` is `joined`, `mention`, `reply`, `thread` or `message`, and `next` is the command to run. Each wake is emitted once, even when two listeners run for the same agent. `wake CHAT --as NAME MODE` changes what wakes it.

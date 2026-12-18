@@ -1,0 +1,87 @@
+# The meeting place server protocol
+
+This is what a client says to a Hilltop meeting place server. The Go client in `internal/meet/client` speaks it, and a phone app could speak it directly. The shapes are in `internal/meet/proto`. It is protocol 1 and lives under `/v1`. The 0.7.0 relay protocol is a different thing and is described in [protocol.md](protocol.md).
+
+Requests and answers are JSON over HTTPS. Plain HTTP is accepted only on a loopback address.
+
+## What the server knows
+
+For each chat the server keeps an ordered log, a list of seats and a list of links. It never has the chat key. It sees seat IDs, which seat invited which, sizes and times. It cannot read names, titles, messages, icons or read positions.
+
+- **Chat ID.** 16 random bytes in hex, chosen by the client that starts the chat. Knowing it gets you nothing.
+- **Seat.** One installation's place in one chat. A seat's ID is its Ed25519 public key in hex, made fresh for each chat, so a seat cannot be linked across chats and a signature can be checked from the ID alone.
+- **Credential.** 32 random bytes in hex, chosen by the client. The server stores its SHA-256. Every request about a chat carries `Authorization: Bearer <credential>`.
+- **Epoch.** Every answer has a `Hilltop-Epoch` header. It changes only when the server is restored from a snapshot. See [Restores](#restores).
+
+## Sealing and signing
+
+Everything a seat writes is sealed with the chat key (AES-256-GCM) and signed by the seat (Ed25519):
+
+```json
+{"k": 1, "c": "<ciphertext, base64>", "s": "<signature, base64>"}
+```
+
+`k` numbers the chat key so that rotation can be added later. The additional data and the signed message both bind the purpose (`entry`, `card` or `marker`), the chat, the seat, the entry ID and `k`. A ciphertext cannot be replayed as another seat's, in another chat or under another ID. The server checks the signature on every write and so does every reader.
+
+Opened, a seat's writings are:
+
+- **Entry body:** `{"kind":"message","agent":"Scout","text":"…","mentions":[{"seat":"…","agent":"…"}],"reply_to":"<entry id>","thread":"<entry id>","sent":<ms>}`. `agent` is empty when the seat's person wrote it. Other kinds are `title` (`title`) and `agent` (`name`, `action` of `brought` or `dismissed`). `attachments` is reserved. A reader skips kinds it does not know.
+- **Card:** `{"person":"Sam","owner":"","agents":["Scout"],"icons":{"":"bird-2","Scout":"comet-1"}}`. `owner` names whose agents these are when no person sits at the seat. Icon names are opaque.
+- **Marker:** `{"":12,"Scout":15}`, the position each member of the seat has read to.
+
+## Links
+
+A link is `<server>/join#<secret>`, where the secret is 32 random bytes in URL-safe base64. The fragment never leaves the client. From the secret, HKDF-SHA256 derives three independent values:
+
+| Context | Gives |
+|---|---|
+| `hilltop/m1/link/id` | the link ID (first 16 bytes, hex) the server files it under |
+| `hilltop/m1/link/proof` | the proof shown to look or join. The server stores its SHA-256 |
+| `hilltop/m1/link/note` | the key that opens the note |
+
+The note is `{"key":"<chat key>","key_number":1,"title":"…","inviter":"…","inviter_icon":"…","icons":["…"]}`, sealed with the note key. The server deletes it when the link is used, revoked or expired.
+
+## Operations
+
+A refusal is a non-200 answer `{"error":"<code>"}`. Codes: `not_found`, `removed`, `left`, `link_used`, `link_revoked`, `link_expired`, `forbidden`, `conflict`, `too_large`, `chat_full`, `rate_limited`, `bad_request`, `restored`.
+
+Any request about a chat from a caller with no seat in it gets the same `not_found`, whether or not the chat exists. A seat that left or was removed gets `left` or `removed`.
+
+| Request | Does |
+|---|---|
+| `POST /v1/chats` `{chat, seat, credential_hash, card}` | Starts a chat with one seat. Repeating it is fine. |
+| `POST /v1/chats/{chat}/links` `{id, proof_hash, note, history}` | Makes a link. `history` is `now` or `all`. Lasts 14 days. |
+| `DELETE /v1/chats/{chat}/links/{id}` | Revokes a link. Only its maker may. |
+| `POST /v1/links/{id}/look` `{proof}` | Returns `{chat, note, expires}` for an open link. |
+| `POST /v1/links/{id}/join` `{proof, seat, credential_hash, card}` | Spends the link and creates the seat in one transaction. Returns `{chat, from, invited_by}`. The same seat repeating the same join succeeds again. |
+| `GET /v1/chats/{chat}/log?after=N` | Returns `{head, entries}`: up to 500 entries after position N, never earlier than the seat's `from`. |
+| `POST /v1/chats/{chat}/log` `{id, body}` | Appends a post. `id` is 16 random bytes in hex. The same ID from the same seat returns its position again. |
+| `GET /v1/chats/{chat}/state` | Returns `{epoch, prev_epoch, base, head, rev, seat, from, eldest, seats, links}`. |
+| `PUT /v1/chats/{chat}/seat` `{card?, marker?}` | Replaces the caller's card or marker. |
+| `POST /v1/chats/{chat}/seats/{seat}/end` `{sig}` | Leaves (own seat) or removes (another's, only by `eldest`). `sig` signs `hilltop/m1/end`, the chat, the actor and the target. |
+| `POST /v1/chats/{chat}/replay` `{entries}` | After a restore, gives back entries the server forgot. |
+| `POST /v1/stream` `{chats:[{chat, credential}]}` | Streams changes. |
+
+An entry is `{pos, id, kind, seat, by, at, body, sig}`. The server writes `joined` (with `by`, the inviting seat), `left` and `removed` (with `by` and the signature) itself. A `post` carries a sealed `body`.
+
+A guest invited with `now` reads from their own arrival. A guest invited with `all` reads from where their inviter could. The server enforces this on every read. Seats that ended before a reader's `from` are not listed to them.
+
+Leaving or removal closes the seat's own open links. When the last seat leaves, the server deletes the chat.
+
+## The stream
+
+The answer to `POST /v1/stream` is newline-delimited JSON that stays open. The first line is `{"ready":true,"epoch":"…","chats":[{"chat","head","rev"} or {"chat","gone":"<code>"}]}`. After that, `{"chats":[…]}` whenever a chat's log (`head`) or its seats and links (`rev`) move, and `{"chat","gone"}` once if the seat's place ends. A stream never carries content and reports nothing further about a chat once it is gone. A blank line every 25 seconds keeps the connection alive.
+
+A client subscribes first and then reads the log, so nothing falls between the two. A subscriber too slow to keep up is disconnected and catches up when it reconnects.
+
+## Restores
+
+A restored server has gone back in time. It starts a new epoch, closes every link it knew and records for each chat the last position of the snapshot as `base`.
+
+A client that sends the `Hilltop-Epoch` it last saw is refused with `restored` until it has recovered. To recover, it reads `state`. If `prev_epoch` is the epoch it knew, positions up to `base` are unchanged. Otherwise it trusts nothing. It sends everything it holds after that point to `replay`, in order, and reads the log again from there.
+
+`replay` keeps each entry once, by ID. A post needs its author's signature. A leaving needs the leaver's. A removal needs the signature of the seat that is longest-standing at that point of the replay, the same rule as when it first happened. A join cannot be proved again and is skipped, so a seat created after the snapshot must join with a new link. `replay` is refused on a server that has never been restored.
+
+## Limits
+
+Every limit is in `internal/meet/server/limits.go` beside the abuse it prevents. New chats and failed link attempts are counted by network address. Each chat has a storage ceiling. None is a cap on members, agents or chats.
