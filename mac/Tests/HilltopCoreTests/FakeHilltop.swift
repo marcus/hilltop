@@ -69,7 +69,8 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
         return c[i + 1]
     }
 
-    func run(_ arguments: [String], stdin: Data?) async throws -> CommandOutput {
+    // On the main actor, where the tests change this state. Two overlapping commands once read it mid-change.
+    @MainActor func run(_ arguments: [String], stdin: Data?) async throws -> CommandOutput {
         let c = command(arguments)
         lock.withLock { _calls.append(Call(arguments: arguments, stdin: stdin, command: c)) }
         let text = stdin.map { String(decoding: $0, as: UTF8.self) }

@@ -139,4 +139,30 @@ import XCTest
         await robin.forget()
         XCTAssertTrue(robin.isNew)
     }
+
+    /// Leaving without a connection reaches the others once there is one, even after the app was closed.
+    func testLeavingOfflineReachesTheOthers() async throws {
+        let robin = try await person("Robin"), sam = try await person("Sam")
+        defer { robin.stop() }
+        robin.keep.newTitle = "Tiny Kart"
+        await robin.start()
+        let made = await robin.makeLink(sharingEverything: false)
+        await sam.open(link: try XCTUnwrap(made?.url))
+        await sam.join()
+        await wait("Robin sees Sam arrive") { robin.selected?.members.count == 2 }
+        let port = address.split(separator: ":").last.map(String.init)!
+        stopServer()
+        await wait("Sam is told") { sam.isOffline }
+        await sam.leave()
+        XCTAssertEqual(sam.selected?.isActive, false)
+        sam.stop()
+        try startServer(port: port)
+        let again = ChatStore(source: CommandSource(executable: helper, profile: folder.appendingPathComponent("Sam")))
+        await again.run()
+        defer { again.stop() }
+        await wait("Robin sees Sam leave", seconds: 60) { robin.selected?.members.count == 1 }
+        await again.forget()
+        XCTAssertNil(again.problem)
+        XCTAssertTrue(again.isNew)
+    }
 }
