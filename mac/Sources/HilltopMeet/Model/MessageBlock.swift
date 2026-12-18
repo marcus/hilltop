@@ -39,7 +39,8 @@ enum MessageBlock: Equatable {
     }
 
     /// The first words of a message, without its formatting.
-    static func plainText(_ text: String) -> String {
+    static func plainText(_ text: String) -> String { firstWords(text).printable() }
+    private static func firstWords(_ text: String) -> String {
         for block in parse(text) {
             switch block {
             case .heading(let t), .paragraph(let t): return String(inline(t).characters).replacingOccurrences(of: "\n", with: " ")
@@ -62,7 +63,12 @@ enum MessageBlock: Equatable {
     }
 
     static func inline(_ text: String) -> AttributedString {
-        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+        let parsed = (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+        // Markdown can spell a character out, as in `&#x202E;`, so what comes out is cleaned like what went in.
+        guard String(parsed.characters).printable(lines: true) != String(parsed.characters) else { return parsed }
+        return parsed.runs.reduce(into: AttributedString()) { out, run in
+            out += AttributedString(String(parsed[run.range].characters).printable(lines: true), attributes: run.attributes)
+        }
     }
 
     private static func heading(_ line: String) -> String? {

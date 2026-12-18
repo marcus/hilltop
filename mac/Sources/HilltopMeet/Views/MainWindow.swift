@@ -51,11 +51,11 @@ public struct ChatCommands: Commands {
             Button("Join with a Link…") { openWindow(id: "main"); store.joining = .init(link: "") }.keyboardShortcut("o").disabled(store.phase != .ready)
         }
         CommandMenu("Chat") {
-            Button("Reply to Previous Message") { store.replyToPrevious() }.keyboardShortcut("r").disabled(!active)
+            Button("Reply to Previous Message") { openWindow(id: "main"); store.replyToPrevious() }.keyboardShortcut("r").disabled(!active)
             Divider()
             Button("Invite Someone…") { add(.invite) }.keyboardShortcut("i", modifiers: [.command, .shift]).disabled(!active)
             Button("Bring an Agent…") { add(.agent) }.keyboardShortcut("b", modifiers: [.command, .shift]).disabled(!active)
-            Button(store.showsInfo ? "Hide Chat Info" : "Show Chat Info") { store.showsInfo.toggle() }.keyboardShortcut("i").disabled(chat == nil)
+            Button(store.showsInfo ? "Hide Chat Info" : "Show Chat Info") { openWindow(id: "main"); store.showsInfo.toggle() }.keyboardShortcut("i").disabled(chat == nil)
             Divider()
             Button("Previous Chat") { store.step(-1) }.keyboardShortcut("[", modifiers: [.command, .shift]).disabled(store.chats.count < 2)
             Button("Next Chat") { store.step(1) }.keyboardShortcut("]", modifiers: [.command, .shift]).disabled(store.chats.count < 2)
@@ -66,6 +66,7 @@ public struct ChatCommands: Commands {
     /// The empty chat has a button for each. Elsewhere one popover holds both.
     private func add(_ kind: ChatStore.AddPopover) {
         guard let chat else { return }
+        openWindow(id: "main")
         let empty = chat.isJustYou && !(store.messages[chat.id] ?? []).contains(where: \.isTalk)
         store.adding = empty ? kind : .both
     }

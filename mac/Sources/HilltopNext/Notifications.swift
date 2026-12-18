@@ -31,6 +31,8 @@ import UserNotifications
             // One sound until you look. A talkative chat replaces its notification without another.
             let waiting = await center.deliveredNotifications().contains { $0.request.identifier == notice.chat }
             if !waiting { content.sound = .default }
+            // Answering the permission question takes a moment, and the chat may be open by now.
+            if store.isLooking(at: notice.chat) { return }
             try? await center.add(UNNotificationRequest(identifier: notice.chat, content: content, trigger: nil))
         }
     }
@@ -39,7 +41,7 @@ import UserNotifications
 
     /// Hilltop may be in front with another chat open. The chat on screen never gets this far.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        await store.isLooking(at: notification.request.identifier) ? [] : [.banner, .list, .sound]
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {

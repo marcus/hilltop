@@ -414,10 +414,11 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 		marker, oldMarker := markerOf(tx, ch.ID, name)
 		start := max(cursor, marker)
 		if ch.Cursor <= start {
+			delete(deadlines, key) // read in the meantime
 			return nil
 		}
-		rows, err := tx.Query(`SELECT `+entryCols+` FROM entries WHERE chat=? AND kind='message' AND NOT (seat=? AND agent=?) `+unreadSQL+` ORDER BY pos`,
-			ch.ID, ch.Seat, name, sql.Named("marker", start), sql.Named("old", max(oldWake, oldMarker)))
+		rows, err := tx.Query(`SELECT `+entryCols+` FROM entries WHERE chat=? AND kind='message' AND pos<=? AND NOT (seat=? AND agent=?) `+unreadSQL+` ORDER BY pos`,
+			ch.ID, ch.Cursor, ch.Seat, name, sql.Named("marker", start), sql.Named("old", max(oldWake, oldMarker)))
 		if err != nil {
 			return err
 		}

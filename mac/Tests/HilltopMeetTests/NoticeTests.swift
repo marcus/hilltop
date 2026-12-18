@@ -46,6 +46,12 @@ import XCTest
         await wait("the next shows") { seen.shown.count == 2 }
         XCTAssertEqual(seen.shown.last?.text, "Robin: Still there?")
 
+        // Closing a screen that covered the chat counts as seeing it again.
+        store.beginStarting()
+        let before = seen.cleared.count
+        store.starting = false
+        XCTAssertEqual(seen.cleared.count, before + 1)
+
         // Its notification opens it, from wherever you are.
         store.beginStarting()
         store.open(notified: kart)

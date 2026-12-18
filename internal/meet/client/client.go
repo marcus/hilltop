@@ -993,12 +993,14 @@ const SmallChat = 4
 
 // wakeRow finds what wakes a member. A person's choice sits beside their
 // agents' under no name. It is made when first needed and starts from here,
-// so nothing already in the chat is announced.
+// or from where they joined if what came before is still being fetched, so
+// nothing already in the chat is announced.
 func wakeRow(tx *sql.Tx, ch *chatRow, who string) error {
 	if who != "" {
 		return nil
 	}
-	_, err := tx.Exec(`INSERT OR IGNORE INTO agents(chat, name, mode, wake_cursor, join_wake) VALUES(?,'','',?,0)`, ch.ID, ch.Cursor)
+	_, err := tx.Exec(`INSERT OR IGNORE INTO agents(chat, name, mode, wake_cursor, join_wake)
+		SELECT chat, '', '', MAX(joined, ?), 0 FROM members WHERE chat=? AND seat=?`, ch.Cursor, ch.ID, ch.Seat)
 	return err
 }
 

@@ -6,6 +6,7 @@ package client
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -475,6 +476,31 @@ func TestPeopleAreNotified(t *testing.T) {
 	must(sam.CatchUp(ctx, chat, "", false, 0))
 	none("a message Sam has read")
 
+	// Reading starts the gathering afresh, so a burst afterwards is still one.
+	must(robin.Send(ctx, chat, "", "three", ""))
+	must(robin.Send(ctx, chat, "", "four", ""))
+	told("message", "three | four")
+
+	// A chat whose history is still arriving announces none of it.
+	lee := p.person("Lee")
+	must(lee.Join(ctx, p.invite(robin, chat, "all"), "", "", ""))
+	ch := must(lee.Store.Chat(chat))
+	ch.Cursor = 0
+	lee.Store.Update(func(tx *sql.Tx) error {
+		if err := wakeRow(tx, ch, ""); err != nil {
+			t.Fatal(err)
+		}
+		var from, old int64
+		tx.QueryRow(`SELECT wake_cursor FROM agents WHERE chat=? AND name=''`, chat).Scan(&from)
+		tx.QueryRow(`SELECT MAX(pos) FROM entries WHERE chat=? AND kind='message'`, chat).Scan(&old)
+		if from <= old {
+			t.Fatalf("Lee would be told of history: from %d, newest message %d", from, old)
+		}
+		return nil
+	})
+	must(lee.Leave(ctx, chat))
+	sam.Sync(ctx, chat)
+
 	// Past four members, people still get through. Agents do when it is for you.
 	for _, a := range []string{"Wren", "Comet"} {
 		must(robin.Bring(ctx, chat, a, ""))
@@ -505,7 +531,7 @@ func TestPeopleAreNotified(t *testing.T) {
 	told("mention", "@Sam ready?")
 
 	// The person's choice is not a member of the chat.
-	if ms := must(sam.Members(chat)); len(ms) != 5 {
+	if ms := must(sam.Members(chat)); len(ms) != 6 { // with Lee, who left
 		t.Fatalf("members: %+v", ms)
 	}
 }

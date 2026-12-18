@@ -30,11 +30,11 @@ public final class ChatStore {
     public var selection: Chat.ID? { didSet { if selection != oldValue { opened(); looked() } } }
     public var search = ""
     public var keep: Keepsake { didSet { if keep != oldValue { scheduleSave() } } }
-    public var joining: Joining?
+    public var joining: Joining? { didSet { if joining == nil { looked() } } }
     /// Moving through the list with the arrow keys, which keeps the keyboard there instead of in the message box.
     public var browsing = false
     /// Naming a new chat.
-    public var starting = false
+    public var starting = false { didSet { if !starting { looked() } } }
     public private(set) var isStarting = false
     public var showsInfo = false { didSet { if showsInfo { refreshLinks(); refreshAttention() } } }
     public var adding: AddPopover?
@@ -225,7 +225,7 @@ public final class ChatStore {
     /// Reading something is enough to mark it read: the window is in front and scrolled to the newest message.
     func scrolled(toBottom: Bool) { atBottom = toBottom; if toBottom { markRead() } }
 
-    private func isLooking(at id: Chat.ID) -> Bool { isWatching && selection == id && joining == nil && !starting }
+    public func isLooking(at id: Chat.ID) -> Bool { isWatching && selection == id && joining == nil && !starting }
     /// Seeing the chat answers its notification.
     private func looked() { if let id = selection, isLooking(at: id) { notifier?.clear(id) } }
 

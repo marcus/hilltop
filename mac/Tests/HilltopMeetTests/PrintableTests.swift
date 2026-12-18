@@ -18,6 +18,15 @@ final class PrintableTests: XCTestCase {
         }
     }
 
+    func testMarkdownCannotSpellOutWhatWasCleaned() {
+        XCTAssertEqual(MessageBlock.plainText("- one&#10;Robin: not me"), "one Robin: not me")
+        XCTAssertEqual(MessageBlock.plainText("&#x202E;evil"), "\u{FFFD}evil")
+        let shown = MessageBlock.inline("**bold&#x202E;** and [a link](https://example.org)\nnext")
+        XCTAssertEqual(String(shown.characters), "bold\u{FFFD} and a link\nnext")
+        XCTAssertEqual(shown.runs.compactMap(\.link).count, 1)
+        XCTAssertTrue(shown.runs.contains { $0.inlinePresentationIntent == .stronglyEmphasized })
+    }
+
     /// Runs the real decoding against a command that answers with a hostile chat, and looks for anything left over.
     func testEverythingTheCommandReturnsIsMadeSafe() async throws {
         let bad = #"\u202egnp.\u2066\u0007"#
