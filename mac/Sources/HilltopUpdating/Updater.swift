@@ -5,8 +5,9 @@ import Sparkle
 /// Keeps Hilltop up to date through Sparkle. Info.plist says how often it checks, that it downloads by itself,
 /// and that both the feed and the download must carry Hilltop's signature.
 ///
-/// Sparkle's own windows appear only when it needs a person, such as an administrator's password.
-@MainActor public final class Updater: NSObject, Updating, SPUUpdaterDelegate {
+/// Sparkle's own windows appear only when it needs a person, such as for an administrator's password, and only once
+/// that person has chosen Restart.
+@MainActor public final class Updater: NSObject, Updating, SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
     private let store: ChatStore
     private var sparkle: SPUStandardUpdaterController?
     private var install: (() -> Void)?
@@ -18,7 +19,7 @@ import Sparkle
     /// Begins checking, at once if the last check was more than a day ago. Does nothing in a build from source.
     public func start() {
         guard Bundle.main.object(forInfoDictionaryKey: "HilltopUpdatesEnabled") as? Bool == true else { return }
-        let sparkle = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: self, userDriverDelegate: nil)
+        let sparkle = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: self, userDriverDelegate: self)
         do { try sparkle.updater.start(); self.sparkle = sparkle; store.update = .idle } catch { store.update = .failed }
     }
 
@@ -40,6 +41,17 @@ import Sparkle
         store.update = .ready(item.displayVersionString)
         // Hilltop says so itself. Otherwise Sparkle would open a window about it after a week.
         return true
+    }
+    // Sparkle couldn't do it alone. It waits for Hilltop's button instead of opening a window over someone's typing.
+    public nonisolated var supportsGentleScheduledUpdateReminders: Bool { true }
+    public nonisolated func standardUserDriverShouldHandleShowingScheduledUpdate(_ item: SUAppcastItem, andInImmediateFocus now: Bool) -> Bool { false }
+    public nonisolated func standardUserDriverWillHandleShowingUpdate(_ handled: Bool, forUpdate item: SUAppcastItem, state: SPUUserUpdateState) {
+        let version = item.displayVersionString
+        guard !handled else { return }
+        MainActor.assumeIsolated {
+            install = { [weak self] in self?.sparkle?.checkForUpdates(nil) }
+            store.update = .ready(version)
+        }
     }
     public func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor check: SPUUpdateCheck, error: Error?) {
         install = nil

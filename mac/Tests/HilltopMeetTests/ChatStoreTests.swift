@@ -192,6 +192,16 @@ import XCTest
         XCTAssertEqual(mode, 0o600)
     }
 
+    func testDraftsOutliveAChangeInWhatIsKept() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        // Written by some other version: fields missing, one unknown and one of another kind.
+        try Data(#"{"drafts": {"kart": "Half a thought"}, "icon": 7, "later": true}"#.utf8).write(to: file)
+        let keep = Keepsake.load(file)
+        XCTAssertEqual(keep.drafts["kart"], "Half a thought")
+        XCTAssertNil(keep.icon)
+    }
+
     func testRestartingForAnUpdateKeepsDraftsOrDoesNotHappen() async throws {
         final class Updates: Updating { var restarts = 0; func check() {}; func restart() { restarts += 1 } }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), file = folder.appendingPathComponent("window.json")

@@ -25,7 +25,7 @@ The `switch` branch holds the whole change. It gives the new app and command the
 ## What is risky
 
 1. **The update feed shares an address with the server.** If `/appcast.xml` ever reaches the chat server or goes missing, nobody can update, including to a fix. Fetch it after every change to the web server.
-2. **An update now reaches everyone within about a day.** Nobody presses a button first, so a bad build spreads by itself. Only a higher build number replaces it. Try each release before publishing the feed.
+2. **An update now reaches everyone within about a day.** Nobody presses a button first, so a bad build spreads by itself. Only a higher build number replaces it, and a copy that has already downloaded the bad one installs that first. Try each release before publishing the feed.
 3. **0.7.0 ignores new links.** Pressing **Open in Hilltop** there does nothing. The join page says to update first.
 4. **Nobody on 0.7.0 is told to update.** It checks only when asked, so tell the people who use it. The two versions can't talk to each other.
 5. **Old agents and scripts stop working.** Most old commands fail with a clear message. `hilltop listen` starts and waits, but reports nothing from old chats. Give those agents a new prompt.
@@ -34,6 +34,5 @@ The `switch` branch holds the whole change. It gives the new app and command the
 ## Order on the day
 
 1. Check that the server answers on `/v1/`, its backups are current and `/appcast.xml` is the 0.7.0 feed.
-2. Merge the switch.
-3. Follow [Publish](../../guides/active/distribution.md#publish) with the tested files, website and feed last.
-4. Follow the [release checklist](../../../CONTRIBUTING.md#before-a-public-release).
+2. Follow [Publish](../../guides/active/distribution.md#publish) with the tested files. Tag the head of `switch`, then fast-forward `main` to it. The website and feed go last.
+3. Follow the [release checklist](../../../CONTRIBUTING.md#before-a-public-release).

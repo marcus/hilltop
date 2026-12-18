@@ -11,6 +11,15 @@ public struct Keepsake: Codable, Equatable, Sendable {
     public var newTitle = ""
     public init() {}
 
+    /// Takes whatever it can read. A newer Hilltop may keep more than the one that wrote this, and that must not cost anyone their drafts.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func read<T: Decodable>(_ key: CodingKeys) -> T? { try? c.decodeIfPresent(T.self, forKey: key) }
+        selection = read(.selection); icon = read(.icon)
+        drafts = read(.drafts) ?? [:]; replies = read(.replies) ?? [:]
+        name = read(.name) ?? ""; newTitle = read(.newTitle) ?? ""
+    }
+
     public static func load(_ file: URL?) -> Keepsake {
         guard let file, let data = try? Data(contentsOf: file) else { return Keepsake() }
         return (try? JSONDecoder().decode(Keepsake.self, from: data)) ?? Keepsake()

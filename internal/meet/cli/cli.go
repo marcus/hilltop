@@ -610,7 +610,7 @@ func shellQuote(s string) string {
 }
 
 // agentPage tells an agent how to get the command. The website publishes it
-// from site/next/agents.txt.
+// from site/agents.txt.
 const agentPage = "https://hilltop.opentangle.com/agents.txt"
 
 // prompt writes what a person pastes into their agent. An agent on this

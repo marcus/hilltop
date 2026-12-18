@@ -10,15 +10,17 @@ Hilltop uses [Sparkle](https://sparkle-project.org). It reads `https://hilltop.o
 
 These stay as strict as they were in 0.7.0:
 
-- The feed must carry a valid signature from Hilltop's key (`SURequireSignedFeed`).
-- The download's signature is checked before it is opened (`SUVerifyUpdateBeforeExtraction`).
-- The new app must be signed by the same developer, and a lower version is refused.
+- The feed must carry a valid signature from Hilltop's key (`SURequireSignedFeed`). A feed that fails this is ignored. If it keeps failing for weeks, Sparkle offers the update and leaves the choice to the person, so that a lost feed signature can't strand everyone. The next check still applies.
+- Every download must carry a valid signature from the same key, checked before it is opened (`SUVerifyUpdateBeforeExtraction`). There is no exception.
+- The new app's own code signature must be intact, and a lower version is refused.
 
 Sparkle sends no system profile.
 
 **Homebrew.** The app updates itself there too, and the cask says so with `auto_updates true`. Homebrew 7 compares the app that is really installed, so `brew upgrade` leaves a newer one alone and still updates an older one. `brew upgrade hilltop` works on older versions of Homebrew. Publish the cask and the feed together so that both offer the same build.
 
-**Without permission to write.** If Hilltop belongs to another account on the Mac, Sparkle opens its own window and macOS asks for an administrator.
+**Without permission to write.** If Hilltop belongs to another account on the Mac, **Restart** opens Sparkle's window and macOS asks for an administrator.
+
+**A bad release.** Publish a fix with a higher build number at once. A copy that has already downloaded the bad one installs it the next time it quits, then finds the fix at its next daily check.
 
 **From 0.7.0.** That version looks only when someone chooses **Check for Updates…**. Updates only go forward, so a bad release is fixed by a higher build number.
 
@@ -75,10 +77,11 @@ Try the result before publishing, on a spare Mac or a virtual machine: an update
 
 ## Publish
 
-1. Tag the commit and create the GitHub release with the Mac ZIP, `SHA256SUMS`, and both Linux commands with their checksums. Download them again and compare.
-2. Put the cask in `marcus/homebrew-tap` as `Casks/hilltop.rb`.
-3. Publish the [website](website.md). It includes the feed, so this is the moment people get the update.
-4. Fetch the feed and the ZIP from their public addresses and verify both signatures.
+1. Tag the release commit and create the GitHub release with the Mac ZIP, `SHA256SUMS`, and both Linux commands with their checksums. Download them again and compare.
+2. Put that commit on `main`, because the README and website link to the release and the guides.
+3. Put the cask in `marcus/homebrew-tap` as `Casks/hilltop.rb`.
+4. Publish the [website](website.md). It includes the feed, so this is the moment people get the update.
+5. Fetch the feed and the ZIP from their public addresses and verify both signatures.
 
 The README, website, feed and cask must all name the same ZIP. Never replace a published file.
 

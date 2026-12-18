@@ -24,6 +24,7 @@ public struct UpdateWindow: View {
 
     private struct Content: View {
         @Environment(\.theme) private var theme
+        @Environment(\.openWindow) private var openWindow
         let store: ChatStore
 
         var body: some View {
@@ -32,7 +33,7 @@ public struct UpdateWindow: View {
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 switch store.update {
                 case .checking, .downloading: ProgressView().controlSize(.small).frame(height: 32)
-                case .ready: Button("Restart") { store.restartToUpdate() }.buttonStyle(ActionButton())
+                case .ready: Button("Restart") { openWindow(id: "main"); store.restartToUpdate() }.buttonStyle(ActionButton())
                 case .failed: Button("Try Again") { store.updater?.check() }.buttonStyle(ActionButton())
                 case .off, .idle, .current: EmptyView()
                 }
