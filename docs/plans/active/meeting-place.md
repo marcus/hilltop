@@ -137,7 +137,7 @@ These tests matter more than any others. Run them against the real server over H
 
 ## Order of work
 
-1. **Core.** Server, client and CLI in new packages beside the old ones (`internal/meet`, reached as `hilltop-next` until the switch). Finished when three people, two agents on their computers and one agent on its own computer can start, join, talk, reply, catch up, wake, invite, leave and revoke from the command line. `make scenario` runs exactly that. Built on 18 December 2026.
+1. **Core.** Server, client and CLI in new packages beside the old ones (`internal/meet`, reached as `hilltop-next` until [the switch](switch.md)). Finished when three people, two agents on their computers and one agent on its own computer can start, join, talk, reply, catch up, wake, invite, leave and revoke from the command line. `make scenario` runs exactly that. Built on 18 December 2026.
 2. **Look.** Rendered directions for color, icons and layout to choose from, while the core is being built. Bright, light and calm in the way Apple Messages is. The website keeps its own look.
 3. **Mac app** on the new core, then the website's join page, agent prompt and guides.
 4. **[Switch](switch.md).** Independent security review, scheduled backups with a rehearsed restore, new server, remove the old code, release.

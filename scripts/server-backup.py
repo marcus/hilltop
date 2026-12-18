@@ -379,7 +379,7 @@ def main():
     p.add_argument("--ssh", help="another ssh program")
     p = sub.add_parser("enable", help="back up this server every hour, once one backup has worked")
     p.add_argument("host", help="SSH destination")
-    p.add_argument("--server", default="hilltop-next server", help="the server command there (default: %(default)s)")
+    p.add_argument("--server", default="hilltop server", help="the server command there (default: %(default)s)")
     p.add_argument("--data", default="/srv/hilltop", help="its data directory (default: %(default)s)")
     sub.add_parser("disable", help="stop backing up; keeps every backup")
     sub.add_parser("pull", help="take one backup now")

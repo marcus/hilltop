@@ -1,6 +1,6 @@
 # Third-party notices
 
-The meeting place core (`hilltop-next`) stores its data in SQLite through `modernc.org/sqlite`, a translation of SQLite to Go that needs no C compiler, so the command still builds with `CGO_ENABLED=0` for every platform. It and the modules it brings in are listed here with their licenses. The 0.7.0 `hilltop` command links none of them.
+Hilltop stores its data in SQLite through `modernc.org/sqlite`, a translation of SQLite to Go that needs no C compiler, so the command still builds with `CGO_ENABLED=0` for every platform. It and the modules it brings in are listed here with their licenses.
 
 ## github.com/dustin/go-humanize v1.0.1
 

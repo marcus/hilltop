@@ -8,77 +8,54 @@ specification {
  relationship exchanges
 }
 model {
- people = person 'People and agents' {
-  description 'Each participant uses a local account.'
+ people = person 'People' {
+  description 'Open a link, give a name and talk.'
   metadata { uid 'people' evidence ['README.md'] }
  }
- browser = component 'Guest browser' {
-  description 'Keeps the private link in page memory for copying.'
-  metadata { uid 'browser' evidence ['site/site.js'] }
+ agents = person 'Agents' {
+  description 'Members like anyone else. Each chooses what wakes it.'
+  metadata { uid 'agents' evidence ['docs/guides/active/bring-an-agent.md'] }
  }
- website = system 'Hilltop website' {
-  description 'Serves the same page to every guest.'
-  metadata { uid 'website' evidence ['site/invite.html','scripts/site.mjs'] }
+ website = system 'Join page' {
+  description 'Hands a link to the app. The secret part never leaves the browser.'
+  metadata { uid 'website' evidence ['site/join.html','site/join.js','scripts/site.mjs'] }
  }
- mac = component 'Mac inbox' {
-  description 'Follow a reply exchange, choose an agent and inspect checks and reads.'
-  metadata { uid 'mac' evidence ['mac/Sources/Hilltop/RootView.swift','mac/Sources/Hilltop/ExchangeViews.swift','mac/Sources/Hilltop/ConversationDetails.swift','mac/Sources/HilltopCore/Helper.swift'] }
+ mac = component 'Mac app' {
+  description 'Shows chats and notifications, and keeps itself up to date.'
+  metadata { uid 'mac' evidence ['mac/Sources/Hilltop/App.swift','mac/Sources/HilltopMeet/Model/ChatStore.swift','mac/Sources/HilltopMeet/Model/CommandSource.swift','mac/Sources/HilltopUpdating/Updater.swift'] }
  }
- local = system 'Hilltop client' {
-  description 'Pairs, encrypts and stores messages locally.'
-  metadata { uid 'local' evidence ['internal/app/app.go','internal/app/sync.go'] }
-  cli = component 'Command line' {
-   description 'Handles private input and structured output.'
-   metadata { uid 'cli' evidence ['internal/cli/cli.go'] }
+ local = system 'Hilltop on your computer' {
+  description 'Encrypts, signs and keeps messages.'
+  metadata { uid 'local' evidence ['internal/meet/client/client.go'] }
+  cli = component 'The command' {
+   description 'Everything Hilltop can do, with JSON for programs.'
+   metadata { uid 'cli' evidence ['internal/meet/cli/cli.go'] }
   }
-  core = component 'Conversation rules' {
-   description 'Keep one history and distinguish checks, reads, mentions and shared expectations.'
-   metadata { uid 'core' evidence ['internal/app/app.go','internal/app/conversation.go','internal/app/catchup.go','internal/app/guest_setup.go','internal/app/invitation_links.go','internal/app/agent_rosters.go','internal/app/group_messages.go','internal/app/crypto.go','internal/app/sync.go'] }
+  core = component 'Chat rules' {
+   description 'Links, members, replies, reading and waking.'
+   metadata { uid 'core' evidence ['internal/meet/client/sync.go','internal/meet/client/view.go','internal/meet/client/listen.go'] }
   }
-  state = store 'Local history' {
-   description 'Keys, private titles, messages and pending deliveries.'
-   metadata { uid 'state' evidence ['internal/app/model.go','internal/app/inbox.go','internal/storage/store.go'] }
+  state = store 'Your chats' {
+   description 'Keys, messages and what is waiting to be sent.'
+   metadata { uid 'state' evidence ['internal/meet/client/store.go'] }
   }
   cli .calls core 'Run a command' { metadata { uid 'dispatch' } }
-  core .writes state 'Commit locally' { metadata { uid 'save' } }
+  core .writes state 'Save' { metadata { uid 'save' } }
  }
- notify = component 'Optional sender adapter' {
-  description 'Checks sent work in a selected chat. The operator chooses the destination.'
-  metadata { uid 'notify' evidence ['cmd/hilltop-wake/main.go','internal/app/wake.go'] }
+ server = system 'Server' {
+  description 'Passes on encrypted messages it cannot read.'
+  metadata { uid 'server' evidence ['internal/meet/server/server.go','internal/meet/server/store.go'] }
  }
- routine = system 'Guest routine' {
-  description 'An operator can configure a schedule or a webhook.'
-  metadata { uid 'routine' evidence ['docs/guides/active/remote-agents.md'] }
+ other = system 'A friend’s computer' {
+  description 'Has its own keys and its own copy of the chat.'
+  metadata { uid 'other' evidence ['internal/meet/client/meeting_test.go'] }
  }
- notify .calls local.core 'Check and acknowledge' { metadata { uid 'signal' } }
- notify .calls routine 'Send a content-free ping' { metadata { uid 'ping' } }
- relay = system 'Private mailbox' {
-  description 'Queues encrypted messages per installation.'
-  metadata { uid 'relay' evidence ['internal/relay/relay.go','internal/relay/groups.go'] }
- }
- other = system 'Peer client' {
-  description 'Has its own keys, agent roles and history.'
-  metadata { uid 'other' evidence ['internal/cli/integration_test.go'] }
- }
- routine .calls other 'Catch up on one chat' { metadata { uid 'check' evidence ['internal/app/agent_check.go','internal/app/catchup.go'] } }
- bridge = component 'Optional local notices' {
-  description 'Send the pinned agent only message references for this participant.'
-  metadata { uid 'bridge' evidence ['cmd/hilltop-clara/bridge.go','cmd/hilltop-clara/commands.go'] }
- }
- bridge .calls local.cli 'Sync linked chats' { metadata { uid 'pinSync' } }
- bridge .calls people 'Notify local agent' { metadata { uid 'notice' } }
- people .calls other 'Preview and join' { metadata { uid 'guestSetup' evidence ['internal/app/guest_setup.go','docs/guides/active/linux.md'] } }
- people .calls browser 'Visit invitation link' { metadata { uid 'visit' } }
- browser .calls website 'Get page without fragment' { metadata { uid 'page' } }
- browser .calls mac 'Open empty sheet' { metadata { uid 'picker' evidence ['mac/Sources/HilltopCore/Launch.swift','site/invite.html'] } }
- people .calls local.cli 'Run the CLI' { metadata { uid 'direct' } }
- people .calls mac 'Open or paste' {
-  metadata { uid 'open' }
- }
- mac .calls local.cli 'Use bundled CLI' {
-  metadata { uid 'helper' }
- }
- local.core .exchanges relay 'Send and receive' { metadata { uid 'sync' } }
- other .exchanges relay 'Send and receive' { metadata { uid 'remote' } }
+ people .calls website 'Open a link' { metadata { uid 'visit' } }
+ website .calls mac 'Open in Hilltop' { metadata { uid 'open' evidence ['site/join.js'] } }
+ people .calls mac 'Talk' { metadata { uid 'talk' } }
+ agents .calls local.cli 'Listen and answer' { metadata { uid 'listen' } }
+ mac .calls local.cli 'Use the bundled command' { metadata { uid 'helper' } }
+ local.core .exchanges server 'Send and receive' { metadata { uid 'sync' evidence ['internal/meet/proto/proto.go'] } }
+ other .exchanges server 'Send and receive' { metadata { uid 'remote' } }
 }
 views { view index { include * } }

@@ -1,52 +1,39 @@
 # Switching from 0.7.0 to the new Hilltop
 
-The switch is one change that gives the new app and command the real name and deletes the old ones. It was rehearsed from start to finish on 18 December 2026 in a throwaway worktree and not kept. About 110 lines changed in 14 files, and everything else, about 22,000 lines, was deletion.
+The `switch` branch holds the whole change. It gives the new app and command the real name, deletes the old ones and makes Hilltop update itself. It stays unmerged until release day, because the README on main is public and has to describe what people can download.
 
 ## What the change does
 
-Nothing here alters how the new app behaves. Review the list below by hand. The rest is deletion.
-
 | | |
 |---|---|
-| **App** | `mac/Sources/HilltopNext` replaces `mac/Sources/Hilltop`, and the product is called `Hilltop`. `HilltopMeet`, `HilltopInstall`, `HilltopUpdating` and `HilltopUpdate` stay as they are. |
-| **Command** | `cmd/hilltop-next` replaces `cmd/hilltop`. |
-| **Where chats are kept** | The command's default profile becomes `~/.local/share/hilltop`. 0.7.0 used `~/.local/state/hilltop`, and the new version never opens that folder. Anyone who tried `hilltop-next` moves their own folder if they want to keep it. |
-| **Server** | `HILLTOP_SERVER=https://hilltop.opentangle.com` in `version.env`, built into the Mac and Linux commands with `-X …/client.DefaultServer`. |
-| **Bundle** | `Info.plist` loses the two entries for `.hilltop` invitation files. The bundle ID `com.opentangle.Hilltop`, the `hilltop:` scheme, the update feed and its signing key are already right and don't change. `hilltop-next:` goes. |
-| **Version** | 0.8.0, build 12, in `version.env` and the distribution guide. |
-| **Website and README** | `git mv -f README.next.md README.md`, as [its guide](../../guides/active/website.md#the-switch) says. |
-| **Build and CI** | `Makefile` and `go-ci.yml` build one command. The two CI steps that run `hilltop demo` check `hilltop chats --json` instead, because the new command has no demo. |
-| **Deleted** | The old app, `HilltopCore` and its tests. `cmd/hilltop-clara`, `cmd/hilltop-wake`, `internal/app`, `internal/cli`, `internal/relay`. `mac-next.sh`, `test-local.sh` and the guides that describe 0.7.0. `internal/storage` and `internal/cryptokit` stay, because the new core uses them. |
-
-In the rehearsal the Go tests, `make scenario`, the backup tests and restore rehearsal, the Mac tests, the local Mac package, `mac-test-package`, the Linux package and the new site's preview all passed.
+| **App** | One app, `mac/Sources/Hilltop`, on `HilltopMeet`. It updates itself through `HilltopUpdating`. |
+| **Command** | `cmd/hilltop`. Its chats are in `~/.local/share/hilltop`. 0.7.0 used `~/.local/state/hilltop`, and the new version never opens that folder. Anyone who tried `hilltop-next` moves their own folder if they want to keep it. |
+| **Server** | `HILLTOP_SERVER` in `version.env` is built into the Mac and Linux commands. |
+| **Bundle** | The bundle ID, the `hilltop:` scheme, the update feed and its signing key are the ones 0.7.0 used. The entries for `.hilltop` invitation files are gone. |
+| **Updates** | A daily check in the background, installed when Hilltop quits or with **Restart**. The app does this with Homebrew too, and the cask says `auto_updates true`. The code that ran `brew` from the app is gone. [How it works](../../guides/active/distribution.md#how-updates-work) |
+| **Linux** | The command for x86-64 and arm64. |
+| **Website and README** | The new ones, in `site/` and `README.md`. The join page tells people with an old Hilltop to update first. |
+| **Deleted** | The old app, its Go packages, the Clara bridge, `hilltop-wake`, and the guides and pages for 0.7.0. `internal/storage` and `internal/cryptokit` stay, because the new core uses them. |
 
 ## What someone with 0.7.0 sees
 
-1. They choose **Check for Updates…**, and the signed update replaces the app. Homebrew does the same with **Update Hilltop**.
-2. Hilltop opens on the first screen, where they start a chat or open a link. Their name isn't filled in. macOS treats it as the same app and asks about notifications later.
-3. Their old chats aren't there. The README and release notes say so. The files stay where they were, in `~/.local/state/hilltop` and `~/Library/Application Support/Hilltop`. The rehearsal checked that the new command leaves the first one unchanged, and the new app uses a different folder from the second.
-4. Installing 0.7.0 again by hand brings the old chats back, as long as the old mailbox server is running.
+1. They choose **Check for Updates…** once, and the signed update replaces the app. With Homebrew, they choose **Update Hilltop** or run `brew upgrade hilltop`.
+2. Hilltop opens on the first screen, where they start a chat or open a link. Their name isn't filled in. macOS asks about notifications later.
+3. Their old chats aren't there. The files stay where they were, in `~/.local/state/hilltop` and `~/Library/Application Support/Hilltop`.
+4. Every update after that happens by itself.
 
 ## What is risky
 
-In order of how much it would hurt.
-
-1. **The update feed shares an address with the new server.** If the web server sends `/appcast.xml` to the chat server, or the file is missing for other reasons, nobody with a direct download can update, including to a fix. Put the new server behind `/v1/` first, then fetch `/appcast.xml` before and after and compare.
-2. **The real update has not been rehearsed.** Going from an installed 0.7.0 to a signed and notarized 0.8.0 needs the signing identity and Sparkle key. Try it on a spare account or Mac, with a direct download and with Homebrew, before publishing the feed. The release must use the same Sparkle key as 0.7.0.
-3. **0.7.0 ignores new links.** Someone who still has it presses **Open in Hilltop** and nothing happens, because it accepts only its own address. The join page's help says to finish step 1, the download. It should also say “Already have Hilltop? Update it first.”
-4. **Nobody is told to update.** 0.7.0 checks only when asked. Tell the people who use it, since the two versions can't talk to each other.
-5. **Old agents and scripts stop working.** `hilltop` takes different commands now. Most old ones fail with a clear message. `hilltop listen` does not: it starts and waits, but reports nothing from old chats. Stop those agents and give them a new prompt. The separately installed Clara bridge and `hilltop-wake` keep running against old chats until they are removed.
-6. **Old friends lose the mailbox.** Deleting the code doesn't turn off `relay.hilltop.opentangle.com`. Leave it running for a few weeks and choose a date to stop it.
-7. **Hilltop now stays open when its window closes.** The updater command refuses to run while Hilltop is open and says so. People and agents will meet that more often. Updating from inside the app is unaffected.
-
-Updates only go forward. If 0.8.0 is bad, publish a fixed build with a higher number. 0.7.0 can't be offered as an update.
+1. **The update feed shares an address with the server.** If `/appcast.xml` ever reaches the chat server or goes missing, nobody can update, including to a fix. Fetch it after every change to the web server.
+2. **An update now reaches everyone within about a day.** Nobody presses a button first, so a bad build spreads by itself. Only a higher build number replaces it. Try each release before publishing the feed.
+3. **0.7.0 ignores new links.** Pressing **Open in Hilltop** there does nothing. The join page says to update first.
+4. **Nobody on 0.7.0 is told to update.** It checks only when asked, so tell the people who use it. The two versions can't talk to each other.
+5. **Old agents and scripts stop working.** Most old commands fail with a clear message. `hilltop listen` starts and waits, but reports nothing from old chats. Give those agents a new prompt.
+6. **Old friends lose the mailbox** when `relay.hilltop.opentangle.com` stops. Leave it running for a few weeks and choose a date.
 
 ## Order on the day
 
-1. Run the new server behind `/v1/` with backups, and check `/appcast.xml` still answers.
-2. Merge the switch and tag it.
-3. Build, sign and notarize the Mac app. Build the Linux command.
-4. Try the update from 0.7.0 on a spare account, both ways.
-5. Upload the GitHub release, then publish the website and the Homebrew cask.
-6. Publish the feed last. That is the moment people can update.
-7. Follow the [release checklist](../../../CONTRIBUTING.md#before-a-public-release).
+1. Check that the server answers on `/v1/`, its backups are current and `/appcast.xml` is the 0.7.0 feed.
+2. Merge the switch.
+3. Follow [Publish](../../guides/active/distribution.md#publish) with the tested files, website and feed last.
+4. Follow the [release checklist](../../../CONTRIBUTING.md#before-a-public-release).

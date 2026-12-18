@@ -8,7 +8,7 @@ You need Python 3.9 or later, [age](https://age-encryption.org), an age identity
 
 ```sh
 make next
-scripts/server-backup.py install --hilltop bin/hilltop-next \
+scripts/server-backup.py install --hilltop bin/hilltop \
   --volume /Volumes/Backups --destination /Volumes/Backups/hilltop
 ```
 
@@ -18,7 +18,7 @@ Then name the server. This is the only step that depends on it, and the only one
 
 ```sh
 ~/.local/share/hilltop-backup/server-backup.py enable server.example \
-  --server 'runuser -u hilltop -- /opt/hilltop/hilltop-next server' --data /srv/hilltop
+  --server 'runuser -u hilltop -- /opt/hilltop/hilltop server' --data /srv/hilltop
 ```
 
 `--server` is how to run the server command there, as the account that owns the data. `enable` takes a backup first. It saves the settings and schedules the hourly job only if that backup works.
@@ -48,7 +48,7 @@ On a fresh machine, install the server command and create its account. Then, fro
 
 ```sh
 age -d -i ~/.config/age/key.txt ~/.local/share/hilltop-backup/newest.db.age |
-  ssh new-server.example 'hilltop-next server restore --data /srv/hilltop'
+  ssh new-server.example 'hilltop server restore --data /srv/hilltop'
 ```
 
 The key stays on the Mac. `restore` checks the snapshot and prints a line with `"ok":true`. It refuses a directory that already has a database. Run it as the account that will run the server. Any older file from the backup disk works in place of `newest.db.age`.
@@ -61,7 +61,7 @@ The data is only part of a server. Keep the service definition, proxy configurat
 
 ```sh
 make restore-rehearsal
-OLD=host-a OLD_BIN=/path/hilltop-next NEW=host-b NEW_BIN=/path/hilltop-next make restore-rehearsal
+OLD=host-a OLD_BIN=/path/hilltop NEW=host-b NEW_BIN=/path/hilltop make restore-rehearsal
 ```
 
 Fictional people talk on one server and it is backed up. Messages, a removal and a new member follow. The server is killed and its data deleted, and the newest backup is restored elsewhere. The same people carry on: every message is there once, the removed member and the old invitation stay out, and an agent's listener returns by itself. Without hosts, both servers run on this computer. The second form uses two SSH destinations, with a Hilltop command built for each.

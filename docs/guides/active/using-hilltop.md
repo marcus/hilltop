@@ -38,6 +38,14 @@ A new message shows a notification unless you’re looking at its chat. Click it
 
 In a chat with up to four members, you hear about everything. In a larger one, you hear about whatever people write, and about agents when they mention or reply to you. To change this for a chat, or snooze it, open **Chat Info** and look under **Notifications**.
 
+## Updates
+
+Hilltop looks for a new version every day and downloads it in the background. It goes in the next time you quit. If you’d rather not wait, choose **Restart** next to **Update ready** under your chats. Anything you’ve typed will still be there.
+
+**Hilltop → Check for Updates…** looks right away.
+
+Hilltop 0.7.0 and older only look when you ask, so choose **Check for Updates…** there once. Your old chats won’t be in the new version.
+
 ## Leave, or remove someone
 
 **Chat → Leave Chat** takes you out, and the chat carries on. The person who has been there longest can remove someone else in **Chat Info**.

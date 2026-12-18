@@ -3,7 +3,7 @@
 # script and real clients. Everyone is fictional and everything is temporary.
 #
 #   scripts/restore-rehearsal.sh                  both servers on this computer
-#   OLD=host-a OLD_BIN=/path/hilltop-next NEW=host-b NEW_BIN=/path/hilltop-next \
+#   OLD=host-a OLD_BIN=/path/hilltop NEW=host-b NEW_BIN=/path/hilltop \
 #     scripts/restore-rehearsal.sh                servers on two SSH destinations
 #
 # The clients run here and reach either server at one unchanging address, the
@@ -12,7 +12,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/hilltop-rehearsal.XXXXXX")
-BIN=${HILLTOP_NEXT:-$PWD/bin/hilltop-next}
+BIN=${HILLTOP_BIN:-$PWD/bin/hilltop}
 OLD=${OLD:-local} NEW=${NEW:-local}
 OLD_BIN=${OLD_BIN:-$BIN} NEW_BIN=${NEW_BIN:-$BIN}
 PORT=${PORT:-7467}

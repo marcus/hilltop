@@ -20,29 +20,32 @@ jobs:
       - run: make test vet cross-build
       - name: Run the meeting place scenario with real processes
         run: make scenario
-      - name: Package and exercise the Linux guest
+      - name: Package the Linux command and start a chat with it
         if: runner.os == 'Linux'
         run: |
           ./scripts/linux-package.sh
           source packaging/macos/version.env
           cd dist/linux-release
-          sha256sum -c "hilltop-$HILLTOP_VERSION-linux-amd64.sha256"
-          "./hilltop-$HILLTOP_VERSION-linux-amd64" demo --json | python3 -c 'import json, sys; assert json.load(sys.stdin)["chat"]["status"] == "connected"'
-      - name: Build and check the website, and the next one
-        run: |
-          node scripts/site.mjs preview dist/site-preview
-          node scripts/site.mjs preview dist/site-next-preview --next
-          node scripts/site.mjs release dist/site-next-release --next
-      - name: Test both Mac apps against their commands
+          sha256sum -c ./*.sha256
+          file "hilltop-$HILLTOP_VERSION-linux-arm64" | grep -q 'ARM aarch64.*statically linked'
+          cp "hilltop-$HILLTOP_VERSION-linux-amd64" "$RUNNER_TEMP/hilltop"
+          cd ../..
+          HILLTOP_BIN="$RUNNER_TEMP/hilltop" ./scripts/meeting-scenario.sh
+      - name: Build and check the website
+        run: node scripts/site.mjs preview dist/site-preview
+      - name: Test the Mac app against the command
         if: runner.os == 'macOS'
         run: |
           make build
-          CGO_ENABLED=0 go build -o bin/hilltop-next ./cmd/hilltop-next
-          HILLTOP_TEST_HELPER="$PWD/bin/hilltop" HILLTOP_NEXT_HELPER="$PWD/bin/hilltop-next" swift test --package-path mac --disable-keychain --disable-netrc -j 2
+          HILLTOP_TEST_HELPER="$PWD/bin/hilltop" swift test --package-path mac --disable-keychain --disable-netrc -j 2
+      - name: Check the update settings and the Homebrew cask
+        if: runner.os == 'macOS'
+        run: |
+          ./scripts/mac-sparkle.sh dist/sparkle-tools
+          ./scripts/mac-test-updates.sh dist/sparkle-tools
       - name: Verify the self-contained Mac bundle
         if: runner.os == 'macOS' && runner.arch == 'ARM64'
         run: |
           make mac-local
           codesign --verify --deep --strict dist/mac-local/Hilltop.app
-          dist/mac-local/Hilltop.app/Contents/Helpers/hilltop demo --json > "$RUNNER_TEMP/example.json"
-          python3 -c 'import json, sys; d=json.load(open(sys.argv[1])); assert d["chat"]["status"]=="connected" and len(d["messages"])==2' "$RUNNER_TEMP/example.json"
+          HILLTOP_HOME="$RUNNER_TEMP/empty" dist/mac-local/Hilltop.app/Contents/Helpers/hilltop chats --local --json | python3 -c 'import json, sys; assert json.load(sys.stdin) == []'

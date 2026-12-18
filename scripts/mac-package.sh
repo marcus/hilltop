@@ -55,6 +55,7 @@ parent=$(cd "$(dirname "$output")" && pwd -P)
 output="$parent/$(basename "$output")"
 work=$(mktemp -d "$parent/.hilltop-package.XXXXXX")
 trap 'rm -rf "$work"' EXIT
+server="-X github.com/marcus/hilltop/internal/meet/client.DefaultServer=$HILLTOP_SERVER"
 if [[ -z "$app_binary" ]]; then
     [[ -f "$root/mac/Package.swift" ]] || fail 'missing mac/Package.swift'
     export MACOSX_DEPLOYMENT_TARGET=14.0
@@ -72,7 +73,7 @@ if [[ -z "$app_binary" ]]; then
     if [[ ! -d "$sparkle_framework" ]]; then
         sparkle_framework=$(find "$root/mac/.build/packaging/artifacts" -type d -name Sparkle.framework -print -quit)
     fi
-    (cd "$root" && GOMAXPROCS=2 CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -p 2 -trimpath -buildvcs=false -ldflags='-s -w -buildid=' -o "$work/hilltop" ./cmd/hilltop) >&2
+    (cd "$root" && GOMAXPROCS=2 CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -p 2 -trimpath -buildvcs=false -ldflags="-s -w -buildid= $server" -o "$work/hilltop" ./cmd/hilltop) >&2
     helper_binary="$work/hilltop"
 fi
 app="$work/ready/Hilltop.app"

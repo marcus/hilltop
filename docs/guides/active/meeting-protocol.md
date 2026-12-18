@@ -1,6 +1,6 @@
 # The meeting place server protocol
 
-This is what a client says to a Hilltop meeting place server. The Go client in `internal/meet/client` speaks it, and a phone app could speak it directly. The shapes are in `internal/meet/proto`. It is protocol 1 and lives under `/v1`. The 0.7.0 relay protocol is a different thing and is described in [protocol.md](protocol.md).
+This is what a client says to a Hilltop meeting place server. The Go client in `internal/meet/client` speaks it, and a phone app could speak it directly. The shapes are in `internal/meet/proto`. It is protocol 1 and lives under `/v1`.
 
 Requests and answers are JSON over HTTPS. Plain HTTP is accepted only on a loopback address.
 

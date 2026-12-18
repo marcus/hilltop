@@ -5,7 +5,7 @@ This guide is for an operator. It deploys nothing. Use loopback addresses and te
 ## Run
 
 ```sh
-hilltop-next server run --data /srv/hilltop --listen 127.0.0.1:7460
+hilltop server run --data /srv/hilltop --listen 127.0.0.1:7460
 ```
 
 The data directory must be private (0700) and holds one SQLite database. The first line of output is `{"listening":"http://127.0.0.1:7460"}`. Keep the listener on loopback, behind an HTTPS reverse proxy.
@@ -15,7 +15,7 @@ The data directory must be private (0700) and holds one SQLite database. The fir
 Use these settings and `--behind-proxy` together:
 
 ```sh
-hilltop-next server run --data /srv/hilltop --listen 127.0.0.1:7460 --behind-proxy
+hilltop server run --data /srv/hilltop --listen 127.0.0.1:7460 --behind-proxy
 ```
 
 ```nginx
@@ -60,8 +60,8 @@ The database holds sealed messages, sealed names and hashed credentials. It hold
 ## Back up
 
 ```sh
-ssh server 'hilltop-next server snapshot --data /srv/hilltop' > snapshot.db
-hilltop-next server check snapshot.db
+ssh server 'hilltop server snapshot --data /srv/hilltop' > snapshot.db
+hilltop server check snapshot.db
 ```
 
 `snapshot` writes a consistent copy to standard output while the server keeps running. `check` proves the file is a whole Hilltop database and prints one line of JSON:
@@ -79,8 +79,8 @@ It exits 1 with `"ok":false` and a `problem` otherwise. Count a backup only afte
 On a fresh machine, into an empty directory:
 
 ```sh
-hilltop-next server restore --data /srv/hilltop < snapshot.db
-hilltop-next server run --data /srv/hilltop --listen 127.0.0.1:7460
+hilltop server restore --data /srv/hilltop < snapshot.db
+hilltop server run --data /srv/hilltop --listen 127.0.0.1:7460
 ```
 
 `restore` refuses a directory that already has a database. It prints the same report as `check`.

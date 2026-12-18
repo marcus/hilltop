@@ -45,6 +45,7 @@ struct Sidebar: View {
                 Label("Not connected. Trying again…", systemImage: "wifi.slash").font(.system(size: 11.5)).foregroundStyle(Color(theme.secondary))
                     .padding(.vertical, 10).frame(maxWidth: .infinity)
             }
+            if store.update.isReady { UpdateNote(store: store) }
         }
         .frame(width: Metrics.sidebar).background(Color(theme.sidebar))
     }

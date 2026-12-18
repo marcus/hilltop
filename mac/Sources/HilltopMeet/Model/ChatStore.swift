@@ -47,6 +47,8 @@ public final class ChatStore {
 
     /// Shows notifications. Nil in tests and renders.
     @ObservationIgnored public var notifier: (any Notifying)?
+    @ObservationIgnored public weak var updater: (any Updating)?
+    public var update = AppUpdate.off
 
     private let source: ChatSource
     private let file: URL?
@@ -314,7 +316,7 @@ public final class ChatStore {
     /// Accepts a link as it was sent, or wrapped in the app's own scheme by the web page. Anything else is ignored.
     public nonisolated static func link(in text: String) -> String? {
         var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        for scheme in ["hilltop-next:", "hilltop:"] where s.hasPrefix(scheme) { s = String(s.dropFirst(scheme.count)) }
+        for scheme in ["hilltop:"] where s.hasPrefix(scheme) { s = String(s.dropFirst(scheme.count)) }
         guard let url = URL(string: s), ["https", "http"].contains(url.scheme), url.path.hasSuffix("/join"), url.fragment?.isEmpty == false else { return nil }
         return s
     }
@@ -468,4 +470,10 @@ public final class ChatStore {
         }
     }
     @discardableResult public func saveNow() -> Bool { saving?.cancel(); return keep.save(file) }
+
+    /// Quits, installs the update and opens again. Unsent words come back as they were.
+    public func restartToUpdate() {
+        guard update.isReady else { return }
+        if saveNow() { updater?.restart() } else { problem = "Hilltop couldn’t save your drafts, so it didn’t restart. Check that your disk isn’t full and try again." }
+    }
 }

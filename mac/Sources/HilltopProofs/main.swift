@@ -47,6 +47,9 @@ import SwiftUI
     let busy = await store(Sample.source())
     busy.keep.drafts["kart"] = "I can draw the skid marks tonight."
     try await shoot(MainWindow(store: busy), "4-busy-chat", to: out)
+    busy.update = .ready("0.8.1")
+    try await shoot(MainWindow(store: busy), "10-update-ready", to: out)
+    busy.update = .idle
     _ = await busy.makeLink(sharingEverything: false)
     busy.showsInfo = true
     try await shoot(MainWindow(store: busy), "5-chat-info", to: out)

@@ -9,8 +9,8 @@ Earlier versions drifted into approvals, special files, confirmation rituals and
 - Is it guarding against someone who was invited? That’s a matter between people. Guard against people who weren’t.
 - Can someone without an invitation see or hear anything? Then stop and fix that first.
 
-Follow [the plan for the next version](docs/plans/active/meeting-place.md). Do not extend the 0.7.0 pairing, group or sender file code.
+Follow [the meeting place plan](docs/plans/active/meeting-place.md). The pairing, group and sender file code from 0.7.0 is gone. Don’t bring it back.
 
 Follow [the contributor guide](CONTRIBUTING.md). Keep conversation behavior in the shared Go client, available to people and agents through the same rules. Verify with fictional participants and temporary profiles. A working installation and a live invitation belong to their owner.
 
-For every release, follow the [public documentation checklist](CONTRIBUTING.md#before-a-public-release). Read the README, homepage and invitation page together. Show the first steps in the Mac app before asking anyone to use a terminal. Link to the detailed guides where someone might need them.
+For every release, follow the [public documentation checklist](CONTRIBUTING.md#before-a-public-release). Read the README, homepage and join page together. Show the first steps in the Mac app before asking anyone to use a terminal. Link to the detailed guides where someone might need them.

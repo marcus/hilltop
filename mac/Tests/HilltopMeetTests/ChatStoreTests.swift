@@ -61,7 +61,7 @@ import XCTest
 
     func testLinks() {
         let link = "https://chat.example.org/join#abc"
-        for text in [link, " \(link)\n", "hilltop:\(link)", "hilltop-next:\(link)"] { XCTAssertEqual(ChatStore.link(in: text), link) }
+        for text in [link, " \(link)\n", "hilltop:\(link)"] { XCTAssertEqual(ChatStore.link(in: text), link) }
         for text in ["", "hello", "file:///join#a", "https://chat.example.org/join", "https://chat.example.org/#a", "hilltop:rm"] { XCTAssertNil(ChatStore.link(in: text), text) }
     }
 
@@ -190,6 +190,30 @@ import XCTest
         XCTAssertEqual(again.keep.drafts["kart"], "Half a thought")
         let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int
         XCTAssertEqual(mode, 0o600)
+    }
+
+    func testRestartingForAnUpdateKeepsDraftsOrDoesNotHappen() async throws {
+        final class Updates: Updating { var restarts = 0; func check() {}; func restart() { restarts += 1 } }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), file = folder.appendingPathComponent("window.json")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = await ready(Sample.source(), file: file), updates = Updates()
+        store.updater = updates
+        store.keep.drafts["kart"] = "Half a thought"
+        store.restartToUpdate()
+        XCTAssertEqual(updates.restarts, 0, "nothing is ready")
+
+        store.update = .ready("0.8.1")
+        store.restartToUpdate()
+        XCTAssertEqual(updates.restarts, 1)
+        XCTAssertEqual(Keepsake.load(file).drafts["kart"], "Half a thought")
+
+        // A file where the folder should be, so nothing can be saved.
+        try FileManager.default.removeItem(at: folder)
+        try Data().write(to: folder)
+        store.restartToUpdate()
+        XCTAssertEqual(updates.restarts, 1)
+        XCTAssertNotNil(store.problem)
+        XCTAssertEqual(store.keep.drafts["kart"], "Half a thought")
     }
 }
 

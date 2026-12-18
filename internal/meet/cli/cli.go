@@ -242,9 +242,9 @@ func profileDir(a *args) string {
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return ".hilltop-next"
+		return ".hilltop"
 	}
-	return filepath.Join(home, ".local", "state", "hilltop-next")
+	return filepath.Join(home, ".local", "share", "hilltop")
 }
 
 func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.Writer) error {

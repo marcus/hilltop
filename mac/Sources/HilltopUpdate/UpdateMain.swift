@@ -1,37 +1,34 @@
 import AppKit
-import HilltopInstall
 
+/// Updating from a command line. Hilltop does it by itself, so this only says so or starts it off.
 @main
 struct UpdateMain {
     static func main() async {
         let args = Array(CommandLine.arguments.dropFirst())
         guard args.count == 1, ["status", "update"].contains(args[0]) else {
-            print("{\"state\":\"usage\",\"message\":\"Use HilltopUpdate status|update. Results are JSON.\"}")
-            exit(2)
+            finish("usage", "Use HilltopUpdate status|update. Results are JSON.", code: 2)
         }
-        // Installed beside the app binary; no caller-supplied command, bundle or cask.
+        // Installed beside the app's own program. No caller chooses another app.
         let app = Bundle.main.executableURL!.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let bundle = Bundle(url: app)
-        let installation = UpdateProbe.installation(app: app, publicKey: bundle?.object(forInfoDictionaryKey: "SUPublicEDKey") as? String,
-                                                   enabled: bundle?.object(forInfoDictionaryKey: "HilltopUpdatesEnabled") as? Bool == true)
-        let service = UpdateService(installation: installation)
-        var status: UpdateStatus
-        if args[0] == "status" { status = await service.check() }
-        else if !NSRunningApplication.runningApplications(withBundleIdentifier: "com.opentangle.Hilltop").isEmpty {
-            status = .init(installation.channel, "app_running", "Use Check for Updates in Hilltop, or quit Hilltop before running this command.")
-        } else {
-            status = await service.update()
-            if status.state == "requires_app" {
-                let config = NSWorkspace.OpenConfiguration()
-                config.arguments = ["--check-for-updates"]
-                do {
-                    _ = try await NSWorkspace.shared.openApplication(at: app, configuration: config)
-                    status = .init(.direct, "opened_direct_updater", "Hilltop's signed update window is opening.")
-                } catch { status = .init(.direct, "failed", "Hilltop couldn't open its update window.") }
-            }
+        let bundle = Bundle(url: app), version = bundle?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        guard bundle?.object(forInfoDictionaryKey: "HilltopUpdatesEnabled") as? Bool == true else {
+            finish("unavailable", "This copy was built from source and doesn't update itself.", version, code: 1)
         }
+        if args[0] == "status" { finish("automatic", "Hilltop checks every day while it is open and installs updates when it quits.", version) }
+        guard NSRunningApplication.runningApplications(withBundleIdentifier: "com.opentangle.Hilltop").isEmpty else {
+            finish("app_running", "Hilltop is open and gets updates by itself. Quitting it installs one that is ready.", version, code: 1)
+        }
+        let config = NSWorkspace.OpenConfiguration()
+        config.arguments = ["--check-for-updates"]
+        do { _ = try await NSWorkspace.shared.openApplication(at: app, configuration: config) } catch {
+            finish("failed", "Hilltop couldn't be opened.", version, code: 1)
+        }
+        finish("opened", "Hilltop is opening and checking for an update.", version)
+    }
+
+    static func finish(_ state: String, _ message: String, _ version: String? = nil, code: Int32 = 0) -> Never {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
-        if let data = try? encoder.encode(status), let json = String(data: data, encoding: .utf8) { print(json) }
-        exit(["failed", "unavailable", "app_running", "pinned"].contains(status.state) ? 1 : 0)
+        print(String(decoding: try! encoder.encode(["state": state, "message": message, "version": version].compactMapValues { $0 }), as: UTF8.self))
+        exit(code)
     }
 }

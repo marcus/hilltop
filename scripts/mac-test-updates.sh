@@ -22,33 +22,14 @@ archive="$work/release/Hilltop-0.2.0-macos-arm64.zip"
 "$root/scripts/mac-cask.sh" --archive "$archive" --homepage https://hilltop.opentangle.com/ \
     --url https://github.com/marcus/hilltop/releases/download/v0.2.0/Hilltop-0.2.0-macos-arm64.zip --output "$work/cask/hilltop.rb" > /dev/null
 ruby -c "$work/cask/hilltop.rb" >/dev/null
-# Interpret only the small generated DSL. Capture the preflight instead of invoking it.
-ruby - "$work/cask/hilltop.rb" <<'RUBY'
-class FixtureCask
-  attr_reader :commands, :artifacts
-  def initialize
-    @commands = []; @artifacts = []
-  end
-  %i[version sha256 url name desc homepage depends_on].each { |m| define_method(m) { |*| } }
-  def appdir = '/fixture/Apps with space'
-  def app(value) = @artifacts.push([:app, value])
-  def binary(value) = @artifacts.push([:binary, value])
-  def preflight_steps(&block) = instance_eval(&block)
-  def run(executable, **options)
-    options[:args] = options.fetch(:args).map { |arg| arg.gsub("{{staged_path}}", "/fixture/staged copy") }
-    @commands.push([executable, options])
-  end
-end
-def cask(token, &block)
-  raise 'wrong cask token' unless token == 'hilltop'
-  fixture = FixtureCask.new
-  fixture.instance_eval(&block)
-  raise 'wrong helper path' unless fixture.artifacts.include?([:binary, '/fixture/Apps with space/Hilltop.app/Contents/Helpers/hilltop'])
-  expected = [['/usr/bin/xattr', { args: ['-w', 'com.opentangle.Hilltop.install-channel', 'homebrew', '/fixture/staged copy/Hilltop.app'], sudo: false }]]
-  raise 'unexpected preflight scope' unless fixture.commands == expected
-end
-load ARGV.fetch(0)
-RUBY
+grep -qx '  auto_updates true' "$work/cask/hilltop.rb" || { echo 'The cask must say that Hilltop updates itself' >&2; exit 1; }
+# The app does it without asking, and takes nothing without both signatures.
+info() { plutil -extract "$1" raw "$root/packaging/macos/Info.plist"; }
+for key in SUEnableAutomaticChecks SUAutomaticallyUpdate SUVerifyUpdateBeforeExtraction SURequireSignedFeed; do
+    [[ $(info $key) == true ]] || { echo "$key must be true" >&2; exit 1; }
+done
+[[ $(info SUEnableSystemProfiling) == false && $(info HilltopUpdatesEnabled) == false ]] || { echo 'No profiling, and no updates in a build from source' >&2; exit 1; }
+[[ $(info SUFeedURL) == https://hilltop.opentangle.com/appcast.xml ]] || { echo 'Unexpected feed' >&2; exit 1; }
 expect_failure env -u SPARKLE_KEY_ACCOUNT -u SPARKLE_PUBLIC_KEY "$root/scripts/mac-appcast.sh" --archive "$archive" --tools "$tools" --output "$work/feed"
 expect_failure "$root/scripts/mac-cask.sh" --archive "$archive" --homepage https://hilltop.opentangle.com/ --url https://example.org/latest/Hilltop-0.2.0-macos-arm64.zip --output "$work/latest/hilltop.rb"
-printf '%s\n' '{"ok":true,"checks":["pinned-framework","tampered-framework-refused","cask-custom-appdir","managed-marker-scope","missing-key-refused","moving-url-refused"],"installed":false,"signed":false,"network":false}'
+printf '%s\n' '{"ok":true,"checks":["pinned-framework","tampered-framework-refused","cask-updates-itself","automatic-and-signed","missing-key-refused","moving-url-refused"],"installed":false,"signed":false,"network":false}'

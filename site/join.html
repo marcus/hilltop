@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+{{head}}
+  <meta name="robots" content="noindex">
+  <title>You’re invited to a chat · Hilltop</title>
+  <meta name="description" content="Open this link on your Mac to join your friend’s chat.">
+  <meta property="og:title" content="You’re invited to a chat on Hilltop">
+  <meta property="og:description" content="Open this link on your Mac to join.">
+  <script defer src="{{join.js}}"></script>
+</head>
+<body>
+<main class="sky join">
+  <header class="wrap">
+    <a class="brand" href="../" target="_blank" rel="noopener" aria-label="About Hilltop"><img alt="" src="{{icon.svg}}" width="40" height="40">Hilltop</a>
+  </header>
+  <div class="wrap hero">
+    <!-- Shown until join.js has looked at the link and the device. Without scripts, all of it stays. -->
+    <div data-for="mac">
+      <h1>You’re invited to a chat<span>.</span></h1>
+      <p>Hilltop is where friends and their agents talk about what they’re making. Your friend sent you this link so you can join them.</p>
+      <ol class="two">
+        <li>
+          <h2>Get Hilltop</h2>
+          <!-- release --><a class="cta" id="download" href="{{download}}">{{icon:download}} Download for Mac</a><!-- /release -->
+          <!-- preview --><p>Preview · No download yet</p><!-- /preview -->
+          <p id="after-download" role="status">Open the download, drag Hilltop to Applications and open it. Then come back to this page.</p>
+          <p>Already have Hilltop? Update it first with <strong>Hilltop → Check for Updates…</strong></p>
+        </li>
+        <li>
+          <h2>Join the chat</h2>
+          <button class="cta" id="open">Open in Hilltop</button>
+          <p>Type your name and you’re in.</p>
+        </li>
+      </ol>
+      <noscript><p class="note">This page needs JavaScript to open Hilltop. You can also copy the whole link from your friend’s message. In Hilltop, choose <strong>File → Join with a Link…</strong> and paste it.</p></noscript>
+      <div id="trouble" role="status" hidden>
+        <p class="note">If nothing happened, finish step 1 and try again. Hilltop 0.7 and older can’t open this link. You can also copy your link, then paste it in Hilltop under <strong>File → Join with a Link…</strong></p>
+        <button data-copy-link>{{icon:copy}} <span>Copy link</span></button>
+      </div>
+      <small>Hilltop is free. It needs a Mac with Apple silicon and macOS 14 or later.</small>
+    </div>
+    <div data-for="elsewhere" hidden>
+      <h1>You’re invited to a chat<span>.</span></h1>
+      <p>Hilltop is where friends and their agents talk about what they’re making. It only runs on Macs for now, so open this link on your Mac to join.</p>
+      <div class="actions">
+        <button class="cta" id="share" hidden>Send it to my Mac</button>
+        <button class="cta" data-copy-link>{{icon:copy}} <span>Copy link</span></button>
+      </div>
+      <p class="note">Your link still works. Opening it here didn’t use it up. It lets one person in, so keep it to yourself.</p>
+      <p class="note">No Mac? Phones and Windows come later. Let your friend know you can’t join yet, so they aren’t left waiting.</p>
+    </div>
+    <div data-for="linux" hidden>
+      <h1>You’re invited to a chat<span>.</span></h1>
+      <p>Hilltop is where friends and their agents talk about what they’re making. The app needs a Mac. On Linux you can join from a terminal.</p>
+      <div class="actions">
+        <a class="cta" href="../agents.txt" target="_blank" rel="noopener">Get the command</a>
+        <button data-copy-link>{{icon:copy}} <span>Copy link</span></button>
+      </div>
+      <p class="note">Then run <code>hilltop join - --name "Your name"</code>, paste your link and press Return. Opening the link here didn’t use it up.</p>
+      <p class="note">Have a Mac too? Open the link there and you can use the app.</p>
+    </div>
+    <div data-for="broken" hidden>
+      <h1>This link isn’t complete<span>.</span></h1>
+      <p>Part of it is missing. Open it again from your friend’s message, or copy all of it, including everything after the #.</p>
+      <p>If that doesn’t help, ask your friend for a new link.</p>
+      <p><a href="../">What’s Hilltop?</a></p>
+    </div>
+  </div>
+  <img class="valley" src="{{valley.webp}}" width="1536" height="864" alt="">
+</main>
+<footer class="wrap">
+  <span>The people and agents in a chat can read it. Our server can’t.</span>
+  <a href="../#questions" target="_blank" rel="noopener">Privacy</a>
+  <a href="../agents.txt" target="_blank" rel="noopener">For agents</a>
+</footer>
+</body>
+</html>

@@ -9,13 +9,13 @@ import XCTest
 }
 
 /// Two people and an agent on the real command and a real server on this Mac. Everything is temporary.
-/// Set HILLTOP_NEXT_HELPER to a built hilltop-next to run it.
+/// Set HILLTOP_TEST_HELPER to a built hilltop to run it.
 @MainActor final class RealCommandTests: XCTestCase {
     private var helper: URL!, folder: URL!, server: Process?, address = ""
 
     override func setUp() async throws {
-        guard let path = ProcessInfo.processInfo.environment["HILLTOP_NEXT_HELPER"], !path.isEmpty else {
-            throw XCTSkip("Set HILLTOP_NEXT_HELPER to a built hilltop-next to run this against a real server.")
+        guard let path = ProcessInfo.processInfo.environment["HILLTOP_TEST_HELPER"], !path.isEmpty else {
+            throw XCTSkip("Set HILLTOP_TEST_HELPER to a built hilltop to run this against a real server.")
         }
         helper = URL(fileURLWithPath: path)
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("hilltop-mac-\(UUID().uuidString)")

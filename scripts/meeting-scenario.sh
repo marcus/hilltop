@@ -5,21 +5,21 @@
 # fictional, temporary and on loopback.
 #
 #   scripts/meeting-scenario.sh            build and run
-#   HILLTOP_NEXT=/path/to/hilltop-next scripts/meeting-scenario.sh
+#   HILLTOP_BIN=/path/to/hilltop scripts/meeting-scenario.sh
 #   KEEP=1 ...                             leave the work directory behind
 #
 # To put a member on another machine, give the command that reaches it and
-# the path of a hilltop-next built for it, and forward the server's port:
-#   REMOTE_LEE="ssh somehost" REMOTE_LEE_BIN=/tmp/hilltop-next PORT=7461 ...
+# the path of a hilltop built for it, and forward the server's port:
+#   REMOTE_LEE="ssh somehost" REMOTE_LEE_BIN=/tmp/hilltop PORT=7461 ...
 #   (with: ssh -R 7461:127.0.0.1:7461 somehost)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/hilltop-scenario.XXXXXX")
-BIN=${HILLTOP_NEXT:-}
+BIN=${HILLTOP_BIN:-}
 if [ -z "$BIN" ]; then
-  BIN=$WORK/hilltop-next
-  CGO_ENABLED=0 go build -o "$BIN" ./cmd/hilltop-next
+  BIN=$WORK/hilltop
+  CGO_ENABLED=0 go build -o "$BIN" ./cmd/hilltop
 fi
 PORT=${PORT:-0}
 PIDS=()
@@ -35,7 +35,7 @@ trap cleanup EXIT
 
 say() { printf '\n== %s\n' "$*"; }
 fail() { printf 'FAILED: %s\n' "$*" >&2; exit 1; }
-# as WHO COMMAND...: run hilltop-next as one installation.
+# as WHO COMMAND...: run hilltop as one installation.
 as() {
   local who=$1; shift
   local upper; upper=$(printf '%s' "$who" | tr a-z A-Z)

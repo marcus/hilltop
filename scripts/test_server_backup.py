@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The backup script with real age, a real server database and a fake ssh.
 
-Everything is temporary. Nothing is scheduled. HILLTOP_NEXT names the command.
+Everything is temporary. Nothing is scheduled. HILLTOP_BIN names the command.
 """
 import datetime as dt
 import importlib.util
@@ -15,7 +15,7 @@ import unittest
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
-BIN = os.environ.get("HILLTOP_NEXT") or str(HERE.parent / "bin/hilltop-next")
+BIN = os.environ.get("HILLTOP_BIN") or str(HERE.parent / "bin/hilltop")
 spec = importlib.util.spec_from_file_location("server_backup", HERE / "server-backup.py")
 backup = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(backup)

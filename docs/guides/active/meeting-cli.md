@@ -1,21 +1,19 @@
-# The meeting place command and its JSON
+# The command and its JSON
 
-`hilltop-next` is the new core's command while the 0.7.0 `hilltop` is still the released one. Build it with `make next`. It will take the `hilltop` name when the old code goes.
-
-Every front end sits on this surface: commands with `--json`, and one long-lived `listen`. Nothing an app does goes around it. `hilltop-next --help` lists every command and is written so an agent can work from it alone.
+Every front end sits on this surface: commands with `--json`, and one long-lived `listen`. Nothing an app does goes around it. `hilltop --help` lists every command and is written so an agent can work from it alone.
 
 ## Try it
 
 ```sh
-make next
-bin/hilltop-next server run --data /tmp/hilltop-server --listen 127.0.0.1:7460 &
+make build
+bin/hilltop server run --data /tmp/hilltop-server --listen 127.0.0.1:7460 &
 export HILLTOP_HOME=/tmp/robin
-bin/hilltop-next server use http://127.0.0.1:7460
-bin/hilltop-next start "Tiny Kart" --name Robin
-bin/hilltop-next invite "Tiny Kart"
+bin/hilltop server use http://127.0.0.1:7460
+bin/hilltop start "Tiny Kart" --name Robin
+bin/hilltop invite "Tiny Kart"
 ```
 
-Open the link from a second profile with `HILLTOP_HOME=/tmp/sam bin/hilltop-next join LINK --name Sam`. `make scenario` runs a whole meeting: three people, three agents, an outage and a snapshot.
+Open the link from a second profile with `HILLTOP_HOME=/tmp/sam bin/hilltop join LINK --name Sam`. `make scenario` runs a whole meeting: three people, three agents, an outage and a snapshot.
 
 ## Rules for callers
 
@@ -70,7 +68,7 @@ A person and their agents share a `seat`. `agent` is empty for the person. `read
 
 ## The event stream
 
-`hilltop-next listen` prints one JSON object per line until it is interrupted. With `--until-eof` it also stops when its standard input closes, so an app that dies leaves nothing running.
+`hilltop listen` prints one JSON object per line until it is interrupted. With `--until-eof` it also stops when its standard input closes, so an app that dies leaves nothing running.
 
 | `type` | Means |
 |---|---|
