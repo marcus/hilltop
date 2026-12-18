@@ -3,14 +3,17 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/marcus/hilltop/internal/cryptokit"
 	"github.com/marcus/hilltop/internal/meet/proto"
@@ -102,16 +105,71 @@ type Card struct {
 }
 
 func cleanIcon(s string) (string, error) {
-	if len(s) > 40 || strings.ContainsFunc(s, func(r rune) bool { return r <= ' ' || r == 0x7f }) {
+	if len(s) > 40 || strings.ContainsFunc(s, func(r rune) bool { return r == ' ' || unsafe(r) }) || !utf8.ValidString(s) {
 		return "", fail("bad_icon", "An icon is a short name without spaces, such as bird-3.")
 	}
 	return s, nil
 }
 
+// unsafe reports characters that can repaint a terminal or disguise text:
+// control codes, and the Unicode marks that reverse or hide the direction
+// text runs in.
+func unsafe(r rune) bool {
+	return r < 0x20 || (r >= 0x7f && r <= 0x9f) || r == 0x061c || r == 0x200e || r == 0x200f ||
+		(r >= 0x2028 && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) || r == 0xfeff
+}
+
+// EscapeJSON rewrites encoded JSON so that the unsafe characters JSON itself
+// leaves alone, such as direction overrides, are written as \u escapes. The
+// values are unchanged. Such characters can only occur inside strings.
+func EscapeJSON(encoded []byte) []byte {
+	if !bytes.ContainsFunc(encoded, func(r rune) bool { return r >= 0x7f && unsafe(r) }) {
+		return encoded
+	}
+	var b bytes.Buffer
+	for _, r := range string(encoded) {
+		if r >= 0x7f && unsafe(r) {
+			fmt.Fprintf(&b, `\u%04x`, r)
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	return b.Bytes()
+}
+
+// Printable makes text that came from someone else safe to print. Unsafe
+// characters, and bytes that are not text at all, become U+FFFD. With lines,
+// newlines and tabs are kept, as a message needs. Without, the result is one
+// line. Anything that prints for people must pass what it prints through this,
+// because a hostile client can put anything in a name, a title or a message.
+func Printable(s string, lines bool) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r == '\n' || r == '\t':
+			if !lines {
+				r = ' '
+			}
+		case unsafe(r):
+			r = 0xfffd
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
 func cleanName(s string) (string, error) {
 	s = strings.Join(strings.Fields(s), " ")
-	if s == "" || len(s) > 80 || strings.ContainsAny(s, "@\n") {
-		return "", fail("bad_name", "A name is 1 to 80 characters without @.")
+	if s == "" || len(s) > 80 || strings.Contains(s, "@") || strings.ContainsFunc(s, unsafe) || !utf8.ValidString(s) {
+		return "", fail("bad_name", "A name is 1 to 80 characters, without @ or control characters.")
+	}
+	return s, nil
+}
+
+func cleanTitle(s string) (string, error) {
+	s = strings.Join(strings.Fields(s), " ")
+	if s == "" || len(s) > 200 || strings.ContainsFunc(s, unsafe) || !utf8.ValidString(s) {
+		return "", fail("bad_title", "Give the chat a title of up to 200 characters, without control characters.")
 	}
 	return s, nil
 }
@@ -295,9 +353,8 @@ func (c *Client) Start(ctx context.Context, title, name, icon, server string) (*
 	if err != nil {
 		return nil, err
 	}
-	title = strings.TrimSpace(title)
-	if title == "" || len(title) > 200 {
-		return nil, fail("bad_title", "Give the chat a title of up to 200 characters.")
+	if title, err = cleanTitle(title); err != nil {
+		return nil, err
 	}
 	name, err = c.personName(name)
 	if err != nil {
@@ -715,9 +772,8 @@ func (c *Client) Rename(ctx context.Context, ref, as, title string) (*ChatView, 
 	if err != nil {
 		return nil, err
 	}
-	title = strings.TrimSpace(title)
-	if title == "" || len(title) > 200 {
-		return nil, fail("bad_title", "Give the chat a title of up to 200 characters.")
+	if title, err = cleanTitle(title); err != nil {
+		return nil, err
 	}
 	err = c.Store.Update(func(tx *sql.Tx) error {
 		who, err := actor(tx, ch, as)
