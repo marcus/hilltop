@@ -231,10 +231,32 @@ func saveOwnCard(tx *sql.Tx, ch *chatRow) error {
 	return err
 }
 
+// DefaultServer is where new chats start when no other server is chosen. A
+// release sets it when it is built:
+//
+//	go build -ldflags "-X github.com/marcus/hilltop/internal/meet/client.DefaultServer=https://chat.example.org"
+//
+// A build from source has none until `server use` names one.
+var DefaultServer = ""
+
+// Profile is who this installation is and where its new chats start.
+type Profile struct {
+	Name   string `json:"name"`
+	Server string `json:"server"`
+}
+
+func (c *Client) Profile() Profile {
+	s := c.Store.Config("server")
+	if s == "" {
+		s = DefaultServer
+	}
+	return Profile{Name: c.Store.Config("name"), Server: s}
+}
+
 func (c *Client) server(override string) (string, error) {
 	s := override
 	if s == "" {
-		s = c.Store.Config("server")
+		s = c.Profile().Server
 	}
 	if s == "" {
 		return "", fail("no_server", "No server is set. Choose one with `server use https://chat.example.org`.")
@@ -613,6 +635,9 @@ func (c *Client) Send(ctx context.Context, ref, as, text, reply string) (*Messag
 	}
 	if len(text) > 512<<10 {
 		return nil, fail("too_long", "This message is longer than 512 KB. Send it in parts.")
+	}
+	if reply != "" {
+		c.Sync(ctx, ch.ID) // the message being answered may not have been fetched yet
 	}
 	var id string
 	err = c.Store.Update(func(tx *sql.Tx) error {

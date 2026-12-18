@@ -22,9 +22,10 @@ type ChatView struct {
 	Note    string   `json:"note,omitempty"` // why the chat is not active
 	Me      string   `json:"me,omitempty"`   // this installation's person
 	Agents  []string `json:"agents"`         // this installation's agents
-	Members int      `json:"members"`
-	Unread  int      `json:"unread"`  // for the person, or the only agent
-	Pending int      `json:"pending"` // messages waiting to be sent
+	Members []Member `json:"members"`        // everyone still in the chat
+	Last    *Message `json:"last,omitempty"` // the newest message, for a preview
+	Unread  int      `json:"unread"`         // for the person, or the only agent
+	Pending int      `json:"pending"`        // messages waiting to be sent
 	Head    int64    `json:"head"`
 	LastAt  int64    `json:"last_at,omitempty"`
 	Offline bool     `json:"offline,omitempty"` // the server could not be reached just now
@@ -464,7 +465,7 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := &ChatView{ID: ch.ID, Title: ch.Title, Server: ch.Server, State: ch.State, Note: stateText(ch.State), Me: ch.Person, Head: ch.Cursor, Offline: offline, Agents: []string{}}
+	v := &ChatView{ID: ch.ID, Title: ch.Title, Server: ch.Server, State: ch.State, Note: stateText(ch.State), Me: ch.Person, Head: ch.Cursor, Offline: offline, Agents: []string{}, Members: []Member{}}
 	if v.State == Leaving {
 		v.State = LeftIt
 	}
@@ -478,7 +479,20 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 		}
 		for _, m := range r.members() {
 			if m.State == "in" {
-				v.Members++
+				v.Members = append(v.Members, m)
+			}
+		}
+		if rows, err := tx.Query(`SELECT `+entryCols+` FROM entries WHERE chat=? AND kind='message' ORDER BY pos IS NULL DESC, pos DESC, at DESC LIMIT 1`, ch.ID); err == nil {
+			var last []entryRow
+			for rows.Next() {
+				if e, err := scanEntry(rows); err == nil {
+					last = append(last, e)
+				}
+			}
+			rows.Close()
+			for _, e := range last {
+				m := r.message(tx, e)
+				v.Last = &m
 			}
 		}
 		who := ""

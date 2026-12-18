@@ -27,6 +27,17 @@ func (c *Client) epoch(server string) string {
 // call makes one request. A refusal comes back as *proto.Error, an
 // unreachable server as errOffline.
 func (c *Client) call(ctx context.Context, method, server, path, credential string, in, out any) error {
+	return c.callAt(ctx, "", method, server, path, credential, in, out)
+}
+
+// in makes a request about a chat, naming the epoch the chat was last in
+// step with. A restored server refuses it, untouched, so that recovery
+// always comes before anything new.
+func (c *Client) in(ctx context.Context, ch *chatRow, method, path string, in, out any) error {
+	return c.callAt(ctx, ch.Epoch, method, ch.Server, "/v1/chats/"+ch.ID+path, ch.Credential, in, out)
+}
+
+func (c *Client) callAt(ctx context.Context, epoch, method, server, path, credential string, in, out any) error {
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
@@ -44,6 +55,9 @@ func (c *Client) call(ctx context.Context, method, server, path, credential stri
 	}
 	if credential != "" {
 		req.Header.Set("Authorization", "Bearer "+credential)
+	}
+	if epoch != "" {
+		req.Header.Set(proto.EpochHeader, epoch)
 	}
 	res, err := c.HTTP.Do(req)
 	if err != nil {
@@ -134,7 +148,19 @@ func (c *Client) refused(ch *chatRow, err error) bool {
 
 // syncChat brings one chat up to date. rev is the server's revision when a
 // stream has just reported it, or -1.
-func (c *Client) syncChat(ctx context.Context, id string, rev int64) error {
+func (c *Client) syncChat(ctx context.Context, id string, rev int64) (err error) {
+	for range 3 {
+		if err = c.syncOnce(ctx, id, rev); refusal(err) != proto.ErrRestored {
+			break
+		}
+	}
+	if refusal(err) != "" {
+		return errOffline // a refusal nothing here knows how to act on
+	}
+	return err
+}
+
+func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 	ch, err := c.Store.Chat(id)
 	if err != nil || (ch.State != Active && ch.State != Leaving) {
 		return err
@@ -148,14 +174,14 @@ func (c *Client) syncChat(ctx context.Context, id string, rev int64) error {
 	c.Store.View(func(tx *sql.Tx) error {
 		return tx.QueryRow(`SELECT COUNT(*) FROM outbox WHERE chat=? AND op=?`, id, opCreate).Scan(&pendingCreate)
 	})
-	recovering := false
+	recovering, base := false, int64(0)
 	if now := c.epoch(ch.Server); ch.Epoch == "" || pendingCreate > 0 {
 		ch.Epoch = now
 		c.Store.Update(func(tx *sql.Tx) error { _, err := tx.Exec(`UPDATE chats SET epoch=? WHERE id=?`, now, id); return err })
 	} else if ch.Epoch != now {
 		// The server was restored from a snapshot. Give back what it forgot
 		// before sending anything new, so the order still makes sense.
-		if err := c.recover(ctx, ch); err != nil {
+		if base, err = c.recover(ctx, ch); err != nil {
 			if c.refused(ch, err) {
 				return nil
 			}
@@ -174,7 +200,7 @@ func (c *Client) syncChat(ctx context.Context, id string, rev int64) error {
 	}
 	for {
 		var res proto.LogResponse
-		if err := c.call(ctx, "GET", ch.Server, "/v1/chats/"+id+"/log?after="+strconv.FormatInt(ch.Cursor, 10), ch.Credential, nil, &res); err != nil {
+		if err := c.in(ctx, ch, "GET", "/log?after="+strconv.FormatInt(ch.Cursor, 10), nil, &res); err != nil {
 			if c.refused(ch, err) {
 				return nil
 			}
@@ -193,13 +219,13 @@ func (c *Client) syncChat(ctx context.Context, id string, rev int64) error {
 		}
 	}
 	if recovering {
-		c.settle(ch)
+		c.settle(ch, base)
 	}
 	if rev >= 0 && rev == ch.Rev {
 		return nil
 	}
 	var st proto.StateResponse
-	if err := c.call(ctx, "GET", ch.Server, "/v1/chats/"+id+"/state", ch.Credential, nil, &st); err != nil {
+	if err := c.in(ctx, ch, "GET", "/state", nil, &st); err != nil {
 		if c.refused(ch, err) {
 			return nil
 		}
@@ -358,6 +384,9 @@ func (c *Client) flush(ctx context.Context, ch *chatRow) error {
 		if err == errOffline || refusal(err) == proto.ErrLimited {
 			return errOffline
 		}
+		if refusal(err) == proto.ErrRestored {
+			return err
+		}
 		if err != nil && c.refused(ch, err) {
 			return nil
 		}
@@ -398,7 +427,6 @@ func (c *Client) seal(ch *chatRow, purpose, id string, plain []byte) (proto.Seal
 }
 
 func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
-	base := "/v1/chats/" + ch.ID
 	switch op {
 	case opCreate:
 		var card []byte
@@ -419,7 +447,7 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 		if err != nil {
 			return err
 		}
-		return c.call(ctx, "POST", ch.Server, base+"/log", ch.Credential, proto.PostRequest{ID: ref, Body: sealed}, nil)
+		return c.in(ctx, ch, "POST", "/log", proto.PostRequest{ID: ref, Body: sealed}, nil)
 	case opSeat:
 		var card, marker []byte
 		c.Store.View(func(tx *sql.Tx) error {
@@ -435,7 +463,7 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 		if err != nil {
 			return err
 		}
-		return c.call(ctx, "PUT", ch.Server, base+"/seat", ch.Credential, proto.PutSeat{Card: &sc, Marker: &sm}, nil)
+		return c.in(ctx, ch, "PUT", "/seat", proto.PutSeat{Card: &sc, Marker: &sm}, nil)
 	case opLink:
 		var secret []byte
 		var history string
@@ -461,9 +489,9 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 		if err != nil {
 			return err
 		}
-		return c.call(ctx, "POST", ch.Server, base+"/links", ch.Credential, proto.CreateLink{ID: ref, ProofHash: cryptokit.Hash(proof), Note: sealed, History: history}, nil)
+		return c.in(ctx, ch, "POST", "/links", proto.CreateLink{ID: ref, ProofHash: cryptokit.Hash(proof), Note: sealed, History: history}, nil)
 	case opRevoke:
-		return c.call(ctx, "DELETE", ch.Server, base+"/links/"+ref, ch.Credential, nil, nil)
+		return c.in(ctx, ch, "DELETE", "/links/"+ref, nil, nil)
 	case opLeave, opRemove:
 		target := ch.Seat
 		if op == opRemove {
@@ -473,7 +501,7 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 		if err != nil {
 			return err
 		}
-		return c.call(ctx, "POST", ch.Server, base+"/seats/"+target+"/end", ch.Credential, proto.EndRequest{Sig: sig}, nil)
+		return c.in(ctx, ch, "POST", "/seats/"+target+"/end", proto.EndRequest{Sig: sig}, nil)
 	}
 	return nil
 }
@@ -513,9 +541,9 @@ func ownMarkers(tx *sql.Tx, chat string) map[string]int64 {
 // what this installation has seen. Positions up to the snapshot's head are
 // unchanged. Everything after is given back to the server, which keeps each
 // entry once, and is then read again in the server's new order.
-func (c *Client) recover(ctx context.Context, ch *chatRow) error {
+func (c *Client) recover(ctx context.Context, ch *chatRow) (base int64, err error) {
 	var st proto.StateResponse
-	err := c.call(ctx, "GET", ch.Server, "/v1/chats/"+ch.ID+"/state", ch.Credential, nil, &st)
+	err = c.call(ctx, "GET", ch.Server, "/v1/chats/"+ch.ID+"/state", ch.Credential, nil, &st)
 	if refusal(err) == proto.ErrNotFound && ch.Creator {
 		// The chat itself is newer than the snapshot. Whoever started it
 		// starts it again and gives back everything.
@@ -524,9 +552,8 @@ func (c *Client) recover(ctx context.Context, ch *chatRow) error {
 		}
 	}
 	if err != nil {
-		return err
+		return 0, err
 	}
-	base := int64(0)
 	if st.PrevEpoch == ch.Epoch {
 		base = st.Base
 	}
@@ -554,7 +581,7 @@ func (c *Client) recover(ctx context.Context, ch *chatRow) error {
 		}
 		return rows.Err()
 	}); err != nil {
-		return err
+		return 0, err
 	}
 	for _, w := range wires {
 		var e proto.Entry
@@ -564,14 +591,14 @@ func (c *Client) recover(ctx context.Context, ch *chatRow) error {
 		batch, size = append(batch, e), size+len(w)
 		if size > 4<<20 || len(batch) >= 500 {
 			if err := push(); err != nil {
-				return err
+				return 0, err
 			}
 		}
 	}
 	if err := push(); err != nil {
-		return err
+		return 0, err
 	}
-	return c.Store.Update(func(tx *sql.Tx) error {
+	return base, c.Store.Update(func(tx *sql.Tx) error {
 		for _, q := range []string{
 			`UPDATE entries SET was_pos=0 WHERE chat=?1 AND pos<=?2`,
 			`UPDATE entries SET was_pos=pos, pos=NULL WHERE chat=?1 AND pos>?2`,
@@ -590,11 +617,27 @@ func (c *Client) recover(ctx context.Context, ch *chatRow) error {
 // settle runs once the log has been read again after a restore. Entries that
 // did not come back are joins and leavings the server no longer vouches for.
 // A seat that had to rejoin cannot read before its new place, so it keeps its
-// own copies of what it saw as history, ahead of everything else.
-func (c *Client) settle(ch *chatRow) {
+// own copies of what it saw, in the order it saw them, between the
+// snapshot's end and its new beginning. The server put the same entries
+// there, so there is room.
+func (c *Client) settle(ch *chatRow, base int64) {
 	c.Store.Update(func(tx *sql.Tx) error {
-		tx.Exec(`UPDATE entries SET pos=was_pos-1099511627776 WHERE chat=? AND pos IS NULL AND was_pos>0 AND kind IN ('message','title','agent')`, ch.ID)
-		_, err := tx.Exec(`DELETE FROM entries WHERE chat=? AND pos IS NULL AND was_pos>0`, ch.ID)
+		rows, err := tx.Query(`SELECT id FROM entries WHERE chat=? AND pos IS NULL AND was_pos>0 AND kind IN ('message','title','agent')
+			AND id NOT IN (SELECT ref FROM outbox WHERE chat=?) ORDER BY was_pos`, ch.ID, ch.ID)
+		if err != nil {
+			return err
+		}
+		var ids []string
+		for rows.Next() {
+			var id string
+			rows.Scan(&id)
+			ids = append(ids, id)
+		}
+		rows.Close()
+		for i, id := range ids {
+			tx.Exec(`UPDATE entries SET pos=? WHERE chat=? AND id=?`, base+int64(i)+1, ch.ID, id)
+		}
+		_, err = tx.Exec(`DELETE FROM entries WHERE chat=? AND pos IS NULL AND was_pos>0`, ch.ID)
 		return err
 	})
 }

@@ -27,11 +27,14 @@ talk, invite others and leave. Nothing here runs commands or shares a computer.
 Usage: NAME [--profile DIR] [--json] COMMAND [ARGUMENTS]
 
 Getting in
-  name NAME                    Say who you are. Used when you start or join.
+  name [NAME]                  Say who you are. Used when you start or join.
+                               Without NAME, show the name and server in use.
   server use URL               Choose the server where your new chats start.
   start TITLE [--name NAME] [--icon ICON]
                                Open a chat. You are its first member.
-  look LINK                    See who is inviting you, and to what.
+  look LINK                    See who is inviting you, and to what. A LINK of -
+                               is read from standard input, here and in join,
+                               which keeps it out of the process list.
   join LINK [--name NAME]      Join as a person.
   join LINK --agent NAME       Join as an agent on its own computer.
   icon CHAT ICON [--as AGENT]  Choose the small picture shown beside a member.
@@ -88,7 +91,8 @@ Agents
                                chat wakes the agent once. Messages close
                                together make one wake. Then run catch-up.
   listen                       The full event stream that apps use: ready,
-                               message, changed, connection.
+                               message, changed, connection. With --until-eof
+                               it stops when its standard input closes.
 
 Offline
   Every command works without a connection. What you send waits in the
@@ -117,7 +121,7 @@ type args struct {
 	flags map[string]string
 }
 
-var boolFlags = map[string]bool{"json": true, "peek": true, "wakes": true, "remote": true, "unsnooze": true, "behind-proxy": true, "help": true}
+var boolFlags = map[string]bool{"json": true, "peek": true, "wakes": true, "remote": true, "unsnooze": true, "behind-proxy": true, "help": true, "until-eof": true}
 
 func parse(argv []string) (*args, error) {
 	a := &args{flags: map[string]string{}}
@@ -238,10 +242,27 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		}
 		return show(v, func() { printChat(stdout, *v) })
 	}
+	link := func() (string, error) {
+		if a.pos[1] != "-" {
+			return a.pos[1], nil
+		}
+		b, err := io.ReadAll(io.LimitReader(stdin, 4096))
+		return strings.TrimSpace(string(b)), err
+	}
 	switch cmd {
 	case "name":
-		if err := a.need(1, "name NAME"); err != nil {
-			return err
+		if len(a.pos) == 1 {
+			p := c.Profile()
+			return show(p, func() {
+				if p.Name == "" {
+					fmt.Fprintln(stdout, "No name yet. Set one with `name YOUR NAME`.")
+				} else {
+					fmt.Fprintln(stdout, "You are "+p.Name+".")
+				}
+				if p.Server != "" {
+					fmt.Fprintln(stdout, "New chats start on "+p.Server+".")
+				}
+			})
 		}
 		n, err := c.SetName(strings.Join(a.pos[1:], " "))
 		if err != nil {
@@ -266,7 +287,11 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		if err := a.need(1, "look LINK"); err != nil {
 			return err
 		}
-		v, err := c.Look(ctx, a.pos[1])
+		l, err := link()
+		if err != nil {
+			return err
+		}
+		v, err := c.Look(ctx, l)
 		if err != nil {
 			return err
 		}
@@ -275,7 +300,11 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		if err := a.need(1, "join LINK [--name NAME | --agent NAME]"); err != nil {
 			return err
 		}
-		return chat(c.Join(ctx, a.pos[1], a.flags["name"], a.flags["agent"], a.flags["icon"]))
+		l, err := link()
+		if err != nil {
+			return err
+		}
+		return chat(c.Join(ctx, l, a.flags["name"], a.flags["agent"], a.flags["icon"]))
 	case "icon":
 		if err := a.need(2, "icon CHAT ICON"); err != nil {
 			return err
@@ -466,7 +495,7 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		if err := a.need(1, "prompt CHAT [--remote]"); err != nil {
 			return err
 		}
-		p, err := prompt(ctx, c, name, a.pos[1], a.flags["remote"] != "")
+		p, err := prompt(ctx, c, name, a.flags["profile"], a.pos[1], a.flags["remote"] != "")
 		if err != nil {
 			return err
 		}
@@ -509,6 +538,10 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 	case "listen":
 		lctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()
+		if a.flags["until-eof"] != "" {
+			// An app that dies closes this pipe, and the listener goes with it.
+			go func() { io.Copy(io.Discard, stdin); stop() }()
+		}
 		delay, _ := time.ParseDuration(a.flags["wake-delay"])
 		enc := json.NewEncoder(stdout)
 		return c.Listen(lctx, client.ListenOptions{As: as, WakesOnly: a.flags["wakes"] != "", WakeDelay: delay}, func(e client.Event) error { return enc.Encode(e) })
@@ -516,10 +549,39 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 	return usage("There is no command called " + cmd + ".")
 }
 
-func prompt(ctx context.Context, c *client.Client, name, ref string, remote bool) (string, error) {
+func shellQuote(s string) string {
+	if s != "" && !strings.ContainsFunc(s, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("/._-+:@%", r))
+	}) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// prompt writes what a person pastes into their agent. An agent on this
+// computer is given the full path of this very program, which may sit inside
+// an app and not be on its PATH, and the profile when it is not the usual one.
+// An agent elsewhere is told where to get its own.
+func prompt(ctx context.Context, c *client.Client, name, profile, ref string, remote bool) (string, error) {
 	v, err := c.Chat(ref)
 	if err != nil {
 		return "", err
+	}
+	if remote {
+		name = "hilltop"
+	} else {
+		if exe, err := os.Executable(); err == nil {
+			name = shellQuote(exe)
+		}
+		if profile == "" {
+			profile = os.Getenv("HILLTOP_HOME")
+		}
+		if profile != "" {
+			if abs, err := filepath.Abs(profile); err == nil {
+				profile = abs
+			}
+			name += " --profile " + shellQuote(profile)
+		}
 	}
 	owner := v.Me
 	var b strings.Builder
@@ -537,7 +599,7 @@ func prompt(ctx context.Context, c *client.Client, name, ref string, remote bool
 			return "", &client.Error{Code: "link_failed", Message: "The link could not be made."}
 		}
 		fmt.Fprintf(&b, "  %s join '%s' --agent NAME\n", name, l.URL)
-		b.WriteString("\nThe link works once and is private. Do not repeat it anywhere.\n")
+		b.WriteString("\nThe link works once and is private. Do not repeat it anywhere.\nIf this computer has no hilltop command, get it from https://hilltop.opentangle.com/ first.\n")
 	} else {
 		fmt.Fprintf(&b, "  %s bring %s --agent NAME\n", name, v.ID)
 	}
@@ -553,7 +615,10 @@ func printChat(w io.Writer, v client.ChatView) {
 	case v.State != client.Active:
 		line += ". " + v.Note
 	default:
-		line += fmt.Sprintf(": %d members", v.Members)
+		line += fmt.Sprintf(": %d members", len(v.Members))
+		if len(v.Members) == 1 {
+			line = v.Title + ": 1 member"
+		}
 		if v.Unread > 0 {
 			line += fmt.Sprintf(", %d unread", v.Unread)
 		}

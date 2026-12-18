@@ -1,0 +1,606 @@
+package client
+
+// These tests run the client library against the real server over HTTP, with
+// fictional people and temporary profiles.
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/marcus/hilltop/internal/cryptokit"
+	"github.com/marcus/hilltop/internal/meet/proto"
+	"github.com/marcus/hilltop/internal/meet/server"
+)
+
+type place struct {
+	t       *testing.T
+	url     string
+	dir     string
+	handler atomic.Pointer[http.Handler]
+	down    atomic.Bool
+	db      *server.DB
+	dirs    map[*Client]string
+}
+
+func newPlace(t *testing.T) *place {
+	p := &place{t: t, dirs: map[*Client]string{}}
+	p.open(filepath.Join(t.TempDir(), "server"))
+	h := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if p.down.Load() {
+			// Drop the connection, as an unreachable server would.
+			if c, _, err := w.(http.Hijacker).Hijack(); err == nil {
+				c.Close()
+			}
+			return
+		}
+		(*p.handler.Load()).ServeHTTP(w, r)
+	}))
+	t.Cleanup(h.Close)
+	p.url = h.URL
+	return p
+}
+
+func (p *place) open(dir string) {
+	db, err := server.Open(dir)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	p.t.Cleanup(func() { db.Close() })
+	s, err := server.New(db)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	h := s.Handler()
+	p.db, p.dir = db, dir
+	p.handler.Store(&h)
+}
+
+// person makes a fresh profile, as a new installation.
+func (p *place) person(name string) *Client {
+	return p.process(filepath.Join(p.t.TempDir(), "profile"), name)
+}
+
+// process opens a profile again, as another process on the same computer.
+func (p *place) process(dir, name string) *Client {
+	store, err := OpenProfile(dir)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	p.t.Cleanup(func() { store.Close() })
+	c := New(store)
+	c.HTTP = &http.Client{Timeout: 5 * time.Second}
+	if name != "" {
+		c.SetName(name)
+	}
+	c.UseServer(p.url)
+	p.dirs[c] = dir
+	return c
+}
+
+var ctx = context.Background()
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+
+func (p *place) invite(c *Client, chat, history string) string {
+	p.t.Helper()
+	l, err := c.Invite(ctx, chat, history, "")
+	if err != nil || l.URL == "" || l.Pending {
+		p.t.Fatalf("invite: %+v %v", l, err)
+	}
+	return l.URL
+}
+
+func texts(ms []Message) string {
+	var out []string
+	for _, m := range ms {
+		if m.Kind == "message" {
+			out = append(out, m.Text)
+		}
+	}
+	return strings.Join(out, " | ")
+}
+
+func code(err error) string {
+	if e, ok := err.(*Error); ok {
+		return e.Code
+	}
+	if err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// Everything offline queues and recovers, and two processes can share one
+// profile without losing or doubling anything.
+func TestOfflineQueuesAndRecovers(t *testing.T) {
+	p := newPlace(t)
+	robin := p.person("Robin")
+	p.down.Store(true)
+	chat, err := robin.Start(ctx, "Garden plans", "", "", "")
+	if err != nil || !chat.Offline {
+		t.Fatalf("starting offline: %+v %v", chat, err)
+	}
+	first := must(robin.Send(ctx, chat.ID, "", "one", ""))
+	must(robin.Send(ctx, chat.ID, "", "two", ""))
+	link := must(robin.Invite(ctx, chat.ID, "all", ""))
+	if !first.Pending || !link.Pending || link.URL == "" {
+		t.Fatalf("offline work should wait: %+v %+v", first, link)
+	}
+	if v := must(robin.Chat(chat.ID)); v.Pending != 2 {
+		t.Fatalf("%d waiting", v.Pending)
+	}
+	sam := p.person("Sam")
+	if _, err := sam.Join(ctx, link.URL, "", "", ""); err == nil {
+		t.Fatal("joined a server that cannot be reached")
+	}
+	p.down.Store(false)
+	if robin.Sync(ctx, "") {
+		t.Fatal("still offline")
+	}
+	if v := must(robin.Chat(chat.ID)); v.Pending != 0 {
+		t.Fatalf("%d still waiting", v.Pending)
+	}
+	must(sam.Join(ctx, link.URL, "", "", ""))
+	if got := texts(must(sam.Messages(chat.ID, 0, 0, ""))); got != "one | two" {
+		t.Fatalf("Sam sees %q", got)
+	}
+
+	// Sam's app and Sam's terminal both send, at once, through an outage.
+	other := p.process(p.dirs[sam], "")
+	p.down.Store(true)
+	var wg sync.WaitGroup
+	for i, c := range []*Client{sam, other} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for n := range 10 {
+				if _, err := c.Send(ctx, chat.ID, "", strings.Repeat("ab"[i:i+1], n+1), ""); err != nil {
+					t.Error(err)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	p.down.Store(false)
+	wg.Add(2)
+	go func() { defer wg.Done(); sam.Sync(ctx, "") }()
+	go func() { defer wg.Done(); other.Sync(ctx, "") }()
+	wg.Wait()
+	sam.Sync(ctx, "")
+	robin.Sync(ctx, "")
+	ms := must(robin.Messages(chat.ID, 0, 100, ""))
+	seen := map[string]int{}
+	lastA, lastB := 0, 0
+	for _, m := range ms {
+		if m.Kind != "message" || m.From.Name != "Sam" {
+			continue
+		}
+		seen[m.Text]++
+		// Each process's messages keep the order they were written in.
+		if m.Text[0] == 'a' && len(m.Text) < lastA || m.Text[0] == 'b' && len(m.Text) < lastB {
+			t.Errorf("out of order: %q", m.Text)
+		}
+		if m.Text[0] == 'a' {
+			lastA = len(m.Text)
+		} else {
+			lastB = len(m.Text)
+		}
+	}
+	if len(seen) != 20 {
+		t.Fatalf("Robin received %d of Sam's 20 messages", len(seen))
+	}
+	for text, n := range seen {
+		if n != 1 {
+			t.Errorf("%q arrived %d times", text, n)
+		}
+	}
+}
+
+// dropOnce performs a request, then loses the answer.
+type dropOnce struct {
+	path    string
+	dropped atomic.Bool
+}
+
+func (d *dropOnce) RoundTrip(r *http.Request) (*http.Response, error) {
+	res, err := http.DefaultTransport.RoundTrip(r)
+	if err == nil && strings.HasSuffix(r.URL.Path, d.path) && d.dropped.CompareAndSwap(false, true) {
+		res.Body.Close()
+		return nil, context.DeadlineExceeded
+	}
+	return res, err
+}
+
+// A guest whose join got no answer is never left half in. Joining again with
+// the same link finishes the same seat.
+func TestJoinSurvivesALostAnswer(t *testing.T) {
+	p := newPlace(t)
+	robin := p.person("Robin")
+	chat := must(robin.Start(ctx, "Garden plans", "", "", ""))
+	link := p.invite(robin, chat.ID, "now")
+	sam := p.person("Sam")
+	sam.HTTP = &http.Client{Transport: &dropOnce{path: "/join"}}
+	if _, err := sam.Join(ctx, link, "", "", ""); err == nil {
+		t.Fatal("the answer was meant to be lost")
+	}
+	if cs := must(sam.Chats()); len(cs) != 0 {
+		t.Fatalf("half-joined: %+v", cs)
+	}
+	v, err := sam.Join(ctx, link, "", "", "")
+	if err != nil || v.State != Active || len(v.Members) != 2 {
+		t.Fatalf("joining again: %+v %v", v, err)
+	}
+	// Anyone else trying the link afterwards is told it was used.
+	if _, err := p.person("Lee").Join(ctx, link, "", "", ""); code(err) != proto.ErrLinkUsed {
+		t.Fatalf("second guest: %v", err)
+	}
+	robin.Sync(ctx, "")
+	ms := must(robin.Messages(chat.ID, 0, 0, ""))
+	if last := ms[len(ms)-1]; last.Text != "Sam joined, invited by Robin" || len(ms) != 2 {
+		t.Fatalf("Robin sees %+v", ms)
+	}
+}
+
+// listen collects an agent's wakes.
+type listener struct {
+	mu     sync.Mutex
+	wakes  []*Wake
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+func (p *place) listen(c *Client, as string) *listener {
+	l := &listener{done: make(chan struct{})}
+	lctx, cancel := context.WithCancel(ctx)
+	l.cancel = cancel
+	ready := make(chan struct{})
+	go func() {
+		defer close(l.done)
+		c.Listen(lctx, ListenOptions{As: as, WakesOnly: true, WakeDelay: 150 * time.Millisecond}, func(e Event) error {
+			if e.Type == "ready" {
+				close(ready)
+			}
+			if e.Wake != nil {
+				l.mu.Lock()
+				l.wakes = append(l.wakes, e.Wake)
+				l.mu.Unlock()
+			}
+			return nil
+		})
+	}()
+	<-ready
+	p.t.Cleanup(func() { cancel(); <-l.done })
+	return l
+}
+
+// next waits for one wake, or reports that none came.
+func (l *listener) next(wait time.Duration) *Wake {
+	deadline := time.Now().Add(wait)
+	for time.Now().Before(deadline) {
+		l.mu.Lock()
+		if len(l.wakes) > 0 {
+			w := l.wakes[0]
+			l.wakes = l.wakes[1:]
+			l.mu.Unlock()
+			return w
+		}
+		l.mu.Unlock()
+		time.Sleep(20 * time.Millisecond)
+	}
+	return nil
+}
+
+// Agents choose what wakes them. The rules run on the agent's computer.
+func TestWakes(t *testing.T) {
+	p := newPlace(t)
+	robin := p.person("Robin")
+	chat := must(robin.Start(ctx, "Garden plans", "", "", "")).ID
+	sam := p.person("Sam")
+	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
+	// Scout is Sam's agent on Sam's computer. Rover has its own computer.
+	scoutProcess := p.process(p.dirs[sam], "")
+	must(scoutProcess.Bring(ctx, chat, "Scout", "comet-2"))
+	rover := p.person("")
+	must(rover.Join(ctx, p.invite(sam, chat, "now"), "", "Rover", ""))
+
+	scout := p.listen(scoutProcess, "Scout")
+	if w := scout.next(3 * time.Second); w == nil || w.Reason != "joined" {
+		t.Fatalf("joining should wake once: %+v", w)
+	}
+	roverWakes := p.listen(rover, "Rover")
+	if w := roverWakes.next(3 * time.Second); w == nil || w.Reason != "joined" {
+		t.Fatalf("Rover's joining wake: %+v", w)
+	}
+	quiet := func(l *listener, why string) {
+		t.Helper()
+		if w := l.next(600 * time.Millisecond); w != nil {
+			t.Fatalf("%s woke the agent: %s %q", why, w.Reason, texts(w.Messages))
+		}
+	}
+	wakes := func(l *listener, reason, text string) {
+		t.Helper()
+		w := l.next(4 * time.Second)
+		if w == nil || w.Reason != reason || texts(w.Messages) != text {
+			t.Fatalf("want a %s wake with %q, got %+v", reason, text, w)
+		}
+	}
+
+	// Mentions is the default.
+	must(robin.Send(ctx, chat, "", "The beans are in.", ""))
+	quiet(scout, "an ordinary message")
+	must(robin.Send(ctx, chat, "", "@Scout what goes next to beans?", ""))
+	wakes(scout, "mention", "@Scout what goes next to beans?")
+	quiet(roverWakes, "a mention of another agent")
+
+	// An agent's own messages never wake it, and a reply to them does.
+	answer := must(scoutProcess.Send(ctx, chat, "Scout", "Squash, traditionally.", ""))
+	quiet(scout, "its own message")
+	must(robin.Send(ctx, chat, "", "Good idea", answer.ID))
+	wakes(scout, "reply", "Good idea")
+
+	// Its own person can mention it from the same seat.
+	must(sam.Send(ctx, chat, "", "@Scout and corn?", ""))
+	wakes(scout, "mention", "@Scout and corn?")
+
+	// Threads adds exchanges the agent has taken part in.
+	follow := must(robin.Send(ctx, chat, "", "What about the north bed?", ""))
+	must(scoutProcess.Send(ctx, chat, "Scout", "Shady. Lettuce.", follow.ID))
+	must(robin.Send(ctx, chat, "", "And in summer?", follow.ID))
+	quiet(scout, "a thread it joined, while waking on mentions only")
+	must(scoutProcess.Wake(chat, "Scout", "threads", 0))
+	must(robin.Send(ctx, chat, "", "Still shady?", follow.ID))
+	wakes(scout, "thread", "Still shady?")
+
+	// Several messages close together become one wake.
+	must(scoutProcess.Wake(chat, "Scout", "everything", 0))
+	must(robin.Send(ctx, chat, "", "one", ""))
+	must(robin.Send(ctx, chat, "", "two", ""))
+	wakes(scout, "message", "one | two")
+	quiet(scout, "nothing further")
+
+	// Nothing means nothing, and what passed is not saved up for later.
+	must(scoutProcess.Wake(chat, "Scout", "nothing", 0))
+	must(robin.Send(ctx, chat, "", "@Scout are you there?", ""))
+	quiet(scout, "a mention while waking on nothing")
+	must(scoutProcess.Wake(chat, "Scout", "mentions", 0))
+	quiet(scout, "changing the choice")
+
+	// A snooze holds wakes until it ends, then gives one.
+	must(scoutProcess.Wake(chat, "Scout", "", time.Now().Add(1500*time.Millisecond).UnixMilli()))
+	must(robin.Send(ctx, chat, "", "@Scout wake up", ""))
+	quiet(scout, "a mention during a snooze")
+	wakes(scout, "mention", "@Scout wake up")
+
+	// Catching up marks everything read, and "Seen by" follows the markers.
+	up := must(scoutProcess.CatchUp(ctx, chat, "Scout", false, 0))
+	if len(up.Messages) == 0 || must(scoutProcess.CatchUp(ctx, chat, "Scout", false, 0)).Messages[0:0] == nil {
+		t.Fatalf("catch-up: %+v", up)
+	}
+	if again := must(scoutProcess.CatchUp(ctx, chat, "Scout", true, 0)); len(again.Messages) != 0 {
+		t.Fatalf("still unread after catching up: %q", texts(again.Messages))
+	}
+	robin.Sync(ctx, "")
+	ms := must(robin.Messages(chat, 0, 1, ""))
+	if got := strings.Join(ms[0].SeenBy, ","); got != "Scout (Sam's agent)" {
+		t.Fatalf("seen by %q", got)
+	}
+	// Members show whose each agent is.
+	var labels []string
+	for _, m := range must(robin.Members(chat)) {
+		labels = append(labels, m.Label+"/"+m.Icon)
+	}
+	if got := strings.Join(labels, ", "); got != "Robin/, Sam/, Scout (Sam's agent)/comet-2, Rover (Sam's agent)/" {
+		t.Fatalf("members: %s", got)
+	}
+}
+
+// A kind of entry this version does not know is skipped, not broken on.
+func TestUnknownKindsAreSkipped(t *testing.T) {
+	p := newPlace(t)
+	robin := p.person("Robin")
+	chat := must(robin.Start(ctx, "Garden plans", "", "", "")).ID
+	ch := must(robin.Store.Chat(chat))
+	id := cryptokit.ID()
+	sealed := must(proto.Seal(ch.Key, 1, ch.SeatPrivate, proto.ForEntry, chat, ch.Seat, id, []byte(`{"kind":"poll","question":"Beans?"}`)))
+	if err := robin.call(ctx, "POST", ch.Server, "/v1/chats/"+chat+"/log", ch.Credential, proto.PostRequest{ID: id, Body: sealed}, nil); err != nil {
+		t.Fatal(err)
+	}
+	must(robin.Send(ctx, chat, "", "after", ""))
+	ms := must(robin.Messages(chat, 0, 0, ""))
+	if len(ms) != 3 || ms[1].Kind != "unknown" || ms[1].Text != "Update Hilltop to see this" || ms[2].Text != "after" {
+		t.Fatalf("%+v", ms)
+	}
+}
+
+func (p *place) serverFiles() []byte {
+	var all []byte
+	files, _ := filepath.Glob(filepath.Join(p.dir, "*"))
+	for _, f := range files {
+		b, _ := os.ReadFile(f)
+		all = append(all, b...)
+	}
+	return all
+}
+
+// The server's database and its snapshots contain no names, titles or
+// message text.
+func TestServerHoldsNothingReadable(t *testing.T) {
+	p := newPlace(t)
+	robin := p.person("Robin Featherstonehaugh")
+	chat := must(robin.Start(ctx, "Allotment committee", "", "wren-9", "")).ID
+	sam := p.person("Samphire")
+	must(sam.Join(ctx, p.invite(robin, chat, "all"), "", "", "heron-4"))
+	must(sam.Bring(ctx, chat, "Scoutling", "comet-8"))
+	must(sam.Send(ctx, chat, "", "tomatoes by the fence, @Scoutling", ""))
+	must(robin.Rename(ctx, chat, "", "Allotment subcommittee"))
+	must(robin.CatchUp(ctx, chat, "", false, 0))
+	must(robin.Invite(ctx, chat, "now", "")) // an open link, with its note
+	var snap bytes.Buffer
+	if err := server.Snapshot(p.dir, &snap); err != nil {
+		t.Fatal(err)
+	}
+	if snap.Len() == 0 || len(p.serverFiles()) == 0 {
+		t.Fatal("nothing to inspect")
+	}
+	for _, secret := range []string{"Featherstonehaugh", "Allotment", "committee", "Samphire", "Scoutling", "tomatoes", "fence", "wren-9", "heron-4", "comet-8"} {
+		for where, b := range map[string][]byte{"database": p.serverFiles(), "snapshot": snap.Bytes()} {
+			if bytes.Contains(bytes.ToLower(b), []byte(strings.ToLower(secret))) {
+				t.Errorf("the server's %s contains %q", where, secret)
+			}
+		}
+	}
+	// The same words are in Sam's own profile, so the search would find them.
+	profile, _ := os.ReadFile(filepath.Join(p.dirs[sam], "hilltop.db"))
+	wal, _ := os.ReadFile(filepath.Join(p.dirs[sam], "hilltop.db-wal"))
+	if !bytes.Contains(append(profile, wal...), []byte("tomatoes")) {
+		t.Fatal("the search does not find text where it should be")
+	}
+}
+
+// After restoring an older snapshot, a removed seat and every earlier link
+// stay refused. Messages sent since the snapshot come back once, and new
+// ones reach everybody.
+func TestRestoreGoesBackInTimeWithoutUndoingTrust(t *testing.T) {
+	p := newPlace(t)
+	robin := p.person("Robin")
+	chat := must(robin.Start(ctx, "Garden plans", "", "", "")).ID
+	sam, lee, pat := p.person("Sam"), p.person("Lee"), p.person("Pat")
+	usedLink := p.invite(robin, chat, "all")
+	must(sam.Join(ctx, usedLink, "", "", ""))
+	must(lee.Join(ctx, p.invite(robin, chat, "all"), "", "", ""))
+	must(robin.Send(ctx, chat, "", "before the backup", ""))
+	openLink := p.invite(robin, chat, "all")
+	for _, c := range []*Client{robin, sam, lee} {
+		must(c.CatchUp(ctx, chat, "", false, 0))
+	}
+
+	file := filepath.Join(t.TempDir(), "snapshot.db")
+	var snap bytes.Buffer
+	if err := server.Snapshot(p.dir, &snap); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(file, snap.Bytes(), 0600)
+	if r := server.Check(file); !r.OK || r.Chats != 1 || r.Seats != 3 {
+		t.Fatalf("check: %+v", r)
+	}
+	if r := server.Check(p.dirs[robin] + "/hilltop.db"); r.OK {
+		t.Fatal("check accepted a file that is not a server snapshot")
+	}
+
+	// Life goes on after the snapshot. All of this the server will forget.
+	must(sam.Send(ctx, chat, "", "after the backup", ""))
+	must(robin.Remove(ctx, chat, "Lee"))
+	must(pat.Join(ctx, openLink, "", "", ""))
+	must(pat.Send(ctx, chat, "", "Pat was here", ""))
+	laterLink := p.invite(robin, chat, "now")
+	for _, c := range []*Client{robin, sam, lee, pat} {
+		c.Sync(ctx, "")
+	}
+	must(sam.CatchUp(ctx, chat, "", false, 0)) // Sam has read past the snapshot
+	if v := must(lee.Chat(chat)); v.State != Removed {
+		t.Fatalf("Lee: %+v", v)
+	}
+	leeSeat := must(lee.Store.Chat(chat))
+
+	// The disk is lost. A fresh machine restores the snapshot.
+	restored := filepath.Join(t.TempDir(), "restored")
+	if _, err := server.Restore(restored, bytes.NewReader(snap.Bytes())); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := server.Restore(restored, bytes.NewReader(snap.Bytes())); err == nil {
+		t.Fatal("restore overwrote an existing database")
+	}
+	p.open(restored)
+
+	// No old link works: not the one open in the snapshot, which Pat has
+	// since used, nor a used one, nor one made after it.
+	stranger := p.person("Stranger")
+	for name, c := range map[string][2]string{"open in the snapshot": {openLink, proto.ErrLinkExpired}, "used": {usedLink, proto.ErrLinkUsed}, "made later": {laterLink, "link_unknown"}} {
+		if _, err := stranger.Join(ctx, c[0], "", "", ""); code(err) != c[1] {
+			t.Errorf("link %s: %v, want %s", name, err, c[1])
+		}
+	}
+
+	// Robin's app comes back. It gives the server what it forgot before
+	// sending anything new, and Lee stays out.
+	must(robin.Send(ctx, chat, "", "after the restore", ""))
+	if err := lee.call(ctx, "GET", leeSeat.Server, "/v1/chats/"+chat+"/log?after=0", leeSeat.Credential, nil, nil); refusal(err) != proto.ErrRemoved {
+		t.Fatalf("the removed seat after the restore: %v", err)
+	}
+	// Sam read past the snapshot and must still notice what comes next,
+	// without seeing old messages as new.
+	unread := must(sam.CatchUp(ctx, chat, "", true, 0))
+	if got := texts(unread.Messages); got != "after the restore" {
+		t.Fatalf("Sam's unread after the restore: %q", got)
+	}
+	want := "before the backup | after the backup | Pat was here | after the restore"
+	for name, c := range map[string]*Client{"Robin": robin, "Sam": sam} {
+		c.Sync(ctx, "")
+		if got := texts(must(c.Messages(chat, 0, 0, ""))); got != want {
+			t.Errorf("%s reads %q", name, got)
+		}
+	}
+	// Every client gives back what it has. Each entry is kept once.
+	rows := map[string]int{}
+	for _, e := range p.serverLog(robin, chat) {
+		if e.Kind == proto.Post {
+			rows[e.ID]++
+		}
+	}
+	if len(rows) != 4 {
+		t.Fatalf("the server holds %d messages, want 4", len(rows))
+	}
+	for id, n := range rows {
+		if n != 1 {
+			t.Errorf("entry %s is in the log %d times", id, n)
+		}
+	}
+
+	// Pat joined after the snapshot, so the server no longer knows Pat. Pat
+	// is told, keeps what Pat had, and comes back with a new link.
+	pat.Sync(ctx, "")
+	if v := must(pat.Chat(chat)); v.State != Lost || !strings.Contains(v.Note, "new link") {
+		t.Fatalf("Pat: %+v", v)
+	}
+	must(pat.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
+	must(pat.Send(ctx, chat, "", "Pat is back", ""))
+	if got := texts(must(pat.Messages(chat, 0, 0, ""))); got != "before the backup | after the backup | Pat was here | Pat is back" {
+		t.Errorf("Pat reads %q", got)
+	}
+	for name, c := range map[string]*Client{"Robin": robin, "Sam": sam} {
+		c.Sync(ctx, "")
+		ms := must(c.Messages(chat, 0, 0, ""))
+		if last := ms[len(ms)-1]; last.Text != "Pat is back" || last.From.Label != "Pat" {
+			t.Errorf("%s did not get the new message: %+v", name, last)
+		}
+	}
+	if v := must(lee.Chat(chat)); v.State != Removed {
+		t.Fatalf("Lee after everything: %+v", v)
+	}
+}
+
+func (p *place) serverLog(c *Client, chat string) []proto.Entry {
+	ch := must(c.Store.Chat(chat))
+	var res proto.LogResponse
+	if err := c.call(ctx, "GET", ch.Server, "/v1/chats/"+chat+"/log?after=0", ch.Credential, nil, &res); err != nil {
+		p.t.Fatal(err)
+	}
+	return res.Entries
+}
+
+var _ = json.Marshal

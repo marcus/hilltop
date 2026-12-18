@@ -63,6 +63,12 @@ func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set(proto.EpochHeader, s.epoch)
 		w.Header().Set("Cache-Control", "no-store")
+		// A client that last spoke to this server before a restore must
+		// give back what was forgotten before it reads or writes anything.
+		if e := r.Header.Get(proto.EpochHeader); e != "" && e != s.epoch {
+			s.reply(w, nil, refuse(proto.ErrRestored))
+			return
+		}
 		mux.ServeHTTP(w, r)
 	})
 }
@@ -100,7 +106,7 @@ func status(code string) int {
 		return http.StatusForbidden
 	case proto.ErrLinkUsed, proto.ErrLinkRevoked, proto.ErrLinkExpired:
 		return http.StatusGone
-	case proto.ErrConflict:
+	case proto.ErrConflict, proto.ErrRestored:
 		return http.StatusConflict
 	case proto.ErrTooLarge, proto.ErrFull:
 		return http.StatusRequestEntityTooLarge

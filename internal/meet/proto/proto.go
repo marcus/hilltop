@@ -39,6 +39,9 @@ const (
 	ErrFull        = "chat_full" // the chat reached its storage ceiling
 	ErrLimited     = "rate_limited"
 	ErrBadRequest  = "bad_request"
+	// The request named an epoch the server is no longer in: it has been
+	// restored from a snapshot. Nothing was done.
+	ErrRestored = "restored"
 )
 
 // Sealed is anything encrypted with the chat key. K numbers the key so a later
