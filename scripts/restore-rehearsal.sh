@@ -77,7 +77,9 @@ CHAT=$(as robin start "Tiny Kart" --name Robin --json | get 'd["id"]')
 as sam join "$(as robin invite "$CHAT" --json | get 'd["url"]')" --name Sam > /dev/null
 as lee join "$(as robin invite "$CHAT" --json | get 'd["url"]')" --name Lee > /dev/null
 as sam bring "$CHAT" --agent Scout > /dev/null
-as sam listen --as Scout --wakes --wake-delay 300ms > "$WORK/wakes" 2>&1 &
+# Run directly, not through as, so that the process recorded is the listener
+# itself and ends with this script.
+"$BIN" --profile "$WORK/sam" listen --as Scout --wakes --wake-delay 300ms > "$WORK/wakes" 2>&1 &
 PIDS+=("$!")
 wait_for "$WORK/wakes" '"reason":"joined"'
 as robin send "$CHAT" "one" > /dev/null
