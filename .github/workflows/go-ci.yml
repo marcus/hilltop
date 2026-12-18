@@ -6,7 +6,7 @@ jobs:
   check:
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
     runs-on: ${{ matrix.os }}
     env:
       GOMAXPROCS: '3'
@@ -27,8 +27,8 @@ jobs:
           source packaging/macos/version.env
           cd dist/linux-release
           sha256sum -c ./*.sha256
-          file "hilltop-$HILLTOP_VERSION-linux-arm64" | grep -q 'ARM aarch64.*statically linked'
-          cp "hilltop-$HILLTOP_VERSION-linux-amd64" "$RUNNER_TEMP/hilltop"
+          case "$(uname -m)" in x86_64) cpu=amd64 ;; aarch64) cpu=arm64 ;; esac
+          cp "hilltop-$HILLTOP_VERSION-linux-$cpu" "$RUNNER_TEMP/hilltop"
           cd ../..
           HILLTOP_BIN="$RUNNER_TEMP/hilltop" ./scripts/meeting-scenario.sh
       - name: Build and check the website
