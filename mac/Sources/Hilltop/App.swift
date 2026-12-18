@@ -67,6 +67,11 @@ struct HilltopApp: App {
         Task { await store.run() }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    /// The Dock, or opening Hilltop again, brings back a closed window.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows { openWindow() }
+        return true
+    }
     func applicationWillTerminate(_ notification: Notification) { store?.stop() }
 
     /// Messages count as read only while the app is in front and its window can be seen.
