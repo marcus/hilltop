@@ -1,0 +1,409 @@
+import Foundation
+import Observation
+
+/// Everything the views read and change.
+@MainActor @Observable
+public final class ChatStore {
+    public enum Phase: Equatable { case loading, ready, failed(String) }
+    public enum AddPopover: Equatable { case both, invite, agent }
+
+    /// Opening a link, from the moment it arrives until you're in.
+    public struct Joining: Equatable {
+        public var link: String
+        public var invitation: Invitation?
+        public var icon = ""
+        public var busy = false
+        public var problem: String?
+    }
+
+    public private(set) var phase = Phase.loading
+    public private(set) var chats: [Chat] = []
+    public private(set) var messages: [Chat.ID: [Message]] = [:]
+    public private(set) var hasEarlier: [Chat.ID: Bool] = [:]
+    /// Where the line above new messages goes, fixed when the chat is opened.
+    public private(set) var newFrom: [Chat.ID: Int64] = [:]
+    public private(set) var links: [Chat.ID: [InviteLink]] = [:]
+    public private(set) var offlineServers: Set<String> = []
+    public var selection: Chat.ID? { didSet { if selection != oldValue { opened() } } }
+    public var search = ""
+    public var keep: Keepsake { didSet { if keep != oldValue { scheduleSave() } } }
+    public var joining: Joining?
+    /// Naming a new chat.
+    public var starting = false
+    public private(set) var isStarting = false
+    public var showsInfo = false { didSet { if showsInfo { refreshLinks() } } }
+    public var adding: AddPopover?
+    /// The last thing that went wrong, shown until the next action.
+    public var problem: String?
+    /// The window is in front, so what is on screen is being read.
+    public var isWatching = false { didSet { if isWatching { markRead() } } }
+    /// Fixed in renders so that they repeat.
+    public var now: () -> Date = Date.init
+
+    private let source: ChatSource
+    private let file: URL?
+    private var listening: Task<Void, Never>?
+    private var saving: Task<Void, Never>?
+    private var reloading: Set<Chat.ID> = []
+    private var reloadAgain: Set<Chat.ID> = []
+    private var atBottom = true
+    private var iconsAsked: Set<String> = []
+    static let page = 100
+
+    public init(source: ChatSource, file: URL? = nil) {
+        self.source = source; self.file = file; keep = Keepsake.load(file)
+    }
+
+    public var selected: Chat? { chats.first { $0.id == selection } }
+    public var unreadTotal: Int { chats.filter(\.isActive).reduce(0) { $0 + $1.unread } }
+    public var isOffline: Bool { !offlineServers.isEmpty }
+    var visibleChats: [Chat] {
+        let q = search.trimmingCharacters(in: .whitespaces)
+        return q.isEmpty ? chats : chats.filter { c in
+            c.title.localizedCaseInsensitiveContains(q) || c.members.contains { $0.name.localizedCaseInsensitiveContains(q) }
+        }
+    }
+    /// Nothing here yet, so the window greets instead of showing an empty list.
+    var isNew: Bool { phase == .ready && chats.isEmpty }
+
+    // MARK: Loading and listening
+
+    public func run() async {
+        await load()
+        listening?.cancel()
+        listening = Task { [weak self, source] in
+            var pause = 1.0
+            while !Task.isCancelled {
+                for await event in source.events() {
+                    pause = 1
+                    guard let self, !Task.isCancelled else { return }
+                    await self.apply(event)
+                }
+                try? await Task.sleep(for: .seconds(pause))
+                pause = min(pause * 2, 30)
+            }
+        }
+    }
+
+    public func stop() { listening?.cancel(); listening = nil; saveNow() }
+
+    public func load() async {
+        do {
+            let profile = try await source.profile()
+            if keep.name.isEmpty { keep.name = profile.name }
+            chats = sorted(try await source.chats())
+            phase = .ready
+            if selected == nil { selection = chats.contains { $0.id == keep.selection } ? keep.selection : chats.first?.id }
+            giveIcons()
+            if let id = selection { await reload(id) }
+        } catch { if phase != .ready { phase = .failed(ChatProblem.of(error).message) } }
+    }
+
+    func apply(_ event: ChatEvent) async {
+        switch event {
+        case .ready: await load()
+        case .message(let m):
+            if messages[m.chat] != nil { insert(m) }
+        case .changed(let chat):
+            update(chat)
+            if chat.id == selection { await reload(chat.id) } else { messages[chat.id] = nil }
+        case .connection(let server, let online):
+            if online { offlineServers.remove(server) } else { offlineServers.insert(server) }
+        }
+    }
+
+    private func sorted(_ list: [Chat]) -> [Chat] { list.sorted { ($0.lastAt ?? 0, $0.id) > ($1.lastAt ?? 0, $1.id) } }
+
+    private func update(_ chat: Chat) {
+        chats = sorted(chats.filter { $0.id != chat.id } + [chat])
+        giveIcons()
+        if showsInfo, chat.id == selection { refreshLinks() }
+        if chat.id == selection { markRead() }
+    }
+
+    private func insert(_ m: Message) {
+        var list = messages[m.chat] ?? []
+        if let i = list.firstIndex(where: { $0.id == m.id }) { list[i] = m } else { list.append(m) }
+        messages[m.chat] = Self.ordered(list)
+    }
+
+    /// In the chat's order, then what is still waiting to go.
+    static func ordered(_ list: [Message]) -> [Message] {
+        list.enumerated().sorted { a, b in
+            let x = a.element.pos ?? .max, y = b.element.pos ?? .max
+            return x == y ? (a.element.at, a.offset) < (b.element.at, b.offset) : x < y
+        }.map(\.element)
+    }
+
+    /// Fetches what is on screen. Overlapping requests for one chat become one more afterwards.
+    func reload(_ id: Chat.ID) async {
+        guard !reloading.contains(id) else { reloadAgain.insert(id); return }
+        reloading.insert(id)
+        repeat {
+            reloadAgain.remove(id)
+            let limit = max(Self.page, messages[id]?.count ?? 0)
+            if let fresh = try? await source.messages(id, before: nil, limit: limit) {
+                // Words on their way out stay until the command knows about them.
+                let leaving = (messages[id] ?? []).filter { $0.id.hasPrefix(Self.local) }
+                messages[id] = fresh + leaving
+                hasEarlier[id] = fresh.count >= limit
+            }
+        } while reloadAgain.contains(id)
+        reloading.remove(id)
+        if id == selection { markRead() }
+    }
+
+    func loadEarlier(_ id: Chat.ID) async {
+        guard let first = messages[id]?.first(where: { $0.pos != nil })?.pos,
+              let older = try? await source.messages(id, before: first, limit: Self.page) else { return }
+        let known = Set((messages[id] ?? []).map(\.id))
+        messages[id] = older.filter { !known.contains($0.id) } + (messages[id] ?? [])
+        hasEarlier[id] = older.count >= Self.page
+    }
+
+    private func opened() {
+        problem = nil; adding = nil; atBottom = true
+        guard let id = selection else { return }
+        starting = false
+        keep.selection = id
+        if let chat = selected, let me = chat.me, chat.unread > 0 { newFrom[id] = me.readTo } else { newFrom[id] = nil }
+        if showsInfo { refreshLinks() }
+        if messages[id] == nil { Task { await reload(id) } } else { markRead() }
+    }
+
+    /// Opens the chat above or below in the list.
+    public func step(_ by: Int) {
+        let list = visibleChats
+        guard !list.isEmpty else { return }
+        let i = list.firstIndex { $0.id == selection } ?? (by > 0 ? -1 : list.count)
+        selection = list[min(max(i + by, 0), list.count - 1)].id
+    }
+
+    // MARK: Reading
+
+    /// Reading something is enough to mark it read: the window is in front and scrolled to the newest message.
+    func scrolled(toBottom: Bool) { atBottom = toBottom; if toBottom { markRead() } }
+
+    private func markRead() {
+        guard isWatching, atBottom, joining == nil, !starting, let chat = selected, chat.isActive, let me = chat.me, messages[chat.id] != nil,
+              chat.head > me.readTo else { return }
+        Task { if let after = try? await source.read(chat.id, to: chat.head) { merge(after) } }
+    }
+
+    /// Takes a reply from the command without letting an older answer undo a newer event.
+    private func merge(_ chat: Chat) {
+        if let old = chats.first(where: { $0.id == chat.id }), old.head > chat.head, old.isActive { return }
+        chats = sorted(chats.filter { $0.id != chat.id } + [chat])
+    }
+
+    // MARK: Talking
+
+    private static let local = "sending-"
+
+    public func send() async {
+        guard let chat = selected, chat.isActive, let me = chat.me else { return }
+        let text = keep.drafts[chat.id] ?? "", reply = keep.replies[chat.id]
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        problem = nil
+        // On screen at once. The command may be waiting on a slow connection.
+        let quoted = reply.flatMap { id in messages[chat.id]?.first { $0.id == id } }
+        let placeholder = Message(id: Self.local + UUID().uuidString, chat: chat.id, at: now().milliseconds, kind: "message",
+                                  from: Author(seat: me.seat, name: me.name, label: me.label, icon: me.icon, mine: true), text: text,
+                                  replyTo: quoted.map { .init(id: $0.id, from: $0.from?.label, excerpt: MessageBlock.plainText($0.text)) }, pending: true)
+        messages[chat.id, default: []].append(placeholder)
+        keep.drafts[chat.id] = nil; keep.replies[chat.id] = nil
+        newFrom[chat.id] = nil
+        do {
+            let sent = try await source.send(text, to: chat.id, replyingTo: reply)
+            messages[chat.id]?.removeAll { $0.id == placeholder.id }
+            insert(sent)
+        } catch {
+            // Give the words back, above anything typed since.
+            messages[chat.id]?.removeAll { $0.id == placeholder.id }
+            keep.drafts[chat.id] = [text, keep.drafts[chat.id] ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
+            keep.replies[chat.id] = keep.replies[chat.id] ?? reply
+            problem = ChatProblem.of(error).message
+        }
+    }
+
+    public func reply(to id: Message.ID?) { if let chat = selection { keep.replies[chat] = id } }
+
+    /// Answers the newest message, then the one before it each time it is asked again.
+    public func replyToPrevious() {
+        guard let chat = selected, chat.isActive else { return }
+        let talk = (messages[chat.id] ?? []).filter { $0.isTalk && $0.pos != nil }
+        let i = talk.firstIndex { $0.id == keep.replies[chat.id] } ?? talk.count
+        if i > 0 { keep.replies[chat.id] = talk[i - 1].id }
+    }
+
+    // MARK: Starting and joining
+
+    /// The icon you usually have, chosen once.
+    func usualIcon() -> String {
+        if let icon = keep.icon { return icon }
+        let icon = IconCatalog.pick(for: .person, id: UUID().uuidString, taken: [])
+        keep.icon = icon
+        return icon
+    }
+
+    public func beginStarting() { joining = nil; starting = true; problem = nil }
+
+    public func start() async {
+        let title = keep.newTitle.trimmingCharacters(in: .whitespacesAndNewlines), name = keep.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, !name.isEmpty, !isStarting else { return }
+        isStarting = true; problem = nil
+        defer { isStarting = false }
+        do {
+            try await source.setName(name)
+            let chat = try await source.start(title, name: name, icon: usualIcon())
+            keep.newTitle = ""
+            enter(chat)
+        } catch { problem = ChatProblem.of(error).message }
+    }
+
+    /// Accepts a link as it was sent, or wrapped in the app's own scheme by the web page. Anything else is ignored.
+    public nonisolated static func link(in text: String) -> String? {
+        var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        for scheme in ["hilltop-next:", "hilltop:"] where s.hasPrefix(scheme) { s = String(s.dropFirst(scheme.count)) }
+        guard let url = URL(string: s), ["https", "http"].contains(url.scheme), url.path.hasSuffix("/join"), url.fragment?.isEmpty == false else { return nil }
+        return s
+    }
+
+    private static let badLink = "That isn’t a Hilltop link. Copy the whole link and try again."
+
+    /// Every link ends in 32 random bytes, which is 43 characters. Fewer means it is still being typed.
+    nonisolated static func isWhole(_ text: String) -> Bool { link(in: text).flatMap(URL.init(string:))?.fragment.map { $0.count >= 43 } ?? false }
+
+    public func open(link: String) async {
+        guard let link = Self.link(in: link) else {
+            joining = Joining(link: "", problem: Self.badLink)
+            return
+        }
+        starting = false; problem = nil
+        joining = Joining(link: link, busy: true)
+        do {
+            let invitation = try await source.look(at: link)
+            guard joining?.link == link else { return }
+            if chats.contains(where: { $0.id == invitation.chat && $0.isActive }) { joining = nil; selection = invitation.chat; return }
+            joining = Joining(link: link, invitation: invitation,
+                              icon: IconCatalog.pick(for: .person, id: link, usual: usualIcon(), taken: invitation.iconsTaken ?? []))
+        } catch {
+            guard joining?.link == link else { return }
+            let problem = ChatProblem.of(error)
+            joining = Joining(link: link, problem: problem.code == "bad_link" ? Self.badLink : problem.message)
+        }
+    }
+
+    public func join() async {
+        guard var j = joining, j.invitation != nil, !j.busy else { return }
+        let name = keep.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        j.busy = true; j.problem = nil; joining = j
+        do {
+            try await source.setName(name)
+            var chat = try await source.join(j.link, name: name, icon: j.icon)
+            // The invitation may be days old. Go by who is here now.
+            let taken = chat.others.compactMap(\.icon)
+            if taken.contains(j.icon) {
+                let free = IconCatalog.pick(for: .person, id: chat.me?.id ?? name, taken: taken)
+                chat = (try? await source.setIcon(free, in: chat.id, agent: nil)) ?? chat
+            }
+            enter(chat)
+        } catch {
+            j.busy = false; j.problem = ChatProblem.of(error).message; joining = j
+        }
+    }
+
+    private func enter(_ chat: Chat) {
+        update(chat)
+        joining = nil; starting = false; search = ""
+        selection = chat.id
+    }
+
+    /// Agents join from a command line, which has no pictures to choose from. Yours get one here.
+    private func giveIcons() {
+        for chat in chats where chat.isActive {
+            for m in chat.members where m.mine == true && (m.icon ?? "").isEmpty && iconsAsked.insert(chat.id + m.id).inserted {
+                let icon = chat.icons[m.id]!
+                Task { if let after = try? await source.setIcon(icon, in: chat.id, agent: m.agent) { merge(after) } }
+            }
+        }
+    }
+
+    // MARK: People and the chat itself
+
+    public func setIcon(_ icon: String) async {
+        guard let chat = selected else { return }
+        keep.icon = icon
+        await change { try await self.source.setIcon(icon, in: chat.id, agent: nil) }
+    }
+    public func rename(to title: String) async {
+        guard let chat = selected, title != chat.title, !title.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        await change { try await self.source.rename(chat.id, to: title) }
+    }
+    public func leave() async {
+        guard let chat = selected, chat.isActive else { return }
+        showsInfo = false
+        await change { try await self.source.leave(chat.id) }
+    }
+    public func remove(_ member: Member) async {
+        guard let chat = selected else { return }
+        await change { [source] in
+            member.isMyAgent ? try await source.dismiss(agent: member.name, from: chat.id) : try await source.remove(seat: member.seat, from: chat.id)
+        }
+    }
+    public func forget() async {
+        guard let chat = selected, !chat.isActive else { return }
+        do {
+            try await source.forget(chat.id)
+            chats.removeAll { $0.id == chat.id }; messages[chat.id] = nil
+            keep.drafts[chat.id] = nil; keep.replies[chat.id] = nil
+            selection = chats.first?.id
+        } catch { problem = ChatProblem.of(error).message }
+    }
+
+    private func change(_ act: () async throws -> Chat) async {
+        problem = nil
+        do { let chat = try await act(); update(chat); await reload(chat.id) } catch { problem = ChatProblem.of(error).message }
+    }
+
+    /// Makes a link. Nothing is made until someone asks to copy or share one.
+    public func makeLink(sharingEverything: Bool) async -> InviteLink? {
+        guard let chat = selected else { return nil }
+        problem = nil
+        do {
+            let link = try await source.invite(to: chat.id, sharingEverything: sharingEverything)
+            refreshLinks()
+            return link
+        } catch { problem = ChatProblem.of(error).message; return nil }
+    }
+    public func agentPrompt(onAnotherComputer: Bool) async -> String? {
+        guard let chat = selected else { return nil }
+        problem = nil
+        do {
+            let text = try await source.agentPrompt(for: chat.id, onAnotherComputer: onAnotherComputer)
+            refreshLinks()
+            return text
+        } catch { problem = ChatProblem.of(error).message; return nil }
+    }
+    public func revoke(_ link: InviteLink) async {
+        guard let chat = selected else { return }
+        do { try await source.revoke(link.id, in: chat.id); links[chat.id]?.removeAll { $0.id == link.id } } catch { problem = ChatProblem.of(error).message }
+        refreshLinks()
+    }
+    private func refreshLinks() {
+        guard let id = selection, selected?.isActive == true else { return }
+        Task { if let all = try? await source.links(in: id) { links[id] = all.filter { $0.state == "open" } } }
+    }
+
+    // MARK: Remembering
+
+    private func scheduleSave() {
+        saving?.cancel()
+        saving = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            if !Task.isCancelled { self?.saveNow() }
+        }
+    }
+    @discardableResult public func saveNow() -> Bool { saving?.cancel(); return keep.save(file) }
+}

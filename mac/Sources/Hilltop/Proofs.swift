@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import HilltopCore
+import HilltopUpdating
 
 /// `Hilltop --render-proofs DIR [--state DIR] [--helper PATH]` renders the main screens to PNG
 /// files in light and dark appearance and exits. Windows stay offscreen and the process never
@@ -114,7 +115,7 @@ enum ProofRenderer {
             await shoot("problem-view", ProblemView(message: "Hilltop couldn't find its built-in helper. Reinstall Hilltop to repair it."), sample: extra, size: NSSize(width: 780, height: 540))
             let upd = UpdateController()
             upd.status = UpdateStatus(.homebrew, "available", "A new version of Hilltop is ready to install.", version: "0.7.0")
-            await shoot("update-available", UpdateView(updates: upd), sample: extra, size: NSSize(width: 420, height: 220))
+            await shoot("update-available", UpdateView(updates: upd, tint: Theme.brand), sample: extra, size: NSSize(width: 420, height: 220))
         }
         for phase in ["connected", "invited"] {
             let sample = InboxModel(helper: HelperClient(runner: SampleMailboxRunner(relay: "https://relay.example.test", phase: phase, room: true), state: state),

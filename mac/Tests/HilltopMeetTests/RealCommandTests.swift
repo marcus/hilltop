@@ -1,0 +1,135 @@
+import XCTest
+@testable import HilltopMeet
+
+/// Two people and an agent on the real command and a real server on this Mac. Everything is temporary.
+/// Set HILLTOP_NEXT_HELPER to a built hilltop-next to run it.
+@MainActor final class RealCommandTests: XCTestCase {
+    private var helper: URL!, folder: URL!, server: Process?, address = ""
+
+    override func setUp() async throws {
+        guard let path = ProcessInfo.processInfo.environment["HILLTOP_NEXT_HELPER"], !path.isEmpty else {
+            throw XCTSkip("Set HILLTOP_NEXT_HELPER to a built hilltop-next to run this against a real server.")
+        }
+        helper = URL(fileURLWithPath: path)
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("hilltop-mac-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try startServer(port: "0")
+    }
+    override func tearDown() async throws {
+        stopServer()
+        if let folder { try? FileManager.default.removeItem(at: folder) }
+    }
+
+    private func startServer(port: String) throws {
+        let p = Process(), out = Pipe()
+        p.executableURL = helper
+        p.arguments = ["server", "run", "--data", folder.appendingPathComponent("server").path, "--listen", "127.0.0.1:\(port)"]
+        p.standardOutput = out; p.standardError = FileHandle.nullDevice
+        try p.run()
+        server = p
+        struct Up: Decodable { var listening: String }
+        let line = out.fileHandleForReading.availableData.split(separator: 0x0A).first ?? Data()
+        address = try JSONDecoder().decode(Up.self, from: line).listening
+    }
+    private func stopServer() { server?.terminate(); server?.waitUntilExit(); server = nil }
+
+    @discardableResult private func run(_ who: String, _ arguments: [String]) throws -> Data {
+        let p = Process(), out = Pipe()
+        p.executableURL = helper; p.arguments = ["--profile", folder.appendingPathComponent(who).path, "--json"] + arguments
+        p.standardOutput = out; p.standardInput = FileHandle.nullDevice
+        try p.run()
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        XCTAssertEqual(p.terminationStatus, 0, "\(arguments): \(String(decoding: data, as: UTF8.self))")
+        return data
+    }
+    private func person(_ name: String) async throws -> ChatStore {
+        try run(name, ["server", "use", address])
+        let store = ChatStore(source: CommandSource(executable: helper, profile: folder.appendingPathComponent(name)))
+        store.keep.name = name
+        await store.run()
+        XCTAssertEqual(store.phase, .ready)
+        return store
+    }
+    private func wait(_ what: String, seconds: Double = 15, line: UInt = #line, until done: () -> Bool) async {
+        let end = Date().addingTimeInterval(seconds)
+        while !done(), Date() < end { try? await Task.sleep(for: .milliseconds(30)) }
+        XCTAssertTrue(done(), what, line: line)
+    }
+    private func talk(_ store: ChatStore) -> [Message] { store.selection.flatMap { store.messages[$0] } ?? [] }
+
+    func testTwoPeopleAndAnAgent() async throws {
+        let robin = try await person("Robin"), sam = try await person("Sam")
+        defer { robin.stop(); sam.stop() }
+
+        // Start, invite, join by link.
+        robin.keep.newTitle = "Garden plans"
+        await robin.start()
+        XCTAssertNil(robin.problem)
+        let chat = try XCTUnwrap(robin.selection)
+        let made = await robin.makeLink(sharingEverything: false)
+        let link = try XCTUnwrap(made?.url)
+        sam.keep.icon = robin.selected?.me?.icon
+        await sam.open(link: "hilltop:" + link)
+        XCTAssertEqual(sam.joining?.invitation?.inviter, "Robin")
+        XCTAssertEqual(sam.joining?.invitation?.title, "Garden plans")
+        await sam.join()
+        XCTAssertNil(sam.joining)
+        await wait("Robin sees Sam arrive") { robin.selected?.members.count == 2 }
+        XCTAssertEqual(Set(robin.selected!.members.map(\.icon)).count, 2, "icons differ")
+
+        // Bring an agent, and give it an icon.
+        let prompt = await robin.agentPrompt(onAnotherComputer: false)
+        XCTAssertTrue(prompt?.contains(helper.path) == true, prompt ?? "no prompt")
+        try run("Robin", ["bring", chat, "--agent", "Finch"])
+        await wait("Sam sees Finch, with an icon") { sam.selected?.members.first { $0.name == "Finch" }?.icon?.isEmpty == false }
+        XCTAssertEqual(sam.selected?.members.first { $0.name == "Finch" }?.ownership, "Robin’s agent")
+
+        // Talk, reply, mention.
+        robin.keep.drafts[chat] = "Can we settle the beds?"
+        await robin.send()
+        await wait("the message arrives") { self.talk(sam).last?.text == "Can we settle the beds?" }
+        sam.reply(to: talk(sam).last?.id); sam.keep.drafts[chat] = "Yes. @Finch, can you draw it?"
+        await sam.send()
+        XCTAssertNil(sam.problem)
+        await wait("the reply arrives") { self.talk(robin).last?.replyTo?.excerpt == "Can we settle the beds?" }
+        XCTAssertEqual(talk(robin).last?.mentions?.map(\.name), ["Finch"])
+        sam.isWatching = true; robin.isWatching = true
+        await wait("Sam learns Robin has seen it") { self.talk(sam).last { $0.isTalk }?.seenBy?.contains("Robin") == true }
+
+        // The server goes away. Words wait, then go by themselves.
+        let port = address.split(separator: ":").last.map(String.init)!
+        stopServer()
+        await wait("Robin is told") { robin.isOffline }
+        robin.keep.drafts[chat] = "Sent from the train"
+        await robin.send()
+        XCTAssertNil(robin.problem)
+        XCTAssertEqual(talk(robin).last?.pending, true)
+        try startServer(port: port)
+        await wait("the words arrive", seconds: 60) { self.talk(sam).last?.text == "Sent from the train" }
+        await wait("nothing is waiting", seconds: 30) { !robin.isOffline && self.talk(robin).last?.pending != true }
+        XCTAssertEqual(talk(sam).filter { $0.text == "Sent from the train" }.count, 1)
+
+        // Revoke an invitation.
+        let second = await robin.makeLink(sharingEverything: true)
+        robin.showsInfo = true
+        await wait("it is listed") { robin.links[chat]?.contains { $0.id == second?.id } == true }
+        await robin.revoke(try XCTUnwrap(second))
+        await wait("it is gone") { robin.links[chat]?.contains { $0.id == second?.id } == false }
+        let lee = try await person("Lee")
+        defer { lee.stop() }
+        await lee.open(link: try XCTUnwrap(second?.url))
+        XCTAssertNotNil(lee.joining?.problem, "a revoked link opens nothing")
+        XCTAssertNil(lee.joining?.invitation)
+
+        // Remove Sam. Then Robin leaves and deletes the chat.
+        await robin.remove(try XCTUnwrap(robin.selected?.members.first { $0.name == "Sam" }))
+        XCTAssertNil(robin.problem)
+        await wait("Sam is out") { sam.selected?.isActive == false }
+        XCTAssertNotNil(sam.selected?.note)
+        await robin.leave()
+        XCTAssertEqual(robin.selected?.isActive, false)
+        await robin.forget()
+        XCTAssertTrue(robin.isNew)
+    }
+}

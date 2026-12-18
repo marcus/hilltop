@@ -1,5 +1,6 @@
 import SwiftUI
 import HilltopCore
+import HilltopUpdating
 
 struct RootView: View {
     @EnvironmentObject private var model: InboxModel

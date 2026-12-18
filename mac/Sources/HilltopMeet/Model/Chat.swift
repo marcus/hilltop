@@ -1,0 +1,188 @@
+import Foundation
+
+// The shapes the command prints with --json. Field names match it, so there is one set of types.
+
+public struct Member: Codable, Identifiable, Equatable, Sendable {
+    public enum Kind: String, Codable, Sendable { case person, agent }
+    public var seat: String
+    /// The agent's name, or nil for the person in this seat.
+    public var agent: String?
+    public var name: String
+    public var label: String
+    /// A short name that `IconCatalog` knows how to draw.
+    public var icon: String?
+    public var kind: Kind
+    public var owner: String?
+    public var mine: Bool?
+    public var state: String
+    public var invitedBy: String?
+    public var readTo: Int64
+    public var canRemove: Bool?
+
+    public var id: String { seat + "/" + (agent ?? "") }
+    public var isMe: Bool { mine == true && kind == .person }
+    public var isMyAgent: Bool { mine == true && kind == .agent }
+
+    public init(seat: String, agent: String? = nil, name: String, label: String? = nil, icon: String? = nil, kind: Kind, owner: String? = nil,
+                mine: Bool = false, state: String = "in", invitedBy: String? = nil, readTo: Int64 = 0, canRemove: Bool = false) {
+        self.seat = seat; self.agent = agent; self.name = name; self.icon = icon; self.kind = kind; self.owner = owner
+        self.label = label ?? owner.map { "\(name) (\($0)'s agent)" } ?? name
+        self.mine = mine; self.state = state; self.invitedBy = invitedBy; self.readTo = readTo; self.canRemove = canRemove
+    }
+}
+
+public struct Author: Codable, Equatable, Sendable {
+    public var seat: String
+    public var agent: String?
+    public var name: String
+    public var label: String
+    public var icon: String?
+    public var mine: Bool?
+    public var id: String { seat + "/" + (agent ?? "") }
+    public var isMe: Bool { mine == true && agent == nil }
+}
+
+public struct Message: Codable, Identifiable, Equatable, Sendable {
+    public struct Reply: Codable, Equatable, Sendable {
+        public var id: String
+        public var from: String?
+        public var excerpt: String?
+    }
+
+    public var id: String
+    public var chat: String
+    /// Missing until the server has it.
+    public var pos: Int64?
+    public var at: Int64
+    /// `message`, or something that happened such as `joined` or `left`.
+    public var kind: String
+    public var from: Author?
+    public var text: String
+    public var mentions: [Author]?
+    public var replyTo: Reply?
+    public var thread: String?
+    public var pending: Bool?
+    public var failed: String?
+    public var seenBy: [String]?
+
+    public var date: Date { Date(milliseconds: at) }
+    public var isTalk: Bool { kind == "message" }
+}
+
+public struct Invitation: Codable, Equatable, Sendable {
+    public var title: String
+    public var inviter: String
+    public var inviterIcon: String?
+    public var iconsTaken: [String]?
+    public var chat: String
+}
+
+public struct InviteLink: Codable, Identifiable, Equatable, Sendable {
+    public var id: String
+    public var url: String?
+    public var history: String
+    public var state: String
+    public var expires: Int64?
+    public var madeBy: String?
+    public var mine: Bool?
+    public var pending: Bool?
+    public var forAgent: String?
+}
+
+public struct Profile: Codable, Equatable, Sendable {
+    public var name: String
+    public var server: String
+}
+
+public struct Chat: Codable, Identifiable, Equatable, Sendable {
+    public var id: String
+    public var title: String
+    /// `active`, or why it is over: `left`, `removed`, `gone` or `lost`.
+    public var state: String
+    public var note: String?
+    /// Those in the chat now, longest-standing first.
+    public var members: [Member]
+    public var last: Message?
+    public var unread: Int
+    public var pending: Int
+    public var head: Int64
+    public var lastAt: Int64?
+    public var offline: Bool?
+
+    public var isActive: Bool { state == "active" }
+    public var me: Member? { members.first(where: \.isMe) }
+    var others: [Member] { members.filter { !$0.isMe } }
+    /// You first, then everyone in the order they joined.
+    var roster: [Member] { members.filter(\.isMe) + others }
+    /// Members to show for this chat in a list. Your own icon stands in until someone joins.
+    var faces: [Member] { others.isEmpty ? members : others }
+    var isJustYou: Bool { isActive && others.isEmpty }
+    var lastActivity: Date { Date(milliseconds: lastAt ?? 0) }
+
+    /// Everyone's icon. A member whose app didn't choose one gets the same stand-in on every computer.
+    var icons: [Member.ID: String] {
+        var out: [Member.ID: String] = [:]
+        for m in members { if let icon = m.icon, !icon.isEmpty { out[m.id] = icon } }
+        for m in members where out[m.id] == nil { out[m.id] = IconCatalog.pick(for: m.kind, id: m.id, taken: Array(out.values)) }
+        return out
+    }
+
+    /// “You, Robin and Finch”
+    var memberNames: String {
+        if !isActive { return note ?? "" }
+        return others.isEmpty ? "Just you" : roster.map { $0.isMe ? "You" : $0.name }.formatted(.list(type: .and))
+    }
+
+    /// One line for the sidebar.
+    var preview: String {
+        if !isActive { return note ?? "" }
+        guard let last else { return others.isEmpty ? "Just you so far" : "No messages yet" }
+        let line = MessageBlock.plainText(last.text)
+        guard let from = last.from else { return line }
+        if from.isMe { return "You: \(line)" }
+        return others.count > 1 ? "\(from.name): \(line)" : line
+    }
+
+    /// Everyone who would go if this member were removed. A person and their agents on one computer share a place.
+    func leavingWith(_ member: Member) -> [Member] { members.filter { $0.seat == member.seat } }
+}
+
+extension Member {
+    /// “your agent” or “Robin’s agent”
+    var ownership: String? {
+        guard kind == .agent else { return nil }
+        return isMyAgent ? "your agent" : owner.map { "\($0)’s agent" } ?? "agent"
+    }
+}
+
+extension Date {
+    init(milliseconds: Int64) { self.init(timeIntervalSince1970: Double(milliseconds) / 1000) }
+    var milliseconds: Int64 { Int64(timeIntervalSince1970 * 1000) }
+}
+
+enum ChatTime {
+    static func clock(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
+
+    /// The time today, then “Yesterday”, the weekday, and the date.
+    static func brief(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
+        switch days(from: date, to: now, calendar) {
+        case ...0: return clock(date)
+        case 1: return "Yesterday"
+        case 2...6: return date.formatted(.dateTime.weekday(.wide))
+        default: return date.formatted(.dateTime.month(.abbreviated).day())
+        }
+    }
+
+    /// For the line between days.
+    static func day(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
+        switch days(from: date, to: now, calendar) {
+        case ...0: return "Today"
+        case 1: return "Yesterday"
+        default: return date.formatted(.dateTime.weekday(.wide).month(.wide).day())
+        }
+    }
+
+    private static func days(from: Date, to: Date, _ calendar: Calendar) -> Int {
+        calendar.dateComponents([.day], from: calendar.startOfDay(for: from), to: calendar.startOfDay(for: to)).day ?? 0
+    }
+}

@@ -1,0 +1,96 @@
+import SwiftUI
+
+struct Composer: View {
+    @Environment(\.theme) private var theme
+    @Bindable var store: ChatStore
+    let chat: Chat
+    @State private var height: CGFloat = 34
+    @State private var mention: String?
+    @State private var completion: String?
+    @State private var choice = 0
+    @State private var dismissed: String?
+
+    private var text: Binding<String> { Binding { store.keep.drafts[chat.id] ?? "" } set: { store.keep.drafts[chat.id] = $0.isEmpty ? nil : $0 } }
+    private var isEmpty: Bool { text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var answering: Message? { store.keep.replies[chat.id].flatMap { id in store.messages[chat.id]?.first { $0.id == id } } }
+
+    private var names: [Member] {
+        guard let mention, mention != dismissed else { return [] }
+        let found = chat.others.filter { mention.isEmpty || $0.name.lowercased().hasPrefix(mention.lowercased()) }
+        // Nothing left to finish once the whole name is there.
+        return found.contains { $0.name.caseInsensitiveCompare(mention) == .orderedSame } ? [] : Array(found.prefix(6))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !names.isEmpty { suggestions }
+            if let answering { reply(answering) }
+            if let problem = store.problem {
+                Text(problem).font(.system(size: 12)).foregroundStyle(Color(theme.alert)).padding(.horizontal, 4).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(alignment: .bottom, spacing: 8) {
+                ComposerText(text: text, height: $height, label: "Message", ink: NSColor(Color(theme.ink)), mention: $mention, completion: $completion,
+                             focusToken: AnyHashable([chat.id, store.keep.replies[chat.id] ?? ""]), onSend: { Task { await store.send() } },
+                             onMenuKey: key, onCancel: { store.reply(to: nil) })
+                    .frame(height: height)
+                    .background(alignment: .topLeading) {
+                        if text.wrappedValue.isEmpty { Text("Message").font(.system(size: 13.5)).foregroundStyle(Color(theme.secondary)).padding(.top, 9).accessibilityHidden(true) }
+                    }
+                Button { Task { await store.send() } } label: {
+                    Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold)).foregroundStyle(isEmpty ? Color(theme.secondary) : .white)
+                        .frame(width: 26, height: 26).background(Color(isEmpty ? theme.control : theme.button), in: Circle())
+                }
+                .buttonStyle(.plain).disabled(isEmpty).accessibilityLabel("Send").padding(.bottom, 4)
+            }
+            .padding(.leading, 14).padding(.trailing, 5)
+            .background {
+                RoundedRectangle(cornerRadius: 17).fill(Color(theme.outline))
+                RoundedRectangle(cornerRadius: 16).fill(Color(theme.page)).padding(1)
+            }
+        }
+        .padding(.horizontal, Metrics.side).padding(.top, 8).padding(.bottom, 14)
+        .onChange(of: mention) { _, now in choice = 0; if now == nil { dismissed = nil } }
+    }
+
+    private func key(_ key: ComposerText.MenuKey) -> Bool {
+        let names = names
+        guard !names.isEmpty else { return false }
+        switch key {
+        case .up: choice = (choice - 1 + names.count) % names.count
+        case .down: choice = (choice + 1) % names.count
+        case .accept: completion = names[min(choice, names.count - 1)].name
+        case .cancel: dismissed = mention
+        }
+        return true
+    }
+
+    private var suggestions: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(names.enumerated()), id: \.element.id) { i, m in
+                Button { completion = m.name } label: {
+                    HStack(spacing: 8) {
+                        MemberIcon(m, in: chat, size: 22)
+                        Text(m.name).font(.system(size: 13, weight: .medium)).foregroundStyle(Color(theme.ink))
+                        if let whose = m.ownership { Text(whose).font(.system(size: 12)).foregroundStyle(Color(theme.secondary)) }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 8).frame(height: 30)
+                    .background(i == choice ? Color(theme.selection) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous)).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel("Mention \(m.label)")
+            }
+        }
+        .frame(maxWidth: 280)
+    }
+
+    private func reply(_ message: Message) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "arrowshape.turn.up.left").font(.system(size: 10))
+            Text("Replying to \(Text(message.from?.isMe == true ? "yourself" : message.from?.name ?? "").fontWeight(.semibold))  \(MessageBlock.plainText(message.text))").lineLimit(1)
+            Spacer(minLength: 0)
+            Button { store.reply(to: nil) } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).frame(width: 20, height: 20).contentShape(Rectangle()) }
+                .buttonStyle(.plain).accessibilityLabel("Cancel Reply")
+        }
+        .font(.system(size: 12)).foregroundStyle(Color(theme.secondary)).padding(.horizontal, 4)
+    }
+}

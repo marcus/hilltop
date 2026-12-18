@@ -1,0 +1,81 @@
+import SwiftUI
+
+enum Metrics {
+    static let sidebar: CGFloat = 264, header: CGFloat = 56, side: CGFloat = 22
+    static let icon: CGFloat = 38, gutter: CGFloat = 12, measure: CGFloat = 600, panel: CGFloat = 300
+}
+
+struct Sidebar: View {
+    @Environment(\.theme) private var theme
+    @Bindable var store: ChatStore
+    @FocusState private var listFocused: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // The window's own buttons sit at the left of this row.
+            HStack { Spacer(); ToolButton("New Chat", symbol: "square.and.pencil") { store.beginStarting() } }
+                .padding(.trailing, 12).frame(height: Metrics.header)
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Color(theme.secondary)).accessibilityHidden(true)
+                PlainField(label: "Search", text: $store.search)
+            }
+            .font(.system(size: 13)).padding(.horizontal, 10).frame(height: 28)
+            .background(Color(theme.field), in: Capsule()).padding(.horizontal, 12).padding(.bottom, 10)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 2) {
+                        ForEach(store.visibleChats) { chat in
+                            ChatRow(chat: chat, selected: chat.id == store.selection && !store.starting, focused: listFocused, now: store.now())
+                                .onTapGesture { store.joining = nil; store.starting = false; store.selection = chat.id; listFocused = true }
+                                .accessibilityAction { store.joining = nil; store.starting = false; store.selection = chat.id }
+                                .id(chat.id)
+                        }
+                    }.padding(.horizontal, 8).padding(.bottom, 8)
+                }
+                .focusable().focused($listFocused).focusEffectDisabled()
+                .onMoveCommand { way in
+                    if way == .up { store.step(-1) } else if way == .down { store.step(1) }
+                }
+                .onChange(of: store.selection) { _, id in if let id { proxy.scrollTo(id) } }
+                .accessibilityElement(children: .contain).accessibilityLabel("Chats")
+            }
+            if store.isOffline {
+                Label("Not connected. Trying again…", systemImage: "wifi.slash").font(.system(size: 11.5)).foregroundStyle(Color(theme.secondary))
+                    .padding(.vertical, 10).frame(maxWidth: .infinity)
+            }
+        }
+        .frame(width: Metrics.sidebar).background(Color(theme.sidebar))
+    }
+}
+
+private struct ChatRow: View {
+    @Environment(\.theme) private var theme
+    let chat: Chat, selected: Bool, focused: Bool, now: Date
+
+    var body: some View {
+        let unread = chat.isActive && chat.unread > 0
+        HStack(spacing: 10) {
+            ChatIcon(chat: chat, behind: Color(selected ? theme.selection : theme.sidebar)).opacity(chat.isActive ? 1 : 0.55)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(chat.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(theme.ink))
+                    Spacer(minLength: 6)
+                    Text(ChatTime.brief(chat.lastActivity, now: now)).font(.system(size: 11)).foregroundStyle(Color(theme.secondary)).layoutPriority(1)
+                }
+                HStack(spacing: 6) {
+                    Text(chat.preview).font(.system(size: 12, weight: unread ? .medium : .regular)).foregroundStyle(Color(unread ? theme.ink : theme.secondary))
+                    Spacer(minLength: 0)
+                    if unread { Circle().fill(Color(theme.accent)).frame(width: 8, height: 8) }
+                }
+            }.lineLimit(1)
+        }
+        .padding(.horizontal, 10).frame(height: 58)
+        .background(selected ? Color(theme.selection) : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay { if selected && focused { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(theme.accent), lineWidth: 2) } }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(chat.title). \(chat.preview)")
+        .accessibilityValue(unread ? "\(chat.unread) unread" : "")
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+}

@@ -1,0 +1,71 @@
+import SwiftUI
+
+/// The whole window.
+public struct MainWindow: View {
+    @Bindable var store: ChatStore
+    public init(store: ChatStore) { self.store = store }
+    public var body: some View { Content(store: store).modifier(Themed()) }
+
+    private struct Content: View {
+        @Environment(\.theme) private var theme
+        @Bindable var store: ChatStore
+
+        var body: some View {
+            if let joining = store.joining { JoinView(store: store, joining: joining) } else {
+                switch store.phase {
+                case .loading: Color(theme.page)
+                case .failed(let why):
+                    VStack(spacing: 16) {
+                        Text(why).font(.system(size: 14)).foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center).frame(maxWidth: 380)
+                        Button("Try Again") { Task { await store.load() } }.buttonStyle(ActionButton())
+                    }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(theme.page))
+                case .ready:
+                    if store.isNew { StartView(store: store) } else { chats }
+                }
+            }
+        }
+
+        private var chats: some View {
+            HStack(spacing: 0) {
+                Sidebar(store: store)
+                if store.starting { StartView(store: store) } else if let chat = store.selected {
+                    ChatView(store: store, chat: chat)
+                    if store.showsInfo { InfoPanel(store: store, chat: chat).id(chat.id) }
+                } else { Color(theme.page) }
+            }
+        }
+    }
+}
+
+/// Menu commands. Everything in the window can be reached from here or from the keyboard.
+public struct ChatCommands: Commands {
+    @Bindable var store: ChatStore
+    public init(store: ChatStore) { self.store = store }
+    private var chat: Chat? { store.joining == nil && !store.starting ? store.selected : nil }
+    private var active: Bool { chat?.isActive == true }
+
+    public var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("New Chat") { store.beginStarting() }.keyboardShortcut("n").disabled(store.phase != .ready)
+            Button("Join with a Link…") { store.joining = .init(link: "") }.keyboardShortcut("o").disabled(store.phase != .ready)
+        }
+        CommandMenu("Chat") {
+            Button("Reply to Previous Message") { store.replyToPrevious() }.keyboardShortcut("r").disabled(!active)
+            Divider()
+            Button("Invite Someone…") { add(.invite) }.keyboardShortcut("i", modifiers: [.command, .shift]).disabled(!active)
+            Button("Bring an Agent…") { add(.agent) }.keyboardShortcut("b", modifiers: [.command, .shift]).disabled(!active)
+            Button(store.showsInfo ? "Hide Chat Info" : "Show Chat Info") { store.showsInfo.toggle() }.keyboardShortcut("i").disabled(chat == nil)
+            Divider()
+            Button("Previous Chat") { store.step(-1) }.keyboardShortcut("[", modifiers: [.command, .shift]).disabled(store.chats.count < 2)
+            Button("Next Chat") { store.step(1) }.keyboardShortcut("]", modifiers: [.command, .shift]).disabled(store.chats.count < 2)
+            Divider()
+            Button("Leave Chat") { Task { await store.leave() } }.disabled(!active)
+        }
+    }
+    /// The empty chat has a button for each. Elsewhere one popover holds both.
+    private func add(_ kind: ChatStore.AddPopover) {
+        guard let chat else { return }
+        let empty = chat.isJustYou && !(store.messages[chat.id] ?? []).contains(where: \.isTalk)
+        store.adding = empty ? kind : .both
+    }
+}

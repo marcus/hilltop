@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import HilltopCore
+import HilltopUpdating
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var mayQuit: () -> Bool = { true }
@@ -125,7 +126,7 @@ struct HilltopApp: App {
             }
         }
         Window("Hilltop Updates", id: "updates") {
-            UpdateView(updates: updates)
+            UpdateView(updates: updates, tint: Theme.brand)
         }
         .windowResizability(.contentSize)
     }
