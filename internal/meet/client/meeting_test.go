@@ -442,6 +442,31 @@ func TestUnknownKindsAreSkipped(t *testing.T) {
 	}
 }
 
+// Files come in a later version. Until then a message that carries one says so,
+// and is never blank.
+func TestAMessageWithAFileSaysSo(t *testing.T) {
+	p := newPlace(t)
+	robin := p.person("Robin")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	ch := must(robin.Store.Chat(chat))
+	for _, body := range []string{
+		`{"kind":"message","attachments":[{"id":"f1"}]}`,
+		`{"kind":"message","text":"The new corner","attachments":[{"id":"f2"}]}`,
+	} {
+		id := cryptokit.ID()
+		sealed := must(proto.Seal(ch.Key, 1, ch.SeatPrivate, proto.ForEntry, chat, ch.Seat, id, []byte(body)))
+		if err := robin.call(ctx, "POST", ch.Server, "/v1/chats/"+chat+"/log", ch.Credential, proto.PostRequest{ID: id, Body: sealed}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	robin.Sync(ctx, "")
+	ms := must(robin.Messages(chat, 0, 0, ""))
+	const note = "[File attached. Update Hilltop to open it.]"
+	if len(ms) != 3 || ms[1].Text != note || ms[2].Text != "The new corner\n\n"+note {
+		t.Fatalf("%q", texts(ms))
+	}
+}
+
 func (p *place) serverFiles() []byte {
 	var all []byte
 	files, _ := filepath.Glob(filepath.Join(p.dir, "*"))

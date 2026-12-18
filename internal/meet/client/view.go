@@ -217,6 +217,15 @@ func (c *Client) Members(ref string) (out []Member, err error) {
 	return
 }
 
+// shown is a message's text. This version cannot open files, so it says when a
+// message carries some instead of showing a blank or leaving them out.
+func (b Body) shown() string {
+	if len(b.Attachments) == 0 {
+		return b.Text
+	}
+	return strings.TrimSpace(b.Text + "\n\n[File attached. Update Hilltop to open it.]")
+}
+
 // mentions finds @Name in text for the members of a chat. The longest name
 // wins, and a name shared by two members mentions both. unknown reports an
 // @word that matched nobody this installation knows of, who may be someone
@@ -284,7 +293,7 @@ func (r *roster) message(tx *sql.Tx, e entryRow) Message {
 	who := r.seatLabel(e.seat)
 	switch e.kind {
 	case "message":
-		m.From, m.Text, m.Thread = r.author(e.seat, e.agent), b.Text, b.Thread
+		m.From, m.Text, m.Thread = r.author(e.seat, e.agent), b.shown(), b.Thread
 		for _, x := range b.Mentions {
 			m.Mentions = append(m.Mentions, *r.author(x.Seat, x.Agent))
 		}
@@ -294,7 +303,7 @@ func (r *roster) message(tx *sql.Tx, e entryRow) Message {
 			if tx.QueryRow(`SELECT seat, agent, body FROM entries WHERE chat=? AND id=?`, r.ch.ID, b.ReplyTo).Scan(&seat, &agent, &body) == nil {
 				var t Body
 				json.Unmarshal([]byte(body), &t)
-				m.ReplyTo.From, m.ReplyTo.Excerpt = r.author(seat, agent).Label, excerpt(t.Text)
+				m.ReplyTo.From, m.ReplyTo.Excerpt = r.author(seat, agent).Label, excerpt(t.shown())
 			}
 		}
 		if e.pos.Valid && e.pos.Int64 > 0 {

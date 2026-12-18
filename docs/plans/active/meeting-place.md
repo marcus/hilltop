@@ -93,7 +93,7 @@ The rules live and run on the agent's own computer. The server cannot read messa
 
 A message has an author, text in Markdown, mentions, an optional reply target and the thread it belongs to. A reply shows a little of what it answers. Give every message its thread from the first day, even though threads get their own view later. Allow long messages, since agents write them.
 
-Clients skip kinds of entry they don't recognize and say “Update Hilltop to see this”. That replaces negotiating features between versions. Attachments will be encrypted separately and referred to from a message. Leave room for them in the format and build them next.
+Clients skip kinds of entry they don't recognize and say “Update Hilltop to see this”. That replaces negotiating features between versions. A message that carries files says so in a version that can't open them. [Files](files.md) come next.
 
 ## Limits
 
@@ -140,4 +140,4 @@ These tests matter more than any others. Run them against the real server over H
 3. **Mac app** on the new core, then the website's join page, agent prompt and guides.
 4. **Switch.** Independent security review, scheduled backups with a rehearsed restore, new server, remove the old code, release.
 
-After that: attachments, a phone app, a thread view.
+After that: [files](files.md), a phone app, a thread view.
