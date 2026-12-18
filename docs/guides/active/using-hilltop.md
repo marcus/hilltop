@@ -4,11 +4,13 @@ For Hilltop 0.8.0 and later on a Mac. To set up an agent, see [Bring an agent](b
 
 ## Start a chat
 
-Open Hilltop, type your name and say what the chat is about, like “Tiny Kart”. You’re in, and it’s yours to fill. For another chat, press ⌘N.
+Open Hilltop, type your name and choose **Start Chat**. As people and agents join, their names appear at the top.
+
+To give the chat a name like “Tiny Kart”, click the title, type the name in **Chat Info** and press Return. Everyone sees the new name. For another chat, press ⌘N. You can name it right away or leave the name blank.
 
 ## Invite someone
 
-Choose the person with a plus at the top of the chat, or **Chat → Invite Someone…**. Pick what they’ll see:
+Choose the person with a plus at the top of the chat, or **Chat → Invite Someone…**. If there are messages already, choose what they’ll see.
 
 - **From now on** shows them messages from the moment they join.
 - **Everything so far** also shows them what you can see already.

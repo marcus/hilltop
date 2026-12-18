@@ -12,7 +12,7 @@ import XCTest
         XCTAssertTrue(done(), what)
     }
 
-    func testStartingNeedsOnlyANameAndATitle() async {
+    func testStartingWithADraftedTitle() async {
         let store = await ready(SampleSource())
         XCTAssertTrue(store.isNew)
         store.keep.name = " Sam "; store.keep.newTitle = "Level editor"

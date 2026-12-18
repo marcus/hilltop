@@ -408,7 +408,7 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 		if joined {
 			// Joining wakes an agent once, so it can look around and choose.
 			tx.Exec(`UPDATE agents SET join_wake=0 WHERE chat=? AND name=?`, ch.ID, name)
-			w = &Wake{Agent: name, Title: ch.Title, Reason: "joined", Messages: []Message{}, Next: next}
+			w = &Wake{Agent: name, Title: r.displayTitle(), Reason: "joined", Messages: []Message{}, Next: next}
 			return nil
 		}
 		marker, oldMarker := markerOf(tx, ch.ID, name)
@@ -491,7 +491,7 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 1 {
-			w = &Wake{Agent: name, Title: ch.Title, Reason: reason, Messages: hits, Next: next}
+			w = &Wake{Agent: name, Title: r.displayTitle(), Reason: reason, Messages: hits, Next: next}
 		}
 		return nil
 	})

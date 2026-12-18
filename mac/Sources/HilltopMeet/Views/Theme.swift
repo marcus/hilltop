@@ -30,13 +30,12 @@ struct ActionButton: ButtonStyle {
     @Environment(\.theme) private var theme
     @Environment(\.isEnabled) private var enabled
     var primary = true
-    var large = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: large ? 15 : 13, weight: large ? .semibold : .medium))
+            .font(.system(size: 13, weight: .medium))
             .foregroundStyle(primary && enabled ? .white : Color(theme.ink))
-            .padding(.horizontal, large ? 24 : 16).frame(height: large ? 44 : 32)
+            .padding(.horizontal, 16).frame(height: 32)
             .background(Color(primary && enabled ? theme.button : theme.control), in: Capsule())
             .opacity(configuration.isPressed ? 0.8 : 1)
     }
@@ -68,5 +67,43 @@ struct ToolButton: View {
             Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(Color(theme.secondary)).frame(width: 28, height: 28).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(label).accessibilityLabel(label)
+    }
+}
+
+// Offscreen views have no window compositor to draw Liquid Glass.
+private struct Offscreen: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    public var offscreen: Bool { get { self[Offscreen.self] } set { self[Offscreen.self] = newValue } }
+}
+
+struct FloatingButton: ViewModifier {
+    @Environment(\.theme) private var theme
+    @Environment(\.offscreen) private var offscreen
+    var primary = false
+    var large = false
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(macOS 26, *), !offscreen {
+            if primary {
+                content.buttonStyle(.glassProminent).tint(Color(theme.button))
+            } else {
+                content.buttonStyle(.glass).foregroundStyle(Color(theme.ink))
+            }
+        } else {
+            content.buttonStyle(PlainCapsule(primary: primary, large: large))
+        }
+    }
+
+    private struct PlainCapsule: ButtonStyle {
+        @Environment(\.theme) private var theme
+        @Environment(\.isEnabled) private var enabled
+        let primary, large: Bool
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .foregroundStyle(primary && enabled ? .white : Color(enabled ? theme.ink : theme.secondary))
+                .padding(.horizontal, 16).frame(height: large ? 44 : 36)
+                .background(Color(primary && enabled ? theme.button : theme.control), in: Capsule())
+                .opacity(configuration.isPressed ? 0.8 : 1)
+        }
     }
 }

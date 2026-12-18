@@ -15,30 +15,34 @@ struct AddPopover: View {
     @State private var waiting = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(spacing: 18) {
             if showing != .agent { invite }
+            if showing == .both { Divider() }
             if showing != .invite { agent }
-            if let problem = store.problem { Text(problem).font(.system(size: 12)).foregroundStyle(Color(theme.alert)).fixedSize(horizontal: false, vertical: true) }
+            if let problem = store.problem { Text(problem).font(.callout).foregroundStyle(Color(theme.alert)).fixedSize(horizontal: false, vertical: true) }
         }
-        .padding(18).frame(width: 312, alignment: .leading)
+        .frame(width: 256).padding(16)
+        .disabled(working)
         .onChange(of: everything) { _, _ in copied = nil; waiting = false }
         .onChange(of: elsewhere) { _, _ in copied = nil; waiting = false }
-        .background(Color(theme.page))
     }
 
     private var invite: some View {
         let talked = (store.messages[chat.id] ?? []).contains(where: \.isTalk)
-        return section("Invite someone", copied != "prompt" && waiting ? Self.later : copied == "link" ? "Copied. Send it to your friend. It works once." : talked ? "Send a friend a private link. They’ll see:" : "Send a friend a private link to this chat.") {
+        return VStack(spacing: 12) {
             if talked {
-                Picker("They’ll see", selection: $everything) { Text("From now on").tag(false); Text("Everything so far").tag(true) }
-                    .pickerStyle(.segmented).labelsHidden().accessibilityLabel("What they’ll see")
+                choice("They’ll see", "From now on", "Everything so far", selection: $everything)
+            } else {
+                hint("A private link that works once.")
             }
-            HStack(spacing: 8) {
-                Button(copied == "link" ? "Copied" : "Copy Link") { act { if let url = await link() { copy(url, as: "link") } } }
-                    .buttonStyle(ActionButton())
-                ShareButton(title: "Share…", color: NSColor(Color(theme.accent))) { copied = nil; return await link().flatMap(URL.init(string:)) }
-                    .frame(height: 32).fixedSize()
-            }.disabled(working)
+            HStack(spacing: 10) {
+                copyButton("Copy Link", kind: "link") {
+                    if let url = await link() { copy(url, as: "link") }
+                }
+                ShareButton { copied = nil; return await link().flatMap(URL.init(string:)) }
+                    .frame(width: 32, height: 32).help("Share…").accessibilityLabel("Share Link")
+            }
+            if waiting && copied != "prompt" { hint(Self.later) }
         }
     }
 
@@ -51,22 +55,45 @@ struct AddPopover: View {
     }
 
     private var agent: some View {
-        section("Bring an agent", copied == "prompt" && waiting ? "Copied. Its link will work once you’re back online." : copied == "prompt" ? "Copied. Your agent appears here once it joins." : "Paste a prompt into an agent you already use.") {
-            Picker("Where it runs", selection: $elsewhere) { Text("On this Mac").tag(false); Text("Somewhere else").tag(true) }
-                .pickerStyle(.segmented).labelsHidden().accessibilityLabel("Where it runs")
-            Button(copied == "prompt" ? "Copied" : "Copy Prompt") { act { if let text = await store.agentPrompt(onAnotherComputer: elsewhere) { waiting = elsewhere && store.isOffline; copy(text, as: "prompt") } } }
-                .buttonStyle(ActionButton(primary: showing == .agent)).disabled(working)
+        VStack(spacing: 12) {
+            choice("For an agent", "On this Mac", "Somewhere else", selection: $elsewhere)
+            copyButton("Copy Prompt", kind: "prompt") {
+                if let text = await store.agentPrompt(onAnotherComputer: elsewhere) {
+                    waiting = elsewhere && store.isOffline
+                    copy(text, as: "prompt")
+                }
+            }
+            hint(copied == "prompt" && waiting ? Self.later : elsewhere ? "The prompt includes a one-use link." : "Paste the prompt into your agent.")
         }
     }
 
-    private func section(_ title: String, _ text: String, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader)
-                Text(text).font(.system(size: 12.5)).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true)
+    private func choice(_ label: String, _ first: String, _ second: String, selection: Binding<Bool>) -> some View {
+        HStack {
+            Text(label).foregroundStyle(Color(theme.secondary))
+            Spacer()
+            Menu {
+                Picker(label, selection: selection) { Text(first).tag(false); Text(second).tag(true) }.pickerStyle(.inline)
+            } label: {
+                HStack(spacing: 5) {
+                    Text(selection.wrappedValue ? second : first).fontWeight(.medium)
+                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+                }.foregroundStyle(Color(theme.ink)).frame(height: 22).contentShape(Rectangle())
             }
-            content()
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel(label).accessibilityValue(selection.wrappedValue ? second : first)
+        }.font(.system(size: 13)).padding(.horizontal, 4)
+    }
+
+    private func hint(_ text: String) -> some View {
+        Text(text).font(.system(size: 12.5)).foregroundStyle(Color(theme.secondary))
+            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func copyButton(_ title: String, kind: String, work: @escaping () async -> Void) -> some View {
+        Button { act(work) } label: {
+            Text(copied == kind ? "Copied" : title).font(.system(size: 13.5, weight: .semibold)).frame(maxWidth: .infinity)
         }
+        .controlSize(.large).modifier(FloatingButton(primary: showing != .both || kind == "link"))
     }
 
     private func act(_ work: @escaping () async -> Void) {
@@ -82,15 +109,14 @@ struct AddPopover: View {
 
 /// Makes the link only when asked, then offers Messages, Mail and the rest.
 private struct ShareButton: NSViewRepresentable {
-    let title: String, color: NSColor
     let make: () async -> URL?
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeNSView(context: Context) -> NSButton {
-        let b = NSButton(title: title, target: context.coordinator, action: #selector(Coordinator.share(_:)))
+        let b = NSButton(image: NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: "Share Link")!, target: context.coordinator, action: #selector(Coordinator.share(_:)))
         b.bezelStyle = .accessoryBarAction; b.isBordered = false; b.font = .systemFont(ofSize: 13, weight: .medium)
         return b
     }
-    func updateNSView(_ b: NSButton, context: Context) { context.coordinator.make = make; b.contentTintColor = color; b.isEnabled = context.environment.isEnabled }
+    func updateNSView(_ b: NSButton, context: Context) { context.coordinator.make = make; b.isEnabled = context.environment.isEnabled }
 
     @MainActor final class Coordinator: NSObject {
         var make: () async -> URL? = { nil }

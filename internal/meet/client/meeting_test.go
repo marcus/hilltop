@@ -1160,3 +1160,33 @@ func TestAMentionFindsSomeoneWhoJustJoined(t *testing.T) {
 		t.Fatalf("offline with an unknown name: %+v", m)
 	}
 }
+
+func TestChatNamedAfterItsMembers(t *testing.T) {
+	p := newPlace(t)
+	robin, sam := p.person("Robin"), p.person("Sam")
+	chat := must(robin.Start(ctx, "", "", "", ""))
+	if !chat.AutomaticTitle || chat.Title != "New chat" {
+		t.Fatal(chat.Title)
+	}
+	if _, err := robin.Find(""); err == nil {
+		t.Fatal("an empty reference picked a chat")
+	}
+	link := p.invite(robin, chat.ID, "now")
+	if v := must(sam.Look(ctx, link)); v.Title != "" || v.Text != "Robin invited you to a chat" {
+		t.Fatal(v.Text)
+	}
+	if v := must(sam.Join(ctx, link, "", "", "")); v.Title != "Robin" || !v.AutomaticTitle {
+		t.Fatal(v.Title)
+	}
+	if v := must(robin.CatchUp(ctx, chat.ID, "", true, 0)); v.Title != "Sam" {
+		t.Fatal(v.Title)
+	}
+	if _, err := robin.Rename(ctx, chat.ID, "", " "); code(err) != "bad_title" {
+		t.Fatal("empty rename", err)
+	}
+	must(robin.Rename(ctx, chat.ID, "", "Tiny Kart"))
+	sam.Sync(ctx, chat.ID)
+	if v := must(sam.Chat("Tiny Kart")); v.AutomaticTitle || v.Title != "Tiny Kart" {
+		t.Fatal(v.Title)
+	}
+}

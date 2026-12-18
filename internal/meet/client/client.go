@@ -166,9 +166,9 @@ func cleanName(s string) (string, error) {
 	return s, nil
 }
 
-func cleanTitle(s string) (string, error) {
+func cleanTitle(s string, optional bool) (string, error) {
 	s = strings.Join(strings.Fields(s), " ")
-	if s == "" || len(s) > 200 || strings.ContainsFunc(s, unsafe) || !utf8.ValidString(s) {
+	if (!optional && s == "") || len(s) > 200 || strings.ContainsFunc(s, unsafe) || !utf8.ValidString(s) {
 		return "", fail("bad_title", "Give the chat a title of up to 200 characters, without control characters.")
 	}
 	return s, nil
@@ -185,7 +185,7 @@ func (c *Client) Find(ref string) (*chatRow, error) {
 		if ch.ID == ref {
 			return ch, nil
 		}
-		if (len(ref) >= 4 && strings.HasPrefix(ch.ID, ref)) || strings.EqualFold(ch.Title, ref) {
+		if (len(ref) >= 4 && strings.HasPrefix(ch.ID, ref)) || (ch.Title != "" && strings.EqualFold(ch.Title, ref)) {
 			hit = append(hit, ch)
 		}
 	}
@@ -353,7 +353,7 @@ func (c *Client) Start(ctx context.Context, title, name, icon, server string) (*
 	if err != nil {
 		return nil, err
 	}
-	if title, err = cleanTitle(title); err != nil {
+	if title, err = cleanTitle(title, true); err != nil {
 		return nil, err
 	}
 	name, err = c.personName(name)
@@ -544,8 +544,12 @@ func (c *Client) open(ctx context.Context, link string) (*opened, error) {
 	if err != nil || json.Unmarshal(plain, &o.note) != nil || len(o.note.Key) != 32 {
 		return nil, fail("bad_link", "This link's invitation could not be opened.")
 	}
+	destination := o.note.Title
+	if destination == "" {
+		destination = "a chat"
+	}
 	o.Invitation = Invitation{Title: o.note.Title, Inviter: o.note.Inviter, InviterIcon: o.note.InviterIcon, InviterSeat: o.note.InviterSeat, IconsTaken: o.note.Icons, Server: server, Chat: res.Chat, Expires: res.Expires,
-		Text: o.note.Inviter + " invited you to " + o.note.Title}
+		Text: o.note.Inviter + " invited you to " + destination}
 	return o, nil
 }
 
@@ -594,7 +598,7 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 		}
 		old, _ := c.Store.Chat(o.Chat)
 		if old != nil && (old.State == Active || old.State == Leaving) {
-			return nil, fail("already_here", "You are already in "+old.Title+".")
+			return nil, fail("already_here", "You are already in this chat.")
 		}
 		p = pendingJoin{Credential: cryptokit.Token(), Note: o.note, Chat: o.Chat}
 		if old != nil && old.State == Lost {
@@ -783,7 +787,7 @@ func (c *Client) Rename(ctx context.Context, ref, as, title string) (*ChatView, 
 	if err != nil {
 		return nil, err
 	}
-	if title, err = cleanTitle(title); err != nil {
+	if title, err = cleanTitle(title, false); err != nil {
 		return nil, err
 	}
 	err = c.Store.Update(func(tx *sql.Tx) error {

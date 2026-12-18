@@ -29,7 +29,7 @@ public struct CommandSource: ChatSource {
     public func read(_ chat: Chat.ID, to position: Int64) async throws -> Chat { try await chatAfter(["read", chat, "--to", "\(position)"]) }
 
     public func start(_ title: String, name: String, icon: String) async throws -> Chat {
-        try await chatAfter(["start", "--name=" + name, "--icon", icon, "--", title])
+        try await chatAfter(["start", "--name=" + name, "--icon", icon] + (title.isEmpty ? [] : ["--", title]))
     }
     public func look(at link: String) async throws -> Invitation { let found: Invitation = try await run(["look", "-"], input: link); return found.printable }
     public func join(_ link: String, name: String, icon: String) async throws -> Chat {

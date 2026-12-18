@@ -40,7 +40,7 @@ final class LookTests: XCTestCase {
             let pairs: [(String, UInt32, UInt32)] = [
                 ("ink/page", t.ink, t.page), ("ink/sidebar", t.ink, t.sidebar), ("ink/selection", t.ink, t.selection), ("ink/code", t.ink, t.code), ("ink/control", t.ink, t.control),
                 ("secondary/page", t.secondary, t.page), ("secondary/sidebar", t.secondary, t.sidebar), ("secondary/selection", t.secondary, t.selection),
-                ("secondary/field", t.secondary, t.field), ("accent/page", t.accent, t.page), ("white/button", 0xFFFFFF, t.button),
+                ("secondary/field", t.secondary, t.field), ("secondary/control", t.secondary, t.control), ("accent/sky middle", t.accent, sky[1]), ("accent/page", t.accent, t.page), ("white/button", 0xFFFFFF, t.button),
                 // The join text sits in the upper half of the sky.
                 ("alert/page", t.alert, t.page), ("ink/sky top", t.ink, sky[0]), ("ink/sky middle", t.ink, sky[1]), ("secondary/sky top", t.secondary, sky[0]), ("secondary/sky middle", t.secondary, sky[1])]
             for (pair, a, b) in pairs { XCTAssertGreaterThanOrEqual(contrast(a, b), 4.5, "\(name) \(pair)") }

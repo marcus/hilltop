@@ -15,20 +15,21 @@ import (
 // lists them.
 
 type ChatView struct {
-	ID      string   `json:"id"`
-	Title   string   `json:"title"`
-	Server  string   `json:"server"`
-	State   string   `json:"state"`
-	Note    string   `json:"note,omitempty"` // why the chat is not active
-	Me      string   `json:"me,omitempty"`   // this installation's person
-	Agents  []string `json:"agents"`         // this installation's agents
-	Members []Member `json:"members"`        // everyone still in the chat
-	Last    *Message `json:"last,omitempty"` // the newest message, for a preview
-	Unread  int      `json:"unread"`         // for the person, or the only agent
-	Pending int      `json:"pending"`        // messages waiting to be sent
-	Head    int64    `json:"head"`
-	LastAt  int64    `json:"last_at,omitempty"`
-	Offline bool     `json:"offline,omitempty"` // the server could not be reached just now
+	ID             string   `json:"id"`
+	Title          string   `json:"title"`
+	AutomaticTitle bool     `json:"automatic_title,omitempty"`
+	Server         string   `json:"server"`
+	State          string   `json:"state"`
+	Note           string   `json:"note,omitempty"` // why the chat is not active
+	Me             string   `json:"me,omitempty"`   // this installation's person
+	Agents         []string `json:"agents"`         // this installation's agents
+	Members        []Member `json:"members"`        // everyone still in the chat
+	Last           *Message `json:"last,omitempty"` // the newest message, for a preview
+	Unread         int      `json:"unread"`         // for the person, or the only agent
+	Pending        int      `json:"pending"`        // messages waiting to be sent
+	Head           int64    `json:"head"`
+	LastAt         int64    `json:"last_at,omitempty"`
+	Offline        bool     `json:"offline,omitempty"` // the server could not be reached just now
 }
 
 type Member struct {
@@ -171,6 +172,39 @@ func (r *roster) seatLabel(seat string) string {
 		return "Someone"
 	}
 	return strings.Join(names, " and ")
+}
+
+// displayTitle belongs to this installation. Only an explicit title travels
+// in invitations or identifies a chat in commands. Names can change at any time.
+func (r *roster) displayTitle() string {
+	if r.ch.Title != "" {
+		return r.ch.Title
+	}
+	var names []string
+	for _, m := range r.rows {
+		if m.state != "in" {
+			continue
+		}
+		if m.seat != r.ch.Seat && m.card.Person != "" {
+			names = append(names, m.card.Person)
+		}
+		if m.seat != r.ch.Seat || m.card.Person != "" {
+			names = append(names, m.card.Agents...)
+		}
+	}
+	switch len(names) {
+	case 0:
+		if r.ch.State == Active {
+			return "New chat"
+		}
+		return "Chat"
+	case 1:
+		return names[0]
+	case 2:
+		return names[0] + " and " + names[1]
+	default:
+		return strings.Join(names, ", ")
+	}
 }
 
 func (r *roster) members() []Member {
@@ -441,9 +475,14 @@ func (c *Client) CatchUp(ctx context.Context, ref, as string, peek bool, limit i
 	if limit <= 0 || limit > 1000 {
 		limit = 200
 	}
-	var who string
+	var who, title string
 	var pos, old int64
 	if err := c.Store.View(func(tx *sql.Tx) error {
+		r, err := loadRoster(tx, ch)
+		if err != nil {
+			return err
+		}
+		title = r.displayTitle()
 		who, err = actor(tx, ch, as)
 		pos, old = markerOf(tx, ch.ID, who)
 		return err
@@ -455,7 +494,7 @@ func (c *Client) CatchUp(ctx context.Context, ref, as string, peek bool, limit i
 	if err != nil {
 		return nil, err
 	}
-	out := &CatchUp{Chat: ch.ID, Title: ch.Title, As: who, Offline: offline, ReadTo: pos}
+	out := &CatchUp{Chat: ch.ID, Title: title, As: who, Offline: offline, ReadTo: pos}
 	if out.As == "" {
 		out.As = ch.Person
 	}
@@ -480,7 +519,7 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := &ChatView{ID: ch.ID, Title: ch.Title, Server: ch.Server, State: ch.State, Note: stateText(ch.State), Me: ch.Person, Head: ch.Cursor, Offline: offline, Agents: []string{}, Members: []Member{}}
+	v := &ChatView{ID: ch.ID, AutomaticTitle: ch.Title == "", Server: ch.Server, State: ch.State, Note: stateText(ch.State), Me: ch.Person, Head: ch.Cursor, Offline: offline, Agents: []string{}, Members: []Member{}}
 	if v.State == Leaving {
 		v.State = LeftIt
 	}
@@ -492,6 +531,7 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 		if err != nil {
 			return err
 		}
+		v.Title = r.displayTitle()
 		for _, m := range r.members() {
 			if m.State == "in" {
 				v.Members = append(v.Members, m)

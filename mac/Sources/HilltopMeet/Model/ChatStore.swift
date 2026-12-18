@@ -302,7 +302,7 @@ public final class ChatStore {
 
     public func start() async {
         let title = keep.newTitle.trimmingCharacters(in: .whitespacesAndNewlines), name = keep.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty, !name.isEmpty, !isStarting else { return }
+        guard !name.isEmpty, !isStarting else { return }
         isStarting = true; problem = nil
         defer { isStarting = false }
         do {
@@ -402,7 +402,7 @@ public final class ChatStore {
         await change { try await self.source.setIcon(icon, in: chat.id, agent: nil) }
     }
     public func rename(to title: String) async {
-        guard let chat = selected, title != chat.title, !title.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        guard let chat = selected, title != chat.savedTitle, !title.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         await change { try await self.source.rename(chat.id, to: title) }
     }
     public func leave() async {

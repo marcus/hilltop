@@ -68,7 +68,7 @@ extension Chat {
 extension Invitation {
     var printable: Invitation {
         var i = self
-        i.title = title.printable(); i.inviter = inviter.printable(); i.inviterIcon = inviterIcon?.printable()
+        i.title = title.printable(); i.text = text?.printable(); i.inviter = inviter.printable(); i.inviterIcon = inviterIcon?.printable()
         i.iconsTaken = iconsTaken?.map { $0.printable() }
         return i
     }

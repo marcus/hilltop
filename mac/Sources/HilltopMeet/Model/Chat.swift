@@ -71,6 +71,7 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
 
 public struct Invitation: Codable, Equatable, Sendable {
     public var title: String
+    public var text: String?
     public var inviter: String
     public var inviterIcon: String?
     public var iconsTaken: [String]?
@@ -130,6 +131,8 @@ public struct Profile: Codable, Equatable, Sendable {
 public struct Chat: Codable, Identifiable, Equatable, Sendable {
     public var id: String
     public var title: String
+    public var automaticTitle: Bool?
+    var savedTitle: String { automaticTitle == true ? "" : title }
     /// `active`, or why it is over: `left`, `removed`, `gone` or `lost`.
     public var state: String
     public var note: String?

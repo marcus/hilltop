@@ -70,8 +70,9 @@ import XCTest
         defer { robin.stop(); sam.stop() }
 
         // Start, invite, join by link.
-        robin.keep.newTitle = "Tiny Kart"
         await robin.start()
+        XCTAssertEqual(robin.selected?.title, "New chat")
+        XCTAssertEqual(robin.selected?.savedTitle, "")
         XCTAssertNil(robin.problem)
         let chat = try XCTUnwrap(robin.selection)
         let made = await robin.makeLink(sharingEverything: false)
@@ -79,7 +80,7 @@ import XCTest
         sam.keep.icon = robin.selected?.me?.icon
         await sam.open(link: "hilltop:" + link)
         XCTAssertEqual(sam.joining?.invitation?.inviter, "Robin")
-        XCTAssertEqual(sam.joining?.invitation?.title, "Tiny Kart")
+        XCTAssertEqual(sam.joining?.invitation?.text, "Robin invited you to a chat")
         XCTAssertEqual(sam.joining?.invitation?.inviterSeat, robin.selected?.me?.seat)
         let face = sam.joining?.invitation?.face
         await sam.join()
@@ -93,9 +94,12 @@ import XCTest
         }
         XCTAssertEqual(Set(robin.selected!.members.map(\.icon)).count, 2, "icons differ")
 
+        XCTAssertEqual(robin.selected?.title, "Sam")
+        XCTAssertEqual(sam.selected?.title, "Robin")
         // Bring an agent, and give it an icon.
         let prompt = await robin.agentPrompt(onAnotherComputer: false)
         XCTAssertTrue(prompt?.contains(helper.path) == true, prompt ?? "no prompt")
+        XCTAssertTrue(prompt?.contains("Robin is inviting you to a chat") == true)
         try run("Robin", ["bring", chat, "--agent", "Finch"])
         await wait("Sam sees Finch, with an icon") { sam.selected?.members.first { $0.name == "Finch" }?.icon?.isEmpty == false }
         XCTAssertEqual(sam.selected?.members.first { $0.name == "Finch" }?.ownership, "Robin’s agent")
@@ -105,7 +109,7 @@ import XCTest
         robin.keep.drafts[chat] = "Can we fix the last corner?"
         await robin.send()
         await wait("Sam is notified") { told.shown.last?.text == "Robin: Can we fix the last corner?" }
-        XCTAssertEqual(told.shown.map(\.title), ["Tiny Kart"])
+        XCTAssertEqual(told.shown.map(\.title), ["Robin and Finch"])
         sam.changeAttention(.snooze(until: Date().addingTimeInterval(3600)))
         await wait("Sam snoozes") { sam.attention[chat]?.snoozed(at: Date()) != nil }
         sam.changeAttention(.unsnooze)
@@ -118,6 +122,9 @@ import XCTest
         XCTAssertEqual(talk(robin).last?.mentions?.map(\.name), ["Finch"])
         sam.isWatching = true; robin.isWatching = true
         await wait("Sam learns Robin has seen it") { self.talk(sam).last { $0.isTalk }?.seenBy?.contains("Robin") == true }
+
+        await robin.rename(to: "Tiny Kart")
+        await wait("Sam sees the new name") { sam.selected?.savedTitle == "Tiny Kart" }
 
         // The server goes away. Words wait, then go by themselves.
         let port = address.split(separator: ":").last.map(String.init)!

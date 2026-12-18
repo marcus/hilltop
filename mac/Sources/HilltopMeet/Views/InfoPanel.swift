@@ -30,8 +30,8 @@ struct InfoPanel: View {
             }
         }
         .frame(width: Metrics.panel).background(Color(theme.page))
-        .onAppear { title = chat.title }
-        .onChange(of: chat.title) { _, new in title = new }
+        .onAppear { title = chat.savedTitle }
+        .onChange(of: chat.savedTitle) { _, new in title = new }
     }
 
     private var links: [InviteLink] { chat.isActive ? store.links[chat.id] ?? [] : [] }

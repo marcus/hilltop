@@ -30,8 +30,8 @@ Getting in
   name [NAME]                  Say who you are. Used when you start or join.
                                Without NAME, show the name and server in use.
   server use URL               Choose the server where your new chats start.
-  start TITLE [--name NAME] [--icon ICON]
-                               Open a chat. You are its first member.
+  start [TITLE] [--name NAME] [--icon ICON]
+                               Open a chat. You can name it later with rename.
   look LINK                    See who is inviting you, and to what. A LINK of -
                                is read from standard input, here and in join,
                                which keeps it out of the process list.
@@ -119,7 +119,8 @@ Running a server
 Output
   --json prints one JSON value on standard output. Errors are
   {"error":{"code":"…","message":"…"}} with exit status 1.
-  CHAT is a chat's ID, the start of its ID, or its exact title.
+  CHAT is a chat's ID, the start of its ID, or its exact saved title.
+  For a chat without a title, use the ID shown by chats.
   --profile DIR, or HILLTOP_HOME, selects the profile. --as, or HILLTOP_AS,
   selects the acting agent. Without it the person acts.
 `
@@ -327,9 +328,6 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		}
 		return show(map[string]string{"server": s}, func() { fmt.Fprintln(stdout, "New chats start on "+s+".") })
 	case "start":
-		if err := a.need(1, "start TITLE [--name NAME]"); err != nil {
-			return err
-		}
 		return chat(c.Start(ctx, strings.Join(a.pos[1:], " "), a.flags["name"], a.flags["icon"], a.flags["server"]))
 	case "look":
 		if err := a.need(1, "look LINK"); err != nil {
@@ -369,7 +367,7 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		}
 		return show(vs, func() {
 			if len(vs) == 0 {
-				fmt.Fprintln(stdout, "No chats yet. Start one with `start TITLE`, or join with a link.")
+				fmt.Fprintln(stdout, "No chats yet. Start one with `start --name NAME`, or join with a link.")
 			}
 			for _, v := range vs {
 				printChat(stdout, v)
@@ -638,13 +636,17 @@ func prompt(ctx context.Context, c *client.Client, name, profile, ref string, re
 			name += " --profile " + shellQuote(profile)
 		}
 	}
+	destination := "a chat for people and agents on Hilltop"
+	if !v.AutomaticTitle {
+		destination = fmt.Sprintf("%q, ", one(v.Title)) + destination
+	}
 	person := one(v.Me)
 	var b strings.Builder
 	if person == "" {
 		person = "your person"
-		fmt.Fprintf(&b, "You're invited to %q, a chat for people and agents on Hilltop.\n", one(v.Title))
+		fmt.Fprintf(&b, "You're invited to %s.\n", destination)
 	} else {
-		fmt.Fprintf(&b, "%s is inviting you to %q, a chat for people and agents on Hilltop.\nYou'll be there as %s's agent.\n", person, one(v.Title), person)
+		fmt.Fprintf(&b, "%s is inviting you to %s.\nYou'll be there as %s's agent.\n", person, destination, person)
 	}
 	if strings.Contains(name, "/") {
 		// A long path is written once and stands behind a short word.

@@ -2,7 +2,7 @@
 
 A SwiftUI app around the `hilltop` command. People will want [Using Hilltop](using-hilltop.md) instead.
 
-Open a link, type your name, and you're in the chat. Starting a chat takes your name and what it's about. **Invite Someone** copies or shares a link, and **Bring an Agent** copies a prompt for an agent you already use. Open invitations are listed in **Chat Info**, where you can revoke them.
+Open a link, type your name, and you're in the chat. To start a chat, type your name and choose **Start Chat**. **Invite Someone** copies or shares a link, and **Bring an Agent** copies a prompt for an agent you already use. Open invitations are listed in **Chat Info**, where you can revoke them.
 
 Closing the window leaves Hilltop running, so messages still reach you. Quit with ⌘Q.
 
@@ -31,10 +31,10 @@ In another terminal:
 
 ```sh
 bin/hilltop --profile /tmp/robin server use http://127.0.0.1:7470
-swift run --package-path mac Hilltop --helper "$PWD/bin/hilltop" --profile /tmp/robin
+swift run --package-path mac -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker "$(xcrun --sdk macosx --show-sdk-version)" Hilltop --helper "$PWD/bin/hilltop" --profile /tmp/robin
 ```
 
-A release has its server built in. A build from source needs the `server use` step. `--profile` keeps the chats, drafts and window state in one folder, so two copies with different folders are two people. Keep those folders on the Mac's own disk. From an external drive, macOS asks whether the app may use removable volumes.
+Use Xcode 26 or later. The linker flags keep the minimum at macOS 14 and tell AppKit which SDK built the app so it can use Liquid Glass. A release has its server built in. A build from source needs the `server use` step. `--profile` keeps the chats, drafts and window state in one folder, so two copies with different folders are two people. Keep those folders on the Mac's own disk. From an external drive, macOS asks whether the app may use removable volumes.
 
 Run this way, Hilltop has no icon, notifications or links, and your installed copy keeps its own. `make mac-local` builds the whole app. Opening that one makes it share the installed copy's settings and links, so use another Mac account.
 
@@ -71,5 +71,7 @@ Chat rules stay in the Go client. The app never reads its files. Message text an
 swift run --package-path mac HilltopProofs /tmp/hilltop-renders
 make build && HILLTOP_TEST_HELPER="$PWD/bin/hilltop" swift test --package-path mac
 ```
+
+The offscreen renderer uses the macOS 14 button shapes. Only a live window draws system glass.
 
 With `HILLTOP_TEST_HELPER` set, the tests start a real server on this Mac. Two people and an agent then start, invite, join, reply, lose the server, recover, revoke, remove and leave. Without it, that test is skipped.

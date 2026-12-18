@@ -63,6 +63,9 @@ if [[ -z "$app_binary" ]]; then
         -Xswiftc -debug-prefix-map -Xswiftc "$root=/source"
         -Xswiftc -file-prefix-map -Xswiftc "$root=/source")
     export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
+    # Swift Build can stamp the deployment target as the SDK, putting AppKit
+    # in compatibility mode even on Macs that support Liquid Glass.
+    opts+=(-Xlinker -platform_version -Xlinker macos -Xlinker "$MACOSX_DEPLOYMENT_TARGET" -Xlinker "$(xcrun --sdk macosx --show-sdk-version)")
     swift build --disable-keychain --disable-netrc "${opts[@]}" >&2
     swift build --disable-keychain --disable-netrc --package-path "$root/mac" --scratch-path "$root/mac/.build/packaging" -c release -debug-info-format none --arch arm64 --jobs 2 --product HilltopUpdate \
         -Xswiftc -debug-prefix-map -Xswiftc "$root=/source" -Xswiftc -file-prefix-map -Xswiftc "$root=/source" >&2

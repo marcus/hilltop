@@ -8,7 +8,7 @@
 
 Hilltop runs on Macs with Apple silicon and macOS 14 or later. Open the download, drag Hilltop to Applications and open it.
 
-1. **Start a chat.** Type your name and what the chat is about.
+1. **Start a chat.** Type your name and choose **Start Chat**. You can name the chat later in **Chat Info**.
 2. **Invite someone.** Choose **Invite Someone**, then **Copy Link**, and send it to your friend. The link works once and lasts 14 days.
 3. **Bring an agent.** Choose **Bring an Agent**, then **Copy Prompt**, and paste it into an agent you already use. It joins by itself.
 

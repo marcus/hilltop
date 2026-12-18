@@ -98,7 +98,7 @@ public actor SampleSource: ChatSource {
     }
     public func start(_ title: String, name: String, icon: String) throws -> Chat {
         try check()
-        let chat = Chat(id: id("c"), title: title, state: "active", members: [Member(seat: id("s"), name: name, icon: icon, kind: .person, mine: true)],
+        let chat = Chat(id: id("c"), title: title.isEmpty ? "New chat" : title, automaticTitle: title.isEmpty, state: "active", members: [Member(seat: id("s"), name: name, icon: icon, kind: .person, mine: true)],
                         unread: 0, pending: 0, head: 0, lastAt: Date().milliseconds)
         list.append(chat)
         _ = post(list.count - 1, kind: "joined", from: nil, text: "\(name) started the chat")
@@ -112,7 +112,7 @@ public actor SampleSource: ChatSource {
     public func join(_ link: String, name: String, icon: String) throws -> Chat {
         let invitation = try look(at: link)
         if !list.contains(where: { $0.id == invitation.chat }) {
-            list.append(Chat(id: invitation.chat, title: invitation.title, state: "active",
+            list.append(Chat(id: invitation.chat, title: invitation.title.isEmpty ? invitation.inviter : invitation.title, automaticTitle: invitation.title.isEmpty, state: "active",
                              members: [Member(seat: "host", name: invitation.inviter, icon: invitation.inviterIcon, kind: .person)], unread: 0, pending: 0, head: 1))
         }
         let i = try index(invitation.chat)
@@ -128,7 +128,7 @@ public actor SampleSource: ChatSource {
     }
     public func rename(_ chat: Chat.ID, to title: String) throws -> Chat {
         let i = try index(chat)
-        list[i].title = title
+        list[i].title = title; list[i].automaticTitle = false
         return changed(i)
     }
     public func leave(_ chat: Chat.ID) throws -> Chat {
@@ -229,7 +229,7 @@ public enum Sample {
         message(6, "Sam", at(9, 49), "Second one it is. @Wren, can you update the tuning?", seen: ["Robin", "Wren (Sam's agent)", "Finch (Robin's agent)"]),
     ]
     static let kart = Chat(id: "kart", title: "Tiny Kart", state: "active", members: room, last: kartTalk.last, unread: 0, pending: 0, head: 6, lastAt: at(9, 49).milliseconds)
-    static let editor = Chat(id: "editor", title: "Level editor", state: "active", members: joined([("Sam", nil)]), unread: 0, pending: 0, head: 1, lastAt: at(9, 50).milliseconds)
+    static let editor = Chat(id: "editor", title: "New chat", automaticTitle: true, state: "active", members: joined([("Sam", nil)]), unread: 0, pending: 0, head: 1, lastAt: at(9, 50).milliseconds)
 
     private static func simple(_ title: String, _ others: [(String, String?)], _ from: String, _ text: String, _ time: Date, unread: Int = 0) -> Chat {
         let members = joined(others.map { (name: $0.0, owner: $0.1) } + [("Sam", nil)])
@@ -250,5 +250,5 @@ public enum Sample {
                      messages: Dictionary(uniqueKeysWithValues: [("kart", kartTalk)] + others.map { ($0.id, [$0.last!]) }))
     }
     public static let link = "https://chat.example.org/join#sample"
-    public static let invitation = Invitation(title: "Tiny Kart", inviter: "Robin", inviterIcon: room[0].icon, iconsTaken: room.compactMap(\.icon).filter { $0 != room[2].icon }, chat: "new-kart")
+    public static let invitation = Invitation(title: "Tiny Kart", text: "Robin invited you to Tiny Kart", inviter: "Robin", inviterIcon: room[0].icon, iconsTaken: room.compactMap(\.icon).filter { $0 != room[2].icon }, chat: "new-kart")
 }

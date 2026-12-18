@@ -116,8 +116,17 @@ private struct ChatHeader: View {
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(chat.title).font(.system(size: 16, weight: .bold)).foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader)
-                Text(chat.memberNames).font(.system(size: 11.5)).foregroundStyle(Color(theme.secondary))
+                Button { store.showsInfo.toggle() } label: {
+                    HStack(spacing: 5) {
+                        Text(chat.title).font(.system(size: 16, weight: .bold)).foregroundStyle(Color(theme.ink))
+                        if chat.isActive && chat.automaticTitle == true {
+                            Image(systemName: "pencil").font(.system(size: 12)).foregroundStyle(Color(theme.secondary))
+                        }
+                    }
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(.isHeader)
+                .help(chat.isActive ? "Name this chat in Chat Info" : "Chat Info")
+                if chat.automaticTitle != true { Text(chat.memberNames).font(.system(size: 11.5)).foregroundStyle(Color(theme.secondary)) }
             }.lineLimit(1).layoutPriority(1)
             Spacer(minLength: 0)
             // The icons give way first when the panel takes the room.
@@ -158,18 +167,27 @@ private struct JustYou: View {
     @Bindable var store: ChatStore
     let chat: Chat
     var body: some View {
-        VStack(spacing: 0) {
-            if let me = chat.me { MemberIcon(me, in: chat, size: 76).padding(.bottom, 18) }
-            Text("It’s just you here").font(.system(size: 20, weight: .semibold)).foregroundStyle(Color(theme.ink)).padding(.bottom, 6)
-            Text("Invite a friend, or bring an agent you already use.").font(.system(size: 13.5)).foregroundStyle(Color(theme.secondary)).padding(.bottom, 20)
-            HStack(spacing: 10) {
-                button("Invite Someone…", .invite, primary: true)
-                button("Bring an Agent…", .agent, primary: false)
+        VStack(spacing: 18) {
+            if let me = chat.me { MemberIcon(me, in: chat, size: 72) }
+            Text("It’s just you here").font(.system(size: 21, weight: .semibold))
+                .foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { actions }
+                VStack(spacing: 10) { actions }
             }
         }.padding(.bottom, 20)
     }
-    private func button(_ title: String, _ kind: ChatStore.AddPopover, primary: Bool) -> some View {
-        Button(title) { store.adding = kind }.buttonStyle(ActionButton(primary: primary))
+
+    @ViewBuilder private var actions: some View {
+        button("Invite Someone", .invite)
+        button("Bring an Agent", .agent)
+    }
+
+    private func button(_ title: String, _ kind: ChatStore.AddPopover) -> some View {
+        Button { store.adding = kind } label: {
+            Text(title).font(.system(size: 13.5, weight: .medium)).frame(width: 110)
+        }
+        .controlSize(.large).modifier(FloatingButton())
             .popover(isPresented: Binding { store.adding == kind } set: { if !$0, store.adding == kind { store.adding = nil } }, arrowEdge: .bottom) {
                 AddPopover(store: store, chat: chat, showing: kind).modifier(Themed())
             }

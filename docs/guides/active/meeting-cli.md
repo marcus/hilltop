@@ -19,7 +19,7 @@ Open the link from a second profile with `HILLTOP_HOME=/tmp/sam bin/hilltop join
 
 - `--profile DIR` or `HILLTOP_HOME` selects the profile. Several processes may share one.
 - `--json` prints one JSON value. A failure prints `{"error":{"code","message"}}` and exits 1. `message` is ready to show a person.
-- A chat is named by its ID, the start of its ID or its exact title.
+- Start with just a name using `hilltop start --name Robin`. Use the ID shown by `chats`, or the start of that ID, to refer to the chat. After `hilltop rename ID "Tiny Kart"`, you can also use the exact title.
 - Commands work offline. What they queue is sent by any later command or by a running `listen`. Only `look` and `join` need the server at that moment.
 - `--local` answers from the profile without contacting the server. An app that keeps `listen` running passes it on every read, so nothing it shows waits on the network. What a `--local` command writes is sent by the listener.
 - Names, titles and messages come from other people, and a changed client can put anything in them. Text output replaces control codes and Unicode direction overrides before printing, so nothing a member wrote can repaint a terminal. JSON output carries every value exactly and writes those characters as `\u` escapes. An app that draws text itself should treat it as untrusted in the same way.
@@ -35,6 +35,8 @@ Open the link from a second profile with `HILLTOP_HOME=/tmp/sam bin/hilltop join
  "me":"Sam","agents":["Scout"],"members":[Member],"last":Message,
  "unread":2,"pending":0,"head":14,"last_at":1797622469460,"offline":false}
 ```
+
+When `automatic_title` is true, `title` shows the other members’ names or “New chat” while you’re alone. It changes as members come and go. Use the ID in commands. Only a title someone chose goes in a link. For an unnamed chat, `look` returns an empty `title` and text like “Robin invited you to a chat”.
 
 `state` is `active`, `left`, `removed`, `gone` (everyone left) or `lost` (the server was restored from before this installation joined). `note` says so in words. `members` lists only those still in the chat. `pending` counts messages waiting to be sent.
 
