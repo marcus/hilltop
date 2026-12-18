@@ -58,6 +58,7 @@ import Sparkle
         switch (error as NSError?)?.code {
         case nil: store.update = .idle
         case Int(SUError.noUpdateError.rawValue): store.update = .current
+        case Int(SUError.runningTranslocated.rawValue), Int(SUError.runningFromDiskImageError.rawValue): store.update = .misplaced
         default: store.update = .failed
         }
     }

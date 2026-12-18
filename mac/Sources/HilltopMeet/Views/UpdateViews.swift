@@ -35,7 +35,7 @@ public struct UpdateWindow: View {
                 case .checking, .downloading: ProgressView().controlSize(.small).frame(height: 32)
                 case .ready: Button("Restart") { openWindow(id: "main"); store.restartToUpdate() }.buttonStyle(ActionButton())
                 case .failed: Button("Try Again") { store.updater?.check() }.buttonStyle(ActionButton())
-                case .off, .idle, .current: EmptyView()
+                case .off, .idle, .current, .misplaced: EmptyView()
                 }
             }
             .padding(32).frame(width: 360).frame(minHeight: 130).background(Color(theme.page))
