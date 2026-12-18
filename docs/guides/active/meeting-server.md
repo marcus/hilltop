@@ -8,7 +8,52 @@ This guide is for an operator. It deploys nothing. Use loopback addresses and te
 hilltop-next server run --data /srv/hilltop --listen 127.0.0.1:7460
 ```
 
-The data directory must be private (0700) and holds one SQLite database. The first line of output is `{"listening":"http://127.0.0.1:7460"}`. Keep the listener on loopback behind an HTTPS reverse proxy that does not buffer responses, and pass `--behind-proxy` so limits count the caller's address from the last `X-Forwarded-For` entry. Without a proxy that writes that header, never pass it.
+The data directory must be private (0700) and holds one SQLite database. The first line of output is `{"listening":"http://127.0.0.1:7460"}`. Keep the listener on loopback, behind an HTTPS reverse proxy.
+
+## Behind nginx
+
+Use these settings and `--behind-proxy` together:
+
+```sh
+hilltop-next server run --data /srv/hilltop --listen 127.0.0.1:7460 --behind-proxy
+```
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name chat.example.com;
+    ssl_certificate     /etc/ssl/chat.example.com/fullchain.pem;
+    ssl_certificate_key /etc/ssl/chat.example.com/key.pem;
+
+    client_max_body_size 32m;
+    location / {
+        proxy_pass http://127.0.0.1:7460;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_buffering off;
+        proxy_read_timeout 90s;
+    }
+}
+```
+
+- **The flag and the `X-Forwarded-For` line belong together.** Limits against abuse count by address. Without the flag, everyone shares the proxy's address, so one stranger can use up the limits for all. Without the line, callers can claim any address and no limit holds. The server cannot tell either mistake from normal use.
+- **`client_max_body_size`** lets apps give back messages after a restore. The nginx default of 1 MB also refuses long messages.
+- **Buffering off** delivers changes as they happen.
+- Each open app holds one connection to nginx and one from nginx to the server, so allow for both in `worker_connections` and the open file limit.
+
+After any change to the proxy, check the limits from another machine. Every request below claims a different address, so it should print `not_found` 30 times and then `rate_limited`. Your own address then waits up to ten minutes before it can open a link.
+
+```sh
+for i in $(seq 35); do
+  curl -s -H "X-Forwarded-For: 203.0.113.$i" -d '{"proof":""}' \
+    https://chat.example.com/v1/links/AAAAAAAAAAAAAAAAAAAAAA/look; echo
+done
+```
+
+Then open a link from a different network. If that is refused too, the flag is missing.
+
+## What it holds
 
 The database holds sealed messages, sealed names and hashed credentials. It holds no chat keys. Whoever has it learns which seats share a chat, sizes and times, and nothing that was said.
 
