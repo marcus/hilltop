@@ -29,12 +29,15 @@ type place struct {
 	dir     string
 	handler atomic.Pointer[http.Handler]
 	down    atomic.Bool
+	failLog atomic.Int64 // how many fetches of a log to answer with a 502
+	failFor atomic.Value // the credential whose fetches fail
 	db      *server.DB
 	dirs    map[*Client]string
 }
 
 func newPlace(t *testing.T) *place {
 	p := &place{t: t, dirs: map[*Client]string{}}
+	p.failFor.Store("")
 	p.open(filepath.Join(t.TempDir(), "server"))
 	h := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if p.down.Load() {
@@ -42,6 +45,10 @@ func newPlace(t *testing.T) *place {
 			if c, _, err := w.(http.Hijacker).Hijack(); err == nil {
 				c.Close()
 			}
+			return
+		}
+		if r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/log") && r.Header.Get("Authorization") == p.failFor.Load() && p.failLog.Add(-1) >= 0 {
+			http.Error(w, "bad gateway", http.StatusBadGateway)
 			return
 		}
 		(*p.handler.Load()).ServeHTTP(w, r)
@@ -875,4 +882,75 @@ func TestAnswersThatDoNotWaitOnTheNetwork(t *testing.T) {
 	}
 	p.down.Store(false)
 	must(sam.Join(ctx, link, "", "", "")) // the link is still good
+}
+
+// watch runs a listener, as an app does, until the test ends.
+func (p *place) watch(c *Client) {
+	lctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		c.Listen(lctx, ListenOptions{}, func(Event) error { return nil })
+	}()
+	p.t.Cleanup(func() { cancel(); <-done })
+}
+
+func eventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); !ok(); time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("never happened: %s", what)
+		}
+	}
+}
+
+// Leaving your only chat on a server while offline is still sent once the
+// server is back, by the listener alone.
+func TestLeavingOfflineIsSentLater(t *testing.T) {
+	p := newPlace(t)
+	robin := p.person("Robin")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	sam := p.person("Sam")
+	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
+	p.watch(sam)
+	p.down.Store(true)
+	p.restartStreams()
+	app := p.process(p.dirs[sam], "")
+	if v := must(app.Leave(ctx, chat)); v.State != LeftIt {
+		t.Fatalf("leaving offline: %+v", v)
+	}
+	if must(app.Store.Chat(chat)).State != Leaving {
+		t.Fatal("the leaving should be waiting")
+	}
+	p.down.Store(false)
+	eventually(t, "the leaving reaches the server", func() bool { return must(app.Store.Chat(chat)).State == LeftIt })
+	robin.Sync(ctx, "")
+	if v := must(robin.Chat(chat)); len(v.Members) != 1 {
+		t.Fatalf("Robin still sees %d members", len(v.Members))
+	}
+	if err := app.Forget(chat); err != nil {
+		t.Fatalf("deleting the chat after leaving: %v", err)
+	}
+}
+
+// One failed fetch does not hide a message until something else happens.
+func TestAFailedFetchIsTriedAgain(t *testing.T) {
+	p := newPlace(t)
+	robin := p.person("Robin")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	sam := p.person("Sam")
+	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
+	p.watch(robin)
+	time.Sleep(500 * time.Millisecond) // the listener is attached and up to date
+	app := p.process(p.dirs[robin], "")
+	app.Local = true
+	p.failFor.Store("Bearer " + must(robin.Store.Chat(chat)).Credential)
+	p.failLog.Store(1)
+	must(sam.Send(ctx, chat, "", "Did the lap timer build pass?", ""))
+	eventually(t, "the message arrives after one failed fetch", func() bool {
+		return strings.HasSuffix(texts(must(app.Messages(chat, 0, 0, ""))), "Did the lap timer build pass?")
+	})
+	if p.failLog.Load() >= 0 {
+		t.Fatal("no fetch was failed, so nothing was proved")
+	}
 }

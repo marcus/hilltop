@@ -112,7 +112,9 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		chats, _ := c.Store.Chats()
 		want := map[string][]proto.StreamChat{}
 		for _, ch := range chats {
-			if ch.State == Active {
+			// A chat being left still needs its server: the leaving waits
+			// to be sent, and may be the only reason to connect at all.
+			if ch.State == Active || ch.State == Leaving {
 				want[ch.Server] = append(want[ch.Server], proto.StreamChat{Chat: ch.ID, Credential: ch.Credential})
 			}
 		}
@@ -185,6 +187,22 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		return nil
 	}
 
+	// A fetch or a send that fails while the stream stays up would otherwise
+	// wait for the chat's next change. It is tried again, with a growing pause.
+	type again struct {
+		at    time.Time
+		pause time.Duration
+	}
+	retry := map[string]again{}
+	try := func(id string, rev int64) {
+		if err := c.syncChat(ctx, id, rev); err == nil || ctx.Err() != nil {
+			delete(retry, id)
+			return
+		}
+		pause := min(max(retry[id].pause*2, time.Second), 30*time.Second)
+		retry[id] = again{time.Now().Add(pause), pause}
+	}
+
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	version := c.Store.Version()
@@ -223,10 +241,20 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 					return tx.QueryRow(`SELECT COUNT(*) FROM outbox WHERE chat=?`, ch.Chat).Scan(&queued)
 				})
 				if ch.Gone != "" || ch.Head > local.Cursor || ch.Rev != local.Rev || queued > 0 || local.Epoch != c.epoch(m.server) {
-					c.syncChat(ctx, ch.Chat, ch.Rev)
+					try(ch.Chat, ch.Rev)
 				}
 			}
 		case <-tick.C:
+			worked := false
+			for id, r := range retry {
+				ch, err := c.Store.Chat(id)
+				if err != nil || (ch.State != Active && ch.State != Leaving) {
+					delete(retry, id)
+				} else if online[ch.Server] && !time.Now().Before(r.at) {
+					try(id, -1)
+					worked = true
+				}
+			}
 			if v := c.Store.Version(); v != version {
 				version = v
 				// Another process queued something. Send it if we can.
@@ -246,10 +274,10 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 				})
 				for _, id := range ids {
 					if ch, err := c.Store.Chat(id); err == nil && online[ch.Server] {
-						c.syncChat(ctx, id, ch.Rev)
+						try(id, ch.Rev)
 					}
 				}
-			} else {
+			} else if !worked {
 				dirty = waiting
 			}
 		}
