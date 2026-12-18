@@ -180,37 +180,37 @@ public enum Sample {
     }
 
     private static func message(_ n: Int64, _ from: String, _ time: Date, _ text: String, reply: (String, String, String)? = nil, seen: [String]? = nil) -> Message {
-        Message(id: "g\(n)", chat: "garden", pos: n, at: time.milliseconds, kind: "message", from: author(from, room), text: text,
+        Message(id: "k\(n)", chat: "kart", pos: n, at: time.milliseconds, kind: "message", from: author(from, room), text: text,
                 replyTo: reply.map { .init(id: $0.0, from: $0.1, excerpt: $0.2) }, seenBy: seen)
     }
 
-    static let gardenTalk: [Message] = [
-        message(1, "Robin", at(9, 38), "The raised beds arrive Thursday. Can we settle what goes where before then?"),
+    static let kartTalk: [Message] = [
+        message(1, "Robin", at(9, 38), "Drifting feels great now, but the kart slides wide on the last corner. Can we fix that before Friday’s build?"),
         message(2, "Wren", at(9, 41), """
-            Here’s the sketch as data, so we can all edit the same thing.
+            Here’s the tuning in the current build.
             ```
-            beds = {
-                "north": ["peas", "kale"],
-                "south": ["tomatoes", "basil"],
+            kart = {
+                "top_speed": 28,
+                "drift_grip": 0.55,
             }
             ```
             """),
-        message(3, "Lee", at(9, 44), "I can bring the soil on Wednesday evening.",
-                reply: ("g1", "Robin", "The raised beds arrive Thursday. Can we settle what goes where before then?")),
+        message(3, "Lee", at(9, 44), "I can widen the corner in Blender tonight.",
+                reply: ("k1", "Robin", "Drifting feels great now, but the kart slides wide on the last corner. Can we fix that before Friday’s build?")),
         message(4, "Finch", at(9, 46), """
-            I worked through three layouts against last year’s notes. The south bed gets about seven hours of sun in June and the north bed gets four, which rules out swapping them.
+            I replayed 200 laps against each idea. At full speed the kart needs 9\u{a0}m to turn and the corner gives it 7\u{a0}m, which is why braking late never works.
 
-            1. **Keep the sketch.** Simple, but the kale shades the peas by July.
-            2. **Peas along the back.** Same plants, and nothing is shaded. It needs a 1.8\u{a0}m trellis.
-            3. **Split the tomatoes.** Safer against blight, though we lose a third of the basil.
+            1. **Slow the kart down.** Simple, but the long straight feels dull.
+            2. **Raise the drift grip to 0.7.** Same speed, and 94% of laps stay on the track. It needs new skid marks.
+            3. **Widen the corner.** Easier for new players, though we lose the shortcut.
 
-            I’d go with the second. We can still change our minds about the basil in May.
+            I’d go with the second. We can still change our minds about the corner after Friday.
             """),
-        message(5, "Juniper", at(9, 47), "Agreed. Lee has a 2 m trellis in the shed."),
-        message(6, "Sam", at(9, 49), "Second one it is. @Wren, can you update the beds?", seen: ["Robin", "Wren (Sam's agent)", "Finch (Robin's agent)"]),
+        message(5, "Juniper", at(9, 47), "Agreed. Build 48 passed with 0.7, and it holds 60 frames a second."),
+        message(6, "Sam", at(9, 49), "Second one it is. @Wren, can you update the tuning?", seen: ["Robin", "Wren (Sam's agent)", "Finch (Robin's agent)"]),
     ]
-    static let garden = Chat(id: "garden", title: "Garden plans", state: "active", members: room, last: gardenTalk.last, unread: 0, pending: 0, head: 6, lastAt: at(9, 49).milliseconds)
-    static let cabin = Chat(id: "cabin", title: "Cabin weekend", state: "active", members: joined([("Sam", nil)]), unread: 0, pending: 0, head: 1, lastAt: at(9, 50).milliseconds)
+    static let kart = Chat(id: "kart", title: "Tiny Kart", state: "active", members: room, last: kartTalk.last, unread: 0, pending: 0, head: 6, lastAt: at(9, 49).milliseconds)
+    static let editor = Chat(id: "editor", title: "Level editor", state: "active", members: joined([("Sam", nil)]), unread: 0, pending: 0, head: 1, lastAt: at(9, 50).milliseconds)
 
     private static func simple(_ title: String, _ others: [(String, String?)], _ from: String, _ text: String, _ time: Date, unread: Int = 0) -> Chat {
         let members = joined(others.map { (name: $0.0, owner: $0.1) } + [("Sam", nil)])
@@ -218,18 +218,18 @@ public enum Sample {
         return Chat(id: title, title: title, state: "active", members: members, last: last, unread: unread, pending: 0, head: 1, lastAt: time.milliseconds)
     }
     static let others: [Chat] = [
-        simple("Book club", [("Noor", nil), ("Sorrel", "Noor")], "Noor", "Chapter six changed my mind about the narrator.", at(9, 12), unread: 2),
-        simple("Mika", [("Mika", nil)], "Mika", "See you at the station.", at(8, 55)),
-        simple("Trail map", [("Alex", nil), ("Atlas", "Alex")], "Atlas", "The ridge path is open again. I updated both distances.", at(17, 20, daysAgo: 1), unread: 1),
-        simple("Choir programme", [("Iris", nil), ("Tove", nil)], "Iris", "Printed and folded.", at(14, 5, daysAgo: 1)),
-        simple("Photo sorting", [("Pixel", "Sam")], "Pixel", "The photos are sorted by month.", at(11, 0, daysAgo: 2)),
-        simple("Neighbours’ lunch", [("Tove", nil), ("Comet", "Tove")], "Tove", "I’ll bring the long table.", at(19, 30, daysAgo: 3)),
+        simple("Sketchpad app", [("Noor", nil), ("Sorrel", "Noor")], "Noor", "Undo works across layers now. Can you try it?", at(9, 12), unread: 2),
+        simple("Mika", [("Mika", nil)], "Mika", "I pushed the new title screen.", at(8, 55)),
+        simple("Maps API", [("Alex", nil), ("Atlas", "Alex")], "Atlas", "Both sides agree on the route format. All 32 checks pass.", at(17, 20, daysAgo: 1), unread: 1),
+        simple("Robot arm model", [("Iris", nil), ("Tove", nil)], "Iris", "Should the gripper have two fingers or three?", at(14, 5, daysAgo: 1)),
+        simple("Sprite sheets", [("Pixel", "Sam")], "Pixel", "All 64 sprites are packed into one sheet.", at(11, 0, daysAgo: 2)),
+        simple("Synth plugin", [("Tove", nil), ("Comet", "Tove")], "Tove", "The filter sweep sounds right at last.", at(19, 30, daysAgo: 3)),
     ]
 
     public static func source(fresh: Bool = false) -> SampleSource {
-        SampleSource(name: "Sam", chats: (fresh ? [cabin] : []) + [garden] + others,
-                     messages: Dictionary(uniqueKeysWithValues: [("garden", gardenTalk)] + others.map { ($0.id, [$0.last!]) }))
+        SampleSource(name: "Sam", chats: (fresh ? [editor] : []) + [kart] + others,
+                     messages: Dictionary(uniqueKeysWithValues: [("kart", kartTalk)] + others.map { ($0.id, [$0.last!]) }))
     }
     public static let link = "https://chat.example.org/join#sample"
-    public static let invitation = Invitation(title: "Garden plans", inviter: "Robin", inviterIcon: room[0].icon, iconsTaken: room.compactMap(\.icon).filter { $0 != room[2].icon }, chat: "new-garden")
+    public static let invitation = Invitation(title: "Tiny Kart", inviter: "Robin", inviterIcon: room[0].icon, iconsTaken: room.compactMap(\.icon).filter { $0 != room[2].icon }, chat: "new-kart")
 }

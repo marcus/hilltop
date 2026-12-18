@@ -45,12 +45,12 @@ import SwiftUI
     try await shoot(MainWindow(store: joining), "2-join", to: out)
     try await shoot(MainWindow(store: await store(Sample.source(fresh: true))), "3-just-you", to: out)
     let busy = await store(Sample.source())
-    busy.keep.drafts["garden"] = "I can fetch the trellis tonight."
+    busy.keep.drafts["kart"] = "I can draw the skid marks tonight."
     try await shoot(MainWindow(store: busy), "4-busy-chat", to: out)
     _ = await busy.makeLink(sharingEverything: false)
     busy.showsInfo = true
     try await shoot(MainWindow(store: busy), "5-chat-info", to: out)
-    busy.showsInfo = false; busy.keep.drafts["garden"] = nil; busy.reply(to: "g4")
+    busy.showsInfo = false; busy.keep.drafts["kart"] = nil; busy.reply(to: "k4")
     try await shoot(MainWindow(store: busy), "6-replying", to: out)
     busy.reply(to: nil)
     try await shoot(AddSheet(store: busy), "9-invite-and-bring", to: out)

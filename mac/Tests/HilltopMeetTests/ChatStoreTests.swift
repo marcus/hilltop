@@ -15,9 +15,9 @@ import XCTest
     func testStartingNeedsOnlyANameAndATitle() async {
         let store = await ready(SampleSource())
         XCTAssertTrue(store.isNew)
-        store.keep.name = " Sam "; store.keep.newTitle = "Cabin weekend"
+        store.keep.name = " Sam "; store.keep.newTitle = "Level editor"
         await store.start()
-        XCTAssertEqual(store.selected?.title, "Cabin weekend")
+        XCTAssertEqual(store.selected?.title, "Level editor")
         XCTAssertEqual(store.selected?.me?.name, "Sam")
         XCTAssertNotNil(IconCatalog.entry(named: store.selected?.me?.icon ?? ""))
         XCTAssertEqual(store.keep.newTitle, "")
@@ -27,9 +27,9 @@ import XCTest
         let source = SampleSource(), store = await ready(source)
         store.keep.name = "Sam"; store.keep.icon = IconCatalog.all.first { $0.kind == .person }!.name
         // The invitation predates Robin choosing the very icon Sam likes.
-        await source.offer(Invitation(title: "Garden plans", inviter: "Robin", inviterIcon: store.keep.icon, iconsTaken: [], chat: "g"), link: Sample.link)
+        await source.offer(Invitation(title: "Tiny Kart", inviter: "Robin", inviterIcon: store.keep.icon, iconsTaken: [], chat: "k"), link: Sample.link)
         await store.open(link: "hilltop:" + Sample.link)
-        XCTAssertEqual(store.joining?.invitation?.title, "Garden plans")
+        XCTAssertEqual(store.joining?.invitation?.title, "Tiny Kart")
         await store.join()
         XCTAssertNil(store.joining)
         let icons = store.selected!.members.map(\.icon)
@@ -58,70 +58,70 @@ import XCTest
 
     func testAFailedSendGivesTheWordsBack() async {
         let source = Sample.source(), store = await ready(source)
-        store.keep.drafts["garden"] = "On my way"; store.reply(to: "g4")
+        store.keep.drafts["kart"] = "I can test that"; store.reply(to: "k4")
         await source.fail(with: ChatProblem(code: "failed", message: "No."))
         await store.send()
-        XCTAssertEqual(store.keep.drafts["garden"], "On my way")
-        XCTAssertEqual(store.keep.replies["garden"], "g4")
+        XCTAssertEqual(store.keep.drafts["kart"], "I can test that")
+        XCTAssertEqual(store.keep.replies["kart"], "k4")
         XCTAssertEqual(store.problem, "No.")
-        XCTAssertFalse(store.messages["garden"]!.contains { $0.text == "On my way" })
+        XCTAssertFalse(store.messages["kart"]!.contains { $0.text == "I can test that" })
         await source.fail(with: nil)
         await store.send()
-        XCTAssertEqual(store.messages["garden"]?.filter { $0.text == "On my way" }.count, 1)
-        XCTAssertEqual(store.messages["garden"]?.last?.replyTo?.id, "g4")
-        XCTAssertNil(store.keep.drafts["garden"])
+        XCTAssertEqual(store.messages["kart"]?.filter { $0.text == "I can test that" }.count, 1)
+        XCTAssertEqual(store.messages["kart"]?.last?.replyTo?.id, "k4")
+        XCTAssertNil(store.keep.drafts["kart"])
     }
 
     func testEarlierPagesSurviveNewMessages() async throws {
-        let room = Sample.garden, robin = room.members[0]
+        let room = Sample.kart, robin = room.members[0]
         let author = Author(seat: robin.seat, name: robin.name, label: robin.label)
-        let long = (1...1_250).map { Message(id: "n\($0)", chat: "garden", pos: Int64($0), at: Int64($0), kind: "message", from: author, text: "Note \($0)") }
+        let long = (1...1_250).map { Message(id: "n\($0)", chat: "kart", pos: Int64($0), at: Int64($0), kind: "message", from: author, text: "Note \($0)") }
         var chat = room; chat.head = 1_250
-        let source = SampleSource(name: "Sam", chats: [chat], messages: ["garden": long]), store = await ready(source)
-        for _ in 0..<11 { await store.loadEarlier("garden") }
-        XCTAssertEqual(store.messages["garden"]?.count, 1_200)
-        try await source.say("One more", as: robin, in: "garden")
-        await store.reload("garden")
-        XCTAssertEqual(store.messages["garden"]?.count, 1_201)
-        XCTAssertEqual(store.messages["garden"]?.first?.text, "Note 51")
-        XCTAssertEqual(store.hasEarlier["garden"], true)
-        XCTAssertEqual(store.messages["garden"]?.compactMap(\.pos), (51...1_251).map(Int64.init))
+        let source = SampleSource(name: "Sam", chats: [chat], messages: ["kart": long]), store = await ready(source)
+        for _ in 0..<11 { await store.loadEarlier("kart") }
+        XCTAssertEqual(store.messages["kart"]?.count, 1_200)
+        try await source.say("One more", as: robin, in: "kart")
+        await store.reload("kart")
+        XCTAssertEqual(store.messages["kart"]?.count, 1_201)
+        XCTAssertEqual(store.messages["kart"]?.first?.text, "Note 51")
+        XCTAssertEqual(store.hasEarlier["kart"], true)
+        XCTAssertEqual(store.messages["kart"]?.compactMap(\.pos), (51...1_251).map(Int64.init))
     }
 
     func testYourMessageShowsOnceWhenItArrivesBeforeTheReply() async throws {
         let source = Sample.source(), store = await ready(source)
         await source.hold(true)
-        store.keep.drafts["garden"] = "ok"
+        store.keep.drafts["kart"] = "ok"
         let first = Task { await store.send() }
-        await wait("the first is on its way") { store.messages["garden"]?.filter { $0.text == "ok" }.count == 1 }
-        store.keep.drafts["garden"] = "ok"
+        await wait("the first is on its way") { store.messages["kart"]?.filter { $0.text == "ok" }.count == 1 }
+        store.keep.drafts["kart"] = "ok"
         let second = Task { await store.send() }
-        await wait("so is the second") { store.messages["garden"]?.filter { $0.text == "ok" }.count == 2 }
+        await wait("so is the second") { store.messages["kart"]?.filter { $0.text == "ok" }.count == 2 }
         // Both reach the chat, and a refresh sees them before either send has answered.
         for _ in 0..<200 { if await source.holding == 2 { break }; try await Task.sleep(for: .milliseconds(5)) }
-        await store.reload("garden")
-        XCTAssertEqual(store.messages["garden"]?.filter { $0.text == "ok" }.count, 2)
-        XCTAssertFalse(store.messages["garden"]!.contains { $0.id.hasPrefix("sending-") })
+        await store.reload("kart")
+        XCTAssertEqual(store.messages["kart"]?.filter { $0.text == "ok" }.count, 2)
+        XCTAssertFalse(store.messages["kart"]!.contains { $0.id.hasPrefix("sending-") })
         await source.hold(false)
         await first.value; await second.value
-        XCTAssertEqual(store.messages["garden"]?.filter { $0.text == "ok" }.count, 2)
+        XCTAssertEqual(store.messages["kart"]?.filter { $0.text == "ok" }.count, 2)
     }
 
     func testReplyStepsBackThroughMessages() async {
         let store = await ready(Sample.source())
-        store.replyToPrevious(); XCTAssertEqual(store.keep.replies["garden"], "g6")
-        store.replyToPrevious(); XCTAssertEqual(store.keep.replies["garden"], "g5")
+        store.replyToPrevious(); XCTAssertEqual(store.keep.replies["kart"], "k6")
+        store.replyToPrevious(); XCTAssertEqual(store.keep.replies["kart"], "k5")
     }
 
     func testMessagesArriveAndAreReadOnlyWhileWatching() async throws {
         let source = Sample.source(), store = await ready(source)
         let running = Task { await store.run() }
         defer { running.cancel(); store.stop() }
-        await wait("chats load") { store.selected?.id == "garden" }
+        await wait("chats load") { store.selected?.id == "kart" }
         let lee = store.selected!.members.first { $0.name == "Lee" }!
         try await Task.sleep(for: .milliseconds(50))
-        try await source.say("Soil is here", as: lee, in: "garden")
-        await wait("the message shows") { store.messages["garden"]?.last?.text == "Soil is here" }
+        try await source.say("The build passed", as: lee, in: "kart")
+        await wait("the message shows") { store.messages["kart"]?.last?.text == "The build passed" }
         await wait("it is unread") { store.selected?.unread == 1 }
         store.isWatching = true
         await wait("looking reads it") { store.selected?.unread == 0 }
@@ -131,9 +131,9 @@ import XCTest
         let store = await ready(Sample.source())
         await store.leave()
         XCTAssertEqual(store.selected?.isActive, false)
-        XCTAssertFalse(store.messages["garden"]!.isEmpty)
+        XCTAssertFalse(store.messages["kart"]!.isEmpty)
         await store.forget()
-        XCTAssertFalse(store.chats.contains { $0.id == "garden" })
+        XCTAssertFalse(store.chats.contains { $0.id == "kart" })
         XCTAssertNotNil(store.selected)
     }
 
@@ -141,19 +141,19 @@ import XCTest
         let store = await ready(Sample.source())
         let link = await store.makeLink(sharingEverything: false)
         store.showsInfo = true
-        await wait("the invitation is listed") { store.links["garden"]?.count == 1 }
+        await wait("the invitation is listed") { store.links["kart"]?.count == 1 }
         await store.revoke(link!)
-        await wait("it is gone") { store.links["garden"]?.isEmpty == true }
+        await wait("it is gone") { store.links["kart"]?.isEmpty == true }
     }
 
     func testDraftsSurviveAQuit() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("window.json")
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let store = await ready(Sample.source(), file: file)
-        store.keep.drafts["garden"] = "Half a thought"
+        store.keep.drafts["kart"] = "Half a thought"
         store.stop()
         let again = await ready(Sample.source(), file: file)
-        XCTAssertEqual(again.keep.drafts["garden"], "Half a thought")
+        XCTAssertEqual(again.keep.drafts["kart"], "Half a thought")
         let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int
         XCTAssertEqual(mode, 0o600)
     }

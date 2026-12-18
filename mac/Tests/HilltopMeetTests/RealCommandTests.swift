@@ -63,7 +63,7 @@ import XCTest
         defer { robin.stop(); sam.stop() }
 
         // Start, invite, join by link.
-        robin.keep.newTitle = "Garden plans"
+        robin.keep.newTitle = "Tiny Kart"
         await robin.start()
         XCTAssertNil(robin.problem)
         let chat = try XCTUnwrap(robin.selection)
@@ -72,7 +72,7 @@ import XCTest
         sam.keep.icon = robin.selected?.me?.icon
         await sam.open(link: "hilltop:" + link)
         XCTAssertEqual(sam.joining?.invitation?.inviter, "Robin")
-        XCTAssertEqual(sam.joining?.invitation?.title, "Garden plans")
+        XCTAssertEqual(sam.joining?.invitation?.title, "Tiny Kart")
         await sam.join()
         XCTAssertNil(sam.joining)
         await wait("Robin sees Sam arrive") { robin.selected?.members.count == 2 }
@@ -86,13 +86,13 @@ import XCTest
         XCTAssertEqual(sam.selected?.members.first { $0.name == "Finch" }?.ownership, "Robin’s agent")
 
         // Talk, reply, mention.
-        robin.keep.drafts[chat] = "Can we settle the beds?"
+        robin.keep.drafts[chat] = "Can we fix the last corner?"
         await robin.send()
-        await wait("the message arrives") { self.talk(sam).last?.text == "Can we settle the beds?" }
-        sam.reply(to: talk(sam).last?.id); sam.keep.drafts[chat] = "Yes. @Finch, can you draw it?"
+        await wait("the message arrives") { self.talk(sam).last?.text == "Can we fix the last corner?" }
+        sam.reply(to: talk(sam).last?.id); sam.keep.drafts[chat] = "Yes. @Finch, can you test it?"
         await sam.send()
         XCTAssertNil(sam.problem)
-        await wait("the reply arrives") { self.talk(robin).last?.replyTo?.excerpt == "Can we settle the beds?" }
+        await wait("the reply arrives") { self.talk(robin).last?.replyTo?.excerpt == "Can we fix the last corner?" }
         XCTAssertEqual(talk(robin).last?.mentions?.map(\.name), ["Finch"])
         sam.isWatching = true; robin.isWatching = true
         await wait("Sam learns Robin has seen it") { self.talk(sam).last { $0.isTalk }?.seenBy?.contains("Robin") == true }
@@ -109,7 +109,7 @@ import XCTest
         let reopened = ChatStore(source: CommandSource(executable: helper, profile: folder.appendingPathComponent("Robin")))
         await reopened.run()
         XCTAssertEqual(reopened.selected?.id, chat)
-        XCTAssertTrue(talk(reopened).contains { $0.text == "Can we settle the beds?" })
+        XCTAssertTrue(talk(reopened).contains { $0.text == "Can we fix the last corner?" })
         await wait("it says it isn't connected") { reopened.isOffline }
         reopened.stop()
         try startServer(port: port)

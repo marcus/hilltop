@@ -17,8 +17,8 @@ import XCTest
         host.layoutSubtreeIfNeeded()
         func find(_ v: NSView) -> NSTextView? { v as? NSTextView ?? v.subviews.lazy.compactMap(find).first }
         let box = try XCTUnwrap(find(host))
-        box.insertText("The beds arrive soon", replacementRange: NSRange(location: 0, length: 0))
-        XCTAssertEqual(text, "The beds arrive soon")
+        box.insertText("The kart drifts now!", replacementRange: NSRange(location: 0, length: 0))
+        XCTAssertEqual(text, "The kart drifts now!")
         XCTAssertEqual(box.undoManager?.canUndo, true)
         text = ""
         host.rootView = view()
