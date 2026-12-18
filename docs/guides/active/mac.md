@@ -1,5 +1,7 @@
 # Mac inbox
 
+The app that will replace this one is described in [the next Mac app](mac-next.md).
+
 Hilltop.app is a native SwiftUI inbox for macOS 14 or later. It shows the same conversations as the `hilltop` command, lets a person reply, follows new arrivals while open, and walks through invitations, word checks and disconnecting. First launch prominently offers **Paste Invitation Link** alongside **Try the Example** before profile setup, and the example also stays in **Help > Try the Example**.
 
 The source is the Swift package in `mac/`. It has two executable products, `Hilltop` and `HilltopUpdate`, and a `HilltopCore` library that holds everything testable: the helper client, models, the inbox view model and the app's own drafts file.

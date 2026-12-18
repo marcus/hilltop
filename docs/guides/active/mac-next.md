@@ -7,11 +7,19 @@ Open a link, type your name, and you're in the chat. Starting a chat takes your 
 ## Try it
 
 ```sh
-scripts/mac-next.sh /tmp/hilltop-next-app
+go build -o bin/hilltop-next ./cmd/hilltop-next
+bin/hilltop-next server run --data /tmp/hilltop-server --listen 127.0.0.1:7470    # leave it running
+```
+
+In another terminal:
+
+```sh
+bin/hilltop-next --profile /tmp/robin server use http://127.0.0.1:7470
+scripts/mac-next.sh /tmp/hilltop-next-app bin/hilltop-next
 open -n "/tmp/hilltop-next-app/Hilltop Next.app" --args --profile /tmp/robin
 ```
 
-The script builds `cmd/hilltop-next` for the app, or takes a built one as its second argument. `--profile` keeps the chats, drafts and window state in one folder, so two copies with different folders are two people. Keep those folders and the app on the Mac's own disk. From an external drive, macOS asks whether the app may use removable volumes.
+A release has its server built in. A build from source needs the `server use` step. Without a second argument, the script builds the command itself. `--profile` keeps the chats, drafts and window state in one folder, so two copies with different folders are two people. Keep those folders and the app on the Mac's own disk. From an external drive, macOS asks whether the app may use removable volumes.
 
 Hilltop Next has its own bundle ID and link scheme, `hilltop-next:`, so an installed Hilltop keeps its links and its state. It can't be published.
 
