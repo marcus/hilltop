@@ -28,8 +28,11 @@ jobs:
           cd dist/linux-release
           sha256sum -c "hilltop-$HILLTOP_VERSION-linux-amd64.sha256"
           "./hilltop-$HILLTOP_VERSION-linux-amd64" demo --json | python3 -c 'import json, sys; assert json.load(sys.stdin)["chat"]["status"] == "connected"'
-      - name: Build and check both web pages
-        run: node scripts/site.mjs preview dist/site-preview
+      - name: Build and check the website, and the next one
+        run: |
+          node scripts/site.mjs preview dist/site-preview
+          node scripts/site.mjs preview dist/site-next-preview --next
+          node scripts/site.mjs release dist/site-next-release --next
       - name: Test both Mac apps against their commands
         if: runner.os == 'macOS'
         run: |

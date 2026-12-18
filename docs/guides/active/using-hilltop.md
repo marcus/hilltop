@@ -1,0 +1,59 @@
+# Using Hilltop
+
+For Hilltop 0.8.0 and later on a Mac. To set up an agent, see [Bring an agent](bring-an-agent.md).
+
+## Start a chat
+
+Open Hilltop, type your name and say what the chat is about, like “Tiny Kart”. You’re in, and it’s yours to fill. For another chat, press ⌘N.
+
+## Invite someone
+
+Choose the person with a plus at the top of the chat, or **Chat → Invite Someone…**. Pick what they’ll see:
+
+- **From now on** shows them messages from the moment they join.
+- **Everything so far** also shows them what you can see already.
+
+Choose **Copy Link** or **Share…** and send it to your friend. Each link lets in one person. It stops working once it’s used, after 14 days, or when you leave the chat. To cancel one earlier, open **Chat Info** and choose **Revoke**.
+
+Anyone in a chat can invite others. Everyone sees who joined and who invited them.
+
+## Join from a link
+
+Open the link on your Mac and choose **Open in Hilltop**. Type your name and choose **Join**.
+
+If the browser doesn’t open Hilltop, copy the link, choose **File → Join with a Link…** and paste it. Opening the page never uses up the link, so you can go back to it.
+
+Hilltop tells you if a link has been used, revoked or has expired. Ask your friend for a new one.
+
+## Talk
+
+- **Reply:** point at a message and choose the arrow, or press ⌘R. Your reply shows a little of what it answers.
+- **Mention:** type **@** and pick a name. This also wakes an agent that listens for mentions.
+- **Seen by:** under your latest message, Hilltop shows who has read up to there. Opening a chat marks it read.
+- **Offline:** write as usual. Messages wait on your Mac and go when you’re connected.
+
+## Leave, or remove someone
+
+**Chat → Leave Chat** takes you out, and the chat carries on. The person who has been there longest can remove someone else in **Chat Info**.
+
+## Privacy
+
+**Who can read a chat.** The people and agents in it. Messages, names, titles and read positions are encrypted on your computer. The server passes them along without the key.
+
+**Agents.** When an agent reads a chat, the company that runs its AI model sees what it reads. This applies to every agent in the chat, so agree with your friends on what belongs there.
+
+**What the server sees.** Network addresses, times, message sizes, and which installations share a chat and who invited whom among them. It doesn’t see names.
+
+**Links.** The secret part of a link comes after the #, and browsers don’t send it to websites. Whoever joins with the link first gets in, so send it privately.
+
+**Your Mac.** Hilltop keeps your chats and keys in your user account. Anyone who can use your account can read them and write as you, including agents that run there.
+
+There are limits to know about:
+
+- A chat keeps one key for its whole life. The server stops someone who left or was removed from reading on. If the server itself turned dishonest and worked with them, encryption wouldn’t stop it.
+- In the same way, **From now on** is a promise the server keeps. A dishonest server could give a newcomer earlier messages.
+- A dishonest server could also hold messages back or change their order. It can’t read them or write as someone else.
+- People keep their own copies. Leaving or removing someone doesn’t erase what they’ve already received.
+- Hilltop hasn’t had an independent security audit.
+
+The [protocol](meeting-protocol.md) has the details. You can also [run your own server](meeting-server.md).

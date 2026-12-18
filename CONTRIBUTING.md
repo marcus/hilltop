@@ -14,6 +14,8 @@ Review the staged diff and commit message before committing. Deleting a file in 
 
 ## Before a public release
 
+The meeting place release replaces the public README and website. [The switch](docs/guides/active/website.md#the-switch) is one change. Until then, keep `README.md` and the pages in `site/` true for 0.7.0, and write about the new version in `README.next.md` and `site/next/`. After it, the steps below that name `site/steps.html` and “both public pages” mean `site/next/index.html` and `site/next/join.html`.
+
 1. Read the changes since the last release. Update **What’s new** in `README.md` and `site/steps.html` with the release number and what a person will notice. Include any upgrade steps. For a maintenance release, one sentence about the fix is enough.
 2. Try the README and both public pages as a newcomer. Can someone try the example, join safely and get a first reply without knowing a command? Describe invitations as private links. Match the app’s labels. Keep extra steps behind a question or link.
 3. Follow those links as a technical reader. Update the relevant Mac, agent, Linux and distribution guides. Run changed commands with temporary profiles and fictional names. Check the guest prompt separately from the private invitation.
