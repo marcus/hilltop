@@ -105,6 +105,13 @@ import XCTest
         await robin.send()
         XCTAssertNil(robin.problem)
         XCTAssertEqual(talk(robin).last?.pending, true)
+        // Opening the app without a connection shows what is already here, and says so.
+        let reopened = ChatStore(source: CommandSource(executable: helper, profile: folder.appendingPathComponent("Robin")))
+        await reopened.run()
+        XCTAssertEqual(reopened.selected?.id, chat)
+        XCTAssertTrue(talk(reopened).contains { $0.text == "Can we settle the beds?" })
+        await wait("it says it isn't connected") { reopened.isOffline }
+        reopened.stop()
         try startServer(port: port)
         await wait("the words arrive", seconds: 60) { self.talk(sam).last?.text == "Sent from the train" }
         await wait("nothing is waiting", seconds: 30) { !robin.isOffline && self.talk(robin).last?.pending != true }

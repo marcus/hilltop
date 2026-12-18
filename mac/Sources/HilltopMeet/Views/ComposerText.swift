@@ -40,6 +40,8 @@ struct ComposerText: NSViewRepresentable {
         view.textColor = ink; view.insertionPointColor = ink
         if view.string != text, !view.hasMarkedText() {
             view.string = text
+            // What was typed before is gone, so there is nothing to undo into.
+            view.breakUndoCoalescing(); c.undo.removeAllActions()
             view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
         }
         if let name = completion { DispatchQueue.main.async { c.complete(name, in: view) } }
@@ -64,7 +66,9 @@ struct ComposerText: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: ComposerText
         var focused: AnyHashable?
+        let undo = UndoManager()
         init(_ parent: ComposerText) { self.parent = parent }
+        func undoManager(for view: NSTextView) -> UndoManager? { undo }
 
         func textDidChange(_ note: Notification) {
             guard let view = note.object as? NSTextView else { return }

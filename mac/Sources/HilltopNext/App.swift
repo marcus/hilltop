@@ -26,6 +26,12 @@ struct HilltopNextApp: App {
         delegate.store = store
     }
 
+    /// Messages count as read only while the app is in front and its window can be seen.
+    private func look() {
+        let seen = NSApp.windows.contains { $0.title == "Hilltop" && !$0.isMiniaturized && $0.occlusionState.contains(.visible) }
+        store.isWatching = NSApp.isActive && seen
+    }
+
     var body: some Scene {
         Window("Hilltop", id: "main") {
             MainWindow(store: store)
@@ -41,9 +47,9 @@ struct HilltopNextApp: App {
                     await store.run()
                 }
                 .onOpenURL { url in Task { await store.open(link: url.absoluteString) } }
-                .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in store.isWatching = NSApp.isActive }
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in store.isWatching = true }
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in store.isWatching = false }
+                .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { _ in look() }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in look() }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in look() }
                 .onChange(of: store.unreadTotal, initial: true) { _, n in NSApp.dockTile.badgeLabel = n > 0 ? "\(n)" : nil }
         }
         .defaultSize(width: 980, height: 680)

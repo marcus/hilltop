@@ -50,6 +50,8 @@ public final class ChatStore {
     private var reloadAgain: Set<Chat.ID> = []
     private var atBottom = true
     private var iconsAsked: Set<String> = []
+    /// For each message on its way out, the messages that were already here.
+    private var known: [Message.ID: Set<Message.ID>] = [:]
     static let page = 100
 
     public init(source: ChatSource, file: URL? = nil) {
@@ -127,6 +129,20 @@ public final class ChatStore {
         var list = messages[m.chat] ?? []
         if let i = list.firstIndex(where: { $0.id == m.id }) { list[i] = m } else { list.append(m) }
         messages[m.chat] = Self.ordered(list)
+        settle(m.chat)
+    }
+
+    /// Takes away each placeholder whose message has arrived, whichever way it came.
+    private func settle(_ id: Chat.ID) {
+        for place in messages[id] ?? [] where place.id.hasPrefix(Self.local) {
+            guard let before = known[place.id], let real = messages[id]?.first(where: {
+                !$0.id.hasPrefix(Self.local) && !before.contains($0.id) && $0.from?.isMe == true && $0.text == place.text
+            }) else { continue }
+            messages[id]?.removeAll { $0.id == place.id }
+            known[place.id] = nil
+            // One message answers for one placeholder, so saying the same thing twice shows twice.
+            for other in known.keys { known[other]?.insert(real.id) }
+        }
     }
 
     /// In the chat's order, then what is still waiting to go.
@@ -143,12 +159,15 @@ public final class ChatStore {
         reloading.insert(id)
         repeat {
             reloadAgain.remove(id)
-            let limit = max(Self.page, messages[id]?.count ?? 0)
-            if let fresh = try? await source.messages(id, before: nil, limit: limit) {
+            if let fresh = try? await source.messages(id, before: nil, limit: Self.page) {
+                let now = messages[id] ?? [], first = fresh.compactMap(\.pos).min() ?? 0
+                // Earlier pages stay, as long as they still meet the newest one.
+                let meets = now.contains { ($0.pos ?? -1) >= first }
+                let earlier = fresh.count >= Self.page && meets ? now.filter { ($0.pos ?? .max) < first } : []
                 // Words on their way out stay until the command knows about them.
-                let leaving = (messages[id] ?? []).filter { $0.id.hasPrefix(Self.local) }
-                messages[id] = fresh + leaving
-                hasEarlier[id] = fresh.count >= limit
+                messages[id] = earlier + fresh + now.filter { $0.id.hasPrefix(Self.local) }
+                if earlier.isEmpty { hasEarlier[id] = fresh.count >= Self.page }
+                settle(id)
             }
         } while reloadAgain.contains(id)
         reloading.remove(id)
@@ -215,16 +234,19 @@ public final class ChatStore {
         let placeholder = Message(id: Self.local + UUID().uuidString, chat: chat.id, at: now().milliseconds, kind: "message",
                                   from: Author(seat: me.seat, name: me.name, label: me.label, icon: me.icon, mine: true), text: text,
                                   replyTo: quoted.map { .init(id: $0.id, from: $0.from?.label, excerpt: MessageBlock.plainText($0.text)) }, pending: true)
+        known[placeholder.id] = Set((messages[chat.id] ?? []).map(\.id))
         messages[chat.id, default: []].append(placeholder)
         keep.drafts[chat.id] = nil; keep.replies[chat.id] = nil
         newFrom[chat.id] = nil
         do {
             let sent = try await source.send(text, to: chat.id, replyingTo: reply)
             messages[chat.id]?.removeAll { $0.id == placeholder.id }
+            if known.removeValue(forKey: placeholder.id) != nil { for other in known.keys { known[other]?.insert(sent.id) } }
             insert(sent)
         } catch {
             // Give the words back, above anything typed since.
             messages[chat.id]?.removeAll { $0.id == placeholder.id }
+            known[placeholder.id] = nil
             keep.drafts[chat.id] = [text, keep.drafts[chat.id] ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
             keep.replies[chat.id] = keep.replies[chat.id] ?? reply
             problem = ChatProblem.of(error).message

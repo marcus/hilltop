@@ -55,6 +55,7 @@ private struct Transcript: View {
                 }
                 .coordinateSpace(name: "talk")
                 .defaultScrollAnchor(.bottom)
+                .onAppear { store.scrolled(toBottom: true) }
                 .onPreferenceChange(EndKey.self) { y in
                     let now = y <= frame.size.height + 40
                     if now != atBottom { atBottom = now; store.scrolled(toBottom: now) }

@@ -15,9 +15,10 @@ public struct CommandSource: ChatSource {
     public func profile() async throws -> Profile { try await run(["name"]) }
     public func setName(_ name: String) async throws { let _: Ignored = try await run(["name", "--", name]) }
 
-    public func chats() async throws -> [Chat] { try await run(["chats"]) }
+    // --local answers at once from what is on this Mac. `events()` keeps that current.
+    public func chats() async throws -> [Chat] { try await run(["chats", "--local"]) }
     public func messages(_ chat: Chat.ID, before: Int64?, limit: Int) async throws -> [Message] {
-        try await run(["messages", chat, "--limit", "\(limit)"] + (before.map { ["--before", "\($0)"] } ?? []))
+        try await run(["messages", chat, "--local", "--limit", "\(limit)"] + (before.map { ["--before", "\($0)"] } ?? []))
     }
     // Message text and links travel on standard input, where other processes can't see them.
     public func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?) async throws -> Message {
@@ -45,7 +46,7 @@ public struct CommandSource: ChatSource {
     public func invite(to chat: Chat.ID, sharingEverything: Bool) async throws -> InviteLink {
         try await run(["invite", chat, "--history", sharingEverything ? "all" : "now"])
     }
-    public func links(in chat: Chat.ID) async throws -> [InviteLink] { try await run(["links", chat]) }
+    public func links(in chat: Chat.ID) async throws -> [InviteLink] { try await run(["links", chat, "--local"]) }
     public func revoke(_ link: InviteLink.ID, in chat: Chat.ID) async throws { let _: Ignored = try await run(["revoke", chat, link]) }
     public func agentPrompt(for chat: Chat.ID, onAnotherComputer: Bool) async throws -> String {
         struct Out: Decodable { var prompt: String }

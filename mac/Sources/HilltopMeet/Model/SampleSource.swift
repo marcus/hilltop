@@ -16,6 +16,11 @@ public actor SampleSource: ChatSource {
         me = Profile(name: name, server: "https://chat.example.org"); list = chats; talk = messages
     }
 
+    /// Keeps sends from answering, though they have arrived, like a slow connection.
+    func hold(_ on: Bool) { if on { held = [] } else { held?.forEach { $0.resume() }; held = nil } }
+    var holding: Int { held?.count ?? 0 }
+    private var held: [CheckedContinuation<Void, Never>]?
+
     func fail(with problem: ChatProblem?) { failure = problem }
     public func offer(_ invitation: Invitation, link: String) { invitations[link] = invitation }
 
@@ -57,12 +62,13 @@ public actor SampleSource: ChatSource {
     public func messages(_ chat: Chat.ID, before: Int64?, limit: Int) -> [Message] {
         Array((talk[chat] ?? []).filter { before == nil || ($0.pos ?? .max) < before! }.suffix(limit))
     }
-    public func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?) throws -> Message {
+    public func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?) async throws -> Message {
         try check()
         let i = try index(chat), m = list[i].me!
         let quoted = talk[chat]?.first { $0.id == replyingTo }.map { Message.Reply(id: $0.id, from: $0.from?.label, excerpt: $0.text) }
         let sent = post(i, kind: "message", from: Author(seat: m.seat, name: m.name, label: m.label, icon: m.icon, mine: true), text: text, replyTo: quoted)
         _ = changed(i)
+        if held != nil { await withCheckedContinuation { held?.append($0) } }
         return sent
     }
     public func read(_ chat: Chat.ID, to position: Int64) throws -> Chat {
