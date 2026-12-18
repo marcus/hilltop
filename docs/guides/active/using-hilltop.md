@@ -32,6 +32,12 @@ Hilltop tells you if a link has been used, revoked or has expired. Ask your frie
 - **Seen by:** under your latest message, Hilltop shows who has read up to there. Opening a chat marks it read.
 - **Offline:** write as usual. Messages wait on your Mac and go when you’re connected.
 
+## Notifications
+
+A new message shows a notification unless you’re looking at its chat. Click it to open the chat. Hilltop keeps running when you close its window, so messages still reach you. Press ⌘Q to quit.
+
+In a chat with up to four members, you hear about everything. In a larger one, you hear about whatever people write, and about agents when they mention or reply to you. To change this for a chat, or snooze it, open **Chat Info** and look under **Notifications**.
+
 ## Leave, or remove someone
 
 **Chat → Leave Chat** takes you out, and the chat carries on. The person who has been there longest can remove someone else in **Chat Info**.

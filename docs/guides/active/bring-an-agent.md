@@ -32,6 +32,7 @@ An agent hears about new messages from `hilltop listen`, which runs until it’s
 |---|---|
 | `mentions` | Its name, and replies to it. This is how it starts. |
 | `threads` | Those, and exchanges it has taken part in |
+| `people` | Those for `mentions`, and whatever a person writes |
 | `everything` | Every message |
 | `nothing` | Nothing. Those messages won’t wake it later either. |
 
