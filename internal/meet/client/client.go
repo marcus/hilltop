@@ -1,0 +1,912 @@
+// Package client holds every chat rule. The CLI, and through it each app, is
+// a thin surface over this package. Nothing here is specific to one front end.
+package client
+
+import (
+	"context"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/marcus/hilltop/internal/cryptokit"
+	"github.com/marcus/hilltop/internal/meet/proto"
+)
+
+type Client struct {
+	Store Store
+	HTTP  *http.Client
+	Now   func() time.Time
+
+	mu     sync.Mutex
+	epochs map[string]string // server -> epoch last seen by this process
+}
+
+func New(store Store) *Client {
+	return &Client{Store: store, HTTP: &http.Client{Timeout: 20 * time.Second}, Now: time.Now, epochs: map[string]string{}}
+}
+
+func (c *Client) now() int64 { return c.Now().UnixMilli() }
+
+// Error is something to tell a person or an agent. Code is stable.
+type Error struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func (e *Error) Error() string { return e.Message }
+
+func fail(code, message string) error { return &Error{code, message} }
+
+var errNoChat = fail("no_chat", "There is no chat by that name or ID here. Run `chats` to list them.")
+
+// Chat states.
+const (
+	Active  = "active"
+	Leaving = "leaving" // left here, the server not yet told
+	LeftIt  = "left"
+	Removed = "removed"
+	Gone    = "gone" // everyone left and the server deleted it
+	Lost    = "lost" // the server was restored from before this seat joined
+)
+
+// Outbox operations. Each is safe to send twice.
+const (
+	opCreate = "create"
+	opPost   = "post"
+	opSeat   = "seat"
+	opLink   = "link"
+	opRevoke = "revoke"
+	opLeave  = "leave"
+	opRemove = "remove"
+)
+
+// Body is what a post says once opened. Clients skip kinds they do not know.
+type Body struct {
+	Kind        string            `json:"kind"` // message, title or agent
+	Agent       string            `json:"agent,omitempty"`
+	Text        string            `json:"text,omitempty"`
+	Mentions    []Ref             `json:"mentions,omitempty"`
+	ReplyTo     string            `json:"reply_to,omitempty"`
+	Thread      string            `json:"thread,omitempty"`
+	Sent        int64             `json:"sent,omitempty"`
+	Title       string            `json:"title,omitempty"`
+	Name        string            `json:"name,omitempty"`
+	Action      string            `json:"action,omitempty"` // brought or dismissed
+	Attachments []json.RawMessage `json:"attachments,omitempty"`
+}
+
+// Ref names a member: a seat's person, or one of its agents.
+type Ref struct {
+	Seat  string `json:"seat"`
+	Agent string `json:"agent,omitempty"`
+}
+
+// Card is what a seat tells the chat about who sits there.
+type Card struct {
+	Person string   `json:"person,omitempty"`
+	Owner  string   `json:"owner,omitempty"` // whose agents these are, when no person sits here
+	Agents []string `json:"agents,omitempty"`
+	// Icons maps a member to a short icon name an app draws, such as
+	// "bird-3". The key is an agent's name, or empty for the person.
+	Icons map[string]string `json:"icons,omitempty"`
+}
+
+func cleanIcon(s string) (string, error) {
+	if len(s) > 40 || strings.ContainsFunc(s, func(r rune) bool { return r <= ' ' || r == 0x7f }) {
+		return "", fail("bad_icon", "An icon is a short name without spaces, such as bird-3.")
+	}
+	return s, nil
+}
+
+func cleanName(s string) (string, error) {
+	s = strings.Join(strings.Fields(s), " ")
+	if s == "" || len(s) > 80 || strings.ContainsAny(s, "@\n") {
+		return "", fail("bad_name", "A name is 1 to 80 characters without @.")
+	}
+	return s, nil
+}
+
+// Find resolves a chat by ID, by the start of its ID, or by its title.
+func (c *Client) Find(ref string) (*chatRow, error) {
+	all, err := c.Store.Chats()
+	if err != nil {
+		return nil, err
+	}
+	var hit []*chatRow
+	for _, ch := range all {
+		if ch.ID == ref {
+			return ch, nil
+		}
+		if (len(ref) >= 4 && strings.HasPrefix(ch.ID, ref)) || strings.EqualFold(ch.Title, ref) {
+			hit = append(hit, ch)
+		}
+	}
+	if len(hit) > 1 { // prefer chats this installation is still in
+		var live []*chatRow
+		for _, ch := range hit {
+			if ch.State == Active {
+				live = append(live, ch)
+			}
+		}
+		if len(live) == 1 {
+			hit = live
+		}
+	}
+	switch len(hit) {
+	case 1:
+		return hit[0], nil
+	case 0:
+		return nil, errNoChat
+	}
+	return nil, fail("ambiguous", "More than one chat matches. Use its ID from `chats`.")
+}
+
+func (c *Client) active(ref string) (*chatRow, error) {
+	ch, err := c.Find(ref)
+	if err != nil {
+		return nil, err
+	}
+	if ch.State != Active {
+		return nil, fail(ch.State, stateText(ch.State))
+	}
+	return ch, nil
+}
+
+func stateText(state string) string {
+	switch state {
+	case Leaving, LeftIt:
+		return "You left this chat."
+	case Removed:
+		return "You were removed from this chat."
+	case Gone:
+		return "This chat has ended. Everyone left."
+	case Lost:
+		return "The server was restored from a backup made before you joined this chat. Ask someone in it for a new link."
+	}
+	return ""
+}
+
+func localAgents(tx *sql.Tx, chat string) (names []string) {
+	rows, err := tx.Query(`SELECT name FROM agents WHERE chat=? ORDER BY rowid`, chat)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var n string
+		rows.Scan(&n)
+		names = append(names, n)
+	}
+	return
+}
+
+// actor settles who is acting: the named agent, or by default the person. A
+// seat with no person and one agent defaults to that agent.
+func actor(tx *sql.Tx, ch *chatRow, as string) (string, error) {
+	agents := localAgents(tx, ch.ID)
+	if as == "" {
+		if ch.Person != "" {
+			return "", nil
+		}
+		if len(agents) == 1 {
+			return agents[0], nil
+		}
+		return "", fail("needs_as", "Say which agent is acting with --as NAME.")
+	}
+	for _, a := range agents {
+		if strings.EqualFold(a, as) {
+			return a, nil
+		}
+	}
+	if ch.Person != "" && strings.EqualFold(ch.Person, as) {
+		return "", nil
+	}
+	return "", fail("no_agent", "No agent called "+as+" is in this chat from this computer. Bring it with `bring`.")
+}
+
+func ownCard(tx *sql.Tx, ch *chatRow) Card {
+	card := Card{Person: ch.Person, Owner: ch.Owner, Agents: localAgents(tx, ch.ID), Icons: map[string]string{}}
+	if ch.Icon != "" {
+		card.Icons[""] = ch.Icon
+	}
+	if rows, err := tx.Query(`SELECT name, icon FROM agents WHERE chat=? AND icon<>''`, ch.ID); err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var n, i string
+			rows.Scan(&n, &i)
+			card.Icons[n] = i
+		}
+	}
+	return card
+}
+
+// saveOwnCard keeps this seat's row in the local member list current.
+func saveOwnCard(tx *sql.Tx, ch *chatRow) error {
+	b, _ := json.Marshal(ownCard(tx, ch))
+	_, err := tx.Exec(`INSERT INTO members(chat, seat, card, state) VALUES(?,?,?,'in') ON CONFLICT(chat, seat) DO UPDATE SET card=excluded.card`, ch.ID, ch.Seat, string(b))
+	return err
+}
+
+func (c *Client) server(override string) (string, error) {
+	s := override
+	if s == "" {
+		s = c.Store.Config("server")
+	}
+	if s == "" {
+		return "", fail("no_server", "No server is set. Choose one with `server use https://chat.example.org`.")
+	}
+	s = strings.TrimRight(s, "/")
+	if err := proto.ValidServer(s); err != nil {
+		return "", fail("bad_server", err.Error())
+	}
+	return s, nil
+}
+
+// UseServer sets where new chats start. Existing chats stay where they are.
+func (c *Client) UseServer(url string) (string, error) {
+	s, err := c.server(url)
+	if err != nil {
+		return "", err
+	}
+	return s, c.Store.SetConfig("server", s)
+}
+
+func newSeat() (private []byte, id string, err error) {
+	priv, pub, err := cryptokit.SigningKey()
+	return priv, hex.EncodeToString(pub), err
+}
+
+// Start opens a chat with one member. It works offline: the chat is created
+// on the server when the server can next be reached.
+func (c *Client) Start(ctx context.Context, title, name, icon, server string) (*ChatView, error) {
+	icon, err := cleanIcon(icon)
+	if err != nil {
+		return nil, err
+	}
+	title = strings.TrimSpace(title)
+	if title == "" || len(title) > 200 {
+		return nil, fail("bad_title", "Give the chat a title of up to 200 characters.")
+	}
+	name, err = c.personName(name)
+	if err != nil {
+		return nil, err
+	}
+	srv, err := c.server(server)
+	if err != nil {
+		return nil, err
+	}
+	priv, seat, err := newSeat()
+	if err != nil {
+		return nil, err
+	}
+	ch := &chatRow{ID: cryptokit.ID(), Server: srv, Key: cryptokit.Random(32), KeyNumber: 1, Seat: seat, SeatPrivate: priv,
+		Credential: cryptokit.Token(), Title: title, Person: name, Icon: icon, Creator: true, Eldest: seat, State: Active, Created: c.now()}
+	err = c.Store.Update(func(tx *sql.Tx) error {
+		if err := insertChat(tx, ch); err != nil {
+			return err
+		}
+		if err := saveOwnCard(tx, ch); err != nil {
+			return err
+		}
+		return enqueue(tx, ch.ID, opCreate, "")
+	})
+	if err != nil {
+		return nil, err
+	}
+	offline := c.Sync(ctx, ch.ID)
+	return c.chatView(ch.ID, offline)
+}
+
+func (c *Client) personName(name string) (string, error) {
+	if name == "" {
+		name = c.Store.Config("name")
+	}
+	if name == "" {
+		return "", fail("needs_name", "Say who you are with --name, or once with `name YOUR NAME`.")
+	}
+	return cleanName(name)
+}
+
+// SetName sets the name used when starting and joining chats from now on.
+func (c *Client) SetName(name string) (string, error) {
+	name, err := cleanName(name)
+	if err != nil {
+		return "", err
+	}
+	return name, c.Store.SetConfig("name", name)
+}
+
+// Invite makes a link that lets one seat join once. history is "now" or "all".
+func (c *Client) Invite(ctx context.Context, ref, history, forAgent string) (*LinkView, error) {
+	ch, err := c.active(ref)
+	if err != nil {
+		return nil, err
+	}
+	if history == "" {
+		history = "now"
+	}
+	if history != "now" && history != "all" {
+		return nil, fail("bad_history", "History is `now` (from now on) or `all` (share everything so far).")
+	}
+	secret := cryptokit.Random(proto.SecretSize)
+	id, _, _, _ := proto.LinkParts(secret)
+	err = c.Store.Update(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`INSERT INTO links(chat, id, secret, history, expires, state, made_by, for_agent) VALUES(?,?,?,?,?,'open',?,?)`,
+			ch.ID, id, secret, history, c.now()+14*24*3600*1000, ch.Seat, forAgent); err != nil {
+			return err
+		}
+		return enqueue(tx, ch.ID, opLink, id)
+	})
+	if err != nil {
+		return nil, err
+	}
+	c.Sync(ctx, ch.ID)
+	links, err := c.Links(ch.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range links {
+		if l.ID == id {
+			return &l, nil
+		}
+	}
+	return nil, fail("link_failed", "The link could not be made.")
+}
+
+// Revoke cancels a link this installation made.
+func (c *Client) Revoke(ctx context.Context, ref, link string) (*LinkView, error) {
+	ch, err := c.active(ref)
+	if err != nil {
+		return nil, err
+	}
+	var id, state string
+	err = c.Store.Update(func(tx *sql.Tx) error {
+		rows, err := tx.Query(`SELECT id, state FROM links WHERE chat=? AND made_by=?`, ch.ID, ch.Seat)
+		if err != nil {
+			return err
+		}
+		n := 0
+		for rows.Next() {
+			var i, s string
+			rows.Scan(&i, &s)
+			if i == link || (len(link) >= 4 && strings.HasPrefix(i, link)) {
+				id, state, n = i, s, n+1
+			}
+		}
+		rows.Close()
+		if n != 1 {
+			return fail("no_link", "No link of yours matches. Only whoever made a link can revoke it. See `links`.")
+		}
+		if state != "open" {
+			return nil
+		}
+		if _, err := tx.Exec(`UPDATE links SET state='revoked', secret=NULL WHERE chat=? AND id=?`, ch.ID, id); err != nil {
+			return err
+		}
+		return enqueue(tx, ch.ID, opRevoke, id)
+	})
+	if err != nil {
+		return nil, err
+	}
+	c.Sync(ctx, ch.ID)
+	links, _ := c.Links(ch.ID)
+	for _, l := range links {
+		if l.ID == id {
+			return &l, nil
+		}
+	}
+	return &LinkView{ID: id, State: "revoked"}, nil
+}
+
+// Invitation is what a link shows before anyone joins with it.
+type Invitation struct {
+	Title       string   `json:"title"`
+	Inviter     string   `json:"inviter"`
+	InviterIcon string   `json:"inviter_icon,omitempty"`
+	IconsTaken  []string `json:"icons_taken,omitempty"`
+	Server      string   `json:"server"`
+	Chat        string   `json:"chat"`
+	Expires     int64    `json:"expires"`
+	Text        string   `json:"text"`
+}
+
+type opened struct {
+	Invitation
+	note              proto.Note
+	id, proof, server string
+}
+
+func linkRefusal(err error) error {
+	if pe, ok := err.(*proto.Error); ok {
+		switch pe.Code {
+		case proto.ErrLinkUsed:
+			return fail(pe.Code, "This link has already been used. Ask for a new one.")
+		case proto.ErrLinkRevoked:
+			return fail(pe.Code, "This link was cancelled. Ask for a new one.")
+		case proto.ErrLinkExpired:
+			return fail(pe.Code, "This link has expired. Ask for a new one.")
+		case proto.ErrNotFound:
+			return fail("link_unknown", "This link does not work. Ask for a new one.")
+		case proto.ErrLimited:
+			return fail(pe.Code, "Too many attempts from this network. Try again in a few minutes.")
+		}
+	}
+	return err
+}
+
+func (c *Client) open(ctx context.Context, link string) (*opened, error) {
+	server, secret, err := proto.ParseLink(link)
+	if err != nil {
+		return nil, fail("bad_link", err.Error())
+	}
+	id, proof, noteKey, _ := proto.LinkParts(secret)
+	var res proto.LookResponse
+	if err := c.call(ctx, "POST", server, "/v1/links/"+id+"/look", "", proto.LookRequest{Proof: proof}, &res); err != nil {
+		return nil, linkRefusal(err)
+	}
+	plain, err := proto.OpenNote(noteKey, id, res.Note)
+	o := &opened{id: id, proof: proof, server: server}
+	if err != nil || json.Unmarshal(plain, &o.note) != nil || len(o.note.Key) != 32 {
+		return nil, fail("bad_link", "This link's invitation could not be opened.")
+	}
+	o.Invitation = Invitation{Title: o.note.Title, Inviter: o.note.Inviter, InviterIcon: o.note.InviterIcon, IconsTaken: o.note.Icons, Server: server, Chat: res.Chat, Expires: res.Expires,
+		Text: o.note.Inviter + " invited you to " + o.note.Title}
+	return o, nil
+}
+
+// Look shows who is inviting and to what, without joining.
+func (c *Client) Look(ctx context.Context, link string) (*Invitation, error) {
+	o, err := c.open(ctx, link)
+	if err != nil {
+		return nil, err
+	}
+	return &o.Invitation, nil
+}
+
+type pendingJoin struct {
+	Private    []byte     `json:"private"`
+	Credential string     `json:"credential"`
+	Note       proto.Note `json:"note"`
+	Chat       string     `json:"chat"`
+}
+
+// Join takes a seat with a link. Give name for a person, or agent for an
+// agent joining from its own computer. Repeating a join that got no answer
+// finishes it.
+func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*ChatView, error) {
+	icon, err := cleanIcon(icon)
+	if err != nil {
+		return nil, err
+	}
+	if agent != "" {
+		if agent, err = cleanName(agent); err != nil {
+			return nil, err
+		}
+		name = ""
+	} else if name, err = c.personName(name); err != nil {
+		return nil, err
+	}
+	server, secret, err := proto.ParseLink(link)
+	if err != nil {
+		return nil, fail("bad_link", err.Error())
+	}
+	id, proof, _, _ := proto.LinkParts(secret)
+	var p pendingJoin
+	if json.Unmarshal([]byte(c.Store.Config("join:"+id)), &p) != nil {
+		o, err := c.open(ctx, link)
+		if err != nil {
+			return nil, err
+		}
+		old, _ := c.Store.Chat(o.Chat)
+		if old != nil && (old.State == Active || old.State == Leaving) {
+			return nil, fail("already_here", "You are already in "+old.Title+".")
+		}
+		p = pendingJoin{Credential: cryptokit.Token(), Note: o.note, Chat: o.Chat}
+		if old != nil && old.State == Lost {
+			p.Private = old.SeatPrivate // the same seat, so its earlier messages are still its own
+		} else if p.Private, _, err = newSeat(); err != nil {
+			return nil, err
+		}
+		// Keep the new seat's key before asking, so a lost answer can be retried.
+		b, _ := json.Marshal(p)
+		if err := c.Store.SetConfig("join:"+id, string(b)); err != nil {
+			return nil, err
+		}
+	}
+	seat := hex.EncodeToString(p.Private[32:])
+	card := Card{Person: name}
+	if agent != "" {
+		card = Card{Owner: p.Note.Inviter, Agents: []string{agent}}
+	}
+	if icon != "" {
+		card.Icons = map[string]string{agent: icon}
+	}
+	cb, _ := json.Marshal(card)
+	sealed, err := proto.Seal(p.Note.Key, p.Note.KeyNumber, p.Private, proto.ForCard, p.Chat, seat, "", cb)
+	if err != nil {
+		return nil, err
+	}
+	var res proto.JoinResponse
+	err = c.call(ctx, "POST", server, "/v1/links/"+id+"/join", "", proto.JoinRequest{Proof: proof, Seat: seat, CredentialHash: cryptokit.Hash(p.Credential), Card: sealed}, &res)
+	if err != nil {
+		if _, refused := err.(*proto.Error); refused {
+			c.forgetJoin(id)
+		}
+		return nil, linkRefusal(err)
+	}
+	ch := &chatRow{ID: res.Chat, Server: server, Key: p.Note.Key, KeyNumber: p.Note.KeyNumber, Seat: seat, SeatPrivate: p.Private,
+		Credential: p.Credential, Title: p.Note.Title, Person: card.Person, Owner: card.Owner, Cursor: res.From - 1, From: res.From,
+		Epoch: c.epoch(server), State: Active, Created: c.now()}
+	if agent == "" {
+		ch.Icon = icon
+	}
+	err = c.Store.Update(func(tx *sql.Tx) error {
+		var oldEpoch, oldState string
+		var oldCursor int64
+		if tx.QueryRow(`SELECT epoch, state, cursor FROM chats WHERE id=?`, ch.ID).Scan(&oldEpoch, &oldState, &oldCursor) == nil {
+			if oldState == Lost {
+				// Keep the old epoch and position so the next sync gives the
+				// server back what it forgot.
+				ch.Epoch, ch.Cursor = oldEpoch, oldCursor
+			} else {
+				// A new seat in a chat this profile was in before starts clean.
+				for _, q := range []string{`DELETE FROM entries WHERE chat=?`, `DELETE FROM members WHERE chat=?`, `DELETE FROM markers WHERE chat=?`, `DELETE FROM agents WHERE chat=?`, `DELETE FROM links WHERE chat=?`} {
+					tx.Exec(q, ch.ID)
+				}
+			}
+			tx.Exec(`DELETE FROM outbox WHERE chat=?`, ch.ID)
+			tx.Exec(`DELETE FROM chats WHERE id=?`, ch.ID)
+		}
+		if err := insertChat(tx, ch); err != nil {
+			return err
+		}
+		if agent != "" {
+			if _, err := tx.Exec(`INSERT OR IGNORE INTO agents(chat, name, icon, wake_cursor) VALUES(?,?,?,?)`, ch.ID, agent, icon, res.From-1); err != nil {
+				return err
+			}
+		}
+		return saveOwnCard(tx, ch)
+	})
+	if err != nil {
+		return nil, err
+	}
+	c.forgetJoin(id)
+	offline := c.Sync(ctx, ch.ID)
+	return c.chatView(ch.ID, offline)
+}
+
+func (c *Client) forgetJoin(id string) {
+	c.Store.Update(func(tx *sql.Tx) error {
+		_, err := tx.Exec(`DELETE FROM config WHERE key=?`, "join:"+id)
+		return err
+	})
+}
+
+// post queues one sealed entry. It appears locally at once, marked pending.
+func post(tx *sql.Tx, ch *chatRow, now int64, b Body) (string, error) {
+	id := cryptokit.ID()
+	b.Sent = now
+	if b.Kind == "message" && b.Thread == "" {
+		b.Thread = id
+	}
+	plain, _ := json.Marshal(b)
+	if _, err := tx.Exec(`INSERT INTO entries(chat, id, kind, seat, agent, at, thread, reply_to, body) VALUES(?,?,?,?,?,?,?,?,?)`,
+		ch.ID, id, b.Kind, ch.Seat, b.Agent, now, b.Thread, b.ReplyTo, string(plain)); err != nil {
+		return "", err
+	}
+	return id, enqueue(tx, ch.ID, opPost, id)
+}
+
+// Send posts a message, as the person or as one of this seat's agents. reply
+// is the ID of the message being answered, or empty.
+func (c *Client) Send(ctx context.Context, ref, as, text, reply string) (*Message, error) {
+	ch, err := c.active(ref)
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(text) == "" {
+		return nil, fail("empty", "There is nothing to send.")
+	}
+	if len(text) > 512<<10 {
+		return nil, fail("too_long", "This message is longer than 512 KB. Send it in parts.")
+	}
+	var id string
+	err = c.Store.Update(func(tx *sql.Tx) error {
+		who, err := actor(tx, ch, as)
+		if err != nil {
+			return err
+		}
+		b := Body{Kind: "message", Agent: who, Text: text}
+		if reply != "" {
+			var rid, thread string
+			var pos sql.NullInt64
+			var n int
+			rows, err := tx.Query(`SELECT id, thread, pos FROM entries WHERE chat=? AND kind='message' AND (id=? OR id LIKE ? || '%')`, ch.ID, reply, reply)
+			if err != nil {
+				return err
+			}
+			for rows.Next() {
+				rows.Scan(&rid, &thread, &pos)
+				n++
+			}
+			rows.Close()
+			if n != 1 || len(reply) < 4 {
+				return fail("no_message", "No message here has that ID. Use an ID from `messages` or `catch-up`.")
+			}
+			b.ReplyTo, b.Thread = rid, thread
+			if who != "" && pos.Valid { // an agent that replies has read that far
+				moveMarker(tx, ch.ID, who, pos.Int64)
+			}
+		}
+		b.Mentions = mentions(tx, ch, text)
+		id, err = post(tx, ch, c.now(), b)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	c.Sync(ctx, ch.ID)
+	return c.message(ch.ID, id)
+}
+
+func moveMarker(tx *sql.Tx, chat, member string, pos int64) (moved bool) {
+	res, err := tx.Exec(`INSERT INTO markers(chat, member, pos) VALUES(?,?,?) ON CONFLICT(chat, member) DO UPDATE SET pos=excluded.pos WHERE excluded.pos>markers.pos`, chat, member, pos)
+	if err != nil {
+		return false
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		enqueue(tx, chat, opSeat, "")
+		return true
+	}
+	return false
+}
+
+// Rename gives the chat a new title for everyone.
+func (c *Client) Rename(ctx context.Context, ref, as, title string) (*ChatView, error) {
+	ch, err := c.active(ref)
+	if err != nil {
+		return nil, err
+	}
+	title = strings.TrimSpace(title)
+	if title == "" || len(title) > 200 {
+		return nil, fail("bad_title", "Give the chat a title of up to 200 characters.")
+	}
+	err = c.Store.Update(func(tx *sql.Tx) error {
+		who, err := actor(tx, ch, as)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE chats SET title=? WHERE id=?`, title, ch.ID); err != nil {
+			return err
+		}
+		_, err = post(tx, ch, c.now(), Body{Kind: "title", Agent: who, Title: title})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return c.chatView(ch.ID, c.Sync(ctx, ch.ID))
+}
+
+// Bring adds an agent to this seat. Everyone sees whose it is.
+func (c *Client) Bring(ctx context.Context, ref, agent, icon string) (*ChatView, error) {
+	ch, err := c.active(ref)
+	if err != nil {
+		return nil, err
+	}
+	if icon, err = cleanIcon(icon); err != nil {
+		return nil, err
+	}
+	if agent, err = cleanName(agent); err != nil {
+		return nil, err
+	}
+	c.Sync(ctx, ch.ID)
+	if ch, err = c.active(ch.ID); err != nil {
+		return nil, err
+	}
+	err = c.Store.Update(func(tx *sql.Tx) error {
+		res, err := tx.Exec(`INSERT OR IGNORE INTO agents(chat, name, icon, wake_cursor) VALUES(?,?,?,?)`, ch.ID, agent, icon, ch.Cursor)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil // already here
+		}
+		moveMarker(tx, ch.ID, agent, ch.Cursor)
+		if err := saveOwnCard(tx, ch); err != nil {
+			return err
+		}
+		if err := enqueue(tx, ch.ID, opSeat, ""); err != nil {
+			return err
+		}
+		_, err = post(tx, ch, c.now(), Body{Kind: "agent", Name: agent, Action: "brought"})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return c.chatView(ch.ID, c.Sync(ctx, ch.ID))
+}
+
+// SetIcon changes a member's icon. An empty icon clears it.
+func (c *Client) SetIcon(ctx context.Context, ref, as, icon string) (*ChatView, error) {
+	ch, err := c.active(ref)
+	if err != nil {
+		return nil, err
+	}
+	if icon, err = cleanIcon(icon); err != nil {
+		return nil, err
+	}
+	err = c.Store.Update(func(tx *sql.Tx) error {
+		who, err := actor(tx, ch, as)
+		if err != nil {
+			return err
+		}
+		if who == "" {
+			ch.Icon = icon
+			tx.Exec(`UPDATE chats SET icon=? WHERE id=?`, icon, ch.ID)
+		} else {
+			tx.Exec(`UPDATE agents SET icon=? WHERE chat=? AND name=?`, icon, ch.ID, who)
+		}
+		if err := saveOwnCard(tx, ch); err != nil {
+			return err
+		}
+		return enqueue(tx, ch.ID, opSeat, "")
+	})
+	if err != nil {
+		return nil, err
+	}
+	return c.chatView(ch.ID, c.Sync(ctx, ch.ID))
+}
+
+// Dismiss takes one of this seat's agents out of the chat.
+func (c *Client) Dismiss(ctx context.Context, ref, agent string) (*ChatView, error) {
+	ch, err := c.active(ref)
+	if err != nil {
+		return nil, err
+	}
+	err = c.Store.Update(func(tx *sql.Tx) error {
+		who, err := actor(tx, ch, agent)
+		if err != nil || who == "" {
+			return fail("no_agent", "No agent called "+agent+" is in this chat from this computer.")
+		}
+		if ch.Person == "" && len(localAgents(tx, ch.ID)) == 1 {
+			return fail("last_member", "This is the only member on this computer. Use `leave` instead.")
+		}
+		tx.Exec(`DELETE FROM agents WHERE chat=? AND name=?`, ch.ID, who)
+		tx.Exec(`DELETE FROM markers WHERE chat=? AND member=?`, ch.ID, who)
+		if err := saveOwnCard(tx, ch); err != nil {
+			return err
+		}
+		if err := enqueue(tx, ch.ID, opSeat, ""); err != nil {
+			return err
+		}
+		_, err = post(tx, ch, c.now(), Body{Kind: "agent", Name: who, Action: "dismissed"})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return c.chatView(ch.ID, c.Sync(ctx, ch.ID))
+}
+
+// Leave gives up this installation's seat. The chat carries on.
+func (c *Client) Leave(ctx context.Context, ref string) (*ChatView, error) {
+	ch, err := c.active(ref)
+	if err != nil {
+		return nil, err
+	}
+	err = c.Store.Update(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`UPDATE chats SET state=? WHERE id=?`, Leaving, ch.ID); err != nil {
+			return err
+		}
+		return enqueue(tx, ch.ID, opLeave, "")
+	})
+	if err != nil {
+		return nil, err
+	}
+	return c.chatView(ch.ID, c.Sync(ctx, ch.ID))
+}
+
+// Remove takes another seat out of the chat. Only the longest-standing
+// member can, and the server checks.
+func (c *Client) Remove(ctx context.Context, ref, member string) (*ChatView, error) {
+	ch, err := c.active(ref)
+	if err != nil {
+		return nil, err
+	}
+	c.Sync(ctx, ch.ID)
+	ms, err := c.Members(ch.ID)
+	if err != nil {
+		return nil, err
+	}
+	seat := ""
+	for _, m := range ms {
+		if m.State == "in" && (m.Seat == member || (len(member) >= 4 && strings.HasPrefix(m.Seat, member)) || strings.EqualFold(m.Name, member)) {
+			if seat != "" && seat != m.Seat {
+				return nil, fail("ambiguous", "More than one member matches. Use the seat from `members`.")
+			}
+			seat = m.Seat
+		}
+	}
+	if seat == "" {
+		return nil, fail("no_member", "Nobody in this chat matches. See `members`.")
+	}
+	if seat == ch.Seat {
+		return nil, fail("use_leave", "That is you. Use `leave`.")
+	}
+	if ch, _ = c.Store.Chat(ch.ID); ch.Eldest != ch.Seat {
+		return nil, fail("forbidden", "Only the longest-standing member can remove someone.")
+	}
+	if err := c.Store.Update(func(tx *sql.Tx) error { return enqueue(tx, ch.ID, opRemove, seat) }); err != nil {
+		return nil, err
+	}
+	return c.chatView(ch.ID, c.Sync(ctx, ch.ID))
+}
+
+// Read moves a member's marker to pos: caught up to here. 0 means the newest.
+func (c *Client) Read(ctx context.Context, ref, as string, pos int64) (*ChatView, error) {
+	ch, err := c.active(ref)
+	if err != nil {
+		return nil, err
+	}
+	err = c.Store.Update(func(tx *sql.Tx) error {
+		who, err := actor(tx, ch, as)
+		if err != nil {
+			return err
+		}
+		if pos <= 0 || pos > ch.Cursor {
+			pos = ch.Cursor
+		}
+		moveMarker(tx, ch.ID, who, pos)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return c.chatView(ch.ID, c.Sync(ctx, ch.ID))
+}
+
+// Wake modes.
+var wakeModes = map[string]bool{"everything": true, "mentions": true, "threads": true, "nothing": true}
+
+// WakeView is what wakes one agent in one chat.
+type WakeView struct {
+	Chat        string `json:"chat"`
+	Agent       string `json:"agent"`
+	Mode        string `json:"mode"`
+	SnoozeUntil int64  `json:"snooze_until,omitempty"`
+}
+
+// Wake reads or changes what wakes an agent. Empty mode and a zero snooze
+// leave things as they are. A negative snooze ends it.
+func (c *Client) Wake(ref, as, mode string, snoozeUntil int64) (*WakeView, error) {
+	ch, err := c.active(ref)
+	if err != nil {
+		return nil, err
+	}
+	if mode != "" && !wakeModes[mode] {
+		return nil, fail("bad_mode", "Wake on `everything`, `mentions`, `threads` or `nothing`.")
+	}
+	v := &WakeView{Chat: ch.ID}
+	err = c.Store.Update(func(tx *sql.Tx) error {
+		who, err := actor(tx, ch, as)
+		if err != nil || who == "" {
+			return fail("needs_as", "Say which agent with --as NAME. People are not woken.")
+		}
+		if mode != "" {
+			tx.Exec(`UPDATE agents SET mode=? WHERE chat=? AND name=?`, mode, ch.ID, who)
+		}
+		if snoozeUntil != 0 {
+			tx.Exec(`UPDATE agents SET snooze_until=? WHERE chat=? AND name=?`, max(snoozeUntil, 0), ch.ID, who)
+		}
+		touch(tx, ch.ID)
+		v.Agent = who
+		return tx.QueryRow(`SELECT mode, snooze_until FROM agents WHERE chat=? AND name=?`, ch.ID, who).Scan(&v.Mode, &v.SnoozeUntil)
+	})
+	return v, err
+}

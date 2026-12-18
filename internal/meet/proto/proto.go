@@ -195,6 +195,10 @@ type Note struct {
 	KeyNumber int    `json:"key_number"`
 	Title     string `json:"title"`
 	Inviter   string `json:"inviter"`
+	// InviterIcon and Icons are opaque names an app draws: the inviter's, and
+	// those already taken in the chat so a newcomer can choose another.
+	InviterIcon string   `json:"inviter_icon,omitempty"`
+	Icons       []string `json:"icons,omitempty"`
 }
 
 const SecretSize = 32

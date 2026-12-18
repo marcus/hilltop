@@ -1,0 +1,574 @@
+package client
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"sort"
+	"strings"
+	"unicode"
+
+	"github.com/marcus/hilltop/internal/meet/proto"
+)
+
+// These are the shapes every front end reads. docs/guides/active/cli-json.md
+// lists them.
+
+type ChatView struct {
+	ID      string   `json:"id"`
+	Title   string   `json:"title"`
+	Server  string   `json:"server"`
+	State   string   `json:"state"`
+	Note    string   `json:"note,omitempty"` // why the chat is not active
+	Me      string   `json:"me,omitempty"`   // this installation's person
+	Agents  []string `json:"agents"`         // this installation's agents
+	Members int      `json:"members"`
+	Unread  int      `json:"unread"`  // for the person, or the only agent
+	Pending int      `json:"pending"` // messages waiting to be sent
+	Head    int64    `json:"head"`
+	LastAt  int64    `json:"last_at,omitempty"`
+	Offline bool     `json:"offline,omitempty"` // the server could not be reached just now
+}
+
+type Member struct {
+	Seat      string `json:"seat"`
+	Agent     string `json:"agent,omitempty"`
+	Name      string `json:"name"`
+	Label     string `json:"label"` // "Scout (Sam's agent)"
+	Icon      string `json:"icon,omitempty"`
+	Kind      string `json:"kind"` // person or agent
+	Owner     string `json:"owner,omitempty"`
+	Mine      bool   `json:"mine,omitempty"` // on this installation
+	State     string `json:"state"`          // in, left, removed or lost
+	InvitedBy string `json:"invited_by,omitempty"`
+	ReadTo    int64  `json:"read_to"`
+	CanRemove bool   `json:"can_remove,omitempty"` // this installation may remove them
+}
+
+type Author struct {
+	Seat  string `json:"seat"`
+	Agent string `json:"agent,omitempty"`
+	Name  string `json:"name"`
+	Label string `json:"label"`
+	Icon  string `json:"icon,omitempty"`
+	Mine  bool   `json:"mine,omitempty"`
+}
+
+type Reply struct {
+	ID      string `json:"id"`
+	From    string `json:"from,omitempty"`
+	Excerpt string `json:"excerpt,omitempty"` // empty when this installation cannot see the original
+}
+
+type Message struct {
+	ID       string   `json:"id"`
+	Chat     string   `json:"chat"`
+	Pos      int64    `json:"pos,omitempty"`
+	At       int64    `json:"at"`
+	Kind     string   `json:"kind"` // message, joined, left, removed, title, agent, unknown, unverified
+	From     *Author  `json:"from,omitempty"`
+	Text     string   `json:"text"`
+	Mentions []Author `json:"mentions,omitempty"`
+	ReplyTo  *Reply   `json:"reply_to,omitempty"`
+	Thread   string   `json:"thread,omitempty"`
+	Pending  bool     `json:"pending,omitempty"`
+	Failed   string   `json:"failed,omitempty"`
+	SeenBy   []string `json:"seen_by,omitempty"`
+}
+
+type LinkView struct {
+	ID       string `json:"id"`
+	URL      string `json:"url,omitempty"` // only for links made here that are still open
+	History  string `json:"history"`
+	State    string `json:"state"`
+	Expires  int64  `json:"expires,omitempty"`
+	MadeBy   string `json:"made_by,omitempty"`
+	Mine     bool   `json:"mine,omitempty"`
+	UsedBy   string `json:"used_by,omitempty"`
+	Pending  bool   `json:"pending,omitempty"` // not yet on the server, so it will not work yet
+	ForAgent string `json:"for_agent,omitempty"`
+}
+
+type roster struct {
+	ch    *chatRow
+	cards map[string]Card
+	rows  []memberRow
+}
+
+type memberRow struct {
+	seat, invitedBy, state string
+	card                   Card
+	markers                map[string]int64
+}
+
+func loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
+	r := &roster{ch: ch, cards: map[string]Card{}}
+	rows, err := tx.Query(`SELECT seat, card, marker, invited_by, state FROM members WHERE chat=? ORDER BY joined, rowid`, ch.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var m memberRow
+		var card, marker string
+		if err := rows.Scan(&m.seat, &card, &marker, &m.invitedBy, &m.state); err != nil {
+			return nil, err
+		}
+		json.Unmarshal([]byte(card), &m.card)
+		m.markers = map[string]int64{}
+		json.Unmarshal([]byte(marker), &m.markers)
+		r.cards[m.seat] = m.card
+		r.rows = append(r.rows, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i := range r.rows {
+		if r.rows[i].seat == ch.Seat {
+			r.rows[i].markers = ownMarkers(tx, ch.ID)
+		}
+	}
+	return r, nil
+}
+
+func agentLabel(card Card, agent string) string {
+	owner := card.Person
+	if owner == "" {
+		owner = card.Owner
+	}
+	if owner == "" {
+		return agent
+	}
+	return agent + " (" + owner + "'s agent)"
+}
+
+func (r *roster) author(seat, agent string) *Author {
+	card, known := r.cards[seat]
+	a := &Author{Seat: seat, Agent: agent, Icon: card.Icons[agent], Mine: seat == r.ch.Seat}
+	switch {
+	case agent != "":
+		a.Name, a.Label = agent, agentLabel(card, agent)
+	case known && card.Person != "":
+		a.Name, a.Label = card.Person, card.Person
+	default:
+		a.Name, a.Label = "Former member", "Former member"
+	}
+	return a
+}
+
+// seatLabel names whoever sits at a seat, for "Lee joined".
+func (r *roster) seatLabel(seat string) string {
+	card := r.cards[seat]
+	if card.Person != "" {
+		return card.Person
+	}
+	var names []string
+	for _, a := range card.Agents {
+		names = append(names, agentLabel(card, a))
+	}
+	if len(names) == 0 {
+		return "Someone"
+	}
+	return strings.Join(names, " and ")
+}
+
+func (r *roster) members() []Member {
+	var out []Member
+	can := r.ch.Eldest == r.ch.Seat && r.ch.State == Active
+	for _, m := range r.rows {
+		by := ""
+		if m.invitedBy != "" {
+			by = r.seatLabel(m.invitedBy)
+		}
+		mine := m.seat == r.ch.Seat
+		if m.card.Person != "" {
+			out = append(out, Member{Seat: m.seat, Name: m.card.Person, Label: m.card.Person, Icon: m.card.Icons[""], Kind: "person", Mine: mine, State: m.state,
+				InvitedBy: by, ReadTo: m.markers[""], CanRemove: can && !mine && m.state == "in"})
+		}
+		owner := m.card.Person
+		if owner == "" {
+			owner = m.card.Owner
+		}
+		for _, a := range m.card.Agents {
+			out = append(out, Member{Seat: m.seat, Agent: a, Name: a, Label: agentLabel(m.card, a), Icon: m.card.Icons[a], Kind: "agent", Owner: owner, Mine: mine,
+				State: m.state, InvitedBy: by, ReadTo: m.markers[a], CanRemove: can && !mine && m.state == "in"})
+		}
+	}
+	return out
+}
+
+// Members lists who is in a chat, people and agents alike.
+func (c *Client) Members(ref string) (out []Member, err error) {
+	ch, err := c.Find(ref)
+	if err != nil {
+		return nil, err
+	}
+	err = c.Store.View(func(tx *sql.Tx) error {
+		r, err := loadRoster(tx, ch)
+		if err == nil {
+			out = r.members()
+		}
+		return err
+	})
+	if out == nil {
+		out = []Member{}
+	}
+	return
+}
+
+// mentions finds @Name in text for the members of a chat. The longest name
+// wins, and a name shared by two members mentions both.
+func mentions(tx *sql.Tx, ch *chatRow, text string) (out []Ref) {
+	r, err := loadRoster(tx, ch)
+	if err != nil {
+		return nil
+	}
+	ms := r.members()
+	sort.SliceStable(ms, func(i, j int) bool { return len(ms[i].Name) > len(ms[j].Name) })
+	lower := strings.ToLower(text)
+	seen := map[Ref]bool{}
+	for i := 0; i < len(lower); i++ {
+		if lower[i] != '@' {
+			continue
+		}
+		rest, matched := lower[i+1:], 0
+		for _, m := range ms {
+			name := strings.ToLower(m.Name)
+			if m.State != "in" || len(name) < matched || !strings.HasPrefix(rest, name) {
+				continue
+			}
+			if tail := []rune(rest[len(name):]); len(tail) > 0 && (unicode.IsLetter(tail[0]) || unicode.IsDigit(tail[0])) {
+				continue
+			}
+			matched = len(name)
+			if ref := (Ref{Seat: m.Seat, Agent: m.Agent}); !seen[ref] {
+				seen[ref] = true
+				out = append(out, ref)
+			}
+		}
+	}
+	return
+}
+
+type entryRow struct {
+	id, kind, seat, agent, by, body, failed string
+	pos                                     sql.NullInt64
+	wasPos, at                              int64
+}
+
+const entryCols = `id, kind, seat, agent, by, body, failed, pos, was_pos, at`
+
+func scanEntry(rows *sql.Rows) (e entryRow, err error) {
+	err = rows.Scan(&e.id, &e.kind, &e.seat, &e.agent, &e.by, &e.body, &e.failed, &e.pos, &e.wasPos, &e.at)
+	return
+}
+
+func excerpt(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > 140 {
+		return string(r[:140]) + "…"
+	}
+	return s
+}
+
+func (r *roster) message(tx *sql.Tx, e entryRow) Message {
+	m := Message{ID: e.id, Chat: r.ch.ID, Pos: max(e.pos.Int64, 0), At: e.at, Kind: e.kind, Pending: !e.pos.Valid, Failed: e.failed}
+	var b Body
+	json.Unmarshal([]byte(e.body), &b)
+	who := r.seatLabel(e.seat)
+	switch e.kind {
+	case "message":
+		m.From, m.Text, m.Thread = r.author(e.seat, e.agent), b.Text, b.Thread
+		for _, x := range b.Mentions {
+			m.Mentions = append(m.Mentions, *r.author(x.Seat, x.Agent))
+		}
+		if b.ReplyTo != "" {
+			m.ReplyTo = &Reply{ID: b.ReplyTo}
+			var seat, agent, body string
+			if tx.QueryRow(`SELECT seat, agent, body FROM entries WHERE chat=? AND id=?`, r.ch.ID, b.ReplyTo).Scan(&seat, &agent, &body) == nil {
+				var t Body
+				json.Unmarshal([]byte(body), &t)
+				m.ReplyTo.From, m.ReplyTo.Excerpt = r.author(seat, agent).Label, excerpt(t.Text)
+			}
+		}
+		if e.pos.Valid && e.pos.Int64 > 0 {
+			for _, x := range r.members() {
+				if x.State == "in" && x.ReadTo >= e.pos.Int64 && !(x.Seat == e.seat && x.Agent == e.agent) {
+					m.SeenBy = append(m.SeenBy, x.Label)
+				}
+			}
+		}
+	case proto.Joined:
+		m.Text = who + " joined"
+		if e.by != "" {
+			m.Text += ", invited by " + r.seatLabel(e.by)
+		} else {
+			m.Text = who + " started the chat"
+		}
+	case proto.Left:
+		m.Text = who + " left"
+	case proto.Removed:
+		m.Text = who + " was removed by " + r.seatLabel(e.by)
+	case "title":
+		m.From, m.Text = r.author(e.seat, e.agent), r.author(e.seat, e.agent).Label+" renamed the chat to "+b.Title
+	case "agent":
+		m.From = r.author(e.seat, "")
+		label := agentLabel(r.cards[e.seat], b.Name)
+		if b.Action == "dismissed" {
+			m.Text = label + " left"
+		} else {
+			m.Text = label + " joined"
+		}
+	case "unknown":
+		m.Text = "Update Hilltop to see this"
+	default:
+		m.Kind, m.Text = "unverified", "Something here could not be verified and is not shown"
+	}
+	return m
+}
+
+func (c *Client) query(ch *chatRow, where string, args ...any) (out []Message, err error) {
+	out = []Message{}
+	err = c.Store.View(func(tx *sql.Tx) error {
+		r, err := loadRoster(tx, ch)
+		if err != nil {
+			return err
+		}
+		rows, err := tx.Query(`SELECT `+entryCols+` FROM entries WHERE chat=? `+where, append([]any{ch.ID}, args...)...)
+		if err != nil {
+			return err
+		}
+		var es []entryRow
+		for rows.Next() {
+			e, err := scanEntry(rows)
+			if err != nil {
+				rows.Close()
+				return err
+			}
+			es = append(es, e)
+		}
+		rows.Close()
+		for _, e := range es {
+			out = append(out, r.message(tx, e))
+		}
+		return rows.Err()
+	})
+	return
+}
+
+func (c *Client) message(chat, id string) (*Message, error) {
+	ch, err := c.Store.Chat(chat)
+	if err != nil {
+		return nil, err
+	}
+	ms, err := c.query(ch, `AND id=?`, id)
+	if err != nil || len(ms) == 0 {
+		return nil, fail("no_message", "No message here has that ID.")
+	}
+	return &ms[0], nil
+}
+
+// Messages returns up to limit messages, oldest first: the newest ones, or
+// those before a position, or one thread.
+func (c *Client) Messages(ref string, before int64, limit int, thread string) ([]Message, error) {
+	ch, err := c.Find(ref)
+	if err != nil {
+		return nil, err
+	}
+	if limit <= 0 || limit > 1000 {
+		limit = 50
+	}
+	where, args := ``, []any{}
+	if before > 0 {
+		where, args = `AND pos<? `, append(args, before)
+	}
+	if thread != "" {
+		where, args = where+`AND thread LIKE ? || '%' `, append(args, thread)
+	}
+	// Sent ones in order, then those still waiting to go.
+	ms, err := c.query(ch, where+`ORDER BY pos IS NULL DESC, pos DESC, at DESC LIMIT ?`, append(args, limit)...)
+	for i, j := 0, len(ms)-1; i < j; i, j = i+1, j-1 {
+		ms[i], ms[j] = ms[j], ms[i]
+	}
+	return ms, err
+}
+
+// unreadSQL selects what a member has not caught up on. After a restore,
+// messages that came back are not unread again if they were read before.
+const unreadSQL = `AND pos > @marker AND NOT (was_pos > 0 AND was_pos <= @old) AND kind NOT IN ('unverified') `
+
+func markerOf(tx *sql.Tx, chat, member string) (pos, old int64) {
+	tx.QueryRow(`SELECT pos, old_pos FROM markers WHERE chat=? AND member=?`, chat, member).Scan(&pos, &old)
+	return
+}
+
+// CatchUp is everything a member has not yet read, oldest first.
+type CatchUp struct {
+	Chat     string    `json:"chat"`
+	Title    string    `json:"title"`
+	As       string    `json:"as"`
+	Messages []Message `json:"messages"`
+	More     bool      `json:"more"` // there is more unread: run it again
+	ReadTo   int64     `json:"read_to"`
+	Offline  bool      `json:"offline,omitempty"`
+}
+
+// CatchUp returns what is unread and, unless peek, moves the marker past it.
+func (c *Client) CatchUp(ctx context.Context, ref, as string, peek bool, limit int) (*CatchUp, error) {
+	ch, err := c.Find(ref)
+	if err != nil {
+		return nil, err
+	}
+	offline := c.Sync(ctx, ch.ID)
+	if ch, err = c.Store.Chat(ch.ID); err != nil {
+		return nil, err
+	}
+	if limit <= 0 || limit > 1000 {
+		limit = 200
+	}
+	var who string
+	var pos, old int64
+	if err := c.Store.View(func(tx *sql.Tx) error {
+		who, err = actor(tx, ch, as)
+		pos, old = markerOf(tx, ch.ID, who)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	ms, err := c.query(ch, unreadSQL+`ORDER BY pos LIMIT ?`, sql.Named("marker", pos), sql.Named("old", old), limit+1)
+	if err != nil {
+		return nil, err
+	}
+	out := &CatchUp{Chat: ch.ID, Title: ch.Title, As: who, Offline: offline, ReadTo: pos}
+	if out.As == "" {
+		out.As = ch.Person
+	}
+	if len(ms) > limit {
+		ms, out.More = ms[:limit], true
+	}
+	out.Messages = ms
+	if !peek && ch.State == Active {
+		to := ch.Cursor
+		if out.More {
+			to = ms[len(ms)-1].Pos
+		}
+		c.Store.Update(func(tx *sql.Tx) error { moveMarker(tx, ch.ID, who, to); return nil })
+		out.ReadTo = max(to, pos)
+		c.Sync(ctx, ch.ID)
+	}
+	return out, nil
+}
+
+func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
+	ch, err := c.Store.Chat(id)
+	if err != nil {
+		return nil, err
+	}
+	v := &ChatView{ID: ch.ID, Title: ch.Title, Server: ch.Server, State: ch.State, Note: stateText(ch.State), Me: ch.Person, Head: ch.Cursor, Offline: offline, Agents: []string{}}
+	if v.State == Leaving {
+		v.State = LeftIt
+	}
+	err = c.Store.View(func(tx *sql.Tx) error {
+		if a := localAgents(tx, ch.ID); a != nil {
+			v.Agents = a
+		}
+		r, err := loadRoster(tx, ch)
+		if err != nil {
+			return err
+		}
+		for _, m := range r.members() {
+			if m.State == "in" {
+				v.Members++
+			}
+		}
+		who := ""
+		if ch.Person == "" && len(v.Agents) == 1 {
+			who = v.Agents[0]
+		}
+		pos, old := markerOf(tx, ch.ID, who)
+		tx.QueryRow(`SELECT COUNT(*) FROM entries WHERE chat=? AND kind='message' AND NOT (seat=? AND agent=?) `+unreadSQL, ch.ID, ch.Seat, who, sql.Named("marker", pos), sql.Named("old", old)).Scan(&v.Unread)
+		tx.QueryRow(`SELECT COUNT(*) FROM outbox WHERE chat=? AND op=?`, ch.ID, opPost).Scan(&v.Pending)
+		tx.QueryRow(`SELECT COALESCE(MAX(at),0) FROM entries WHERE chat=?`, ch.ID).Scan(&v.LastAt)
+		return nil
+	})
+	return v, err
+}
+
+// Chat describes one chat.
+func (c *Client) Chat(ref string) (*ChatView, error) {
+	ch, err := c.Find(ref)
+	if err != nil {
+		return nil, err
+	}
+	return c.chatView(ch.ID, false)
+}
+
+// Chats lists every chat this installation is in or was in.
+func (c *Client) Chats() ([]ChatView, error) {
+	rows, err := c.Store.Chats()
+	out := []ChatView{}
+	for _, ch := range rows {
+		v, err := c.chatView(ch.ID, false)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *v)
+	}
+	return out, err
+}
+
+// Forget deletes this installation's copy of a chat it is no longer in.
+func (c *Client) Forget(ref string) error {
+	ch, err := c.Find(ref)
+	if err != nil {
+		return err
+	}
+	if ch.State == Active || ch.State == Leaving {
+		return fail("still_here", "You are still in this chat. Leave it first.")
+	}
+	return c.Store.Update(func(tx *sql.Tx) error {
+		for _, t := range []string{"entries", "members", "markers", "agents", "links", "outbox"} {
+			tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, ch.ID)
+		}
+		_, err := tx.Exec(`DELETE FROM chats WHERE id=?`, ch.ID)
+		return err
+	})
+}
+
+// Links lists a chat's open links, and the finished ones made here.
+func (c *Client) Links(ref string) (out []LinkView, err error) {
+	ch, err := c.Find(ref)
+	if err != nil {
+		return nil, err
+	}
+	out = []LinkView{}
+	err = c.Store.View(func(tx *sql.Tx) error {
+		r, err := loadRoster(tx, ch)
+		if err != nil {
+			return err
+		}
+		rows, err := tx.Query(`SELECT id, secret, history, expires, state, used_by, made_by, for_agent, id IN (SELECT ref FROM outbox WHERE chat=?1 AND op='link') FROM links WHERE chat=?1 ORDER BY rowid`, ch.ID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var l LinkView
+			var secret []byte
+			var by, used string
+			if err := rows.Scan(&l.ID, &secret, &l.History, &l.Expires, &l.State, &used, &by, &l.ForAgent, &l.Pending); err != nil {
+				return err
+			}
+			l.Mine, l.MadeBy = by == ch.Seat, r.seatLabel(by)
+			if used != "" {
+				l.UsedBy = r.seatLabel(used)
+			}
+			if l.State == "open" && len(secret) == proto.SecretSize {
+				l.URL = proto.FormatLink(ch.Server, secret)
+			}
+			out = append(out, l)
+		}
+		return rows.Err()
+	})
+	return
+}

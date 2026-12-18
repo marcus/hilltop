@@ -1,0 +1,441 @@
+package client
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/marcus/hilltop/internal/meet/proto"
+)
+
+// Event is one line of the long-lived stream every front end sits on.
+//
+//	ready       the stream is attached; load what you show, then apply events
+//	message     an entry arrived or was sent
+//	changed     something else about a chat changed; View is its new summary
+//	connection  a server became reachable or unreachable
+//	wake        an agent should look at a chat (only with ListenOptions.As)
+type Event struct {
+	Type    string    `json:"type"`
+	Chat    string    `json:"chat,omitempty"`
+	Message *Message  `json:"message,omitempty"`
+	View    *ChatView `json:"view,omitempty"`
+	Server  string    `json:"server,omitempty"`
+	Online  *bool     `json:"online,omitempty"`
+	Wake    *Wake     `json:"wake,omitempty"`
+}
+
+// Wake tells an agent why to look and at what.
+type Wake struct {
+	Agent    string    `json:"agent"`
+	Title    string    `json:"title"`
+	Reason   string    `json:"reason"` // joined, mention, reply, thread or message
+	Messages []Message `json:"messages"`
+	Next     string    `json:"next"` // the command that shows everything unread
+}
+
+type ListenOptions struct {
+	As        string        // emit wakes for this agent
+	WakesOnly bool          // emit nothing but wakes
+	WakeDelay time.Duration // messages arriving this close together make one wake
+}
+
+type streamMsg struct {
+	server  string
+	online  bool
+	changes []proto.ChatChange
+}
+
+type seen struct{ pos, changed int64 }
+
+// Listen keeps the profile in step with its servers and reports what
+// changes, until ctx ends. It asks a server nothing while nothing happens:
+// each server holds one stream open and says which chats moved. Changes other
+// processes make to the profile are noticed locally.
+func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event) error) error {
+	if opt.WakeDelay <= 0 {
+		opt.WakeDelay = 2 * time.Second
+	}
+	chats, err := c.Store.Chats()
+	if err != nil {
+		return err
+	}
+	emitted := map[string]seen{}
+	for _, ch := range chats {
+		emitted[ch.ID] = seen{ch.Cursor, ch.Changed}
+	}
+	if opt.As != "" {
+		found := false
+		c.Store.View(func(tx *sql.Tx) error {
+			var n int
+			tx.QueryRow(`SELECT COUNT(*) FROM agents WHERE name=? COLLATE NOCASE`, opt.As).Scan(&n)
+			found = n > 0
+			return nil
+		})
+		if !found {
+			return fail("no_agent", "No agent called "+opt.As+" is in any chat from this computer. Join or `bring` it first.")
+		}
+	}
+	out := func(e Event) error {
+		if opt.WakesOnly && e.Type != "wake" && e.Type != "ready" {
+			return nil
+		}
+		return emit(e)
+	}
+	if err := out(Event{Type: "ready"}); err != nil {
+		return err
+	}
+
+	msgs := make(chan streamMsg, 64)
+	type running struct {
+		key    string
+		cancel context.CancelFunc
+	}
+	streams := map[string]*running{}
+	defer func() {
+		for _, r := range streams {
+			r.cancel()
+		}
+	}()
+	online := map[string]bool{}
+	deadlines := map[string]time.Time{} // chat -> when its gathered wake goes out
+	waiting := false                    // a wake is gathering or snoozed
+
+	reconcile := func() {
+		chats, _ := c.Store.Chats()
+		want := map[string][]proto.StreamChat{}
+		for _, ch := range chats {
+			if ch.State == Active {
+				want[ch.Server] = append(want[ch.Server], proto.StreamChat{Chat: ch.ID, Credential: ch.Credential})
+			}
+		}
+		for server, r := range streams {
+			if len(want[server]) == 0 {
+				r.cancel()
+				delete(streams, server)
+			}
+		}
+		for server, list := range want {
+			sort.Slice(list, func(i, j int) bool { return list[i].Chat < list[j].Chat })
+			var key strings.Builder
+			for _, x := range list {
+				key.WriteString(x.Chat + x.Credential[:8])
+			}
+			if r := streams[server]; r != nil && r.key == key.String() {
+				continue
+			} else if r != nil {
+				r.cancel()
+			}
+			sctx, cancel := context.WithCancel(ctx)
+			streams[server] = &running{key.String(), cancel}
+			go c.stream(sctx, server, list, msgs)
+		}
+	}
+
+	report := func() error {
+		chats, err := c.Store.Chats()
+		if err != nil {
+			return err
+		}
+		waiting = false
+		for _, ch := range chats {
+			was, known := emitted[ch.ID]
+			if !known {
+				was = seen{ch.Cursor, -1}
+			}
+			if ch.Changed != was.changed {
+				ms, err := c.query(ch, `AND pos>? ORDER BY pos`, was.pos)
+				if err != nil {
+					return err
+				}
+				for i := range ms {
+					if err := out(Event{Type: "message", Chat: ch.ID, Message: &ms[i]}); err != nil {
+						return err
+					}
+				}
+				v, err := c.chatView(ch.ID, !online[ch.Server])
+				if err != nil {
+					return err
+				}
+				if err := out(Event{Type: "changed", Chat: ch.ID, View: v}); err != nil {
+					return err
+				}
+				emitted[ch.ID] = seen{ch.Cursor, ch.Changed}
+			}
+			if opt.As != "" && ch.State == Active {
+				w, pending, err := c.wake(ch, opt.As, opt.WakeDelay, deadlines)
+				if err != nil {
+					return err
+				}
+				waiting = waiting || pending
+				if w != nil {
+					if err := emit(Event{Type: "wake", Chat: ch.ID, Wake: w}); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		return nil
+	}
+
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	version := c.Store.Version()
+	dirty := true
+	for {
+		if dirty {
+			reconcile()
+			if err := report(); err != nil {
+				return err
+			}
+		}
+		dirty = true
+		select {
+		case <-ctx.Done():
+			return nil
+		case m := <-msgs:
+			if streams[m.server] == nil {
+				continue
+			}
+			if m.online != online[m.server] || (m.online && m.changes == nil) {
+				online[m.server] = m.online
+				on := m.online
+				if err := out(Event{Type: "connection", Server: m.server, Online: &on}); err != nil {
+					return err
+				}
+			}
+			for _, ch := range m.changes {
+				local, err := c.Store.Chat(ch.Chat)
+				if err != nil {
+					continue
+				}
+				var queued int
+				c.Store.View(func(tx *sql.Tx) error {
+					return tx.QueryRow(`SELECT COUNT(*) FROM outbox WHERE chat=?`, ch.Chat).Scan(&queued)
+				})
+				if ch.Gone != "" || ch.Head > local.Cursor || ch.Rev != local.Rev || queued > 0 || local.Epoch != c.epoch(m.server) {
+					c.syncChat(ctx, ch.Chat, ch.Rev)
+				}
+			}
+		case <-tick.C:
+			if v := c.Store.Version(); v != version {
+				version = v
+				// Another process queued something. Send it if we can.
+				var ids []string
+				c.Store.View(func(tx *sql.Tx) error {
+					rows, err := tx.Query(`SELECT DISTINCT chat FROM outbox`)
+					if err != nil {
+						return err
+					}
+					defer rows.Close()
+					for rows.Next() {
+						var id string
+						rows.Scan(&id)
+						ids = append(ids, id)
+					}
+					return nil
+				})
+				for _, id := range ids {
+					if ch, err := c.Store.Chat(id); err == nil && online[ch.Server] {
+						c.syncChat(ctx, id, ch.Rev)
+					}
+				}
+			} else {
+				dirty = waiting
+			}
+		}
+	}
+}
+
+// stream holds one connection to a server and passes on what it says. It
+// reconnects with a growing pause, and a reconnect catches up by itself
+// because the first event lists where every chat stands.
+func (c *Client) stream(ctx context.Context, server string, chats []proto.StreamChat, out chan<- streamMsg) {
+	send := func(m streamMsg) {
+		m.server = server
+		select {
+		case out <- m:
+		case <-ctx.Done():
+		}
+	}
+	body, _ := json.Marshal(proto.StreamRequest{Chats: chats})
+	hc := *c.HTTP
+	hc.Timeout = 0
+	pause := time.Second
+	for ctx.Err() == nil {
+		func() {
+			rctx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			// A connection that has gone silent is dead. The server sends a
+			// blank line every 25 seconds.
+			dead := time.AfterFunc(20*time.Second, cancel)
+			defer dead.Stop()
+			req, _ := http.NewRequestWithContext(rctx, "POST", server+"/v1/stream", bytes.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			res, err := hc.Do(req)
+			if err != nil {
+				return
+			}
+			defer res.Body.Close()
+			if res.StatusCode != 200 {
+				return
+			}
+			sc := bufio.NewScanner(res.Body)
+			sc.Buffer(make([]byte, 64<<10), 4<<20)
+			for sc.Scan() {
+				dead.Reset(70 * time.Second)
+				if len(sc.Bytes()) == 0 {
+					continue
+				}
+				var ev proto.StreamEvent
+				if json.Unmarshal(sc.Bytes(), &ev) != nil {
+					return
+				}
+				if ev.Ready {
+					pause = time.Second
+					if ev.Epoch != "" {
+						c.mu.Lock()
+						c.epochs[server] = ev.Epoch
+						c.mu.Unlock()
+					}
+					send(streamMsg{online: true})
+				}
+				if ev.Chats == nil {
+					ev.Chats = []proto.ChatChange{}
+				}
+				send(streamMsg{online: true, changes: ev.Chats})
+			}
+		}()
+		if ctx.Err() != nil {
+			return
+		}
+		send(streamMsg{online: false})
+		select {
+		case <-ctx.Done():
+		case <-time.After(pause):
+		}
+		pause = min(pause*2, 30*time.Second)
+	}
+}
+
+// wake decides whether an agent should be woken in a chat. The rules run
+// here, on the agent's own computer, because the server cannot read messages.
+// It returns a wake to emit now, or whether one is gathering or snoozed.
+func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map[string]time.Time) (w *Wake, pending bool, err error) {
+	now := c.Now()
+	err = c.Store.Update(func(tx *sql.Tx) error {
+		var name, mode string
+		var snooze, cursor, oldWake int64
+		var joined bool
+		if tx.QueryRow(`SELECT name, mode, snooze_until, wake_cursor, old_wake, join_wake FROM agents WHERE chat=? AND name=? COLLATE NOCASE`, ch.ID, as).Scan(&name, &mode, &snooze, &cursor, &oldWake, &joined) != nil {
+			return nil
+		}
+		next := "catch-up " + ch.ID + " --as " + quote(name)
+		r, err := loadRoster(tx, ch)
+		if err != nil {
+			return err
+		}
+		if joined {
+			// Joining wakes an agent once, so it can look around and choose.
+			tx.Exec(`UPDATE agents SET join_wake=0 WHERE chat=? AND name=?`, ch.ID, name)
+			w = &Wake{Agent: name, Title: ch.Title, Reason: "joined", Messages: []Message{}, Next: next}
+			return nil
+		}
+		marker, oldMarker := markerOf(tx, ch.ID, name)
+		start := max(cursor, marker)
+		if ch.Cursor <= start {
+			return nil
+		}
+		rows, err := tx.Query(`SELECT `+entryCols+` FROM entries WHERE chat=? AND kind='message' AND NOT (seat=? AND agent=?) `+unreadSQL+` ORDER BY pos`,
+			ch.ID, ch.Seat, name, sql.Named("marker", start), sql.Named("old", max(oldWake, oldMarker)))
+		if err != nil {
+			return err
+		}
+		var es []entryRow
+		for rows.Next() {
+			e, err := scanEntry(rows)
+			if err != nil {
+				rows.Close()
+				return err
+			}
+			es = append(es, e)
+		}
+		rows.Close()
+		rank := map[string]int{"mention": 3, "reply": 2, "thread": 1, "message": 0}
+		reason := ""
+		var hits []Message
+		for _, e := range es {
+			var b Body
+			json.Unmarshal([]byte(e.body), &b)
+			why := "message"
+			var n int
+			for _, m := range b.Mentions {
+				if m.Seat == ch.Seat && m.Agent == name {
+					why = "mention"
+				}
+			}
+			if why == "message" && b.ReplyTo != "" {
+				if tx.QueryRow(`SELECT COUNT(*) FROM entries WHERE chat=? AND id=? AND seat=? AND agent=?`, ch.ID, b.ReplyTo, ch.Seat, name).Scan(&n); n > 0 {
+					why = "reply"
+				}
+			}
+			if why == "message" && b.Thread != "" {
+				if tx.QueryRow(`SELECT COUNT(*) FROM entries WHERE chat=? AND thread=? AND seat=? AND agent=?`, ch.ID, b.Thread, ch.Seat, name).Scan(&n); n > 0 {
+					why = "thread"
+				}
+			}
+			need := map[string]int{"everything": 0, "threads": 1, "mentions": 2, "nothing": 9}[mode]
+			if rank[why] < need {
+				continue
+			}
+			if reason == "" || rank[why] > rank[reason] {
+				reason = why
+			}
+			hits = append(hits, r.message(tx, e))
+		}
+		if len(hits) == 0 {
+			// Nothing here concerns this agent. Do not look at it again.
+			_, err := tx.Exec(`UPDATE agents SET wake_cursor=? WHERE chat=? AND name=? AND wake_cursor<?`, ch.Cursor, ch.ID, name, ch.Cursor)
+			delete(deadlines, ch.ID)
+			return err
+		}
+		if snooze > now.UnixMilli() {
+			pending = true // held until the snooze ends, then one wake
+			return nil
+		}
+		due, gathering := deadlines[ch.ID]
+		if !gathering {
+			deadlines[ch.ID] = now.Add(delay)
+			pending = true
+			return nil
+		}
+		if now.Before(due) {
+			pending = true
+			return nil
+		}
+		delete(deadlines, ch.ID)
+		// Claim the wake, so two listeners for one agent emit it once.
+		res, err := tx.Exec(`UPDATE agents SET wake_cursor=? WHERE chat=? AND name=? AND wake_cursor=?`, ch.Cursor, ch.ID, name, cursor)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 1 {
+			w = &Wake{Agent: name, Title: ch.Title, Reason: reason, Messages: hits, Next: next}
+		}
+		return nil
+	})
+	return
+}
+
+func quote(s string) string {
+	if strings.ContainsAny(s, " '\"") {
+		return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	}
+	return s
+}

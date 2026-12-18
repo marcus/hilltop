@@ -1,0 +1,180 @@
+package client
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	_ "modernc.org/sqlite"
+
+	"github.com/marcus/hilltop/internal/storage"
+)
+
+// Store is one installation's profile: its chats, keys, copies of messages
+// and what is waiting to be sent. Several processes share it, so every method
+// is one short transaction and none is held across a network call.
+type Store interface {
+	Config(key string) string
+	SetConfig(key, value string) error
+	Chats() ([]*chatRow, error)
+	Chat(id string) (*chatRow, error)
+	// Update runs fn in one write transaction.
+	Update(fn func(*sql.Tx) error) error
+	// View runs fn in one read transaction.
+	View(fn func(*sql.Tx) error) error
+	// Version changes whenever any process writes to the profile.
+	Version() int64
+	Close() error
+}
+
+const schema = `
+CREATE TABLE IF NOT EXISTS config(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS chats(
+  id TEXT PRIMARY KEY, server TEXT NOT NULL, key BLOB NOT NULL, key_number INTEGER NOT NULL,
+  seat TEXT NOT NULL, seat_private BLOB NOT NULL, credential TEXT NOT NULL,
+  title TEXT NOT NULL, person TEXT NOT NULL, icon TEXT NOT NULL DEFAULT '', owner TEXT NOT NULL DEFAULT '', creator INTEGER NOT NULL DEFAULT 0,
+  cursor INTEGER NOT NULL DEFAULT 0, from_pos INTEGER NOT NULL DEFAULT 0, rev INTEGER NOT NULL DEFAULT -1,
+  epoch TEXT NOT NULL DEFAULT '', eldest TEXT NOT NULL DEFAULT '', state TEXT NOT NULL,
+  created INTEGER NOT NULL, changed INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS agents(chat TEXT NOT NULL, name TEXT NOT NULL, icon TEXT NOT NULL DEFAULT '', mode TEXT NOT NULL DEFAULT 'mentions',
+  snooze_until INTEGER NOT NULL DEFAULT 0, wake_cursor INTEGER NOT NULL DEFAULT 0, old_wake INTEGER NOT NULL DEFAULT 0,
+  join_wake INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(chat, name));
+CREATE TABLE IF NOT EXISTS markers(chat TEXT NOT NULL, member TEXT NOT NULL, pos INTEGER NOT NULL, old_pos INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat, member));
+CREATE TABLE IF NOT EXISTS entries(chat TEXT NOT NULL, id TEXT NOT NULL, pos INTEGER, was_pos INTEGER NOT NULL DEFAULT 0,
+  kind TEXT NOT NULL, seat TEXT NOT NULL, agent TEXT NOT NULL DEFAULT '', by TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL,
+  thread TEXT NOT NULL DEFAULT '', reply_to TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', wire TEXT NOT NULL DEFAULT '',
+  failed TEXT NOT NULL DEFAULT '', PRIMARY KEY(chat, id));
+CREATE INDEX IF NOT EXISTS entries_pos ON entries(chat, pos);
+CREATE INDEX IF NOT EXISTS entries_thread ON entries(chat, thread);
+CREATE TABLE IF NOT EXISTS members(chat TEXT NOT NULL, seat TEXT NOT NULL, card TEXT NOT NULL DEFAULT '', marker TEXT NOT NULL DEFAULT '',
+  invited_by TEXT NOT NULL DEFAULT '', joined INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL, PRIMARY KEY(chat, seat));
+CREATE TABLE IF NOT EXISTS links(chat TEXT NOT NULL, id TEXT NOT NULL, secret BLOB, history TEXT NOT NULL, expires INTEGER NOT NULL DEFAULT 0,
+  state TEXT NOT NULL, used_by TEXT NOT NULL DEFAULT '', made_by TEXT NOT NULL, for_agent TEXT NOT NULL DEFAULT '', PRIMARY KEY(chat, id));
+CREATE TABLE IF NOT EXISTS outbox(n INTEGER PRIMARY KEY AUTOINCREMENT, chat TEXT NOT NULL, op TEXT NOT NULL, ref TEXT NOT NULL DEFAULT '');
+`
+
+type sqlStore struct{ db *sql.DB }
+
+// OpenProfile opens or creates a profile in a private directory.
+func OpenProfile(dir string) (Store, error) {
+	if err := storage.PrivateDir(dir); err != nil {
+		return nil, err
+	}
+	path := filepath.Join(dir, "hilltop.db")
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(15000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_txlock=immediate")
+	if err != nil {
+		return nil, errors.New("cannot open the profile")
+	}
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(schema); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("cannot prepare the profile: %w", err)
+	}
+	_ = os.Chmod(path, 0600)
+	return &sqlStore{db}, nil
+}
+
+func (s *sqlStore) Close() error { return s.db.Close() }
+
+func (s *sqlStore) Update(fn func(*sql.Tx) error) error {
+	tx, err := s.db.BeginTx(context.Background(), nil)
+	if err != nil {
+		return err
+	}
+	if err := fn(tx); err != nil {
+		tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *sqlStore) View(fn func(*sql.Tx) error) error { return s.Update(fn) }
+
+func (s *sqlStore) Version() (v int64) {
+	s.db.QueryRow(`PRAGMA data_version`).Scan(&v)
+	return
+}
+
+func (s *sqlStore) Config(key string) (v string) {
+	s.db.QueryRow(`SELECT value FROM config WHERE key=?`, key).Scan(&v)
+	return
+}
+
+func (s *sqlStore) SetConfig(key, value string) error {
+	_, err := s.db.Exec(`INSERT INTO config VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, value)
+	return err
+}
+
+// chatRow is a chat as this installation holds it.
+type chatRow struct {
+	ID, Server           string
+	Key                  []byte
+	KeyNumber            int
+	Seat                 string
+	SeatPrivate          []byte
+	Credential           string
+	Title, Person, Owner string
+	Creator              bool
+	Cursor, From, Rev    int64
+	Epoch, Eldest, State string
+	Created, Changed     int64
+	Icon                 string
+}
+
+const chatCols = `id, server, key, key_number, seat, seat_private, credential, title, person, owner, creator, cursor, from_pos, rev, epoch, eldest, state, created, changed, icon`
+
+func scanChat(row interface{ Scan(...any) error }) (*chatRow, error) {
+	var c chatRow
+	err := row.Scan(&c.ID, &c.Server, &c.Key, &c.KeyNumber, &c.Seat, &c.SeatPrivate, &c.Credential, &c.Title, &c.Person, &c.Owner, &c.Creator, &c.Cursor, &c.From, &c.Rev, &c.Epoch, &c.Eldest, &c.State, &c.Created, &c.Changed, &c.Icon)
+	return &c, err
+}
+
+func (s *sqlStore) Chats() (out []*chatRow, err error) {
+	rows, err := s.db.Query(`SELECT ` + chatCols + ` FROM chats ORDER BY created`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		c, err := scanChat(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+func (s *sqlStore) Chat(id string) (*chatRow, error) {
+	c, err := scanChat(s.db.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=?`, id))
+	if err != nil {
+		return nil, errNoChat
+	}
+	return c, nil
+}
+
+func insertChat(tx *sql.Tx, c *chatRow) error {
+	_, err := tx.Exec(`INSERT INTO chats(`+chatCols+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		c.ID, c.Server, c.Key, c.KeyNumber, c.Seat, c.SeatPrivate, c.Credential, c.Title, c.Person, c.Owner, c.Creator, c.Cursor, c.From, c.Rev, c.Epoch, c.Eldest, c.State, c.Created, c.Changed, c.Icon)
+	return err
+}
+
+// touch marks a chat as changed so a listening process tells its app.
+func touch(tx *sql.Tx, chat string) {
+	tx.Exec(`UPDATE chats SET changed=changed+1 WHERE id=?`, chat)
+}
+
+func enqueue(tx *sql.Tx, chat, op, ref string) error {
+	if op == opSeat {
+		// The newest card and markers are read when it is sent, so one is enough.
+		if _, err := tx.Exec(`DELETE FROM outbox WHERE chat=? AND op=?`, chat, op); err != nil {
+			return err
+		}
+	}
+	_, err := tx.Exec(`INSERT INTO outbox(chat, op, ref) VALUES(?,?,?)`, chat, op, ref)
+	touch(tx, chat)
+	return err
+}

@@ -1,0 +1,600 @@
+package client
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+
+	"github.com/marcus/hilltop/internal/cryptokit"
+	"github.com/marcus/hilltop/internal/meet/proto"
+)
+
+// errOffline means the server could not be reached. Nothing is lost: what
+// was waiting still waits.
+var errOffline = errors.New("offline")
+
+func (c *Client) epoch(server string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.epochs[server]
+}
+
+// call makes one request. A refusal comes back as *proto.Error, an
+// unreachable server as errOffline.
+func (c *Client) call(ctx context.Context, method, server, path, credential string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, server+path, body)
+	if err != nil {
+		return errOffline
+	}
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if credential != "" {
+		req.Header.Set("Authorization", "Bearer "+credential)
+	}
+	res, err := c.HTTP.Do(req)
+	if err != nil {
+		return errOffline
+	}
+	defer res.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(res.Body, 64<<20))
+	if err != nil {
+		return errOffline
+	}
+	if e := res.Header.Get(proto.EpochHeader); e != "" {
+		c.mu.Lock()
+		c.epochs[server] = e
+		c.mu.Unlock()
+	}
+	if res.StatusCode != 200 {
+		var pe proto.Error
+		if json.Unmarshal(b, &pe) != nil || pe.Code == "" || res.StatusCode >= 500 {
+			return errOffline // a proxy or a failing server, not an answer
+		}
+		return &pe
+	}
+	if out != nil && json.Unmarshal(b, out) != nil {
+		return errOffline
+	}
+	return nil
+}
+
+func refusal(err error) string {
+	var pe *proto.Error
+	if errors.As(err, &pe) {
+		return pe.Code
+	}
+	return ""
+}
+
+// Sync sends what is waiting and fetches what is new, for one chat or, with
+// an empty ID, all of them. It reports whether a server could not be reached.
+func (c *Client) Sync(ctx context.Context, chat string) (offline bool) {
+	chats, err := c.Store.Chats()
+	if err != nil {
+		return true
+	}
+	down := map[string]bool{}
+	for _, ch := range chats {
+		if (chat != "" && ch.ID != chat) || down[ch.Server] {
+			offline = offline || down[ch.Server]
+			continue
+		}
+		if c.syncChat(ctx, ch.ID, -1) == errOffline {
+			down[ch.Server], offline = true, true
+		}
+	}
+	return
+}
+
+// end records that this seat's place is over and drops what was waiting.
+func (c *Client) end(chat, state string) error {
+	return c.Store.Update(func(tx *sql.Tx) error {
+		tx.Exec(`DELETE FROM outbox WHERE chat=?`, chat)
+		tx.Exec(`UPDATE links SET state='revoked', secret=NULL WHERE chat=? AND state='open'`, chat)
+		_, err := tx.Exec(`UPDATE chats SET state=?, changed=changed+1 WHERE id=?`, state, chat)
+		return err
+	})
+}
+
+// refused handles a chat-level refusal and reports whether it was one.
+func (c *Client) refused(ch *chatRow, err error) bool {
+	switch refusal(err) {
+	case proto.ErrRemoved:
+		c.end(ch.ID, Removed)
+	case proto.ErrLeft:
+		c.end(ch.ID, LeftIt)
+	case proto.ErrNotFound:
+		switch {
+		case ch.State == Leaving:
+			c.end(ch.ID, LeftIt)
+		case ch.Epoch != "" && ch.Epoch != c.epoch(ch.Server):
+			c.end(ch.ID, Lost)
+		default:
+			c.end(ch.ID, Gone)
+		}
+	default:
+		return false
+	}
+	return true
+}
+
+// syncChat brings one chat up to date. rev is the server's revision when a
+// stream has just reported it, or -1.
+func (c *Client) syncChat(ctx context.Context, id string, rev int64) error {
+	ch, err := c.Store.Chat(id)
+	if err != nil || (ch.State != Active && ch.State != Leaving) {
+		return err
+	}
+	if c.epoch(ch.Server) == "" {
+		if err := c.call(ctx, "GET", ch.Server, "/v1/health", "", nil, nil); err != nil {
+			return errOffline
+		}
+	}
+	var pendingCreate int
+	c.Store.View(func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT COUNT(*) FROM outbox WHERE chat=? AND op=?`, id, opCreate).Scan(&pendingCreate)
+	})
+	recovering := false
+	if now := c.epoch(ch.Server); ch.Epoch == "" || pendingCreate > 0 {
+		ch.Epoch = now
+		c.Store.Update(func(tx *sql.Tx) error { _, err := tx.Exec(`UPDATE chats SET epoch=? WHERE id=?`, now, id); return err })
+	} else if ch.Epoch != now {
+		// The server was restored from a snapshot. Give back what it forgot
+		// before sending anything new, so the order still makes sense.
+		if err := c.recover(ctx, ch); err != nil {
+			if c.refused(ch, err) {
+				return nil
+			}
+			return err
+		}
+		recovering = true
+		if ch, err = c.Store.Chat(id); err != nil {
+			return err
+		}
+	}
+	if err := c.flush(ctx, ch); err != nil {
+		return err
+	}
+	if ch, err = c.Store.Chat(id); err != nil || ch.State != Active {
+		return err
+	}
+	for {
+		var res proto.LogResponse
+		if err := c.call(ctx, "GET", ch.Server, "/v1/chats/"+id+"/log?after="+strconv.FormatInt(ch.Cursor, 10), ch.Credential, nil, &res); err != nil {
+			if c.refused(ch, err) {
+				return nil
+			}
+			return err
+		}
+		if len(res.Entries) == 0 {
+			break
+		}
+		if err := c.apply(ch, res.Entries); err != nil {
+			return err
+		}
+		ch.Cursor = res.Entries[len(res.Entries)-1].Pos
+		rev = -1 // entries may be joins or leavings
+		if ch.Cursor >= res.Head {
+			break
+		}
+	}
+	if recovering {
+		c.settle(ch)
+	}
+	if rev >= 0 && rev == ch.Rev {
+		return nil
+	}
+	var st proto.StateResponse
+	if err := c.call(ctx, "GET", ch.Server, "/v1/chats/"+id+"/state", ch.Credential, nil, &st); err != nil {
+		if c.refused(ch, err) {
+			return nil
+		}
+		return err
+	}
+	return c.applyState(ch, &st)
+}
+
+// open decrypts one post. An entry that fails is kept as "unverified" so
+// positions stay whole, and shown as such.
+func openBody(ch *chatRow, e proto.Entry) (Body, string) {
+	var b Body
+	if e.Body == nil {
+		return b, "unverified"
+	}
+	plain, err := proto.Open(ch.Key, *e.Body, proto.ForEntry, ch.ID, e.Seat, e.ID)
+	if err != nil || json.Unmarshal(plain, &b) != nil {
+		return Body{}, "unverified"
+	}
+	switch b.Kind {
+	case "message", "title", "agent":
+		return b, b.Kind
+	}
+	return Body{Kind: b.Kind}, "unknown"
+}
+
+// apply stores a page of the log and moves the cursor, in one transaction.
+func (c *Client) apply(ch *chatRow, entries []proto.Entry) error {
+	type row struct {
+		e          proto.Entry
+		kind, body string
+		b          Body
+		wire       []byte
+	}
+	rows := make([]row, 0, len(entries))
+	for _, e := range entries {
+		r := row{e: e, kind: e.Kind}
+		if e.Kind == proto.Post {
+			r.b, r.kind = openBody(ch, e)
+			plain, _ := json.Marshal(r.b)
+			r.body = string(plain)
+		} else if (e.Kind == proto.Left && !proto.EndSigned(e.Sig, ch.ID, e.Seat, e.Seat)) || (e.Kind == proto.Removed && !proto.EndSigned(e.Sig, ch.ID, e.By, e.Seat)) {
+			r.kind = "unverified"
+		}
+		r.wire, _ = json.Marshal(e)
+		rows = append(rows, r)
+	}
+	return c.Store.Update(func(tx *sql.Tx) error {
+		var cursor int64
+		if err := tx.QueryRow(`SELECT cursor FROM chats WHERE id=?`, ch.ID).Scan(&cursor); err != nil {
+			return err
+		}
+		for _, r := range rows {
+			if r.e.Pos <= cursor {
+				continue // another process got here first
+			}
+			if _, err := tx.Exec(`INSERT INTO entries(chat, id, pos, kind, seat, agent, by, at, thread, reply_to, body, wire) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+				ON CONFLICT(chat, id) DO UPDATE SET pos=excluded.pos, at=excluded.at, wire=excluded.wire, kind=excluded.kind, failed=''`,
+				ch.ID, r.e.ID, r.e.Pos, r.kind, r.e.Seat, r.b.Agent, r.e.By, r.e.At, r.b.Thread, r.b.ReplyTo, r.body, string(r.wire)); err != nil {
+				return err
+			}
+			if r.kind == "title" && r.b.Title != "" {
+				tx.Exec(`UPDATE chats SET title=? WHERE id=?`, r.b.Title, ch.ID)
+			}
+			cursor = r.e.Pos
+		}
+		_, err := tx.Exec(`UPDATE chats SET cursor=?, changed=changed+1 WHERE id=?`, cursor, ch.ID)
+		return err
+	})
+}
+
+func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
+	type seat struct {
+		proto.Seat
+		card, marker string
+	}
+	seats := make([]seat, 0, len(st.Seats))
+	for _, s := range st.Seats {
+		x := seat{Seat: s}
+		if s.Card != nil {
+			if b, err := proto.Open(ch.Key, *s.Card, proto.ForCard, ch.ID, s.ID, ""); err == nil {
+				x.card = string(b)
+			}
+		}
+		if s.Marker != nil {
+			if b, err := proto.Open(ch.Key, *s.Marker, proto.ForMarker, ch.ID, s.ID, ""); err == nil {
+				x.marker = string(b)
+			}
+		}
+		seats = append(seats, x)
+	}
+	return c.Store.Update(func(tx *sql.Tx) error {
+		tx.Exec(`UPDATE members SET state='lost' WHERE chat=? AND state='in' AND seat<>?`, ch.ID, ch.Seat)
+		for _, s := range seats {
+			if s.ID == ch.Seat {
+				// This installation is the authority on its own card and markers.
+				tx.Exec(`UPDATE members SET invited_by=?, joined=?, state=? WHERE chat=? AND seat=?`, s.InvitedBy, s.Joined, s.State, ch.ID, s.ID)
+				continue
+			}
+			if _, err := tx.Exec(`INSERT INTO members(chat, seat, card, marker, invited_by, joined, state) VALUES(?,?,?,?,?,?,?)
+				ON CONFLICT(chat, seat) DO UPDATE SET card=CASE WHEN excluded.card='' THEN members.card ELSE excluded.card END,
+				marker=excluded.marker, invited_by=excluded.invited_by, joined=excluded.joined, state=excluded.state`,
+				ch.ID, s.ID, s.card, s.marker, s.InvitedBy, s.Joined, s.State); err != nil {
+				return err
+			}
+		}
+		// Links the server no longer lists as open are finished, whatever
+		// this installation last heard. After a restore that is all of them.
+		listed := map[string]bool{}
+		for _, l := range st.Links {
+			listed[l.ID] = true
+			secret := `secret`
+			if l.State != "open" {
+				secret = `NULL`
+			}
+			if _, err := tx.Exec(`INSERT INTO links(chat, id, history, expires, state, used_by, made_by) VALUES(?,?,?,?,?,?,?)
+				ON CONFLICT(chat, id) DO UPDATE SET expires=excluded.expires, state=excluded.state, used_by=excluded.used_by, secret=`+secret,
+				ch.ID, l.ID, l.History, l.Expires, l.State, l.UsedBy, l.MadeBy); err != nil {
+				return err
+			}
+		}
+		rows, err := tx.Query(`SELECT id FROM links WHERE chat=? AND state='open' AND id NOT IN (SELECT ref FROM outbox WHERE chat=? AND op=?)`, ch.ID, ch.ID, opLink)
+		if err != nil {
+			return err
+		}
+		var stale []string
+		for rows.Next() {
+			var id string
+			rows.Scan(&id)
+			if !listed[id] {
+				stale = append(stale, id)
+			}
+		}
+		rows.Close()
+		for _, id := range stale {
+			tx.Exec(`UPDATE links SET state='expired', secret=NULL WHERE chat=? AND id=?`, ch.ID, id)
+		}
+		_, err = tx.Exec(`UPDATE chats SET rev=?, eldest=?, from_pos=?, changed=changed+1 WHERE id=?`, st.Rev, st.Eldest, st.From, ch.ID)
+		return err
+	})
+}
+
+// flush sends what is waiting for one chat, oldest first, and stops at the
+// first thing the server cannot be reached for.
+func (c *Client) flush(ctx context.Context, ch *chatRow) error {
+	for {
+		var n int64
+		var op, ref string
+		err := c.Store.View(func(tx *sql.Tx) error {
+			return tx.QueryRow(`SELECT n, op, ref FROM outbox WHERE chat=? ORDER BY n LIMIT 1`, ch.ID).Scan(&n, &op, &ref)
+		})
+		if err != nil {
+			return nil // nothing waiting
+		}
+		err = c.send(ctx, ch, op, ref)
+		if err == errOffline || refusal(err) == proto.ErrLimited {
+			return errOffline
+		}
+		if err != nil && c.refused(ch, err) {
+			return nil
+		}
+		if op == opLeave && (err == nil || refusal(err) != "") {
+			return c.end(ch.ID, LeftIt)
+		}
+		problem := ""
+		switch refusal(err) {
+		case "":
+			if err != nil {
+				return err
+			}
+		case proto.ErrFull:
+			problem = "This chat has reached the server's storage ceiling."
+		case proto.ErrTooLarge:
+			problem = "This is too large for the server."
+		default:
+			problem = "The server refused this."
+		}
+		if err := c.Store.Update(func(tx *sql.Tx) error {
+			if problem != "" && op == opPost {
+				tx.Exec(`UPDATE entries SET failed=? WHERE chat=? AND id=?`, problem, ch.ID, ref)
+			}
+			if problem != "" && op == opLink {
+				tx.Exec(`UPDATE links SET state='expired', secret=NULL WHERE chat=? AND id=?`, ch.ID, ref)
+			}
+			_, err := tx.Exec(`DELETE FROM outbox WHERE n=?`, n)
+			touch(tx, ch.ID)
+			return err
+		}); err != nil {
+			return err
+		}
+	}
+}
+
+func (c *Client) seal(ch *chatRow, purpose, id string, plain []byte) (proto.Sealed, error) {
+	return proto.Seal(ch.Key, ch.KeyNumber, ch.SeatPrivate, purpose, ch.ID, ch.Seat, id, plain)
+}
+
+func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
+	base := "/v1/chats/" + ch.ID
+	switch op {
+	case opCreate:
+		var card []byte
+		c.Store.View(func(tx *sql.Tx) error { card, _ = json.Marshal(ownCard(tx, ch)); return nil })
+		sealed, err := c.seal(ch, proto.ForCard, "", card)
+		if err != nil {
+			return err
+		}
+		return c.call(ctx, "POST", ch.Server, "/v1/chats", "", proto.CreateChat{Chat: ch.ID, Seat: ch.Seat, CredentialHash: cryptokit.Hash(ch.Credential), Card: sealed}, nil)
+	case opPost:
+		var body string
+		if c.Store.View(func(tx *sql.Tx) error {
+			return tx.QueryRow(`SELECT body FROM entries WHERE chat=? AND id=?`, ch.ID, ref).Scan(&body)
+		}) != nil {
+			return nil
+		}
+		sealed, err := c.seal(ch, proto.ForEntry, ref, []byte(body))
+		if err != nil {
+			return err
+		}
+		return c.call(ctx, "POST", ch.Server, base+"/log", ch.Credential, proto.PostRequest{ID: ref, Body: sealed}, nil)
+	case opSeat:
+		var card, marker []byte
+		c.Store.View(func(tx *sql.Tx) error {
+			card, _ = json.Marshal(ownCard(tx, ch))
+			marker, _ = json.Marshal(ownMarkers(tx, ch.ID))
+			return nil
+		})
+		sc, err := c.seal(ch, proto.ForCard, "", card)
+		if err != nil {
+			return err
+		}
+		sm, err := c.seal(ch, proto.ForMarker, "", marker)
+		if err != nil {
+			return err
+		}
+		return c.call(ctx, "PUT", ch.Server, base+"/seat", ch.Credential, proto.PutSeat{Card: &sc, Marker: &sm}, nil)
+	case opLink:
+		var secret []byte
+		var history string
+		if c.Store.View(func(tx *sql.Tx) error {
+			return tx.QueryRow(`SELECT secret, history FROM links WHERE chat=? AND id=? AND state='open'`, ch.ID, ref).Scan(&secret, &history)
+		}) != nil || secret == nil {
+			return nil
+		}
+		_, proof, noteKey, err := proto.LinkParts(secret)
+		if err != nil {
+			return nil
+		}
+		n := proto.Note{Key: ch.Key, KeyNumber: ch.KeyNumber, Title: c.title(ch.ID), Inviter: inviterName(c, ch), InviterIcon: ch.Icon}
+		if ms, err := c.Members(ch.ID); err == nil {
+			for _, m := range ms {
+				if m.Icon != "" && m.State == "in" {
+					n.Icons = append(n.Icons, m.Icon)
+				}
+			}
+		}
+		note, _ := json.Marshal(n)
+		sealed, err := proto.SealNote(noteKey, ref, note)
+		if err != nil {
+			return err
+		}
+		return c.call(ctx, "POST", ch.Server, base+"/links", ch.Credential, proto.CreateLink{ID: ref, ProofHash: cryptokit.Hash(proof), Note: sealed, History: history}, nil)
+	case opRevoke:
+		return c.call(ctx, "DELETE", ch.Server, base+"/links/"+ref, ch.Credential, nil, nil)
+	case opLeave, opRemove:
+		target := ch.Seat
+		if op == opRemove {
+			target = ref
+		}
+		sig, err := proto.SignEnd(ch.SeatPrivate, ch.ID, ch.Seat, target)
+		if err != nil {
+			return err
+		}
+		return c.call(ctx, "POST", ch.Server, base+"/seats/"+target+"/end", ch.Credential, proto.EndRequest{Sig: sig}, nil)
+	}
+	return nil
+}
+
+func (c *Client) title(chat string) string {
+	ch, err := c.Store.Chat(chat)
+	if err != nil {
+		return ""
+	}
+	return ch.Title
+}
+
+func inviterName(c *Client, ch *chatRow) string {
+	if ch.Person != "" {
+		return ch.Person
+	}
+	return ch.Owner
+}
+
+func ownMarkers(tx *sql.Tx, chat string) map[string]int64 {
+	out := map[string]int64{}
+	rows, err := tx.Query(`SELECT member, pos FROM markers WHERE chat=?`, chat)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var m string
+		var p int64
+		rows.Scan(&m, &p)
+		out[m] = p
+	}
+	return out
+}
+
+// recover runs when the server has been restored from a snapshot older than
+// what this installation has seen. Positions up to the snapshot's head are
+// unchanged. Everything after is given back to the server, which keeps each
+// entry once, and is then read again in the server's new order.
+func (c *Client) recover(ctx context.Context, ch *chatRow) error {
+	var st proto.StateResponse
+	err := c.call(ctx, "GET", ch.Server, "/v1/chats/"+ch.ID+"/state", ch.Credential, nil, &st)
+	if refusal(err) == proto.ErrNotFound && ch.Creator {
+		// The chat itself is newer than the snapshot. Whoever started it
+		// starts it again and gives back everything.
+		if err = c.send(ctx, ch, opCreate, ""); err == nil {
+			err = c.call(ctx, "GET", ch.Server, "/v1/chats/"+ch.ID+"/state", ch.Credential, nil, &st)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	base := int64(0)
+	if st.PrevEpoch == ch.Epoch {
+		base = st.Base
+	}
+	var batch []proto.Entry
+	size := 0
+	push := func() error {
+		if len(batch) == 0 {
+			return nil
+		}
+		err := c.call(ctx, "POST", ch.Server, "/v1/chats/"+ch.ID+"/replay", ch.Credential, proto.ReplayRequest{Entries: batch}, nil)
+		batch, size = nil, 0
+		return err
+	}
+	var wires []string
+	if err := c.Store.View(func(tx *sql.Tx) error {
+		rows, err := tx.Query(`SELECT wire FROM entries WHERE chat=? AND pos>? AND wire<>'' ORDER BY pos`, ch.ID, base)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var w string
+			rows.Scan(&w)
+			wires = append(wires, w)
+		}
+		return rows.Err()
+	}); err != nil {
+		return err
+	}
+	for _, w := range wires {
+		var e proto.Entry
+		if json.Unmarshal([]byte(w), &e) != nil {
+			continue
+		}
+		batch, size = append(batch, e), size+len(w)
+		if size > 4<<20 || len(batch) >= 500 {
+			if err := push(); err != nil {
+				return err
+			}
+		}
+	}
+	if err := push(); err != nil {
+		return err
+	}
+	return c.Store.Update(func(tx *sql.Tx) error {
+		for _, q := range []string{
+			`UPDATE entries SET was_pos=0 WHERE chat=?1 AND pos<=?2`,
+			`UPDATE entries SET was_pos=pos, pos=NULL WHERE chat=?1 AND pos>?2`,
+			`UPDATE markers SET old_pos=pos, pos=MIN(pos, ?2) WHERE chat=?1`,
+			`UPDATE agents SET old_wake=wake_cursor, wake_cursor=MIN(wake_cursor, ?2) WHERE chat=?1`,
+		} {
+			if _, err := tx.Exec(q, ch.ID, base); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(`UPDATE chats SET cursor=MAX(?, ?), epoch=?, rev=-1, changed=changed+1 WHERE id=?`, base, st.From-1, st.Epoch, ch.ID)
+		return err
+	})
+}
+
+// settle runs once the log has been read again after a restore. Entries that
+// did not come back are joins and leavings the server no longer vouches for.
+// A seat that had to rejoin cannot read before its new place, so it keeps its
+// own copies of what it saw as history, ahead of everything else.
+func (c *Client) settle(ch *chatRow) {
+	c.Store.Update(func(tx *sql.Tx) error {
+		tx.Exec(`UPDATE entries SET pos=was_pos-1099511627776 WHERE chat=? AND pos IS NULL AND was_pos>0 AND kind IN ('message','title','agent')`, ch.ID)
+		_, err := tx.Exec(`DELETE FROM entries WHERE chat=? AND pos IS NULL AND was_pos>0`, ch.ID)
+		return err
+	})
+}

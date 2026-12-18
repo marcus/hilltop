@@ -245,7 +245,7 @@ func (d *DB) RevokeLink(chat, cred, link string) (c Change, err error) {
 		}
 		var by string
 		if tx.QueryRow(`SELECT made_by FROM links WHERE id=? AND chat=?`, link, chat).Scan(&by) != nil {
-			return refuse(proto.ErrNotFound)
+			return refuse(proto.ErrBadRequest) // not_found would mean the caller has no seat
 		}
 		if by != s.id {
 			return refuse(proto.ErrForbidden)
@@ -586,7 +586,7 @@ func (d *DB) EndSeat(chat, cred, target string, sig []byte, now int64) (c Change
 		if target != s.id {
 			var state string
 			if tx.QueryRow(`SELECT state FROM seats WHERE chat=? AND id=?`, chat, target).Scan(&state) != nil {
-				return refuse(proto.ErrNotFound)
+				return refuse(proto.ErrBadRequest)
 			}
 			if eldest(tx, chat) != s.id {
 				return refuse(proto.ErrForbidden)
