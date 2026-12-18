@@ -19,6 +19,7 @@ struct InfoPanel: View {
                         if chat.isActive { name }
                         members
                         if !links.isEmpty { invitations }
+                        if chat.isActive { notifications }
                         if chat.isActive {
                             Button("Leave Chat") { Task { await store.leave() } }.buttonStyle(.plain)
                                 .font(.system(size: 13, weight: .medium)).foregroundStyle(Color(theme.alert))
@@ -78,6 +79,42 @@ struct InfoPanel: View {
         guard chat.isActive else { return nil }
         if m.isMyAgent { return "Remove \(m.name)" }
         return m.canRemove == true ? "Remove \(chat.leavingWith(m).map(\.name).formatted(.list(type: .and)))" : nil
+    }
+
+    @ViewBuilder private var notifications: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            heading("Notifications")
+            if store.notificationsOff {
+                Text("Off for Hilltop on this Mac").font(.system(size: 11.5)).foregroundStyle(Color(theme.secondary))
+                Button("Open System Settings") {
+                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(Bundle.main.bundleIdentifier ?? "")")!)
+                }.buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(Color(theme.accent))
+            } else if let now = store.attention[chat.id] {
+                let snoozed = now.snoozed(at: store.now())
+                Menu {
+                    Picker("Notifications", selection: Binding(get: { now.mode }, set: { store.changeAttention(.mode($0)) })) {
+                        ForEach(Attention.choices + (Attention.choices.contains(now.mode) ? [] : [now.mode]), id: \.self) { Text(Attention.name($0)).tag($0) }
+                    }.pickerStyle(.inline).labelsHidden()
+                    Divider()
+                    if snoozed != nil { Button("End Snooze") { store.changeAttention(.unsnooze) } } else {
+                        Button("Snooze for an Hour") { store.changeAttention(.snooze(until: store.now().addingTimeInterval(3600))) }
+                        Button("Snooze Until Tomorrow") { store.changeAttention(.snooze(until: Self.tomorrow(after: store.now()))) }
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(Attention.name(now.mode)).font(.system(size: 13, weight: .medium))
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).accessibilityHidden(true)
+                    }.foregroundStyle(Color(theme.ink)).frame(height: 22).contentShape(Rectangle())
+                }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                .accessibilityLabel("Notifications").accessibilityValue(Attention.name(now.mode))
+                if let snoozed { Text("Snoozed until \(ChatTime.until(snoozed, now: store.now()))").font(.system(size: 11.5)).foregroundStyle(Color(theme.secondary)) }
+            }
+        }
+    }
+    /// Nine in the morning, when a day usually starts.
+    static func tomorrow(after now: Date, calendar: Calendar = .current) -> Date {
+        calendar.date(bySettingHour: 9, minute: 0, second: 0, of: calendar.date(byAdding: .day, value: 1, to: now)!)!
     }
 
     private var invitations: some View {

@@ -495,7 +495,7 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 		if err != nil {
 			return nil
 		}
-		n := proto.Note{Key: ch.Key, KeyNumber: ch.KeyNumber, Title: c.title(ch.ID), Inviter: inviterName(c, ch), InviterIcon: ch.Icon}
+		n := proto.Note{Key: ch.Key, KeyNumber: ch.KeyNumber, Title: c.title(ch.ID), Inviter: inviterName(c, ch), InviterIcon: ch.Icon, InviterSeat: ch.Seat}
 		if ms, err := c.Members(ch.ID); err == nil {
 			for _, m := range ms {
 				if m.Icon != "" && m.State == "in" {

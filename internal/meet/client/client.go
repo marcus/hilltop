@@ -235,7 +235,7 @@ func stateText(state string) string {
 }
 
 func localAgents(tx *sql.Tx, chat string) (names []string) {
-	rows, err := tx.Query(`SELECT name FROM agents WHERE chat=? ORDER BY rowid`, chat)
+	rows, err := tx.Query(`SELECT name FROM agents WHERE chat=? AND name<>'' ORDER BY rowid`, chat)
 	if err != nil {
 		return nil
 	}
@@ -277,7 +277,7 @@ func ownCard(tx *sql.Tx, ch *chatRow) Card {
 	if ch.Icon != "" {
 		card.Icons[""] = ch.Icon
 	}
-	if rows, err := tx.Query(`SELECT name, icon FROM agents WHERE chat=? AND icon<>''`, ch.ID); err == nil {
+	if rows, err := tx.Query(`SELECT name, icon FROM agents WHERE chat=? AND name<>'' AND icon<>''`, ch.ID); err == nil {
 		defer rows.Close()
 		for rows.Next() {
 			var n, i string
@@ -492,6 +492,7 @@ type Invitation struct {
 	Title       string   `json:"title"`
 	Inviter     string   `json:"inviter"`
 	InviterIcon string   `json:"inviter_icon,omitempty"`
+	InviterSeat string   `json:"inviter_seat,omitempty"`
 	IconsTaken  []string `json:"icons_taken,omitempty"`
 	Server      string   `json:"server"`
 	Chat        string   `json:"chat"`
@@ -543,7 +544,7 @@ func (c *Client) open(ctx context.Context, link string) (*opened, error) {
 	if err != nil || json.Unmarshal(plain, &o.note) != nil || len(o.note.Key) != 32 {
 		return nil, fail("bad_link", "This link's invitation could not be opened.")
 	}
-	o.Invitation = Invitation{Title: o.note.Title, Inviter: o.note.Inviter, InviterIcon: o.note.InviterIcon, IconsTaken: o.note.Icons, Server: server, Chat: res.Chat, Expires: res.Expires,
+	o.Invitation = Invitation{Title: o.note.Title, Inviter: o.note.Inviter, InviterIcon: o.note.InviterIcon, InviterSeat: o.note.InviterSeat, IconsTaken: o.note.Icons, Server: server, Chat: res.Chat, Expires: res.Expires,
 		Text: o.note.Inviter + " invited you to " + o.note.Title}
 	return o, nil
 }
@@ -982,17 +983,57 @@ func (c *Client) Read(ctx context.Context, ref, as string, pos int64) (*ChatView
 }
 
 // Wake modes.
-var wakeModes = map[string]bool{"everything": true, "mentions": true, "threads": true, "nothing": true}
+var wakeModes = map[string]bool{"everything": true, "people": true, "mentions": true, "threads": true, "nothing": true}
 
-// WakeView is what wakes one agent in one chat.
+// SmallChat is the most members a chat can have for its person to be told of
+// everything until they choose otherwise. In a larger one, agents talking to
+// each other would drown out the people, so only what people write and what
+// is meant for you gets through.
+const SmallChat = 4
+
+// wakeRow finds what wakes a member. A person's choice sits beside their
+// agents' under no name. It is made when first needed and starts from here,
+// so nothing already in the chat is announced.
+func wakeRow(tx *sql.Tx, ch *chatRow, who string) error {
+	if who != "" {
+		return nil
+	}
+	_, err := tx.Exec(`INSERT OR IGNORE INTO agents(chat, name, mode, wake_cursor, join_wake) VALUES(?,'','',?,0)`, ch.ID, ch.Cursor)
+	return err
+}
+
+// wakeMode is the mode in force. Someone who has not chosen gets the default
+// for the size the chat is now.
+func (r *roster) wakeMode(mode string) string {
+	if mode != "" {
+		return mode
+	}
+	n := 0
+	for _, m := range r.rows {
+		if m.state != "in" {
+			continue
+		}
+		if m.card.Person != "" {
+			n++
+		}
+		n += len(m.card.Agents)
+	}
+	if n <= SmallChat {
+		return "everything"
+	}
+	return "people"
+}
+
+// WakeView is what wakes one member in one chat. Agent is empty for the person.
 type WakeView struct {
 	Chat        string `json:"chat"`
-	Agent       string `json:"agent"`
+	Agent       string `json:"agent,omitempty"`
 	Mode        string `json:"mode"`
 	SnoozeUntil int64  `json:"snooze_until,omitempty"`
 }
 
-// Wake reads or changes what wakes an agent. Empty mode and a zero snooze
+// Wake reads or changes what wakes an agent, or what notifies the person when
+// as is empty. Empty mode and a zero snooze
 // leave things as they are. A negative snooze ends it.
 func (c *Client) Wake(ref, as, mode string, snoozeUntil int64) (*WakeView, error) {
 	ch, err := c.active(ref)
@@ -1000,13 +1041,16 @@ func (c *Client) Wake(ref, as, mode string, snoozeUntil int64) (*WakeView, error
 		return nil, err
 	}
 	if mode != "" && !wakeModes[mode] {
-		return nil, fail("bad_mode", "Wake on `everything`, `mentions`, `threads` or `nothing`.")
+		return nil, fail("bad_mode", "Choose `everything`, `people`, `mentions`, `threads` or `nothing`.")
 	}
 	v := &WakeView{Chat: ch.ID}
 	err = c.Store.Update(func(tx *sql.Tx) error {
 		who, err := actor(tx, ch, as)
-		if err != nil || who == "" {
-			return fail("needs_as", "Say which agent with --as NAME. People are not woken.")
+		if err != nil {
+			return err
+		}
+		if err := wakeRow(tx, ch, who); err != nil {
+			return err
 		}
 		if mode != "" {
 			tx.Exec(`UPDATE agents SET mode=? WHERE chat=? AND name=?`, mode, ch.ID, who)
@@ -1014,9 +1058,19 @@ func (c *Client) Wake(ref, as, mode string, snoozeUntil int64) (*WakeView, error
 		if snoozeUntil != 0 {
 			tx.Exec(`UPDATE agents SET snooze_until=? WHERE chat=? AND name=?`, max(snoozeUntil, 0), ch.ID, who)
 		}
-		touch(tx, ch.ID)
+		if mode != "" || snoozeUntil != 0 {
+			touch(tx, ch.ID)
+		}
 		v.Agent = who
-		return tx.QueryRow(`SELECT mode, snooze_until FROM agents WHERE chat=? AND name=?`, ch.ID, who).Scan(&v.Mode, &v.SnoozeUntil)
+		if err := tx.QueryRow(`SELECT mode, snooze_until FROM agents WHERE chat=? AND name=?`, ch.ID, who).Scan(&v.Mode, &v.SnoozeUntil); err != nil {
+			return err
+		}
+		r, err := loadRoster(tx, ch)
+		if err != nil {
+			return err
+		}
+		v.Mode = r.wakeMode(v.Mode)
+		return nil
 	})
 	return v, err
 }

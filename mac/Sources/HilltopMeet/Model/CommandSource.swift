@@ -39,6 +39,16 @@ public struct CommandSource: ChatSource {
         try await chatAfter(["icon", chat, icon] + (agent.map { ["--as=" + $0] } ?? []))
     }
 
+    public func attention(in chat: Chat.ID, _ change: AttentionChange?) async throws -> Attention {
+        let more = switch change {
+        case .mode(let mode): [mode]
+        case .snooze(let until): ["--until", until.formatted(.iso8601)]
+        case .unsnooze: ["--unsnooze"]
+        case nil: [String]()
+        }
+        return try await run(["wake", chat] + more)
+    }
+
     public func rename(_ chat: Chat.ID, to title: String) async throws -> Chat { try await chatAfter(["rename", chat, "--", title]) }
     public func leave(_ chat: Chat.ID) async throws -> Chat { try await chatAfter(["leave", chat]) }
     public func forget(_ chat: Chat.ID) async throws { let _: Ignored = try await run(["forget", chat]) }
@@ -117,6 +127,8 @@ public struct CommandSource: ChatSource {
         var type: String
         var message: Message?
         var view: Chat?
+        var chat: String?
+        var wake: Wake?
         var server: String?
         var online: Bool?
 
@@ -125,6 +137,7 @@ public struct CommandSource: ChatSource {
             case "ready": return .ready
             case "message": return message.map { .message($0.printable) }
             case "changed": return view.map { .changed($0.printable) }
+            case "wake": return wake.flatMap { w in chat.map { .wake($0, w.printable) } }
             case "connection": return .connection(server: server ?? "", online: online ?? false)
             default: return nil
             }
@@ -134,7 +147,7 @@ public struct CommandSource: ChatSource {
     public func events() -> AsyncStream<ChatEvent> {
         AsyncStream { stream in
             // The command stops when this pipe closes, so nothing is left running if the app ends suddenly.
-            let p = command(["listen", "--until-eof"]), output = Pipe(), hold = Pipe()
+            let p = command(["listen", "--until-eof", "--wake-me"]), output = Pipe(), hold = Pipe()
             p.standardOutput = output; p.standardInput = hold
             do { try p.run() } catch { stream.finish(); return }
             let reader = Thread {

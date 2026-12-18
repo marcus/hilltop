@@ -1,6 +1,6 @@
 import XCTest
 import Darwin
-@testable import HilltopCore
+@testable import HilltopInstall
 
 private actor UpdateMockRunner: UpdateRunning {
     var commands: [UpdateCommand] = []

@@ -200,7 +200,10 @@ type Note struct {
 	Inviter   string `json:"inviter"`
 	// InviterIcon and Icons are opaque names an app draws: the inviter's, and
 	// those already taken in the chat so a newcomer can choose another.
-	InviterIcon string   `json:"inviter_icon,omitempty"`
+	InviterIcon string `json:"inviter_icon,omitempty"`
+	// InviterSeat lets an app draw the same stand-in for an inviter without an
+	// icon as it will inside the chat.
+	InviterSeat string   `json:"inviter_seat,omitempty"`
 	Icons       []string `json:"icons,omitempty"`
 }
 

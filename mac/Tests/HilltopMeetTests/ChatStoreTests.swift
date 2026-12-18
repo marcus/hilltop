@@ -213,6 +213,7 @@ private actor SlowList: ChatSource {
     func look(at link: String) async throws -> Invitation { try await real.look(at: link) }
     func join(_ link: String, name: String, icon: String) async throws -> Chat { try await real.join(link, name: name, icon: icon) }
     func setIcon(_ icon: String, in chat: Chat.ID, agent: String?) async throws -> Chat { try await real.setIcon(icon, in: chat, agent: agent) }
+    func attention(in chat: Chat.ID, _ change: AttentionChange?) async throws -> Attention { try await real.attention(in: chat, change) }
     func rename(_ chat: Chat.ID, to title: String) async throws -> Chat { try await real.rename(chat, to: title) }
     func leave(_ chat: Chat.ID) async throws -> Chat { try await real.leave(chat) }
     func forget(_ chat: Chat.ID) async throws { try await real.forget(chat) }

@@ -79,19 +79,23 @@ Agents
   dismiss CHAT --agent NAME    Take it out again.
   prompt CHAT [--remote]       Print the text to paste into an agent so it can
                                join. --remote makes a link for another computer.
-  wake CHAT --as AGENT [everything|mentions|threads|nothing]
+  wake CHAT --as AGENT [everything|people|mentions|threads|nothing]
        [--snooze 30m | --until 2026-01-31T09:00:00Z | --unsnooze]
                                Choose what wakes the agent in this chat, or show
                                the current choice. mentions is the default and
                                includes replies to the agent. threads adds
-                               exchanges it has taken part in.
+                               exchanges it has taken part in, people adds
+                               whatever a person writes. Without --as this is
+                               what notifies you: everything in a chat of up to
+                               four members, then people.
   listen --as AGENT --wakes    Run for as long as the agent should be reachable.
                                Prints one JSON line per wake, with the chat, the
                                reason and the messages to look at. Joining a
                                chat wakes the agent once. Messages close
                                together make one wake. Then run catch-up.
   listen                       The full event stream that apps use: ready,
-                               message, changed, connection. With --until-eof
+                               message, changed, connection. --wake-me adds a
+                               wake when you should be notified. With --until-eof
                                it stops when its standard input closes.
 
 Offline
@@ -125,7 +129,7 @@ type args struct {
 	flags map[string]string
 }
 
-var boolFlags = map[string]bool{"json": true, "peek": true, "wakes": true, "remote": true, "unsnooze": true, "behind-proxy": true, "help": true, "until-eof": true, "local": true}
+var boolFlags = map[string]bool{"json": true, "peek": true, "wakes": true, "remote": true, "unsnooze": true, "behind-proxy": true, "help": true, "until-eof": true, "local": true, "wake-me": true}
 
 func parse(argv []string) (*args, error) {
 	a := &args{flags: map[string]string{}}
@@ -545,7 +549,7 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		}
 		return show(map[string]string{"prompt": p}, func() { fmt.Fprint(stdout, p) })
 	case "wake":
-		if err := a.need(1, "wake CHAT --as AGENT [MODE]"); err != nil {
+		if err := a.need(1, "wake CHAT [--as AGENT] [MODE]"); err != nil {
 			return err
 		}
 		mode, until := "", int64(0)
@@ -574,6 +578,9 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		}
 		return show(v, func() {
 			line := one(v.Agent) + " wakes on " + one(v.Mode)
+			if v.Agent == "" {
+				line = "You are notified of " + one(v.Mode)
+			}
 			if v.SnoozeUntil > time.Now().UnixMilli() {
 				line += ", snoozed until " + time.UnixMilli(v.SnoozeUntil).Format(time.RFC3339)
 			}
@@ -588,7 +595,7 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		}
 		delay, _ := time.ParseDuration(a.flags["wake-delay"])
 		enc := json.NewEncoder(stdout)
-		return c.Listen(lctx, client.ListenOptions{As: as, WakesOnly: a.flags["wakes"] != "", WakeDelay: delay}, func(e client.Event) error { return enc.Encode(e) })
+		return c.Listen(lctx, client.ListenOptions{As: as, Me: a.flags["wake-me"] != "", WakesOnly: a.flags["wakes"] != "", WakeDelay: delay}, func(e client.Event) error { return enc.Encode(e) })
 	}
 	return usage("There is no command called " + cmd + ".")
 }

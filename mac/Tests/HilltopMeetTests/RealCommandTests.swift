@@ -1,6 +1,13 @@
 import XCTest
 @testable import HilltopMeet
 
+@MainActor private final class Told: Notifying {
+    var shown: [Notice] = []
+    func ask() {}
+    func show(_ notice: Notice) { shown.append(notice) }
+    func clear(_ chat: Chat.ID) {}
+}
+
 /// Two people and an agent on the real command and a real server on this Mac. Everything is temporary.
 /// Set HILLTOP_NEXT_HELPER to a built hilltop-next to run it.
 @MainActor final class RealCommandTests: XCTestCase {
@@ -73,8 +80,11 @@ import XCTest
         await sam.open(link: "hilltop:" + link)
         XCTAssertEqual(sam.joining?.invitation?.inviter, "Robin")
         XCTAssertEqual(sam.joining?.invitation?.title, "Tiny Kart")
+        XCTAssertEqual(sam.joining?.invitation?.inviterSeat, robin.selected?.me?.seat)
+        let face = sam.joining?.invitation?.face
         await sam.join()
         XCTAssertNil(sam.joining)
+        XCTAssertEqual(face, sam.selected.flatMap { c in c.others.first.flatMap { c.icons[$0.id] } }, "Robin looks the same inside")
         await wait("Robin sees Sam arrive") { robin.selected?.members.count == 2 }
         guard robin.selected?.members.count == 2 else {
             // Say which side lost it: the command's own record, or the app.
@@ -91,8 +101,15 @@ import XCTest
         XCTAssertEqual(sam.selected?.members.first { $0.name == "Finch" }?.ownership, "Robin’s agent")
 
         // Talk, reply, mention.
+        let told = Told(); sam.notifier = told
         robin.keep.drafts[chat] = "Can we fix the last corner?"
         await robin.send()
+        await wait("Sam is notified") { told.shown.last?.text == "Robin: Can we fix the last corner?" }
+        XCTAssertEqual(told.shown.map(\.title), ["Tiny Kart"])
+        sam.changeAttention(.snooze(until: Date().addingTimeInterval(3600)))
+        await wait("Sam snoozes") { sam.attention[chat]?.snoozed(at: Date()) != nil }
+        sam.changeAttention(.unsnooze)
+        await wait("and stops") { sam.attention[chat].map { $0.snoozeUntil == nil && $0.mode == "everything" } == true }
         await wait("the message arrives") { self.talk(sam).last?.text == "Can we fix the last corner?" }
         sam.reply(to: talk(sam).last?.id); sam.keep.drafts[chat] = "Yes. @Finch, can you test it?"
         await sam.send()
@@ -110,6 +127,8 @@ import XCTest
         await robin.send()
         XCTAssertNil(robin.problem)
         XCTAssertEqual(talk(robin).last?.pending, true)
+        let early = await robin.makeLink(sharingEverything: false)
+        XCTAssertNotNil(early?.url); XCTAssertEqual(early?.pending, true, "the window says it will work once you're back online")
         // Opening the app without a connection shows what is already here, and says so.
         let reopened = ChatStore(source: CommandSource(executable: helper, profile: folder.appendingPathComponent("Robin")))
         await reopened.run()

@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import HilltopCore
+import HilltopInstall
 import HilltopUpdating
 
 /// `Hilltop --render-proofs DIR [--state DIR] [--helper PATH]` renders the main screens to PNG

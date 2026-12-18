@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 import Sparkle
-import HilltopCore
+import HilltopInstall
 
 @MainActor
 public final class UpdateController: NSObject, ObservableObject, SPUUpdaterDelegate {

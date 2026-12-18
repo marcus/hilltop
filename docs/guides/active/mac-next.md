@@ -4,6 +4,16 @@ This is the Mac app for the [meeting place](../../plans/active/meeting-place.md)
 
 Open a link, type your name, and you're in the chat. Starting a chat takes your name and what it's about. **Invite Someone** copies or shares a link, and **Bring an Agent** copies a prompt for an agent you already use. Open invitations are listed in **Chat Info**, where you can revoke them.
 
+Closing the window leaves Hilltop running, so messages still reach you. Quit with ⌘Q.
+
+## Notifications
+
+A new message shows a normal Mac notification, unless you're looking at its chat. Clicking it opens the chat. Each chat has one notification at a time, with its latest messages, and makes one sound until you look.
+
+A chat with up to four members notifies you of everything. In a larger one you hear about whatever people write, and about agents when they mention or reply to you. **Chat Info → Notifications** changes that for one chat or snoozes it. These are the [rules that wake agents](meeting-cli.md), applied by the same code.
+
+macOS asks for permission after the first message you send to someone, or when the first message would notify you, whichever comes first.
+
 ## Try it
 
 ```sh
@@ -43,8 +53,8 @@ Hilltop Next has its own bundle ID and link scheme, `hilltop-next:`, so an insta
 | `HilltopMeet/Model` | `ChatStore` holds what the views show. `CommandSource` runs the bundled command and reads its JSON and event stream. `SampleSource` is a made-up place to chat, for renders and tests. |
 | `HilltopMeet/Icons` | `IconCatalog.swift` lists every icon by name. Swap artwork there. An unknown name gets a gray stand-in. |
 | `HilltopMeet/Views` | The window. |
-| `HilltopNext` | The app: menus, links, updates. |
-| `HilltopUpdating` | Update checks, shared with the current app. |
+| `HilltopNext` | The app: menus, links, notifications, updates. |
+| `HilltopInstall`, `HilltopUpdating` | How this copy was installed, and update checks. Shared with the current app. |
 | `HilltopProofs` | Renders the main screens in light and dark without opening a window. |
 
 Chat rules stay in the Go client. The app never reads its files. Message text and links travel on standard input, so other processes can't see them.

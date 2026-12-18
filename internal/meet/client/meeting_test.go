@@ -280,13 +280,18 @@ type listener struct {
 }
 
 func (p *place) listen(c *Client, as string) *listener {
+	return p.listenWith(c, ListenOptions{As: as, Me: as == ""})
+}
+
+func (p *place) listenWith(c *Client, opt ListenOptions) *listener {
+	opt.WakesOnly, opt.WakeDelay = true, 150*time.Millisecond
 	l := &listener{done: make(chan struct{})}
 	lctx, cancel := context.WithCancel(ctx)
 	l.cancel = cancel
 	ready := make(chan struct{})
 	go func() {
 		defer close(l.done)
-		c.Listen(lctx, ListenOptions{As: as, WakesOnly: true, WakeDelay: 150 * time.Millisecond}, func(e Event) error {
+		c.Listen(lctx, opt, func(e Event) error {
 			if e.Type == "ready" {
 				close(ready)
 			}
@@ -421,6 +426,87 @@ func TestWakes(t *testing.T) {
 	}
 	if got := strings.Join(labels, ", "); got != "Robin/, Sam/, Scout (Sam's agent)/comet-2, Rover (Sam's agent)/" {
 		t.Fatalf("members: %s", got)
+	}
+}
+
+// A person is notified by the same rules that wake an agent.
+func TestPeopleAreNotified(t *testing.T) {
+	p := newPlace(t)
+	robin := p.person("Robin")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(robin.Send(ctx, chat, "", "Said before Sam came", ""))
+	sam := p.person("Sam")
+	must(sam.Join(ctx, p.invite(robin, chat, "all"), "", "", ""))
+	must(robin.Bring(ctx, chat, "Finch", ""))
+
+	me := p.listen(sam, "")
+	none := func(why string) {
+		t.Helper()
+		if w := me.next(600 * time.Millisecond); w != nil {
+			t.Fatalf("%s notified Sam: %s %q", why, w.Reason, texts(w.Messages))
+		}
+	}
+	told := func(reason, text string) {
+		t.Helper()
+		w := me.next(4 * time.Second)
+		if w == nil || w.Agent != "" || w.Title != "Tiny Kart" || w.Reason != reason || texts(w.Messages) != text {
+			t.Fatalf("want a %s notification with %q, got %+v", reason, text, w)
+		}
+	}
+	mode := func(want string) {
+		t.Helper()
+		if v := must(sam.Wake(chat, "", "", 0)); v.Mode != want || v.Agent != "" {
+			t.Fatalf("want %s, got %+v", want, v)
+		}
+	}
+	none("what was already there")
+
+	// Everything in a small chat, agents included, and never your own words.
+	mode("everything")
+	must(robin.Send(ctx, chat, "", "The track editor is in.", ""))
+	told("message", "The track editor is in.")
+	must(robin.Send(ctx, chat, "Finch", "All laps clean.", ""))
+	told("message", "All laps clean.")
+	must(sam.Send(ctx, chat, "", "Nice", ""))
+	none("Sam's own message")
+
+	// What has been read by the time a notification would go out is not news.
+	must(robin.Send(ctx, chat, "", "Already seen", ""))
+	must(sam.CatchUp(ctx, chat, "", false, 0))
+	none("a message Sam has read")
+
+	// Past four members, people still get through. Agents do when it is for you.
+	for _, a := range []string{"Wren", "Comet"} {
+		must(robin.Bring(ctx, chat, a, ""))
+	}
+	sam.Sync(ctx, chat)
+	mode("people")
+	must(robin.Send(ctx, chat, "Finch", "Build 12 passed.", ""))
+	none("an agent talking to nobody in particular")
+	must(robin.Send(ctx, chat, "Finch", "@Sam which curve?", ""))
+	told("mention", "@Sam which curve?")
+	must(robin.Send(ctx, chat, "", "I like the wide one", ""))
+	told("message", "I like the wide one")
+
+	// A choice stays, whatever the size of the chat, and belongs to Sam alone.
+	must(sam.Wake(chat, "", "nothing", 0))
+	must(robin.Send(ctx, chat, "", "@Sam are you there?", ""))
+	none("a mention while on nothing")
+	must(sam.Wake(chat, "", "mentions", 0))
+	none("changing the choice")
+	if v := must(robin.Wake(chat, "", "", 0)); v.Mode != "people" {
+		t.Fatalf("Sam's choice reached Robin: %+v", v)
+	}
+
+	// A snooze holds it, then gives one.
+	must(sam.Wake(chat, "", "", time.Now().Add(1500*time.Millisecond).UnixMilli()))
+	must(robin.Send(ctx, chat, "", "@Sam ready?", ""))
+	none("a mention during a snooze")
+	told("mention", "@Sam ready?")
+
+	// The person's choice is not a member of the chat.
+	if ms := must(sam.Members(chat)); len(ms) != 5 {
+		t.Fatalf("members: %+v", ms)
 	}
 }
 

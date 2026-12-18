@@ -66,7 +66,7 @@ struct JoinView: View {
     }
 
     @ViewBuilder private func invited(_ invitation: Invitation) -> some View {
-        MemberIcon(name: invitation.inviterIcon ?? "", kind: .person, size: 84).padding(.bottom, 18)
+        MemberIcon(name: invitation.face, kind: .person, size: 84).padding(.bottom, 18)
         Text("\(invitation.inviter) invited you to \(invitation.title)")
             .font(.system(size: 26, weight: .semibold)).foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center).padding(.bottom, 24).accessibilityAddTraits(.isHeader)
         Labeled(label: "Your name") {

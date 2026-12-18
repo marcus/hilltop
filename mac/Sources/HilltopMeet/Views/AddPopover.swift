@@ -11,7 +11,7 @@ struct AddPopover: View {
     @State private var elsewhere = false
     @State private var copied: String?
     @State private var working = false
-    /// The link was made without a connection, so the server hasn't heard of it yet.
+    /// What was just made has a link the server hasn't heard of yet, because there is no connection.
     @State private var waiting = false
 
     var body: some View {
@@ -21,32 +21,40 @@ struct AddPopover: View {
             if let problem = store.problem { Text(problem).font(.system(size: 12)).foregroundStyle(Color(theme.alert)).fixedSize(horizontal: false, vertical: true) }
         }
         .padding(18).frame(width: 312, alignment: .leading)
-        .onChange(of: everything) { _, _ in copied = nil }
-        .onChange(of: elsewhere) { _, _ in copied = nil }
+        .onChange(of: everything) { _, _ in copied = nil; waiting = false }
+        .onChange(of: elsewhere) { _, _ in copied = nil; waiting = false }
         .background(Color(theme.page))
     }
 
     private var invite: some View {
         let talked = (store.messages[chat.id] ?? []).contains(where: \.isTalk)
-        return section("Invite someone", copied == "link" ? waiting ? "Copied. It will work once you’re connected." : "Copied. Send it to your friend. It works once." : talked ? "Send a friend a private link. They’ll see:" : "Send a friend a private link to this chat.") {
+        return section("Invite someone", copied != "prompt" && waiting ? Self.later : copied == "link" ? "Copied. Send it to your friend. It works once." : talked ? "Send a friend a private link. They’ll see:" : "Send a friend a private link to this chat.") {
             if talked {
                 Picker("They’ll see", selection: $everything) { Text("From now on").tag(false); Text("Everything so far").tag(true) }
                     .pickerStyle(.segmented).labelsHidden().accessibilityLabel("What they’ll see")
             }
             HStack(spacing: 8) {
-                Button(copied == "link" ? "Copied" : "Copy Link") { act { if let link = await store.makeLink(sharingEverything: everything), let url = link.url { waiting = link.pending == true; copy(url, as: "link") } } }
+                Button(copied == "link" ? "Copied" : "Copy Link") { act { if let url = await link() { copy(url, as: "link") } } }
                     .buttonStyle(ActionButton())
-                ShareButton(title: "Share…", color: NSColor(Color(theme.accent))) { await store.makeLink(sharingEverything: everything)?.url.flatMap(URL.init(string:)) }
+                ShareButton(title: "Share…", color: NSColor(Color(theme.accent))) { copied = nil; return await link().flatMap(URL.init(string:)) }
                     .frame(height: 32).fixedSize()
             }.disabled(working)
         }
     }
 
+    static let later = "This link will work once you’re back online."
+
+    private func link() async -> String? {
+        let made = await store.makeLink(sharingEverything: everything)
+        waiting = made?.pending == true
+        return made?.url
+    }
+
     private var agent: some View {
-        section("Bring an agent", copied == "prompt" ? "Copied. Your agent appears here once it joins." : "Paste a prompt into an agent you already use.") {
+        section("Bring an agent", copied == "prompt" && waiting ? "Copied. Its link will work once you’re back online." : copied == "prompt" ? "Copied. Your agent appears here once it joins." : "Paste a prompt into an agent you already use.") {
             Picker("Where it runs", selection: $elsewhere) { Text("On this Mac").tag(false); Text("Somewhere else").tag(true) }
                 .pickerStyle(.segmented).labelsHidden().accessibilityLabel("Where it runs")
-            Button(copied == "prompt" ? "Copied" : "Copy Prompt") { act { if let text = await store.agentPrompt(onAnotherComputer: elsewhere) { copy(text, as: "prompt") } } }
+            Button(copied == "prompt" ? "Copied" : "Copy Prompt") { act { if let text = await store.agentPrompt(onAnotherComputer: elsewhere) { waiting = elsewhere && store.isOffline; copy(text, as: "prompt") } } }
                 .buttonStyle(ActionButton(primary: showing == .agent)).disabled(working)
         }
     }

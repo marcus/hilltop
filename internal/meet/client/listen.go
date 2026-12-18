@@ -20,7 +20,8 @@ import (
 //	message     an entry arrived or was sent
 //	changed     something else about a chat changed; View is its new summary
 //	connection  a server became reachable or unreachable
-//	wake        an agent should look at a chat (only with ListenOptions.As)
+//	wake        an agent or the person should look at a chat (only with
+//	            ListenOptions.As or Me)
 type Event struct {
 	Type    string    `json:"type"`
 	Chat    string    `json:"chat,omitempty"`
@@ -31,9 +32,9 @@ type Event struct {
 	Wake    *Wake     `json:"wake,omitempty"`
 }
 
-// Wake tells an agent why to look and at what.
+// Wake tells an agent why to look and at what, or a person when Agent is empty.
 type Wake struct {
-	Agent    string    `json:"agent"`
+	Agent    string    `json:"agent,omitempty"`
 	Title    string    `json:"title"`
 	Reason   string    `json:"reason"` // joined, mention, reply, thread or message
 	Messages []Message `json:"messages"`
@@ -42,6 +43,7 @@ type Wake struct {
 
 type ListenOptions struct {
 	As        string        // emit wakes for this agent
+	Me        bool          // emit wakes for the person, which an app shows as notifications
 	WakesOnly bool          // emit nothing but wakes
 	WakeDelay time.Duration // messages arriving this close together make one wake
 }
@@ -105,7 +107,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 	}()
 	online := map[string]bool{}
 	told := map[string]bool{}           // servers whose connection has been reported
-	deadlines := map[string]time.Time{} // chat -> when its gathered wake goes out
+	deadlines := map[string]time.Time{} // chat and member -> when a gathered wake goes out
 	waiting := false                    // a wake is gathering or snoozed
 
 	reconcile := func() {
@@ -171,8 +173,18 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 				}
 				emitted[ch.ID] = seen{ch.Cursor, ch.Changed}
 			}
-			if opt.As != "" && ch.State == Active {
-				w, pending, err := c.wake(ch, opt.As, opt.WakeDelay, deadlines)
+			var who []string
+			if opt.As != "" {
+				who = append(who, opt.As)
+			}
+			if opt.Me && ch.Person != "" {
+				who = append(who, "")
+			}
+			for _, as := range who {
+				if ch.State != Active {
+					break
+				}
+				w, pending, err := c.wake(ch, as, opt.WakeDelay, deadlines)
 				if err != nil {
 					return err
 				}
@@ -370,8 +382,8 @@ func (c *Client) stream(ctx context.Context, server string, chats []proto.Stream
 	}
 }
 
-// wake decides whether an agent should be woken in a chat. The rules run
-// here, on the agent's own computer, because the server cannot read messages.
+// wake decides whether an agent should be woken in a chat, or its person
+// notified when as is empty. The rules run here, on their own computer, because the server cannot read messages.
 // It returns a wake to emit now, or whether one is gathering or snoozed.
 func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map[string]time.Time) (w *Wake, pending bool, err error) {
 	now := c.Now()
@@ -379,10 +391,16 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 		var name, mode string
 		var snooze, cursor, oldWake int64
 		var joined bool
+		if err := wakeRow(tx, ch, as); err != nil {
+			return err
+		}
 		if tx.QueryRow(`SELECT name, mode, snooze_until, wake_cursor, old_wake, join_wake FROM agents WHERE chat=? AND name=? COLLATE NOCASE`, ch.ID, as).Scan(&name, &mode, &snooze, &cursor, &oldWake, &joined) != nil {
 			return nil
 		}
-		next := "catch-up " + ch.ID + " --as " + quote(name)
+		next, key := "catch-up "+ch.ID, ch.ID+" "+name
+		if name != "" {
+			next += " --as " + quote(name)
+		}
 		r, err := loadRoster(tx, ch)
 		if err != nil {
 			return err
@@ -436,8 +454,8 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 					why = "thread"
 				}
 			}
-			need := map[string]int{"everything": 0, "threads": 1, "mentions": 2, "nothing": 9}[mode]
-			if rank[why] < need {
+			need := map[string]int{"everything": 0, "threads": 1, "people": 2, "mentions": 2, "nothing": 9}[r.wakeMode(mode)]
+			if rank[why] < need && !(r.wakeMode(mode) == "people" && e.agent == "") {
 				continue
 			}
 			if reason == "" || rank[why] > rank[reason] {
@@ -446,18 +464,18 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 			hits = append(hits, r.message(tx, e))
 		}
 		if len(hits) == 0 {
-			// Nothing here concerns this agent. Do not look at it again.
+			// Nothing here concerns this member. Do not look at it again.
 			_, err := tx.Exec(`UPDATE agents SET wake_cursor=? WHERE chat=? AND name=? AND wake_cursor<?`, ch.Cursor, ch.ID, name, ch.Cursor)
-			delete(deadlines, ch.ID)
+			delete(deadlines, key)
 			return err
 		}
 		if snooze > now.UnixMilli() {
 			pending = true // held until the snooze ends, then one wake
 			return nil
 		}
-		due, gathering := deadlines[ch.ID]
+		due, gathering := deadlines[key]
 		if !gathering {
-			deadlines[ch.ID] = now.Add(delay)
+			deadlines[key] = now.Add(delay)
 			pending = true
 			return nil
 		}
@@ -465,7 +483,7 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 			pending = true
 			return nil
 		}
-		delete(deadlines, ch.ID)
+		delete(deadlines, key)
 		// Claim the wake, so two listeners for one agent emit it once.
 		res, err := tx.Exec(`UPDATE agents SET wake_cursor=? WHERE chat=? AND name=? AND wake_cursor=?`, ch.Cursor, ch.ID, name, cursor)
 		if err != nil {

@@ -23,8 +23,11 @@ public final class ChatStore {
     /// Where the line above new messages goes, fixed when the chat is opened.
     public private(set) var newFrom: [Chat.ID: Int64] = [:]
     public private(set) var links: [Chat.ID: [InviteLink]] = [:]
+    public private(set) var attention: [Chat.ID: Attention] = [:]
+    /// Notifications are turned off for Hilltop in System Settings.
+    public var notificationsOff = false
     public private(set) var offlineServers: Set<String> = []
-    public var selection: Chat.ID? { didSet { if selection != oldValue { opened() } } }
+    public var selection: Chat.ID? { didSet { if selection != oldValue { opened(); looked() } } }
     public var search = ""
     public var keep: Keepsake { didSet { if keep != oldValue { scheduleSave() } } }
     public var joining: Joining?
@@ -33,14 +36,17 @@ public final class ChatStore {
     /// Naming a new chat.
     public var starting = false
     public private(set) var isStarting = false
-    public var showsInfo = false { didSet { if showsInfo { refreshLinks() } } }
+    public var showsInfo = false { didSet { if showsInfo { refreshLinks(); refreshAttention() } } }
     public var adding: AddPopover?
     /// The last thing that went wrong, shown until the next action.
     public var problem: String?
     /// The window is in front, so what is on screen is being read.
-    public var isWatching = false { didSet { if isWatching { markRead() } } }
+    public var isWatching = false { didSet { if isWatching { markRead(); looked() } } }
     /// Fixed in renders so that they repeat.
     public var now: () -> Date = Date.init
+
+    /// Shows notifications. Nil in tests and renders.
+    @ObservationIgnored public var notifier: (any Notifying)?
 
     private let source: ChatSource
     private let file: URL?
@@ -116,6 +122,9 @@ public final class ChatStore {
         case .changed(let chat):
             update(chat)
             if chat.id == selection { await reload(chat.id) } else { messages[chat.id] = nil }
+        case .wake(let id, let wake):
+            if isLooking(at: id) { return }
+            if let notice = Notice(id, wake) { notifier?.show(notice) }
         case .connection(let server, let online):
             if online { offlineServers.remove(server) } else { offlineServers.insert(server) }
         }
@@ -126,7 +135,7 @@ public final class ChatStore {
     private func update(_ chat: Chat) {
         chats = sorted(chats.filter { $0.id != chat.id } + [chat])
         giveIcons()
-        if showsInfo, chat.id == selection { refreshLinks() }
+        if showsInfo, chat.id == selection { refreshLinks(); refreshAttention() }
         if chat.id == selection { markRead() }
     }
 
@@ -194,10 +203,12 @@ public final class ChatStore {
         starting = false
         keep.selection = id
         if let chat = selected, let me = chat.me, chat.unread > 0 { newFrom[id] = me.readTo } else { newFrom[id] = nil }
-        if showsInfo { refreshLinks() }
+        if showsInfo { refreshLinks(); refreshAttention() }
         if messages[id] == nil { Task { await reload(id) } } else { markRead() }
     }
 
+    /// Opens a chat from its notification.
+    public func open(notified id: Chat.ID) { if chats.contains(where: { $0.id == id }) { show(id) } }
     func show(_ id: Chat.ID) { joining = nil; starting = false; browsing = false; selection = id }
 
     /// Opens the chat above or below in the list.
@@ -213,6 +224,10 @@ public final class ChatStore {
 
     /// Reading something is enough to mark it read: the window is in front and scrolled to the newest message.
     func scrolled(toBottom: Bool) { atBottom = toBottom; if toBottom { markRead() } }
+
+    private func isLooking(at id: Chat.ID) -> Bool { isWatching && selection == id && joining == nil && !starting }
+    /// Seeing the chat answers its notification.
+    private func looked() { if let id = selection, isLooking(at: id) { notifier?.clear(id) } }
 
     private func markRead() {
         guard isWatching, atBottom, joining == nil, !starting, let chat = selected, chat.isActive, let me = chat.me, messages[chat.id] != nil,
@@ -249,6 +264,8 @@ public final class ChatStore {
             messages[chat.id]?.removeAll { $0.id == placeholder.id }
             if known.removeValue(forKey: placeholder.id) != nil { for other in known.keys { known[other]?.insert(sent.id) } }
             insert(sent)
+            // You're now waiting for an answer, so this is when being told about one makes sense. macOS asks only once.
+            if !chat.isJustYou { notifier?.ask() }
         } catch {
             // Give the words back, above anything typed since.
             messages[chat.id]?.removeAll { $0.id == placeholder.id }
@@ -319,7 +336,7 @@ public final class ChatStore {
             guard joining?.link == link else { return }
             if chats.contains(where: { $0.id == invitation.chat && $0.isActive }) { joining = nil; selection = invitation.chat; return }
             joining = Joining(link: link, invitation: invitation,
-                              icon: IconCatalog.pick(for: .person, id: link, usual: usualIcon(), taken: invitation.iconsTaken ?? []))
+                              icon: IconCatalog.pick(for: .person, id: link, usual: usualIcon(), taken: (invitation.iconsTaken ?? []) + [invitation.face]))
         } catch {
             guard joining?.link == link else { return }
             let problem = ChatProblem.of(error)
@@ -361,6 +378,18 @@ public final class ChatStore {
                 Task { if let after = try? await source.setIcon(icon, in: chat.id, agent: m.agent) { merge(after) } }
             }
         }
+    }
+
+    // MARK: Notifications
+
+    private func refreshAttention() { if selected?.isActive == true { changeAttention(nil) } }
+    func changeAttention(_ change: AttentionChange?) {
+        guard let id = selection else { return }
+        Task {
+            do { attention[id] = try await source.attention(in: id, change) } catch { if change != nil { problem = ChatProblem.of(error).message } }
+        }
+        // Choosing to be told about something is another good moment to ask.
+        if case .mode(let mode) = change, mode != "nothing" { notifier?.ask() }
     }
 
     // MARK: People and the chat itself

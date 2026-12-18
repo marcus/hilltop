@@ -24,6 +24,25 @@ public actor SampleSource: ChatSource {
     func fail(with problem: ChatProblem?) { failure = problem }
     public func offer(_ invitation: Invitation, link: String) { invitations[link] = invitation }
 
+    private var attention: [Chat.ID: Attention] = [:]
+    public func attention(in chat: Chat.ID, _ change: AttentionChange?) throws -> Attention {
+        let i = try index(chat)
+        var a = attention[chat] ?? Attention(mode: list[i].members.count > 4 ? "people" : "everything")
+        switch change {
+        case .mode(let mode): a.mode = mode
+        case .snooze(let until): a.snoozeUntil = until.milliseconds
+        case .unsnooze: a.snoozeUntil = nil
+        case nil: break
+        }
+        attention[chat] = a
+        return a
+    }
+    func wake(_ text: String, as member: Member, in chat: Chat.ID) throws {
+        let i = try index(chat)
+        try say(text, as: member, in: chat)
+        emit(.wake(chat, Wake(title: list[i].title, reason: "message", messages: [talk[chat]!.last!])))
+    }
+
     private func id(_ prefix: String) -> String { next += 1; return "\(prefix)\(next)" }
     private func index(_ chat: Chat.ID) throws -> Int {
         guard let i = list.firstIndex(where: { $0.id == chat }) else { throw ChatProblem(code: "no_chat", message: "There is no chat by that name.") }

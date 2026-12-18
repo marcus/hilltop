@@ -52,6 +52,12 @@ public enum IconCatalog {
             .min { (clash($0), stableHash(id + $0.name)) < (clash($1), stableHash(id + $1.name)) }!.name
     }
 
+    /// For a member who has no icon. It stays the same as others come and go, unless someone has that very one.
+    static func standIn(for kind: Member.Kind, id: String, taken: [String]) -> String {
+        let own = pick(for: kind, id: id, taken: [])
+        return taken.contains(own) ? pick(for: kind, id: id, taken: taken) : own
+    }
+
     /// The same on every computer and in every version, unlike Swift's Hasher. FNV-1a, then Murmur3's finalizer.
     private static func stableHash(_ s: String) -> UInt64 {
         var h: UInt64 = 0xcbf29ce484222325

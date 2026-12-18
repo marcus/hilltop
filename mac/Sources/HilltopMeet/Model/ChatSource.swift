@@ -16,6 +16,9 @@ public protocol ChatSource: Sendable {
     func join(_ link: String, name: String, icon: String) async throws -> Chat
     func setIcon(_ icon: String, in chat: Chat.ID, agent: String?) async throws -> Chat
 
+    /// What notifies you in a chat, after a change if there is one.
+    func attention(in chat: Chat.ID, _ change: AttentionChange?) async throws -> Attention
+
     func rename(_ chat: Chat.ID, to title: String) async throws -> Chat
     func leave(_ chat: Chat.ID) async throws -> Chat
     func forget(_ chat: Chat.ID) async throws
@@ -31,11 +34,15 @@ public protocol ChatSource: Sendable {
     func events() -> AsyncStream<ChatEvent>
 }
 
+public enum AttentionChange: Sendable, Equatable { case mode(String), snooze(until: Date), unsnooze }
+
 public enum ChatEvent: Sendable, Equatable {
     /// Attached. Load what is on screen, then apply what follows.
     case ready
     case message(Message)
     case changed(Chat)
+    /// Something you should be told about. Each comes once.
+    case wake(Chat.ID, Wake)
     case connection(server: String, online: Bool)
 }
 

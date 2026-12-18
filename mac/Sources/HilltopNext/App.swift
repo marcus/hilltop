@@ -26,11 +26,7 @@ struct HilltopNextApp: App {
         delegate.store = store
     }
 
-    /// Messages count as read only while the app is in front and its window can be seen.
-    private func look() {
-        let seen = NSApp.windows.contains { $0.title == "Hilltop" && !$0.isMiniaturized && $0.occlusionState.contains(.visible) }
-        store.isWatching = NSApp.isActive && seen
-    }
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {
         Window("Hilltop", id: "main") {
@@ -43,14 +39,10 @@ struct HilltopNextApp: App {
                     updates.prepareForUpdate = { store.saveNow() }
                     updates.pauseSync = { store.stop() }
                     updates.resumeSync = { Task { await store.run() } }
-                    if CommandLine.arguments.contains("--check-for-updates") { await updates.check() }
-                    await store.run()
+                    delegate.openWindow = { openWindow(id: "main") }
+                    if CommandLine.arguments.contains("--check-for-updates"), !delegate.checkedForUpdates { delegate.checkedForUpdates = true; await updates.check() }
                 }
                 .onOpenURL { url in Task { await store.open(link: url.absoluteString) } }
-                .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { _ in look() }
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in look() }
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in look() }
-                .onChange(of: store.unreadTotal, initial: true) { _, n in NSApp.dockTile.badgeLabel = n > 0 ? "\(n)" : nil }
         }
         .defaultSize(width: 980, height: 680)
         .windowStyle(.hiddenTitleBar)
@@ -59,14 +51,44 @@ struct HilltopNextApp: App {
     }
 }
 
-final class Delegate: NSObject, NSApplicationDelegate {
-    @MainActor var store: ChatStore?
+/// What goes on whether or not the window is open. Closing it leaves Hilltop running, so messages still reach you.
+@MainActor final class Delegate: NSObject, NSApplicationDelegate {
+    var store: ChatStore?
+    var openWindow: () -> Void = {}
+    var checkedForUpdates = false
+    private var notifications: Notifications?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Outside a bundle there is no Info.plist to say this is an ordinary app.
-        if Bundle.main.bundleURL.pathExtension != "app" { NSApp.setActivationPolicy(.regular) }
+        guard let store else { return }
+        // Outside a bundle there is no Info.plist to say this is an ordinary app, and no notifications.
+        if Bundle.main.bundleURL.pathExtension != "app" { NSApp.setActivationPolicy(.regular) } else {
+            notifications = Notifications(store: store) { [weak self] in self?.openWindow() }
+            store.notifier = notifications
+        }
+        for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.willCloseNotification, NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(look), name: name, object: nil)
+        }
+        badge()
+        Task { await store.run() }
     }
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
-    func applicationWillTerminate(_ notification: Notification) { MainActor.assumeIsolated { store?.stop() } }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    func applicationWillTerminate(_ notification: Notification) { store?.stop() }
+
+    /// Messages count as read only while the app is in front and its window can be seen.
+    @objc private func look() {
+        notifications?.refresh()
+        // A closing window is still there until this returns.
+        DispatchQueue.main.async { [store] in
+            let seen = NSApp.windows.contains { $0.title == "Hilltop" && $0.isVisible && !$0.isMiniaturized && $0.occlusionState.contains(.visible) }
+            store?.isWatching = NSApp.isActive && seen
+        }
+    }
+
+    private func badge() {
+        guard let store else { return }
+        let n = withObservationTracking { store.unreadTotal } onChange: { [weak self] in Task { @MainActor in self?.badge() } }
+        NSApp.dockTile.badgeLabel = n > 0 ? "\(n)" : nil
+    }
 }
 
 /// With no title bar, the space around the content moves the window.

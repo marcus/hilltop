@@ -39,7 +39,7 @@ A link is `<server>/join#<secret>`, where the secret is 32 random bytes in URL-s
 | `hilltop/m1/link/proof` | the proof shown to look or join. The server stores its SHA-256 |
 | `hilltop/m1/link/note` | the key that opens the note |
 
-The note is `{"key":"<chat key>","key_number":1,"title":"…","inviter":"…","inviter_icon":"…","icons":["…"]}`, sealed with the note key. The server deletes it when the link is used, revoked or expired.
+The note is `{"key":"<chat key>","key_number":1,"title":"…","inviter":"…","inviter_icon":"…","inviter_seat":"…","icons":["…"]}`, sealed with the note key. The server deletes it when the link is used, revoked or expired.
 
 ## Operations
 

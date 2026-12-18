@@ -1,5 +1,5 @@
 import AppKit
-import HilltopCore
+import HilltopInstall
 
 @main
 struct UpdateMain {

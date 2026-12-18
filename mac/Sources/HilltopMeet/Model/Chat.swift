@@ -74,7 +74,40 @@ public struct Invitation: Codable, Equatable, Sendable {
     public var inviter: String
     public var inviterIcon: String?
     public var iconsTaken: [String]?
+    public var inviterSeat: String?
     public var chat: String
+
+    /// The inviter's icon. Someone who started from a command line may have none yet, and gets the one the chat will show.
+    var face: String {
+        if let icon = inviterIcon, !icon.isEmpty { return icon }
+        return IconCatalog.standIn(for: .person, id: (inviterSeat ?? chat) + "/", taken: iconsTaken ?? [])
+    }
+}
+
+/// What notifies you in one chat. The command applies it, by the same rules that wake an agent.
+public struct Attention: Codable, Equatable, Sendable {
+    public var mode: String
+    public var snoozeUntil: Int64?
+
+    /// In the order the menu offers them. `threads` can be set from the command line and waits for a thread view here.
+    static let choices = ["everything", "people", "mentions", "nothing"]
+    static func name(_ mode: String) -> String {
+        switch mode {
+        case "everything": "Everything"
+        case "people": "People and Mentions"
+        case "threads": "Threads and Mentions"
+        case "mentions": "Mentions and Replies"
+        default: "Nothing"
+        }
+    }
+    func snoozed(at now: Date) -> Date? { snoozeUntil.map(Date.init(milliseconds:)).flatMap { $0 > now ? $0 : nil } }
+}
+
+/// Messages to tell someone about, from one chat.
+public struct Wake: Codable, Equatable, Sendable {
+    public var title: String
+    public var reason: String
+    public var messages: [Message]
 }
 
 public struct InviteLink: Codable, Identifiable, Equatable, Sendable {
@@ -123,7 +156,7 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     var icons: [Member.ID: String] {
         var out: [Member.ID: String] = [:]
         for m in members { if let icon = m.icon, !icon.isEmpty { out[m.id] = icon } }
-        for m in members where out[m.id] == nil { out[m.id] = IconCatalog.pick(for: m.kind, id: m.id, taken: Array(out.values)) }
+        for m in members where out[m.id] == nil { out[m.id] = IconCatalog.standIn(for: m.kind, id: m.id, taken: Array(out.values)) }
         return out
     }
 
@@ -171,6 +204,11 @@ enum ChatTime {
         case 2...6: return date.formatted(.dateTime.weekday(.wide))
         default: return date.formatted(.dateTime.month(.abbreviated).day())
         }
+    }
+
+    /// When something ends: the time, with the day if that isn't today.
+    static func until(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
+        calendar.isDate(date, inSameDayAs: now) ? clock(date) : date.formatted(.dateTime.weekday(.wide).hour().minute())
     }
 
     /// For the line between days.

@@ -62,7 +62,7 @@ A person and their agents share a `seat`. `agent` is empty for the person. `read
 
 **Link** (`invite`, `links`, `revoke`): `{"id","url","history","state","expires","made_by","mine","used_by","pending"}`. `url` is present only for an open link made on this installation.
 
-**Invitation** (`look`): `{"title","inviter","inviter_icon","icons_taken","server","chat","expires","text"}`.
+**Invitation** (`look`): `{"title","inviter","inviter_icon","inviter_seat","icons_taken","server","chat","expires","text"}`.
 
 **Catch-up:** `{"chat","title","as","messages":[Message],"more":false,"read_to":14}`.
 
@@ -78,10 +78,12 @@ A person and their agents share a `seat`. `agent` is empty for the person. `read
 | `message` | `{chat, message}`. An entry arrived or was sent. Apply by `id`. |
 | `changed` | `{chat, view}`. Anything else about a chat changed. `view` is its new Chat. |
 | `connection` | `{server, online}`. The first result for each server is always sent, then every change. |
-| `wake` | `{chat, wake:{agent, title, reason, messages, next}}`. Only with `--as AGENT`. |
+| `wake` | `{chat, wake:{agent, title, reason, messages, next}}`. Only with `--as AGENT`, or with `--wake-me` for the person, when `agent` is missing. |
 
 `listen` holds one stream open to each server and asks nothing while nothing happens. It also notices what other processes write to the profile, so a message sent from a terminal reaches the app.
 
 ## Agents
 
 An agent passes `--as NAME`, or sets `HILLTOP_AS`. `listen --as NAME --wakes` prints only that agent's wakes. A wake's `reason` is `joined`, `mention`, `reply`, `thread` or `message`, and `next` is the command to run. Each wake is emitted once, even when two listeners run for the same agent. `wake CHAT --as NAME MODE` changes what wakes it.
+
+The same rules decide what notifies a person. `wake CHAT` without `--as` shows or changes it, and an app listens with `--wake-me`. The modes are `everything`, `people` (what any person writes, and whatever mentions or replies to you), `threads`, `mentions` and `nothing`. Until someone chooses, a chat of up to four members notifies them of everything and a larger one uses `people`, so agents talking among themselves don't drown out friends. Nothing you have already read, and nothing you wrote, notifies you.

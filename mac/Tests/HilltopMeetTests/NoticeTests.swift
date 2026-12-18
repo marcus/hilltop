@@ -1,0 +1,117 @@
+import XCTest
+@testable import HilltopMeet
+
+@MainActor private final class Recorder: Notifying {
+    var shown: [Notice] = [], cleared: [Chat.ID] = [], asked = 0
+    func ask() { asked += 1 }
+    func show(_ notice: Notice) { shown.append(notice) }
+    func clear(_ chat: Chat.ID) { cleared.append(chat) }
+}
+
+@MainActor final class NoticeTests: XCTestCase {
+    private func wait(_ what: String, until done: () -> Bool) async {
+        for _ in 0..<300 where !done() { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(done(), what)
+    }
+    private let robin = Member(seat: "r", name: "Robin", kind: .person)
+
+    func testANoticeComesUnlessYouAreLookingAtTheChat() async throws {
+        let source = SampleSource(name: "Sam"), seen = Recorder(), store = ChatStore(source: source)
+        store.notifier = seen
+        await store.run()
+        defer { store.stop() }
+        store.keep.name = "Sam"
+        for title in ["Tiny Kart", "Level editor"] { store.keep.newTitle = title; await store.start() }
+        let kart = try XCTUnwrap(store.chats.first { $0.title == "Tiny Kart" }).id, editor = try XCTUnwrap(store.selection)
+        XCTAssertNotEqual(kart, editor)
+        try await source.arrive(robin, in: kart)
+
+        // In the background, the open chat counts too.
+        store.show(kart)
+        try await source.wake("The **track editor** is in.", as: robin, in: kart)
+        await wait("it shows") { seen.shown.count == 1 }
+        XCTAssertEqual(seen.shown.first, Notice(kart, Wake(title: "Tiny Kart", reason: "message", messages: [store.messages[kart]!.last!])))
+        XCTAssertEqual(seen.shown.first?.title, "Tiny Kart")
+        XCTAssertEqual(seen.shown.first?.text, "Robin: The track editor is in.")
+
+        // Coming back to it takes it away, and what arrives now is already on screen.
+        XCTAssertFalse(seen.cleared.contains(kart) && store.isWatching)
+        store.isWatching = true
+        XCTAssertEqual(seen.cleared.last, kart)
+        await store.apply(.wake(kart, Wake(title: "Tiny Kart", reason: "message", messages: store.messages[kart]!)))
+        XCTAssertEqual(seen.shown.count, 1)
+        // In front with another chat open, it does show.
+        store.show(editor)
+        try await source.wake("Still there?", as: robin, in: kart)
+        await wait("the next shows") { seen.shown.count == 2 }
+        XCTAssertEqual(seen.shown.last?.text, "Robin: Still there?")
+
+        // Its notification opens it, from wherever you are.
+        store.beginStarting()
+        store.open(notified: kart)
+        XCTAssertEqual(store.selection, kart); XCTAssertFalse(store.starting)
+        XCTAssertEqual(seen.cleared.last, kart)
+        store.open(notified: "gone")
+        XCTAssertEqual(store.selection, kart)
+    }
+
+    func testPermissionIsAskedForOnceSomeoneCouldAnswer() async throws {
+        let source = SampleSource(name: "Sam"), seen = Recorder(), store = ChatStore(source: source)
+        store.notifier = seen
+        await store.load()
+        store.keep.name = "Sam"; store.keep.newTitle = "Tiny Kart"
+        await store.start()
+        let chat = try XCTUnwrap(store.selection)
+        store.keep.drafts[chat] = "Notes to myself"
+        await store.send()
+        XCTAssertEqual(seen.asked, 0, "nobody is here to answer")
+        try await source.arrive(robin, in: chat)
+        await store.load()
+        store.keep.drafts[chat] = "Hello"
+        await store.send()
+        XCTAssertEqual(seen.asked, 1)
+    }
+
+    func testSeveralMessagesMakeOneShortNotice() throws {
+        func said(_ n: Int) -> Message {
+            Message(id: "m\(n)", chat: "k", at: 0, kind: "message", from: Author(seat: "r", name: "Robin", label: "Robin"), text: "line \(n)")
+        }
+        XCTAssertNil(Notice("k", Wake(title: "Tiny Kart", reason: "message", messages: [])))
+        let notice = try XCTUnwrap(Notice("k", Wake(title: "Tiny Kart", reason: "message", messages: (1...5).map(said))))
+        XCTAssertEqual(notice.text, "2 earlier\nRobin: line 3\nRobin: line 4\nRobin: line 5")
+    }
+
+    func testChoicesAndSnoozes() async throws {
+        let store = ChatStore(source: Sample.source())
+        store.now = { Sample.now }
+        await store.load()
+        let chat = try XCTUnwrap(store.selection)
+        store.showsInfo = true
+        await wait("the choice loads") { store.attention[chat]?.mode == "people" }
+        store.changeAttention(.mode("mentions"))
+        await wait("it changes") { store.attention[chat]?.mode == "mentions" }
+        let until = InfoPanel.tomorrow(after: Sample.now)
+        XCTAssertEqual(Calendar.current.component(.hour, from: until), 9)
+        XCTAssertFalse(Calendar.current.isDate(until, inSameDayAs: Sample.now))
+        store.changeAttention(.snooze(until: until))
+        await wait("it snoozes") { store.attention[chat]?.snoozed(at: Sample.now) == until }
+        XCTAssertNil(store.attention[chat]?.snoozed(at: until))
+        store.changeAttention(.unsnooze)
+        await wait("it ends") { store.attention[chat]?.snoozeUntil == nil }
+    }
+
+    func testAnInviterWithoutAnIconLooksTheSameBeforeAndAfterJoining() {
+        let finch = Member(seat: "r", agent: "Finch", name: "Finch", icon: "sky-3", kind: .agent, owner: "Robin")
+        let chat = Chat(id: "k", title: "Tiny Kart", state: "active", members: [robin, finch], unread: 0, pending: 0, head: 1)
+        let invitation = Invitation(title: "Tiny Kart", inviter: "Robin", inviterIcon: nil, iconsTaken: ["sky-3"], inviterSeat: "r", chat: "k")
+        XCTAssertNotNil(IconCatalog.entry(named: invitation.face))
+        XCTAssertEqual(invitation.face, chat.icons[robin.id])
+        // Newcomers, whatever they picked, don't change it.
+        for entry in IconCatalog.all where entry.name != invitation.face {
+            var later = chat
+            later.members.append(Member(seat: "s", name: "Sam", icon: entry.name, kind: .person, mine: true))
+            XCTAssertEqual(later.icons[robin.id], invitation.face, entry.name)
+        }
+        XCTAssertEqual(Invitation(title: "", inviter: "", inviterIcon: "bird-2", chat: "k").face, "bird-2")
+    }
+}

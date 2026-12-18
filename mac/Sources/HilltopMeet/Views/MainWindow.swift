@@ -41,13 +41,14 @@ public struct MainWindow: View {
 public struct ChatCommands: Commands {
     @Bindable var store: ChatStore
     public init(store: ChatStore) { self.store = store }
+    @Environment(\.openWindow) private var openWindow
     private var chat: Chat? { store.joining == nil && !store.starting ? store.selected : nil }
     private var active: Bool { chat?.isActive == true }
 
     public var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("New Chat") { store.beginStarting() }.keyboardShortcut("n").disabled(store.phase != .ready)
-            Button("Join with a Link…") { store.joining = .init(link: "") }.keyboardShortcut("o").disabled(store.phase != .ready)
+            Button("New Chat") { openWindow(id: "main"); store.beginStarting() }.keyboardShortcut("n").disabled(store.phase != .ready)
+            Button("Join with a Link…") { openWindow(id: "main"); store.joining = .init(link: "") }.keyboardShortcut("o").disabled(store.phase != .ready)
         }
         CommandMenu("Chat") {
             Button("Reply to Previous Message") { store.replyToPrevious() }.keyboardShortcut("r").disabled(!active)

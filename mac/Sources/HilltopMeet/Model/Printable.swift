@@ -82,6 +82,14 @@ extension InviteLink {
     }
 }
 
+extension Wake {
+    var printable: Wake {
+        var w = self
+        w.title = title.printable(); w.messages = messages.map(\.printable)
+        return w
+    }
+}
+
 extension Profile {
     var printable: Profile { var p = self; p.name = name.printable(); return p }
 }
