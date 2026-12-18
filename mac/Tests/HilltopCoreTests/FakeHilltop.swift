@@ -105,7 +105,7 @@ final class FakeHilltop: CommandRunner, @unchecked Sendable {
             guard chat.status == "connected" else { return fail("conversation is not connected; confirm and sync first") }
             guard let body = text, value("--file", in: c) == "-" else { return fail("a private input file or - for stdin is required") }
             let author = value("--as", in: c) ?? "user"
-            await duringSend?()
+            duringSend?()
             let candidates = chat.group?.participants.filter { $0.local && $0.role.rawValue == author } ?? []
             let selectedID = value("--participant", in: c)
             if candidates.count > 1 && selectedID == nil { return fail("choose a local agent participant") }
