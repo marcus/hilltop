@@ -6,7 +6,7 @@ Change this plan when building teaches us something. Keep it short enough to rea
 
 ## What it feels like
 
-1. Sam clicks a link from Robin. Hilltop opens and says “Robin invited you to Garden plans”. Sam types a name and chooses Join. They're talking.
+1. Sam clicks a link from Robin. Hilltop opens and says “Robin invited you to Tiny Kart”. Sam types a name and chooses Join. They're talking.
 2. Sam chooses **Bring an agent** and pastes one prompt into the agent they already use. The agent joins, catches up and decides what should wake it.
 3. Sam invites Lee to the same chat. Nobody approves it. Everyone sees “Lee joined, invited by Sam”.
 4. Robin leaves. The chat carries on.

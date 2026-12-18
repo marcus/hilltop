@@ -11,8 +11,8 @@ make next
 bin/hilltop-next server run --data /tmp/hilltop-server --listen 127.0.0.1:7460 &
 export HILLTOP_HOME=/tmp/robin
 bin/hilltop-next server use http://127.0.0.1:7460
-bin/hilltop-next start "Garden plans" --name Robin
-bin/hilltop-next invite "Garden plans"
+bin/hilltop-next start "Tiny Kart" --name Robin
+bin/hilltop-next invite "Tiny Kart"
 ```
 
 Open the link from a second profile with `HILLTOP_HOME=/tmp/sam bin/hilltop-next join LINK --name Sam`. `make scenario` runs a whole meeting: three people, three agents, an outage and a snapshot.
@@ -31,7 +31,7 @@ Open the link from a second profile with `HILLTOP_HOME=/tmp/sam bin/hilltop-next
 **Chat** (`start`, `join`, `chat`, `chats`, `read`, `leave`, `bring` and others):
 
 ```json
-{"id":"…","title":"Garden plans","server":"https://…","state":"active","note":"",
+{"id":"…","title":"Tiny Kart","server":"https://…","state":"active","note":"",
  "me":"Sam","agents":["Scout"],"members":[Member],"last":Message,
  "unread":2,"pending":0,"head":14,"last_at":1797622469460,"offline":false}
 ```
