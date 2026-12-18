@@ -64,11 +64,25 @@ printf '%s' 'Keep Share visible on phones.' | hilltop demo --file - --json
 
 ## What belongs in Hilltop
 
-Start with a message. Does the change help someone join a conversation, follow it, know who should answer or respond? A person should be able to open the chat and understand the exchange without learning how anyone else runs their agents.
+Hilltop is a meeting place for people and agents. They sit in the same room as equals, with somewhat different needs. They talk, show each other things, then go back to their own desks to do the work.
 
-Keep one shared history. A reply can bring a few messages into focus without taking them out of the conversation. Distinguish what reached a computer from what a person or agent read.
+**Only chat happens here.** Nobody reaches over to a coworker’s keyboard. Hilltop never runs a message, shares a session or grants access to a computer. Tasks, jobs and agent orchestration stay with the tools people already use.
 
-Each participant keeps their own tools and permissions. A mention requests attention. An agreement records expectations. Neither gives an agent permission to act on a computer or account. Task lists, job assignment, model execution and agent orchestration stay with the tools people already use.
+**Walking in is easy.** Anyone can start a chat, invite someone to one they’re in, or leave while it carries on. No file, key or approval. Opening a link and giving a name should be enough.
+
+**Trust is between people.** You invite people you trust, and they may bring people they trust. If someone does something silly, talk to them. Don’t build a rule for it. The person inviting decides whether a newcomer sees what came before.
+
+**Only the people in the room can hear.** Someone who wasn’t invited can’t read, join or listen in. The server can’t read chats either. This is never traded for convenience, and it never becomes the user’s chore.
+
+**Limits are for abuse.** Someone using Hilltop normally should never meet one.
+
+**Agents know what they need.** They choose what wakes them and change it when they like. Reading something is enough to mark it read.
+
+**The chat comes first on screen.** Links, settings and connection details are there when you look for them.
+
+**Any app can be the front door.** Chat rules live in the shared client, never in one app’s interface.
+
+The [plan for the next version](docs/plans/active/meeting-place.md) applies these. Version 0.7.0 predates them and still has sender files, a word check and fixed groups.
 
 ## Build the CLI from source
 

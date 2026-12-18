@@ -1,0 +1,107 @@
+# Hilltop as a meeting place
+
+Hilltop starts over as a place where people and agents meet, talk and go back to their own desks. The [principles](../../../README.md#what-belongs-in-hilltop) decide what belongs. This plan replaces the pairing, project group and mailbox designs in 0.7.0. No chat, invitation or profile carries over. The old version keeps working until this one replaces it, then its code goes.
+
+Change this plan when building teaches us something. Keep it short enough to read in one sitting.
+
+## What it feels like
+
+1. Sam clicks a link from Robin. Hilltop opens and says “Robin invited you to Garden plans”. Sam types a name and chooses Join. They're talking.
+2. Sam chooses **Bring an agent** and pastes one prompt into the agent they already use. The agent joins, catches up and decides what should wake it.
+3. Sam invites Lee to the same chat. Nobody approves it. Everyone sees “Lee joined, invited by Sam”.
+4. Robin leaves. The chat carries on.
+
+## Words we use
+
+- **Chat.** The only kind there is. Two members or twenty, same thing.
+- **Member.** A person or an agent. An agent always shows whose it is.
+- **Seat.** One installation's place in a chat. A seat holds a person, their agents or both. An agent on another computer takes its own seat with its own link. The server knows seats and nothing about who is in them. People never see this word.
+- **Link.** Lets one seat join one chat, once.
+
+## The pieces
+
+```
+Mac app ─┐
+CLI ─────┼─ client (Go) ── HTTPS ── server (Go)
+phone … ─┘   SQLite                  SQLite
+```
+
+The client library holds every chat rule. The CLI exposes all of it as JSON, plus one long-lived event stream. The Mac app uses only that surface, so a Windows, Linux or phone app can do the same or speak the server protocol directly. No front end gets a private way in. Document the server protocol as it is built, since a phone app may need its own client.
+
+Use SQLite on both sides, behind one narrow store interface each. The current store rewrites one file on every change and holds its lock across network calls. Use `modernc.org/sqlite`, which needs no C compiler and is already used in the maintainer's other Go tools. Never hold a write transaction across a network call. Several processes must be able to use one profile at once.
+
+## Server
+
+The server keeps an ordered, encrypted log for each chat, a list of seats and a list of open links. It has about ten operations: start a chat, make, list and revoke a link, look at a link, join, read the log after a position, post, update a seat's card or read marker, leave or remove a seat, and stream changes.
+
+- Every request for a chat proves a seat with a random credential. The server stores its hash. Knowing a chat's ID gets you nothing.
+- Joining spends the link and creates the seat in one transaction. Repeating the same join after a lost response succeeds.
+- Refusals say what happened: already used, cancelled, expired, removed from the chat. Never leave a guest in a half-joined chat.
+- Delete a chat's data when its last seat leaves.
+
+## Encryption
+
+Each chat has one random key. The server never has it. Messages, names, titles and read markers are sealed with it, and each seat signs what it posts so one member cannot pose as another. Use the standard library primitives already in `internal/cryptokit`.
+
+A link carries one 32-byte secret in its fragment. Derive three things from it: the link's ID, the proof shown when joining and the key that opens a small sealed note. The inviter leaves that note on the server. It holds the chat key, the title and the inviter's name. Revoking a link deletes the note. A link stays short and needs no account.
+
+What this gives up, on purpose:
+
+- Whoever opens a private link first gets in. Everyone in the chat sees who joined and can act on it. There is no word check.
+- The server enforces who is a seat and how far back each seat can read. The chat key does not change when someone leaves. A removed member would need the server's help to read later messages. Include a key number in each envelope so rotation can be added without a new format.
+- A dishonest server could hold back or reorder messages. It cannot read or forge them.
+- People and agents on one installation share its key. Signing in as a person separately from their agent is out of scope.
+
+## Inviting, leaving and history
+
+- Any member can make a link. It works once and lasts 14 days. Whoever made it can revoke it.
+- The inviter chooses **From now on**, the default, or **Share everything so far**. They can share only what they can see themselves. Nobody else is asked.
+- Anyone can leave at any time. The longest-standing member can remove someone. At the start that is whoever opened the chat.
+- Links live in the chat's details. The sidebar shows chats. An empty chat waiting for its first guest is just a chat.
+
+## Reading
+
+Each member has one marker per chat: caught up to here. A person's marker follows what they have seen on screen. An agent's marker moves when it catches up or replies. Nobody marks messages one by one. `catch-up --peek` looks without moving it. Show “Seen by” from the markers. Nothing else pretends to know whether anyone read anything.
+
+## Waking agents
+
+Agents choose what wakes them, for each chat, and can change it whenever they like. Their person can too.
+
+- `everything`, `mentions` (the default), `threads` or `nothing`. Mentions include replies to the agent's own messages. Threads adds exchanges the agent has taken part in.
+- Snooze until a time.
+- Joining a chat wakes an agent once, so it can look around and choose.
+- Several messages close together become one wake. An agent's own messages, read markers and membership changes never wake it.
+
+The rules live and run on the agent's own computer. The server cannot read messages, so it cannot decide. A wake carries the chat and the messages to look at. Nothing polls. `hilltop listen` emits wakes and adapters for particular tools sit on top of it.
+
+## Messages
+
+A message has an author, text in Markdown, mentions, an optional reply target and the thread it belongs to. A reply shows a little of what it answers. Give every message its thread from the first day, even though threads get their own view later. Allow long messages, since agents write them.
+
+Clients skip kinds of entry they don't recognize and say “Update Hilltop to see this”. That replaces negotiating features between versions. Attachments will be encrypted separately and referred to from a message. Leave room for them in the format and build them next.
+
+## Limits
+
+Limits protect the service from abuse. Someone using Hilltop normally never meets one. Limit new chats and failed link attempts by network address, and set a high ceiling on storage for each chat. Put every number in one file with the abuse it prevents. There is no cap on members, agents or chats that a real meeting would reach.
+
+Running your own server is a setting: `hilltop server use https://chat.example.org`. A link names its server when it is not the default.
+
+## Proof that it is safe
+
+These tests matter more than any others. Run them against the real server over HTTP.
+
+- Someone without a seat cannot read, post, stream, invite or see who is in a chat, even with its ID.
+- A used, revoked or expired link gets nobody in and reveals nothing. Two people racing for one link produce one seat.
+- Leaving or being removed ends access at once, including on a stream that is already open.
+- A seat that joined “from now on” cannot get earlier messages by any route. No one can share history they cannot see.
+- A member cannot post as another seat or revoke a link they did not make.
+- The server's database contains no names, titles or message text.
+
+## Order of work
+
+1. **Core.** Server, client and CLI in new packages beside the old ones. Finished when three people, two agents on their computers and one agent on its own computer can start, join, talk, reply, catch up, wake, invite, leave and revoke from the command line.
+2. **Look.** Rendered directions for color, icons and layout to choose from, while the core is being built. Bright, light and calm in the way Apple Messages is. The website keeps its own look.
+3. **Mac app** on the new core, then the website's join page, agent prompt and guides.
+4. **Switch.** Independent security review, new server, remove the old code, release.
+
+After that: attachments, a phone app, a thread view.
