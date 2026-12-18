@@ -958,8 +958,12 @@ func TestAnIdleChatGoesQuiet(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	if events.Load() == settled {
-		t.Fatal("a real change produced no event")
+	// The change is saved first and the event follows, so allow it to arrive.
+	for events.Load() == settled {
+		if time.Now().After(deadline) {
+			t.Fatal("a real change produced no event")
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 
