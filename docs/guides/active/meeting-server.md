@@ -27,6 +27,8 @@ hilltop-next server check snapshot.db
 
 It exits 1 with `"ok":false` and a `problem` otherwise. Count a backup only after `check` passes on the backup machine. `newest_entry_at` shows how fresh it is. A snapshot holds only what the server holds, so encrypt it for the metadata's sake and keep it off the server.
 
+[Back up a meeting place server](server-backups.md) does this every hour, with encryption, thinning and alarms.
+
 ## Restore
 
 On a fresh machine, into an empty directory:
@@ -54,4 +56,4 @@ Know these limits:
 - A member who left after the snapshot and whose app never runs again is shown as a member until another app that saw them leave reconnects.
 - Messages that no surviving app holds are gone.
 
-Rehearse a restore before relying on it.
+[Rehearse a restore](server-backups.md#rehearse) before relying on it.

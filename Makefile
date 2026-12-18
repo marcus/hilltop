@@ -13,6 +13,14 @@ next:
 scenario: next
 	HILLTOP_NEXT=$(CURDIR)/bin/hilltop-next ./scripts/meeting-scenario.sh
 
+# Backups of a meeting place server. Both need age and leave nothing behind.
+.PHONY: backup-test restore-rehearsal
+backup-test: next
+	HILLTOP_NEXT=$(CURDIR)/bin/hilltop-next PYTHONDONTWRITEBYTECODE=1 python3 scripts/test_server_backup.py
+
+restore-rehearsal: next
+	HILLTOP_NEXT=$(CURDIR)/bin/hilltop-next ./scripts/restore-rehearsal.sh
+
 bridge:
 	CGO_ENABLED=0 go build -p 2 -trimpath -buildvcs=false -o bin/hilltop-clara ./cmd/hilltop-clara
 
