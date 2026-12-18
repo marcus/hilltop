@@ -12,49 +12,57 @@ public struct CommandSource: ChatSource {
         signal(SIGPIPE, SIG_IGN)
     }
 
-    public func profile() async throws -> Profile { try await run(["name"]) }
+    public func profile() async throws -> Profile { let mine: Profile = try await run(["name"]); return mine.printable }
     public func setName(_ name: String) async throws { let _: Ignored = try await run(["name", "--", name]) }
 
     // --local answers at once from what is on this Mac. `events()` keeps that current.
-    public func chats() async throws -> [Chat] { try await run(["chats", "--local"]) }
+    public func chats() async throws -> [Chat] { let found: [Chat] = try await run(["chats", "--local"]); return found.map(\.printable) }
     public func messages(_ chat: Chat.ID, before: Int64?, limit: Int) async throws -> [Message] {
-        try await run(["messages", chat, "--local", "--limit", "\(limit)"] + (before.map { ["--before", "\($0)"] } ?? []))
+        let found: [Message] = try await run(["messages", chat, "--local", "--limit", "\(limit)"] + (before.map { ["--before", "\($0)"] } ?? []))
+        return found.map(\.printable)
     }
     // Message text and links travel on standard input, where other processes can't see them.
     public func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?) async throws -> Message {
-        try await run(["send", chat, "-"] + (replyingTo.map { ["--reply", $0] } ?? []), input: text)
+        let sent: Message = try await run(["send", chat, "-"] + (replyingTo.map { ["--reply", $0] } ?? []), input: text)
+        return sent.printable
     }
-    public func read(_ chat: Chat.ID, to position: Int64) async throws -> Chat { try await run(["read", chat, "--to", "\(position)"]) }
+    public func read(_ chat: Chat.ID, to position: Int64) async throws -> Chat { try await chatAfter(["read", chat, "--to", "\(position)"]) }
 
     public func start(_ title: String, name: String, icon: String) async throws -> Chat {
-        try await run(["start", "--name=" + name, "--icon", icon, "--", title])
+        try await chatAfter(["start", "--name=" + name, "--icon", icon, "--", title])
     }
-    public func look(at link: String) async throws -> Invitation { try await run(["look", "-"], input: link) }
+    public func look(at link: String) async throws -> Invitation { let found: Invitation = try await run(["look", "-"], input: link); return found.printable }
     public func join(_ link: String, name: String, icon: String) async throws -> Chat {
-        try await run(["join", "-", "--name=" + name, "--icon", icon], input: link)
+        try await chatAfter(["join", "-", "--name=" + name, "--icon", icon], input: link)
     }
     public func setIcon(_ icon: String, in chat: Chat.ID, agent: String?) async throws -> Chat {
-        try await run(["icon", chat, icon] + (agent.map { ["--as=" + $0] } ?? []))
+        try await chatAfter(["icon", chat, icon] + (agent.map { ["--as=" + $0] } ?? []))
     }
 
-    public func rename(_ chat: Chat.ID, to title: String) async throws -> Chat { try await run(["rename", chat, "--", title]) }
-    public func leave(_ chat: Chat.ID) async throws -> Chat { try await run(["leave", chat]) }
+    public func rename(_ chat: Chat.ID, to title: String) async throws -> Chat { try await chatAfter(["rename", chat, "--", title]) }
+    public func leave(_ chat: Chat.ID) async throws -> Chat { try await chatAfter(["leave", chat]) }
     public func forget(_ chat: Chat.ID) async throws { let _: Ignored = try await run(["forget", chat]) }
-    public func remove(seat: String, from chat: Chat.ID) async throws -> Chat { try await run(["remove", chat, seat]) }
-    public func dismiss(agent: String, from chat: Chat.ID) async throws -> Chat { try await run(["dismiss", chat, "--agent=" + agent]) }
+    public func remove(seat: String, from chat: Chat.ID) async throws -> Chat { try await chatAfter(["remove", chat, seat]) }
+    public func dismiss(agent: String, from chat: Chat.ID) async throws -> Chat { try await chatAfter(["dismiss", chat, "--agent=" + agent]) }
 
     public func invite(to chat: Chat.ID, sharingEverything: Bool) async throws -> InviteLink {
-        try await run(["invite", chat, "--history", sharingEverything ? "all" : "now"])
+        let made: InviteLink = try await run(["invite", chat, "--history", sharingEverything ? "all" : "now"])
+        return made.printable
     }
-    public func links(in chat: Chat.ID) async throws -> [InviteLink] { try await run(["links", chat, "--local"]) }
+    public func links(in chat: Chat.ID) async throws -> [InviteLink] { let found: [InviteLink] = try await run(["links", chat, "--local"]); return found.map(\.printable) }
     public func revoke(_ link: InviteLink.ID, in chat: Chat.ID) async throws { let _: Ignored = try await run(["revoke", chat, link]) }
     public func agentPrompt(for chat: Chat.ID, onAnotherComputer: Bool) async throws -> String {
         struct Out: Decodable { var prompt: String }
         let out: Out = try await run(["prompt", chat] + (onAnotherComputer ? ["--remote"] : []))
-        return out.prompt
+        return out.prompt.printable(lines: true)
     }
 
     // MARK: Running it
+
+    private func chatAfter(_ arguments: [String], input: String? = nil) async throws -> Chat {
+        let chat: Chat = try await run(arguments, input: input)
+        return chat.printable
+    }
 
     private struct Ignored: Decodable { init(from decoder: Decoder) throws {} }
     private struct Failure: Decodable { struct Body: Decodable { var code, message: String }; var error: Body }
@@ -96,7 +104,7 @@ public struct CommandSource: ChatSource {
             }
         }
         if let failure = try? Self.decoder().decode(Failure.self, from: data) {
-            throw ChatProblem(code: failure.error.code, message: failure.error.message)
+            throw ChatProblem(code: failure.error.code, message: failure.error.message.printable())
         }
         do { return try Self.decoder().decode(T.self, from: data) } catch {
             throw ChatProblem(code: "unreadable", message: "Hilltop couldn’t finish that. Try again.")
@@ -115,8 +123,8 @@ public struct CommandSource: ChatSource {
         var event: ChatEvent? {
             switch type {
             case "ready": return .ready
-            case "message": return message.map { .message($0) }
-            case "changed": return view.map { .changed($0) }
+            case "message": return message.map { .message($0.printable) }
+            case "changed": return view.map { .changed($0.printable) }
             case "connection": return .connection(server: server ?? "", online: online ?? false)
             default: return nil
             }

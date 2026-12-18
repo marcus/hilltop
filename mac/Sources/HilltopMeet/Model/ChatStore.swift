@@ -17,7 +17,7 @@ public final class ChatStore {
     }
 
     public private(set) var phase = Phase.loading
-    public private(set) var chats: [Chat] = []
+    public private(set) var chats: [Chat] = [] { didSet { edits += 1 } }
     public private(set) var messages: [Chat.ID: [Message]] = [:]
     public private(set) var hasEarlier: [Chat.ID: Bool] = [:]
     /// Where the line above new messages goes, fixed when the chat is opened.
@@ -49,6 +49,8 @@ public final class ChatStore {
     private var reloading: Set<Chat.ID> = []
     private var reloadAgain: Set<Chat.ID> = []
     private var atBottom = true
+    /// Counts changes to `chats`, to notice one made while waiting for the list.
+    @ObservationIgnored private var edits = 0
     private var iconsAsked: Set<String> = []
     /// For each message on its way out, the messages that were already here.
     private var known: [Message.ID: Set<Message.ID>] = [:]
@@ -95,7 +97,10 @@ public final class ChatStore {
         do {
             let profile = try await source.profile()
             if keep.name.isEmpty { keep.name = profile.name }
-            chats = sorted(try await source.chats())
+            // You can start or join while the list is on its way. An answer from before that would lose the new chat.
+            var before: Int, list: [Chat]
+            repeat { before = edits; list = try await source.chats() } while edits != before
+            chats = sorted(list)
             phase = .ready
             if selected == nil { selection = chats.contains { $0.id == keep.selection } ? keep.selection : chats.first?.id }
             giveIcons()
@@ -233,7 +238,7 @@ public final class ChatStore {
         // On screen at once. The command may be waiting on a slow connection.
         let quoted = reply.flatMap { id in messages[chat.id]?.first { $0.id == id } }
         let placeholder = Message(id: Self.local + UUID().uuidString, chat: chat.id, at: now().milliseconds, kind: "message",
-                                  from: Author(seat: me.seat, name: me.name, label: me.label, icon: me.icon, mine: true), text: text,
+                                  from: Author(seat: me.seat, name: me.name, label: me.label, icon: me.icon, mine: true), text: text.printable(lines: true),
                                   replyTo: quoted.map { .init(id: $0.id, from: $0.from?.label, excerpt: MessageBlock.plainText($0.text)) }, pending: true)
         known[placeholder.id] = Set((messages[chat.id] ?? []).map(\.id))
         messages[chat.id, default: []].append(placeholder)
@@ -377,7 +382,7 @@ public final class ChatStore {
     public func remove(_ member: Member) async {
         guard let chat = selected else { return }
         await change { [source] in
-            member.isMyAgent ? try await source.dismiss(agent: member.name, from: chat.id) : try await source.remove(seat: member.seat, from: chat.id)
+            member.isMyAgent ? try await source.dismiss(agent: member.agent ?? member.name, from: chat.id) : try await source.remove(seat: member.seat, from: chat.id)
         }
     }
     public func forget() async {

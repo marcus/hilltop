@@ -76,6 +76,11 @@ import XCTest
         await sam.join()
         XCTAssertNil(sam.joining)
         await wait("Robin sees Sam arrive") { robin.selected?.members.count == 2 }
+        guard robin.selected?.members.count == 2 else {
+            // Say which side lost it: the command's own record, or the app.
+            let disk = String(decoding: try run("Robin", ["chats", "--local"]), as: UTF8.self)
+            return XCTFail("Robin's app has \(String(describing: robin.selected)), offline \(robin.isOffline), and on disk: \(disk)")
+        }
         XCTAssertEqual(Set(robin.selected!.members.map(\.icon)).count, 2, "icons differ")
 
         // Bring an agent, and give it an icon.

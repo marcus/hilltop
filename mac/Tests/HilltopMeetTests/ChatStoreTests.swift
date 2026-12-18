@@ -23,6 +23,21 @@ import XCTest
         XCTAssertEqual(store.keep.newTitle, "")
     }
 
+    func testStartingWhileTheListIsStillLoadingKeepsTheNewChat() async {
+        let source = SlowList(), store = ChatStore(source: source)
+        await store.load()
+        // The list is asked for, and the answer is slow. Meanwhile someone starts a chat.
+        await source.hold(true)
+        let loading = Task { await store.load() }
+        for _ in 0..<300 { if await source.isHolding { break }; try? await Task.sleep(for: .milliseconds(10)) }
+        store.keep.name = "Sam"; store.keep.newTitle = "Tiny Kart"
+        await store.start()
+        await source.hold(false)
+        await loading.value
+        XCTAssertEqual(store.selected?.title, "Tiny Kart")
+        XCTAssertEqual(store.chats.count, 1)
+    }
+
     func testJoiningPicksAnIconNobodyHereHas() async {
         let source = SampleSource(), store = await ready(source)
         store.keep.name = "Sam"; store.keep.icon = IconCatalog.all.first { $0.kind == .person }!.name
@@ -176,4 +191,36 @@ import XCTest
         let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int
         XCTAssertEqual(mode, 0o600)
     }
+}
+
+/// Reads the list at once, then keeps the answer back while held.
+private actor SlowList: ChatSource {
+    let real = SampleSource()
+    private var held: CheckedContinuation<Void, Never>?, holding = false
+    var isHolding: Bool { held != nil }
+    func hold(_ on: Bool) { holding = on; if !on { held?.resume(); held = nil } }
+    func chats() async throws -> [Chat] {
+        let answer = try await real.chats()
+        if holding { await withCheckedContinuation { held = $0 } }
+        return answer
+    }
+    func profile() async -> Profile { await real.profile() }
+    func setName(_ name: String) async { await real.setName(name) }
+    func messages(_ chat: Chat.ID, before: Int64?, limit: Int) async throws -> [Message] { await real.messages(chat, before: before, limit: limit) }
+    func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?) async throws -> Message { try await real.send(text, to: chat, replyingTo: replyingTo) }
+    func read(_ chat: Chat.ID, to position: Int64) async throws -> Chat { try await real.read(chat, to: position) }
+    func start(_ title: String, name: String, icon: String) async throws -> Chat { try await real.start(title, name: name, icon: icon) }
+    func look(at link: String) async throws -> Invitation { try await real.look(at: link) }
+    func join(_ link: String, name: String, icon: String) async throws -> Chat { try await real.join(link, name: name, icon: icon) }
+    func setIcon(_ icon: String, in chat: Chat.ID, agent: String?) async throws -> Chat { try await real.setIcon(icon, in: chat, agent: agent) }
+    func rename(_ chat: Chat.ID, to title: String) async throws -> Chat { try await real.rename(chat, to: title) }
+    func leave(_ chat: Chat.ID) async throws -> Chat { try await real.leave(chat) }
+    func forget(_ chat: Chat.ID) async throws { try await real.forget(chat) }
+    func remove(seat: String, from chat: Chat.ID) async throws -> Chat { try await real.remove(seat: seat, from: chat) }
+    func dismiss(agent: String, from chat: Chat.ID) async throws -> Chat { try await real.dismiss(agent: agent, from: chat) }
+    func invite(to chat: Chat.ID, sharingEverything: Bool) async throws -> InviteLink { try await real.invite(to: chat, sharingEverything: sharingEverything) }
+    func links(in chat: Chat.ID) async throws -> [InviteLink] { await real.links(in: chat) }
+    func revoke(_ link: InviteLink.ID, in chat: Chat.ID) async throws { await real.revoke(link, in: chat) }
+    func agentPrompt(for chat: Chat.ID, onAnotherComputer: Bool) async throws -> String { try await real.agentPrompt(for: chat, onAnotherComputer: onAnotherComputer) }
+    nonisolated func events() -> AsyncStream<ChatEvent> { real.events() }
 }
