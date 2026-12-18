@@ -42,9 +42,9 @@ as() {
   local via=REMOTE_$upper bin=REMOTE_${upper}_BIN
   if [ -n "${!via:-}" ]; then
     local q=""; for x in "$@"; do q+=" $(printf '%q' "$x")"; done
-    ${!via} "${!bin} --profile /tmp/hilltop-scenario-$$/$who$q"
+    ${EXEC:-} ${!via} "${!bin} --profile /tmp/hilltop-scenario-$$/$who$q"
   else
-    "$BIN" --profile "$WORK/$who" "$@"
+    ${EXEC:-} "$BIN" --profile "$WORK/$who" "$@"
   fi
 }
 # get EXPRESSION: read JSON on stdin as d and print a Python expression of it.
@@ -64,7 +64,17 @@ start_server() {
   PORT=${URL##*:}
 }
 listen() { # listen WHO AGENT: run the agent's wake listener in the background
-  as "$1" listen --as "$2" --wakes --wake-delay 300ms > "$WORK/$2.wakes" 2>&1 &
+  local via; via=REMOTE_$(printf '%s' "$1" | tr a-z A-Z)
+  if [ -n "${!via:-}" ]; then
+    # On another machine the listener ends when this connection does.
+    mkfifo "$WORK/$2.hold"
+    sleep 900 > "$WORK/$2.hold" &
+    PIDS+=("$!")
+    (EXEC=exec; as "$1" listen --as "$2" --wakes --wake-delay 300ms --until-eof < "$WORK/$2.hold" > "$WORK/$2.wakes" 2>&1) &
+  else
+    # exec, so that the process recorded here is the listener itself.
+    (EXEC=exec; as "$1" listen --as "$2" --wakes --wake-delay 300ms > "$WORK/$2.wakes" 2>&1) &
+  fi
   PIDS+=("$!")
   wait_for "$WORK/$2.wakes" '"type":"ready"'
 }
