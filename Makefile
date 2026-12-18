@@ -2,9 +2,16 @@ GOMAXPROCS ?= 3
 export GOMAXPROCS
 BINDIR ?= $(HOME)/.local/bin
 
-.PHONY: bridge wake build test vet test-local cross-build install install-local clean
+.PHONY: bridge wake next scenario build test vet test-local cross-build install install-local clean
 build:
 	CGO_ENABLED=0 go build -p 2 -trimpath -o bin/hilltop ./cmd/hilltop
+
+# The meeting place core, beside the 0.7.0 command until it replaces it.
+next:
+	CGO_ENABLED=0 go build -p 2 -trimpath -o bin/hilltop-next ./cmd/hilltop-next
+
+scenario: next
+	HILLTOP_NEXT=$(CURDIR)/bin/hilltop-next ./scripts/meeting-scenario.sh
 
 bridge:
 	CGO_ENABLED=0 go build -p 2 -trimpath -buildvcs=false -o bin/hilltop-clara ./cmd/hilltop-clara
@@ -24,6 +31,8 @@ test-local:
 cross-build:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -p 2 -trimpath -o dist/hilltop-linux-amd64 ./cmd/hilltop
 	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -p 2 -trimpath -o dist/hilltop-darwin-arm64 ./cmd/hilltop
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -p 2 -trimpath -o dist/hilltop-next-linux-amd64 ./cmd/hilltop-next
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -p 2 -trimpath -o dist/hilltop-next-darwin-arm64 ./cmd/hilltop-next
 
 install: install-local
 install-local: build
@@ -31,7 +40,7 @@ install-local: build
 	install -m 755 bin/hilltop "$(BINDIR)/hilltop"
 
 clean:
-	rm -f bin/hilltop bin/hilltop-clara dist/hilltop-linux-amd64 dist/hilltop-darwin-arm64
+	rm -f bin/hilltop bin/hilltop-clara bin/hilltop-next dist/hilltop-linux-amd64 dist/hilltop-darwin-arm64 dist/hilltop-next-linux-amd64 dist/hilltop-next-darwin-arm64
 
 # macOS bundle commands never install or publish. See the distribution guide.
 .PHONY: mac-local mac-release mac-cask mac-test-package mac-sparkle mac-appcast mac-test-updates

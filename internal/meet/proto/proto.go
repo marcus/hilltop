@@ -1,6 +1,6 @@
 // Package proto holds what the Hilltop server and its clients agree on: the
 // JSON shapes on the wire, how a link's secret is split, and how a seat seals
-// and signs what it writes. docs/guides/active/server-protocol.md describes it.
+// and signs what it writes. docs/guides/active/meeting-protocol.md describes it.
 package proto
 
 import (

@@ -11,7 +11,7 @@ import (
 	"github.com/marcus/hilltop/internal/meet/proto"
 )
 
-// These are the shapes every front end reads. docs/guides/active/cli-json.md
+// These are the shapes every front end reads. docs/guides/active/meeting-cli.md
 // lists them.
 
 type ChatView struct {
@@ -436,7 +436,8 @@ func (c *Client) CatchUp(ctx context.Context, ref, as string, peek bool, limit i
 	}); err != nil {
 		return nil, err
 	}
-	ms, err := c.query(ch, unreadSQL+`ORDER BY pos LIMIT ?`, sql.Named("marker", pos), sql.Named("old", old), limit+1)
+	// What the member wrote themselves is not news to them.
+	ms, err := c.query(ch, unreadSQL+`AND NOT (seat=? AND agent=? AND kind='message') ORDER BY pos LIMIT ?`, sql.Named("marker", pos), sql.Named("old", old), ch.Seat, who, limit+1)
 	if err != nil {
 		return nil, err
 	}

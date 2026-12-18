@@ -18,6 +18,8 @@ jobs:
           check-latest: true
           cache: false
       - run: make test vet cross-build
+      - name: Run the meeting place scenario with real processes
+        run: make scenario
       - name: Package and exercise the Linux guest
         if: runner.os == 'Linux'
         run: |

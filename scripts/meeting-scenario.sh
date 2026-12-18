@@ -1,0 +1,173 @@
+#!/usr/bin/env bash
+# The meeting place, end to end, with real processes: three people, two agents
+# on their people's computers and one agent on its own computer start, join,
+# talk, reply, catch up, wake, invite, leave and revoke. Everything is
+# fictional, temporary and on loopback.
+#
+#   scripts/meeting-scenario.sh            build and run
+#   HILLTOP_NEXT=/path/to/hilltop-next scripts/meeting-scenario.sh
+#   KEEP=1 ...                             leave the work directory behind
+#
+# To put a member on another machine, give the command that reaches it and
+# the path of a hilltop-next built for it, and forward the server's port:
+#   REMOTE_LEE="ssh somehost" REMOTE_LEE_BIN=/tmp/hilltop-next PORT=7461 ...
+#   (with: ssh -R 7461:127.0.0.1:7461 somehost)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/hilltop-scenario.XXXXXX")
+BIN=${HILLTOP_NEXT:-}
+if [ -z "$BIN" ]; then
+  BIN=$WORK/hilltop-next
+  CGO_ENABLED=0 go build -o "$BIN" ./cmd/hilltop-next
+fi
+PORT=${PORT:-0}
+PIDS=()
+cleanup() {
+  for p in "${PIDS[@]:-}"; do kill "$p" 2>/dev/null || true; done
+  wait 2>/dev/null || true
+  for who in ROBIN SAM LEE ROVER; do
+    via=REMOTE_$who; if [ -n "${!via:-}" ]; then ${!via} "rm -rf /tmp/hilltop-scenario-$$" 2>/dev/null || true; fi
+  done
+  if [ -z "${KEEP:-}" ]; then rm -rf "$WORK"; else echo "kept $WORK"; fi
+}
+trap cleanup EXIT
+
+say() { printf '\n== %s\n' "$*"; }
+fail() { printf 'FAILED: %s\n' "$*" >&2; exit 1; }
+# as WHO COMMAND...: run hilltop-next as one installation.
+as() {
+  local who=$1; shift
+  local upper; upper=$(printf '%s' "$who" | tr a-z A-Z)
+  local via=REMOTE_$upper bin=REMOTE_${upper}_BIN
+  if [ -n "${!via:-}" ]; then
+    local q=""; for x in "$@"; do q+=" $(printf '%q' "$x")"; done
+    ${!via} "${!bin} --profile /tmp/hilltop-scenario-$$/$who$q"
+  else
+    "$BIN" --profile "$WORK/$who" "$@"
+  fi
+}
+# get EXPRESSION: read JSON on stdin as d and print a Python expression of it.
+get() { python3 -c 'import json,sys; d=json.load(sys.stdin); print(eval(sys.argv[1]))' "$1"; }
+expect() { [ "$2" = "$3" ] || fail "$1: got '$2', want '$3'"; echo "ok  $1"; }
+texts() { get '" | ".join(m["text"] for m in (d["messages"] if isinstance(d, dict) else d))'; }
+# wait_for FILE PATTERN: wait until a listener has printed a matching line.
+wait_for() {
+  for _ in $(seq 1 100); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 0.1; done
+  fail "nothing matching $2 in $(basename "$1"): $(cat "$1")"
+}
+start_server() {
+  "$BIN" server run --data "$WORK/server" --listen "127.0.0.1:$PORT" > "$WORK/server.out" 2>&1 &
+  SERVER=$!; PIDS+=("$SERVER")
+  for _ in $(seq 1 50); do [ -s "$WORK/server.out" ] && break; sleep 0.1; done
+  URL=$(head -1 "$WORK/server.out" | get 'd["listening"]')
+  PORT=${URL##*:}
+}
+listen() { # listen WHO AGENT: run the agent's wake listener in the background
+  as "$1" listen --as "$2" --wakes --wake-delay 300ms > "$WORK/$2.wakes" 2>&1 &
+  PIDS+=("$!")
+  wait_for "$WORK/$2.wakes" '"type":"ready"'
+}
+
+say "A server on loopback"
+start_server
+echo "$URL"
+
+say "Robin starts a chat"
+for who in robin sam lee rover; do as $who server use "$URL" > /dev/null; done
+as robin name Robin
+CHAT=$(as robin start "Garden plans" --icon bird-1 --json | get 'd["id"]')
+as robin chats
+
+say "Sam opens Robin's link, gives a name and joins"
+LINK=$(as robin invite "$CHAT" --json | get 'd["url"]')
+expect "the link says who and what" "$(printf '%s' "$LINK" | as sam look - --json | get 'd["text"]')" "Robin invited you to Garden plans"
+printf '%s' "$LINK" | as sam join - --name Sam --icon bird-2
+expect "the link works once" "$(as lee join "$LINK" --name Lee --json | get 'd["error"]["code"]')" "link_used"
+
+say "Sam brings an agent, pasting one prompt"
+as sam prompt "$CHAT" | sed 's/^/    /'
+as sam bring "$CHAT" --agent Scout --icon comet-1
+listen sam Scout
+wait_for "$WORK/Scout.wakes" '"reason":"joined"'
+echo "ok  joining woke Scout once"
+
+say "Sam invites Lee, sharing everything so far. Nobody approves it"
+as robin send "$CHAT" "Beans go in this week."
+LINK=$(as sam invite "$CHAT" --history all --json | get 'd["url"]')
+as lee join "$LINK" --name Lee --icon bird-3
+expect "everyone sees who joined" "$(as robin messages "$CHAT" --json | get 'd[-1]["text"]')" "Lee joined, invited by Sam"
+expect "Lee sees what Sam could see, and no further back" "$(as lee messages "$CHAT" --json | texts)" "Sam joined, invited by Robin | Scout (Sam's agent) joined | Beans go in this week. | Lee joined, invited by Sam"
+as lee bring "$CHAT" --agent Pip
+listen lee Pip
+
+say "Robin gives an agent on its own computer its own link"
+LINK=$(as robin invite "$CHAT" --json | get 'd["url"]')
+as rover join "$LINK" --agent Rover
+listen rover Rover
+as robin members "$CHAT"
+expect "six members" "$(as robin chat "$CHAT" --json | get 'len(d["members"])')" "6"
+
+say "They talk, reply and mention"
+FIRST=$(as robin send "$CHAT" "What should go next to the beans?" --json | get 'd["id"]')
+as sam send "$CHAT" "Squash did well last year." --reply "$FIRST"
+as robin send "$CHAT" "@Scout what do you think? @Rover, is the hose long enough?"
+wait_for "$WORK/Scout.wakes" '"reason":"mention"'
+wait_for "$WORK/Rover.wakes" '"reason":"mention"'
+echo "ok  the mention woke Scout and Rover"
+expect "Pip was not mentioned and was not woken" "$(grep -c '"reason":"mention"' "$WORK/Pip.wakes" || true)" "0"
+
+say "The agents catch up and answer"
+as rover catch-up "$CHAT"
+as rover send "$CHAT" "Fifteen metres. It reaches the far bed."
+as sam catch-up "$CHAT" --as Scout > /dev/null
+ANSWER=$(as sam send "$CHAT" --as Scout "Squash, and corn for the beans to climb." --json | get 'd["id"]')
+as robin send "$CHAT" "Corn it is." --reply "$ANSWER"
+wait_for "$WORK/Scout.wakes" '"reason":"reply"'
+echo "ok  a reply to Scout woke Scout"
+expect "Rover has two new messages, and its own is not one of them" "$(as rover catch-up "$CHAT" --peek --json | texts)" "Squash, and corn for the beans to climb. | Corn it is."
+as rover catch-up "$CHAT" > /dev/null
+expect "after catching up, nothing is unread" "$(as rover catch-up "$CHAT" --peek --json | get 'len(d["messages"])')" "0"
+
+say "Pip chooses to be woken by everything"
+as lee wake "$CHAT" --as Pip everything
+as lee send "$CHAT" "I can bring corn seed on Saturday."
+as robin send "$CHAT" "Lovely."
+wait_for "$WORK/Pip.wakes" '"reason":"message"'
+echo "ok  Pip woke for an ordinary message"
+
+say "The server goes away. Lee keeps writing"
+kill "$SERVER"; wait "$SERVER" 2>/dev/null || true
+expect "a message sent offline waits" "$(as lee send "$CHAT" "Sent from the allotment with no signal." --json | get 'd["pending"]')" "True"
+as lee chats
+start_server
+# Lee runs nothing more. Pip's listener notices the server is back and sends
+# what waited.
+for _ in $(seq 1 40); do
+  LAST=$(as robin messages "$CHAT" --limit 1 --json | get 'd[-1]["text"]')
+  [ "$LAST" = "Sent from the allotment with no signal." ] && break
+  sleep 0.5
+done
+expect "it arrived by itself once the server came back" "$LAST" "Sent from the allotment with no signal."
+expect "and only once" "$(as robin messages "$CHAT" --limit 100 --json | get 'sum(m["text"].startswith("Sent from") for m in d)')" "1"
+
+say "Robin makes a link, thinks better of it and revokes it"
+LINK=$(as robin invite "$CHAT" --json | get 'd["url"]')
+as robin revoke "$CHAT" "$(as robin links "$CHAT" --json | get '[l["id"] for l in d if l["state"]=="open"][0]')"
+expect "a revoked link says so" "$(as sam look "$LINK" --json | get 'd["error"]["code"]')" "link_revoked"
+expect "Sam cannot revoke a link" "$(as sam revoke "$CHAT" abcd1234 --json | get 'd["error"]["code"]')" "no_link"
+
+say "Robin leaves. The chat carries on"
+as robin leave "$CHAT"
+as sam send "$CHAT" "Thanks Robin. See everyone Saturday."
+expect "Lee still hears Sam" "$(as lee catch-up "$CHAT" --json | get 'd["messages"][-1]["text"]')" "Thanks Robin. See everyone Saturday."
+expect "Robin is out" "$(as robin send "$CHAT" "Still here?" --json | get 'd["error"]["code"]')" "left"
+expect "five members remain" "$(as sam chat "$CHAT" --json | get 'len(d["members"])')" "5"
+
+say "A snapshot of the running server opens and holds nothing readable"
+"$BIN" server snapshot --data "$WORK/server" > "$WORK/snapshot.db"
+"$BIN" server check "$WORK/snapshot.db"
+if grep -a -q -i -e beans -e "Garden plans" -e Robin -e Scout "$WORK/snapshot.db"; then fail "the snapshot contains readable text"; fi
+echo "ok  no names, titles or message text in the snapshot"
+
+say "All of it worked"

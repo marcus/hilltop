@@ -26,7 +26,10 @@ type Client struct {
 }
 
 func New(store Store) *Client {
-	return &Client{Store: store, HTTP: &http.Client{Timeout: 20 * time.Second}, Now: time.Now, epochs: map[string]string{}}
+	// A server answers for itself. Following a redirect would hand a seat's
+	// credential to wherever it pointed.
+	hc := &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return &Client{Store: store, HTTP: hc, Now: time.Now, epochs: map[string]string{}}
 }
 
 func (c *Client) now() int64 { return c.Now().UnixMilli() }
