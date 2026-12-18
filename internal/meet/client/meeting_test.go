@@ -23,6 +23,7 @@ import (
 )
 
 type place struct {
+	srv     *httptest.Server
 	t       *testing.T
 	url     string
 	dir     string
@@ -46,9 +47,12 @@ func newPlace(t *testing.T) *place {
 		(*p.handler.Load()).ServeHTTP(w, r)
 	}))
 	t.Cleanup(h.Close)
-	p.url = h.URL
+	p.url, p.srv = h.URL, h
 	return p
 }
+
+// restartStreams cuts every open connection, as a server going away does.
+func (p *place) restartStreams() { p.srv.CloseClientConnections() }
 
 func (p *place) open(dir string) {
 	db, err := server.Open(dir)
@@ -604,3 +608,72 @@ func (p *place) serverLog(c *Client, chat string) []proto.Entry {
 }
 
 var _ = json.Marshal
+
+// An app sits on listen: it hears messages, changes made by other processes
+// on the same profile, and the connection coming and going.
+func TestListenTellsAnAppWhatChanged(t *testing.T) {
+	p := newPlace(t)
+	robin := p.person("Robin")
+	chat := must(robin.Start(ctx, "Garden plans", "", "", "")).ID
+	sam := p.person("Sam")
+	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
+
+	events := make(chan Event, 256)
+	lctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		robin.Listen(lctx, ListenOptions{}, func(e Event) error { events <- e; return nil })
+	}()
+	defer func() { cancel(); <-done }()
+	until := func(what string, ok func(Event) bool) Event {
+		t.Helper()
+		for {
+			select {
+			case e := <-events:
+				if ok(e) {
+					return e
+				}
+			case <-time.After(8 * time.Second):
+				t.Fatalf("no event: %s", what)
+			}
+		}
+	}
+	if e := <-events; e.Type != "ready" {
+		t.Fatalf("first event: %+v", e)
+	}
+	until("online", func(e Event) bool { return e.Type == "connection" && *e.Online })
+
+	must(sam.Send(ctx, chat, "", "Hello Robin", ""))
+	until("Sam's message", func(e Event) bool {
+		return e.Type == "message" && e.Message.Text == "Hello Robin" && !e.Message.From.Mine
+	})
+	e := until("the chat's new summary", func(e Event) bool {
+		return e.Type == "changed" && e.View.Last != nil && e.View.Last.Text == "Hello Robin"
+	})
+	if e.View.Unread != 1 || len(e.View.Members) != 2 {
+		t.Fatalf("summary: %+v", e.View)
+	}
+
+	// Robin's terminal, a second process, writes while the server is away.
+	terminal := p.process(p.dirs[robin], "")
+	p.down.Store(true)
+	p.restartStreams()
+	until("offline", func(e Event) bool { return e.Type == "connection" && !*e.Online })
+	must(terminal.Send(ctx, chat, "", "Written offline", ""))
+	until("the waiting message", func(e Event) bool { return e.Type == "changed" && e.View.Pending == 1 && e.View.Last.Pending })
+	p.down.Store(false)
+	until("online again", func(e Event) bool { return e.Type == "connection" && *e.Online })
+	// The listener sends it. The terminal has long since exited.
+	until("the message once sent", func(e Event) bool {
+		return e.Type == "message" && e.Message.Text == "Written offline" && !e.Message.Pending
+	})
+	sam.Sync(ctx, "")
+	if got := texts(must(sam.Messages(chat, 0, 0, ""))); got != "Hello Robin | Written offline" {
+		t.Fatalf("Sam reads %q", got)
+	}
+
+	// Sam leaves. Robin's app hears that too.
+	must(sam.Leave(ctx, chat))
+	until("Sam leaving", func(e Event) bool { return e.Type == "message" && e.Message.Text == "Sam left" })
+}
