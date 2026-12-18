@@ -86,6 +86,17 @@ Limits protect the service from abuse. Someone using Hilltop normally never meet
 
 Running your own server is a setting: `hilltop server use https://chat.example.org`. A link names its server when it is not the default.
 
+## Losing the server
+
+Plan for this from the first day. Every chat lives on one server, so a lost disk must not lose the chats.
+
+- The server can write a consistent snapshot of its database while running, and check one. A backup machine pulls snapshots over SSH at least hourly, encrypts them, keeps them off the server and proves each one opens before counting it. Backups hold only what the server holds, so they contain no readable chats.
+- Missing, stale or failed backups raise an alert. Nobody has to remember to look.
+- Restoring is one documented command on a fresh machine. Rehearse it before launch and from time to time after.
+- **A restore goes back in time, and must not undo trust.** A snapshot can predate a removal, a revoked link or a used one. After a restore, no old link works and nobody who was removed gets back in.
+- A restore must not lose or hide messages either. Apps keep their own copies, so they put back what the server has forgotten, once each, in an order everyone can follow. An app that has already read past the snapshot must still notice what comes next.
+- Show people nothing unless they need to do something.
+
 ## Proof that it is safe
 
 These tests matter more than any others. Run them against the real server over HTTP.
@@ -95,13 +106,14 @@ These tests matter more than any others. Run them against the real server over H
 - Leaving or being removed ends access at once, including on a stream that is already open.
 - A seat that joined “from now on” cannot get earlier messages by any route. No one can share history they cannot see.
 - A member cannot post as another seat or revoke a link they did not make.
-- The server's database contains no names, titles or message text.
+- The server's database and its snapshots contain no names, titles or message text.
+- After restoring an older snapshot, a removed seat and every earlier link stay refused. Messages sent since the snapshot come back once, and new ones reach everybody.
 
 ## Order of work
 
 1. **Core.** Server, client and CLI in new packages beside the old ones. Finished when three people, two agents on their computers and one agent on its own computer can start, join, talk, reply, catch up, wake, invite, leave and revoke from the command line.
 2. **Look.** Rendered directions for color, icons and layout to choose from, while the core is being built. Bright, light and calm in the way Apple Messages is. The website keeps its own look.
 3. **Mac app** on the new core, then the website's join page, agent prompt and guides.
-4. **Switch.** Independent security review, new server, remove the old code, release.
+4. **Switch.** Independent security review, scheduled backups with a rehearsed restore, new server, remove the old code, release.
 
 After that: attachments, a phone app, a thread view.
