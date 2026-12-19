@@ -412,6 +412,7 @@ private actor SlowList: ChatSource {
     func devices() async throws -> DevicesList { try await real.devices() }
     func removeDevice(id: String, password: String, newPassword: String?) async throws -> RemoveDeviceResult { try await real.removeDevice(id: id, password: password, newPassword: newPassword) }
     func changePassword(current: String, new: String) async throws { try await real.changePassword(current: current, new: new) }
+    func deleteAccount(password: String) async throws { try await real.deleteAccount(password: password) }
     func startPairing() async throws -> PairingSession { try await real.startPairing() }
     func pairingStatus(id: String) async throws -> PairingStatus { try await real.pairingStatus(id: id) }
     func approvePairing(id: String, deviceName: String?) async throws -> ApprovePairingResult { try await real.approvePairing(id: id, deviceName: deviceName) }

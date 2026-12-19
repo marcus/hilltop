@@ -54,6 +54,8 @@ public final class ChatStore {
     public internal(set) var pairingJoinInFlight = false
     public var accountProblem: String?
     public internal(set) var accountBusy = false
+    /// Enabled only in real app launches so tests and proof renders never touch the keychain.
+    public var savesPasswordsToKeychain = false
     @ObservationIgnored var pairingJoinTask: Task<Bool, Never>?
     @ObservationIgnored var pairingJoinGeneration = 0
     @ObservationIgnored var pendingPairingLink: String?

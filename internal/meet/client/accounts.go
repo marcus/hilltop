@@ -1804,3 +1804,34 @@ func (c *Client) ChangePassword(ctx context.Context, currentPassword, newPasswor
 	}
 	return nil
 }
+
+// DeleteAccount verifies the current password, permanently deletes the account
+// on the home server, and wipes all local chats, files, and account secrets
+// only after the server confirms deletion.
+func (c *Client) DeleteAccount(ctx context.Context, password string) error {
+	acc, err := c.requireAccount()
+	if err != nil {
+		return err
+	}
+	if password == "" {
+		return fail("bad_password", "Enter your password to delete your account.")
+	}
+	var params proto.LoginParamsResponse
+	if err := c.call(ctx, "GET", acc.HomeServer, "/v1/accounts/login-params?username="+acc.Username, "", nil, &params); err != nil {
+		return accountRefusal(err)
+	}
+	kdf, err := cryptokit.ParseKDFParams(params.KDF)
+	if err != nil {
+		return fail("bad_server", "The server returned invalid password parameters.")
+	}
+	proof, _, err := cryptokit.StretchPassword(password, params.Salt, kdf)
+	if err != nil {
+		return err
+	}
+	if err := c.call(ctx, "DELETE", acc.HomeServer, "/v1/accounts/current", acc.DeviceToken, proto.DeleteAccountRequest{
+		Proof: hex.EncodeToString(proof),
+	}, nil); err != nil {
+		return accountRefusal(err)
+	}
+	return c.wipeLocal(nil)
+}

@@ -440,6 +440,18 @@ public actor SampleSource: ChatSource {
         accountPassword = new
     }
 
+    public func deleteAccount(password: String) throws {
+        try check()
+        guard !accountPassword.isEmpty ? password == accountPassword : !password.isEmpty else {
+            throw ChatProblem(code: "no_match", message: "Wrong username or password.")
+        }
+        list = []; talk = [:]; open = [:]
+        accountState = AccountView(signedIn: false)
+        deviceRecords = []
+        emailAddress = nil
+        pendingEmail = nil
+    }
+
     public func startPairing() throws -> PairingSession {
         try check()
         let pid = id("pair-")

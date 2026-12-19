@@ -50,6 +50,7 @@ public protocol ChatSource: FileSource {
     func devices() async throws -> DevicesList
     func removeDevice(id: String, password: String, newPassword: String?) async throws -> RemoveDeviceResult
     func changePassword(current: String, new: String) async throws
+    func deleteAccount(password: String) async throws
 
     func startPairing() async throws -> PairingSession
     func pairingStatus(id: String) async throws -> PairingStatus

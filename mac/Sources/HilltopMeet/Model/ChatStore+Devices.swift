@@ -130,6 +130,9 @@ extension ChatStore {
             )
             account = created
             removalNotice = nil
+            if savesPasswordsToKeychain {
+                PasswordVault.save(username: created.username ?? trimmedUser, password: password, server: created.homeServer ?? (trimmedServer.isEmpty ? profile.server : trimmedServer))
+            }
             await refreshDevices()
             await refreshEmailStatus()
             if !trimmedEmail.isEmpty {
@@ -238,8 +241,31 @@ extension ChatStore {
         defer { accountBusy = false }
         do {
             try await source.changePassword(current: current, new: new)
+            if savesPasswordsToKeychain {
+                PasswordVault.save(username: account.username ?? "", password: new, server: account.homeServer ?? profile.server)
+            }
             return true
         } catch {
+            accountProblem = ChatProblem.of(error).message
+            return false
+        }
+    }
+
+    public func deleteAccount(password: String) async -> Bool {
+        guard !accountBusy else { return false }
+        guard !password.isEmpty else {
+            accountProblem = "Enter your password."
+            return false
+        }
+        accountBusy = true
+        accountProblem = nil
+        defer { accountBusy = false }
+        do {
+            try await source.deleteAccount(password: password)
+            clearLocalAccountState(notice: nil)
+            return true
+        } catch {
+            if error is CancellationError || Task.isCancelled { return false }
             accountProblem = ChatProblem.of(error).message
             return false
         }
@@ -488,6 +514,9 @@ extension ChatStore {
             arrivalMode = nil
             pendingPairingSheet = false
             removalNotice = nil
+            if savesPasswordsToKeychain {
+                PasswordVault.save(username: res.account.username ?? trimmedID, password: newPassword, server: res.account.homeServer ?? (server.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? profile.server : server))
+            }
             await load()
             await refreshDevices()
             await refreshEmailStatus()

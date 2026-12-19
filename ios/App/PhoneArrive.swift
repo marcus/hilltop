@@ -177,6 +177,7 @@ private struct PasswordEntry: View {
     let label: String
     @Binding var text: String
     @Binding var revealed: Bool
+    var contentType: UITextContentType? = .password
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -190,6 +191,7 @@ private struct PasswordEntry: View {
                     SecureField(label, text: $text, prompt: Text(label).foregroundStyle(Color(theme.secondary)))
                 }
             }
+            .textContentType(contentType)
             .foregroundStyle(Color(theme.ink))
             .focused($focused)
             Button {
@@ -353,7 +355,7 @@ private struct PhoneAlreadyUse: View {
                         Entry(label: "6\u{2011}digit code", text: $resetCode)
                             .keyboardType(.numberPad)
                             .textContentType(.oneTimeCode)
-                        PasswordEntry(label: "New password", text: $resetPassword, revealed: $revealResetPassword)
+                        PasswordEntry(label: "New password", text: $resetPassword, revealed: $revealResetPassword, contentType: .newPassword)
                         Button {
                             resetPassword = PasswordGenerator.generate()
                             revealResetPassword = true
@@ -366,7 +368,7 @@ private struct PhoneAlreadyUse: View {
                             Task { _ = await store.finishPasswordReset(identifier: resetIdentifier, code: resetCode, newPassword: resetPassword) }
                         }
                     } else {
-                        Text("Enter your username or email to get a 6\u{2011}digit code.")
+                        Text("Enter your username or email to get a 6\u{2011}digit reset code.")
                             .font(.secondaryText)
                             .foregroundStyle(Color(theme.secondary))
                             .multilineTextAlignment(.center)

@@ -14,6 +14,7 @@ struct PhoneDevicesSection: View {
         case removeDevice(DeviceInfo)
         case changePassword
         case email
+        case deleteAccount
 
         var id: String {
             switch self {
@@ -23,6 +24,7 @@ struct PhoneDevicesSection: View {
             case .removeDevice(let d): "remove-\(d.id)"
             case .changePassword: "changePassword"
             case .email: "email"
+            case .deleteAccount: "deleteAccount"
             }
         }
     }
@@ -172,6 +174,13 @@ struct PhoneDevicesSection: View {
         }
         .foregroundStyle(Color(theme.alert))
         .frame(minHeight: 44)
+
+        Button("Delete Account…", role: .destructive) {
+            store.accountProblem = nil
+            sheet = .deleteAccount
+        }
+        .foregroundStyle(Color(theme.alert))
+        .frame(minHeight: 44)
     }
 }
 
@@ -182,6 +191,7 @@ struct PhonePasswordField: View {
     let label: String
     @Binding var text: String
     @Binding var revealed: Bool
+    var contentType: UITextContentType? = .password
     var onGenerate: (() -> Void)?
 
     var body: some View {
@@ -195,6 +205,7 @@ struct PhonePasswordField: View {
                     SecureField(label, text: $text, prompt: Text(label).foregroundStyle(Color(theme.secondary)))
                 }
             }
+            .textContentType(contentType)
             .foregroundStyle(Color(theme.ink))
 
             Button {
@@ -318,7 +329,7 @@ struct PhoneCreateAccountSheet: View {
                                 .autocorrectionDisabled()
                                 .textContentType(.username)
                                 .foregroundStyle(Color(theme.ink))
-                            PhonePasswordField(label: "Password", text: $password, revealed: $revealPassword, onGenerate: {})
+                            PhonePasswordField(label: "Password", text: $password, revealed: $revealPassword, contentType: .newPassword, onGenerate: {})
                         }
                         Section {
                             TextField("Email (optional)", text: $email, prompt: Text("Email (optional)").foregroundStyle(Color(theme.secondary)))
@@ -456,6 +467,7 @@ struct PhoneSignInSheet: View {
                                     TextField("Paste pairing link", text: $pairingURL, prompt: Text("Paste pairing link").foregroundStyle(Color(theme.secondary)))
                                         .textInputAutocapitalization(.never)
                                         .autocorrectionDisabled()
+                                        .textContentType(.URL)
                                         .keyboardType(.URL)
                                         .foregroundStyle(Color(theme.ink))
                                     Button(store.signInButtonTitle) { pair(with: pairingURL) }
@@ -551,7 +563,7 @@ struct PhoneAddDeviceSheet: View {
                     } else if let session = store.activePairing {
                         QRCodeView(text: session.url, size: 220)
                             .padding(.top, 12)
-                        Text("On your other device, choose I Already Use Hilltop, then scan this code.")
+                        Text("On your other device, choose I Already Use Hilltop, then scan this code or paste the pairing link.")
                             .font(.secondaryText)
                             .foregroundStyle(Color(theme.secondary))
                             .multilineTextAlignment(.center)
@@ -559,7 +571,7 @@ struct PhoneAddDeviceSheet: View {
                             UIPasteboard.general.string = session.url
                             copied = true
                         } label: {
-                            Text(copied ? "Copied" : "Copy Code")
+                            Text(copied ? "Copied" : "Copy Pairing Link")
                                 .font(.button)
                                 .foregroundStyle(Color(theme.ink))
                                 .frame(maxWidth: .infinity, minHeight: 50)
@@ -646,7 +658,7 @@ struct PhoneRemoveDeviceSheet: View {
                         Toggle("Also change my password", isOn: $changePassword)
                             .tint(Color(theme.button))
                         if changePassword {
-                            PhonePasswordField(label: "New password", text: $newPassword, revealed: $revealNewPassword, onGenerate: {})
+                            PhonePasswordField(label: "New password", text: $newPassword, revealed: $revealNewPassword, contentType: .newPassword, onGenerate: {})
                         }
                     } footer: {
                         Text("Suggested if \(device.displayName) was lost or stolen.")
@@ -707,7 +719,7 @@ struct PhoneChangePasswordSheet: View {
                         PhonePasswordField(label: "Current password", text: $current, revealed: $revealCurrent)
                     }
                     Section("New Password") {
-                        PhonePasswordField(label: "New password", text: $next, revealed: $revealNext, onGenerate: {})
+                        PhonePasswordField(label: "New password", text: $next, revealed: $revealNext, contentType: .newPassword, onGenerate: {})
                     }
                     if let problem = store.accountProblem {
                         Section { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
@@ -729,6 +741,62 @@ struct PhoneChangePasswordSheet: View {
             .scrollContentBackground(.hidden)
             .background(Color(theme.sidebar))
             .navigationTitle("Change Password")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }.tint(Color(theme.ink))
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Delete Account Sheet
+
+struct PhoneDeleteAccountSheet: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    @Bindable var store: ChatStore
+
+    @State private var password = ""
+    @State private var revealPassword = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Group {
+                    Section {
+                        Text("Deleting your account permanently removes your username, recovery email, and synced device list from the server and clears chats on this iPhone. Other people’s chats stay intact.")
+                            .font(.secondaryText)
+                            .foregroundStyle(Color(theme.secondary))
+                    }
+                    Section("Your Password") {
+                        PhonePasswordField(label: "Password", text: $password, revealed: $revealPassword, contentType: .password)
+                    }
+                    if let problem = store.accountProblem {
+                        Section { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
+                    }
+                    let canDelete = !store.accountBusy && !password.isEmpty
+                    Section {
+                        Button(store.accountBusy ? "Deleting…" : "Delete Account", role: .destructive) {
+                            Task {
+                                if await store.deleteAccount(password: password) {
+                                    dismiss()
+                                }
+                            }
+                        }
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Color(canDelete ? theme.alert : theme.secondary))
+                        .disabled(!canDelete)
+                        .frame(minHeight: 44)
+                    }
+                }
+                .listRowBackground(Color(theme.field))
+                .listRowSeparatorTint(Color(theme.outline).opacity(0.5))
+            }
+            .scrollContentBackground(.hidden)
+            .background(Color(theme.sidebar))
+            .navigationTitle("Delete Account?")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -858,7 +926,7 @@ struct PhoneForgotPasswordSections: View {
                     .keyboardType(.numberPad)
                     .textContentType(.oneTimeCode)
                     .foregroundStyle(Color(theme.ink))
-                PhonePasswordField(label: "New password", text: $newPassword, revealed: $revealPassword, onGenerate: {})
+                PhonePasswordField(label: "New password", text: $newPassword, revealed: $revealPassword, contentType: .newPassword, onGenerate: {})
             }
         } else {
             Section {

@@ -39,11 +39,18 @@ private struct EntryField: View {
     let label: String
     @Binding var text: String
     var icon: String?
+    #if os(macOS)
+    var contentType: NSTextContentType? = nil
+    #endif
     @FocusState private var focused: Bool
     var body: some View {
         HStack(spacing: 10) {
             if let icon { MemberIcon(name: icon, kind: .person, size: 32) }
+            #if os(macOS)
+            PlainField(label: label, text: $text).font(.screenControl).textContentType(contentType).focused($focused)
+            #else
             PlainField(label: label, text: $text).font(.screenControl).focused($focused)
+            #endif
         }
         .padding(.leading, icon == nil ? 18 : 6).padding(.trailing, 16).frame(height: 44)
         .background {
@@ -82,7 +89,7 @@ struct JoinView: View {
                     Proceed(title: joining.busy ? "Joining…" : "Join", ready: !joining.busy && !store.keep.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, action: join)
                 }
             } else {
-                Welcome(title: "Join with a link", problem: joining.problem) {
+                Welcome(title: "Join with a Link", problem: joining.problem) {
                     if joining.busy {
                         ProgressView().controlSize(.small).accessibilityLabel("Opening the invitation")
                     } else {
@@ -114,7 +121,7 @@ struct StartView: View {
     @State private var asksTitle = false
 
     var body: some View {
-        Welcome(title: store.isNew ? "Welcome to Hilltop" : "New chat", problem: store.problem) {
+        Welcome(title: store.isNew ? "Welcome to Hilltop" : "New Chat", problem: store.problem) {
             if store.isNew, let notice = store.removalNotice {
                 Text(notice)
                     .font(.secondaryText)
@@ -161,6 +168,7 @@ private struct PasswordEntryField: View {
     let label: String
     @Binding var text: String
     @Binding var revealed: Bool
+    var contentType: NSTextContentType? = .password
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -175,6 +183,7 @@ private struct PasswordEntryField: View {
                         .foregroundStyle(Color(theme.ink))
                 }
             }
+            .textContentType(contentType)
             .focused($focused)
             Button {
                 revealed.toggle()
@@ -217,7 +226,7 @@ struct AlreadyUseView: View {
             switch mode {
             case .menu:
                 Welcome(title: "I Already Use Hilltop", problem: store.accountProblem) {
-                    Proceed(title: "Use a Pairing Code", ready: true) {
+                    Proceed(title: "Use a Pairing Link", ready: true) {
                         store.accountProblem = nil
                         store.arrivalMode = .scanQR
                     }
@@ -263,7 +272,7 @@ struct AlreadyUseView: View {
                             .foregroundStyle(Color(theme.secondary))
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
-                        EntryField(label: "Paste pairing link", text: $pairingInput)
+                        EntryField(label: "Paste pairing link", text: $pairingInput, contentType: .URL)
                             .onSubmit(pair)
                             .onChange(of: pairingInput) { _, text in
                                 if PairingLink.isWhole(text) { pair() }
@@ -282,8 +291,8 @@ struct AlreadyUseView: View {
                 }
             case .signIn:
                 Welcome(title: "Sign In", problem: store.accountProblem) {
-                    EntryField(label: "Username", text: $username)
-                    PasswordEntryField(label: "Password", text: $password, revealed: $revealPassword)
+                    EntryField(label: "Username", text: $username, contentType: .username)
+                    PasswordEntryField(label: "Password", text: $password, revealed: $revealPassword, contentType: .password)
                     Proceed(title: store.accountBusy ? "Signing In…" : "Sign In",
                             ready: !store.accountBusy && !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty,
                             action: signIn)
@@ -304,8 +313,8 @@ struct AlreadyUseView: View {
                             .font(.secondaryText)
                             .foregroundStyle(Color(theme.secondary))
                             .multilineTextAlignment(.center)
-                        EntryField(label: "6\u{2011}digit code", text: $resetCode)
-                        PasswordEntryField(label: "New password", text: $resetPassword, revealed: $revealResetPassword)
+                        EntryField(label: "6\u{2011}digit code", text: $resetCode, contentType: .oneTimeCode)
+                        PasswordEntryField(label: "New password", text: $resetPassword, revealed: $revealResetPassword, contentType: .newPassword)
                         Button("Make a Strong Password") {
                             resetPassword = PasswordGenerator.generate()
                             revealResetPassword = true
@@ -317,7 +326,7 @@ struct AlreadyUseView: View {
                                 ready: !store.accountBusy && resetCode.trimmingCharacters(in: .whitespacesAndNewlines).count == 6 && !resetPassword.isEmpty,
                                 action: finishReset)
                     } else {
-                        Text("Enter your username or email to receive a 6\u{2011}digit code.")
+                        Text("Enter your username or email to get a 6\u{2011}digit reset code.")
                             .font(.secondaryText)
                             .foregroundStyle(Color(theme.secondary))
                             .multilineTextAlignment(.center)

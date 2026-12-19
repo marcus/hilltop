@@ -12,6 +12,7 @@ struct HilltopApp: App {
         let folder = Place.folder
         let store = ChatStore(source: CommandSource(runner: LinkedRunner(profileFolder: folder.appendingPathComponent("profile"))), file: folder.appendingPathComponent("app/window.json"))
         store.restsOnList = true
+        store.savesPasswordsToKeychain = true
         _store = State(initialValue: store)
     }
 

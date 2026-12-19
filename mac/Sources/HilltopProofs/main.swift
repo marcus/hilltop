@@ -116,6 +116,9 @@ import SwiftUI
     let iphone = signedIn.devicesList.first { !$0.isCurrent } ?? DeviceInfo(id: "dev-iphone", name: "Sam’s iPhone", kind: "iphone")
     try await shoot(RemoveDeviceSheet(store: signedIn, device: iphone, close: {}).modifier(Themed()), "devices-remove-device", to: out, size: NSSize(width: 420, height: 380))
 
+    // 7b. Delete Account sheet
+    try await shoot(DeleteAccountSheet(store: signedIn, close: {}).modifier(Themed()), "devices-delete-account", to: out, size: NSSize(width: 420, height: 310))
+
     // 8. Welcome screen with "I Already Use Hilltop"
     let welcome = await store(SampleSource())
     welcome.keep.icon = "bird-3"

@@ -78,6 +78,8 @@ struct PhoneSettings: View {
                 PhoneChangePasswordSheet(store: store)
             case .email:
                 PhoneRecoveryEmailSheet(store: store)
+            case .deleteAccount:
+                PhoneDeleteAccountSheet(store: store)
             }
         }
         .confirmationDialog("Sign out of this iPhone?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
@@ -122,6 +124,9 @@ struct PhoneSettings: View {
             case "settings-recovery-email":
                 while !store.isSignedIn { try? await Task.sleep(for: .milliseconds(20)) }
                 deviceSheet = .email
+            case "settings-delete-account":
+                while !store.isSignedIn { try? await Task.sleep(for: .milliseconds(20)) }
+                deviceSheet = .deleteAccount
             default: break
             }
         }
