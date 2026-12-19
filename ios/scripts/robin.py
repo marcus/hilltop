@@ -13,6 +13,7 @@ run("server", "use", server)
 run("name", "Robin")
 chat = run("start", "Tiny Kart", "--icon", "bird-1")["id"]
 run("send", chat, "The track editor lands this week.")
+run("bring", chat, "--agent", "Finch", "--icon", "comet-1")
 with open(link_file, "w") as out:
     out.write(run("invite", chat, "--history", "all")["url"])
 

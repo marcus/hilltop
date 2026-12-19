@@ -21,6 +21,8 @@ struct PhoneComposer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            // Both words have to stay on one line, so the largest sizes stop here.
+            if chat.agentsPaused == true { PausedAgents(store: store, chat: chat).dynamicTypeSize(...DynamicTypeSize.accessibility2).transition(motion.rise) }
             if let problem = store.problem {
                 Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)).padding(.horizontal, 16).fixedSize(horizontal: false, vertical: true)
             }
@@ -44,6 +46,7 @@ struct PhoneComposer: View {
         }
         .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 8)
         .animation(motion.quick, value: names.map(\.id))
+        .animation(motion.quick, value: chat.agentsPaused)
         .sensoryFeedback(.impact(weight: .light), trigger: sent)
     }
 

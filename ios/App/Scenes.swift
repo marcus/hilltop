@@ -36,6 +36,9 @@ enum Scenes {
             case "add": store.show("kart"); try? await Task.sleep(for: .milliseconds(300)); store.adding = .both
             case "info-link": store.show("kart"); store.showsInfo = true; try? await Task.sleep(for: .seconds(1)); await store.open(link: Sample.link)
             case "settings-link": try? await Task.sleep(for: .seconds(1)); await store.open(link: Sample.link)
+            case "paused": store.show("kart"); store.setPaused("kart", true)
+            case "paused-draft": store.show("kart"); store.setPaused("kart", true); store.keep.drafts["kart"] = "Nobody wake Finch, but what if the last corner had a windmill you could drift through?\nI can sketch it tonight."
+            case "paused-info": store.show("kart"); store.setPaused("kart", true); store.showsInfo = true
             case "left": store.show("kart"); await store.leave()
             case "long", "many", "files": store.show("kart")
             case "long-info": store.show("kart"); store.showsInfo = true

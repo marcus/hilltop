@@ -31,7 +31,15 @@ struct PhoneInfo: View {
                     if chat.isActive { name }
                     members
                     if !links.isEmpty { invitations }
-                    if chat.isActive { if store.permission != nil { notifications }; leave }
+                    if chat.isActive {
+                        if chat.canPauseAgents || store.permission != nil {
+                            VStack(alignment: .leading, spacing: 8) {
+                                if chat.canPauseAgents { pause }
+                                if store.permission != nil { notifications }
+                            }
+                        }
+                        leave
+                    }
                 }
                 .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             }
@@ -129,6 +137,18 @@ struct PhoneInfo: View {
         let from = link.mine == true ? "From you" : "From \(link.madeBy ?? "someone")"
         guard let expires = link.expires, expires > 0 else { return from }
         return "\(from), until \(Date(milliseconds: expires).formatted(.dateTime.month(.abbreviated).day()))"
+    }
+
+    private var pause: some View {
+        Toggle(isOn: Binding { chat.agentsPaused == true } set: { store.setPaused(chat.id, $0) }) {
+            HStack(spacing: 12) {
+                Image(systemName: "pause.circle").font(.toolSymbol).frame(width: 40)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Pause Agents").font(.button)
+                    Text("They wake only when mentioned").font(.secondaryText).foregroundStyle(Color(theme.secondary))
+                }
+            }.foregroundStyle(Color(theme.ink))
+        }.tint(Color(theme.button)).frame(minHeight: 52)
     }
 
     @ViewBuilder private var notifications: some View {

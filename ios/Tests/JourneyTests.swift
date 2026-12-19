@@ -43,6 +43,18 @@ import XCTest
         XCTAssertEqual(box.value as? String, "", "the box empties when its words are sent")
         keep("chat")
 
+        // Agents can be paused in Chat Info and resumed above the message box.
+        app.navigationBars.buttons["Chat Info"].firstMatch.tap()
+        let pause = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Pause Agents'")).firstMatch
+        appears(pause, "the pause switch")
+        pause.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        app.buttons["Close Chat Info"].tap()
+        hears("Sam paused agents")
+        keep("paused")
+        tap(app.buttons["Resume Agents"])
+        hears("Sam resumed agents")
+        XCTAssertFalse(app.buttons["Resume Agents"].exists)
+
         // Put away the moment a message is sent. It still goes, and what was said meanwhile is here on the way back.
         box.tap(); box.typeText("Back in a minute")
         app.buttons["Send"].tap()

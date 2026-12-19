@@ -4,6 +4,11 @@ import SwiftUI
 struct PausedAgents: View {
     @Environment(\.theme) private var theme
     let store: ChatStore, chat: Chat
+    #if os(macOS)
+    private static let height: CGFloat = 32
+    #else
+    private static let height: CGFloat = 44
+    #endif
 
     var body: some View {
         HStack(spacing: 8) {
@@ -16,10 +21,10 @@ struct PausedAgents: View {
             .accessibilityHint("Mention an agent to wake it")
             .frame(maxWidth: .infinity, alignment: .leading)
             Button("Resume") { store.setPaused(chat.id, false) }
-                .buttonStyle(.plain).font(.button).foregroundStyle(Color(theme.accent)).fixedSize()
+                .buttonStyle(.plain).font(.button).foregroundStyle(Color(theme.accent)).fixedSize().frame(minHeight: Self.height).contentShape(Rectangle())
                 .accessibilityLabel("Resume Agents").help("Resume Agents")
         }
-        .padding(.horizontal, 12).frame(height: 32)
+        .padding(.horizontal, Self.height * 3 / 8).frame(minHeight: Self.height)
         .background(Color(theme.sidebar), in: Capsule())
         .help("Mention an agent to wake it")
     }
