@@ -5,6 +5,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 ## Next
 
 - The iPhone app no longer closes by itself now and then when a message gets its first reply.
+- The conversation keeps its place on the Mac. With **Reduce Motion** on, opening **Chat Info** could leave it blank. Now what you’re reading stays where it is when a panel opens, when the window changes size and when earlier messages come in, and long chats resize more smoothly.
 
 ## 0.13.2 · December 18, 2026
 

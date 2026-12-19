@@ -1,0 +1,388 @@
+#if os(macOS)
+import SwiftUI
+
+/// The rows of a conversation, laid out from where you are: up from the end, or out from the message you're reading.
+///
+/// A row is made when it comes near, and every row on screen has its real height. Heights further away are guesses,
+/// and nothing on screen is placed by them. So a new size, a new message or an earlier page is right in one step.
+struct TalkList<Row: View>: NSViewRepresentable {
+    /// From the oldest to the newest, then whatever belongs at the end.
+    let rows: [String]
+    /// Rows that can't hold the reader's place, such as a button.
+    var loose: Set<String> = []
+    /// A few rows start at the top instead of resting on the message box.
+    var fromTop = false
+    /// When this changes at the end, the rows above make room smoothly.
+    var glides: [String] = []
+    let place: TalkPlace
+    @ViewBuilder let row: (Int) -> Row
+
+    func makeNSView(context: Context) -> TalkScroll {
+        let list = TalkScroll()
+        place.list = list; list.place = place
+        return list
+    }
+    func updateNSView(_ list: TalkScroll, context: Context) {
+        var environment = context.environment
+        environment.listEdges = list.edges
+        let row = row, surroundings = environment
+        list.update(rows, loose: loose, fromTop: fromTop, glides: glides, motion: environment.motion) { i in TalkRow(content: { AnyView(row(i)) }, environment: surroundings) }
+    }
+    static func dismantleNSView(_ list: TalkScroll, coordinator: ()) { list.empty() }
+}
+
+/// Where someone is in a conversation, and the ways to take them somewhere else.
+@MainActor @Observable final class TalkPlace {
+    fileprivate(set) var atEnd = true
+    @ObservationIgnored fileprivate weak var list: TalkScroll?
+    func toEnd() { list?.toEnd() }
+    /// Keeps this row where it is while others come in around it.
+    func hold(_ id: String) { list?.hold(id) }
+}
+
+/// One row in a view of its own, with everything the conversation knows about its surroundings.
+struct TalkRow: View {
+    let content: () -> AnyView
+    let environment: EnvironmentValues
+    var grew: (CGFloat) -> Void = { _ in }
+    var body: some View {
+        content()
+            .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { grew($0) }
+            .frame(maxHeight: .infinity, alignment: .top)
+            .transformEnvironment(\.self) { own in
+                // Whether anyone listens is for each view to say. With the conversation's answer, the row would be silent.
+                let spoken = own.accessibilityEnabled
+                own = environment; own.accessibilityEnabled = spoken
+            }
+    }
+}
+
+final class TalkScroll: NSScrollView {
+    /// Every step of scrolling comes by here first, so a row is there before it shows.
+    override class var isCompatibleWithResponsiveScrolling: Bool { false }
+    /// Code and wide tables scroll sideways by themselves. Up and down over them is for the conversation.
+    override func wantsForwardedScrollEvents(for axis: NSEvent.GestureAxis) -> Bool { axis == .vertical }
+
+    private final class Made {
+        let host: NSHostingController<TalkRow>
+        /// What its height was measured for. Nil once its words may have changed.
+        var width: CGFloat?
+        init(_ row: TalkRow) { host = NSHostingController(rootView: row); host.sizingOptions = []; host.safeAreaRegions = [] }
+    }
+    private final class Page: NSView {
+        override var isFlipped: Bool { true }
+        private var spoken: [Spoken] = []
+        /// Rows are made in any order, and read from top to bottom. A message speaks for itself, with no group around it.
+        override func accessibilityChildren() -> [Any]? {
+            spoken = subviews.sorted { $0.frame.minY < $1.frame.minY }.flatMap { row in
+                (row.accessibilityChildren() as? [NSObject] ?? []).map { child in spoken.first { $0.says === child } ?? Spoken(child, in: row) }
+            }
+            return spoken
+        }
+        override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+            (accessibilityChildren() as? [Spoken])?.first { $0.accessibilityFrame().contains(point) } ?? super.accessibilityHitTest(point)
+        }
+    }
+
+    fileprivate weak var place: TalkPlace?
+    let edges = ListEdges()
+    private let page = Page()
+    private var ids: [String] = [], index: [String: Int] = [:], loose: Set<String> = []
+    /// Real for rows that are made and measured for this width. Otherwise what they were, or what messages usually are.
+    private var heights: [CGFloat] = []
+    private var measured: Set<String> = [], usual = CGFloat(80)
+    /// Where each row starts in the document. These numbers only mean something next to each other: the document grows up as well as down.
+    private var tops: [CGFloat] = []
+    private var made: [String: Made] = [:]
+    /// Rows came or went since VoiceOver was last told.
+    private var others = false
+    private var content: (Int) -> TalkRow = { _ in TalkRow(content: { AnyView(EmptyView()) }, environment: EnvironmentValues()) }
+    private var fromTop = false, motion = Motion(reduced: true), glides: [String] = []
+
+    /// What is showing, as of the last layout.
+    private var top = CGFloat.zero, room = CGSize.zero
+    private var atEnd = true { didSet { if atEnd != oldValue { tell() } } }
+    /// The message someone is reading, and how far down it starts. Less than nothing when some of it has gone by.
+    private var reading: (id: String, down: CGFloat)?
+    /// What came before that message has changed, and with it maybe its name or date. Its words stay, so it is held by its foot.
+    private var byFoot = false
+    private var arranging = false
+    /// Pulled past an end, which comes back by itself.
+    private var pulled = false
+    /// The way to the end, from this far above it.
+    private var glide: (from: CGFloat, since: CFTimeInterval, spring: Spring)?
+    private var link: CADisplayLink?
+    private var resized = ContinuousClock.now
+
+    init() {
+        super.init(frame: .zero)
+        drawsBackground = false; borderType = .noBorder; automaticallyAdjustsContentInsets = false
+        hasVerticalScroller = true; autohidesScrollers = true; horizontalScrollElasticity = .none
+        documentView = page
+        edges.frame = { [weak self] in self.flatMap { $0.window?.contentView?.convert($0.bounds, from: $0) } }
+        contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(moved), name: NSView.boundsDidChangeNotification, object: contentView)
+    }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    // MARK: What is in it
+
+    func update(_ new: [String], loose: Set<String>, fromTop: Bool, glides: [String], motion: Motion, content: @escaping (Int) -> TalkRow) {
+        self.loose = loose; self.fromTop = fromTop; self.motion = motion; self.content = content
+        let was = ids, last = was.dropLast().last
+        if new != was {
+            let known = Dictionary(zip(was, heights)) { a, _ in a }
+            let next = Dictionary(new.enumerated().map { ($1, $0) }) { a, _ in a }
+            if let r = reading, let i = index[r.id] {
+                // Someone who was reading a message that is gone stays with the next one.
+                if let stays = was[i...].first(where: { next[$0] != nil && !loose.contains($0) }) ?? was[..<i].last(where: { next[$0] != nil }) {
+                    if stays != r.id { hold(stays) } else if i > 0 ? next[was[i - 1]] != next[r.id]! - 1 : next[r.id]! > 0 { byFoot = true }
+                } else { reading = nil; atEnd = true }
+            }
+            ids = new; index = next; measured.formIntersection(new); heights = new.map { measured.contains($0) ? known[$0]! : usual }
+            for id in made.keys where next[id] == nil { unmake(id) }
+            spread()
+        }
+        for (id, one) in made { one.width = nil; one.host.rootView = row(index[id]!) }
+        if glides != self.glides, !was.isEmpty, last == new.dropLast().last, atEnd, let id = last, let i = index[id], i < tops.count { glideFrom = (id, tops[i] + heights[i] - top) }
+        self.glides = glides
+        needsLayout = true
+    }
+    /// Where the last message ended on screen before the rows after it changed.
+    private var glideFrom: (id: String, foot: CGFloat)?
+
+    private func row(_ i: Int) -> TalkRow {
+        var row = content(i); let id = ids[i]
+        row.grew = { [weak self] height in self?.grew(id, height) }
+        return row
+    }
+    /// Something in a row changed its height without the conversation knowing.
+    private func grew(_ id: String, _ height: CGFloat) {
+        guard let one = made[id], let width = one.width, width == contentView.bounds.width, let i = index[id], abs(whole(height) - heights[i]) > 0.5 else { return }
+        one.width = nil; needsLayout = true
+    }
+    private func unmake(_ id: String) { made.removeValue(forKey: id)?.host.view.removeFromSuperview(); others = true }
+    func empty() { link?.invalidate(); link = nil; for id in Array(made.keys) { unmake(id) } }
+
+    /// Makes the row if it has to, and gives it its real height.
+    private func measure(_ i: Int, _ width: CGFloat) {
+        let one = made[ids[i]] ?? { let one = Made(row(i)); made[ids[i]] = one; others = true; page.addSubview(one.host.view); return one }()
+        guard one.width != width else { return }
+        one.width = width; measured.insert(ids[i])
+        heights[i] = whole(one.host.sizeThatFits(in: NSSize(width: width, height: 0)).height)
+    }
+    private func whole(_ height: CGFloat) -> CGFloat { let scale = window?.backingScaleFactor ?? 2; return (height * scale).rounded(.up) / scale }
+
+    // MARK: Where it is
+
+    /// Gives every row its place next to one that keeps its own.
+    private func spread(from base: Int, at y: CGFloat) {
+        if tops.count != heights.count { tops = heights }
+        tops[base] = y
+        var up = y; for i in stride(from: base - 1, through: 0, by: -1) { up -= heights[i]; tops[i] = up }
+        var down = y; for i in base..<heights.count { tops[i] = down; down += heights[i] }
+    }
+    /// The same, with the row that should stay.
+    private func spread() {
+        guard !ids.isEmpty else { tops = []; return }
+        let (base, y) = held()
+        spread(from: base, at: y)
+    }
+    /// The row that stays where it is, and where that is.
+    private func held() -> (row: Int, y: CGFloat) {
+        if !atEnd, let r = reading, let i = index[r.id] { return (i, top + whole(r.down)) }
+        return (ids.count - 1, top + room.height - heights[ids.count - 1])
+    }
+    /// The rows that are made, for tests.
+    var rowFrames: [String: NSRect] { made.mapValues(\.host.view.frame) }
+    private var start: CGFloat { tops.first ?? 0 }
+    private var end: CGFloat { (tops.last ?? 0) + (heights.last ?? 0) }
+
+    override func setFrameSize(_ size: NSSize) { super.setFrameSize(size); needsLayout = true }
+    override func tile() { super.tile(); if !arranging { needsLayout = true } }
+    override func layout() {
+        super.layout()
+        arrange()
+        // A scroll bar that always shows comes and goes with the height, and takes some of the width.
+        if contentView.bounds.size != room { arrange() }
+    }
+
+    /// Someone scrolled. A new size moves what is showing too, and the layout that follows takes care of that.
+    @objc private func moved() {
+        guard !arranging, !ids.isEmpty, contentView.bounds.size == room, contentView.bounds.minY != top else { return }
+        stopGliding()
+        arrange(scrolled: true)
+    }
+
+    private func arrange(scrolled: Bool = false) {
+        guard !arranging, !ids.isEmpty, contentView.bounds.width > 0, contentView.bounds.height > 0 else { return }
+        arranging = true; defer { arranging = false }
+        let size = contentView.bounds.size, count = ids.count
+        if size.width != room.width { resized = .now }
+
+        var base: Int, y: CGFloat
+        pulled = false
+        if tops.count != count { room = size; spread() }
+        if scrolled {
+            let from = start, to = end
+            top = contentView.bounds.minY
+            pulled = top < from - 0.01 || top + size.height > to + 0.01
+            let shown = (0..<count).filter { tops[$0] < top + size.height && tops[$0] + heights[$0] > top }
+            base = shown.first { made[ids[$0]] != nil } ?? shown.first ?? (top < from ? 0 : count - 1)
+            y = tops[base]
+        } else {
+            base = held().row
+            let before = heights[base]
+            measure(base, size.width)
+            if !atEnd, let r = reading {
+                // In a new width the same part of a long message is at the top. In the same width, the same words are.
+                if r.down < 0, size.width != room.width || -r.down >= heights[base] { reading!.down *= heights[base] / max(before, 1) }
+                else if byFoot { reading!.down += before - heights[base] }
+            }
+            y = held().y
+        }
+        byFoot = false
+        room = size
+        measure(base, size.width)
+
+        // Outward from that row, until everything on screen is real.
+        var low = base, high = base, above = y, below = y + heights[base]
+        if !scrolled, atEnd { top = below - size.height - toGo(size, below) }
+        while true {
+            while above > top, low > 0 { low -= 1; measure(low, size.width); above -= heights[low] }
+            while below < top + size.height, high < count - 1 { high += 1; measure(high, size.width); below += heights[high] }
+            let from = above - heights[..<low].reduce(0, +), to = below + heights[(high + 1)...].reduce(0, +)
+            let rests = to - from < size.height ? (fromTop ? from : to - size.height) : min(max(top, from), to - size.height)
+            if rests == top || pulled { break }
+            top = rests
+        }
+        spread(from: base, at: y)
+
+        let edge = NSRect(x: 0, y: top - size.height, width: size.width, height: size.height * 3)
+        for (id, one) in made {
+            let i = index[id]!, frame = NSRect(x: 0, y: tops[i], width: one.width ?? size.width, height: heights[i])
+            if frame.intersects(edge) { if one.host.view.frame != frame { one.host.view.frame = frame } } else { unmake(id) }
+        }
+        let from = pulled ? start : min(start, top), all = NSRect(x: 0, y: from, width: size.width, height: (pulled ? end : max(end, top + size.height)) - from)
+        if page.frame != all { page.frame = all; page.setBoundsOrigin(all.origin) }
+        if contentView.bounds.minY != top { contentView.setBoundsOrigin(NSPoint(x: 0, y: top)) }
+        reflectScrolledClipView(contentView)
+
+        if glide == nil { atEnd = end - size.height - top <= 2 }
+        if scrolled || reading == nil { read() }
+        if others { others = false; NSAccessibility.post(element: page, notification: .layoutChanged) }
+        lookAhead()
+    }
+
+    /// The first message that starts on screen is the one being read, unless one before it fills most of the window.
+    private func read() {
+        let shown = ids.indices.filter { tops[$0] + heights[$0] > top && tops[$0] < top + room.height && !loose.contains(ids[$0]) }
+        guard let first = shown.first else { reading = nil; return }
+        if let starts = shown.first(where: { tops[$0] >= top }), tops[starts] - top < room.height / 2 { reading = (ids[starts], tops[starts] - top) }
+        else { reading = (ids[first], tops[first] - top) }
+    }
+    func hold(_ id: String) { if let i = index[id], i < tops.count { reading = (id, tops[i] - top) } }
+
+    private func tell() { let now = atEnd; DispatchQueue.main.async { [weak self] in if self?.atEnd == now, self?.place?.atEnd != now { self?.place?.atEnd = now } } }
+
+    /// Scrolls as little as it takes to have all of a row on screen, or its beginning.
+    fileprivate func show(_ row: NSView) {
+        let rests = min(max(row.frame.maxY - room.height, top), row.frame.minY)
+        guard rests != top else { return }
+        contentView.setBoundsOrigin(NSPoint(x: 0, y: rests)) // The same as scrolling there.
+    }
+
+    // MARK: Rows about to be needed
+
+    private var looking = false
+    private func lookAhead() {
+        guard !looking else { return }
+        looking = true
+        RunLoop.main.perform(inModes: [.common]) { [weak self] in MainActor.assumeIsolated { self?.look() } }
+    }
+    /// Makes the rows just out of sight, a few at a time, so scrolling finds them ready. Not while the size is changing.
+    private func look() {
+        looking = false
+        guard window != nil, !pulled, !ids.isEmpty, tops.count == ids.count, room == contentView.bounds.size else { return }
+        if .now - resized < .milliseconds(150) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.lookAhead() }; return }
+        let ahead = room.height / 2, began = ContinuousClock.now
+        let near = ids.indices.filter { tops[$0] < top + room.height + ahead && tops[$0] + heights[$0] > top - ahead && made[ids[$0]]?.width != room.width }
+        guard !near.isEmpty else { return guess() }
+        for i in near.sorted(by: { abs(tops[$0] - top) < abs(tops[$1] - top) }) where .now - began < .milliseconds(4) { measure(i, room.width) }
+        arrange()
+    }
+
+    /// Once things are calm, the scroll bar goes by the messages measured so far.
+    private func guess() {
+        let known = ids.indices.filter { measured.contains(ids[$0]) && !loose.contains(ids[$0]) }
+        let now = whole(known.map { heights[$0] }.reduce(0, +) / CGFloat(max(known.count, 1)))
+        guard !known.isEmpty, abs(now - usual) > usual / 10 else { return }
+        usual = now
+        for i in ids.indices where !measured.contains(ids[i]) { heights[i] = usual }
+        arrange()
+    }
+
+    // MARK: To the end
+
+    func toEnd() {
+        guard !ids.isEmpty else { return }
+        let far = min(end - room.height - top, room.height)
+        atEnd = true; reading = nil
+        if let spring = motion.reduced ? nil : Spring.smooth(duration: 0.24) as Spring?, far > 2, seen { start(gliding: far, spring) }
+        needsLayout = true
+    }
+    private func start(gliding far: CGFloat, _ spring: Spring) {
+        glide = (far, CACurrentMediaTime(), spring)
+        if link == nil { link = displayLink(target: self, selector: #selector(step)); link?.add(to: .main, forMode: .common) }
+    }
+    private var seen: Bool { window?.occlusionState.contains(.visible) == true }
+    private func stopGliding() { glide = nil; link?.invalidate(); link = nil }
+    @objc private func step() { needsLayout = true }
+    /// How far above the end to be right now.
+    private func toGo(_ size: CGSize, _ end: CGFloat) -> CGFloat {
+        if let (id, foot) = glideFrom {
+            glideFrom = nil
+            if !motion.reduced, seen, let i = index[id] {
+                let after = heights[(i + 1)...].reduce(0, +), moves = foot - (size.height - after)
+                if moves > 0.5, moves < size.height / 2 { start(gliding: moves, .smooth(duration: 0.16)) }
+            }
+        }
+        guard let glide else { return 0 }
+        let time = CACurrentMediaTime() - glide.since, left = glide.from * (1 - glide.spring.value(target: 1.0, time: time))
+        if left < 0.5 || time > 1 { stopGliding(); return 0 }
+        return whole(left)
+    }
+}
+
+/// What VoiceOver meets for a message. It is what the message says it is, and can also be scrolled to:
+/// SwiftUI offers that only inside its own scroll views, and without it VoiceOver would stop at the last row that is made.
+private final class Spoken: NSAccessibilityElement {
+    let says: NSObject
+    private weak var row: NSView?
+    private static let toVisible = NSAccessibility.Action(rawValue: "AXScrollToVisible")
+    init(_ says: NSObject, in row: NSView) { self.says = says; self.row = row }
+
+    private func ask<T>(_ what: String) -> T? { says.responds(to: NSSelectorFromString(what)) ? says.value(forKey: what) as? T : nil }
+    override func accessibilityParent() -> Any? { row?.superview }
+    override func accessibilityFrame() -> NSRect { ask("accessibilityFrame") ?? .zero }
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { ask("accessibilityRole") }
+    override func accessibilitySubrole() -> NSAccessibility.Subrole? { ask("accessibilitySubrole") }
+    override func accessibilityRoleDescription() -> String? { ask("accessibilityRoleDescription") }
+    override func accessibilityLabel() -> String? { ask("accessibilityLabel") }
+    override func accessibilityTitle() -> String? { ask("accessibilityTitle") }
+    override func accessibilityValue() -> Any? { ask("accessibilityValue") as Any? }
+    override func accessibilityHelp() -> String? { ask("accessibilityHelp") }
+    override func accessibilityChildren() -> [Any]? { ask("accessibilityChildren") }
+    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? { ask("accessibilityCustomActions") }
+    override func isAccessibilityEnabled() -> Bool { ask("isAccessibilityEnabled") ?? true }
+    override func accessibilityPerformPress() -> Bool { ask("accessibilityPerformPress") ?? false }
+    override func accessibilityPerformShowMenu() -> Bool { ask("accessibilityPerformShowMenu") ?? false }
+    override func accessibilityActionNames() -> [NSAccessibility.Action] { (ask("accessibilityActionNames") ?? []) + [Self.toVisible] }
+    override func accessibilityPerformAction(_ action: NSAccessibility.Action) {
+        if action == Self.toVisible { if let row { (row.enclosingScrollView as? TalkScroll)?.show(row) } }
+        else { says.perform(NSSelectorFromString("accessibilityPerformAction:"), with: action) }
+    }
+}
+#endif

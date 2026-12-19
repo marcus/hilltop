@@ -36,6 +36,12 @@ private struct MosaicLayout: Layout {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var listEdges: ListEdges? = nil
+}
+/// Where the list around a picture is in the window, when it isn't a scroll view of SwiftUI's.
+@MainActor final class ListEdges { var frame: () -> CGRect? = { nil } }
+
 /// One picture. Its place is kept from the start, so nothing moves when it arrives.
 private struct PictureTile: View {
     @Environment(\.theme) private var theme
@@ -43,6 +49,7 @@ private struct PictureTile: View {
     let store: ChatStore, file: Attachment, message: Message
     @Environment(\.inThread) private var thread
     private struct Place: Equatable { var frame = CGRect.zero, within: CGRect? }
+    @Environment(\.listEdges) private var edges
     @State private var place = Place()
 
     private var state: FileShelf.State? { store.files.states[file.id] }
@@ -79,7 +86,7 @@ private struct PictureTile: View {
     private var outgoing: Double? { message.isOnItsWay ? store.files.sending[file.id] : nil }
 
     private func press() {
-        if image != nil { store.view(file, of: message, in: thread, from: place.frame, within: place.within) } else { store.files.show(file, of: message, in: thread, asked: true) }
+        if image != nil { store.view(file, of: message, in: thread, from: place.frame, within: place.within ?? edges?.frame()) } else { store.files.show(file, of: message, in: thread, asked: true) }
     }
 
     @ViewBuilder private var note: some View {

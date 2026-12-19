@@ -1,0 +1,288 @@
+import SwiftUI
+import XCTest
+@testable import HilltopMeet
+
+/// The conversation keeps its place, whatever changes around it. Looked at every turn of the run loop, so one wrong frame fails.
+@MainActor final class TalkListTests: XCTestCase {
+    private func lists(_ v: NSView) -> [TalkScroll] { (v as? TalkScroll).map { [$0] } ?? v.subviews.flatMap { lists($0) } }
+    private func list(_ w: NSWindow, thread: Bool = false) throws -> TalkScroll {
+        let all = lists(try XCTUnwrap(w.contentView)).sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+        return try XCTUnwrap(thread ? all.count > 1 ? all.last : nil : all.first)
+    }
+    private func below(_ l: TalkScroll) -> CGFloat { (l.documentView?.frame.maxY ?? 0) - l.contentView.bounds.maxY }
+    /// Every row showing, with where it starts on screen.
+    private func shown(_ l: TalkScroll) -> [(id: String, at: CGRect)] {
+        let top = l.contentView.bounds
+        return l.rowFrames.filter { $0.value.intersects(top) }.map { ($0.key, $0.value.offsetBy(dx: 0, dy: -top.minY)) }.sorted { $0.1.minY < $1.1.minY }
+    }
+    /// What is wrong with the list this instant: a gap where there should be words, or a row over another.
+    private func wrong(_ l: TalkScroll) -> String? {
+        let rows = shown(l), room = l.contentView.bounds.height, whole = l.documentView?.frame.height ?? 0
+        guard room > 0 else { return nil }
+        guard let first = rows.first, let last = rows.last else { return "blank" }
+        if whole > room + 1, first.at.minY > 0.5 || last.at.maxY < room - 0.5 { return "a gap: rows from \(first.at.minY) to \(last.at.maxY) in \(room)" }
+        for (a, b) in zip(rows, rows.dropFirst()) where abs(a.at.maxY - b.at.minY) > 0.5 { return "\(a.id) ends at \(a.at.maxY) and \(b.id) starts at \(b.at.minY)" }
+        return nil
+    }
+
+    /// What someone is reading: the first message that starts in the upper half, or the long one that fills it.
+    private func place(_ l: TalkScroll) throws -> (id: String, at: CGRect) {
+        let rows = shown(l)
+        return try XCTUnwrap(rows.first { $0.at.minY >= 0 && $0.at.minY < l.contentView.bounds.height / 2 } ?? rows.first)
+    }
+    private func moved(_ was: (id: String, at: CGRect), _ l: TalkScroll) -> String? {
+        guard let now = shown(l).first(where: { $0.id == was.id })?.at else { return "\(was.id) is gone" }
+        // The same line is at the top, as near as a new width allows.
+        if was.at.minY < 0 { return abs(now.minY / now.height - was.at.minY / was.at.height) * now.height > 1 ? "\(was.id) went from \(was.at) to \(now)" : nil }
+        return abs(now.minY - was.at.minY) > 0.5 ? "\(was.id) went from \(was.at.minY) to \(now.minY)" : nil
+    }
+
+    /// Words, lists, code, a table and pictures.
+    static func talk(_ n: Int, thread: String? = nil) -> [Message] {
+        (1...n).map { i in
+            let who = Sample.kartTalk[(i / 2) % 2 == 0 ? 0 : 1].from
+            var text = "\(i). " + String(repeating: "Lap \(i) slides wide on the last corner of the track. ", count: 1 + (i * 7) % 6), files: [Attachment]?
+            switch i % 12 {
+            case 3: text += "\n```swift\nlet base = 0.7\n" + String(repeating: "let lap\(i) = base * speed\n", count: 2 + i % 14) + "```\nWhat do you think?"
+            case 5: text += "\n\n1. **Slow the kart down.** Simple, but the long straight feels dull.\n2. **Raise the drift grip to 0.7.** Same speed and 94% clean laps."
+            case 7: text = i % 24 == 7 ? "" : text; files = [Attachment(id: "a\(i)", name: "corner \(i).png", size: 5000, picture: true, width: 1200, height: 800)]
+            case 9: text += "\n\n| Idea | Clean laps |\n|---|---|\n| Slow the kart down | 91% |\n| Raise the grip | 94% |"
+            default: break
+            }
+            let reply = thread != nil && i > 1
+            return Message(id: "k\(i)", chat: "kart", pos: Int64(i), at: Sample.now.milliseconds - Int64((n - i) * 400_000), kind: "message", from: who, text: text,
+                           thread: thread ?? "k\(i)", inChat: !reply, files: files)
+        }
+    }
+    private func open(_ messages: [Message], _ size: NSSize, draft: String? = nil) async throws -> (ChatStore, NSWindow, SampleSource) {
+        var kart = Sample.kart; kart.head = Int64(messages.count); kart.last = messages.last
+        let source = SampleSource(name: "Sam", chats: [kart] + Sample.others, messages: Dictionary(uniqueKeysWithValues: [("kart", messages)] + Sample.others.map { ($0.id, [$0.last!]) }), now: { Sample.now })
+        let store = ChatStore(source: source); store.now = { Sample.now }; await store.run(); store.selection = "kart"
+        addTeardownBlock { @MainActor in store.stop() }
+        if let draft { store.keep.drafts["kart"] = draft }
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: MainWindow(store: store).frame(maxWidth: .infinity, maxHeight: .infinity))
+        await settle(window); return (store, window, source)
+    }
+    /// Until nothing has moved for a while, looking each time.
+    private func settle(_ w: NSWindow, still: Duration = .milliseconds(60), _ look: () -> Void = {}) async {
+        let start = ContinuousClock.now; var last: [CGRect] = [], since = start
+        while ContinuousClock.now < start + .seconds(10) {
+            w.layoutIfNeeded(); look()
+            let now = lists(w.contentView!).flatMap { [$0.frame, $0.contentView.bounds, $0.documentView?.frame ?? .zero] }
+            if now != last { last = now; since = .now }
+            if !now.isEmpty, ContinuousClock.now > since + still { return }
+            try? await Task.sleep(for: .milliseconds(4))
+        }
+    }
+    /// Over the middle of the list, or over something in it. Whatever is under the pointer gets it first, as in a real window.
+    private func wheel(_ l: TalkScroll, _ by: Int32, sideways: Int32 = 0, over: NSView? = nil) throws {
+        let over = over ?? l, all = try XCTUnwrap(l.window?.contentView), seen = over.convert(over.visibleRect, to: all.superview)
+        let under = try XCTUnwrap(all.hitTest(NSPoint(x: seen.midX, y: seen.midY)))
+        XCTAssert(under.isDescendant(of: over), "\(type(of: under)) is in the way")
+        under.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: by, wheel2: sideways, wheel3: 0)))))
+    }
+    /// In one step, like a window that is resized by a double-click, or sliding. Reduce Motion has every change in one step.
+    private func change(_ sliding: Bool, _ act: () -> Void) { var t = Transaction(); t.disablesAnimations = !sliding; withTransaction(t, act) }
+
+    private struct Change { let name: String; let act: @MainActor (ChatStore, NSWindow) -> Void }
+    private let changes = [
+        Change(name: "Chat Info") { store, _ in store.showsInfo = true }, Change(name: "closed") { store, _ in store.closePanel() },
+        Change(name: "a thread") { store, _ in store.openThread("k9") }, Change(name: "Chat Info after it") { store, _ in store.showsInfo = true },
+        Change(name: "a wide window") { _, w in w.setContentSize(NSSize(width: 1300, height: 900)) }, Change(name: "a small window") { _, w in w.setContentSize(NSSize(width: 760, height: 520)) },
+        Change(name: "closed again") { store, _ in store.closePanel() }, Change(name: "a low window") { _, w in w.setContentSize(NSSize(width: 1000, height: 420)) },
+        Change(name: "as it was") { _, w in w.setContentSize(NSSize(width: 760, height: 520)) },
+    ]
+    private let words = "Let’s raise the grip to 0.7 tonight and see how the kart takes the last corner at full speed before Friday."
+
+    func testTheEndStaysAtTheEnd() async throws {
+        for sliding in [false, true] {
+            for (count, draft) in sliding ? [(60, words)] : [(20, nil), (60, words)] as [(Int, String?)] {
+                let (store, window, _) = try await open(Self.talk(count), NSSize(width: 760, height: 520), draft: draft), list = try list(window)
+                for change in changes {
+                    var seen = Set<String>()
+                    self.change(sliding) { change.act(store, window) }
+                    await settle(window) { if let wrong = wrong(list) { seen.insert(wrong) }; if abs(below(list)) > 0.5 { seen.insert("\(below(list)) from the end") } }
+                    XCTAssertEqual(seen, [], "\(change.name), \(sliding ? "sliding" : "in one step"), \(count) messages"); XCTAssertTrue(store.atBottom)
+                }
+                window.contentView = nil
+            }
+        }
+    }
+
+    func testTheMessageBeingReadStaysWhereItWas() async throws {
+        for sliding in [false, true] {
+            for up in sliding ? [1900] : [700, 1900, 3100] {
+                let (store, window, _) = try await open(Self.talk(60), NSSize(width: 760, height: 520), draft: up == 1900 ? words : nil), list = try list(window)
+                for _ in 0..<(up / 100) { try wheel(list, 100); window.layoutIfNeeded(); XCTAssertNil(wrong(list)) }
+                await settle(window)
+                XCTAssertFalse(store.atBottom)
+                let reading = try place(list)
+                for change in changes {
+                    var seen = Set<String>()
+                    self.change(sliding) { change.act(store, window) }
+                    await settle(window) {
+                        if let wrong = wrong(list) { seen.insert(wrong) }
+                        if let moved = moved(reading, list) { seen.insert(moved) }
+                    }
+                    XCTAssertEqual(seen, [], "\(change.name), \(sliding ? "sliding" : "in one step"), \(up) up")
+                }
+                window.contentView = nil
+            }
+        }
+    }
+
+    /// Every step moves what is on screen by as much as the fingers did, though rows further up turn out taller or shorter than guessed.
+    func testScrollingMovesByWhatYouScroll() async throws {
+        let (_, window, _) = try await open(Self.talk(100), NSSize(width: 900, height: 600)), list = try list(window)
+        for (step, by) in (Array(repeating: 100, count: 30) + Array(repeating: 7, count: 10) + Array(repeating: 260, count: 12) + Array(repeating: -90, count: 20)).enumerated() {
+            let before = shown(list); var moves: [CGFloat] = []
+            try wheel(list, Int32(by))
+            // The wheel is answered with the next frame.
+            for _ in 0..<500 where !moves.contains(where: { $0 != 0 }) {
+                try await Task.sleep(for: .milliseconds(1)); window.layoutIfNeeded()
+                XCTAssertNil(wrong(list))
+                let after = Dictionary(uniqueKeysWithValues: shown(list).map { ($0.id, $0.at.minY) })
+                moves = before.compactMap { row in after[row.id].map { $0 - row.at.minY } }
+            }
+            XCTAssertFalse(moves.isEmpty, "something stays in sight")
+            for move in moves where abs(move - CGFloat(by)) > 0.5 { XCTFail("step \(step) by \(by) moved \(move)"); break }
+        }
+        window.contentView = nil
+    }
+
+    /// Code and wide tables scroll sideways by themselves. Up and down over them still goes through the conversation.
+    func testScrollingOverCodeAndWideTables() async throws {
+        let code = "```swift\n" + (1...12).map { "let lap\($0) = base * speed * grip * corner * straight * tires * wind * weight * drift * boost * draft * line * apex" }.joined(separator: "\n") + "\n```"
+        func cells(_ what: String) -> String { "| " + (1...9).map { "\(what) \($0) with words" }.joined(separator: " | ") + " |\n" }
+        let table = cells("Idea") + "|" + String(repeating: "---|", count: 9) + "\n" + (1...6).map { cells("Lap \($0)") }.joined()
+        for text in [code, table] {
+            var talk = Self.talk(30); for i in 20..<30 { talk[i].text = text; talk[i].files = nil }
+            let (_, window, _) = try await open(talk, NSSize(width: 900, height: 600)), list = try list(window)
+            func inner(_ v: NSView) -> [NSScrollView] { v.subviews.flatMap { (($0 as? NSScrollView).map { [$0] } ?? []) + inner($0) } }
+            let wide = try XCTUnwrap(inner(list).first { $0.visibleRect.height > 60 && $0.documentView!.frame.width > $0.frame.width + 100 })
+            try wheel(list, 0, sideways: -40, over: wide); await settle(window)
+            XCTAssertEqual(wide.contentView.bounds.minX, 40, accuracy: 0.5); XCTAssertEqual(below(list), 0, accuracy: 0.5)
+            try wheel(list, 50, over: wide); await settle(window)
+            XCTAssertEqual(below(list), 50, accuracy: 0.5); XCTAssertEqual(wide.contentView.bounds.minX, 40, accuracy: 0.5)
+            window.contentView = nil
+        }
+    }
+
+    /// Other people go on talking. A reply also adds a line under the message it answers, which may be the long one you're in the middle of.
+    func testMessagesComeInWhileYouRead() async throws {
+        for long in [false, true] {
+            var talk = Self.talk(40)
+            if long { talk[38].files = nil; talk[38].text = (1...30).map { "\($0). " + String(repeating: "The kart holds the line. ", count: 8) }.joined(separator: "\n\n") }
+            let (store, window, source) = try await open(talk, NSSize(width: 900, height: 560)), list = try list(window)
+            for _ in 0..<14 { try wheel(list, 50); window.layoutIfNeeded() }
+            await settle(window)
+            let reading = try place(list), far = below(list)
+            if long { XCTAssertEqual(reading.id, "k39"); XCTAssertLessThan(reading.at.minY, -400) }
+            var seen = Set<String>()
+            func look() { if let wrong = wrong(list) { seen.insert(wrong) }; if let now = shown(list).first(where: { $0.id == reading.id })?.at.minY, abs(now - reading.at.minY) <= 0.5 { return }; seen.insert("\(reading.id) moved") }
+            for say in 1...3 {
+                try await source.say("It holds the line now.", as: Sample.room[0], in: "kart", replyingTo: say == 1 ? "k39" : nil)
+                for _ in 0..<400 where say == 1 ? store.messages["kart"]?[38].replies == nil : store.messages["kart"]?.count != 39 + say { window.layoutIfNeeded(); look(); try await Task.sleep(for: .milliseconds(5)) }
+                await settle(window, look)
+            }
+            XCTAssertEqual(seen, [], long ? "halfway a long message" : "between messages"); XCTAssertNotNil(store.messages["kart"]?[38].replies); XCTAssertGreaterThan(below(list), far + 60)
+            window.contentView = nil
+        }
+    }
+
+    func testEarlierMessagesComeInAboveTheOneBeingRead() async throws {
+        let (store, window, _) = try await open(Self.talk(330), NSSize(width: 760, height: 520)), list = try list(window)
+        // Once it is calm, the list goes by the messages it has measured. Until then, a hundred are 8,000 points.
+        for _ in 0..<1000 where list.documentView?.frame.height ?? 0 < 10_000 { try await Task.sleep(for: .milliseconds(5)); window.layoutIfNeeded() }
+        let guessed = list.documentView?.frame.height ?? 0
+        for page in 1...3 {
+            for _ in 0..<400 where shown(list).first?.id != "earlier" { try wheel(list, 400); window.layoutIfNeeded(); XCTAssertNil(wrong(list)) }
+            await settle(window)
+            // The scroll bar was about right from the start, and a fast swipe doesn't stop at a top that isn't one.
+            if page == 1 { let real = list.documentView?.frame.height ?? 0; XCTAssertEqual(guessed / real, 1, accuracy: 0.4, "\(guessed) for \(real)") }
+            let first = try XCTUnwrap(store.messages["kart"]?.first?.id), was = try XCTUnwrap(shown(list).first { $0.id == first }).at
+            list.hold(first); Task { await store.loadEarlier("kart") }
+            var seen = Set<String>()
+            while store.messages["kart"]!.count < min(330, 100 * (page + 1)) { await settle(window) }
+            await settle(window) {
+                if let wrong = wrong(list) { seen.insert(wrong) }
+                // It may lose its name, when the one before turns out to be by the same person. Its words stay.
+                let now = shown(list).first { $0.id == first }?.at.maxY ?? .infinity
+                if abs(now - was.maxY) > 0.5 { seen.insert("\(first) ended at \(was.maxY), now \(now)") }
+            }
+            XCTAssertEqual(seen, [], "page \(page)")
+        }
+        XCTAssertEqual(store.messages["kart"]?.count, 330)
+        window.contentView = nil
+    }
+
+    /// Someone who always shows scroll bars has less width for the words, and only while there is something to scroll.
+    func testAScrollBarThatTakesRoom() async throws {
+        let (store, window, _) = try await open(Self.talk(6), NSSize(width: 900, height: 3000)), list = try list(window)
+        list.scrollerStyle = .legacy
+        for height in [3000.0, 520, 3000, 1400, 520] {
+            var seen = Set<String>()
+            window.setContentSize(NSSize(width: 900, height: height)); store.showsInfo.toggle()
+            await settle(window) {
+                if let wrong = wrong(list) { seen.insert(wrong) }
+                if abs(below(list)) > 0.5 { seen.insert("\(below(list)) from the end") }
+                for row in list.rowFrames.values where abs(row.width - list.contentView.bounds.width) > 0.5 && row.intersects(list.contentView.bounds) { seen.insert("a row \(row.width) wide in \(list.contentView.bounds.width)") }
+            }
+            XCTAssertEqual(seen, [], "\(height) high"); XCTAssertEqual(list.verticalScroller?.isHidden, (list.documentView?.frame.height ?? 0) <= list.contentView.bounds.height)
+        }
+        window.contentView = nil
+    }
+
+    /// Pictures load when they come near. Looked at closely, one grows out from under the title, so it has to know where the list begins.
+    func testPicturesComeWithTheirRows() async throws {
+        let (store, window, source) = try await open(Self.talk(60), NSSize(width: 900, height: 600)), list = try list(window), content = try XCTUnwrap(window.contentView)
+        let picture = FileManager.default.temporaryDirectory.appendingPathComponent("corner-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: picture) }
+        let drawn = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 120, pixelsHigh: 80, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        try XCTUnwrap(drawn.representation(using: .png, properties: [:])).write(to: picture)
+        await source.put(picture, as: "a43")
+        XCTAssertNil(store.files.states["a43"], "nobody has come near it")
+        for _ in 0..<80 where !shown(list).contains(where: { $0.id == "k43" }) { try wheel(list, 120); await settle(window, still: .milliseconds(20)) }
+        for _ in 0..<400 where store.files.images["a43"] == nil { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertNotNil(store.files.images["a43"])
+        XCTAssertEqual(list.edges.frame(), content.convert(list.bounds, from: list))
+        window.contentView = nil
+    }
+
+    func testAThreadKeepsItsPlaceToo() async throws {
+        for sliding in [false, true] {
+            let (store, window, source) = try await open(Self.talk(150, thread: "k1"), NSSize(width: 900, height: 560))
+            change(sliding) { store.openThread("k1") }
+            while store.messages["kart/k1"]?.count ?? 0 < 50 { await settle(window) }
+            await settle(window)
+            let list = try list(window, thread: true)
+            XCTAssertEqual(below(list), 0, accuracy: 0.5)
+            for size in [NSSize(width: 760, height: 520), NSSize(width: 1300, height: 900), NSSize(width: 900, height: 560)] {
+                var seen = Set<String>()
+                window.setContentSize(size)
+                await settle(window) { if let wrong = wrong(list) { seen.insert(wrong) }; if abs(below(list)) > 0.5 { seen.insert("\(below(list)) from the end") } }
+                XCTAssertEqual(seen, [], "at the end, \(size)")
+            }
+            for _ in 0..<12 { try wheel(list, 100); window.layoutIfNeeded() }
+            await settle(window)
+            let reading = try place(list)
+            // Someone answers while you read further up.
+            let count = try XCTUnwrap(store.messages["kart/k1"]?.count)
+            try await source.say("It holds the line now.", as: Sample.room[0], in: "kart", replyingTo: "k1")
+            for _ in 0..<400 where store.messages["kart/k1"]?.count == count { window.layoutIfNeeded(); try await Task.sleep(for: .milliseconds(5)) }
+            XCTAssertEqual(store.messages["kart/k1"]?.count, count + 1); XCTAssertNil(moved(reading, list))
+            for size in [NSSize(width: 760, height: 520), NSSize(width: 1300, height: 900), NSSize(width: 900, height: 560)] {
+                var seen = Set<String>()
+                window.setContentSize(size)
+                await settle(window) {
+                    if let wrong = wrong(list) { seen.insert(wrong) }
+                    if let moved = moved(reading, list) { seen.insert(moved) }
+                }
+                XCTAssertEqual(seen, [], "further up, \(size)")
+            }
+            window.contentView = nil
+        }
+    }
+}
