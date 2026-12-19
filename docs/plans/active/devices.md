@@ -59,7 +59,7 @@ The remaining device ends the other's seat in the devices chat first, so it can 
 ### Two devices writing at once
 
 - **Card.** Each device works it out from the devices chat, and the card says up to which entry. A card never replaces one that knew more.
-- **Read markers.** The further one wins.
+- **Read markers.** The further one wins, for the person and for each agent. They are sealed together, so the server can't tell whose reading moved.
 - **Agents.** Only the device an agent runs on wakes it.
 - **Notifications.** Each device has its own push address. Reading on one clears the others.
 
