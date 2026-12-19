@@ -58,6 +58,8 @@ public enum Format: String, CaseIterable, Identifiable, Sendable {
 @MainActor @Observable public final class Writing {
     public internal(set) var on: Set<Format> = []
     @ObservationIgnored var apply: (Format) -> Void = { _ in }
+    /// Takes away a list or a quote that was started and has nothing in it. There are no words to say that it's gone.
+    @ObservationIgnored var clear: () -> Void = {}
     public init() {}
     /// A list, a quote or code has been started, even if nothing is in it yet.
     var inBlock: Bool { on.contains(where: \.isBlock) }

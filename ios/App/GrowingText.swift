@@ -17,6 +17,8 @@ struct GrowingText: UIViewRepresentable {
     var label = "Message"
     /// Takes the keyboard as it comes on screen.
     var takesKeyboard = false
+    /// A row of buttons is between it and the keyboard.
+    var hasRow = false
     var theme: Theme
     var writing: Writing
     var box: Box
@@ -48,6 +50,7 @@ struct GrowingText: UIViewRepresentable {
         c.parent = self; box.view = view
         view.theme = theme
         writing.apply = { [weak view] in view?.apply($0) }
+        writing.clear = { [weak view] in if let view { c.shown = ""; view.show(""); c.report(view) } }
         // Words still being composed, as in Japanese, are left alone until they have been sent.
         let words = now()
         if !c.isTelling, c.shown != words, !view.isComposing || words.isEmpty { c.shown = words; view.show(words); c.report(view) }
@@ -56,10 +59,12 @@ struct GrowingText: UIViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: WritingView, context: Context) -> CGSize? {
         guard let width = proposal.width, width > 0, width < .infinity else { return nil }
-        let line = (view.font?.lineHeight ?? 20) + 3
-        // A phone on its side, or very large text, has room for little more than the keyboard. With both, for one line.
+        let line = view.look.fonts.message.lineHeight + 3
+        // A phone on its side, or very large text, has room for little more than the keyboard. With both, or a row of buttons, for one line.
+        // The newest message stays in view above it.
         let onItsSide = view.traitCollection.verticalSizeClass == .compact, large = view.traitCollection.preferredContentSizeCategory.isAccessibilityCategory
-        let lines: CGFloat = onItsSide && large ? 1 : onItsSide || large ? 3 : 7
+        let short = (view.window?.bounds.height ?? .infinity) < 700
+        let lines: CGFloat = onItsSide ? (large || hasRow ? 1 : 3) : large ? (short ? 2 : 3) : 7
         let wanted = ceil(view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
         return CGSize(width: width, height: min(wanted, line * lines + Self.inset * 2))
     }

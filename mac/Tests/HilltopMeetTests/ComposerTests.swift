@@ -50,6 +50,17 @@ import XCTest
         XCTAssertEqual(box.string, "Q"); XCTAssertEqual(text, "Q"); XCTAssertEqual(told, 2, "told again, once")
     }
 
+    /// A picture goes with a bullet that has nothing in it. No words change, so the box is told.
+    func testAnEmptyBulletGoesWithAPicture() throws {
+        let writing = Writing()
+        let host = NSHostingView(rootView: ComposerText(text: .constant(""), now: { "" }, height: .constant(34), label: "Message", theme: .light, writing: writing, mention: .constant(nil),
+                                                        completion: .constant(nil), focusToken: nil, onSend: {}, onMenuKey: { _ in false }, onCancel: {}))
+        host.frame = NSRect(x: 0, y: 0, width: 300, height: 100); host.layoutSubtreeIfNeeded()
+        func turn() { for _ in 0..<5 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) } }
+        writing.apply(.bullets); turn(); XCTAssertTrue(writing.inBlock)
+        writing.clear(); turn(); XCTAssertFalse(writing.inBlock); XCTAssertEqual(writing.on, [])
+    }
+
     /// An input method has the keyboard until it's done, so ⌘Return doesn't send half of what's there.
     func testCommandReturnWaitsForAnInputMethod() throws {
         var sent = 0
