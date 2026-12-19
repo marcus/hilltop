@@ -57,10 +57,11 @@ struct GrowingText: UIViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: WritingView, context: Context) -> CGSize? {
         guard let width = proposal.width, width > 0, width < .infinity else { return nil }
         let line = (view.font?.lineHeight ?? 20) + 3
-        // A phone on its side, or very large text, has room for little more than the keyboard.
-        let tight = view.traitCollection.verticalSizeClass == .compact || view.traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        // A phone on its side, or very large text, has room for little more than the keyboard. With both, for one line.
+        let onItsSide = view.traitCollection.verticalSizeClass == .compact, large = view.traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        let lines: CGFloat = onItsSide && large ? 1 : onItsSide || large ? 3 : 7
         let wanted = ceil(view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
-        return CGSize(width: width, height: min(wanted, line * (tight ? 3 : 7) + Self.inset * 2))
+        return CGSize(width: width, height: min(wanted, line * lines + Self.inset * 2))
     }
 
     @MainActor final class Coordinator {
