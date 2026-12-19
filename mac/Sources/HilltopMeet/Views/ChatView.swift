@@ -73,7 +73,7 @@ struct Transcript: View {
             }
             .padding(.horizontal, thread == nil ? Metrics.side : Metrics.threadSide)
         }
-        .onChange(of: atBottom, initial: true) { _, value in store.scrolled(toBottom: value, inThread: thread != nil) }
+        .onChange(of: atBottom, initial: true) { _, value in store.scrolled(toBottom: value, in: place) }
         .overlay(alignment: .bottomTrailing) {
             ZStack {
                 if !atBottom {

@@ -89,8 +89,10 @@ public final class ChatStore {
     private var saving: Task<Void, Never>?
     private var reloading: Set<Chat.ID> = []
     private var reloadAgain: Set<Chat.ID> = []
-    private(set) var atBottom = true
-    private(set) var threadAtBottom = true
+    /// The conversations that are scrolled up, by `place`. Only the view knows: when you come straight back, it can be the one you left, where you left it.
+    @ObservationIgnored private var scrolledUp: Set<String> = []
+    var atBottom: Bool { selection.map { !scrolledUp.contains($0) } ?? true }
+    var threadAtBottom: Bool { openPlace.map { !scrolledUp.contains($0) } ?? true }
     /// A thread on its way to the screen. Nothing in it has been read yet.
     @ObservationIgnored private var entering: String?
     /// How far each thread has been marked read from here.
@@ -369,7 +371,7 @@ public final class ChatStore {
     }
 
     private func opened() {
-        problem = nil; adding = nil; viewing = nil; atBottom = true
+        problem = nil; adding = nil; viewing = nil
         if let late = selection.flatMap({ files.untold.removeValue(forKey: $0) }) { problem = late.why; problemThread = late.thread }
         arrival = nil; lastDelivery = nil
         guard let id = selection else { if restsOnList { keep.selection = nil }; return }
@@ -404,7 +406,7 @@ public final class ChatStore {
 
     private func enter() {
         guard let place = openPlace, let chat = selection else { return }
-        threadAtBottom = true; newFrom[place] = nil; entering = place
+        newFrom[place] = nil; entering = place
         // The message you point at is there at once.
         if messages[place] == nil, let first = messages[chat]?.first(where: { $0.id == thread }) { messages[place] = [first] }
         Task { await reload(place) }
@@ -431,8 +433,10 @@ public final class ChatStore {
     // MARK: Reading
 
     /// Reading something is enough to mark it read: the window is in front and scrolled to the newest message.
-    func scrolled(toBottom: Bool, inThread: Bool = false) {
-        if inThread { threadAtBottom = toBottom; if toBottom { markThreadRead() } } else { atBottom = toBottom; if toBottom { markRead() } }
+    func scrolled(toBottom: Bool, in place: String) {
+        guard toBottom else { scrolledUp.insert(place); return }
+        scrolledUp.remove(place)
+        if place == selection { markRead() } else if place == openPlace { markThreadRead() }
     }
 
     public func isLooking(at id: Chat.ID) -> Bool { isWatching && selection == id && joining == nil && !starting }

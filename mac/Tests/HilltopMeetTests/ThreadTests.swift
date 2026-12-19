@@ -87,11 +87,11 @@ import XCTest
         XCTAssertEqual(store.newFrom["kart/k6"], 8, "the line above the new reply stays")
 
         // While the thread is scrolled back, what arrives waits.
-        store.scrolled(toBottom: false, inThread: true)
+        store.scrolled(toBottom: false, in: "kart/k6")
         try await source.say("And tested.", as: member("Wren"), in: "kart", replyingTo: "k6")
         await wait("it arrives") { self.texts(store, "kart/k6").last == "And tested." && store.selected?.unread == 1 }
         XCTAssertTrue(store.newReplies.isEmpty, "you have it open")
-        store.scrolled(toBottom: true, inThread: true)
+        store.scrolled(toBottom: true, in: "kart/k6")
         await wait("then it is read") { store.selected?.unread == 0 }
     }
 
@@ -141,7 +141,7 @@ import XCTest
         await wait("the thread is there") { store.messages["kart/k1"]?.count == 4 }
         try await source.say("Are you there?", as: member("Wren"), in: "kart", replyingTo: "k1")
         let all = try await source.messages("kart", thread: "k1", before: nil, limit: 100), said = try XCTUnwrap(all.last)
-        store.insert(said); store.scrolled(toBottom: true, inThread: true)
+        store.insert(said); store.scrolled(toBottom: true, in: "kart/k1")
         try await Task.sleep(for: .milliseconds(50))
         let waiting = await source.threads(in: "kart").first?.replies?.unread
         XCTAssertEqual(waiting, 1, "it isn't read yet")
@@ -163,6 +163,37 @@ import XCTest
         await wait("a new message gets one") { store.newFrom["kart"] != nil }
     }
 
+    /// An iPhone may still show the chat or the thread you just left when you open it again, scrolled up as it was. Only the screen can say it is at the end.
+    func testComingStraightBackReadsNothingOnAnIPhone() async throws {
+        let source = Sample.source(), store = ChatStore(source: source)
+        store.restsOnList = true; store.isWatching = true
+        let running = Task { await store.run() }
+        defer { running.cancel(); store.stop() }
+        await wait("it rests on its list") { store.phase == .ready && store.selection == nil }
+        func newReplies() async -> Bool { await source.threads(in: "kart").first { $0.id == "k1" }?.replies?.isUnread == true }
+
+        store.show("kart"); await wait("the chat is there") { store.messages["kart"] != nil && store.selected?.unread == 0 }
+        store.scrolled(toBottom: false, in: "kart")
+        try await source.say("Lunch?", as: member("Lee"), in: "kart")
+        await wait("it arrives below") { self.texts(store, "kart").last == "Lunch?" && store.selected?.unread == 1 }
+        store.selection = nil; store.show("kart")
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(store.selected?.unread, 1, "nobody has seen it"); XCTAssertNotNil(store.newFrom["kart"])
+        store.scrolled(toBottom: true, in: "kart")
+        await wait("at the end it is read") { store.selected?.unread == 0 }
+
+        store.reply(to: "k1"); await wait("the thread is there") { store.messages["kart/k1"]?.count == 4 }
+        store.scrolled(toBottom: false, in: "kart/k1")
+        try await source.say("And tested.", as: member("Wren"), in: "kart", replyingTo: "k1")
+        await wait("a reply arrives below") { self.texts(store, "kart/k1").last == "And tested." }
+        store.closeThread(); store.reply(to: "k1")
+        try await Task.sleep(for: .milliseconds(100))
+        var isNew = await newReplies(); XCTAssertTrue(isNew, "nobody has seen the reply")
+        store.scrolled(toBottom: true, in: "kart/k1")
+        for _ in 0..<400 { isNew = await newReplies(); if !isNew { break }; try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertFalse(isNew, "at the end it is read")
+    }
+
     /// On an iPhone the thread is all you see. What is said in the chat behind it waits until you go back.
     func testAThreadCoversTheChatOnAnIPhone() async throws {
         let source = Sample.source(), store = ChatStore(source: source)
@@ -179,7 +210,7 @@ import XCTest
         let read = try XCTUnwrap(store.selected?.me?.readTo)
         try await source.say("Lunch?", as: member("Lee"), in: "kart")
         await wait("it arrives behind the thread") { self.texts(store, "kart").last == "Lunch?" }
-        store.scrolled(toBottom: true)
+        store.scrolled(toBottom: true, in: "kart")
         try await Task.sleep(for: .milliseconds(50))
         XCTAssertEqual(store.selected?.unread, 1, "nobody has seen it")
         store.closeThread()

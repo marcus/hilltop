@@ -192,6 +192,41 @@ import XCTest
         }
     }
 
+    /// Going to another chat and straight back finds the same conversation, still scrolled up, or a new one at its end. What is new is read once it has been on screen.
+    func testNothingIsReadUnseenWhenYouComeStraightBack() async throws {
+        for thread in [nil, "k1"] as [String?] {
+            for away in [nil, 0, 400] as [Int?] {
+                let (store, window, source) = try await open(Self.talk(60, thread: thread), NSSize(width: 900, height: 560)), name = "\(thread ?? "chat"), away for \(away.map(String.init) ?? "no time at all")"
+                store.isWatching = true
+                if let thread { store.openThread(thread); await settle(window) }
+                var list = try list(window, thread: thread != nil)
+                for _ in 0..<14 { try wheel(list, 100); window.layoutIfNeeded() }
+                await settle(window)
+                try await source.say("It holds the line now.", as: Sample.room[0], in: "kart", replyingTo: thread)
+                let place = thread.map { ChatStore.place("kart", $0) } ?? "kart"
+                for _ in 0..<400 where store.messages[place]?.last?.text != "It holds the line now." { try await Task.sleep(for: .milliseconds(5)) }
+                let last = try XCTUnwrap(store.messages[place]?.last?.id)
+                func unread() async throws -> Bool {
+                    let first = try await source.messages("kart", thread: thread, before: nil, limit: 100).first
+                    return thread == nil ? store.selected?.unread ?? 0 > 0 : first?.replies?.isUnread == true
+                }
+                var isNew = try await unread(); XCTAssertTrue(isNew, "\(name): scrolled up")
+                store.selection = Sample.others[0].id
+                if let away { await settle(window, still: .milliseconds(away)) }
+                store.selection = "kart"
+                var seen = false
+                await settle(window, still: .milliseconds(300)) { if let now = try? self.list(window, thread: thread != nil) { seen = seen || shown(now).contains { $0.id == last } } }
+                isNew = try await unread()
+                XCTAssertNotEqual(isNew, seen, "\(name): \(isNew ? "unread" : "read"), and it was \(seen ? "" : "never ")on screen")
+                list = try self.list(window, thread: thread != nil)
+                for _ in 0..<60 where below(list) > 0.5 { try wheel(list, -400); await settle(window, still: .milliseconds(20)) }
+                for _ in 0..<200 { isNew = try await unread(); if !isNew { break }; try await Task.sleep(for: .milliseconds(5)) }
+                XCTAssertFalse(isNew, "\(name): at the end")
+                window.contentView = nil
+            }
+        }
+    }
+
     func testEarlierMessagesComeInAboveTheOneBeingRead() async throws {
         let (store, window, _) = try await open(Self.talk(330), NSSize(width: 760, height: 520)), list = try list(window)
         // Once it is calm, the list goes by the messages it has measured. Until then, a hundred are 8,000 points.

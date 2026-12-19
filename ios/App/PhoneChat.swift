@@ -132,7 +132,7 @@ struct Transcript: View {
             .onScrollPhaseChange { _, now, scroll in
                 if now == .idle { follows = Self.isAtEnd(scroll.geometry) } else if now == .interacting { follows = false }
             }
-            .onChange(of: atBottom, initial: true) { _, now in store.scrolled(toBottom: now, inThread: thread != nil) }
+            .onChange(of: atBottom, initial: true) { _, now in store.scrolled(toBottom: now, in: place) }
             .onChange(of: talk.last?.id) { before, _ in
                 guard before != nil else { return }
                 // A thread opens with the message that started it, and its replies follow at once. They are just there, at the newest.
