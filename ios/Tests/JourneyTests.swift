@@ -172,6 +172,7 @@ import XCTest
                 app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
                 app.launch()
                 _ = app.staticTexts["never there"].waitForExistence(timeout: 1.5)
+                XCTAssertTrue(turns(look), "\(scene): the page never turned \(look == .dark ? "dark" : "light")")
                 // A chat opens at its end, and everything else at its top.
                 let talk = scene == "many" || scene == "thread-long"
                 if talk { app.swipeDown() } else { app.swipeUp() }
@@ -210,6 +211,17 @@ import XCTest
             keep("keyboard-\(scene)", of: shot)
             XCTAssertGreaterThan(Self.inked(shot.image, in: above), 0.02, "\(scene): nothing shows above the keyboard")
         }
+    }
+
+    /// A new simulator can take a while to change, or never do it. The margin at the left shows only page.
+    private func turns(_ look: XCUIDevice.Appearance) -> Bool {
+        let margin = CGRect(x: 2, y: app.frame.midY, width: 8, height: 8), until = Date(timeIntervalSinceNow: 10)
+        repeat {
+            let bytes = Self.pixels(app.screenshot().image, in: margin), light = bytes.isEmpty ? 0 : bytes.reduce(0) { $0 + Int($1) } / bytes.count
+            if look == .dark ? !bytes.isEmpty && light < 110 : light > 200 { return true }
+            _ = app.staticTexts["never there"].waitForExistence(timeout: 0.3)
+        } while Date() < until
+        return false
     }
 
     /// How much of one part isn't plain page, from 0 to 1.

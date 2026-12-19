@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- Threads open on the iPhone. Tap a message to open its thread, or hold it and choose **Reply in Thread** to start writing. Tick **Also send to chat** when everyone should see your reply. A line at the end of the chat takes you to new replies, and once you’ve opened them the chat no longer stays unread.
+
 ## 0.13.0 · December 18, 2026
 
 - Formatting shows as you type, and the symbols step aside. Bold, italics, lists, quotes, links and code look the way everyone will read them. There’s a row of buttons under your words, a **Format** menu, and shortcuts such as ⌘B and ⌘I. ⌘Z gives the symbols back.
@@ -14,8 +16,6 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 ## 0.12.1 · December 18, 2026
 
 - Messages with pictures or files now arrive in the order you sent them, also after you’ve been offline. When one is ready before an earlier one, it says **Waiting to send** until its turn.
-- Threads open on the iPhone. Tap a message to open its thread, or hold it and choose **Reply in Thread** to start writing. Tick **Also send to chat** when everyone should see your reply. A line at the end of the chat takes you to new replies, and once you’ve opened them the chat no longer stays unread.
-- On the iPhone, the last messages no longer disappear while you type.
 
 ## 0.12.0 · December 18, 2026
 

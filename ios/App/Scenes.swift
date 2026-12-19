@@ -47,6 +47,11 @@ enum Scenes {
             case "long", "many", "files", "formatted": store.show("kart")
             case "new-replies", "crowded-replies": await answered(source); store.show("kart")
             case "thread": store.show("kart"); store.openThread("k1")
+            case "thread-formatted":
+                for m in (try? await formatted().messages("kart", thread: nil, before: nil, limit: 50)) ?? [] where m.isTalk {
+                    try? await source.say(m.text, as: Sample.room.first { $0.name == "Lee" }!, in: "kart", replyingTo: "k1")
+                }
+                await store.load(); store.show("kart"); store.openThread("k1")
             case "thread-new": store.show("kart"); store.reply(to: "k5")
             case "thread-new-replies": await answered(source); store.show("kart"); store.openThread("k1")
             case "thread-draft":
