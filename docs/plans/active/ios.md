@@ -31,7 +31,7 @@ The profile holds the keys to your chats, so it stays out of iCloud and computer
 
 Formatting shows as you type, by the Mac's rules: both apps read them from `Typing.swift` and take their looks from `WritingLook.swift`. A test types the same keys into both and expects the same message.
 
-iOS changes the words in more ways than a Mac does: swiping, dictation, autocorrect, and input methods that decide later what the letters are. Some of those lose the formatting, and none say all of what they did. So the iPhone keeps its own record of what is being written (`Written.swift`). After each change it compares the words, works out what is new and gives it its formatting. Then the text view shows it. While an input method is still deciding, nothing is touched. Undo is kept in the same record, because the system's own steps would bring back words without their formatting.
+iOS changes the words in more ways than a Mac does: swiping, dictation, autocorrect, and input methods that decide later what the letters are. Some of those lose the formatting, and none say all of what they did. So the iPhone keeps its own record of what is being written (`Written.swift`). After each change it compares the words, works out what is new and gives it its formatting. Then the text view shows it. While an input method is still deciding, nothing is touched. iOS writes the gray word it predicts into the text in the same way, where it would be sent as if you had typed it, so that is off. The words it offers above the keyboard stay. Undo is kept in the same record, because the system's own steps would bring back words without their formatting.
 
 The text view is the system's own, so everything else about typing is too. `make ios-check` writes in it on a Mac without a simulator.
 

@@ -34,6 +34,8 @@ final class WritingView: UITextView, UITextViewDelegate {
         view.delegate = view
         view.backgroundColor = .clear; view.textContainer.lineFragmentPadding = 0; view.showsVerticalScrollIndicator = false
         view.allowsEditingTextAttributes = false; view.allowedWritingToolsResultOptions = .plainText
+        // iOS writes the gray word it predicts into the text, where it was sent as if you had typed it. What's above the keyboard stays.
+        view.inlinePredictionType = .no
         view.backs.view = view; view.insertSubview(view.backs, at: 0)
         view.registerForTraitChanges([UITraitPreferredContentSizeCategory.self, UITraitLegibilityWeight.self]) { (view: WritingView, _) in view.dressAgain() }
         view.dressAgain()
