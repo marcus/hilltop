@@ -6,12 +6,12 @@ import SwiftUI
 /// `paint` gets a 100 by 100 square and can draw anything, including an image. The outline that
 /// tells a person from an agent belongs to `MemberIcon`.
 public enum IconCatalog {
-    public struct Entry: Identifiable {
+    public struct Entry: Identifiable, Sendable {
         public let name: String
         public let kind: Member.Kind
         /// What it shows and its main color. Only used to keep members of one chat apart.
         let subject: String, hue: Hue
-        let paint: (GraphicsContext) -> Void
+        let paint: @Sendable (GraphicsContext) -> Void
         public var id: String { name }
         /// For VoiceOver, such as “blue owl”.
         var description: String { "\(hue) \(subject)" }

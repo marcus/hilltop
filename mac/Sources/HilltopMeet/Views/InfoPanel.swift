@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftUI
 
 /// Who is here, any open invitations, and leaving.
@@ -219,3 +220,4 @@ private struct IconPicker: View {
         .frame(width: 344, height: 300).background(Color(theme.page))
     }
 }
+#endif

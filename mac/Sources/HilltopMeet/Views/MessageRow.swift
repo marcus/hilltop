@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// One message. Everyone, the reader included, speaks from the same column.
@@ -36,7 +35,7 @@ struct MessageRow: View {
         .contentShape(Rectangle()).onHover { hovering = $0 }
         .contextMenu {
             if canReply { Button("Reply", action: onReply) }
-            Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(message.text, forType: .string) }
+            Button("Copy") { Clipboard.copy(message.text) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)

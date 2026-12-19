@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftUI
 
 /// The whole window.
@@ -84,3 +85,4 @@ public struct ChatCommands: Commands {
         store.adding = empty ? kind : .both
     }
 }
+#endif

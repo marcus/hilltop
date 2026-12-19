@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftUI
 
 struct ChatView: View {
@@ -298,3 +299,4 @@ private struct Ended: View {
         .padding(.horizontal, Metrics.side).padding(.vertical, 14)
     }
 }
+#endif

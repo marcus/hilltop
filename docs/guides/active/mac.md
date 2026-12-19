@@ -55,7 +55,7 @@ Run this way, Hilltop has no icon, notifications or links, and your installed co
 
 | Folder in `mac/Sources` | |
 |---|---|
-| `HilltopMeet/Model` | `ChatStore` holds what the views show. `CommandSource` runs the bundled command and reads its JSON and event stream. `SampleSource` is a made-up place to chat, for renders and tests. |
+| `HilltopMeet/Model` | `ChatStore` holds what the views show. `CommandSource` asks the command and reads its JSON and event stream. `ProcessRunner` runs the bundled one. `SampleSource` is a made-up place to chat, for renders and tests. |
 | `HilltopMeet/Icons` | `IconCatalog.swift` lists every icon by name. Swap artwork there. An unknown name gets a gray stand-in. |
 | `HilltopMeet/Views` | The window. |
 | `Hilltop` | The app: menus, links and notifications. |
@@ -73,6 +73,8 @@ make build && HILLTOP_TEST_HELPER="$PWD/bin/hilltop" swift test --package-path m
 ```
 
 The offscreen renderer uses the macOS 14 button shapes. Only a live window draws system glass.
+
+`HilltopMeet` is shared with the iPhone app. `make ios-check` tells you in a few seconds whether it still builds there. A view that is only for the Mac goes inside `#if os(macOS)`.
 
 With `HILLTOP_TEST_HELPER` set, the tests start a real server on this Mac. Two people and an agent then start, invite, join, reply, lose the server, recover, revoke, remove and leave. Without it, that test is skipped.
 

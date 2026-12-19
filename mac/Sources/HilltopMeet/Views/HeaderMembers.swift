@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftUI
 
 /// Pause briefly on the first face, then follow the pointer along the row.
@@ -89,3 +90,4 @@ private struct PreviewMember: EnvironmentKey { static let defaultValue: Member.I
 extension EnvironmentValues {
     public var previewMember: Member.ID? { get { self[PreviewMember.self] } set { self[PreviewMember.self] = newValue } }
 }
+#endif

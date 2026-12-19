@@ -5,6 +5,7 @@ enum Metrics {
     static let icon: CGFloat = 38, gutter: CGFloat = 12, measure: CGFloat = 600, panel: CGFloat = 300
 }
 
+#if os(macOS)
 struct Sidebar: View {
     @Environment(\.theme) private var theme
     @Environment(\.motion) private var motion
@@ -55,6 +56,7 @@ struct Sidebar: View {
         .frame(width: Metrics.sidebar).background(Color(theme.sidebar))
     }
 }
+#endif
 
 /// What you can do to a chat from the list. The Chat menu has the same.
 struct ChatChoices: View {

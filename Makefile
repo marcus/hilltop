@@ -59,6 +59,11 @@ mac-appcast:
 mac-test-updates:
 	./scripts/mac-test-updates.sh "$(SPARKLE_TOOLS)"
 
+# The shared Swift code has to build for the iPhone too. Takes seconds.
+.PHONY: ios-check
+ios-check:
+	./scripts/ios-check.sh
+
 # Build, test and publish what is on main: make release, or make release V=minor.
 release:
 	@./scripts/release.py $(V)

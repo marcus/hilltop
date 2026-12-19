@@ -1,16 +1,17 @@
 import Foundation
 
-/// Talks to the bundled command. Every rule about chats lives there. This only runs it and reads its JSON.
-public struct CommandSource: ChatSource {
-    let executable: URL
-    /// nil uses the command's own default.
-    let profileFolder: URL?
+/// How the command is run. A Mac runs the program inside the app. An iPhone app can't run a program, so the command is linked into it.
+protocol CommandRunner: Sendable {
+    /// Everything it prints. `input` is what it reads from standard input.
+    func run(_ arguments: [String], input: String?) async throws -> Data
+    /// Each line from a command that keeps going, until it ends or nobody is reading.
+    func lines(_ arguments: [String]) -> AsyncStream<Data>
+}
 
-    public init(executable: URL, profile: URL?) {
-        self.executable = executable; self.profileFolder = profile
-        // Writing to a command that already ended should fail, not end the app.
-        signal(SIGPIPE, SIG_IGN)
-    }
+/// Talks to the command. Every rule about chats lives there. This only asks and reads its JSON.
+public struct CommandSource: ChatSource {
+    let runner: any CommandRunner
+    init(runner: any CommandRunner) { self.runner = runner }
 
     public func profile() async throws -> Profile { let mine: Profile = try await run(["name"]); return mine.printable }
     public func setName(_ name: String) async throws { let _: Ignored = try await run(["name", "--", name]) }
@@ -84,37 +85,8 @@ public struct CommandSource: ChatSource {
         return d
     }
 
-    private func command(_ arguments: [String]) -> Process {
-        let p = Process()
-        p.executableURL = executable
-        p.arguments = (profileFolder.map { ["--profile", $0.path] } ?? []) + ["--json"] + arguments
-        // Only what it needs to find its profile. Nothing from a shell.
-        let env = ProcessInfo.processInfo.environment
-        p.environment = env.filter { ["HOME", "TMPDIR", "LANG", "USER", "LOGNAME"].contains($0.key) }.merging(["PATH": "/usr/bin:/bin"]) { $1 }
-        p.currentDirectoryURL = FileManager.default.temporaryDirectory
-        p.standardError = FileHandle.nullDevice
-        return p
-    }
-
     private func run<T: Decodable>(_ arguments: [String], input: String? = nil) async throws -> T {
-        let p = command(arguments), output = Pipe(), stdin = Pipe()
-        p.standardOutput = output; p.standardInput = stdin
-        let data: Data = try await withCheckedThrowingContinuation { done in
-            DispatchQueue.global(qos: .userInitiated).async {
-                do { try p.run() } catch {
-                    done.resume(throwing: ChatProblem(code: "no_command", message: "Part of Hilltop is missing. Download it again to repair it."))
-                    return
-                }
-                // Written beside the read, so neither side can wait on a full pipe.
-                DispatchQueue.global().async {
-                    if let input { try? stdin.fileHandleForWriting.write(contentsOf: Data(input.utf8)) }
-                    try? stdin.fileHandleForWriting.close()
-                }
-                let data = output.fileHandleForReading.readDataToEndOfFile()
-                p.waitUntilExit()
-                done.resume(returning: data)
-            }
-        }
+        let data = try await runner.run(["--json"] + arguments, input: input)
         if let failure = try? Self.decoder().decode(Failure.self, from: data) {
             throw ChatProblem(code: failure.error.code, message: failure.error.message.printable())
         }
@@ -148,30 +120,14 @@ public struct CommandSource: ChatSource {
 
     public func events() -> AsyncStream<ChatEvent> {
         AsyncStream { stream in
-            // The command stops when this pipe closes, so nothing is left running if the app ends suddenly.
-            let p = command(["listen", "--until-eof", "--wake-me"]), output = Pipe(), hold = Pipe()
-            p.standardOutput = output; p.standardInput = hold
-            do { try p.run() } catch { stream.finish(); return }
-            let reader = Thread {
-                let decoder = Self.decoder(), handle = output.fileHandleForReading
-                var buffer = Data()
-                while true {
-                    let more = handle.availableData
-                    if more.isEmpty { break }
-                    buffer.append(more)
-                    while let end = buffer.firstIndex(of: 0x0A) {
-                        if let event = (try? decoder.decode(Line.self, from: buffer[buffer.startIndex..<end]))?.event { stream.yield(event) }
-                        buffer = Data(buffer[buffer.index(after: end)...])
-                    }
+            let reading = Task {
+                let decoder = Self.decoder()
+                for await line in runner.lines(["--json", "listen", "--until-eof", "--wake-me"]) {
+                    if let event = (try? decoder.decode(Line.self, from: line))?.event { stream.yield(event) }
                 }
                 stream.finish()
             }
-            reader.name = "Hilltop events"
-            reader.start()
-            stream.onTermination = { _ in
-                try? hold.fileHandleForWriting.close()
-                if p.isRunning { p.terminate() }
-            }
+            stream.onTermination = { _ in reading.cancel() }
         }
     }
 }

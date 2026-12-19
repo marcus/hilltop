@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftUI
 
 struct Composer: View {
@@ -101,3 +102,4 @@ struct Composer: View {
         .font(.system(size: 12)).foregroundStyle(Color(theme.secondary)).padding(.horizontal, 4)
     }
 }
+#endif

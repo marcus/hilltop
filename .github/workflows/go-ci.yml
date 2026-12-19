@@ -38,6 +38,9 @@ jobs:
         run: python3 -B scripts/test_release.py
       - name: Build and check the website
         run: node scripts/site.mjs preview dist/site-preview
+      - name: Check that the shared Swift code builds for the iPhone
+        if: runner.os == 'macOS'
+        run: make ios-check
       - name: Test the Mac app against the command
         if: runner.os == 'macOS'
         run: |

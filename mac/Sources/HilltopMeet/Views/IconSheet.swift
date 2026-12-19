@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftUI
 
 /// Icons from the catalog, for judging artwork. Not part of the app.
@@ -39,3 +40,4 @@ public struct AddSheet: View {
         }
     }
 }
+#endif

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Clear Day. Plain hex values, so the palette can be quoted and its contrast tested.
-public struct Theme {
+public struct Theme: Sendable {
     public let page, sidebar, field, selection, ink, secondary, accent, button, code, divider, outline, control, alert: UInt32
 
     public static let light = Theme(page: 0xFFFFFF, sidebar: 0xEFF6FD, field: 0xFFFFFF, selection: 0xCFE4FA, ink: 0x15202C, secondary: 0x526173,
