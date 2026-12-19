@@ -21,22 +21,38 @@ extension ChatStore {
 
     /// Adds files to the message being written. They are copied now, so it doesn't matter what happens to them afterwards.
     public func attach(_ items: [Incoming], in thread: Message.ID? = nil) {
-        guard let chat = selected, chat.isActive, !items.isEmpty else { return }
+        guard let chat = selected, chat.isActive, !items.isEmpty else { return items.forEach(WaitingRoom.turnAway) }
         problem = nil; browsing = false
         let id = Self.place(chat.id, thread), before = files.copying[id], room = room
         files.adding[id, default: 0] += items.count
         files.copying[id] = Task {
-            await before?.value
+            await withTaskCancellationHandler { await before?.value } onCancel: { before?.cancel() }
             for item in items {
-                defer { files.adding[id, default: 1] -= 1 }
-                guard waiting(in: id).count < WaitingRoom.most else { problem = "Send up to \(WaitingRoom.most) files at a time."; problemThread = thread; continue }
+                guard !Task.isCancelled else { WaitingRoom.turnAway(item); continue }
                 do {
-                    let file = try await Task.detached(priority: .userInitiated) { try await WaitingRoom.take(item, into: room) }.value
+                    guard waiting(in: id).count < WaitingRoom.most else {
+                        WaitingRoom.turnAway(item)
+                        throw ChatProblem(code: "too_many", message: "Send up to \(WaitingRoom.most) files at a time.")
+                    }
+                    let file = try await WaitingRoom.take(item, into: room)
                     await files.show(file, at: place(file))
+                    if Task.isCancelled { drop([file]); continue }
                     keep.files[id, default: []].append(file)
-                } catch { problem = ChatProblem.of(error).message; problemThread = thread }
+                } catch {
+                    if Task.isCancelled { continue }
+                    files.refused[id, default: 0] += 1
+                    let why = ChatProblem.of(error).message
+                    if selection == chat.id { problem = why; problemThread = thread } else { files.untold[chat.id] = (why, thread) }
+                }
+                files.adding[id, default: 1] -= 1
             }
         }
+    }
+
+    /// Leaves out what is still on its way into a message box. What is there already stays.
+    func stopAdding(to place: String) {
+        files.copying[place]?.cancel()
+        files.copying[place] = nil; files.adding[place] = nil
     }
 
     /// Chooses files for the message box being written in.
@@ -59,8 +75,12 @@ extension ChatStore {
 
     // MARK: Messages that haven't gone
 
-    /// Whether files of yours are going out right now.
-    var isSendingFiles: Bool { !isOffline && messages.values.joined().contains { $0.isOnItsWay && $0.files != nil } }
+    /// Whether something of yours is on its way, in any chat, or still being added to a message.
+    public var isSending: Bool {
+        files.adding.values.contains { $0 > 0 }
+            || chats.contains { $0.pending > 0 && !offlineServers.contains($0.server ?? "") }
+            || !isOffline && messages.values.joined().contains { $0.isOnItsWay && $0.files != nil } // too new for the chat to count it
+    }
 
     func sendAgain(_ message: Message) {
         problem = nil

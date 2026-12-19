@@ -10,7 +10,7 @@ enum Scenes {
         case "welcome", "join", "link": source = SampleSource()
         case "long", "long-info", "crowded-replies": source = long()
         case "many": source = many()
-        case "sharing", "picture", "waiting": source = Sample.sharing(corner: art.corner, three: art.three)
+        case "sharing", "picture", "waiting", "adding": source = Sample.sharing(corner: art.corner, three: art.three)
         case "sharing-thread", "waiting-thread": source = Sample.sharingInAThread(corner: art.corner, three: art.three)
         case "shapes": source = Sample.shapes(wide: art.wide, tall: art.tall, small: art.small, white: art.white, many: [art.corner] + art.three)
         case "picture-tall": source = Sample.tall(art.tall)
@@ -57,6 +57,10 @@ enum Scenes {
             case "waiting":
                 store.show("kart"); store.attach([art.corner.url, art.tall.url, art.notes].map(Incoming.file)); await store.attached()
                 store.keep.drafts["kart"] = "The corner from above, the menu, and what I changed."
+            case "adding":
+                store.show("kart"); store.attach([.file(art.corner.url)]); await store.attached()
+                store.attach([.photo { try await Task.sleep(for: .seconds(3600)); throw CancellationError() }])
+                store.keep.drafts["kart"] = "The corner from above, and one from this morning."
             case "waiting-thread":
                 store.show("kart"); store.openThread("p1"); store.attach([art.corner, art.white, art.three[1], art.small].map { .file($0.url) }, in: "p1"); await store.attached()
             case "new-replies", "crowded-replies": await answered(source); store.show("kart")

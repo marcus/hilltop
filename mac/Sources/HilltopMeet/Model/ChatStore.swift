@@ -150,6 +150,14 @@ public final class ChatStore {
         }
     }
 
+    /// You're back, and it kept listening because something of yours was still going out. What was said in the meantime you missed all the same.
+    /// Call this before you can see it, because seeing it reads it.
+    public func returned() {
+        cameBack = now()
+        for place in [selection, openPlace].compactMap({ $0 }) { newFrom[place] = nil }
+        markMissed(); markMissedReplies()
+    }
+
     /// When listening was last asked for. What was said before then was missed.
     @ObservationIgnored private var cameBack = Date.distantPast
     /// Listening was asked for and not called off since.
@@ -362,6 +370,7 @@ public final class ChatStore {
 
     private func opened() {
         problem = nil; adding = nil; viewing = nil; atBottom = true
+        if let late = selection.flatMap({ files.untold.removeValue(forKey: $0) }) { problem = late.why; problemThread = late.thread }
         arrival = nil; lastDelivery = nil
         guard let id = selection else { if restsOnList { keep.selection = nil }; return }
         starting = false
@@ -484,8 +493,10 @@ public final class ChatStore {
     public func send(in thread: Message.ID? = nil) async {
         guard let chat = selected, chat.isActive, let me = chat.me else { return }
         let place = Self.place(chat.id, thread)
-        // A picture pasted a moment ago goes with the words.
+        // A picture pasted a moment ago goes with the words. If it turns out that it can't, they wait too, and you decide.
+        let refused = files.refused[place]
         await files.copying[place]?.value
+        guard files.refused[place] == refused else { return }
         let text = keep.drafts[place] ?? "", carried = waiting(in: place), also = thread != nil && keep.alsoToChat.contains(place)
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !carried.isEmpty else { return }
         problem = nil

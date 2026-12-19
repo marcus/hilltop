@@ -100,6 +100,30 @@ import XCTest
         await wait("the late one is read") { read() ?? 0 > two }
         XCTAssertEqual(store.newFrom["kart"], late)
     }
+    /// An iPhone goes on listening for a while after you leave when a file is on its way. What is said then was missed as well.
+    func testTheLineComesWhenItKeptListeningWithoutYou() async throws {
+        let clock = Clock(), source = SampleSource(name: "Sam", chats: [Sample.kart], messages: ["kart": Sample.kartTalk], now: { clock.now }), store = await ready(source)
+        let start = clock.now, robin = Sample.kart.others[0]
+        store.now = { clock.now }; store.show("kart"); store.isWatching = true
+        await store.run()
+        defer { store.stop() }
+        func read() -> Int64? { store.chats.first { $0.id == "kart" }.flatMap { $0.unread == 0 ? $0.me?.readTo : nil } }
+        await wait("the chat is read") { read() != nil }
+        let before = try XCTUnwrap(read())
+        store.isWatching = false
+        clock.now = start.addingTimeInterval(60)
+        try await source.say("Back yet?", as: robin, in: "kart")
+        await wait("it arrived") { store.messages["kart"]?.last?.text == "Back yet?" && store.chats.first { $0.id == "kart" }?.unread == 1 }
+        XCTAssertNil(store.newFrom["kart"])
+        clock.now = start.addingTimeInterval(120)
+        store.returned(); store.isWatching = true
+        XCTAssertEqual(store.newFrom["kart"], before)
+        await wait("it is read") { read() ?? 0 > before }
+        XCTAssertEqual(store.newFrom["kart"], before)
+        // Away again with nothing new, and the line goes.
+        store.isWatching = false; store.returned(); store.isWatching = true
+        XCTAssertNil(store.newFrom["kart"])
+    }
     private final class Clock: @unchecked Sendable { var now = Date(timeIntervalSince1970: 1_800_000_000) }
 
     /// A name typed in one chat's info stays with that chat, and is sent once.

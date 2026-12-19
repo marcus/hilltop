@@ -51,7 +51,7 @@ struct PhoneMessage: View {
             }
         }
         .sheet(isPresented: $selecting) { SelectText(text: message.text) }
-        .accessibilityElement(children: .ignore).accessibilityLabel(spoken).accessibilityAddTraits(.isStaticText)
+        .accessibilityElement(children: .ignore).modifier(Says { spoken }).accessibilityAddTraits(.isStaticText)
         .accessibilityAction { if opensItsFile, let file = message.files?.first { open(file) } else { onOpen?() } }
         .accessibilityHint(opensItsFile ? "Opens it" : message.replies != nil && onOpen != nil ? "Opens the thread" : "")
         .accessibilityActions {
@@ -119,15 +119,29 @@ struct PhoneMessage: View {
         .font(.secondaryText).foregroundStyle(Color(quoted.from == nil ? theme.secondary : theme.accent)).lineLimit(1)
     }
 
+    /// With what shows in place of a file that isn't there.
+    private func spoken(_ file: Attachment) -> String {
+        let why: String? = switch store?.files.states[file.id] {
+        case .gone(let why), .failed(let why): why
+        default: file.gone == true ? "Ask \(message.from?.name ?? "them") to send it again" : nil
+        }
+        return [file.isPicture ? "Picture" : nil, file.name, why].compactMap { $0 }.joined(separator: ", ")
+    }
     private var spoken: String {
         var parts = [isMe ? "You" : message.from?.label ?? "", ChatTime.clock(message.date)]
         if !inThread, let quoted = message.replyTo { parts += ["replying to " + (quoted.from.map(name) ?? "an earlier message"), quoted.excerpt.map(MessageBlock.spoken) ?? ""] }
-        parts += [MessageBlock.spoken(message.text)] + (message.files ?? []).map { $0.isPicture ? "Picture, \($0.name)" : $0.name }
+        parts += [MessageBlock.spoken(message.text)] + (message.files ?? []).map(spoken)
         if message.pending == true { parts.append("Waiting to send") }
         if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") }
         if !inThread, let replies = message.replies { parts += replies.spoken }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
+}
+
+/// What VoiceOver says changes while a file arrives. Only this is worked out again then, not the whole message.
+private struct Says: ViewModifier {
+    let words: () -> String
+    func body(content: Content) -> some View { content.accessibilityLabel(words()) }
 }
 
 /// One message on its own, to take a part of it.

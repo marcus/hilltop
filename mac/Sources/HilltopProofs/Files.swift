@@ -29,6 +29,11 @@ import HilltopMeet
     try await shot(sharing, "2-waiting", usual)
     sharing.keep.drafts["kart"] = "The corner from above, the menu, and what I changed."
     try await shot(sharing, "2-waiting-words", usual)
+    let slow = await store(Sample.sharing(corner: corner, three: three))
+    slow.attach([.file(corner.url)]); await slow.attached()
+    slow.attach([.photo { try await Task.sleep(for: .seconds(3600)); throw CancellationError() }])
+    slow.keep.drafts["kart"] = "The corner from above, and one that is still in iCloud."
+    try await shot(slow, "2-adding", usual)
     sharing.attach(three.map { .file($0.url) } + [.file(white.url), .file(small.url)])
     await sharing.attached()
     try await shot(sharing, "2-waiting-many-smallest", smallest)

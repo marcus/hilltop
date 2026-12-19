@@ -151,7 +151,7 @@ private struct FileRow: View {
                 Image(systemName: file.symbol).font(.toolSymbol).imageScale(.large).foregroundStyle(Color(gone == nil ? theme.accent : theme.secondary)).frame(width: 24)
                     .dynamicTypeSize(...DynamicTypeSize.large)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(file.name).font(.button).foregroundStyle(Color(theme.ink)).truncationMode(.middle).lineLimit(type.isAccessibilitySize ? 3 : 1)
+                    Text(name).font(.button).foregroundStyle(Color(theme.ink)).truncationMode(.middle).lineLimit(type.isAccessibilitySize ? 3 : 1)
                     Text(detail).font(.secondaryText).foregroundStyle(Color(failed == nil ? theme.secondary : theme.alert)).contentTransition(.identity).lineLimit(Self.detailLines)
                 }.multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
@@ -184,6 +184,8 @@ private struct FileRow: View {
     #else
     private static let detailLines: Int? = 1
     #endif
+    /// A name too long for its line breaks before its ending, rather than with a hyphen that isn't part of it.
+    private var name: String { type.isAccessibilitySize ? file.name.replacingOccurrences(of: ".", with: "\u{200B}.") : file.name }
     private var isLoading: Bool { if case .loading = state { return true }; return false }
     private var failed: String? { if case .failed(let why) = state { return why }; return nil }
     private var detail: String { gone ?? failed ?? (store.files.saved.contains(file.id) ? "Saved to Downloads" : file.sizeText) }

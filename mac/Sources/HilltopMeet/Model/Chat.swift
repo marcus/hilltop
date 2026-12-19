@@ -166,6 +166,7 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     public var changed: Int64?
     /// For everyone in the chat. Only a mention wakes an agent until someone resumes.
     public var agentsPaused: Bool?
+    public var server: String?
 
     public var isPinned: Bool { pinnedAt != nil }
     public var isUnread: Bool { isActive && (unread > 0 || markedUnread == true) }

@@ -60,6 +60,7 @@ struct PhonePictures: View {
 
 private struct OnePicture: View {
     @Environment(\.theme) private var theme
+    @Environment(\.scenePhase) private var phase
     let store: ChatStore, message: Message, file: Attachment, isShown: Bool
     @Binding var bare: Bool
     @State private var large: CGImage?
@@ -79,14 +80,15 @@ private struct OnePicture: View {
         }
         .accessibilityElement(children: .ignore).accessibilityLabel(["Picture", file.name, problem].compactMap { $0 }.joined(separator: ", ")).accessibilityAddTraits(.isImage)
         .accessibilityHidden(!isShown)
-        // A large copy takes a lot of memory, so only the one on screen has it.
-        .task(id: isShown) {
-            guard isShown else { large = nil; return }
+        // A large copy takes a lot of memory, so only the one on screen has it, and only while there is a screen.
+        .task(id: needsLarge) {
+            guard needsLarge else { large = nil; return }
             problem = nil
             store.files.lookClosely(at: file, of: message)
-            do { large = try await store.files.large(file, of: message) } catch { if !Task.isCancelled, image == nil { problem = ChatProblem.of(error).message } }
+            do { let close = try await store.files.large(file, of: message); if !Task.isCancelled { large = close } } catch { if !Task.isCancelled, image == nil { problem = ChatProblem.of(error).message } }
         }
     }
+    private var needsLarge: Bool { isShown && phase != .background }
     private var loaded: Double? { if case .loading(let done) = store.files.states[file.id] { return done }; return nil }
 }
 
@@ -151,7 +153,8 @@ private struct ZoomingPicture: UIViewRepresentable {
         func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) { bare(true) }
         func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) { bare(scale > 1.01) }
 
-        @objc private func tapped() { toggle() }
+        // VoiceOver's double tap comes as a tap, and would take away the buttons it needs.
+        @objc private func tapped() { if !UIAccessibility.isVoiceOverRunning { toggle() } }
         @objc private func tappedTwice(_ tap: UITapGestureRecognizer) {
             guard zoomScale <= 1.01 else { setZoomScale(1, animated: true); return bare(false) }
             let at = tap.location(in: picture), closer = min(maximumZoomScale, max(2, min(1 / max(picture.frame.width / shape.width, 0.01), 4)))

@@ -66,21 +66,23 @@ private struct WithoutPlaces: ViewModifier {
 enum PickedFiles {
     /// A folder of its own, so a file keeps its name.
     static func folder() throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Hilltop arriving").appendingPathComponent(UUID().uuidString)
+        let folder = FileShelf.arriving.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder
     }
 
-    private static func on(_ arrive: @escaping @Sendable () async throws -> URL?) -> Incoming {
+    private static func coming(orElse problem: String, _ arrive: @escaping @Sendable () async throws -> URL?) -> Incoming {
         let coming = Task.detached(priority: .userInitiated) {
             do { if let url = try await arrive() { return url } } catch {}
-            throw ChatProblem(code: "no_file", message: "Hilltop couldn’t get that. Check your connection and try again.")
+            throw ChatProblem(code: "no_file", message: problem)
         }
-        return .later { try await coming.value }
+        return .photo { try await withTaskCancellationHandler { try await coming.value } onCancel: { coming.cancel() } }
     }
 
     /// A photo or video from the library, as it was taken. One that is only in iCloud comes from there first.
-    static func photo(_ item: PhotosPickerItem) -> Incoming { on { try await item.loadTransferable(type: Chosen.self)?.url } }
+    static func photo(_ item: PhotosPickerItem) -> Incoming {
+        coming(orElse: "Hilltop couldn’t get that from Photos. Check your connection and try again.") { try await item.loadTransferable(type: Chosen.self)?.url }
+    }
 
     private struct Chosen: Transferable {
         let url: URL
@@ -93,14 +95,14 @@ enum PickedFiles {
 
     /// What the system hands over is gone again a moment later.
     static func keep(_ file: URL, as name: String) throws -> URL {
-        let url = try folder().appendingPathComponent(name)
-        try FileManager.default.copyItem(at: file, to: url)
+        let folder = try folder(), url = folder.appendingPathComponent(name)
+        do { try FileManager.default.copyItem(at: file, to: url) } catch { try? FileManager.default.removeItem(at: folder); throw error }
         return url
     }
 
     /// A photo taken just now. It says when, the right way up, and nothing else.
     static func shot(_ photo: UIImage, at time: Date) -> Incoming {
-        on {
+        coming(orElse: "Hilltop couldn’t keep that photo. Check that your iPhone isn’t full and try again.") {
             let url = try folder().appendingPathComponent("Photo.jpg"), taken = DateFormatter()
             taken.locale = Locale(identifier: "en_US_POSIX"); taken.dateFormat = "yyyy:MM:dd HH:mm:ss"
             guard let image = photo.cgImage, let out = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
@@ -141,22 +143,33 @@ enum PickedFiles {
         let isAddress = !words.contains(where: \.isWhitespace) && URL(string: words)?.scheme != nil
         guard words.isEmpty || isAddress else { return [] }
         return board.itemProviders.compactMap { item in
-            guard let type = form(item.registeredTypeIdentifiers), let ending = type.preferredFilenameExtension else { return nil }
-            let given = (item.suggestedName ?? "").isEmpty ? type.conforms(to: .image) ? "Picture" : "File" : item.suggestedName!
-            return arriving(item, type, as: (given as NSString).pathExtension.isEmpty ? "\(given).\(ending)" : given)
+            form(item.registeredTypeIdentifiers).map { arriving(item, $0, as: name(item.suggestedName ?? "", $0)) }
         }
+    }
+
+    /// The other app may have given it any name, such as the title of a page.
+    private static func name(_ given: String, _ type: UTType) -> String {
+        let words = given.components(separatedBy: CharacterSet(charactersIn: "/:").union(.controlCharacters)).joined(separator: "-")
+            .trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: ".")))
+        let name = words.isEmpty ? type.conforms(to: .image) ? "Picture" : "File" : words, ending = (name as NSString).pathExtension
+        // What follows a dot isn't always an ending.
+        if !ending.isEmpty, name.utf8.count < 200, UTType(filenameExtension: ending)?.conforms(to: type) == true { return name }
+        return "\(name.prefix(60)).\(type.preferredFilenameExtension ?? "")"
     }
 
     /// Asked for while the paste is going on. Later, iOS would want to know whether that is all right.
     private static func arriving(_ item: NSItemProvider, _ type: UTType, as name: String) -> Incoming {
         let (files, coming) = AsyncStream<URL?>.makeStream()
         _ = item.loadFileRepresentation(forTypeIdentifier: type.identifier) { file, _ in
-            coming.yield(file.flatMap { try? PickedFiles.keep($0, as: name) }); coming.finish()
+            let url = file.flatMap { try? PickedFiles.keep($0, as: name) }
+            if case .terminated = coming.yield(url), let url { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+            coming.finish()
         }
-        return .later {
+        let arrive: @Sendable () async throws -> URL = {
             for await url in files { if let url { return url } }
             throw ChatProblem(code: "no_file", message: "Hilltop can’t read \(name.printable()).")
         }
+        return type.conforms(to: .image) ? .photo(arrive) : .later(arrive)
     }
 }
 

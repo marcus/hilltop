@@ -16,7 +16,7 @@ struct ComposerTray: View {
                     ForEach(waiting) { file in
                         WaitingTile(store: store, file: file, height: height) { store.detach(file, from: place) }.transition(motion.rise)
                     }
-                    if adding { Adding(height: height) }
+                    if adding { Adding(height: height) { store.stopAdding(to: place) }.transition(motion.rise) }
                 }
                 .padding(.top, 12).padding(.bottom, 8)
             }
@@ -28,18 +28,47 @@ struct ComposerTray: View {
         }
     }
 
-    /// Shown only if a copy is slow.
+    /// Shown only if a copy is slow, such as a photo that is still in iCloud.
     private struct Adding: View {
         @Environment(\.theme) private var theme
-        let height: CGFloat
+        @Environment(\.offscreen) private var offscreen
+        let height: CGFloat, stop: () -> Void
         @State private var slow = false
         var body: some View {
             ZStack {
-                if slow { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(theme.code)).overlay { ProgressView().controlSize(.small) } }
+                if slow || offscreen {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(theme.code)).overlay { ProgressView().controlSize(.small) }
+                        .accessibilityElement(children: .ignore).accessibilityLabel("Adding")
+                        .modifier(Cross(label: "Stop Adding", help: "Stop Adding", press: stop))
+                }
             }
-            .frame(width: slow ? height : 1, height: height)
+            .frame(width: slow || offscreen ? height : 1, height: height)
             .task { try? await Task.sleep(for: .milliseconds(400)); slow = true }
-            .accessibilityLabel("Adding")
+            .accessibilityElement(children: .contain)
+        }
+    }
+}
+
+/// Takes something out of the message box, from its corner.
+private struct Cross: ViewModifier {
+    @Environment(\.theme) private var theme
+    let label: String, help: String, press: () -> Void
+    #if os(iOS)
+    // Large enough for a finger, with the cross in the corner.
+    private static let size: CGFloat = 22, reach: CGFloat = 11
+    #else
+    private static let size: CGFloat = 18, reach: CGFloat = 4
+    #endif
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .topTrailing) {
+            Button(action: press) {
+                Image(systemName: "xmark").font(.smallSymbol.weight(.bold)).foregroundStyle(Color(theme.page)).dynamicTypeSize(...DynamicTypeSize.large)
+                    .frame(width: Self.size, height: Self.size).background(Color(theme.secondary), in: Circle())
+                    .overlay { Circle().strokeBorder(Color(theme.page), lineWidth: 1.5).padding(-1.5) }
+                    .padding(Self.reach).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).help(help).accessibilityLabel(label).offset(x: Self.reach + 4, y: -Self.reach - 4)
         }
     }
 }
@@ -47,26 +76,12 @@ struct ComposerTray: View {
 private struct WaitingTile: View {
     @Environment(\.theme) private var theme
     let store: ChatStore, file: WaitingFile, height: CGFloat, remove: () -> Void
-    #if os(iOS)
-    // Large enough for a finger, with the cross in the corner.
-    private static let cross: CGFloat = 22, reach: CGFloat = 11
-    #else
-    private static let cross: CGFloat = 18, reach: CGFloat = 4
-    #endif
 
     var body: some View {
         content
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .accessibilityElement(children: .ignore).accessibilityLabel(file.width == nil ? file.name.printable() : "Picture, \(file.name.printable())")
-            .overlay(alignment: .topTrailing) {
-                Button(action: remove) {
-                    Image(systemName: "xmark").font(.smallSymbol.weight(.bold)).foregroundStyle(Color(theme.page)).dynamicTypeSize(...DynamicTypeSize.large)
-                        .frame(width: Self.cross, height: Self.cross).background(Color(theme.secondary), in: Circle())
-                        .overlay { Circle().strokeBorder(Color(theme.page), lineWidth: 1.5).padding(-1.5) }
-                        .padding(Self.reach).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).help("Remove").accessibilityLabel("Remove \(file.name.printable())").offset(x: Self.reach + 4, y: -Self.reach - 4)
-            }
+            .modifier(Cross(label: "Remove \(file.name.printable())", help: "Remove", press: remove))
             .help(file.name.printable())
             .task { await store.files.show(file, at: store.place(file)) }
             .accessibilityElement(children: .contain)
@@ -89,7 +104,7 @@ private struct WaitingTile: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(file.name.printable()).font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.ink)).truncationMode(.middle)
                     Text(file.attachment.sizeText).font(.detail).foregroundStyle(Color(theme.secondary))
-                }.lineLimit(1).frame(maxWidth: height * 2.2, alignment: .leading)
+                }.lineLimit(1).frame(maxWidth: height * 140 / 64, alignment: .leading)
             }
             .padding(.leading, 12).padding(.trailing, 16).frame(height: height).background(Color(theme.code))
         }

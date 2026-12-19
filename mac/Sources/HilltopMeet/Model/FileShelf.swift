@@ -23,6 +23,10 @@ public final class FileShelf {
     /// Files still being copied into each message box, by its `place`.
     var adding: [String: Int] = [:]
     @ObservationIgnored var copying: [String: Task<Void, Never>] = [:]
+    /// How many couldn't be added to each.
+    @ObservationIgnored var refused: [String: Int] = [:]
+    /// Why, for a chat you had left by then. It shows when you open it again.
+    @ObservationIgnored var untold: [Chat.ID: (why: String, thread: Message.ID?)] = [:]
     @ObservationIgnored var tidying: Task<Void, Never>?
     /// A file to look at in the system's own viewer.
     var looking: URL?
@@ -76,9 +80,10 @@ public final class FileShelf {
         next()
     }
 
-    /// The connection is back.
+    /// The connection is back. Pictures on screen are fetched again. A file is yours to ask for again, so it shows its size instead of what went wrong.
     func tryAgain() {
         let again = failed.values.filter { isVisible($0.file.id) }
+        for want in failed.values where !want.file.isPicture { if case .failed = states[want.file.id] { states[want.file.id] = nil } }
         failed = [:]
         for want in again { get(want.file, of: want.message, asked: true) }
     }
@@ -199,6 +204,8 @@ public final class FileShelf {
         } catch { return nil }
     }
     private nonisolated static let outbox = FileManager.default.temporaryDirectory.appendingPathComponent("Hilltop files")
+    /// Where photos and pasted files land before they're copied into a message box. Nothing is on its way when the app starts.
+    nonisolated static let arriving = FileManager.default.temporaryDirectory.appendingPathComponent("Hilltop arriving")
 
     /// A copy to hand out right now, if the file is here.
     func copyInHand(_ file: Attachment) -> URL? {
@@ -222,8 +229,10 @@ public final class FileShelf {
     nonisolated static func tidy(_ room: URL, keeping: Set<String>) -> Task<Void, Never> {
         // Listed now, so that nothing added while this runs is taken for a leftover.
         let left = ((try? FileManager.default.contentsOfDirectory(atPath: room.path)) ?? []).filter { UUID(uuidString: $0) != nil && !keeping.contains($0) }
+        let lost = (try? FileManager.default.contentsOfDirectory(at: arriving, includingPropertiesForKeys: nil)) ?? []
         return Task.detached(priority: .background) {
             let files = FileManager.default
+            for old in lost { try? files.removeItem(at: old) }
             for old in (try? files.contentsOfDirectory(at: outbox, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
                 let made = (try? old.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .now
                 if made.timeIntervalSinceNow < -86_400 { try? files.removeItem(at: old) }
