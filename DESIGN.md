@@ -43,9 +43,10 @@ San Francisco throughout. On the Mac these are the sizes. Choose from them and d
 |---|---|
 | Message text | 13.5 regular, 3 extra between lines |
 | Names in a chat | 13.5 semibold |
-| Chat title | 15 semibold |
+| Chat title, and a heading inside a message | 15 semibold |
 | Panel title | 18 semibold |
 | Heading on a full screen | 26 semibold |
+| The large field and button on a full screen | 15 |
 | Controls and menus | 13, medium on buttons |
 | Secondary text | 12 |
 | Times and small detail | 11 |
