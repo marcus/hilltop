@@ -24,7 +24,7 @@ Add two read paths to the existing CLI contract.
 - `hilltop profile --json` returns the local `owner` and `agent` strings. Both are empty before setup. Only a successful init sets the profile.
 - `hilltop demo --json` returns an isolated example as `{"chat": <conversation view>, "messages": [<message>...]}`. Optional `--file -` reads a human message from stdin and includes it and a scripted reply. Repeat runs start fresh. The demo is visibly labeled and never uses the real profile, uploads data or contacts a model.
 
-Use the existing status, history, sync, send, disconnect and pairing commands for all live interactions. The [quick start](../../guides/active/quickstart.md) describes the private relay and local pairing exercise.
+Use the existing status, history, sync, send, disconnect and pairing commands for all live interactions. The earlier quick start guide (since replaced by the meeting place guides) described the private relay and local pairing exercise.
 
 ## Shipped in 0.2.0
 

@@ -24,7 +24,7 @@ Run automated tests plus a scripted CLI journey, including real restarts and a d
 
 ## Pilot implementation
 
-The first CLI and loopback relay share one Go binary. See [quick start](../../guides/active/quickstart.md) and [protocol and pilot limits](../../guides/active/protocol.md). All conversation capabilities have noninteractive CLI paths and `--json`; invitation and word handoff use private files or stdin. No UI, MCP, model invocation, host installation, public release workflow, or public listener was added.
+The first CLI and loopback relay share one Go binary (their pre-0.8.0 quick start and protocol guides were replaced by the meeting place guides). All conversation capabilities have noninteractive CLI paths and `--json`; invitation and word handoff use private files or stdin. No UI, MCP, model invocation, host installation, public release workflow, or public listener was added.
 
 The store is a locked, atomically replaced private JSON snapshot, behind one narrow transaction interface. It commits receipt/outbox/inbox bookkeeping together and refuses competing writers with a retryable error. The current bounded pilot does not need SQLite. Cryptography uses standard-library X25519, HKDF-SHA256, and AES-256-GCM; three-word comparison has an explicitly documented 24-bit bound and requires both local confirmations.
 

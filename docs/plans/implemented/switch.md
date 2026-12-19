@@ -34,5 +34,5 @@ The `switch` branch holds the whole change. It gives the new app and command the
 ## Order on the day
 
 1. Check that the server answers on `/v1/`, its backups are current and `/appcast.xml` is the 0.7.0 feed.
-2. Follow [Publish](../../guides/active/distribution.md#publish) with the tested files. Tag the head of `switch`, then fast-forward `main` to it. The website and feed go last.
+2. Follow [Release](../../guides/active/distribution.md#release) with the tested files. Tag the head of `switch`, then fast-forward `main` to it. The website and feed go last.
 3. Follow the [release checklist](../../../CONTRIBUTING.md#before-a-public-release).

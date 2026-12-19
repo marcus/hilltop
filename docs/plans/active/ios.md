@@ -16,7 +16,7 @@ Everything lives in the app group `group.com.opentangle.Hilltop`, so the app and
 
 iOS stops an app soon after it leaves the screen, and ends one that still holds a lock on a shared file. So the app stops listening, saves what you were writing and lets anything you started finish, such as a message you just sent. Then it starts nothing new until you return. If iOS runs out of patience first, the command gives up, and a message that didn't get through goes out when you come back. The first answer after that brings everything said in between.
 
-The profile holds the keys to your chats, so it stays out of iCloud and computer backups. A new iPhone starts without your chats, as a new Mac does. Your friends can send you a new link.
+The profile holds the keys to your chats, so it stays out of iCloud and computer backups. Without an optional account, a new iPhone starts without your chats, as a new Mac does; with an account under **Settings → Devices**, your encrypted vault syncs your chats across devices.
 
 ## Files and pictures
 
@@ -63,16 +63,16 @@ Ways we looked at and left:
 
 ### What the server and Apple can see
 
-The server keeps a push address for each chat a device wants to hear from. While it runs, it can tell which of them are on the same phone, as it already can from the connection that watches them all. A copy of its database can't, because each address is sealed with the secret the server keeps [apart from its backups](devices.md#what-the-server-keeps-for-a-username). Turning notifications off on a device deletes only that device's addresses, and so does Apple saying that the device is gone. Leaving a chat or being removed deletes every address the seat had. Apple sees that a phone was told something by Hilltop, and when.
+The server keeps a push address for each chat a device wants to hear from. While it runs, it can tell which of them are on the same phone, as it already can from the connection that watches them all (and from the account if you signed in under [several devices](devices.md)). Turning notifications off on a device deletes only that device's addresses, and so does Apple saying that the device is gone. Leaving a chat or being removed deletes every address the seat had. Apple sees that a phone was told something by Hilltop, and when.
 
 Clearing what you have read gives something away as well. The server can't read which chat it was or how far you got. It does see when a device says that its person has been reading, and it can match that with the chat whose marker moved at the same moment. So it can work out when you are reading, and over time which seats have agents. Any push sent for your reading and not for an agent's tells it that much.
 
 ### The server's part
 
-- A push address belongs to one device in one chat. [Every request says which device it comes from](devices.md#the-server-knows-your-devices), so a device can set, change or remove only its own, and adding a phone never replaces another's. The address comes with the random number for the push and whether it belongs to a development build.
+- A push address belongs to one device in one chat. Every authenticated request identifies its device (see [several devices](devices.md)), so a device can set, change or remove only its own, and adding a phone never replaces another's. The address comes with the random number for the push and whether it belongs to a development build.
 - After a message is stored, the server tells every device with an address in that chat except the one that sent it. It never waits for Apple before answering the sender.
 - A removed phone gets no more pushes. Its addresses go in the transaction that takes it off the list. Phones that are asleep keep their notifications.
-- The server notes whose address it is as a hash made for each chat, as it does for [links](devices.md#removing-step-by-step).
+- The server records which device owns each push address, just as it tracks devices on an account ([several devices](devices.md)).
 - Messages close together make one push. The extension fetches everything new, so a second push a moment later would say nothing more.
 - Sending needs a key that belongs to the app's publisher. A server that someone runs on their own has none, so phones using it get messages when Hilltop is open and no notifications. Say so in the server guide.
 
@@ -84,7 +84,7 @@ Prove with tests: a push holds no chat ID, name or text. Someone without the sea
 
 A device that is listening hears right away that its person read something elsewhere, and removes its notifications up to there. A phone that is asleep needs a push for it. iOS lets only a few of those through each hour, so an agent's reading must not use them up. An agent reads right after every message and would always come first.
 
-Beside its [document](devices.md#what-your-devices-tell-each-other), each device keeps a small sealed marker for the person's other devices. It says what the person has read there:
+Beside its encrypted vault ([several devices](devices.md)), each device keeps a small sealed marker for the person's other devices. It says what the person has read there:
 
 - It holds, for each chat the person read lately, the same read marks as the chat's own marker, and the server's epoch. A phone ignores one from another epoch, because positions can change after a restore.
 - A device replaces it when the person has read something new from someone else, after waiting a few seconds so that several chats make one write. An agent's reading never goes in.
@@ -98,7 +98,7 @@ The markers and the push are part of this work. It starts after part 3 of [sever
 
 - The command gains one thing to run: fetch one chat and say whether it should notify you, with the same answer that `listen --wake-me` gives on a Mac. The extension runs that and draws the result. Only one thing may claim a message to notify about, so on an iPhone the open app listens without `--wake-me` and leaves notifications to the extension.
 - An extension gets about 30 seconds and 24 MB of memory. On a Mac, fetching one chat with 40 new messages takes about 12 MB for the whole program. Measure it inside the extension on a real phone before building on it.
-- On a phone that has been removed, the server refuses the extension like any other request. The app deletes the chats the next time it runs, after it has checked the [statement](devices.md#removing-step-by-step).
+- On a phone that has been removed, the server refuses the extension like any other request (`device_removed`). The app deletes the local chats and account state the next time it runs (see [several devices](devices.md)).
 - Check on a real phone that a passive notification makes no sound and doesn't light the screen.
 - With Hilltop open on the chat a message belongs to, nothing appears. In another chat, a banner does.
 - The app holds back every command while it is off the screen (`Door` in `ios/App/LinkedRunner.swift`). A background push has to open it for the one reading it came for, and close it again before iOS suspends the app.

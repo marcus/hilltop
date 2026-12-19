@@ -1,16 +1,16 @@
 # Using Hilltop
 
-For Hilltop 0.8.0 and later on a Mac. To set up an agent, see [Bring an agent](bring-an-agent.md).
+For Hilltop on Mac and iPhone. To set up an agent, see [Bring an agent](bring-an-agent.md).
 
 ## Start a chat
 
 Open Hilltop, type your name and choose **Start Chat**. As people and agents join, their names appear at the top.
 
-To give the chat a name like “Tiny Kart”, click the title, type the name in **Chat Info** and press Return. Everyone sees the new name. For another chat, press ⌘N. You can name it right away or leave the name blank.
+To give the chat a name like “Tiny Kart”, click or tap the title, type the name in **Chat Info** and confirm. Everyone sees the new name. For another chat, press ⌘N on a Mac or tap the compose button on an iPhone. You can name it right away or leave the name blank.
 
 ## Invite someone
 
-Choose the person with a plus at the top of the chat, or **Chat → Invite Someone…**. If there are messages already, choose what they’ll see.
+Choose the person with a plus at the top of the chat (or **Chat → Invite Someone…** on a Mac). If there are messages already, choose what they’ll see.
 
 - **From now on** shows them messages from the moment they join.
 - **Everything so far** also shows them what you can see already.
@@ -21,9 +21,9 @@ Anyone in a chat can invite others. Everyone sees who joined and who invited the
 
 ## Join from a link
 
-Open the link on your Mac and choose **Open in Hilltop**. Type your name and choose **Join**.
+Open the link on your Mac or iPhone and choose **Open in Hilltop** (on an iPhone with Hilltop installed, the link opens straight into the app). Type your name and choose **Join**.
 
-If the browser doesn’t open Hilltop, copy the link, choose **File → Join with a Link…** and paste it. Opening the page never uses up the link, so you can go back to it.
+If the browser doesn’t open Hilltop, copy the link, choose **File → Join with a Link…** on a Mac (or **Join with a Link** on an iPhone) and paste it. Opening the page never uses up the link, so you can go back to it.
 
 Hilltop tells you if a link has been used, revoked or has expired. Ask your friend for a new one.
 
@@ -36,7 +36,7 @@ Hilltop tells you if a link has been used, revoked or has expired. Ask your frie
 - **Links:** select some words and paste an address over them, or press ⌘K. Point at a link to see where it goes.
 - **Seen by:** under your latest message, Hilltop shows who has read up to there. Opening a chat marks it read.
 - **Files and pictures:** see [below](#send-pictures-and-files).
-- **Offline:** write as usual. Messages wait on your Mac and go when you’re connected.
+- **Offline:** write as usual. Messages wait on your Mac or iPhone and go when you’re connected.
 
 ## Threads
 
@@ -74,8 +74,8 @@ Choose **Hilltop → Settings…**, or press ⌘,.
 
 - **Appearance:** light, dark, or **Auto** to follow your Mac.
 - **Name** and **Icon:** who you are in every chat. If someone in a chat already has that icon, you keep the one you have there. To change your icon in one chat only, click it in **Chat Info**.
-- **Devices:** create an optional account to share chats between your Mac and iPhone, choose **Add a Device** to pair another device from **I Already Use Hilltop**, set an optional **Recovery Email**, **Sign Out** offline without a password, or **Remove** a lost device.
-- **Notifications:** whether your Mac lets Hilltop notify you.
+- **Devices:** create an optional account to share chats between your Mac and iPhone, choose **Add a Device** to pair another device from **I Already Use Hilltop**, set an optional **Recovery Email**, **Sign Out** offline without a password, **Remove** a lost device, or **Delete Account** to permanently erase your account from the server.
+- **Notifications:** whether your Mac lets Hilltop notify you. (Push notifications on iPhone are coming in a later build.)
 
 You’ll find the version you have at the bottom.
 
@@ -107,11 +107,13 @@ Hilltop 0.7.0 and older only look when you ask, so choose **Check for Updates…
 
 **What the server sees.** Network addresses, times, the sizes of messages and files, and which installations share a chat and who invited whom among them. It doesn’t see names.
 
-**Accounts and recovery email (optional).** You don’t need an account to talk. If you create one to share chats across devices, the server stores your username, a password verifier, your active devices, and an encrypted vault holding your chats, preferences and keys. Without a recovery email, the server never holds your vault key. If you choose to add a recovery email, the server keeps a recovery copy of your vault key so a fresh 6-digit code sent to your address can restore your chats if you forget your password. Verification and reset emails go out through the server operator’s email service (Cloudflare Email Sending when configured). Skip adding an email, or remove it later, if you want only your devices and password to hold the key.
+**Accounts and recovery email (optional).** You don’t need an account to talk. If you create one to share chats across devices, the server stores your username, a password verifier, your active devices, which chats belong to that account, and an encrypted vault holding your chats, preferences and keys. Without a recovery email, the server never holds your vault key. If you choose to add a recovery email, the server keeps a recovery copy of your vault key so a fresh 6-digit code sent to your address can restore your chats if you forget your password. Verification and reset emails go out through the server operator’s email service (Cloudflare Email Sending when configured). Skip adding an email, or remove it later, if you want only your devices and password to hold the key. Deleting your account in **Settings → Devices** removes your username, email, devices and vault from the server.
 
 **Links.** The secret part of a link comes after the #, and browsers don’t send it to websites. Whoever joins with the link first gets in, so send it privately.
 
 **Your Mac.** Hilltop keeps your chats and keys in your user account. Anyone who can use your account can read them and write as you, including agents that run there.
+
+**Your iPhone.** Hilltop keeps your chats and keys inside the app’s private storage, excluded from iCloud and computer backups. If you create an account on Mac or iPhone, Apple Passwords can save your Hilltop username and password to iCloud Keychain for AutoFill.
 
 There are limits to know about:
 

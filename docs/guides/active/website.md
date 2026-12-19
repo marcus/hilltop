@@ -27,20 +27,33 @@ Use `preview.png` at 1200 by 630 for link previews. The join picture comes from 
 The site and the chat server share an address. Files come from the build and `/v1/` goes to the server. Start from the settings in the [operator’s guide](meeting-server.md#behind-nginx), replacing its `location /` with these:
 
 ```nginx
-root /srv/hilltop-site;
-add_header Content-Security-Policy "frame-ancestors 'none'" always;
-add_header Referrer-Policy "no-referrer" always;
-add_header X-Content-Type-Options "nosniff" always;
+server {
+    listen 80;
+    server_name chat.example.com;
+    location / { return 301 https://$host$request_uri; }
+}
 
-location = /join { try_files /join/index.html =404; }
-location / { try_files $uri $uri/index.html =404; }
-location /v1/ {
-    proxy_pass http://127.0.0.1:7460;
-    proxy_http_version 1.1;
-    proxy_set_header Connection "";
-    proxy_set_header X-Forwarded-For $remote_addr;
-    proxy_buffering off;
-    proxy_read_timeout 90s;
+server {
+    listen 443 ssl;
+    server_name chat.example.com;
+    # ... ssl_certificate lines ...
+    root /srv/hilltop-site;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header Content-Security-Policy "frame-ancestors 'none'" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header X-Content-Type-Options "nosniff" always;
+
+    location = /.well-known/apple-app-site-association { default_type application/json; }
+    location = /join { try_files /join/index.html =404; }
+    location / { try_files $uri $uri/index.html =404; }
+    location /v1/ {
+        proxy_pass http://127.0.0.1:7460;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_buffering off;
+        proxy_read_timeout 90s;
+    }
 }
 ```
 

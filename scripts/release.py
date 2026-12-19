@@ -211,7 +211,12 @@ class Release:
         scripts, archive = tree / 'scripts', made / 'mac' / self.zip
 
         def mac():
-            run(scripts / 'mac-package.sh', 'release', '--output', made / 'mac', cwd=tree, env=env, log=logs / 'mac.log')
+            mac_env = dict(env)
+            if self.config.get('iphone'):
+                profile_path = made / 'Hilltop.provisionprofile'
+                run(sys.executable, scripts / 'testflight.py', '--mac-profile', profile_path, cwd=tree, log=logs / 'mac.log')
+                mac_env['PROVISIONING_PROFILE'] = str(profile_path)
+            run(scripts / 'mac-package.sh', 'release', '--output', made / 'mac', cwd=tree, env=mac_env, log=logs / 'mac.log')
             say('signed and notarized')
             together(
                 feed=lambda: run(scripts / 'mac-appcast.sh', '--archive', archive, '--tools', self.tools(), '--output', made / 'feed', cwd=tree, env=env, log=logs / 'feed.log'),

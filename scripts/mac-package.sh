@@ -45,6 +45,7 @@ if [[ "$mode" == release ]]; then
     status=$(git -C "$root" status --porcelain --untracked-files=normal) || fail 'cannot verify the release checkout'
     [[ -z "$status" ]] || fail 'release requires a clean checkout'
     [[ -n ${SPARKLE_PUBLIC_KEY:-} ]] || fail 'supply the app-specific SPARKLE_PUBLIC_KEY externally'
+    [[ -z ${PROVISIONING_PROFILE:-} || -f "$PROVISIONING_PROFILE" ]] || fail 'PROVISIONING_PROFILE does not exist'
     sign=(--force --sign "$SIGN_IDENTITY" --options runtime --timestamp)
 fi
 # Refuse a symlink/existing destination and reserve a private staging directory.
@@ -125,6 +126,35 @@ if [[ "$mode" == release ]]; then plutil -replace HilltopUpdatesEnabled -bool tr
 plutil -lint "$contents/Info.plist" >&2
 "$root/scripts/mac-icon.sh" "$work/icon" >/dev/null
 cp "$work/icon/Hilltop.icns" "$root/mac/Sources/HilltopMeet/Art/"{valley,sky}-{day,night}.webp "$contents/Resources/"
+app_sign_extra=()
+if [[ "$mode" == release && -n ${PROVISIONING_PROFILE:-} ]]; then
+    cp "$PROVISIONING_PROFILE" "$contents/embedded.provisionprofile"
+    chmod 644 "$contents/embedded.provisionprofile"
+    security cms -D -i "$contents/embedded.provisionprofile" > "$work/profile.plist"
+    python3 - "$work/profile.plist" "$work/entitlements.plist" "$HILLTOP_SERVER" <<'PY'
+import plistlib, sys, urllib.parse
+with open(sys.argv[1], 'rb') as f:
+    profile = plistlib.load(f)
+ent = profile.get('Entitlements') or {}
+app_id = ent.get('com.apple.application-identifier', '')
+team_id = ent.get('com.apple.developer.team-identifier', '')
+if not app_id.endswith('.com.opentangle.Hilltop') or not team_id:
+    raise SystemExit('provisioning profile does not match com.opentangle.Hilltop')
+if 'com.apple.developer.associated-domains' not in ent:
+    raise SystemExit('provisioning profile is missing associated domains')
+host = urllib.parse.urlparse(sys.argv[3]).hostname or ''
+if not host:
+    raise SystemExit('HILLTOP_SERVER has no hostname for associated domains')
+out = {
+    'com.apple.application-identifier': app_id,
+    'com.apple.developer.team-identifier': team_id,
+    'com.apple.developer.associated-domains': [f'webcredentials:{host}'],
+}
+with open(sys.argv[2], 'wb') as f:
+    plistlib.dump(out, f)
+PY
+    app_sign_extra=(--entitlements "$work/entitlements.plist")
+fi
 find "$app" -type d -exec chmod 755 {} +
 find "$contents/Resources" -type f -exec chmod 644 {} +
 chmod 644 "$contents/Info.plist"
@@ -140,7 +170,7 @@ done < <(find "$contents/Frameworks" -type f -print0)
 while IFS= read -r -d '' nested; do codesign "${sign[@]}" "$nested" >&2; done < <(find "$contents/Frameworks" -depth -type d \( -name '*.xpc' -o -name '*.app' -o -name '*.framework' \) -print0)
 codesign "${sign[@]}" "$contents/MacOS/HilltopUpdate" >&2
 codesign "${sign[@]}" --identifier com.opentangle.Hilltop.helper "$contents/Helpers/hilltop" >&2
-codesign "${sign[@]}" "$app" >&2
+codesign "${sign[@]}" "${app_sign_extra[@]}" "$app" >&2
 codesign --verify --deep --strict "$app" >&2
 if [[ "$mode" == release ]]; then
     # Verify the Developer ID Application requirement directly (Apple TN3127).

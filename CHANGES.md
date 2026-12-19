@@ -4,15 +4,20 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- Creating an account, changing your password or resetting it on Mac or iPhone now saves your Hilltop password to Apple Passwords (iCloud Keychain) and enables AutoFill when signing in.
+- You can permanently delete your account from **Settings → Devices** on Mac and iPhone (or with `hilltop account delete`), removing your username, recovery email, synced device list and vault from the server.
+- Invite links opened on an iPhone now open directly in Hilltop (and offer **Open in Hilltop** on the join page) instead of asking for a Mac.
+- On the iPhone, start a chat, send a friend the link, or sign in under **Settings → Devices** to sync chats with your Mac. Push notifications for iPhone are coming in a later build.
+
 ## 0.15.0 · December 19, 2026
 
 - When a server runs low on file storage, it now removes the oldest finished files first to make room for new uploads instead of refusing everyone’s uploads. Unfinished uploads are left alone, and messages are unaffected.
 - Hilltop no longer strips GPS or other metadata from photos and videos before sending them. HEIC and other non-web photos chosen from a photo library are still converted to JPEG so everyone can view them.
 - Forwarding a photo saved from Hilltop on the Mac now shows its thumbnail in the message box instead of a generic file icon.
 - On the iPhone, **Photos** now picks images only (send smaller videos via **Files**), so selecting a large video no longer copies it only to fail at 100 MB.
-- Sending messages uses a client-chosen ID so optimistic previews settle reliably even when messages repeat or arrive out of order, and reading large image dimensions no longer loads the entire file into memory.
+- Messages settle reliably in place even when connections hiccup or arrive out of order, and checking large image sizes uses less memory.
 - For agents and scripts, `hilltop listen --as NAME --wakes --once [--timeout DURATION]` waits for the next wake and prints just that JSON object (exiting 1 with a `timeout` error if the time runs out). Wakes now include `chat`, `reply_to` and up to five preceding `context` messages, and a wake is no longer lost if output fails before it is written. Unknown flags are rejected, boolean flags accept `=false` and `=0`, each command supports `--help`, and `hilltop prompt --remote` passes the invite link over standard input instead of on the command line.
-- Multi-device accounts are now available in the Mac and iPhone apps as well as the command line (`account`, `sign-in`, `sign-out`, `devices`, `pair`, `remove-device`, and `password`). Open **Settings → Devices** to create an account with a generated strong password, add another device by scanning a QR code from **I Already Use Hilltop**, sign out offline without a password, or remove a lost device (with an optional password change).
+- Multi-device accounts are now available in the Mac and iPhone apps as well as the command line (`account`, `sign-in`, `sign-out`, `devices`, `pair`, `remove-device`, and `password`). Open **Settings → Devices** to create an account with a generated strong password, add another device (by scanning a QR code on iPhone or pasting a pairing link on Mac from **I Already Use Hilltop**), sign out offline without a password, or remove a lost device (with an optional password change).
 - Optional email recovery is available in **Settings → Devices** and **Forgot Password?** (as well as on the server and command line). Adding a recovery email lets a 6-digit code reset your password and restore your chats; skip or remove it to keep only your devices and password holding the key.
 - Formatting shows as you type on the iPhone too, and a row of buttons sits above the keyboard: bold, italics, links, lists, quotes and code. Tap one again to turn it off. Paste several lines of code and they become a code block.
 - On the iPhone, a photo that finishes sending no longer pulls you back to the end of the chat if you’ve scrolled up to read.

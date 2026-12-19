@@ -55,7 +55,7 @@ Then open a link from a different network. If that is refused too, the flag is m
 
 ## What it holds
 
-The database holds sealed messages, sealed names, hashed credentials, and optional accounts with their active devices, password verifiers, sealed vaults, and short-lived QR pairing and email verification records. It holds no chat keys and no plaintext passwords. Unless a person opts in to email recovery, it holds no plaintext vault keys either; when they verify a recovery email, it stores a recovery copy of their vault key so a 6-digit email code can restore their chats. Whoever has it learns which seats share a chat, which devices belong to an account, any verified recovery emails, sizes and times, and nothing that was said. All account, device, and recovery state lives in the same single `server.db` snapshot. Restores clear all pending email codes and reset tokens along with pairing sessions.
+The database holds sealed messages, sealed names, hashed credentials, and optional accounts with their active devices, password verifiers, sealed vaults, and short-lived QR pairing and email verification records. It holds no chat keys and no plaintext passwords. Unless a person opts in to email recovery, it holds no plaintext vault keys either; when they verify a recovery email, it stores a recovery copy of their vault key so a 6-digit email code can restore their chats. Whoever has it learns which seats share a chat, which devices and chats belong to an account, any verified recovery emails, sizes and times, and nothing that was said. All account, device, and recovery state lives in the same single `server.db` snapshot. Restores clear all pending email codes and reset tokens along with pairing sessions.
 
 ## Email recovery (optional)
 

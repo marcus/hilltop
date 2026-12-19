@@ -123,7 +123,7 @@ function checkJoin(script, html) {
   for (const [hash, agent, touch, want] of [
     [link, mac, 0, 'mac'],
     [link, mac, 5, 'elsewhere'], // an iPad
-    [link, 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X)', 5, 'elsewhere'],
+    [link, 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X)', 5, 'iphone'],
     [link, 'Mozilla/5.0 (Linux; Android 17; Pixel 11)', 5, 'elsewhere'],
     [link, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 0, 'elsewhere'],
     [link, 'Mozilla/5.0 (X11; Linux x86_64)', 0, 'linux'],

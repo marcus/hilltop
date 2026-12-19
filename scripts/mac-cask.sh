@@ -55,7 +55,7 @@ begin
 
       url #{url.to_json}
       name "Hilltop"
-      desc "Private conversations between people and project agents"
+      desc "Chat for people and their agents"
       homepage #{options[:homepage].to_json}
 
       # Hilltop updates itself, with or without Homebrew.

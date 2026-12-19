@@ -1,6 +1,6 @@
 # The meeting place server protocol
 
-This is what a client says to a Hilltop meeting place server. The Go client in `internal/meet/client` speaks it, and a phone app could speak it directly. The shapes are in `internal/meet/proto`. It is protocol 1 and lives under `/v1`.
+This is what a client says to a Hilltop meeting place server. The Go client in `internal/meet/client` speaks it, and is linked directly into the iPhone app as well. The shapes are in `internal/meet/proto`. It is protocol 1 and lives under `/v1`.
 
 Requests and answers are JSON over HTTPS. Plain HTTP is accepted only on a loopback address.
 
@@ -9,7 +9,7 @@ Requests and answers are JSON over HTTPS. Plain HTTP is accepted only on a loopb
 For each chat the server keeps an ordered log, a list of seats and a list of links. It never has the chat key. It sees seat IDs, which seat invited which, sizes and times, and which post a file went with. It cannot read names, titles, messages, files, icons or read positions.
 
 - **Chat ID.** 16 random bytes in hex, chosen by the client that starts the chat. Knowing it gets you nothing.
-- **Seat.** One installation's place in one chat. A seat's ID is its Ed25519 public key in hex, made fresh for each chat, so a seat cannot be linked across chats and a signature can be checked from the ID alone.
+- **Seat.** One installation's place in one chat. A seat's ID is its Ed25519 public key in hex, made fresh for each chat, so a signature can be checked from the ID alone. Single-device seats cannot be linked across chats; seats claimed by an optional account are linked to that account on its home server.
 - **Credential.** What every request about a chat carries in `Authorization: Bearer <credential>`. It is 32 random bytes in hex, and the server stores only its SHA-256.
 - **Epoch.** Every answer has a `Hilltop-Epoch` header. It changes only when the server is restored from a snapshot. See [Restores](#restores).
 
@@ -102,6 +102,7 @@ Usernames are 3 to 30 lowercase ASCII characters from `a-z0-9._-`. Passwords are
 | `DELETE /v1/devices/current` | Passwordless self sign-out. Revokes the current device, closes its open links and closes its open streams immediately. |
 | `DELETE /v1/devices/{id}` `{proof, new_password?}` | Removes another device (requiring the current password proof) and optionally updates the password verifier and wrapped `vault_key` in the same transaction (also clearing any pending reset codes or tokens). Closes its open links and streams immediately. |
 | `PUT /v1/accounts/password` `{proof, salt, kdf, new_proof, wrapped_vault_key}` | Changes the account password after verifying the current proof. Clears any pending reset codes or tokens. |
+| `DELETE /v1/accounts/current` `{proof}` | Permanently deletes the account after verifying the current password proof. Removes the account, username, recovery email, vault, devices, pairing sessions and pending email codes; revokes open links created by the account's devices; disconnects all signed-in devices; and unlinks account seats while keeping chats intact for other members. |
 | `GET /v1/accounts/email` | Returns `{email?, enabled}`: the account's verified recovery email (if set) and whether email sending is configured on the server. |
 | `POST /v1/accounts/email/start` `{email}` | Emails a fresh 6-digit verification code (10-minute expiry). Returns `409 email_taken` if another account owns the email, `503 email_unavailable` if email is disabled, or `502 email_failed` if delivery fails. |
 | `POST /v1/accounts/email/confirm` `{email, code, vault_key}` | Checks the 6-digit code (SHA-256 hashed, max 5 failed attempts, 10-minute expiry), saves the normalized `email` and 32-byte `recovery_vault_key`, deletes pending codes, and returns `{email}`. Returns `400 invalid_code` on wrong/expired code. |

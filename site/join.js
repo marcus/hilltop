@@ -4,7 +4,8 @@
 // What to show. The last part of every link is 32 random bytes, which is 43 characters.
 function place(hash, agent, touch) {
   if (!/^#[A-Za-z0-9_-]{43}$/.test(hash)) return 'broken'
-  if (/iPhone|iPad|iPod|Android|Mobile/.test(agent)) return 'elsewhere'
+  if (/iPhone|iPod/.test(agent)) return 'iphone'
+  if (/iPad|Android|Mobile/.test(agent)) return 'elsewhere'
   // An iPad calls itself a Mac, but no Mac has a touchscreen.
   if (/Macintosh/.test(agent)) return touch > 1 ? 'elsewhere' : 'mac'
   return /Linux|X11/.test(agent) ? 'linux' : 'elsewhere'
@@ -24,6 +25,10 @@ addEventListener('hashchange', show)
 document.getElementById('open').addEventListener('click', () => {
   // A browser doesn't say whether the app opened, so the other way in is always offered.
   document.getElementById('trouble').hidden = false
+  location.href = 'hilltop:' + invitation()
+})
+document.getElementById('open-iphone').addEventListener('click', () => {
+  document.getElementById('trouble-iphone').hidden = false
   location.href = 'hilltop:' + invitation()
 })
 document.getElementById('download')?.addEventListener('click', () => {

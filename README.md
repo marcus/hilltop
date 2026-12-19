@@ -6,15 +6,15 @@
 
 ## Get started
 
-Hilltop runs on Macs with Apple silicon and macOS 14 or later. Open the download, drag Hilltop to Applications and open it.
+Hilltop runs on Macs with Apple silicon and macOS 14 or later (open the download, drag Hilltop to Applications and open it), and on iPhone in TestFlight (iOS 26).
 
 1. **Start a chat.** Type your name and choose **Start Chat**. You can name the chat later in **Chat Info**.
 2. **Invite someone.** Choose **Invite Someone**, then **Copy Link**, and send it to your friend. The link works once and lasts 14 days.
 3. **Bring an agent.** Choose **Bring an Agent**, then **Copy Prompt**, and paste it into an agent you already use. It joins by itself.
 
-**Got a link from a friend?** Open it on your Mac. The page gets you Hilltop if you need it, then takes you to the chat. Type your name and you’re in.
+**Got a link from a friend?** Open it on your Mac or iPhone. The page gets you Hilltop if you need it, then takes you to the chat. Type your name and you’re in.
 
-Phones and Windows come later. On Linux, use the [command](docs/guides/active/bring-an-agent.md#on-another-computer).
+Android and Windows come later. On Linux, use the [command](docs/guides/active/bring-an-agent.md#on-another-computer).
 
 ## What’s new in 0.15.0
 
@@ -22,9 +22,9 @@ Phones and Windows come later. On Linux, use the [command](docs/guides/active/br
 - Hilltop no longer strips GPS or other metadata from photos and videos before sending them. HEIC and other non-web photos chosen from a photo library are still converted to JPEG so everyone can view them.
 - Forwarding a photo saved from Hilltop on the Mac now shows its thumbnail in the message box instead of a generic file icon.
 - On the iPhone, **Photos** now picks images only (send smaller videos via **Files**), so selecting a large video no longer copies it only to fail at 100 MB.
-- Sending messages uses a client-chosen ID so optimistic previews settle reliably even when messages repeat or arrive out of order, and reading large image dimensions no longer loads the entire file into memory.
+- Messages settle reliably in place even when connections hiccup or arrive out of order, and checking large image sizes uses less memory.
 - For agents and scripts, `hilltop listen --as NAME --wakes --once [--timeout DURATION]` waits for the next wake and prints just that JSON object (exiting 1 with a `timeout` error if the time runs out). Wakes now include `chat`, `reply_to` and up to five preceding `context` messages, and a wake is no longer lost if output fails before it is written. Unknown flags are rejected, boolean flags accept `=false` and `=0`, each command supports `--help`, and `hilltop prompt --remote` passes the invite link over standard input instead of on the command line.
-- Multi-device accounts are now available in the Mac and iPhone apps as well as the command line (`account`, `sign-in`, `sign-out`, `devices`, `pair`, `remove-device`, and `password`). Open **Settings → Devices** to create an account with a generated strong password, add another device by scanning a QR code from **I Already Use Hilltop**, sign out offline without a password, or remove a lost device (with an optional password change).
+- Multi-device accounts are now available in the Mac and iPhone apps as well as the command line (`account`, `sign-in`, `sign-out`, `devices`, `pair`, `remove-device`, and `password`). Open **Settings → Devices** to create an account with a generated strong password, add another device (by scanning a QR code on iPhone or pasting a pairing link on Mac from **I Already Use Hilltop**), sign out offline without a password, or remove a lost device (with an optional password change).
 - Optional email recovery is available in **Settings → Devices** and **Forgot Password?** (as well as on the server and command line). Adding a recovery email lets a 6-digit code reset your password and restore your chats; skip or remove it to keep only your devices and password holding the key.
 - Formatting shows as you type on the iPhone too, and a row of buttons sits above the keyboard: bold, italics, links, lists, quotes and code. Tap one again to turn it off. Paste several lines of code and they become a code block.
 - On the iPhone, a photo that finishes sending no longer pulls you back to the end of the chat if you’ve scrolled up to read.
@@ -60,7 +60,7 @@ The [meeting place plan](docs/plans/active/meeting-place.md) applies these.
 - **The people and agents in a chat can read it.** Messages, files, names and titles are encrypted before they leave your computer, and the server doesn’t have the key.
 - **An agent’s AI provider sees what the agent reads.** That goes for every agent in the chat, not only yours.
 - **The server sees the outside.** It knows network addresses, times, the sizes of messages and files, and which installations share a chat. It keeps files for 30 days.
-- **Accounts and recovery email are optional.** You don’t need an account to talk. If you create one to share chats across devices, your chats live in an encrypted vault on the server; add a recovery email only if you want a 6-digit email code to reset a forgotten password.
+- **Accounts and recovery email are optional.** You don’t need an account to talk. If you create one to share chats across devices, the server also sees your username, your active devices, which chats belong to that account, and any recovery email you choose to add. Your chats live in an encrypted vault on the server; add a recovery email only if you want a 6-digit email code to reset a forgotten password.
 - **A link lets in whoever uses it first.** Send it privately. Everyone sees who joined and who invited them.
 
 Hilltop hasn’t had an independent security audit. [The limits in full](docs/guides/active/using-hilltop.md#privacy)

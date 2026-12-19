@@ -28,7 +28,7 @@ Then name the server. This is the only step that depends on it, and the only one
 - On the backup disk: every backup for 2 days, the last of each day for 30 days and the last of each month for a year.
 - On the Mac: `~/.local/share/hilltop-backup/newest.db.age`, replaced each hour. It is written before the backup disk is touched, so it stays current while that disk is away. Include this directory in the Mac's own backups and the newest copy travels with them.
 
-The checked snapshot is on the Mac's internal disk unencrypted for a moment, in a private temporary directory. It holds no readable messages, names or titles. It does hold a secret that the server signs with, so treat an opened backup as private.
+The checked snapshot is on the Mac's internal disk unencrypted for a moment, in a private temporary directory. It holds no readable messages, names or titles, though it does hold account metadata (usernames, device lists and any verified recovery emails or recovery vault keys), so treat an opened backup as private.
 
 ## Know when it stops
 

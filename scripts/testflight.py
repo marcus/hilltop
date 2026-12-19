@@ -90,11 +90,35 @@ class Apple:
             if p['attributes']['name'] != name: continue
             if p['attributes']['profileState'] == 'ACTIVE' and self.get(f'/v1/profiles/{p["id"]}/bundleId')['data']['id'] == owner:
                 inside = read_profile(base64.b64decode(p['attributes']['profileContent']))
-                if GROUP in inside['Entitlements'].get('com.apple.security.application-groups', []): return p['attributes']
+                if GROUP in inside['Entitlements'].get('com.apple.security.application-groups', []) and 'com.apple.developer.associated-domains' in inside['Entitlements']: return p['attributes']
             self.ask('DELETE', f'/v1/profiles/{p["id"]}')
         say(f'making the profile “{name}”')
         made = self.ask('POST', '/v1/profiles', {'data': {'type': 'profiles', 'attributes': {'name': name, 'profileType': 'IOS_APP_STORE'}, 'relationships': {
             'bundleId': {'data': {'type': 'bundleIds', 'id': owner}}, 'certificates': {'data': [{'type': 'certificates', 'id': certificate}]}}}})
+        return made['data']['attributes']
+
+    def mac_profile(self, bundle, name, sign_identity):
+        """The Developer ID profile for the Mac app, so macOS allows Associated Domains (Apple Passwords)."""
+        pem = subprocess.run(['security', 'find-certificate', '-c', sign_identity, '-p'], capture_output=True, check=True).stdout
+        der = subprocess.run(['openssl', 'x509', '-outform', 'DER'], input=pem, capture_output=True, check=True).stdout
+        want_sha1 = hashlib.sha1(der).hexdigest().upper()
+        certs = self.get('/v1/certificates', **{'filter[certificateType]': 'DEVELOPER_ID_APPLICATION', 'limit': 50})['data']
+        cert = next((c['id'] for c in certs if hashlib.sha1(base64.b64decode(c['attributes']['certificateContent'])).hexdigest().upper() == want_sha1), None)
+        if not cert: raise Stop('No Developer ID Application certificate at Apple matches sign_identity.')
+        found = self.get('/v1/bundleIds', **{'filter[identifier]': bundle, 'limit': 200})['data']
+        owner = next((b['id'] for b in found if b['attributes']['identifier'] == bundle), None)
+        if not owner: raise Stop(f'{bundle} is not registered at Apple.')
+        for p in self.get('/v1/profiles', **{'filter[name]': name, 'limit': 200})['data']:
+            if p['attributes']['name'] != name: continue
+            if p['attributes']['profileState'] == 'ACTIVE' and p['attributes']['profileType'] == 'MAC_APP_DIRECT' and self.get(f'/v1/profiles/{p["id"]}/bundleId')['data']['id'] == owner:
+                inside = read_profile(base64.b64decode(p['attributes']['profileContent']))
+                have = {hashlib.sha1(c).hexdigest().upper() for c in inside.get('DeveloperCertificates', [])}
+                if want_sha1 in have and 'com.apple.developer.associated-domains' in inside.get('Entitlements', {}):
+                    return p['attributes']
+            self.ask('DELETE', f'/v1/profiles/{p["id"]}')
+        say(f'making the profile “{name}”')
+        made = self.ask('POST', '/v1/profiles', {'data': {'type': 'profiles', 'attributes': {'name': name, 'profileType': 'MAC_APP_DIRECT'}, 'relationships': {
+            'bundleId': {'data': {'type': 'bundleIds', 'id': owner}}, 'certificates': {'data': [{'type': 'certificates', 'id': cert}]}}}})
         return made['data']['attributes']
 
     # Sending
@@ -293,6 +317,7 @@ def release(config, dry):
 def main():
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ask.add_argument('--dry-run', action='store_true'); ask.add_argument('--status', action='store_true')
+    ask.add_argument('--mac-profile', metavar='PATH', help='Write the Developer ID provisioning profile for Mac builds')
     a = ask.parse_args()
     signal.signal(signal.SIGTERM, signal.default_int_handler)  # being stopped puts everything back too
     try:
@@ -301,7 +326,13 @@ def main():
         if not settings: raise Stop(f'Put the iPhone settings in {CONFIG}. docs/guides/active/iphone.md lists them.')
         if settings.get('credentials') and not os.environ.get('APP_STORE_CONNECT_KEY_ID'):
             os.execvp(settings['credentials'][0], [*settings['credentials'], sys.executable, *sys.argv])
-        if a.status:
+        if a.mac_profile:
+            apple = Apple(settings)
+            prof = apple.mac_profile('com.opentangle.Hilltop', 'Hilltop Developer ID', config['sign_identity'])
+            out = Path(a.mac_profile); out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(base64.b64decode(prof['profileContent'])); out.chmod(0o600)
+            print(json.dumps({'ok': True, 'profile': prof['name'], 'path': str(out)}))
+        elif a.status:
             apple = Apple(settings); b = apple.build(apple.app())
             print(json.dumps({'ok': True, 'newest': b and {k: v for k, v in b.items() if k != 'id'}}))
         else: print(json.dumps(release(config, a.dry_run), ensure_ascii=False))
