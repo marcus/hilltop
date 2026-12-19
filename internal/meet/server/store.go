@@ -874,8 +874,12 @@ func Restore(dir string, snapshot io.Reader) (Report, error) {
 		return Report{}, err
 	}
 	path := filepath.Join(dir, "server.db")
-	if _, err := os.Lstat(path); err == nil {
-		return Report{}, errors.New("this directory already holds a server database; restore into an empty one")
+	// SQLite keeps the latest changes beside the database. Left over from
+	// another one, they would be written over what is restored.
+	for _, left := range []string{"", "-wal", "-shm", "-journal"} {
+		if _, err := os.Lstat(path + left); err == nil {
+			return Report{}, errors.New("this directory already holds a server database; restore into an empty one")
+		}
 	}
 	tmp := path + ".restoring"
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)

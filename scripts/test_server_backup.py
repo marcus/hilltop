@@ -8,6 +8,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -27,11 +28,7 @@ class Backup(unittest.TestCase):
         self.addCleanup(t.cleanup)
         self.dir = Path(t.name).resolve()
         self.data = self.dir / "server"
-        p = subprocess.Popen([BIN, "server", "run", "--data", self.data, "--listen", "127.0.0.1:0"], stdout=subprocess.PIPE)
-        p.stdout.readline()
-        p.terminate()
-        p.wait()
-        p.stdout.close()
+        self.start_server(self.data)
         self.ssh = self.dir / "ssh"
         self.server('eval "$command"')
         key = self.dir / "key.txt"
@@ -41,6 +38,14 @@ class Backup(unittest.TestCase):
         self.env = dict(os.environ, HILLTOP_BACKUP_HOME=str(self.app), TMPDIR=str(self.dir))
         self.run_("install", "--destination", self.dest, "--hilltop", BIN, "--identity", key, "--ssh", self.ssh)
         self.config(host="test", server=BIN + " server", data=str(self.data))
+
+    def start_server(self, data):
+        """Runs it once, so that it makes its database."""
+        p = subprocess.Popen([BIN, "server", "run", "--data", data, "--listen", "127.0.0.1:0"], stdout=subprocess.PIPE)
+        p.stdout.readline()
+        p.terminate()
+        p.wait()
+        p.stdout.close()
 
     def server(self, body):
         self.ssh.write_text('#!/bin/sh\nfor command; do :; done\n' + body + "\n")
@@ -79,6 +84,30 @@ class Backup(unittest.TestCase):
             self.assertEqual(self.archives(), [good["archive"]])
             self.assertEqual(json.loads((self.app / "last-success.json").read_text())["archive"], good["archive"])
             self.run_("verify", self.app / "newest.db.age")
+
+    def test_a_server_that_started_over_does_not_replace_what_it_had(self):
+        good = self.run_("pull")
+        self.start_server(self.dir / "empty")
+        self.config(data=str(self.dir / "empty"))
+        self.assertEqual(self.run_("pull", ok=False)["error"], "server_started_over")
+        self.assertEqual(self.archives(), [good["archive"]])
+        self.assertEqual(self.run_("verify", self.app / "newest.db.age")["epoch"], good["epoch"])
+        with mock.patch.object(backup, "APP", self.app), mock.patch.object(backup, "job_loaded", lambda: True):
+            self.assertIn("no longer has the data", "".join(backup.problems(backup.load_config())), "told at once")
+            new = backup.pull(backup.load_config(), another_server=True)  # as enable does
+        self.assertNotEqual(new["epoch"], good["epoch"])
+        self.assertEqual(self.run_("pull")["epoch"], new["epoch"])
+
+    def test_verify_wants_the_newest(self):
+        old = self.run_("pull")
+        (self.dest / old["archive"]).rename(self.dir / "old")
+        with sqlite3.connect(self.data / "server.db") as db:
+            db.execute("INSERT INTO meta VALUES('test', '1')")
+        db.close()
+        new = self.run_("pull")
+        self.run_("verify")
+        (self.dir / "old").replace(self.dest / new["archive"])
+        self.assertEqual(self.run_("verify", ok=False)["error"], "not_the_newest_backup")
 
     def test_a_missing_disk_fails_but_keeps_the_newest_copy_here(self):
         before = self.run_("pull")

@@ -32,6 +32,7 @@ MINUTE = 17               # of every hour
 DEADLINE = 20 * 60        # for one pull
 STALE = 2.5 * 3600        # two missed hours
 MAX_BYTES = 20 * 1024**3  # stop a runaway stream before it fills the disk
+STARTED_OVER = "server_started_over"
 CHILDREN = []
 
 
@@ -217,7 +218,7 @@ def locked():
         yield
 
 
-def pull(c):
+def pull(c, another_server=False):
     require(c["host"], "not_enabled")
     with locked():
         # A killed run can leave its plaintext behind. Nobody else is running.
@@ -230,6 +231,11 @@ def pull(c):
             sha = fetch(c, plain)
             report = check(c, plain)
             require(report["sha256"] == sha, "snapshot_changed_on_disk")
+            # A server that lost its data starts again with an empty database,
+            # which is whole too. Its epoch is new, as after a restore. Only
+            # enable says that this is the server to back up from now on.
+            last = read_json(APP / "last-success.json")
+            require(another_server or not last or last["epoch"] == report["epoch"], STARTED_OVER)
             p = spawn([c["age"], "-r", c["recipient"], "-o", str(sealed), str(plain)])
             require(p.wait() == 0, "cannot_encrypt")
             plain.unlink()
@@ -272,7 +278,9 @@ def problems(c):
     last = read_json(APP / "last-success.json")
     attempt = read_json(APP / "last-attempt.json") or {}
     why = "" if attempt.get("ok", True) else " (last attempt: %s)" % attempt.get("error")
-    if not last:
+    if attempt.get("error") == STARTED_OVER:
+        found.append("the server no longer has the data it had, and nothing new is kept until enable is run again")
+    elif not last:
         found.append("no backup has ever succeeded" + why)
     elif (now() - parse_stamp(last["taken"])).total_seconds() > STALE:
         found.append("no verified backup for more than two hours" + why)
@@ -336,7 +344,7 @@ def enable(c, args):
     """Point the backups at a server, prove one works, then schedule them."""
     require(args.host and not args.host.startswith("-"), "ssh_destination_required")
     c.update(host=args.host, server=args.server, data=args.data)
-    result = pull(c)  # nothing is saved or scheduled unless this works
+    result = pull(c, another_server=True)  # nothing is saved or scheduled unless this works
     write_json(APP / "config.json", c)
     write_json(APP / "last-attempt.json", dict(result, ok=True))
     log = str(APP / "launchd.log")
@@ -422,7 +430,8 @@ def main():
                           "last_success": read_json(APP / "last-success.json"),
                           "last_attempt": read_json(APP / "last-attempt.json")}
             else:
-                if not args.archive:
+                newest = not args.archive
+                if newest:
                     last = read_json(APP / "last-success.json")
                     require(last, "no_backup_yet")
                     guard(c)
@@ -432,6 +441,8 @@ def main():
                     p = spawn([c["age"], "-d", "-i", c["identity"], "-o", str(plain), str(args.archive)])
                     require(p.wait() == 0, "cannot_decrypt")
                     result = check(c, plain)
+                # An older backup under the newest one's name opens as well.
+                require(not newest or result["sha256"] == last["snapshot_sha256"], "not_the_newest_backup")
         result.setdefault("ok", True)
     except Failure as e:
         result = {"ok": False, "error": str(e)}

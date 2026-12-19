@@ -28,17 +28,17 @@ Then name the server. This is the only step that depends on it, and the only one
 - On the backup disk: every backup for 2 days, the last of each day for 30 days and the last of each month for a year.
 - On the Mac: `~/.local/share/hilltop-backup/newest.db.age`, replaced each hour. It is written before the backup disk is touched, so it stays current while that disk is away. Include this directory in the Mac's own backups and the newest copy travels with them.
 
-The checked snapshot is on the Mac's internal disk unencrypted for a moment, in a private temporary directory. It holds no readable messages, names or titles.
+The checked snapshot is on the Mac's internal disk unencrypted for a moment, in a private temporary directory. It holds no readable messages, names or titles. It does hold a secret that the server signs with, so treat an opened backup as private.
 
 ## Know when it stops
 
 ```sh
 ~/.local/share/hilltop-backup/server-backup.py watch    # one line per problem, nothing when well
 ~/.local/share/hilltop-backup/server-backup.py status   # the newest backup, the last attempt, any problems
-~/.local/share/hilltop-backup/server-backup.py verify   # decrypt the newest backup and check it opens
+~/.local/share/hilltop-backup/server-backup.py verify   # decrypt the newest backup, check it opens and is the newest
 ```
 
-Run `watch` from whatever already alerts you, every few minutes, and alert when its output changes. It reports no verified backup for more than two hours and why, a backup disk that is not mounted, a newest backup missing from the disk, and an hourly job that is not loaded. One failed hour says nothing, because the next usually works. It is silent until a server is enabled. A failing job also posts a macOS notification once the last good backup is too old, but a job that never runs cannot, so do not rely on that alone.
+Run `watch` from whatever already alerts you, every few minutes, and alert when its output changes. It reports no verified backup for more than two hours and why, a backup disk that is not mounted, a newest backup missing from the disk, and an hourly job that is not loaded. One failed hour says nothing, because the next usually works. If the server has lost its data and started over, it says so at once. Nothing from that server replaces a backup until you run `enable` again. It is silent until a server is enabled. A failing job also posts a macOS notification once the last good backup is too old, but a job that never runs cannot, so do not rely on that alone.
 
 `disable` stops the job and keeps every backup.
 
@@ -51,7 +51,7 @@ age -d -i ~/.config/age/key.txt ~/.local/share/hilltop-backup/newest.db.age |
   ssh new-server.example 'hilltop server restore --data /srv/hilltop'
 ```
 
-The key stays on the Mac. `restore` checks the snapshot and prints a line with `"ok":true`. It refuses a directory that already has a database. Run it as the account that will run the server. Any older file from the backup disk works in place of `newest.db.age`.
+The key stays on the Mac. `restore` checks the snapshot and prints a line with `"ok":true`. It refuses a directory that already has a database, or files one left behind such as `server.db-wal`. Move those aside together. Run it as the account that will run the server. Any older file from the backup disk works in place of `newest.db.age`.
 
 Start the server, point the name at the new machine, and check one client. The apps then [repair what the snapshot missed](meeting-server.md#what-a-restore-does-to-people). Finally run `enable` again for the new machine. Its host key is new, so connect by hand first.
 

@@ -7,6 +7,7 @@ package server
 import (
 	"bytes"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -449,6 +450,28 @@ func TestFilesGoWhenTheChatDoes(t *testing.T) {
 	w.end(sam, sam.id)
 	if n := w.onDisk(); n != 1 {
 		t.Errorf("%d files after everyone left", n)
+	}
+}
+
+// What a database leaves beside it would be written over the restored one.
+func TestARestoreWantsAnEmptyPlace(t *testing.T) {
+	w := newWorld(t)
+	w.start()
+	var snap bytes.Buffer
+	if err := Snapshot(w.dir(), &snap); err != nil {
+		t.Fatal(err)
+	}
+	for _, left := range []string{"server.db", "server.db-wal", "server.db-shm", "server.db-journal"} {
+		to := filepath.Join(t.TempDir(), "again")
+		if err := errors.Join(os.Mkdir(to, 0700), os.WriteFile(filepath.Join(to, left), []byte("x"), 0600)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Restore(to, bytes.NewReader(snap.Bytes())); err == nil || !strings.Contains(err.Error(), "already holds") {
+			t.Errorf("restoring beside %s: %v", left, err)
+		}
+	}
+	if _, err := Restore(filepath.Join(t.TempDir(), "again"), &snap); err != nil {
+		t.Error(err)
 	}
 }
 

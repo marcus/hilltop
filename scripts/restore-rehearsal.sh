@@ -154,6 +154,8 @@ path, host, server, data = sys.argv[1:]
 c = json.load(open(path)); c.update(host=host, server=server, data=data)
 json.dump(c, open(path, "w"))
 PY
+expect "it isn't taken for the old one" "$(backup pull 2>/dev/null | get 'd["error"]')" "server_started_over"
+rm "$WORK/backup/last-success.json" # `enable` accepts the new server, and would also schedule a job here
 backup pull
 backup verify
 say "All of it worked"
