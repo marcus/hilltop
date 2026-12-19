@@ -8,7 +8,7 @@ enum Scenes {
         let source: SampleSource
         switch scene {
         case "welcome", "join", "link": source = SampleSource()
-        case "long": source = long()
+        case "long", "long-info": source = long()
         default: source = Sample.source(fresh: scene == "empty")
         }
         let store = ChatStore(source: source)

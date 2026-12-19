@@ -119,6 +119,18 @@ def fetch(url, tries=6):
             time.sleep(2 ** n)
 
 
+def github_tests(commit):
+    until = time.monotonic() + 1800
+    while time.monotonic() < until:
+        runs = json.loads(run('gh', 'run', 'list', '-R', REPO, '--commit', commit, '--json', 'databaseId,status,conclusion,url') or '[]')
+        if runs and all(r['status'] == 'completed' for r in runs):
+            bad = [r['url'] for r in runs if r['conclusion'] != 'success']
+            if bad: raise Stop('The tests on GitHub failed: ' + ', '.join(bad))
+            return say('tests passed on GitHub')
+        if stopping.wait(10): raise Stop('Stopped.')
+    raise Stop('The tests on GitHub took more than half an hour.')
+
+
 def digest(path): return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
@@ -180,7 +192,7 @@ class Release:
             if not dry:
                 branch = f'release/v{version}'
                 run('git', 'push', '-q', '--force', 'origin', f'{commit}:refs/heads/{branch}')
-                jobs['tests'] = lambda: self.tests(commit)
+                jobs['tests'] = lambda: github_tests(commit)
             together(**jobs)
             if run('git', 'status', '--porcelain', cwd=tree) or run('git', 'rev-parse', 'HEAD', cwd=tree) != commit: raise Stop('The source changed during the build.')
             (self.dir / 'release.json').write_text(json.dumps({'version': version, 'build': build, 'base': base, 'commit': commit, 'dry_run': dry}, indent=1) + '\n')
@@ -237,17 +249,6 @@ class Release:
                     while mine('MacOS/Hilltop') and time.monotonic() < until: time.sleep(0.2)
                 run('/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-u', app, ok=True)
         say('the finished app opens, and a meeting works')
-
-    def tests(self, commit):
-        until = time.monotonic() + 1800
-        while time.monotonic() < until:
-            runs = json.loads(run('gh', 'run', 'list', '-R', REPO, '--commit', commit, '--json', 'databaseId,status,conclusion,url') or '[]')
-            if runs and all(r['status'] == 'completed' for r in runs):
-                bad = [r['url'] for r in runs if r['conclusion'] != 'success']
-                if bad: raise Stop('The tests on GitHub failed: ' + ', '.join(bad))
-                return say('tests passed on GitHub')
-            if stopping.wait(10): raise Stop('Stopped.')
-        raise Stop('The tests on GitHub took more than half an hour.')
 
     # Publishing. Each step looks first, so running it again is safe.
 

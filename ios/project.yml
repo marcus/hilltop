@@ -42,6 +42,9 @@ targets:
         LIBRARY_SEARCH_PATHS: $(CONFIGURATION_BUILD_DIR)
         OTHER_LDFLAGS: -lhilltop -lresolv -framework CoreFoundation -framework Security
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+      configs:
+        # Signed by name with profiles that scripts/testflight.py fetches, so a release never changes the account.
+        Release: { CODE_SIGN_STYLE: Manual, PROVISIONING_PROFILE_SPECIFIER: Hilltop App Store }
     info:
       path: App/Info.plist
       properties:
@@ -55,3 +58,19 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.opentangle.Hilltop
             CFBundleURLSchemes: [hilltop]
+  # Uses the app the way a person does. `scripts/live-check.sh` gives it a server and a friend.
+  Journey:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests]
+    dependencies: [{ target: Hilltop }]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.opentangle.Hilltop.journey
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Hilltop:
+    build: { targets: { Hilltop: all } }
+  Journey:
+    build: { targets: { Journey: [test] } }
+    test: { targets: [Journey] }

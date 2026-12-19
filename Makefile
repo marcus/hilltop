@@ -2,7 +2,7 @@ GOMAXPROCS ?= 3
 export GOMAXPROCS
 BINDIR ?= $(HOME)/.local/bin
 
-.PHONY: build scenario test vet cross-build install clean release
+.PHONY: build scenario test vet cross-build install clean release testflight
 build:
 	CGO_ENABLED=0 go build -p 2 -trimpath -o bin/hilltop ./cmd/hilltop
 
@@ -67,3 +67,7 @@ ios-check:
 # Build, test and publish what is on main: make release, or make release V=minor.
 release:
 	@./scripts/release.py $(V)
+
+# Put what is on main in TestFlight for iPhone.
+testflight:
+	@./scripts/testflight.py

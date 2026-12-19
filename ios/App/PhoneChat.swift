@@ -28,7 +28,7 @@ struct PhoneChat: View {
                 Button { store.showsInfo = true } label: {
                     VStack(spacing: 0) {
                         Text(chat.title).font(.headline).foregroundStyle(Color(theme.ink))
-                        if chat.automaticTitle != true { Text(chat.memberNames).font(.caption).foregroundStyle(Color(theme.secondary)) }
+                        if chat.automaticTitle != true { Roster(chat: chat).font(.caption).foregroundStyle(Color(theme.secondary)) }
                     }.lineLimit(1)
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(.isHeader).accessibilityHint("Opens Chat Info")
@@ -42,6 +42,22 @@ struct PhoneChat: View {
         .sheet(isPresented: Binding { store.adding != nil } set: { if !$0 { store.adding = nil } }) {
             AddSheetPhone(store: store, chat: chat, showing: store.adding ?? .both)
         }
+    }
+}
+
+/// Who is here, with as many names as fit: “You, Robin, and 4 more”.
+private struct Roster: View {
+    let chat: Chat
+    var body: some View {
+        let names = chat.roster.map { $0.isMe ? "You" : $0.name }
+        if chat.isActive, names.count > 3 {
+            ViewThatFits(in: .horizontal) {
+                Text(chat.memberNames)
+                ForEach(Array((1...min(5, names.count - 2)).reversed()), id: \.self) { shown in
+                    Text((names.prefix(shown) + ["\(names.count - shown) more"]).formatted(.list(type: .and)))
+                }
+            }.accessibilityElement(children: .ignore).accessibilityLabel(chat.memberNames)
+        } else { Text(chat.memberNames) }
     }
 }
 
