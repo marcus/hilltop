@@ -2,7 +2,7 @@
 
 Someone with two Macs and a phone is one person. Friends see one Marcus, and every device has the same chats, read up to the same place.
 
-Nobody signs up. Hilltop starts as it does now, with a name and a link. All of this waits in Settings until there is a second device.
+Nobody has to sign up to talk. Hilltop starts as it does now, with a name and a link. All of this waits in Settings until someone wants it.
 
 ## What it feels like
 
@@ -10,7 +10,7 @@ Nobody signs up. Hilltop starts as it does now, with a name and a link. All of t
 
 If the new device already has chats, the button says what will happen: “Add this Mac and its 14 chats to Marcus's devices”.
 
-**Signing in without another device.** If you like, save a passkey or a password in the same place. Hilltop makes the password, and your password manager keeps it. Then a new device needs nothing else at hand. This is also how you get back in after losing every device.
+**Signing in without another device.** Choose a username and password in the same place, as anywhere else. A button makes a strong password, which you can change. Add an email if you want a way back in when you forget it. A passkey comes later. Then a new device needs nothing else at hand. This is also how you get back in after losing every device.
 
 **Losing a device.** Settings lists your devices and when each was last used. Remove one and it is out of every chat. Until the server has heard, it says “Not removed yet”. When a device is added, the others say so.
 
@@ -21,7 +21,7 @@ An agent runs on the computer where you brought it. It shows as yours everywhere
 ## Chosen on 18 December 2026
 
 - No iCloud, and no Google or Apple login. Windows and Linux are likely next, so every way in has to work there.
-- Codes, passkeys and a password are all welcome, passkeys built into each system where possible.
+- A username and a password the person chooses, with a button that makes a strong one, and email for a forgotten password. Codes and passkeys too, passkeys built into each system where possible.
 - The public TestFlight link waits until one person can use several devices.
 
 ## How it works
@@ -43,15 +43,26 @@ An invitation link is 32 secret bytes. From them come the link's ID, the proof s
 | | Where the secret comes from | Lasts |
 |---|---|---|
 | QR code and typed code | 12 random characters (60 bits), stretched with Argon2id | once, ten minutes |
-| Password | the same, made by Hilltop | until removed |
+| Username and password | the password, stretched with Argon2id | until changed |
 | Passkey | the secret a passkey gives to Hilltop alone (the WebAuthn `prf` extension) | until removed |
 
-So the server needs no accounts and no usernames, and can't tell a password from a passkey.
+A code or a passkey needs no account. A username and password make a small one, described below.
 
 - A device code is derived under its own context, so an invitation can never be one. Hilltop accepts one only under **I already use Hilltop**.
 - The Argon2id settings and the way a code is normalized are fixed from the first version. The salt includes the server's address. On your own server, the new device asks for that address.
 - Each device keeps every lasting way in as its ID, proof hash and sealed note, never its secret. Any device can put one back after a restore or after the device that made it has gone.
 - Repeating a join after a lost answer gives the same device.
+
+### Username, password and email
+
+The server keeps the username, the email if there is one, a random salt, a hash of the proof and the sealed note. It never receives the password. It can't open the note, and nothing in anyone else's chat mentions the account.
+
+- A password has at least ten characters and isn't a common one. Any signed-in device can set a new one without the old.
+- Guesses are counted for each account and each network. An unknown username and a wrong password get the same answer.
+- The server seals each note once more with a secret kept apart from the database and its hourly backups, so a stolen backup can't be used to guess passwords. That secret has its own backup. If it were lost, people would set their password again from a device.
+- Email goes out the way Wordy sends it, as a code and a link that each work once and soon expire. An address does nothing until it is confirmed. Asking for a code gives the same answer whether or not the address is known. A new code never brings new guesses, and a new password ends every code sent before it.
+
+**Forgetting the password.** The server can't read anyone's chats, so proving an email address can't bring them back by itself. If a device is still signed in, it lets the new one in. What should happen when there is none is the maintainer's decision, still open.
 
 ### What the server gains
 
@@ -90,7 +101,8 @@ A passkey's secret never changes, so it is as lasting as a password. It belongs 
 - A removed device keeps what it had already read, as a removed member does. With a later copy of the server's database, it could also read the devices chat, because that key doesn't change yet. Every device's card carries a public key from the start, and lasting notes are sealed to one, so a new key after each removal can be added without a new format.
 - After a restore from before a removal, the removed device is back until the first of your other devices returns. A removed member already has the same window.
 - If a lost phone holds your passkey and someone can unlock it, they could sign in again. So removing a device closes the passkeys and passwords it made or used, and offers to close the rest.
-- You can't choose the password. A chosen one could be guessed from a stolen backup, and it would open every chat.
+- The server knows the username and email of anyone who makes an account. It still can't see their name in a chat, or what anyone says.
+- A password is as strong as you make it. Someone who takes over the running server, and not only a backup, could try to guess a weak one.
 - A new computer can't show a code for your phone to scan, handy as that would be for a Mac mini. The same trick has been used to make people link a stranger's computer.
 - Someone with one device and no passkey or password loses their place when they lose the device. A friend can invite them again.
 
@@ -99,7 +111,8 @@ A passkey's secret never changes, so it is as lasting as a password. It belongs 
 - A removed device can't read, post, stream or invite anywhere, or read the new credentials, including on a stream that is already open and through links it made earlier.
 - A removal that is interrupted, or raced by the removed device, either happens completely or not at all.
 - A used or expired code gets nobody in. Two devices racing for one code produce one device. An invitation is refused as a device code, and a device code as an invitation.
-- The server's database holds no password, device name or list of someone's chats. Everything in a devices chat is sealed.
+- The server's database holds no password, device name or list of someone's chats. Everything in a devices chat is sealed. A copy of the database alone can't be used to test a guess.
+- Guessing one person's password is slowed down from any number of networks. No answer tells a stranger whether an account or email exists, except that a new username is taken.
 - After restoring a snapshot from before a removal, the first remaining device shuts the removed one out again, along with anyone it let in.
 - Two devices changing the name, agents and read position at once end up the same, in any order, with one of them offline. Nothing unsent is lost when a credential changes.
 - An agent wakes once, on its own computer.
@@ -108,6 +121,7 @@ A passkey's secret never changes, so it is as lasting as a password. It belongs 
 
 1. **Core.** Server, client and command: `devices`, `devices add`, `devices remove`, and signing in with a code read from standard input. Finished when `make scenario` runs one person on three devices.
 2. **Apps.** Devices in Settings and **I already use Hilltop** on the welcome screen, on Mac and iPhone. Then the public TestFlight link.
-3. **Passkeys and a password.**
+3. **Username, password and email.**
+4. **Passkeys.**
 
 Work on the core starts after [files](files.md) lands, since both change the server's store. A reviewer who hadn't seen it before read this plan on 18 December 2026, and it changed a good deal.
