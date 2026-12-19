@@ -174,6 +174,17 @@ import XCTest
         XCTAssertEqual(store.messages[chat.id]?.count, 1)
     }
 
+    func testAnOlderUpdateDoesNotBringBackAChatYouLeft() async throws {
+        let source = SampleSource(), store = await ready(source)
+        var active = try await source.start("Tiny Kart", name: "Sam", icon: "bird-1"); active.changed = 8
+        var left = active; left.state = "left"; left.changed = 9
+        await store.apply(.changed(left)); await store.apply(.changed(active))
+        XCTAssertEqual(store.selected?.isActive, false)
+        active.changed = 10
+        await store.apply(.changed(active))
+        XCTAssertEqual(store.selected?.isActive, true, "coming back is newer")
+    }
+
     func testPinnedChatsStayOnTop() async throws {
         let source = Sample.source(), store = await ready(source)
         let last = store.chats.last!.id, other = store.chats[1].id

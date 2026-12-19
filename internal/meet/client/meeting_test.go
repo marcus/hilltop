@@ -1078,6 +1078,24 @@ func TestLeavingOfflineIsSentLater(t *testing.T) {
 	}
 }
 
+// An app gets summaries by two routes, and they can cross. The number on each
+// only goes up, through leaving and coming back too.
+func TestANewerSummaryHasAHigherNumber(t *testing.T) {
+	p := newPlace(t)
+	robin, sam := p.person("Robin"), p.person("Sam")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	in := must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
+	p.down.Store(true)
+	leaving := must(sam.Leave(ctx, chat))
+	p.down.Store(false)
+	sam.Sync(ctx, "")
+	left := must(sam.Chat(chat))
+	back := must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
+	if !(in.Changed < leaving.Changed && leaving.Changed < left.Changed && left.Changed < back.Changed) || back.State != Active {
+		t.Fatalf("in %d, leaving %d, left %d, back %d (%s)", in.Changed, leaving.Changed, left.Changed, back.Changed, back.State)
+	}
+}
+
 // One failed fetch does not hide a message until something else happens.
 func TestAFailedFetchIsTriedAgain(t *testing.T) {
 	p := newPlace(t)

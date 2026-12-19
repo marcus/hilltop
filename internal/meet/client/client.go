@@ -641,8 +641,9 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 	}
 	err = c.Store.Update(func(tx *sql.Tx) error {
 		var oldEpoch, oldState string
-		var oldCursor int64
-		if tx.QueryRow(`SELECT epoch, state, cursor FROM chats WHERE id=?`, ch.ID).Scan(&oldEpoch, &oldState, &oldCursor) == nil {
+		var oldCursor, oldChanged int64
+		if tx.QueryRow(`SELECT epoch, state, cursor, changed FROM chats WHERE id=?`, ch.ID).Scan(&oldEpoch, &oldState, &oldCursor, &oldChanged) == nil {
+			ch.Changed = oldChanged + 1 // it only goes up, so an app knows this is the newer one
 			if oldState == Lost {
 				// Keep the old epoch and position so the next sync gives the
 				// server back what it forgot.
@@ -918,7 +919,7 @@ func (c *Client) Leave(ctx context.Context, ref string) (*ChatView, error) {
 		return nil, err
 	}
 	err = c.Store.Update(func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`UPDATE chats SET state=? WHERE id=?`, Leaving, ch.ID); err != nil {
+		if _, err := tx.Exec(`UPDATE chats SET state=?, changed=changed+1 WHERE id=?`, Leaving, ch.ID); err != nil {
 			return err
 		}
 		return enqueue(tx, ch.ID, opLeave, "")

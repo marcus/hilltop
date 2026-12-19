@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- A chat you just left no longer flickers back for a moment.
+
 ## 0.8.0 · December 18, 2026
 
 Hilltop started over as a meeting place. Anyone can start a chat and invite people to it. There are no words to compare, no sender files and no separate groups. A chat can have two members or twenty.

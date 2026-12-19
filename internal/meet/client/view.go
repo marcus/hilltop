@@ -31,6 +31,7 @@ type ChatView struct {
 	Pending        int      `json:"pending"` // messages waiting to be sent
 	Head           int64    `json:"head"`
 	LastAt         int64    `json:"last_at,omitempty"`
+	Changed        int64    `json:"changed"`           // goes up whenever the chat changes, so an older summary can be told from a newer one
 	Offline        bool     `json:"offline,omitempty"` // the server could not be reached just now
 }
 
@@ -521,7 +522,7 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := &ChatView{ID: ch.ID, AutomaticTitle: ch.Title == "", Server: ch.Server, State: ch.State, Note: stateText(ch.State), Me: ch.Person, Head: ch.Cursor, Offline: offline, Agents: []string{}, Members: []Member{}}
+	v := &ChatView{ID: ch.ID, AutomaticTitle: ch.Title == "", Server: ch.Server, State: ch.State, Note: stateText(ch.State), Me: ch.Person, Head: ch.Cursor, Changed: ch.Changed, Offline: offline, Agents: []string{}, Members: []Member{}}
 	if v.State == Leaving {
 		v.State = LeftIt
 	}

@@ -33,10 +33,12 @@ Open the link from a second profile with `HILLTOP_HOME=/tmp/sam bin/hilltop join
 ```json
 {"id":"…","title":"Tiny Kart","server":"https://…","state":"active","note":"",
  "me":"Sam","agents":["Scout"],"members":[Member],"last":Message,
- "unread":2,"pending":0,"head":14,"last_at":1797622469460,"offline":false}
+ "unread":2,"pending":0,"head":14,"last_at":1797622469460,"changed":31,"offline":false}
 ```
 
 When `automatic_title` is true, `title` shows the other members’ names or “New chat” while you’re alone. It changes as members come and go. Use the ID in commands. Only a title someone chose goes in a link. For an unnamed chat, `look` returns an empty `title` and text like “Robin invited you to a chat”.
+
+`changed` goes up whenever the chat changes. When two summaries cross, the one with the lower number is older.
 
 `pinned_at` is when the chat was pinned and `marked_unread` is true after `unread`. Each is left out otherwise. Both belong to this profile and are never sent. `chats` lists pinned chats first, in the order they were pinned.
 

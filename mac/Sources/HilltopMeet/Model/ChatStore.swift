@@ -144,7 +144,14 @@ public final class ChatStore {
             + list.filter { !$0.isPinned }.sorted { ($0.lastAt ?? 0, $0.id) > ($1.lastAt ?? 0, $1.id) }
     }
 
+    /// An answer and an event can pass each other. The older one would bring back a chat you just left.
+    private func isOlder(_ chat: Chat) -> Bool {
+        guard let shown = chats.first(where: { $0.id == chat.id })?.changed, let changed = chat.changed else { return false }
+        return changed < shown
+    }
+
     private func update(_ chat: Chat) {
+        if isOlder(chat) { return }
         chats = sorted(chats.filter { $0.id != chat.id } + [chat])
         // The first chat can come from a command line while the window is still greeting you.
         if selection == nil { selection = chat.id }
@@ -309,6 +316,7 @@ public final class ChatStore {
 
     /// Takes a reply from the command without letting an older answer undo a newer event.
     private func merge(_ chat: Chat) {
+        if isOlder(chat) { return }
         if let old = chats.first(where: { $0.id == chat.id }), old.head > chat.head, old.isActive { return }
         chats = sorted(chats.filter { $0.id != chat.id } + [chat])
     }
