@@ -97,7 +97,7 @@ def run(*command, cwd=ROOT, env=None, log=None, ok=False, timeout=1800):
 def stop_children():
     for p in list(children):
         try: os.killpg(p.pid, signal.SIGTERM)
-        except ProcessLookupError: pass
+        except (ProcessLookupError, PermissionError): pass  # already finished; macOS says it isn't permitted
 
 
 def together(**jobs):
