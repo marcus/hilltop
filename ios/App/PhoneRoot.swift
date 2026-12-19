@@ -41,22 +41,19 @@ private struct ChatList: View {
 
     /// The list has its place on the screen. One that is first built behind a chat gets a wrong one on iOS 26, and once you go back, taps miss its rows.
     @State private var placed = false
-    /// What is on top of the list.
     private enum Step: Hashable { case chat(Chat.ID), thread(Message.ID, in: Chat.ID) }
-    private var path: Binding<[Step]> {
-        Binding {
-            guard placed, let chat = store.selection else { return [] }
-            return [.chat(chat)] + (store.thread.map { [.thread($0, in: chat)] } ?? [])
-        } set: { left in
-            if left.isEmpty { store.selection = nil } else if left.count == 1 { store.closeThread() }
-        }
+    /// What is on top of the list. The stack has its own copy. When it was worked out from the store each time, iOS sometimes missed what opened just as the list appeared.
+    @State private var steps: [Step] = []
+    private var open: [Step] {
+        guard let chat = store.selection else { return [] }
+        return [.chat(chat)] + (store.thread.map { [.thread($0, in: chat)] } ?? [])
     }
     private var arriving: Binding<Bool> {
         Binding { store.starting || store.joining != nil } set: { if !$0 { store.starting = false; store.joining = nil } }
     }
 
     var body: some View {
-        NavigationStack(path: path) {
+        NavigationStack(path: $steps) {
             List {
                 if store.isOffline {
                     Label("Not connected. Trying again…", systemImage: "wifi.slash").font(.secondaryText).foregroundStyle(Color(theme.secondary))
@@ -83,7 +80,7 @@ private struct ChatList: View {
                 guard shown, !placed else { return }
                 // Hilltop opens where you left it, so the chat is there without sliding in.
                 var still = Transaction(); still.disablesAnimations = true
-                withTransaction(still) { placed = true }
+                withTransaction(still) { placed = true; steps = open }
             }
             .listStyle(.plain).scrollContentBackground(.hidden).background(Color(theme.page))
             // With very large text the search field grows past the room iOS keeps for it.
@@ -106,6 +103,12 @@ private struct ChatList: View {
                 case .thread(let thread, let id): PhoneThread(store: store, id: id, thread: thread)
                 }
             }
+        }
+        .onChange(of: open) { if placed, steps != open { steps = open } }
+        // Going back, with the button or a swipe.
+        .onChange(of: steps) {
+            guard steps != open else { return }
+            if steps.isEmpty { store.selection = nil } else if steps.count == 1 { store.closeThread() }
         }
         .overlay { if !placed, store.selection != nil { Color(theme.page).ignoresSafeArea() } }
         .sheet(isPresented: $settings) { PhoneSettings(store: store) }
