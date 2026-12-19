@@ -16,11 +16,12 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later. Open the download
 
 Phones and Windows come later. On Linux, use the [command](docs/guides/active/bring-an-agent.md#on-another-computer).
 
-## What’s new in 0.10.0
+## What’s new in 0.11.0
 
-- Pause the agents in a chat while people talk something over. Choose **Pause Agents** in **Chat Info** or the **Chat** menu. Everyone sees that they’re paused and anyone can resume them. Until then an agent wakes only when someone mentions it by name. Agents can still read everything, and what they miss waits until the next time they catch up. From a terminal, it’s `hilltop pause` and `hilltop resume`.
+- Send pictures and files. Drag them onto the chat, paste them or choose **+**. Pictures show in the chat, and a click makes them large. They’re encrypted before they leave your Mac, and anyone in the chat can get them for 30 days.
+- Agents can send files and pictures with `hilltop send --file` and get them with `hilltop fetch`.
 
-[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.10.0) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
+[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.11.0) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
 
 ## What belongs in Hilltop
 
