@@ -21,6 +21,8 @@ public enum Incoming: Sendable {
     case file(URL)
     /// A picture with no file behind it, such as a screenshot on the clipboard.
     case picture(Data)
+    /// One that takes a moment to get here, such as a photo that is still in iCloud. It comes in a folder of its own, which is ours to clear away.
+    case later(@Sendable () async throws -> URL)
 }
 
 /// Takes copies of what someone adds. Slow disks and large folders happen here, away from the main thread.
@@ -33,13 +35,17 @@ enum WaitingRoom {
 
     static func place(_ file: WaitingFile, in room: URL) -> URL { room.appendingPathComponent(file.id).appendingPathComponent(file.name) }
 
-    static func take(_ item: Incoming, into room: URL) throws -> WaitingFile {
+    static func take(_ item: Incoming, into room: URL) async throws -> WaitingFile {
         var file = WaitingFile(name: "Picture.png", size: 0)
         let folder = room.appendingPathComponent(file.id)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             switch item {
             case .file(let url): file.name = try copy(url, into: folder)
+            case .later(let arrive):
+                let url = try await arrive()
+                defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+                file.name = try copy(url, into: folder)
             case .picture(let data):
                 if kind(of: CGImageSourceCreateWithData(data as CFData, nil)) == .png { try data.write(to: folder.appendingPathComponent(file.name)) }
                 else if !redraw(CGImageSourceCreateWithData(data as CFData, nil), as: .png, to: folder.appendingPathComponent(file.name)) { throw unreadable("that picture") }

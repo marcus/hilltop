@@ -24,6 +24,10 @@ HILLTOP_TEAM="${HILLTOP_TEAM:-}" xcodegen generate --quiet
 xcrun simctl boot "$id" 2>/dev/null || true
 xcrun simctl bootstatus "$id" > /dev/null
 xcrun simctl uninstall "$id" com.opentangle.Hilltop 2>/dev/null || true
+# A photo that says when and where it was taken, for Sam to send.
+xcrun simctl addmedia "$id" "$work/desk/windmill.jpg"
+# An open Simulator shares its clipboard with the Mac, and that one belongs to its owner.
+pgrep -xq Simulator || export TEST_RUNNER_HILLTOP_PASTE=1
 status=0
 TEST_RUNNER_HILLTOP_LINK=$(cat "$work/link") TEST_RUNNER_HILLTOP_USE_SERVER=$server \
     xcodebuild test -project Hilltop.xcodeproj -scheme Journey -destination "platform=iOS Simulator,id=$id" \

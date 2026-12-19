@@ -27,6 +27,9 @@ targets:
         excludes: [Art]
       - path: ../mac/Sources/HilltopMeet/Art
         buildPhase: resources
+      # Only for the made-up chats in App/Scenes.swift. A release leaves it out.
+      - path: ../mac/Sources/HilltopProofs/Drawings.swift
+        group: App
     preBuildScripts:
       - name: Build the hilltop command
         # Go decides what needs building again.
@@ -45,7 +48,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       configs:
         # Signed by name with profiles that scripts/testflight.py fetches, so a release never changes the account.
-        Release: { CODE_SIGN_STYLE: Manual, PROVISIONING_PROFILE_SPECIFIER: Hilltop App Store }
+        Release: { CODE_SIGN_STYLE: Manual, PROVISIONING_PROFILE_SPECIFIER: Hilltop App Store, EXCLUDED_SOURCE_FILE_NAMES: Drawings.swift }
     info:
       path: App/Info.plist
       properties:
@@ -54,6 +57,9 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # The maintainer's answer to Apple, 18 December 2026: the encryption is exempt. docs/plans/active/ios.md has the reasons and what depends on it.
         ITSAppUsesNonExemptEncryption: false
+        # iOS shows these when someone first takes a photo or saves a picture, and never before.
+        NSCameraUsageDescription: Take photos and send them in your chats.
+        NSPhotoLibraryAddUsageDescription: Save pictures from your chats to your library.
         # The app's own page color, so opening it doesn't flash.
         UILaunchScreen: { UIColorName: Page }
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

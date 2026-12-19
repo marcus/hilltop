@@ -141,6 +141,7 @@ struct Transcript: View {
                 if follows || talk.last?.from?.isMe == true { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
             }
             .modifier(SolidEdges(page: Color(theme.page)))
+            .modifier(OpensPictures(store: store, thread: thread))
             .overlay(alignment: .bottomTrailing) {
                 ZStack {
                     if !atBottom, !follows {

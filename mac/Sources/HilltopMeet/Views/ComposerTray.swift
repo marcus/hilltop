@@ -5,7 +5,8 @@ struct ComposerTray: View {
     @Environment(\.motion) private var motion
     @Bindable var store: ChatStore
     let place: String
-    static let height: CGFloat = 64
+    /// Text grows on an iPhone, and a file's name with it.
+    @ScaledMetric(relativeTo: .subheadline) private var height = 64.0
 
     var body: some View {
         let waiting = store.waiting(in: place), adding = (store.files.adding[place] ?? 0) > 0
@@ -13,9 +14,9 @@ struct ComposerTray: View {
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(waiting) { file in
-                        WaitingTile(store: store, file: file) { store.detach(file, from: place) }.transition(motion.rise)
+                        WaitingTile(store: store, file: file, height: height) { store.detach(file, from: place) }.transition(motion.rise)
                     }
-                    if adding { Adding() }
+                    if adding { Adding(height: height) }
                 }
                 .padding(.top, 12).padding(.bottom, 8)
             }
@@ -30,12 +31,13 @@ struct ComposerTray: View {
     /// Shown only if a copy is slow.
     private struct Adding: View {
         @Environment(\.theme) private var theme
+        let height: CGFloat
         @State private var slow = false
         var body: some View {
             ZStack {
                 if slow { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(theme.code)).overlay { ProgressView().controlSize(.small) } }
             }
-            .frame(width: slow ? ComposerTray.height : 1, height: ComposerTray.height)
+            .frame(width: slow ? height : 1, height: height)
             .task { try? await Task.sleep(for: .milliseconds(400)); slow = true }
             .accessibilityLabel("Adding")
         }
@@ -44,23 +46,30 @@ struct ComposerTray: View {
 
 private struct WaitingTile: View {
     @Environment(\.theme) private var theme
-    let store: ChatStore, file: WaitingFile, remove: () -> Void
+    let store: ChatStore, file: WaitingFile, height: CGFloat, remove: () -> Void
+    #if os(iOS)
+    // Large enough for a finger, with the cross in the corner.
+    private static let cross: CGFloat = 22, reach: CGFloat = 11
+    #else
+    private static let cross: CGFloat = 18, reach: CGFloat = 4
+    #endif
 
     var body: some View {
         content
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .accessibilityElement(children: .ignore).accessibilityLabel(file.width == nil ? file.name.printable() : "Picture, \(file.name.printable())")
             .overlay(alignment: .topTrailing) {
                 Button(action: remove) {
-                    Image(systemName: "xmark").font(.smallSymbol.weight(.bold)).foregroundStyle(Color(theme.page))
-                        .frame(width: 18, height: 18).background(Color(theme.secondary), in: Circle())
+                    Image(systemName: "xmark").font(.smallSymbol.weight(.bold)).foregroundStyle(Color(theme.page)).dynamicTypeSize(...DynamicTypeSize.large)
+                        .frame(width: Self.cross, height: Self.cross).background(Color(theme.secondary), in: Circle())
                         .overlay { Circle().strokeBorder(Color(theme.page), lineWidth: 1.5).padding(-1.5) }
-                        .padding(4).contentShape(Rectangle())
+                        .padding(Self.reach).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).help("Remove").accessibilityLabel("Remove \(file.name.printable())").offset(x: 8, y: -8)
+                .buttonStyle(.plain).help("Remove").accessibilityLabel("Remove \(file.name.printable())").offset(x: Self.reach + 4, y: -Self.reach - 4)
             }
             .help(file.name.printable())
             .task { await store.files.show(file, at: store.place(file)) }
-            .accessibilityElement(children: .contain).accessibilityLabel(file.width == nil ? file.name.printable() : "Picture, \(file.name.printable())")
+            .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder private var content: some View {
@@ -69,20 +78,20 @@ private struct WaitingTile: View {
             Color(theme.code).overlay {
                 if let image = store.files.images[file.id] { Image(decorative: image, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill) }
             }
-            .frame(width: min(max(ComposerTray.height * shape.width / shape.height, 48), 128), height: ComposerTray.height)
+            .frame(width: min(max(height * shape.width / shape.height, 48), height * 2), height: height)
             .clipped()
             // A cropped picture still counts at its full size otherwise, and VoiceOver outlines that.
             .contentShape([.interaction, .accessibility], Rectangle())
             .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(theme.ink).opacity(0.08)) }
         } else {
             HStack(spacing: 8) {
-                Image(systemName: file.attachment.symbol).font(.toolSymbol).imageScale(.large).foregroundStyle(Color(theme.accent)).frame(width: 24)
+                Image(systemName: file.attachment.symbol).font(.toolSymbol).imageScale(.large).foregroundStyle(Color(theme.accent)).frame(width: 24).dynamicTypeSize(...DynamicTypeSize.large)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(file.name.printable()).font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.ink)).truncationMode(.middle)
                     Text(file.attachment.sizeText).font(.detail).foregroundStyle(Color(theme.secondary))
-                }.lineLimit(1).frame(maxWidth: 140, alignment: .leading)
+                }.lineLimit(1).frame(maxWidth: height * 2.2, alignment: .leading)
             }
-            .padding(.leading, 12).padding(.trailing, 16).frame(height: ComposerTray.height).background(Color(theme.code))
+            .padding(.leading, 12).padding(.trailing, 16).frame(height: height).background(Color(theme.code))
         }
     }
 }

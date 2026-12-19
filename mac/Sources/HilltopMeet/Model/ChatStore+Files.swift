@@ -31,7 +31,7 @@ extension ChatStore {
                 defer { files.adding[id, default: 1] -= 1 }
                 guard waiting(in: id).count < WaitingRoom.most else { problem = "Send up to \(WaitingRoom.most) files at a time."; problemThread = thread; continue }
                 do {
-                    let file = try await Task.detached(priority: .userInitiated) { try WaitingRoom.take(item, into: room) }.value
+                    let file = try await Task.detached(priority: .userInitiated) { try await WaitingRoom.take(item, into: room) }.value
                     await files.show(file, at: place(file))
                     keep.files[id, default: []].append(file)
                 } catch { problem = ChatProblem.of(error).message; problemThread = thread }
@@ -59,6 +59,9 @@ extension ChatStore {
 
     // MARK: Messages that haven't gone
 
+    /// Whether files of yours are going out right now.
+    var isSendingFiles: Bool { !isOffline && messages.values.joined().contains { $0.isOnItsWay && $0.files != nil } }
+
     func sendAgain(_ message: Message) {
         problem = nil
         Task { do { insert(try await source.retry(message.id, in: message.chat)) } catch { tell(error, about: message) } }
@@ -78,8 +81,9 @@ extension ChatStore {
     // MARK: Looking closely
 
     /// Every picture in the chat, or in the thread one was opened in, in order.
-    var gallery: [(message: Message, file: Attachment)] {
-        (selection.flatMap { messages[Self.place($0, viewing?.thread)] } ?? []).filter { !$0.isPlaceholder }.flatMap { m in m.pictures.filter { $0.gone != true }.map { (m, $0) } }
+    var gallery: [(message: Message, file: Attachment)] { gallery(in: viewing?.thread) }
+    func gallery(in thread: Message.ID?) -> [(message: Message, file: Attachment)] {
+        (selection.flatMap { messages[Self.place($0, thread)] } ?? []).filter { !$0.isPlaceholder }.flatMap { m in m.pictures.filter { $0.gone != true }.map { (m, $0) } }
     }
     var viewed: (message: Message, file: Attachment)? { viewing.flatMap { v in gallery.first { $0.file.id == v.file && $0.message.id == v.message } } }
 

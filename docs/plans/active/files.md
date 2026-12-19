@@ -4,7 +4,7 @@ A file in Hilltop is something handed across the table. **Hilltop delivers files
 
 The test for every decision: if each file older than a month vanished from the server, nobody should lose work. Code belongs in Git, and a 3D model belongs wherever its maker works on it.
 
-The server, the shared client, the command and the Mac app do this now. The iPhone app comes next.
+The server, the shared client, the command and the Mac and iPhone apps do this now.
 
 ## What it feels like
 

@@ -41,7 +41,12 @@ public final class FileShelf {
     @ObservationIgnored private var originals: [Attachment.ID: URL] = [:]
     /// Oldest first, to let go of pictures nobody is looking at.
     @ObservationIgnored private var recent: [Attachment.ID] = []
-    static let atOnce = 3, memory = 200_000_000
+    static let atOnce = 3
+    #if os(iOS)
+    static let memory = 100_000_000
+    #else
+    static let memory = 200_000_000
+    #endif
     private static let noPicture = "This picture can’t be shown."
 
     init(source: any FileSource) { self.source = source }

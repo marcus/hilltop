@@ -126,9 +126,4 @@ struct DropArea: View {
         }
     }
 }
-#else
-extension ChatStore {
-    func saveToDownloads(_ file: Attachment, of message: Message) { Task { _ = await files.save(file, of: message, to: .documentsDirectory) } }
-    func copy(_ file: Attachment, of message: Message) {}
-}
 #endif

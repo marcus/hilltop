@@ -18,6 +18,15 @@ iOS stops an app soon after it leaves the screen, and ends one that still holds 
 
 The profile holds the keys to your chats, so it stays out of iCloud and computer backups. A new iPhone starts without your chats, as a new Mac does. Your friends can send you a new link.
 
+## Files and pictures
+
+[The plan for files](files.md) holds here too. These parts are the iPhone's own:
+
+- **iOS asks only when it has to.** The system's photo picker and file browser hand over what you choose and nothing else, so they need no permission. iOS asks about the camera when you first tap **Camera**, and about adding to your library when you first save a picture.
+- **The place is gone before a photo leaves the phone.** From iOS 27 the picker leaves it out already. On iOS 26 it can't, and says the location is included. The shared command takes it out either way.
+- **Leaving during an upload.** The app goes on sending for as long as iOS allows, which is about half a minute. Then it stops between two pieces, and goes on after the last one that arrived when you open it again. iOS 26 has a way to ask for longer, with its own progress on the lock screen. It needs a real iPhone to build and judge.
+- **Memory.** iOS ends an app that takes too much. Pictures are opened one after another when they're large, and only the one you look at is held in full.
+
 ## Notifications
 
 iOS has to be told by Apple's push service that something happened. Hilltop's server can't read messages, so it can't decide what is worth telling you. Three things follow.
@@ -111,9 +120,9 @@ Apple asks every app about encryption before anyone can install a build, testers
 
 1. Shared code builds for iPhone. Done on 18 December 2026.
 2. The first build: start, join, talk, invite, leave, Settings. Done on 18 December 2026.
-3. TestFlight for the team.
+3. TestFlight for the team. Done on 18 December 2026.
 4. Pausing agents and threads. Done on 18 December 2026.
-5. Files and pictures from the photo picker, the camera, Files and paste.
+5. Files and pictures from the photo picker, the camera, Files and paste. Done on 19 December 2026.
 6. Notifications.
 7. Links that open the app, and the join page's way to TestFlight.
 8. Each thing the Mac app gains, as it lands. The row of formatting buttons sits above the keyboard.

@@ -18,20 +18,17 @@ extension Sample {
     private static func picture(_ id: String, _ d: Drawing, size: Int64 = 482_113) -> Attachment {
         Attachment(id: id, name: d.name, type: "image/png", size: size, picture: true, width: d.width, height: d.height)
     }
-    private static func source(_ talk: [Message], _ drawings: [String: Drawing], stalled: [String] = []) async -> SampleSource {
+    private static func source(_ talk: [Message], _ drawings: [String: Drawing], stalled: [String] = []) -> SampleSource {
         var chat = kart
         chat.last = talk.last; chat.head = Int64(talk.count); chat.lastAt = talk.last?.at ?? chat.lastAt
         for i in chat.members.indices { chat.members[i].readTo = chat.head }
-        let source = SampleSource(name: "Sam", chats: [chat] + others, messages: ["kart": talk])
-        for (id, d) in drawings { await source.put(d.url, as: id) }
-        for id in stalled { await source.stall(id) }
-        return source
+        return SampleSource(name: "Sam", chats: [chat] + others, messages: ["kart": talk], files: drawings.mapValues(\.url), stalled: stalled)
     }
 
     /// Pictures and files as they usually come.
-    public static func sharing(corner: Drawing, three: [Drawing]) async -> SampleSource {
+    public static func sharing(corner: Drawing, three: [Drawing]) -> SampleSource {
         let shots = three.enumerated().map { picture("s\($0)", $1) }
-        return await source([
+        return source([
             said(1, "Robin", 38, "The kart slides wide here. Can we fix that before Friday’s build?", [picture("corner", corner)]),
             said(2, "Lee", 44, "Three ways the corner could go. I like the second.", shots),
             said(3, "Juniper", 47, "Lap times for build 48, and the kart with the new wheels.", [file("laps", "laps-build-48.csv", 48_200), file("kart", "kart-wheels.blend", 12_400_000)]),
@@ -39,9 +36,9 @@ extension Sample {
     }
 
     /// The same in a thread, and one that couldn't be sent.
-    public static func sharingInAThread(corner: Drawing, three: [Drawing]) async -> SampleSource {
+    public static func sharingInAThread(corner: Drawing, three: [Drawing]) -> SampleSource {
         let shots = three.enumerated().map { picture("s\($0)", $1) }
-        return await source([
+        return source([
             said(1, "Robin", 38, "The kart slides wide here. Can we fix that before Friday’s build?", [picture("corner", corner)]),
             said(2, "Lee", 44, "Three ways the corner could go. I like the second.", shots, in: "p1"),
             said(3, "Juniper", 45, "Build 48 is ready to play.", []),
@@ -52,9 +49,9 @@ extension Sample {
     }
 
     /// One of every shape, and more than anyone should send at once.
-    public static func shapes(wide: Drawing, tall: Drawing, small: Drawing, white: Drawing, many: [Drawing]) async -> SampleSource {
+    public static func shapes(wide: Drawing, tall: Drawing, small: Drawing, white: Drawing, many: [Drawing]) -> SampleSource {
         let crowd = (0..<8).map { (picture("m\($0)", many[$0 % many.count]), many[$0 % many.count]) }
-        return await source([
+        return source([
             said(1, "Lee", 40, "", crowd.map(\.0)),
             said(2, "Robin", 42, "", [picture("wide", wide)]),
             said(3, "Sam", 43, "", [picture("white", white), picture("tall", tall)]),
@@ -62,11 +59,11 @@ extension Sample {
             said(5, "Robin", 46, "", [file("long", "Tiny Kart track design and playtesting notes from the second week of December.pdf", 2_310_000)]),
         ], Dictionary(uniqueKeysWithValues: crowd.map { ($0.0.id, $0.1) } + [("wide", wide), ("tall", tall), ("small", small), ("white", white)]))
     }
-    public static func tall(_ d: Drawing) async -> SampleSource { await source([said(1, "Lee", 43, "The whole menu on a phone.", [picture("tall", d)])], ["tall": d]) }
+    public static func tall(_ d: Drawing) -> SampleSource { source([said(1, "Lee", 43, "The whole menu on a phone.", [picture("tall", d)])], ["tall": d]) }
 
     /// On the way, too large to come by itself, run out, damaged, and not sent.
-    public static func troubles(corner: Drawing, other: Drawing, damaged: Drawing) async -> SampleSource {
-        await source([
+    public static func troubles(corner: Drawing, other: Drawing, damaged: Drawing) -> SampleSource {
+        source([
             said(1, "Robin", 38, "", [picture("stuck", corner), picture("large", other, size: 24_600_000)]),
             said(2, "Lee", 41, "", [picture("expired", other), picture("damaged", damaged)]),
             said(3, "Juniper", 42, "", [file("old", "laps-build-31.csv", 48_200, gone: true), file("stuckfile", "kart-wheels.blend", 12_400_000)]),

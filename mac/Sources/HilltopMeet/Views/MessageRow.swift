@@ -52,7 +52,9 @@ struct MessageRow: View {
             if let store, !message.isPlaceholder {
                 ForEach((message.files ?? []).filter { $0.gone != true }) { file in
                     Button("Open \(file.name)") { if file.isPicture { store.view(file, of: message, in: thread) } else { Task { await store.files.open(file, of: message) } } }
+                    #if os(macOS)
                     Button("Save \(file.name) to Downloads") { store.saveToDownloads(file, of: message) }
+                    #endif
                 }
                 if message.failed?.isEmpty == false {
                     Button("Try Again") { store.sendAgain(message) }

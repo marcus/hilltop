@@ -19,7 +19,9 @@ struct PhoneComposer: View {
     private var label: String { thread == nil ? "Message" : "Reply" }
     /// A phone on its side has the width for one row, and no height to spare.
     private var inOneRow: Bool { thread == nil || tall == .compact }
-    private var isEmpty: Bool { text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var isEmpty: Bool {
+        text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && store.waiting(in: place).isEmpty && (store.files.adding[place] ?? 0) == 0
+    }
     private var names: [Member] {
         guard let mention else { return [] }
         let found = chat.others.filter { mention.isEmpty || $0.name.lowercased().hasPrefix(mention.lowercased()) }
@@ -35,13 +37,15 @@ struct PhoneComposer: View {
             }
             VStack(alignment: .leading, spacing: 0) {
                 if !names.isEmpty { suggestions.padding(.top, 8).transition(.opacity) }
-                HStack(alignment: .bottom, spacing: 4) {
+                ComposerTray(store: store, place: place).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                HStack(alignment: .bottom, spacing: 0) {
+                    if inOneRow { AddFiles(store: store, place: place) }
                     GrowingText(text: text, mention: $mention, completion: $completion, label: label, takesKeyboard: thread != nil && store.replying == thread,
-                                ink: UIColor(Color(theme.ink)), tint: UIColor(Color(theme.accent)), onSend: send)
+                                ink: UIColor(Color(theme.ink)), tint: UIColor(Color(theme.accent)), onSend: send, onPaste: { store.attach($0, in: thread) })
                         .overlay(alignment: .topLeading) {
                             if text.wrappedValue.isEmpty { Text(label).foregroundStyle(Color(theme.secondary)).padding(.top, GrowingText.inset).allowsHitTesting(false).accessibilityHidden(true) }
                         }
-                        .padding(.leading, 18).padding(.trailing, inOneRow ? 0 : 18)
+                        .padding(.leading, inOneRow ? 0 : 18).padding(.trailing, inOneRow ? 4 : 18)
                     if inOneRow {
                         if thread != nil { AlsoSend(store: store, place: place).fixedSize() }
                         sendButton
@@ -49,16 +53,19 @@ struct PhoneComposer: View {
                 }
                 if !inOneRow {
                     HStack(spacing: 4) {
-                        AlsoSend(store: store, place: place).padding(.leading, 16)
+                        AddFiles(store: store, place: place)
+                        AlsoSend(store: store, place: place)
                         Spacer(minLength: 0)
                         sendButton
                     }
                 }
             }
+            .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
             .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
         }
         .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 8)
         .animation(motion.quick, value: names.map(\.id))
+        .animation(motion.quick, value: store.waiting(in: place).isEmpty)
         .animation(motion.quick, value: chat.agentsPaused)
         .sensoryFeedback(.impact(weight: .light), trigger: sent)
         .onAppear { if thread != nil { store.replying = nil } }
@@ -110,6 +117,7 @@ struct GrowingText: UIViewRepresentable {
     var takesKeyboard = false
     var ink: UIColor, tint: UIColor
     var onSend: () -> Void
+    var onPaste: ([Incoming]) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -125,7 +133,7 @@ struct GrowingText: UIViewRepresentable {
 
     func updateUIView(_ view: Field, context: Context) {
         context.coordinator.parent = self
-        view.textColor = ink; view.tintColor = tint; view.onSend = onSend
+        view.textColor = ink; view.tintColor = tint; view.onSend = onSend; view.onPaste = onPaste
         // Words still being composed, as in Japanese, are left alone until they have been sent.
         if view.text != text, view.markedTextRange == nil || text.isEmpty { context.coordinator.replace(text, in: view) }
         if let name = completion { DispatchQueue.main.async { context.coordinator.complete(name, in: view) } }
@@ -142,6 +150,14 @@ struct GrowingText: UIViewRepresentable {
 
     final class Field: UITextView {
         var onSend: () -> Void = {}
+        var onPaste: ([Incoming]) -> Void = { _ in }
+        override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+            action == #selector(paste(_:)) && Pasted.waits(on: .general) || super.canPerformAction(action, withSender: sender)
+        }
+        override func paste(_ sender: Any?) {
+            let files = Pasted.files(on: .general)
+            if files.isEmpty { super.paste(sender) } else { onPaste(files) }
+        }
         var takesKeyboard = false
         override func didMoveToWindow() {
             super.didMoveToWindow()

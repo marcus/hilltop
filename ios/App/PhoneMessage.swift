@@ -6,6 +6,7 @@ struct PhoneMessage: View {
     @Environment(\.theme) private var theme
     @Environment(\.motion) private var motion
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(ChatStore.self) private var store: ChatStore?
     @State private var selecting = false
     let chat: Chat, message: Message
     var now = Date()
@@ -43,20 +44,40 @@ struct PhoneMessage: View {
         .gesture(TapGesture().onEnded { onOpen?() }, isEnabled: onOpen != nil)
         .contextMenu {
             if let onReply { Button("Reply in Thread", systemImage: "arrowshape.turn.up.left", action: onReply) }
-            Button("Copy", systemImage: "doc.on.doc") { Clipboard.copy(markdown: message.text) }
-            Button("Select Text", systemImage: "selection.pin.in.out") { selecting = true }
+            if let store, isUnsent { Unsent(store: store, message: message) }
+            if !message.text.isEmpty {
+                Button("Copy", systemImage: "doc.on.doc") { Clipboard.copy(markdown: message.text) }
+                Button("Select Text", systemImage: "selection.pin.in.out") { selecting = true }
+            }
         }
         .sheet(isPresented: $selecting) { SelectText(text: message.text) }
         .accessibilityElement(children: .ignore).accessibilityLabel(spoken).accessibilityAddTraits(.isStaticText)
-        .accessibilityAction { onOpen?() }.accessibilityHint(message.replies != nil && onOpen != nil ? "Opens the thread" : "")
+        .accessibilityAction { if opensItsFile, let file = message.files?.first { open(file) } else { onOpen?() } }
+        .accessibilityHint(opensItsFile ? "Opens it" : message.replies != nil && onOpen != nil ? "Opens the thread" : "")
         .accessibilityActions {
             if message.replies != nil, let onOpen { Button("Open Thread", action: onOpen) }
             if let onReply { Button("Reply in Thread", action: onReply) }
-            Button("Copy") { Clipboard.copy(markdown: message.text) }
+            if let store, isUnsent {
+                Button("Try Again") { store.sendAgain(message) }
+                Button("Delete") { store.delete(unsent: message) }
+            }
+            if !message.text.isEmpty { Button("Copy") { Clipboard.copy(markdown: message.text) } }
+            if let store, !message.isPlaceholder {
+                ForEach((message.files ?? []).filter { $0.gone != true }) { file in
+                    Button("Open \(file.name)") { open(file) }
+                    Button("Share \(file.name)") { store.share(file, of: message) }
+                }
+            }
         }
     }
 
     private var isMe: Bool { message.from?.isMe == true }
+    private var isUnsent: Bool { message.failed?.isEmpty == false }
+    /// One picture or file without words, which is then what a tap is for.
+    private var opensItsFile: Bool { message.text.isEmpty && message.files?.count == 1 && message.files?.first?.gone != true && !message.isPlaceholder && message.replies == nil }
+    private func open(_ file: Attachment) {
+        if file.isPicture { store?.view(file, of: message, in: inThread ? message.threadID : nil) } else { Task { await store?.files.open(file, of: message) } }
+    }
     private var face: some View {
         // The icon someone has now, or the one they left with.
         MemberIcon(name: message.from.flatMap { chat.icons[$0.id] ?? $0.icon } ?? "", kind: message.from?.agent == nil ? .person : .agent, size: icon)
@@ -75,15 +96,8 @@ struct PhoneMessage: View {
         VStack(alignment: .leading, spacing: 4) {
             if !inThread, let quoted = message.replyTo { quote(quoted) }
             if !message.text.isEmpty { PhoneText(text: message.text, names: Array(Set((message.mentions ?? []).map(\.name) + chat.members.map(\.name)))) }
-            // Opening them here comes next. Until then you can at least see that something was sent.
-            ForEach(message.files ?? []) { file in
-                Label(file.name, systemImage: file.symbol).font(.secondaryText).foregroundStyle(Color(theme.secondary))
-            }
-            if let failed = message.failed, !failed.isEmpty {
-                Text("Not sent. \(failed)").font(.secondaryText).foregroundStyle(Color(theme.alert))
-            } else if message.pending == true, !message.id.hasPrefix("sending-") {
-                Text("Waiting to send").font(.secondaryText).foregroundStyle(Color(theme.secondary)).transition(.opacity)
-            }
+            if message.files != nil { MessageFiles(message: message) }
+            Outcome(message: message)
             if !inThread, let replies = message.replies { ThreadSummary(chat: chat, replies: replies, now: now) { onOpen?() } }
         }
     }
