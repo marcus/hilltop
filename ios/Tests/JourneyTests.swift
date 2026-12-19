@@ -269,7 +269,12 @@ import XCTest
         app.launch()
         let box = app.textViews["message"]
         appears(box, "the chat"); box.tap()
-        XCTAssertTrue(app.buttons["Send"].isHittable); XCTAssertTrue(app.buttons["Formatting"].isHittable)
+        // The keyboard takes a moment to come up, and the row to come in.
+        func inReach(_ name: String) { XCTAssertTrue(app.buttons[name].wait(for: \.isHittable, toEqual: true, timeout: 10), "\(name) is in reach on its side") }
+        appears(app.keyboards.firstMatch, "the keyboard"); inReach("Send")
+        // One button shows the row there, and the keyboard stays.
+        app.buttons["Formatting"].tap(); inReach("Code Block"); inReach("Send")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard stays")
         keep("landscape", of: XCUIScreen.main.screenshot())
         XCTAssertEqual(found, [])
     }

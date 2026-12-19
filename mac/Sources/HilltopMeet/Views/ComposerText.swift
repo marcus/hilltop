@@ -58,13 +58,9 @@ struct ComposerText: NSViewRepresentable {
             guard let view else { return }
             view.window?.makeFirstResponder(view); view.apply(format)
         }
+        writing.clear = { [weak view] in if let view { c.show("", in: view) } }
         let words = now()
-        if !c.isTelling, c.shown != words, !view.hasMarkedText() {
-            c.shown = words
-            view.show(words)
-            // What was typed before is gone, so there is nothing to undo into.
-            view.breakUndoCoalescing(); c.undo.removeAllActions()
-        }
+        if !c.isTelling, c.shown != words, !view.hasMarkedText() { c.show(words, in: view) }
         if let name = completion { DispatchQueue.main.async { c.complete(name, in: view) } }
         if c.focused != focusToken {
             c.focused = focusToken
@@ -123,6 +119,12 @@ struct ComposerText: NSViewRepresentable {
         func tell(_ words: String) {
             telling = true; parent.text = words; telling = false
             if early { early = false; DispatchQueue.main.async { self.parent.text = self.parent.now() } }
+        }
+        func show(_ words: String, in view: RichTextView) {
+            shown = words
+            view.show(words)
+            // What was typed before is gone, so there is nothing to undo into.
+            view.breakUndoCoalescing(); undo.removeAllActions()
         }
         private var popover: NSPopover?
         let undo = UndoManager()

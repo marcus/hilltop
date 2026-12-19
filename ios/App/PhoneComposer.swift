@@ -10,12 +10,15 @@ struct PhoneComposer: View {
     /// Writes in a thread. Nil writes in the chat.
     var thread: Message.ID?
     @Environment(\.verticalSizeClass) private var tall
+    @Environment(\.dynamicTypeSize) private var size
     @State private var mention: String?
     @State private var completion: String?
     @State private var sent = 0
     @State private var writing = Writing()
     /// The box has the keyboard.
     @State private var isWriting = false
+    /// The buttons have been asked for on a phone on its side, which has no height to spare for them.
+    @State private var showsFormats = false
     /// Asking where a link should go.
     @State private var link: LinkRow.Ask?
     @State private var box = GrowingText.Box()
@@ -25,6 +28,9 @@ struct PhoneComposer: View {
     private var label: String { thread == nil ? "Message" : "Reply" }
     /// A phone on its side has the width for one row, and no height to spare.
     private var inOneRow: Bool { thread == nil || tall == .compact }
+    private var hasRow: Bool { link != nil || isWriting && (tall != .compact || showsFormats && !onlyMenu) }
+    /// On its side with very large text, there is only room for the words.
+    private var onlyMenu: Bool { tall == .compact && size.isAccessibilitySize }
     private var isEmpty: Bool {
         text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && store.waiting(in: place).isEmpty && (store.files.adding[place] ?? 0) == 0
     }
@@ -46,7 +52,7 @@ struct PhoneComposer: View {
                 ComposerTray(store: store, place: place).dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 HStack(alignment: .bottom, spacing: 0) {
                     if inOneRow { AddFiles(store: store, place: place) }
-                    GrowingText(text: text, now: { text.wrappedValue }, mention: $mention, completion: $completion, label: label, takesKeyboard: thread != nil && store.replying == thread,
+                    GrowingText(text: text, now: { text.wrappedValue }, mention: $mention, completion: $completion, label: label, takesKeyboard: thread != nil && store.replying == thread, hasRow: hasRow,
                                 theme: theme, writing: writing, box: box, onSend: send, onPaste: paste,
                                 onFocus: { isWriting = $0 }, onLink: { link = $0 })
                         .overlay(alignment: .topLeading) {
@@ -54,15 +60,16 @@ struct PhoneComposer: View {
                         }
                         .padding(.leading, inOneRow ? 0 : 18).padding(.trailing, inOneRow ? 4 : 18)
                     if inOneRow {
-                        // On its side a phone has no height for a row of buttons.
-                        if isWriting, tall == .compact { FormatMenu(writing: writing).frame(height: 46) }
+                        if isWriting, tall == .compact {
+                            Group { if onlyMenu { FormatMenu(writing: writing) } else { FormatButton(shows: $showsFormats) } }.frame(height: 46)
+                        }
                         if thread != nil { AlsoSend(store: store, place: place).fixedSize() }
                         sendButton
                     }
                 }
                 if let link {
                     LinkRow(address: link.address, exists: link.exists) { answer($0) } cancel: { answer(link.address, keep: true) }.transition(.opacity)
-                } else if isWriting, tall != .compact { FormatRow(writing: writing).transition(.opacity) }
+                } else if hasRow { FormatRow(writing: writing).transition(.opacity) }
                 if !inOneRow {
                     HStack(spacing: 4) {
                         AddFiles(store: store, place: place)
@@ -81,8 +88,10 @@ struct PhoneComposer: View {
         .animation(motion.quick, value: chat.agentsPaused)
         .animation(motion.quick, value: isWriting)
         .animation(motion.quick, value: link)
+        .animation(motion.quick, value: showsFormats)
         .sensoryFeedback(.impact(weight: .light), trigger: sent)
         .onAppear { if thread != nil { store.replying = nil } }
+        .onChange(of: store.sends[place]) { if text.wrappedValue.isEmpty { writing.clear() } }
     }
 
     private var sendButton: some View {
@@ -109,6 +118,8 @@ struct PhoneComposer: View {
     private func send() {
         guard !isEmpty else { return }
         sent += 1
+        // The words it was for are gone.
+        if link != nil { answer(nil, keep: true) }
         Task { await store.send(in: thread) }
     }
 
