@@ -8,17 +8,36 @@ import (
 	"context"
 	"io"
 	"strings"
+	"sync"
 
 	"github.com/marcus/hilltop/internal/meet/cli"
 )
 
 const name = "hilltop"
 
+var (
+	mu          sync.Mutex
+	now, giveUp = context.WithCancel(context.Background())
+)
+
 // Run runs one command and returns everything it printed.
 func Run(argv []string, input string) []byte {
+	mu.Lock()
+	ctx := now
+	mu.Unlock()
 	var out bytes.Buffer
-	cli.Run(context.Background(), name, argv, strings.NewReader(input), &out, io.Discard)
+	cli.Run(ctx, name, argv, strings.NewReader(input), &out, io.Discard)
 	return out.Bytes()
+}
+
+// GiveUp tells every command that Run is running to stop waiting for the
+// network. What they were sending stays in the profile and goes later. An app
+// uses it when the system is about to suspend it.
+func GiveUp() {
+	mu.Lock()
+	defer mu.Unlock()
+	giveUp()
+	now, giveUp = context.WithCancel(context.Background())
 }
 
 // Listener is a command that keeps printing.

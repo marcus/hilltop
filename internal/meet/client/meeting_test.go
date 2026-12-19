@@ -307,6 +307,10 @@ func TestJoinSurvivesALostAnswer(t *testing.T) {
 	if cs := must(sam.Chats()); len(cs) != 0 {
 		t.Fatalf("half-joined: %+v", cs)
 	}
+	// An app looks before it joins, also when someone opens the same link again.
+	if inv, err := sam.Look(ctx, link); err != nil || inv.Text != "Robin invited you to Tiny Kart" || inv.Chat != chat.ID {
+		t.Fatalf("looking again: %+v %v", inv, err)
+	}
 	v, err := sam.Join(ctx, link, "", "", "")
 	if err != nil || v.State != Active || len(v.Members) != 2 {
 		t.Fatalf("joining again: %+v %v", v, err)

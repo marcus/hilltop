@@ -38,7 +38,14 @@ type Client struct {
 func New(store Store) *Client {
 	// A server answers for itself. Following a redirect would hand a seat's
 	// credential to wherever it pointed.
-	hc := &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	//
+	// Each client keeps its own connections. Inside an app, commands share one
+	// process, and a connection that died when the network changed would hold
+	// up every command after it. A long connection is asked now and then
+	// whether it is still there, so a listener notices too.
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.HTTP2 = &http.HTTP2Config{SendPingTimeout: 15 * time.Second, PingTimeout: 10 * time.Second}
+	hc := &http.Client{Transport: tr, Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return &Client{Store: store, HTTP: hc, Now: time.Now, self: cryptokit.ID(), epochs: map[string]string{}, takes: map[string]int64{}}
 }
 
@@ -662,17 +669,32 @@ func (c *Client) open(ctx context.Context, link string) (*opened, error) {
 	if err != nil || json.Unmarshal(plain, &o.note) != nil || len(o.note.Key) != 32 {
 		return nil, fail("bad_link", "This link's invitation could not be opened.")
 	}
-	destination := o.note.Title
-	if destination == "" {
-		destination = "a chat"
-	}
-	o.Invitation = Invitation{Title: o.note.Title, Inviter: o.note.Inviter, InviterIcon: o.note.InviterIcon, InviterSeat: o.note.InviterSeat, IconsTaken: o.note.Icons, Server: server, Chat: res.Chat, Expires: res.Expires,
-		Text: o.note.Inviter + " invited you to " + destination}
+	o.Invitation = invitation(o.note, server, res.Chat)
+	o.Expires = res.Expires
 	return o, nil
 }
 
-// Look shows who is inviting and to what, without joining.
+func invitation(n proto.Note, server, chat string) Invitation {
+	destination := n.Title
+	if destination == "" {
+		destination = "a chat"
+	}
+	return Invitation{Title: n.Title, Inviter: n.Inviter, InviterIcon: n.InviterIcon, InviterSeat: n.InviterSeat, IconsTaken: n.Icons, Server: server, Chat: chat,
+		Text: n.Inviter + " invited you to " + destination}
+}
+
+// Look shows who is inviting and to what, without joining. A join that got no
+// answer may have used the link, so its invitation is shown again from here.
+// Joining then finishes it.
 func (c *Client) Look(ctx context.Context, link string) (*Invitation, error) {
+	if server, secret, err := proto.ParseLink(link); err == nil {
+		id, _, _, _ := proto.LinkParts(secret)
+		var p pendingJoin
+		if json.Unmarshal([]byte(c.Store.Config("join:"+id)), &p) == nil {
+			inv := invitation(p.Note, server, p.Chat)
+			return &inv, nil
+		}
+	}
 	o, err := c.open(ctx, link)
 	if err != nil {
 		return nil, err

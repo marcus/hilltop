@@ -36,6 +36,9 @@ func hilltop_run(argv **C.char, argc C.int, input unsafe.Pointer, inputLength C.
 	return C.CBytes(out)
 }
 
+//export hilltop_give_up
+func hilltop_give_up() { embed.GiveUp() }
+
 //export hilltop_listen
 func hilltop_listen(argv **C.char, argc C.int, line C.hilltop_line, context unsafe.Pointer) C.uintptr_t {
 	l := embed.Listen(arguments(argv, argc), func(b []byte) {

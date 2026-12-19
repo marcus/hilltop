@@ -9,6 +9,8 @@ typedef void (*hilltop_line)(void *context, const void *bytes, long length);
 #ifndef HILLTOP_COMMAND_EXPORTS
 // Runs one command and returns what it printed. Free the result.
 void *hilltop_run(char **argv, int argc, void *input, long input_length, long *length);
+// Tells every hilltop_run in progress to stop waiting for the network. Each still returns, very soon.
+void hilltop_give_up(void);
 // Runs a command that keeps printing. Lines come one at a time, on any thread.
 uintptr_t hilltop_listen(char **argv, int argc, hilltop_line line, void *context);
 // Ends it, and returns once it has let go of the profile. Call once for each listener, never from `line`.

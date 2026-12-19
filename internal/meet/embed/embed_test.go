@@ -2,8 +2,11 @@ package embed
 
 import (
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -90,5 +93,97 @@ func TestAnAppTalksWhileItListens(t *testing.T) {
 	}
 	if a := ask(t, profile, "", "messages", "nowhere"); a.Error == nil || a.Error.Message == "" {
 		t.Fatalf("a failure should say why, got %+v", a)
+	}
+}
+
+// iOS allows a little time after an app leaves the screen. A message still on
+// its way then has to stay in the profile, and the profile has to be let go of.
+func TestGivingUpKeepsTheMessage(t *testing.T) {
+	db, err := server.Open(filepath.Join(t.TempDir(), "server"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s, err := server.New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// While stuck, the server takes a request and never answers, like a network that went away.
+	var stuck atomic.Bool
+	asked, release := make(chan struct{}, 100), make(chan struct{})
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if stuck.Load() {
+			asked <- struct{}{}
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			}
+			return
+		}
+		s.Handler().ServeHTTP(w, r)
+	}))
+	defer web.Close()
+	defer close(release)
+
+	profile := filepath.Join(t.TempDir(), "profile")
+	ask(t, profile, "", "server", "use", web.URL)
+	chat := ask(t, profile, "", "start", "--name=Robin", "--", "Tiny Kart")
+	stuck.Store(true)
+	done := make(chan []byte)
+	go func() { done <- Run([]string{"--profile", profile, "--json", "send", "--", chat.ID, "-"}, "On my way") }()
+	<-asked
+	start := time.Now()
+	GiveUp()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the command is still waiting")
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Fatalf("giving up took %v", d)
+	}
+	stuck.Store(false)
+	ask(t, profile, "", "sync")
+	var ms []struct {
+		Text    string
+		Pending bool
+	}
+	if err := json.Unmarshal(Run([]string{"--profile", profile, "--json", "messages", chat.ID}, ""), &ms); err != nil {
+		t.Fatal(err)
+	}
+	if last := ms[len(ms)-1]; last.Text != "On my way" || last.Pending {
+		t.Fatalf("the message didn't go later: %+v", ms)
+	}
+}
+
+// A connection can die without a word when a phone changes networks. Commands
+// in one process must not wait on each other's.
+func TestCommandsDoNotShareConnections(t *testing.T) {
+	db, err := server.Open(filepath.Join(t.TempDir(), "server"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s, err := server.New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	from := map[string]bool{}
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		from[r.RemoteAddr] = true
+		mu.Unlock()
+		s.Handler().ServeHTTP(w, r)
+	}))
+	defer web.Close()
+	profile := filepath.Join(t.TempDir(), "profile")
+	ask(t, profile, "", "server", "use", web.URL)
+	count := func() int { mu.Lock(); defer mu.Unlock(); return len(from) }
+	chat := ask(t, profile, "", "start", "--name=Robin", "--", "Tiny Kart")
+	before := count()
+	ask(t, profile, "Hello", "send", "--", chat.ID, "-")
+	if count() == before {
+		t.Fatal("the second command used the first one's connection")
 	}
 }

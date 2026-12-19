@@ -323,6 +323,7 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 	}
 	defer store.Close()
 	c := client.New(store)
+	defer c.HTTP.CloseIdleConnections()
 	c.Local = a.flags["local"] != "" && cmd != "listen" && cmd != "sync"
 	as := a.flags["as"]
 	if as == "" {
