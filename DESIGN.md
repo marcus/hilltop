@@ -79,7 +79,9 @@ Motion shows where something came from or where it went. It's short and can be i
 
 **Actions on a message.** The one or two people use most appear in the top right corner when the pointer is over the message. All of them are in the right-click menu, and in a long press on the iPhone.
 
-**Composer.** One field and one send button. It grows as you write. Whatever you add waits inside it and can be taken out again. It never shows a row of formatting buttons.
+**Threads.** Every reply opens a thread or joins one, as in Slack. The chat shows the first message with small icons, the number of replies and the last time. The thread opens beside the chat with its own composer and draft.
+
+**Composer.** One field and one send button. It grows as you write. Whatever you add waits inside it and can be taken out again. Formatting appears as you type, and one plain row of formatting buttons sits with it, as in Slack. The row stays lighter than the words being written.
 
 **Chat Info and other panels.** A title, then people, then choices, then leaving. Rows are plain until you point at them.
 
