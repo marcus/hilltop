@@ -24,7 +24,7 @@ No window opens and the clipboard is left alone. `SIMULATOR` names another simul
 
 ## Check it
 
-- `make ios-check` builds the Mac app's shared code for iPhone. CI runs it. Run it when you change `mac/Sources/HilltopMeet`.
+- `make ios-check` builds the Mac app's shared code for iPhone, then writes in the iPhone's message box on this Mac, in the system's own text view and without a simulator or a window. CI runs it. Run it when you change `mac/Sources/HilltopMeet` or `ios/App/PhoneWriting.swift`.
 - `ios/scripts/live-check.sh [PICTURES]` uses the real app: start, join by link, talk, send a photo and save one, put it away right after sending, come back, invite, leave the chat. It makes its own server and a friend who answers. Then it runs Apple's accessibility check on made-up chats and turns the phone on its side. It takes about three minutes.
 - `go test ./internal/meet/embed` covers the command as a library.
 

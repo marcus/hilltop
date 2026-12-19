@@ -128,6 +128,24 @@ enum Typing {
         return (NSRange(location: from, length: to - from), attributed(Array(new[head..<(new.count - foot)]), ends: foot > 0), foot == 0, new.last!.block)
     }
 
+    /// The insertion point steps over a bullet or number as if it were one thing. `old` is where it was.
+    static func landing(_ want: NSRange, from old: NSRange, row: Row) -> NSRange {
+        guard row.mark > 0, want.location < row.start else { return want }
+        if want.length == 0 {
+            let back = old == NSRange(location: row.start, length: 0) && want.location == row.start - 1
+            return NSRange(location: back && row.range.location > 0 ? row.range.location - 1 : row.start, length: 0)
+        }
+        guard want.location > row.range.location, NSMaxRange(want) > row.start else { return want }
+        let at = old.location == row.start && NSMaxRange(old) == NSMaxRange(want) ? max(row.range.location - 1, 0) : row.start
+        return NSRange(location: at, length: NSMaxRange(want) - at)
+    }
+
+    /// As it's saved and sent. Nothing, when only a bullet or an empty block is there.
+    static func markdown(_ lines: [Line], reusing written: inout [Line: String]) -> String {
+        let rich = RichText(lines: lines)
+        return lines.allSatisfy(\.text.isEmpty) ? String(repeating: "\n", count: rich.isFormatted ? 0 : lines.count - 1) : rich.markdown(reusing: &written)
+    }
+
     // MARK: What is on
 
     /// What everything in the range has in common.

@@ -63,6 +63,7 @@ mac-test-updates:
 .PHONY: ios-check
 ios-check:
 	./scripts/ios-check.sh
+	./scripts/ios-writing-check.sh
 
 # Build, test and publish what is on main: make release, or make release V=minor.
 release:

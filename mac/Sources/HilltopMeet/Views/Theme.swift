@@ -72,6 +72,19 @@ extension Font {
     static let toolSymbol = Font.body.weight(.semibold)
     static let smallSymbol = Font.caption2
 }
+
+extension WritingLook.Fonts {
+    /// The same as in the message, for the box you write in, at the size someone chose.
+    init(for traits: UITraitCollection) {
+        func font(_ style: UIFont.TextStyle, _ weight: UIFont.Weight? = nil) -> UIFont {
+            let font = UIFont.preferredFont(forTextStyle: style, compatibleWith: traits)
+            return weight.map { UIFont(descriptor: font.fontDescriptor.addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: $0]]), size: 0) } ?? font
+        }
+        let code = font(.footnote).pointSize, message = font(.body)
+        self.init(message: message, name: font(.body, .semibold), heading: font(.headline), code: .monospacedSystemFont(ofSize: code, weight: .regular),
+                  codeBold: .monospacedSystemFont(ofSize: code, weight: .semibold), quoteMark: font(.title2, .semibold), scale: max(1, message.pointSize / 17), digit: 8)
+    }
+}
 #endif
 
 private struct ThemeKey: EnvironmentKey { static let defaultValue = Theme.light }
