@@ -72,8 +72,7 @@ enum Place {
     static func end(_ store: ChatStore) {
         guard listening else { return }
         listening = false
-        // Out of time: what is still being sent stays in the profile and goes when you return.
-        let time = BackgroundTime { hilltop_give_up() }
+        let time = BackgroundTime { Door.shared.giveUp() }
         store.stop()
         Task { await Door.shared.close(); time.end() }
     }

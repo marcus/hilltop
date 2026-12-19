@@ -31,7 +31,6 @@ struct LinkedRunner: CommandRunner {
             listener.start(all)
         }
     }
-
 }
 
 /// Every command goes through here, so the app knows when it is safe to be suspended.
@@ -52,6 +51,10 @@ struct LinkedRunner: CommandRunner {
         open = true; closing = false
         let all = waiting; waiting = []; all.forEach { $0.resume() }
     }
+
+    /// Out of time. Nothing new starts, and what is still waiting on the network ends.
+    /// A message that didn't get through stays in the profile and goes when you return.
+    func giveUp() { open = false; hilltop_give_up() }
 
     /// Lets what you started finish, such as a message on its way, then holds back anything new until the app returns.
     /// One thing can lead to the next, so it waits for a moment with nothing going on.
