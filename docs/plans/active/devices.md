@@ -1,136 +1,253 @@
 # One person on several devices
 
-Someone with two Macs and a phone is one person. Friends see one Marcus, and every device has the same chats, read up to the same place.
+Someone with two Macs and a phone is one person. Friends see one Robin, and every device has the same chats, read up to the same place.
 
-Nobody has to sign up to talk. Hilltop starts as it does now, with a name and a link. All of this waits in Settings until someone wants it.
+Nobody has to sign up to talk. Hilltop starts as it does now, with a name and a link. A username is for using Hilltop on a second device, and waits in Settings until someone wants that.
+
+Two things matter more than the rest. A device you remove is out, whatever it tries. And for the person this is an ordinary username and password.
 
 ## What it feels like
 
-**Adding a device.** On a device you already use, choose **Settings → Devices → Add a Device**. It shows a QR code and a short code, such as `K7QP-2MXD-94TH`. On the new one, choose **I already use Hilltop**, then scan the one or type the other. Your chats are there. The code works once, for ten minutes.
+**Choosing a username and password.** In **Settings → Devices**, one form asks for a username, a password and an email. **Make a Strong Password** fills one in, which you can change. The email can be skipped, and one sentence says what that costs: “Without an email, forgetting your password means you can't add or remove devices.” Then the list shows this Mac, and you're done. If you gave an email, a message arrives with a short code. Type it in, and keep the message.
 
-If the new device already has chats, the button says what will happen: “Add this Mac and its 14 chats to Marcus's devices”.
+**Signing in on the second device.** Choose **I Already Use Hilltop** on the welcome screen and type the username and password. Your chats are there, with your name, your icon and what you've read. A phone can scan a picture from your Mac's Settings to fill in the username. The picture holds nothing secret. Your other devices say that one was added.
 
-**Signing in without another device.** Choose a username and password in the same place, as anywhere else. A button makes a strong password, which you can change. Add an email if you want a way back in when you forget it. A passkey comes later. Then a new device needs nothing else at hand. This is also how you get back in after losing every device.
+**A second device that already has chats.** Sign in from **Settings → Devices** there. The button says what will happen: **Sign In and Add 14 Chats**. Your chats from both are then on both, under the name and icon your username already has. If you were in the same chat twice, the place you took first stays, the other's agents move to it, and the other leaves.
 
-**Losing a device.** Settings lists your devices and when each was last used. Remove one and it is out of every chat. Until the server has heard, it says “Not removed yet”. When a device is added, the others say so.
+**Removing a device.** Choose it in the list, then **Remove**. One window asks for your password and a new one, with **Make a Strong Password** beside it. If that device let people into chats, or joined chats on a server none of your others use, the window lists them. They stay unless you say otherwise. When you press the button, the device is out. Your other devices stay signed in. If a friend's server can't be reached, the device stays in the list with “Not removed yet” and the names of those chats, until any of your devices gets through.
 
-What follows you: chats with the history you can see, name, icon, what you have read, pins and notification choices. Light or dark, window sizes and unfinished messages stay on the device.
+The removed device says that it was removed, deletes its chats and goes back to the welcome screen.
 
-An agent runs on the computer where you brought it. It shows as yours everywhere, and you can dismiss it from anywhere.
+**Forgetting the password.** Choose **Forgot Password?**, open the message you kept and press its button. Hilltop sends a new code to the same address. Type it, choose a new password, and everything is back. This works on a new device, and on one that is still signed in.
 
-## Chosen on 18 December 2026
+What follows you: chats with the history you can see, name, icon, what you have read, pins and notification choices. Light or dark, window sizes and unfinished messages stay on the device. An agent runs on the computer where you brought it. It shows as yours everywhere, and you can dismiss it from anywhere.
+
+## Chosen by the maintainer
 
 - No iCloud, and no Google or Apple login. Windows and Linux are likely next, so every way in has to work there.
-- A username and a password the person chooses, with a button that makes a strong one, and email for a forgotten password. Codes and passkeys too, passkeys built into each system where possible.
+- A username and a password the person chooses, with a button that makes a strong one. Passkeys later, built into each system where possible.
+- A forgotten password brings back everything, with one email the person keeps.
+- Removing a device asks for the password.
 - The public TestFlight link waits until one person can use several devices.
 
 ## How it works
 
-### Devices share a seat
+### The server knows your devices
 
-A seat becomes one person's place in a chat, on all their devices. They share its signing key, its credential and the chat key. The server already keeps each chat's log, so a device with those three can read everything the person can see. Others in the chat see nothing new.
+Today a seat belongs to whoever holds its credential, so everyone who ever had that has to be shut out of each chat in turn. Here a seat belongs to a person, and the server keeps the list of that person's devices. Every request says which device it comes from. It is accepted if the device is on the list and the seat belongs to that list. One function on the server already decides this for posts, files and streams, and it stays the only place.
 
-### Your devices have a chat of their own
+So taking a device off the list ends it everywhere at once. No chat has to change, and nothing the device wrote anywhere can get in the way.
 
-It is an ordinary encrypted log, kept apart from your chats so nothing can list it or invite anyone to it. Each device takes its own seat in it, so the devices list is its members. Its entries say what the person has: each chat with its keys, name, icon, pins, notification choices, and which device each agent runs on. The latest entry on each subject holds.
+We call the list a **set**. People never see the word.
 
-It gets everything a chat already has: working offline, streaming, sealed and signed entries, and backups. It is made when someone first adds a device or a way to sign in.
+**Everyone is a set of one from the start.** Someone with a single device uses the same path as someone with five. A new seat belongs to its set from its first moment and has no credential. Credentials remain only for older apps.
 
-### One door, three keys
+### One key signs the list
 
-An invitation link is 32 secret bytes. From them come the link's ID, the proof shown to the server and the key that opens its note. A new device joins your devices' chat through a link of the same kind. Only the source of the 32 bytes differs:
+Each set has a signing key. Whatever the list says is a **statement** signed with it:
 
-| | Where the secret comes from | Lasts |
+| | |
+|---|---|
+| `set` | The set's ID: the hash of the public half of its first key. It never changes. |
+| `n`, `prev` | The statement's number, and the hash of the one before. |
+| `devices` | Every device that is in. For each one its public keys, its name sealed so only your devices can read it, and the current key to your [documents](#what-your-devices-tell-each-other), sealed to it. |
+| `key` | The public half of the key that signs the next statement. |
+| `into` | Only in a last statement: the set this one has become part of. |
+
+- A statement always holds the whole list. A device that isn't in the newest one is out.
+- Each key signs one statement and names the next key. A key someone kept from earlier signs nothing.
+- Anyone can check the statements from the first to the last with nothing but the set's ID. So a server that has never heard of you can, and a restored one, and a friend's.
+- Every device keeps all of them, and any device can bring them to any server. It doesn't matter who carries them.
+- A server takes only a statement that follows the newest it has. If two devices change the list at once, the second is told, reads the new list and does its change again.
+
+### Where the private half is
+
+**Before there is a password,** it is on the one device, beside that device's other keys. It can only speak for a set that this device is all of. Losing the device loses the place in each chat, as it does today.
+
+**When the first password is chosen,** the device makes a new key and signs one last statement with the old one, naming the new. The new private half is sealed with the password and left on the server. The old one is deleted. If a copy of it survived somewhere, it would be worth nothing to any server that has the new statement. Your server has it at once, and the device brings it to the others straight away.
+
+**From then on no device keeps it.** To change the list, a device asks for the password, gets the sealed key from the server, opens it, signs the one statement and seals the next key. The private half is in the open on that device for as long as this takes.
+
+So adding a device, removing one, a new password and a changed email are the same operation. Each needs something only the person has. Someone holding your unlocked laptop can do none of them.
+
+### What the server keeps for a username
+
+It keeps one **note** for each username. Inside are the signing key's private half, the secret that says which seats are yours, and the keys to your documents. The note is sealed once for each way in:
+
+| Way in | What opens it | What the server has |
 |---|---|---|
-| QR code and typed code | 12 random characters (60 bits), stretched with Argon2id | once, ten minutes |
-| Username and password | the password, stretched with Argon2id | until changed |
-| Passkey | the secret a passkey gives to Hilltop alone (the WebAuthn `prf` extension) | until removed |
+| Password | A key made from the password | A hash of a proof made from the password |
+| Email | A key made from two halves | One half. The other is in the message you kept, and nowhere else |
+| Passkey, later | The secret the passkey gives to Hilltop alone | Nothing |
 
-A code or a passkey needs no account. A username and password make a small one, described below.
+An email and a passkey each have a key pair, and its public half is inside the note. So whoever opens the note one way can seal it again for the others, without asking for them.
 
-- A device code is derived under its own context, so an invitation can never be one. Hilltop accepts one only under **I already use Hilltop**.
-- The Argon2id settings and the way a code is normalized are fixed from the first version. The salt includes the server's address. On your own server, the new device asks for that address.
-- Each device keeps every lasting way in as its ID, proof hash and sealed note, never its secret. Any device can put one back after a restore or after the device that made it has gone.
-- Repeating a join after a lost answer gives the same device.
+**A new password, with or without removing a device,** comes with a new signing key, and the note is sealed again for every way in that stays:
 
-### Username, password and email
+| | After a new password |
+|---|---|
+| The old password | Ends at once. |
+| The message you kept | Goes on working. Nothing new is sent. Codes sent before end. |
+| Passkeys | Go on working, except one that was saved or used on a device being removed. |
+| Devices on the list | Stay signed in. |
 
-The server keeps the username, the email if there is one, a random salt, a hash of the proof and the sealed note. It never receives the password. It can't open the note, and nothing in anyone else's chat mentions the account.
+**The password.**
 
-- A password has at least ten characters and isn't a common one. Any signed-in device can set a new one without the old.
-- Guesses are counted for each account and each network. An unknown username and a wrong password get the same answer.
-- The server seals each note once more with a secret kept apart from the database and its hourly backups, so a stolen backup can't be used to guess passwords. That secret has its own backup. If it were lost, people would set their password again from a device.
-- Email goes out the way Wordy sends it, as a code and a link that each work once and soon expire. An address does nothing until it is confirmed. Asking for a code gives the same answer whether or not the address is known. A new code never brings new guesses, and a new password ends every code sent before it.
+- It has at least ten characters and isn't a common one. Argon2id stretches it. From the result come two separate things: the proof, and the key that opens the note. The server never receives the password or that key.
+- The salt is the server's address and the username, so nothing has to be asked for first and a false server learns nothing that works at the real one. The settings, and how a username and a password are written before stretching, are fixed from the first version.
+- The note is handed out only for the right proof. An unknown username and a wrong password get the same answer.
+- Guesses are counted for each account and each network. A device on the list has a count of its own, so a stranger who keeps guessing can't stop you from removing a device.
+- The server seals the note once more and hashes the proof with a secret kept apart from its database and hourly backups. A stolen backup can't be used to test a guess. Email addresses are covered the same way.
 
-**Forgetting the password.** The server can't read anyone's chats, so proving an email address can't bring them back by itself. If a device is still signed in, it lets the new one in. If there is none, the person uses an email they kept (the maintainer's choice, 18 December 2026):
+**The email.**
 
-- Adding an email sends one message. It confirms the address, and it says to keep it, because it is the way back in.
-- The device makes a recovery key, seals a note with it and splits it in two. The server keeps one half with the note. The other half goes out in the email and is never stored or logged. Neither half says anything about the key alone.
-- Pressing the button in the email opens Hilltop. The server sends a fresh code to the same address, to check that the mailbox is still theirs. With the code and both halves, the new device opens the note, joins the others and asks for a new password. Every chat is back, and any other device is told.
-- The half in the email comes after the `#` of its link, so opening it tells the server nothing.
-- The email keeps working after it is used. Any signed-in device can send a new one, which ends the old. Changing the address does the same.
-- Someone who has lost the email, the password and every device keeps the username. Friends invite them again.
+- Giving one needs the password, like any change. It does nothing until the code has been typed in on that device, so a mistyped address can't become someone else's way in.
+- The half in the message comes after the `#` of its link, so opening it tells the server nothing. The server passes it to the mail service once and never stores or logs it.
+- The server gives out its half only for a fresh code sent to the same address. Asking for one gets the same answer whether or not the username exists.
+- The message goes on working after it has been used. Asking for a new message or changing the address ends the old one.
+- A server that can't send email doesn't offer it.
 
-### What the server gains
+### How a device proves itself
 
-- **Removing a device is one request and one transaction.** It ends the device's seat in the devices chat, closes the ways in that it made or used, replaces the credential in each chat named, closes the open links made with the old ones, and adds the new ones to the devices chat. It is refused if the devices chat has moved since the remover read it. A chat on another server is done first, with its new credential written down before it is used.
-- **A receipt for each new credential,** made with a key in the server's database. A restored server accepts its own receipts, and the newest wins. Using one also closes the links and ends the seats that the old credential made since the restore.
-- **Cards and read markers are written on top of the latest.** The server refuses a write based on an older one, and the app combines the two and tries again. The further read position wins, for the person and for each agent.
-- In a devices chat, any seat can remove another and close any way in.
-- An open stream closes when its credential is replaced.
+Each device has a secret of its own, which never leaves it. What it shows a server is made from that secret and the server's address, so a false server learns nothing it could use elsewhere. When a device first speaks to a server, it brings the statements and signs what it will show there.
 
-The removal request shows the server which chats belong to one person. The connection that watches them all already does.
+The set has a shared secret too. A seat is stored with a hash of the set, that secret and the chat. The devices show what they make from it with each request, and the server compares. A copy of the database therefore doesn't show which chats belong to one person. The shared secret comes out of the note, never from another device, so no device can give a new one a false secret.
 
-### What the app has to get right
+The ID of a new chat is made from the ID of the set that starts it. Nobody else can start it again in its place after a restore.
 
-- **A credential that stops working** may have been replaced. Read the devices chat before saying that a chat has ended, and never drop unsent messages over it.
-- **Agents.** One wakes only on the device it runs on. Two devices can't each bring an agent of the same name to one chat. Removing a computer dismisses its agents, and ends the seat of any that joined with their own link.
-- **Notifications.** Each device has its own push address. Reading on one clears the others.
-- **After a restore,** a device added since the snapshot may be missing from the server's list. The others still know it, show it and can remove it.
+### What your devices tell each other
 
-### A device that already has chats
+Each device has one **document** on the server where the username lives. It lists the chats that device joined or started, with their keys, the agents running on it, and what the person last chose there: name, icon, pins, notifications. It is sealed for your devices. Only its own device can write it. A set without a username needs none.
 
-They come along, once the person has seen what will happen. If you are in the same chat twice, the seat that joined first stays, the other's agents move to it, and the other leaves. If the device had a devices chat of its own, that ends, with its ways in. If other devices are still in that one, say so and stop.
+How the others read it:
+
+- A chat is its server and its ID together. A document can add a chat to a device. It can never change one the device already has.
+- A chat leaves your devices when its server says you have left it, or when you leave. It doesn't leave because a document stopped listing it.
+- Nobody repeats what another document says. When no document lists a chat that you're still in, a device that has it lists it. That is how your chats stay when the device that joined them is removed.
+- For name, icon, pins and notifications, the latest choice holds, and it stays when the device it was made on goes.
+
+A device with changed software can write false things in its document. They can do no more than it could do itself while it was on the list, and the document goes when the device does. The statement that removes a device takes nothing from any document, so nothing written there can stop it or steer it. The window may show what the device wrote about itself, and decides nothing by it.
+
+When a device is removed, the documents get a new key. The remaining devices find it in the statement.
+
+Cards and read markers live in the chats as before. A device writes its own on top of the latest. The server refuses one based on an older version, and the app combines the two and tries again. The further read position wins, for the person and for each agent.
+
+### Removing, step by step
+
+1. The app gets the note with the current password and opens it.
+2. It signs a statement without the device, seals the next key with the new password and sends both as one request.
+3. In one transaction the server takes the statement and the note, deletes the device's document and push addresses, and closes the open links that device made. Open streams and uploads of the device end. Either all of this happens or none of it, and sending it again after a lost answer is safe. Its size doesn't depend on how many chats there are.
+4. Every other server where you have chats gets the statement, all at the same time. One that doesn't answer holds up nobody. Each of your devices checks this for itself and delivers what is missing.
+
+The server notes which device made a link, as a hash made for each chat. That is how it closes them, and how the window can list who came in through one. It also lists your agents that joined with a link of their own, since one may be running on the computer you are removing. Where only the longest-standing member can remove someone, the window says who that is.
+
+The removed device reads the statement too. It deletes its chats only when it has checked the signature and found itself missing, so a server can't make a device forget anything by saying so.
+
+Signing in, removing a device and changing the password or email need the server at that moment.
+
+### A device that had chats of its own
+
+It was a set of one, and its key is still on it. Signing in, it makes that set's last statement: this set is now part of that one. Any server that has the statement lets the devices of the one use the seats of the other. No chat is touched, so it happens for all of them at once, and any of your devices can bring the statement to a server that hasn't heard.
+
+If the device already has a username, Hilltop says so and asks you to remove it there first. The format would allow joining two usernames later.
+
+### Chats on other servers
+
+A friend's server gets the statements and knows you as a set, as your own does. It has no username, no note and no documents, and what it has can't be used to test a guess.
+
+### Agents
+
+An agent wakes only on the device it runs on. Two devices can't each bring an agent of the same name to one chat. An agent with its own link has a seat that belongs to the set of the profile it runs in. If that profile is one of your devices, the agent is out with it, and a remaining device takes it off the members list. If it has a profile of its own, it came in as any guest does and leaves the same way.
+
+### Older apps and older servers
+
+- When the new app first runs, it ties each seat it has to its set, once.
+- An older app on the same profile then gets a 503 for that seat. Apps since 0.8.0 take that for a server that is away, and keep everything. What they still had to send goes when the new app has run.
+- Everyone else in the chat can use an older app and notices nothing.
+- On a server that doesn't know sets yet, the new app uses a credential as before. Such a chat stays on the device that joined it until the server is updated, and **Settings → Devices** says so.
+
+### After a restore
+
+A restored server has an older list. Every device keeps all statements and the note as the server sealed it, which the device can't open. The first device to come back gives both to the server before anything else. The server goes on from the newest statement. Whoever isn't in it is out again, the links they made since are closed, and anyone they let in since the restore leaves with them.
+
+A device added after the snapshot brings the statement that added it, so nothing has to be repeated. If a server is given two histories that part ways, it keeps the one it heard first. A device that isn't in that one asks its person to sign in again.
+
+### Notifications
+
+A push address belongs to a device and goes with it in the same transaction. Requests name the device, so the server can leave out the one that sent a message. This replaces what the [iPhone plan](ios.md#notifications) says about shared credentials and a devices chat, and that plan follows this one before notifications are built.
+
+### The same from the command
+
+Everything here has a command with `--json`: list devices, choose a username, sign in, remove a device, set a new password, give an email and come back with one. Passwords, codes and email addresses are read from standard input, never taken as arguments. An agent can run any of these. Changing the list takes the password, which only the person has.
+
+## What this gives up, on purpose
+
+**Whoever has your password or your mail**
+
+- A password typed on a device with changed software is known to it. Removing that device sets a new one and changes the key, so it is out, unless it was faster. Then the email is the way back.
+- Someone who can read your mail can find the message you kept and get the fresh code too, as with any password reset. A lost laptop with your mail open is the likely case, so change the password of your mail as well.
+- If you have neither the password nor the email, you can't add or remove devices. The devices you have go on working. If you have none, friends invite you again.
+- A password is as strong as you make it. Whoever takes over the running server, and not only a backup, could test guesses. Whoever adds an email trusts the server and the mail service not to keep the half that passes through them.
+
+**What a lost device can do**
+
+- Until you remove it, it can do in your chats what you can. That includes leaving them, removing people where you are the longest-standing member, and joining chats your other devices don't know about.
+- It can invent a chat that shows on your other devices, and read what is typed there. Leave it, or take it off the list when you remove the device.
+- It keeps what it had read and the keys of those chats, as a removed member does. The server gives it nothing more. If that server has been restored and another member helps, it could still add messages in your name or have you leave that chat.
+
+**After a restore**
+
+- Between a restore and the first of your devices to return, a device you removed is in again, and an old password works again. Someone who knew that password could change the list first, and then the server keeps theirs. A removed member already has the window without the password. Copying the small tables of sets and notes off the server at each change would close it, and can be added without a new format.
+- A restore from before the new app first ran brings back a seat that belongs to no set. The first device to tie it keeps it, and a removed device that knew the seat could be first.
+
+**What servers learn**
+
+- Your server knows the username, the email address and when each device was last used. Nothing in anyone's chat mentions the username.
+- A friend's server sees how many devices you have and when one comes or goes. Two servers comparing notes could tell that the same person uses both.
+- The secret kept apart from the backups needs a backup of its own. Without it no note opens, and nobody on that server can add or remove a device.
+- Once seats belong to sets, a server can't go back to a version from before them.
+
+## Proof that it is safe
+
+Run against the real server over HTTP, with devices that don't follow the rules.
+
+- A removed device can't read, post, fetch, upload, stream, invite, or read a document, on your server and on a friend's. That includes a stream or upload already open and links it made earlier.
+- Nothing a device does or writes before its removal can stop it, delay it, change who else is out or make the remaining devices show their secrets anywhere.
+- A device without the password can't add or remove a device, change the password or the email, or get the note. That holds on a friend's server and on a restored one.
+- A removal that is interrupted, repeated or raced happens completely or not at all.
+- An old key, an old password, an old statement and a used code change nothing. A seat can't be moved to another set.
+- A false server can't use what it was shown at another one.
+- After restoring a snapshot from before a removal, the first remaining device shuts the removed one out again, along with anyone it let in since.
+- A copy of the database holds no password, device name or email address. It doesn't show which chats are one person's, and can't be used to test a guess. The half that goes out by email is in no database, log or backup.
+- No answer tells a stranger whether a username or email exists, except that a new username is taken. Guessing one person's password is slow from any number of networks.
+- A new password leaves the kept message working and ends the old password. Coming back by email brings every chat.
+- Two devices changing the name, agents and read position at once end up the same, in any order, with one of them offline. Nothing unsent is lost on a device that stays.
+- An agent wakes once, on its own computer.
+- Apps since 0.8.0 keep working against the new server, and keep everything when they share a profile with the new one.
 
 ## Passkeys on each system
 
 - **Mac and iPhone:** built in, through Apple's own window. The website has to name the app, and the Mac app needs a Developer ID provisioning profile. A passkey is kept by whichever password manager the person uses. On Apple devices that is Apple's Passwords unless they chose another. Hilltop itself uses no iCloud.
-- **Windows:** built in through Windows Hello. Reports on whether it gives the secret we need still disagree, so test on a real PC first.
-- **Linux:** we found no built-in passkeys. Use a code or a password.
-- **Password managers** that can't give the secret: say so when saving, and offer a password.
-- **Your own server:** codes and passwords. Built-in passkeys belong to the domain an app was built for.
+- **Windows:** built in through Windows Hello. Reports on whether it gives the secret we need (the WebAuthn `prf` extension) still disagree, so test on a real PC first.
+- **Linux:** we found no built-in passkeys. Use the password.
+- **Password managers** that can't give the secret: say so when saving. The password is always there.
+- **Your own server:** passwords. Built-in passkeys belong to the domain an app was built for.
 
-A passkey's secret never changes, so it is as lasting as a password. It belongs to a hostname that serves nothing but the file naming the apps, because any page on that host could ask for it. Neither the hostname nor what we ask the passkey for may ever change. Sign in with a new one before saying it is saved. There are reports of Apple devices giving different secrets for the same passkey, so test real pairs, and offer a password beside it.
-
-## What this gives up, on purpose
-
-- Any of your devices can add or remove the others. Someone holding your unlocked phone can do what you can, until you remove it.
-- A removed device keeps what it had already read, as a removed member does. With a later copy of the server's database, it could also read the devices chat, because that key doesn't change yet. Every device's card carries a public key from the start, and lasting notes are sealed to one, so a new key after each removal can be added without a new format.
-- After a restore from before a removal, the removed device is back until the first of your other devices returns. A removed member already has the same window.
-- If a lost phone holds your passkey and someone can unlock it, they could sign in again. So removing a device closes the passkeys and passwords it made or used, and offers to close the rest.
-- The server knows the username and email of anyone who makes an account. It still can't see their name in a chat, or what anyone says.
-- Whoever adds an email trusts the server and the mail service not to keep the half of the recovery key that passes through them. Someone who has the mailbox can get in, as with any password reset.
-- A password is as strong as you make it. Someone who takes over the running server, and not only a backup, could try to guess a weak one.
-- A new computer can't show a code for your phone to scan, handy as that would be for a Mac mini. The same trick has been used to make people link a stranger's computer.
-- Someone with one device and no passkey or password loses their place when they lose the device. A friend can invite them again.
-
-## Proof that it is safe
-
-- A removed device can't read, post, stream or invite anywhere, or read the new credentials, including on a stream that is already open and through links it made earlier.
-- A removal that is interrupted, or raced by the removed device, either happens completely or not at all.
-- A used or expired code gets nobody in. Two devices racing for one code produce one device. An invitation is refused as a device code, and a device code as an invitation.
-- The server's database holds no password, device name or list of someone's chats. Everything in a devices chat is sealed. A copy of the database alone can't be used to test a guess.
-- Guessing one person's password is slowed down from any number of networks. No answer tells a stranger whether an account or email exists, except that a new username is taken.
-- The half of a recovery key that goes out by email is in no database, log or backup. The server's half with the note, or the email alone, opens nothing.
-- After restoring a snapshot from before a removal, the first remaining device shuts the removed one out again, along with anyone it let in.
-- Two devices changing the name, agents and read position at once end up the same, in any order, with one of them offline. Nothing unsent is lost when a credential changes.
-- An agent wakes once, on its own computer.
+A passkey stands in wherever the password is asked for. Its secret never changes, so it is as lasting as a password. It belongs to a hostname that serves nothing but the file naming the apps, because any page on that host could ask for it. Neither the hostname nor what we ask the passkey for may ever change. Sign in with a new one before saying it is saved. There are reports of Apple devices giving different secrets for the same passkey, so test real pairs.
 
 ## Order of work
 
-1. **Core.** Server, client and command: `devices`, `devices add`, `devices remove`, and signing in with a code read from standard input. Finished when `make scenario` runs one person on three devices.
-2. **Apps.** Devices in Settings and **I already use Hilltop** on the welcome screen, on Mac and iPhone. Then the public TestFlight link.
-3. **Username, password and email.**
-4. **Passkeys.**
+Each part lands on `main` by itself and is finished before the next starts. Nothing half done can be reached by a person: parts 1 to 3 change nothing anyone would notice, and a device can't be added before one can be removed.
 
-Work on the core starts after [files](files.md) lands, since both change the server's store. A reviewer who hadn't seen it before read this plan on 18 December 2026, and it changed a good deal.
+| | Part | Updates the server |
+|---|---|---|
+| 1 | **The server knows sets.** Statements, devices, seats that belong to a set, a set becoming part of another, what a restore gives back, and cards and markers on top of the latest. The [protocol guide](../../guides/active/meeting-protocol.md) describes the whole format, with what the later parts use. Fixed examples in a test keep it from changing by accident. | Yes |
+| 2 | **Every app is a set of one.** New seats have no credential and existing ones are tied once. Older servers and older apps on the same profile go on working. | No |
+| 3 | **Usernames on the server.** The note, signing in, changing the list with a new note, documents, limits on guessing, and the secret kept apart with its backup. Brings in Argon2id and Unicode normalization, so `go.mod` changes. | Yes |
+| 4 | **Several devices from the command.** Choose a username, sign in, list, remove, new password, documents, chats on other servers. Signing in on a device that has chats is refused until part 5. Finished when `make scenario` runs one person on three devices and removes one. | No |
+| 5 | **A device that already has chats** joins the others. | No |
+| 6 | **Email.** Sent through the mail service's web interface, with a setting for the operator and no new dependency. | Yes |
+| 7 | **The apps.** Devices in Settings and **I Already Use Hilltop**, on Mac and iPhone. Then the public TestFlight link. | No |
+| 8 | **Passkeys.** | Yes |
+
+Part 2 is released only when the server runs part 1 and has been seen to work, because after it there is no going back to an older server.
