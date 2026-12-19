@@ -46,7 +46,7 @@ These stay out of the repository, under `iphone` in `~/.config/hilltop/release.j
 |---|---|
 | `team` | The Apple team's ID. |
 | `certificate`, `certificate_sha1` | The Apple Distribution certificate's ID at App Store Connect, and its fingerprint. |
-| `keychain`, `keychain_password_file` | A keychain file that holds only that certificate, and a private file with its password. It is opened for the build and closed again. The login keychain is never used. |
+| `keychain`, `keychain_password_file` | A keychain file that holds only that certificate, and a private file with its password. Each build opens its own copy and deletes it afterwards, so the file itself is only read and other apps can sign with it too. The login keychain is never used. |
 | `api_keys` | The folder with the App Store Connect key, under Apple's name for it. |
 | `credentials` | Optional. A command that runs another with `APP_STORE_CONNECT_KEY_ID` and `APP_STORE_CONNECT_ISSUER_ID` set. |
 | `lock` | A file that keeps two releases on one Mac from running at once. |

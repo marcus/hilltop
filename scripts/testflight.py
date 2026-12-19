@@ -7,7 +7,7 @@
 
 Progress goes to standard error. The result is one JSON object on standard output.
 """
-import argparse, base64, contextlib, fcntl, hashlib, json, os, plistlib, re, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
+import argparse, base64, contextlib, fcntl, hashlib, json, os, plistlib, re, shutil, signal, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -17,6 +17,7 @@ API = 'https://api.appstoreconnect.apple.com'
 # Each part of the app, with the name of its App Store profile. Nothing else on the account is touched.
 PARTS = {'com.opentangle.Hilltop': 'Hilltop App Store'}
 GROUP = 'group.com.opentangle.Hilltop'
+SIGNING = 'hilltop-signing.'  # what the folder with a build's own keychain is called
 
 
 class Apple:
@@ -162,7 +163,7 @@ def install(profile):
 
 @contextlib.contextmanager
 def alone(path):
-    """One release at a time. Other apps on this Mac sign with the same keychain, so they can share the lock."""
+    """One release at a time. Signing changes the list of keychains that the whole Mac searches, so other apps can share the lock."""
     path = Path(path).expanduser(); path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, 'a+') as f:
         try: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -174,20 +175,28 @@ def alone(path):
 
 @contextlib.contextmanager
 def keychain(settings):
-    """Opens the signing keychain for as long as it is needed, then puts everything back."""
-    chain, secret = (str(Path(settings[k]).expanduser()) for k in ('keychain', 'keychain_password_file'))
+    """Signs with a copy of the keychain that exists only for this build, and puts everything back, also when the build fails.
+
+    Other apps sign with the original, so it is only ever read. Locking it here would lock it under them.
+    """
     security = lambda *a, **k: subprocess.run(['security', *a], capture_output=True, text=True, **k)
     before = [line.strip().strip('"') for line in security('list-keychains', '-d', 'user', check=True).stdout.splitlines() if line.strip()]
-    before = [c for c in before if c != chain]
-    # Typed into security's own prompt, so the password is in no list of processes.
-    opened = security('-i', input=f'unlock-keychain -p "{Path(secret).read_text().strip()}" "{chain}"\n')
-    if opened.returncode or 'error' in opened.stderr.lower(): raise Stop('The signing keychain didn’t open.')
+    before = [c for c in before if SIGNING not in c]  # one that a killed build left behind
+    folder = Path(tempfile.mkdtemp(prefix=SIGNING))  # readable only by you
+    chain = folder / 'signing.keychain-db'
     try:
-        security('list-keychains', '-d', 'user', '-s', *before, chain, check=True)
+        shutil.copyfile(Path(settings['keychain']).expanduser(), chain); chain.chmod(0o600)
+        # Typed into security's own prompt, so the password is in no list of processes.
+        password = Path(settings['keychain_password_file']).expanduser().read_text().strip()
+        opened = security('-i', input=f'unlock-keychain -p "{password}" "{chain}"\n')
+        if opened.returncode or 'error' in opened.stderr.lower(): raise Stop('The signing keychain didn’t open.')
+        security('list-keychains', '-d', 'user', '-s', *before, str(chain), check=True)
         yield
     finally:
-        security('list-keychains', '-d', 'user', '-s', *before)
-        security('lock-keychain', chain)
+        try:
+            if chain.exists(): security('lock-keychain', str(chain))
+            security('list-keychains', '-d', 'user', '-s', *before, check=True)
+        finally: shutil.rmtree(folder)
 
 
 def check(ipa, folder, version, number, server, team):
@@ -283,6 +292,7 @@ def main():
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ask.add_argument('--dry-run', action='store_true'); ask.add_argument('--status', action='store_true')
     a = ask.parse_args()
+    signal.signal(signal.SIGTERM, signal.default_int_handler)  # being stopped puts everything back too
     try:
         config = json.loads(CONFIG.read_text()) if CONFIG.exists() else {}
         settings = config.get('iphone')
