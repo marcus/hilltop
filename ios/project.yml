@@ -1,0 +1,55 @@
+# The iPhone app. `xcodegen generate` makes Hilltop.xcodeproj from this, and the project is never committed.
+name: Hilltop
+options:
+  deploymentTarget: { iOS: "26.0" }
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    # The release passes the real version and build.
+    MARKETING_VERSION: "0.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    ARCHS: arm64
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    # Private, so it comes from the environment. The simulator needs none.
+    DEVELOPMENT_TEAM: ${HILLTOP_TEAM}
+    # Where new chats start. Empty in a build from source, as on the Mac.
+    HILLTOP_SERVER: ""
+targets:
+  Hilltop:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      # One module with the Mac's shared code, so neither needs to make its parts public for the other.
+      - path: ../mac/Sources/HilltopMeet
+        name: Shared
+        excludes: [Art]
+      - path: ../mac/Sources/HilltopMeet/Art
+        buildPhase: resources
+    preBuildScripts:
+      - name: Build the hilltop command
+        # Go decides what needs building again.
+        basedOnDependencyAnalysis: false
+        script: '"$SRCROOT/scripts/build-command.sh" "$PLATFORM_NAME" "$CONFIGURATION_BUILD_DIR/libhilltop.a" "$HILLTOP_SERVER"'
+        outputFiles: [$(CONFIGURATION_BUILD_DIR)/libhilltop.a]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.opentangle.Hilltop
+        SWIFT_OBJC_BRIDGING_HEADER: Command/Command.h
+        LIBRARY_SEARCH_PATHS: $(CONFIGURATION_BUILD_DIR)
+        OTHER_LDFLAGS: -lhilltop -lresolv -framework CoreFoundation -framework Security
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Hilltop
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        # The join page hands a link to the app with this.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.opentangle.Hilltop
+            CFBundleURLSchemes: [hilltop]

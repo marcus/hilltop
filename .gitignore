@@ -14,3 +14,7 @@ coverage.out
 mac/.build/
 mac/.swiftpm/
 __pycache__/
+
+# Made by XcodeGen from ios/project.yml
+ios/*.xcodeproj/
+ios/**/Info.plist
