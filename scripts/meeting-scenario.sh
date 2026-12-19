@@ -202,7 +202,10 @@ expect "five members remain" "$(as sam chat "$CHAT" --json | get 'len(d["members
 say "A snapshot of the running server opens and holds nothing readable"
 "$BIN" server snapshot --data "$WORK/server" > "$WORK/snapshot.db"
 "$BIN" server check "$WORK/snapshot.db"
-if grep -a -q -i -e sprites -e "Tiny Kart" -e "lap timer" -e Robin -e Scout "$WORK/snapshot.db"; then fail "the snapshot contains readable text"; fi
+# Names are looked for as they were typed. Sealed text is random letters, which spell a
+# five letter name in some mix of capitals about once in 800 runs.
+readable() { grep -a -q -i -e sprites -e "Tiny Kart" -e "lap timer" "$1" || grep -a -q -e Robin -e Scout "$1"; }
+if readable "$WORK/snapshot.db"; then fail "the snapshot contains readable text"; fi
 echo "ok  no names, titles or message text in the snapshot"
 
 say "All of it worked"
