@@ -1308,3 +1308,65 @@ func TestAnOlderProfileGainsPins(t *testing.T) {
 		t.Fatalf("%+v", v)
 	}
 }
+
+// Who you are goes with you into every chat. An icon someone else has there doesn't.
+func TestNameAndIconChangeEverywhere(t *testing.T) {
+	p := newPlace(t)
+	robin, sam := p.person("Robin"), p.person("Sam")
+	must(sam.SetUsualIcon("bird-2"))
+	kart := must(robin.Start(ctx, "Tiny Kart", "", "bird-1", "")).ID
+	maps := must(robin.Start(ctx, "Maps", "", "bird-9", "")).ID
+	must(robin.Bring(ctx, kart, "Finch", "sky-1"))
+	if v := must(sam.Join(ctx, p.invite(robin, kart, "now"), "", "", "")); mine(v).Icon != "bird-2" {
+		t.Fatalf("joined without the usual icon: %+v", mine(v))
+	}
+	must(sam.Join(ctx, p.invite(robin, maps, "now"), "Samuel", "", "bird-3"))
+	left := must(sam.Start(ctx, "Old chat", "", "", "")).ID
+	must(sam.Leave(ctx, left))
+
+	if _, err := sam.SetName("Sam\u202e"); code(err) != "bad_name" || sam.Profile().Name != "Sam" {
+		t.Fatal("a bad name was kept", err)
+	}
+	must(sam.SetName("Samantha"))
+	must(sam.SetUsualIcon("bird-1"))
+	if got := sam.Profile(); got.Name != "Samantha" || got.Icon != "bird-1" {
+		t.Fatalf("%+v", got)
+	}
+	sam.Sync(ctx, "")
+	robin.Sync(ctx, "")
+	for chat, icon := range map[string]string{kart: "bird-2", maps: "bird-1"} {
+		var seen string
+		for _, m := range must(robin.Chat(chat)).Members {
+			if m.Seat == mine(must(sam.Chat(chat))).Seat {
+				seen = m.Name + " " + m.Icon
+			}
+		}
+		if own := mine(must(sam.Chat(chat))); seen != "Samantha "+icon || own.Name != "Samantha" || own.Icon != icon {
+			t.Errorf("Robin sees %q, Sam sees %+v", seen, own)
+		}
+	}
+	if v := must(sam.Chat(left)); v.Me != "Sam" {
+		t.Errorf("a chat Sam has left changed: %s", v.Me)
+	}
+	if v := must(sam.Start(ctx, "Synth", "", "", "")); mine(v).Name != "Samantha" || mine(v).Icon != "bird-1" {
+		t.Errorf("new chat: %+v", mine(v))
+	}
+	// Robin's agent follows the new name of whose it is.
+	must(robin.SetName("Robyn"))
+	robin.Sync(ctx, "")
+	sam.Sync(ctx, "")
+	for _, m := range must(sam.Chat(kart)).Members {
+		if m.Agent == "Finch" && (m.Label != "Finch (Robyn's agent)" || m.Icon != "sky-1") {
+			t.Errorf("%+v", m)
+		}
+	}
+}
+
+func mine(v *ChatView) Member {
+	for _, m := range v.Members {
+		if m.Mine && m.Kind == "person" {
+			return m
+		}
+	}
+	return Member{}
+}

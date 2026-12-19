@@ -301,7 +301,8 @@ private actor SlowList: ChatSource {
         return answer
     }
     func profile() async -> Profile { await real.profile() }
-    func setName(_ name: String) async { await real.setName(name) }
+    func setName(_ name: String) async throws { try await real.setName(name) }
+    func setUsualIcon(_ icon: String) async throws { await real.setUsualIcon(icon) }
     func messages(_ chat: Chat.ID, before: Int64?, limit: Int) async throws -> [Message] { await real.messages(chat, before: before, limit: limit) }
     func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?) async throws -> Message { try await real.send(text, to: chat, replyingTo: replyingTo) }
     func read(_ chat: Chat.ID, to position: Int64?) async throws -> Chat { try await real.read(chat, to: position) }

@@ -21,7 +21,7 @@ struct Sidebar: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(Color(theme.secondary)).accessibilityHidden(true)
                 PlainField(label: "Search", text: $store.search)
             }
-            .font(.system(size: 13)).padding(.horizontal, 10).frame(height: 28)
+            .font(.control).padding(.horizontal, 10).frame(height: 28)
             .background(Color(theme.field), in: Capsule()).padding(.horizontal, 12).padding(.bottom, 10)
             ScrollViewReader { proxy in
                 ScrollView {
@@ -47,7 +47,7 @@ struct Sidebar: View {
                 .accessibilityElement(children: .contain).accessibilityLabel("Chats")
             }
             if store.isOffline {
-                Label("Not connected. Trying again…", systemImage: "wifi.slash").font(.system(size: 11.5)).foregroundStyle(Color(theme.secondary))
+                Label("Not connected. Trying again…", systemImage: "wifi.slash").font(.secondaryText).foregroundStyle(Color(theme.secondary))
                     .padding(.vertical, 10).frame(maxWidth: .infinity)
             }
             if store.update.isReady { UpdateNote(store: store).transition(motion.rise) }
@@ -80,13 +80,13 @@ private struct ChatRow: View {
             ChatIcon(chat: chat, behind: Color(selected ? theme.selection : theme.sidebar)).opacity(chat.isActive ? 1 : 0.55)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(chat.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(theme.ink))
+                    Text(chat.title).font(.control.weight(.semibold)).foregroundStyle(Color(theme.ink))
                     Spacer(minLength: 6)
-                    if chat.isPinned { Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(Color(theme.secondary)).transition(.opacity) }
-                    Text(ChatTime.brief(chat.lastActivity, now: now)).font(.system(size: 11)).foregroundStyle(Color(theme.secondary)).layoutPriority(1)
+                    if chat.isPinned { Image(systemName: "pin.fill").font(.smallSymbol).foregroundStyle(Color(theme.secondary)).transition(.opacity) }
+                    Text(ChatTime.brief(chat.lastActivity, now: now)).font(.detail).foregroundStyle(Color(theme.secondary)).layoutPriority(1)
                 }
                 HStack(spacing: 6) {
-                    Text(chat.preview).font(.system(size: 12, weight: unread ? .medium : .regular)).foregroundStyle(Color(unread ? theme.ink : theme.secondary))
+                    Text(chat.preview).font(.secondaryText.weight(unread ? .medium : .regular)).foregroundStyle(Color(unread ? theme.ink : theme.secondary))
                     Spacer(minLength: 0)
                     if unread { Circle().fill(Color(theme.accent)).frame(width: 8, height: 8) }
                 }

@@ -3,7 +3,9 @@ import Foundation
 /// Where chats come from. The app uses the bundled command. Tests and renders use `SampleSource`.
 public protocol ChatSource: Sendable {
     func profile() async throws -> Profile
+    /// Your name and your usual icon, in every chat and the ones to come. Where someone else has the icon, you keep yours.
     func setName(_ name: String) async throws
+    func setUsualIcon(_ icon: String) async throws
 
     func chats() async throws -> [Chat]
     /// The newest messages, or those before a position, oldest first.

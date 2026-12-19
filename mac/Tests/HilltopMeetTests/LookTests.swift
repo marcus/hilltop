@@ -36,13 +36,27 @@ final class LookTests: XCTestCase {
         XCTAssertEqual(MessageBlock.plainText("**Bold** start"), "Bold start")
     }
 
+    /// Sizes and colors have names in Theme, so every screen uses the same few. See DESIGN.md.
+    func testViewsTakeTypeAndColorFromTheme() throws {
+        let views = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/HilltopMeet/Views").standardized
+        let files = try FileManager.default.contentsOfDirectory(at: views, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "swift" && !["Theme.swift", "Valley.swift"].contains($0.lastPathComponent) }
+        XCTAssertGreaterThan(files.count, 8)
+        let stray = try Regex(#"ystem(Font)?\((size|ofSize):|Color\((0x|red:|white:)|Color\.(white|red|blue|gray|yellow|green|orange)\b|[(: ]\.(white|red|blue|gray)\b"#)
+        for file in files {
+            for (n, line) in try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n").enumerated() where line.contains(stray) {
+                XCTFail("\(file.lastPathComponent):\(n + 1) has its own size or color. Name it in Theme: \(line.trimmingCharacters(in: .whitespaces))")
+            }
+        }
+    }
+
     func testTextMeetsAA() {
         for (name, t) in [("light", Theme.light), ("dark", Theme.dark)] {
             let pairs: [(String, UInt32, UInt32)] = [
                 ("ink/page", t.ink, t.page), ("ink/sidebar", t.ink, t.sidebar), ("ink/selection", t.ink, t.selection), ("ink/code", t.ink, t.code), ("ink/control", t.ink, t.control),
                 ("secondary/page", t.secondary, t.page), ("secondary/sidebar", t.secondary, t.sidebar), ("secondary/selection", t.secondary, t.selection),
-                ("secondary/field", t.secondary, t.field), ("secondary/control", t.secondary, t.control), ("accent/page", t.accent, t.page), ("white/button", 0xFFFFFF, t.button),
-                ("alert/page", t.alert, t.page)]
+                ("secondary/field", t.secondary, t.field), ("secondary/control", t.secondary, t.control), ("accent/page", t.accent, t.page), ("onButton/button", t.onButton, t.button),
+                ("alert/page", t.alert, t.page), ("alert/sidebar", t.alert, t.sidebar), ("accent/sidebar", t.accent, t.sidebar)]
             for (pair, a, b) in pairs { XCTAssertGreaterThanOrEqual(contrast(a, b), 4.5, "\(name) \(pair)") }
             XCTAssertGreaterThanOrEqual(contrast(t.outline, t.page), 3, "\(name) field outline")
         }

@@ -28,7 +28,7 @@ struct Composer: View {
             if !names.isEmpty { suggestions.transition(motion.rise) }
             if let answering { reply(answering).transition(.asymmetric(insertion: motion.rise, removal: .identity)) }
             if let problem = store.problem {
-                Text(problem).font(.system(size: 12)).foregroundStyle(Color(theme.alert)).padding(.horizontal, 4).fixedSize(horizontal: false, vertical: true)
+                Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)).padding(.horizontal, 4).fixedSize(horizontal: false, vertical: true)
             }
             HStack(alignment: .bottom, spacing: 8) {
                 ComposerText(text: text, height: $height, label: "Message", ink: NSColor(Color(theme.ink)), mention: $mention, completion: $completion,
@@ -36,10 +36,10 @@ struct Composer: View {
                              onMenuKey: key, onCancel: { store.reply(to: nil) })
                     .frame(height: height)
                     .background(alignment: .topLeading) {
-                        if text.wrappedValue.isEmpty { Text("Message").font(.system(size: 13.5)).foregroundStyle(Color(theme.secondary)).padding(.top, 9).accessibilityHidden(true) }
+                        if text.wrappedValue.isEmpty { Text("Message").font(.message).foregroundStyle(Color(theme.secondary)).padding(.top, 9).accessibilityHidden(true) }
                     }
                 Button { Task { await store.send() } } label: {
-                    Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold)).foregroundStyle(isEmpty ? Color(theme.secondary) : .white)
+                    Image(systemName: "arrow.up").font(.secondaryText.weight(.bold)).foregroundStyle(Color(isEmpty ? theme.secondary : theme.onButton))
                         .frame(width: 26, height: 26).background(Color(isEmpty ? theme.control : theme.button), in: Circle())
                 }
                 .buttonStyle(.plain).disabled(isEmpty).accessibilityLabel("Send").padding(.bottom, 4)
@@ -74,8 +74,8 @@ struct Composer: View {
                 Button { completion = m.name } label: {
                     HStack(spacing: 8) {
                         MemberIcon(m, in: chat, size: 22)
-                        Text(m.name).font(.system(size: 13, weight: .medium)).foregroundStyle(Color(theme.ink))
-                        if let whose = m.ownership { Text(whose).font(.system(size: 12)).foregroundStyle(Color(theme.secondary)) }
+                        Text(m.name).font(.button).foregroundStyle(Color(theme.ink))
+                        if let whose = m.ownership { Text(whose).font(.secondaryText).foregroundStyle(Color(theme.secondary)) }
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 8).frame(height: 30)
@@ -89,17 +89,17 @@ struct Composer: View {
 
     private func reply(_ message: Message) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: "arrowshape.turn.up.left").font(.system(size: 10))
+            Image(systemName: "arrowshape.turn.up.left").font(.smallSymbol)
             Text("Replying to \(Text(message.from?.isMe == true ? "yourself" : message.from?.name ?? "").fontWeight(.semibold))").lineLimit(1)
                 .accessibilityHint(MessageBlock.plainText(message.text))
             if message.id != store.messages[chat.id]?.last?.id {
                 Text(MessageBlock.plainText(message.text)).lineLimit(1).layoutPriority(-1)
             }
             Spacer(minLength: 0)
-            Button { store.reply(to: nil) } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).frame(width: 20, height: 20).contentShape(Rectangle()) }
+            Button { store.reply(to: nil) } label: { Image(systemName: "xmark").font(.smallSymbol.weight(.semibold)).frame(width: 20, height: 20).contentShape(Rectangle()) }
                 .buttonStyle(.plain).accessibilityLabel("Cancel Reply")
         }
-        .font(.system(size: 12)).foregroundStyle(Color(theme.secondary)).padding(.horizontal, 4)
+        .font(.secondaryText).foregroundStyle(Color(theme.secondary)).padding(.horizontal, 4)
     }
 }
 #endif

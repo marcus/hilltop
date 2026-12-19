@@ -1,5 +1,8 @@
 import Foundation
 
+/// Whether the system lets Hilltop notify you.
+public enum NoticePermission: Equatable, Sendable { case unasked, on, off }
+
 /// Puts a notice on screen and takes it away again. The app does this with the Mac's notifications.
 @MainActor public protocol Notifying: AnyObject {
     /// Asks to be allowed, if that hasn't been settled yet.

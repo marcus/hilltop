@@ -39,7 +39,7 @@ struct HilltopApp: App {
         .defaultSize(width: 980, height: 680)
         .windowStyle(.hiddenTitleBar)
         .commands { ChatCommands(store: store); UpdateCommands(store: store) }
-        Window("Hilltop Updates", id: "updates") { UpdateWindow(store: store) }.windowResizability(.contentSize)
+        Settings { SettingsView(store: store, version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) }
     }
 }
 
@@ -48,6 +48,18 @@ struct HilltopApp: App {
     var store: ChatStore?
     var openWindow: () -> Void = {}
     private var notifications: Notifications?, updater: Updater?
+
+    /// Before any window, so none opens in the wrong colors first.
+    func applicationWillFinishLaunching(_ notification: Notification) { dress() }
+    private func dress() {
+        guard let store else { return }
+        let appearance = withObservationTracking { store.keep.appearance } onChange: { [weak self] in Task { @MainActor in self?.dress() } }
+        NSApp.appearance = switch appearance {
+        case .auto: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard let store else { return }
@@ -69,7 +81,8 @@ struct HilltopApp: App {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     /// The Dock, or opening Hilltop again, brings back a closed window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if !hasVisibleWindows { openWindow() }
+        // Settings may be the only window left.
+        if !NSApp.windows.contains(where: { $0.title == "Hilltop" && ($0.isVisible || $0.isMiniaturized) }) { openWindow(); return false }
         return true
     }
     func applicationWillTerminate(_ notification: Notification) { store?.stop() }

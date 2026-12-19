@@ -57,7 +57,7 @@ private struct Transcript: View {
                                 let top = talk.first?.id
                                 Task { await store.loadEarlier(chat.id); if let top { proxy.scrollTo(top, anchor: .top) } }
                             }
-                            .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(Color(theme.accent)).frame(maxWidth: .infinity).padding(.top, 10)
+                            .buttonStyle(.plain).font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.accent)).frame(maxWidth: .infinity).padding(.top, 10)
                         }
                         ForEach(Array(talk.enumerated()), id: \.element.id) { i, message in
                             let before = i > 0 ? talk[i - 1] : nil
@@ -120,7 +120,7 @@ private struct Transcript: View {
                         if !atBottom {
                             let label = chat.unread > 0 ? "New Messages" : "Latest"
                             Button { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } } label: {
-                                Image(systemName: "arrow.down").font(.system(size: 14, weight: .semibold))
+                                Image(systemName: "arrow.down").font(.toolSymbol.weight(.semibold))
                             }
                             .controlSize(.large).buttonBorderShape(.circle)
                             .modifier(FloatingButton(primary: chat.unread > 0))
@@ -156,7 +156,7 @@ private struct Transcript: View {
     private func divider(_ text: String, accent: Bool = false) -> some View {
         HStack(spacing: 10) {
             Color(theme.divider).frame(height: 1)
-            Text(text).font(.system(size: 11, weight: .medium)).foregroundStyle(Color(accent ? theme.accent : theme.secondary))
+            Text(text).font(.detail.weight(.medium)).foregroundStyle(Color(accent ? theme.accent : theme.secondary))
             Color(theme.divider).frame(height: 1)
         }.padding(.top, 16)
     }
@@ -209,15 +209,15 @@ private struct ChatHeader: View {
             VStack(alignment: .leading, spacing: 1) {
                 Button { store.showsInfo.toggle() } label: {
                     HStack(spacing: 5) {
-                        Text(chat.title).font(.system(size: 16, weight: .bold)).foregroundStyle(Color(theme.ink))
+                        Text(chat.title).font(.heading).foregroundStyle(Color(theme.ink))
                         if chat.isActive && chat.automaticTitle == true {
-                            Image(systemName: "pencil").font(.system(size: 12)).foregroundStyle(Color(theme.secondary))
+                            Image(systemName: "pencil").font(.secondaryText).foregroundStyle(Color(theme.secondary))
                         }
                     }
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(.isHeader)
                 .help(chat.isActive ? "Name this chat in Chat Info" : "Chat Info")
-                if chat.automaticTitle != true { Text(chat.memberNames).font(.system(size: 11.5)).foregroundStyle(Color(theme.secondary)) }
+                if chat.automaticTitle != true { Text(chat.memberNames).font(.secondaryText).foregroundStyle(Color(theme.secondary)) }
             }.lineLimit(1).layoutPriority(1)
             Spacer(minLength: 0)
             // Keep the icons available when a long list of names needs truncation.
@@ -244,7 +244,7 @@ private struct SeenBy: View {
     let chat: Chat, members: [Member]
     var body: some View {
         HStack(spacing: 4) {
-            Text("Seen by").font(.system(size: 11)).foregroundStyle(Color(theme.secondary)).padding(.trailing, 2)
+            Text("Seen by").font(.detail).foregroundStyle(Color(theme.secondary)).padding(.trailing, 2)
             ForEach(members.prefix(12)) { MemberIcon($0, in: chat, size: 16) }
         }
         .accessibilityElement(children: .ignore).accessibilityLabel("Seen by \(members.map(\.name).formatted(.list(type: .and)))")
@@ -260,7 +260,7 @@ private struct JustYou: View {
     var body: some View {
         VStack(spacing: 18) {
             if let me = chat.me { MemberIcon(me, in: chat, size: 72) }
-            Text("It’s just you here").font(.system(size: 21, weight: .semibold))
+            Text("It’s just you here").font(.panelTitle)
                 .foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) { actions }
@@ -276,7 +276,7 @@ private struct JustYou: View {
 
     private func button(_ title: String, _ kind: ChatStore.AddPopover) -> some View {
         Button { store.adding = kind } label: {
-            Text(title).font(.system(size: 13.5, weight: .medium)).frame(width: 110)
+            Text(title).font(.button).frame(width: 110)
         }
         .controlSize(.large).modifier(FloatingButton())
             .popover(isPresented: Binding { store.adding == kind } set: { if !$0, store.adding == kind { store.adding = nil } }, arrowEdge: .bottom) {
@@ -292,7 +292,7 @@ private struct Ended: View {
     let chat: Chat
     var body: some View {
         HStack(spacing: 12) {
-            Text(chat.note ?? "You’re no longer in this chat.").font(.system(size: 13)).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true)
+            Text(chat.note ?? "You’re no longer in this chat.").font(.control).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button("Delete Chat") { Task { await store.forget() } }.buttonStyle(ActionButton(primary: false))
         }

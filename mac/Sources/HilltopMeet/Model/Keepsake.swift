@@ -9,6 +9,9 @@ public struct Keepsake: Codable, Equatable, Sendable {
     public var icon: String?
     public var name = ""
     public var newTitle = ""
+    public var appearance = Appearance.auto
+    /// A new name for yourself, while you're still typing it in Settings.
+    var myName: String?
     var nameDrafts: [Chat.ID: String] = [:]
     public init() {}
 
@@ -19,6 +22,7 @@ public struct Keepsake: Codable, Equatable, Sendable {
         selection = read(.selection); icon = read(.icon)
         nameDrafts = read(.nameDrafts) ?? [:]
         drafts = read(.drafts) ?? [:]; replies = read(.replies) ?? [:]
+        appearance = read(.appearance) ?? .auto; myName = read(.myName)
         name = read(.name) ?? ""; newTitle = read(.newTitle) ?? ""
     }
 

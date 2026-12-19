@@ -20,9 +20,9 @@ struct MessageRow: View {
                 if !continues { byline }
                 MessageText(text: message.text, names: names)
                 if let failed = message.failed, !failed.isEmpty {
-                    Text("Not sent. \(failed)").font(.system(size: 11.5)).foregroundStyle(Color(theme.alert))
+                    Text("Not sent. \(failed)").font(.secondaryText).foregroundStyle(Color(theme.alert))
                 } else if message.pending == true, !message.id.hasPrefix("sending-") {
-                    Text("Waiting to send").font(.system(size: 11.5)).foregroundStyle(Color(theme.secondary)).transition(.opacity)
+                    Text("Waiting to send").font(.secondaryText).foregroundStyle(Color(theme.secondary)).transition(.opacity)
                 }
             }
             .frame(maxWidth: Metrics.measure, alignment: .leading)
@@ -69,10 +69,10 @@ struct MessageRow: View {
     private var byline: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             // Your own name is blue. Same size and weight as everyone's, and easy to find while scrolling.
-            Text(message.from?.isMe == true ? "You" : message.from?.name ?? "Former member").font(.system(size: 13.5, weight: .semibold))
+            Text(message.from?.isMe == true ? "You" : message.from?.name ?? "Former member").font(.name)
                 .foregroundStyle(Color(message.from?.isMe == true ? theme.accent : theme.ink))
-            if let ownership { Text(ownership).font(.system(size: 12)).foregroundStyle(Color(theme.secondary)) }
-            Text(ChatTime.clock(message.date)).font(.system(size: 11)).foregroundStyle(Color(theme.secondary))
+            if let ownership { Text(ownership).font(.secondaryText).foregroundStyle(Color(theme.secondary)) }
+            Text(ChatTime.clock(message.date)).font(.detail).foregroundStyle(Color(theme.secondary))
             if let quoted = message.replyTo { quote(quoted).layoutPriority(-1) }
         }.lineLimit(1)
     }
@@ -82,19 +82,19 @@ struct MessageRow: View {
             let who = chat.members.first { $0.label == from }
             Button(action: onShowQuoted) {
                 HStack(spacing: 4) {
-                    Image(systemName: "arrowshape.turn.up.left").font(.system(size: 10))
+                    Image(systemName: "arrowshape.turn.up.left").font(.smallSymbol)
                     Text(who?.isMe == true ? "You" : who?.name ?? from).fontWeight(.medium)
                     if !repliesToPrevious, let excerpt = quoted.excerpt {
                         Text(MessageBlock.plainText(excerpt)).foregroundStyle(Color(theme.secondary))
                             .frame(maxWidth: 220, alignment: .leading).layoutPriority(-1)
                     }
                 }
-                .font(.system(size: 12)).foregroundStyle(Color(theme.accent)).contentShape(Rectangle())
+                .font(.secondaryText).foregroundStyle(Color(theme.accent)).contentShape(Rectangle())
             }
             .buttonStyle(.plain).help(quoted.excerpt.map(MessageBlock.plainText) ?? "Show Original Message")
         } else {
             Label("Earlier message", systemImage: "arrowshape.turn.up.left")
-                .font(.system(size: 12)).foregroundStyle(Color(theme.secondary))
+                .font(.secondaryText).foregroundStyle(Color(theme.secondary))
         }
     }
 }
@@ -104,7 +104,7 @@ struct EventRow: View {
     @Environment(\.theme) private var theme
     let message: Message
     var body: some View {
-        Text(message.text).font(.system(size: 12)).foregroundStyle(Color(theme.secondary))
+        Text(message.text).font(.secondaryText).foregroundStyle(Color(theme.secondary))
             .padding(.leading, Metrics.icon + Metrics.gutter).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -119,7 +119,7 @@ struct MessageText: View {
         VStack(alignment: .leading, spacing: 7) {
             ForEach(Array(MessageBlock.parse(text).enumerated()), id: \.offset) { _, block in
                 switch block {
-                case .heading(let t): Text(MessageBlock.inline(t)).font(.system(size: 14.5, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                case .heading(let t): Text(MessageBlock.inline(t)).font(.heading).fixedSize(horizontal: false, vertical: true)
                 case .paragraph(let t): line(t)
                 case .list(let items):
                     let widest = items.map(\.marker.count).max() ?? 1
@@ -133,13 +133,13 @@ struct MessageText: View {
                     }
                 case .code(let code):
                     ScrollView(.horizontal, showsIndicators: false) {
-                        Text(code).font(.system(size: 12, design: .monospaced)).lineSpacing(2).fixedSize().padding(.horizontal, 14).padding(.vertical, 9)
+                        Text(code).font(.code).lineSpacing(2).fixedSize().padding(.horizontal, 14).padding(.vertical, 9)
                     }
                     .background(Color(theme.code), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
             }
         }
-        .font(.system(size: 13.5)).foregroundStyle(Color(theme.ink)).textSelection(.enabled)
+        .font(.message).foregroundStyle(Color(theme.ink)).textSelection(.enabled)
     }
 
     private func line(_ t: String) -> some View {
@@ -151,7 +151,7 @@ struct MessageText: View {
         for name in names where !name.isEmpty {
             var from = s.startIndex
             while let r = s[from...].range(of: "@\(name)", options: .caseInsensitive) {
-                s[r].foregroundColor = Color(theme.accent); s[r].font = .system(size: 13.5, weight: .semibold)
+                s[r].foregroundColor = Color(theme.accent); s[r].font = .name
                 from = r.upperBound
             }
         }

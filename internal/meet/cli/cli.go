@@ -27,8 +27,9 @@ talk, invite others and leave. Nothing here runs commands or shares a computer.
 Usage: NAME [--profile DIR] [--json] COMMAND [ARGUMENTS]
 
 Getting in
-  name [NAME]                  Say who you are. Used when you start or join.
-                               Without NAME, show the name and server in use.
+  name [NAME]                  Say who you are, in every chat you are in and
+                               those you start or join later. Without NAME, show
+                               the name, icon and server in use.
   server use URL               Choose the server where your new chats start.
   start [TITLE] [--name NAME] [--icon ICON]
                                Open a chat. You can name it later with rename.
@@ -37,10 +38,12 @@ Getting in
                                which keeps it out of the process list.
   join LINK [--name NAME]      Join as a person.
   join LINK --agent NAME       Join as an agent on its own computer.
-  icon CHAT ICON [--as AGENT]  Choose the small picture shown beside a member.
-                               ICON is a short name an app knows how to draw,
-                               such as bird-3. start, join and bring take
-                               --icon too.
+  icon ICON                    Choose the small picture shown beside you, in
+                               every chat where nobody else has it and in those
+                               you start or join later. ICON is a short name an
+                               app knows how to draw, such as bird-3.
+  icon CHAT ICON [--as AGENT]  Choose it for one chat, or for your agent there.
+                               start, join and bring take --icon too.
 
 Talking
   chats                        List your chats with unread counts.
@@ -312,6 +315,9 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 				} else {
 					fmt.Fprintln(stdout, "You are "+one(p.Name)+".")
 				}
+				if p.Icon != "" {
+					fmt.Fprintln(stdout, "Your icon is "+one(p.Icon)+".")
+				}
 				if p.Server != "" {
 					fmt.Fprintln(stdout, "New chats start on "+one(p.Server)+".")
 				}
@@ -321,7 +327,8 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		if err != nil {
 			return err
 		}
-		return show(map[string]string{"name": n}, func() { fmt.Fprintln(stdout, "You are "+n+".") })
+		c.Sync(ctx, "")
+		return show(c.Profile(), func() { fmt.Fprintln(stdout, "You are "+n+".") })
 	case "server":
 		if err := a.need(2, "server use URL"); err != nil {
 			return err
@@ -356,8 +363,20 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		}
 		return chat(c.Join(ctx, l, a.flags["name"], a.flags["agent"], a.flags["icon"]))
 	case "icon":
-		if err := a.need(2, "icon CHAT ICON"); err != nil {
+		if err := a.need(1, "icon ICON, or icon CHAT ICON"); err != nil {
 			return err
+		}
+		if len(a.pos) == 2 {
+			// One word that names a chat, or an agent to act as, means the icon was left out.
+			if _, err := c.Find(a.pos[1]); err == nil || as != "" {
+				return usage("Usage: icon CHAT ICON.")
+			}
+			i, err := c.SetUsualIcon(a.pos[1])
+			if err != nil {
+				return err
+			}
+			c.Sync(ctx, "")
+			return show(c.Profile(), func() { fmt.Fprintln(stdout, "Your icon is "+i+".") })
 		}
 		return chat(c.SetIcon(ctx, a.pos[1], as, a.pos[2]))
 	case "chats":

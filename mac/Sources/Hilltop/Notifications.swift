@@ -15,7 +15,13 @@ import UserNotifications
 
     /// Someone may have changed their mind in System Settings.
     func refresh() {
-        Task { store.notificationsOff = await center.notificationSettings().authorizationStatus == .denied }
+        Task {
+            store.permission = switch await center.notificationSettings().authorizationStatus {
+            case .denied: .off
+            case .notDetermined: .unasked
+            default: .on
+            }
+        }
     }
 
     func ask() {

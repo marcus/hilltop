@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- Hilltop has Settings now. Press ⌘, to choose light, dark or auto, and to change your name and icon in every chat at once.
+- From the command, `hilltop name NAME` changes your name in the chats you’re already in, and `hilltop icon ICON` sets your usual icon.
 - A chat you just left no longer flickers back for a moment.
 
 ## 0.8.0 · December 18, 2026

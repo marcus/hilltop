@@ -18,12 +18,12 @@ private struct Welcome<Content: View>: View {
                 Valley(dark: scheme == .dark)
                 VStack(spacing: compact ? 14 : 20) {
                     if let face { MemberIcon(name: face, kind: .person, size: compact ? 52 : 68) }
-                    Text(title).font(.system(size: 26, weight: .semibold)).foregroundStyle(Color(theme.ink))
+                    Text(title).font(.screenTitle).foregroundStyle(Color(theme.ink))
                         .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
                         .accessibilityAddTraits(.isHeader)
                     VStack(spacing: 12) { content }.frame(width: 288)
                     if let problem {
-                        Text(problem).font(.system(size: 13)).foregroundStyle(Color(theme.alert))
+                        Text(problem).font(.control).foregroundStyle(Color(theme.alert))
                             .multilineTextAlignment(.center).frame(maxWidth: 420)
                     }
                 }
@@ -43,7 +43,7 @@ private struct EntryField: View {
     var body: some View {
         HStack(spacing: 10) {
             if let icon { MemberIcon(name: icon, kind: .person, size: 32) }
-            PlainField(label: label, text: $text).font(.system(size: 15)).focused($focused)
+            PlainField(label: label, text: $text).font(.screenControl).focused($focused)
         }
         .padding(.leading, icon == nil ? 18 : 6).padding(.trailing, 16).frame(height: 44)
         .background {
@@ -60,7 +60,7 @@ private struct Proceed: View {
     var action: () -> Void
     var body: some View {
         Button(action: action) {
-            Text(title).font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity)
+            Text(title).font(.screenControl.weight(.semibold)).frame(maxWidth: .infinity)
         }
         .controlSize(.extraLarge).modifier(FloatingButton(primary: true, large: true))
         .keyboardShortcut(.defaultAction).disabled(!ready)
@@ -124,7 +124,7 @@ struct StartView: View {
             }
             Proceed(title: "Start Chat", ready: !store.isStarting && !store.keep.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, action: start)
             Button("Have a link? Join a chat") { store.joining = .init(link: "") }
-                .buttonStyle(.plain).font(.system(size: 13.5, weight: .medium)).foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink)).padding(.top, 6)
+                .buttonStyle(.plain).font(.button).foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink)).padding(.top, 6)
         }
         .overlay(alignment: .topTrailing) {
             if !store.isNew { ToolButton("Close", symbol: "xmark") { store.starting = false }.keyboardShortcut(.cancelAction).padding(14) }

@@ -34,6 +34,16 @@ Hilltop tells you if a link has been used, revoked or has expired. Ask your frie
 - **Seen by:** under your latest message, Hilltop shows who has read up to there. Opening a chat marks it read.
 - **Offline:** write as usual. Messages wait on your Mac and go when you’re connected.
 
+## Settings
+
+Choose **Hilltop → Settings…**, or press ⌘,.
+
+- **Appearance:** light, dark, or **Auto** to follow your Mac.
+- **Name** and **Icon:** who you are in every chat. If someone in a chat already has that icon, you keep the one you have there. To change your icon in one chat only, click it in **Chat Info**.
+- **Notifications:** whether your Mac lets Hilltop notify you.
+
+You’ll find the version you have at the bottom.
+
 ## Notifications
 
 A new message shows a notification unless you’re looking at its chat. Click it to open the chat. Hilltop keeps running when you close its window, so messages still reach you. Press ⌘Q to quit.
@@ -44,7 +54,7 @@ In a chat with up to four members, you hear about everything. In a larger one, y
 
 Hilltop looks for a new version every day and downloads it in the background. It goes in the next time you quit. If you’d rather not wait, choose **Restart** next to **Update ready** under your chats. Anything you’ve typed will still be there.
 
-**Hilltop → Check for Updates…** looks right away.
+**Hilltop → Check for Updates…** looks right away and shows the result in Settings.
 
 Hilltop 0.7.0 and older only look when you ask, so choose **Check for Updates…** there once. Your old chats won’t be in the new version.
 

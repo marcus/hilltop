@@ -76,7 +76,21 @@ public actor SampleSource: ChatSource {
     }
 
     public func profile() -> Profile { me }
-    public func setName(_ name: String) { me.name = name }
+    public func setName(_ name: String) throws {
+        if name.contains("@") { throw ChatProblem(code: "bad_name", message: "A name is 1 to 80 characters, without @ or control characters.") }
+        me.name = name
+        for i in list.indices where list[i].isActive {
+            for k in list[i].members.indices where list[i].members[k].isMe { list[i].members[k].name = name; list[i].members[k].label = name }
+            _ = changed(i)
+        }
+    }
+    public func setUsualIcon(_ icon: String) {
+        me.icon = icon
+        for i in list.indices where list[i].isActive && !list[i].members.contains(where: { $0.icon == icon }) {
+            for k in list[i].members.indices where list[i].members[k].isMe { list[i].members[k].icon = icon }
+            _ = changed(i)
+        }
+    }
     public func chats() throws -> [Chat] { list }
     public func messages(_ chat: Chat.ID, before: Int64?, limit: Int) -> [Message] {
         Array((talk[chat] ?? []).filter { before == nil || ($0.pos ?? .max) < before! }.suffix(limit))

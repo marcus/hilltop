@@ -14,7 +14,8 @@ public struct CommandSource: ChatSource {
     init(runner: any CommandRunner) { self.runner = runner }
 
     public func profile() async throws -> Profile { let mine: Profile = try await run(["name"]); return mine.printable }
-    public func setName(_ name: String) async throws { let _: Ignored = try await run(["name", "--", name]) }
+    public func setName(_ name: String) async throws { let _: Ignored = try await run(["name", "--local", "--", name]) }
+    public func setUsualIcon(_ icon: String) async throws { let _: Ignored = try await run(["icon", "--local", "--", icon]) }
 
     // --local answers at once from what is on this Mac. `events()` keeps that current.
     public func chats() async throws -> [Chat] { let found: [Chat] = try await run(["chats", "--local"]); return found.map(\.printable) }

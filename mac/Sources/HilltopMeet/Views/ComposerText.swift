@@ -20,7 +20,7 @@ struct ComposerText: NSViewRepresentable {
     var onCancel: () -> Void
 
     enum MenuKey { case up, down, accept, cancel }
-    static let font = NSFont.systemFont(ofSize: 13.5)
+    static let font = NSFont.message
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 

@@ -59,15 +59,31 @@ import SwiftUI
     try await shoot(MainWindow(store: dozen), "chat-info-12-tall", to: out, size: NSSize(width: 1024, height: 1070))
 }
 
+@MainActor private func preferences(to out: URL) async throws {
+    let store = await store(Sample.source())
+    store.permission = .on; store.update = .current
+    let size = NSSize(width: 480, height: 460)
+    for choice in Appearance.allCases {
+        store.keep.appearance = choice
+        try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-" + choice.rawValue, to: out, size: size)
+    }
+    store.keep.appearance = .auto; store.permission = .unasked; store.update = .ready("0.9.1")
+    try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-update-ready", to: out, size: size)
+    store.permission = .off; store.update = .misplaced
+    try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-misplaced", to: out, size: size)
+}
+
 @MainActor func render() async throws {
     NSApplication.shared.setActivationPolicy(.prohibited)
     let valley = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--valley"
     let people = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--members"
-    guard CommandLine.arguments.count == 2 || valley || people else { print("usage: HilltopProofs DIR [--valley | --members]"); exit(2) }
+    let settings = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--settings"
+    guard CommandLine.arguments.count == 2 || valley || people || settings else { print("usage: HilltopProofs DIR [--valley | --members | --settings]"); exit(2) }
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
     if people { try await members(to: out); exit(0) }
+    if settings { try await preferences(to: out); exit(0) }
 
     let first = await store(SampleSource())
     first.keep.icon = "bird-3"

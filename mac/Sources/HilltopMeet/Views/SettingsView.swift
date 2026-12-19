@@ -1,0 +1,222 @@
+#if os(macOS)
+import SwiftUI
+
+/// Hilltop → Settings…
+public struct SettingsView: View {
+    let store: ChatStore, version: String?
+    public init(store: ChatStore, version: String?) { self.store = store; self.version = version }
+    public var body: some View { Content(store: store, version: version).modifier(Themed()) }
+
+    private struct Content: View {
+        @Environment(\.theme) private var theme
+        @Bindable var store: ChatStore
+        let version: String?
+
+        var body: some View {
+            Form {
+                Section { LabeledContent("Appearance") { AppearanceChoice(choice: $store.keep.appearance) }.padding(.vertical, 4) }
+                You(store: store)
+                if let permission = store.permission {
+                    Section { Notices(store: store, permission: permission) }
+                }
+                Section { Version(store: store, version: version) }
+            }
+            .formStyle(.grouped).scrollDisabled(true).scrollContentBackground(.hidden).background(Color(theme.sidebar))
+            .font(.control).foregroundStyle(Color(theme.ink))
+            .frame(width: 480).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// A row with a word or two beneath its name, and something to press.
+private struct Row<Control: View>: View {
+    @Environment(\.theme) private var theme
+    let title: String
+    var detail: String?
+    @ViewBuilder let control: Control
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                if let detail { Text(detail).font(.secondaryText).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true) }
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            control
+        }
+        .frame(minHeight: 32)
+    }
+}
+
+// MARK: Appearance
+
+/// Three small windows. The left and right arrow keys move between them.
+private struct AppearanceChoice: View {
+    @Environment(\.theme) private var theme
+    @Binding var choice: Appearance
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 16) {
+            ForEach(Appearance.allCases, id: \.self) { each in
+                let chosen = each == choice
+                VStack(spacing: 8) {
+                    AppearancePicture(appearance: each)
+                        .overlay { RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Color(theme.accent), lineWidth: 2).padding(-4).opacity(chosen ? 1 : 0) }
+                    Text(each.name).font(.secondaryText.weight(chosen ? .semibold : .regular)).foregroundStyle(Color(chosen ? theme.ink : theme.secondary))
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(Color(theme.selection).opacity(chosen && focused ? 1 : 0), in: Capsule())
+                }
+                .contentShape(Rectangle()).onTapGesture { choice = each }
+                .accessibilityElement(children: .ignore).accessibilityLabel(each.name)
+                .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction { choice = each }
+            }
+        }
+        .focusable(interactions: .edit).focused($focused).focusEffectDisabled()
+        .onMoveCommand { way in
+            let all = Appearance.allCases, i = all.firstIndex(of: choice)!
+            if way == .left { choice = all[max(i - 1, 0)] } else if way == .right { choice = all[min(i + 1, all.count - 1)] }
+        }
+        .accessibilityElement(children: .contain).accessibilityLabel("Appearance")
+    }
+}
+
+/// Hilltop's own window, very small. Auto is half of each.
+private struct AppearancePicture: View {
+    @Environment(\.theme) private var theme
+    let appearance: Appearance
+    private static let size = CGSize(width: 88, height: 60)
+
+    var body: some View {
+        ZStack {
+            if appearance != .dark { window(.light) }
+            if appearance != .light {
+                window(.dark).mask(alignment: .trailing) { Rectangle().frame(width: Self.size.width / (appearance == .auto ? 2 : 1)) }
+            }
+        }
+        .frame(width: Self.size.width, height: Self.size.height)
+        .clipShape(shape).overlay { shape.strokeBorder(Color(theme.outline).opacity(0.5), lineWidth: 0.5) }
+        .accessibilityHidden(true)
+    }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 8, style: .continuous) }
+
+    private func window(_ t: Theme) -> some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 2) { ForEach(0..<3, id: \.self) { _ in Circle().fill(Color(t.outline)).frame(width: 3, height: 3) } }.padding(.leading, 2).padding(.bottom, 3)
+                ForEach(0..<3, id: \.self) { i in
+                    line(t.secondary, width: [14, 11, 13][i]).padding(3).frame(width: 22, alignment: .leading)
+                        .background(i == 0 ? Color(t.selection) : .clear, in: RoundedRectangle(cornerRadius: 3))
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(4).frame(width: 30, height: Self.size.height).background(Color(t.sidebar))
+            VStack(alignment: .leading, spacing: 5) {
+                said("bird-1", .person, t, [30, 22])
+                said("sky-5", .agent, t, [26, 33])
+                Spacer(minLength: 0)
+                Capsule().strokeBorder(Color(t.outline), lineWidth: 0.5).frame(height: 7)
+            }
+            .padding(6).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(t.page))
+        }
+    }
+    private func said(_ icon: String, _ kind: Member.Kind, _ t: Theme, _ widths: [CGFloat]) -> some View {
+        HStack(alignment: .top, spacing: 3) {
+            MemberIcon(name: icon, kind: kind, size: 10)
+            VStack(alignment: .leading, spacing: 3) { ForEach(widths, id: \.self) { line(t.ink, width: $0) } }.padding(.top, 2)
+        }
+    }
+    private func line(_ color: UInt32, width: CGFloat) -> some View { Capsule().fill(Color(color).opacity(0.7)).frame(width: width, height: 2) }
+}
+
+// MARK: You
+
+/// Your name and icon, everywhere you are. One chat's icon can still be changed in its Chat Info.
+private struct You: View {
+    @Environment(\.theme) private var theme
+    @Bindable var store: ChatStore
+    @State private var choosing = false
+    @State private var problem: String?
+    @State private var icon = ""
+    @FocusState private var editing: Bool
+
+    private var name: Binding<String> {
+        Binding { store.keep.myName ?? store.profile.name } set: { store.keep.myName = $0 == store.profile.name ? nil : $0; problem = nil }
+    }
+
+    var body: some View {
+        Section {
+            Row(title: "Name") {
+                PlainField(label: "Your name", text: name, edge: .trailing).labelsHidden().focused($editing)
+                    .onSubmit { save() }.onExitCommand { store.keep.myName = nil; problem = nil; editing = false }
+                    .frame(maxWidth: 260)
+            }
+            Row(title: "Icon") {
+                Button { choosing = true } label: {
+                    HStack(spacing: 8) {
+                        MemberIcon(name: icon, kind: .person, size: 32)
+                        Image(systemName: "chevron.up.chevron.down").font(.smallSymbol.weight(.medium)).foregroundStyle(Color(theme.secondary))
+                    }.contentShape(Rectangle())
+                }
+                    .buttonStyle(.plain).help("Change Your Icon").accessibilityLabel("Change Your Icon")
+                    .popover(isPresented: $choosing, arrowEdge: .trailing) {
+                        IconPicker(current: icon) { chosen in
+                            choosing = false; icon = chosen
+                            Task { problem = await store.setUsualIcon(chosen) }
+                        }.modifier(Themed())
+                    }
+            }
+        } footer: {
+            if let problem { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
+        }
+        .onAppear { icon = store.usualIcon() }
+        .onChange(of: editing) { _, now in if !now { save() } }
+        .onDisappear(perform: save)
+    }
+
+    private func save() {
+        guard let draft = store.keep.myName else { return }
+        Task { problem = await store.setMyName(draft) }
+    }
+}
+
+// MARK: Notifications and updates
+
+private struct Notices: View {
+    let store: ChatStore, permission: NoticePermission
+
+    var body: some View {
+        Row(title: "Notifications", detail: permission == .on ? "On" : "Off") {
+            if permission == .unasked { Button("Turn On") { store.notifier?.ask() } } else { SystemNotices() }
+        }
+    }
+}
+
+/// Sounds, banners and the switch itself belong to the Mac.
+struct SystemNotices: View {
+    var body: some View {
+        Button("Open System Settings") {
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(Bundle.main.bundleIdentifier ?? "")")!)
+        }
+    }
+}
+
+/// **Check for Updates…** in the app menu comes here too.
+private struct Version: View {
+    @Environment(\.openWindow) private var openWindow
+    let store: ChatStore, version: String?
+
+    var body: some View {
+        Row(title: ["Hilltop", version].compactMap { $0 }.joined(separator: " "), detail: store.update.message) {
+            switch store.update {
+            case .checking, .downloading: ProgressView().controlSize(.small)
+            case .ready: Button("Restart") { openWindow(id: "main"); store.restartToUpdate() }
+            case .idle, .current, .failed: Button("Check for Updates") { store.updater?.check() }
+            case .off, .misplaced: EmptyView()
+            }
+        }
+    }
+}
+#endif

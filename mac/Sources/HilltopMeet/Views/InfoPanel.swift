@@ -34,9 +34,9 @@ struct InfoPanel: View {
                     notifications
                     Button(role: .destructive) { Task { await store.leave() } } label: {
                         Label("Leave Chat", systemImage: "rectangle.portrait.and.arrow.right")
-                            .font(.system(size: 13, weight: .medium)).foregroundStyle(Color(theme.alert))
+                            .font(.button).foregroundStyle(Color(theme.alert))
                             .frame(maxWidth: .infinity, minHeight: 34)
-                            .background(Color(theme.page).opacity(0.88), in: Capsule())
+                            .background(Color(theme.page), in: Capsule())
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
@@ -44,14 +44,14 @@ struct InfoPanel: View {
                 .padding(.horizontal, 18).padding(.vertical, 16)
             }
         }
-        .background(Color(theme.sidebar).opacity(0.88), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Color(theme.sidebar), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .padding(.trailing, 10).padding(.bottom, 10).frame(width: Metrics.panel)
         .accessibilityElement(children: .contain).accessibilityLabel("Chat Info")
     }
 
     private var links: [InviteLink] { chat.isActive ? store.links[chat.id] ?? [] : [] }
     private func heading(_ t: String) -> some View {
-        Text(t).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color(theme.secondary)).accessibilityAddTraits(.isHeader)
+        Text(t).font(.secondaryText.weight(.semibold)).foregroundStyle(Color(theme.secondary)).accessibilityAddTraits(.isHeader)
     }
 
     private var name: some View {
@@ -70,7 +70,7 @@ struct InfoPanel: View {
                         .focused($editing).onSubmit(saveTitle)
                         .frame(height: 28).opacity(editing ? 1 : 0).accessibilityHidden(!editing)
                 }
-                .font(.system(size: 18, weight: .semibold))
+                .font(.panelTitle)
                 .contentShape(Rectangle()).onTapGesture { editing = true }
                 .help(title.wrappedValue)
             ToolButton(editing ? "Save Chat Name" : "Rename Chat", symbol: editing ? "checkmark" : "pencil") {
@@ -94,13 +94,13 @@ struct InfoPanel: View {
                         Button { choosingIcon = true } label: { MemberIcon(m, in: chat, size: 36) }
                             .buttonStyle(.plain).help("Change Your Icon").accessibilityLabel("Change Your Icon")
                             .popover(isPresented: $choosingIcon, arrowEdge: .leading) {
-                                IconPicker(chat: chat, current: m.icon) { icon in choosingIcon = false; Task { await store.setIcon(icon) } }.modifier(Themed())
+                                IconPicker(taken: Set(chat.others.compactMap(\.icon)), current: m.icon) { icon in choosingIcon = false; Task { await store.setIcon(icon) } }.modifier(Themed())
                             }
                     } else { MemberIcon(m, in: chat, size: 36) }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(m.name).font(.system(size: 14, weight: .medium)).foregroundStyle(Color(theme.ink))
+                        Text(m.name).font(.button).foregroundStyle(Color(theme.ink))
                         if let detail = detail(m) {
-                            Text(detail).font(.system(size: 12)).foregroundStyle(Color(theme.secondary))
+                            Text(detail).font(.secondaryText).foregroundStyle(Color(theme.secondary))
                         }
                     }
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -132,12 +132,10 @@ struct InfoPanel: View {
 
     @ViewBuilder private var notifications: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if store.notificationsOff {
+            if store.permission == .off {
                 heading("Notifications")
-                Text("Off for Hilltop on this Mac").font(.system(size: 11.5)).foregroundStyle(Color(theme.secondary))
-                Button("Open System Settings") {
-                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(Bundle.main.bundleIdentifier ?? "")")!)
-                }.buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(Color(theme.accent))
+                Text("Off for Hilltop on this Mac").font(.secondaryText).foregroundStyle(Color(theme.secondary))
+                SystemNotices().buttonStyle(.plain).font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.accent))
             } else if let now = store.attention[chat.id] {
                 let snoozed = now.snoozed(at: store.now())
                 Menu {
@@ -152,14 +150,14 @@ struct InfoPanel: View {
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: snoozed != nil || now.mode == "nothing" ? "bell.slash" : "bell")
-                            .font(.system(size: 15)).frame(width: 22)
+                            .font(.toolSymbol).frame(width: 22)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Notifications").font(.system(size: 13, weight: .medium))
+                            Text("Notifications").font(.button)
                             Text(snoozed.map { "Snoozed until \(ChatTime.until($0, now: store.now()))" } ?? Attention.name(now.mode))
-                                .font(.system(size: 12)).foregroundStyle(Color(theme.secondary))
+                                .font(.secondaryText).foregroundStyle(Color(theme.secondary))
                         }
                         Spacer()
-                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .medium))
+                        Image(systemName: "chevron.up.chevron.down").font(.smallSymbol.weight(.medium))
                             .foregroundStyle(Color(theme.secondary)).frame(width: 24)
                     }
                     .foregroundStyle(Color(theme.ink)).contentShape(Rectangle())
@@ -182,12 +180,12 @@ struct InfoPanel: View {
             ForEach(links) { link in
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text((link.forAgent ?? "").isEmpty ? "For a friend" : "For an agent").font(.system(size: 13, weight: .medium)).foregroundStyle(Color(theme.ink))
-                        Text(detail(link)).font(.system(size: 11.5)).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true)
+                        Text((link.forAgent ?? "").isEmpty ? "For a friend" : "For an agent").font(.button).foregroundStyle(Color(theme.ink))
+                        Text(detail(link)).font(.secondaryText).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
                     if link.mine == true {
-                        Button("Revoke") { Task { await store.revoke(link) } }.buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(Color(theme.accent))
+                        Button("Revoke") { Task { await store.revoke(link) } }.buttonStyle(.plain).font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.accent))
                             .accessibilityLabel("Revoke Invitation")
                     }
                 }
@@ -201,12 +199,12 @@ struct InfoPanel: View {
     }
 }
 
-private struct IconPicker: View {
+struct IconPicker: View {
     @Environment(\.theme) private var theme
-    let chat: Chat, current: String?
+    var taken: Set<String> = []
+    let current: String?
     let choose: (String) -> Void
     var body: some View {
-        let taken = Set(chat.others.compactMap(\.icon))
         ScrollView {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(44), spacing: 8), count: 6), spacing: 8) {
                 ForEach(IconCatalog.all.filter { $0.kind == .person && !taken.contains($0.name) }) { e in

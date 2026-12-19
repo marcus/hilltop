@@ -8,8 +8,41 @@ public struct Theme: Sendable {
                                     accent: 0x1565CC, button: 0x1A6CD6, code: 0xEFF5FC, divider: 0xDCE4EC, outline: 0x8494A5, control: 0xE6EDF5, alert: 0xB3261E)
     public static let dark = Theme(page: 0x15191F, sidebar: 0x1C232C, field: 0x2A333E, selection: 0x2B4766, ink: 0xEFF3F7, secondary: 0xA9B5C2,
                                    accent: 0x79B8FF, button: 0x1F6CCF, code: 0x1C2632, divider: 0x2D3540, outline: 0x6B7887, control: 0x303A46, alert: 0xFF9B90)
+
+    /// Words and symbols on a blue button, in both.
+    let onButton: UInt32 = 0xFFFFFF
 }
 
+/// The type in DESIGN.md. Choose by what the words are for. `LookTests` keeps other sizes out of the views.
+extension Font {
+    static let message = Font.system(size: 13.5)
+    static let name = Font.system(size: 13.5, weight: .semibold)
+    /// A chat's title, and a heading inside a message.
+    static let heading = Font.system(size: 15, weight: .semibold)
+    static let panelTitle = Font.system(size: 18, weight: .semibold)
+    static let screenTitle = Font.system(size: 26, weight: .semibold)
+    /// The large field and button on a full screen.
+    static let screenControl = Font.system(size: 15)
+    static let control = Font.system(size: 13)
+    static let button = Font.system(size: 13, weight: .medium)
+    static let secondaryText = Font.system(size: 12)
+    /// Times, counts and the line between days.
+    static let detail = Font.system(size: 11)
+    static let code = Font.system(size: 12, design: .monospaced)
+
+    /// A symbol that is a button of its own.
+    static let toolSymbol = Font.system(size: 15)
+    /// A symbol beside words, or inside another control.
+    static let smallSymbol = Font.system(size: 10)
+}
+
+#if os(macOS)
+extension NSFont {
+    /// The same as `Font.message`, for the box you write in.
+    static let message = NSFont.systemFont(ofSize: 13.5)
+    static let button = NSFont.systemFont(ofSize: 13, weight: .medium)
+}
+#endif
 
 private struct ThemeKey: EnvironmentKey { static let defaultValue = Theme.light }
 extension EnvironmentValues {
@@ -33,8 +66,8 @@ struct ActionButton: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(primary && enabled ? .white : Color(theme.ink))
+            .font(.button)
+            .foregroundStyle(Color(primary && enabled ? theme.onButton : theme.ink))
             .padding(.horizontal, 16).frame(height: 32)
             .background(Color(primary && enabled ? theme.button : theme.control), in: Capsule())
             .opacity(configuration.isPressed ? 0.8 : 1)
@@ -47,11 +80,13 @@ struct PlainField: View {
     let label: String
     @Binding var text: String
     var axis: Axis = .horizontal
+    var edge: HorizontalAlignment = .leading
 
     var body: some View {
         TextField(label, text: $text, prompt: Text(""), axis: axis)
-            .textFieldStyle(.plain).accessibilityLabel(label).foregroundStyle(Color(theme.ink))
-            .background(alignment: .topLeading) {
+            .textFieldStyle(.plain).multilineTextAlignment(edge == .trailing ? .trailing : .leading)
+            .accessibilityLabel(label).foregroundStyle(Color(theme.ink))
+            .background(alignment: Alignment(horizontal: edge, vertical: .top)) {
                 if text.isEmpty { Text(label).foregroundStyle(Color(theme.secondary)).lineLimit(1).allowsHitTesting(false).accessibilityHidden(true) }
             }
     }
@@ -64,7 +99,7 @@ struct ToolButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(Color(theme.secondary)).frame(width: 28, height: 28).contentShape(Rectangle())
+            Image(systemName: symbol).font(.toolSymbol).foregroundStyle(Color(theme.secondary)).frame(width: 28, height: 28).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(label).accessibilityLabel(label)
     }
@@ -100,7 +135,7 @@ struct FloatingButton: ViewModifier {
         let primary, large: Bool
         func makeBody(configuration: Configuration) -> some View {
             configuration.label
-                .foregroundStyle(primary && enabled ? .white : Color(enabled ? theme.ink : theme.secondary))
+                .foregroundStyle(Color(primary && enabled ? theme.onButton : enabled ? theme.ink : theme.secondary))
                 .padding(.horizontal, 16).frame(height: large ? 44 : 36)
                 .background(Color(primary && enabled ? theme.button : theme.control), in: Capsule())
                 .opacity(configuration.isPressed ? 0.8 : 1)

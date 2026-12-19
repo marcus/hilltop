@@ -24,8 +24,10 @@ public final class ChatStore {
     public private(set) var newFrom: [Chat.ID: Int64] = [:]
     public private(set) var links: [Chat.ID: [InviteLink]] = [:]
     public private(set) var attention: [Chat.ID: Attention] = [:]
-    /// Notifications are turned off for Hilltop in System Settings.
-    public var notificationsOff = false
+    /// Nil where there are no notifications, as in a build from source.
+    public var permission: NoticePermission?
+    /// Your name and usual icon, as the command keeps them.
+    public private(set) var profile = Profile(name: "", server: "")
     public private(set) var offlineServers: Set<String> = []
     public var selection: Chat.ID? { didSet { if selection != oldValue { opened(); looked() } } }
     public var search = ""
@@ -109,7 +111,7 @@ public final class ChatStore {
 
     public func load() async {
         do {
-            let profile = try await source.profile()
+            profile = try await source.profile()
             if keep.name.isEmpty { keep.name = profile.name }
             // You can start or join while the list is on its way. An answer from before that would lose the new chat.
             var before: Int, list: [Chat]
@@ -372,6 +374,7 @@ public final class ChatStore {
 
     /// The icon you usually have, chosen once.
     func usualIcon() -> String {
+        if let icon = profile.icon, !icon.isEmpty { return icon }
         if let icon = keep.icon { return icon }
         let icon = IconCatalog.pick(for: .person, id: UUID().uuidString, taken: [])
         keep.icon = icon
@@ -386,7 +389,7 @@ public final class ChatStore {
         isStarting = true; problem = nil
         defer { isStarting = false }
         do {
-            try await source.setName(name)
+            try await introduce(name)
             let chat = try await source.start(title, name: name, icon: usualIcon())
             keep.newTitle = ""
             enter(chat)
@@ -432,7 +435,7 @@ public final class ChatStore {
         guard !name.isEmpty else { return }
         j.busy = true; j.problem = nil; joining = j
         do {
-            try await source.setName(name)
+            try await introduce(name)
             var chat = try await source.join(j.link, name: name, icon: j.icon)
             // The invitation may be days old. Go by who is here now.
             let taken = chat.others.compactMap(\.icon)
@@ -446,8 +449,16 @@ public final class ChatStore {
         }
     }
 
+    /// The first name you give is yours everywhere. Once you're in a chat, another one is only for the chat you give it to.
+    private func introduce(_ name: String) async throws {
+        guard profile.name.isEmpty || !chats.contains(where: \.isActive) else { return }
+        try await source.setName(name)
+        profile.name = name
+    }
+
     private func enter(_ chat: Chat) {
         update(chat)
+        if !profile.name.isEmpty { keep.name = profile.name }
         joining = nil; starting = false; browsing = false; search = ""
         selection = chat.id
     }
@@ -472,6 +483,24 @@ public final class ChatStore {
         }
         // Choosing to be told about something is another good moment to ask.
         if case .mode(let mode) = change, mode != "nothing" { notifier?.ask() }
+    }
+
+    // MARK: You
+
+    /// Changes your name in every chat. Returns what is wrong with it, if anything is.
+    func setMyName(_ name: String) async -> String? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name != profile.name else { keep.myName = nil; return nil }
+        do { try await source.setName(name) } catch { return ChatProblem.of(error).message }
+        profile.name = name; keep.name = name; keep.myName = nil
+        await load()
+        return nil
+    }
+    func setUsualIcon(_ icon: String) async -> String? {
+        do { try await source.setUsualIcon(icon) } catch { return ChatProblem.of(error).message }
+        profile.icon = icon
+        await load()
+        return nil
     }
 
     // MARK: People and the chat itself

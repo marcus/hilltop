@@ -125,6 +125,8 @@ public struct InviteLink: Codable, Identifiable, Equatable, Sendable {
 
 public struct Profile: Codable, Equatable, Sendable {
     public var name: String
+    /// Your usual icon, once you've chosen one.
+    public var icon: String?
     public var server: String
 }
 

@@ -91,5 +91,5 @@ extension Wake {
 }
 
 extension Profile {
-    var printable: Profile { var p = self; p.name = name.printable(); return p }
+    var printable: Profile { var p = self; p.name = name.printable(); p.icon = icon?.printable(); return p }
 }

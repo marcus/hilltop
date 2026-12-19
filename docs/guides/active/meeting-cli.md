@@ -70,7 +70,7 @@ A person and their agents share a `seat`. `agent` is empty for the person. `read
 
 **Catch-up:** `{"chat","title","as","messages":[Message],"more":false,"read_to":14}`.
 
-**Profile** (`name` with no argument): `{"name","server"}`, either of which may be empty.
+**Profile** (`name` and `icon ICON`): `{"name","icon","server"}`, any of which may be empty. `icon` is the person's usual one. `name NAME` changes the name in every chat this person is in. `icon ICON` does the same wherever nobody else has that icon. `start` and `join` use both unless told otherwise.
 
 ## The event stream
 

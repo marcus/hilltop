@@ -25,7 +25,7 @@ public struct MainWindow: View {
                 case .loading: Color(theme.page)
                 case .failed(let why):
                     VStack(spacing: 16) {
-                        Text(why).font(.system(size: 14)).foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center).frame(maxWidth: 380)
+                        Text(why).font(.control).foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center).frame(maxWidth: 380)
                         Button("Try Again") { Task { await store.load() } }.buttonStyle(ActionButton())
                     }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(theme.page))
                 case .ready:

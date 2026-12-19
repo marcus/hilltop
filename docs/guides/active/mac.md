@@ -43,6 +43,7 @@ Run this way, Hilltop has no icon, notifications or links, and your installed co
 | | |
 |---|---|
 | New chat, join with a link | ⌘N, ⌘O |
+| Settings | ⌘, |
 | Send, new line | Return, ⇧Return |
 | Reply, then step back to earlier messages | ⌘R, again |
 | Mention | @ and a name, then Return |
@@ -64,6 +65,8 @@ Run this way, Hilltop has no icon, notifications or links, and your installed co
 | `HilltopProofs` | Renders the main screens in light and dark without opening a window. |
 
 Chat rules stay in the Go client. The app never reads its files. Message text and links travel on standard input, so other processes can't see them.
+
+Sizes of type and every color have names in `Views/Theme.swift`, from [the design guide](../../../DESIGN.md). A test refuses others in the views.
 
 ## Check a change
 
@@ -107,4 +110,4 @@ for time in light dark; do
 done
 ```
 
-The first command renders five window sizes. The second shows member labels and Chat Info with two, six and twelve members. After updating the join pictures, [preview the website](website.md).
+The first command renders five window sizes. The second shows member labels and Chat Info with two, six and twelve members. `--settings` shows Settings. After updating the join pictures, [preview the website](website.md).

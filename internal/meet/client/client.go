@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -303,9 +304,11 @@ func saveOwnCard(tx *sql.Tx, ch *chatRow) error {
 // A build from source has none until `server use` names one.
 var DefaultServer = ""
 
-// Profile is who this installation is and where its new chats start.
+// Profile is who this installation is and where its new chats start. Icon is
+// the person's usual one, empty until they choose.
 type Profile struct {
 	Name   string `json:"name"`
+	Icon   string `json:"icon"`
 	Server string `json:"server"`
 }
 
@@ -314,7 +317,7 @@ func (c *Client) Profile() Profile {
 	if s == "" {
 		s = DefaultServer
 	}
-	return Profile{Name: c.Store.Config("name"), Server: s}
+	return Profile{Name: c.Store.Config("name"), Icon: c.Store.Config("icon"), Server: s}
 }
 
 func (c *Client) server(override string) (string, error) {
@@ -360,6 +363,9 @@ func (c *Client) Start(ctx context.Context, title, name, icon, server string) (*
 	if err != nil {
 		return nil, err
 	}
+	if icon == "" {
+		icon = c.usualIcon(nil)
+	}
 	srv, err := c.server(server)
 	if err != nil {
 		return nil, err
@@ -396,13 +402,102 @@ func (c *Client) personName(name string) (string, error) {
 	return cleanName(name)
 }
 
-// SetName sets the name used when starting and joining chats from now on.
+// SetName says who this person is, in every chat they are in and in those they
+// start or join from now on. Without a connection it waits like anything else.
 func (c *Client) SetName(name string) (string, error) {
 	name, err := cleanName(name)
 	if err != nil {
 		return "", err
 	}
-	return name, c.Store.SetConfig("name", name)
+	return name, c.everywhere("name", name, func(tx *sql.Tx, ch *chatRow) (bool, error) {
+		if ch.Person == name {
+			return false, nil
+		}
+		ch.Person = name
+		_, err := tx.Exec(`UPDATE chats SET person=? WHERE id=?`, name, ch.ID)
+		return true, err
+	})
+}
+
+// SetUsualIcon chooses the person's icon for every chat they are in and for
+// those they start or join from now on. Where another member already has it,
+// they keep the one they had there.
+func (c *Client) SetUsualIcon(icon string) (string, error) {
+	icon, err := cleanIcon(icon)
+	if err != nil {
+		return "", err
+	}
+	if icon == "" {
+		return "", fail("bad_icon", "An icon is a short name without spaces, such as bird-3.")
+	}
+	return icon, c.everywhere("icon", icon, func(tx *sql.Tx, ch *chatRow) (bool, error) {
+		if ch.Icon == icon {
+			return false, nil
+		}
+		r, err := loadRoster(tx, ch)
+		if err != nil {
+			return false, err
+		}
+		for _, m := range r.members() {
+			if m.State == "in" && m.Icon == icon {
+				return false, nil
+			}
+		}
+		ch.Icon = icon
+		_, err = tx.Exec(`UPDATE chats SET icon=? WHERE id=?`, icon, ch.ID)
+		return true, err
+	})
+}
+
+// usualIcon is the person's usual icon, unless someone already has it.
+func (c *Client) usualIcon(taken []string) string {
+	icon := c.Store.Config("icon")
+	if slices.Contains(taken, icon) {
+		return ""
+	}
+	return icon
+}
+
+// everywhere remembers something about the person and changes it in each chat
+// they sit in. change reports whether the others there need to hear of it.
+func (c *Client) everywhere(key, value string, change func(*sql.Tx, *chatRow) (bool, error)) error {
+	return c.Store.Update(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`INSERT INTO config VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, value); err != nil {
+			return err
+		}
+		rows, err := tx.Query(`SELECT `+chatCols+` FROM chats WHERE state=? AND person<>''`, Active)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		var chats []*chatRow
+		for rows.Next() {
+			ch, err := scanChat(rows)
+			if err != nil {
+				return err
+			}
+			chats = append(chats, ch)
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, ch := range chats {
+			changed, err := change(tx, ch)
+			if err != nil {
+				return err
+			}
+			if !changed {
+				continue
+			}
+			if err := saveOwnCard(tx, ch); err != nil {
+				return err
+			}
+			if err := enqueue(tx, ch.ID, opSeat, ""); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // Invite makes a link that lets one seat join once. history is "now" or "all".
@@ -611,6 +706,9 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 		if err := c.Store.SetConfig("join:"+id, string(b)); err != nil {
 			return nil, err
 		}
+	}
+	if agent == "" && icon == "" {
+		icon = c.usualIcon(append([]string{p.Note.InviterIcon}, p.Note.Icons...))
 	}
 	seat := hex.EncodeToString(p.Private[32:])
 	card := Card{Person: name}
