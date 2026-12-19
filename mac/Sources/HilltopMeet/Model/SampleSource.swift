@@ -85,9 +85,10 @@ public actor SampleSource: ChatSource {
     }
     public func say(_ text: String, as member: Member, in chat: Chat.ID, replyingTo: Message.ID? = nil, alsoToChat: Bool = false) throws {
         let i = try index(chat)
-        _ = post(i, kind: "message", from: Author(seat: member.seat, agent: member.agent, name: member.name, label: member.label, icon: member.icon), text: text,
+        _ = post(i, kind: "message", from: Author(seat: member.seat, agent: member.agent, name: member.name, label: member.label, icon: member.icon, mine: member.mine), text: text,
                  replyTo: talk[chat]?.first { $0.id == replyingTo }, alsoToChat: alsoToChat)
-        list[i].unread += 1; list[i].unreadThreads = unreadThreads(chat)
+        if !member.isMe { list[i].unread += 1 }
+        list[i].unreadThreads = unreadThreads(chat)
         _ = changed(i)
     }
 
