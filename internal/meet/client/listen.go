@@ -303,6 +303,8 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 	uctx, halt := context.WithCancel(ctx)
 	var going sync.WaitGroup
 	defer func() { halt(); going.Wait() }()
+	sending := map[[2]string]bool{}
+	resend := map[[2]string]again{}
 	wipeRemoved := func(server string) error {
 		halt()
 		going.Wait()
@@ -310,11 +312,23 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 			r.cancel()
 			delete(streams, sr)
 		}
+		for {
+			select {
+			case <-uploads:
+			default:
+				goto drained
+			}
+		}
+	drained:
+		clear(sending)
+		clear(resend)
+		clear(retry)
+		clear(emitted)
+		rotRetry = again{}
+		uctx, halt = context.WithCancel(ctx)
 		_ = c.wipeLocal(nil)
 		return out(Event{Type: "device_removed", Server: server})
 	}
-	sending := map[[2]string]bool{}
-	resend := map[[2]string]again{}
 	startUploads := func() {
 		for _, u := range c.waitingUploads() {
 			ch, err := c.Store.Chat(u[0])
@@ -322,16 +336,17 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 				continue
 			}
 			sending[u] = true
+			curCtx := uctx
 			going.Add(1)
 			go func() {
 				defer going.Done()
 				pass := func(up upload) {
 					select {
 					case uploads <- up:
-					case <-uctx.Done():
+					case <-curCtx.Done():
 					}
 				}
-				err := c.upload(uctx, u[0], u[1], func(p Progress) { pass(upload{chat: u[0], entry: u[1], progress: &p}) })
+				err := c.upload(curCtx, u[0], u[1], func(p Progress) { pass(upload{chat: u[0], entry: u[1], progress: &p}) })
 				pass(upload{chat: u[0], entry: u[1], err: err})
 			}()
 		}

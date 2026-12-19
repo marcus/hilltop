@@ -642,10 +642,6 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 // (further read position wins) and reconciles remote card state without
 // clobbering another device's newer card on marker-only updates.
 func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
-	signedHome := func(row *chatRow) bool {
-		acc := c.loadAccount()
-		return acc != nil && acc.HomeServer == row.Server && !acc.UnclaimedChats[row.ID]
-	}
 	reconcileRemote := func(row *chatRow, st *proto.StateResponse, includeCard bool) error {
 		var remoteMarker map[string]marks
 		var remoteCard *Card
@@ -692,13 +688,13 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 			return err
 		}
 		ch = fresh
-		homeAcc := signedHome(ch)
-		sendCard := !homeAcc || ch.CardDirty > 0
+		signedIn := c.loadAccount() != nil
+		sendCard := !signedIn || ch.CardDirty > 0
 		cardVer := ch.CardDirty
 
 		// When signed in and seat_ver is not yet known, fetch state first so
 		// PUT /seat always carries an optimistic concurrency version.
-		if homeAcc && ch.SeatVer < 0 {
+		if signedIn && ch.SeatVer < 0 {
 			var st proto.StateResponse
 			if gerr := c.in(ctx, ch, "GET", "/state", nil, &st); gerr != nil {
 				return gerr

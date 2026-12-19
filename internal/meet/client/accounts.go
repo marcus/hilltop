@@ -981,6 +981,16 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 		})
 
 		if localEarlier {
+			// When server join order beat skewed local clocks (lc.Created >= rc.Created),
+			// clamp lc.Created below rc.Created so mergeVaultChat and other devices
+			// deterministically keep lc instead of reverting to the ended rc seat.
+			if rc.Created > 0 && lc.Created >= rc.Created {
+				lc.Created = rc.Created - 1
+				_ = c.Store.Update(func(tx *sql.Tx) error {
+					_, e := tx.Exec(`UPDATE chats SET created=? WHERE id=?`, lc.Created, lc.ID)
+					return e
+				})
+			}
 			// Verify/claim kept local seat first.
 			if lc.Server == homeServer {
 				if cerr := c.claimSeat(ctx, lc, acc); cerr != nil && isTransientClaimErr(cerr) {
@@ -1012,7 +1022,7 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 				}
 			}
 			if migrated {
-				c.Sync(ctx, lc.ID)
+				_ = c.syncChat(ctx, lc.ID, -1)
 			}
 			// Override remote chat entry with kept local seat so vault keeps it.
 			remoteVault.Chats[lc.ID] = VaultChat{
@@ -1026,7 +1036,14 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 			}
 		} else {
 			// Remote seat is kept: flush any pending local posts on the duplicate seat first.
+			// On homeServer, lc is an unclaimed single-device seat so flush must use lc.Credential.
+			if lc.Server == homeServer {
+				c.markUnclaimed(lc.ID, true)
+			}
 			_ = c.flush(ctx, lc.ID)
+			if lc.Server == homeServer {
+				c.markUnclaimed(lc.ID, false)
+			}
 			dupCred, dupPriv, dupSeat, dupServer := lc.Credential, lc.SeatPrivate, lc.Seat, lc.Server
 			_ = c.Store.Update(func(tx *sql.Tx) error {
 				for _, t := range []string{"entries", "members", "markers", "thread_markers", "links", "outbox", "uploads", "agents"} {
@@ -1060,7 +1077,7 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 			})
 			_ = os.RemoveAll(c.fileFolder(lc.ID))
 			// Sync kept seat BEFORE ending the duplicate local seat.
-			c.Sync(ctx, lc.ID)
+			_ = c.syncChat(ctx, lc.ID, -1)
 			if !localProbe.reached || localProbe.alive {
 				c.endSeatDirect(ctx, acc, dupServer, lc.ID, dupSeat, dupPriv, dupCred)
 			}
@@ -1779,6 +1796,3 @@ func (c *Client) ChangePassword(ctx context.Context, currentPassword, newPasswor
 	}
 	return nil
 }
-
-// Keep filepath import available for wipeLocal.
-var _ = filepath.Join
