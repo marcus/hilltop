@@ -326,12 +326,17 @@ private struct Ended: View {
     @Bindable var store: ChatStore
     let chat: Chat
     var body: some View {
-        HStack(spacing: 12) {
-            Text(chat.note ?? "You’re no longer in this chat.").font(.control).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            Button("Delete Chat") { Task { await store.forget() } }.buttonStyle(ActionButton(primary: false))
+        // Beside a panel in a small window there's no room for both on one line.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { note.frame(minWidth: 0, idealWidth: 130, maxWidth: .infinity, alignment: .leading); delete }
+            VStack(alignment: .leading, spacing: 8) { note; delete }.frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, Metrics.side).padding(.vertical, 14)
     }
+
+    private var note: some View {
+        Text(chat.note ?? "You’re no longer in this chat.").font(.control).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true)
+    }
+    private var delete: some View { Button("Delete Chat") { Task { await store.forget() } }.buttonStyle(ActionButton(primary: false)).fixedSize() }
 }
 #endif

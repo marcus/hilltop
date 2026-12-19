@@ -52,6 +52,7 @@ import SwiftUI
     try await shoot("thread-long")
     await s.leave()
     try await shoot("thread-ended")
+    try await shoot("thread-ended-minimum", small)
     try await threadsWithFiles(to: out)
     try await crowdedThread(to: out)
 }
