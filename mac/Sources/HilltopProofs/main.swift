@@ -29,11 +29,45 @@ import SwiftUI
     return s
 }
 
+@MainActor private func members(to out: URL) async throws {
+    let busy = await store(Sample.source())
+    guard var chat = busy.selected else { return }
+    for member in chat.members.prefix(2) {
+        try await shoot(MainWindow(store: busy).environment(\.previewMember, member.id), "tooltip-" + member.kind.rawValue, to: out)
+    }
+    _ = await busy.makeLink(sharingEverything: false)
+    busy.showsInfo = true
+    try await shoot(MainWindow(store: busy), "chat-info-6", to: out)
+
+    var pair = chat
+    pair.members = chat.members.filter { $0.mine == true }
+    pair.last = nil
+    let two = await store(SampleSource(name: "Sam", chats: [pair]))
+    two.showsInfo = true
+    try await shoot(MainWindow(store: two), "chat-info-2", to: out)
+
+    chat.title = "Tiny Kart track design and playtesting"
+    chat.members.append(Member(seat: "a", name: "Avery Montgomery-Rodriguez", kind: .person, invitedBy: "Robin", canRemove: true))
+    chat.members.append(Member(seat: "a", agent: "Foxglove", name: "Foxglove", kind: .agent, owner: "Avery Montgomery-Rodriguez"))
+    for name in ["Cleo", "Marin", "Noor", "Tove"] {
+        chat.members.append(Member(seat: name, name: name, kind: .person, invitedBy: "Lee", canRemove: true))
+    }
+    let dozen = await store(SampleSource(name: "Sam", chats: [chat], messages: busy.messages))
+    try await shoot(MainWindow(store: dozen).environment(\.previewMember, chat.members[7].id), "tooltip-long", to: out)
+    dozen.showsInfo = true
+    try await shoot(MainWindow(store: dozen), "chat-info-12", to: out)
+    try await shoot(MainWindow(store: dozen), "chat-info-12-tall", to: out, size: NSSize(width: 1024, height: 1070))
+}
+
 @MainActor func render() async throws {
     NSApplication.shared.setActivationPolicy(.prohibited)
-    guard CommandLine.arguments.count == 2 else { print("usage: HilltopProofs DIR"); exit(2) }
+    let valley = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--valley"
+    let people = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--members"
+    guard CommandLine.arguments.count == 2 || valley || people else { print("usage: HilltopProofs DIR [--valley | --members]"); exit(2) }
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+
+    if people { try await members(to: out); exit(0) }
 
     let first = await store(SampleSource())
     first.keep.icon = "bird-3"
@@ -46,6 +80,19 @@ import SwiftUI
     await joining.open(link: Sample.link)
     try await shoot(MainWindow(store: joining), "2-join", to: out)
     let fresh = await store(Sample.source(fresh: true))
+    if valley {
+        fresh.beginStarting()
+        try await shoot(MainWindow(store: fresh), "13-new-chat", to: out)
+        for (label, size) in [("wide", NSSize(width: 1600, height: 600)),
+                              ("narrow", NSSize(width: 760, height: 920)),
+                              ("minimum", NSSize(width: 760, height: 520)),
+                              ("fullscreen", NSSize(width: 1728, height: 1117))] {
+            try await shoot(MainWindow(store: first), "1-first-launch-" + label, to: out, size: size)
+            try await shoot(MainWindow(store: joining), "2-join-" + label, to: out, size: size)
+            try await shoot(MainWindow(store: fresh), "13-new-chat-" + label, to: out, size: size)
+        }
+        exit(0)
+    }
     try await shoot(MainWindow(store: fresh), "3-just-you", to: out)
     let detail = NSSize(width: 420, height: 260)
     try await shoot(AddSheet(store: fresh, showing: .agent), "11-bring-an-agent", to: out, size: detail)

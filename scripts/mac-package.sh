@@ -124,7 +124,7 @@ fi
 if [[ "$mode" == release ]]; then plutil -replace HilltopUpdatesEnabled -bool true "$contents/Info.plist"; fi
 plutil -lint "$contents/Info.plist" >&2
 "$root/scripts/mac-icon.sh" "$work/icon" >/dev/null
-cp "$work/icon/Hilltop.icns" "$root/site/valley.webp" "$contents/Resources/"
+cp "$work/icon/Hilltop.icns" "$root/mac/Sources/HilltopMeet/Art/"{valley,sky}-{day,night}.webp "$contents/Resources/"
 find "$app" -type d -exec chmod 755 {} +
 find "$contents/Resources" -type f -exec chmod 644 {} +
 chmod 644 "$contents/Info.plist"

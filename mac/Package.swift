@@ -13,7 +13,7 @@ let package = Package(
     ],
     targets: [
         // Views and their model. Everything testable lives here.
-        .target(name: "HilltopMeet"),
+        .target(name: "HilltopMeet", resources: [.process("Art")]),
         // Background updates. The only code that knows about Sparkle.
         .target(name: "HilltopUpdating", dependencies: ["HilltopMeet", .product(name: "Sparkle", package: "Sparkle")]),
         .executableTarget(name: "Hilltop", dependencies: ["HilltopMeet", "HilltopUpdating"],

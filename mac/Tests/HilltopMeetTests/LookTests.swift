@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import HilltopMeet
 
 final class LookTests: XCTestCase {
@@ -36,15 +37,42 @@ final class LookTests: XCTestCase {
     }
 
     func testTextMeetsAA() {
-        for (name, t, sky) in [("light", Theme.light, Valley.daySky), ("dark", Theme.dark, Valley.nightSky)] {
+        for (name, t) in [("light", Theme.light), ("dark", Theme.dark)] {
             let pairs: [(String, UInt32, UInt32)] = [
                 ("ink/page", t.ink, t.page), ("ink/sidebar", t.ink, t.sidebar), ("ink/selection", t.ink, t.selection), ("ink/code", t.ink, t.code), ("ink/control", t.ink, t.control),
                 ("secondary/page", t.secondary, t.page), ("secondary/sidebar", t.secondary, t.sidebar), ("secondary/selection", t.secondary, t.selection),
-                ("secondary/field", t.secondary, t.field), ("secondary/control", t.secondary, t.control), ("accent/sky middle", t.accent, sky[1]), ("accent/page", t.accent, t.page), ("white/button", 0xFFFFFF, t.button),
-                // The join text sits in the upper half of the sky.
-                ("alert/page", t.alert, t.page), ("ink/sky top", t.ink, sky[0]), ("ink/sky middle", t.ink, sky[1]), ("secondary/sky top", t.secondary, sky[0]), ("secondary/sky middle", t.secondary, sky[1])]
+                ("secondary/field", t.secondary, t.field), ("secondary/control", t.secondary, t.control), ("accent/page", t.accent, t.page), ("white/button", 0xFFFFFF, t.button),
+                ("alert/page", t.alert, t.page)]
             for (pair, a, b) in pairs { XCTAssertGreaterThanOrEqual(contrast(a, b), 4.5, "\(name) \(pair)") }
             XCTAssertGreaterThanOrEqual(contrast(t.outline, t.page), 3, "\(name) field outline")
+        }
+    }
+
+    /// Sample the painted backgrounds beneath the form, including the fade between layers.
+    @MainActor func testValleyContrast() throws {
+        for dark in [false, true] {
+            let theme = dark ? Theme.dark : Theme.light
+            let art = dark ? Valley.night : Valley.day
+            XCTAssertNotNil(art.hills)
+            XCTAssertNotNil(art.sky)
+            for (w, h) in [(980, 680), (1600, 600), (760, 520), (496, 920)] {
+                let scene = Valley(dark: dark).frame(width: CGFloat(w), height: CGFloat(h))
+                let image = try XCTUnwrap(ImageRenderer(content: scene).cgImage)
+                let bitmap = NSBitmapImageRep(cgImage: image)
+                let center = max(Double(h) * (h < 600 ? 0.31 : 0.29), (Double(h) - Double(w) * 0.35) / 2)
+                var worst = 21.0
+                for (color, width, range) in [(theme.ink, w - 72, -105...0),
+                                               (dark ? Valley.nightLink : Valley.dayLink, 160, 72...96)] {
+                    for y in stride(from: range.lowerBound, through: range.upperBound, by: 3) {
+                        for x in stride(from: (w - width) / 2, through: (w + width) / 2, by: 4) {
+                            let pixel = try XCTUnwrap(bitmap.colorAt(x: x, y: Int(center) + y)?.usingColorSpace(.sRGB))
+                            let rgb = UInt32(pixel.redComponent * 255) << 16 | UInt32(pixel.greenComponent * 255) << 8 | UInt32(pixel.blueComponent * 255)
+                            worst = min(worst, contrast(color, rgb))
+                        }
+                    }
+                }
+                XCTAssertGreaterThanOrEqual(worst, 4.5, "Valley \(w)×\(h), dark \(dark)")
+            }
         }
     }
 

@@ -75,3 +75,34 @@ make build && HILLTOP_TEST_HELPER="$PWD/bin/hilltop" swift test --package-path m
 The offscreen renderer uses the macOS 14 button shapes. Only a live window draws system glass.
 
 With `HILLTOP_TEST_HELPER` set, the tests start a real server on this Mac. Two people and an agent then start, invite, join, reply, lose the server, recover, revoke, remove and leave. Without it, that test is skipped.
+
+## The valley
+
+Welcome, New Chat and Join use the same painting. The four WebPs under `mac/Sources/HilltopMeet/Art` are the source art shipped with the app. SwiftPM bundles them for development. The Mac packaging script copies them into the app’s Resources folder. They need no network connection or animation timer.
+
+We made the paintings for Hilltop with the built-in OpenAI image generator, starting from [our website illustration](../../../site/valley.webp). No outside artwork went into them. To extend the scene, use the existing WebPs as references. Generating again gives a new interpretation.
+
+1. For the day panorama, ask for a detailed gouache painting at 2.6∶1, with no envelope, dotted trail, lettering or interface. Keep the top fifth clear. Put a low sun on the right, mist between sage ridges and a ribbon of gold river in the distance. Place two cottages with tile roofs, teal doors and lit windows near 20% and 80% across, framed by cypresses and wildflowers. The two footpaths meet just above the bottom center.
+2. Use that painting as the reference for blue hour. Keep the exact crop and positions. Put the last peach light on the horizon, a crescent above the sunset and lamplight on the paths.
+3. Make a separate 16∶9 upper sky for each. Leave the middle clear for text. Use faint brushed clouds along the sides, three swallows at the left by day and a scattering of stars at night. Match the bottom of each sky to the top of its panorama.
+
+The panoramas are 2022 × 778 and the skies are 1672 × 941. To encode fresh PNGs, run this in a scratch folder with the four files and the WebP tools installed.
+
+```sh
+for time in day night; do
+    cwebp -m 6 -sharp_yuv -q 92 "valley-$time.png" -o "valley-$time.webp"
+    cwebp -m 6 -sharp_yuv -q 88 "sky-$time.png" -o "sky-$time.webp"
+done
+```
+
+In [Valley.swift](../../../mac/Sources/HilltopMeet/Views/Valley.swift), the first fifth of the panorama fades into the sky. Tall windows trim the outer orchards. Wide windows expand the center between the cottages. Check the two paths, the sun and the text against both skies. The Mac tests sample contrast on the rendered painting.
+
+```sh
+swift run --package-path mac HilltopProofs /tmp/hilltop-scenes --valley
+swift run --package-path mac HilltopProofs /tmp/hilltop-scenes --members
+for time in light dark; do
+    cwebp -resize 1400 0 -m 6 -q 88 -sharp_yuv "/tmp/hilltop-scenes/2-join-$time.png" -o "site/join-$time.webp"
+done
+```
+
+The first command renders five window sizes. The second shows member labels and Chat Info with two, six and twelve members. After updating the join pictures, [preview the website](website.md).

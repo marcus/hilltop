@@ -25,7 +25,9 @@ archive="$package/Hilltop-${VERSION}-macos-arm64-local-adhoc.zip"
 (cd "$package" && shasum -a 256 -c SHA256SUMS >&2)
 [[ $(plutil -extract HilltopUpdatesEnabled raw "$package/Hilltop.app/Contents/Info.plist") == false ]]
 [[ -f "$package/Hilltop.app/Contents/Resources/Sparkle-LICENSE" ]]
-cmp "$root/site/valley.webp" "$package/Hilltop.app/Contents/Resources/valley.webp"
+for art in {valley,sky}-{day,night}.webp; do
+    cmp "$root/mac/Sources/HilltopMeet/Art/$art" "$package/Hilltop.app/Contents/Resources/$art"
+done
 [[ "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$package/Hilltop.app/Contents/Info.plist")" == hilltop ]]
 [[ -f "$package/Hilltop.app/Contents/Frameworks/Sparkle.framework/Sparkle" ]]
 [[ -z "$(xattr -lr "$package/Hilltop.app")" ]]

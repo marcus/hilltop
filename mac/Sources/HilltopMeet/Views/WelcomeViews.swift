@@ -12,8 +12,10 @@ private struct Welcome<Content: View>: View {
     var body: some View {
         GeometryReader { frame in
             let compact = frame.size.height < 600
+            // On a tall display the hills sit lower. Keep the form centered in the open sky.
+            let openSky = max(frame.size.height * (compact ? 0.62 : 0.58), frame.size.height - frame.size.width * 0.35)
             ZStack(alignment: .top) {
-                Valley(dark: scheme == .dark, horizon: compact ? 0.66 : 0.60)
+                Valley(dark: scheme == .dark)
                 VStack(spacing: compact ? 14 : 20) {
                     if let face { MemberIcon(name: face, kind: .person, size: compact ? 52 : 68) }
                     Text(title).font(.system(size: 26, weight: .semibold)).foregroundStyle(Color(theme.ink))
@@ -26,7 +28,7 @@ private struct Welcome<Content: View>: View {
                     }
                 }
                 .padding(.horizontal, 36)
-                .frame(maxWidth: .infinity).frame(height: frame.size.height * (compact ? 0.62 : 0.58))
+                .frame(maxWidth: .infinity).frame(height: openSky)
             }
         }
     }
@@ -103,7 +105,7 @@ struct JoinView: View {
 }
 
 struct StartView: View {
-    @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) private var scheme
     @Bindable var store: ChatStore
     private enum Field { case name, title }
     @FocusState private var focus: Field?
@@ -122,7 +124,7 @@ struct StartView: View {
             }
             Proceed(title: "Start Chat", ready: !store.isStarting && !store.keep.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, action: start)
             Button("Have a link? Join a chat") { store.joining = .init(link: "") }
-                .buttonStyle(.plain).font(.system(size: 13.5, weight: .medium)).foregroundStyle(Color(theme.accent)).padding(.top, 6)
+                .buttonStyle(.plain).font(.system(size: 13.5, weight: .medium)).foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink)).padding(.top, 6)
         }
         .overlay(alignment: .topTrailing) {
             if !store.isNew { ToolButton("Close", symbol: "xmark") { store.starting = false }.keyboardShortcut(.cancelAction).padding(14) }

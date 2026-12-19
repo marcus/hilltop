@@ -10,7 +10,7 @@ struct ChatView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ChatHeader(store: store, chat: chat)
+            ChatHeader(store: store, chat: chat).zIndex(1)
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
                     ZStack {
@@ -199,7 +199,6 @@ private struct ReadingAnchor: ViewModifier {
 }
 
 private struct ChatHeader: View {
-    @Environment(\.motion) private var motion
     @Environment(\.theme) private var theme
     @Bindable var store: ChatStore
     let chat: Chat
@@ -220,12 +219,11 @@ private struct ChatHeader: View {
                 if chat.automaticTitle != true { Text(chat.memberNames).font(.system(size: 11.5)).foregroundStyle(Color(theme.secondary)) }
             }.lineLimit(1).layoutPriority(1)
             Spacer(minLength: 0)
-            // The icons give way first when the panel takes the room.
+            // Keep the icons available when a long list of names needs truncation.
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 4) { ForEach(chat.roster.prefix(8)) { MemberIcon($0, in: chat, size: 24).transition(motion.rise) } }
-                    .animation(motion.quick, value: chat.roster.map(\.id))
+                HeaderMembers(chat: chat)
                 Color.clear.frame(width: 0, height: 24)
-            }
+            }.layoutPriority(2)
             HStack(spacing: 4) {
                 if chat.isActive {
                     ToolButton("Invite or Bring an Agent", symbol: "person.badge.plus") { store.adding = .both }
