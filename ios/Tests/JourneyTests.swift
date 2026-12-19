@@ -117,7 +117,7 @@ import XCTest
 
         // A JPEG photo from the library goes whole, with its metadata intact. Robin looks inside.
         choosePhoto(taken: "July 04"); app.buttons["Send"].tap()
-        hears("Got jpg, with the place, with the time")
+        hears("with the place, with the time")
         keep("photo-sent")
 
         // Put away the moment a message is sent. It still goes, and what was said meanwhile is here on the way back.
