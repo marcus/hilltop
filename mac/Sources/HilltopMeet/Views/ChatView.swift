@@ -28,11 +28,12 @@ struct ChatView: View {
                 // Beside a thread, each takes what is dropped on it.
                 .overlay { if chat.isActive, store.thread != nil { DropArea(store: store) } }
                 .clipped()
+                // Each slides in whole. Without the groups, menus and the formatting buttons get there first.
                 ZStack(alignment: .trailing) {
                     if let thread = store.thread {
-                        ThreadPanel(store: store, chat: chat, thread: thread).transition(.move(edge: .trailing))
+                        ThreadPanel(store: store, chat: chat, thread: thread).geometryGroup().transition(.move(edge: .trailing))
                     } else if store.showsInfo {
-                        InfoPanel(store: store, chat: chat).transition(.move(edge: .trailing))
+                        InfoPanel(store: store, chat: chat).geometryGroup().transition(.move(edge: .trailing))
                     }
                 }
             }

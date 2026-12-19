@@ -6,7 +6,7 @@ import SwiftUI
 /// Hilltop for Mac.
 ///
 /// `--profile DIR` keeps everything, drafts included, in one folder. `--helper PATH` chooses the command
-/// when running outside a bundle.
+/// when running outside a bundle. `--clipboard NAME` copies and pastes messages there, and leaves yours alone.
 @main
 struct HilltopApp: App {
     @NSApplicationDelegateAdaptor(Delegate.self) private var delegate
@@ -20,6 +20,7 @@ struct HilltopApp: App {
         let profile = option("--profile"), bundled = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/hilltop")
         let beside = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("hilltop")
         let helper = Bundle.main.bundleURL.pathExtension == "app" ? bundled : option("--helper") ?? beside
+        if let name = option("--clipboard")?.lastPathComponent { Clipboard.board = NSPasteboard(name: .init(name)) }
         let support = URL.applicationSupportDirectory.appendingPathComponent(Bundle.main.bundleIdentifier ?? "Hilltop")
         store = ChatStore(source: CommandSource(executable: helper, profile: profile), file: (profile?.appendingPathComponent("app") ?? support).appendingPathComponent("window.json"))
         delegate.store = store
@@ -38,7 +39,7 @@ struct HilltopApp: App {
         }
         .defaultSize(width: 980, height: 680)
         .windowStyle(.hiddenTitleBar)
-        .commands { ChatCommands(store: store); UpdateCommands(store: store) }
+        .commands { FormatCommands(store: store); ChatCommands(store: store); UpdateCommands(store: store) }
         Settings { SettingsView(store: store, version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) }
     }
 }

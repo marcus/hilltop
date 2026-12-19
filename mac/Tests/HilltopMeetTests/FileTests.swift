@@ -147,13 +147,13 @@ import XCTest
     }
 
     func testTheMessageBoxPastesFilesAndWords() throws {
-        let board = NSPasteboard.withUniqueName(); defer { board.releaseGlobally() }
+        let yours = Clipboard.board, board = NSPasteboard.withUniqueName(); Clipboard.board = board; defer { board.releaseGlobally(); Clipboard.board = yours }
         var text = "", taken = 0
-        let host = NSHostingView(rootView: ComposerText(text: Binding { text } set: { text = $0 }, height: .constant(34), label: "Message", ink: .black, mention: .constant(nil), completion: .constant(nil),
-                                                        focusToken: nil, onSend: {}, onMenuKey: { _ in false }, onCancel: {}) { board, doIt in let n = Handover.copied(board).count; if doIt { taken += n }; return n > 0 })
+        let host = NSHostingView(rootView: ComposerText(text: Binding { text } set: { text = $0 }, height: .constant(34), label: "Message", theme: .light, writing: Writing(), mention: .constant(nil), completion: .constant(nil),
+                                                        focusToken: nil, onSend: {}, onMenuKey: { _ in false }, onCancel: {}, onPaste: { board, doIt in let n = Handover.copied(board).count; if doIt { taken += n }; return n > 0 }))
         host.frame = NSRect(x: 0, y: 0, width: 300, height: 60); host.layoutSubtreeIfNeeded()
         func find(_ v: NSView) -> ComposerText.FocusingTextView? { v as? ComposerText.FocusingTextView ?? v.subviews.lazy.compactMap(find).first }
-        let box = try XCTUnwrap(find(host)); box.board = board
+        let box = try XCTUnwrap(find(host))
         let paste = NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         board.clearContents(); board.setData(data(image(10, 10), .png), forType: .png)
         XCTAssertTrue(box.validateUserInterfaceItem(paste), "Paste is offered for a picture")

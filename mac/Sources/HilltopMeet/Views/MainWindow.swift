@@ -80,7 +80,7 @@ public struct ChatCommands: Commands {
             Divider()
             Button("Invite Someone…") { add(.invite) }.keyboardShortcut("i", modifiers: [.command, .shift]).disabled(!active)
             Button("Bring an Agent…") { add(.agent) }.keyboardShortcut("b", modifiers: [.command, .shift]).disabled(!active)
-            Button(store.showsInfo ? "Hide Chat Info" : "Show Chat Info") { openWindow(id: "main"); store.showsInfo.toggle() }.keyboardShortcut("i").disabled(chat == nil)
+            Button(store.showsInfo ? "Hide Chat Info" : "Show Chat Info") { openWindow(id: "main"); store.showsInfo.toggle() }.keyboardShortcut("i", modifiers: [.command, .option]).disabled(chat == nil)
             Divider()
             Button(chat?.agentsPaused == true ? "Resume Agents" : "Pause Agents") { if let chat { store.setPaused(chat.id, chat.agentsPaused != true) } }
                 .keyboardShortcut("p", modifiers: [.command, .shift]).disabled(chat?.canPauseAgents != true)

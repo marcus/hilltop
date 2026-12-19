@@ -17,10 +17,11 @@ struct ThreadPanel: View {
             }
             .padding(.leading, Metrics.threadSide).padding(.trailing, 12).padding(.top, 14).padding(.bottom, 2)
             VStack(spacing: 0) {
-                Transcript(store: store, chat: chat, thread: thread).padding(.bottom, chat.isActive ? 0 : 12)
+                // Code in the box lies on the box, so it keeps its usual color.
+                Transcript(store: store, chat: chat, thread: thread).padding(.bottom, chat.isActive ? 0 : 12).environment(\.theme, theme.onPanel)
                 if chat.isActive { Composer(store: store, chat: chat, thread: thread) }
             }
-            .id(thread).environment(\.theme, theme.onPanel).environment(\.inThread, thread)
+            .id(thread).environment(\.inThread, thread)
         }
         .frame(maxHeight: .infinity)
         .background(Color(theme.sidebar), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -55,7 +56,7 @@ extension Theme {
     /// Code blocks would vanish on a panel, which is nearly their color.
     var onPanel: Theme {
         Theme(page: page, sidebar: sidebar, field: field, selection: selection, ink: ink, secondary: secondary, accent: accent, button: button, code: page,
-              divider: divider, outline: outline, control: control, alert: alert)
+              divider: divider, outline: outline, control: control, alert: alert, codeString: codeString, codeNumber: codeNumber, codeWord: codeWord)
     }
 }
 #endif

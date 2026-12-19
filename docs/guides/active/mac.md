@@ -40,7 +40,7 @@ bin/hilltop --profile /tmp/robin server use http://127.0.0.1:7470
 swift run --package-path mac -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker "$(xcrun --sdk macosx --show-sdk-version)" Hilltop --helper "$PWD/bin/hilltop" --profile /tmp/robin
 ```
 
-Use Xcode 26 or later. The linker flags keep the minimum at macOS 14 and tell AppKit which SDK built the app so it can use Liquid Glass. A release has its server built in. A build from source needs the `server use` step. `--profile` keeps the chats, drafts and window state in one folder, so two copies with different folders are two people. Keep those folders on the Mac's own disk. From an external drive, macOS asks whether the app may use removable volumes.
+Use Xcode 26 or later. The linker flags keep the minimum at macOS 14 and tell AppKit which SDK built the app so it can use Liquid Glass. A release has its server built in. A build from source needs the `server use` step. `--profile` keeps the chats, drafts and window state in one folder, so two copies with different folders are two people. `--clipboard NAME` gives a copy its own clipboard for messages. Keep those folders on the Mac's own disk. From an external drive, macOS asks whether the app may use removable volumes.
 
 Run this way, Hilltop has no icon, notifications or links, and your installed copy keeps its own. `make mac-local` builds the whole app. Opening that one makes it share the installed copy's settings and links, so use another Mac account.
 
@@ -50,14 +50,18 @@ Run this way, Hilltop has no icon, notifications or links, and your installed co
 |---|---|
 | New chat, join with a link | ⌘N, ⌘O |
 | Settings | ⌘, |
-| Send, new line | Return, ⇧Return |
+| Send, new line | Return, ⇧Return. In a code block Return makes a new line, and ⌘Return sends. |
 | Attach files | ⇧⌘A, or paste |
+| Bold, italic, strikethrough | ⌘B, ⌘I, ⇧⌘X |
+| Link | ⌘K, or paste an address over the selected words |
+| Numbered list, bulleted list, quote | ⇧⌘7, ⇧⌘8, ⇧⌘9. Tab and ⇧Tab move an item in and out. |
+| Code, code block | ⇧⌘C, ⌥⌘C |
 | In a large picture | ← and → for the others, ⌘S to save, Esc or Space to close |
 | Reply to the latest message in a thread, then step back to earlier ones | ⌘R, again |
 | Open the next thread with new replies | ⇧⌘T |
 | Mention | @ and a name, then Return |
 | Invite someone, bring an agent | ⇧⌘I, ⇧⌘B |
-| Chat info | ⌘I |
+| Chat info | ⌥⌘I |
 | Pause or resume agents | ⇧⌘P |
 | Previous or next chat | ⇧⌘[ and ⇧⌘] |
 | Browse the list | ⇧Tab from the message box, then the arrow keys. Return goes back to the message box. |
@@ -121,4 +125,4 @@ for time in light dark; do
 done
 ```
 
-The first command renders five window sizes. The second shows member labels and Chat Info with two, six and twelve members. `--paused` shows agents paused, and `--settings` shows Settings. `--files` shows pictures and files: in the chat, waiting in the message box, large, and when something goes wrong. After updating the join pictures, [preview the website](website.md).
+The first command renders five window sizes. The second shows member labels and Chat Info with two, six and twelve members. `--paused` shows agents paused, and `--settings` shows Settings. `--writing` shows formatting in the message box and in messages. `--files` shows pictures and files: in the chat, waiting in the message box, large, and when something goes wrong. After updating the join pictures, [preview the website](website.md).

@@ -13,6 +13,7 @@ struct Composer: View {
     @State private var completion: String?
     @State private var choice = 0
     @State private var dismissed: String?
+    @State private var writing = Writing()
 
     private var text: Binding<String> { Binding { store.keep.drafts[place] ?? "" } set: { store.keep.drafts[place] = $0.isEmpty ? nil : $0 } }
     private var place: String { ChatStore.place(chat.id, thread) }
@@ -36,28 +37,28 @@ struct Composer: View {
                 Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)).padding(.horizontal, 4).fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: 0) {
-            ComposerTray(store: store, place: place).padding(.leading, 9).padding(.trailing, 12)
-            HStack(alignment: .bottom, spacing: 8) {
-                AttachButton(store: store, place: place).padding(.bottom, 3)
-                ComposerText(text: text, height: $height, label: label, ink: NSColor(Color(theme.ink)), mention: $mention, completion: $completion,
+                ComposerTray(store: store, place: place)
+                ComposerText(text: text, height: $height, label: label, theme: theme, writing: writing, mention: $mention, completion: $completion,
                              focusToken: focus, onSend: { Task { await store.send(in: thread) } },
-                             onMenuKey: key, onCancel: store.closePanel, onPaste: paste, onFocus: { store.writing = place })
-                    .frame(height: height)
+                             onMenuKey: key, onCancel: store.closePanel,
+                             onFocus: { if $0 { store.writing = place; store.formatting = writing } else if store.formatting === writing { store.formatting = nil } }, onPaste: paste)
+                    // In a small window it scrolls sooner, so the conversation keeps its half.
+                    .frame(minHeight: min(height, names.isEmpty ? 78 : 34), maxHeight: height)
                     .background(alignment: .topLeading) {
-                        if text.wrappedValue.isEmpty { Text(label).font(.message).foregroundStyle(Color(theme.secondary)).padding(.top, 9).accessibilityHidden(true) }
+                        if text.wrappedValue.isEmpty, !writing.inBlock { Text(label).font(.message).foregroundStyle(Color(theme.secondary)).padding(.top, 9).accessibilityHidden(true) }
                     }
-                Button { Task { await store.send(in: thread) } } label: {
-                    Image(systemName: "arrow.up").font(.secondaryText.weight(.bold)).foregroundStyle(Color(isEmpty ? theme.secondary : theme.onButton))
-                        .frame(width: 26, height: 26).background(Color(isEmpty ? theme.control : theme.button), in: Circle())
+                    .padding(.horizontal, 14).padding(.top, 1)
+                HStack(spacing: 0) {
+                    AttachButton(store: store, place: place)
+                    FormatBar(writing: writing).padding(.leading, 8)
+                    Spacer(minLength: 8)
+                    send
                 }
-                .buttonStyle(.plain).disabled(isEmpty).accessibilityLabel("Send").padding(.bottom, 4)
+                .padding(.leading, 6).padding(.trailing, 5).padding(.bottom, 5)
             }
-            }
-            .padding(.leading, 5).padding(.trailing, 5)
-            .background {
-                RoundedRectangle(cornerRadius: 17).fill(Color(theme.outline))
-                RoundedRectangle(cornerRadius: 16).fill(Color(theme.page)).padding(1)
-            }
+            .background(Color(theme.page), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            // Over the words, so long code scrolls under it.
+            .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color(theme.outline)).allowsHitTesting(false) }
             if thread != nil { AlsoToChat(store: store, place: place) }
         }
         .padding(.horizontal, thread == nil ? Metrics.side : Metrics.threadSide).padding(.top, 8).padding(.bottom, 14)
@@ -73,6 +74,14 @@ struct Composer: View {
         let found = Handover.copied(board)
         store.attach(found, in: thread)
         return !found.isEmpty
+    }
+
+    private var send: some View {
+        Button { Task { await store.send(in: thread) } } label: {
+            Image(systemName: "arrow.up").font(.secondaryText.weight(.bold)).foregroundStyle(Color(isEmpty ? theme.secondary : theme.onButton))
+                .frame(width: 26, height: 26).background(Color(isEmpty ? theme.control : theme.button), in: Circle())
+        }
+        .buttonStyle(.plain).disabled(isEmpty).accessibilityLabel("Send")
     }
 
     private func key(_ key: ComposerText.MenuKey) -> Bool {

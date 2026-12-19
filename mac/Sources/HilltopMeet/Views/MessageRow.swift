@@ -32,18 +32,23 @@ struct MessageRow: View {
         }
         .animation(motion.quick, value: message.pending == true)
         .overlay(alignment: .topTrailing) {
-            if hovering, canReply, let onReply { ToolButton("Reply in Thread", symbol: "arrowshape.turn.up.left", action: onReply).background(Color(theme.page), in: Circle()) }
+            if hovering, canReply, let onReply {
+                // Level with Copy Code, when the two are side by side.
+                ToolButton("Reply in Thread", symbol: "arrowshape.turn.up.left", action: onReply).background(Color(theme.page), in: Circle()).padding(.top, continues && message.text.hasPrefix("```") ? 3 : 0)
+            }
         }
         .contentShape(Rectangle()).onHover { hovering = $0 }
         .contextMenu {
             if canReply, let onReply { Button("Reply in Thread", action: onReply) }
-            if !message.text.isEmpty { Button("Copy") { Clipboard.copy(message.text) } }
+            if !message.text.isEmpty { Button("Copy") { Clipboard.copy(markdown: message.text) } }
+            copyCode
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
         .accessibilityAddTraits(.isStaticText)
         .accessibilityActions {
             if let onReply, canReply || message.replies != nil { Button(message.replies == nil ? "Reply in Thread" : "Open Thread", action: onReply) }
+            copyCode
             if let store, !message.isPlaceholder {
                 ForEach((message.files ?? []).filter { $0.gone != true }) { file in
                     Button("Open \(file.name)") { if file.isPicture { store.view(file, of: message, in: thread) } else { Task { await store.files.open(file, of: message) } } }
@@ -57,6 +62,17 @@ struct MessageRow: View {
         }
     }
 
+    private var codes: [String] {
+        guard message.text.contains("```") else { return [] }
+        return MessageBlock.parse(message.text).compactMap { if case .code(let code, _) = $0 { code } else { nil } }
+    }
+    /// One for each block of code, for the keyboard, VoiceOver and a long press.
+    @ViewBuilder private var copyCode: some View {
+        let codes = Array(codes.prefix(9))
+        ForEach(codes.indices, id: \.self) { i in
+            Button(codes.count == 1 ? "Copy Code" : "Copy Code \(i + 1)") { Clipboard.copy(codes[i]) }
+        }
+    }
     private var canReply: Bool { chat.isActive && message.pos != nil }
     private var names: [String] { Array(Set((message.mentions ?? []).map(\.name) + chat.members.map(\.name))) }
     private var ownership: String? { chat.members.first { $0.id == message.from?.id }?.ownership ?? (message.from?.agent == nil ? nil : "agent") }
@@ -120,55 +136,5 @@ struct EventRow: View {
     var body: some View {
         Text(message.text).font(.secondaryText).foregroundStyle(Color(theme.secondary))
             .padding(.leading, Metrics.icon + Metrics.gutter).frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// Markdown laid out as paragraphs, lists and code.
-struct MessageText: View {
-    @Environment(\.theme) private var theme
-    let text: String
-    let names: [String]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            ForEach(Array(MessageBlock.parse(text).enumerated()), id: \.offset) { _, block in
-                switch block {
-                case .heading(let t): Text(MessageBlock.inline(t)).font(.heading).fixedSize(horizontal: false, vertical: true)
-                case .paragraph(let t): line(t)
-                case .list(let items):
-                    let widest = items.map(\.marker.count).max() ?? 1
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text(item.marker).monospacedDigit().foregroundStyle(Color(theme.secondary)).frame(width: CGFloat(widest) * 8, alignment: .trailing)
-                                line(item.text)
-                            }.padding(.leading, CGFloat(item.depth) * 16)
-                        }
-                    }
-                case .code(let code):
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        Text(code).font(.code).lineSpacing(2).fixedSize().padding(.horizontal, 14).padding(.vertical, 9)
-                    }
-                    .background(Color(theme.code), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-            }
-        }
-        .font(.message).foregroundStyle(Color(theme.ink)).textSelection(.enabled)
-    }
-
-    private func line(_ t: String) -> some View {
-        Text(mentions(in: MessageBlock.inline(t))).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func mentions(in source: AttributedString) -> AttributedString {
-        var s = source
-        for name in names where !name.isEmpty {
-            var from = s.startIndex
-            while let r = s[from...].range(of: "@\(name)", options: .caseInsensitive) {
-                s[r].foregroundColor = Color(theme.accent); s[r].font = .name
-                from = r.upperBound
-            }
-        }
-        return s
     }
 }

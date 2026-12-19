@@ -31,8 +31,8 @@ final class LookTests: XCTestCase {
 
     func testBlocks() {
         XCTAssertEqual(MessageBlock.parse("Hi\nthere\n1. one\n2. two\n\nBye\n```swift\nlet a = 1\n\nlet b = 2\n```"),
-                       [.paragraph("Hi\nthere"), .list([.init(marker: "1.", text: "one"), .init(marker: "2.", text: "two")]), .paragraph("Bye"), .code("let a = 1\n\nlet b = 2")])
-        XCTAssertEqual(MessageBlock.parse("```\nstill code"), [.code("still code")])
+                       [.paragraph("Hi\nthere"), .list([.init(marker: "1.", text: "one"), .init(marker: "2.", text: "two")]), .paragraph("Bye"), .code("let a = 1\n\nlet b = 2", language: "swift")])
+        XCTAssertEqual(MessageBlock.parse("```\nstill code"), [.code("still code", language: "")])
         XCTAssertEqual(MessageBlock.plainText("**Bold** start"), "Bold start")
     }
 
@@ -57,9 +57,11 @@ final class LookTests: XCTestCase {
                 ("ink/page", t.ink, t.page), ("ink/sidebar", t.ink, t.sidebar), ("ink/selection", t.ink, t.selection), ("ink/code", t.ink, t.code), ("ink/control", t.ink, t.control),
                 ("secondary/page", t.secondary, t.page), ("secondary/sidebar", t.secondary, t.sidebar), ("secondary/selection", t.secondary, t.selection),
                 ("secondary/field", t.secondary, t.field), ("secondary/control", t.secondary, t.control), ("accent/page", t.accent, t.page), ("onButton/button", t.onButton, t.button),
-                ("alert/page", t.alert, t.page), ("alert/sidebar", t.alert, t.sidebar), ("accent/sidebar", t.accent, t.sidebar)]
+                ("alert/page", t.alert, t.page), ("alert/sidebar", t.alert, t.sidebar), ("accent/sidebar", t.accent, t.sidebar),
+                ("secondary/code", t.secondary, t.code), ("string/code", t.codeString, t.code), ("number/code", t.codeNumber, t.code), ("word/code", t.codeWord, t.code)]
             for (pair, a, b) in pairs { XCTAssertGreaterThanOrEqual(contrast(a, b), 4.5, "\(name) \(pair)") }
             XCTAssertGreaterThanOrEqual(contrast(t.outline, t.page), 3, "\(name) field outline")
+            XCTAssertGreaterThanOrEqual(contrast(t.accent, t.selection), 3, "\(name) formatting button that is on")
         }
     }
 

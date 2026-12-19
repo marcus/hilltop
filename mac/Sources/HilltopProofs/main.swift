@@ -86,7 +86,8 @@ import SwiftUI
     let pausing = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--paused"
     let files = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--files"
     let threading = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--threads"
-    guard CommandLine.arguments.count == 2 || valley || people || settings || pausing || files || threading else { print("usage: HilltopProofs DIR [--valley | --members | --settings | --paused | --files | --threads]"); exit(2) }
+    let words = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--writing"
+    guard CommandLine.arguments.count == 2 || valley || people || settings || pausing || files || threading || words else { print("usage: HilltopProofs DIR [--valley | --members | --settings | --paused | --files | --threads | --writing]"); exit(2) }
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
@@ -95,6 +96,7 @@ import SwiftUI
     if pausing { try await paused(to: out); exit(0) }
     if files { try await renderFiles(to: out); exit(0) }
     if threading { try await threads(to: out); exit(0) }
+    if words { try await writing(to: out); exit(0) }
 
     let first = await store(SampleSource())
     first.keep.icon = "bird-3"

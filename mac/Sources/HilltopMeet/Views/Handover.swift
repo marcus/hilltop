@@ -61,7 +61,7 @@ extension ChatStore {
             if file.isPicture, let image = files.images[file.id], let png = NSBitmapImageRep(cgImage: (try? await files.large(file, of: message)) ?? image).representation(using: .png, properties: [:]) {
                 item.setData(png, forType: .png)
             }
-            NSPasteboard.general.clearContents(); NSPasteboard.general.writeObjects([item])
+            Clipboard.board.clearContents(); Clipboard.board.writeObjects([item])
         }
     }
 }

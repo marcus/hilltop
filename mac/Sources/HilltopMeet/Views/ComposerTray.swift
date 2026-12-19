@@ -17,8 +17,10 @@ struct ComposerTray: View {
                     }
                     if adding { Adding() }
                 }
-                .padding(.vertical, 12)
+                .padding(.top, 12).padding(.bottom, 8)
             }
+            // More than fit run off under the edge of the box, not short of it.
+            .contentMargins(.horizontal, 13, for: .scrollContent).padding(.horizontal, 1)
             .scrollIndicators(.never).scrollBounceBehavior(.basedOnSize)
             .animation(motion.quick, value: waiting)
             .accessibilityElement(children: .contain).accessibilityLabel("Files to send")

@@ -3,11 +3,15 @@ import SwiftUI
 /// Clear Day. Plain hex values, so the palette can be quoted and its contrast tested.
 public struct Theme: Sendable {
     public let page, sidebar, field, selection, ink, secondary, accent, button, code, divider, outline, control, alert: UInt32
+    /// Code has three colors of its own, and the rest is ink.
+    public let codeString, codeNumber, codeWord: UInt32
 
     public static let light = Theme(page: 0xFFFFFF, sidebar: 0xEFF6FD, field: 0xFFFFFF, selection: 0xCFE4FA, ink: 0x15202C, secondary: 0x526173,
-                                    accent: 0x1565CC, button: 0x1A6CD6, code: 0xEFF5FC, divider: 0xDCE4EC, outline: 0x8494A5, control: 0xE6EDF5, alert: 0xB3261E)
+                                    accent: 0x1565CC, button: 0x1A6CD6, code: 0xEFF5FC, divider: 0xDCE4EC, outline: 0x8494A5, control: 0xE6EDF5, alert: 0xB3261E,
+                                    codeString: 0x1C6B45, codeNumber: 0x8A4B00, codeWord: 0x7A3391)
     public static let dark = Theme(page: 0x15191F, sidebar: 0x1C232C, field: 0x2A333E, selection: 0x2B4766, ink: 0xEFF3F7, secondary: 0xA9B5C2,
-                                   accent: 0x79B8FF, button: 0x1F6CCF, code: 0x1C2632, divider: 0x2D3540, outline: 0x6B7887, control: 0x303A46, alert: 0xFF9B90)
+                                   accent: 0x79B8FF, button: 0x1F6CCF, code: 0x1C2632, divider: 0x2D3540, outline: 0x6B7887, control: 0x303A46, alert: 0xFF9B90,
+                                   codeString: 0x93D6AE, codeNumber: 0xF0BF80, codeWord: 0xD9AEEC)
 
     /// Words and symbols on a blue button, in both.
     let onButton: UInt32 = 0xFFFFFF
@@ -41,6 +45,12 @@ extension NSFont {
     /// The same as `Font.message`, for the box you write in.
     static let message = NSFont.systemFont(ofSize: 13.5)
     static let button = NSFont.systemFont(ofSize: 13, weight: .medium)
+    static let name = NSFont.systemFont(ofSize: 13.5, weight: .semibold)
+    static let heading = NSFont.systemFont(ofSize: 15, weight: .semibold)
+    static let code = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+    static let codeBold = NSFont.monospacedSystemFont(ofSize: 12, weight: .semibold)
+    /// The mark that opens a quote, beside its first line.
+    static let quoteMark = NSFont.systemFont(ofSize: 18, weight: .semibold)
 }
 #else
 /// The same names on the iPhone, as the system's text styles, so words follow the size someone chose.

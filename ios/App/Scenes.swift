@@ -11,6 +11,7 @@ enum Scenes {
         case "long", "long-info": source = long()
         case "many": source = many()
         case "files": source = files()
+        case "formatted": source = formatted()
         case "full-list": source = SampleSource(name: "Sam", chats: [Sample.kart] + (0..<4).flatMap { n in Sample.others.map { var c = $0; c.id += "-\(n)"; return c } })
         case "failed": source = SampleSource(shut: ChatProblem(code: "failed", message: "Your chats couldn’t be opened."))
         default: source = Sample.source(fresh: scene == "empty")
@@ -40,7 +41,7 @@ enum Scenes {
             case "paused-draft": store.show("kart"); store.setPaused("kart", true); store.keep.drafts["kart"] = "Nobody wake Finch, but what if the last corner had a windmill you could drift through?\nI can sketch it tonight."
             case "paused-info": store.show("kart"); store.setPaused("kart", true); store.showsInfo = true
             case "left": store.show("kart"); await store.leave()
-            case "long", "many", "files": store.show("kart")
+            case "long", "many", "files", "formatted": store.show("kart")
             case "replies":
                 store.show("kart")
                 for (id, name, text) in [("k5", "Lee", "Nice."), ("k5", "Robin", "That was the one I worried about."), ("k6", "Wren", "Done. It’s in build 49.")] {
@@ -71,6 +72,29 @@ enum Scenes {
         let last = talk.count - 1
         talk[last].text = ""; talk[last].files = [Attachment(id: "corner", name: "corner.png", type: "image/png", size: 482_113, picture: true, width: 1200, height: 800)]
         talk[talk.lastIndex { $0.id == "k5" }!].files = [Attachment(id: "laps", name: "laps-build-48.csv", size: 48_200)]
+        return SampleSource(name: "Sam", chats: [Sample.kart] + Sample.others, messages: ["kart": talk])
+    }
+
+    /// Everything someone can write: a heading, a link, a quote, code, a table and a list.
+    private static func formatted() -> SampleSource {
+        var talk = Sample.kartTalk
+        let last = talk.count - 1
+        talk[last].text = """
+        ## What changed
+        I raised `drift_grip`, following [the plan](https://example.org/plan). See also [example.com](https://example.org/elsewhere).
+        > Can we fix that before Friday’s build?
+        > It slides on the last corner.
+
+        ```python
+        # Grip on the last corner
+        kart = {"drift_grip": 0.7}  # was 0.55
+        ```
+        | Idea | Clean laps |
+        |:--|--:|
+        | Slow the kart down | 91% |
+        | **Raise the grip** | 94% |
+        1. Play it ten times
+        """
         return SampleSource(name: "Sam", chats: [Sample.kart] + Sample.others, messages: ["kart": talk])
     }
 

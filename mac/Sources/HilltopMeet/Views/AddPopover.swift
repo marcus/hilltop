@@ -102,7 +102,7 @@ struct AddPopover: View {
         Task { await work(); working = false }
     }
     private func copy(_ text: String, as what: String) {
-        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string)
+        Clipboard.copy(text)
         copied = what
         AccessibilityNotification.Announcement("Copied").post()
     }

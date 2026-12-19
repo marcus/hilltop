@@ -46,6 +46,8 @@ public final class ChatStore {
     /// One panel at a time, so this closes a thread.
     public var showsInfo = false { didSet { if showsInfo { if let id = selection, keep.threads[id] != nil { keep.threads[id] = nil }; refreshLinks(); refreshAttention() } } }
     public var adding: AddPopover?
+    /// Where you're writing now, for the Format menu.
+    public internal(set) var formatting: Writing?
     /// The last thing that went wrong, shown until the next action.
     public var problem: String? { didSet { problemThread = nil } }
     /// The thread it went wrong in, if it did.

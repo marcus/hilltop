@@ -4,36 +4,70 @@ import Foundation
 enum MessageBlock: Equatable {
     case heading(String)
     case paragraph(String)
+    case quote(String)
     case list([Item])
-    case code(String)
+    case code(String, language: String)
+    case table(Table)
 
     struct Item: Equatable { let marker: String, text: String; var depth = 0 }
+    struct Table: Equatable {
+        enum Edge { case leading, center, trailing }
+        var header: [String], edges: [Edge], rows: [[String]]
+        var cells: Int { header.count * (rows.count + 1) }
+        /// In columns, for a font where every letter is as wide.
+        var typed: String {
+            let all = [header] + rows, widths = header.indices.map { c in min(all.map { $0[c].count }.max() ?? 0, 40) }
+            return all.map { row in zip(row, widths).map { $0 + String(repeating: " ", count: max(0, $1 - $0.count)) }.joined(separator: "  ") }.joined(separator: "\n")
+        }
+    }
+    /// How many views it takes. Thousands of them would hold up everyone's app, or stop it.
+    var pieces: Int {
+        switch self {
+        case .list(let items): items.count
+        case .table(let table): table.cells > Self.mostCells ? 1 : table.cells
+        default: 1
+        }
+    }
+    static let mostCells = 400, mostPieces = 1000
 
     static func parse(_ text: String) -> [MessageBlock] {
-        var out: [MessageBlock] = [], paragraph: [String] = [], items: [Item] = [], code: [String]?
+        var out: [MessageBlock] = [], paragraph: [String] = [], items: [Item] = [], said: [String] = [], code: [String]?, fence = "", language = ""
         func flush() {
             if !paragraph.isEmpty { out.append(.paragraph(paragraph.joined(separator: "\n"))); paragraph = [] }
             if !items.isEmpty { out.append(.list(items)); items = [] }
+            if !said.isEmpty { out.append(.quote(said.joined(separator: "\n"))); said = [] }
         }
-        for line in text.components(separatedBy: "\n") {
-            if line.hasPrefix("```") {
-                if let done = code { out.append(.code(done.joined(separator: "\n"))); code = nil } else { flush(); code = [] }
-            } else if code != nil {
-                code?.append(line)
+        let lines = text.components(separatedBy: "\n")
+        var next = 0
+        while next < lines.count {
+            let line = lines[next]
+            next += 1
+            if let soFar = code {
+                // Only the marks that opened it close it, so code can hold shorter ones.
+                let marks = line.trimmingCharacters(in: .whitespaces)
+                if marks.hasPrefix(fence), marks.allSatisfy({ $0 == "`" }) { out.append(.code(soFar.joined(separator: "\n"), language: language)); code = nil } else { code?.append(line) }
+            } else if let opens = RichText.fence(line) {
+                flush(); code = []; fence = opens
+                language = String(line.dropFirst(opens.count).trimmingCharacters(in: .whitespaces).prefix { !$0.isWhitespace })
+            } else if line.hasPrefix("> ") || line == ">" {
+                if said.isEmpty { flush() }
+                said.append(String(line.dropFirst(2)))
+            } else if let table = table(lines[(next - 1)...]) {
+                flush(); out.append(.table(table)); next += table.rows.count + 1
             } else if let title = heading(line) {
                 flush(); out.append(.heading(title))
             } else if let item = item(line) {
-                if !paragraph.isEmpty { flush() }
+                if items.isEmpty { flush() }
                 items.append(item)
             } else if line.trimmingCharacters(in: .whitespaces).isEmpty {
                 flush()
             } else {
-                if !items.isEmpty { flush() }
+                if paragraph.isEmpty { flush() }
                 paragraph.append(line)
             }
         }
         // A fence that never closes is still code.
-        if let code { out.append(.code(code.joined(separator: "\n"))) }
+        if let code { out.append(.code(code.joined(separator: "\n"), language: language)) }
         flush()
         return out
     }
@@ -43,9 +77,10 @@ enum MessageBlock: Equatable {
     private static func firstWords(_ text: String) -> String {
         for block in parse(text) {
             switch block {
-            case .heading(let t), .paragraph(let t): return String(inline(t).characters).replacingOccurrences(of: "\n", with: " ")
+            case .heading(let t), .paragraph(let t), .quote(let t): return String(inline(t).characters).replacingOccurrences(of: "\n", with: " ")
             case .list(let items): return String(inline(items[0].text).characters)
-            case .code(let c): return c.components(separatedBy: "\n").first ?? ""
+            case .code(let c, _): return c.components(separatedBy: "\n").first ?? ""
+            case .table(let t): return t.header.map { String(inline($0).characters) }.joined(separator: ", ")
             }
         }
         return ""
@@ -53,11 +88,18 @@ enum MessageBlock: Equatable {
 
     /// All of it, for VoiceOver.
     static func spoken(_ text: String) -> String {
+        // Nobody listens to all of a very long one, and this is worked out each time it's drawn.
+        guard text.utf8.count <= 20_000 else { return text }
+        return spokenParts(text)
+    }
+    private static func spokenParts(_ text: String) -> String {
         parse(text).map { block in
             switch block {
             case .heading(let t), .paragraph(let t): return String(inline(t).characters)
             case .list(let items): return items.map { String(inline($0.text).characters) }.joined(separator: ". ")
-            case .code(let c): return "Code: \(c)"
+            case .quote(let t): return "Quote: " + String(inline(t).characters)
+            case .code(let c, _): return "Code: \(c)"
+            case .table(let t): return "Table: " + ([t.header] + t.rows).map { $0.map { String(inline($0).characters) }.joined(separator: ", ") }.joined(separator: ". ")
             }
         }.joined(separator: "\n")
     }
@@ -71,10 +113,40 @@ enum MessageBlock: Equatable {
         }
     }
 
+    /// Two lines or more: names, dashes, then rows.
+    private static func table(_ lines: ArraySlice<String>) -> Table? {
+        guard lines.count >= 2, let first = lines.first, first.contains("|") else { return nil }
+        let header = cells(first), dashes = cells(lines[lines.startIndex + 1])
+        guard header.count == dashes.count, header.count <= 30, lines[lines.startIndex + 1].contains("|") || header.count == 1 else { return nil }
+        var edges: [Table.Edge] = []
+        for d in dashes {
+            guard d.contains("-"), d.drop(while: { $0 == ":" }).drop(while: { $0 == "-" }).allSatisfy({ $0 == ":" }) else { return nil }
+            edges.append(d.hasPrefix(":") && d.hasSuffix(":") ? .center : d.hasSuffix(":") ? .trailing : .leading)
+        }
+        let rows = lines.dropFirst(2).prefix { $0.contains("|") && RichText.fence($0) == nil }
+            .map { row in let c = cells(row); return (0..<header.count).map { $0 < c.count ? c[$0] : "" } }
+        return Table(header: header, edges: edges, rows: rows)
+    }
+    /// A | inside code or after a \ belongs to the words.
+    private static func cells(_ line: String) -> [String] {
+        var out = [""], inCode = false, skip = false
+        for c in line.trimmingCharacters(in: .whitespaces) {
+            if skip { out[out.count - 1] += c == "|" ? "|" : "\\" + String(c); skip = false; continue }
+            if c == "\\", !inCode { skip = true; continue }
+            if c == "`" { inCode.toggle() }
+            if c == "|", !inCode { out.append("") } else { out[out.count - 1].append(c) }
+        }
+        if skip { out[out.count - 1] += "\\" }
+        out = out.map { $0.trimmingCharacters(in: .whitespaces) }
+        if out.count > 1, out.first == "" { out.removeFirst() }
+        if out.count > 1, out.last == "" { out.removeLast() }
+        return out
+    }
+
     private static func heading(_ line: String) -> String? {
-        let marks = line.prefix { $0 == "#" }
-        guard (1...6).contains(marks.count), line.dropFirst(marks.count).hasPrefix(" ") else { return nil }
-        return String(line.dropFirst(marks.count + 1))
+        let (block, title) = RichText.block(line)
+        if case .heading = block { return title }
+        return nil
     }
 
     private static func item(_ source: String) -> Item? {

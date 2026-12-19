@@ -4,6 +4,11 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- Formatting shows as you type, and the symbols step aside. Bold, italics, lists, quotes, links and code look the way everyone will read them. There’s a row of buttons under your words, a **Format** menu, and shortcuts such as ⌘B and ⌘I. ⌘Z gives the symbols back.
+- Paste several lines of code and they become a code block. Return makes a new line in it, and ⌘Return sends.
+- Messages show quotes, tables and colored code. Point at code to copy it, and at a link to see where it goes. A copied message keeps its formatting in places that have any.
+- **Chat Info** is ⌥⌘I now, because ⌘I is italic.
+
 ## 0.12.1 · December 18, 2026
 
 - Messages with pictures or files now arrive in the order you sent them, also after you’ve been offline. When one is ready before an earlier one, it says **Waiting to send** until its turn.

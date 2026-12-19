@@ -34,12 +34,12 @@ struct PhoneMessage: View {
         .animation(motion.quick, value: message.pending == true)
         .contentShape(Rectangle()).contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12, style: .continuous))
         .contextMenu {
-            Button("Copy", systemImage: "doc.on.doc") { Clipboard.copy(message.text) }
+            Button("Copy", systemImage: "doc.on.doc") { Clipboard.copy(markdown: message.text) }
             Button("Select Text", systemImage: "selection.pin.in.out") { selecting = true }
         }
         .sheet(isPresented: $selecting) { SelectText(text: message.text) }
         .accessibilityElement(children: .ignore).accessibilityLabel(spoken).accessibilityAddTraits(.isStaticText)
-        .accessibilityAction(named: "Copy") { Clipboard.copy(message.text) }
+        .accessibilityAction(named: "Copy") { Clipboard.copy(markdown: message.text) }
     }
 
     private var isMe: Bool { message.from?.isMe == true }
@@ -107,18 +107,33 @@ private struct SelectText: View {
     }
 }
 
-/// A message's paragraphs, lists and code, in the sizes someone has chosen for their phone.
+/// A message's paragraphs, lists, quotes, tables and code, in the sizes someone has chosen for their phone.
 struct PhoneText: View {
     @Environment(\.theme) private var theme
     @ScaledMetric(relativeTo: .body) private var digit = 10.0
+    @ScaledMetric(relativeTo: .body) private var mark = 18.0
     let text: String, names: [String]
 
     var body: some View {
+        let blocks = MessageBlock.parse(text)
+        Group {
+            // As it was written, when drawing all of it would hold up the app.
+            if blocks.reduce(0, { $0 + $1.pieces }) > MessageBlock.mostPieces { Text(text).fixedSize(horizontal: false, vertical: true) } else { drawn(blocks) }
+        }
+        .font(.message).foregroundStyle(Color(theme.ink))
+    }
+
+    private func drawn(_ blocks: [MessageBlock]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(MessageBlock.parse(text).enumerated()), id: \.offset) { _, block in
+            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 switch block {
-                case .heading(let t): Text(MessageBlock.inline(t)).font(.heading).fixedSize(horizontal: false, vertical: true)
+                case .heading(let t): line(t).font(.heading)
                 case .paragraph(let t): line(t)
+                case .quote(let t):
+                    HStack(alignment: .firstTextBaseline, spacing: 0) {
+                        Text("“").font(.panelTitle).frame(width: mark, height: mark, alignment: .leading).accessibilityHidden(true)
+                        line(t)
+                    }.foregroundStyle(Color(theme.secondary))
                 case .list(let items):
                     let widest = CGFloat(items.map(\.marker.count).max() ?? 1)
                     VStack(alignment: .leading, spacing: 6) {
@@ -129,28 +144,13 @@ struct PhoneText: View {
                             }.padding(.leading, CGFloat(item.depth) * 16)
                         }
                     }
-                case .code(let code):
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        Text(code).font(.code).lineSpacing(2).fixedSize().padding(12)
-                    }
-                    .background(Color(theme.code), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                case .code(let code, let language): CodeBlock(code: code, language: language)
+                case .table(let table) where table.cells > MessageBlock.mostCells: CodeBlock(code: table.typed, language: "text")
+                case .table(let table): MessageTable(table: table, names: names)
                 }
             }
         }
-        .font(.message).foregroundStyle(Color(theme.ink))
     }
 
-    private func line(_ t: String) -> some View { Text(mentions(in: MessageBlock.inline(t))).lineSpacing(2).fixedSize(horizontal: false, vertical: true) }
-
-    private func mentions(in source: AttributedString) -> AttributedString {
-        var s = source
-        for name in names where !name.isEmpty {
-            var from = s.startIndex
-            while let r = s[from...].range(of: "@\(name)", options: .caseInsensitive) {
-                s[r].foregroundColor = Color(theme.accent); s[r].font = .name
-                from = r.upperBound
-            }
-        }
-        return s
-    }
+    private func line(_ t: String) -> some View { Words(text: t, names: names) }
 }

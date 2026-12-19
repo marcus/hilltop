@@ -1,0 +1,181 @@
+import SwiftUI
+
+/// What someone wrote, laid out as paragraphs, quotes, lists, tables and code.
+struct MessageText: View {
+    @Environment(\.theme) private var theme
+    let text: String
+    let names: [String]
+
+    @Environment(\.inThread) private var thread
+    /// A thread has no reply arrow to stand clear of.
+    private var beside: CGFloat { thread == nil ? Metrics.beside : 0 }
+
+    var body: some View {
+        let blocks = MessageBlock.parse(text)
+        Group {
+            // As it was written, when drawing all of it would hold up the app.
+            if blocks.reduce(0, { $0 + $1.pieces }) > MessageBlock.mostPieces { Text(text).fixedSize(horizontal: false, vertical: true) } else { drawn(blocks) }
+        }
+        .font(.message).foregroundStyle(Color(theme.ink)).textSelection(.enabled)
+        .environment(\.openURL, OpenURLAction { Links.opens($0) ? .systemAction : .discarded })
+    }
+
+    private func drawn(_ blocks: [MessageBlock]) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                switch block {
+                case .heading(let t): Words(text: t, names: names).font(.heading)
+                case .paragraph(let t): Words(text: t, names: names)
+                case .quote(let t):
+                    HStack(alignment: .firstTextBaseline, spacing: 0) {
+                        Text("“").font(.panelTitle).frame(width: 16, height: 14, alignment: .leading).accessibilityHidden(true)
+                        Words(text: t, names: names)
+                    }.foregroundStyle(Color(theme.secondary))
+                case .list(let items):
+                    let widest = items.map(\.marker.count).max() ?? 1
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(item.marker).monospacedDigit().foregroundStyle(Color(theme.secondary)).frame(width: CGFloat(widest) * 8, alignment: .trailing)
+                                Words(text: item.text, names: names)
+                            }.padding(.leading, CGFloat(item.depth) * 16)
+                        }
+                    }
+                case .code(let code, let language): CodeBlock(code: code, language: language).padding(.trailing, beside)
+                case .table(let table) where table.cells > MessageBlock.mostCells: CodeBlock(code: table.typed, language: "text").padding(.trailing, beside)
+                case .table(let table): MessageTable(table: table, names: names)
+                }
+            }
+        }
+    }
+}
+
+/// A line or a paragraph, with its formatting, mentions and links.
+struct Words: View {
+    @Environment(\.theme) private var theme
+    let text: String
+    let names: [String]
+
+    var body: some View {
+        let words = shown
+        let links = words.runs[\.link].compactMap { link, range in link.map { (String(words[range].characters), Links.shown($0)) } }
+        // Where each link goes, unless the words already say so.
+        let places = links.filter { $0.0 != $0.1 }.map { links.count == 1 ? $0.1 : "\($0.0): \($0.1)" }.joined(separator: "\n")
+        Text(words).lineSpacing(3).fixedSize(horizontal: false, vertical: true).modifier(Tip(text: places))
+    }
+
+    private var shown: AttributedString {
+        let source = MessageBlock.inline(text)
+        var s = AttributedString()
+        // A link is one thing, however many styles its words have.
+        for (link, range) in source.runs[\.link] {
+            let opens = link.map(Links.opens) ?? false
+            for run in source[range].runs {
+                var part = AttributedString(source[run.range])
+                if run.inlinePresentationIntent?.contains(.code) == true { part.font = .code; part.backgroundColor = Color(theme.code) }
+                if opens { part.foregroundColor = Color(theme.accent) } else { part.link = nil }
+                s += part
+            }
+            // Words that name one place and go to another say where they really go.
+            if opens, let link, let real = Links.differs(words: String(source[range].characters), url: link) { s += AttributedString(" (\(real))") }
+        }
+        for name in names where !name.isEmpty {
+            var from = s.startIndex
+            while let r = s[from...].range(of: "@\(name)", options: .caseInsensitive) {
+                s[r].foregroundColor = Color(theme.accent); s[r].font = .name
+                from = r.upperBound
+            }
+        }
+        return s
+    }
+}
+
+private struct Tip: ViewModifier {
+    let text: String
+    @ViewBuilder func body(content: Content) -> some View { if text.isEmpty { content } else { content.help(text) } }
+}
+
+/// Code, with its own sideways scroll and a button to copy it.
+struct CodeBlock: View {
+    @Environment(\.theme) private var theme
+    let code: String
+    let language: String
+    @State private var hovering = false
+    @State private var copied = false
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            Coloring(code: code, language: language).font(.code).lineSpacing(2).fixedSize().padding(.horizontal, 14).padding(.vertical, 9)
+        }
+        .background(Color(theme.code), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(alignment: .topTrailing) {
+            if hovering || copied {
+                ToolButton(copied ? "Copied" : "Copy Code", symbol: copied ? "checkmark" : "doc.on.doc") { Clipboard.copy(code); copied = true }
+                    .background(Color(theme.code), in: Circle()).padding(3)
+            }
+        }
+        .onHover { hovering = $0 }
+        .task(id: copied) { if copied { try? await Task.sleep(for: .seconds(1.5)); copied = false } }
+    }
+
+    /// On its own, so pointing at the code doesn't color it again.
+    private struct Coloring: View {
+        @Environment(\.theme) private var theme
+        let code: String
+        let language: String
+        var body: some View {
+            var text = AttributedString(), at = 0
+            let letters = Array(code)
+            for span in CodeColors.spans(code, language: language) {
+                text += AttributedString(String(letters[at..<span.range.lowerBound]))
+                var part = AttributedString(String(letters[span.range]))
+                part.foregroundColor = Color(color(span.kind))
+                text += part; at = span.range.upperBound
+            }
+            return Text(text + AttributedString(String(letters[at...])))
+        }
+        private func color(_ kind: CodeColors.Kind) -> UInt32 {
+            switch kind {
+            case .comment: theme.secondary
+            case .string: theme.codeString
+            case .number: theme.codeNumber
+            case .word: theme.codeWord
+            }
+        }
+    }
+}
+
+/// Rows and columns, with a line under each row. One that's too wide scrolls sideways.
+struct MessageTable: View {
+    @Environment(\.theme) private var theme
+    let table: MessageBlock.Table
+    let names: [String]
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            grid(nil).fixedSize()
+            if table.header.count <= 4 { grid(nil) } else { ScrollView(.horizontal, showsIndicators: false) { grid(200) } }
+        }
+        .padding(.vertical, 5)
+    }
+
+    private func grid(_ widest: CGFloat?) -> some View {
+        Grid(alignment: .topLeading, horizontalSpacing: 20, verticalSpacing: 6) {
+            row(table.header, widest).font(.name)
+            ForEach(Array(table.rows.enumerated()), id: \.offset) { _, cells in
+                Rectangle().fill(Color(theme.divider)).frame(height: 1).gridCellUnsizedAxes(.horizontal)
+                row(cells, widest)
+            }
+        }
+    }
+    private func row(_ cells: [String], _ widest: CGFloat?) -> some View {
+        GridRow {
+            ForEach(Array(cells.enumerated()), id: \.offset) { i, cell in
+                Words(text: cell, names: names)
+                    .multilineTextAlignment(table.edges[i] == .trailing ? .trailing : table.edges[i] == .center ? .center : .leading)
+                    .frame(maxWidth: widest, alignment: .leading)
+                    .gridColumnAlignment(table.edges[i] == .trailing ? .trailing : table.edges[i] == .center ? .center : .leading)
+            }
+        }
+    }
+}

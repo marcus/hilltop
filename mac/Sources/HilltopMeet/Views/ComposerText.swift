@@ -2,12 +2,14 @@
 import AppKit
 import SwiftUI
 
-/// The text area of the composer. Return sends, Shift-Return or Option-Return starts a new line.
+/// The text area of the composer. Return sends, Shift-Return or Option-Return starts a new line. In a block of code
+/// Return starts a new line too, and Command-Return sends from anywhere. The text is Markdown, which nobody sees.
 struct ComposerText: NSViewRepresentable {
     @Binding var text: String
     @Binding var height: CGFloat
     var label: String
-    var ink: NSColor
+    var theme: Theme
+    var writing: Writing
     /// What follows an @ at the insertion point, or nil.
     @Binding var mention: String?
     /// Set to finish the mention being typed.
@@ -18,9 +20,9 @@ struct ComposerText: NSViewRepresentable {
     /// Offered Up, Down, Return, Tab and Escape first while names are showing. Returns true if it used the key.
     var onMenuKey: (MenuKey) -> Bool
     var onCancel: () -> Void
+    var onFocus: (Bool) -> Void = { _ in }
     /// Offered a paste first, or asked if it would take it. Returns true if it does.
     var onPaste: (NSPasteboard, _ doIt: Bool) -> Bool = { _, _ in false }
-    var onFocus: () -> Void = {}
 
     enum MenuKey { case up, down, accept, cancel }
     static let font = NSFont.message
@@ -28,79 +30,131 @@ struct ComposerText: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = FocusingTextView.scrollableTextView(), view = scroll.documentView as! NSTextView
+        let scroll = FocusingTextView.scrollableTextView(), view = scroll.documentView as! FocusingTextView
         scroll.drawsBackground = false; scroll.hasVerticalScroller = false; scroll.borderType = .noBorder
         view.delegate = context.coordinator
-        view.drawsBackground = false; view.isRichText = false; view.allowsUndo = true; view.font = Self.font
-        view.textContainerInset = NSSize(width: 0, height: 9); view.textContainer?.lineFragmentPadding = 0
-        view.isAutomaticQuoteSubstitutionEnabled = false; view.isAutomaticDashSubstitutionEnabled = false
+        view.drawsBackground = false; view.isRichText = true; view.importsGraphics = false; view.usesFontPanel = false; view.allowsUndo = true; view.font = Self.font
+        view.textContainerInset = NSSize(width: 0, height: 7.5); view.textContainer?.lineFragmentPadding = 0
+        view.isAutomaticQuoteSubstitutionEnabled = false; view.isAutomaticDashSubstitutionEnabled = false; view.isAutomaticLinkDetectionEnabled = false
+        if #available(macOS 15, *) { view.allowedWritingToolsResultOptions = .plainText }
+        view.theme = theme; view.insertionPointColor = NSColor(Color(theme.ink))
+        let c = context.coordinator
+        view.onFormats = { [weak view] in if let view { c.report(view) } }
+        view.onLink = { [weak view] in if let view { c.askForLink(view) } }
+        view.onSend = { c.parent.onSend() }
+        view.onFocus = { now in DispatchQueue.main.async { c.parent.onFocus(now) } }
         view.setAccessibilityLabel(label)
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        let view = scroll.documentView as! NSTextView, c = context.coordinator
+        let view = scroll.documentView as! FocusingTextView, c = context.coordinator
         c.parent = self
-        (view as? FocusingTextView)?.onPaste = onPaste; (view as? FocusingTextView)?.onFocus = onFocus
-        view.textColor = ink; view.insertionPointColor = ink
-        if view.string != text, !view.hasMarkedText() {
-            view.string = text
+        view.onPaste = onPaste
+        view.theme = theme
+        writing.apply = { [weak view] format in
+            guard let view else { return }
+            view.window?.makeFirstResponder(view); view.apply(format)
+        }
+        if c.shown != text, !view.hasMarkedText() {
+            c.shown = text
+            view.show(text)
             // What was typed before is gone, so there is nothing to undo into.
             view.breakUndoCoalescing(); c.undo.removeAllActions()
-            view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
         }
         if let name = completion { DispatchQueue.main.async { c.complete(name, in: view) } }
         if c.focused != focusToken {
             c.focused = focusToken
-            (view as? FocusingTextView)?.wantsFocus = focusToken != nil
+            view.wantsFocus = focusToken != nil
         }
         DispatchQueue.main.async { c.measure(view) }
     }
 
     /// A new chat brings a new text area, which isn't in the window yet when it is first asked to take the keyboard.
-    final class FocusingTextView: NSTextView {
+    final class FocusingTextView: RichTextView {
+        var onSend: () -> Void = {}, onFocus: (Bool) -> Void = { _ in }
+        override func becomeFirstResponder() -> Bool { let took = super.becomeFirstResponder(); if took { onFocus(true) }; return took }
+        override func resignFirstResponder() -> Bool { let gave = super.resignFirstResponder(); if gave { onFocus(false) }; return gave }
+        override func performKeyEquivalent(with event: NSEvent) -> Bool {
+            guard window?.firstResponder === self, !hasMarkedText(), event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command, event.charactersIgnoringModifiers == "\r" else { return super.performKeyEquivalent(with: event) }
+            onSend()
+            return true
+        }
+        /// A little more room above the words than below, where the buttons are.
+        override var textContainerOrigin: NSPoint { NSPoint(x: 0, y: 9) }
+        /// The box grows just after the words do. What scrolled away to show the last line comes back.
+        override func resize(withOldSuperviewSize old: NSSize) {
+            super.resize(withOldSuperviewSize: old)
+            guard let clip = superview as? NSClipView else { return }
+            let origin = clip.constrainBoundsRect(clip.bounds).origin
+            if origin != clip.bounds.origin { clip.scroll(to: origin); enclosingScrollView?.reflectScrolledClipView(clip) }
+            // Files, a thread or Chat Info can take some of its room.
+            if clip.frame.height < old.height || clip.frame.width != old.width, window?.firstResponder === self { scrollRangeToVisible(selectedRange()) }
+        }
         var wantsFocus = false { didSet { claim() } }
         var onPaste: (NSPasteboard, Bool) -> Bool = { _, _ in false }
-        var onFocus: () -> Void = {}
-        override func becomeFirstResponder() -> Bool { let took = super.becomeFirstResponder(); if took { onFocus() }; return took }
-        var board = NSPasteboard.general
-        override func paste(_ sender: Any?) { if !onPaste(board, true) { super.paste(sender) } }
+        override func paste(_ sender: Any?) { if !onPaste(Clipboard.board, true) { super.paste(sender) } }
         override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
-            item.action == #selector(paste(_:)) && onPaste(board, false) || super.validateUserInterfaceItem(item)
+            item.action == #selector(paste(_:)) && onPaste(Clipboard.board, false) || super.validateUserInterfaceItem(item)
         }
         override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); claim() }
         private func claim() {
             guard wantsFocus, window != nil else { return }
             wantsFocus = false
-            DispatchQueue.main.async { [weak self] in if let self { self.window?.makeFirstResponder(self) } }
+            // A long draft opens where you'd go on writing.
+            DispatchQueue.main.async { [weak self] in if let self { self.window?.makeFirstResponder(self); self.scrollRangeToVisible(self.selectedRange()) } }
         }
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: ComposerText
         var focused: AnyHashable?
+        /// The Markdown in the text area now, so only someone else's change replaces it.
+        var shown = ""
+        private var popover: NSPopover?
         let undo = UndoManager()
         init(_ parent: ComposerText) { self.parent = parent }
         func undoManager(for view: NSTextView) -> UndoManager? { undo }
 
         func textDidChange(_ note: Notification) {
-            guard let view = note.object as? NSTextView else { return }
-            parent.text = view.string
+            guard let view = note.object as? RichTextView else { return }
+            shown = view.markdown
+            parent.text = shown
             measure(view); look(view)
         }
         func textViewDidChangeSelection(_ note: Notification) { if let view = note.object as? NSTextView { look(view) } }
 
+        @MainActor func report(_ view: RichTextView) {
+            guard parent.writing.on != view.formats else { return }
+            // This can come while SwiftUI is updating the view.
+            DispatchQueue.main.async { [weak view] in if let view, self.parent.writing.on != view.formats { self.parent.writing.on = view.formats } }
+        }
+
+        @MainActor func askForLink(_ view: RichTextView) {
+            guard let window = view.window else { return }
+            let here = view.linkHere, range = view.linkTarget, spot = view.convert(window.convertFromScreen(view.firstRect(forCharacterRange: range, actualRange: nil)), from: nil)
+            let popover = NSPopover()
+            popover.behavior = .transient
+            popover.contentViewController = NSHostingController(rootView: LinkField(address: here?.address ?? "", exists: here != nil) { [weak view, weak popover] address in
+                popover?.close()
+                guard let view else { return }
+                view.window?.makeFirstResponder(view); view.setLink(address)
+            }.modifier(Themed()))
+            popover.show(relativeTo: spot.width < 1 ? spot.insetBy(dx: -1, dy: 0) : spot, of: view, preferredEdge: .maxY)
+            self.popover = popover
+        }
+
         func measure(_ view: NSTextView) {
             guard let manager = view.layoutManager, let container = view.textContainer else { return }
             manager.ensureLayout(for: container)
-            let h = min(max(manager.usedRect(for: container).height + 18, 34), 180)
+            let h = min(max(manager.usedRect(for: container).height + 15, 34), 220)
             if abs(parent.height - h) > 0.5 { parent.height = h }
         }
 
         /// The range of an unfinished @name ending at the insertion point.
         private func mentionRange(_ view: NSTextView) -> NSRange? {
             let sel = view.selectedRange(), s = view.string as NSString
-            guard sel.length == 0, !view.hasMarkedText() else { return nil }
+            guard sel.length == 0, !view.hasMarkedText(), (view as? RichTextView)?.isInCode != true else { return nil }
             let at = s.range(of: "@", options: .backwards, range: NSRange(location: 0, length: sel.location))
             guard at.location != NSNotFound, sel.location - at.location <= 40 else { return nil }
             if at.location > 0, let before = UnicodeScalar(s.character(at: at.location - 1)), CharacterSet.alphanumerics.contains(before) { return nil }
@@ -119,17 +173,21 @@ struct ComposerText: NSViewRepresentable {
         }
 
         func textView(_ view: NSTextView, doCommandBy command: Selector) -> Bool {
+            guard let view = view as? RichTextView else { return false }
             switch command {
             case #selector(NSResponder.insertNewline(_:)):
                 if parent.onMenuKey(.accept) { return true }
-                if NSApp.currentEvent?.modifierFlags.contains(.shift) == true { view.insertNewlineIgnoringFieldEditor(nil) } else { parent.onSend() }
+                if NSApp.currentEvent?.modifierFlags.contains(.shift) == true || view.isInCode { view.newLine() } else { parent.onSend() }
                 return true
+            case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)), #selector(NSResponder.insertLineBreak(_:)): view.newLine(); return true
             case #selector(NSResponder.insertTab(_:)):
-                if !parent.onMenuKey(.accept) { view.window?.selectNextKeyView(nil) }
+                if !parent.onMenuKey(.accept), !view.indent(1) { view.window?.selectNextKeyView(nil) }
                 return true
-            case #selector(NSResponder.insertBacktab(_:)): view.window?.selectPreviousKeyView(nil); return true
-            case #selector(NSResponder.moveUp(_:)): return parent.onMenuKey(.up)
-            case #selector(NSResponder.moveDown(_:)): return parent.onMenuKey(.down)
+            case #selector(NSResponder.insertBacktab(_:)):
+                if !view.indent(-1) { view.window?.selectPreviousKeyView(nil) }
+                return true
+            case #selector(NSResponder.moveUp(_:)): return parent.onMenuKey(.up) || view.leaveCode(down: false)
+            case #selector(NSResponder.moveDown(_:)): return parent.onMenuKey(.down) || view.leaveCode(down: true)
             case #selector(NSResponder.cancelOperation(_:)):
                 if !parent.onMenuKey(.cancel) { parent.onCancel() }
                 return true
