@@ -59,6 +59,10 @@ enum Scenes {
             case "badlink": store.joining = .init(link: ""); await store.open(link: "hello")
             case "chat": store.show("kart")
             case "draft": store.show("kart"); store.keep.drafts["kart"] = "I can draw the skid marks tonight.\nThen we can try it on Friday."
+            case "writing": store.show("kart"); store.keep.drafts["kart"] = halfWritten
+            case "writing-code": store.show("kart"); store.keep.drafts["kart"] = "> It slides on the last corner.\nThis one holds:\n```\nkart[\"drift_grip\"] = 0.7\nkart[\"camber\"] = 4\n```"
+            case "writing-list": store.show("kart"); store.keep.drafts["kart"] = "- "
+            case "writing-thread": store.show("kart"); store.reply(to: "k1"); store.keep.drafts["kart/k1"] = halfWritten
             case "info": store.show("kart"); _ = await store.makeLink(sharingEverything: false); store.showsInfo = true
             case "add": store.show("kart"); try? await Task.sleep(for: .milliseconds(300)); store.adding = .both
             case "info-link": store.show("kart"); store.showsInfo = true; try? await Task.sleep(for: .seconds(1)); await store.open(link: Sample.link)
@@ -152,6 +156,8 @@ enum Scenes {
         }
     }
     @MainActor private static let art = try! Art()
+
+    private static let halfWritten = "The last corner is **much** better. I changed `drift_grip` and *both* gates, as in [the plan](https://example.org/plan):\n1. Raise the grip\n2. Move the second gate"
 
     /// Everything someone can write: a heading, a link, a quote, code, a table and a list.
     private static func formatted() -> SampleSource {

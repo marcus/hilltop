@@ -27,6 +27,14 @@ The profile holds the keys to your chats, so it stays out of iCloud and computer
 - **Leaving during an upload.** The app goes on sending for as long as iOS allows, which is about half a minute. Then it stops between two pieces, and goes on after the last one that arrived when you open it again. A download stops when you leave, unless something of yours is still going out. Pictures on screen start again when you’re back, and a file waits for another tap. iOS 26 has a way to ask for longer, with its own progress on the lock screen. It needs a real iPhone to build and judge.
 - **Memory.** iOS ends an app that takes too much. Pictures are opened one after another when they're large, and only the one you look at is held in full.
 
+## Writing
+
+Formatting shows as you type, by the Mac's rules: both apps read them from `Typing.swift` and take their looks from `WritingLook.swift`. A test types the same keys into both and expects the same message.
+
+iOS changes the words in more ways than a Mac does: swiping, dictation, autocorrect, and input methods that decide later what the letters are. Some of those lose the formatting, and none say all of what they did. So the iPhone keeps its own record of what is being written (`Written.swift`). After each change it compares the words, works out what is new and gives it its formatting. Then the text view shows it. While an input method is still deciding, nothing is touched. Undo is kept in the same record, because the system's own steps would bring back words without their formatting.
+
+The text view is the system's own, so everything else about typing is too. `make ios-check` writes in it on a Mac without a simulator.
+
 ## Notifications
 
 iOS has to be told by Apple's push service that something happened. Hilltop's server can't read messages, so it can't decide what is worth telling you. Three things follow.
@@ -125,5 +133,6 @@ Apple asks every app about encryption before anyone can install a build, testers
 5. Files and pictures from the photo picker, the camera, Files and paste. Done on 19 December 2026.
 6. Notifications, after part 3 of [several devices](devices.md#order-of-work).
 7. Links that open the app, and the join page's way to TestFlight.
-8. Each thing the Mac app gains, as it lands. The row of formatting buttons sits above the keyboard.
-9. Apple's beta review for a public link, once [one person can use several devices](devices.md).
+8. Formatting as you type, with a row of buttons above the keyboard. Done on 19 December 2026.
+9. Each thing the Mac app gains, as it lands.
+10. Apple's beta review for a public link, once [one person can use several devices](devices.md).

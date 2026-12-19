@@ -161,6 +161,33 @@ import XCTest
         keep("left")
     }
 
+    /// Formatting shows as you type, also from the buttons above the keyboard, and goes with the message.
+    func testFormattingShowsAsYouWrite() throws {
+        app.launchEnvironment["HILLTOP_SCENE"] = "chat"; app.launch()
+        let box = app.textViews["message"], bold = app.buttons["Bold"], keyboard = app.keyboards.firstMatch
+        appears(box, "the chat"); XCTAssertFalse(bold.exists, "the buttons come with the keyboard")
+        box.tap(); appears(bold, "the buttons"); appears(keyboard, "the keyboard")
+        XCTAssertLessThanOrEqual(bold.frame.maxY, keyboard.frame.minY); XCTAssertTrue(bold.isHittable)
+        func wrote(_ words: String, _ what: String) { XCTAssertEqual(box.value as? String, words, what) }
+        box.typeText("The corner is **much** "); wrote("The corner is much ", "the symbols step aside")
+        bold.tap(); XCTAssertTrue(bold.isSelected); box.typeText("better"); bold.tap(); XCTAssertFalse(bold.isSelected)
+        box.typeText("\n"); tap(app.buttons["Numbered List"]); XCTAssertTrue(app.buttons["Numbered List"].isSelected)
+        box.typeText("Raise the grip\nMove the gate\n\n"); XCTAssertFalse(app.buttons["Numbered List"].isSelected, "an empty item ends the list")
+        let list = "The corner is much better\n1.\tRaise the grip\n2.\tMove the gate\n"
+        wrote(list, "the keyboard’s own Return goes on with the list")
+
+        // Asking where a link goes takes the place of the buttons, and the keyboard stays.
+        box.typeText("See "); tap(app.buttons["Link"])
+        let address = app.textFields["Address"]
+        appears(address, "a place for the address"); XCTAssertFalse(bold.exists); XCTAssertTrue(keyboard.exists)
+        XCTAssertFalse(app.buttons["Add Link"].isEnabled)
+        address.typeText("example.org/plan"); keep("link-address"); app.buttons["Add Link"].tap()
+        appears(bold, "the buttons"); XCTAssertTrue(keyboard.exists)
+        box.typeText(" first"); wrote(list + "See https://example.org/plan first", "the link, and words after it"); keep("writing")
+        app.buttons["Send"].tap()
+        hears("Move the gate"); wrote("", "the box empties"); XCTAssertFalse(bold.isSelected); keep("written")
+    }
+
     /// What you add waits in the message box and can be taken out again. Nothing here needs iOS's permission.
     func testAddingPhotosAndFiles() throws {
         app.launchEnvironment["HILLTOP_SCENE"] = "thread"; app.launch()
@@ -202,7 +229,7 @@ import XCTest
     /// Colors are tested with the palette, and large text with pictures. Apple's versions of those also stop at words passing under a bar.
     func testEveryoneCanUseIt() throws {
         var found: [String] = []
-        for scene in ["welcome", "join", "list", "chat", "new-replies", "thread", "info", "new", "left", "settings", "sharing", "troubles", "waiting", "picture"] {
+        for scene in ["welcome", "join", "list", "chat", "new-replies", "thread", "info", "new", "left", "settings", "sharing", "troubles", "waiting", "picture", "writing"] {
             app.launchEnvironment["HILLTOP_SCENE"] = scene
             app.launch()
             _ = app.staticTexts["never there"].waitForExistence(timeout: 1.5)
@@ -226,7 +253,7 @@ import XCTest
         app.launch()
         let box = app.textViews["message"]
         appears(box, "the chat"); box.tap()
-        XCTAssertTrue(app.buttons["Send"].isHittable)
+        XCTAssertTrue(app.buttons["Send"].isHittable); XCTAssertTrue(app.buttons["Formatting"].isHittable)
         keep("landscape", of: XCUIScreen.main.screenshot())
         XCTAssertEqual(found, [])
     }
