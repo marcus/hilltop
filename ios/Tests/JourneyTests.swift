@@ -43,20 +43,22 @@ import XCTest
         XCTAssertEqual(box.value as? String, "", "the box empties when its words are sent")
         keep("chat")
 
-        // Out of sight, then back. What was said meanwhile is here, and so are the words not sent yet.
-        say("Back in a minute", in: box)
-        box.tap(); box.typeText("Half a thought")
-        XCUIDevice.shared.press(.home)
-        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)
+        // Put away the moment a message is sent. It still goes, and what was said meanwhile is here on the way back.
+        box.tap(); box.typeText("Back in a minute")
+        app.buttons["Send"].tap()
+        putAway()
         // Robin answers once the phone has stopped listening.
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         _ = springboard.staticTexts["never there"].waitForExistence(timeout: 12)
         app.activate()
+        hears("Back in a minute")
         hears("Said while you were away")
-        XCTAssertEqual(box.value as? String, "Half a thought")
+        appears(app.descendants(matching: .any)["New messages"].firstMatch, "the line above what is new")
         keep("back")
 
-        // Closed and opened again.
+        // Closed and opened again, with words not sent yet.
+        box.tap(); box.typeText("Half a thought")
+        putAway()
         app.terminate()
         app.launchEnvironment["HILLTOP_USE_SERVER"] = nil
         app.launch()
@@ -82,6 +84,37 @@ import XCTest
         keep("left")
     }
 
+    /// Apple's own check that everything has a name, a kind and room for a finger, on made-up chats.
+    /// Colors are tested with the palette, and large text with pictures. Apple's versions of those also stop at words passing under a bar.
+    func testEveryoneCanUseIt() throws {
+        var found: [String] = []
+        for scene in ["welcome", "join", "list", "chat", "info", "new", "left", "settings"] {
+            app.launchEnvironment["HILLTOP_SCENE"] = scene
+            app.launch()
+            _ = app.staticTexts["never there"].waitForExistence(timeout: 1.5)
+            try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
+                // “Seen by” is only read, never tapped.
+                if issue.element?.label.hasPrefix("Seen by") == true { return true }
+                found.append("\(scene): \(issue.compactDescription) \(issue.element?.debugDescription.split(separator: "\n").first { $0.contains("label") || $0.contains("identifier") } ?? "")")
+                return true
+            }
+        }
+        // On its side, the words still have room above the keyboard.
+        app.launchEnvironment["HILLTOP_SCENE"] = "draft"
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        app.launch()
+        let box = app.textViews["message"]
+        appears(box, "the chat"); box.tap()
+        XCTAssertTrue(app.buttons["Send"].isHittable)
+        keep("landscape", of: XCUIScreen.main.screenshot())
+        XCTAssertEqual(found, [])
+    }
+
+    private func putAway() {
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)
+    }
     private func say(_ words: String, in box: XCUIElement) { box.tap(); box.typeText(words); app.buttons["Send"].tap(); hears(words) }
     private func tap(_ it: XCUIElement) { appears(it, it.description); it.tap() }
     private func appears(_ it: XCUIElement, _ what: String) { XCTAssertTrue(it.waitForExistence(timeout: 15), "\(what) never came") }
@@ -90,7 +123,7 @@ import XCTest
         let found = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
         XCTAssertTrue(found.waitForExistence(timeout: 20), "“\(words)” never came")
     }
-    private func keep(_ name: String) {
-        let picture = XCTAttachment(screenshot: app.screenshot()); picture.name = name; picture.lifetime = .keepAlways; add(picture)
+    private func keep(_ name: String, of shot: XCUIScreenshot? = nil) {
+        let picture = XCTAttachment(screenshot: shot ?? app.screenshot()); picture.name = name; picture.lifetime = .keepAlways; add(picture)
     }
 }

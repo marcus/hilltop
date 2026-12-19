@@ -14,7 +14,9 @@ It needs iOS 26.
 
 Everything lives in the app group `group.com.opentangle.Hilltop`, so the app and its notification extension share one profile. The command makes the profile folder itself, readable only by the app.
 
-iOS stops an app soon after it leaves the screen, and ends one that still holds a lock on a shared file. So the app stops listening, saves what you were writing and waits for the command to let go before it allows itself to be stopped. It listens again when you return, and the first answer brings everything said in between.
+iOS stops an app soon after it leaves the screen, and ends one that still holds a lock on a shared file. So the app stops listening, saves what you were writing and lets anything you started finish, such as a message you just sent. Then it starts nothing new until you return. If iOS runs out of patience first, the command gives up, and a message that didn't get through goes out when you come back. The first answer after that brings everything said in between.
+
+The profile holds the keys to your chats, so it stays out of iCloud and computer backups. A new iPhone starts without your chats, as a new Mac does. Your friends can send you a new link.
 
 ## Notifications
 
@@ -24,14 +26,14 @@ iOS has to be told by Apple's push service that something happened. Hilltop's se
 
 **The phone finds out the rest.** A notification extension wakes, asks the command to fetch and decrypt that one chat, and puts the real title and words in the notification before it appears. What it fetched is already there when you open the app. If it can't reach the server in time, you see “New message”.
 
-**Your choice for each chat is applied on the phone,** by the same rules that decide it on a Mac. The server is told one thing only: whether this phone wants pushes for this chat. Choosing Nothing, or snoozing, takes that away, and it comes back when the snooze ends. The server never learns that you follow only mentions, who mentioned you, or whether a person or an agent wrote.
+**Your choice for each chat is applied on the phone,** by the same rules that decide it on a Mac. The server is told one thing only: whether this phone wants pushes for this chat. Choosing Nothing takes that away. Snoozing tells the server when to start again, because the phone may not be awake to say so itself. The server never learns that you follow only mentions, who mentioned you, or whether a person or an agent wrote.
 
 ### Messages you chose not to hear about
 
 In a big chat set to People and Mentions, a push also comes when agents talk among themselves. An extension may drop a notification only with a permission that Apple grants on request (`com.apple.developer.usernotifications.filtering`). We build for not having it:
 
 - The extension marks such a notification passive. It makes no sound, shows no banner and doesn't light the screen.
-- There is at most one for each chat. A newer one replaces it.
+- There is at most one for each chat. The extension removes the older passive one itself. Apple's way of replacing a notification is not used, because the server can't tell which kind it is and would replace one you wanted.
 - It goes away when you open the app or when something you do want to hear about arrives.
 
 If Apple grants the permission, the extension drops it instead, and nothing else changes.
@@ -57,8 +59,9 @@ Prove with tests: a push holds no chat ID, name or text. Someone without the sea
 
 ### On the phone
 
-- The command gains one thing to run: fetch one chat and say whether it should notify you, with the same answer that `listen --wake-me` gives on a Mac. The extension runs that and draws the result.
+- The command gains one thing to run: fetch one chat and say whether it should notify you, with the same answer that `listen --wake-me` gives on a Mac. The extension runs that and draws the result. Only one thing may claim a message to notify about, so on an iPhone the open app listens without `--wake-me` and leaves notifications to the extension.
 - An extension gets about 30 seconds and 24 MB of memory. On a Mac, fetching one chat with 40 new messages takes about 12 MB for the whole program. Measure it inside the extension on a real phone before building on it.
+- Check on a real phone that a passive notification makes no sound and doesn't light the screen.
 - With Hilltop open on the chat a message belongs to, nothing appears. In another chat, a banner does.
 - The badge counts unread messages.
 - Permission is asked for after you join or start a chat with someone in it, when the reason is plain.
@@ -75,18 +78,18 @@ Without the app, the same page offers the way to get it: TestFlight at first, th
 
 ### Encryption
 
-Apple asks every app about encryption before anyone can install a build, testers inside the team included. Hilltop seals messages with standard methods and its source is public. The answer is the maintainer's to give, so no script gives it. These are the rules we found:
+Apple asks every app about encryption before anyone can install a build, testers inside the team included. Hilltop seals messages with standard methods and its source is public. **The maintainer answered on 18 December 2026: the encryption is exempt, and France is left out for now.** Every build carries that answer (`ITSAppUsesNonExemptEncryption` in `ios/project.yml`). Ask again before changing how messages are sealed, closing the source or adding France. These are the rules it rests on:
 
 - Apple: [Complying with encryption export regulations](https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations) and [the documents it asks for](https://developer.apple.com/help/app-store-connect/reference/export-compliance-documentation-for-encryption/). The French declaration is “only required if you're distributing your app on the App Store in France”.
 - United States: [15 CFR 742.15(b)](https://www.ecfr.gov/current/title-15/section-742.15). Encryption source that is publicly available is not subject to the export rules. Notice is needed only for non-standard cryptography. The notes to [15 CFR 734.3(b)](https://www.ecfr.gov/current/title-15/section-734.3) say the same of the program made from it, as long as the source of each build is public.
 
-If the answer leaves France out, set that when the App Store availability is first chosen.
+**Leave France out when the App Store availability is first chosen.** None is set yet, and the App Store would otherwise offer every country.
 
 ## Order of work
 
 1. Shared code builds for iPhone. Done on 18 December 2026.
 2. The first build: start, join, talk, invite, leave, Settings.
-3. TestFlight for the team, once the encryption question is answered.
+3. TestFlight for the team.
 4. Notifications.
 5. Each thing the Mac app gains, as it lands: files, threads, pausing agents, formatting. The row of formatting buttons sits above the keyboard. A reply opens its thread.
 6. Links that open the app, the join page's way to TestFlight, and Apple's beta review for a public link.

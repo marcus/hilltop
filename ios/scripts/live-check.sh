@@ -7,6 +7,9 @@ cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 name=${SIMULATOR:-Hilltop} made="$HOME/Library/Caches/ios-kit/Hilltop/DerivedData" work=$(mktemp -d "${TMPDIR:-/tmp}/hilltop-live.XXXXXX")
 pids=()
+# Several iOS versions can have a simulator of the same name, so it is found once and used by its number.
+id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next((d["udid"] for l in json.load(sys.stdin)["devices"].values() for d in l if d["name"]==sys.argv[1]),""))' "$name")
+[ -n "$id" ] || { echo "live check: there is no simulator named $name" >&2; exit 2; }
 cleanup() { for p in "${pids[@]:-}"; do [ -z "$p" ] || { pkill -P "$p" 2>/dev/null || true; kill "$p" 2>/dev/null || true; }; done; rm -rf "$work"; }
 trap cleanup EXIT
 
@@ -18,12 +21,12 @@ python3 scripts/robin.py "$work/hilltop" "$work/robin" "$server" "$work/link" > 
 until [ -s "$work/link" ]; do kill -0 "${pids[1]}" || { cat "$work/robin.out"; exit 1; }; sleep 0.1; done
 
 HILLTOP_TEAM="${HILLTOP_TEAM:-}" xcodegen generate --quiet
-xcrun simctl boot "$name" 2>/dev/null || true
-xcrun simctl bootstatus "$name" > /dev/null
-xcrun simctl uninstall "$name" com.opentangle.Hilltop 2>/dev/null || true
+xcrun simctl boot "$id" 2>/dev/null || true
+xcrun simctl bootstatus "$id" > /dev/null
+xcrun simctl uninstall "$id" com.opentangle.Hilltop 2>/dev/null || true
 status=0
 TEST_RUNNER_HILLTOP_LINK=$(cat "$work/link") TEST_RUNNER_HILLTOP_USE_SERVER=$server \
-    xcodebuild test -project Hilltop.xcodeproj -scheme Journey -destination "platform=iOS Simulator,name=$name" \
+    xcodebuild test -project Hilltop.xcodeproj -scheme Journey -destination "platform=iOS Simulator,id=$id" \
     -derivedDataPath "$made" -resultBundlePath "$work/result.xcresult" -jobs "${JOBS:-6}" -quiet || status=$?
 cat "$work/robin.out"
 if [ -n "${1:-}" ] && [ -d "$work/result.xcresult" ]; then

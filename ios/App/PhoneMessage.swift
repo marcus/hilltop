@@ -6,6 +6,7 @@ struct PhoneMessage: View {
     @Environment(\.theme) private var theme
     @Environment(\.motion) private var motion
     @Environment(\.dynamicTypeSize) private var type
+    @State private var selecting = false
     let chat: Chat, message: Message
     /// Follows another message from the same member, so the icon and name are left out.
     var continues = false
@@ -31,7 +32,11 @@ struct PhoneMessage: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(motion.quick, value: message.pending == true)
         .contentShape(Rectangle()).contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .contextMenu { Button("Copy", systemImage: "doc.on.doc") { Clipboard.copy(message.text) } }
+        .contextMenu {
+            Button("Copy", systemImage: "doc.on.doc") { Clipboard.copy(message.text) }
+            Button("Select Text", systemImage: "selection.pin.in.out") { selecting = true }
+        }
+        .sheet(isPresented: $selecting) { SelectText(text: message.text) }
         .accessibilityElement(children: .ignore).accessibilityLabel(spoken).accessibilityAddTraits(.isStaticText)
         .accessibilityAction(named: "Copy") { Clipboard.copy(message.text) }
     }
@@ -67,6 +72,30 @@ struct PhoneMessage: View {
         if message.pending == true { parts.append("Waiting to send") }
         if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+}
+
+/// One message on its own, to take a part of it.
+private struct SelectText: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    let text: String
+    var body: some View {
+        NavigationStack {
+            Words(text: text, ink: UIColor(Color(theme.ink)), tint: UIColor(Color(theme.accent)))
+                .background(Color(theme.page)).navigationTitle("Select Text").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close", systemImage: "xmark", role: .close) { dismiss() }.tint(Color(theme.ink)) } }
+        }.presentationDetents([.medium, .large])
+    }
+    private struct Words: UIViewRepresentable {
+        let text: String, ink: UIColor, tint: UIColor
+        func makeUIView(context: Context) -> UITextView {
+            let view = UITextView()
+            view.isEditable = false; view.backgroundColor = .clear; view.font = .preferredFont(forTextStyle: .body); view.adjustsFontForContentSizeCategory = true
+            view.textContainerInset = UIEdgeInsets(top: 12, left: 16, bottom: 24, right: 16)
+            return view
+        }
+        func updateUIView(_ view: UITextView, context: Context) { view.text = text; view.textColor = ink; view.tintColor = tint }
     }
 }
 

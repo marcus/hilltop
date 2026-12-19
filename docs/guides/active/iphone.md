@@ -25,18 +25,18 @@ No window opens and the clipboard is left alone. `SIMULATOR` names another simul
 ## Check it
 
 - `make ios-check` builds the Mac app's shared code for iPhone. CI runs it. Run it when you change `mac/Sources/HilltopMeet`.
-- `ios/scripts/live-check.sh [PICTURES]` uses the real app: start, join by link, talk, leave it and come back, invite, leave the chat. It makes its own server and a friend who answers, and takes about two minutes.
+- `ios/scripts/live-check.sh [PICTURES]` uses the real app: start, join by link, talk, put it away right after sending, come back, invite, leave the chat. It makes its own server and a friend who answers. Then it runs Apple's accessibility check on made-up chats and turns the phone on its side. It takes about three minutes.
 - `go test ./internal/meet/embed` covers the command as a library.
 
 ## TestFlight
 
 ```sh
 make testflight                       # send what is on main
-scripts/testflight.py --dry-run       # build and check your last commit, send nothing
+scripts/testflight.py --dry-run       # build, sign and check your last commit, send no build
 scripts/testflight.py --status        # the newest build at Apple
 ```
 
-It builds `origin/main` in a folder of its own while GitHub's tests run, signs it, opens the finished file and checks the identity, version, rights, signature and server inside. Then it uploads it, waits for Apple and fills in **What to Test** from **Next** in `CHANGES.md`, ending with the commit. The build number is the number of commits, so the same commit is never sent twice. It sends nothing to testers outside the team, and it never answers Apple's encryption question.
+It builds `origin/main` in a folder of its own while GitHub's tests run, signs it, opens the finished file and checks the identity, version, rights, signature and server inside. Then it uploads it, waits for Apple and fills in **What to Test** with the lines about the iPhone under **Next** in `CHANGES.md`, ending with the commit. The build number is the number of commits, so the same commit is never sent twice. It sends nothing to testers outside the team. The build carries the maintainer's [answer about encryption](../../plans/active/ios.md#encryption).
 
 ### Settings
 
@@ -51,4 +51,4 @@ These stay out of the repository, under `iphone` in `~/.config/hilltop/release.j
 | `credentials` | Optional. A command that runs another with `APP_STORE_CONNECT_KEY_ID` and `APP_STORE_CONNECT_ISSUER_ID` set. |
 | `lock` | A file that keeps two releases on one Mac from running at once. |
 
-It makes the App Store profiles it needs, named **Hilltop App Store**, and makes one again when Apple has marked it invalid. It never touches a certificate, a key or another app's profile.
+It makes the App Store profiles it needs, named **Hilltop App Store**, and makes one again when Apple has marked it invalid. `--dry-run` does that too, because it signs the same way. It never touches a certificate, a key or another app's profile.

@@ -33,7 +33,7 @@ struct PhoneComposer: View {
                         }
                         .padding(.leading, 18)
                     Button(action: send) {
-                        Image(systemName: "arrow.up").font(.toolSymbol).foregroundStyle(Color(isEmpty ? theme.secondary : theme.onButton))
+                        Image(systemName: "arrow.up").font(.toolSymbol).dynamicTypeSize(...DynamicTypeSize.large).foregroundStyle(Color(isEmpty ? theme.secondary : theme.onButton))
                             .frame(width: 34, height: 34).background(Color(isEmpty ? theme.control : theme.button), in: Circle())
                             .frame(width: 46, height: 46).contentShape(Rectangle())
                     }
@@ -97,17 +97,18 @@ struct GrowingText: UIViewRepresentable {
     func updateUIView(_ view: Field, context: Context) {
         context.coordinator.parent = self
         view.textColor = ink; view.tintColor = tint; view.onSend = onSend
-        if view.text != text, view.markedTextRange == nil {
-            view.text = text; view.undoManager?.removeAllActions(withTarget: view)
-        }
+        // Words still being composed, as in Japanese, are left alone until they have been sent.
+        if view.text != text, view.markedTextRange == nil || text.isEmpty { context.coordinator.replace(text, in: view) }
         if let name = completion { DispatchQueue.main.async { context.coordinator.complete(name, in: view) } }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: Field, context: Context) -> CGSize? {
         guard let width = proposal.width, width > 0, width < .infinity else { return nil }
         let line = view.font?.lineHeight ?? 20
+        // A phone on its side, or very large text, has room for little more than the keyboard.
+        let tight = view.traitCollection.verticalSizeClass == .compact || view.traitCollection.preferredContentSizeCategory.isAccessibilityCategory
         let wanted = ceil(view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
-        return CGSize(width: width, height: min(wanted, line * 7 + Self.inset * 2))
+        return CGSize(width: width, height: min(wanted, line * (tight ? 3 : 7) + Self.inset * 2))
     }
 
     final class Field: UITextView {
@@ -122,7 +123,12 @@ struct GrowingText: UIViewRepresentable {
         var parent: GrowingText
         init(_ parent: GrowingText) { self.parent = parent }
 
-        func textViewDidChange(_ view: UITextView) { parent.text = view.text; look(view) }
+        private var replacing = false
+        func textViewDidChange(_ view: UITextView) { if !replacing { parent.text = view.text; look(view) } }
+        func replace(_ text: String, in view: UITextView) {
+            replacing = true; defer { replacing = false }
+            view.unmarkText(); view.text = text; view.undoManager?.removeAllActions(withTarget: view)
+        }
         func textViewDidChangeSelection(_ view: UITextView) { look(view) }
         func textViewDidEndEditing(_ view: UITextView) { if parent.mention != nil { parent.mention = nil } }
 

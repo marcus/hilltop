@@ -47,7 +47,7 @@ struct PhoneSettings: View {
                         }
                     }
                     Section { LabeledContent("Hilltop", value: Self.version) }
-                }.listRowBackground(Color(theme.field)).listRowSeparatorTint(Color(theme.divider))
+                }.listRowBackground(Color(theme.field)).listRowSeparatorTint(Color(theme.outline).opacity(0.5))
             }
             .font(.control).foregroundStyle(Color(theme.ink))
             .scrollContentBackground(.hidden).background(Color(theme.sidebar)).scrollDismissesKeyboard(.interactively)

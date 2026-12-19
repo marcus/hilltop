@@ -7,7 +7,8 @@ struct LinkedRunner: CommandRunner {
 
     func run(_ arguments: [String], input: String?) async throws -> Data {
         let all = ["--profile", profileFolder.path] + arguments
-        return await withCheckedContinuation { done in
+        await Door.shared.enter()
+        let answer = await withCheckedContinuation { done in
             // It can wait on the network, so never on one of Swift's own threads.
             DispatchQueue.global(qos: .userInitiated).async {
                 var text = Data((input ?? "").utf8), length = 0
@@ -18,6 +19,8 @@ struct LinkedRunner: CommandRunner {
                 done.resume(returning: out.map { Data(bytesNoCopy: $0, count: length, deallocator: .free) } ?? Data())
             }
         }
+        await Door.shared.leave()
+        return answer
     }
 
     func lines(_ arguments: [String]) -> AsyncStream<Data> {
@@ -29,10 +32,37 @@ struct LinkedRunner: CommandRunner {
         }
     }
 
-    /// Returns once every listener that was told to stop has let go of the profile.
-    /// iOS ends an app that is suspended while it holds a lock on a shared file.
-    static func settled() async {
+}
+
+/// Every command goes through here, so the app knows when it is safe to be suspended.
+/// iOS ends an app that is suspended while it holds a lock on a shared file.
+@MainActor final class Door {
+    static let shared = Door()
+    private var inside = 0, moves = 0, open = true, closing = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    func enter() async {
+        while !open { await withCheckedContinuation { waiting.append($0) } }
+        inside += 1; moves += 1
+    }
+    func leave() { inside -= 1; moves += 1 }
+
+    /// The app is on screen. Anything asked for in the meantime goes ahead.
+    func reopen() {
+        open = true; closing = false
+        let all = waiting; waiting = []; all.forEach { $0.resume() }
+    }
+
+    /// Lets what you started finish, such as a message on its way, then holds back anything new until the app returns.
+    /// One thing can lead to the next, so it waits for a moment with nothing going on.
+    func close() async {
+        closing = true
         await withCheckedContinuation { done in Listener.queue.async { done.resume() } }
+        while closing {
+            let before = moves
+            try? await Task.sleep(for: .milliseconds(250))
+            if closing, inside == 0, moves == before { open = false; return }
+        }
     }
 }
 

@@ -27,10 +27,11 @@ struct PhoneInfo: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 32) {
+                    if let problem = store.problem { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
                     if chat.isActive { name }
                     members
                     if !links.isEmpty { invitations }
-                    if chat.isActive { notifications; leave }
+                    if chat.isActive { if store.permission != nil { notifications }; leave }
                 }
                 .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             }
@@ -42,9 +43,12 @@ struct PhoneInfo: View {
                 IconGrid(current: chat.me?.icon, taken: Set(chat.others.compactMap(\.icon))) { icon in Task { await store.setIcon(icon) } }
             }
         }
-        .onChange(of: naming) { _, now in if !now { let draft = title.wrappedValue; Task { await store.rename(to: draft) } } }
+        .onChange(of: naming) { _, now in if !now { rename() } }
+        // Closed with the new name still in the field.
+        .onDisappear { if store.keep.nameDrafts[chat.id] != nil { rename() } }
     }
 
+    private func rename() { let draft = title.wrappedValue; Task { await store.rename(to: draft) } }
     private func heading(_ t: String) -> some View { Text(t).font(.secondaryText.weight(.semibold)).foregroundStyle(Color(theme.secondary)).accessibilityAddTraits(.isHeader) }
 
     private var name: some View {
@@ -52,7 +56,7 @@ struct PhoneInfo: View {
             TextField("Chat name", text: title, prompt: Text("Chat name").foregroundStyle(Color(theme.secondary)), axis: .vertical)
                 .font(.panelTitle).foregroundStyle(Color(theme.ink)).lineLimit(1...3).submitLabel(.done).focused($naming)
             if !naming {
-                Button("Rename Chat", systemImage: "pencil") { naming = true }.labelStyle(.iconOnly).foregroundStyle(Color(theme.secondary)).frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                Button { naming = true } label: { Image(systemName: "pencil").foregroundStyle(Color(theme.secondary)).frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(Rectangle()) }.accessibilityLabel("Rename Chat")
             }
         }.frame(minHeight: 44)
     }
@@ -115,7 +119,7 @@ struct PhoneInfo: View {
                         Text(detail(link)).font(.secondaryText).foregroundStyle(Color(theme.secondary))
                     }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
                     if link.mine == true {
-                        Button("Revoke") { Task { await store.revoke(link) } }.font(.secondaryText.weight(.medium)).frame(minHeight: 44).accessibilityLabel("Revoke Invitation")
+                        Button { Task { await store.revoke(link) } } label: { Text("Revoke").font(.secondaryText.weight(.medium)).frame(minHeight: 44).contentShape(Rectangle()) }.accessibilityLabel("Revoke Invitation")
                     }
                 }.frame(minHeight: 48)
             }

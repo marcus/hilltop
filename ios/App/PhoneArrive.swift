@@ -136,7 +136,7 @@ private struct Join: View {
                         Proceed(title: "Try Again", ready: true) { Task { await store.open(link: joining.link) } }
                     } else if pasted.isEmpty {
                         // The system's own, so iOS doesn't ask whether Hilltop may look at what was copied.
-                        PasteButton(payloadType: String.self) { found in if let first = found.first { Task { @MainActor in pasted = first; open() } } }
+                        PasteButton(supportedContentTypes: [.url, .plainText]) { found in Task { @MainActor in if let words = await Self.words(in: found) { pasted = words; open() } } }
                             .buttonBorderShape(.capsule).controlSize(.large)
                     } else { Proceed(title: "Open", ready: true, action: open) }
                 }
@@ -145,4 +145,13 @@ private struct Join: View {
     }
     private func join() { if named { focused = false; Task { await store.join() } } }
     private func open() { let link = pasted; Task { await store.open(link: link) } }
+
+    /// A copied link can come as an address, as words or as both.
+    private static func words(in found: [NSItemProvider]) async -> String? {
+        for one in found {
+            if one.canLoadObject(ofClass: URL.self), let url = await withCheckedContinuation({ done in _ = one.loadObject(ofClass: URL.self) { url, _ in done.resume(returning: url) } }) { return url.absoluteString }
+            if one.canLoadObject(ofClass: String.self), let words = await withCheckedContinuation({ done in _ = one.loadObject(ofClass: String.self) { words, _ in done.resume(returning: words) } }) { return words }
+        }
+        return nil
+    }
 }

@@ -28,7 +28,8 @@ struct PhoneChat: View {
                 Button { store.showsInfo = true } label: {
                     VStack(spacing: 0) {
                         Text(chat.title).font(.heading).foregroundStyle(Color(theme.ink))
-                        if chat.automaticTitle != true { Roster(chat: chat).font(.detail).foregroundStyle(Color(theme.secondary)) }
+                        // Once you've left, the words at the bottom say so.
+                        if chat.automaticTitle != true, chat.isActive { Roster(chat: chat).font(.detail).foregroundStyle(Color(theme.secondary)) }
                     }.lineLimit(1)
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(.isHeader).accessibilityHint("Opens Chat Info")
@@ -67,12 +68,16 @@ private struct Transcript: View {
     @Bindable var store: ChatStore
     let chat: Chat, talk: [Message]
     @State private var atBottom = true
+    /// Stays at the end while words arrive, the keyboard opens or the box grows, until you scroll away yourself.
+    @State private var follows = true
     private static let end = "end"
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
+                // Not lazy. A lazy stack guesses the height of rows it hasn't made, and with large text a chat could open past its end, on nothing.
+                // Messages come a page at a time, so there are never many more than someone asked for.
+                VStack(alignment: .leading, spacing: 0) {
                     if store.hasEarlier[chat.id] == true {
                         Button("Show Earlier Messages") {
                             let top = talk.first?.id
@@ -96,20 +101,24 @@ private struct Transcript: View {
                 .padding(.horizontal, 16)
             }
             .defaultScrollAnchor(.bottom)
-            .defaultScrollAnchor(atBottom ? .bottom : nil, for: .sizeChanges)
+            .defaultScrollAnchor(follows ? .bottom : nil, for: .sizeChanges)
             .scrollDismissesKeyboard(.interactively)
-            .onAppear { proxy.scrollTo(Self.end, anchor: .bottom) }
-            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top + $0.containerSize.height >= $0.contentSize.height - 12 } action: { _, now in atBottom = now }
+            .onScrollGeometryChange(for: Bool.self, of: Self.isAtEnd) { _, now in atBottom = now }
+            .onScrollGeometryChange(for: [CGFloat].self) { [$0.contentSize.height, $0.containerSize.height, $0.contentInsets.bottom] } action: { _, _ in
+                if follows { proxy.scrollTo(Self.end, anchor: .bottom) }
+            }
+            .onScrollPhaseChange { _, now, scroll in
+                if now == .idle { follows = Self.isAtEnd(scroll.geometry) } else if now == .interacting { follows = false }
+            }
             .onChange(of: atBottom, initial: true) { _, now in store.scrolled(toBottom: now) }
             .onChange(of: talk.last?.id) { before, _ in
-                // The first words are simply there, at the end. A lazy stack only guesses its height until it is asked for a row.
-                guard before != nil else { proxy.scrollTo(Self.end, anchor: .bottom); return }
+                guard before != nil else { return }
                 // Your own words always come into view. Someone else's don't pull you away from what you're reading.
-                if atBottom || talk.last?.from?.isMe == true { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
+                if follows || talk.last?.from?.isMe == true { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
             }
             .overlay(alignment: .bottomTrailing) {
                 ZStack {
-                    if !atBottom {
+                    if !atBottom, !follows {
                         Button(chat.unread > 0 ? "New Messages" : "Latest", systemImage: "arrow.down") { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
                             .labelStyle(.iconOnly).font(.toolSymbol).buttonBorderShape(.circle).controlSize(.large)
                             .modifier(FloatingButton(primary: chat.unread > 0))
@@ -119,6 +128,8 @@ private struct Transcript: View {
             }
         }
     }
+
+    private static func isAtEnd(_ g: ScrollGeometry) -> Bool { g.contentOffset.y + g.contentInsets.top + g.containerSize.height >= g.contentSize.height - 12 }
 
     @ViewBuilder private func row(_ message: Message, _ before: Message?) -> some View {
         if message.isTalk {
@@ -140,7 +151,7 @@ private struct Transcript: View {
             Color(theme.divider).frame(height: 1)
             Text(text).font(.detail.weight(.medium)).foregroundStyle(Color(accent ? theme.accent : theme.secondary)).fixedSize()
             Color(theme.divider).frame(height: 1)
-        }.padding(.top, 16)
+        }.padding(.top, 16).accessibilityElement(children: .ignore).accessibilityLabel(accent ? "New messages" : text)
     }
 
     private var seenBy: [Member]? {

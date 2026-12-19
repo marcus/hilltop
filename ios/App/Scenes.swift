@@ -10,6 +10,7 @@ enum Scenes {
         case "welcome", "join", "link": source = SampleSource()
         case "long", "long-info": source = long()
         case "many": source = many()
+        case "failed": source = SampleSource(shut: ChatProblem(code: "failed", message: "Your chats couldn’t be opened."))
         default: source = Sample.source(fresh: scene == "empty")
         }
         let store = ChatStore(source: source)
@@ -25,6 +26,8 @@ enum Scenes {
             case "link": store.joining = .init(link: "")
             case "new": store.beginStarting()
             case "empty": store.show("editor")
+            case "offline": await store.apply(.connection(server: "https://chat.example.org", online: false))
+            case "badlink": store.joining = .init(link: ""); await store.open(link: "hello")
             case "chat": store.show("kart")
             case "draft": store.show("kart"); store.keep.drafts["kart"] = "I can draw the skid marks tonight.\nThen we can try it on Friday."
             case "info": store.show("kart"); _ = await store.makeLink(sharingEverything: false); store.showsInfo = true
@@ -40,7 +43,7 @@ enum Scenes {
 
     /// A full page of talk, in messages of every length.
     private static func many() -> SampleSource {
-        let talk = (0..<12).flatMap { turn in
+        let talk = (0..<Int(ProcessInfo.processInfo.environment["HILLTOP_TURNS"] ?? "12")!).flatMap { turn in
             Sample.kartTalk.enumerated().map { i, m in
                 var m = m
                 m.id = "\(turn)-\(i)"; m.pos = Int64(turn * 100 + i + 1); m.at -= Int64(11 - turn) * 7_200_000

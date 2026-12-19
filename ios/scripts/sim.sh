@@ -38,6 +38,8 @@ case $command in
         ready
         xcrun simctl status_bar "$id" override --time 9:50 --batteryState discharging --batteryLevel 100 --wifiBars 3 --cellularBars 4 --dataNetwork wifi
         xcrun simctl ui "$id" content_size "${TEXT:-large}"
+        # The keyboard introduces itself once on every new simulator.
+        xcrun simctl spawn "$id" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
         for look in light dark; do
             xcrun simctl ui "$id" appearance $look
             for scene in "$@"; do HILLTOP_SCENE=$scene "$self" run >/dev/null; sleep 1; settled "$dir/$scene-$look.png"; done

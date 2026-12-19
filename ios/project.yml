@@ -51,6 +51,8 @@ targets:
         CFBundleDisplayName: Hilltop
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # The maintainer's answer to Apple, 18 December 2026: the encryption is exempt. docs/plans/active/ios.md has the reasons and what depends on it.
+        ITSAppUsesNonExemptEncryption: false
         # The app's own page color, so opening it doesn't flash.
         UILaunchScreen: { UIColorName: Page }
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

@@ -201,7 +201,6 @@ def check(ipa, folder, version, number, server, team):
     for bundle in bundles:
         info = plistlib.loads((bundle / 'Info.plist').read_bytes()); name = info['CFBundleIdentifier']; names.append(name)
         same(f'{name} version', (info['CFBundleShortVersionString'], info['CFBundleVersion']), (version, number))
-        if 'ITSAppUsesNonExemptEncryption' in info: wrong.append('the encryption question is answered in the app, and it must not be')
         signed = subprocess.run(['codesign', '-d', '--entitlements', '-', '--xml', str(bundle)], capture_output=True).stdout
         rights = plistlib.loads(signed) if signed else {}
         same(f'{name} identity', rights.get('application-identifier'), f'{team}.{name}')
@@ -212,6 +211,8 @@ def check(ipa, folder, version, number, server, team):
         same(f'{name} profile', read_profile((bundle / 'embedded.mobileprovision').read_bytes())['Name'], PARTS.get(name))
     same('the parts', sorted(names), sorted(PARTS))
     if subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app)], capture_output=True).returncode: wrong.append('the signature is broken')
+    # The maintainer's answer, in docs/plans/active/ios.md. Without it nobody can install the build.
+    same('the encryption answer', plistlib.loads((app / 'Info.plist').read_bytes()).get('ITSAppUsesNonExemptEncryption'), False)
     if not (app / 'PrivacyInfo.xcprivacy').exists(): wrong.append('the privacy file is missing')
     program = (app / 'Hilltop').read_bytes()
     if server.encode() not in program: wrong.append(f'the command doesn’t know {server}')
@@ -246,7 +247,9 @@ def release(config, dry):
     setting = lambda name: re.search(rf'^{name}=(.+)$', text('packaging/macos/version.env'), re.M)[1]
     version, server = setting('HILLTOP_VERSION'), setting('HILLTOP_SERVER')
     log = text('CHANGES.md')
-    news = re.sub(r'\[([^\]]+)\]\([^)]+\)|\*\*([^*]+)\*\*', lambda m: m[1] or m[2], entry(log, 'Next') or entry(log, version))
+    # Most news is about the Mac app or the command. Testers read the lines that name the iPhone.
+    news = '\n'.join(line for line in (entry(log, 'Next') or entry(log, version)).splitlines() if 'iPhone' in line)
+    news = re.sub(r'\[([^\]]+)\]\([^)]+\)|\*\*([^*]+)\*\*', lambda m: m[1] or m[2], news) or 'Start a chat, send a friend the link and talk. Join one of theirs. Then tell us what felt wrong.'
     words = f'{news[:3800]}\n\nFrom commit {commit[:12]}'
     apple = Apple(settings); app = apple.app()
     say(f'Hilltop {version} ({number}) for iPhone' + (' (dry run)' if dry else ''))
@@ -273,7 +276,6 @@ def release(config, dry):
         there = apple.upload(app, version, number, ipa)
     if there['state'] != 'VALID': raise Stop(f'Apple says the build is {there["state"]}.')
     apple.tell(there['id'], words)
-    if there['inside'] == 'MISSING_EXPORT_COMPLIANCE': say('nobody can install it until the encryption question is answered in App Store Connect')
     return {'ok': True, 'commit': commit, 'uploaded': True, **{k: v for k, v in there.items() if k != 'id'}}
 
 
