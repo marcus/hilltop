@@ -264,6 +264,9 @@ func (c *Client) keepOne(chat, path string) (a Attachment, err error) {
 		return a, tooLarge(name, a.Size)
 	}
 	a.SHA256 = h.Sum(nil)
+	if err := a.leavePlace(draft); err != nil {
+		return a, noFile
+	}
 	a.Type, a.Width, a.Height = describe(draft, name)
 	a.Name = FileName(name, a.Type)
 	a = a.refer()
