@@ -220,6 +220,8 @@ def check(ipa, folder, version, number, server, team):
         same(f'{name} profile', read_profile((bundle / 'embedded.mobileprovision').read_bytes())['Name'], PARTS.get(name))
     same('the parts', sorted(names), sorted(PARTS))
     if subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app)], capture_output=True).returncode: wrong.append('the signature is broken')
+    # Apple refuses an app that says it is for iPad and can't be held every way up.
+    same('the devices', plistlib.loads((app / 'Info.plist').read_bytes()).get('UIDeviceFamily'), [1])
     # The maintainer's answer, in docs/plans/active/ios.md. Without it nobody can install the build.
     same('the encryption answer', plistlib.loads((app / 'Info.plist').read_bytes()).get('ITSAppUsesNonExemptEncryption'), False)
     if not (app / 'PrivacyInfo.xcprivacy').exists(): wrong.append('the privacy file is missing')
