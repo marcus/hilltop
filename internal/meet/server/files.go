@@ -439,20 +439,31 @@ func (s *Server) putPiece(w http.ResponseWriter, r *http.Request) {
 	defer s.pieces.leave(s.address(r))
 	rc := http.NewResponseController(w)
 	var deadlineMu sync.Mutex
+	var done bool
 	var aborted atomic.Bool
 	_, deviceID, _, _ := proto.ParseBearer(cred)
 	if deviceID != "" {
 		tr := s.transfers.register(deviceID, func() {
 			aborted.Store(true)
 			deadlineMu.Lock()
-			_ = rc.SetReadDeadline(time.Now())
+			if !done {
+				_ = rc.SetReadDeadline(time.Now())
+			}
 			deadlineMu.Unlock()
 		})
-		defer s.transfers.unregister(deviceID, tr)
+		defer func() {
+			s.transfers.unregister(deviceID, tr)
+			deadlineMu.Lock()
+			done = true
+			deadlineMu.Unlock()
+		}()
 		// Re-check after registering so a revocation between WantsPiece and
 		// registration cannot slip through.
 		size, wanted, err = s.Store.WantsPiece(chat, cred, id, n)
 		if err != nil {
+			if aborted.Load() {
+				w.Header().Set("Connection", "close")
+			}
 			s.reply(w, nil, err)
 			return
 		}
@@ -497,6 +508,9 @@ func (s *Server) putPiece(w http.ResponseWriter, r *http.Request) {
 	}
 	deadlineMu.Unlock()
 	next, err := s.Store.GotPiece(chat, cred, id, n)
+	if aborted.Load() {
+		w.Header().Set("Connection", "close")
+	}
 	s.reply(w, proto.FileProgress{Next: next}, err)
 }
 
@@ -508,17 +522,28 @@ func (s *Server) getPiece(w http.ResponseWriter, r *http.Request) {
 	}
 	rc := http.NewResponseController(w)
 	var deadlineMu sync.Mutex
+	var done bool
 	var aborted atomic.Bool
 	_, deviceID, _, _ := proto.ParseBearer(cred)
 	if deviceID != "" {
 		tr := s.transfers.register(deviceID, func() {
 			aborted.Store(true)
 			deadlineMu.Lock()
-			_ = rc.SetWriteDeadline(time.Now())
+			if !done {
+				_ = rc.SetWriteDeadline(time.Now())
+			}
 			deadlineMu.Unlock()
 		})
-		defer s.transfers.unregister(deviceID, tr)
+		defer func() {
+			s.transfers.unregister(deviceID, tr)
+			deadlineMu.Lock()
+			done = true
+			deadlineMu.Unlock()
+		}()
 		if err := s.Store.MayFetch(chat, cred, id, n, s.now()); err != nil {
+			if aborted.Load() {
+				w.Header().Set("Connection", "close")
+			}
 			s.reply(w, nil, err)
 			return
 		}
@@ -528,26 +553,36 @@ func (s *Server) getPiece(w http.ResponseWriter, r *http.Request) {
 		err = refuse(proto.ErrFileGone) // lost with a disk, or deleted by the operator
 	}
 	if err != nil {
+		if aborted.Load() {
+			w.Header().Set("Connection", "close")
+		}
 		s.reply(w, nil, err)
 		return
 	}
 	defer f.Close()
-	// Sealed bytes. Nothing on the way should guess at what they are.
-	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 	deadlineMu.Lock()
 	if aborted.Load() {
 		deadlineMu.Unlock()
+		w.Header().Set("Connection", "close")
+		s.reply(w, nil, refuse(proto.ErrDeviceRemoved))
 		return
 	}
 	_ = rc.SetWriteDeadline(time.Now().Add(s.PieceTime))
 	deadlineMu.Unlock()
+	// Sealed bytes. Nothing on the way should guess at what they are.
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 	var src io.Reader = f
 	if deviceID != "" {
 		src = abortReader{r: f, aborted: &aborted}
 	}
 	_, _ = io.Copy(w, src)
+	deadlineMu.Lock()
+	if !aborted.Load() {
+		_ = rc.SetWriteDeadline(time.Time{})
+	}
+	deadlineMu.Unlock()
 }
 
 // sweepFiles deletes what ran out, then puts the disk and the database in step.
