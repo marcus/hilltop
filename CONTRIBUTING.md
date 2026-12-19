@@ -5,6 +5,7 @@ A contributor should be able to build Hilltop, run its tests and try a conversat
 ## Before committing
 
 - Run `go test ./...` and `go vet ./...`. For a change to the CLI, try the documented commands with fresh state. Check both the text a person sees and the JSON an integration reads.
+- For anything people see, follow [the design guide](DESIGN.md) and include pictures of the real app with the change.
 - Keep conversation rules in the shared Go code. Give a new operation a noninteractive way to run. Document what happens when a peer is offline, a request repeats or a connection ends.
 - Give each test its own temporary state and use synthetic conversations. Generate test identities at runtime. Keep private invitations, private keys, live messages, account details and raw diagnostics out of commits, CI logs and screenshots.
 - Use fictional participants, loopback addresses and portable paths in examples. Keep deployment details for any particular installation outside this repository.

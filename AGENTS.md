@@ -11,6 +11,8 @@ Earlier versions drifted into approvals, special files, confirmation rituals and
 
 Follow [the meeting place plan](docs/plans/active/meeting-place.md). The pairing, group and sender file code from 0.7.0 is gone. Don’t bring it back.
 
+Hold anything people see to [the design guide](DESIGN.md). Go through its last section, with pictures of the real app, before you show the maintainer. The Mac and iPhone apps can do the same things.
+
 Follow [the contributor guide](CONTRIBUTING.md). Keep conversation behavior in the shared Go client, available to people and agents through the same rules. Verify with fictional participants and temporary profiles. A working installation and a live invitation belong to their owner.
 
 With each change someone would notice, add a line under **Next** in `CHANGES.md`, in the words you’d use to tell them. [`make release`](docs/guides/active/distribution.md#release) publishes what is on `main`. Run it when the maintainer has asked for a release or said that changes may go out.

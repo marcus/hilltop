@@ -1,0 +1,146 @@
+# How Hilltop looks and feels
+
+Hilltop should feel like one of the best apps on your Mac or iPhone, made by people who care about it. When you're unsure, ask what Things would do. Then ask what Apple Messages would do.
+
+This applies to everything someone sees: the Mac app, the iPhone app, the website's join page and the pictures we publish. Read it before you design, and go through the [last section](#before-you-show-anyone) before you show anyone your work. [What belongs in Hilltop](README.md#what-belongs-in-hilltop) decides whether something should exist. This document decides whether it's good enough.
+
+## Principles
+
+1. **The conversation is the app.** Messages get the space, the contrast and the calm. Everything else steps back until it's wanted.
+2. **Finished, or not shown.** A feature with one rough state is unfinished. Empty, long, failed, offline, dark and narrow are part of the first version.
+3. **Native before novel.** Use what people already know from their Mac and their phone: menus, shortcuts, sheets, swipes, text selection. Build your own control only when the system has none, and then make it behave like one.
+4. **One thing, one way.** One control that covers the job beats three near-duplicates. The same action has the same name, symbol and place everywhere.
+5. **Show the name, keep the detail.** Links, IDs, sizes, paths and settings are one step away, behind a click, a menu or a pointer resting on something.
+6. **Let layout speak.** If a screen needs a sentence to explain it, redesign the screen. No slogans, welcome copy or helper paragraphs.
+7. **People and agents are equals.** They share one column, one size and one treatment. The icon's outline and "Robin's agent" are the whole difference.
+
+## Layout
+
+- Everything sits on a 4 point grid. Use 4, 8, 12, 16, 20 and 24. Text, icons and columns align exactly.
+- Use space first, then type, then color. A divider or a border comes last. **Never put a box inside a box.** Take the inner one away, and if the order still reads, leave it out.
+- **No colored stripe or rounded border along the left edge** of anything, including quotes, threads and alerts.
+- Everyone speaks from the same column, with no bubbles. Icon 38, gutter 12, text at most 600 wide. On the iPhone the icon is 36 and the text fills the width.
+- Messages from one person in a row share an icon and a name.
+- A panel beside the chat, such as Chat Info or a thread, makes room by moving the chat. Only one is open at a time.
+- Nothing jumps. Reserve the size of an image before it arrives. Hover controls never move text. A button that opens a menu stays where it was, so the same spot closes it.
+- Corners: 20 for panels, 12 for sidebar rows and pictures, 10 for code, 8 for items in a menu, fully round for buttons and fields. Nested corners share a center.
+
+## Color
+
+The palette is Clear Day, in `Theme`. Every color comes from there, in light and dark. If you need one that's missing, add it there for both and test its contrast.
+
+- White page, pale sky sidebar, one blue. Blue means you can press it, it's selected, or it's you. It never decorates.
+- Red is for something that failed or can't be undone. Nothing else is red.
+- The icons are the bright part of the screen. Keep everything around them plain.
+- Body text has a contrast of at least 7:1, secondary text 4.5:1.
+- Dark is designed, not inverted. Look at both every time.
+
+## Type
+
+San Francisco throughout. On the Mac these are the sizes. Choose from them and don't add a half step to make something fit.
+
+| Use | Size and weight |
+|---|---|
+| Message text | 13.5 regular, 3 extra between lines |
+| Names in a chat | 13.5 semibold |
+| Chat title | 15 semibold |
+| Panel title | 18 semibold |
+| Heading on a full screen | 26 semibold |
+| Controls and menus | 13, medium on buttons |
+| Secondary text | 12 |
+| Times and small detail | 11 |
+| Code | 12 monospaced |
+
+On the iPhone use the system text styles, `body` for messages, so text follows the size people choose. Weight and color set the order before size does. Monospaced type is for code.
+
+## Glass
+
+Liquid Glass belongs to what floats over content: a toolbar, the composer on iPhone, a button over a picture, a menu. Content itself sits on the page.
+
+- Never glass on glass, and never several glass cards beside each other. One cohesive surface is better.
+- Text on glass has to pass the same contrast as text on the page, with a bright picture scrolling underneath.
+- Where Liquid Glass isn't available, use the plain shape in the same place at the same size.
+
+## Motion
+
+Motion shows where something came from or where it went. It's short and can be interrupted.
+
+- Use `Motion`: `quick` for something appearing (0.16 s), `slide` for a panel (0.24 s). Move position and opacity. Don't animate type size or text wrapping.
+- A message you send rises from the composer into its place. A new message fades in. History is already there.
+- Something that becomes something else changes in place. Something you drag stays under your finger and keeps its speed when you let go.
+- Nothing loops except progress, and progress shows only when the wait is long enough to notice.
+- With Reduce Motion, every change is instant and still makes sense.
+
+## The main pieces
+
+**Sidebar.** Two icons, the chat's name, the time and the last thing said. Unread is a heavier line and a blue dot. Pinned chats come first.
+
+**Message.** Name, whose agent, time, then the words. Formatting is drawn, so nobody sees Markdown symbols or a file path in a finished message. Code has its own background, its own sideways scroll and a Copy button when you point at it. Pictures show as pictures, at their own shape.
+
+**Actions on a message.** The one or two people use most appear in the top right corner when the pointer is over the message. All of them are in the right-click menu, and in a long press on the iPhone.
+
+**Composer.** One field and one send button. It grows as you write. Whatever you add waits inside it and can be taken out again. It never shows a row of formatting buttons.
+
+**Chat Info and other panels.** A title, then people, then choices, then leaving. Rows are plain until you point at them.
+
+**Settings.** Grouped the way the system groups them. A choice applies at once, with no Save button. Add one only when the right answer differs between people.
+
+**Empty.** One sentence at most, and the thing to do next. The painting appears when you arrive and when you start something new. It stays out of working screens.
+
+**Trouble.** Say what happened and what to do, beside where it happened. Alerts are for choices that can't be undone. Being offline is normal: messages wait and say so.
+
+## Nothing is lost
+
+- What someone types survives changing chats, closing the window and an update. That includes text, pictures waiting to go, a reply and a thread.
+- Sending, reading, pinning and leaving show at once, then catch up with the server.
+- The app remembers where you were: the chat, the place in it, the window, the open panel.
+
+## Keyboard and pointer
+
+- Everything on the Mac works from the keyboard. Esc closes the topmost thing. Every command is in the menu bar with its shortcut.
+- Leave ⌥← and ⌥→, and anything with ⌥⇧, to text editing.
+- A button with only a symbol has a tooltip and a spoken label, and they match its name in the menu.
+- Selecting and copying text works everywhere there is text.
+
+## iPhone
+
+The iPhone app is designed for a thumb. It isn't a small Mac app, and it has everything the Mac app has.
+
+- Use a system navigation stack, system sheets and the system keyboard. Going back by swiping from the edge always works.
+- Nothing needs a pointer resting on it. A long press is never the only way to do something.
+- Targets are at least 44 points. The things you use most are near the bottom.
+- Text and controls stay inside the safe area. Backgrounds run to the edges.
+- The composer rides on the keyboard without a jump, and the newest message stays in view above it.
+- A light tap you can feel goes with sending and with a long press. Nothing else needs one.
+- Text at the largest accessibility size still works.
+
+## Words
+
+Use the words on the [meeting place plan](docs/plans/active/meeting-place.md#words-we-use) and no others. Write the way you'd talk to a friend.
+
+- Menus, buttons and titles use title case: **Copy Link**. Sentences use sentence case. Labels have no full stop.
+- A button says what it does: **Start Chat**, not **OK**.
+- Never mention servers, seats, keys, encryption, tokens or Markdown in the app unless someone went looking for it.
+- Examples show people making things together. Tiny Kart is the usual one, with Robin, Sam, Lee, Finch, Wren and Juniper.
+
+## Accessibility
+
+VoiceOver reads a message as one thing: who, when, what it answers, what it says, what's attached. Its actions are available there too. Color is never the only sign of anything. Increase Contrast, Reduce Transparency and Reduce Motion are respected.
+
+## Before you show anyone
+
+The maintainer sees work that already meets this bar. Going back and forth over spacing or a missing state is a failure of this step. Whoever built it goes through the list, looking at real pictures of the real app. Then someone who didn't build it does the same.
+
+- [ ] I put it beside Things and Messages. It wouldn't look out of place.
+- [ ] I took away everything that could go, then looked again.
+- [ ] Light and dark. The smallest window, a usual one and full screen. On iPhone, the smallest and the largest, with large text.
+- [ ] Nothing in it, one thing in it, and far too much: a 60 character name, 12 members, a long message, a tall picture.
+- [ ] Loading, offline, failed and trying again.
+- [ ] Every edge lines up at 200%. No box in a box, no stripe at the left, no new color or type size.
+- [ ] I used it with the keyboard alone, and with VoiceOver.
+- [ ] I watched the motion in the running app, and with Reduce Motion.
+- [ ] Nothing I typed was lost when I left and came back.
+- [ ] It works the same from the command, and on the Mac and the iPhone, or a td issue says what's still missing on which one.
+- [ ] I read every word on the screen aloud.
+
+Include the pictures with the change. If you aren't proud of one of them, it isn't ready.
