@@ -57,8 +57,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # The maintainer's answer to Apple, 18 December 2026: the encryption is exempt. docs/plans/active/ios.md has the reasons and what depends on it.
         ITSAppUsesNonExemptEncryption: false
-        # iOS shows these when someone first takes a photo or saves a picture, and never before.
-        NSCameraUsageDescription: Take photos and send them in your chats.
+        # iOS shows these when someone first takes a photo, scans a pairing QR code, or saves a picture, and never before.
+        NSCameraUsageDescription: Take photos for your chats and scan QR codes to add your devices.
         NSPhotoLibraryAddUsageDescription: Save pictures from your chats to your library.
         # The app's own page color, so opening it doesn't flash.
         UILaunchScreen: { UIColorName: Page }

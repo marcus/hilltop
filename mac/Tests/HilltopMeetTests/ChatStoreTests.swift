@@ -405,5 +405,22 @@ private actor SlowList: ChatSource {
     func links(in chat: Chat.ID) async throws -> [InviteLink] { await real.links(in: chat) }
     func revoke(_ link: InviteLink.ID, in chat: Chat.ID) async throws { await real.revoke(link, in: chat) }
     func agentPrompt(for chat: Chat.ID, onAnotherComputer: Bool) async throws -> String { try await real.agentPrompt(for: chat, onAnotherComputer: onAnotherComputer) }
+    func account() async throws -> AccountView { await real.account() }
+    func createAccount(username: String, password: String, server: String, deviceName: String, deviceKind: String) async throws -> AccountView { try await real.createAccount(username: username, password: password, server: server, deviceName: deviceName, deviceKind: deviceKind) }
+    func signIn(username: String, password: String, server: String, deviceName: String, deviceKind: String) async throws -> SignInResult { try await real.signIn(username: username, password: password, server: server, deviceName: deviceName, deviceKind: deviceKind) }
+    func signOut() async throws -> SignOutResult { await real.signOut() }
+    func devices() async throws -> DevicesList { try await real.devices() }
+    func removeDevice(id: String, password: String, newPassword: String?) async throws -> RemoveDeviceResult { try await real.removeDevice(id: id, password: password, newPassword: newPassword) }
+    func changePassword(current: String, new: String) async throws { try await real.changePassword(current: current, new: new) }
+    func startPairing() async throws -> PairingSession { try await real.startPairing() }
+    func pairingStatus(id: String) async throws -> PairingStatus { try await real.pairingStatus(id: id) }
+    func approvePairing(id: String, deviceName: String?) async throws -> ApprovePairingResult { try await real.approvePairing(id: id, deviceName: deviceName) }
+    func joinPairing(url: String, deviceName: String, deviceKind: String, timeoutSeconds: Int) async throws -> SignInResult { try await real.joinPairing(url: url, deviceName: deviceName, deviceKind: deviceKind, timeoutSeconds: timeoutSeconds) }
+    func emailStatus() async throws -> EmailStatus { try await real.emailStatus() }
+    func addEmail(_ email: String) async throws { try await real.addEmail(email) }
+    func confirmEmail(_ email: String, code: String) async throws -> EmailStatus { try await real.confirmEmail(email, code: code) }
+    func removeEmail() async throws { try await real.removeEmail() }
+    func startPasswordReset(identifier: String, server: String) async throws { try await real.startPasswordReset(identifier: identifier, server: server) }
+    func finishPasswordReset(identifier: String, code: String, newPassword: String, server: String, deviceName: String, deviceKind: String) async throws -> SignInResult { try await real.finishPasswordReset(identifier: identifier, code: code, newPassword: newPassword, server: server, deviceName: deviceName, deviceKind: deviceKind) }
     nonisolated func events() -> AsyncStream<ChatEvent> { real.events() }
 }

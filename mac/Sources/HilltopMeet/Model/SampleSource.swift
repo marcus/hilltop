@@ -287,6 +287,255 @@ public actor SampleSource: ChatSource {
         "You are invited to the Hilltop chat “\(list[try index(chat)].title)”."
     }
 
+    // MARK: Accounts, devices, pairing and email recovery
+
+    private var accountState = AccountView(signedIn: false)
+    private var accountPassword = ""
+    private var deviceRecords: [DeviceInfo] = []
+    private var devicesRev: Int64 = 1
+    private var emailAddress: String?
+    private var emailEnabled = true
+    private var pendingEmail: String?
+    private var pendingResetCode: String?
+    private var pairingSessions: [String: (session: PairingSession, status: PairingStatus)] = [:]
+    private var pairingWaiters: [String: CheckedContinuation<SignInResult, Error>] = [:]
+    public var pairingCode = "123456"
+
+    public func configureAccount(
+        username: String,
+        password: String = "correct-horse-battery",
+        server: String = "https://chat.example.org",
+        email: String? = nil,
+        emailEnabled: Bool = true,
+        devices: [DeviceInfo]? = nil
+    ) {
+        self.emailEnabled = emailEnabled
+        self.emailAddress = email
+        self.accountPassword = password
+        self.deviceRecords = devices ?? [
+            DeviceInfo(id: "dev-mac", name: "Sam’s MacBook Pro", kind: "mac", createdAt: now().milliseconds - 86_400_000 * 14, lastSeenAt: now().milliseconds, current: true),
+            DeviceInfo(id: "dev-iphone", name: "Sam’s iPhone", kind: "iphone", createdAt: now().milliseconds - 86_400_000 * 7, lastSeenAt: now().milliseconds - 1_800_000, current: false),
+            DeviceInfo(id: "dev-linux", name: "Workshop desktop", kind: "linux", createdAt: now().milliseconds - 86_400_000 * 3, lastSeenAt: now().milliseconds - 86_400_000 * 2, current: false),
+        ]
+        let current = deviceRecords.first(where: \.isCurrent) ?? deviceRecords.first
+        self.accountState = AccountView(
+            signedIn: true,
+            accountId: "acc-sample",
+            username: username,
+            homeServer: server,
+            deviceId: current?.id ?? "dev-mac",
+            deviceName: current?.name ?? "Sam’s MacBook Pro",
+            deviceKind: current?.kind ?? "mac",
+            vaultVer: 3,
+            devicesRev: devicesRev,
+            pendingRotations: 0
+        )
+    }
+
+    public func emitSampleEvent(_ event: ChatEvent) {
+        if case .deviceRemoved = event {
+            list = []; talk = [:]; open = [:]
+            accountState = AccountView(signedIn: false)
+            deviceRecords = []; emailAddress = nil
+        }
+        emit(event)
+    }
+
+    public func simulatePairingRequest(id: String, name: String, kind: String) {
+        guard var entry = pairingSessions[id] else { return }
+        entry.status.state = "requested"
+        entry.status.deviceName = name
+        entry.status.deviceKind = kind
+        pairingSessions[id] = entry
+        emit(.pairing(server: accountState.homeServer ?? me.server, pairingID: id))
+    }
+
+    public func simulateDeviceJoined(_ device: DeviceInfo) {
+        devicesRev += 1
+        deviceRecords.append(device)
+        accountState.devicesRev = devicesRev
+        emit(.devicesChanged(server: accountState.homeServer ?? me.server, devicesRev: devicesRev))
+    }
+
+    public func account() -> AccountView { accountState }
+
+    public func createAccount(username: String, password: String, server: String, deviceName: String, deviceKind: String) throws -> AccountView {
+        try check()
+        let cleaned = username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard cleaned.count >= 3 else { throw ChatProblem(code: "bad_username", message: "Choose a username between 3 and 30 characters.") }
+        guard !password.isEmpty else { throw ChatProblem(code: "bad_password", message: "Choose a password.") }
+        let dev = DeviceInfo(id: id("dev-"), name: deviceName, kind: deviceKind, createdAt: now().milliseconds, lastSeenAt: now().milliseconds, current: true)
+        accountPassword = password
+        deviceRecords = [dev]
+        devicesRev += 1
+        accountState = AccountView(
+            signedIn: true, accountId: id("acc-"), username: cleaned,
+            homeServer: server.isEmpty ? me.server : server,
+            deviceId: dev.id, deviceName: dev.name, deviceKind: dev.kind,
+            vaultVer: 1, devicesRev: devicesRev, pendingRotations: 0
+        )
+        return accountState
+    }
+
+    public func signIn(username: String, password: String, server: String, deviceName: String, deviceKind: String) throws -> SignInResult {
+        try check()
+        let cleaned = username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !cleaned.isEmpty, !password.isEmpty else { throw ChatProblem(code: "no_match", message: "Wrong username or password.") }
+        let added = 2
+        let existing = list.count
+        let dev = DeviceInfo(id: id("dev-"), name: deviceName, kind: deviceKind, createdAt: now().milliseconds, lastSeenAt: now().milliseconds, current: true)
+        accountPassword = password
+        if deviceRecords.isEmpty { deviceRecords = [dev] } else { deviceRecords.append(dev) }
+        devicesRev += 1
+        accountState = AccountView(
+            signedIn: true, accountId: "acc-sample", username: cleaned,
+            homeServer: server.isEmpty ? me.server : server,
+            deviceId: dev.id, deviceName: dev.name, deviceKind: dev.kind,
+            vaultVer: 3, devicesRev: devicesRev, pendingRotations: 0
+        )
+        return SignInResult(account: accountState, addedChats: added, claimedChats: existing, mergedChats: 0)
+    }
+
+    public func signOut() -> SignOutResult {
+        list = []; talk = [:]; open = [:]
+        accountState = AccountView(signedIn: false)
+        deviceRecords = []
+        emailAddress = nil
+        pendingEmail = nil
+        return SignOutResult(signedOut: true, remoteRevoked: true, pendingRevocation: false)
+    }
+
+    public func devices() throws -> DevicesList {
+        try check()
+        return DevicesList(devices: deviceRecords, devicesRev: devicesRev)
+    }
+
+    public func removeDevice(id: String, password: String, newPassword: String?) throws -> RemoveDeviceResult {
+        try check()
+        guard !accountPassword.isEmpty ? password == accountPassword : !password.isEmpty else {
+            throw ChatProblem(code: "no_match", message: "That password isn’t right.")
+        }
+        guard deviceRecords.contains(where: { $0.id == id && !$0.isCurrent }) else {
+            throw ChatProblem(code: "not_found", message: "That device is already gone.")
+        }
+        deviceRecords.removeAll { $0.id == id }
+        devicesRev += 1
+        accountState.devicesRev = devicesRev
+        var changed = false
+        if let newPassword, !newPassword.isEmpty {
+            accountPassword = newPassword
+            changed = true
+        }
+        emit(.devicesChanged(server: accountState.homeServer ?? me.server, devicesRev: devicesRev))
+        return RemoveDeviceResult(removed: id, devicesRev: devicesRev, passwordChanged: changed, rotatedChats: 0, pendingRotations: 0)
+    }
+
+    public func changePassword(current: String, new: String) throws {
+        try check()
+        guard !accountPassword.isEmpty ? current == accountPassword : !current.isEmpty else {
+            throw ChatProblem(code: "no_match", message: "That password isn’t right.")
+        }
+        guard !new.isEmpty else { throw ChatProblem(code: "bad_password", message: "Choose a new password.") }
+        accountPassword = new
+    }
+
+    public func startPairing() throws -> PairingSession {
+        try check()
+        let pid = id("pair-")
+        let secret = String(repeating: "a", count: 43)
+        let session = PairingSession(id: pid, url: "\(accountState.homeServer ?? me.server)/pair#\(secret)", expiresAt: now().milliseconds + 120_000)
+        let status = PairingStatus(id: pid, state: "waiting", expiresAt: session.expiresAt)
+        pairingSessions[pid] = (session, status)
+        return session
+    }
+
+    public func pairingStatus(id: String) throws -> PairingStatus {
+        try check()
+        guard let found = pairingSessions[id] else { throw ChatProblem(code: "pairing_expired", message: "This pairing code expired. Start a new one.") }
+        return found.status
+    }
+
+    public func approvePairing(id: String, deviceName: String?) throws -> ApprovePairingResult {
+        try check()
+        guard var entry = pairingSessions[id] else { throw ChatProblem(code: "pairing_expired", message: "This pairing code expired. Start a new one.") }
+        let newID = self.id("dev-")
+        let dev = DeviceInfo(id: newID, name: deviceName ?? entry.status.displayDeviceName, kind: entry.status.deviceKind ?? "iphone",
+                             createdAt: now().milliseconds, lastSeenAt: now().milliseconds, current: false)
+        deviceRecords.append(dev)
+        devicesRev += 1
+        accountState.devicesRev = devicesRev
+        entry.status.state = "approved"
+        entry.status.deviceId = newID
+        pairingSessions[id] = entry
+        emit(.devicesChanged(server: accountState.homeServer ?? me.server, devicesRev: devicesRev))
+        if let waiter = pairingWaiters.removeValue(forKey: id) {
+            waiter.resume(returning: SignInResult(account: accountState, addedChats: 2, claimedChats: 0, mergedChats: 0))
+        }
+        return ApprovePairingResult(deviceId: newID, devicesRev: devicesRev)
+    }
+
+    public func joinPairing(url: String, deviceName: String, deviceKind: String, timeoutSeconds: Int) async throws -> SignInResult {
+        try check()
+        guard PairingLink.extract(from: url) != nil else {
+            throw ChatProblem(code: "bad_link", message: "That isn’t a Hilltop pairing code.")
+        }
+        if let failure { throw failure }
+        let dev = DeviceInfo(id: id("dev-"), name: deviceName, kind: deviceKind, createdAt: now().milliseconds, lastSeenAt: now().milliseconds, current: true)
+        accountState = AccountView(signedIn: true, accountId: "acc-sample", username: accountState.username ?? "sam",
+                                   homeServer: me.server, deviceId: dev.id, deviceName: dev.name, deviceKind: dev.kind, vaultVer: 1, devicesRev: 1)
+        deviceRecords = [dev]
+        return SignInResult(account: accountState, addedChats: 2, claimedChats: list.count, mergedChats: 0)
+    }
+
+    public func emailStatus() throws -> EmailStatus {
+        try check()
+        return EmailStatus(email: emailAddress, enabled: emailEnabled)
+    }
+
+    public func addEmail(_ email: String) throws {
+        try check()
+        guard emailEnabled else { throw ChatProblem(code: "email_unavailable", message: "This server doesn’t have email recovery turned on.") }
+        guard email.contains("@") else { throw ChatProblem(code: "bad_email", message: "Enter a valid email address.") }
+        pendingEmail = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    public func confirmEmail(_ email: String, code: String) throws -> EmailStatus {
+        try check()
+        guard code.trimmingCharacters(in: .whitespacesAndNewlines) == pairingCode else {
+            throw ChatProblem(code: "invalid_code", message: "That code is wrong or has expired.")
+        }
+        emailAddress = pendingEmail ?? email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        pendingEmail = nil
+        return EmailStatus(email: emailAddress, enabled: emailEnabled)
+    }
+
+    public func removeEmail() throws {
+        try check()
+        emailAddress = nil
+    }
+
+    public func startPasswordReset(identifier: String, server: String) throws {
+        try check()
+        guard !identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw ChatProblem(code: "bad_request", message: "Enter your username or email address.")
+        }
+        pendingResetCode = pairingCode
+    }
+
+    public func finishPasswordReset(identifier: String, code: String, newPassword: String, server: String, deviceName: String, deviceKind: String) throws -> SignInResult {
+        try check()
+        guard code.trimmingCharacters(in: .whitespacesAndNewlines) == (pendingResetCode ?? pairingCode) else {
+            throw ChatProblem(code: "no_match", message: "That code is wrong or has expired.")
+        }
+        guard !newPassword.isEmpty else { throw ChatProblem(code: "bad_password", message: "Choose a new password.") }
+        accountPassword = newPassword
+        let dev = DeviceInfo(id: id("dev-"), name: deviceName, kind: deviceKind, createdAt: now().milliseconds, lastSeenAt: now().milliseconds, current: true)
+        deviceRecords = [dev]
+        accountState = AccountView(signedIn: true, accountId: "acc-sample", username: identifier.contains("@") ? "sam" : identifier,
+                                   homeServer: server.isEmpty ? me.server : server, deviceId: dev.id, deviceName: dev.name, deviceKind: dev.kind, vaultVer: 3, devicesRev: devicesRev + 1)
+        return SignInResult(account: accountState, addedChats: 2, claimedChats: list.count, mergedChats: 0)
+    }
+
     public nonisolated func events() -> AsyncStream<ChatEvent> {
         let key = UUID()
         return AsyncStream { stream in

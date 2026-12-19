@@ -15,6 +15,9 @@ public struct Theme: Sendable {
 
     /// Words and symbols on a blue button, in both.
     let onButton: UInt32 = 0xFFFFFF
+    /// Scannable QR codes always use black on white, even in dark mode.
+    public let qrDark: UInt32 = 0x000000
+    public let qrLight: UInt32 = 0xFFFFFF
 }
 
 #if os(macOS)
@@ -77,9 +80,10 @@ extension EnvironmentValues {
 }
 
 /// Follows the window's appearance. Apply once at the top of a window.
-struct Themed: ViewModifier {
+public struct Themed: ViewModifier {
     @Environment(\.colorScheme) private var scheme
-    func body(content: Content) -> some View {
+    public init() {}
+    public func body(content: Content) -> some View {
         let theme = scheme == .dark ? Theme.dark : .light
         content.environment(\.theme, theme).tint(Color(theme.accent))
     }

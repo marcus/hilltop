@@ -106,6 +106,7 @@ struct JoinView: View {
 
 struct StartView: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.theme) private var theme
     @Bindable var store: ChatStore
     private enum Field { case name, title }
     @FocusState private var focus: Field?
@@ -114,6 +115,14 @@ struct StartView: View {
 
     var body: some View {
         Welcome(title: store.isNew ? "Welcome to Hilltop" : "New chat", problem: store.problem) {
+            if store.isNew, let notice = store.removalNotice {
+                Text(notice)
+                    .font(.secondaryText)
+                    .foregroundStyle(Color(theme.secondary))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 4)
+            }
             if asksName {
                 EntryField(label: "Your name", text: $store.keep.name, icon: store.usualIcon())
                     .focused($focus, equals: .name).onSubmit(start)
@@ -125,6 +134,13 @@ struct StartView: View {
             Proceed(title: "Start Chat", ready: !store.isStarting && !store.keep.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, action: start)
             Button("Have a link? Join a chat") { store.joining = .init(link: "") }
                 .buttonStyle(.plain).font(.button).foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink)).padding(.top, 6)
+            if store.isNew {
+                Button("I Already Use Hilltop") {
+                    store.accountProblem = nil
+                    store.arrivalMode = .menu
+                }
+                .buttonStyle(.plain).font(.secondaryText.weight(.medium)).foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
+            }
         }
         .overlay(alignment: .topTrailing) {
             if !store.isNew { ToolButton("Close", symbol: "xmark") { store.starting = false }.keyboardShortcut(.cancelAction).padding(14) }
@@ -138,3 +154,221 @@ struct StartView: View {
     }
     private func start() { Task { await store.start() } }
 }
+
+#if os(macOS)
+private struct PasswordEntryField: View {
+    @Environment(\.theme) private var theme
+    let label: String
+    @Binding var text: String
+    @Binding var revealed: Bool
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Group {
+                if revealed {
+                    PlainField(label: label, text: $text).font(.screenControl)
+                } else {
+                    SecureField(label, text: $text, prompt: Text(label).foregroundStyle(Color(theme.secondary)))
+                        .textFieldStyle(.plain)
+                        .font(.screenControl)
+                        .foregroundStyle(Color(theme.ink))
+                }
+            }
+            .focused($focused)
+            Button {
+                revealed.toggle()
+            } label: {
+                Image(systemName: revealed ? "eye.slash" : "eye")
+                    .font(.control)
+                    .foregroundStyle(Color(theme.secondary))
+            }
+            .buttonStyle(.plain)
+            .help(revealed ? "Hide Password" : "Show Password")
+            .accessibilityLabel(revealed ? "Hide Password" : "Show Password")
+        }
+        .padding(.leading, 18).padding(.trailing, 12).frame(height: 44)
+        .background {
+            Capsule().fill(Color(focused ? theme.accent : theme.outline))
+            Capsule().fill(Color(theme.field)).padding(focused ? 2 : 1)
+        }
+        .contentShape(Capsule()).onTapGesture { focused = true }
+    }
+}
+
+struct AlreadyUseView: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.theme) private var theme
+    @Bindable var store: ChatStore
+    let mode: ArrivalMode
+
+    @State private var pairingInput = ""
+    @State private var waitingForApproval = false
+    @State private var username = ""
+    @State private var password = ""
+    @State private var revealPassword = false
+    @State private var resetIdentifier = ""
+    @State private var resetCode = ""
+    @State private var resetPassword = ""
+    @State private var revealResetPassword = false
+    @State private var resetCodeSent = false
+
+    var body: some View {
+        Group {
+            switch mode {
+            case .menu:
+                Welcome(title: "I Already Use Hilltop", problem: store.accountProblem) {
+                    Proceed(title: "Scan a QR Code", ready: true) {
+                        store.accountProblem = nil
+                        store.arrivalMode = .scanQR
+                    }
+                    Button {
+                        store.accountProblem = nil
+                        store.arrivalMode = .signIn
+                    } label: {
+                        Text("Sign In with Password")
+                            .font(.screenControl.weight(.medium))
+                            .foregroundStyle(Color(theme.ink))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Color(theme.control), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    Button("Forgot Password?") {
+                        store.accountProblem = nil
+                        store.arrivalMode = .forgotPassword
+                    }
+                    .buttonStyle(.plain)
+                    .font(.button)
+                    .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
+                    .padding(.top, 4)
+                }
+            case .scanQR:
+                Welcome(title: "Add This Mac", problem: store.accountProblem) {
+                    if waitingForApproval {
+                        VStack(spacing: 12) {
+                            ProgressView().controlSize(.regular)
+                            Text("Waiting for approval on your other device…")
+                                .font(.control)
+                                .foregroundStyle(Color(theme.secondary))
+                                .multilineTextAlignment(.center)
+                        }
+                        .padding(.vertical, 8)
+                    } else {
+                        Text("Open Settings → Devices → Add a Device on your other device, then paste the pairing link here.")
+                            .font(.secondaryText)
+                            .foregroundStyle(Color(theme.secondary))
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                        EntryField(label: "Paste pairing link", text: $pairingInput)
+                            .onSubmit(pair)
+                            .onChange(of: pairingInput) { _, text in
+                                if PairingLink.isWhole(text) { pair() }
+                            }
+                        Proceed(title: "Connect", ready: PairingLink.extract(from: pairingInput) != nil, action: pair)
+                    }
+                    Button("Sign In with Password Instead") {
+                        store.accountProblem = nil
+                        store.arrivalMode = .signIn
+                    }
+                    .buttonStyle(.plain)
+                    .font(.secondaryText.weight(.medium))
+                    .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
+                    .padding(.top, 4)
+                }
+            case .signIn:
+                Welcome(title: "Sign In", problem: store.accountProblem) {
+                    EntryField(label: "Username", text: $username)
+                    PasswordEntryField(label: "Password", text: $password, revealed: $revealPassword)
+                    Proceed(title: store.accountBusy ? "Signing In…" : "Sign In",
+                            ready: !store.accountBusy && !username.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty,
+                            action: signIn)
+                    Button("Forgot Password?") {
+                        store.accountProblem = nil
+                        resetIdentifier = username
+                        store.arrivalMode = .forgotPassword
+                    }
+                    .buttonStyle(.plain)
+                    .font(.secondaryText.weight(.medium))
+                    .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
+                    .padding(.top, 4)
+                }
+            case .forgotPassword:
+                Welcome(title: "Forgot Password", problem: store.accountProblem) {
+                    if resetCodeSent {
+                        Text("If that account has a recovery email, a 6-digit code is on its way.")
+                            .font(.secondaryText)
+                            .foregroundStyle(Color(theme.secondary))
+                            .multilineTextAlignment(.center)
+                        EntryField(label: "6-digit code", text: $resetCode)
+                        PasswordEntryField(label: "New password", text: $resetPassword, revealed: $revealResetPassword)
+                        Button("Make a Strong Password") {
+                            resetPassword = PasswordGenerator.generate()
+                            revealResetPassword = true
+                        }
+                        .buttonStyle(.plain)
+                        .font(.secondaryText.weight(.medium))
+                        .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
+                        Proceed(title: store.accountBusy ? "Resetting…" : "Reset Password",
+                                ready: !store.accountBusy && resetCode.trimmingCharacters(in: .whitespaces).count == 6 && !resetPassword.isEmpty,
+                                action: finishReset)
+                    } else {
+                        Text("Enter your username or email to receive a 6\u{2011}digit code.")
+                            .font(.secondaryText)
+                            .foregroundStyle(Color(theme.secondary))
+                            .multilineTextAlignment(.center)
+                        EntryField(label: "Username or email", text: $resetIdentifier)
+                            .onSubmit(startReset)
+                        Proceed(title: store.accountBusy ? "Sending…" : "Send Code",
+                                ready: !store.accountBusy && !resetIdentifier.trimmingCharacters(in: .whitespaces).isEmpty,
+                                action: startReset)
+                    }
+                }
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            ToolButton("Close", symbol: "xmark") {
+                store.accountProblem = nil
+                store.arrivalMode = nil
+            }
+            .keyboardShortcut(.cancelAction)
+            .padding(14)
+        }
+        .overlay(alignment: .topLeading) {
+            if mode != .menu {
+                ToolButton("Back", symbol: "chevron.left") {
+                    store.accountProblem = nil
+                    if mode == .forgotPassword, resetCodeSent {
+                        resetCodeSent = false
+                    } else {
+                        store.arrivalMode = .menu
+                    }
+                }
+                .padding(14)
+            }
+        }
+    }
+
+    private func pair() {
+        let link = pairingInput
+        guard PairingLink.extract(from: link) != nil else { return }
+        waitingForApproval = true
+        Task {
+            let ok = await store.joinWithPairing(url: link)
+            waitingForApproval = false
+            if ok { pairingInput = "" }
+        }
+    }
+
+    private func signIn() {
+        Task { _ = await store.signIn(username: username, password: password) }
+    }
+
+    private func startReset() {
+        Task { if await store.startPasswordReset(identifier: resetIdentifier) { resetCodeSent = true } }
+    }
+
+    private func finishReset() {
+        Task { _ = await store.finishPasswordReset(identifier: resetIdentifier, code: resetCode, newPassword: resetPassword) }
+    }
+}
+#endif

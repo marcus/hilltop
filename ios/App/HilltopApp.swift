@@ -19,7 +19,16 @@ struct HilltopApp: App {
         WindowGroup {
             PhoneRoot(store: store)
                 .modifier(Themed())
-                .onOpenURL { url in Task { await store.open(link: url.absoluteString) } }
+                .onOpenURL { url in
+                    Task {
+                        if let pairURL = PairingLink.extract(from: url.absoluteString), !store.isSignedIn {
+                            store.arrivalMode = .scanQR
+                            _ = await store.joinWithPairing(url: pairURL)
+                        } else {
+                            await store.open(link: url.absoluteString)
+                        }
+                    }
+                }
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                     if let url = activity.webpageURL { Task { await store.open(link: url.absoluteString) } }
                 }

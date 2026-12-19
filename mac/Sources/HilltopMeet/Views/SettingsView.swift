@@ -16,12 +16,13 @@ public struct SettingsView: View {
             Form {
                 Section { LabeledContent("Appearance") { AppearanceChoice(choice: $store.keep.appearance) }.padding(.top, 8).padding(.bottom, 4) }
                 You(store: store)
+                DevicesSection(store: store)
                 if let permission = store.permission {
                     Section { Notices(store: store, permission: permission) }
                 }
                 Section { Version(store: store, version: version) }
             }
-            .formStyle(.grouped).scrollDisabled(true).scrollContentBackground(.hidden).background(Color(theme.sidebar))
+            .formStyle(.grouped).scrollContentBackground(.hidden).background(Color(theme.sidebar))
             .font(.control).foregroundStyle(Color(theme.ink))
             .frame(width: 480).fixedSize(horizontal: false, vertical: true)
         }

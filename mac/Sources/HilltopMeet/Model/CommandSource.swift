@@ -75,6 +75,113 @@ public struct CommandSource: ChatSource {
         return out.prompt.printable(lines: true)
     }
 
+    // MARK: Accounts, devices, QR pairing and email recovery
+
+    public func account() async throws -> AccountView {
+        let out: AccountView = try await run(["account"])
+        return out.printable
+    }
+
+    public func createAccount(username: String, password: String, server: String, deviceName: String, deviceKind: String) async throws -> AccountView {
+        struct Payload: Encodable { var username, password, server, deviceName, deviceKind: String }
+        let out: AccountView = try await runJSON(
+            ["account", "create", "--from-json"],
+            payload: Payload(username: username, password: password, server: server, deviceName: deviceName, deviceKind: deviceKind)
+        )
+        return out.printable
+    }
+
+    public func signIn(username: String, password: String, server: String, deviceName: String, deviceKind: String) async throws -> SignInResult {
+        struct Payload: Encodable { var username, password, server, deviceName, deviceKind: String }
+        var out: SignInResult = try await runJSON(
+            ["sign-in", "--from-json"],
+            payload: Payload(username: username, password: password, server: server, deviceName: deviceName, deviceKind: deviceKind)
+        )
+        out.account = out.account.printable
+        return out
+    }
+
+    public func signOut() async throws -> SignOutResult {
+        try await run(["sign-out"])
+    }
+
+    public func devices() async throws -> DevicesList {
+        let out: DevicesList = try await run(["devices"])
+        return out.printable
+    }
+
+    public func removeDevice(id: String, password: String, newPassword: String?) async throws -> RemoveDeviceResult {
+        struct Payload: Encodable { var deviceId, password: String; var newPassword: String? }
+        return try await runJSON(
+            ["remove-device", "--from-json"],
+            payload: Payload(deviceId: id, password: password, newPassword: newPassword.flatMap { $0.isEmpty ? nil : $0 })
+        )
+    }
+
+    public func changePassword(current: String, new: String) async throws {
+        struct Payload: Encodable { var password, newPassword: String }
+        let _: Ignored = try await runJSON(["password", "--from-json"], payload: Payload(password: current, newPassword: new))
+    }
+
+    public func startPairing() async throws -> PairingSession {
+        try await run(["pair", "start"])
+    }
+
+    public func pairingStatus(id: String) async throws -> PairingStatus {
+        let out: PairingStatus = try await run(["pair", "status", "-"], input: id)
+        return out.printable
+    }
+
+    public func approvePairing(id: String, deviceName: String?) async throws -> ApprovePairingResult {
+        struct Payload: Encodable { var id: String; var deviceName: String? }
+        return try await runJSON(["pair", "approve", "--from-json"], payload: Payload(id: id, deviceName: deviceName))
+    }
+
+    public func joinPairing(url: String, deviceName: String, deviceKind: String, timeoutSeconds: Int) async throws -> SignInResult {
+        struct Payload: Encodable { var url, deviceName, deviceKind: String }
+        var args = ["pair", "join", "--from-json"]
+        if timeoutSeconds > 0 { args += ["--timeout", "\(timeoutSeconds)s"] }
+        var out: SignInResult = try await runJSON(args, payload: Payload(url: url, deviceName: deviceName, deviceKind: deviceKind))
+        out.account = out.account.printable
+        return out
+    }
+
+    public func emailStatus() async throws -> EmailStatus {
+        let out: EmailStatus = try await run(["email"])
+        return out.printable
+    }
+
+    public func addEmail(_ email: String) async throws {
+        let _: Ignored = try await run(["email", "add", "--", email])
+    }
+
+    public func confirmEmail(_ email: String, code: String) async throws -> EmailStatus {
+        struct Payload: Encodable { var email, code: String }
+        let out: EmailStatus = try await runJSON(["email", "confirm", "--from-json"], payload: Payload(email: email, code: code))
+        return out.printable
+    }
+
+    public func removeEmail() async throws {
+        let _: Ignored = try await run(["email", "remove"])
+    }
+
+    public func startPasswordReset(identifier: String, server: String) async throws {
+        var args = ["reset-password", "start"]
+        if !server.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { args += ["--server", server.trimmingCharacters(in: .whitespacesAndNewlines)] }
+        args += ["--", identifier]
+        let _: Ignored = try await run(args)
+    }
+
+    public func finishPasswordReset(identifier: String, code: String, newPassword: String, server: String, deviceName: String, deviceKind: String) async throws -> SignInResult {
+        struct Payload: Encodable { var server, identifier, code, newPassword, deviceName, deviceKind: String }
+        var out: SignInResult = try await runJSON(
+            ["reset-password", "finish", "--from-json"],
+            payload: Payload(server: server, identifier: identifier, code: code, newPassword: newPassword, deviceName: deviceName, deviceKind: deviceKind)
+        )
+        out.account = out.account.printable
+        return out
+    }
+
     // MARK: Running it
 
     private func chatAfter(_ arguments: [String], input: String? = nil) async throws -> Chat {
@@ -88,6 +195,17 @@ public struct CommandSource: ChatSource {
     static func decoder() -> JSONDecoder {
         let d = JSONDecoder(); d.keyDecodingStrategy = .convertFromSnakeCase
         return d
+    }
+
+    static func encoder() -> JSONEncoder {
+        let e = JSONEncoder(); e.keyEncodingStrategy = .convertToSnakeCase
+        return e
+    }
+
+    func runJSON<T: Decodable, P: Encodable>(_ arguments: [String], payload: P) async throws -> T {
+        let data = try Self.encoder().encode(payload)
+        let json = String(decoding: data, as: UTF8.self)
+        return try await run(arguments, input: json)
     }
 
     func run<T: Decodable>(_ arguments: [String], input: String? = nil) async throws -> T {
@@ -113,6 +231,9 @@ public struct CommandSource: ChatSource {
         var server: String?
         var online: Bool?
         var progress: FileProgress?
+        var pairingId: String?
+        var devicesRev: Int64?
+        var vaultVer: Int64?
 
         var event: ChatEvent? {
             switch type {
@@ -122,6 +243,10 @@ public struct CommandSource: ChatSource {
             case "wake": return wake.flatMap { w in chat.map { .wake($0, w.printable) } }
             case "progress": return progress.map { .progress($0) }
             case "connection": return .connection(server: server ?? "", online: online ?? false)
+            case "device_removed": return .deviceRemoved(server: server ?? "")
+            case "vault_changed": return .vaultChanged(server: server ?? "", vaultVer: vaultVer ?? 0)
+            case "pairing": return pairingId.map { .pairing(server: server ?? "", pairingID: $0) }
+            case "devices_changed": return .devicesChanged(server: server ?? "", devicesRev: devicesRev ?? 0)
             default: return nil
             }
         }

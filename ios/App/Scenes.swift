@@ -4,10 +4,10 @@ import Foundation
 /// Made-up chats for pictures and checks. `HILLTOP_SCENE` picks one when the app opens.
 enum Scenes {
     @MainActor static func store(_ scene: String) -> ChatStore {
-        let newcomer = ["welcome", "join", "link"].contains(scene)
+        let newcomer = ["welcome", "welcome-removed", "already-use", "already-use-qr", "already-use-signin", "already-use-forgot", "join", "link"].contains(scene)
         let source: SampleSource
         switch scene {
-        case "welcome", "join", "link": source = SampleSource()
+        case "welcome", "welcome-removed", "already-use", "already-use-qr", "already-use-signin", "already-use-forgot", "join", "link": source = SampleSource()
         case "long", "long-info", "crowded-replies": source = long()
         case "many": source = many()
         case "sharing", "picture", "waiting", "adding": source = Sample.sharing(corner: art.corner, three: art.three)
@@ -32,6 +32,14 @@ enum Scenes {
             await source.offer(Sample.invitation, link: Sample.link)
             while store.phase == .loading { try? await Task.sleep(for: .milliseconds(20)) }
             switch scene {
+            case "welcome-removed": store.removalNotice = "This device was removed from your account, and its chats were cleared."
+            case "already-use": store.arrivalMode = .menu
+            case "already-use-qr": store.arrivalMode = .scanQR
+            case "already-use-signin": store.arrivalMode = .signIn
+            case "already-use-forgot": store.arrivalMode = .forgotPassword
+            case "settings-devices-in":
+                await source.configureAccount(username: "sam", email: "sam@example.org", emailEnabled: true)
+                await store.refreshAccount()
             case "join": store.keep.name = "Sam"; await store.open(link: Sample.link)
             case "link": store.joining = .init(link: "")
             case "new": store.beginStarting()

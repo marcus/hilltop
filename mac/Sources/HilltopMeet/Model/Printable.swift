@@ -34,7 +34,7 @@ extension Member {
     var printable: Member {
         var m = self
         m.name = name.printable(); m.label = label.printable(); m.icon = icon?.printable()
-        m.owner = owner?.printable(); m.invitedBy = invitedBy?.printable()
+        m.owner = owner?.printable(); m.invitedBy = invitedBy?.printable(); m.deviceName = deviceName?.printable()
         return m
     }
 }
@@ -94,4 +94,48 @@ extension Wake {
 
 extension Profile {
     var printable: Profile { var p = self; p.name = name.printable(); p.icon = icon?.printable(); return p }
+}
+
+extension AccountView {
+    var printable: AccountView {
+        var a = self
+        a.username = username?.printable()
+        a.deviceName = deviceName?.printable()
+        a.deviceKind = deviceKind?.printable()
+        return a
+    }
+}
+
+extension DeviceInfo {
+    var printable: DeviceInfo {
+        var d = self
+        d.name = name?.printable()
+        d.kind = kind?.printable()
+        return d
+    }
+}
+
+extension DevicesList {
+    var printable: DevicesList {
+        var l = self
+        l.devices = devices.map(\.printable)
+        return l
+    }
+}
+
+extension PairingStatus {
+    var printable: PairingStatus {
+        var p = self
+        p.deviceName = deviceName?.printable()
+        p.deviceKind = deviceKind?.printable()
+        return p
+    }
+}
+
+extension EmailStatus {
+    var printable: EmailStatus {
+        var e = self
+        e.email = email?.printable()
+        return e
+    }
 }

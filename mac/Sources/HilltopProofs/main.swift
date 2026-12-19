@@ -78,6 +78,67 @@ import SwiftUI
     try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-misplaced", to: out, size: size)
 }
 
+@MainActor private func devices(to out: URL) async throws {
+    // 1. Settings -> Devices (signed out)
+    let signedOut = await store(Sample.source())
+    signedOut.permission = .on; signedOut.update = .current
+    try await shoot(SettingsView(store: signedOut, version: "0.15.0"), "devices-settings-out", to: out, size: NSSize(width: 480, height: 610))
+
+    // 2. Settings -> Devices (signed in)
+    let signedInSource = Sample.source()
+    await signedInSource.configureAccount(username: "sam", email: "sam@example.org", emailEnabled: true)
+    let signedIn = await store(signedInSource)
+    signedIn.permission = .on; signedIn.update = .current
+    await signedIn.refreshDevices()
+    await signedIn.refreshEmailStatus()
+    try await shoot(SettingsView(store: signedIn, version: "0.15.0"), "devices-settings-in", to: out, size: NSSize(width: 480, height: 820))
+
+    // 3. Create Account sheet
+    try await shoot(CreateAccountSheet(store: signedOut, close: {}).modifier(Themed()), "devices-create-account", to: out, size: NSSize(width: 420, height: 470))
+
+    // 4. Sign In (merge existing chats) sheet
+    try await shoot(SignInSheet(store: signedOut, close: {}).modifier(Themed()), "devices-sign-in-merge", to: out, size: NSSize(width: 420, height: 390))
+
+    // 5. Add a Device QR sheet
+    let qrStore = await store(signedInSource)
+    _ = await qrStore.startPairing()
+    try await shoot(AddDeviceSheet(store: qrStore, close: {}).modifier(Themed()), "devices-add-qr", to: out, size: NSSize(width: 380, height: 430))
+
+    // 6. Add a Device approval prompt
+    let approveStore = await store(signedInSource)
+    if let session = await approveStore.startPairing() {
+        await signedInSource.simulatePairingRequest(id: session.id, name: "Sam’s iPhone", kind: "iphone")
+        await approveStore.pollPairingStatus(id: session.id)
+    }
+    try await shoot(AddDeviceSheet(store: approveStore, close: {}).modifier(Themed()), "devices-add-approve", to: out, size: NSSize(width: 380, height: 340))
+
+    // 7. Remove Device sheet
+    let iphone = signedIn.devicesList.first { !$0.isCurrent } ?? DeviceInfo(id: "dev-iphone", name: "Sam’s iPhone", kind: "iphone")
+    try await shoot(RemoveDeviceSheet(store: signedIn, device: iphone, close: {}).modifier(Themed()), "devices-remove-device", to: out, size: NSSize(width: 420, height: 380))
+
+    // 8. Welcome screen with "I Already Use Hilltop"
+    let welcome = await store(SampleSource())
+    welcome.keep.icon = "bird-3"
+    try await shoot(MainWindow(store: welcome), "devices-welcome", to: out)
+
+    // 9. Welcome screen after device removal
+    welcome.removalNotice = "This device was removed from your account, and its chats were cleared."
+    try await shoot(MainWindow(store: welcome), "devices-welcome-removed", to: out)
+
+    // 10. I Already Use Hilltop menu
+    welcome.removalNotice = nil
+    welcome.arrivalMode = .menu
+    try await shoot(MainWindow(store: welcome), "devices-already-use", to: out)
+
+    // 11. Sign In with Password on welcome screen
+    welcome.arrivalMode = .signIn
+    try await shoot(MainWindow(store: welcome), "devices-welcome-signin", to: out)
+
+    // 12. Forgot Password on welcome screen
+    welcome.arrivalMode = .forgotPassword
+    try await shoot(MainWindow(store: welcome), "devices-welcome-forgot", to: out)
+}
+
 @MainActor func render() async throws {
     NSApplication.shared.setActivationPolicy(.prohibited)
     let valley = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--valley"
@@ -87,7 +148,8 @@ import SwiftUI
     let files = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--files"
     let threading = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--threads"
     let words = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--writing"
-    guard CommandLine.arguments.count == 2 || valley || people || settings || pausing || files || threading || words else { print("usage: HilltopProofs DIR [--valley | --members | --settings | --paused | --files | --threads | --writing]"); exit(2) }
+    let devs = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--devices"
+    guard CommandLine.arguments.count == 2 || valley || people || settings || pausing || files || threading || words || devs else { print("usage: HilltopProofs DIR [--valley | --members | --settings | --paused | --files | --threads | --writing | --devices]"); exit(2) }
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
@@ -97,6 +159,7 @@ import SwiftUI
     if files { try await renderFiles(to: out); exit(0) }
     if threading { try await threads(to: out); exit(0) }
     if words { try await writing(to: out); exit(0) }
+    if devs { try await devices(to: out); exit(0) }
 
     let first = await store(SampleSource())
     first.keep.icon = "bird-3"

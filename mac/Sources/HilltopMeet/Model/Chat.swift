@@ -18,16 +18,20 @@ public struct Member: Codable, Identifiable, Equatable, Sendable {
     public var invitedBy: String?
     public var readTo: Int64
     public var canRemove: Bool?
+    public var deviceId: String?
+    public var deviceName: String?
 
     public var id: String { seat + "/" + (agent ?? "") }
     public var isMe: Bool { mine == true && kind == .person }
     public var isMyAgent: Bool { mine == true && kind == .agent }
 
     public init(seat: String, agent: String? = nil, name: String, label: String? = nil, icon: String? = nil, kind: Kind, owner: String? = nil,
-                mine: Bool = false, state: String = "in", invitedBy: String? = nil, readTo: Int64 = 0, canRemove: Bool = false) {
+                mine: Bool = false, state: String = "in", invitedBy: String? = nil, readTo: Int64 = 0, canRemove: Bool = false,
+                deviceId: String? = nil, deviceName: String? = nil) {
         self.seat = seat; self.agent = agent; self.name = name; self.icon = icon; self.kind = kind; self.owner = owner
         self.label = label ?? owner.map { "\(name) (\($0)'s agent)" } ?? name
         self.mine = mine; self.state = state; self.invitedBy = invitedBy; self.readTo = readTo; self.canRemove = canRemove
+        self.deviceId = deviceId; self.deviceName = deviceName
     }
 }
 

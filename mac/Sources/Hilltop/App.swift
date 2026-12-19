@@ -35,7 +35,16 @@ struct HilltopApp: App {
                 .background(WindowSetup())
                 .ignoresSafeArea()
                 .task { delegate.openWindow = { openWindow(id: "main") } }
-                .onOpenURL { url in Task { await store.open(link: url.absoluteString) } }
+                .onOpenURL { url in
+                    Task {
+                        if let pairURL = PairingLink.extract(from: url.absoluteString), !store.isSignedIn {
+                            store.arrivalMode = .scanQR
+                            _ = await store.joinWithPairing(url: pairURL)
+                        } else {
+                            await store.open(link: url.absoluteString)
+                        }
+                    }
+                }
         }
         .defaultSize(width: 980, height: 680)
         .windowStyle(.hiddenTitleBar)

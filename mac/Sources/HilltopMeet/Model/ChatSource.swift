@@ -42,6 +42,27 @@ public protocol ChatSource: FileSource {
     func revoke(_ link: InviteLink.ID, in chat: Chat.ID) async throws
     func agentPrompt(for chat: Chat.ID, onAnotherComputer: Bool) async throws -> String
 
+    // Accounts, devices, QR pairing and optional email recovery.
+    func account() async throws -> AccountView
+    func createAccount(username: String, password: String, server: String, deviceName: String, deviceKind: String) async throws -> AccountView
+    func signIn(username: String, password: String, server: String, deviceName: String, deviceKind: String) async throws -> SignInResult
+    func signOut() async throws -> SignOutResult
+    func devices() async throws -> DevicesList
+    func removeDevice(id: String, password: String, newPassword: String?) async throws -> RemoveDeviceResult
+    func changePassword(current: String, new: String) async throws
+
+    func startPairing() async throws -> PairingSession
+    func pairingStatus(id: String) async throws -> PairingStatus
+    func approvePairing(id: String, deviceName: String?) async throws -> ApprovePairingResult
+    func joinPairing(url: String, deviceName: String, deviceKind: String, timeoutSeconds: Int) async throws -> SignInResult
+
+    func emailStatus() async throws -> EmailStatus
+    func addEmail(_ email: String) async throws
+    func confirmEmail(_ email: String, code: String) async throws -> EmailStatus
+    func removeEmail() async throws
+    func startPasswordReset(identifier: String, server: String) async throws
+    func finishPasswordReset(identifier: String, code: String, newPassword: String, server: String, deviceName: String, deviceKind: String) async throws -> SignInResult
+
     /// What changes, for as long as the stream is held. It ends if the connection to the command is lost.
     func events() -> AsyncStream<ChatEvent>
 }
@@ -64,6 +85,14 @@ public enum ChatEvent: Sendable, Equatable {
     case connection(server: String, online: Bool)
     /// How much of a file on its way out has gone.
     case progress(FileProgress)
+    /// This device was removed from its account and its local chats were cleared.
+    case deviceRemoved(server: String)
+    /// The account vault changed and was reconciled locally.
+    case vaultChanged(server: String, vaultVer: Int64)
+    /// Another device asked to join via QR pairing.
+    case pairing(server: String, pairingID: String)
+    /// The account's active device list changed.
+    case devicesChanged(server: String, devicesRev: Int64)
 }
 
 /// Something to tell a person, already in plain words.

@@ -120,7 +120,10 @@ struct InfoPanel: View {
 
     private func detail(_ member: Member) -> String? {
         if member.isMe { return member.invitedBy.map { "You · Invited by \($0)" } ?? "You" }
-        if member.isMyAgent { return "Your agent" }
+        if member.isMyAgent {
+            if let device = member.deviceName, !device.isEmpty { return "Your agent · \(device)" }
+            return "Your agent"
+        }
         return member.ownership ?? member.invitedBy.map { "Invited by \($0)" }
     }
 

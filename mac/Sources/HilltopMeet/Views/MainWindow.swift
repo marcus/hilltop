@@ -21,6 +21,7 @@ public struct MainWindow: View {
                 .animation(store.viewing?.from == nil ? motion.quick : nil, value: store.viewing == nil)
                 .quickLookPreview(Bindable(store.files).looking)
                 .animation(motion.quick, value: store.joining != nil)
+                .animation(motion.quick, value: store.arrivalMode != nil)
                 .animation(motion.quick, value: store.isNew)
                 .animation(motion.quick, value: store.starting)
         }
@@ -35,7 +36,13 @@ public struct MainWindow: View {
                         Button("Try Again") { Task { await store.load() } }.buttonStyle(ActionButton())
                     }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(theme.page))
                 case .ready:
-                    if store.isNew { StartView(store: store) } else { chats }
+                    if let mode = store.arrivalMode, store.isNew {
+                        AlreadyUseView(store: store, mode: mode)
+                    } else if store.isNew {
+                        StartView(store: store)
+                    } else {
+                        chats
+                    }
                 }
             }
         }

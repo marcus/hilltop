@@ -106,7 +106,10 @@ struct PhoneInfo: View {
 
     private func detail(_ m: Member) -> String? {
         if m.isMe { return m.invitedBy.map { "You · Invited by \($0)" } ?? "You" }
-        if m.isMyAgent { return "Your agent" }
+        if m.isMyAgent {
+            if let device = m.deviceName, !device.isEmpty { return "Your agent · \(device)" }
+            return "Your agent"
+        }
         return m.ownership ?? m.invitedBy.map { "Invited by \($0)" }
     }
 

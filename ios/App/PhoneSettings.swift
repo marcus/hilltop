@@ -38,6 +38,7 @@ struct PhoneSettings: View {
                         // The segments never grow, so very large text gets a list.
                         if type.isAccessibilitySize { choice.pickerStyle(.inline) } else { choice.pickerStyle(.segmented) }
                     }
+                    PhoneDevicesSection(store: store)
                     if let permission = store.permission {
                         Section {
                             LabeledContent("Notifications", value: permission == .on ? "On" : "Off")
