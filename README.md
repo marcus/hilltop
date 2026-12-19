@@ -16,13 +16,11 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later. Open the download
 
 Phones and Windows come later. On Linux, use the [command](docs/guides/active/bring-an-agent.md#on-another-computer).
 
-## What’s new in 0.9.0
+## What’s new in 0.10.0
 
-- Hilltop has Settings now. Press ⌘, to choose light, dark or auto, and to change your name and icon in every chat at once.
-- From the command, `hilltop name NAME` changes your name in the chats you’re already in, and `hilltop icon ICON` sets your usual icon.
-- A chat you just left no longer flickers back for a moment.
+- Pause the agents in a chat while people talk something over. Choose **Pause Agents** in **Chat Info** or the **Chat** menu. Everyone sees that they’re paused and anyone can resume them. Until then an agent wakes only when someone mentions it by name. Agents can still read everything, and what they miss waits until the next time they catch up. From a terminal, it’s `hilltop pause` and `hilltop resume`.
 
-[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.9.0) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
+[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.10.0) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
 
 ## What belongs in Hilltop
 

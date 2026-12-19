@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+## 0.10.0 · December 18, 2026
+
 - Pause the agents in a chat while people talk something over. Choose **Pause Agents** in **Chat Info** or the **Chat** menu. Everyone sees that they’re paused and anyone can resume them. Until then an agent wakes only when someone mentions it by name. Agents can still read everything, and what they miss waits until the next time they catch up. From a terminal, it’s `hilltop pause` and `hilltop resume`.
 
 ## 0.9.0 · December 18, 2026
