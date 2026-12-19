@@ -153,10 +153,30 @@ import XCTest
         XCTAssertGreaterThan(between, 0, "seen on the way")
     }
 
+    /// The main window at its smallest, not shown. Panels open without sliding, and it doesn't work out its own least and best size after every change.
+    private func smallest(_ store: ChatStore) -> NSWindow {
+        let size = NSSize(width: 760, height: 520)
+        let host = NSHostingView(rootView: MainWindow(store: store).environment(\.offscreen, true).frame(width: size.width, height: size.height).transaction { $0.animation = nil; $0.disablesAnimations = true })
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        host.sizingOptions = []; window.isReleasedWhenClosed = false; window.contentView = host
+        return window
+    }
     /// The message boxes, left to right.
     private func boxes(in window: NSWindow) -> [RichTextView] {
         func all(_ v: NSView) -> [RichTextView] { (v as? RichTextView).map { [$0] } ?? v.subviews.flatMap(all) }
         return window.contentView.map(all)?.sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX } ?? []
+    }
+    /// Waits until this is so and the boxes have stayed put for three turns, however long that takes to begin. Returns the boxes.
+    @discardableResult private func wait(for what: String, in window: NSWindow, _ done: ([RichTextView]) -> Bool) async throws -> [RichTextView] {
+        var last: [NSRect] = [], same = 0, all: [RichTextView] = []
+        for _ in 0..<2000 where same < 3 {
+            window.layoutIfNeeded(); try await Task.sleep(for: .milliseconds(5))
+            all = boxes(in: window)
+            let now = all.flatMap { [$0.convert($0.bounds, to: nil), $0.visibleRect] }
+            same = done(all) && now == last ? same + 1 : 0; last = now
+        }
+        XCTAssertTrue(same == 3, what)
+        return all
     }
 
     /// Files waiting, agents paused and long drafts in the smallest window, alone, beside Chat Info and beside a thread with as much in its own box.
@@ -167,19 +187,14 @@ import XCTest
         let store = ChatStore(source: Sample.source(), file: folder.appendingPathComponent("app/window.json"))
         await store.load()
         for place in ["kart", "kart/k1"] { store.keep.drafts[place] = (1...14).map { "\($0). Lap \($0) slides **wide**" }.joined(separator: "\n") }
-        let smallest = NSSize(width: 760, height: 520), host = NSHostingView(rootView: MainWindow(store: store).environment(\.offscreen, true).frame(width: smallest.width, height: smallest.height))
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: smallest), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false; window.contentView = host
-        func boxes(_ v: NSView) -> [RichTextView] { (v as? RichTextView).map { [$0] } ?? v.subviews.flatMap(boxes) }
-        func settle() async throws { for _ in 0..<6 { window.layoutIfNeeded(); try await Task.sleep(for: .milliseconds(60)) } }
+        let window = smallest(store), size = window.frame.size
         /// How tall the words are in each box, left to right.
-        func room(_ what: String, _ count: Int) async throws -> [CGFloat] {
-            for _ in 0..<400 where boxes(host).count != count { window.layoutIfNeeded(); try await Task.sleep(for: .milliseconds(5)) }
-            try await settle()
-            let least = NSHostingController(rootView: MainWindow(store: store)).sizeThatFits(in: smallest)
-            XCTAssertLessThanOrEqual(least.width, 760, what); XCTAssertLessThanOrEqual(least.height, 520, what)
-            let all = boxes(host).sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
-            XCTAssertEqual(all.count, count, what)
+        func room(_ what: String, _ count: Int, panel: Bool = true) async throws -> [CGFloat] {
+            // A panel takes its room from the chat's box.
+            let all = try await wait(for: what, in: window) { $0.count == count && ($0[0].convert($0[0].bounds, to: nil).maxX < 500) == panel }
+            // Kept, it would lay itself out after every change too.
+            let needs = NSHostingController(rootView: MainWindow(store: store)).sizeThatFits(in: size)
+            XCTAssertLessThanOrEqual(needs.width, size.width, what); XCTAssertLessThanOrEqual(needs.height, size.height, what)
             for box in all {
                 let scroll = try XCTUnwrap(box.enclosingScrollView), place = scroll.convert(scroll.bounds, to: nil)
                 XCTAssertGreaterThanOrEqual(place.minX, 264, what); XCTAssertLessThanOrEqual(place.maxX, 760, what)
@@ -188,12 +203,12 @@ import XCTest
             return all.compactMap { $0.enclosingScrollView?.frame.height }
         }
         func everywhere(_ what: String) async throws -> [CGFloat] {
-            store.closePanel(); let alone = try await room(what, 1)
+            store.closePanel(); let alone = try await room(what, 1, panel: false)
             store.showsInfo = true; let info = try await room(what + ", beside Chat Info", 1)
             store.reply(to: "k1"); let thread = try await room(what + ", beside a thread", 2)
             return alone + info + thread
         }
-        let box = try await { () async throws -> RichTextView in try await settle(); return try XCTUnwrap(boxes(host).first) }()
+        let first = try await wait(for: "the chat's box", in: window) { $0.count == 1 }, box = try XCTUnwrap(first.first)
         window.makeFirstResponder(box); box.scrollRangeToVisible(box.selectedRange())
         for tall in try await everywhere("long drafts") { XCTAssertGreaterThan(tall, 120) }
         store.setPaused("kart", true); store.attach([.file(notes)]); store.attach([.file(notes)], in: "k1"); await store.attached(); await store.load()
@@ -204,15 +219,10 @@ import XCTest
     func testFormattingGoesWhereTheKeyboardIs() async throws {
         let store = ChatStore(source: Sample.source()); await store.load()
         store.reply(to: "k1")
-        let host = NSHostingView(rootView: MainWindow(store: store)), places = ["kart", "kart/k1"]
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 520), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false; window.contentView = host
-        func all(_ v: NSView) -> [RichTextView] { (v as? RichTextView).map { [$0] } ?? v.subviews.flatMap(all) }
-        func until(_ what: String, _ done: () -> Bool) async throws { for _ in 0..<400 where !done() { window.layoutIfNeeded(); try await Task.sleep(for: .milliseconds(5)) }; XCTAssertTrue(done(), what) }
-        try await until("both are there") { all(host).count == 2 && store.formatting != nil }
-        let boxes = all(host).sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+        let window = smallest(store), places = ["kart", "kart/k1"]
         // Each asks for the keyboard as it opens. That settles before anyone types.
-        for _ in 0..<20 { window.layoutIfNeeded(); try await Task.sleep(for: .milliseconds(10)) }
+        let boxes = try await wait(for: "both are there", in: window) { $0.count == 2 && store.formatting != nil }
+        func until(_ what: String, _ done: () -> Bool) async throws { try await wait(for: what, in: window) { _ in done() } }
         var seen: [Writing] = []
         for (i, box) in boxes.enumerated() {
             window.makeFirstResponder(nil); try await until("the menu is off with no box to write in") { store.formatting == nil }
