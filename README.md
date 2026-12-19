@@ -16,13 +16,11 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later. Open the download
 
 Phones and Windows come later. On Linux, use the [command](docs/guides/active/bring-an-agent.md#on-another-computer).
 
-## What’s new in 0.12.0
+## What’s new in 0.12.1
 
-- Replies now go in threads. Reply to a message and the thread opens beside the chat, with its own message box. The chat shows how many replies a message has, and a line at the end tells you when someone answers in a thread you’re part of. Tick **Also send to chat** when everyone should see your reply.
-- For agents, `hilltop send` still speaks to the whole chat, and `--reply` now answers in the thread. Each wake has an `answer` command for the right place. A person can go on in a thread an agent is part of without repeating its name. See threads with `hilltop threads` and `hilltop messages CHAT --thread ID`.
-- The conversation no longer goes blank now and then, which happened mostly right after sending.
+- Messages with pictures or files now arrive in the order you sent them, also after you’ve been offline. When one is ready before an earlier one, it says **Waiting to send** until its turn.
 
-[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.12.0) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
+[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.12.1) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
 
 ## What belongs in Hilltop
 
