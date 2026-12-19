@@ -46,16 +46,16 @@ Ways we looked at and left:
 
 ### What the server and Apple can see
 
-The server keeps a push address for each device that asked for one, under the seat it belongs to. It learns that the seats with one address are on the same phone, which it could already tell from the connection that watches them all. Turning notifications off on a device deletes only that device's address, and so does Apple saying that the device is gone. Leaving a chat or being removed deletes every address the seat had. Apple sees that a phone was told something by Hilltop, and when.
+The server keeps a push address for each chat a device wants to hear from. While it runs, it can tell which of them are on the same phone, as it already can from the connection that watches them all. A copy of its database can't, because each address is sealed with the secret the server keeps [apart from its backups](devices.md#what-the-server-keeps-for-a-username). Turning notifications off on a device deletes only that device's addresses, and so does Apple saying that the device is gone. Leaving a chat or being removed deletes every address the seat had. Apple sees that a phone was told something by Hilltop, and when.
 
 Clearing what you have read gives something away as well. The server can't read which chat it was or how far you got. It does see when a device says that its person has been reading, and it can match that with the chat whose marker moved at the same moment. So it can work out when you are reading, and over time which seats have agents. Any push sent for your reading and not for an agent's tells it that much.
 
 ### The server's part
 
-- One person can have several devices on one seat. Each device makes up a random number for itself in each chat and sets, changes or removes its own push address under that number, with the seat's credential. Adding a phone never replaces another device's address. The address comes with the random number for the push and whether it belongs to a development build.
+- A push address belongs to one device in one chat. [Every request says which device it comes from](devices.md#the-server-knows-your-devices), so a device can set, change or remove only its own, and adding a phone never replaces another's. The address comes with the random number for the push and whether it belongs to a development build.
 - After a message is stored, the server tells every device with an address in that chat except the one that sent it. It never waits for Apple before answering the sender.
-- A person's devices share one credential in a chat, so the server can't tell which of them sent a message. A device with a push address names its own number for that chat with the post, in a new optional field. Without it, every device on the seat gets the push.
-- A removed phone must get no more pushes, and in a shared seat the server can't tell whose address is whose. So each device also sets its address in the devices chat, under its own seat. When a chat gets a new credential, the server keeps only the addresses that a remaining device has there, in the same transaction. Phones that are asleep keep their notifications.
+- A removed phone gets no more pushes. Its addresses go in the transaction that takes it off the list. Phones that are asleep keep their notifications.
+- The server notes whose address it is as a hash made for each chat, as it does for [links](devices.md#removing-step-by-step).
 - Messages close together make one push. The extension fetches everything new, so a second push a moment later would say nothing more.
 - Sending needs a key that belongs to the app's publisher. A server that someone runs on their own has none, so phones using it get messages when Hilltop is open and no notifications. Say so in the server guide.
 
@@ -67,21 +67,21 @@ Prove with tests: a push holds no chat ID, name or text. Someone without the sea
 
 A device that is listening hears right away that its person read something elsewhere, and removes its notifications up to there. A phone that is asleep needs a push for it. iOS lets only a few of those through each hour, so an agent's reading must not use them up. An agent reads right after every message and would always come first.
 
-[One person on several devices](devices.md) gives each person a devices chat, and each device a seat and a sealed marker of its own in it. That marker says what the person has read:
+Beside its [document](devices.md#what-your-devices-tell-each-other), each device keeps a small sealed marker for the person's other devices. It says what the person has read there:
 
 - It holds, for each chat the person read lately, the same read marks as the chat's own marker, and the server's epoch. A phone ignores one from another epoch, because positions can change after a restore.
 - A device replaces it when the person has read something new from someone else, after waiting a few seconds so that several chats make one write. An agent's reading never goes in.
-- A changed marker there sends the person's other devices a background push, which shows nothing. Entries there, such as a new pin, send none.
+- A changed marker sends the person's other devices a background push, which shows nothing. A changed document, such as a new pin, sends none.
 
-The app wakes for a moment, asks for the state of the devices chat once and clears what you have read in every chat. iOS delivers these pushes when it likes, and not at all once someone has closed the app by hand. Nothing may depend on one. The marker covers every chat read lately, so the next push makes up for one that was lost, and the extension and the app also clear what is already read each time they run. A notification can stay a little too long, and never comes back once it is gone.
+The app wakes for a moment, asks once for the markers of the other devices and clears what you have read in every chat. iOS delivers these pushes when it likes, and not at all once someone has closed the app by hand. Nothing may depend on one. The marker covers every chat read lately, so the next push makes up for one that was lost, and the extension and the app also clear what is already read each time they run. A notification can stay a little too long, and never comes back once it is gone.
 
-The server already takes these markers. The client writing them, and the push, are part of this work.
+The markers and the push are part of this work. It starts after part 3 of [several devices](devices.md#order-of-work), which brings the documents and the secret kept apart.
 
 ### On the phone
 
 - The command gains one thing to run: fetch one chat and say whether it should notify you, with the same answer that `listen --wake-me` gives on a Mac. The extension runs that and draws the result. Only one thing may claim a message to notify about, so on an iPhone the open app listens without `--wake-me` and leaves notifications to the extension.
 - An extension gets about 30 seconds and 24 MB of memory. On a Mac, fetching one chat with 40 new messages takes about 12 MB for the whole program. Measure it inside the extension on a real phone before building on it.
-- After a device is removed, the credential the extension holds is out of date, and the server answers `replaced`. The command reads the devices chat and tries again by itself. Leave time for the extra requests.
+- On a phone that has been removed, the server refuses the extension like any other request. The app deletes the chats the next time it runs, after it has checked the [statement](devices.md#removing-step-by-step).
 - Check on a real phone that a passive notification makes no sound and doesn't light the screen.
 - With Hilltop open on the chat a message belongs to, nothing appears. In another chat, a banner does.
 - The app holds back every command while it is off the screen (`Door` in `ios/App/LinkedRunner.swift`). A background push has to open it for the one reading it came for, and close it again before iOS suspends the app.
@@ -114,7 +114,7 @@ Apple asks every app about encryption before anyone can install a build, testers
 3. TestFlight for the team.
 4. Pausing agents and threads. Done on 18 December 2026.
 5. Files and pictures from the photo picker, the camera, Files and paste.
-6. Notifications.
+6. Notifications, after part 3 of [several devices](devices.md#order-of-work).
 7. Links that open the app, and the join page's way to TestFlight.
 8. Each thing the Mac app gains, as it lands. The row of formatting buttons sits above the keyboard.
 9. Apple's beta review for a public link, once [one person can use several devices](devices.md).
