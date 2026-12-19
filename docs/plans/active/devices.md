@@ -30,6 +30,7 @@ What follows you: chats with the history you can see, name, icon, what you have 
 - A username and a password the person chooses, with a button that makes a strong one. Passkeys later, built into each system where possible.
 - A forgotten password brings back everything, with one email the person keeps.
 - Removing a device asks for the password.
+- A removed device deletes its chats, and the window says so before **Remove** is pressed.
 - The public TestFlight link waits until one person can use several devices.
 
 ## How it works
@@ -254,7 +255,7 @@ Each part lands on `main` by itself and is finished before the next starts. Noth
 | 1 | **The server knows sets.** Statements, devices, seats that belong to a set, a set becoming part of another, what a restore gives back, and cards and markers on top of the latest. The [protocol guide](../../guides/active/meeting-protocol.md) describes the whole format, with what the later parts use. Fixed examples in a test keep it from changing by accident. | Yes |
 | 2 | **Every app is a set of one.** New seats have no credential and existing ones are tied once. Older servers and older apps on the same profile go on working. | No |
 | 3 | **Usernames on the server.** The note, signing in, changing the list with a new note, documents, limits on guessing, and the secret kept apart with its backup. Brings in Argon2id and Unicode normalization, so `go.mod` changes. | Yes |
-| 4 | **Several devices from the command.** Choose a username, sign in, sign out, list, remove, new password, documents, chats on other servers. Signing in on a device that has chats is refused until part 5. Whether a removed device deletes its chats is the maintainer's to confirm before this part. Finished when `make scenario` runs one person on three devices and removes one. | No |
+| 4 | **Several devices from the command.** Choose a username, sign in, sign out, list, remove, new password, documents, chats on other servers. Signing in on a device that has chats is refused until part 5. Finished when `make scenario` runs one person on three devices and removes one. | No |
 | 5 | **A device that already has chats** joins the others. | No |
 | 6 | **Email.** Sent through the mail service's web interface, with a setting for the operator and no new dependency. | Yes |
 | 7 | **The apps.** Devices in Settings and **I Already Use Hilltop**, on Mac and iPhone. Then the public TestFlight link. | No |
