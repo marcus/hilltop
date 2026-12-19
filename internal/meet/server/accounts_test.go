@@ -879,3 +879,173 @@ func TestRemoveDeviceAbortsInFlightUpload(t *testing.T) {
 		t.Fatalf("files.next=%d err=%v, want 0", next, err)
 	}
 }
+
+func TestDeleteAccount(t *testing.T) {
+	w := newAccountWorld(t)
+
+	// Create account with two devices, email_codes, pairing, chat, seat, and open link.
+	acc1, _, salt := makeAccount(t, w, "robin", "secret-pw", []byte(`{"chats":[]}`))
+	proof, _ := stretch(t, "secret-pw", salt, fastTestKDF)
+	wrongProof := cryptokit.Token()
+
+	var acc2 proto.AccountAuthResponse
+	if st, code := w.req("POST", "/v1/accounts/login", "", "10.0.0.2", proto.LoginRequest{
+		Username:   "robin",
+		Proof:      proof,
+		DeviceName: []byte("iPhone"),
+		DeviceKind: "iphone",
+	}, &acc2); st != http.StatusOK {
+		t.Fatalf("login second device got %d %s", st, code)
+	}
+
+	// Set a recovery email, an email_code row, and a pairing row.
+	if _, err := w.db.db.Exec(`UPDATE accounts SET email='robin@example.org', recovery_vault_key=X'0102' WHERE id=?`, acc1.AccountID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.db.db.Exec(`INSERT INTO email_codes(id,purpose,account_id,email,code_hash,attempts,expires_at) VALUES(?,?,?,?,?,0,?)`,
+		cryptokit.ID(), "verify", acc1.AccountID, "robin@example.org", cryptokit.Hash("123456"), w.now.Add(time.Hour).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.db.db.Exec(`INSERT INTO pairings(id,code_hash,account_id,new_device_pub,state,expires_at) VALUES(?,?,?,?,?,?)`,
+		cryptokit.ID(), cryptokit.Hash(cryptokit.Token()), acc1.AccountID, []byte{}, proto.PairingWaiting, w.now.Add(time.Minute).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+
+	// Create a chat as device 1, join a second collaborator (Lee), and create an open link as device 2.
+	chatID, robinSeat, robinCred, _, chatKey := makeChat(t, w, acc1.DeviceToken)
+	_, dev1ID, dev1Sec, _ := proto.ParseBearer(acc1.DeviceToken)
+	_, dev2ID, dev2Sec, _ := proto.ParseBearer(acc2.DeviceToken)
+	robinSeatTok := proto.FormatSeatToken(dev1ID, dev1Sec, robinSeat)
+	robinSeatTok2 := proto.FormatSeatToken(dev2ID, dev2Sec, robinSeat)
+
+	linkID := cryptokit.ID()
+	linkProof := cryptokit.Token()
+	if st, code := w.req("POST", "/v1/chats/"+chatID+"/links", robinSeatTok2, "10.0.0.2", proto.CreateLink{
+		ID:        linkID,
+		ProofHash: cryptokit.Hash(linkProof),
+		Note:      []byte("open-link"),
+		History:   "now",
+	}, nil); st != http.StatusOK {
+		t.Fatalf("addLink got %d %s", st, code)
+	}
+	leeLinkID := cryptokit.ID()
+	leeLinkProof := cryptokit.Token()
+	if st, code := w.req("POST", "/v1/chats/"+chatID+"/links", robinSeatTok, "10.0.0.1", proto.CreateLink{
+		ID:        leeLinkID,
+		ProofHash: cryptokit.Hash(leeLinkProof),
+		Note:      []byte("lee-link"),
+		History:   "all",
+	}, nil); st != http.StatusOK {
+		t.Fatalf("addLink lee got %d %s", st, code)
+	}
+	leePriv, leePub, _ := cryptokit.SigningKey()
+	leeSeat := hex.EncodeToString(leePub)
+	leeCred := cryptokit.Token()
+	leeCard, err := proto.Seal(chatKey, 1, leePriv, proto.ForCard, chatID, leeSeat, "", []byte(`{"person":"Lee"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st, code := w.req("POST", "/v1/links/"+leeLinkID+"/join", "", "10.0.0.3", proto.JoinRequest{
+		Proof:          leeLinkProof,
+		Seat:           leeSeat,
+		CredentialHash: cryptokit.Hash(leeCred),
+		Card:           leeCard,
+	}, nil); st != http.StatusOK {
+		t.Fatalf("lee join got %d %s", st, code)
+	}
+
+	// Subscribe both devices to account & chat streams and Lee to the chat stream.
+	s1, close1 := w.openStream(proto.StreamRequest{AccountDevice: acc1.DeviceToken, Chats: []proto.StreamChat{{Chat: chatID, Credential: robinSeatTok}}}, "10.0.0.1")
+	defer close1()
+	s2, close2 := w.openStream(proto.StreamRequest{AccountDevice: acc2.DeviceToken}, "10.0.0.2")
+	defer close2()
+	sLee, closeLee := w.openStream(proto.StreamRequest{Chats: []proto.StreamChat{{Chat: chatID, Credential: leeCred}}}, "10.0.0.3")
+	defer closeLee()
+	if !waitEvent(t, s1).Ready || !waitEvent(t, s2).Ready || !waitEvent(t, sLee).Ready {
+		t.Fatal("streams did not become ready")
+	}
+
+	// Wrong password fails with 401 no_match and is rate-limited per device.
+	if st, code := w.req("DELETE", "/v1/accounts/current", acc1.DeviceToken, "10.0.0.1", proto.DeleteAccountRequest{Proof: wrongProof}, nil); st != http.StatusUnauthorized || code != proto.ErrNoMatch {
+		t.Fatalf("wrong proof got %d %s, want 401 %s", st, code, proto.ErrNoMatch)
+	}
+	for i := 1; i < FailedPasswordPerDevicePerTenMinutes; i++ {
+		if st, code := w.req("DELETE", "/v1/accounts/current", acc1.DeviceToken, "10.0.0.1", proto.DeleteAccountRequest{Proof: wrongProof}, nil); st != http.StatusUnauthorized || code != proto.ErrNoMatch {
+			t.Fatalf("attempt %d got %d %s, want 401 %s", i+1, st, code, proto.ErrNoMatch)
+		}
+	}
+	if st, code := w.req("DELETE", "/v1/accounts/current", acc1.DeviceToken, "10.0.0.1", proto.DeleteAccountRequest{Proof: proof}, nil); st != http.StatusTooManyRequests || code != proto.ErrLimited {
+		t.Fatalf("rate-limited device got %d %s, want 429 %s", st, code, proto.ErrLimited)
+	}
+
+	// Second device has its own bucket and deletes the account cleanly.
+	if st, code := w.req("DELETE", "/v1/accounts/current", acc2.DeviceToken, "10.0.0.2", proto.DeleteAccountRequest{Proof: proof}, nil); st != http.StatusOK {
+		t.Fatalf("deleteAccount got %d %s", st, code)
+	}
+
+	// Both devices receive device_removed on their streams.
+	waitGone := func(ch <-chan proto.StreamEvent, label string) {
+		t.Helper()
+		deadline := time.After(2 * time.Second)
+		for {
+			select {
+			case ev, ok := <-ch:
+				if !ok {
+					t.Fatalf("%s stream closed before device_removed", label)
+				}
+				if ev.Account != nil && ev.Account.Gone == proto.ErrDeviceRemoved {
+					return
+				}
+			case <-deadline:
+				t.Fatalf("%s stream timed out waiting for device_removed", label)
+			}
+		}
+	}
+	waitGone(s1, "dev1")
+	waitGone(s2, "dev2")
+
+	// Verify all account rows, devices, pairings, and email_codes are permanently gone.
+	for _, tc := range []struct {
+		query string
+		arg   string
+	}{
+		{`SELECT COUNT(*) FROM accounts WHERE id=?`, acc1.AccountID},
+		{`SELECT COUNT(*) FROM devices WHERE account_id=?`, acc1.AccountID},
+		{`SELECT COUNT(*) FROM pairings WHERE account_id=?`, acc1.AccountID},
+		{`SELECT COUNT(*) FROM email_codes WHERE account_id=?`, acc1.AccountID},
+	} {
+		var n int
+		if err := w.db.db.QueryRow(tc.query, tc.arg).Scan(&n); err != nil || n != 0 {
+			t.Fatalf("%s got %d (err=%v), want 0", tc.query, n, err)
+		}
+	}
+
+	// Open link created by device 2 is revoked.
+	var linkState string
+	if err := w.db.db.QueryRow(`SELECT state FROM links WHERE id=?`, linkID).Scan(&linkState); err != nil || linkState != "revoked" {
+		t.Fatalf("link state=%q (err=%v), want revoked", linkState, err)
+	}
+
+	// Robin's seat has cleared account_id and cred_hash; old single-device credential cannot authenticate.
+	var seatAcc, seatCredHash string
+	if err := w.db.db.QueryRow(`SELECT account_id, cred_hash FROM seats WHERE chat=? AND id=?`, chatID, robinSeat).Scan(&seatAcc, &seatCredHash); err != nil {
+		t.Fatal(err)
+	}
+	if seatAcc != "" || seatCredHash != "" {
+		t.Fatalf("seat not cleared: account_id=%q cred_hash=%q", seatAcc, seatCredHash)
+	}
+	if st, _ := w.req("GET", "/v1/chats/"+chatID+"/state", robinCred, "10.0.0.1", nil, nil); st != http.StatusNotFound {
+		t.Fatalf("old single-device seat credential got %d, want 404", st)
+	}
+
+	// Lee's chat remains completely intact and readable.
+	if st, code := w.req("GET", "/v1/chats/"+chatID+"/state", leeCred, "10.0.0.3", nil, nil); st != http.StatusOK {
+		t.Fatalf("Lee's chat state got %d %s, want 200", st, code)
+	}
+
+	// Username "robin" and email "robin@example.org" are immediately freed.
+	recreated, _, _ := makeAccount(t, w, "robin", "new-pw", nil)
+	if recreated.AccountID == acc1.AccountID {
+		t.Fatal("recreated account reused deleted account ID")
+	}
+}

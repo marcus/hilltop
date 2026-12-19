@@ -14,6 +14,7 @@ public struct DevicesSection: View {
         case removeDevice(DeviceInfo)
         case changePassword
         case email
+        case deleteAccount
 
         public var id: String {
             switch self {
@@ -23,6 +24,7 @@ public struct DevicesSection: View {
             case .removeDevice(let d): "remove-\(d.id)"
             case .changePassword: "changePassword"
             case .email: "email"
+            case .deleteAccount: "deleteAccount"
             }
         }
     }
@@ -55,6 +57,8 @@ public struct DevicesSection: View {
                     ChangePasswordSheet(store: store) { sheet = nil }
                 case .email:
                     RecoveryEmailSheet(store: store) { sheet = nil }
+                case .deleteAccount:
+                    DeleteAccountSheet(store: store) { sheet = nil }
                 }
             }
             .modifier(Themed())
@@ -213,6 +217,15 @@ public struct DevicesSection: View {
                 .foregroundStyle(Color(theme.alert))
         }
         .padding(.vertical, 4)
+
+        HStack {
+            Spacer(minLength: 0)
+            Button("Delete Account…", role: .destructive) { store.accountProblem = nil; sheet = .deleteAccount }
+                .buttonStyle(.plain)
+                .font(.button)
+                .foregroundStyle(Color(theme.alert))
+        }
+        .padding(.vertical, 4)
     }
 }
 
@@ -223,6 +236,7 @@ struct MacPasswordField: View {
     let label: String
     @Binding var text: String
     @Binding var revealed: Bool
+    var contentType: NSTextContentType? = .password
     var onGenerate: (() -> Void)?
 
     var body: some View {
@@ -236,6 +250,7 @@ struct MacPasswordField: View {
                     }
                 }
                 .textFieldStyle(.plain)
+                .textContentType(contentType)
                 .font(.control)
                 .foregroundStyle(Color(theme.ink))
                 .accessibilityLabel(label)
@@ -278,10 +293,12 @@ struct MacRoundedInput: View {
     @Environment(\.theme) private var theme
     let label: String
     @Binding var text: String
+    var contentType: NSTextContentType? = nil
 
     var body: some View {
         TextField(label, text: $text, prompt: Text(label).foregroundStyle(Color(theme.secondary)))
             .textFieldStyle(.plain)
+            .textContentType(contentType)
             .font(.control)
             .foregroundStyle(Color(theme.ink))
             .accessibilityLabel(label)
@@ -342,7 +359,7 @@ public struct CreateAccountSheet: View {
                     .font(.control)
                     .foregroundStyle(Color(theme.secondary))
                     .fixedSize(horizontal: false, vertical: true)
-                MacRoundedInput(label: "6\u{2011}digit code", text: $code)
+                MacRoundedInput(label: "6\u{2011}digit code", text: $code, contentType: .oneTimeCode)
                 if let problem = store.accountProblem {
                     Text(problem)
                         .font(.secondaryText)
@@ -368,7 +385,7 @@ public struct CreateAccountSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Recovery Email").font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.secondary))
-                    MacRoundedInput(label: "robin@example.org", text: $email)
+                    MacRoundedInput(label: "robin@example.org", text: $email, contentType: .emailAddress)
                 }
                 if let problem = store.accountProblem {
                     Text(problem)
@@ -395,15 +412,15 @@ public struct CreateAccountSheet: View {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Username").font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.secondary))
-                        MacRoundedInput(label: "robin", text: $username)
+                        MacRoundedInput(label: "robin", text: $username, contentType: .username)
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Password").font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.secondary))
-                        MacPasswordField(label: "Password", text: $password, revealed: $revealPassword, onGenerate: {})
+                        MacPasswordField(label: "Password", text: $password, revealed: $revealPassword, contentType: .newPassword, onGenerate: {})
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Email (optional)").font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.secondary))
-                        MacRoundedInput(label: "robin@example.org", text: $email)
+                        MacRoundedInput(label: "robin@example.org", text: $email, contentType: .emailAddress)
                         Text("Add an email to recover your chats if you forget your password. Skip it if you only want your devices and password to hold the key.")
                             .font(.secondaryText)
                             .foregroundStyle(Color(theme.secondary))
@@ -484,7 +501,7 @@ public struct SignInSheet: View {
                 ForgotPasswordContent(store: store, onDone: close, onCancel: { mode = .password })
             } else {
                 HStack(spacing: 4) {
-                    ForEach([(Mode.password, "Password"), (Mode.pair, "Pairing Code")], id: \.0) { item in
+                    ForEach([(Mode.password, "Password"), (Mode.pair, "Pairing Link")], id: \.0) { item in
                         let selected = mode == item.0
                         Button {
                             mode = item.0
@@ -512,7 +529,7 @@ public struct SignInSheet: View {
                     VStack(alignment: .leading, spacing: 16) {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Username").font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.secondary))
-                            MacRoundedInput(label: "robin", text: $username)
+                            MacRoundedInput(label: "robin", text: $username, contentType: .username)
                         }
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Password").font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.secondary))
@@ -553,11 +570,11 @@ public struct SignInSheet: View {
                             }
                             .padding(.vertical, 8)
                         } else {
-                            Text("Open Settings → Devices → Add a Device on your other device, then paste the pairing code here.")
+                            Text("Open Settings → Devices → Add a Device on your other device, then paste the pairing link here.")
                                 .font(.secondaryText)
                                 .foregroundStyle(Color(theme.secondary))
                                 .fixedSize(horizontal: false, vertical: true)
-                            MacRoundedInput(label: "Paste pairing link", text: $pairingURL)
+                            MacRoundedInput(label: "Paste pairing link", text: $pairingURL, contentType: .URL)
                         }
                         if let problem = store.accountProblem {
                             Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert))
@@ -662,13 +679,13 @@ public struct AddDeviceSheet: View {
             } else if let session = store.activePairing {
                 VStack(spacing: 16) {
                     QRCodeView(text: session.url, size: 188)
-                    Text("On your other device, choose I Already Use Hilltop, then scan this code.")
+                    Text("On your other device, choose I Already Use Hilltop, then scan this code or paste the pairing link.")
                         .font(.secondaryText)
                         .foregroundStyle(Color(theme.secondary))
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 12) {
-                        Button(copied ? "Copied" : "Copy Code") {
+                        Button(copied ? "Copied" : "Copy Pairing Link") {
                             Clipboard.copy(session.url)
                             copied = true
                         }
@@ -771,7 +788,7 @@ public struct RemoveDeviceSheet: View {
                     .font(.secondaryText)
                     .foregroundStyle(Color(theme.secondary))
                 if changePassword {
-                    MacPasswordField(label: "New password", text: $newPassword, revealed: $revealNewPassword, onGenerate: {})
+                    MacPasswordField(label: "New password", text: $newPassword, revealed: $revealNewPassword, contentType: .newPassword, onGenerate: {})
                 }
             }
 
@@ -846,7 +863,7 @@ public struct ChangePasswordSheet: View {
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     Text("New password").font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.secondary))
-                    MacPasswordField(label: "New password", text: $next, revealed: $revealNext, onGenerate: {})
+                    MacPasswordField(label: "New password", text: $next, revealed: $revealNext, contentType: .newPassword, onGenerate: {})
                 }
             }
 
@@ -868,6 +885,77 @@ public struct ChangePasswordSheet: View {
         }
         .padding(24)
         .frame(width: 400)
+        .background(Color(theme.page))
+    }
+}
+
+// MARK: - Delete Account Sheet
+
+public struct DeleteAccountSheet: View {
+    @Environment(\.theme) private var theme
+    @Bindable var store: ChatStore
+    let close: () -> Void
+
+    @State private var password = ""
+    @State private var revealPassword = false
+
+    public init(store: ChatStore, close: @escaping () -> Void) {
+        self.store = store
+        self.close = close
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            HStack {
+                Text("Delete Account?")
+                    .font(.panelTitle)
+                    .foregroundStyle(Color(theme.ink))
+                Spacer()
+                ToolButton("Close", symbol: "xmark", action: close)
+                    .keyboardShortcut(.cancelAction)
+            }
+
+            Text("Deleting your account permanently removes your username, recovery email, and synced device list from the server and clears chats on this Mac. Other people’s chats stay intact.")
+                .font(.control)
+                .foregroundStyle(Color(theme.secondary))
+                .fixedSize(horizontal: false, vertical: true)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Your password").font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.secondary))
+                MacPasswordField(label: "Password", text: $password, revealed: $revealPassword, contentType: .password)
+            }
+
+            if let problem = store.accountProblem {
+                Text(problem)
+                    .font(.secondaryText)
+                    .foregroundStyle(Color(theme.alert))
+            }
+
+            HStack(spacing: 12) {
+                Button("Cancel", action: close)
+                    .buttonStyle(ActionButton(primary: false))
+                Spacer()
+                let canDelete = !store.accountBusy && !password.isEmpty
+                Button {
+                    Task {
+                        if await store.deleteAccount(password: password) {
+                            close()
+                        }
+                    }
+                } label: {
+                    Text(store.accountBusy ? "Deleting…" : "Delete Account")
+                        .font(.button)
+                        .foregroundStyle(Color(canDelete ? theme.onButton : theme.secondary))
+                        .padding(.horizontal, 16)
+                        .frame(height: 32)
+                        .background(Color(canDelete ? theme.alert : theme.control), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(!canDelete)
+            }
+        }
+        .padding(24)
+        .frame(width: 420)
         .background(Color(theme.page))
     }
 }
@@ -904,7 +992,7 @@ public struct RecoveryEmailSheet: View {
                 Text("Enter the 6\u{2011}digit code sent to \(email).")
                     .font(.control)
                     .foregroundStyle(Color(theme.secondary))
-                MacRoundedInput(label: "6\u{2011}digit code", text: $code)
+                MacRoundedInput(label: "6\u{2011}digit code", text: $code, contentType: .oneTimeCode)
                 if let problem = store.accountProblem {
                     Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert))
                 }
@@ -924,7 +1012,7 @@ public struct RecoveryEmailSheet: View {
                     .font(.secondaryText)
                     .foregroundStyle(Color(theme.secondary))
                     .fixedSize(horizontal: false, vertical: true)
-                MacRoundedInput(label: "robin@example.org", text: $email)
+                MacRoundedInput(label: "robin@example.org", text: $email, contentType: .emailAddress)
                 if let problem = store.accountProblem {
                     Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert))
                 }
@@ -977,10 +1065,10 @@ struct ForgotPasswordContent: View {
                     .font(.secondaryText)
                     .foregroundStyle(Color(theme.secondary))
                     .fixedSize(horizontal: false, vertical: true)
-                MacRoundedInput(label: "6\u{2011}digit code", text: $code)
-                MacPasswordField(label: "New password", text: $newPassword, revealed: $revealPassword, onGenerate: {})
+                MacRoundedInput(label: "6\u{2011}digit code", text: $code, contentType: .oneTimeCode)
+                MacPasswordField(label: "New password", text: $newPassword, revealed: $revealPassword, contentType: .newPassword, onGenerate: {})
             } else {
-                Text("Enter your username or recovery email to get a 6\u{2011}digit reset code.")
+                Text("Enter your username or email to get a 6\u{2011}digit reset code.")
                     .font(.secondaryText)
                     .foregroundStyle(Color(theme.secondary))
                     .fixedSize(horizontal: false, vertical: true)

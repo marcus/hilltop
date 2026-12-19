@@ -1168,3 +1168,72 @@ func TestSignOutWipesImmediatelyEvenWhenNetworkHangs(t *testing.T) {
 	}
 	_ = ch
 }
+
+func TestDeleteAccountWipesOnlyAfterServerSuccess(t *testing.T) {
+	home, _ := newAccountServer(t)
+	ctx := context.Background()
+
+	d1 := newClientAt(t, home.URL)
+	d1.SetName("Robin")
+	ch, err := d1.Start(ctx, "Delete Room", "", "", home.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d1.CreateAccount(ctx, CreateAccountOptions{
+		Username: "robin", Password: "pw1", Server: home.URL, DeviceName: "Mac", KDF: &fastKDF,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Empty password fails without touching local state.
+	if err := d1.DeleteAccount(ctx, ""); err == nil {
+		t.Fatal("expected error for empty password")
+	}
+	if !d1.Account().SignedIn {
+		t.Fatal("local state wiped on empty password")
+	}
+
+	// Wrong password fails without touching local state.
+	if err := d1.DeleteAccount(ctx, "wrong-pw"); err == nil {
+		t.Fatal("expected error for wrong password")
+	}
+	if !d1.Account().SignedIn {
+		t.Fatal("local state wiped on wrong password")
+	}
+	if cs, _ := d1.Chats(); len(cs) != 1 || cs[0].ID != ch.ID {
+		t.Fatalf("chats altered after wrong password: %+v", cs)
+	}
+
+	// Offline server fails without touching local state.
+	origRT := d1.HTTP.Transport
+	d1.HTTP.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return nil, errors.New("offline")
+	})
+	if err := d1.DeleteAccount(ctx, "pw1"); err == nil {
+		t.Fatal("expected error when offline")
+	}
+	d1.HTTP.Transport = origRT
+	if !d1.Account().SignedIn {
+		t.Fatal("local state wiped while offline")
+	}
+
+	// Valid password deletes account on server and wipes local state.
+	if err := d1.DeleteAccount(ctx, "pw1"); err != nil {
+		t.Fatalf("DeleteAccount failed: %v", err)
+	}
+	if d1.Account().SignedIn {
+		t.Fatal("still signed in after DeleteAccount")
+	}
+	if cs, _ := d1.Chats(); len(cs) != 0 {
+		t.Fatalf("chats still present after DeleteAccount: %+v", cs)
+	}
+
+	// Username is freed immediately for a new account.
+	d2 := newClientAt(t, home.URL)
+	d2.SetName("Robin Again")
+	if _, err := d2.CreateAccount(ctx, CreateAccountOptions{
+		Username: "robin", Password: "pw2", Server: home.URL, DeviceName: "Mac", KDF: &fastKDF,
+	}); err != nil {
+		t.Fatalf("recreating username robin failed: %v", err)
+	}
+}

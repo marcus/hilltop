@@ -501,6 +501,58 @@ private actor RecordingRunner: CommandRunner {
         XCTAssertEqual(ChatStore.signInTitle(forChatCount: 0), "Sign In")
     }
 
+    func testDeleteAccountClearsStateOnlyOnValidPassword() async {
+        let source = Sample.source()
+        await source.configureAccount(username: "sam", password: "correct-horse-battery")
+        let store = ChatStore(source: source)
+        await store.load()
+        await store.refreshDevices()
+        XCTAssertTrue(store.isSignedIn)
+        XCTAssertFalse(store.chats.isEmpty)
+        XCTAssertFalse(store.devicesList.isEmpty)
+
+        // Empty password fails without clearing state.
+        let emptyOK = await store.deleteAccount(password: "")
+        XCTAssertFalse(emptyOK)
+        XCTAssertNotNil(store.accountProblem)
+        XCTAssertTrue(store.isSignedIn)
+        XCTAssertFalse(store.chats.isEmpty)
+
+        // Wrong password fails without clearing state.
+        let wrongOK = await store.deleteAccount(password: "wrong")
+        XCTAssertFalse(wrongOK)
+        XCTAssertNotNil(store.accountProblem)
+        XCTAssertTrue(store.isSignedIn)
+        XCTAssertFalse(store.chats.isEmpty)
+
+        // Valid password clears account, chats, and devices.
+        let deleted = await store.deleteAccount(password: "correct-horse-battery")
+        XCTAssertTrue(deleted)
+        XCTAssertNil(store.accountProblem)
+        XCTAssertFalse(store.isSignedIn)
+        XCTAssertTrue(store.chats.isEmpty)
+        XCTAssertTrue(store.devicesList.isEmpty)
+    }
+
+    func testCommandSourceDeleteAccountUsesFromJSON() async throws {
+        let runner = RecordingRunner()
+        await runner.enqueue(#"{"deleted":true}"#)
+        let src = CommandSource(runner: runner)
+        try await src.deleteAccount(password: "pw-secret")
+        let call = await runner.lastCall()
+        XCTAssertEqual(call?.arguments, ["--json", "account", "delete", "--from-json"])
+        XCTAssertEqual(call?.input, #"{"password":"pw-secret"}"#)
+    }
+
+    func testPasswordVaultAllowsOnlyHostedServer() {
+        XCTAssertEqual(PasswordVault.allowedHost(for: "https://hilltop.opentangle.com"), "hilltop.opentangle.com")
+        XCTAssertEqual(PasswordVault.allowedHost(for: "https://HILLTOP.OPENTANGLE.COM/"), "hilltop.opentangle.com")
+        XCTAssertNil(PasswordVault.allowedHost(for: "https://chat.example.org"))
+        XCTAssertNil(PasswordVault.allowedHost(for: "http://127.0.0.1:7460"))
+        XCTAssertNil(PasswordVault.allowedHost(for: "http://localhost:7460"))
+        XCTAssertNil(PasswordVault.allowedHost(for: ""))
+    }
+
     #if os(macOS)
     func testProcessRunnerTerminatesSubprocessOnCancellation() async throws {
         let runner = ProcessRunner(executable: URL(fileURLWithPath: "/bin/sleep"), profileFolder: nil)

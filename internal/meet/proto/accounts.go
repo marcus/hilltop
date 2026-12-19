@@ -123,6 +123,12 @@ type ChangePasswordRequest struct {
 	WrappedVaultKey []byte `json:"wrapped_vault_key"`
 }
 
+// DeleteAccountRequest permanently deletes the caller's account after verifying
+// the current password proof.
+type DeleteAccountRequest struct {
+	Proof string `json:"proof"`
+}
+
 // VaultResponse returns the encrypted vault blob and its version.
 type VaultResponse struct {
 	Vault    []byte `json:"vault,omitempty"`

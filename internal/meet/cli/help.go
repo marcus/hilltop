@@ -24,7 +24,8 @@ var boolFlags = map[string]bool{
 	"until-eof":    true,
 	"local":        true,
 	"wake-me":      true,
-	"from-json":    true,
+	"from-json":      true,
+	"password-stdin": true,
 	"progress":     true,
 	"also-to-chat": true,
 }
@@ -317,9 +318,10 @@ Modes: everything, people, threads, mentions, nothing.
 		help: `Usage:
   PROG account [status]
   PROG account create [--username NAME] [--device NAME] [--kind KIND] [--server URL] --from-json
+  PROG account delete [--from-json | --password-stdin]
 
-Show the signed-in account, or create one to share chats across devices.
-See PROG account create --help for details.`,
+Show the signed-in account, create one to share chats across devices, or
+permanently delete it. See PROG account SUBCOMMAND --help for details.`,
 	},
 	"account status": {
 		help: `Usage: PROG account [status] [--json]
@@ -333,6 +335,15 @@ Show whether this profile is signed in to an account.`,
 Create an account on your server and attach your existing chats on that server.
 Passwords are read from standard input (never from arguments):
   --from-json  Read {"username":"…","password":"…","server":"…","device_name":"…","device_kind":"…"}.`,
+	},
+	"account delete": {
+		flags: []string{"from-json", "password-stdin"},
+		help: `Usage: PROG account delete [--from-json | --password-stdin] [--json]
+
+Permanently delete your account from the server and remove its chats and data
+from this device. Passwords are read from standard input (never from arguments):
+  --from-json       Read {"password":"…"} from standard input.
+  --password-stdin  Read the password line from standard input.`,
 	},
 	"devices": {
 		help: `Usage: PROG devices [--json]

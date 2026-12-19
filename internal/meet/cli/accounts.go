@@ -44,8 +44,33 @@ func accountCommand(ctx context.Context, c *client.Client, a *args, stdin io.Rea
 			}
 		})
 	}
+	if a.pos[1] == "delete" {
+		var in struct {
+			Password string `json:"password"`
+		}
+		if a.flags["from-json"] != "" {
+			if err := readJSONStdin(stdin, &in, `{"password":"…"}`); err != nil {
+				return err
+			}
+		} else {
+			pw, err := readPasswordStdin(stdin)
+			if err != nil {
+				return err
+			}
+			in.Password = pw
+		}
+		if in.Password == "" {
+			return usage("Provide your password on standard input (with --from-json or --password-stdin).")
+		}
+		if err := c.DeleteAccount(ctx, in.Password); err != nil {
+			return err
+		}
+		return show(map[string]bool{"deleted": true}, func() {
+			fmt.Fprintln(stdout, "Account deleted. Local chats and account data were removed from this device.")
+		})
+	}
 	if a.pos[1] != "create" {
-		return usage("Usage: account [status | create [--username NAME] [--device NAME] [--kind KIND] [--server URL] --from-json].")
+		return usage("Usage: account [status | create [--username NAME] [--device NAME] [--kind KIND] [--server URL] --from-json | delete [--from-json | --password-stdin]].")
 	}
 	var in struct {
 		Username   string `json:"username"`

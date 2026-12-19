@@ -78,6 +78,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/accounts", s.createAccount)
 	mux.HandleFunc("GET /v1/accounts/login-params", s.loginParams)
 	mux.HandleFunc("POST /v1/accounts/login", s.login)
+	mux.HandleFunc("DELETE /v1/accounts/current", s.deleteAccount)
 	mux.HandleFunc("PUT /v1/accounts/password", s.changePassword)
 	mux.HandleFunc("GET /v1/accounts/email", s.getEmail)
 	mux.HandleFunc("POST /v1/accounts/email/start", s.startAddEmail)

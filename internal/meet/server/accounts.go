@@ -74,6 +74,7 @@ type AccountStore interface {
 	SignOutDevice(bearer string, now int64) (accountID, deviceID string, devicesRev int64, chats []Change, err error)
 	RemoveDevice(bearer, targetID string, r proto.RemoveDeviceRequest, now int64) (accountID string, devicesRev int64, chats []Change, err error)
 	ChangePassword(bearer string, r proto.ChangePasswordRequest, now int64) error
+	DeleteAccount(bearer string, r proto.DeleteAccountRequest, now int64) (accountID string, deviceIDs []string, chats []Change, err error)
 	GetVault(bearer string, now int64) (proto.VaultResponse, error)
 	PutVault(bearer string, r proto.PutVaultRequest, now int64) (accountID string, ver int64, err error)
 	ClaimSeat(bearer, chat, seat string, sig []byte, now int64) (Change, error)
@@ -498,6 +499,85 @@ func (d *DB) ChangePassword(bearer string, r proto.ChangePasswordRequest, now in
 		_, err = tx.Exec(`DELETE FROM email_codes WHERE account_id=? AND purpose IN ('reset_code','reset_token')`, dev.accountID)
 		return err
 	})
+}
+
+func (d *DB) DeleteAccount(bearer string, r proto.DeleteAccountRequest, now int64) (accountID string, deviceIDs []string, chats []Change, err error) {
+	err = d.tx(func(tx *sql.Tx) error {
+		dev, err := authDevice(tx, bearer)
+		if err != nil {
+			return err
+		}
+		var proofHash string
+		if err := tx.QueryRow(`SELECT proof_hash FROM accounts WHERE id=?`, dev.accountID).Scan(&proofHash); err != nil {
+			return err
+		}
+		if !proto.ValidID(r.Proof, 32) || !cryptokit.EqualHash(proofHash, cryptokit.Hash(r.Proof)) {
+			return refuse(proto.ErrNoMatch)
+		}
+		rows, err := tx.Query(`SELECT id FROM devices WHERE account_id=?`, dev.accountID)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			deviceIDs = append(deviceIDs, id)
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+		var affected []string
+		if len(deviceIDs) > 0 {
+			placeholders := strings.Repeat("?,", len(deviceIDs)-1) + "?"
+			args := make([]any, len(deviceIDs))
+			for i, id := range deviceIDs {
+				args[i] = id
+			}
+			lrows, err := tx.Query(`SELECT DISTINCT chat FROM links WHERE device_id IN (`+placeholders+`) AND state='open'`, args...)
+			if err != nil {
+				return err
+			}
+			for lrows.Next() {
+				var chat string
+				if err := lrows.Scan(&chat); err != nil {
+					lrows.Close()
+					return err
+				}
+				affected = append(affected, chat)
+			}
+			if err := lrows.Close(); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`UPDATE links SET state='revoked', note=NULL WHERE device_id IN (`+placeholders+`) AND state='open'`, args...); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(`UPDATE seats SET account_id='', cred_hash='', ver=ver+1 WHERE account_id=?`, dev.accountID); err != nil {
+			return err
+		}
+		for _, chat := range affected {
+			if _, err := tx.Exec(`UPDATE chats SET rev=rev+1 WHERE id=?`, chat); err != nil {
+				return err
+			}
+			chats = append(chats, heads(tx, chat))
+		}
+		for _, q := range []string{
+			`DELETE FROM email_codes WHERE account_id=?`,
+			`DELETE FROM pairings WHERE account_id=?`,
+			`DELETE FROM devices WHERE account_id=?`,
+			`DELETE FROM accounts WHERE id=?`,
+		} {
+			if _, err := tx.Exec(q, dev.accountID); err != nil {
+				return err
+			}
+		}
+		accountID = dev.accountID
+		return nil
+	})
+	return
 }
 
 func (d *DB) GetVault(bearer string, now int64) (res proto.VaultResponse, err error) {
@@ -955,6 +1035,38 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	err := s.Store.ChangePassword(bearer, req, s.now())
 	if isCode(err, proto.ErrNoMatch) {
 		s.overKey("pw-device "+deviceID, FailedPasswordPerDevicePerTenMinutes, 10*time.Minute, true)
+	}
+	s.reply(w, struct{}{}, err)
+}
+
+func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
+	var req proto.DeleteAccountRequest
+	if err := s.read(w, r, RequestBytes, &req); err != nil {
+		s.reply(w, nil, err)
+		return
+	}
+	bearer := credential(r)
+	_, deviceID, _, _ := proto.ParseBearer(bearer)
+	if deviceID == "" {
+		s.reply(w, nil, refuse(proto.ErrNotFound))
+		return
+	}
+	if s.overKey("pw-device "+deviceID, FailedPasswordPerDevicePerTenMinutes, 10*time.Minute, false) {
+		s.reply(w, nil, refuse(proto.ErrLimited))
+		return
+	}
+	accountID, deviceIDs, chats, err := s.Store.DeleteAccount(bearer, req, s.now())
+	if isCode(err, proto.ErrNoMatch) {
+		s.overKey("pw-device "+deviceID, FailedPasswordPerDevicePerTenMinutes, 10*time.Minute, true)
+	}
+	if err == nil {
+		for _, id := range deviceIDs {
+			s.hub.revokeDevice(accountID, id)
+			s.transfers.abortDevice(id)
+		}
+		for _, c := range chats {
+			s.hub.notify(c)
+		}
 	}
 	s.reply(w, struct{}{}, err)
 }

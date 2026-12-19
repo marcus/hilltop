@@ -37,7 +37,7 @@ enum Scenes {
             case "already-use-qr": store.arrivalMode = .scanQR
             case "already-use-signin": store.arrivalMode = .signIn
             case "already-use-forgot": store.arrivalMode = .forgotPassword
-            case "settings-devices-in", "settings-remove-device", "settings-change-password", "settings-recovery-email":
+            case "settings-devices-in", "settings-remove-device", "settings-change-password", "settings-recovery-email", "settings-delete-account":
                 await source.configureAccount(username: "sam", email: "sam@example.org", emailEnabled: true)
                 await store.refreshAccount()
             case "settings-add-qr":

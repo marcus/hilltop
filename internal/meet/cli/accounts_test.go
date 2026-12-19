@@ -26,6 +26,7 @@ func TestAccountsCLIHelpAndStrictFlags(t *testing.T) {
 	for _, sub := range [][]string{
 		{"account", "--help"},
 		{"account", "create", "--help"},
+		{"account", "delete", "--help"},
 		{"devices", "--help"},
 		{"sign-in", "--help"},
 		{"sign-out", "--help"},
@@ -202,5 +203,31 @@ func TestAccountsCLIFlowAndSecretSafety(t *testing.T) {
 	code, out, errOut = runCLI(t, p3, "", "sign-out", "--json")
 	if code != 0 || !strings.Contains(out, `"signed_out":true`) {
 		t.Fatalf("sign-out failed: code=%d out=%q err=%q", code, out, errOut)
+	}
+
+	// p1 deletes account via --from-json (wrong password fails, valid succeeds and wipes local state).
+	badDel, _ := json.Marshal(map[string]string{"password": "wrong"})
+	code, out, _ = runCLI(t, p1, string(badDel), "account", "delete", "--from-json", "--json")
+	if code == 0 || strings.Contains(out, "wrong") {
+		t.Fatalf("account delete with wrong password should fail without echoing secret: code=%d out=%q", code, out)
+	}
+	delJSON, _ := json.Marshal(map[string]string{"password": pw2})
+	code, out, errOut = runCLI(t, p1, string(delJSON), "account", "delete", "--from-json", "--json")
+	if code != 0 || !strings.Contains(out, `"deleted":true`) || strings.Contains(out, pw2) {
+		t.Fatalf("account delete failed or leaked: code=%d out=%q err=%q", code, out, errOut)
+	}
+	code, out, _ = runCLI(t, p1, "", "account", "--json")
+	if code != 0 || !strings.Contains(out, `"signed_in":false`) {
+		t.Fatalf("account should be signed out after delete: code=%d out=%q", code, out)
+	}
+
+	// Also verify --password-stdin works on a fresh account reusing the freed username "robin".
+	code, out, errOut = runCLI(t, p1, string(createJSON), "account", "create", "--from-json", "--json")
+	if code != 0 {
+		t.Fatalf("recreating username robin failed: code=%d out=%q err=%q", code, out, errOut)
+	}
+	code, out, errOut = runCLI(t, p1, pw1+"\n", "account", "delete", "--password-stdin")
+	if code != 0 || !strings.Contains(out, "Account deleted.") || strings.Contains(out, pw1) {
+		t.Fatalf("account delete --password-stdin failed or leaked: code=%d out=%q err=%q", code, out, errOut)
 	}
 }

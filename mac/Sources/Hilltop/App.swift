@@ -23,6 +23,7 @@ struct HilltopApp: App {
         if let name = option("--clipboard")?.lastPathComponent { Clipboard.board = NSPasteboard(name: .init(name)) }
         let support = URL.applicationSupportDirectory.appendingPathComponent(Bundle.main.bundleIdentifier ?? "Hilltop")
         store = ChatStore(source: CommandSource(executable: helper, profile: profile), file: (profile?.appendingPathComponent("app") ?? support).appendingPathComponent("window.json"))
+        store.savesPasswordsToKeychain = true
         delegate.store = store
     }
 

@@ -123,6 +123,11 @@ public struct CommandSource: ChatSource {
         let _: Ignored = try await runJSON(["password", "--from-json"], payload: Payload(password: current, newPassword: new))
     }
 
+    public func deleteAccount(password: String) async throws {
+        struct Payload: Encodable { var password: String }
+        let _: Ignored = try await runJSON(["account", "delete", "--from-json"], payload: Payload(password: password))
+    }
+
     public func startPairing() async throws -> PairingSession {
         try await run(["pair", "start"])
     }
