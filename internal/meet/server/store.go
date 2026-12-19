@@ -11,6 +11,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
+	"time"
 
 	_ "modernc.org/sqlite"
 
@@ -39,6 +41,7 @@ type Store interface {
 	Sweep(now int64) error
 	FileStore
 	SetStore
+	UserStore
 	Close() error
 }
 
@@ -53,8 +56,11 @@ type Change struct {
 }
 
 type DB struct {
-	db    *sql.DB
-	blobs Blobs
+	db     *sql.DB
+	blobs  Blobs
+	secret []byte // nil when it is missing. See secret.go.
+	decoy  sync.Once
+	noUser user // see nobody
 }
 
 const schema = `
@@ -98,7 +104,13 @@ func Open(dir string) (*DB, error) {
 		db.Close()
 		return nil, err
 	}
-	return &DB{db, blobs}, nil
+	// Without its secret a server still runs. Only usernames wait for it.
+	secret, err := openSecret(db, dir)
+	if err != nil && err != ErrNoSecret {
+		db.Close()
+		return nil, err
+	}
+	return &DB{db: db, blobs: blobs, secret: secret}, nil
 }
 
 func (d *DB) Close() error { return d.db.Close() }
@@ -838,6 +850,8 @@ type Report struct {
 	Seats   int64  `json:"seats"`
 	Entries int64  `json:"entries"`
 	Links   int64  `json:"links"`
+	Users   int64  `json:"usernames"`
+	Secret  string `json:"secret,omitempty"` // names the secret that usernames need, without giving it away
 	Bytes   int64  `json:"bytes"`
 	Newest  int64  `json:"newest_entry_at"` // Unix milliseconds, 0 when empty
 	SHA256  string `json:"sha256"`
@@ -875,6 +889,9 @@ func Check(path string) Report {
 			return fail("this is not a Hilltop server snapshot")
 		}
 	}
+	// An older server's has neither of these.
+	db.QueryRow(`SELECT COUNT(name) FROM users`).Scan(&r.Users)
+	db.QueryRow(`SELECT value FROM meta WHERE key='secret'`).Scan(&r.Secret)
 	r.OK = true
 	return r
 }
@@ -883,7 +900,8 @@ func Check(path string) Report {
 // is older than what clients have seen, so the restored server starts a new
 // epoch: every link it knew is closed, because any of them may have been used
 // or revoked since, and each chat records where its trusted history ends so
-// clients can give back what came after.
+// clients can give back what came after. Documents are counted from far above
+// any number the server has used, so whatever comes next is the latest.
 func Restore(dir string, snapshot io.Reader) (Report, error) {
 	if err := storage.PrivateDir(dir); err != nil {
 		return Report{}, err
@@ -924,6 +942,7 @@ func Restore(dir string, snapshot io.Reader) (Report, error) {
 			`UPDATE meta SET value='` + cryptokit.ID() + `' WHERE key='epoch'`,
 			`UPDATE chats SET base=head, rev=rev+1`,
 			`UPDATE links SET state='expired', note=NULL WHERE state='open'`,
+			fmt.Sprintf(`INSERT OR REPLACE INTO meta VALUES('count', %d)`, time.Now().UnixMilli()<<10),
 		} {
 			if _, err = tx.Exec(q); err != nil {
 				break

@@ -4,6 +4,7 @@ package cli
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -171,6 +172,11 @@ Running a server
   server check FILE            Prove a snapshot opens and is whole. Prints JSON.
   server restore --data DIR    Read a snapshot from standard input into an
                                empty directory, ready for server run.
+  server secret --data DIR     Print the secret that usernames need. It is in no
+                               snapshot, so keep a copy of it elsewhere.
+  server restore-secret --data DIR
+                               Read that secret from standard input and put it
+                               back, before or after server restore.
   server delete-files CHAT --data DIR
                                Delete the files sent in one chat. CHAT is its ID.
 
@@ -977,6 +983,9 @@ func serverCommand(ctx context.Context, a *args, stdin io.Reader, stdout io.Writ
 			return &client.Error{Code: "listen", Message: "Cannot listen on " + addr + "."}
 		}
 		fmt.Fprintf(stdout, "{\"listening\":%q}\n", "http://"+l.Addr().String())
+		if !db.Usernames() {
+			fmt.Fprintln(stdout, `{"warning":"The secret that usernames need is missing or not the one this server had. Chats work. Nobody can sign in, or add or remove a device, until you stop the server and put the secret back with server restore-secret."}`)
+		}
 		sctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		return s.Serve(sctx, l)
@@ -995,6 +1004,24 @@ func serverCommand(ctx context.Context, a *args, stdin io.Reader, stdout io.Writ
 			return &client.Error{Code: "bad_snapshot", Message: r.Problem}
 		}
 		return nil
+	case "secret":
+		if err := needDir(); err != nil {
+			return err
+		}
+		secret, err := server.Secret(dir)
+		if err != nil {
+			return &client.Error{Code: "no_secret", Message: "This server has no secret yet, or it can't be read. server run makes one when it first starts."}
+		}
+		_, err = fmt.Fprintln(stdout, hex.EncodeToString(secret))
+		return err
+	case "restore-secret":
+		if err := needDir(); err != nil {
+			return err
+		}
+		if err := server.RestoreSecret(dir, stdin); err != nil {
+			return &client.Error{Code: "bad_secret", Message: "The secret wasn't put back: " + err.Error() + "."}
+		}
+		return show(map[string]bool{"restored": true}, func() { fmt.Fprintln(stdout, "The secret is back. Start the server again if it is running.") })
 	case "delete-files":
 		if err := needDir(); err != nil {
 			return err

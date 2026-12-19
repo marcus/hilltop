@@ -171,8 +171,11 @@ type ReplayRequest struct {
 	Entries []Entry `json:"entries"`
 }
 
+// StreamRequest names the chats to follow. Set is what a device shows, to also
+// follow its own set's list and documents. Only a set with a username has any.
 type StreamRequest struct {
 	Chats []StreamChat `json:"chats"`
+	Set   string       `json:"set,omitempty"`
 }
 type StreamChat struct {
 	Chat       string `json:"chat"`
@@ -186,6 +189,7 @@ type StreamEvent struct {
 	Ready bool         `json:"ready,omitempty"`
 	Epoch string       `json:"epoch,omitempty"`
 	Chats []ChatChange `json:"chats,omitempty"`
+	Set   *SetChange   `json:"set,omitempty"`
 }
 type ChatChange struct {
 	Chat string `json:"chat"`

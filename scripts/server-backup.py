@@ -2,7 +2,8 @@
 """Hourly encrypted backups of a Hilltop server, pulled by a Mac over SSH.
 
 A backup counts only after the snapshot has passed `server check` and the
-encrypted file has been read back and decrypted to the same bytes. Every
+encrypted file has been read back and decrypted to the same bytes. The server's
+secret is in no snapshot. It is fetched once and kept on this Mac. Every
 command prints one JSON result, except watch, which prints one line per problem
 and nothing when all is well. See docs/guides/active/server-backups.md.
 """
@@ -122,12 +123,17 @@ def guard(c):
 
 # Taking a backup.
 
+def on_server(c, what):
+    """Run a server command there and read what it prints."""
+    command = "%s %s --data %s" % (c["server"], what, shlex.quote(c["data"]))
+    return spawn([c["ssh"], "-oBatchMode=yes", "-oStrictHostKeyChecking=yes", "-oConnectTimeout=15",
+                  "-oServerAliveInterval=15", "-oServerAliveCountMax=4", "-T", "--", c["host"], command],
+                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+
+
 def fetch(c, out):
     """Stream a snapshot from the server into out."""
-    command = "%s snapshot --data %s" % (c["server"], shlex.quote(c["data"]))
-    p = spawn([c["ssh"], "-oBatchMode=yes", "-oStrictHostKeyChecking=yes", "-oConnectTimeout=15",
-               "-oServerAliveInterval=15", "-oServerAliveCountMax=4", "-T", "--", c["host"], command],
-              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+    p = on_server(c, "snapshot")
     h, size = hashlib.sha256(), 0
     with open(out, "wb") as f:
         for block in iter(lambda: p.stdout.read(1 << 17), b""):
@@ -168,6 +174,47 @@ def publish(c, source, target, sha):
             b.flush()
             os.fsync(b.fileno())
         require(decrypted_sha(c, tmp) == sha, "copy_does_not_match")
+        os.replace(tmp, target)
+        sync_dir(target.parent)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+# The server's secret. Without it nobody on a restored server can sign in, or add
+# or remove a device. With it, an opened backup could be used to test guesses at
+# passwords, so it stays off the backup disk.
+
+def secret_name(mark):
+    return "secret-%s.age" % mark[:16]
+
+
+def secret_mark(secret):
+    """What the database calls it, which gives nothing away."""
+    return hashlib.sha256(b"hilltop/m1/secret\n" + secret.strip()).hexdigest()
+
+
+def require_secret(c, archive, mark):
+    p = spawn([c["age"], "-d", "-i", c["identity"], str(archive)], stdout=subprocess.PIPE)
+    secret = p.stdout.read()
+    require(p.wait() == 0 and secret_mark(secret) == mark, "secret_does_not_open")
+
+
+def keep_secret(c, mark):
+    """Fetch it unless it is here and opens. Another one stays, for older backups."""
+    target = APP / secret_name(mark)
+    if target.is_file():
+        with contextlib.suppress(Failure):  # such as after a change of identity
+            require_secret(c, target, mark)
+            return
+    p = on_server(c, "secret")
+    secret = p.stdout.read(1024)
+    require(p.wait() == 0 and secret_mark(secret) == mark, "secret_not_fetched")
+    tmp = target.with_name("." + target.name + ".partial")
+    try:
+        p = spawn([c["age"], "-r", c["recipient"], "-o", str(tmp)], stdin=subprocess.PIPE)
+        p.communicate(secret)
+        require(p.returncode == 0, "cannot_encrypt")
+        require_secret(c, tmp, mark)
         os.replace(tmp, target)
         sync_dir(target.parent)
     finally:
@@ -241,6 +288,11 @@ def pull(c, another_server=False):
             plain.unlink()
             result = {k: report[k] for k in ("chats", "seats", "entries", "bytes", "epoch", "newest_entry_at")}
             result.update(taken=stamp(started), snapshot_sha256=sha)
+            if report.get("secret"):  # a server from before usernames has none
+                result.update(secret=report["secret"], secret_kept=False)
+                with contextlib.suppress(Failure):  # the snapshot counts, and watch tells
+                    keep_secret(c, report["secret"])
+                    result["secret_kept"] = True
             # This disk first: if the backup disk is away, the newest copy is
             # still somewhere, and still reaches this Mac's own backups.
             publish(c, sealed, APP / "newest.db.age", sha)
@@ -288,6 +340,8 @@ def problems(c):
         found.append("the backup disk is not mounted")
     elif last and not (Path(c["destination"]) / last["archive"]).is_file():
         found.append("the newest backup is missing from the backup disk")
+    if last and last.get("secret") and not (last["secret_kept"] and (APP / secret_name(last["secret"])).is_file()):
+        found.append("the server's secret has no backup, and without it a restored server has no usernames")
     if not job_loaded():
         found.append("the hourly job is not loaded")
     return found
@@ -443,6 +497,11 @@ def main():
                     result = check(c, plain)
                 # An older backup under the newest one's name opens as well.
                 require(not newest or result["sha256"] == last["snapshot_sha256"], "not_the_newest_backup")
+                if result.get("secret"):
+                    archive = APP / secret_name(result["secret"])
+                    require(archive.is_file(), "secret_has_no_backup")
+                    require_secret(c, archive, result["secret"])
+                    result["secret_archive"] = str(archive)
         result.setdefault("ok", True)
     except Failure as e:
         result = {"ok": False, "error": str(e)}

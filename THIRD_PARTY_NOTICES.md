@@ -137,6 +137,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ```
 
+## golang.org/x/crypto v0.57.0
+
+Stretches passwords. It has the same license as `golang.org/x/sys` below.
+
 ## golang.org/x/image v0.49.0
 
 Decodes WebP pictures. It has the same license as `golang.org/x/sys` below.
@@ -173,6 +177,10 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ```
+
+## golang.org/x/text v0.45.0
+
+Writes the same letters the same way. It has the same license as `golang.org/x/sys` above.
 
 ## modernc.org/libc v1.75.6
 

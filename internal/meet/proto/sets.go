@@ -71,18 +71,25 @@ type SignedStatement struct {
 // PutStatements brings a server the statements it may be missing, in order.
 // Shows is what the calling device shows there, once for each set whose seats
 // it uses. Had is the server's own word, from an earlier answer, for how far it
-// had followed the set. After a restore it learns from that what it forgot.
+// had followed the set, and Kept what it had for the username. After a restore it
+// learns from those what it forgot.
 type PutStatements struct {
 	Statements []SignedStatement `json:"statements"`
 	Shows      []string          `json:"shows,omitempty"`
 	Had        string            `json:"had,omitempty"`
+	Kept       *UserKept         `json:"kept,omitempty"`
 }
 type PutStatementsResponse struct {
 	N   int64  `json:"n"`
 	Had string `json:"had"`
 }
+
+// StatementsResponse also brings a device that is on the list what to keep for
+// the server.
 type StatementsResponse struct {
 	Statements []SignedStatement `json:"statements"`
+	Had        string            `json:"had,omitempty"`
+	Kept       *UserKept         `json:"kept,omitempty"`
 }
 
 // Tie gives a seat to the caller's set, once. Sig is the seat's.
@@ -186,6 +193,16 @@ func (h SetHead) Follow(set string, signed SignedStatement) (Statement, SetHead,
 // SharedAt is what a set's shared secret becomes at one server. A server knows
 // only its own, so what a false one is shown is worth nothing elsewhere.
 func SharedAt(shared []byte, server string) (string, error) {
+	address, err := serverAddress(server)
+	if err != nil {
+		return "", err
+	}
+	k, err := cryptokit.Expand(shared, "hilltop/m1/shared\n"+address)
+	return hex.EncodeToString(k), err
+}
+
+// serverAddress is the one way to write down which server something is for.
+func serverAddress(server string) (string, error) {
 	u, err := url.Parse(server)
 	if err != nil || u.Host == "" {
 		return "", errors.New("a server is an address such as https://chat.example.org")
@@ -196,8 +213,7 @@ func SharedAt(shared []byte, server string) (string, error) {
 	} else {
 		host = strings.TrimSuffix(host, ":80")
 	}
-	k, err := cryptokit.Expand(shared, "hilltop/m1/shared\n"+scheme+"://"+host+strings.TrimRight(u.Path, "/"))
-	return hex.EncodeToString(k), err
+	return scheme + "://" + host + strings.TrimRight(u.Path, "/"), nil
 }
 
 // Shown is what a device shows a server: which device it is, the set whose

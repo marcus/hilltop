@@ -73,7 +73,13 @@ The bytes that were signed are the statement. Everyone keeps and passes on exact
 
 **From then on no device keeps it.** To change the list, a device asks for the password, gets the sealed key from the server, opens it, signs the one statement and seals the next key. The private half is in the open on that device for as long as this takes.
 
-So adding a device, removing one, signing out, a new password and a changed email are the same operation. Each needs something only the person has. Someone holding your unlocked laptop can do none of them.
+So adding a device, removing one, signing out, a new password, another username and a changed email are the same operation. Each needs something only the person has. Someone holding your unlocked laptop can do none of them.
+
+The note and the statement are one request, signed with the one key, and the server takes both or neither. Once it has a statement, it takes no other note for it. So someone who knew an earlier password, and with it the key that signed the newest statement, can't put a note of their own beside it.
+
+A statement also counts without its note, since a removal has to hold wherever it is heard first. Until a device brings the newer note, no password opens that username.
+
+**Giving a username up** is a change too. One device stays in the list and keeps the key, as before the first password. The username is free, and what it held is deleted. The server seals a note that says so, which the device keeps. After a restore that frees the username again.
 
 ### What the server keeps for a username
 
@@ -102,7 +108,7 @@ An email and a passkey each have a key pair, and its public half is inside the n
 - The salt is the server's address and the username, so nothing has to be asked for first and a false server learns nothing that works at the real one. The settings, and how a username and a password are written before stretching, are fixed from the first version.
 - The note is handed out only for the right proof. An unknown username and a wrong password get the same answer.
 - Guesses are counted for each account and each network. A device on the list has a count of its own, so a stranger who keeps guessing can't stop you from removing a device.
-- The server seals the note once more and hashes the proof with a secret kept apart from its database and hourly backups. A stolen backup can't be used to test a guess. Email addresses are covered the same way. This outer seal names the username and the number of the statement that the note belongs to, so an old note or someone else's can't be put beside a newer statement.
+- The server seals the note once more and hashes the proof with a secret kept apart from its database and hourly backups. A stolen backup can't be used to test a guess. Email addresses are covered the same way. This outer seal names the username and the very statement that the note belongs to, so an old note, someone else's or one from another history can't be put beside it. Without that secret the server goes on with chats and leaves usernames alone, and never makes another by itself.
 
 **The email.**
 
@@ -122,6 +128,8 @@ The set has a shared secret too. A seat is stored with a hash of the set, that s
 ### What your devices tell each other
 
 Each device has one **document** on the server where the username lives. It lists the chats that device joined or started, with their keys, the agents running on it, and what the person last chose there: name, icon, pins, notifications. It is sealed for your devices. Only its own device can write it. A set without a username needs none.
+
+When the last device signs out, its document stays on the server for the next one to sign in. It goes when that one has written its own.
 
 How the others read it:
 
@@ -209,6 +217,8 @@ Everything here has a command with `--json`: list devices, choose a username, si
 - Between a restore and the first of your devices to return, a device you removed is in again, and an old password works again. Someone who knew that password could change the list first. Then the server keeps their list for good, and with it your seats. A removed member already has the window without the password. Copying the small tables of sets and notes off the server at each change would close it, and can be added without a new format.
 - A restore from before you chose a password, or before a set became part of another, brings back a set whose key was on a device. The app deletes that key, but a removed device that kept it needs no password, and if it is first the server keeps its list for good. The same goes for a friend's server that hasn't heard yet. The app tells every server straight away, which keeps that time short.
 - A restore from before the new app first ran brings back a seat that belongs to no set. The first device to tie it keeps it, and a removed device that knew the seat could be first.
+- A username chosen after the snapshot is free until the first of its owner's devices returns. If someone else chooses it in that time, it is theirs. The owner's devices keep working with all their chats, but their list can't change any more, because the key was in the note that went with the username.
+- If you gave a username up and chose another after the snapshot, your old document is on the server again until one of your devices writes its own. Only your devices can fetch it.
 - When a restore has forgotten a whole chat, anyone who was in it can start it again under the same ID before you do. You then start a new chat. The others need a new link either way.
 
 **What servers learn**
@@ -264,4 +274,4 @@ Each part lands on `main` by itself and is finished before the next starts. Noth
 
 Part 2 is released only when the server runs part 1 and has been seen to work. Until part 4 the server could still go back to an older version, at the price described under [Older apps and older servers](#older-apps-and-older-servers).
 
-Left for part 4, because a set of one has a single statement and has never removed anyone: bringing the statements and the server's own word before anything else after a restore, sending a long history in parts, and new keys for the device when the first password is chosen.
+Left for part 4, because a set of one has a single statement and has never removed anyone: bringing the statements and the server's own word before anything else after a restore, sending a long history in parts, writing the device's document again after a restore, and new keys for the device when the first password is chosen.

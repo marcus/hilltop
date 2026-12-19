@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- If you run your own server, it now makes a file called `secret` beside its database. It isn’t in any snapshot, and usernames will need it, so keep a copy somewhere else. `hilltop server secret` prints it, and the hourly backup keeps one once you’ve run `install` again.
+
 ## 0.14.0 · December 19, 2026
 
 - Send pictures and files from your iPhone. Tap **+** for your photos, the camera or **Files**, or paste one. They wait above your message until you send it, in a chat or a thread. Pictures open full screen, other files open in a preview, and you can save or share both.

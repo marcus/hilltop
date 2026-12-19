@@ -74,6 +74,52 @@ class Backup(unittest.TestCase):
             self.assertEqual(self.run_("verify", f)["sha256"], r["snapshot_sha256"])
         self.assertEqual([p.name for p in self.dir.glob("hilltop-*")], [], "plaintext left behind")
 
+    def test_the_secret_is_kept_once_and_away_from_the_backups(self):
+        secret = (self.data / "secret").read_text().strip()
+        self.server('case "$command" in *" secret "*) echo asked >> "%s";; esac; eval "$command"' % (self.dir / "asked"))
+        both = {self.run_("pull")["archive"], self.run_("pull")["archive"]}
+        self.assertEqual((self.dir / "asked").read_text(), "asked\n")
+        kept = Path(self.run_("verify")["secret_archive"])
+        self.assertEqual(kept.parent, self.app)
+        self.assertEqual(kept.stat().st_mode & 0o077, 0)
+        self.assertEqual(set(self.archives()), both, "it is beside the backups")
+        for f in self.app.iterdir():
+            self.assertNotIn(secret.encode(), f.read_bytes(), f.name)
+        opened = subprocess.run(["age", "-d", "-i", self.dir / "key.txt", kept], stdout=subprocess.PIPE, check=True).stdout
+        new = self.dir / "new"
+        subprocess.run([BIN, "server", "restore-secret", "--data", new], input=opened, check=True, stdout=subprocess.DEVNULL)
+        self.assertEqual((new / "secret").read_text().strip(), secret)
+
+    def test_another_identity_gets_the_secret_again(self):
+        self.run_("pull")
+        key = self.dir / "another.txt"
+        subprocess.run(["age-keygen", "-o", key], check=True, stderr=subprocess.DEVNULL)
+        key.chmod(0o600)
+        self.run_("install", "--destination", self.dest, "--hilltop", BIN, "--identity", key, "--ssh", self.ssh)
+        self.server('case "$command" in *" secret "*) exit 1;; esac; eval "$command"')
+        self.assertFalse(self.run_("pull")["secret_kept"])
+        with mock.patch.object(backup, "APP", self.app), mock.patch.object(backup, "job_loaded", lambda: True):
+            self.assertEqual(len(backup.problems(backup.load_config())), 1)
+        self.server('eval "$command"')
+        self.assertTrue(self.run_("pull")["secret_kept"])
+        self.run_("verify")
+
+    def test_a_secret_without_a_backup_is_a_problem_and_the_backup_counts(self):
+        watch = "the server's secret has no backup, and without it a restored server has no usernames"
+        for body in ("exit 1", "echo " + "0" * 64, "exit 0"):
+            self.server('case "$command" in *" secret "*) %s;; esac; eval "$command"' % (body if "exit" in body else body + "; exit 0"))
+            r = self.run_("pull")
+            self.assertTrue((self.dest / r["archive"]).is_file())
+            self.assertEqual(list(self.app.glob("*secret*")), [])
+            self.assertEqual(self.run_("verify", ok=False)["error"], "secret_has_no_backup")
+            with mock.patch.object(backup, "APP", self.app), mock.patch.object(backup, "job_loaded", lambda: True):
+                self.assertEqual(backup.problems(backup.load_config()), [watch])
+        self.server('eval "$command"')
+        self.run_("pull")
+        self.run_("verify")
+        with mock.patch.object(backup, "APP", self.app), mock.patch.object(backup, "job_loaded", lambda: True):
+            self.assertEqual(backup.problems(backup.load_config()), [])
+
     def test_a_bad_snapshot_does_not_count(self):
         good = self.run_("pull")
         for body, error in (('eval "$command" | head -c 9000', "snapshot_check_failed"),

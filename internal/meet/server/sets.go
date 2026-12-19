@@ -28,7 +28,7 @@ type SetStore interface {
 	// allows a set it has never heard of. started reports one.
 	PutStatements(set string, r proto.PutStatements, mayStart bool, now int64) (res proto.PutStatementsResponse, started bool, cs []Change, err error)
 	// Statements returns those after a number, to a device that is or was listed.
-	Statements(set, shown string, after int64) ([]proto.SignedStatement, error)
+	Statements(set, shown string, after int64) (proto.StatementsResponse, error)
 	// Tie gives a seat to the caller's set.
 	Tie(chat, seat, shown string, sig []byte) (Change, error)
 	// Unlisted returns those of some devices that may not go on, if it is this
@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS devices(set_id TEXT NOT NULL, id TEXT NOT NULL, out I
 
 // prepare makes the tables, and adds what a database from an older version lacks.
 func prepare(db *sql.DB) error {
-	if _, err := db.Exec(schema + fileSchema + setSchema); err != nil {
+	if _, err := db.Exec(schema + fileSchema + setSchema + userSchema); err != nil {
 		return err
 	}
 	for _, column := range []string{
@@ -195,6 +195,17 @@ func newcomer(tx *sql.Tx, chat, seat, cred, credHash string) (hash, owner string
 }
 
 func (d *DB) PutStatements(set string, r proto.PutStatements, mayStart bool, now int64) (res proto.PutStatementsResponse, started bool, cs []Change, err error) {
+	err = d.tx(func(tx *sql.Tx) (err error) {
+		res, started, cs, err = d.putStatements(tx, set, r, mayStart, now)
+		return
+	})
+	for _, c := range cs {
+		d.ended(c, err)
+	}
+	return
+}
+
+func (d *DB) putStatements(tx *sql.Tx, set string, r proto.PutStatements, mayStart bool, now int64) (res proto.PutStatementsResponse, started bool, cs []Change, err error) {
 	if !proto.ValidID(set, 32) || len(r.Shows) > ShowsPerRequest {
 		return res, false, nil, refuse(proto.ErrBadRequest)
 	}
@@ -209,80 +220,76 @@ func (d *DB) PutStatements(set string, r proto.PutStatements, mayStart bool, now
 		}
 		shows = append(shows, x)
 	}
-	err = d.tx(func(tx *sql.Tx) error {
-		started, cs = false, nil
-		// A device that signs itself out is on the list until this request, and
-		// may be the last one that can say which links were its own.
-		able := make([]bool, len(shows))
-		ask := func() {
-			for i, x := range shows {
-				if _, err := listed(tx, x.Set, x.Device); err == nil {
-					able[i] = true
-				}
-			}
-		}
-		ask()
-		h := proto.SetHead{Set: set}
-		var bytes int64
-		known := tx.QueryRow(`SELECT n, hash, key, into_set, bytes FROM sets WHERE id=?`, set).Scan(&h.N, &h.Hash, &h.Key, &h.Into, &bytes) == nil
-		if !known {
-			h = proto.SetHead{}
-		}
-		was, err := devices(tx, set)
-		if err != nil {
-			return err
-		}
-		for _, signed := range r.Statements {
-			s, err := proto.ReadStatement(signed.B)
-			if err != nil || s.Set != set {
-				return refuse(proto.ErrBadRequest)
-			}
-			if s.N <= h.N {
-				var body []byte
-				if tx.QueryRow(`SELECT body FROM statements WHERE set_id=? AND n=?`, set, s.N).Scan(&body); string(body) != string(signed.B) {
-					return refuse(proto.ErrConflict) // another history. The first one heard stays.
-				}
-				continue
-			}
-			if s.N > h.N+1 {
-				return refuse(proto.ErrStatements)
-			}
-			if _, h, err = h.Follow(set, signed); err != nil {
-				return refuse(proto.ErrConflict)
-			}
-			if !known && !mayStart {
-				// Another set this server has became part of it. That one's seats
-				// wait for this list.
-				var named bool
-				if tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM sets WHERE into_set=?)`, set).Scan(&named); !named {
-					return refuse(proto.ErrLimited)
-				}
-			}
-			started, known = started || !known, true
-			bytes += int64(len(signed.B) + len(signed.S))
-			if err := take(tx, s, signed, h, bytes, was); err != nil {
-				return err
-			}
-		}
-		if !known {
-			return refuse(proto.ErrStatements)
-		}
-		epoch, _ := epochs(tx)
-		res = proto.PutStatementsResponse{N: h.N, Had: hadWord(tx, set, epoch, h.N)}
-		ask()
-		var ours []proto.Shown
+	// A device that signs itself out is on the list until this request, and
+	// may be the last one that can say which links were its own.
+	able := make([]bool, len(shows))
+	ask := func() {
 		for i, x := range shows {
-			if able[i] {
-				ours = append(ours, x)
+			if _, err := listed(tx, x.Set, x.Device); err == nil {
+				able[i] = true
 			}
 		}
-		cs, err = shutOut(tx, set, ours, readHad(tx, set, r.Had), now)
-		return err
-	})
-	for _, c := range cs {
-		d.ended(c, err)
 	}
-	return
+	ask()
+	h := proto.SetHead{Set: set}
+	var bytes int64
+	known := tx.QueryRow(`SELECT n, hash, key, into_set, bytes FROM sets WHERE id=?`, set).Scan(&h.N, &h.Hash, &h.Key, &h.Into, &bytes) == nil
+	if !known {
+		h = proto.SetHead{}
+	}
+	was, err := devices(tx, set)
+	if err != nil {
+		return res, false, nil, err
+	}
+	for _, signed := range r.Statements {
+		s, err := proto.ReadStatement(signed.B)
+		if err != nil || s.Set != set {
+			return res, false, nil, refuse(proto.ErrBadRequest)
+		}
+		if s.N <= h.N {
+			var body []byte
+			if tx.QueryRow(`SELECT body FROM statements WHERE set_id=? AND n=?`, set, s.N).Scan(&body); string(body) != string(signed.B) {
+				return res, false, nil, refuse(proto.ErrConflict) // another history. The first one heard stays.
+			}
+			continue
+		}
+		if s.N > h.N+1 {
+			return res, false, nil, refuse(proto.ErrStatements)
+		}
+		if _, h, err = h.Follow(set, signed); err != nil {
+			return res, false, nil, refuse(proto.ErrConflict)
+		}
+		if !known && !mayStart {
+			// Another set this server has became part of it. That one's seats
+			// wait for this list.
+			var named bool
+			if tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM sets WHERE into_set=?)`, set).Scan(&named); !named {
+				return res, false, nil, refuse(proto.ErrLimited)
+			}
+		}
+		started, known = started || !known, true
+		bytes += int64(len(signed.B) + len(signed.S))
+		if err := take(tx, s, signed, h, bytes, was); err != nil {
+			return res, false, nil, err
+		}
+	}
+	if !known {
+		return res, false, nil, refuse(proto.ErrStatements)
+	}
+	if err := d.giveBack(tx, set, h, r.Kept); err != nil {
+		return res, false, nil, err
+	}
+	epoch, _ := epochs(tx)
+	res = proto.PutStatementsResponse{N: h.N, Had: hadWord(tx, set, epoch, h.N)}
+	ask()
+	var ours []proto.Shown
+	for i, x := range shows {
+		if able[i] {
+			ours = append(ours, x)
+		}
+	}
+	cs, err = shutOut(tx, set, ours, readHad(tx, set, r.Had), now)
+	return res, started, cs, err
 }
 
 // take keeps a statement that follows, and puts its list in force. was holds
@@ -296,7 +303,7 @@ func take(tx *sql.Tx, s proto.Statement, signed proto.SignedStatement, h proto.S
 		return err
 	}
 	if s.Into != "" {
-		return nil
+		return forgetUser(tx, s.Set) // the other set has one, or none
 	}
 	ever, before, in := len(was), 0, map[string]bool{}
 	for _, out := range was {
@@ -327,6 +334,12 @@ func take(tx *sql.Tx, s proto.Statement, signed proto.SignedStatement, h proto.S
 				return err
 			}
 			was[id] = s.N
+			// The last one to sign out leaves its document for the next to sign in.
+			if len(s.Devices) > 0 {
+				if _, err := tx.Exec(`DELETE FROM documents WHERE set_id=? AND device=?`, s.Set, id); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	return nil
@@ -492,15 +505,41 @@ func endGuest(tx *sql.Tx, chat, guest, host string, now int64) (c Change, err er
 	return c, nil
 }
 
-func (d *DB) Statements(set, shown string, after int64) (out []proto.SignedStatement, err error) {
-	out = []proto.SignedStatement{}
+// statements lists a set's from after a number up to another.
+func statements(tx *sql.Tx, set string, after, upto int64) ([]proto.SignedStatement, error) {
+	rows, err := tx.Query(`SELECT body, sig FROM statements WHERE set_id=? AND n>? AND n<=? ORDER BY n`, set, after, upto)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []proto.SignedStatement{}
+	for rows.Next() {
+		var s proto.SignedStatement
+		if err := rows.Scan(&s.B, &s.S); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+func (d *DB) Statements(set, shown string, after int64) (res proto.StatementsResponse, err error) {
 	x, ok := readShown(shown)
 	if !ok || x.Set != set {
-		return nil, refuse(proto.ErrNotFound)
+		return res, refuse(proto.ErrNotFound)
 	}
 	err = d.tx(func(tx *sql.Tx) error {
 		upto := int64(1) << 62
-		if _, err := listed(tx, set, x.Device); err != nil {
+		if _, err := listed(tx, set, x.Device); err == nil {
+			// What to keep for this server, in case it is restored.
+			epoch, _ := epochs(tx)
+			res.Had = hadWord(tx, set, epoch, headOf(tx, set).N)
+			if u, known, err := userBy(tx, "set_id", set); err != nil {
+				return err
+			} else if known {
+				res.Kept = u.given()
+			}
+		} else {
 			// A device that is out may read how that came about, and no more.
 			var out int64
 			if tx.QueryRow(`SELECT out FROM devices WHERE set_id=? AND id=?`, set, x.Device).Scan(&out) != nil {
@@ -510,19 +549,8 @@ func (d *DB) Statements(set, shown string, after int64) (out []proto.SignedState
 				upto = out
 			}
 		}
-		rows, err := tx.Query(`SELECT body, sig FROM statements WHERE set_id=? AND n>? AND n<=? ORDER BY n`, set, after, upto)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var s proto.SignedStatement
-			if err := rows.Scan(&s.B, &s.S); err != nil {
-				return err
-			}
-			out = append(out, s)
-		}
-		return rows.Err()
+		res.Statements, err = statements(tx, set, after, upto)
+		return err
 	})
 	return
 }
@@ -581,12 +609,8 @@ func (s *Server) putStatements(w http.ResponseWriter, r *http.Request) {
 	if started && err == nil {
 		s.over(r, "sets", NewSetsPerHour, time.Hour, true)
 	}
-	// Close the streams before answering, so "removed" means removed.
 	if err == nil {
-		s.recheck(r.PathValue("set"))
-		for _, c := range cs {
-			s.hub.notify(c)
-		}
+		s.moved(r.PathValue("set"), cs)
 	}
 	s.reply(w, res, err)
 }
@@ -594,7 +618,7 @@ func (s *Server) putStatements(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getStatements(w http.ResponseWriter, r *http.Request) {
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	res, err := s.Store.Statements(r.PathValue("set"), credential(r), after)
-	s.reply(w, proto.StatementsResponse{Statements: res}, err)
+	s.reply(w, res, err)
 }
 
 func (s *Server) tie(w http.ResponseWriter, r *http.Request) {

@@ -117,9 +117,12 @@ on "$NEW" "mkdir -m 700 $DIR-new"
 SECONDS=0
 age -d -i "${IDENTITY:-$HOME/.config/age/key.txt}" "$WORK/backup/newest.db.age" |
   "$WORK/ssh" -T -- "$NEW" "$NEW_BIN server restore --data $DIR-new/data"
+age -d -i "${IDENTITY:-$HOME/.config/age/key.txt}" "$WORK"/backup/secret-*.age |
+  "$WORK/ssh" -T -- "$NEW" "$NEW_BIN server restore-secret --data $DIR-new/data"
 NEW_PID=$(serve "$NEW" "$NEW_BIN" "$DIR-new")
 reach "$NEW"
 echo "ok  answering again after ${SECONDS}s"
+expect "the server has its secret back" "$(curl -s "http://127.0.0.1:$PORT/v1/health" | get 'd.get("users")')" "1"
 
 say "The same people carry on"
 as robin sync > /dev/null

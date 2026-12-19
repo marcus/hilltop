@@ -79,16 +79,47 @@ Hilltop's own apps make every seat with a credential and then do this, so one pa
 
 ### Usernames, notes and documents
 
-No server takes these yet. They are written down here so that nothing above has to change for them.
+A set can have a username on one server, and then its person can use Hilltop on several devices. A server that takes usernames says `"users":1` in `health`.
 
-- **Boxes.** To seal something to an X25519 key: a fresh key pair, HKDF-SHA256 of the shared secret with the context `hilltop/m1/box`, the fresh public key and the receiver's, each on a line, then AES-256-GCM. The fresh public key goes in front.
-- **`docs`** in a statement is `{"k":<number>,"key":"<documents key>"}` in a box to that device, with `hilltop/m1/docs`, the set and the device as additional data. The key changes when a device is removed. `name` is `{"name":"…","kind":"mac","added":<ms>}`, sealed with the current documents key, with `hilltop/m1/name`, the set and the device.
-- **Username.** 3 to 30 of `a` to `z`, `0` to `9`, `.`, `_` and `-`. Capitals are made small first.
-- **Password.** Normalized (NFC), then Argon2id with 3 passes, 64 MiB, one lane and 32 bytes out. The salt is the first 16 bytes of the SHA-256 of `hilltop/m1/password`, the server's address as above and the username. HKDF-SHA256 makes two things of the result: the proof shown to the server (`hilltop/m1/password/proof`) and the key to the note (`hilltop/m1/password/note`).
-- **Note.** `{"set":"…","n":<number>,"key":"<private half of the key that signs the next statement>","sets":[{"set":"…","shared":"<its shared secret>"}],"docs":["<each documents key>"],"email":"<public half>","passkeys":[…]}`. It is sealed with the password's key and put in a box for the email and for each passkey. `sets` has the set itself first and then every set that became part of it, because each one's seats need its own secret. The additional data is `hilltop/m1/note`, which of these it is, the set and `n`. The server seals all of it again with a secret it keeps apart from its database. That seal names the username and `n`.
-- **Changing the list** sends the next statement and everything that belongs to the username as one request. The second part is signed by the same key as the statement, over `hilltop/m1/change` and its exact bytes. It names the statement by its hash.
-- **Email.** The private half of its X25519 key is HKDF-SHA256 of two 32-byte halves, one after the other, with the context `hilltop/m1/email`. The server has the first. The second is in the message's link, after the `#`.
-- **Document.** One for each device, sealed with the current documents key and signed by the device.
+**Boxes.** To seal something to an X25519 key: a fresh key pair, HKDF-SHA256 of the shared secret with the context `hilltop/m1/box`, the fresh public key and the receiver's in hex, each on a line, then AES-256-GCM. The fresh public key goes in front.
+
+**In a statement.** `docs` is `{"k":<number>,"key":"<documents key>"}` in a box to that device, with `hilltop/m1/docs`, the set and the device as additional data. The key changes when a device is removed. `name` is `{"name":"…","kind":"mac","added":<ms>}`, sealed with the current documents key, with `hilltop/m1/name`, the set and the device.
+
+**Username.** 3 to 30 of `a` to `z`, `0` to `9`, `.`, `_` and `-`. Capitals are made small first.
+
+**Password.** Normalized (NFC), then Argon2id with 3 passes, 64 MiB, one lane and 32 bytes out. The salt is the first 16 bytes of the SHA-256 of `hilltop/m1/password`, the server's address as above and the username, each on a line. HKDF-SHA256 makes two things of the result: the proof shown to the server (`hilltop/m1/password/proof`, in hex) and the key to the note (`hilltop/m1/password/note`). Whether a password is good enough is for the app to say, because the server never sees it.
+
+**Note.** What a way in opens:
+
+```json
+{"set":"…","n":4,"key":"<what makes the key that signs the next statement>",
+ "sets":[{"set":"…","shared":"<its shared secret>"}],"docs":[{"k":1,"key":"<documents key>"}],
+ "ways":[{"id":"…","key":"<public half>","info":{}}]}
+```
+
+`key` is the 32-byte seed of the Ed25519 key. `sets` has the set itself first and then every set that became part of it, because each one's seats need its own secret. `docs` has every documents key so far, the newest last. `ways` has the ways in besides the password. Each has a key pair, so the note can be sealed for it again without asking for it. Pass on a way you don't know as it is.
+
+The note is sealed with the password's key (AES-256-GCM), and put in a box for each of the other ways. The additional data is `hilltop/m1/note`, the way's `id` or `password`, the set and `n`, each on a line. A reader checks that it belongs to the newest statement and that `key` is the one named there.
+
+**Changing the list** takes the next statement and everything that belongs to the username as one request, `{"statement":…,"change":"<bytes, base64>","sig":"…","shows":[…]}`. `change` is the exact bytes of this:
+
+```json
+{"statement":"<SHA-256 of the statement's bytes, hex>","username":"robin","proof":"…","notes":[{"way":"password","note":"…"}]}
+```
+
+`sig` is made with the key that signed the statement, over `hilltop/m1/change`, a line break and those bytes. `shows` is as in [bringing statements](#operations), and has to include what the calling device shows for this set. Add one for each other set in the note's `sets`, because only with those can the server close the links that a removed device made there. The server takes all of it or nothing. The same request again gets the same answer. Anything else for a statement it already has is `stale`, also when the key is right, since someone who knew an earlier password has that key. Read the new list then, and make the change again on top of it.
+
+The username in a change may be another one, and the old one is free from then on. With `"remove":true` instead of a proof and notes, the username is given up and its documents are deleted. The statement then lists one device, which keeps the key. The answer has a `kept` all the same, without a `username`. Keep it like any other, since after a restore it is what frees the username again.
+
+A set that becomes part of another loses its username and documents.
+
+**Statements alone** are always taken, because a device that is out has to be out everywhere. If they go further than the username's note does, every password for it gets `no_match` until a device brings the newer note in `kept`.
+
+**`kept`** is `{"username":"…","n":4,"box":"…"}`: everything the server has for the username, sealed with a secret of its own that isn't in its database. Only the server can open it, and only for the very statement it came with. A device keeps the newest one beside the statements and `had`, for a [restore](#restores).
+
+**Document.** Each device has one, at most 2 MiB. It is sealed with the current documents key and signed by the device, as in [Sealing and signing](#sealing-and-signing), with the purpose `document`, the set in place of a chat, the device in place of a seat, no entry ID, and the number of the documents key as `k`. The server numbers every write of any of the set's documents, and the numbers only go up. After a restore they go on far above where they were. A device's document goes when the device is taken off the list. If the list is empty after that, because the last device signed out, the document stays until a device that signs in has written its own.
+
+**Email,** which no server takes yet, is a way in. The private half of its X25519 key is HKDF-SHA256 of two 32-byte halves, one after the other, with the context `hilltop/m1/email`. The server has the first. The second is in the message's link, after the `#`.
 
 ## Links
 
@@ -123,7 +154,7 @@ The server deletes a file 30 days after its post, and all of a chat's files with
 
 ## Operations
 
-A refusal is a non-200 answer `{"error":"<code>"}`. Codes: `not_found`, `removed`, `left`, `link_used`, `link_revoked`, `link_expired`, `forbidden`, `conflict`, `too_large`, `chat_full`, `rate_limited`, `bad_request`, `restored`, `file_gone`, `files_full`, `chat_files_full`, `stale`, `statements_needed`, `device_removed`, `replaced`.
+A refusal is a non-200 answer `{"error":"<code>"}`. Codes: `not_found`, `removed`, `left`, `link_used`, `link_revoked`, `link_expired`, `forbidden`, `conflict`, `too_large`, `chat_full`, `rate_limited`, `bad_request`, `restored`, `file_gone`, `files_full`, `chat_files_full`, `stale`, `statements_needed`, `device_removed`, `replaced`, `no_match`, `taken`, `no_usernames`.
 
 Any request about a chat from a caller with no seat in it gets the same `not_found`, whether or not the chat exists. A seat that left or was removed gets `left` or `removed`.
 
@@ -133,10 +164,20 @@ What is wrong with a device is said before the server looks at any chat:
 - `device_removed`: the device was on the list and is not now. It can still read the statements up to the one that left it out. Believe it only when they say so too.
 - `replaced`, with status 503: the seat belongs to a set now. An app from before sets takes that for a server that is away, and keeps everything.
 
+About usernames:
+
+- `no_match`: the username and password don't go together. A username that nobody has gets the same answer.
+- `taken`: someone else has this username.
+- `no_usernames`, with status 503: the server's secret is missing, so its operator has to bring it back. Chats go on.
+
 | Request | Does |
 |---|---|
-| `POST /v1/sets/{set}/statements` `{statements, shows?, had?}` | Takes the statements that follow the newest it has, and returns `{n, had}`. `n` is the newest it has now. `had` is the server's own word for that. Keep the latest one, for a [restore](#restores). It needs no credential, since anyone may bring them. The ones it has already must be the same, or it answers `conflict`. `shows` is what the calling device shows here, once for the set and once for each set that became part of it, at most 16. With those it closes the open links of devices that are out. A device that signs itself out shows its own. One request takes at most 1000 statements, and a longer history comes in several. Send `had` after a restore. |
-| `GET /v1/sets/{set}/statements?after=N` | Returns `{statements}`, all after number N, to a device that is or was on the list. |
+| `POST /v1/sets/{set}/statements` `{statements, shows?, had?, kept?}` | Takes the statements that follow the newest it has, and returns `{n, had}`. `n` is the newest it has now. `had` is the server's own word for that. Keep the latest one, for a [restore](#restores). It needs no credential, since anyone may bring them. The ones it has already must be the same, or it answers `conflict`. `shows` is what the calling device shows here, once for the set and once for each set that became part of it, at most 16. With those it closes the open links of devices that are out. A device that signs itself out shows its own. One request takes at most 1000 statements, and a longer history comes in several. Send `had` and `kept` after a restore. |
+| `GET /v1/sets/{set}/statements?after=N` | Returns `{statements}`, all after number N, to a device that is or was on the list. One that is on it also gets `had`, and `kept` if the set has or had a username. |
+| `POST /v1/users/open` `{username, proof}` | Returns `{set, note, statements, had, kept}` for the right proof: the note for the password, and all of the set's statements. A device of the set sends what it shows as well, and its wrong guesses then have a count of their own. |
+| `POST /v1/users/change` `{statement, change, sig, shows}` | [Changes the list](#usernames-notes-and-documents) and what belongs to the username, or neither. Returns `{n, had, kept}`. The first change gives the set its username, and the server has to know the set already. |
+| `GET /v1/sets/{set}/documents?after=V` | Returns `{count, documents:[{device, ver, body}], more?}` to a device on the list: the documents written after number V, the oldest first. `count` is the newest number. With `more`, ask again from the last one. |
+| `PUT /v1/sets/{set}/document` `{body, on?}` | Replaces the calling device's document and returns `{ver}`. With `on`, the `ver` it is based on, it is refused with `stale` if another process has written since. |
 | `POST /v1/chats` `{chat, seat, credential_hash?, card}` | Starts a chat with one seat. Repeating it is fine. The seat belongs to the set the caller shows, or has the credential. |
 | `PUT /v1/chats/{chat}/seats/{seat}/set` `{sig}` | Gives a seat with a credential to the caller's set. |
 | `POST /v1/chats/{chat}/links` `{id, proof_hash, note, history}` | Makes a link. `history` is `now` or `all`. Lasts 14 days. |
@@ -148,12 +189,12 @@ What is wrong with a device is said before the server looks at any chat:
 | `POST /v1/chats/{chat}/files` `{id, size}` | Starts an upload and returns `{next}`, the first piece the server needs. Repeating it finds where to carry on. `files_full` and `chat_files_full` mean there is no room. Messages still go. |
 | `PUT /v1/chats/{chat}/files/{file}/{n}` | Takes sealed piece `n` as raw bytes, in order. Returns `{next}`. |
 | `GET /v1/chats/{chat}/files/{file}/{n}` | Returns sealed piece `n` as raw bytes to a seat that may read the post. |
-| `GET /v1/health` | Returns `{hilltop, protocol, files, sets}`. `files` is the largest file this server takes, in bytes. Without it, the server takes none. `sets` is 1 when seats can belong to a [set](#sets). |
+| `GET /v1/health` | Returns `{hilltop, protocol, files, sets, users}`. `files` is the largest file this server takes, in bytes. Without it, the server takes none. `sets` is 1 when seats can belong to a [set](#sets), and `users` when a set can have a username. |
 | `GET /v1/chats/{chat}/state` | Returns `{epoch, prev_epoch, base, head, rev, seat, from, eldest, seats, links, ver}`. `ver` counts what has been written to the caller's card and marker. A seat that the caller's links let in has `through`, and the caller's own links have `device`: the mark of the device that made the link. |
 | `PUT /v1/chats/{chat}/seat` `{card?, marker?, on?}` | Replaces the caller's card or marker and returns `{ver}`. With `on`, the `ver` it is based on, it is refused with `stale` if another device has written since. |
 | `POST /v1/chats/{chat}/seats/{seat}/end` `{sig}` | Leaves (own seat) or removes (another's, only by `eldest`). `sig` signs `hilltop/m1/end`, the chat, the actor and the target. The entry's ID is the first 16 bytes of the SHA-256 of `hilltop/m1/end-id`, the chat and the seat, or a random one if something has that. |
 | `POST /v1/chats/{chat}/replay` `{entries}` | After a restore, gives back entries the server forgot. |
-| `POST /v1/stream` `{chats:[{chat, credential}]}` | Streams changes. |
+| `POST /v1/stream` `{chats:[{chat, credential}], set?}` | Streams changes. `set` is what a device shows, to follow its own set. |
 
 An entry is `{pos, id, kind, seat, by, at, body, sig}`. The server writes `joined` (with `by`, the inviting seat), `left` and `removed` (with `by` and the signature) itself. A `post` carries a sealed `body`.
 
@@ -167,11 +208,13 @@ Leaving or removal closes the seat's own open links. When the last seat leaves, 
 
 The answer to `POST /v1/stream` is newline-delimited JSON that stays open. The first line is `{"ready":true,"epoch":"…","chats":[{"chat","head","rev"} or {"chat","gone":"<code>"}]}`. After that, `{"chats":[…]}` whenever a chat's log (`head`) or its seats and links (`rev`) move, and `{"chat","gone"}` once if the seat's place ends. A stream never carries content and reports nothing further about a chat once it is gone. A blank line every 25 seconds keeps the connection alive.
 
+With `set`, the first line also has `"set":{"n":4,"docs":17}`: the number of the newest statement, and of the newest document. The same comes again whenever either moves. `"set":{"gone":"<code>"}` comes once: in the first line when the device is out or the set has no username, and later when the username is given up. When the device is taken off the list later, the stream ends without it, and the next one says so. A stream may follow a set and no chats.
+
 A client subscribes first and then reads the log, so nothing falls between the two. A subscriber too slow to keep up is disconnected and catches up when it reconnects.
 
 When a device is taken off its set's list, its streams are closed before the request that did it is answered.
 
-Only seats hold a stream open. When no chat on a stream is left to report on, at the start or later, the server sends what it has to say and closes it. A client treats that as an answer, not an outage, and waits longer each time before asking again. Each network address may hold 256 streams at once. More are refused with `rate_limited`.
+Only seats and sets hold a stream open. When nothing on a stream is left to report on, at the start or later, the server sends what it has to say and closes it. A client treats that as an answer, not an outage, and waits longer each time before asking again. Each network address may hold 256 streams at once. More are refused with `rate_limited`.
 
 ## Restores
 
@@ -181,8 +224,14 @@ A client that sends the `Hilltop-Epoch` it last saw is refused with `restored` u
 
 **Sets come first.** The restored server may list a device that has been removed since. So before anything else, a device brings it all the statements it has, with the new epoch in the header or none. It also gives back the latest `had` from before. That is `<epoch>.<n>.<proof>`, and only the server can make the proof, so nobody else can say what it once knew. A device that was out by statement `n` was out before the restore. So the server also ends the seats that its links have let in since, and those they let in, even when whoever let them in has left. It ignores a `had` from the present epoch or one it didn't write, and takes the statements all the same. Nobody signs these endings, and readers show them as unverified. If the server is brought two histories that part ways, it keeps the one it heard first.
 
+With them goes the newest `kept`. The server takes it back only for the very statement that is its newest, so an older password never returns, and neither does a username that was given up. It is left out while someone else has the username. They may have given it up before the restore, with the server still to hear of that. So while `GET …/statements` answers without the `kept` that a device has for the newest statement, the device brings it again whenever it connects.
+
 `replay` keeps each entry once: a post by its ID, and an ending by its seat. A post needs its author's signature, and the author need not be a seat the restored server knows, since people who joined after the snapshot wrote real messages. A member could therefore add entries under a key that was never a seat. Readers show those as from a former member. A leaving needs the leaver's. A removal needs the signature of the seat that is longest-standing at that point of the replay, the same rule as when it first happened. It also ends the seats that the removed one let in since the restore, and those they let in, which nobody signs. Guests of someone who left by themselves stay. A join cannot be proved again and is skipped, so a seat created after the snapshot must join with a new link. `replay` is refused on a server that has never been restored.
 
 ## Limits
 
-Every limit is in `internal/meet/server/limits.go` beside the abuse it prevents. New chats, new sets, failed link attempts and open streams are counted by network address. An IPv6 network of the size one connection gets (a /64) counts as one. Statements for a set the server already has are not, so nobody can hold up a removal. A request body must arrive within 30 seconds, and a piece of a file within two minutes. A file can be up to 100 MiB. Each chat has a storage ceiling, and files have room of their own that can never crowd out messages. None is a cap on members, agents or chats.
+Every limit is in `internal/meet/server/limits.go` beside the abuse it prevents. New chats, new sets, new usernames, failed link attempts and open streams are counted by network address. An IPv6 network of the size one connection gets (a /64) counts as one. Statements for a set the server already has are not, and neither are changes to a username that exists, so nobody can hold up a removal.
+
+Guesses at a password are counted for each username, whether or not it exists, and for each network address. Only wrong ones count. A device on the list has a count of its own instead, so strangers who keep guessing don't stop its person from removing a device.
+
+A request body must arrive within 30 seconds, and a piece of a file within two minutes. A file can be up to 100 MiB. Each chat has a storage ceiling, and files have room of their own that can never crowd out messages. None is a cap on members, agents or chats.

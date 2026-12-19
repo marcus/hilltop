@@ -27,6 +27,16 @@ const (
 	StatementsPerRequest = 1000
 	// A person's set and those that became part of it, named in one request.
 	ShowsPerRequest = 16
+	// Guessing passwords. One network trying many people, many networks trying
+	// one person, and someone holding a device that is signed in. At this pace the
+	// commonest ten thousand passwords, which the app refuses, take two weeks.
+	GuessesPerNetwork  = 60
+	GuessesPerUsername = 30
+	GuessesPerDevice   = 30
+	// One address taking usernames in bulk, or asking which ones are taken.
+	NewUsernamesPerHour = 60
+	// A document lists a person's chats, and has room for thousands.
+	DocumentBytes = proto.DocumentBytes
 	// Guessing link IDs or proofs. A real guest with a mistyped link fails once.
 	FailedLinksPerTenMinutes = 30
 	// One chat used as free storage. Counts log entries and link notes.

@@ -40,6 +40,15 @@ func KeypairFrom(secret []byte) (private, public []byte, err error) {
 	return k.Bytes(), k.PublicKey().Bytes(), nil
 }
 func Derive(private, public []byte, context string) ([]byte, error) {
+	shared, e := exchange(private, public)
+	if e != nil {
+		return nil, e
+	}
+	return Expand(shared, "hilltop/v1/key/"+context)
+}
+
+// exchange is what the holders of two X25519 keys can both work out.
+func exchange(private, public []byte) ([]byte, error) {
 	a, e := ecdh.X25519().NewPrivateKey(private)
 	if e != nil {
 		return nil, errors.New("invalid local key")
@@ -52,7 +61,7 @@ func Derive(private, public []byte, context string) ([]byte, error) {
 	if e != nil {
 		return nil, errors.New("invalid peer key")
 	}
-	return Expand(shared, "hilltop/v1/key/"+context)
+	return shared, nil
 }
 func Expand(key []byte, context string) ([]byte, error) {
 	return hkdf.Key(sha256.New, key, nil, context, 32)

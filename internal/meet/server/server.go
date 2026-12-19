@@ -48,7 +48,7 @@ func New(store Store) (*Server, error) {
 	}
 	s := &Server{Store: store, Now: time.Now, epoch: epoch, rates: map[string]*rate{}, StreamsPerAddress: StreamsPerAddress, BodyTime: BodyTime,
 		Blobs: store.Blobs(), FilesSpace: FilesSpace, DiskReserve: DiskReserve, PieceTime: PieceTime}
-	s.hub.chats, s.hub.addresses = map[string]map[*listener]string{}, map[string]int{}
+	s.hub.chats, s.hub.sets, s.hub.addresses = map[string]map[*listener]string{}, map[string]map[*listener]bool{}, map[string]int{}
 	return s, nil
 }
 
@@ -60,6 +60,9 @@ func (s *Server) Handler() http.Handler {
 		h := proto.Health{Hilltop: "meeting-place", Protocol: 1, Sets: 1}
 		if s.FilesSpace > 0 {
 			h.Files = FileBytes
+		}
+		if s.Store.Usernames() {
+			h.Users = 1
 		}
 		s.reply(w, h, nil)
 	})
@@ -80,6 +83,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/sets/{set}/statements", s.putStatements)
 	mux.HandleFunc("GET /v1/sets/{set}/statements", s.getStatements)
 	mux.HandleFunc("PUT /v1/chats/{chat}/seats/{seat}/set", s.tie)
+	mux.HandleFunc("POST /v1/users/open", s.openUser)
+	mux.HandleFunc("POST /v1/users/change", s.changeUser)
+	mux.HandleFunc("GET /v1/sets/{set}/documents", s.documents)
+	mux.HandleFunc("PUT /v1/sets/{set}/document", s.putDocument)
 	mux.HandleFunc("POST /v1/stream", s.stream)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set(proto.EpochHeader, s.epoch)
@@ -125,15 +132,17 @@ func status(code string) int {
 	switch code {
 	case proto.ErrNotFound:
 		return http.StatusNotFound
-	case proto.ErrRemoved, proto.ErrLeft, proto.ErrForbidden, proto.ErrDeviceRemoved:
+	case proto.ErrRemoved, proto.ErrLeft, proto.ErrForbidden, proto.ErrDeviceRemoved, proto.ErrNoMatch:
 		return http.StatusForbidden
 	case proto.ErrLinkUsed, proto.ErrLinkRevoked, proto.ErrLinkExpired, proto.ErrFileGone:
 		return http.StatusGone
-	case proto.ErrConflict, proto.ErrRestored, proto.ErrStale, proto.ErrStatements:
+	case proto.ErrConflict, proto.ErrRestored, proto.ErrStale, proto.ErrStatements, proto.ErrTaken:
 		return http.StatusConflict
 	case proto.ErrReplaced:
 		// Apps from before this answer wait for a server that fails, and keep
 		// what they have to send. Anything else could make them give up.
+		return http.StatusServiceUnavailable
+	case proto.ErrNoUsernames:
 		return http.StatusServiceUnavailable
 	case proto.ErrTooLarge, proto.ErrFull, proto.ErrFilesFull, proto.ErrChatFilesFull:
 		return http.StatusRequestEntityTooLarge
@@ -377,16 +386,17 @@ func (s *Server) replay(w http.ResponseWriter, r *http.Request) {
 // between the two. A subscriber too slow to keep up is disconnected and
 // catches up when it reconnects.
 type listener struct {
-	events   chan proto.ChatChange
+	events   chan proto.StreamEvent
 	closed   bool
 	address  string
-	watching int // chats this stream still reports on
+	watching int // chats this stream still reports on, and its set
 	shows    map[showing]bool
 }
 
 type hub struct {
 	mu        sync.Mutex
 	chats     map[string]map[*listener]string // chat -> listener -> seat
+	sets      map[string]map[*listener]bool   // by the sets with a username
 	addresses map[string]int                  // open streams by caller's address
 	open      int
 }
@@ -400,10 +410,47 @@ func (h *hub) listeners() map[*listener]bool {
 			all[l] = true
 		}
 	}
+	for _, ls := range h.sets {
+		for l := range ls {
+			all[l] = true
+		}
+	}
 	return all
 }
 
+// send passes something on, or disconnects a stream that is too slow for it.
+func (h *hub) send(l *listener, ev proto.StreamEvent) {
+	select {
+	case l.events <- ev:
+	default:
+		h.drop(l)
+	}
+}
+
+func (h *hub) watch(set string, l *listener) {
+	if l.closed {
+		return // while it was being set up
+	}
+	if h.sets[set] == nil {
+		h.sets[set] = map[*listener]bool{}
+	}
+	h.sets[set][l] = true
+	l.watching++
+}
+
+func (h *hub) unwatch(set string, l *listener) {
+	if h.sets[set][l] {
+		l.watching--
+		if delete(h.sets[set], l); len(h.sets[set]) == 0 {
+			delete(h.sets, set)
+		}
+	}
+}
+
 func (h *hub) add(chat string, l *listener, seat string) {
+	if l.closed {
+		return
+	}
 	if h.chats[chat] == nil {
 		h.chats[chat] = map[*listener]string{}
 	}
@@ -427,6 +474,9 @@ func (h *hub) drop(l *listener) {
 	for chat := range h.chats {
 		h.remove(chat, l)
 	}
+	for set := range h.sets {
+		h.unwatch(set, l)
+	}
 	if !l.closed {
 		l.closed = true
 		close(l.events)
@@ -440,10 +490,8 @@ func (h *hub) drop(l *listener) {
 func (h *hub) closeAll() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for _, ls := range h.chats {
-		for l := range ls {
-			h.drop(l)
-		}
+	for l := range h.listeners() {
+		h.drop(l)
 	}
 }
 
@@ -463,11 +511,7 @@ func (h *hub) notify(c Change) {
 			ev = proto.ChatChange{Chat: c.Chat, Gone: c.Reason}
 			h.remove(c.Chat, l)
 		}
-		select {
-		case l.events <- ev:
-		default:
-			h.drop(l)
-		}
+		h.send(l, proto.StreamEvent{Chats: []proto.ChatChange{ev}})
 	}
 }
 
@@ -477,11 +521,11 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		s.reply(w, nil, err)
 		return
 	}
-	if len(req.Chats) == 0 || len(req.Chats) > ChatsPerStream {
+	if (len(req.Chats) == 0 && req.Set == "") || len(req.Chats) > ChatsPerStream {
 		s.reply(w, nil, refuse(proto.ErrBadRequest))
 		return
 	}
-	l := &listener{events: make(chan proto.ChatChange, 256), address: s.address(r), shows: map[showing]bool{}}
+	l := &listener{events: make(chan proto.StreamEvent, 256), address: s.address(r), shows: map[showing]bool{}}
 	s.hub.mu.Lock()
 	if s.hub.open >= Streams || s.hub.addresses[l.address] >= s.StreamsPerAddress {
 		s.hub.mu.Unlock()
@@ -496,12 +540,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	ready := proto.StreamEvent{Ready: true, Epoch: s.epoch}
 	for _, c := range req.Chats {
 		gone := func(err error) {
-			var pe *proto.Error
-			code := proto.ErrNotFound
-			if errors.As(err, &pe) {
-				code = pe.Code
-			}
-			ready.Chats = append(ready.Chats, proto.ChatChange{Chat: c.Chat, Gone: code})
+			ready.Chats = append(ready.Chats, proto.ChatChange{Chat: c.Chat, Gone: goneCode(err)})
 		}
 		seat, _, err := s.Store.Watch(c.Chat, c.Credential)
 		if err != nil {
@@ -526,6 +565,22 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		ready.Chats = append(ready.Chats, proto.ChatChange{Chat: c.Chat, Head: ch.Head, Rev: ch.Rev})
+	}
+	if req.Set != "" {
+		// The same for the caller's own set: listen first, and then look.
+		x, _ := readShown(req.Set)
+		s.hub.mu.Lock()
+		s.hub.watch(x.Set, l)
+		l.shows[showing{x.Set, x.Device}] = true
+		s.hub.mu.Unlock()
+		at, err := s.Store.WatchSet(x.Set, req.Set)
+		if err != nil {
+			s.hub.mu.Lock()
+			s.hub.unwatch(x.Set, l)
+			s.hub.mu.Unlock()
+			at = proto.SetChange{Gone: goneCode(err)}
+		}
+		ready.Set = &at
 	}
 
 	w.Header().Set("Content-Type", "application/x-ndjson")
@@ -567,13 +622,15 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				return
 			}
-			out := proto.StreamEvent{Chats: []proto.ChatChange{ev}}
 			for range len(l.events) {
 				if more, ok := <-l.events; ok {
-					out.Chats = append(out.Chats, more)
+					ev.Chats = append(ev.Chats, more.Chats...)
+					if more.Set != nil {
+						ev.Set = more.Set
+					}
 				}
 			}
-			if !send(&out) || idle() {
+			if !send(&ev) || idle() {
 				return
 			}
 		}
