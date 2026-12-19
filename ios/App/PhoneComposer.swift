@@ -28,8 +28,8 @@ struct PhoneComposer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            // Both words have to stay on one line, so the largest sizes stop here.
-            if chat.agentsPaused == true, thread == nil { PausedAgents(store: store, chat: chat).dynamicTypeSize(...DynamicTypeSize.accessibility2).transition(motion.rise) }
+            // Also in a thread, which covers the chat that says so. Both words have to stay on one line, so the largest sizes stop here.
+            if chat.agentsPaused == true { PausedAgents(store: store, chat: chat).dynamicTypeSize(...DynamicTypeSize.accessibility2).transition(motion.rise) }
             if let problem = store.problem(in: thread) {
                 Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)).padding(.horizontal, 16).fixedSize(horizontal: false, vertical: true)
             }

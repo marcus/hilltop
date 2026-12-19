@@ -190,6 +190,25 @@ import XCTest
         store.reply(to: "k6"); store.keep.drafts["kart/k6"] = "Half a thought"
         store.selection = nil; store.show("kart")
         XCTAssertNil(store.thread); XCTAssertEqual(store.keep.drafts["kart/k6"], "Half a thought")
+
+        // Straight from the thread to the list. What was said behind it is still unread there.
+        store.reply(to: "k6")
+        try await source.say("Or dinner?", as: member("Lee"), in: "kart")
+        await wait("it arrives behind the thread") { self.texts(store, "kart").last == "Or dinner?" }
+        store.selection = nil
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(store.chats.first { $0.id == "kart" }?.unread, 1)
+
+        // Opened again inside a thread. The chat behind it is still not being read.
+        let again = ChatStore(source: source)
+        again.restsOnList = true; again.isWatching = true; again.keep.selection = "kart"; again.keep.threads["kart"] = "k6"
+        await again.load()
+        XCTAssertEqual(again.thread, "k6")
+        await wait("the thread loads") { again.messages["kart/k6"]?.count == 2 }
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(again.selected?.unread, 1)
+        again.closeThread()
+        await wait("going back reads it") { again.selected?.unread == 0 }
     }
 
     func testALongThreadLoadsEarlierRepliesUnderItsFirstMessage() async throws {

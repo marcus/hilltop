@@ -53,7 +53,7 @@ struct NewReplies: View {
             if text == words { ThreadFaces(authors: others, chat: chat) }
             Text(text).font(.secondaryText.weight(.semibold)).foregroundStyle(Color(theme.accent)).layoutPriority(1)
             if rest {
-                Text(first.gist).font(.secondaryText).foregroundStyle(Color(theme.secondary)).frame(minWidth: 0, idealWidth: 60, alignment: .leading)
+                Text(first.gist).font(.secondaryText).foregroundStyle(Color(theme.secondary)).frame(minWidth: 60, idealWidth: 60, alignment: .leading)
                 Text(ChatTime.brief(Date(milliseconds: first.replies?.lastAt ?? first.at), now: now)).font(.detail).foregroundStyle(Color(theme.secondary)).fixedSize()
             }
             Circle().fill(Color(theme.accent)).frame(width: 8, height: 8)

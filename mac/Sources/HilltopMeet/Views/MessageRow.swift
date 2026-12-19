@@ -80,7 +80,7 @@ struct MessageRow: View {
     private var spoken: String {
         var parts = [message.from?.isMe == true ? "You" : message.from?.label ?? "", ChatTime.clock(message.date)]
         if let r = message.replyTo, onReply != nil {
-            parts.append("replying to " + (r.from ?? "an earlier message"))
+            parts.append("replying to " + (r.from.map(name) ?? "an earlier message"))
             if let excerpt = r.excerpt { parts.append(MessageBlock.spoken(excerpt)) }
         }
         parts.append(MessageBlock.spoken(message.text))
@@ -106,14 +106,18 @@ struct MessageRow: View {
         }.lineLimit(1)
     }
 
+    private func name(_ label: String) -> String {
+        let who = chat.members.first { $0.label == label }
+        return who?.isMe == true ? "You" : who?.name ?? label
+    }
+
     /// A reply that was also sent to the chat says what it answers, and leads to the thread.
     @ViewBuilder private func quote(_ quoted: Message.Reply, _ open: @escaping () -> Void) -> some View {
         if let from = quoted.from {
-            let who = chat.members.first { $0.label == from }
             Button(action: open) {
                 HStack(spacing: 4) {
                     Image(systemName: "arrowshape.turn.up.left").font(.smallSymbol)
-                    Text(who?.isMe == true ? "You" : who?.name ?? from).fontWeight(.medium)
+                    Text(name(from)).fontWeight(.medium)
                     if !repliesToPrevious, let excerpt = quoted.excerpt {
                         Text(MessageBlock.plainText(excerpt)).foregroundStyle(Color(theme.secondary))
                             .frame(maxWidth: 220, alignment: .leading).layoutPriority(-1)

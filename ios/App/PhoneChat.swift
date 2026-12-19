@@ -172,7 +172,7 @@ struct Transcript: View {
             let continues = before.map { $0.isTalk && $0.from?.id == message.from?.id && !apart && message.at - $0.at < 300_000 } ?? false
             let canReply = thread == nil && chat.isActive && message.pos != nil
             PhoneMessage(chat: chat, message: message, now: store.now(), continues: continues, icon: icon, repliesToPrevious: before?.id == message.replyTo?.id,
-                         inThread: thread != nil, onOpen: canReply || thread == nil && message.replies != nil ? { store.openThread(message.threadID) } : nil,
+                         inThread: thread != nil, onOpen: canReply || thread == nil && (message.replies != nil || message.replyTo?.from != nil) ? { store.openThread(message.threadID) } : nil,
                          onReply: canReply ? { store.reply(to: message.id) } : nil)
                 .padding(.top, before == nil ? 8 : continues ? 4 : 16)
         } else {
@@ -191,7 +191,7 @@ struct Transcript: View {
             Color(theme.divider).frame(height: 1)
             Text(text).font(.detail.weight(.medium)).foregroundStyle(Color(accent ? theme.accent : theme.secondary)).fixedSize()
             Color(theme.divider).frame(height: 1)
-        }.padding(.top, 16).accessibilityElement(children: .ignore).accessibilityLabel(accent ? "New messages" : text)
+        }.padding(.top, 16).accessibilityElement(children: .ignore).accessibilityLabel(accent ? "New messages" : text).accessibilityAddTraits(.isStaticText)
     }
 
     private var seenBy: [Member]? {
@@ -252,14 +252,16 @@ private struct JustYou: View {
 }
 
 /// Where the message box was, once you're no longer in the chat.
-private struct Ended: View {
+struct Ended: View {
     @Environment(\.theme) private var theme
     @Bindable var store: ChatStore
     let chat: Chat
+    /// The chat is deleted from the chat, not from one of its threads.
+    var deletes = true
     var body: some View {
         VStack(spacing: 12) {
             Text(chat.note ?? "You’re no longer in this chat.").font(.secondaryText).foregroundStyle(Color(theme.secondary)).multilineTextAlignment(.center)
-            Button("Delete Chat") { Task { await store.forget() } }.controlSize(.large).modifier(FloatingButton())
+            if deletes { Button("Delete Chat") { Task { await store.forget() } }.controlSize(.large).modifier(FloatingButton()) }
         }
         .frame(maxWidth: .infinity).padding(.horizontal, 24).padding(.vertical, 12)
     }

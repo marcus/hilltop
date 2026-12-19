@@ -12,7 +12,9 @@ struct PhoneThread: View {
                 Color(theme.page).ignoresSafeArea()
                 Transcript(store: store, chat: chat, thread: thread)
             }
-            .safeAreaBar(edge: .bottom) { if chat.isActive { PhoneComposer(store: store, chat: chat, thread: thread) } }
+            .safeAreaBar(edge: .bottom) {
+                if chat.isActive { PhoneComposer(store: store, chat: chat, thread: thread) } else { Ended(store: store, chat: chat, deletes: false) }
+            }
             .navigationTitle("Thread").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
