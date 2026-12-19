@@ -3,21 +3,24 @@ import SwiftUI
 /// Under a message with replies: who wrote them, how many there are and when the last one came. Also whether one of yours couldn't be sent.
 struct ThreadSummary: View {
     @Environment(\.theme) private var theme
-    let chat: Chat, replies: Replies, now: Date, open: () -> Void
+    let chat: Chat, replies: Replies, now: Date
+    /// Nil where threads can't be opened yet. It then looks like what it is, something to read.
+    var open: (() -> Void)?
 
     var body: some View {
-        Button(action: open) {
-            // Where there's little room the count stays, or that one wasn't sent.
-            ViewThatFits(in: .horizontal) { row(faces: true, time: true); row(faces: true, time: false); row(faces: false, time: false); row(faces: false, time: false, count: !replies.hasFailed) }
-                .frame(height: 24).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).help("Open Thread")
+        if let open { Button(action: open) { line }.buttonStyle(.plain).help("Open Thread") } else { line }
+    }
+
+    /// Where there's little room the count stays, or that one wasn't sent.
+    private var line: some View {
+        ViewThatFits(in: .horizontal) { row(faces: true, time: true); row(faces: true, time: false); row(faces: false, time: false); row(faces: false, time: false, count: !replies.hasFailed) }
+            .frame(minHeight: 24).contentShape(Rectangle())
     }
 
     private func row(faces: Bool, time: Bool, count: Bool = true) -> some View {
         HStack(spacing: 6) {
             if faces, replies.count > 0 { ThreadFaces(authors: replies.from, chat: chat) }
-            if count, replies.count > 0 { Text(replies.label).font(.secondaryText.weight(replies.isUnread ? .semibold : .medium)).foregroundStyle(Color(theme.accent)) }
+            if count, replies.count > 0 { Text(replies.label).font(.secondaryText.weight(replies.isUnread ? .semibold : .medium)).foregroundStyle(Color(open == nil ? theme.secondary : theme.accent)) }
             if replies.hasFailed { Text(replies.notSent).font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.alert)) }
             if time { Text(ChatTime.brief(Date(milliseconds: replies.lastAt), now: now)).font(.detail).foregroundStyle(Color(theme.secondary)) }
             if replies.isUnread { Circle().fill(Color(theme.accent)).frame(width: 8, height: 8) }

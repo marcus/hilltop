@@ -134,8 +134,8 @@ private struct Transcript: View {
 
     @ViewBuilder private func row(_ message: Message, _ before: Message?) -> some View {
         if message.isTalk {
-            let continues = before.map { $0.isTalk && $0.from?.id == message.from?.id && message.at - $0.at < 300_000 } ?? false
-            PhoneMessage(chat: chat, message: message, continues: continues).padding(.top, before == nil ? 8 : continues ? 4 : 16)
+            let continues = before.map { $0.isTalk && $0.replies == nil && $0.from?.id == message.from?.id && message.at - $0.at < 300_000 } ?? false
+            PhoneMessage(chat: chat, message: message, now: store.now(), continues: continues).padding(.top, before == nil ? 8 : continues ? 4 : 16)
         } else {
             Text(message.text).font(.secondaryText).foregroundStyle(Color(theme.secondary))
                 .padding(.leading, PhoneMessage.icon + PhoneMessage.gutter).padding(.top, 12)

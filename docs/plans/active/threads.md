@@ -5,6 +5,7 @@ Every reply opens a thread or joins one, as in Slack. A thread keeps detail out 
 ## Where a message shows
 
 - A message sent to the chat shows in the chat. A reply shows in its thread, and under the first message as small icons, “3 replies” and the last time.
+- The iPhone shows that a message has replies. It can’t open a thread yet, so new replies there stay unread until you choose Mark as Read.
 - **Also send to chat** shows a reply in both places. It is still one message: it is stored, counted and read once.
 - A thread is flat. Answering a reply joins the same thread.
 - Replies sent with 0.8.0 already name their thread, so they simply appear as threads.

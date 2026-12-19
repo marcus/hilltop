@@ -41,6 +41,11 @@ enum Scenes {
             case "paused-info": store.show("kart"); store.setPaused("kart", true); store.showsInfo = true
             case "left": store.show("kart"); await store.leave()
             case "long", "many", "files": store.show("kart")
+            case "replies":
+                store.show("kart")
+                for (id, name, text) in [("k5", "Lee", "Nice."), ("k5", "Robin", "That was the one I worried about."), ("k6", "Wren", "Done. It’s in build 49.")] {
+                    try? await source.say(text, as: Sample.room.first { $0.name == name }!, in: "kart", replyingTo: id)
+                }
             case "long-info": store.show("kart"); store.showsInfo = true
             default: break
             }
@@ -53,7 +58,7 @@ enum Scenes {
         let talk = (0..<Int(ProcessInfo.processInfo.environment["HILLTOP_TURNS"] ?? "12")!).flatMap { turn in
             Sample.kartTalk.enumerated().map { i, m in
                 var m = m
-                m.id = "\(turn)-\(i)"; m.pos = Int64(turn * 100 + i + 1); m.at -= Int64(11 - turn) * 7_200_000
+                m.id = "\(turn)-\(i)"; m.thread = nil; m.inChat = nil; m.replyTo = nil; m.pos = Int64(turn * 100 + i + 1); m.at -= Int64(11 - turn) * 7_200_000
                 return m
             }
         }
@@ -65,7 +70,7 @@ enum Scenes {
         var talk = Sample.kartTalk
         let last = talk.count - 1
         talk[last].text = ""; talk[last].files = [Attachment(id: "corner", name: "corner.png", type: "image/png", size: 482_113, picture: true, width: 1200, height: 800)]
-        talk[last - 1].files = [Attachment(id: "laps", name: "laps-build-48.csv", size: 48_200)]
+        talk[talk.lastIndex { $0.id == "k5" }!].files = [Attachment(id: "laps", name: "laps-build-48.csv", size: 48_200)]
         return SampleSource(name: "Sam", chats: [Sample.kart] + Sample.others, messages: ["kart": talk])
     }
 

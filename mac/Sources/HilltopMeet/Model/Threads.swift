@@ -17,6 +17,9 @@ public struct Replies: Codable, Equatable, Sendable {
     var hasFailed: Bool { (failed ?? 0) > 0 }
     var label: String { Self.label(count) }
     var notSent: String { failed == 1 ? "Reply not sent" : "\(failed ?? 0) replies not sent" }
+    var spoken: [String] {
+        (count > 0 ? [label + (isUnread ? ", \(unread ?? 0) new" : "")] : []) + (hasFailed ? [notSent] : [])
+    }
     static func label(_ count: Int) -> String { count == 1 ? "1 reply" : "\(count) replies" }
 }
 

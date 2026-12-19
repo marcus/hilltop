@@ -8,6 +8,7 @@ struct PhoneMessage: View {
     @Environment(\.dynamicTypeSize) private var type
     @State private var selecting = false
     let chat: Chat, message: Message
+    var now = Date()
     /// Follows another message from the same member, so the icon and name are left out.
     var continues = false
 
@@ -68,6 +69,8 @@ struct PhoneMessage: View {
             } else if message.pending == true, !message.id.hasPrefix("sending-") {
                 Text("Waiting to send").font(.secondaryText).foregroundStyle(Color(theme.secondary)).transition(.opacity)
             }
+            // Opening a thread here comes next. Until then you can at least see that there are answers.
+            if let replies = message.replies { ThreadSummary(chat: chat, replies: replies, now: now) }
         }
     }
 
@@ -75,6 +78,7 @@ struct PhoneMessage: View {
         var parts = [isMe ? "You" : message.from?.label ?? "", ChatTime.clock(message.date), MessageBlock.spoken(message.text)] + (message.files ?? []).map { $0.isPicture ? "Picture, \($0.name)" : $0.name }
         if message.pending == true { parts.append("Waiting to send") }
         if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") }
+        if let replies = message.replies { parts += replies.spoken }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

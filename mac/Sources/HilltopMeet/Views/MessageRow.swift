@@ -70,10 +70,7 @@ struct MessageRow: View {
         parts.append(MessageBlock.spoken(message.text))
         for file in message.files ?? [] { parts.append(file.isPicture ? "Picture, \(file.name)" : "\(file.name), \(file.sizeText)") }
         if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") } else if message.pending == true { parts.append("Waiting to send") }
-        if let replies = message.replies, onReply != nil {
-            if replies.count > 0 { parts.append(replies.label + (replies.isUnread ? ", \(replies.unread ?? 0) new" : "")) }
-            if replies.hasFailed { parts.append(replies.notSent) }
-        }
+        if let replies = message.replies, onReply != nil { parts += replies.spoken }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
