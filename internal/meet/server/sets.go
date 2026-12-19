@@ -1,7 +1,12 @@
 package server
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
+	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -21,14 +26,14 @@ import (
 type SetStore interface {
 	// PutStatements takes what follows the newest statement it has. mayStart
 	// allows a set it has never heard of. started reports one.
-	PutStatements(set string, r proto.PutStatements, mayStart bool, now int64) (n int64, started bool, cs []Change, err error)
+	PutStatements(set string, r proto.PutStatements, mayStart bool, now int64) (res proto.PutStatementsResponse, started bool, cs []Change, err error)
 	// Statements returns those after a number, to a device that is or was listed.
 	Statements(set, shown string, after int64) ([]proto.SignedStatement, error)
 	// Tie gives a seat to the caller's set.
 	Tie(chat, seat, shown string, sig []byte) (Change, error)
-	// Listed reports the sets that decide whether a device may use a set's
-	// seats, or why it may not.
-	Listed(set, device string) (path []string, err error)
+	// Unlisted returns those of some devices that may not go on, if it is this
+	// set's list that decides.
+	Unlisted(set string, of []showing) (out []showing, err error)
 }
 
 // sets and devices say what the newest statement says, so that a request needs
@@ -37,6 +42,7 @@ type SetStore interface {
 // statement leaves nobody out.
 const setSchema = `
 CREATE TABLE IF NOT EXISTS sets(id TEXT PRIMARY KEY, n INTEGER NOT NULL, hash TEXT NOT NULL, key TEXT NOT NULL, into_set TEXT NOT NULL, bytes INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS sets_into ON sets(into_set);
 CREATE TABLE IF NOT EXISTS statements(set_id TEXT NOT NULL, n INTEGER NOT NULL, body BLOB NOT NULL, sig BLOB NOT NULL, PRIMARY KEY(set_id, n));
 CREATE TABLE IF NOT EXISTS devices(set_id TEXT NOT NULL, id TEXT NOT NULL, out INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(set_id, id));
 `
@@ -47,17 +53,17 @@ func prepare(db *sql.DB) error {
 		return err
 	}
 	for _, column := range []string{
-		`chats ADD COLUMN proven INTEGER NOT NULL DEFAULT 0`, // its ID was shown to be made from its starter's set
-		`seats ADD COLUMN owner TEXT NOT NULL DEFAULT ''`,    // Shown.Owner, once the seat belongs to a set
-		`seats ADD COLUMN ver INTEGER NOT NULL DEFAULT 0`,    // counts writes to the card and marker
-		`seats ADD COLUMN through TEXT NOT NULL DEFAULT ''`,  // Shown.Mark of the device whose link let it in
-		`links ADD COLUMN device TEXT NOT NULL DEFAULT ''`,   // Shown.Mark of the device that made it
+		`seats ADD COLUMN owner TEXT NOT NULL DEFAULT ''`,   // Shown.Owner, once the seat belongs to a set
+		`seats ADD COLUMN ver INTEGER NOT NULL DEFAULT 0`,   // counts writes to the card and marker
+		`seats ADD COLUMN through TEXT NOT NULL DEFAULT ''`, // Shown.Mark of the device whose link let it in
+		`links ADD COLUMN device TEXT NOT NULL DEFAULT ''`,  // Shown.Mark of the device that made it
 	} {
 		if _, err := db.Exec(`ALTER TABLE ` + column); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 			return err
 		}
 	}
-	_, err := db.Exec(`INSERT OR IGNORE INTO meta VALUES('epoch', ?)`, cryptokit.ID())
+	// word is the secret that the server signs its own word with. See hadWord.
+	_, err := db.Exec(`INSERT OR IGNORE INTO meta VALUES('epoch', ?), ('word', ?)`, cryptokit.ID(), cryptokit.Token())
 	return err
 }
 
@@ -113,9 +119,60 @@ func listed(tx *sql.Tx, set, device string) (path []string, err error) {
 	return path, refuse(proto.ErrDeviceRemoved)
 }
 
-func (d *DB) Listed(set, device string) (path []string, err error) {
-	err = d.tx(func(tx *sql.Tx) (e error) { path, e = listed(tx, set, device); return })
+func (d *DB) Unlisted(set string, of []showing) (out []showing, err error) {
+	err = d.tx(func(tx *sql.Tx) error {
+		// The set and every one that became part of it.
+		rows, err := tx.Query(`WITH RECURSIVE s(id) AS (SELECT ? UNION SELECT x.id FROM sets x JOIN s ON x.into_set=s.id) SELECT id FROM s`, set)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		decides := map[string]bool{}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			decides[id] = true
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, x := range of {
+			if decides[x.set] {
+				if _, err := listed(tx, x.set, x.device); err != nil {
+					out = append(out, x)
+				}
+			}
+		}
+		return nil
+	})
 	return
+}
+
+// hadWord is the server's word that in an epoch it had followed a set up to
+// statement n. A device keeps the newest and gives it back after a restore.
+// Only the server can write one, since it ends seats on the strength of it.
+func hadWord(tx *sql.Tx, set, epoch string, n int64) string {
+	var secret string
+	tx.QueryRow(`SELECT value FROM meta WHERE key='word'`).Scan(&secret)
+	mac := hmac.New(sha256.New, []byte(secret))
+	fmt.Fprintf(mac, "hilltop/m1/had\n%s\n%s\n%d", set, epoch, n)
+	return fmt.Sprintf("%s.%d.%s", epoch, n, hex.EncodeToString(mac.Sum(nil)))
+}
+
+// readHad says how far the server had followed a set before it was restored, or
+// 0 when the word isn't its own or is from after that.
+func readHad(tx *sql.Tx, set, word string) int64 {
+	p := strings.Split(word, ".")
+	if len(p) != 3 {
+		return 0
+	}
+	n, _ := strconv.ParseInt(p[1], 10, 64)
+	if now, _ := epochs(tx); p[0] == now || !hmac.Equal([]byte(word), []byte(hadWord(tx, set, p[0], n))) {
+		return 0
+	}
+	return n
 }
 
 // newcomer says what a seat is kept under when it is made: by the caller's set
@@ -137,15 +194,15 @@ func newcomer(tx *sql.Tx, chat, seat, cred, credHash string) (hash, owner string
 	return "set:" + seat, x.Owner(chat), nil // no credential hashes to this
 }
 
-func (d *DB) PutStatements(set string, r proto.PutStatements, mayStart bool, now int64) (n int64, started bool, cs []Change, err error) {
+func (d *DB) PutStatements(set string, r proto.PutStatements, mayStart bool, now int64) (res proto.PutStatementsResponse, started bool, cs []Change, err error) {
 	if !proto.ValidID(set, 32) || len(r.Shows) > ShowsPerRequest {
-		return 0, false, nil, refuse(proto.ErrBadRequest)
+		return res, false, nil, refuse(proto.ErrBadRequest)
 	}
 	var shows []proto.Shown
 	for _, s := range r.Shows {
 		x, ok := readShown(s)
 		if !ok {
-			return 0, false, nil, refuse(proto.ErrBadRequest)
+			return res, false, nil, refuse(proto.ErrBadRequest)
 		}
 		shows = append(shows, x)
 	}
@@ -203,7 +260,8 @@ func (d *DB) PutStatements(set string, r proto.PutStatements, mayStart bool, now
 		if !known {
 			return refuse(proto.ErrStatements)
 		}
-		n = h.N
+		epoch, _ := epochs(tx)
+		res = proto.PutStatementsResponse{N: h.N, Had: hadWord(tx, set, epoch, h.N)}
 		ask()
 		var ours []proto.Shown
 		for i, x := range shows {
@@ -211,7 +269,7 @@ func (d *DB) PutStatements(set string, r proto.PutStatements, mayStart bool, now
 				ours = append(ours, x)
 			}
 		}
-		cs, err = shutOut(tx, set, ours, r.Had, now)
+		cs, err = shutOut(tx, set, ours, readHad(tx, set, r.Had), now)
 		return err
 	})
 	for _, c := range cs {
@@ -289,11 +347,9 @@ func devices(tx *sql.Tx, set string) (map[string]int64, error) {
 // shutOut ends what the devices that are out have left behind. What a device of
 // the set shows tells which links and seats those are. It closes the links. When
 // the server was restored, a device out by statement had was out before that, so
-// whoever it let in since leaves too, with everyone they let in.
+// whoever it let in since leaves too, with everyone they let in, whether or not
+// they are still there themselves.
 func shutOut(tx *sql.Tx, set string, shows []proto.Shown, had, now int64) (cs []Change, err error) {
-	if _, prev := epochs(tx); prev == "" {
-		had = 0
-	}
 	for _, x := range shows {
 		path, _ := listed(tx, x.Set, x.Device)
 		last := path[len(path)-1]
@@ -334,7 +390,7 @@ func shutOut(tx *sql.Tx, set string, shows []proto.Shown, had, now int64) (cs []
 			}
 			cs = append(cs, heads(tx, l.chat))
 		}
-		guests, err := leftBy(tx, x, before, `SELECT g.chat, g.id, g.through, g.invited_by, s.owner FROM seats g JOIN chats c ON c.id=g.chat JOIN seats s ON s.chat=g.chat AND s.id=g.invited_by WHERE g.state='in' AND g.through<>'' AND g.joined>c.base`)
+		guests, err := leftBy(tx, x, before, `SELECT g.chat, g.id, g.through, g.invited_by, s.owner FROM seats g JOIN chats c ON c.id=g.chat JOIN seats s ON s.chat=g.chat AND s.id=g.invited_by WHERE g.through<>'' AND g.joined>c.base`)
 		if err != nil {
 			return nil, err
 		}
@@ -343,7 +399,9 @@ func shutOut(tx *sql.Tx, set string, shows []proto.Shown, had, now int64) (cs []
 			if err != nil {
 				return nil, err
 			}
-			cs = append(cs, c)
+			if len(c.Ended) > 0 {
+				cs = append(cs, c)
+			}
 		}
 	}
 	return cs, nil
@@ -511,7 +569,7 @@ func (s *Server) putStatements(w http.ResponseWriter, r *http.Request) {
 	// Only new sets are counted by address. Nobody can use up what someone else
 	// needs to take a device off a list this server has.
 	mayStart := !s.over(r, "sets", NewSetsPerHour, time.Hour, false)
-	n, started, cs, err := s.Store.PutStatements(r.PathValue("set"), req, mayStart, s.now())
+	res, started, cs, err := s.Store.PutStatements(r.PathValue("set"), req, mayStart, s.now())
 	if started && err == nil {
 		s.over(r, "sets", NewSetsPerHour, time.Hour, true)
 	}
@@ -522,7 +580,7 @@ func (s *Server) putStatements(w http.ResponseWriter, r *http.Request) {
 			s.hub.notify(c)
 		}
 	}
-	s.reply(w, proto.PutStatementsResponse{N: n}, err)
+	s.reply(w, res, err)
 }
 
 func (s *Server) getStatements(w http.ResponseWriter, r *http.Request) {
@@ -548,26 +606,23 @@ type showing struct{ set, device string }
 // recheck closes the streams of devices that a set no longer lists. Theirs may
 // be another set that became part of this one.
 func (s *Server) recheck(set string) {
+	open := map[showing]bool{}
 	s.hub.mu.Lock()
-	ask := map[showing]bool{}
 	for l := range s.hub.listeners() {
-		for x, path := range l.shows {
-			if slices.Contains(path, set) {
-				ask[x] = true
-			}
+		for x := range l.shows {
+			open[x] = true
 		}
 	}
 	s.hub.mu.Unlock()
-	for x := range ask {
-		path, err := s.Store.Listed(x.set, x.device)
-		s.hub.mu.Lock()
-		for l := range s.hub.listeners() {
-			if _, shows := l.shows[x]; shows && err != nil {
-				s.hub.drop(l)
-			} else if shows {
-				l.shows[x] = path
-			}
+	if len(open) == 0 {
+		return
+	}
+	out, err := s.Store.Unlisted(set, slices.Collect(maps.Keys(open)))
+	s.hub.mu.Lock()
+	defer s.hub.mu.Unlock()
+	for l := range s.hub.listeners() {
+		if err != nil || slices.ContainsFunc(out, func(x showing) bool { return l.shows[x] }) {
+			s.hub.drop(l) // without an answer, every stream asks again
 		}
-		s.hub.mu.Unlock()
 	}
 }

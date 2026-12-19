@@ -370,8 +370,7 @@ type listener struct {
 	closed   bool
 	address  string
 	watching int // chats this stream still reports on
-	// What it showed, with the sets that decide on it.
-	shows map[showing][]string
+	shows    map[showing]bool
 }
 
 type hub struct {
@@ -471,7 +470,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		s.reply(w, nil, refuse(proto.ErrBadRequest))
 		return
 	}
-	l := &listener{events: make(chan proto.ChatChange, 256), address: s.address(r), shows: map[showing][]string{}}
+	l := &listener{events: make(chan proto.ChatChange, 256), address: s.address(r), shows: map[showing]bool{}}
 	s.hub.mu.Lock()
 	if s.hub.open >= Streams || s.hub.addresses[l.address] >= s.StreamsPerAddress {
 		s.hub.mu.Unlock()
@@ -483,7 +482,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	s.hub.mu.Unlock()
 	defer func() { s.hub.mu.Lock(); s.hub.drop(l); s.hub.mu.Unlock() }()
 
-	ready, shown := proto.StreamEvent{Ready: true, Epoch: s.epoch}, map[showing]bool{}
+	ready := proto.StreamEvent{Ready: true, Epoch: s.epoch}
 	for _, c := range req.Chats {
 		gone := func(err error) {
 			var pe *proto.Error
@@ -500,16 +499,13 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		}
 		s.hub.mu.Lock()
 		s.hub.add(c.Chat, l, seat)
-		s.hub.mu.Unlock()
-		if x, ok := readShown(c.Credential); ok && !shown[showing{x.Set, x.Device}] {
-			path, _ := s.Store.Listed(x.Set, x.Device)
-			s.hub.mu.Lock()
-			l.shows[showing{x.Set, x.Device}] = path
-			s.hub.mu.Unlock()
-			shown[showing{x.Set, x.Device}] = true
+		if x, ok := readShown(c.Credential); ok {
+			l.shows[showing{x.Set, x.Device}] = true
 		}
-		// Look again now that changes reach this listener. A seat that ended
-		// in between is caught here. One that ends later is told on the stream.
+		s.hub.mu.Unlock()
+		// Look again now that changes reach this listener. A seat that ended or
+		// a device removed in between is caught here. One that ends later is told
+		// on the stream, and one removed later has its stream closed.
 		_, ch, err := s.Store.Watch(c.Chat, c.Credential)
 		if err != nil {
 			s.hub.mu.Lock()

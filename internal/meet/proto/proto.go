@@ -91,8 +91,6 @@ type CreateChat struct {
 	// CredentialHash is left out by a device that shows its set instead.
 	CredentialHash string `json:"credential_hash,omitempty"`
 	Card           Sealed `json:"card"`
-	// Random is what the chat's ID is made from, with the set's ID.
-	Random string `json:"random,omitempty"`
 }
 
 type CreateLink struct {

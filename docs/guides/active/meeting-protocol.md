@@ -54,7 +54,7 @@ What a set's list says is a statement, signed with the set's key:
 
 It travels as `{"b":"<its bytes, base64>","s":"<signature, base64>"}`. The signature is over `hilltop/m1/statement`, a line break and the bytes.
 
-The bytes are the statement. Keep and pass on exactly those. There is one way to write each statement: JSON with the fields in the order above, no spaces, no escapes and nothing else in it. A reader writes down what it has read and refuses a statement that doesn't come out the same.
+The bytes are the statement. Keep and pass on exactly those. There is one way to write each statement: JSON with the fields in the order above, no spaces, no escapes and nothing else in it. A reader writes down what it has read and refuses a statement that doesn't come out the same. So a field that is added later needs a new format, and every server has to know it first.
 
 Starting from the set's ID alone, anyone can check every statement in turn. A device that isn't in the newest one is out. A device that has been out is never listed again. If its person signs in on it again, it makes new keys. A set that becomes part of another takes its devices along. One that shouldn't come is taken off the list first.
 
@@ -72,8 +72,6 @@ The server never stores the secret. These are the hashes it keeps instead, each 
 |---|---|
 | Whose a seat is | `hilltop/m1/owner`, set, secret, chat |
 | Which device made a link | `hilltop/m1/mark`, device, secret, chat |
-
-**Chat IDs.** A set starts a chat under the first 16 bytes of the SHA-256 of `hilltop/m1/chat`, the set and 16 random bytes in hex. It sends the random part along. The server checks it, notes that the chat is proven and forgets it. A proven chat takes the place of one with the same ID that wasn't. Keep the random part with the chat, to start it again after a restore.
 
 **Seats from before sets.** `PUT …/seats/{seat}/set` gives one to the caller's set, once. The signature is the seat's, over `hilltop/m1/tie`, the chat, the seat and the hash that says whose it is. The seat's links, and whoever came in through them, then carry the mark of the device that does this. From then on the old credential gets `replaced`, and a stream opened with it ends.
 
@@ -135,9 +133,9 @@ What is wrong with a device is said before the server looks at any chat:
 
 | Request | Does |
 |---|---|
-| `POST /v1/sets/{set}/statements` `{statements, shows?, had?}` | Takes the statements that follow the newest it has, and returns `{n}`. It needs no credential, since anyone may bring them. The ones it has already must be the same, or it answers `conflict`. `shows` is what the calling device shows here, once for the set and once for each set that became part of it, at most 16. With those it closes the open links of devices that are out. A device that signs itself out shows its own. A long history can come in several requests. `had` is for [restores](#restores). |
+| `POST /v1/sets/{set}/statements` `{statements, shows?, had?}` | Takes the statements that follow the newest it has, and returns `{n, had}`. `n` is the newest it has now. `had` is the server's own word for that. Keep the latest one, for a [restore](#restores). It needs no credential, since anyone may bring them. The ones it has already must be the same, or it answers `conflict`. `shows` is what the calling device shows here, once for the set and once for each set that became part of it, at most 16. With those it closes the open links of devices that are out. A device that signs itself out shows its own. A long history can come in several requests. Send `had` after a restore. |
 | `GET /v1/sets/{set}/statements?after=N` | Returns `{statements}`, all after number N, to a device that is or was on the list. |
-| `POST /v1/chats` `{chat, seat, credential_hash?, card, random?}` | Starts a chat with one seat. Repeating it is fine. The seat belongs to the set the caller shows, or has the credential. |
+| `POST /v1/chats` `{chat, seat, credential_hash?, card}` | Starts a chat with one seat. Repeating it is fine. The seat belongs to the set the caller shows, or has the credential. |
 | `PUT /v1/chats/{chat}/seats/{seat}/set` `{sig}` | Gives a seat with a credential to the caller's set. |
 | `POST /v1/chats/{chat}/links` `{id, proof_hash, note, history}` | Makes a link. `history` is `now` or `all`. Lasts 14 days. |
 | `DELETE /v1/chats/{chat}/links/{id}` | Revokes a link. Only its maker may. |
@@ -179,7 +177,7 @@ A restored server has gone back in time. It starts a new epoch, closes every lin
 
 A client that sends the `Hilltop-Epoch` it last saw is refused with `restored` until it has recovered. To recover, it reads `state`. If `prev_epoch` is the epoch it knew, positions up to `base` are unchanged. Otherwise it trusts nothing. It sends everything it holds after that point to `replay`, in order, and reads the log again from there.
 
-**Sets come first.** The restored server may list a device that has been removed since. So before anything else, a device brings it all the statements it has, with the new epoch in the header or none. `had` is the newest number the device knew this server to have in the epoch before. A device that was out by then was out before the restore. So the server also ends the seats that its links have let in since, and those they let in. Nobody signs these endings, and readers show them as unverified. If the server is brought two histories that part ways, it keeps the one it heard first.
+**Sets come first.** The restored server may list a device that has been removed since. So before anything else, a device brings it all the statements it has, with the new epoch in the header or none. It also gives back the latest `had` from before. That is `<epoch>.<n>.<proof>`, and only the server can make the proof, so nobody else can say what it once knew. A device that was out by statement `n` was out before the restore. So the server also ends the seats that its links have let in since, and those they let in, even when whoever let them in has left. It ignores a `had` from the present epoch or one it didn't write, and takes the statements all the same. Nobody signs these endings, and readers show them as unverified. If the server is brought two histories that part ways, it keeps the one it heard first.
 
 `replay` keeps each entry once: a post by its ID, and an ending by its seat. A post needs its author's signature, and the author need not be a seat the restored server knows, since people who joined after the snapshot wrote real messages. A member could therefore add entries under a key that was never a seat. Readers show those as from a former member. A leaving needs the leaver's. A removal needs the signature of the seat that is longest-standing at that point of the replay, the same rule as when it first happened. A join cannot be proved again and is skipped, so a seat created after the snapshot must join with a new link. `replay` is refused on a server that has never been restored.
 

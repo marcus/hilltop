@@ -70,15 +70,16 @@ type SignedStatement struct {
 
 // PutStatements brings a server the statements it may be missing, in order.
 // Shows is what the calling device shows there, once for each set whose seats
-// it uses. Had is the newest number the caller knew this server to have before
-// it was restored.
+// it uses. Had is the server's own word, from an earlier answer, for how far it
+// had followed the set. After a restore it learns from that what it forgot.
 type PutStatements struct {
 	Statements []SignedStatement `json:"statements"`
 	Shows      []string          `json:"shows,omitempty"`
-	Had        int64             `json:"had,omitempty"`
+	Had        string            `json:"had,omitempty"`
 }
 type PutStatementsResponse struct {
-	N int64 `json:"n"`
+	N   int64  `json:"n"`
+	Had string `json:"had"`
 }
 type StatementsResponse struct {
 	Statements []SignedStatement `json:"statements"`
@@ -249,12 +250,6 @@ func (x Shown) Owner(chat string) string {
 // made. The set's own devices can tell which it was.
 func (x Shown) Mark(device, chat string) string {
 	return cryptokit.Hash("hilltop/m1/mark\n" + device + "\n" + x.Secret + "\n" + chat)
-}
-
-// ChatID makes the ID of a chat that a set starts. Nobody else can show where
-// it comes from.
-func ChatID(set, random string) string {
-	return cryptokit.Hash("hilltop/m1/chat\n" + set + "\n" + random)[:32]
 }
 
 func tieMessage(chat, seat, owner string) []byte {

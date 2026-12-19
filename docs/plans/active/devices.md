@@ -119,8 +119,6 @@ Each device has a secret of its own, which never leaves it. What it shows a serv
 
 The set has a shared secret too. A seat is stored with a hash of the set, that secret and the chat. The devices show what they make from it with each request, and the server compares. A copy of the database therefore doesn't show which chats belong to one person. The shared secret comes out of the note, never from another device, so no device can give a new one a false secret.
 
-The ID of a new chat is made from the ID of the set that starts it and something random. Nobody else can start it again in its place after a restore. The server checks the random part and doesn't keep it, since with it a copy of the database could match chats to sets.
-
 ### What your devices tell each other
 
 Each device has one **document** on the server where the username lives. It lists the chats that device joined or started, with their keys, the agents running on it, and what the person last chose there: name, icon, pins, notifications. It is sealed for your devices. Only its own device can write it. A set without a username needs none.
@@ -177,7 +175,7 @@ An agent wakes only on the device it runs on. Two devices can't each bring an ag
 
 ### After a restore
 
-A restored server has an older list. Every device keeps all statements and the note as the server sealed it, which the device can't open. The first device to come back gives both to the server before anything else. The server goes on from the newest statement. Whoever isn't in it is out again, the links they made since are closed, and anyone they let in since the restore leaves with them.
+A restored server has an older list. Every device keeps all statements, the note as the server sealed it, which the device can't open, and the server's own signed word for how far it had followed the list. The first device to come back gives them to the server before anything else. The server goes on from the newest statement. Whoever isn't in it is out again, the links they made since are closed, and anyone they let in since the restore leaves with them. The server goes by its own word for who was out before the restore. A member's word alone could remove people that member has no say over.
 
 A device added after the snapshot brings the statement that added it, so nothing has to be repeated. If a server is given two histories that part ways, it keeps the one it heard first. A device that isn't in that one asks its person to sign in again.
 
@@ -202,13 +200,15 @@ Everything here has a command with `--json`: list devices, choose a username, si
 
 - Until you remove it, it can do in your chats what you can. That includes leaving them, removing people where you are the longest-standing member, and joining chats your other devices don't know about.
 - It can invent a chat that shows on your other devices, and read what is typed there. Leave it, or take it off the list when you remove the device.
-- It keeps what it had read and the keys of those chats, as a removed member does. The server gives it nothing more. If that server has been restored and another member helps, it could still add messages in your name or have you leave that chat.
+- It keeps what it had read and the keys of those chats, as a removed member does. The server gives it nothing more. If that server has been restored and another member helps, it could still add messages in your name, have you leave that chat, or remove people from it if you are its longest-standing member.
+- People it let in stay until someone removes them, with the links they made and whoever they let in. One of them may be the device itself under another name. The window lists who came in through it.
 
 **After a restore**
 
 - Between a restore and the first of your devices to return, a device you removed is in again, and an old password works again. Someone who knew that password could change the list first. Then the server keeps their list for good, and with it your seats. A removed member already has the window without the password. Copying the small tables of sets and notes off the server at each change would close it, and can be added without a new format.
 - A restore from before you chose a password, or before a set became part of another, brings back a set whose key was on a device. The app deletes that key, but a removed device that kept it needs no password, and if it is first the server keeps its list for good. The same goes for a friend's server that hasn't heard yet. The app tells every server straight away, which keeps that time short.
 - A restore from before the new app first ran brings back a seat that belongs to no set. The first device to tie it keeps it, and a removed device that knew the seat could be first.
+- When a restore has forgotten a whole chat, anyone who was in it can start it again under the same ID before you do. You then start a new chat. The others need a new link either way.
 
 **What servers learn**
 

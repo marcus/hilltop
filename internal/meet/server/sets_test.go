@@ -149,6 +149,16 @@ func (w *world) mustTell(p *person, shows ...string) {
 	}
 }
 
+// word tells the server the same, and returns its word for what it has now.
+func (w *world) word(p *person) string {
+	w.t.Helper()
+	var res proto.PutStatementsResponse
+	if _, code, _ := w.do("POST", "/v1/sets/"+p.set+"/statements", "", proto.PutStatements{Statements: p.said}, &res); code != "" || res.N != int64(len(p.said)) || res.Had == "" {
+		w.t.Fatalf("the server refused a statement: %s %+v", code, res)
+	}
+	return res.Had
+}
+
 // setWorld is a server whose people all have sets.
 func setWorld(t *testing.T) *world { w := newWorld(t); w.sets = true; return w }
 
@@ -401,6 +411,7 @@ func TestOnlyTheKeyChangesTheList(t *testing.T) {
 			t.Errorf("%s is accepted", name)
 		}
 	}
+	list = append(append([]proto.Device{}, me.last.Devices...), thief.Device)
 	if code := send(nil, func(s *proto.Statement) { s.N++ }); code != proto.ErrStatements {
 		t.Errorf("a gap answers %q, and the caller can't know what to bring", code)
 	}
@@ -458,13 +469,18 @@ func TestARestoreDoesNotKeepARemovedDevice(t *testing.T) {
 		mac.me.remove("laptop")
 		w.mustTell(mac.me, mac.me.shows("mac"))
 		w.refusedEverywhere(laptop, proto.ErrDeviceRemoved)
+		had := w.word(mac.me)
 		restore()
-		had := int64(len(mac.me.said))
 
 		w.works(laptop) // until then it is in again
 		guest := w.mustJoin(laptop, "all")
 		friend := w.mustJoin(guest, "all")
 		ours := w.mustJoin(phone, "all")
+		passing := w.mustJoin(laptop, "all")
+		stayed := w.mustJoin(passing, "all")
+		if code := w.end(passing, passing.id); code != "" { // gone, and whoever they let in is not
+			t.Fatal(code)
+		}
 		left := w.invite(laptop, "all")
 		if quick {
 			w.bring(mac.me.set, proto.PutStatements{Statements: mac.me.said, Shows: []string{mac.me.shows("laptop")}, Had: had})
@@ -478,6 +494,8 @@ func TestARestoreDoesNotKeepARemovedDevice(t *testing.T) {
 		w.refusedEverywhere(laptop, proto.ErrDeviceRemoved)
 		w.refusedEverywhere(guest, proto.ErrRemoved)
 		w.refusedEverywhere(friend, proto.ErrRemoved)
+		w.refusedEverywhere(stayed, proto.ErrRemoved)
+		w.refusedEverywhere(passing, proto.ErrLeft)
 		if code, _ := w.join(left, w.newSeat(mac.chat, mac.key)); code != proto.ErrLinkRevoked {
 			t.Errorf("a link it made since answers %q", code)
 		}
@@ -493,12 +511,14 @@ func TestGuestsStayWhenTheRemovalIsNew(t *testing.T) {
 	w := setWorld(t)
 	mac := w.start()
 	laptop := w.with(mac, "laptop")
+	had := w.word(mac.me)
 	w.snapshot(w.dir())()
 	guest := w.mustJoin(laptop, "all")
-	had := int64(len(mac.me.said))
 	mac.me.remove("laptop")
-	if code := w.bring(mac.me.set, proto.PutStatements{Statements: mac.me.said, Shows: []string{mac.me.shows("mac")}, Had: had}); code != "" {
-		t.Fatal(code)
+	for _, word := range []string{had, w.word(mac.me)} {
+		if code := w.bring(mac.me.set, proto.PutStatements{Statements: mac.me.said, Shows: []string{mac.me.shows("mac")}, Had: word}); code != "" {
+			t.Fatal(code)
+		}
 	}
 	w.works(guest)
 	w.refusedEverywhere(laptop, proto.ErrDeviceRemoved)
@@ -521,6 +541,39 @@ func TestGuestsStayWhenTheRemovalIsNew(t *testing.T) {
 	}
 }
 
+// Only the server knows what it had before it was restored. Otherwise a member
+// could remove people they have no say over, by taking a device of their own off
+// their list and dating that back.
+func TestOnlyTheServerSaysWhatItHad(t *testing.T) {
+	w := setWorld(t)
+	robin := w.start()
+	mallory := w.mustJoin(robin, "all")
+	w.with(robin, "phone")
+	w.with(robin, "tablet") // so the word for robin's set goes as far as mallory needs
+	before, robins := w.word(mallory.me), w.word(robin.me)
+	w.snapshot(w.dir())()
+	other := w.with(mallory, "other")
+	sam := w.mustJoin(other, "all")
+	if code := w.end(mallory, sam.id); code != proto.ErrForbidden {
+		t.Fatalf("removing sam answers %q", code)
+	}
+	mallory.me.remove("other")
+	now := w.word(mallory.me)
+	p, q := strings.Split(before, "."), strings.Split(now, ".")
+	for name, word := range map[string]string{
+		"its word for now": now, "its word from before": before, "someone else's": robins,
+		"another number": p[0] + ".3." + p[2], "a number alone": "3", "another epoch": p[0] + "." + q[1] + "." + q[2],
+		"no proof": p[0] + ".3.", "nonsense": "a.b.c",
+	} {
+		if code := w.bring(mallory.me.set, proto.PutStatements{Statements: mallory.me.said, Shows: []string{mallory.me.shows("mac")}, Had: word}); code != "" {
+			t.Errorf("%s: a statement is refused: %q", name, code)
+		}
+		if _, code := w.log(sam, 0); code != "" {
+			t.Fatalf("%s: mallory removed sam: %q", name, code)
+		}
+	}
+}
+
 // A device that came along with its set was never out, so its guests are not
 // those of a device that was out before the restore.
 func TestComingAlongIsNotBeingOut(t *testing.T) {
@@ -531,26 +584,25 @@ func TestComingAlongIsNotBeingOut(t *testing.T) {
 	one.add("laptop")
 	one.add("phone")
 	two.joins(one)
-	bring := func(name string, had bool) {
+	had := map[*person]string{}
+	bring := func(name string) {
 		t.Helper()
 		for _, p := range []*person{one, two} {
-			r := proto.PutStatements{Statements: p.said, Shows: []string{one.shows(name), two.showsFor(one.devices[name], here)}}
-			if had {
-				r.Had = map[*person]int64{one: 3, two: 2}[p]
-			}
+			r := proto.PutStatements{Statements: p.said, Shows: []string{one.shows(name), two.showsFor(one.devices[name], here)}, Had: had[p]}
 			if code := w.bring(p.set, r); code != "" {
 				t.Fatalf("%s brings statements: %s", name, code)
 			}
 		}
 	}
-	bring("mac", false)
+	bring("mac")
+	had[one], had[two] = w.word(one), w.word(two)
 	w.snapshot(w.dir())()
-	bring("laptop", true)
+	bring("laptop")
 	guest := w.mustJoin(laptop, "all")
 	friend := w.mustJoin(guest, "all")
 	one.remove("laptop") // an ordinary removal, long after the restore
-	bring("mac", true)
-	bring("phone", true) // which slept through all of it
+	bring("mac")
+	bring("phone") // which slept through all of it
 	w.refusedEverywhere(laptop, proto.ErrDeviceRemoved)
 	w.works(guest)
 	w.works(friend)
@@ -673,6 +725,33 @@ func TestASetBecomesPartOfAnother(t *testing.T) {
 	w.works(laptop.on(one.devices["phone"]))
 }
 
+// A stream may have been opened just before its device's set became part of
+// another, so that nothing looked at it then. The other's list decides for it.
+func TestAStreamFromBeforeASetMovedEnds(t *testing.T) {
+	w := setWorld(t)
+	mac, laptop := w.start(), w.start()
+	one, two := mac.me, laptop.me
+	one.devices["laptop"] = two.devices["mac"]
+	one.add("laptop")
+	w.mustTell(one)
+	open, stays := w.stream(laptop), w.stream(mac)
+	next(t, open)
+	next(t, stays)
+	two.joins(one)
+	if _, _, _, err := w.s.Store.PutStatements(two.set, proto.PutStatements{Statements: two.said}, true, w.s.now()); err != nil {
+		t.Fatal(err)
+	}
+	one.remove("laptop")
+	w.mustTell(one)
+	if !ended(open) {
+		t.Error("the laptop's stream goes on")
+	}
+	w.post(mac, "hi")
+	if ev := next(t, stays); len(ev.Chats) != 1 || ev.Chats[0].Gone != "" {
+		t.Errorf("the mac's stream says %+v", ev)
+	}
+}
+
 // Two sets that each name the other belong to nobody, and nothing hangs.
 func TestSetsThatNameEachOther(t *testing.T) {
 	w := setWorld(t)
@@ -784,62 +863,33 @@ func TestAFalseServerLearnsNothingUseful(t *testing.T) {
 	}
 }
 
-// A chat's ID belongs to the set that started it.
-func TestNobodyElseStartsAChatAgain(t *testing.T) {
+// The same request again starts nothing new, and lets nobody else in.
+func TestAChatIsStartedOnce(t *testing.T) {
 	w := setWorld(t)
-	robin := w.newSeat("", cryptokit.Random(32))
-	random := cryptokit.ID()
-	robin.chat = proto.ChatID(robin.me.set, random)
-	create := func(p *who, cred, random string) string {
-		_, code, _ := w.do("POST", "/v1/chats", cred, proto.CreateChat{Chat: p.chat, Seat: p.id, CredentialHash: p.hash(), Card: p.seal(proto.ForCard, "", "x"), Random: random}, nil)
+	robin := w.start()
+	old := w.newSeat(cryptokit.ID(), cryptokit.Random(32))
+	old.me, old.cred = nil, cryptokit.Token()
+	create := func(p *who) string {
+		_, code, _ := w.do("POST", "/v1/chats", p.shown(), proto.CreateChat{Chat: p.chat, Seat: p.id, CredentialHash: p.hash(), Card: p.seal(proto.ForCard, "", "x")}, nil)
 		return code
 	}
-	// Someone who knows everything about the chat, after a restore that forgot it.
-	thief := *robin
-	thief.me, thief.cred = nil, cryptokit.Token()
-	if code := create(&thief, "", random); code == "" {
-		t.Error("a credential shows where an ID comes from")
-	}
-	if code := create(&thief, "", ""); code != "" {
-		t.Fatalf("taking a free ID: %s", code)
-	}
-	open := w.stream(&thief)
-	next(t, open)
-	w.post(&thief, "hello?")
-	for range 2 {
-		if code := create(robin, robin.cred, random); code != "" {
-			t.Fatalf("its starter is refused: %s", code)
+	for _, p := range []*who{old, old, robin} {
+		if code := create(p); code != "" {
+			t.Errorf("its starter gets %q", code)
 		}
 	}
-	w.works(robin)
-	for gone := ""; gone != proto.ErrNotFound; { // its own message comes first
-		for _, c := range next(t, open).Chats {
-			gone = c.Gone
+	for _, chat := range []*who{robin, old} {
+		other := w.newSeat(chat.chat, chat.key)
+		posing := *chat // knows the seat's key, and has another set
+		posing.me, posing.cred = other.me, other.me.shows("mac")+"."+chat.id
+		before := *chat // or no set
+		before.me, before.cred = nil, cryptokit.Token()
+		for _, p := range []*who{other, &posing, &before} {
+			if code := create(p); code != proto.ErrConflict {
+				t.Errorf("someone else starting it gets %q", code)
+			}
 		}
-	}
-	w.refusedEverywhere(&thief, proto.ErrNotFound)
-	if res, _ := w.log(robin, 0); len(res.Entries) != 2 {
-		t.Errorf("what the other wrote is still there: %+v", res.Entries)
-	}
-	// A chat from before sets has nobody's name on it, and nobody can take it.
-	old := &who{chat: cryptokit.ID(), id: thief.id, private: thief.private, key: thief.key, cred: cryptokit.Token()}
-	if code := create(old, "", ""); code != "" {
-		t.Fatal(code)
-	}
-	for _, p := range []*who{w.newSeat(old.chat, old.key), {chat: old.chat, id: robin.id, private: robin.private, key: robin.key, cred: cryptokit.Token()}} {
-		if code := create(p, p.shown(), ""); code != proto.ErrConflict {
-			t.Errorf("someone else's old chat answers %q", code)
-		}
-	}
-	w.works(old)
-	other := w.newSeat(robin.chat, robin.key)
-	if code := create(other, other.cred, random); code != proto.ErrBadRequest {
-		t.Errorf("another set shows the random part: %q", code)
-	}
-	for _, p := range []*who{&thief, other} {
-		if code := create(p, p.shown(), ""); code != proto.ErrConflict {
-			t.Errorf("a chat that was shown to be someone's answers %q", code)
-		}
+		w.works(chat)
 	}
 }
 
@@ -847,19 +897,14 @@ func TestNobodyElseStartsAChatAgain(t *testing.T) {
 // link, and what it holds opens nothing.
 func TestTheDatabaseDoesNotLinkChats(t *testing.T) {
 	w := setWorld(t)
-	robin := w.newSeat("", cryptokit.Random(32))
-	random := cryptokit.ID()
-	robin.chat = proto.ChatID(robin.me.set, random)
-	if _, code, _ := w.do("POST", "/v1/chats", robin.cred, proto.CreateChat{Chat: robin.chat, Seat: robin.id, Card: robin.seal(proto.ForCard, "", "x"), Random: random}, nil); code != "" {
-		t.Fatal(code)
-	}
+	robin := w.start()
 	w.mustJoin(robin, "all")
 	var snap bytes.Buffer
 	if err := Snapshot(w.dir(), &snap); err != nil {
 		t.Fatal(err)
 	}
 	x, _ := proto.ReadShown(robin.me.shows("mac"))
-	for name, secret := range map[string]string{"what the devices show": x.Secret, "the random part of an ID": random, "the shared secret": string(robin.me.shared), "a signature": strings.Split(robin.cred, ".")[3]} {
+	for name, secret := range map[string]string{"what the devices show": x.Secret, "the shared secret": string(robin.me.shared), "a signature": strings.Split(robin.cred, ".")[3]} {
 		if bytes.Contains(snap.Bytes(), []byte(secret)) {
 			t.Errorf("the database holds %s", name)
 		}
@@ -980,7 +1025,7 @@ func TestAnOlderServerGainsSets(t *testing.T) {
 	sam := w.mustJoin(robin, "all")
 	dir := w.dir()
 	db := w.s.Store.(*DB).db
-	for _, q := range []string{`DROP TABLE sets`, `DROP TABLE statements`, `DROP TABLE devices`, `ALTER TABLE chats DROP COLUMN proven`, `ALTER TABLE seats DROP COLUMN owner`, `ALTER TABLE seats DROP COLUMN ver`, `ALTER TABLE seats DROP COLUMN through`, `ALTER TABLE links DROP COLUMN device`} {
+	for _, q := range []string{`DROP TABLE sets`, `DROP TABLE statements`, `DROP TABLE devices`, `DELETE FROM meta WHERE key='word'`, `ALTER TABLE seats DROP COLUMN owner`, `ALTER TABLE seats DROP COLUMN ver`, `ALTER TABLE seats DROP COLUMN through`, `ALTER TABLE links DROP COLUMN device`} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
 		}

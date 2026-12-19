@@ -201,27 +201,10 @@ func (d *DB) CreateChat(cred string, r proto.CreateChat, now int64) (c Change, e
 	if !proto.ValidID(r.Chat, 16) || !proto.ValidID(r.Seat, 32) || !validSealed(r.Card, CardBytes) || !proto.Signed(r.Card, proto.ForCard, r.Chat, r.Seat, "") {
 		return c, refuse(proto.ErrBadRequest)
 	}
-	// Whoever can show what the ID is made from started the chat. The server
-	// notes that it was shown and not what it was, which would tell whose it is.
-	proven := false
-	if r.Random != "" {
-		x, _ := readShown(cred)
-		if proven = proto.ValidID(r.Random, 16) && proto.ChatID(x.Set, r.Random) == r.Chat; !proven {
-			return c, refuse(proto.ErrBadRequest)
-		}
-	}
 	err = d.tx(func(tx *sql.Tx) error {
 		newHash, owner, err := newcomer(tx, r.Chat, r.Seat, cred, r.CredentialHash)
 		if err != nil {
 			return err
-		}
-		var was bool
-		if tx.QueryRow(`SELECT proven FROM chats WHERE id=?`, r.Chat).Scan(&was) == nil && proven && !was {
-			// After a restore, someone else was first with an ID that is not theirs.
-			if err := forget(tx, r.Chat); err != nil {
-				return err
-			}
-			c.Deleted = true
 		}
 		var hash, oldOwner string
 		switch e := tx.QueryRow(`SELECT cred_hash, owner FROM seats WHERE chat=? AND id=?`, r.Chat, r.Seat).Scan(&hash, &oldOwner); {
@@ -236,7 +219,7 @@ func (d *DB) CreateChat(cred string, r proto.CreateChat, now int64) (c Change, e
 			return refuse(proto.ErrConflict)
 		}
 		card, _ := json.Marshal(r.Card)
-		if _, err := tx.Exec(`INSERT INTO chats(id,head,rev,bytes,created,proven) VALUES(?,0,0,0,?,?)`, r.Chat, now, proven); err != nil {
+		if _, err := tx.Exec(`INSERT INTO chats(id,head,rev,bytes,created) VALUES(?,0,0,0,?)`, r.Chat, now); err != nil {
 			return err
 		}
 		pos, err := appendLog(tx, r.Chat, proto.Entry{ID: cryptokit.ID(), Kind: proto.Joined, Seat: r.Seat, At: now}, true)
@@ -244,12 +227,9 @@ func (d *DB) CreateChat(cred string, r proto.CreateChat, now int64) (c Change, e
 			return err
 		}
 		_, err = tx.Exec(`INSERT INTO seats(chat,id,cred_hash,owner,from_pos,invited_by,joined,card,state) VALUES(?,?,?,?,?,'',?,?,'in')`, r.Chat, r.Seat, newHash, owner, pos, pos, card)
-		deleted := c.Deleted
 		c = heads(tx, r.Chat)
-		c.Deleted, c.Reason = deleted, proto.ErrNotFound
 		return err
 	})
-	d.ended(c, err)
 	return
 }
 
@@ -675,22 +655,14 @@ func end(tx *sql.Tx, chat, target, by string, sig []byte, now int64) (c Change, 
 			c.Ended = append(c.Ended, id)
 		}
 		rows.Close()
-		if err := forget(tx, chat); err != nil {
-			return c, err
+		for _, q := range []string{`DELETE FROM log WHERE chat=?`, `DELETE FROM seats WHERE chat=?`, `DELETE FROM links WHERE chat=?`, `DELETE FROM files WHERE chat=?`, `DELETE FROM chats WHERE id=?`} {
+			if _, err := tx.Exec(q, chat); err != nil {
+				return c, err
+			}
 		}
 		c.Deleted, c.Reason = true, proto.ErrNotFound
 	}
 	return c, nil
-}
-
-// forget deletes everything the server has of a chat but its files' contents.
-func forget(tx *sql.Tx, chat string) error {
-	for _, q := range []string{`DELETE FROM log WHERE chat=?`, `DELETE FROM seats WHERE chat=?`, `DELETE FROM links WHERE chat=?`, `DELETE FROM files WHERE chat=?`, `DELETE FROM chats WHERE id=?`} {
-		if _, err := tx.Exec(q, chat); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func (d *DB) EndSeat(chat, cred, target string, sig []byte, now int64) (c Change, err error) {

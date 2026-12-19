@@ -41,7 +41,7 @@ func TestTheFormatOfSetsIsFixed(t *testing.T) {
 	if !ok {
 		t.Fatal("a device can't read what it shows")
 	}
-	chat := ChatID(set, strings.Repeat("0d", 16))
+	chat := strings.Repeat("0d", 16)
 	tie, err := SignTie(seat, x, chat, pub(seat))
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +50,7 @@ func TestTheFormatOfSetsIsFixed(t *testing.T) {
 	for name, c := range map[string][2]string{
 		"set": {set, `d3286e284584c67521a20089bac959abe479c8f1e9f4b1f1ef17ddcb8e53af46`}, "statement": {string(signed.B), `{"set":"d3286e284584c67521a20089bac959abe479c8f1e9f4b1f1ef17ddcb8e53af46","n":1,"by":"af06a3e3291714e4f356c19c9b15cd1951ec6e6662aa77be07547f289383341d","devices":[{"id":"2bc2800b3316e009209ffd757dab19ccf0ae84bc7ae90654e1e81712d270f653","box":"0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b","name":"c2VhbGVk"}],"key":"2df04125f0015afb47ce853aef8772094ff9498c14cb1b9e12973c2927da0fa6"}`}, "its signature": {b64(signed.S), `rInhciYYdU5CXdChsqXsRW2yMNKQTUwVN3IbsBuwtfBdPqScETjGO1bCnedXsqktJVzsZf0HBeWbeBfBOR//Aw==`},
 		"last statement": {string(last.B), `{"set":"d3286e284584c67521a20089bac959abe479c8f1e9f4b1f1ef17ddcb8e53af46","n":2,"prev":"145491da0c3cf2bbfd622a73b5266f7480f4f7b6ef1f0c94f96039909a4b27eb","by":"2df04125f0015afb47ce853aef8772094ff9498c14cb1b9e12973c2927da0fa6","devices":[],"into":"0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c"}`}, "secret at a server": {secret, `eb9bbd0a60eff3e66eeafde66eb5e901e3eb769cf780fb67e9e895556d92d86b`}, "what a device shows": {shown, `d3286e284584c67521a20089bac959abe479c8f1e9f4b1f1ef17ddcb8e53af46.2bc2800b3316e009209ffd757dab19ccf0ae84bc7ae90654e1e81712d270f653.eb9bbd0a60eff3e66eeafde66eb5e901e3eb769cf780fb67e9e895556d92d86b.YGu8M7cc3hv4OywRoV64hwHM8aveQsjZ7BoKaFPTomjhr9Nioozc2FaM5Kc8yLccMAl6wCG-sNjmqnQnAOqfAQ`},
-		"owner": {x.Owner(chat), `c9dfc66023a2d2be1b3167f1f2426437f338bdb1528f2a9f69e5c2cfee67a1d6`}, "mark": {x.Mark(pub(device), chat), `c6e9babf50f9882b8afa0f3af4d71684f3ca7d867098fa2de1e7999ee86f1074`}, "chat": {chat, `b85d47ef7838d1655ec06895ee342383`}, "tie": {b64(tie), `cksA2PUQpADGde+536QIRpAAaNDe2I/45Q9Ipe0rDY/ZMcSnjjN7bdTLCPDsy8GrJfdXQdvmhU9AsyLUrDP4BQ==`},
+		"owner": {x.Owner(chat), `7bd4b88e6d1ed8730c9a6540ea71ea12bbbc53a126890aff260ea38e0b2c23da`}, "mark": {x.Mark(pub(device), chat), `8c63115681febaa83f1122636f3012a1a3de06ed9113a418bb473d8d7466249d`}, "tie": {b64(tie), `Caj9Tji9UUggpLrAhZ6T1aRx/Z7lYF8TkDwQnZax7ZoRrM1HHTP1hrxnd2EWa7Y3n0hL2iPyqn2cgycA9HAACw==`},
 	} {
 		if c[0] != c[1] {
 			t.Errorf("%s: %s", name, c[0])
