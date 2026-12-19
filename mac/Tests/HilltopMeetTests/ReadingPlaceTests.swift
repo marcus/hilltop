@@ -51,4 +51,27 @@ import XCTest
             XCTAssertFalse(atEnd)
         }
     }
+
+    /// Opening a thread in the smallest window once left the chat beside it empty, at the right place but with no messages drawn.
+    func testTheChatIsStillDrawnBesideAThread() async throws {
+        let store = ChatStore(source: Sample.source())
+        store.now = { Sample.now }
+        let size = NSSize(width: 760, height: 520), host = NSHostingView(rootView: MainWindow(store: store).frame(width: size.width, height: size.height))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil }
+        func settle() async throws { for _ in 0..<8 { window.layoutIfNeeded(); try await Task.sleep(for: .milliseconds(50)) } }
+        window.layoutIfNeeded()
+        await store.load()
+        try await settle()
+        store.reply(to: "k1")
+        try await settle()
+        // Between the sidebar and the thread, under the title and above the message box.
+        let area = NSRect(x: 270, y: 70, width: 180, height: 380), picture = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: area))
+        host.cacheDisplay(in: area, to: picture)
+        var tones: [CGFloat] = []
+        for x in stride(from: 0, to: picture.pixelsWide, by: 3) { for y in stride(from: 0, to: picture.pixelsHigh, by: 3) { tones.append(picture.colorAt(x: x, y: y)?.brightnessComponent ?? 0) } }
+        XCTAssertGreaterThan(try XCTUnwrap(tones.max()) - XCTUnwrap(tones.min()), 0.2, "there are words and icons")
+    }
 }

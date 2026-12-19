@@ -74,34 +74,27 @@ struct Transcript: View {
         ScrollViewReader { proxy in
             GeometryReader { frame in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        if thread == nil { earlier(proxy) }
-                        ForEach(Array(talk.enumerated()), id: \.element.id) { i, message in
-                            let before = i > 0 ? talk[i - 1] : nil
-                            VStack(alignment: .leading, spacing: 0) {
-                                if thread != nil, i == 1 {
-                                    let sent = max(talk[0].replies?.count ?? 0, talk.dropFirst().count { ($0.failed ?? "").isEmpty })
-                                    if sent > 0 { divider(Replies.label(sent)) }
-                                    earlier(proxy)
+                    VStack(alignment: .leading, spacing: 0) {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            if thread == nil { earlier(proxy) }
+                            ForEach(Array(talk.enumerated()), id: \.element.id) { i, message in
+                                let before = i > 0 ? talk[i - 1] : nil
+                                VStack(alignment: .leading, spacing: 0) {
+                                    if thread != nil, i == 1 {
+                                        let sent = max(talk[0].replies?.count ?? 0, talk.dropFirst().count { ($0.failed ?? "").isEmpty })
+                                        if sent > 0 { divider(Replies.label(sent)) }
+                                        earlier(proxy)
+                                    }
+                                    if let before, !Calendar.current.isDate(before.date, inSameDayAs: message.date) { divider(ChatTime.day(message.date, now: store.now())) }
+                                    if isFirstNew(message, before), thread == nil || i > 1 { divider("New", accent: true) }
+                                    row(message, before)
                                 }
-                                if let before, !Calendar.current.isDate(before.date, inSameDayAs: message.date) { divider(ChatTime.day(message.date, now: store.now())) }
-                                if isFirstNew(message, before), thread == nil || i > 1 { divider("New", accent: true) }
-                                row(message, before)
+                                .id(message.id)
+                                .modifier(Arrival(at: store.arrival?.id == message.id ? store.arrival?.at : nil))
                             }
-                            .id(message.id)
-                            .modifier(Arrival(at: store.arrival?.id == message.id ? store.arrival?.at : nil))
                         }
-                        if let seen = seenBy, !seen.isEmpty {
-                            SeenBy(chat: chat, members: seen).padding(.leading, icon + Metrics.gutter).padding(.top, 7)
-                                .transition(.asymmetric(insertion: .opacity, removal: .identity))
-                        }
-                        if !newReplies.isEmpty {
-                            VStack(alignment: .leading, spacing: 2) {
-                                ForEach(newReplies) { first in NewReplies(first: first, chat: chat, now: store.now()) { store.openThread(first.threadID) } }
-                            }
-                            .padding(.leading, Metrics.icon + Metrics.gutter).padding(.top, 12).transition(.opacity)
-                        }
-                        Color.clear.frame(height: 6).id(Self.end)
+                        // Not among the lazy rows. With the end in there, the messages were sometimes left undrawn.
+                        finish
                     }
                     .animation(atBottom ? motion.quick : nil, value: seenBy?.map(\.id))
                     .animation(atBottom ? motion.quick : nil, value: newReplies.map(\.id))
@@ -142,6 +135,21 @@ struct Transcript: View {
                 }
             }
         }
+    }
+
+    /// Who has seen the last message, new replies in threads, and the end of the list.
+    @ViewBuilder private var finish: some View {
+        if let seen = seenBy, !seen.isEmpty {
+            SeenBy(chat: chat, members: seen).padding(.leading, icon + Metrics.gutter).padding(.top, 7)
+                .transition(.asymmetric(insertion: .opacity, removal: .identity))
+        }
+        if !newReplies.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(newReplies) { first in NewReplies(first: first, chat: chat, now: store.now()) { store.openThread(first.threadID) } }
+            }
+            .padding(.leading, Metrics.icon + Metrics.gutter).padding(.top, 12).transition(.opacity)
+        }
+        Color.clear.frame(height: 6).id(Self.end)
     }
 
     @ViewBuilder private func earlier(_ proxy: ScrollViewProxy) -> some View {
