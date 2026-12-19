@@ -34,13 +34,13 @@ var failed = 0
 /// The message box in SwiftUI, with a store that has it drawn again just before it takes the words, as happens while something scrolls.
 @MainActor final class Box {
     var text = "", told = 0, host: UIHostingController<GrowingText>!
-    let reach = GrowingText.Box()
+    let reach = GrowingText.Box(), writing = Writing()
     init() { host = UIHostingController(rootView: view()); draw() }
     /// Without a window, SwiftUI draws when it's asked how large it would be.
     func draw() { host.rootView = view(); _ = host.sizeThatFits(in: CGSize(width: 300, height: 200)) }
     func view() -> GrowingText {
         GrowingText(text: Binding { self.text } set: { self.told += 1; self.draw(); self.text = $0 }, now: { self.text }, mention: .constant(nil), completion: .constant(nil),
-                    label: "Message \(told)", theme: .light, writing: Writing(), box: reach, onSend: {}, onPaste: { _, _ in false }, onFocus: { _ in }, onLink: { _ in })
+                    label: "Message \(told)", theme: .light, writing: writing, box: reach, onSend: {}, onPaste: { _, _ in false }, onFocus: { _ in }, onLink: { _ in })
     }
 }
 MainActor.assumeIsolated {
@@ -63,6 +63,8 @@ MainActor.assumeIsolated {
         view.insertText("Q"); same(view.text, "Q", "a letter typed while something scrolls"); same(box.text, "Q", "the store has it"); same(box.told, 1, "told")
         for _ in 0..<5 { turn() }; same(view.text, "Q", "it stays"); same(box.told, 2, "told again, once")
         box.text = ""; box.draw(); same(view.text, "", "sent, and the box is empty")
+        view.apply(.bold); view.apply(.bullets); view.insertText("one"); turn(); same(box.writing.on, [.bold, .bullets], "the buttons that are on")
+        box.text = ""; box.draw(); turn(); same(view.text, "", "sent again"); same(box.writing.on, [], "nothing is on in an empty box"); same(box.writing.inBlock, false, "and it says what it's for")
         same(view.inlinePredictionType, .no, "a word that is only predicted isn't written")
     } else { failed += 1; print("FAILED there is no message box") }
     // Japanese. Nothing is touched until it is done.

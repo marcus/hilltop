@@ -184,8 +184,10 @@ import XCTest
         address.typeText("example.org/plan"); keep("link-address"); app.buttons["Add Link"].tap()
         appears(bold, "the buttons"); XCTAssertTrue(keyboard.exists)
         box.typeText(" first"); wrote(list + "See https://example.org/plan first", "the link, and words after it"); keep("writing")
+        bold.tap(); XCTAssertTrue(bold.isSelected)
         app.buttons["Send"].tap()
-        hears("Move the gate"); wrote("", "the box empties"); XCTAssertFalse(bold.isSelected); keep("written")
+        hears("Move the gate"); wrote("", "the box empties")
+        XCTAssertTrue(bold.wait(for: \.isSelected, toEqual: false, timeout: 5), "nothing is on in an empty box"); keep("written")
     }
 
     /// What you add waits in the message box and can be taken out again. Nothing here needs iOS's permission.
