@@ -219,7 +219,8 @@ class Release:
             run(tree / 'scripts/meeting-scenario.sh', cwd=tree, env={'HILLTOP_BIN': str(app / 'Contents/Helpers/hilltop')}, log=self.dir / 'scenario.log')
             # Hidden and in the background. It has started once its window's store runs the command that listens.
             run('open', '-g', '-j', '-n', app, '--args', '--profile', folder / 'profile')
-            mine = lambda name: [int(p) for p in run('pgrep', '-f', f'{app}/Contents/{name}'.replace('.', '[.]', 1), ok=True).split()]
+            # By the folder's own name, since macOS gives some of these paths with /private and some without.
+            mine = lambda name: [int(p) for p in run('pgrep', '-f', f'/{folder.name}/Hilltop.app/Contents/{name}', ok=True).split()]
             try:
                 until = time.monotonic() + 30
                 while not (mine('MacOS/Hilltop') and mine('Helpers/hilltop .*listen')):
