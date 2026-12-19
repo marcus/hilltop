@@ -128,6 +128,8 @@ struct GrowingText: UIViewRepresentable {
         view.delegate = context.coordinator
         view.backgroundColor = .clear; view.font = .preferredFont(forTextStyle: .body); view.adjustsFontForContentSizeCategory = true
         view.textContainerInset = UIEdgeInsets(top: Self.inset, left: 0, bottom: Self.inset, right: 0); view.textContainer.lineFragmentPadding = 0
+        // iOS writes the gray word it predicts into the text, where it was sent as if you had typed it. What's above the keyboard stays.
+        view.inlinePredictionType = .no
         view.showsVerticalScrollIndicator = false; view.accessibilityLabel = label; view.accessibilityIdentifier = label.lowercased(); view.takesKeyboard = takesKeyboard
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return view
