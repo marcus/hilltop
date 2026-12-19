@@ -36,7 +36,7 @@ struct PhoneInfo: View {
                 .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color(theme.page))
+            .background(Color(theme.page)).modifier(SolidEdges(page: Color(theme.page)))
             .navigationTitle("Chat Info").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close Chat Info", systemImage: "xmark", role: .close) { dismiss() }.tint(Color(theme.ink)) } }
             .navigationDestination(for: Page.self) { _ in

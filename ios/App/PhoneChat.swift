@@ -116,6 +116,7 @@ private struct Transcript: View {
                 // Your own words always come into view. Someone else's don't pull you away from what you're reading.
                 if follows || talk.last?.from?.isMe == true { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
             }
+            .modifier(SolidEdges(page: Color(theme.page)))
             .overlay(alignment: .bottomTrailing) {
                 ZStack {
                     if !atBottom, !follows {

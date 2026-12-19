@@ -50,7 +50,7 @@ struct PhoneSettings: View {
                 }.listRowBackground(Color(theme.field)).listRowSeparatorTint(Color(theme.outline).opacity(0.5))
             }
             .font(.control).foregroundStyle(Color(theme.ink))
-            .scrollContentBackground(.hidden).background(Color(theme.sidebar)).scrollDismissesKeyboard(.interactively)
+            .scrollContentBackground(.hidden).background(Color(theme.sidebar)).scrollDismissesKeyboard(.interactively).modifier(SolidEdges(page: Color(theme.sidebar)))
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close Settings", systemImage: "xmark", role: .close) { dismiss() }.tint(Color(theme.ink)) } }
             .navigationDestination(for: Page.self) { _ in
@@ -95,7 +95,7 @@ struct IconGrid: View {
                 }
             }.padding(20)
         }
-        .background(Color(theme.page)).navigationTitle("Your Icon").navigationBarTitleDisplayMode(.inline)
+        .background(Color(theme.page)).modifier(SolidEdges(page: Color(theme.page))).navigationTitle("Your Icon").navigationBarTitleDisplayMode(.inline)
     }
 }
 

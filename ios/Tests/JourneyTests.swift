@@ -117,6 +117,57 @@ import XCTest
         XCTAssertEqual(found, [])
     }
 
+    /// Words that scroll away must not show behind a title or a box you type in. Those look the same wherever the page is.
+    func testNothingShowsBehindTitles() throws {
+        defer { XCUIDevice.shared.appearance = .light }
+        var wrong: [String] = []
+        for (look, size) in [(XCUIDevice.Appearance.light, "L"), (.dark, "AccessibilityXXXL")] {
+            XCUIDevice.shared.appearance = look
+            for scene in ["many", "full-list", "long-info", "settings"] {
+                app.launchEnvironment["HILLTOP_SCENE"] = scene
+                app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
+                app.launch()
+                _ = app.staticTexts["never there"].waitForExistence(timeout: 1.5)
+                // A chat opens at its end, and everything else at its top.
+                if scene == "many" { app.swipeDown() } else { app.swipeUp() }
+                let bar = app.navigationBars.allElementsBoundByIndex.last!, box = scene == "many" ? app.textViews["message"] : app.searchFields.firstMatch
+                var parts = [("title", bar.frame)]
+                // The very edge of the glass catches some light from words beside it.
+                if ["many", "full-list"].contains(scene) { parts.append(("box", box.frame.insetBy(dx: 2, dy: 2))) }
+                let name = "scrolled-\(scene)-\(look == .light ? "light" : "dark")"
+                let one = app.screenshot()
+                keep(name, of: one)
+                for distance in [23.0, 41] {
+                    let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.6))
+                    from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: scene == "many" ? distance : -distance)), withVelocity: .slow, thenHoldForDuration: 0.3)
+                    _ = app.staticTexts["never there"].waitForExistence(timeout: 0.8)
+                    let two = app.screenshot()
+                    for (what, frame) in parts {
+                        let share = Self.changed(one.image, two.image, in: frame)
+                        if share > 0.001 { wrong.append("\(name) \(what): \(Int((share * 1000).rounded()))‰"); keep("\(name)-moved-\(Int(distance))", of: two) }
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(wrong, [])
+    }
+
+    /// How much of one part differs between two pictures, from 0 to 1. A glass button's shadow changes a little with the page, by about 12 of 255.
+    private static func changed(_ one: UIImage, _ two: UIImage, in part: CGRect) -> Double {
+        func pixels(_ image: UIImage) -> [UInt8] {
+            let box = CGRect(x: part.minX * image.scale, y: part.minY * image.scale, width: part.width * image.scale, height: part.height * image.scale).integral
+            guard let cut = image.cgImage?.cropping(to: box) else { return [] }
+            var bytes = [UInt8](repeating: 0, count: cut.width * cut.height * 4)
+            let space = CGColorSpaceCreateDeviceRGB()
+            CGContext(data: &bytes, width: cut.width, height: cut.height, bitsPerComponent: 8, bytesPerRow: cut.width * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(cut, in: CGRect(x: 0, y: 0, width: cut.width, height: cut.height))
+            return bytes
+        }
+        let a = pixels(one), b = pixels(two)
+        guard !a.isEmpty, a.count == b.count else { return 1 }
+        return Double(zip(a, b).count { abs(Int($0) - Int($1)) > 24 }) / Double(a.count)
+    }
+
     private func putAway() {
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)

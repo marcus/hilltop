@@ -11,6 +11,7 @@ enum Scenes {
         case "long", "long-info": source = long()
         case "many": source = many()
         case "files": source = files()
+        case "full-list": source = SampleSource(name: "Sam", chats: [Sample.kart] + (0..<4).flatMap { n in Sample.others.map { var c = $0; c.id += "-\(n)"; return c } })
         case "failed": source = SampleSource(shut: ChatProblem(code: "failed", message: "Your chats couldn’t be opened."))
         default: source = Sample.source(fresh: scene == "empty")
         }

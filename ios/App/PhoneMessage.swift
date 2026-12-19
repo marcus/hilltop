@@ -87,7 +87,7 @@ private struct SelectText: View {
     var body: some View {
         NavigationStack {
             Words(text: text, ink: UIColor(Color(theme.ink)), tint: UIColor(Color(theme.accent)))
-                .background(Color(theme.page)).navigationTitle("Select Text").navigationBarTitleDisplayMode(.inline)
+                .background(Color(theme.page)).modifier(SolidEdges(page: Color(theme.page))).navigationTitle("Select Text").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close", systemImage: "xmark", role: .close) { dismiss() }.tint(Color(theme.ink)) } }
         }.presentationDetents([.medium, .large])
     }

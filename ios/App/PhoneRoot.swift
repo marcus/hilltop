@@ -34,6 +34,7 @@ private struct ChatList: View {
     #endif
     @Environment(\.theme) private var theme
     @Environment(\.motion) private var motion
+    @Environment(\.dynamicTypeSize) private var type
     @Bindable var store: ChatStore
 
     @State private var settings = Self.startsInSettings
@@ -68,6 +69,8 @@ private struct ChatList: View {
                 }
             }
             .listStyle(.plain).scrollContentBackground(.hidden).background(Color(theme.page))
+            // With very large text the search field grows past the room iOS keeps for it.
+            .modifier(SolidEdges(page: Color(theme.page), lift: type.isAccessibilitySize ? 16 : 0))
             .animation(motion.slide, value: store.chats.map(\.id))
             .overlay { if store.visibleChats.isEmpty { ContentUnavailableView.search(text: store.search) } }
             .navigationTitle("Chats").toolbarTitleDisplayMode(.inlineLarge)
