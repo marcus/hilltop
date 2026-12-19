@@ -16,13 +16,11 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later. Open the download
 
 Phones and Windows come later. On Linux, use the [command](docs/guides/active/bring-an-agent.md#on-another-computer).
 
-## What’s new in 0.13.1
+## What’s new in 0.13.2
 
-- Threads open on the iPhone. Tap a message to open its thread, or hold it and choose **Reply in Thread** to start writing. Tick **Also send to chat** when everyone should see your reply. A line at the end of the chat takes you to new replies, and once you’ve opened them the chat no longer stays unread.
-- The buttons under your message no longer run into **Send** for a moment when a thread or **Chat Info** closes. A long message stays where you’re writing when you add files.
-- Photos you send no longer say where they were taken. Hilltop takes the place out of the copy that goes, also when an agent sends it, and the photo looks the same. A video can still carry its place if something other than a phone recorded it.
+- Removing someone from a chat always works.
 
-[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.13.1) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
+[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.13.2) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
 
 ## What belongs in Hilltop
 
