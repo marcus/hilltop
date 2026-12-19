@@ -83,7 +83,7 @@ struct PlainField: View {
     var edge: HorizontalAlignment = .leading
 
     var body: some View {
-        TextField(label, text: $text, prompt: Text(""), axis: axis)
+        TextField("", text: $text, prompt: Text(""), axis: axis)
             .textFieldStyle(.plain).multilineTextAlignment(edge == .trailing ? .trailing : .leading)
             .accessibilityLabel(label).foregroundStyle(Color(theme.ink))
             .background(alignment: Alignment(horizontal: edge, vertical: .top)) {

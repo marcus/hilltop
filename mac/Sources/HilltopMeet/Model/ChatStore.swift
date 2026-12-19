@@ -376,7 +376,8 @@ public final class ChatStore {
     func usualIcon() -> String {
         if let icon = profile.icon, !icon.isEmpty { return icon }
         if let icon = keep.icon { return icon }
-        let icon = IconCatalog.pick(for: .person, id: UUID().uuidString, taken: [])
+        // Someone who started from a command line already has one in their chats.
+        let icon = chats.lazy.filter(\.isActive).compactMap(\.me?.icon).first { !$0.isEmpty } ?? IconCatalog.pick(for: .person, id: UUID().uuidString, taken: [])
         keep.icon = icon
         return icon
     }

@@ -33,19 +33,23 @@ private struct Row<Control: View>: View {
     @Environment(\.theme) private var theme
     let title: String
     var detail: String?
+    var problem: String?
     @ViewBuilder let control: Control
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                if let detail { Text(detail).font(.secondaryText).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true) }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    if let detail { Text(detail).font(.secondaryText).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true) }
+                }
+                .accessibilityElement(children: .combine)
+                Spacer(minLength: 0)
+                control
             }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 0)
-            control
+            .frame(minHeight: 32)
+            if let problem { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)).fixedSize(horizontal: false, vertical: true) }
         }
-        .frame(minHeight: 32)
     }
 }
 
@@ -138,22 +142,23 @@ private struct You: View {
     @Environment(\.theme) private var theme
     @Bindable var store: ChatStore
     @State private var choosing = false
-    @State private var problem: String?
+    @State private var nameProblem: String?
+    @State private var iconProblem: String?
     @State private var icon = ""
     @FocusState private var editing: Bool
 
     private var name: Binding<String> {
-        Binding { store.keep.myName ?? store.profile.name } set: { store.keep.myName = $0 == store.profile.name ? nil : $0; problem = nil }
+        Binding { store.keep.myName ?? store.profile.name } set: { store.keep.myName = $0 == store.profile.name ? nil : $0; nameProblem = nil }
     }
 
     var body: some View {
         Section {
-            Row(title: "Name") {
+            Row(title: "Name", problem: nameProblem) {
                 PlainField(label: "Your name", text: name, edge: .trailing).labelsHidden().focused($editing)
-                    .onSubmit { save() }.onExitCommand { store.keep.myName = nil; problem = nil; editing = false }
-                    .frame(maxWidth: 260)
+                    .onSubmit { save() }.onExitCommand { store.keep.myName = nil; nameProblem = nil; editing = false }
+                    .frame(width: 220)
             }
-            Row(title: "Icon") {
+            Row(title: "Icon", problem: iconProblem) {
                 Button { choosing = true } label: {
                     HStack(spacing: 8) {
                         MemberIcon(name: icon, kind: .person, size: 32)
@@ -164,21 +169,20 @@ private struct You: View {
                     .popover(isPresented: $choosing, arrowEdge: .trailing) {
                         IconPicker(current: icon) { chosen in
                             choosing = false; icon = chosen
-                            Task { problem = await store.setUsualIcon(chosen) }
+                            Task { iconProblem = await store.setUsualIcon(chosen) }
                         }.modifier(Themed())
                     }
             }
-        } footer: {
-            if let problem { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
         }
-        .onAppear { icon = store.usualIcon() }
+        // A name that wouldn't do last time is still there, with what was wrong.
+        .onAppear { icon = store.usualIcon(); save() }
         .onChange(of: editing) { _, now in if !now { save() } }
         .onDisappear(perform: save)
     }
 
     private func save() {
         guard let draft = store.keep.myName else { return }
-        Task { problem = await store.setMyName(draft) }
+        Task { nameProblem = await store.setMyName(draft) }
     }
 }
 

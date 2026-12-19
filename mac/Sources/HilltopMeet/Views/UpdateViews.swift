@@ -16,6 +16,7 @@ struct UpdateNote: View {
     }
 }
 
+#if os(macOS)
 public struct UpdateCommands: Commands {
     let store: ChatStore
     public init(store: ChatStore) { self.store = store }
@@ -30,3 +31,4 @@ public struct UpdateCommands: Commands {
         }
     }
 }
+#endif

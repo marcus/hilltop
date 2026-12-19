@@ -162,7 +162,7 @@ func Printable(s string, lines bool) string {
 func cleanName(s string) (string, error) {
 	s = strings.Join(strings.Fields(s), " ")
 	if s == "" || len(s) > 80 || strings.Contains(s, "@") || strings.ContainsFunc(s, unsafe) || !utf8.ValidString(s) {
-		return "", fail("bad_name", "A name is 1 to 80 characters, without @ or control characters.")
+		return "", fail("bad_name", "A name is 1 to 80 characters, without @ or hidden characters.")
 	}
 	return s, nil
 }

@@ -77,7 +77,7 @@ public actor SampleSource: ChatSource {
 
     public func profile() -> Profile { me }
     public func setName(_ name: String) throws {
-        if name.contains("@") { throw ChatProblem(code: "bad_name", message: "A name is 1 to 80 characters, without @ or control characters.") }
+        if name.contains("@") { throw ChatProblem(code: "bad_name", message: "A name is 1 to 80 characters, without @ or hidden characters.") }
         me.name = name
         for i in list.indices where list[i].isActive {
             for k in list[i].members.indices where list[i].members[k].isMe { list[i].members[k].name = name; list[i].members[k].label = name }

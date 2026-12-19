@@ -11,7 +11,7 @@ public struct Keepsake: Codable, Equatable, Sendable {
     public var newTitle = ""
     public var appearance = Appearance.auto
     /// A new name for yourself, while you're still typing it in Settings.
-    var myName: String?
+    public var myName: String?
     var nameDrafts: [Chat.ID: String] = [:]
     public init() {}
 
