@@ -70,7 +70,7 @@ private struct PictureTile: View {
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(theme.ink).opacity(0.08)) }
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .modifier(Opens())
         .animation(motion.quick, value: image != nil)
         .onGeometryChange(for: Place.self) { g in
             let frame = g.frame(in: .global)
@@ -162,7 +162,7 @@ private struct FileRow: View {
             .padding(.leading, 12).padding(.trailing, 8).padding(.vertical, 6).frame(minHeight: height)
             .background(Color(theme.code), in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).allowsHitTesting(gone == nil)
+        .modifier(Opens()).allowsHitTesting(gone == nil)
         .overlay(alignment: .trailing) {
             Group {
                 if case .loading(let done) = state { Wait(fraction: done, show: true) }
@@ -243,6 +243,24 @@ struct SaveButton: View {
 }
 #endif
 
+/// A click opens a file. On the Mac it can also be dragged away.
+private struct Opens: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.buttonStyle(AlsoDragged())
+        #else
+        content.buttonStyle(.plain)
+        #endif
+    }
+}
+
+#if os(macOS)
+/// Every other button style keeps the mouse to itself, so a drag that begins on one goes nowhere.
+private struct AlsoDragged: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label.onTapGesture { configuration.trigger() } }
+}
+#endif
+
 /// What can be done with a file: the same for a picture and a row.
 private struct Handling: ViewModifier {
     let store: ChatStore, file: Attachment, message: Message
@@ -252,7 +270,7 @@ private struct Handling: ViewModifier {
                 if !message.isPlaceholder, file.gone != true { FileChoices(store: store, file: file, message: message) }
             }
             #if os(macOS)
-            .modifier(DragOut(store: store, file: file))
+            .modifier(DragOut(store: store, file: file, message: message))
             #endif
     }
 }

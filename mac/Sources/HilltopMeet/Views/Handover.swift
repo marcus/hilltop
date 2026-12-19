@@ -1,6 +1,7 @@
 import SwiftUI
 #if os(macOS)
 import AppKit
+import UniformTypeIdentifiers
 
 /// Files and pictures on a pasteboard, whether copied or dragged.
 @MainActor enum Handover {
@@ -68,11 +69,25 @@ extension ChatStore {
 
 /// Drag a file out to the Finder or another app.
 struct DragOut: ViewModifier {
-    let store: ChatStore, file: Attachment
+    let store: ChatStore, file: Attachment, message: Message
     func body(content: Content) -> some View {
-        if file.path != nil || store.files.images[file.id] != nil {
-            content.onDrag { store.files.copyInHand(file).flatMap { NSItemProvider(contentsOf: $0) } ?? NSItemProvider() }
-        } else { content }
+        if file.gone != true, !message.isPlaceholder { content.onDrag(item) } else { content }
+    }
+
+    private func item() -> NSItemProvider {
+        // Given as a file. Given as what is in it, a picture would land in the Finder as "PNG image".
+        if let here = store.files.copyInHand(file) { return NSItemProvider(object: here as NSURL) }
+        // Not here yet, so it is fetched when it is dropped.
+        let later = NSItemProvider(), name = file.name as NSString
+        later.suggestedName = name.deletingPathExtension
+        later.registerFileRepresentation(forTypeIdentifier: (UTType(filenameExtension: name.pathExtension) ?? .data).identifier, visibility: .all) { [store, file, message] done in
+            Task { @MainActor in
+                let copy = await store.files.copy(file, of: message)
+                done(copy, false, copy == nil ? CocoaError(.fileReadUnknown) : nil)
+            }
+            return nil
+        }
+        return later
     }
 }
 

@@ -14,6 +14,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - The iPhone no longer sends a word it only predicted. Tap **Send** while one shows in gray and just what you typed goes.
 - If a picture can’t be added while you’re sending, your words stay in the message box and Hilltop tells you why. Before, they went without it.
 - When something takes a while to add, such as a file that’s still in iCloud, an **×** lets you leave out what hasn’t arrived yet.
+- Drag a picture or a file out of a chat on the Mac and it goes where you drop it, under its own name. Before, the drag never started.
+- What you send on the Mac always comes into view, also when you were reading further up.
 
 ## 0.13.2 · December 18, 2026
 

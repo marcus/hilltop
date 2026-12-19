@@ -74,6 +74,8 @@ struct Transcript: View {
             .padding(.horizontal, thread == nil ? Metrics.side : Metrics.threadSide)
         }
         .onChange(of: atBottom, initial: true) { _, value in store.scrolled(toBottom: value, in: place) }
+        // Your own words always come into view. Someone else's don't pull you away from what you're reading.
+        .onChange(of: store.sends[place]) { list.toEnd() }
         .overlay(alignment: .bottomTrailing) {
             ZStack {
                 if !atBottom {

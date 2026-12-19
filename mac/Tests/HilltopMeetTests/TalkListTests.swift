@@ -192,6 +192,25 @@ import XCTest
         }
     }
 
+    /// Wherever you were reading, what you send is there to see. The chat stays put when you only write in a thread.
+    func testWhatYouSendComesIntoView() async throws {
+        let (store, window, _) = try await open(Self.talk(60, thread: "k1").map { var m = $0; m.inChat = true; return m }, NSSize(width: 1100, height: 560)), chat = try list(window)
+        func up(_ l: TalkScroll) async throws { for _ in 0..<12 { try wheel(l, 100); window.layoutIfNeeded() }; await settle(window); XCTAssertGreaterThan(below(l), 800) }
+        try await up(chat)
+        store.keep.drafts["kart"] = "I’ll try it tonight."; await store.send(); await settle(window)
+        XCTAssertEqual(below(chat), 0, accuracy: 0.5); XCTAssertNil(wrong(chat)); XCTAssertTrue(store.atBottom)
+
+        store.openThread("k1")
+        while store.messages["kart/k1"]?.count ?? 0 < 40 { await settle(window) }
+        await settle(window)
+        let thread = try list(window, thread: true)
+        try await up(chat); try await up(thread)
+        let reading = try place(chat)
+        store.keep.drafts["kart/k1"] = "Clean on the third lap."; await store.send(in: "k1"); await settle(window)
+        XCTAssertEqual(below(thread), 0, accuracy: 0.5); XCTAssertNil(wrong(thread)); XCTAssertNil(moved(reading, chat))
+        window.contentView = nil
+    }
+
     /// Going to another chat and straight back finds the same conversation, still scrolled up, or a new one at its end. What is new is read once it has been on screen.
     func testNothingIsReadUnseenWhenYouComeStraightBack() async throws {
         for thread in [nil, "k1"] as [String?] {

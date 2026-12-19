@@ -23,6 +23,8 @@ public final class ChatStore {
     public private(set) var hasEarlier: [String: Bool] = [:]
     /// Where the line above new messages goes, fixed when the chat or thread is opened.
     public private(set) var newFrom: [String: Int64] = [:]
+    /// How often something was sent from here, in each chat and thread.
+    private(set) var sends: [String: Int] = [:]
     /// The first messages of threads with something new for you, in chats you have looked at.
     var unreadThreads: [Chat.ID: [Message]] = [:]
     public private(set) var links: [Chat.ID: [InviteLink]] = [:]
@@ -516,6 +518,7 @@ public final class ChatStore {
             messages[place, default: []].append(placeholder)
             newFrom[place] = nil
         }
+        sends[place, default: 0] += 1
         keep.drafts[place] = nil; keep.files[place] = nil; keep.alsoToChat.remove(place)
         do {
             let sent = carried.isEmpty ? try await source.send(text, to: chat.id, replyingTo: thread, alsoToChat: also)
