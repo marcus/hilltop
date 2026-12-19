@@ -95,6 +95,10 @@ func (p *place) older(yes bool) {
 	}
 	p.handler.Store(&h)
 	p.restartStreams()
+	// A request on a connection that was just cut fails, and that says nothing about sets.
+	for c := range p.dirs {
+		c.HTTP.CloseIdleConnections()
+	}
 }
 
 func (p *place) inside(fn func(*sql.DB)) {
