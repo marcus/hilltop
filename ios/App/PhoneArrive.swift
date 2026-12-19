@@ -146,8 +146,12 @@ private struct Start: View {
             }
             if asksTitle { Entry(label: "Chat name (optional)", text: $store.keep.newTitle).submitLabel(.go).focused($focus, equals: .title).onSubmit(start) }
             Proceed(title: "Start Chat", ready: named && !store.isStarting, action: start)
-            Button("Have a link? Join a chat") { store.joining = .init(link: "") }
-                .font(.button).foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink)).frame(minHeight: 44)
+            Button {
+                store.joining = .init(link: "")
+            } label: {
+                Text("Have a link? Join a chat").font(.button).frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
             if store.isNew && !store.isSignedIn {
                 Button {
                     store.accountProblem = nil
@@ -245,13 +249,13 @@ private struct PhoneAlreadyUse: View {
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    Button("Forgot Password?") {
+                    Button {
                         store.accountProblem = nil
                         store.arrivalMode = .forgotPassword
+                    } label: {
+                        Text("Forgot Password?").font(.button).frame(minHeight: 44).contentShape(Rectangle())
                     }
-                    .font(.button)
                     .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
-                    .frame(minHeight: 44)
                 }
             case .scanQR:
                 Welcome(title: "Scan a QR Code", problem: store.accountProblem) {
@@ -262,14 +266,17 @@ private struct PhoneAlreadyUse: View {
                                 .font(.control)
                                 .foregroundStyle(Color(theme.secondary))
                                 .multilineTextAlignment(.center)
-                            Button("Cancel") {
+                            Button {
                                 store.cancelPairingJoin()
+                            } label: {
+                                Text("Cancel")
+                                    .font(.button)
+                                    .foregroundStyle(Color(theme.ink))
+                                    .padding(.horizontal, 24)
+                                    .frame(minHeight: 44)
+                                    .background(Color(theme.control), in: Capsule())
+                                    .contentShape(Capsule())
                             }
-                            .font(.button)
-                            .foregroundStyle(Color(theme.ink))
-                            .padding(.horizontal, 24)
-                            .frame(minHeight: 44)
-                            .background(Color(theme.control), in: Capsule())
                             .buttonStyle(.plain)
                         }
                     } else {
@@ -307,14 +314,14 @@ private struct PhoneAlreadyUse: View {
                             .buttonBorderShape(.capsule).controlSize(.large)
                         }
                     }
-                    Button("Sign In with Password Instead") {
+                    Button {
                         store.cancelPairingJoin()
                         store.accountProblem = nil
                         store.arrivalMode = .signIn
+                    } label: {
+                        Text("Sign In with Password Instead").font(.secondaryText.weight(.medium)).frame(minHeight: 44).contentShape(Rectangle())
                     }
-                    .font(.secondaryText.weight(.medium))
                     .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
-                    .frame(minHeight: 44)
                 }
             case .signIn:
                 Welcome(title: "Sign In", problem: store.accountProblem) {
@@ -327,14 +334,14 @@ private struct PhoneAlreadyUse: View {
                             ready: !store.accountBusy && !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty) {
                         Task { _ = await store.signIn(username: username, password: password) }
                     }
-                    Button("Forgot Password?") {
+                    Button {
                         store.accountProblem = nil
                         resetIdentifier = username
                         store.arrivalMode = .forgotPassword
+                    } label: {
+                        Text("Forgot Password?").font(.secondaryText.weight(.medium)).frame(minHeight: 44).contentShape(Rectangle())
                     }
-                    .font(.secondaryText.weight(.medium))
                     .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
-                    .frame(minHeight: 44)
                 }
             case .forgotPassword:
                 Welcome(title: "Forgot Password", problem: store.accountProblem) {
@@ -347,13 +354,13 @@ private struct PhoneAlreadyUse: View {
                             .keyboardType(.numberPad)
                             .textContentType(.oneTimeCode)
                         PasswordEntry(label: "New password", text: $resetPassword, revealed: $revealResetPassword)
-                        Button("Make a Strong Password") {
+                        Button {
                             resetPassword = PasswordGenerator.generate()
                             revealResetPassword = true
+                        } label: {
+                            Text("Make a Strong Password").font(.secondaryText.weight(.medium)).frame(minHeight: 44).contentShape(Rectangle())
                         }
-                        .font(.secondaryText.weight(.medium))
                         .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
-                        .frame(minHeight: 44)
                         Proceed(title: store.accountBusy ? "Resetting…" : "Reset Password",
                                 ready: !store.accountBusy && resetCode.trimmingCharacters(in: .whitespacesAndNewlines).count == 6 && !resetPassword.isEmpty) {
                             Task { _ = await store.finishPasswordReset(identifier: resetIdentifier, code: resetCode, newPassword: resetPassword) }
