@@ -165,6 +165,15 @@ import XCTest
         await wait("looking reads it") { store.selected?.unread == 0 }
     }
 
+    func testAFirstChatStartedElsewhereOpens() async throws {
+        let source = SampleSource(), store = await ready(source)
+        XCTAssertTrue(store.isNew)
+        let chat = try await source.start("Tiny Kart", name: "Sam", icon: "bird-1")
+        await store.apply(.changed(chat))
+        XCTAssertEqual(store.selected?.title, "Tiny Kart")
+        XCTAssertEqual(store.messages[chat.id]?.count, 1)
+    }
+
     func testPinnedChatsStayOnTop() async throws {
         let source = Sample.source(), store = await ready(source)
         let last = store.chats.last!.id, other = store.chats[1].id
@@ -284,7 +293,7 @@ private actor SlowList: ChatSource {
     func setName(_ name: String) async { await real.setName(name) }
     func messages(_ chat: Chat.ID, before: Int64?, limit: Int) async throws -> [Message] { await real.messages(chat, before: before, limit: limit) }
     func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?) async throws -> Message { try await real.send(text, to: chat, replyingTo: replyingTo) }
-    func read(_ chat: Chat.ID, to position: Int64) async throws -> Chat { try await real.read(chat, to: position) }
+    func read(_ chat: Chat.ID, to position: Int64?) async throws -> Chat { try await real.read(chat, to: position) }
     func markUnread(_ chat: Chat.ID) async throws -> Chat { try await real.markUnread(chat) }
     func pin(_ chat: Chat.ID, _ on: Bool) async throws -> Chat { try await real.pin(chat, on) }
     func start(_ title: String, name: String, icon: String) async throws -> Chat { try await real.start(title, name: name, icon: icon) }

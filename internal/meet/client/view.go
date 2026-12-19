@@ -509,7 +509,7 @@ func (c *Client) CatchUp(ctx context.Context, ref, as string, peek bool, limit i
 		if out.More {
 			to = ms[len(ms)-1].Pos
 		}
-		c.Store.Update(func(tx *sql.Tx) error { moveMarker(tx, ch.ID, who, to); return nil })
+		c.Store.Update(func(tx *sql.Tx) error { clearMark(tx, ch.ID, who); moveMarker(tx, ch.ID, who, to); return nil })
 		out.ReadTo = max(to, pos)
 		c.Sync(ctx, ch.ID)
 	}

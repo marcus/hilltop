@@ -9,7 +9,8 @@ public protocol ChatSource: Sendable {
     /// The newest messages, or those before a position, oldest first.
     func messages(_ chat: Chat.ID, before: Int64?, limit: Int) async throws -> [Message]
     func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?) async throws -> Message
-    func read(_ chat: Chat.ID, to position: Int64) async throws -> Chat
+    /// Up to a position, as messages are seen. Nil is everything, and takes an unread mark away too.
+    func read(_ chat: Chat.ID, to position: Int64?) async throws -> Chat
     func markUnread(_ chat: Chat.ID) async throws -> Chat
     func pin(_ chat: Chat.ID, _ on: Bool) async throws -> Chat
 

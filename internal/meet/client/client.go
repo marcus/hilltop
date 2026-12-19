@@ -771,12 +771,12 @@ func (c *Client) Send(ctx context.Context, ref, as, text, reply string) (*Messag
 }
 
 func moveMarker(tx *sql.Tx, chat, member string, pos int64) (moved bool) {
-	clearMark(tx, chat, member)
 	res, err := tx.Exec(`INSERT INTO markers(chat, member, pos) VALUES(?,?,?) ON CONFLICT(chat, member) DO UPDATE SET pos=excluded.pos WHERE excluded.pos>markers.pos`, chat, member, pos)
 	if err != nil {
 		return false
 	}
 	if n, _ := res.RowsAffected(); n > 0 {
+		clearMark(tx, chat, member)
 		enqueue(tx, chat, opSeat, "")
 		return true
 	}
@@ -976,6 +976,9 @@ func (c *Client) Read(ctx context.Context, ref, as string, pos int64) (*ChatView
 		if err != nil {
 			return err
 		}
+		if pos <= 0 {
+			clearMark(tx, ch.ID, who)
+		}
 		if pos <= 0 || pos > ch.Cursor {
 			pos = ch.Cursor
 		}
@@ -989,7 +992,8 @@ func (c *Client) Read(ctx context.Context, ref, as string, pos int64) (*ChatView
 }
 
 // MarkUnread leaves a member a reminder to come back to a chat. Reading or
-// answering clears it. It stays in this profile: how far the member has read,
+// answering clears it. An app that reads up to a position as messages come in
+// only clears it when there was something new. It stays in this profile: how far the member has read,
 // which the others can see, does not change.
 func (c *Client) MarkUnread(ref, as string) (*ChatView, error) {
 	ch, err := c.active(ref)

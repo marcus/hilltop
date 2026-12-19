@@ -90,10 +90,13 @@ public actor SampleSource: ChatSource {
         if held != nil { await withCheckedContinuation { held?.append($0) } }
         return sent
     }
-    public func read(_ chat: Chat.ID, to position: Int64) throws -> Chat {
-        let i = try index(chat)
-        for k in list[i].members.indices where list[i].members[k].isMe { list[i].members[k].readTo = position }
-        list[i].unread = 0; list[i].markedUnread = nil
+    public func read(_ chat: Chat.ID, to position: Int64?) throws -> Chat {
+        let i = try index(chat), to = position ?? list[i].head
+        for k in list[i].members.indices where list[i].members[k].isMe {
+            if position == nil || list[i].members[k].readTo < to { list[i].markedUnread = nil }
+            list[i].members[k].readTo = to
+        }
+        list[i].unread = 0
         return changed(i)
     }
     public func markUnread(_ chat: Chat.ID) throws -> Chat { let i = try index(chat); list[i].markedUnread = true; return changed(i) }

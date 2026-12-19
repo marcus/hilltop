@@ -146,6 +146,8 @@ public final class ChatStore {
 
     private func update(_ chat: Chat) {
         chats = sorted(chats.filter { $0.id != chat.id } + [chat])
+        // The first chat can come from a command line while the window is still greeting you.
+        if selection == nil { selection = chat.id }
         giveIcons()
         if showsInfo, chat.id == selection { refreshLinks(); refreshAttention() }
         if chat.id == selection { markRead() }
@@ -277,10 +279,12 @@ public final class ChatStore {
     /// Seeing the chat answers its notification.
     private func looked() { if let id = selection, isLooking(at: id) { notifier?.clear(id) } }
 
+    /// The latest reading on its way. A mark made now waits for it, or it would be taken away again.
+    @ObservationIgnored private var reading: Task<Void, Never>?
     private func markRead() {
         guard isWatching, atBottom, joining == nil, !starting, let chat = selected, chat.isActive, let me = chat.me, messages[chat.id] != nil,
               chat.head > me.readTo else { return }
-        Task { if let after = try? await source.read(chat.id, to: chat.head) { merge(after) } }
+        reading = Task { if let after = try? await source.read(chat.id, to: chat.head) { merge(after) } }
     }
 
     /// Going to a chat answers the reminder to come back to it. A chat marked while it is open keeps its mark until then.
@@ -289,7 +293,11 @@ public final class ChatStore {
     func setRead(_ id: Chat.ID, _ read: Bool) {
         guard let chat = chats.first(where: { $0.id == id }), chat.isActive else { return }
         if read { notifier?.clear(id) }
-        change { [source] in try await read ? source.read(id, to: chat.head) : source.markUnread(id) }
+        change { [source, reading] in
+            if read { return try await source.read(id, to: nil) }
+            await reading?.value
+            return try await source.markUnread(id)
+        }
     }
 
     func setPinned(_ id: Chat.ID, _ on: Bool) { change { [source] in try await source.pin(id, on) } }

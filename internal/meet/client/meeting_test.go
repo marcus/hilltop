@@ -1245,8 +1245,18 @@ func TestPinsAndUnreadMarks(t *testing.T) {
 	if after := seen(); before <= 0 || after != before {
 		t.Fatalf("Sam saw Robin's mark: %d, then %d", before, after)
 	}
+	// An app's own reading, arriving late, finds nothing new and leaves the mark.
+	if v := must(robin.Read(ctx, first, "", read.Head)); !v.MarkedUnread {
+		t.Fatal("a late automatic read took the mark away")
+	}
 	if v := must(robin.Read(ctx, first, "", 0)); v.MarkedUnread {
 		t.Fatal("reading should clear the mark")
+	}
+	must(robin.MarkUnread(first, ""))
+	must(sam.Send(ctx, first, "", "Two more ideas", ""))
+	robin.Sync(ctx, "")
+	if v := must(robin.Chat(first)); !v.MarkedUnread || must(robin.Read(ctx, first, "", v.Head)).MarkedUnread {
+		t.Fatal("reading something new should clear the mark")
 	}
 	must(robin.MarkUnread(first, ""))
 	must(robin.Send(ctx, first, "", "Ready.", ""))
