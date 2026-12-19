@@ -10,6 +10,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - The iPhone app no longer closes by itself now and then when a message gets its first reply.
 - The conversation keeps its place on the Mac. With **Reduce Motion** on, opening **Chat Info** could leave it blank. Now what you’re reading stays where it is when a panel opens, when the window changes size and when earlier messages come in, and long chats resize more smoothly.
 - When you’re scrolled up in a chat, go to another one and come straight back, what’s new further down stays unread until you’ve seen it. The same goes for a thread.
+- A letter no longer goes missing on the iPhone when the conversation moves just as you type, and a message of one letter or emoji can be sent straight away.
 - If a picture can’t be added while you’re sending, your words stay in the message box and Hilltop tells you why. Before, they went without it.
 - When something takes a while to add, such as a file that’s still in iCloud, an **×** lets you leave out what hasn’t arrived yet.
 

@@ -40,7 +40,7 @@ struct PhoneComposer: View {
                 ComposerTray(store: store, place: place).dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 HStack(alignment: .bottom, spacing: 0) {
                     if inOneRow { AddFiles(store: store, place: place) }
-                    GrowingText(text: text, mention: $mention, completion: $completion, label: label, takesKeyboard: thread != nil && store.replying == thread,
+                    GrowingText(text: text, now: { text.wrappedValue }, mention: $mention, completion: $completion, label: label, takesKeyboard: thread != nil && store.replying == thread,
                                 ink: UIColor(Color(theme.ink)), tint: UIColor(Color(theme.accent)), onSend: send, onPaste: { store.attach($0, in: thread) })
                         .overlay(alignment: .topLeading) {
                             if text.wrappedValue.isEmpty { Text(label).foregroundStyle(Color(theme.secondary)).padding(.top, GrowingText.inset).allowsHitTesting(false).accessibilityHidden(true) }
@@ -108,6 +108,8 @@ struct PhoneComposer: View {
 struct GrowingText: UIViewRepresentable {
     static let inset: CGFloat = 12
     @Binding var text: String
+    /// The words as they are now. While SwiftUI updates the view, `text` can be older.
+    var now: () -> String
     /// What follows an @ at the insertion point, or nil.
     @Binding var mention: String?
     /// Set to finish the mention being typed.
@@ -135,7 +137,8 @@ struct GrowingText: UIViewRepresentable {
         context.coordinator.parent = self
         view.textColor = ink; view.tintColor = tint; view.onSend = onSend; view.onPaste = onPaste
         // Words still being composed, as in Japanese, are left alone until they have been sent.
-        if view.text != text, view.markedTextRange == nil || text.isEmpty { context.coordinator.replace(text, in: view) }
+        let words = now()
+        if !context.coordinator.isTelling, view.text != words, view.markedTextRange == nil || words.isEmpty { context.coordinator.replace(words, in: view) }
         if let name = completion { DispatchQueue.main.async { context.coordinator.complete(name, in: view) } }
     }
 
@@ -174,7 +177,15 @@ struct GrowingText: UIViewRepresentable {
         init(_ parent: GrowingText) { self.parent = parent }
 
         private var replacing = false
-        func textViewDidChange(_ view: UITextView) { if !replacing { parent.text = view.text; look(view) } }
+        /// SwiftUI can draw the box while what was typed is on its way to the store, which still has the words from before.
+        /// The box keeps what it shows then. Everything else that goes by those words was drawn too early, so the store is told again.
+        private var telling = false, early = false
+        var isTelling: Bool { if telling { early = true }; return telling }
+        func tell(_ words: String) {
+            telling = true; parent.text = words; telling = false
+            if early { early = false; DispatchQueue.main.async { self.parent.text = self.parent.now() } }
+        }
+        func textViewDidChange(_ view: UITextView) { if !replacing { tell(view.text); look(view) } }
         func replace(_ text: String, in view: UITextView) {
             replacing = true; defer { replacing = false }
             view.unmarkText(); view.text = text; view.undoManager?.removeAllActions(withTarget: view)
@@ -201,7 +212,7 @@ struct GrowingText: UIViewRepresentable {
             guard let range = range(view), let start = view.position(from: view.beginningOfDocument, offset: range.location),
                   let end = view.position(from: start, offset: range.length), let place = view.textRange(from: start, to: end) else { return }
             view.replace(place, withText: "@\(name) ")
-            parent.text = view.text
+            tell(view.text)
         }
     }
 }

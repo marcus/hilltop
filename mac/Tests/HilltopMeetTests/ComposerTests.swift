@@ -7,7 +7,7 @@ import XCTest
     func testUndoAfterSending() throws {
         var text = ""
         func view() -> ComposerText {
-            ComposerText(text: Binding { text } set: { text = $0 }, height: .constant(34), label: "Message", theme: .light, writing: Writing(), mention: .constant(nil),
+            ComposerText(text: Binding { text } set: { text = $0 }, now: { text }, height: .constant(34), label: "Message", theme: .light, writing: Writing(), mention: .constant(nil),
                          completion: .constant(nil), focusToken: nil, onSend: {}, onMenuKey: { _ in false }, onCancel: {})
         }
         let host = NSHostingView(rootView: view())
@@ -29,12 +29,33 @@ import XCTest
         XCTAssertEqual(box.string, "")
     }
 
+    /// While the conversation scrolls, SwiftUI draws the box after a letter was typed and before the store has it.
+    /// The letter stays, and the store is told again, so that Send and the rest are drawn with it.
+    func testALetterTypedWhileSomethingScrollsStays() throws {
+        var text = "", told = 0, host: NSHostingView<ComposerText>!
+        func view() -> ComposerText {
+            ComposerText(text: Binding { text } set: { new in
+                told += 1; host.rootView = view(); host.layoutSubtreeIfNeeded()
+                text = new
+            }, now: { text }, height: .constant(34), label: "Message \(told)", theme: .light, writing: Writing(), mention: .constant(nil),
+                         completion: .constant(nil), focusToken: nil, onSend: {}, onMenuKey: { _ in false }, onCancel: {})
+        }
+        host = NSHostingView(rootView: view())
+        host.frame = NSRect(x: 0, y: 0, width: 300, height: 100); host.layoutSubtreeIfNeeded()
+        func find(_ v: NSView) -> NSTextView? { v as? NSTextView ?? v.subviews.lazy.compactMap(find).first }
+        let box = try XCTUnwrap(find(host))
+        box.insertText("Q", replacementRange: NSRange(location: 0, length: 0))
+        XCTAssertEqual(box.string, "Q"); XCTAssertEqual(text, "Q"); XCTAssertEqual(told, 1)
+        for _ in 0..<5 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+        XCTAssertEqual(box.string, "Q"); XCTAssertEqual(text, "Q"); XCTAssertEqual(told, 2, "told again, once")
+    }
+
     /// An input method has the keyboard until it's done, so ⌘Return doesn't send half of what's there.
     func testCommandReturnWaitsForAnInputMethod() throws {
         var sent = 0
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: ComposerText(text: .constant(""), height: .constant(34), label: "Message", theme: .light, writing: Writing(), mention: .constant(nil),
+        window.contentView = NSHostingView(rootView: ComposerText(text: .constant(""), now: { "" }, height: .constant(34), label: "Message", theme: .light, writing: Writing(), mention: .constant(nil),
                                                                   completion: .constant(nil), focusToken: nil, onSend: { sent += 1 }, onMenuKey: { _ in false }, onCancel: {}))
         window.layoutIfNeeded()
         func find(_ v: NSView) -> RichTextView? { v as? RichTextView ?? v.subviews.lazy.compactMap(find).first }
@@ -69,7 +90,7 @@ import XCTest
         var body: some View {
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
-                ComposerText(text: $text, height: $height, label: "Message", theme: .light, writing: Writing(), mention: .constant(nil),
+                ComposerText(text: $text, now: { text }, height: $height, label: "Message", theme: .light, writing: Writing(), mention: .constant(nil),
                              completion: .constant(nil), focusToken: nil, onSend: {}, onMenuKey: { _ in false }, onCancel: {}).frame(height: height)
             }
         }
@@ -101,7 +122,7 @@ import XCTest
         @State private var text = (1...9).map { "Lap \($0) slides wide on the last corner" }.joined(separator: "\n")
         @State private var height: CGFloat = 220
         var body: some View {
-            ComposerText(text: $text, height: $height, label: "Message", theme: .light, writing: Writing(), mention: .constant(nil),
+            ComposerText(text: $text, now: { text }, height: $height, label: "Message", theme: .light, writing: Writing(), mention: .constant(nil),
                          completion: .constant(nil), focusToken: nil, onSend: {}, onMenuKey: { _ in false }, onCancel: {}).frame(width: room.size.width, height: room.size.height)
         }
     }

@@ -6,6 +6,8 @@ import SwiftUI
 /// Return starts a new line too, and Command-Return sends from anywhere. The text is Markdown, which nobody sees.
 struct ComposerText: NSViewRepresentable {
     @Binding var text: String
+    /// The words as they are now. While SwiftUI updates the view, `text` can be older.
+    var now: () -> String
     @Binding var height: CGFloat
     var label: String
     var theme: Theme
@@ -56,9 +58,10 @@ struct ComposerText: NSViewRepresentable {
             guard let view else { return }
             view.window?.makeFirstResponder(view); view.apply(format)
         }
-        if c.shown != text, !view.hasMarkedText() {
-            c.shown = text
-            view.show(text)
+        let words = now()
+        if !c.isTelling, c.shown != words, !view.hasMarkedText() {
+            c.shown = words
+            view.show(words)
             // What was typed before is gone, so there is nothing to undo into.
             view.breakUndoCoalescing(); c.undo.removeAllActions()
         }
@@ -113,6 +116,14 @@ struct ComposerText: NSViewRepresentable {
         var focused: AnyHashable?
         /// The Markdown in the text area now, so only someone else's change replaces it.
         var shown = ""
+        /// SwiftUI can draw the box while what was typed is on its way to the store, which still has the words from before.
+        /// The box keeps what it shows then. Everything else that goes by those words was drawn too early, so the store is told again.
+        private var telling = false, early = false
+        var isTelling: Bool { if telling { early = true }; return telling }
+        func tell(_ words: String) {
+            telling = true; parent.text = words; telling = false
+            if early { early = false; DispatchQueue.main.async { self.parent.text = self.parent.now() } }
+        }
         private var popover: NSPopover?
         let undo = UndoManager()
         init(_ parent: ComposerText) { self.parent = parent }
@@ -121,7 +132,7 @@ struct ComposerText: NSViewRepresentable {
         func textDidChange(_ note: Notification) {
             guard let view = note.object as? RichTextView else { return }
             shown = view.markdown
-            parent.text = shown
+            tell(shown)
             measure(view); look(view)
         }
         func textViewDidChangeSelection(_ note: Notification) { if let view = note.object as? NSTextView { look(view) } }
