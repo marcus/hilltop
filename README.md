@@ -16,11 +16,14 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later. Open the download
 
 Phones and Windows come later. On Linux, use the [command](docs/guides/active/bring-an-agent.md#on-another-computer).
 
-## What’s new in 0.12.1
+## What’s new in 0.13.0
 
-- Messages with pictures or files now arrive in the order you sent them, also after you’ve been offline. When one is ready before an earlier one, it says **Waiting to send** until its turn.
+- Formatting shows as you type, and the symbols step aside. Bold, italics, lists, quotes, links and code look the way everyone will read them. There’s a row of buttons under your words, a **Format** menu, and shortcuts such as ⌘B and ⌘I. ⌘Z gives the symbols back.
+- Paste several lines of code and they become a code block. Return makes a new line in it, and ⌘Return sends.
+- Messages show quotes, tables and colored code. Point at code to copy it, and at a link to see where it goes. A copied message keeps its formatting in places that have any.
+- **Chat Info** is ⌥⌘I now, because ⌘I is italic.
 
-[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.12.1) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
+[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.13.0) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
 
 ## What belongs in Hilltop
 
