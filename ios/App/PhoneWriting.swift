@@ -61,7 +61,8 @@ final class WritingView: UITextView, UITextViewDelegate {
 
     func textViewDidChange(_ view: UITextView) {
         guard !changing else { return }
-        if !isComposing { catchUp(); render() }
+        // A word put in its own place, as dictation does, comes without its look.
+        if !isComposing { let same = text == written.text.string; catchUp(); render(all: same) }
         onChange()
     }
     func textViewDidChangeSelection(_ view: UITextView) {
