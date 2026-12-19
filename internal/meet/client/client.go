@@ -92,6 +92,7 @@ type Body struct {
 	Mentions    []Ref             `json:"mentions,omitempty"`
 	ReplyTo     string            `json:"reply_to,omitempty"`
 	Thread      string            `json:"thread,omitempty"`
+	AlsoToChat  bool              `json:"also_to_chat,omitempty"` // a reply that shows in the chat too
 	Sent        int64             `json:"sent,omitempty"`
 	Title       string            `json:"title,omitempty"`
 	Name        string            `json:"name,omitempty"`
@@ -794,7 +795,7 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 			} else {
 				// A new seat in a chat this profile was in before starts clean.
 				defer os.RemoveAll(c.fileFolder(ch.ID))
-				for _, q := range []string{`DELETE FROM entries WHERE chat=?`, `DELETE FROM uploads WHERE chat=?`, `DELETE FROM members WHERE chat=?`, `DELETE FROM markers WHERE chat=?`, `DELETE FROM agents WHERE chat=?`, `DELETE FROM links WHERE chat=?`} {
+				for _, q := range []string{`DELETE FROM entries WHERE chat=?`, `DELETE FROM uploads WHERE chat=?`, `DELETE FROM members WHERE chat=?`, `DELETE FROM markers WHERE chat=?`, `DELETE FROM thread_markers WHERE chat=?`, `DELETE FROM agents WHERE chat=?`, `DELETE FROM links WHERE chat=?`} {
 					tx.Exec(q, ch.ID)
 				}
 			}
@@ -835,8 +836,8 @@ func (c *Client) post(tx *sql.Tx, ch *chatRow, b Body) (string, error) {
 		b.Thread = id
 	}
 	plain, _ := json.Marshal(b)
-	if _, err := tx.Exec(`INSERT INTO entries(chat, id, kind, seat, agent, at, thread, reply_to, body) VALUES(?,?,?,?,?,?,?,?,?)`,
-		ch.ID, id, b.Kind, ch.Seat, b.Agent, now, b.Thread, b.ReplyTo, string(plain)); err != nil {
+	if _, err := tx.Exec(`INSERT INTO entries(chat, id, kind, seat, agent, at, thread, reply_to, also, body) VALUES(?,?,?,?,?,?,?,?,?,?)`,
+		ch.ID, id, b.Kind, ch.Seat, b.Agent, now, b.Thread, b.ReplyTo, b.AlsoToChat, string(plain)); err != nil {
 		return "", err
 	}
 	if len(b.Attachments) > 0 {
@@ -846,13 +847,27 @@ func (c *Client) post(tx *sql.Tx, ch *chatRow, b Body) (string, error) {
 }
 
 // Send posts a message, as the person or as one of this seat's agents. reply
-// is the ID of the message being answered, or empty.
+// is the ID of the message being answered, or empty. A reply shows in its
+// thread.
 func (c *Client) Send(ctx context.Context, ref, as, text, reply string) (*Message, error) {
-	return c.SendFiles(ctx, ref, as, text, reply, nil)
+	return c.SendWith(ctx, ref, as, text, Extra{Reply: reply})
 }
 
 // SendFiles is Send with files, given by their paths. Text may then be empty.
 func (c *Client) SendFiles(ctx context.Context, ref, as, text, reply string, paths []string) (*Message, error) {
+	return c.SendWith(ctx, ref, as, text, Extra{Reply: reply, Files: paths})
+}
+
+// Extra is what a message can have besides its words.
+type Extra struct {
+	Reply      string   // the ID of the message it answers, in that one's thread
+	AlsoToChat bool     // shows a reply in the chat too
+	Files      []string // the paths of files to send with it
+}
+
+// SendWith is Send with everything a message can have.
+func (c *Client) SendWith(ctx context.Context, ref, as, text string, x Extra) (*Message, error) {
+	reply, paths := x.Reply, x.Files
 	ch, err := c.active(ref)
 	if err != nil {
 		return nil, err
@@ -868,11 +883,7 @@ func (c *Client) SendFiles(ctx context.Context, ref, as, text, reply string, pat
 	if reply != "" {
 		// Fetch first only when the message being answered is not here yet.
 		// Otherwise save at once, so that what is typed next cannot overtake.
-		var n int
-		c.Store.View(func(tx *sql.Tx) error {
-			return tx.QueryRow(`SELECT COUNT(*) FROM entries WHERE chat=? AND kind='message' AND (id=? OR id LIKE ? || '%')`, ch.ID, reply, reply).Scan(&n)
-		})
-		if n == 0 {
+		if c.Store.View(func(tx *sql.Tx) error { _, _, _, err := findMessage(tx, ch.ID, reply); return err }) != nil {
 			c.Sync(ctx, ch.ID)
 		}
 	}
@@ -902,25 +913,14 @@ func (c *Client) SendFiles(ctx context.Context, ref, as, text, reply string, pat
 			b.Attachments = append(b.Attachments, raw)
 		}
 		if reply != "" {
-			var rid, thread string
-			var pos sql.NullInt64
-			var n int
-			rows, err := tx.Query(`SELECT id, thread, pos FROM entries WHERE chat=? AND kind='message' AND (id=? OR id LIKE ? || '%')`, ch.ID, reply, reply)
-			if err != nil {
+			var pos int64
+			if b.ReplyTo, b.Thread, pos, err = findMessage(tx, ch.ID, reply); err != nil {
 				return err
 			}
-			for rows.Next() {
-				rows.Scan(&rid, &thread, &pos)
-				n++
-			}
-			rows.Close()
-			if n != 1 || len(reply) < 4 {
-				return fail("no_message", "No message here has that ID. Use an ID from `messages` or `catch-up`.")
-			}
-			b.ReplyTo, b.Thread = rid, thread
-			if who != "" && pos.Valid { // an agent that replies has read that far
-				moveMarker(tx, ch.ID, who, pos.Int64)
-			}
+			b.AlsoToChat = x.AlsoToChat
+			// Whoever answers has read the thread that far. It says nothing
+			// about the rest of the chat.
+			c.markRead(tx, ch, who, 0, 0, b.Thread, pos)
 		}
 		clearMark(tx, ch.ID, who)
 		b.Mentions, _ = c.mentions(tx, ch, text)
@@ -937,19 +937,6 @@ func (c *Client) SendFiles(ctx context.Context, ref, as, text, reply string, pat
 		c.Sync(ctx, ch.ID)
 	}
 	return c.message(ch.ID, id)
-}
-
-func moveMarker(tx *sql.Tx, chat, member string, pos int64) (moved bool) {
-	res, err := tx.Exec(`INSERT INTO markers(chat, member, pos) VALUES(?,?,?) ON CONFLICT(chat, member) DO UPDATE SET pos=excluded.pos WHERE excluded.pos>markers.pos`, chat, member, pos)
-	if err != nil {
-		return false
-	}
-	if n, _ := res.RowsAffected(); n > 0 {
-		clearMark(tx, chat, member)
-		enqueue(tx, chat, opSeat, "")
-		return true
-	}
-	return false
 }
 
 // Rename gives the chat a new title for everyone.
@@ -1002,7 +989,7 @@ func (c *Client) Bring(ctx context.Context, ref, agent, icon string) (*ChatView,
 		if n, _ := res.RowsAffected(); n == 0 {
 			return nil // already here
 		}
-		moveMarker(tx, ch.ID, agent, ch.Cursor)
+		c.markRead(tx, ch, agent, ch.Cursor, ch.Cursor, "", 0)
 		if err := saveOwnCard(tx, ch); err != nil {
 			return err
 		}
@@ -1065,6 +1052,7 @@ func (c *Client) Dismiss(ctx context.Context, ref, agent string) (*ChatView, err
 		}
 		tx.Exec(`DELETE FROM agents WHERE chat=? AND name=?`, ch.ID, who)
 		tx.Exec(`DELETE FROM markers WHERE chat=? AND member=?`, ch.ID, who)
+		tx.Exec(`DELETE FROM thread_markers WHERE chat=? AND member=?`, ch.ID, who)
 		if err := saveOwnCard(tx, ch); err != nil {
 			return err
 		}
@@ -1134,7 +1122,8 @@ func (c *Client) Remove(ctx context.Context, ref, member string) (*ChatView, err
 	return c.chatView(ch.ID, c.Sync(ctx, ch.ID))
 }
 
-// Read moves a member's marker to pos: caught up to here. 0 means the newest.
+// Read marks the chat read up to pos, as its messages are seen. Replies that
+// show only in a thread stay as they are. 0 marks everything read.
 func (c *Client) Read(ctx context.Context, ref, as string, pos int64) (*ChatView, error) {
 	ch, err := c.active(ref)
 	if err != nil {
@@ -1145,13 +1134,12 @@ func (c *Client) Read(ctx context.Context, ref, as string, pos int64) (*ChatView
 		if err != nil {
 			return err
 		}
-		if pos <= 0 {
-			clearMark(tx, ch.ID, who)
+		if pos > 0 {
+			c.markRead(tx, ch, who, 0, min(pos, ch.Cursor), "", 0)
+			return nil
 		}
-		if pos <= 0 || pos > ch.Cursor {
-			pos = ch.Cursor
-		}
-		moveMarker(tx, ch.ID, who, pos)
+		clearMark(tx, ch.ID, who)
+		c.markRead(tx, ch, who, ch.Cursor, ch.Cursor, "", 0)
 		return nil
 	})
 	if err != nil {

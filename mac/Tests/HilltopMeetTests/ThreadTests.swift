@@ -1,0 +1,217 @@
+import XCTest
+@testable import HilltopMeet
+
+@MainActor final class ThreadTests: XCTestCase {
+    private func ready(_ source: ChatSource, _ file: URL? = nil) async -> ChatStore {
+        let store = ChatStore(source: source, file: file)
+        await store.load()
+        return store
+    }
+    private func wait(_ what: String, line: UInt = #line, until done: () -> Bool) async {
+        for _ in 0..<400 where !done() { try? await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertTrue(done(), what, line: line)
+    }
+    private func member(_ name: String) -> Member { Sample.room.first { $0.name == name }! }
+    private func texts(_ store: ChatStore, _ place: String) -> [String] { store.messages[place]?.map(\.text) ?? [] }
+
+    func testAReplyOpensAThreadBesideTheChat() async {
+        let store = await ready(Sample.source())
+        XCTAssertEqual(store.messages["kart"]?.map(\.id), ["k1", "k2", "k4", "k5", "k6"], "replies are not in the chat")
+        XCTAssertEqual(store.messages["kart"]?.first?.replies?.label, "3 replies")
+        store.keep.drafts["kart"] = "For the chat"
+        store.showsInfo = true
+        store.reply(to: "k1")
+        XCTAssertFalse(store.showsInfo, "one panel at a time")
+        await wait("the replies load") { store.messages["kart/k1"]?.map(\.id) == ["k1", "k3", "k7", "k8"] }
+
+        // Each place keeps its own words, and they go where they were written.
+        store.keep.drafts["kart/k1"] = "For the thread"
+        await store.send(in: "k1")
+        XCTAssertEqual(store.messages["kart/k1"]?.last?.text, "For the thread")
+        XCTAssertFalse(texts(store, "kart").contains("For the thread"))
+        XCTAssertEqual(store.keep.drafts, ["kart": "For the chat"])
+
+        // ⌘R starts at the newest message and goes back.
+        store.replyToPrevious(); XCTAssertEqual(store.thread, "k1", "nothing is earlier than the first")
+        store.closeThread()
+        store.replyToPrevious(); XCTAssertEqual(store.thread, "k6")
+        store.replyToPrevious(); XCTAssertEqual(store.thread, "k5")
+        XCTAssertEqual(store.messages["kart/k5"]?.map(\.id), ["k5"], "the message is there at once")
+        store.showsInfo = true
+        XCTAssertNil(store.thread)
+    }
+
+    func testAlsoSendingToTheChat() async {
+        let source = Sample.source(), store = await ready(source)
+        store.reply(to: "k1")
+        await wait("it opens") { store.messages["kart/k1"]?.count == 4 }
+        store.keep.drafts["kart/k1"] = "Both, then"; store.keep.alsoToChat = ["kart/k1"]
+        await source.fail(with: ChatProblem(code: "failed", message: "No."))
+        await store.send(in: "k1")
+        XCTAssertEqual(store.keep.drafts["kart/k1"], "Both, then")
+        XCTAssertEqual(store.keep.alsoToChat, ["kart/k1"], "the choice comes back with the words")
+        XCTAssertEqual(store.problem(in: "k1"), "No."); XCTAssertNil(store.problem(in: nil), "the thread says so")
+        store.closeThread()
+        XCTAssertEqual(store.problem(in: nil), "No.", "nobody would see it in there")
+        store.reply(to: "k1")
+        await source.fail(with: nil)
+        await source.hold(true)
+        let sending = Task { await store.send(in: "k1") }
+        await wait("it shows in both at once") { ["kart", "kart/k1"].allSatisfy { self.texts(store, $0).last == "Both, then" } }
+        XCTAssertTrue(store.keep.alsoToChat.isEmpty, "the next reply stays in the thread unless you say so")
+        for _ in 0..<200 { if await source.holding == 1 { break }; try? await Task.sleep(for: .milliseconds(5)) }
+        for place in ["kart", "kart/k1"] {
+            await store.reload(place)
+            XCTAssertEqual(texts(store, place).filter { $0 == "Both, then" }.count, 1, place)
+        }
+        await source.hold(false); await sending.value
+        for place in ["kart", "kart/k1"] { XCTAssertEqual(texts(store, place).filter { $0 == "Both, then" }.count, 1, place) }
+    }
+
+    func testReadingTheChatLeavesNewRepliesToFind() async throws {
+        let source = Sample.source(), store = await ready(source)
+        let running = Task { await store.run() }
+        defer { running.cancel(); store.stop() }
+        try await Task.sleep(for: .milliseconds(50))
+        store.isWatching = true
+        try await source.say("The tuning is in.", as: member("Wren"), in: "kart", replyingTo: "k6")
+        await wait("the chat says so") { store.newReplies.map(\.id) == ["k6"] && store.messages["kart"]?.last?.replies?.isUnread == true }
+        XCTAssertEqual(store.selected?.unread, 1)
+        XCTAssertFalse(texts(store, "kart").contains("The tuning is in."))
+        // It can be found from another chat too.
+        store.show("Mika")
+        XCTAssertTrue(store.hasNewReplies)
+        await store.openNewReplies()
+        XCTAssertEqual(store.selection, "kart"); XCTAssertEqual(store.thread, "k6")
+        await wait("opening it reads it") { store.selected?.unread == 0 && !store.hasNewReplies && store.messages["kart"]?.last?.replies?.isUnread == false }
+        XCTAssertEqual(store.newFrom["kart/k6"], 8, "the line above the new reply stays")
+
+        // While the thread is scrolled back, what arrives waits.
+        store.scrolled(toBottom: false, inThread: true)
+        try await source.say("And tested.", as: member("Wren"), in: "kart", replyingTo: "k6")
+        await wait("it arrives") { self.texts(store, "kart/k6").last == "And tested." && store.selected?.unread == 1 }
+        XCTAssertTrue(store.newReplies.isEmpty, "you have it open")
+        store.scrolled(toBottom: true, inThread: true)
+        await wait("then it is read") { store.selected?.unread == 0 }
+    }
+
+    /// What was said in the open thread while nobody was listening starts below a line there, as it does in a chat.
+    func testMissedRepliesGetALineAndNewOnesDoNot() async throws {
+        let clock = Clock(), source = SampleSource(name: "Sam", chats: [Sample.kart], messages: ["kart": Sample.kartTalk], now: { clock.now }), store = await ready(source)
+        let start = clock.now, place = "kart/k1", wren = member("Wren")
+        func say(_ text: String) async throws { try await source.say(text, as: wren, in: "kart", replyingTo: "k1") }
+        /// It is here, and the command knows it has been read.
+        func read(_ text: String) -> Bool {
+            guard let list = store.messages[place], list.last?.text == text, let replies = list.first?.replies else { return false }
+            return replies.count == list.count - 1 && !replies.isUnread
+        }
+        store.now = { start }; store.isWatching = true
+        store.reply(to: "k1")
+        await store.run()
+        defer { store.stop() }
+        await wait("the thread is read") { read(Sample.kartTalk.first { $0.id == "k8" }!.text) }
+        clock.now = start.addingTimeInterval(1)
+        try await say("Good to see you")
+        await wait("it is read") { read("Good to see you") }
+        XCTAssertNil(store.newFrom[place], "you were there when it was said")
+        let after = try XCTUnwrap(store.messages[place]?.last?.pos)
+        clock.now = start.addingTimeInterval(-60)
+        try await say("Are you there?")
+        await wait("the line above a reply that arrives late") { store.newFrom[place] == after && read("Are you there?") }
+        // The next one was missed as well. The line stays above the first.
+        try await say("The corner is fixed.")
+        await wait("the second is read") { read("The corner is fixed.") }
+        XCTAssertEqual(store.newFrom[place], after)
+        XCTAssertNil(store.newFrom["kart"], "the chat has nothing new")
+
+        let late = try XCTUnwrap(store.messages[place]?.last?.pos)
+        store.stop(); store.isWatching = false
+        clock.now = start.addingTimeInterval(60)
+        try await say("Back yet?")
+        store.now = { start.addingTimeInterval(120) }; store.isWatching = true
+        await store.run()
+        await wait("the line above replies from while it was away") { store.newFrom[place] == late && read("Back yet?") }
+    }
+    private final class Clock: @unchecked Sendable { var now = Date(timeIntervalSince1970: 1_800_000_000) }
+
+    /// A reply can be on screen before the command has said what is new in its thread. Reading it then would lose the line.
+    func testAReplyIsReadOnceItsThreadIsUpToDate() async throws {
+        let source = Sample.source(), store = await ready(source)
+        store.reply(to: "k1"); store.isWatching = true
+        await wait("the thread is there") { store.messages["kart/k1"]?.count == 4 }
+        try await source.say("Are you there?", as: member("Wren"), in: "kart", replyingTo: "k1")
+        let all = try await source.messages("kart", thread: "k1", before: nil, limit: 100), said = try XCTUnwrap(all.last)
+        store.insert(said); store.scrolled(toBottom: true, inThread: true)
+        try await Task.sleep(for: .milliseconds(50))
+        let waiting = await source.threads(in: "kart").first?.replies?.unread
+        XCTAssertEqual(waiting, 1, "it isn't read yet")
+        await store.reload("kart/k1")
+        await wait("now it is") { store.messages["kart"]?.first?.replies?.isUnread == false }
+    }
+
+    /// All that is new can be in a thread. Then the chat has no line, and the next thing said there doesn't get one either.
+    func testNewRepliesPutNoLineInTheChat() async throws {
+        let source = Sample.source()
+        try await source.say("The tuning is in.", as: member("Wren"), in: "kart", replyingTo: "k6")
+        let store = await ready(source)
+        XCTAssertEqual(store.selection, "kart"); XCTAssertEqual(store.selected?.unread, 1)
+        await wait("no line") { store.messages["kart"] != nil && store.newFrom["kart"] == nil }
+        store.show("Mika"); store.show("kart")
+        await wait("nor the next time") { store.newFrom["kart"] == nil }
+        try await source.say("Lunch?", as: member("Wren"), in: "kart")
+        store.show("Mika"); await store.load(); store.show("kart")
+        await wait("a new message gets one") { store.newFrom["kart"] != nil }
+    }
+
+    func testALongThreadLoadsEarlierRepliesUnderItsFirstMessage() async throws {
+        let source = Sample.source(), lee = member("Lee")
+        for i in 1...250 { try await source.say("Note \(i)", as: lee, in: "kart", replyingTo: "k2") }
+        let store = await ready(source)
+        store.reply(to: "k2")
+        await wait("the end loads") { store.messages["kart/k2"]?.count == 100 }
+        XCTAssertEqual(store.messages["kart/k2"]?.first?.id, "k2"); XCTAssertEqual(texts(store, "kart/k2")[1], "Note 152")
+        XCTAssertEqual(store.hasEarlier["kart/k2"], true)
+        await store.loadEarlier("kart/k2")
+        XCTAssertEqual(store.messages["kart/k2"]?.first?.id, "k2"); XCTAssertEqual(texts(store, "kart/k2")[1], "Note 52")
+        try await source.say("Note 251", as: lee, in: "kart", replyingTo: "k2")
+        await store.reload("kart/k2")
+        XCTAssertEqual(Array(texts(store, "kart/k2").dropFirst()), (52...251).map { "Note \($0)" })
+        XCTAssertEqual(store.hasEarlier["kart/k2"], true)
+        await store.loadEarlier("kart/k2")
+        XCTAssertEqual(Array(texts(store, "kart/k2").dropFirst()), (1...251).map { "Note \($0)" })
+        XCTAssertEqual(store.hasEarlier["kart/k2"], false)
+    }
+
+    func testAThreadAndItsDraftAreStillThereNextTime() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("window.json")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let first = await ready(Sample.source(), file)
+        first.reply(to: "k4"); first.keep.drafts["kart/k4"] = "Half a thought"; first.keep.alsoToChat = ["kart/k4"]
+        XCTAssertTrue(first.saveNow())
+        let second = await ready(Sample.source(), file)
+        XCTAssertEqual(second.thread, "k4"); XCTAssertEqual(second.messages["kart/k4"]?.map(\.id), ["k4"])
+        XCTAssertEqual(second.keep.drafts["kart/k4"], "Half a thought"); XCTAssertEqual(second.keep.alsoToChat, ["kart/k4"])
+        // A draft in a thread goes when its chat does.
+        await second.leave(); await second.forget()
+        XCTAssertTrue(second.keep.drafts.isEmpty && second.keep.threads.isEmpty && second.keep.alsoToChat.isEmpty)
+
+        // A reply begun before threads, to a message that is now in one.
+        try Data(#"{"selection":"kart","drafts":{"kart":"I can test that"},"replies":{"kart":"k3","Mika":"gone"}}"#.utf8).write(to: file)
+        let updated = await ready(Sample.source(), file)
+        XCTAssertEqual(updated.thread, "k1")
+        XCTAssertEqual(updated.keep.drafts, ["kart/k1": "I can test that"])
+        XCTAssertTrue(updated.keep.replies.isEmpty)
+        // One that isn't there any more closes by itself.
+        updated.openThread("gone")
+        await wait("it closes") { updated.thread == nil }
+    }
+
+    func testANoticeOpensItsThread() async throws {
+        let store = await ready(Sample.source())
+        let reply = Message(id: "x", chat: "kart", pos: 9, at: 1, kind: "message", text: "Done", thread: "k4", inChat: false)
+        let notice = try XCTUnwrap(Notice("kart", Wake(title: "Tiny Kart", reason: "reply", messages: [reply], thread: "k4")))
+        store.show("Mika")
+        store.open(notified: notice.chat, thread: notice.thread)
+        XCTAssertEqual(store.selection, "kart"); XCTAssertEqual(store.thread, "k4")
+    }
+}

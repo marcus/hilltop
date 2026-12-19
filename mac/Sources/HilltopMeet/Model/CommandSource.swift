@@ -19,16 +19,18 @@ public struct CommandSource: ChatSource {
 
     // --local answers at once from what is on this Mac. `events()` keeps that current.
     public func chats() async throws -> [Chat] { let found: [Chat] = try await run(["chats", "--local"]); return found.map(\.printable) }
-    public func messages(_ chat: Chat.ID, before: Int64?, limit: Int) async throws -> [Message] {
-        let found: [Message] = try await run(["messages", chat, "--local", "--limit", "\(limit)"] + (before.map { ["--before", "\($0)"] } ?? []))
+    public func messages(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, limit: Int) async throws -> [Message] {
+        let found: [Message] = try await run(["messages", chat, "--local", "--limit", "\(limit)"] + (thread.map { ["--thread", $0] } ?? []) + (before.map { ["--before", "\($0)"] } ?? []))
         return found.map(\.printable)
     }
+    public func threads(in chat: Chat.ID) async throws -> [Message] { let found: [Message] = try await run(["threads", chat, "--local"]); return found.map(\.printable) }
     // Message text and links travel on standard input, where other processes can't see them.
-    public func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?) async throws -> Message {
-        let sent: Message = try await run(["send", chat, "-"] + (replyingTo.map { ["--reply", $0] } ?? []), input: text)
+    public func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool) async throws -> Message {
+        let sent: Message = try await run(["send", chat, "-"] + (replyingTo.map { ["--reply", $0] } ?? []) + (alsoToChat ? ["--also-to-chat"] : []), input: text)
         return sent.printable
     }
     public func read(_ chat: Chat.ID, to position: Int64?) async throws -> Chat { try await chatAfter(["read", chat] + (position.map { ["--to", "\($0)"] } ?? [])) }
+    public func read(thread: Message.ID, in chat: Chat.ID, to position: Int64) async throws -> Chat { try await chatAfter(["read", chat, "--thread", thread, "--to", "\(position)"]) }
     public func markUnread(_ chat: Chat.ID) async throws -> Chat { try await chatAfter(["unread", chat]) }
     public func pin(_ chat: Chat.ID, _ on: Bool) async throws -> Chat { try await chatAfter([on ? "pin" : "unpin", chat]) }
     // Written here at once. The running listener sends it, now or when there is a connection.

@@ -14,12 +14,12 @@ import SwiftUI
     try await shoot(MainWindow(store: s), "agents-paused", to: out)
     s.keep.drafts["kart"] = "Nobody wake Finch, but what if the last corner had a windmill you could drift through?\nI can sketch it tonight."
     s.reply(to: "k4")
-    try await shoot(MainWindow(store: s), "agents-paused-replying", to: out)
+    try await shoot(MainWindow(store: s), "agents-paused-thread", to: out)
     s.showsInfo = true
     for (label, size) in [("minimum", NSSize(width: 760, height: 520)), ("usual", NSSize(width: 980, height: 680)), ("fullscreen", NSSize(width: 1728, height: 1117))] {
         try await shoot(MainWindow(store: s), "agents-paused-info-" + label, to: out, size: size)
     }
-    s.showsInfo = false; s.reply(to: nil); s.keep.drafts["kart"] = nil
+    s.showsInfo = false; s.keep.drafts["kart"] = nil
     s.setPaused("kart", false)
     try await Task.sleep(for: .milliseconds(100))
     await s.load()

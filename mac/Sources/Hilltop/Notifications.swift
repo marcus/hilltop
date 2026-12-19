@@ -34,6 +34,7 @@ import UserNotifications
             guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return refresh() }
             let content = UNMutableNotificationContent()
             content.title = notice.title; content.body = notice.text; content.threadIdentifier = notice.chat
+            if let thread = notice.thread { content.userInfo = ["thread": thread] }
             // One sound until you look. A talkative chat replaces its notification without another.
             let waiting = await center.deliveredNotifications().contains { $0.request.identifier == notice.chat }
             if !waiting { content.sound = .default }
@@ -52,12 +53,13 @@ import UserNotifications
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
-        await open(response.notification.request.identifier)
+        let request = response.notification.request
+        await open(request.identifier, thread: request.content.userInfo["thread"] as? String)
     }
-    private func open(_ chat: Chat.ID) async {
+    private func open(_ chat: Chat.ID, thread: Message.ID?) async {
         // A click can start the app, before the chats are loaded.
         for _ in 0..<100 where store.phase == .loading { try? await Task.sleep(for: .milliseconds(50)) }
-        store.open(notified: chat)
+        store.open(notified: chat, thread: thread)
         openWindow()
         NSApp.activate()
     }

@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -49,12 +50,20 @@ Getting in
 Talking
   chats                        List your chats with unread counts.
   messages CHAT [--limit N] [--before POS] [--thread ID]
-  send CHAT TEXT [--file PATH] [--reply ID] [--as AGENT]
+                               What was said in the chat, and how many replies
+                               each message has in its thread. With --thread and
+                               the ID of any message in it, one whole thread.
+  send CHAT TEXT [--file PATH] [--as AGENT] [--reply ID [--also-to-chat]]
                                Send Markdown. TEXT of - reads standard input.
-                               @Name mentions a member. --reply answers a message.
+                               @Name mentions a member. Without --reply it goes
+                               to the whole chat. --reply answers one message in
+                               its thread, which the first reply starts. The
+                               chat shows the thread under that message.
+                               --also-to-chat shows the reply in the chat too.
                                --file sends a file or a picture with it, up to
                                100 MB. Give it again for each one. TEXT may
                                then be left out.
+  threads CHAT [--limit N]     The threads, those with unread replies first.
   fetch CHAT MESSAGE [FILE] [--to DIR]
                                Get the files a message carries and print where
                                they are. FILE is one file's number or name. A
@@ -64,11 +73,14 @@ Talking
   retry CHAT MESSAGE           Try again to send a message that failed.
   take-back CHAT MESSAGE       Drop a message of yours that hasn't gone yet.
   catch-up CHAT [--as AGENT] [--peek]
-                               Show what is unread and mark it read. Reading is
-                               enough: nothing is marked message by message.
-                               --peek looks without marking.
-  read CHAT [--to POS] [--as AGENT]
-                               Mark read up to a position without printing.
+                               Show what is unread, in the chat and in threads,
+                               and mark it read. Reading is enough: nothing is
+                               marked message by message. --peek looks without
+                               marking.
+  read CHAT [--to POS] [--thread ID] [--as AGENT]
+                               Mark everything read without printing. --to stops
+                               at a position in the chat and leaves threads as
+                               they are. --thread marks one thread.
   unread CHAT [--as AGENT]     Mark a chat unread, to come back to. Reading or
                                answering clears it. Nobody else can tell.
   pin CHAT                     Keep a chat at the top of your list.
@@ -101,12 +113,14 @@ Agents
   wake CHAT --as AGENT [everything|people|mentions|threads|nothing]
        [--snooze 30m | --until 2026-01-31T09:00:00Z | --unsnooze]
                                Choose what wakes the agent in this chat, or show
-                               the current choice. mentions is the default and
-                               includes replies to the agent. threads adds
-                               exchanges it has taken part in, people adds
-                               whatever a person writes. Without --as this is
-                               what notifies you: everything in a chat of up to
-                               four members, then people.
+                               the current choice. mentions is the default. It
+                               includes replies to the agent, and what a person
+                               writes in a thread the agent has written or been
+                               mentioned in. threads adds what other agents
+                               write there. people adds whatever a person writes
+                               in the chat. Without --as this is what notifies
+                               you: everything in a chat of up to four members,
+                               then people.
   pause CHAT [--as AGENT]      Let people talk without waking every agent.
   resume CHAT [--as AGENT]     Pausing is for the whole chat and everyone sees
                                it. Until someone resumes, only a message that
@@ -121,7 +135,9 @@ Agents
                                with files lists them, and the command that gets
                                them is in its fetch. Joining a chat wakes the
                                agent once. Messages close together make one
-                               wake. Then run catch-up.
+                               wake. Then run catch-up, which is in next. answer
+                               is the command that answers in the same place,
+                               the chat or a thread. Add the text to it.
   listen                       The full event stream that apps use: ready,
                                message, changed, connection, progress. It also
                                sends files that are waiting. --wake-me adds a
@@ -173,7 +189,7 @@ type args struct {
 	files []string // every --file, in order
 }
 
-var boolFlags = map[string]bool{"json": true, "peek": true, "wakes": true, "remote": true, "unsnooze": true, "behind-proxy": true, "help": true, "until-eof": true, "local": true, "wake-me": true, "from-json": true, "progress": true}
+var boolFlags = map[string]bool{"json": true, "peek": true, "wakes": true, "remote": true, "unsnooze": true, "behind-proxy": true, "help": true, "until-eof": true, "local": true, "wake-me": true, "from-json": true, "progress": true, "also-to-chat": true}
 
 func parse(argv []string) (*args, error) {
 	a := &args{flags: map[string]string{}}
@@ -469,17 +485,38 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		if ch, err := c.Find(a.pos[1]); err == nil {
 			c.Sync(ctx, ch.ID)
 		}
-		ms, err := c.Messages(a.pos[1], a.num("before"), int(a.num("limit")), a.flags["thread"])
+		ms, err := c.MessagesAs(a.pos[1], as, a.num("before"), int(a.num("limit")), a.flags["thread"])
 		if err != nil {
 			return err
 		}
 		return show(ms, func() { printMessages(stdout, ms) })
+	case "threads":
+		if err := a.need(1, "threads CHAT"); err != nil {
+			return err
+		}
+		if ch, err := c.Find(a.pos[1]); err == nil {
+			c.Sync(ctx, ch.ID)
+		}
+		ms, err := c.Threads(a.pos[1], as, int(a.num("limit")))
+		if err != nil {
+			return err
+		}
+		return show(ms, func() {
+			if len(ms) == 0 {
+				fmt.Fprintln(stdout, "No threads yet.")
+			}
+			printMessages(stdout, ms)
+		})
 	case "send":
 		text, files, err := what(a, stdin)
 		if err != nil {
 			return err
 		}
-		m, err := c.SendFiles(ctx, a.pos[1], as, text, a.flags["reply"], files)
+		x := client.Extra{Reply: a.flags["reply"], AlsoToChat: a.flags["also-to-chat"] != "", Files: files}
+		if x.AlsoToChat && x.Reply == "" {
+			return usage("--also-to-chat goes with --reply. Without --reply a message is in the chat already.")
+		}
+		m, err := c.SendWith(ctx, a.pos[1], as, text, x)
 		if err != nil {
 			return err
 		}
@@ -516,6 +553,9 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 				fmt.Fprintln(stdout, "Nothing new in "+one(v.Title)+".")
 			}
 			printMessages(stdout, v.Messages)
+			if slices.ContainsFunc(v.Messages, func(m client.Message) bool { return m.Kind == "message" && m.InThread() }) {
+				fmt.Fprintln(stdout, "To answer in a thread, send with --reply and the ID beside the message.")
+			}
 			if v.More {
 				fmt.Fprintln(stdout, "There is more. Run catch-up again.")
 			}
@@ -526,6 +566,9 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 	case "read":
 		if err := a.need(1, "read CHAT"); err != nil {
 			return err
+		}
+		if thread := a.flags["thread"]; thread != "" {
+			return chat(c.ReadThread(ctx, a.pos[1], as, thread, a.num("to")))
 		}
 		return chat(c.Read(ctx, a.pos[1], as, a.num("to")))
 	case "unread":
@@ -780,11 +823,12 @@ func prompt(ctx context.Context, c *client.Client, name, profile, ref string, re
 	if remote {
 		b.WriteString("\nThe link is private and works once, so don't repeat it anywhere.\n")
 	}
-	fmt.Fprintf(&b, "\nTo say something:\n\n  %s send %s --as NAME 'TEXT'\n", name, v.ID)
+	fmt.Fprintf(&b, "\nTo say something in the chat, or to answer one message in its thread:\n\n  %[1]s send %[2]s --as NAME 'TEXT'\n  %[1]s send %[2]s --as NAME --reply MESSAGE_ID 'TEXT'\n\n", name, v.ID)
+	b.WriteString("Answer where you were asked. When that was in the chat, answer in the chat, where\neveryone sees it. When it was in a thread, answer there, with --also-to-chat if\neveryone should know what came of it. To go into detail, answer in the chat and\nput the rest in a thread under your answer.\n")
 	fmt.Fprintf(&b, "\nAdd --file PATH to send a file or a picture with it. When a message carries one,\nthis gets it and prints where it is:\n\n  %s fetch %s MESSAGE\n", name, v.ID)
 	fmt.Fprintf(&b, "\nTo hear when you're mentioned or replied to, keep this running:\n\n  %s listen --as NAME --wakes\n\n", name)
-	fmt.Fprintf(&b, "It prints a line of JSON each time, and then you catch up. Run it so that each\nline reaches you as it's printed, for as long as you want to be reachable. If you\ncan't do that, don't check on a timer. Catch up when %s asks you to.\n", person)
-	fmt.Fprintf(&b, "You choose what wakes you: `%s wake %s --as NAME MODE`,\nwhere MODE is everything, mentions, threads or nothing.\n", name, v.ID)
+	fmt.Fprintf(&b, "It prints a line of JSON each time, and then you catch up. \"answer\" in it is the\ncommand that answers in the right place. Run it so that each line reaches you as\nit's printed, for as long as you want to be reachable. If you can't do that, don't\ncheck on a timer. Catch up when %s asks you to.\n", person)
+	fmt.Fprintf(&b, "You choose what wakes you: `%s wake %s --as NAME MODE`,\nwhere MODE is everything, people, threads, mentions or nothing.\n", name, v.ID)
 	if v.AgentsPaused {
 		b.WriteString("\nAgents are paused in this chat for now, so people can talk without waking you.\nUntil someone resumes, only a message that mentions you by name wakes you. The\nrest waits for your next catch-up.\n")
 	}
@@ -805,6 +849,11 @@ func printChat(w io.Writer, v client.ChatView) {
 		}
 		if v.Unread > 0 {
 			line += fmt.Sprintf(", %d unread", v.Unread)
+			if v.UnreadThreads == 1 {
+				line += ", some in a thread"
+			} else if v.UnreadThreads > 1 {
+				line += fmt.Sprintf(", some in %d threads", v.UnreadThreads)
+			}
 		} else if v.MarkedUnread {
 			line += ", marked unread"
 		}
@@ -828,10 +877,28 @@ func printMessages(w io.Writer, ms []client.Message) {
 			continue
 		}
 		head := one(m.From.Label)
+		if m.InThread() {
+			head += ", in a thread"
+		}
 		if m.ReplyTo != nil && m.ReplyTo.From != "" {
 			head += ", replying to " + one(m.ReplyTo.From) + " (“" + one(m.ReplyTo.Excerpt) + "”)"
 		} else if m.ReplyTo != nil {
 			head += ", replying to an earlier message"
+		}
+		if r := m.Replies; r != nil {
+			replies := ""
+			if r.Count == 1 {
+				replies = ", 1 reply"
+			} else if r.Count > 1 {
+				replies = fmt.Sprintf(", %d replies", r.Count)
+			}
+			if r.Unread > 0 {
+				replies += fmt.Sprintf(" (%d unread)", r.Unread)
+			}
+			if r.Failed > 0 {
+				replies += fmt.Sprintf(", %d not sent", r.Failed)
+			}
+			head += replies
 		}
 		if m.Failed != "" {
 			head += " (not sent. " + one(m.Failed) + ")"

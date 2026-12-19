@@ -93,6 +93,19 @@ import XCTest
         let copy = await sam.files.save(table, of: message, to: saved)
         XCTAssertEqual(try Data(contentsOf: XCTUnwrap(copy)), try Data(contentsOf: laps))
 
+        // A reply with a picture goes in its thread.
+        let thread = message.id, place = ChatStore.place(chat, message.id)
+        sam.reply(to: thread); sam.attach([.file(corner)], in: thread)
+        await sam.send(in: thread)
+        await wait("the chat counts it") { self.talk(robin).last?.replies?.count == 1 }
+        XCTAssertEqual(talk(robin).filter { $0.files != nil }.count, 1, "and shows it in the thread")
+        robin.reply(to: thread)
+        await wait("where Robin finds it") { robin.messages[place]?.last?.summary == "Picture" }
+        let answer = try XCTUnwrap(robin.messages[place]?.last)
+        robin.files.show(answer.files![0], of: answer, in: thread)
+        await wait("and sees it") { robin.files.images[answer.files![0].id]?.width == 320 }
+        robin.closeThread(); sam.closeThread()
+
         // With no server, a picture waits and the words after it wait too. Nothing is lost.
         let port = address.split(separator: ":").last.map(String.init)!
         stopServer()
@@ -119,6 +132,15 @@ import XCTest
         await robin.reload(chat)
         XCTAssertFalse(talk(robin).contains { $0.id == failed.id })
         XCTAssertNil(robin.problem)
+        // A reply that can't go says so in the chat too, since its thread may be closed.
+        func replies() -> Replies? { talk(robin).first { $0.id == thread }?.replies }
+        robin.attach([.file(second)], in: thread)
+        await robin.send(in: thread)
+        await wait("the chat says so", seconds: 20) { replies()?.failed == 1 && replies()?.count == 1 }
+        robin.reply(to: thread)
+        await wait("the thread says why") { robin.messages[place]?.last?.failed?.isEmpty == false }
+        robin.delete(unsent: try XCTUnwrap(robin.messages[place]?.last))
+        await wait("and then it is gone") { replies()?.hasFailed == false }
     }
 
     func testTwoPeopleAndAnAgent() async throws {
@@ -171,12 +193,33 @@ import XCTest
         sam.changeAttention(.unsnooze)
         await wait("and stops") { sam.attention[chat].map { $0.snoozeUntil == nil && $0.mode == "everything" } == true }
         await wait("the message arrives") { self.talk(sam).last?.text == "Can we fix the last corner?" }
-        sam.reply(to: talk(sam).last?.id); sam.keep.drafts[chat] = "Yes. @Finch, can you test it?"
-        await sam.send()
+        let question = try XCTUnwrap(talk(sam).last?.id), place = ChatStore.place(chat, question)
+        sam.reply(to: question); sam.keep.drafts[place] = "Yes. @Finch, can you test it?"
+        await sam.send(in: question)
         XCTAssertNil(sam.problem)
-        await wait("the reply arrives") { self.talk(robin).last?.replyTo?.excerpt == "Can we fix the last corner?" }
-        XCTAssertEqual(talk(robin).last?.mentions?.map(\.name), ["Finch"])
-        sam.isWatching = true; robin.isWatching = true
+        await wait("the chat counts the reply, and says it is new") {
+            self.talk(robin).last { $0.isTalk }?.replies?.count == 1 && robin.newReplies.map(\.id) == [question] && robin.selected?.unreadThreads == 1
+        }
+        XCTAssertFalse(talk(robin).contains { $0.text.hasPrefix("Yes.") }, "it shows in its thread")
+        robin.isWatching = true
+        await wait("Robin has read the chat") { robin.selected?.me?.readTo == robin.selected?.head }
+        XCTAssertEqual(robin.selected?.unread, 1, "which says nothing about the thread")
+        await robin.openNewReplies()
+        await wait("the thread opens") { robin.messages[place]?.last?.mentions?.map(\.name) == ["Finch"] }
+        await wait("and is read") { robin.selected?.unread == 0 && robin.newReplies.isEmpty }
+        await wait("which Sam can see") { sam.messages[place]?.last?.seenBy?.contains("Robin") == true }
+        // Finch answers where it was asked, as its wake says, and then tells everyone.
+        try run("Robin", ["send", chat, "--as", "Finch", "--reply", question, "--also-to-chat", "It holds at full speed."])
+        await wait("it is in both places, once in each") {
+            self.talk(sam).filter { $0.text == "It holds at full speed." }.count == 1 && sam.messages[place]?.filter { $0.text == "It holds at full speed." }.count == 1
+        }
+        robin.keep.drafts[chat] = "Friday it is."
+        await robin.send()
+        robin.closeThread(); sam.closeThread()
+        await wait("the chat goes on") { self.talk(sam).last?.text == "Friday it is." }
+        sam.keep.drafts[chat] = "See you then."
+        await sam.send()
+        sam.isWatching = true
         await wait("Sam learns Robin has seen it") { self.talk(sam).last { $0.isTalk }?.seenBy?.contains("Robin") == true }
 
         // A new name and icon reach the others, and the messages already there.

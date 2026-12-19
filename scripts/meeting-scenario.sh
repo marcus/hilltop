@@ -135,7 +135,15 @@ ANSWER=$(as sam send "$CHAT" --as Scout "Ghost laps, and a lap timer to race the
 as robin send "$CHAT" "A lap timer it is." --reply "$ANSWER"
 wait_for "$WORK/Scout.wakes" '"reason":"reply"'
 echo "ok  a reply to Scout woke Scout"
-expect "Rover has two new messages, and its own is not one of them" "$(as rover catch-up "$CHAT" --peek --json | texts)" "Ghost laps, and a lap timer to race them against. | A lap timer it is."
+
+say "Scout answers in the thread it was asked in"
+COMMAND=$(tail -1 "$WORK/Scout.wakes" | get 'd["wake"]["answer"]')
+as sam $COMMAND "Best lap first, then the ghost." > /dev/null
+as robin messages "$CHAT"
+expect "the thread has all of it" "$(as robin messages "$CHAT" --thread "$ANSWER" --json | texts)" "Ghost laps, and a lap timer to race them against. | A lap timer it is. | Best lap first, then the ghost."
+expect "the chat has only what started it" "$(as robin messages "$CHAT" --limit 1 --json | get '(d[-1]["text"], d[-1]["replies"]["count"])')" "('Ghost laps, and a lap timer to race them against.', 2)"
+expect "Robin hears of the answer in the thread" "$(as robin threads "$CHAT" --limit 1 --json | get '(d[0]["id"], d[0]["replies"]["unread"])')" "('$ANSWER', 1)"
+expect "Rover has three new messages, and its own is not one of them" "$(as rover catch-up "$CHAT" --peek --json | texts)" "Ghost laps, and a lap timer to race them against. | A lap timer it is. | Best lap first, then the ghost."
 as rover catch-up "$CHAT" > /dev/null
 expect "after catching up, nothing is unread" "$(as rover catch-up "$CHAT" --peek --json | get 'len(d["messages"])')" "0"
 

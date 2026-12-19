@@ -8,11 +8,11 @@ extension Sample {
     }
 
     private static func clock(_ minute: Int) -> Date { now.addingTimeInterval(Double(minute - 50) * 60) }
-    private static func said(_ n: Int64, _ from: String, _ minute: Int, _ text: String = "", _ files: [Attachment], pending: Bool = false, failed: String? = nil) -> Message {
+    private static func said(_ n: Int64, _ from: String, _ minute: Int, _ text: String = "", _ files: [Attachment], pending: Bool = false, failed: String? = nil, in thread: Message.ID? = nil) -> Message {
         let m = room.first { $0.name == from }!
         return Message(id: "p\(n)", chat: "kart", pos: pending || failed != nil ? nil : n, at: clock(minute).milliseconds, kind: "message",
                        from: Author(seat: m.seat, agent: m.agent, name: m.name, label: m.label, icon: m.icon, mine: m.mine), text: text,
-                       pending: pending ? true : nil, failed: failed, files: files.isEmpty ? nil : files, summary: Message.summary(files))
+                       thread: thread, inChat: thread == nil, pending: pending ? true : nil, failed: failed, files: files.isEmpty ? nil : files, summary: Message.summary(files))
     }
     private static func file(_ id: String, _ name: String, _ size: Int64, gone: Bool = false) -> Attachment { Attachment(id: id, name: name, size: size, gone: gone ? true : nil) }
     private static func picture(_ id: String, _ d: Drawing, size: Int64 = 482_113) -> Attachment {
@@ -36,6 +36,19 @@ extension Sample {
             said(2, "Lee", 44, "Three ways the corner could go. I like the second.", shots),
             said(3, "Juniper", 47, "Lap times for build 48, and the kart with the new wheels.", [file("laps", "laps-build-48.csv", 48_200), file("kart", "kart-wheels.blend", 12_400_000)]),
         ], Dictionary(uniqueKeysWithValues: [("corner", corner)] + zip(shots.map(\.id), three)))
+    }
+
+    /// The same in a thread, and one that couldn't be sent.
+    public static func sharingInAThread(corner: Drawing, three: [Drawing]) async -> SampleSource {
+        let shots = three.enumerated().map { picture("s\($0)", $1) }
+        return await source([
+            said(1, "Robin", 38, "The kart slides wide here. Can we fix that before Friday’s build?", [picture("corner", corner)]),
+            said(2, "Lee", 44, "Three ways the corner could go. I like the second.", shots, in: "p1"),
+            said(3, "Juniper", 45, "Build 48 is ready to play.", []),
+            said(4, "Juniper", 47, "", [file("laps", "laps-build-48.csv", 48_200)], in: "p1"),
+            said(5, "Sam", 49, "This is the old one.", [picture("mine", corner)], failed: "There’s no room for more files right now. Try again in a day or two.", in: "p1"),
+            said(6, "Sam", 49, "I’ll try it tonight.", [], failed: "This chat has reached the server’s storage ceiling.", in: "p3"),
+        ], Dictionary(uniqueKeysWithValues: [("corner", corner), ("mine", corner)] + zip(shots.map(\.id), three)))
     }
 
     /// One of every shape, and more than anyone should send at once.

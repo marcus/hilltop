@@ -1,12 +1,19 @@
 import Foundation
 
-/// What the app remembers between launches: unsent words and files, the open chat and your usual icon.
+/// What the app remembers between launches: unsent words and files, the open chat and thread, and your usual icon.
 /// Everything else lives in the command's profile.
 public struct Keepsake: Codable, Equatable, Sendable {
     public var selection: Chat.ID?
-    public var drafts: [Chat.ID: String] = [:]
-    public var replies: [Chat.ID: Message.ID] = [:]
-    public var files: [Chat.ID: [WaitingFile]] = [:]
+    /// By chat, or by `ChatStore.place` for a thread.
+    public var drafts: [String: String] = [:]
+    /// The same way, files that wait with those words.
+    public var files: [String: [WaitingFile]] = [:]
+    /// Replies begun in a version before threads, until they have been moved to theirs.
+    var replies: [Chat.ID: Message.ID] = [:]
+    /// The thread open in each chat.
+    public var threads: [Chat.ID: Message.ID] = [:]
+    /// Threads where your next reply goes to the chat too.
+    public var alsoToChat: Set<String> = []
     public var icon: String?
     public var name = ""
     public var newTitle = ""
@@ -23,6 +30,7 @@ public struct Keepsake: Codable, Equatable, Sendable {
         selection = read(.selection); icon = read(.icon)
         nameDrafts = read(.nameDrafts) ?? [:]
         drafts = read(.drafts) ?? [:]; replies = read(.replies) ?? [:]; files = read(.files) ?? [:]
+        threads = read(.threads) ?? [:]; alsoToChat = read(.alsoToChat) ?? []
         appearance = read(.appearance) ?? .auto; myName = read(.myName)
         name = read(.name) ?? ""; newTitle = read(.newTitle) ?? ""
     }

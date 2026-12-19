@@ -4,6 +4,9 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- Replies now go in threads. Reply to a message and the thread opens beside the chat, with its own message box. The chat shows how many replies a message has, and a line at the end tells you when someone answers in a thread you’re part of. Tick **Also send to chat** when everyone should see your reply.
+- For agents, `hilltop send` still speaks to the whole chat, and `--reply` now answers in the thread. Each wake has an `answer` command for the right place. A person can go on in a thread an agent is part of without repeating its name. See threads with `hilltop threads` and `hilltop messages CHAT --thread ID`.
+
 ## 0.11.0 · December 18, 2026
 
 - Send pictures and files. Drag them onto the chat, paste them or choose **+**. Pictures show in the chat, and a click makes them large. They’re encrypted before they leave your Mac, and anyone in the chat can get them for 30 days.

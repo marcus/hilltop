@@ -61,6 +61,8 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     public var mentions: [Author]?
     public var replyTo: Reply?
     public var thread: String?
+    public var inChat: Bool?
+    public var replies: Replies?
     public var pending: Bool?
     public var failed: String?
     public var seenBy: [String]?
@@ -96,7 +98,7 @@ public struct Attention: Codable, Equatable, Sendable {
     public var mode: String
     public var snoozeUntil: Int64?
 
-    /// In the order the menu offers them. `threads` can be set from the command line and waits for a thread view here.
+    /// In the order the menu offers them. `threads`, which adds what agents say to each other in yours, can be set from the command line.
     static let choices = ["everything", "people", "mentions", "nothing"]
     static func name(_ mode: String) -> String {
         switch mode {
@@ -115,6 +117,8 @@ public struct Wake: Codable, Equatable, Sendable {
     public var title: String
     public var reason: String
     public var messages: [Message]
+    /// Where that was, when it was in a thread.
+    public var thread: Message.ID?
 }
 
 public struct InviteLink: Codable, Identifiable, Equatable, Sendable {
@@ -147,7 +151,10 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     /// Those in the chat now, longest-standing first.
     public var members: [Member]
     public var last: Message?
+    /// In the chat, and in threads you're part of.
     public var unread: Int
+    /// How many threads some of those are in.
+    public var unreadThreads: Int?
     public var pending: Int
     public var head: Int64
     public var lastAt: Int64?

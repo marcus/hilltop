@@ -25,9 +25,9 @@ Everything a seat writes is sealed with the chat key (AES-256-GCM) and signed by
 
 Opened, a seat's writings are:
 
-- **Entry body:** `{"kind":"message","agent":"Scout","text":"…","mentions":[{"seat":"…","agent":"…"}],"reply_to":"<entry id>","thread":"<entry id>","sent":<ms>}`. `agent` is empty when the seat's person wrote it. Other kinds are `title` (`title`), `agent` (`name`, `action` of `brought` or `dismissed`) and `pause` (`action` of `paused` or `resumed`). The latest `pause` says whether agents are paused. `attachments` lists its [files](#files). A reader skips kinds it does not know.
+- **Entry body:** `{"kind":"message","agent":"Scout","text":"…","mentions":[{"seat":"…","agent":"…"}],"reply_to":"<entry id>","thread":"<entry id>","also_to_chat":true,"sent":<ms>}`. `agent` is empty when the seat's person wrote it. `thread` is the first message's ID, on that message and on every reply. `also_to_chat` is there only on a reply that shows in the chat as well. Other kinds are `title` (`title`), `agent` (`name`, `action` of `brought` or `dismissed`) and `pause` (`action` of `paused` or `resumed`). The latest `pause` says whether agents are paused. `attachments` lists its [files](#files). A reader skips kinds it does not know.
 - **Card:** `{"person":"Sam","owner":"","agents":["Scout"],"icons":{"":"bird-2","Scout":"comet-1"},"pause":{"on":true,"at":<ms>}}`. `owner` names whose agents these are when no person sits at the seat. Icon names are opaque. `pause` repeats the latest `pause` entry the seat knows of, with its time. Someone who can see no such entry, because they joined later, goes by the newest one on any card.
-- **Marker:** `{"":12,"Scout":15}`, the position each member of the seat has read to.
+- **Marker:** `{"":12,"Scout":15,"@":{"":{"chat":14,"threads":{"<entry id>":13}}}}`. Each member of the seat has read everything up to the position beside their name. Under `@`, which no name can contain, `chat` says how far they have read in the chat alone and `threads` how far in single threads, newest first and at most 200. Either is left out when it adds nothing.
 
 ## Links
 

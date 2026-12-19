@@ -301,9 +301,9 @@ func (c *Client) apply(ch *chatRow, entries []proto.Entry) error {
 			if r.e.Pos <= cursor {
 				continue // another process got here first
 			}
-			if _, err := tx.Exec(`INSERT INTO entries(chat, id, pos, kind, seat, agent, by, at, thread, reply_to, body, wire) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+			if _, err := tx.Exec(`INSERT INTO entries(chat, id, pos, kind, seat, agent, by, at, thread, reply_to, also, body, wire) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
 				ON CONFLICT(chat, id) DO UPDATE SET pos=excluded.pos, at=excluded.at, wire=excluded.wire, kind=excluded.kind, failed=''`,
-				ch.ID, r.e.ID, r.e.Pos, r.kind, r.e.Seat, r.b.Agent, r.e.By, r.e.At, r.b.Thread, r.b.ReplyTo, r.body, string(r.wire)); err != nil {
+				ch.ID, r.e.ID, r.e.Pos, r.kind, r.e.Seat, r.b.Agent, r.e.By, r.e.At, r.b.Thread, r.b.ReplyTo, r.b.AlsoToChat, r.body, string(r.wire)); err != nil {
 				return err
 			}
 			if r.kind == "title" && r.b.Title != "" {
@@ -523,7 +523,7 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 		var card, marker []byte
 		c.Store.View(func(tx *sql.Tx) error {
 			card, _ = json.Marshal(ownCard(tx, ch))
-			marker, _ = json.Marshal(ownMarkers(tx, ch.ID))
+			marker = sealedMarks(ownMarks(tx, ch.ID))
 			return nil
 		})
 		sc, err := c.seal(ch, proto.ForCard, "", card)
@@ -592,22 +592,6 @@ func inviterName(c *Client, ch *chatRow) string {
 	return ch.Owner
 }
 
-func ownMarkers(tx *sql.Tx, chat string) map[string]int64 {
-	out := map[string]int64{}
-	rows, err := tx.Query(`SELECT member, pos FROM markers WHERE chat=?`, chat)
-	if err != nil {
-		return out
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var m string
-		var p int64
-		rows.Scan(&m, &p)
-		out[m] = p
-	}
-	return out
-}
-
 // recover runs when the server has been restored from a snapshot older than
 // what this installation has seen. Positions up to the snapshot's head are
 // unchanged. Everything after is given back to the server, which keeps each
@@ -673,7 +657,8 @@ func (c *Client) recover(ctx context.Context, ch *chatRow) (base int64, err erro
 		for _, q := range []string{
 			`UPDATE entries SET was_pos=0 WHERE chat=?1 AND pos<=?2`,
 			`UPDATE entries SET was_pos=pos, pos=NULL WHERE chat=?1 AND pos>?2`,
-			`UPDATE markers SET old_pos=pos, pos=MIN(pos, ?2) WHERE chat=?1`,
+			`UPDATE markers SET old_pos=pos, pos=MIN(pos, ?2), old_seen=seen, seen=MIN(seen, ?2) WHERE chat=?1`,
+			`UPDATE thread_markers SET old_pos=pos, pos=MIN(pos, ?2) WHERE chat=?1`,
 			`UPDATE agents SET old_wake=wake_cursor, wake_cursor=MIN(wake_cursor, ?2) WHERE chat=?1`,
 			// Whatever links were posted before the restore are gone unless
 			// the restored server lists them, which it will not.

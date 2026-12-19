@@ -436,7 +436,7 @@ func TestWakes(t *testing.T) {
 	follow := must(robin.Send(ctx, chat, "", "What about the ice level?", ""))
 	must(scoutProcess.Send(ctx, chat, "Scout", "Slippery. Wider corners.", follow.ID))
 	must(robin.Send(ctx, chat, "", "And with drift on?", follow.ID))
-	quiet(scout, "a thread it joined, while waking on mentions only")
+	wakes(scout, "thread", "And with drift on?")
 	must(scoutProcess.Wake(chat, "Scout", "threads", 0))
 	must(robin.Send(ctx, chat, "", "Still slippery?", follow.ID))
 	wakes(scout, "thread", "Still slippery?")
@@ -1032,7 +1032,7 @@ func TestAnswersThatDoNotWaitOnTheNetwork(t *testing.T) {
 	// so what is typed straight after cannot overtake it.
 	saved := false
 	robin.HTTP = &http.Client{Transport: &counting{before: func() {
-		ms := must(robin.Messages(chat, 0, 0, ""))
+		ms := must(robin.Messages(chat, 0, 0, first.ID))
 		saved = ms[len(ms)-1].Text == "Ghost laps" && ms[len(ms)-1].Pending
 	}}}
 	must(robin.Send(ctx, chat, "", "Ghost laps", first.ID))

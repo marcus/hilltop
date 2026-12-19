@@ -84,7 +84,7 @@ func TestPrintedTextCannotDriveATerminal(t *testing.T) {
 	store.Close()
 
 	for _, args := range [][]string{
-		{"chats"}, {"chat", chat}, {"messages", chat}, {"catch-up", chat, "--peek"}, {"members", chat},
+		{"chats"}, {"chat", chat}, {"messages", chat}, {"catch-up", chat, "--peek"}, {"members", chat}, {"threads", chat},
 		{"links", chat}, {"invite", chat}, {"prompt", chat}, {"wake", chat, "--as", "Scout" + hostile},
 		{"send", chat, "x", "--as", "Nobody" + hostile}, // an error that repeats what it was given
 	} {
@@ -109,6 +109,42 @@ func TestPrintedTextCannotDriveATerminal(t *testing.T) {
 	var views []client.ChatView
 	if json.Unmarshal([]byte(out), &views) != nil || views[0].Title != "Tiny Kart\n"+hostile || unsafeIn(strings.TrimSuffix(out, "\n")) != "" {
 		t.Errorf("JSON output: %q", out)
+	}
+}
+
+// What an agent needs to choose between the chat and a thread.
+func TestAnsweringInAThread(t *testing.T) {
+	profile := filepath.Join(t.TempDir(), "sam")
+	run := func(args ...string) (int, string) {
+		var out bytes.Buffer
+		code := Run(context.Background(), "hilltop", append([]string{"--profile", profile, "--local"}, args...), strings.NewReader(""), &out, &out)
+		return code, out.String()
+	}
+	run("server", "use", "http://127.0.0.1:1")
+	run("start", "Maps", "--name", "Sam")
+	run("bring", "Maps", "--agent", "Wren")
+	var m client.Message
+	_, out := run("send", "Maps", "Which map first?", "--json")
+	if err := json.Unmarshal([]byte(out), &m); err != nil || !m.InChat {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if code, out := run("send", "Maps", "All of them", "--also-to-chat", "--json"); code != 1 || !strings.Contains(out, `"usage"`) {
+		t.Errorf("--also-to-chat without --reply: %s", out)
+	}
+	run("send", "Maps", "Moss Hill, for the jumps", "--as", "Wren", "--reply", m.ID[:8])
+	run("send", "Maps", "Moss Hill it is", "--as", "Wren", "--reply", m.ID[:8], "--also-to-chat")
+	if _, out := run("messages", "Maps"); !strings.Contains(out, "Sam, 2 replies") || strings.Contains(out, "for the jumps") || !strings.Contains(out, "    Moss Hill it is") {
+		t.Errorf("the chat:\n%s", out)
+	}
+	if _, out := run("messages", "Maps", "--thread", m.ID[:8]); !strings.Contains(out, "in a thread, replying to Sam") || !strings.Contains(out, "for the jumps") {
+		t.Errorf("the thread:\n%s", out)
+	}
+	if _, out := run("threads", "Maps"); strings.Count(out, "\n") != 2 {
+		t.Errorf("the threads:\n%s", out)
+	}
+	_, out = run("prompt", "Maps")
+	if !strings.Contains(out, "--as NAME --reply MESSAGE_ID 'TEXT'") {
+		t.Errorf("the prompt does not say how to answer in a thread:\n%s", out)
 	}
 }
 

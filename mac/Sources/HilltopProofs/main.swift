@@ -85,7 +85,8 @@ import SwiftUI
     let settings = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--settings"
     let pausing = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--paused"
     let files = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--files"
-    guard CommandLine.arguments.count == 2 || valley || people || settings || pausing || files else { print("usage: HilltopProofs DIR [--valley | --members | --settings | --paused | --files]"); exit(2) }
+    let threading = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--threads"
+    guard CommandLine.arguments.count == 2 || valley || people || settings || pausing || files || threading else { print("usage: HilltopProofs DIR [--valley | --members | --settings | --paused | --files | --threads]"); exit(2) }
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
@@ -93,6 +94,7 @@ import SwiftUI
     if settings { try await preferences(to: out); exit(0) }
     if pausing { try await paused(to: out); exit(0) }
     if files { try await renderFiles(to: out); exit(0) }
+    if threading { try await threads(to: out); exit(0) }
 
     let first = await store(SampleSource())
     first.keep.icon = "bird-3"
@@ -133,9 +135,9 @@ import SwiftUI
     _ = await busy.makeLink(sharingEverything: false)
     busy.showsInfo = true
     try await shoot(MainWindow(store: busy), "5-chat-info", to: out)
-    busy.showsInfo = false; busy.keep.drafts["kart"] = nil; busy.reply(to: "k4")
-    try await shoot(MainWindow(store: busy), "6-replying", to: out)
-    busy.reply(to: nil)
+    busy.showsInfo = false; busy.keep.drafts["kart"] = nil; busy.reply(to: "k1")
+    try await shoot(MainWindow(store: busy), "6-thread", to: out)
+    busy.closeThread()
     try await shoot(AddSheet(store: busy), "9-invite-and-bring", to: out)
     await busy.leave()
     try await shoot(MainWindow(store: busy), "7-left", to: out)

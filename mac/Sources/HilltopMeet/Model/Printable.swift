@@ -52,6 +52,7 @@ extension Message {
         var m = self
         m.from = from?.printable; m.text = text.printable(lines: isTalk); m.mentions = mentions?.map(\.printable)
         m.replyTo?.from = replyTo?.from?.printable(); m.replyTo?.excerpt = replyTo?.excerpt?.printable()
+        m.replies?.from = replies?.from.map(\.printable) ?? []
         m.failed = failed?.printable(); m.seenBy = seenBy?.map { $0.printable() }
         m.summary = summary?.printable(); m.files = files?.map { var f = $0; f.name = f.name.printable(); return f }
         return m

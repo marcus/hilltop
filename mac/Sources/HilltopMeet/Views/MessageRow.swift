@@ -5,45 +5,48 @@ struct MessageRow: View {
     @Environment(\.theme) private var theme
     @Environment(\.motion) private var motion
     @Environment(ChatStore.self) private var store: ChatStore?
+    @Environment(\.inThread) private var thread
     let chat: Chat
     let message: Message
     /// Follows another message from the same member, so the icon and name are left out.
     var continues = false
     var repliesToPrevious = false
-    var onReply: () -> Void = {}
-    var onShowQuoted: () -> Void = {}
+    var iconSize = Metrics.icon
+    var now = Date()
+    /// Opens the message's thread. Nil in a thread, where you're there already.
+    var onReply: (() -> Void)?
     @State private var hovering = false
 
     var body: some View {
         HStack(alignment: .top, spacing: Metrics.gutter) {
-            if continues { Color.clear.frame(width: Metrics.icon, height: 1) } else { icon(message.from, size: Metrics.icon) }
+            if continues { Color.clear.frame(width: iconSize, height: 1) } else { MemberIcon(author: message.from, in: chat, size: iconSize) }
             VStack(alignment: .leading, spacing: 4) {
                 if !continues { byline }
                 if !message.text.isEmpty { MessageText(text: message.text, names: names) }
                 if message.files != nil { MessageFiles(message: message) }
                 Outcome(message: message)
+                if let replies = message.replies, let onReply { ThreadSummary(chat: chat, replies: replies, now: now, open: onReply) }
             }
             .frame(maxWidth: Metrics.measure, alignment: .leading)
             Spacer(minLength: 0)
         }
         .animation(motion.quick, value: message.pending == true)
         .overlay(alignment: .topTrailing) {
-            if hovering, canReply { ToolButton("Reply", symbol: "arrowshape.turn.up.left", action: onReply).background(Color(theme.page), in: Circle()) }
+            if hovering, canReply, let onReply { ToolButton("Reply in Thread", symbol: "arrowshape.turn.up.left", action: onReply).background(Color(theme.page), in: Circle()) }
         }
         .contentShape(Rectangle()).onHover { hovering = $0 }
         .contextMenu {
-            if canReply { Button("Reply", action: onReply) }
+            if canReply, let onReply { Button("Reply in Thread", action: onReply) }
             if !message.text.isEmpty { Button("Copy") { Clipboard.copy(message.text) } }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
         .accessibilityAddTraits(.isStaticText)
         .accessibilityActions {
-            if canReply { Button("Reply", action: onReply) }
-            if message.replyTo?.from != nil { Button("Show Original Message", action: onShowQuoted) }
+            if let onReply, canReply || message.replies != nil { Button(message.replies == nil ? "Reply in Thread" : "Open Thread", action: onReply) }
             if let store, !message.isPlaceholder {
                 ForEach((message.files ?? []).filter { $0.gone != true }) { file in
-                    Button("Open \(file.name)") { if file.isPicture { store.view(file, of: message) } else { Task { await store.files.open(file, of: message) } } }
+                    Button("Open \(file.name)") { if file.isPicture { store.view(file, of: message, in: thread) } else { Task { await store.files.open(file, of: message) } } }
                     Button("Save \(file.name) to Downloads") { store.saveToDownloads(file, of: message) }
                 }
                 if message.failed?.isEmpty == false {
@@ -60,36 +63,41 @@ struct MessageRow: View {
 
     private var spoken: String {
         var parts = [message.from?.isMe == true ? "You" : message.from?.label ?? "", ChatTime.clock(message.date)]
-        if let r = message.replyTo {
+        if let r = message.replyTo, onReply != nil {
             parts.append("replying to " + (r.from ?? "an earlier message"))
             if let excerpt = r.excerpt { parts.append(MessageBlock.spoken(excerpt)) }
         }
         parts.append(MessageBlock.spoken(message.text))
         for file in message.files ?? [] { parts.append(file.isPicture ? "Picture, \(file.name)" : "\(file.name), \(file.sizeText)") }
         if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") } else if message.pending == true { parts.append("Waiting to send") }
+        if let replies = message.replies, onReply != nil {
+            if replies.count > 0 { parts.append(replies.label + (replies.isUnread ? ", \(replies.unread ?? 0) new" : "")) }
+            if replies.hasFailed { parts.append(replies.notSent) }
+        }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
-    private func icon(_ author: Author?, size: CGFloat) -> MemberIcon {
-        // The icon someone has now, or the one they left with.
-        MemberIcon(name: author.flatMap { chat.icons[$0.id] ?? $0.icon } ?? "", kind: author?.agent == nil ? .person : .agent, size: size)
-    }
-
+    private var time: some View { Text(ChatTime.clock(message.date)).font(.detail) }
     private var byline: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             // Your own name is blue. Same size and weight as everyone's, and easy to find while scrolling.
             Text(message.from?.isMe == true ? "You" : message.from?.name ?? "Former member").font(.name)
-                .foregroundStyle(Color(message.from?.isMe == true ? theme.accent : theme.ink))
-            if let ownership { Text(ownership).font(.secondaryText).foregroundStyle(Color(theme.secondary)) }
-            Text(ChatTime.clock(message.date)).font(.detail).foregroundStyle(Color(theme.secondary))
-            if let quoted = message.replyTo { quote(quoted).layoutPriority(-1) }
+                .foregroundStyle(Color(message.from?.isMe == true ? theme.accent : theme.ink)).layoutPriority(2)
+            // Beside a panel in a small window there may be room for the name alone.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) { if let ownership { Text(ownership).font(.secondaryText) }; time }
+                time
+                Color.clear.frame(width: 0, height: 1)
+            }.foregroundStyle(Color(theme.secondary)).layoutPriority(1)
+            if let quoted = message.replyTo, let onReply { quote(quoted, onReply).layoutPriority(-1) }
         }.lineLimit(1)
     }
 
-    @ViewBuilder private func quote(_ quoted: Message.Reply) -> some View {
+    /// A reply that was also sent to the chat says what it answers, and leads to the thread.
+    @ViewBuilder private func quote(_ quoted: Message.Reply, _ open: @escaping () -> Void) -> some View {
         if let from = quoted.from {
             let who = chat.members.first { $0.label == from }
-            Button(action: onShowQuoted) {
+            Button(action: open) {
                 HStack(spacing: 4) {
                     Image(systemName: "arrowshape.turn.up.left").font(.smallSymbol)
                     Text(who?.isMe == true ? "You" : who?.name ?? from).fontWeight(.medium)
@@ -100,7 +108,7 @@ struct MessageRow: View {
                 }
                 .font(.secondaryText).foregroundStyle(Color(theme.accent)).contentShape(Rectangle())
             }
-            .buttonStyle(.plain).help(quoted.excerpt.map(MessageBlock.plainText) ?? "Show Original Message")
+            .buttonStyle(.plain).help("Open Thread")
         } else {
             Label("Earlier message", systemImage: "arrowshape.turn.up.left")
                 .font(.secondaryText).foregroundStyle(Color(theme.secondary))

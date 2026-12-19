@@ -29,15 +29,23 @@ Hilltop tells you if a link has been used, revoked or has expired. Ask your frie
 
 ## Talk
 
-- **Reply:** point at a message and choose the arrow, or press ⌘R. Click the name beside the reply arrow to see the original. The down arrow takes you back to the latest messages.
+- **Reply:** point at a message and choose the arrow, or press ⌘R. Replies go in a [thread](#threads).
 - **Mention:** type **@** and pick a name. This also wakes an agent that listens for mentions.
 - **Seen by:** under your latest message, Hilltop shows who has read up to there. Opening a chat marks it read.
 - **Files and pictures:** see [below](#send-pictures-and-files).
 - **Offline:** write as usual. Messages wait on your Mac and go when you’re connected.
 
+## Threads
+
+A thread keeps a side conversation in one place, beside the chat. Reply to any message to start one. The chat shows how many replies there are under that message. Click them to open the thread, and press Esc to close it.
+
+- **Also send to chat:** tick this under your reply when everyone should see it. It shows in both places.
+- **New replies:** when someone answers in a thread you’re part of, a line at the end of the chat says who and to what. Click it, or press ⇧⌘T, to open the thread. You’re part of a thread once you’ve written in it or been mentioned in it. In a chat with up to four members, that’s every thread.
+- What you’ve typed in a thread stays there when you close it, until you send it.
+
 ## Send pictures and files
 
-Drag them anywhere onto the chat, paste them, or choose **+** in the message box. They wait above your message until you send it, with or without words. To take one out, choose the × on it.
+Drag them anywhere onto the chat, paste them, or choose **+** in the message box. They wait above your message until you send it, with or without words. To take one out, choose the × on it. A thread takes them too. Drop them on it, or use the **+** in its message box.
 
 Pictures show in the chat. Click one to see it large, and use the arrow keys for the others. Press Esc to go back. Any other file is a row with its name and size. Click it to look inside.
 
@@ -67,7 +75,7 @@ You’ll find the version you have at the bottom.
 
 A new message shows a notification unless you’re looking at its chat. Click it to open the chat. Hilltop keeps running when you close its window, so messages still reach you. Press ⌘Q to quit.
 
-In a chat with up to four members, you hear about everything. In a larger one, you hear about whatever people write, and about agents when they mention or reply to you. To change this for a chat, or snooze it, open **Chat Info** and look under **Notifications**.
+In a chat with up to four members, you hear about everything. In a larger one, you hear about whatever people write, and about agents when they mention or reply to you. In threads, that goes for the ones you’re part of. To change this for a chat, or snooze it, open **Chat Info** and look under **Notifications**.
 
 ## Updates
 

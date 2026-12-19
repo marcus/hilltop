@@ -42,6 +42,10 @@ type Wake struct {
 	Reason   string    `json:"reason"` // joined, mention, reply, thread or message
 	Messages []Message `json:"messages"`
 	Next     string    `json:"next"` // the command that shows everything unread
+	// Thread is where the reason is, when that is a thread and not the chat.
+	// Answer is the command that answers an agent's reason in the same place.
+	Thread string `json:"thread,omitempty"`
+	Answer string `json:"answer,omitempty"`
 	// While agents are paused in the chat, only a mention wakes one.
 	AgentsPaused bool `json:"agents_paused,omitempty"`
 }
@@ -472,29 +476,30 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 			w = &Wake{Agent: name, Title: r.displayTitle(), Reason: "joined", Messages: []Message{}, Next: next, AgentsPaused: pauses.latest().On}
 			return nil
 		}
-		marker, oldMarker := markerOf(tx, ch.ID, name)
-		start := max(cursor, marker)
-		if ch.Cursor <= start {
-			delete(deadlines, key) // read in the meantime
+		if ch.Cursor <= cursor {
+			delete(deadlines, key)
 			return nil
 		}
-		rows, err := tx.Query(`SELECT `+entryCols+` FROM entries WHERE chat=? AND kind='message' AND pos<=? AND NOT (seat=? AND agent=?) `+unreadSQL+` ORDER BY pos`,
-			ch.ID, ch.Cursor, ch.Seat, name, sql.Named("marker", start), sql.Named("old", max(oldWake, oldMarker)))
+		reader := readerOf(tx, r, name)
+		rows, err := tx.Query(`SELECT `+entryCols+`, `+partSQL+` FROM entries WHERE chat=@chat AND pos>@from AND pos<=@to AND NOT (was_pos>0 AND was_pos<=@old_wake) `+othersSQL+unreadSQL+`ORDER BY pos`,
+			reader.with(sql.Named("from", cursor), sql.Named("to", ch.Cursor), sql.Named("old_wake", oldWake))...)
 		if err != nil {
 			return err
 		}
 		var es []entryRow
+		theirs := map[string]bool{} // in a thread this member has a part in
 		for rows.Next() {
-			e, err := scanEntry(rows)
+			var part bool
+			e, err := scanEntry(rows, &part)
 			if err != nil {
 				rows.Close()
 				return err
 			}
-			es = append(es, e)
+			es, theirs[e.id] = append(es, e), part
 		}
 		rows.Close()
 		rank := map[string]int{"mention": 3, "reply": 2, "thread": 1, "message": 0}
-		reason := ""
+		reason, where := "", entryRow{}
 		var hits []Message
 		for _, e := range es {
 			var b Body
@@ -511,20 +516,22 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 					why = "reply"
 				}
 			}
-			if why == "message" && b.Thread != "" {
-				if tx.QueryRow(`SELECT COUNT(*) FROM entries WHERE chat=? AND thread=? AND seat=? AND agent=?`, ch.ID, b.Thread, ch.Seat, name).Scan(&n); n > 0 {
-					why = "thread"
-				}
+			if why == "message" && theirs[e.id] {
+				why = "thread"
 			}
 			if name != "" && why != "mention" && pauses.holds(e.pos.Int64) {
 				continue // it waits as unread, and people are told as ever
 			}
-			need := map[string]int{"everything": 0, "threads": 1, "people": 2, "mentions": 2, "nothing": 9}[r.wakeMode(mode)]
-			if rank[why] < need && !(r.wakeMode(mode) == "people" && e.agent == "") {
+			mode := r.wakeMode(mode)
+			need := map[string]int{"everything": 0, "threads": 1, "people": 2, "mentions": 2, "nothing": 9}[mode]
+			// What a person writes in a thread someone is part of is for them.
+			// Agents in a thread do not keep each other awake.
+			person := e.agent == "" && (mode == "people" && (e.inChat || why == "thread") || mode == "mentions" && why == "thread")
+			if rank[why] < need && !person {
 				continue
 			}
-			if reason == "" || rank[why] > rank[reason] {
-				reason = why
+			if reason == "" || rank[why] >= rank[reason] {
+				reason, where = why, e
 			}
 			hits = append(hits, r.message(tx, e))
 		}
@@ -556,6 +563,21 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 		}
 		if n, _ := res.RowsAffected(); n == 1 {
 			w = &Wake{Agent: name, Title: r.displayTitle(), Reason: reason, Messages: hits, Next: next, AgentsPaused: pauses.latest().On}
+			if where.thread != where.id {
+				w.Thread = where.thread
+			}
+			if name != "" {
+				w.Answer = "send " + ch.ID + " --as " + quote(name)
+				to := where.id
+				if where.agent != "" && reason != "mention" {
+					// Answering its message would wake that agent, whose answer
+					// would wake this one, and so on. This goes to the thread.
+					to = where.thread
+				}
+				if w.Thread != "" {
+					w.Answer += " --reply " + to
+				}
+			}
 		}
 		return nil
 	})

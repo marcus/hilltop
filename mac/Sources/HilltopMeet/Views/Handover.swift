@@ -76,22 +76,25 @@ struct DragOut: ViewModifier {
     }
 }
 
-/// Takes files dropped anywhere on the chat. It lies over everything, and clicks go through it.
+/// Takes files dropped anywhere on the chat, or on a thread. It lies over everything, and clicks go through it.
 struct DropArea: View {
     @Environment(\.theme) private var theme
     @Environment(\.motion) private var motion
     let store: ChatStore
+    var thread: Message.ID?
     @State private var over = false
     @Environment(\.previewPointer) private var preview
 
     var body: some View {
         ZStack {
             if over || preview {
-                RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(theme.accent).opacity(0.1))
-                    .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color(theme.accent), lineWidth: 2) }
+                // Follows the corners of a thread's panel.
+                let shape = RoundedRectangle(cornerRadius: thread == nil ? 20 : 16, style: .continuous)
+                shape.fill(Color(theme.accent).opacity(0.1))
+                    .overlay { shape.strokeBorder(Color(theme.accent), lineWidth: 2) }
                     .padding(4).transition(.opacity)
             }
-            Catcher(over: $over) { store.attach($0) }
+            Catcher(over: $over) { store.attach($0, in: thread) }
         }
         .animation(motion.quick, value: over).accessibilityHidden(true)
     }

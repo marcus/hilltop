@@ -768,8 +768,10 @@ func TestAPictureWithoutWords(t *testing.T) {
 		t.Fatalf("%+v", w)
 	}
 	must(sam.Send(ctx, chat, "", "Lovely", m.ID))
-	if got := last(robin, chat); got.ReplyTo == nil || got.ReplyTo.Excerpt != "Picture" {
-		t.Errorf("the reply quotes %+v", got.ReplyTo)
+	robin.Sync(ctx, "")
+	thread := must(robin.Messages(chat, 0, 0, m.ID))
+	if got := thread[len(thread)-1]; got.Text != "Lovely" || got.ReplyTo == nil || got.ReplyTo.Excerpt != "Picture" {
+		t.Errorf("the reply: %+v", got)
 	}
 }
 

@@ -20,7 +20,7 @@ const moving = time.Hour
 
 // what reads the message to send: its text and the paths of its files.
 func what(a *args, stdin io.Reader) (text string, files []string, err error) {
-	const howto = "send CHAT TEXT [--file PATH]"
+	const howto = "send CHAT TEXT [--file PATH] [--reply ID]"
 	if err := a.need(1, howto); err != nil {
 		return "", nil, err
 	}
@@ -95,6 +95,10 @@ func said(w io.Writer, m *client.Message) {
 		fmt.Fprintln(w, "Try again with `retry`, or drop it with `take-back`. The message is "+short(m.ID)+".")
 	case m.Pending:
 		fmt.Fprintln(w, "Waiting to send. It will go when the server can be reached.")
+	case !m.InChat:
+		fmt.Fprintln(w, "Sent in the thread.")
+	case m.ReplyTo != nil:
+		fmt.Fprintln(w, "Sent in the thread and to the chat.")
 	default:
 		fmt.Fprintln(w, "Sent.")
 	}

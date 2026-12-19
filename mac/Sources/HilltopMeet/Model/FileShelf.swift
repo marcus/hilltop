@@ -20,9 +20,9 @@ public final class FileShelf {
     private(set) var sending: [Attachment.ID: Double] = [:]
     /// Just saved, for a moment.
     private(set) var saved: Set<Attachment.ID> = []
-    /// Files still being copied into each message box.
-    var adding: [Chat.ID: Int] = [:]
-    @ObservationIgnored var copying: [Chat.ID: Task<Void, Never>] = [:]
+    /// Files still being copied into each message box, by its `place`.
+    var adding: [String: Int] = [:]
+    @ObservationIgnored var copying: [String: Task<Void, Never>] = [:]
     @ObservationIgnored var tidying: Task<Void, Never>?
     /// A file to look at in the system's own viewer.
     var looking: URL?
@@ -31,7 +31,10 @@ public final class FileShelf {
     private let source: any FileSource
     @ObservationIgnored private var queue: [Want] = []
     @ObservationIgnored private var running = 0
-    @ObservationIgnored private var visible: Set<Attachment.ID> = []
+    /// One picture can be on screen in the chat and in a thread.
+    private struct Spot: Hashable { let file: Attachment.ID; var thread: Message.ID? }
+    @ObservationIgnored private var visible: Set<Spot> = []
+    private func isVisible(_ id: Attachment.ID) -> Bool { visible.contains { $0.file == id } }
     /// The one being looked at closely.
     @ObservationIgnored private var closeUp: Attachment.ID?
     @ObservationIgnored private var failed: [Attachment.ID: Want] = [:]
@@ -46,11 +49,11 @@ public final class FileShelf {
     // MARK: Pictures in the chat
 
     /// A picture has come on screen. Larger ones wait until they're asked for.
-    func show(_ file: Attachment, of message: Message, asked: Bool = false) {
-        visible.insert(file.id)
+    func show(_ file: Attachment, of message: Message, in thread: Message.ID? = nil, asked: Bool = false) {
+        visible.insert(Spot(file: file.id, thread: thread))
         get(file, of: message, asked: asked)
     }
-    func hide(_ file: Attachment) { visible.remove(file.id) }
+    func hide(_ file: Attachment, in thread: Message.ID? = nil) { visible.remove(Spot(file: file.id, thread: thread)) }
     func lookClosely(at file: Attachment, of message: Message) {
         closeUp = file.id
         get(file, of: message, asked: true)
@@ -70,16 +73,16 @@ public final class FileShelf {
 
     /// The connection is back.
     func tryAgain() {
-        let again = failed.values.filter { visible.contains($0.file.id) }
+        let again = failed.values.filter { isVisible($0.file.id) }
         failed = [:]
-        for want in again { show(want.file, of: want.message, asked: true) }
+        for want in again { get(want.file, of: want.message, asked: true) }
     }
 
     /// What came on screen last goes first, and what has left again can wait.
     private func next() {
         while running < Self.atOnce, let want = queue.popLast() {
             let id = want.file.id
-            guard want.asked || visible.contains(id) else { states[id] = nil; continue }
+            guard want.asked || isVisible(id) else { states[id] = nil; continue }
             running += 1
             Task {
                 do {
@@ -109,7 +112,7 @@ public final class FileShelf {
         images[id] = image
         recent.removeAll { $0 == id }; recent.append(id)
         var total = images.values.reduce(0) { $0 + $1.bytesPerRow * $1.height }
-        for old in recent where total > Self.memory && !visible.contains(old) && old != id && old != closeUp {
+        for old in recent where total > Self.memory && !isVisible(old) && old != id && old != closeUp {
             total -= images[old].map { $0.bytesPerRow * $0.height } ?? 0
             images[old] = nil
         }
@@ -139,18 +142,21 @@ public final class FileShelf {
 
     func show(_ waiting: WaitingFile, at url: URL) async {
         guard waiting.width != nil, images[waiting.id] == nil, let image = await Self.read(url.path, atMost: 1200) else { return }
-        visible.insert(waiting.id)
+        visible.insert(Spot(file: waiting.id))
         keep(image, as: waiting.id)
     }
-    func letGo(_ waiting: WaitingFile) { visible.remove(waiting.id); images[waiting.id] = nil; recent.removeAll { $0 == waiting.id } }
+    func letGo(_ waiting: WaitingFile) { visible.remove(Spot(file: waiting.id)); images[waiting.id] = nil; recent.removeAll { $0 == waiting.id } }
 
     /// A message has taken the place of the one shown while it was being sent. Its pictures stay where they are.
-    func carry(_ place: Message, to real: Message) {
+    /// `last` is false while the other still shows, in the chat or in a thread.
+    func carry(_ place: Message, to real: Message, last: Bool = true) {
         for (from, to) in zip(place.files ?? [], real.files ?? []) {
             if let path = to.path { originals[to.id] = URL(fileURLWithPath: path) }
             guard let image = images[from.id] else { continue }
-            visible.insert(to.id); visible.remove(from.id)
+            for spot in visible where spot.file == from.id { visible.insert(Spot(file: to.id, thread: spot.thread)) }
             if images[to.id] == nil { keep(image, as: to.id) }
+            guard last else { continue }
+            visible = visible.filter { $0.file != from.id }
             images[from.id] = nil; recent.removeAll { $0 == from.id }
         }
     }

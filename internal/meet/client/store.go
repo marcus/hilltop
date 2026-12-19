@@ -45,11 +45,13 @@ CREATE TABLE IF NOT EXISTS agents(chat TEXT NOT NULL, name TEXT NOT NULL, icon T
   snooze_until INTEGER NOT NULL DEFAULT 0, wake_cursor INTEGER NOT NULL DEFAULT 0, old_wake INTEGER NOT NULL DEFAULT 0,
   join_wake INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(chat, name));
 CREATE TABLE IF NOT EXISTS markers(chat TEXT NOT NULL, member TEXT NOT NULL, pos INTEGER NOT NULL, old_pos INTEGER NOT NULL DEFAULT 0,
-  marked INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat, member));
+  marked INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, old_seen INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat, member));
+CREATE TABLE IF NOT EXISTS thread_markers(chat TEXT NOT NULL, member TEXT NOT NULL, thread TEXT NOT NULL, pos INTEGER NOT NULL,
+  old_pos INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat, member, thread));
 CREATE TABLE IF NOT EXISTS entries(chat TEXT NOT NULL, id TEXT NOT NULL, pos INTEGER, was_pos INTEGER NOT NULL DEFAULT 0,
   kind TEXT NOT NULL, seat TEXT NOT NULL, agent TEXT NOT NULL DEFAULT '', by TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL,
   thread TEXT NOT NULL DEFAULT '', reply_to TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', wire TEXT NOT NULL DEFAULT '',
-  failed TEXT NOT NULL DEFAULT '', PRIMARY KEY(chat, id));
+  failed TEXT NOT NULL DEFAULT '', also INTEGER NOT NULL DEFAULT -1, PRIMARY KEY(chat, id));
 CREATE INDEX IF NOT EXISTS entries_pos ON entries(chat, pos);
 CREATE INDEX IF NOT EXISTS entries_thread ON entries(chat, thread);
 CREATE INDEX IF NOT EXISTS entries_unknown ON entries(chat) WHERE kind='unknown';
@@ -86,6 +88,14 @@ func OpenProfile(dir string) (Store, error) {
 	// Profiles made before chats could be pinned or marked unread.
 	db.Exec(`ALTER TABLE chats ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0`)
 	db.Exec(`ALTER TABLE markers ADD COLUMN marked INTEGER NOT NULL DEFAULT 0`)
+	// Profiles made before threads. A version that does not know them leaves
+	// also at -1, and reopen looks at what it stored.
+	db.Exec(`ALTER TABLE markers ADD COLUMN seen INTEGER NOT NULL DEFAULT 0`)
+	db.Exec(`ALTER TABLE markers ADD COLUMN old_seen INTEGER NOT NULL DEFAULT 0`)
+	db.Exec(`ALTER TABLE entries ADD COLUMN also INTEGER NOT NULL DEFAULT -1`)
+	db.Exec(`CREATE INDEX IF NOT EXISTS entries_unthreaded ON entries(chat) WHERE also<0 AND reply_to<>''`)
+	db.Exec(`CREATE INDEX IF NOT EXISTS entries_by ON entries(chat, seat, agent, thread) WHERE kind='message'`)
+	db.Exec(`CREATE INDEX IF NOT EXISTS entries_mentions ON entries(chat) WHERE kind='message' AND instr(body, '"mentions":')>0`)
 	_ = os.Chmod(path, 0600)
 	s := &sqlStore{db, dir}
 	if err := reopen(s); err != nil {

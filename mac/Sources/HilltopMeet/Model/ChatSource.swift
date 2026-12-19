@@ -8,11 +8,16 @@ public protocol ChatSource: FileSource {
     func setUsualIcon(_ icon: String) async throws
 
     func chats() async throws -> [Chat]
-    /// The newest messages, or those before a position, oldest first.
-    func messages(_ chat: Chat.ID, before: Int64?, limit: Int) async throws -> [Message]
-    func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?) async throws -> Message
-    /// Up to a position, as messages are seen. Nil is everything, and takes an unread mark away too.
+    /// What shows in the chat, or one thread: the newest messages, or those before a position, oldest first.
+    /// A thread's first message always comes along with its newest.
+    func messages(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, limit: Int) async throws -> [Message]
+    /// The first message of each thread, those with something new for you first.
+    func threads(in chat: Chat.ID) async throws -> [Message]
+    /// A reply shows in its thread, and in the chat too if you say so.
+    func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool) async throws -> Message
+    /// Up to a position, as messages are seen in the chat. Nil is everything, threads included, and takes an unread mark away too.
     func read(_ chat: Chat.ID, to position: Int64?) async throws -> Chat
+    func read(thread: Message.ID, in chat: Chat.ID, to position: Int64) async throws -> Chat
     func markUnread(_ chat: Chat.ID) async throws -> Chat
     func pin(_ chat: Chat.ID, _ on: Bool) async throws -> Chat
     /// Pauses agents for everyone in the chat, or resumes them.

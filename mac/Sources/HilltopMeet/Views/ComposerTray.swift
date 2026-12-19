@@ -4,16 +4,16 @@ import SwiftUI
 struct ComposerTray: View {
     @Environment(\.motion) private var motion
     @Bindable var store: ChatStore
-    let chat: Chat
+    let place: String
     static let height: CGFloat = 64
 
     var body: some View {
-        let waiting = store.waiting(in: chat.id), adding = (store.files.adding[chat.id] ?? 0) > 0
+        let waiting = store.waiting(in: place), adding = (store.files.adding[place] ?? 0) > 0
         if !waiting.isEmpty || adding {
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(waiting) { file in
-                        WaitingTile(store: store, file: file) { store.detach(file, from: chat.id) }.transition(motion.rise)
+                        WaitingTile(store: store, file: file) { store.detach(file, from: place) }.transition(motion.rise)
                     }
                     if adding { Adding() }
                 }
@@ -87,11 +87,11 @@ private struct WaitingTile: View {
 
 /// Opens the file browser.
 struct AttachButton: View {
-    @Bindable var store: ChatStore
+    let store: ChatStore, place: String
     var body: some View {
-        ToolButton("Attach Files", symbol: "plus") { store.attaching = true }
-            .fileImporter(isPresented: $store.attaching, allowedContentTypes: [.item, .folder], allowsMultipleSelection: true) { chosen in
-                if case .success(let urls) = chosen { store.attach(urls.map(Incoming.file)) }
+        ToolButton("Attach Files", symbol: "plus") { store.attaching = place }
+            .fileImporter(isPresented: Binding { store.attaching == place } set: { if !$0, store.attaching == place { store.attaching = nil } }, allowedContentTypes: [.item, .folder], allowsMultipleSelection: true) { chosen in
+                if case .success(let urls) = chosen { store.attach(urls.map(Incoming.file), in: ChatStore.parts(place).thread) }
             }
     }
 }

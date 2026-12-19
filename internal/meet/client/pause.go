@@ -157,7 +157,8 @@ func reopen(s Store) error {
 	type entry struct{ chat, wire string }
 	var found []entry
 	err := s.View(func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT chat, wire FROM entries WHERE kind='unknown' AND wire<>'' AND json_extract(body,'$.kind') IN ('` + strings.Join(kinds, "','") + `')`)
+		rows, err := tx.Query(`SELECT chat, wire FROM entries WHERE kind='unknown' AND wire<>'' AND json_extract(body,'$.kind') IN ('` + strings.Join(kinds, "','") + `')
+			UNION ALL SELECT chat, wire FROM entries WHERE also<0 AND reply_to<>'' AND wire<>''`)
 		if err != nil {
 			return err
 		}
@@ -189,8 +190,8 @@ func reopen(s Store) error {
 					continue
 				}
 				body, _ := json.Marshal(b)
-				if _, err := tx.Exec(`UPDATE entries SET kind=?, agent=?, thread=?, reply_to=?, body=? WHERE chat=? AND id=?`,
-					kind, b.Agent, b.Thread, b.ReplyTo, string(body), ch.ID, e.ID); err != nil {
+				if _, err := tx.Exec(`UPDATE entries SET kind=?, agent=?, thread=?, reply_to=?, also=?, body=? WHERE chat=? AND id=?`,
+					kind, b.Agent, b.Thread, b.ReplyTo, b.AlsoToChat, string(body), ch.ID, e.ID); err != nil {
 					return err
 				}
 				opened = true

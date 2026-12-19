@@ -31,7 +31,7 @@ final class PrintableTests: XCTestCase {
     func testEverythingTheCommandReturnsIsMadeSafe() async throws {
         let bad = #"\u202egnp.\u2066\u0007"#
         let author = #"{"seat":"s1","agent":"F\#(bad)","name":"F\#(bad)","label":"F\#(bad)","icon":"i\#(bad)"}"#
-        let message = #"{"id":"m1","chat":"c1","pos":1,"at":1,"kind":"message","from":\#(author),"text":"one\n\ttwo\#(bad)","mentions":[\#(author)],"reply_to":{"id":"m0","from":"F\#(bad)","excerpt":"e\#(bad)"},"failed":"f\#(bad)","seen_by":["F\#(bad)"]}"#
+        let message = #"{"id":"m1","chat":"c1","pos":1,"at":1,"kind":"message","from":\#(author),"text":"one\n\ttwo\#(bad)","mentions":[\#(author)],"reply_to":{"id":"m0","from":"F\#(bad)","excerpt":"e\#(bad)"},"replies":{"count":1,"last_at":1,"from":[\#(author)]},"failed":"f\#(bad)","seen_by":["F\#(bad)"]}"#
         let member = #"{"seat":"s1","agent":"F\#(bad)","name":"F\#(bad)","label":"F\#(bad)","icon":"i\#(bad)","kind":"agent","owner":"o\#(bad)","mine":true,"state":"in","invited_by":"v\#(bad)","read_to":0}"#
         let chat = #"{"id":"c1","title":"t\#(bad)","state":"active","note":"n\#(bad)","members":[\#(member)],"last":\#(message),"unread":0,"pending":0,"head":1}"#
         let link = #"{"id":"l1","history":"now","state":"open","made_by":"b\#(bad)","for_agent":"a\#(bad)"}"#
@@ -71,8 +71,10 @@ final class PrintableTests: XCTestCase {
         check(try await one.remove(seat: "s1", from: "c1"), "remove")
         check(try await one.dismiss(agent: "x", from: "c1"), "dismiss")
         check(try await source("[\(chat)]").chats(), "chats")
-        check(try await source("[\(message)]").messages("c1", before: nil, limit: 1), "messages")
-        check(try await source(message).send("x", to: "c1", replyingTo: nil), "send")
+        check(try await source("[\(message)]").messages("c1", thread: "m0", before: nil, limit: 1), "messages")
+        check(try await source("[\(message)]").threads(in: "c1"), "threads")
+        check(try await one.read(thread: "m0", in: "c1", to: 1), "read a thread")
+        check(try await source(message).send("x", to: "c1", replyingTo: "m0", alsoToChat: true), "send")
         check(try await source(link).invite(to: "c1", sharingEverything: false), "invite")
         check(try await source("[\(link)]").links(in: "c1"), "links")
         check(try await source(invitation).look(at: "x"), "look")

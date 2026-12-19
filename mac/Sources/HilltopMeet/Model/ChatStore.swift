@@ -18,10 +18,13 @@ public final class ChatStore {
 
     public private(set) var phase = Phase.loading
     public private(set) var chats: [Chat] = [] { didSet { edits += 1 } }
-    public private(set) var messages: [Chat.ID: [Message]] = [:]
-    public private(set) var hasEarlier: [Chat.ID: Bool] = [:]
-    /// Where the line above new messages goes, fixed when the chat is opened.
-    public private(set) var newFrom: [Chat.ID: Int64] = [:]
+    // These three are kept by chat, and by `place` for a thread.
+    public private(set) var messages: [String: [Message]] = [:]
+    public private(set) var hasEarlier: [String: Bool] = [:]
+    /// Where the line above new messages goes, fixed when the chat or thread is opened.
+    public private(set) var newFrom: [String: Int64] = [:]
+    /// The first messages of threads with something new for you, in chats you have looked at.
+    var unreadThreads: [Chat.ID: [Message]] = [:]
     public private(set) var links: [Chat.ID: [InviteLink]] = [:]
     public private(set) var attention: [Chat.ID: Attention] = [:]
     /// Nil where there are no notifications, as in a build from source.
@@ -40,16 +43,21 @@ public final class ChatStore {
     /// Naming a new chat.
     public var starting = false { didSet { if !starting { looked() } } }
     public private(set) var isStarting = false
-    public var showsInfo = false { didSet { if showsInfo { refreshLinks(); refreshAttention() } } }
+    /// One panel at a time, so this closes a thread.
+    public var showsInfo = false { didSet { if showsInfo { if let id = selection, keep.threads[id] != nil { keep.threads[id] = nil }; refreshLinks(); refreshAttention() } } }
     public var adding: AddPopover?
-    /// A request from a reply to show the message it answers.
-    var original: Message.ID?
     /// The last thing that went wrong, shown until the next action.
-    public var problem: String?
+    public var problem: String? { didSet { problemThread = nil } }
+    /// The thread it went wrong in, if it did.
+    public internal(set) var problemThread: Message.ID?
+    /// Goes up each time a thread is asked for, so that its message box takes the keyboard even if it was open already.
+    public private(set) var asked = 0
     /// The window is in front, so what is on screen is being read.
-    public var isWatching = false { didSet { if isWatching { markRead(); looked() } } }
-    /// Choosing files to send.
-    public var attaching = false
+    public var isWatching = false { didSet { if isWatching { markRead(); markThreadRead(); looked() } } }
+    /// The message box files are being chosen for, by its `place`.
+    var attaching: String?
+    /// The message box that last had the keyboard.
+    @ObservationIgnored var writing: String?
     /// A picture seen up close, over everything else.
     public var viewing: Viewing? { didSet { if viewing == nil { looked() } } }
     public let files: FileShelf
@@ -69,7 +77,12 @@ public final class ChatStore {
     private var saving: Task<Void, Never>?
     private var reloading: Set<Chat.ID> = []
     private var reloadAgain: Set<Chat.ID> = []
-    private var atBottom = true
+    private(set) var atBottom = true
+    private(set) var threadAtBottom = true
+    /// A thread on its way to the screen. Nothing in it has been read yet.
+    @ObservationIgnored private var entering: String?
+    /// How far each thread has been marked read from here.
+    @ObservationIgnored private var threadRead: [String: Int64] = [:]
     /// Counts changes to `chats`, to notice one made while waiting for the list.
     @ObservationIgnored private var edits = 0
     private var iconsAsked: Set<String> = []
@@ -106,7 +119,7 @@ public final class ChatStore {
     public func run() async {
         wanted = true; cameBack = now()
         // You've seen what was below the line from last time.
-        if let id = selection { newFrom[id] = nil }
+        for place in [selection, openPlace].compactMap({ $0 }) { newFrom[place] = nil }
         await load()
         // You can leave the app while the list is on its way.
         guard wanted else { return }
@@ -141,7 +154,9 @@ public final class ChatStore {
             phase = .ready
             if selected == nil { selection = chats.contains { $0.id == keep.selection } ? keep.selection : restsOnList ? nil : chats.first?.id }
             giveIcons()
+            await moveOldReplies()
             if let id = selection { await reload(id) }
+            if let place = openPlace { await reload(place) }
         } catch { if phase != .ready { phase = .failed(ChatProblem.of(error).message) } }
     }
 
@@ -152,7 +167,10 @@ public final class ChatStore {
             insert(m)
         case .changed(let chat):
             update(chat)
-            if chat.id == selection { await reload(chat.id) } else { messages[chat.id] = nil }
+            if chat.id == selection {
+                await reload(chat.id)
+                if let place = openPlace { await reload(place) }
+            } else { drop(chat.id) }
         case .wake(let id, let wake):
             if isLooking(at: id) { return }
             if let notice = Notice(id, wake) { notifier?.show(notice) }
@@ -199,13 +217,26 @@ public final class ChatStore {
     /// It can come with the list or one by one after you're back, so what counts is when it was said.
     /// The first one puts the line there, and it stays while the rest arrive and are read.
     private func markMissed() {
-        guard let chat = selected, chat.isActive, newFrom[chat.id] == nil, chat.unread > 0, let me = chat.me,
-              let first = messages[chat.id]?.first(where: { ($0.pos ?? 0) > me.readTo && $0.isTalk && $0.from?.isMe != true }), first.date < cameBack else { return }
-        newFrom[chat.id] = me.readTo
+        if let chat = selected, chat.isActive, chat.unread > 0, let me = chat.me { markMissed(in: chat.id, after: me.readTo) }
+    }
+    /// The same for the open thread, which has been read up to a place of its own. Its first message says how far, so this is for when that was just fetched.
+    private func markMissedReplies() {
+        if let place = openPlace, selected?.isActive == true, let replies = messages[place]?.first?.replies, replies.isUnread, let read = replies.readTo { markMissed(in: place, after: read) }
+    }
+    private func markMissed(in place: String, after read: Int64) {
+        guard newFrom[place] == nil, let first = firstNew(in: place, after: read), first.date < cameBack else { return }
+        newFrom[place] = read
+    }
+    private func firstNew(in place: String, after read: Int64) -> Message? {
+        messages[place]?.first { ($0.pos ?? 0) > read && $0.isTalk && $0.from?.isMe != true }
+    }
+    /// What is unread in a chat may all be in its threads. Then the chat has no line, or the next thing said would get one.
+    private func dropLine() {
+        if let id = selection, let from = newFrom[id], messages[id] != nil, firstNew(in: id, after: from) == nil { newFrom[id] = nil }
     }
 
-    private func received(_ m: Message) {
-        guard selection == m.chat, atBottom, !starting, joining == nil else { return }
+    private func received(_ m: Message, in place: String) {
+        guard selection == m.chat, place == m.chat ? atBottom : place == openPlace && threadAtBottom, !starting, joining == nil else { return }
         let time = ContinuousClock.now
         defer { lastDelivery = time }
         // Don't replay a burst of messages while catching up.
@@ -213,41 +244,56 @@ public final class ChatStore {
         arrival = (m.id, time)
     }
 
-    func remove(_ m: Message) { messages[m.chat]?.removeAll { $0.id == m.id } }
+    func remove(_ m: Message) {
+        for place in messages.keys where Self.parts(place).chat == m.chat { messages[place]?.removeAll { $0.id == m.id } }
+    }
     func insert(_ m: Message) {
         files.arrived(m)
-        // A chat that isn't loaded is read whole when it is opened.
-        guard var list = messages[m.chat] else { return }
+        if m.showsInChat { insert(m, in: m.chat) }
+        if m.isTalk { insert(m, in: Self.place(m.chat, m.threadID)) }
+    }
+    private func insert(_ m: Message, in place: String) {
+        // What isn't loaded is read whole when it is opened.
+        guard var list = messages[place] else { return }
         if let i = list.firstIndex(where: { $0.id == m.id }) {
-            list[i] = m
+            let replies = m.replies ?? list[i].replies // an event leaves them out
+            list[i] = m; list[i].replies = replies
         } else {
-            if m.from?.isMe != true { received(m) }
+            if m.from?.isMe != true { received(m, in: place) }
             // Streamed entries normally arrive in order. Only sort if a
             // pending message or an older entry could change that order.
             if let pos = m.pos, let last = list.last?.pos, pos > last {
-                messages[m.chat]?.append(m)
+                messages[place]?.append(m)
                 return
             }
             list.append(m)
         }
-        messages[m.chat] = Self.ordered(list)
-        settle(m.chat)
+        messages[place] = Self.ordered(list)
+        settle(place)
     }
 
     /// Takes away each placeholder whose message has arrived, whichever way it came.
-    private func settle(_ id: Chat.ID) {
+    private func settle(_ place: String) {
         guard !known.isEmpty else { return }
-        for place in messages[id] ?? [] where place.isPlaceholder {
-            guard let before = known[place.id], let real = messages[id]?.first(where: {
-                !$0.isPlaceholder && !before.contains($0.id) && $0.from?.isMe == true && $0.text == place.text && $0.files?.map(\.size) == place.files?.map(\.size)
+        for words in messages[place] ?? [] where words.isPlaceholder {
+            guard let before = known[words.id], let real = messages[place]?.first(where: {
+                !$0.isPlaceholder && !before.contains($0.id) && $0.from?.isMe == true && $0.text == words.text && $0.files?.map(\.size) == words.files?.map(\.size)
             }) else { continue }
-            files.carry(place, to: real)
-            messages[id]?.removeAll { $0.id == place.id }
-            if arrival?.id == place.id { arrival?.id = real.id }
-            known[place.id] = nil
+            messages[place]?.removeAll { $0.id == words.id }
+            if arrival?.id == words.id { arrival?.id = real.id }
+            // A reply also sent to the chat has one in each.
+            let last = !messages.values.contains { $0.contains { $0.id == words.id } }
+            files.carry(words, to: real, last: last)
+            if last { known[words.id] = nil }
             // One message answers for one placeholder, so saying the same thing twice shows twice.
-            for other in known.keys { known[other]?.insert(real.id) }
+            for other in known.keys where other != words.id { known[other]?.insert(real.id) }
         }
+    }
+
+    /// Forgets what was loaded of a chat, to read it whole when it is opened again.
+    private func drop(_ id: Chat.ID) {
+        for place in messages.keys where Self.parts(place).chat == id { messages[place] = nil }
+        unreadThreads[id] = nil
     }
 
     /// In the chat's order, then what is still waiting to go.
@@ -258,60 +304,88 @@ public final class ChatStore {
         }.map(\.element)
     }
 
-    /// Fetches what is on screen. Overlapping requests for one chat become one more afterwards.
-    func reload(_ id: Chat.ID) async {
-        guard !reloading.contains(id) else { reloadAgain.insert(id); return }
-        reloading.insert(id)
+    /// Fetches what is on screen. Overlapping requests for one chat or thread become one more afterwards.
+    func reload(_ place: String) async {
+        guard !reloading.contains(place) else { reloadAgain.insert(place); return }
+        reloading.insert(place)
+        let (id, thread) = Self.parts(place)
         repeat {
-            reloadAgain.remove(id)
-            if let fresh = try? await source.messages(id, before: nil, limit: Self.page) {
-                let now = messages[id] ?? [], first = fresh.compactMap(\.pos).min() ?? 0
+            reloadAgain.remove(place)
+            do {
+                let fresh = try await source.messages(id, thread: thread, before: nil, limit: Self.page)
+                // A thread's first message leads, however many replies there are between it and the newest.
+                let lead = thread == nil ? [] : Array(fresh.prefix(1)), page = fresh.dropFirst(lead.count)
+                let now = (messages[place] ?? []).filter { $0.id != lead.first?.id }, first = page.compactMap(\.pos).min() ?? 0
                 // Earlier pages stay, as long as they still meet the newest one.
                 let meets = now.contains { ($0.pos ?? -1) >= first }
                 let earlier = fresh.count >= Self.page && meets ? now.filter { ($0.pos ?? .max) < first } : []
                 // Words on their way out stay until the command knows about them.
-                messages[id] = earlier + fresh + now.filter(\.isPlaceholder)
-                if earlier.isEmpty { hasEarlier[id] = fresh.count >= Self.page }
-                settle(id)
+                messages[place] = lead + earlier + page + now.filter(\.isPlaceholder)
+                if earlier.isEmpty { hasEarlier[place] = fresh.count >= Self.page }
+                if thread != nil { told[place] = fresh.compactMap(\.pos).max() }
+                settle(place)
+                if entering == place, let replies = lead.first?.replies {
+                    newFrom[place] = replies.isUnread ? replies.readTo : nil
+                }
+            } catch {
+                // A thread that is no longer here, as after being let back in.
+                if thread != nil, keep.threads[id] == thread, ChatProblem.of(error).code == "no_message" { keep.threads[id] = nil }
             }
-        } while reloadAgain.contains(id)
-        reloading.remove(id)
-        if id == selection { markMissed(); markRead() }
+        } while reloadAgain.contains(place)
+        reloading.remove(place)
+        if entering == place { entering = nil }
+        if place == selection { dropLine(); markMissed(); markRead() } else if place == openPlace { markMissedReplies(); markThreadRead() }
+        if thread == nil { await refreshThreads(id) }
     }
 
-    /// When following a reply, gather the intervening pages before changing
-    /// the transcript so it only has to lay out and scroll once.
-    func loadEarlier(_ id: Chat.ID, through target: Message.ID? = nil) async {
-        guard var first = messages[id]?.first(where: { $0.pos != nil })?.pos else { return }
-        if let target, messages[id]?.contains(where: { $0.id == target }) == true { return }
-        var pages: [[Message]] = []
-        let limit = target == nil ? Self.page : 1000
-        repeat {
-            guard let page = try? await source.messages(id, before: first, limit: limit),
-                  !Task.isCancelled, id == selection else { return }
-            pages.append(page)
-            guard let target, page.count == limit, !page.contains(where: { $0.id == target }),
-                  let next = page.first?.pos, next < first else { break }
-            first = next
-        } while true
-        let known = Set((messages[id] ?? []).map(\.id))
-        messages[id] = pages.reversed().joined().filter { !known.contains($0.id) } + (messages[id] ?? [])
-        hasEarlier[id] = pages.last?.count == limit
+    func loadEarlier(_ place: String) async {
+        let (id, thread) = Self.parts(place), lead = thread == nil ? 0 : 1
+        guard let first = messages[place]?.dropFirst(lead).first(where: { $0.pos != nil })?.pos,
+              let page = try? await source.messages(id, thread: thread, before: first, limit: Self.page),
+              !Task.isCancelled, id == selection, let now = messages[place] else { return }
+        let known = Set(now.map(\.id))
+        messages[place] = now.prefix(lead) + page.filter { !known.contains($0.id) } + now.dropFirst(lead)
+        hasEarlier[place] = page.count == Self.page
     }
 
     private func opened() {
-        problem = nil; adding = nil; original = nil; viewing = nil; atBottom = true
+        problem = nil; adding = nil; viewing = nil; atBottom = true
         arrival = nil; lastDelivery = nil
         guard let id = selection else { if restsOnList { keep.selection = nil }; return }
         starting = false
         keep.selection = id
         if let chat = selected, let me = chat.me, chat.unread > 0 { newFrom[id] = me.readTo } else { newFrom[id] = nil }
-        if showsInfo { refreshLinks(); refreshAttention() }
-        if messages[id] == nil { Task { await reload(id) } } else { markRead() }
+        if thread != nil { showsInfo = false; enter() } else if showsInfo { refreshLinks(); refreshAttention() }
+        if messages[id] == nil || newFrom[id] != nil { Task { await reload(id) } } else { markRead() }
     }
 
-    /// Opens a chat from its notification.
-    public func open(notified id: Chat.ID) { if chats.contains(where: { $0.id == id }) { show(id) } }
+    /// Opens a thread beside the chat, with its message box ready.
+    public func openThread(_ id: Message.ID) {
+        guard let chat = selection else { return }
+        browsing = false; showsInfo = false; problem = nil
+        asked += 1
+        guard keep.threads[chat] != id else { return }
+        keep.threads[chat] = id
+        enter()
+    }
+    public func closeThread() { if let chat = selection, keep.threads[chat] != nil { keep.threads[chat] = nil } }
+    /// What Esc does in a message box.
+    func closePanel() { closeThread(); showsInfo = false }
+
+    private func enter() {
+        guard let place = openPlace, let chat = selection else { return }
+        threadAtBottom = true; newFrom[place] = nil; entering = place
+        // The message you point at is there at once.
+        if messages[place] == nil, let first = messages[chat]?.first(where: { $0.id == thread }) { messages[place] = [first] }
+        Task { await reload(place) }
+    }
+
+    /// Opens a chat from its notification, with the thread it was about.
+    public func open(notified id: Chat.ID, thread: Message.ID? = nil) {
+        guard chats.contains(where: { $0.id == id }) else { return }
+        show(id)
+        if let thread { openThread(thread) }
+    }
     func show(_ id: Chat.ID) { joining = nil; starting = false; browsing = false; selection = id; unmark(id) }
 
     /// Opens the chat above or below in the list.
@@ -327,7 +401,9 @@ public final class ChatStore {
     // MARK: Reading
 
     /// Reading something is enough to mark it read: the window is in front and scrolled to the newest message.
-    func scrolled(toBottom: Bool) { atBottom = toBottom; if toBottom { markRead() } }
+    func scrolled(toBottom: Bool, inThread: Bool = false) {
+        if inThread { threadAtBottom = toBottom; if toBottom { markThreadRead() } } else { atBottom = toBottom; if toBottom { markRead() } }
+    }
 
     public func isLooking(at id: Chat.ID) -> Bool { isWatching && selection == id && joining == nil && !starting }
     /// Seeing the chat answers its notification.
@@ -339,6 +415,16 @@ public final class ChatStore {
         guard isWatching, atBottom, joining == nil, !starting, let chat = selected, chat.isActive, let me = chat.me, messages[chat.id] != nil,
               chat.head > me.readTo else { return }
         reading = Task { if let after = try? await source.read(chat.id, to: chat.head) { merge(after) } }
+    }
+
+    /// How far the command has said what is new in a thread. Reading past that would lose the line above it.
+    @ObservationIgnored private var told: [String: Int64] = [:]
+    /// The same for the open thread. Reading the chat says nothing about it.
+    private func markThreadRead() {
+        guard isWatching, threadAtBottom, joining == nil, !starting, let chat = selected, chat.isActive, let thread, let place = openPlace, entering != place,
+              let told = told[place], let last = messages[place]?.dropFirst().last(where: { ($0.pos ?? .max) <= told && $0.from?.isMe != true })?.pos, last > threadRead[place] ?? 0 else { return }
+        threadRead[place] = last
+        Task { if let after = try? await source.read(thread: thread, in: chat.id, to: last) { merge(after); await refreshThreads(chat.id) } }
     }
 
     /// Going to a chat answers the reminder to come back to it. A chat marked while it is open keeps its mark until then.
@@ -373,29 +459,33 @@ public final class ChatStore {
 
     // MARK: Talking
 
-    public func send() async {
+    /// Sends what is written in the chat, or in one of its threads.
+    public func send(in thread: Message.ID? = nil) async {
         guard let chat = selected, chat.isActive, let me = chat.me else { return }
+        let place = Self.place(chat.id, thread)
         // A picture pasted a moment ago goes with the words.
-        await files.copying[chat.id]?.value
-        let text = keep.drafts[chat.id] ?? "", reply = keep.replies[chat.id], carried = waiting(in: chat.id)
+        await files.copying[place]?.value
+        let text = keep.drafts[place] ?? "", carried = waiting(in: place), also = thread != nil && keep.alsoToChat.contains(place)
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !carried.isEmpty else { return }
         problem = nil
         // On screen at once. The command may be waiting on a slow connection.
-        let quoted = reply.flatMap { id in messages[chat.id]?.first { $0.id == id } }
+        let quoted = thread == nil ? nil : messages[place]?.first, places = also ? [place, chat.id] : [place]
         let placeholder = Message(id: Message.placeholder + UUID().uuidString, chat: chat.id, at: now().milliseconds, kind: "message",
                                   from: Author(seat: me.seat, name: me.name, label: me.label, icon: me.icon, mine: true), text: text.printable(lines: true),
-                                  replyTo: quoted.map { .init(id: $0.id, from: $0.from?.label, excerpt: $0.gist) }, pending: true,
+                                  replyTo: quoted.map { .init(id: $0.id, from: $0.from?.label, excerpt: $0.gist) }, thread: thread, inChat: thread == nil || also, pending: true,
                                   files: carried.isEmpty ? nil : carried.map(\.attachment), summary: Message.summary(carried.map(\.attachment)))
-        known[placeholder.id] = Set((messages[chat.id] ?? []).map(\.id))
-        received(placeholder)
-        messages[chat.id, default: []].append(placeholder)
-        keep.drafts[chat.id] = nil; keep.replies[chat.id] = nil; keep.files[chat.id] = nil
-        newFrom[chat.id] = nil
+        known[placeholder.id] = Set(places.flatMap { messages[$0] ?? [] }.map(\.id))
+        for place in places {
+            received(placeholder, in: place)
+            messages[place, default: []].append(placeholder)
+            newFrom[place] = nil
+        }
+        keep.drafts[place] = nil; keep.files[place] = nil; keep.alsoToChat.remove(place)
         do {
-            let sent = carried.isEmpty ? try await source.send(text, to: chat.id, replyingTo: reply)
-                : try await source.send(text, files: carried.map(place), to: chat.id, replyingTo: reply)
+            let sent = carried.isEmpty ? try await source.send(text, to: chat.id, replyingTo: thread, alsoToChat: also)
+                : try await source.send(text, files: carried.map(self.place), to: chat.id, replyingTo: thread, alsoToChat: also)
             files.carry(placeholder, to: sent); drop(carried)
-            messages[chat.id]?.removeAll { $0.id == placeholder.id }
+            for place in places { messages[place]?.removeAll { $0.id == placeholder.id } }
             if known.removeValue(forKey: placeholder.id) != nil { for other in known.keys { known[other]?.insert(sent.id) } }
             if arrival?.id == placeholder.id { arrival?.id = sent.id }
             insert(sent)
@@ -403,23 +493,13 @@ public final class ChatStore {
             if !chat.isJustYou { notifier?.ask() }
         } catch {
             // Give the words and files back, before anything added since.
-            messages[chat.id]?.removeAll { $0.id == placeholder.id }
+            for place in places { messages[place]?.removeAll { $0.id == placeholder.id } }
             known[placeholder.id] = nil
-            keep.drafts[chat.id] = [text, keep.drafts[chat.id] ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
-            keep.replies[chat.id] = keep.replies[chat.id] ?? reply
-            if !carried.isEmpty { keep.files[chat.id] = carried + waiting(in: chat.id) }
-            problem = ChatProblem.of(error).message
+            keep.drafts[place] = [text, keep.drafts[place] ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
+            if !carried.isEmpty { keep.files[place] = carried + waiting(in: place) }
+            if also { keep.alsoToChat.insert(place) }
+            problem = ChatProblem.of(error).message; problemThread = thread
         }
-    }
-
-    public func reply(to id: Message.ID?) { browsing = false; if let chat = selection { keep.replies[chat] = id } }
-
-    /// Answers the newest message, then the one before it each time it is asked again.
-    public func replyToPrevious() {
-        guard let chat = selected, chat.isActive else { return }
-        let talk = (messages[chat.id] ?? []).filter { $0.isTalk && $0.pos != nil }
-        let i = talk.firstIndex { $0.id == keep.replies[chat.id] } ?? talk.count
-        if i > 0 { browsing = false; keep.replies[chat.id] = talk[i - 1].id }
     }
 
     // MARK: Starting and joining
@@ -609,9 +689,10 @@ public final class ChatStore {
         guard let chat = selected, !chat.isActive else { return }
         do {
             try await source.forget(chat.id)
-            chats.removeAll { $0.id == chat.id }; messages[chat.id] = nil
-            keep.drafts[chat.id] = nil; keep.replies[chat.id] = nil; keep.nameDrafts[chat.id] = nil
-            drop(waiting(in: chat.id)); keep.files[chat.id] = nil
+            chats.removeAll { $0.id == chat.id }; drop(chat.id)
+            for place in keep.drafts.keys where Self.parts(place).chat == chat.id { keep.drafts[place] = nil; keep.alsoToChat.remove(place) }
+            for place in keep.files.keys where Self.parts(place).chat == chat.id { drop(waiting(in: place)); keep.files[place] = nil }
+            keep.threads[chat.id] = nil; keep.replies[chat.id] = nil; keep.nameDrafts[chat.id] = nil
             selection = restsOnList ? nil : chats.first?.id
         } catch { problem = ChatProblem.of(error).message }
     }

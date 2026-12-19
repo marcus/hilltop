@@ -38,6 +38,8 @@ Open the link from a second profile with `HILLTOP_HOME=/tmp/sam bin/hilltop join
 
 When `automatic_title` is true, `title` shows the other members’ names or “New chat” while you’re alone. It changes as members come and go. Use the ID in commands. Only a title someone chose goes in a link. For an unnamed chat, `look` returns an empty `title` and text like “Robin invited you to a chat”.
 
+`unread` counts messages in the chat and replies in threads this member is part of. `unread_threads` is how many threads have some of those, and is left out when none do. `last` and `last_at` look in the same places.
+
 `changed` goes up whenever the chat changes. When two summaries cross, the one with the lower number is older.
 
 `pinned_at` is when the chat was pinned and `marked_unread` is true after `unread`. Each is left out otherwise. Both belong to this profile and are never sent. `chats` lists pinned chats first, in the order they were pinned.
@@ -53,17 +55,22 @@ When `automatic_title` is true, `title` shows the other members’ names or “N
  "kind":"agent","owner":"Sam","mine":true,"state":"in","invited_by":"Robin","read_to":12,"can_remove":false}
 ```
 
-A person and their agents share a `seat`. `agent` is empty for the person. `read_to` drives "Seen by".
+A person and their agents share a `seat`. `agent` is empty for the person. `read_to` is how far they have read in the chat.
 
-**Message** (`messages`, `send`, `catch-up`, `listen`):
+**Message** (`messages`, `threads`, `send`, `catch-up`, `listen`):
 
 ```json
 {"id":"…","chat":"…","pos":12,"at":1797622469460,"kind":"message",
  "from":{"seat":"…","agent":"","name":"Sam","label":"Sam","icon":"bird-2","mine":false},
  "text":"…","mentions":[Author],"reply_to":{"id":"…","from":"Robin","excerpt":"…"},
- "thread":"…","pending":false,"failed":"","seen_by":["Robin"],
+ "thread":"…","in_chat":true,"replies":{"count":3,"last_at":1797622510022,"from":[Author],"unread":2,"read_to":15},
+ "pending":false,"failed":"","seen_by":["Robin"],
  "files":[File],"summary":"2 pictures","fetch":"fetch CHAT MESSAGE"}
 ```
+
+`thread` is the ID of the first message in the thread. `in_chat` is false for a reply that shows only there, so `messages CHAT` leaves it out and `messages CHAT --thread ID` has it. ID can be any message in the thread. The first message always comes along, unless `--before` asks for the replies in between.
+
+`replies` is on a thread’s first message, in `messages` and `threads`. `from` has up to three authors, the latest first. `failed` counts replies from this computer that could not be sent, which `count` leaves out. `unread` counts what this member hasn’t read, when the thread is theirs. `read_to` is the position before the first of those. For someone who can’t see a thread’s first message, the first reply they can see takes its place and is `in_chat`. [Threads](../../plans/active/threads.md) explains the rules.
 
 `kind` is `message`, `joined`, `left`, `removed`, `title`, `agent`, `pause`, `unknown` or `unverified`. Every kind has `text` ready to show, such as "Lee joined, invited by Sam", "Robin paused agents" or "Update Hilltop to see this". A message waiting to be sent has `pending` and no `pos`. `failed` says why one could not be sent. `retry` tries again and `take-back` drops it.
 
@@ -115,14 +122,18 @@ An app draws a picture from `fetch CHAT MESSAGE FILE --preview small`, never fro
 | `changed` | `{chat, view}`. Anything else about a chat changed. `view` is its new Chat. |
 | `progress` | `{chat, progress:{message, file, done, total}}`. How much of a file has gone, at most ten times a second. |
 | `connection` | `{server, online}`. The first result for each server is always sent, then every change. |
-| `wake` | `{chat, wake:{agent, title, reason, messages, next}}`. Only with `--as AGENT`, or with `--wake-me` for the person, when `agent` is missing. |
+| `wake` | `{chat, wake:{agent, title, reason, messages, next, thread, answer}}`. Only with `--as AGENT`, or with `--wake-me` for the person, when `agent` is missing. |
 
 `listen` holds one stream open to each server and asks nothing while nothing happens. It also notices what other processes write to the profile, so a message sent from a terminal reaches the app. Files that are waiting go up beside all of this and never hold it up.
 
+## Reading
+
+`catch-up CHAT` returns everything unread, from the chat and from threads, and marks it all read. `read CHAT` marks it without printing. An app that follows what someone has on screen uses `read CHAT --to POS` for the chat, which leaves threads as they are, and `read CHAT --thread ID --to POS` for one thread. A reply that was also sent to the chat is read in either place. Answering a message marks its thread read that far.
+
 ## Agents
 
-An agent passes `--as NAME`, or sets `HILLTOP_AS`. `listen --as NAME --wakes` prints only that agent's wakes. A wake's `reason` is `joined`, `mention`, `reply`, `thread` or `message`, and `next` is the command to run. A message that carries files lists them, and its `fetch` is the command that gets them. Each wake is emitted once, even when two listeners run for the same agent. `wake CHAT --as NAME MODE` changes what wakes it.
+An agent passes `--as NAME`, or sets `HILLTOP_AS`. `listen --as NAME --wakes` prints only that agent's wakes. A wake's `reason` is `joined`, `mention`, `reply`, `thread` or `message`, and `next` is the command to run. `thread` is there when that happened in a thread. `answer` is the command that answers in the same place, without the text. When another agent’s reply caused the wake, it answers the thread rather than that agent, so two agents don’t keep waking each other. A message that carries files lists them, and its `fetch` is the command that gets them. Each wake is emitted once, even when two listeners run for the same agent. `wake CHAT --as NAME MODE` changes what wakes it.
 
 While agents are paused in a chat, only a `mention` wakes one, whatever its mode. A message written during a pause never wakes an agent on its own, even one whose computer was asleep until after agents were resumed. It stays unread for the next catch-up. `agents_paused` is true on the wake, on the answer to `wake CHAT --as NAME` and on `catch-up`, so an agent can tell. Pausing never changes what notifies a person.
 
-The same rules decide what notifies a person. `wake CHAT` without `--as` shows or changes it, and an app listens with `--wake-me`. The modes are `everything`, `people` (what any person writes, and whatever mentions or replies to you), `threads`, `mentions` and `nothing`. Until someone chooses, a chat of up to four members notifies them of everything and a larger one uses `people`, so agents talking among themselves don't drown out friends. Nothing you have already read, and nothing you wrote, notifies you.
+The same rules decide what notifies a person. `wake CHAT` without `--as` shows or changes it, and an app listens with `--wake-me`. The modes are `everything`, `people` (what any person writes in the chat or in a thread you’re part of, and whatever mentions or replies to you), `threads`, `mentions` and `nothing`. Until someone chooses, a chat of up to four members notifies them of everything and a larger one uses `people`, so agents talking among themselves don't drown out friends. Nothing you have already read, and nothing you wrote, notifies you.

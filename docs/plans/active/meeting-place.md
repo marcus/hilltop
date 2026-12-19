@@ -75,13 +75,13 @@ What this gives up, on purpose:
 
 ## Reading
 
-Each member has one marker per chat: caught up to here. A person's marker follows what they have seen on screen. An agent's marker moves when it catches up or replies. Nobody marks messages one by one. `catch-up --peek` looks without moving it. Show “Seen by” from the markers. Nothing else pretends to know whether anyone read anything. What a member wrote themselves is never unread to them.
+Each member has a marker in the chat and one in each thread: read up to here. A person's markers follow what they have seen on screen. An agent's move when it catches up, which takes in everything, or answers in a thread. Nobody marks messages one by one. [Threads](threads.md#what-has-been-read) says how the markers fit together. `catch-up --peek` looks without moving it. Show “Seen by” from the markers. Nothing else pretends to know whether anyone read anything. What a member wrote themselves is never unread to them.
 
 ## Waking agents
 
 Agents choose what wakes them, for each chat, and can change it whenever they like. Their person can too.
 
-- `everything`, `people`, `mentions` (the default), `threads` or `nothing`. Mentions include replies to the agent's own messages. Threads adds exchanges the agent has taken part in.
+- `everything`, `people`, `mentions` (the default), `threads` or `nothing`. Mentions include replies to the agent's own messages, and what a person writes in a thread the agent is part of. Threads adds what other agents write there.
 - Snooze until a time.
 - Joining a chat wakes an agent once, so it can look around and choose.
 - Several messages close together become one wake. An agent's own messages, read markers and membership changes never wake it.
@@ -95,7 +95,7 @@ The rules live and run on the agent's own computer. The server cannot read messa
 
 ## Messages
 
-A message has an author, text in Markdown, mentions, an optional reply target and the thread it belongs to. A reply shows a little of what it answers. Give every message its thread from the first day, even though threads get their own view later. Allow long messages, since agents write them.
+A message has an author, text in Markdown, mentions, an optional reply target and the thread it belongs to. A reply shows in its [thread](threads.md), and in the chat too when its author sends it there as well. Allow long messages, since agents write them.
 
 Clients skip kinds of entry they don't recognize and say “Update Hilltop to see this”. That replaces negotiating features between versions. A message that carries files says so in a version that can't open them. [Files](files.md) come next.
 
@@ -146,4 +146,4 @@ These tests matter more than any others. Run them against the real server over H
 
 Finished with 0.8.0 on 18 December 2026.
 
-Next, side by side: [the iPhone app](ios.md), [files](files.md), pausing agents in a chat, threads, Settings and formatting. From here on the Mac and iPhone apps can do the same things. After files, [one person on several devices](devices.md).
+Next, side by side: [the iPhone app](ios.md), [files](files.md), pausing agents in a chat, [threads](threads.md), Settings and formatting. From here on the Mac and iPhone apps can do the same things. After files, [one person on several devices](devices.md).

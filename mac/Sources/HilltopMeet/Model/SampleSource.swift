@@ -18,7 +18,10 @@ public actor SampleSource: ChatSource {
 
     public init(name: String = "", chats: [Chat] = [], messages: [Chat.ID: [Message]] = [:], shut: ChatProblem? = nil, now: @escaping @Sendable () -> Date = { Date() }) {
         self.shut = shut; self.now = now; me = Profile(name: name, server: "https://chat.example.org"); list = chats; talk = messages
+        for m in messages.values.joined() { threadRead[m.threadID] = max(threadRead[m.threadID] ?? 0, m.pos ?? 0) }
     }
+    /// How far each thread has been read.
+    private var threadRead: [Message.ID: Int64] = [:]
 
     /// Keeps sends from answering, though they have arrived, like a slow connection.
     func hold(_ on: Bool) { if on { held = [] } else { held?.forEach { $0.resume() }; held = nil } }
@@ -62,9 +65,11 @@ public actor SampleSource: ChatSource {
     private func emit(_ event: ChatEvent) { listeners.values.forEach { $0.yield(event) } }
     private func changed(_ i: Int) -> Chat { emit(.changed(list[i])); return list[i] }
 
-    private func post(_ i: Int, kind: String, from: Author?, text: String, replyTo: Message.Reply? = nil, files: [Attachment]? = nil) -> Message {
+    private func post(_ i: Int, kind: String, from: Author?, text: String, replyTo: Message? = nil, alsoToChat: Bool = false, files: [Attachment]? = nil) -> Message {
         list[i].head += 1; list[i].lastAt = now().milliseconds
-        let m = Message(id: id("m"), chat: list[i].id, pos: list[i].head, at: list[i].lastAt!, kind: kind, from: from, text: text, replyTo: replyTo, files: files, summary: files.flatMap(Message.summary))
+        let m = Message(id: id("m"), chat: list[i].id, pos: list[i].head, at: list[i].lastAt!, kind: kind, from: from, text: text,
+                        replyTo: replyTo.map { .init(id: $0.id, from: $0.from?.label, excerpt: $0.gist) }, thread: replyTo?.threadID, inChat: replyTo == nil || alsoToChat,
+                        files: files, summary: files.flatMap(Message.summary))
         talk[list[i].id, default: []].append(m)
         if m.isTalk { list[i].last = m }
         emit(.message(m))
@@ -78,11 +83,29 @@ public actor SampleSource: ChatSource {
         _ = post(i, kind: "joined", from: nil, text: "\(member.label) joined")
         _ = changed(i)
     }
-    func say(_ text: String, as member: Member, in chat: Chat.ID) throws {
+    public func say(_ text: String, as member: Member, in chat: Chat.ID, replyingTo: Message.ID? = nil, alsoToChat: Bool = false) throws {
         let i = try index(chat)
-        _ = post(i, kind: "message", from: Author(seat: member.seat, agent: member.agent, name: member.name, label: member.label, icon: member.icon), text: text)
-        list[i].unread += 1
+        _ = post(i, kind: "message", from: Author(seat: member.seat, agent: member.agent, name: member.name, label: member.label, icon: member.icon), text: text,
+                 replyTo: talk[chat]?.first { $0.id == replyingTo }, alsoToChat: alsoToChat)
+        list[i].unread += 1; list[i].unreadThreads = unreadThreads(chat)
         _ = changed(i)
+    }
+
+    private func replies(to first: Message) -> Replies? {
+        let mine = (talk[first.chat] ?? []).filter { $0.threadID == first.id && $0.id != first.id }, read = threadRead[first.id] ?? 0
+        let all = mine.filter { ($0.failed ?? "").isEmpty }, failed = mine.count - all.count
+        guard let last = all.last ?? mine.last else { return nil }
+        var from: [Author] = []
+        for a in all.reversed().compactMap(\.from) where from.count < 3 && !from.contains(where: { $0.id == a.id }) { from.append(a) }
+        let here = list.first { $0.id == first.chat }?.isActive == true
+        let new = all.filter { here && ($0.pos ?? 0) > read && $0.from?.isMe != true }
+        return Replies(count: all.count, failed: failed > 0 ? failed : nil, lastAt: last.at, from: from, unread: new.isEmpty ? nil : new.count, readTo: new.first?.pos.map { $0 - 1 })
+    }
+    private func summed(_ m: Message) -> Message { var m = m; if m.isTalk, m.threadID == m.id { m.replies = replies(to: m) }; return m }
+    private func unreadThreads(_ chat: Chat.ID) -> Int? { let n = threads(in: chat).filter { $0.replies?.isUnread == true }.count; return n > 0 ? n : nil }
+    public func threads(in chat: Chat.ID) -> [Message] {
+        let all = (talk[chat] ?? []).map(summed).filter { $0.replies != nil }.sorted { $0.replies!.lastAt > $1.replies!.lastAt }
+        return all.filter { $0.replies!.isUnread } + all.filter { !$0.replies!.isUnread }
     }
 
     public func profile() -> Profile { me }
@@ -102,19 +125,24 @@ public actor SampleSource: ChatSource {
         }
     }
     public func chats() throws -> [Chat] { if let shut { throw shut }; return list }
-    public func messages(_ chat: Chat.ID, before: Int64?, limit: Int) -> [Message] {
-        Array((talk[chat] ?? []).filter { before == nil || ($0.pos ?? .max) < before! }.suffix(limit))
+    public func messages(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, limit: Int) throws -> [Message] {
+        let all = talk[chat] ?? [], id = thread.map { t in all.first { $0.id == t }?.threadID ?? t }
+        let place = all.filter { id == nil ? $0.showsInChat : $0.isTalk && $0.threadID == id }
+        if thread != nil, place.isEmpty { throw ChatProblem(code: "no_message", message: "No message here has that ID.") }
+        var page = Array(place.filter { before == nil || ($0.pos ?? .max) < before! }.suffix(limit))
+        if thread != nil, before == nil, page.first?.id != place.first?.id { page[0] = place[0] }
+        return page.map(summed)
     }
-    public func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?) async throws -> Message {
+    public func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool) async throws -> Message {
         try check()
         let i = try index(chat), m = list[i].me!
-        let quoted = talk[chat]?.first { $0.id == replyingTo }.map { Message.Reply(id: $0.id, from: $0.from?.label, excerpt: $0.text) }
-        let sent = post(i, kind: "message", from: Author(seat: m.seat, name: m.name, label: m.label, icon: m.icon, mine: true), text: text, replyTo: quoted)
+        let answered = talk[chat]?.first { $0.id == replyingTo }
+        let sent = post(i, kind: "message", from: Author(seat: m.seat, name: m.name, label: m.label, icon: m.icon, mine: true), text: text, replyTo: answered, alsoToChat: alsoToChat)
         _ = changed(i)
         if held != nil { await withCheckedContinuation { held?.append($0) } }
         return sent
     }
-    public func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?) async throws -> Message {
+    public func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool) async throws -> Message {
         try check()
         let i = try index(chat), m = list[i].me!
         var carried: [Attachment] = []
@@ -125,7 +153,8 @@ public actor SampleSource: ChatSource {
             let kept = WaitingRoom.place(file, in: FileManager.default.temporaryDirectory.appendingPathComponent("Hilltop sample"))
             a.path = kept.path; shelf[a.id] = kept; carried.append(a)
         }
-        let sent = post(i, kind: "message", from: Author(seat: m.seat, name: m.name, label: m.label, icon: m.icon, mine: true), text: text, files: carried)
+        let sent = post(i, kind: "message", from: Author(seat: m.seat, name: m.name, label: m.label, icon: m.icon, mine: true), text: text,
+                        replyTo: talk[chat]?.first { $0.id == replyingTo }, alsoToChat: alsoToChat, files: carried)
         _ = changed(i)
         if held != nil { await withCheckedContinuation { held?.append($0) } }
         return sent
@@ -164,7 +193,17 @@ public actor SampleSource: ChatSource {
             if position == nil || list[i].members[k].readTo < to { list[i].markedUnread = nil }
             list[i].members[k].readTo = to
         }
-        list[i].unread = 0
+        if position == nil { for m in talk[chat] ?? [] { threadRead[m.threadID] = list[i].head } }
+        // Replies that show only in a thread are still waiting there.
+        list[i].unread = (talk[chat] ?? []).filter { !$0.showsInChat && $0.from?.isMe != true && ($0.pos ?? 0) > threadRead[$0.threadID] ?? 0 }.count
+        list[i].unreadThreads = unreadThreads(chat)
+        return changed(i)
+    }
+    public func read(thread: Message.ID, in chat: Chat.ID, to position: Int64) throws -> Chat {
+        let i = try index(chat), was = threadRead[thread] ?? 0
+        list[i].unread -= (talk[chat] ?? []).filter { !$0.showsInChat && $0.threadID == thread && $0.from?.isMe != true && ($0.pos ?? 0) > was && ($0.pos ?? 0) <= position }.count
+        threadRead[thread] = max(was, position)
+        list[i].unreadThreads = unreadThreads(chat)
         return changed(i)
     }
     public func markUnread(_ chat: Chat.ID) throws -> Chat { let i = try index(chat); list[i].markedUnread = true; return changed(i) }
@@ -273,7 +312,7 @@ public enum Sample {
             let kind: Member.Kind = next.owner == nil ? .person : .agent, mine = next.name == "Sam" || next.owner == "Sam"
             let icon = IconCatalog.pick(for: kind, id: next.name, usual: next.owner == nil ? usual(next.name) : nil, taken: room.compactMap(\.icon))
             room.append(Member(seat: next.owner ?? next.name, agent: next.owner == nil ? nil : next.name, name: next.name, icon: icon, kind: kind,
-                               owner: next.owner, mine: mine, invitedBy: next.name == "Robin" ? nil : "Robin", readTo: 6, canRemove: false))
+                               owner: next.owner, mine: mine, invitedBy: next.name == "Robin" ? nil : "Robin", readTo: 8, canRemove: false))
         }
     }
     private static func usual(_ name: String) -> String { IconCatalog.pick(for: .person, id: name, taken: []) }
@@ -285,14 +324,16 @@ public enum Sample {
         return Author(seat: m.seat, agent: m.agent, name: m.name, label: m.label, icon: m.icon, mine: m.mine)
     }
 
-    private static func message(_ n: Int64, _ from: String, _ time: Date, _ text: String, reply: (String, String, String)? = nil, seen: [String]? = nil) -> Message {
-        Message(id: "k\(n)", chat: "kart", pos: n, at: time.milliseconds, kind: "message", from: author(from, room), text: text,
-                replyTo: reply.map { .init(id: $0.0, from: $0.1, excerpt: $0.2) }, seenBy: seen)
+    private static func message(_ n: Int, _ pos: Int64, _ from: String, _ time: Date, _ text: String, inThread: Bool = false, seen: [String]? = nil) -> Message {
+        Message(id: "k\(n)", chat: "kart", pos: pos, at: time.milliseconds, kind: "message", from: author(from, room), text: text,
+                replyTo: inThread ? .init(id: "k1", from: "Robin", excerpt: question) : nil, thread: inThread ? "k1" : "k\(n)", inChat: !inThread, seenBy: seen)
     }
 
+    private static let question = "The kart slides wide on the last corner. Can we fix that before Friday’s build?"
+    /// What was said, in order. Three answers to the first message are in its thread.
     static let kartTalk: [Message] = [
-        message(1, "Robin", at(9, 38), "The kart slides wide on the last corner. Can we fix that before Friday’s build?"),
-        message(2, "Wren", at(9, 41), """
+        message(1, 1, "Robin", at(9, 38), question),
+        message(2, 2, "Wren", at(9, 41), """
             Here’s the tuning in the current build.
             ```
             kart = {
@@ -301,9 +342,8 @@ public enum Sample {
             }
             ```
             """),
-        message(3, "Lee", at(9, 44), "I can widen the corner in Blender tonight.",
-                reply: ("k1", "Robin", "The kart slides wide on the last corner. Can we fix that before Friday’s build?")),
-        message(4, "Finch", at(9, 46), """
+        message(3, 3, "Lee", at(9, 44), "I can widen the corner in Blender tonight.", inThread: true),
+        message(4, 4, "Finch", at(9, 46), """
             I replayed 200 laps against each idea. At full speed the kart needs 9\u{a0}m to turn and the corner gives it 7\u{a0}m, which is why braking late never works.
 
             1. **Slow the kart down.** Simple, but the long straight feels dull.
@@ -312,10 +352,12 @@ public enum Sample {
 
             I’d go with the second. We can still change our minds about the corner after Friday.
             """),
-        message(5, "Juniper", at(9, 47), "Agreed. Build 48 passed with 0.7, and it holds 60 frames a second."),
-        message(6, "Sam", at(9, 49), "Second one it is. @Wren, can you update the tuning?", seen: ["Robin", "Wren (Sam's agent)", "Finch (Robin's agent)"]),
+        message(5, 5, "Juniper", at(9, 47), "Agreed. Build 48 passed with 0.7, and it holds 60 frames a second."),
+        message(7, 6, "Finch", at(9, 47), "That would give it 11\u{a0}m. Every lap I tried was clean, even without braking.", inThread: true),
+        message(8, 7, "Robin", at(9, 48), "Let’s keep the old corner too, in case we miss the shortcut.", inThread: true),
+        message(6, 8, "Sam", at(9, 49), "Second one it is. @Wren, can you update the tuning?", seen: ["Robin", "Wren (Sam's agent)", "Finch (Robin's agent)"]),
     ]
-    static let kart = Chat(id: "kart", title: "Tiny Kart", state: "active", members: room, last: kartTalk.last, unread: 0, pending: 0, head: 6, lastAt: at(9, 49).milliseconds)
+    static let kart = Chat(id: "kart", title: "Tiny Kart", state: "active", members: room, last: kartTalk.last, unread: 0, pending: 0, head: 8, lastAt: at(9, 49).milliseconds)
     static let editor = Chat(id: "editor", title: "New chat", automaticTitle: true, state: "active", members: joined([("Sam", nil)]), unread: 0, pending: 0, head: 1, lastAt: at(9, 50).milliseconds)
 
     private static func simple(_ title: String, _ others: [(String, String?)], _ from: String, _ text: String, _ time: Date, unread: Int = 0) -> Chat {

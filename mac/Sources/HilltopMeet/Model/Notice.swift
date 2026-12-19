@@ -14,6 +14,8 @@ public enum NoticePermission: Equatable, Sendable { case unasked, on, off }
 /// One notification. A chat has at most one, showing its latest messages.
 public struct Notice: Equatable, Sendable {
     public var chat: Chat.ID
+    /// The thread to open with it.
+    public var thread: Message.ID?
     public var title: String
     public var text: String
 
@@ -21,7 +23,7 @@ public struct Notice: Equatable, Sendable {
 
     init?(_ chat: Chat.ID, _ wake: Wake) {
         guard !wake.messages.isEmpty else { return nil }
-        self.chat = chat; title = wake.title
+        self.chat = chat; thread = wake.thread; title = wake.title
         let shown = wake.messages.suffix(Self.lines).map { m in
             let words = m.gist
             return m.from.map { "\($0.name): \(words)" } ?? words

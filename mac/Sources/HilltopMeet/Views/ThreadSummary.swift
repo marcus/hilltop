@@ -1,0 +1,77 @@
+import SwiftUI
+
+/// Under a message with replies: who wrote them, how many there are and when the last one came. Also whether one of yours couldn't be sent.
+struct ThreadSummary: View {
+    @Environment(\.theme) private var theme
+    let chat: Chat, replies: Replies, now: Date, open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            // Where there's little room the count stays, or that one wasn't sent.
+            ViewThatFits(in: .horizontal) { row(faces: true, time: true); row(faces: true, time: false); row(faces: false, time: false); row(faces: false, time: false, count: !replies.hasFailed) }
+                .frame(height: 24).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help("Open Thread")
+    }
+
+    private func row(faces: Bool, time: Bool, count: Bool = true) -> some View {
+        HStack(spacing: 6) {
+            if faces, replies.count > 0 { ThreadFaces(authors: replies.from, chat: chat) }
+            if count, replies.count > 0 { Text(replies.label).font(.secondaryText.weight(replies.isUnread ? .semibold : .medium)).foregroundStyle(Color(theme.accent)) }
+            if replies.hasFailed { Text(replies.notSent).font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.alert)) }
+            if time { Text(ChatTime.brief(Date(milliseconds: replies.lastAt), now: now)).font(.detail).foregroundStyle(Color(theme.secondary)) }
+            if replies.isUnread { Circle().fill(Color(theme.accent)).frame(width: 8, height: 8) }
+        }
+        .lineLimit(1).fixedSize()
+    }
+}
+
+/// At the end of the chat, so that nobody misses an answer because it went in a thread.
+struct NewReplies: View {
+    @Environment(\.theme) private var theme
+    /// The thread's first message.
+    let first: Message
+    let chat: Chat, now: Date, open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            // Where there's little room, what's new stays.
+            ViewThatFits(in: .horizontal) { row(words, rest: true); row(words); row(news) }
+                .lineLimit(1).frame(height: 24).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help("Open Thread").accessibilityLabel("\(words), \(first.text.isEmpty ? first.gist : MessageBlock.spoken(first.text))").accessibilityHint("Opens the thread")
+        .frame(maxWidth: Metrics.measure, alignment: .leading)
+    }
+
+    private func row(_ text: String, rest: Bool = false) -> some View {
+        HStack(spacing: 6) {
+            if text == words { ThreadFaces(authors: others, chat: chat) }
+            Text(text).font(.secondaryText.weight(.semibold)).foregroundStyle(Color(theme.accent)).layoutPriority(1)
+            if rest {
+                Text(first.gist).font(.secondaryText).foregroundStyle(Color(theme.secondary)).frame(minWidth: 0, idealWidth: 60, alignment: .leading)
+                Text(ChatTime.brief(Date(milliseconds: first.replies?.lastAt ?? first.at), now: now)).font(.detail).foregroundStyle(Color(theme.secondary)).fixedSize()
+            }
+            Circle().fill(Color(theme.accent)).frame(width: 8, height: 8)
+        }
+    }
+
+    private var others: [Author] { (first.replies?.from ?? []).filter { !$0.isMe } }
+    private var news: String {
+        let new = first.replies?.unread ?? 1
+        return new == 1 ? (others.first?.name ?? "Someone") + " replied" : "\(new) new replies"
+    }
+    private var words: String { news + " to " + (first.from?.isMe == true ? "you" : first.from?.name ?? "a message")
+    }
+}
+
+private struct ThreadFaces: View {
+    let authors: [Author], chat: Chat
+    var body: some View { HStack(spacing: 3) { ForEach(authors, id: \.id) { MemberIcon(author: $0, in: chat, size: 16) } } }
+}
+
+extension MemberIcon {
+    /// The icon someone has now, or the one they left with.
+    init(author: Author?, in chat: Chat, size: CGFloat) {
+        self.init(name: author.flatMap { chat.icons[$0.id] ?? $0.icon } ?? "", kind: author?.agent == nil ? .person : .agent, size: size)
+    }
+}

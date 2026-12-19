@@ -41,6 +41,7 @@ private struct PictureTile: View {
     @Environment(\.theme) private var theme
     @Environment(\.motion) private var motion
     let store: ChatStore, file: Attachment, message: Message
+    @Environment(\.inThread) private var thread
     private struct Place: Equatable { var frame = CGRect.zero, within: CGRect? }
     @State private var place = Place()
 
@@ -68,17 +69,17 @@ private struct PictureTile: View {
             let frame = g.frame(in: .global)
             return Place(frame: frame, within: g.bounds(of: .scrollView)?.offsetBy(dx: frame.minX, dy: frame.minY))
         } action: { place = $0 }
-        .onAppear { store.files.show(file, of: message) }
-        .onDisappear { store.files.hide(file) }
+        .onAppear { store.files.show(file, of: message, in: thread) }
+        .onDisappear { store.files.hide(file, in: thread) }
         .modifier(Handling(store: store, file: file, message: message))
         .help(file.name)
-        .opacity(store.viewing?.file == file.id && store.viewing?.from != nil ? 0 : 1)
+        .opacity(store.viewing?.file == file.id && store.viewing?.thread == thread && store.viewing?.from != nil ? 0 : 1)
     }
 
     private var outgoing: Double? { message.isOnItsWay ? store.files.sending[file.id] : nil }
 
     private func press() {
-        if image != nil { store.view(file, of: message, from: place.frame, within: place.within) } else { store.files.show(file, of: message, asked: true) }
+        if image != nil { store.view(file, of: message, in: thread, from: place.frame, within: place.within) } else { store.files.show(file, of: message, in: thread, asked: true) }
     }
 
     @ViewBuilder private var note: some View {
@@ -156,6 +157,12 @@ extension EnvironmentValues {
     public var previewPointer: Bool { get { self[PreviewPointer.self] } set { self[PreviewPointer.self] = newValue } }
 }
 
+/// The thread a list of messages belongs to. Nil in the chat.
+private struct InThread: EnvironmentKey { static let defaultValue: Message.ID? = nil }
+extension EnvironmentValues {
+    var inThread: Message.ID? { get { self[InThread.self] } set { self[InThread.self] = newValue } }
+}
+
 /// How far something is, once it has taken long enough to wonder.
 struct Wait: View {
     @Environment(\.theme) private var theme
@@ -208,9 +215,10 @@ private struct Handling: ViewModifier {
 }
 
 struct FileChoices: View {
+    @Environment(\.inThread) private var thread
     let store: ChatStore, file: Attachment, message: Message
     var body: some View {
-        Button("Open") { if file.isPicture { store.view(file, of: message) } else { Task { await store.files.open(file, of: message) } } }
+        Button("Open") { if file.isPicture { store.view(file, of: message, in: thread) } else { Task { await store.files.open(file, of: message) } } }
         Button("Save to Downloads") { store.saveToDownloads(file, of: message) }
         Button("Copy") { store.copy(file, of: message) }
     }
@@ -221,16 +229,21 @@ struct Outcome: View {
     @Environment(ChatStore.self) private var store: ChatStore?
     @Environment(\.theme) private var theme
     @Environment(\.offscreen) private var offscreen
+    @Environment(\.inThread) private var thread
     let message: Message
     @State private var slow = false
 
     var body: some View {
         if let failed = message.failed, !failed.isEmpty {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
+            // A thread is narrow, so what to do goes under what went wrong.
+            let layout = thread == nil ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            layout {
                 Text("Not sent. \(failed)").foregroundStyle(Color(theme.alert)).fixedSize(horizontal: false, vertical: true)
                 if let store {
-                    Button("Try Again") { store.sendAgain(message) }.buttonStyle(.plain).foregroundStyle(Color(theme.accent))
-                    Button("Delete") { store.delete(unsent: message) }.buttonStyle(.plain).foregroundStyle(Color(theme.accent))
+                    HStack(spacing: 12) {
+                        Button("Try Again") { store.sendAgain(message) }.buttonStyle(.plain).foregroundStyle(Color(theme.accent))
+                        Button("Delete") { store.delete(unsent: message) }.buttonStyle(.plain).foregroundStyle(Color(theme.accent))
+                    }
                 }
             }.font(.secondaryText)
         } else if message.isOnItsWay, !message.isPlaceholder {

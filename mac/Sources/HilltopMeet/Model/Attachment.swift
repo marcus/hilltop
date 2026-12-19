@@ -84,7 +84,7 @@ public struct FreshPicture: Codable, Equatable, Sendable {
 /// Sending and getting files. The same rules as messages, in the same command.
 public protocol FileSource: Sendable {
     /// Returns as soon as the command has its own copies. Progress and the end of it come as events.
-    func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?) async throws -> Message
+    func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool) async throws -> Message
     func retry(_ message: Message.ID, in chat: Chat.ID) async throws -> Message
     /// Drops a message that hasn't gone.
     func takeBack(_ message: Message.ID, in chat: Chat.ID) async throws
@@ -96,10 +96,10 @@ public protocol FileSource: Sendable {
 
 extension CommandSource {
     // Names and text travel on standard input. The running listener does the sending.
-    public func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?) async throws -> Message {
+    public func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool) async throws -> Message {
         struct Outgoing: Encodable { var text: String; var files: [String] }
         let input = try JSONEncoder().encode(Outgoing(text: text, files: files.map(\.path)))
-        let sent: Message = try await run(["send", chat, "--from-json", "--local"] + (replyingTo.map { ["--reply", $0] } ?? []), input: String(decoding: input, as: UTF8.self))
+        let sent: Message = try await run(["send", chat, "--from-json", "--local"] + (replyingTo.map { ["--reply", $0] } ?? []) + (alsoToChat ? ["--also-to-chat"] : []), input: String(decoding: input, as: UTF8.self))
         return sent.printable
     }
     public func retry(_ message: Message.ID, in chat: Chat.ID) async throws -> Message {

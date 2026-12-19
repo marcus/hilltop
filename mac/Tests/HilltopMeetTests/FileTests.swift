@@ -205,6 +205,46 @@ import XCTest
         XCTAssertTrue(store.waiting(in: "kart").isEmpty)
     }
 
+    /// What waits in a thread's message box goes in that thread, and comes back there.
+    func testFilesGoWithAReply() async throws {
+        let source = Sample.source(), store = await ready(source), place = "kart/k1"
+        store.reply(to: "k1")
+        store.writing = "kart"; store.chooseFiles(); XCTAssertEqual(store.attaching, "kart")
+        store.writing = place; store.chooseFiles(); XCTAssertEqual(store.attaching, place)
+        store.closeThread(); store.chooseFiles(); XCTAssertEqual(store.attaching, "kart", "not a thread that is closed")
+        store.attaching = nil
+        store.attach([.file(try write("corner.png", data(image(80, 50), .png)))], in: "k1")
+        store.attach([.file(try write("notes.txt", Data("drift".utf8)))])
+        await store.attached()
+        XCTAssertEqual(store.waiting(in: place).map(\.name), ["corner.png"]); XCTAssertEqual(store.waiting(in: "kart").map(\.name), ["notes.txt"])
+        store.stop()
+
+        let again = await ready(source)
+        XCTAssertEqual(again.waiting(in: place).map(\.name), ["corner.png"], "it is still there next time")
+        again.reply(to: "k1"); again.keep.alsoToChat = [place]
+        await wait("the thread loads") { again.messages[place]?.count == 4 }
+        await source.fail(with: ChatProblem(code: "failed", message: "No."))
+        await again.send(in: "k1")
+        XCTAssertEqual(again.waiting(in: place).map(\.name), ["corner.png"]); XCTAssertEqual(again.keep.alsoToChat, [place])
+        XCTAssertEqual(again.messages["kart"]?.count, 5); XCTAssertEqual(again.messages[place]?.count, 4)
+        await source.fail(with: nil)
+        await again.send(in: "k1")
+        for place in ["kart", place] { XCTAssertEqual(again.messages[place]?.last?.files?.map(\.name), ["corner.png"], place) }
+        XCTAssertTrue(again.waiting(in: place).isEmpty); XCTAssertEqual(again.waiting(in: "kart").map(\.name), ["notes.txt"], "the chat's own still waits")
+
+        // Looking closely goes through the pictures where it was opened.
+        again.attach([.file(try write("wide.png", data(image(90, 50), .png)))]); await again.attached()
+        await again.send()
+        let inThread = try XCTUnwrap(again.messages[place]?.last), picture = try XCTUnwrap(inThread.files?.first)
+        again.view(picture, of: inThread, in: "k1"); XCTAssertEqual(again.gallery.map(\.file.name), ["corner.png"])
+        again.view(picture, of: inThread); XCTAssertEqual(again.gallery.map(\.file.name), ["corner.png", "wide.png"])
+
+        again.attach([.file(try write("late.txt", Data("1".utf8)))], in: "k1"); await again.attached()
+        await again.leave(); await again.forget()
+        XCTAssertTrue(again.keep.files.isEmpty)
+        await wait("nothing is left of it") { self.left(in: again).isEmpty }
+    }
+
     // MARK: Arriving
 
     private func incoming(_ n: Int, size: Int64 = 1000) -> (Message, Attachment) {
@@ -240,6 +280,15 @@ import XCTest
         let asked = await source.asked
         XCTAssertEqual(asked, ["f1", "f2", "f3", "f8", "f7"], "the newest first, and nothing that has left")
         XCTAssertNil(shelf.states["f5"])
+
+        // The same picture in the chat and in a thread. Closing the thread leaves the other.
+        for n in 10...13 { await source.give("f\(n)", FreshPicture(path: fresh.path, width: 40, height: 30, original: fresh.path)) }
+        await source.hold(true)
+        let (both, shared) = incoming(10)
+        for n in 11...13 { let (m, f) = incoming(n); shelf.show(f, of: m) }
+        shelf.show(shared, of: both); shelf.show(shared, of: both, in: "m1"); shelf.hide(shared, in: "m1")
+        await source.hold(false)
+        await wait("it still comes") { shelf.images["f10"] != nil }
 
         let (m, large) = incoming(9, size: 24_000_000)
         await source.give("f9", FreshPicture(path: fresh.path, width: 40, height: 30, original: fresh.path))
@@ -330,7 +379,7 @@ private actor Pictures: FileSource {
         return try ready[file]!.get()
     }
     func fetch(_ file: Attachment.ID, of message: Message.ID, in chat: Chat.ID, to folder: URL?, progress: @escaping @Sendable (Double) -> Void) async throws -> URL { throw ChatProblem(code: "unused", message: "") }
-    func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?) async throws -> Message { throw ChatProblem(code: "unused", message: "") }
+    func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool) async throws -> Message { throw ChatProblem(code: "unused", message: "") }
     func retry(_ message: Message.ID, in chat: Chat.ID) async throws -> Message { throw ChatProblem(code: "unused", message: "") }
     func takeBack(_ message: Message.ID, in chat: Chat.ID) async throws {}
 }

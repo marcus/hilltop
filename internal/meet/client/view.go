@@ -21,12 +21,13 @@ type ChatView struct {
 	AutomaticTitle bool     `json:"automatic_title,omitempty"`
 	Server         string   `json:"server"`
 	State          string   `json:"state"`
-	Note           string   `json:"note,omitempty"` // why the chat is not active
-	Me             string   `json:"me,omitempty"`   // this installation's person
-	Agents         []string `json:"agents"`         // this installation's agents
-	Members        []Member `json:"members"`        // everyone still in the chat
-	Last           *Message `json:"last,omitempty"` // the newest message, for a preview
-	Unread         int      `json:"unread"`         // for the person, or the only agent
+	Note           string   `json:"note,omitempty"`           // why the chat is not active
+	Me             string   `json:"me,omitempty"`             // this installation's person
+	Agents         []string `json:"agents"`                   // this installation's agents
+	Members        []Member `json:"members"`                  // everyone still in the chat
+	Last           *Message `json:"last,omitempty"`           // the newest message, for a preview
+	Unread         int      `json:"unread"`                   // for the person, or the only agent: in the chat and in threads they have a part in
+	UnreadThreads  int      `json:"unread_threads,omitempty"` // how many threads some of those are in
 	MarkedUnread   bool     `json:"marked_unread,omitempty"`
 	PinnedAt       int64    `json:"pinned_at,omitempty"`
 	Pending        int      `json:"pending"` // messages waiting to be sent
@@ -48,8 +49,9 @@ type Member struct {
 	Mine      bool   `json:"mine,omitempty"` // on this installation
 	State     string `json:"state"`          // in, left, removed or lost
 	InvitedBy string `json:"invited_by,omitempty"`
-	ReadTo    int64  `json:"read_to"`
+	ReadTo    int64  `json:"read_to"`              // in the chat
 	CanRemove bool   `json:"can_remove,omitempty"` // this installation may remove them
+	marks     marks
 }
 
 type Author struct {
@@ -77,10 +79,16 @@ type Message struct {
 	Text     string   `json:"text"`
 	Mentions []Author `json:"mentions,omitempty"`
 	ReplyTo  *Reply   `json:"reply_to,omitempty"`
-	Thread   string   `json:"thread,omitempty"`
-	Pending  bool     `json:"pending,omitempty"`
-	Failed   string   `json:"failed,omitempty"`
-	SeenBy   []string `json:"seen_by,omitempty"`
+	// Thread is the ID of the thread's first message, which is this one's own
+	// until someone answers it. InChat is false for a reply that shows only in
+	// its thread. Replies sums up the thread under its first message.
+	Thread  string   `json:"thread,omitempty"`
+	InChat  bool     `json:"in_chat"`
+	Replies *Replies `json:"replies,omitempty"`
+	opens   bool
+	Pending bool     `json:"pending,omitempty"`
+	Failed  string   `json:"failed,omitempty"`
+	SeenBy  []string `json:"seen_by,omitempty"`
 	// Files it carries. Summary says so in words, such as "3 pictures", and
 	// Fetch is the command that brings them here, while any is still missing.
 	Files   []File `json:"files,omitempty"`
@@ -111,7 +119,7 @@ type roster struct {
 type memberRow struct {
 	seat, invitedBy, state string
 	card                   Card
-	markers                map[string]int64
+	marks                  map[string]marks
 }
 
 func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
@@ -128,8 +136,7 @@ func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
 			return nil, err
 		}
 		json.Unmarshal([]byte(card), &m.card)
-		m.markers = map[string]int64{}
-		json.Unmarshal([]byte(marker), &m.markers)
+		m.marks = openedMarks([]byte(marker))
 		r.cards[m.seat] = m.card
 		r.rows = append(r.rows, m)
 	}
@@ -143,7 +150,7 @@ func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
 	for i := range r.rows {
 		m := &r.rows[i]
 		if m.seat == ch.Seat {
-			m.markers = ownMarkers(tx, ch.ID)
+			m.marks = ownMarks(tx, ch.ID)
 		}
 		if m.card.Person != "" {
 			continue
@@ -246,7 +253,7 @@ func (r *roster) members() []Member {
 		mine := m.seat == r.ch.Seat
 		if m.card.Person != "" {
 			out = append(out, Member{Seat: m.seat, Name: m.card.Person, Label: m.card.Person, Icon: m.card.Icons[""], Kind: "person", Mine: mine, State: m.state,
-				InvitedBy: by, ReadTo: m.markers[""], CanRemove: can && !mine && m.state == "in"})
+				InvitedBy: by, ReadTo: m.marks[""].chat(), marks: m.marks[""], CanRemove: can && !mine && m.state == "in"})
 		}
 		owner := m.card.Person
 		if owner == "" {
@@ -254,7 +261,7 @@ func (r *roster) members() []Member {
 		}
 		for _, a := range m.card.Agents {
 			out = append(out, Member{Seat: m.seat, Agent: a, Name: a, Label: agentLabel(m.card, a), Icon: m.card.Icons[a], Kind: "agent", Owner: owner, Mine: mine,
-				State: m.state, InvitedBy: by, ReadTo: m.markers[a], CanRemove: can && !mine && m.state == "in"})
+				State: m.state, InvitedBy: by, ReadTo: m.marks[a].chat(), marks: m.marks[a], CanRemove: can && !mine && m.state == "in"})
 		}
 	}
 	return out
@@ -354,15 +361,16 @@ func (c *Client) mentions(tx *sql.Tx, ch *chatRow, text string) (out []Ref, unkn
 }
 
 type entryRow struct {
-	id, kind, seat, agent, by, body, failed string
-	pos                                     sql.NullInt64
-	wasPos, at                              int64
+	id, kind, seat, agent, by, body, failed, thread string
+	pos                                             sql.NullInt64
+	wasPos, at                                      int64
+	opens, inChat                                   bool
 }
 
-const entryCols = `id, kind, seat, agent, by, body, failed, pos, was_pos, at`
+const entryCols = `id, kind, seat, agent, by, body, failed, thread, pos, was_pos, at, ` + opensSQL + `, ` + inChatSQL
 
-func scanEntry(rows *sql.Rows) (e entryRow, err error) {
-	err = rows.Scan(&e.id, &e.kind, &e.seat, &e.agent, &e.by, &e.body, &e.failed, &e.pos, &e.wasPos, &e.at)
+func scanEntry(row interface{ Scan(...any) error }, more ...any) (e entryRow, err error) {
+	err = row.Scan(append([]any{&e.id, &e.kind, &e.seat, &e.agent, &e.by, &e.body, &e.failed, &e.thread, &e.pos, &e.wasPos, &e.at, &e.opens, &e.inChat}, more...)...)
 	return
 }
 
@@ -374,8 +382,11 @@ func excerpt(s string) string {
 	return s
 }
 
+// InThread is true for a reply, also where it shows in the chat.
+func (m Message) InThread() bool { return m.Thread != "" && m.Thread != m.ID }
+
 func (r *roster) message(tx *sql.Tx, e entryRow) Message {
-	m := Message{ID: e.id, Chat: r.ch.ID, Pos: max(e.pos.Int64, 0), At: e.at, Kind: e.kind, Pending: !e.pos.Valid, Failed: e.failed}
+	m := Message{ID: e.id, Chat: r.ch.ID, Pos: max(e.pos.Int64, 0), At: e.at, Kind: e.kind, InChat: e.inChat, opens: e.opens, Pending: !e.pos.Valid, Failed: e.failed}
 	var b Body
 	json.Unmarshal([]byte(e.body), &b)
 	who := r.seatLabel(e.seat)
@@ -396,8 +407,10 @@ func (r *roster) message(tx *sql.Tx, e entryRow) Message {
 			}
 		}
 		if e.pos.Valid && e.pos.Int64 > 0 {
+			// A reply may show in the chat here only because what it answers does not.
+			e.inChat = b.AlsoToChat || !m.InThread()
 			for _, x := range r.members() {
-				if x.State == "in" && x.ReadTo >= e.pos.Int64 && !(x.Seat == e.seat && x.Agent == e.agent) {
+				if x.State == "in" && x.marks.has(e) && !(x.Seat == e.seat && x.Agent == e.agent) {
 					m.SeenBy = append(m.SeenBy, x.Label)
 				}
 			}
@@ -479,40 +492,6 @@ func (c *Client) message(chat, id string) (*Message, error) {
 	return &ms[0], nil
 }
 
-// Messages returns up to limit messages, oldest first: the newest ones, or
-// those before a position, or one thread.
-func (c *Client) Messages(ref string, before int64, limit int, thread string) ([]Message, error) {
-	ch, err := c.Find(ref)
-	if err != nil {
-		return nil, err
-	}
-	if limit <= 0 || limit > 1000 {
-		limit = 50
-	}
-	where, args := ``, []any{}
-	if before > 0 {
-		where, args = `AND pos<? `, append(args, before)
-	}
-	if thread != "" {
-		where, args = where+`AND thread LIKE ? || '%' `, append(args, thread)
-	}
-	// Sent ones in order, then those still waiting to go.
-	ms, err := c.query(ch, where+`ORDER BY pos IS NULL DESC, pos DESC, at DESC LIMIT ?`, append(args, limit)...)
-	for i, j := 0, len(ms)-1; i < j; i, j = i+1, j-1 {
-		ms[i], ms[j] = ms[j], ms[i]
-	}
-	return ms, err
-}
-
-// unreadSQL selects what a member has not caught up on. After a restore,
-// messages that came back are not unread again if they were read before.
-const unreadSQL = `AND pos > @marker AND NOT (was_pos > 0 AND was_pos <= @old) AND kind NOT IN ('unverified') `
-
-func markerOf(tx *sql.Tx, chat, member string) (pos, old int64) {
-	tx.QueryRow(`SELECT pos, old_pos FROM markers WHERE chat=? AND member=?`, chat, member).Scan(&pos, &old)
-	return
-}
-
 // CatchUp is everything a member has not yet read, oldest first.
 type CatchUp struct {
 	Chat     string    `json:"chat"`
@@ -540,7 +519,8 @@ func (c *Client) CatchUp(ctx context.Context, ref, as string, peek bool, limit i
 		limit = 200
 	}
 	var who, title string
-	var pos, old int64
+	var reader reader
+	var readTo int64
 	var pausedNow bool
 	if err := c.Store.View(func(tx *sql.Tx) error {
 		r, err := c.loadRoster(tx, ch)
@@ -549,17 +529,17 @@ func (c *Client) CatchUp(ctx context.Context, ref, as string, peek bool, limit i
 		}
 		title, pausedNow = r.displayTitle(), agentsPaused(tx, ch.ID)
 		who, err = actor(tx, ch, as)
-		pos, old = markerOf(tx, ch.ID, who)
+		reader, readTo = readerOf(tx, r, who), ownMarks(tx, ch.ID)[who].chat()
 		return err
 	}); err != nil {
 		return nil, err
 	}
 	// What the member wrote themselves is not news to them.
-	ms, err := c.query(ch, unreadSQL+`AND NOT (seat=? AND agent=? AND kind='message') ORDER BY pos LIMIT ?`, sql.Named("marker", pos), sql.Named("old", old), ch.Seat, who, limit+1)
+	ms, err := c.query(ch, unreadSQL+`AND NOT (seat=@seat AND agent=@who AND kind='message') ORDER BY pos LIMIT @limit`, reader.with(sql.Named("limit", limit+1))...)
 	if err != nil {
 		return nil, err
 	}
-	out := &CatchUp{Chat: ch.ID, Title: title, As: who, Offline: offline, ReadTo: pos, AgentsPaused: pausedNow}
+	out := &CatchUp{Chat: ch.ID, Title: title, As: who, Offline: offline, ReadTo: readTo, AgentsPaused: pausedNow}
 	if out.As == "" {
 		out.As = ch.Person
 	}
@@ -572,8 +552,8 @@ func (c *Client) CatchUp(ctx context.Context, ref, as string, peek bool, limit i
 		if out.More {
 			to = ms[len(ms)-1].Pos
 		}
-		c.Store.Update(func(tx *sql.Tx) error { clearMark(tx, ch.ID, who); moveMarker(tx, ch.ID, who, to); return nil })
-		out.ReadTo = max(to, pos)
+		c.Store.Update(func(tx *sql.Tx) error { clearMark(tx, ch.ID, who); c.markRead(tx, ch, who, to, to, "", 0); return nil })
+		out.ReadTo = max(to, readTo)
 		c.Sync(ctx, ch.ID)
 	}
 	return out, nil
@@ -602,29 +582,31 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 				v.Members = append(v.Members, m)
 			}
 		}
-		if rows, err := tx.Query(`SELECT `+entryCols+` FROM entries WHERE chat=? AND kind='message' ORDER BY pos IS NULL DESC, pos DESC, at DESC LIMIT 1`, ch.ID); err == nil {
-			var last []entryRow
-			for rows.Next() {
-				if e, err := scanEntry(rows); err == nil {
-					last = append(last, e)
-				}
-			}
-			rows.Close()
-			for _, e := range last {
-				m := r.message(tx, e)
-				v.Last = &m
-			}
-		}
 		who := ""
 		if ch.Person == "" && len(v.Agents) == 1 {
 			who = v.Agents[0]
 		}
+		reader := readerOf(tx, r, who)
+		// The newest thing said to them, and when anything last happened.
+		newest := func(where string) (entryRow, bool) {
+			for _, order := range []string{`AND pos IS NULL ORDER BY at DESC LIMIT 1`, `AND pos IS NOT NULL ORDER BY pos DESC LIMIT 1`} {
+				if e, err := scanEntry(tx.QueryRow(`SELECT `+entryCols+` FROM entries WHERE chat=? `+where+theirsSQL+order, reader.with(ch.ID)...)); err == nil {
+					return e, true
+				}
+			}
+			return entryRow{}, false
+		}
+		if e, ok := newest(`AND kind='message' `); ok {
+			m := r.message(tx, e)
+			v.Last = &m
+		}
+		if e, ok := newest(``); ok {
+			v.LastAt = e.at
+		}
 		tx.QueryRow(`SELECT pinned FROM chats WHERE id=?`, ch.ID).Scan(&v.PinnedAt)
 		tx.QueryRow(`SELECT marked FROM markers WHERE chat=? AND member=?`, ch.ID, who).Scan(&v.MarkedUnread)
-		pos, old := markerOf(tx, ch.ID, who)
-		tx.QueryRow(`SELECT COUNT(*) FROM entries WHERE chat=? AND kind='message' AND NOT (seat=? AND agent=?) `+unreadSQL, ch.ID, ch.Seat, who, sql.Named("marker", pos), sql.Named("old", old)).Scan(&v.Unread)
+		tx.QueryRow(`SELECT COUNT(*), COUNT(DISTINCT CASE WHEN NOT `+inChatSQL+` THEN thread END) FROM entries WHERE chat=? `+othersSQL+unreadSQL+theirsSQL, reader.with(ch.ID)...).Scan(&v.Unread, &v.UnreadThreads)
 		tx.QueryRow(`SELECT (SELECT COUNT(*) FROM outbox WHERE chat=?1 AND op='post') + (SELECT COUNT(*) FROM uploads WHERE chat=?1 AND state<>'failed')`, ch.ID).Scan(&v.Pending)
-		tx.QueryRow(`SELECT COALESCE(MAX(at),0) FROM entries WHERE chat=?`, ch.ID).Scan(&v.LastAt)
 		return nil
 	})
 	return v, err
@@ -668,7 +650,7 @@ func (c *Client) Forget(ref string) error {
 	}
 	defer os.RemoveAll(c.fileFolder(ch.ID))
 	return c.Store.Update(func(tx *sql.Tx) error {
-		for _, t := range []string{"entries", "members", "markers", "agents", "links", "outbox", "uploads"} {
+		for _, t := range []string{"entries", "members", "markers", "thread_markers", "agents", "links", "outbox", "uploads"} {
 			tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, ch.ID)
 		}
 		_, err := tx.Exec(`DELETE FROM chats WHERE id=?`, ch.ID)

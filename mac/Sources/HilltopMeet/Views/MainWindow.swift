@@ -72,8 +72,11 @@ public struct ChatCommands: Commands {
             Button("Save to Downloads") { if let (message, file) = store.viewed { store.saveToDownloads(file, of: message) } }.keyboardShortcut("s").disabled(store.viewed == nil)
         }
         CommandMenu("Chat") {
-            Button("Attach Files…") { openWindow(id: "main"); store.attaching = true }.keyboardShortcut("a", modifiers: [.command, .shift]).disabled(!active)
-            Button("Reply to Previous Message") { openWindow(id: "main"); store.replyToPrevious() }.keyboardShortcut("r").disabled(!active)
+            Button("Attach Files…") { openWindow(id: "main"); store.chooseFiles() }.keyboardShortcut("a", modifiers: [.command, .shift]).disabled(!active)
+            Button("Reply in Thread") { openWindow(id: "main"); store.replyToPrevious() }.keyboardShortcut("r").disabled(!active)
+            Button("Go to New Replies") { openWindow(id: "main"); Task { await store.openNewReplies() } }
+                .keyboardShortcut("t", modifiers: [.command, .shift]).disabled(!store.hasNewReplies)
+            Button("Close Thread") { store.closeThread() }.disabled(chat == nil || store.thread == nil)
             Divider()
             Button("Invite Someone…") { add(.invite) }.keyboardShortcut("i", modifiers: [.command, .shift]).disabled(!active)
             Button("Bring an Agent…") { add(.agent) }.keyboardShortcut("b", modifiers: [.command, .shift]).disabled(!active)

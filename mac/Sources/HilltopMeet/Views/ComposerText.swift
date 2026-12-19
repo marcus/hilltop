@@ -20,6 +20,7 @@ struct ComposerText: NSViewRepresentable {
     var onCancel: () -> Void
     /// Offered a paste first, or asked if it would take it. Returns true if it does.
     var onPaste: (NSPasteboard, _ doIt: Bool) -> Bool = { _, _ in false }
+    var onFocus: () -> Void = {}
 
     enum MenuKey { case up, down, accept, cancel }
     static let font = NSFont.message
@@ -40,7 +41,7 @@ struct ComposerText: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let view = scroll.documentView as! NSTextView, c = context.coordinator
         c.parent = self
-        (view as? FocusingTextView)?.onPaste = onPaste
+        (view as? FocusingTextView)?.onPaste = onPaste; (view as? FocusingTextView)?.onFocus = onFocus
         view.textColor = ink; view.insertionPointColor = ink
         if view.string != text, !view.hasMarkedText() {
             view.string = text
@@ -60,6 +61,8 @@ struct ComposerText: NSViewRepresentable {
     final class FocusingTextView: NSTextView {
         var wantsFocus = false { didSet { claim() } }
         var onPaste: (NSPasteboard, Bool) -> Bool = { _, _ in false }
+        var onFocus: () -> Void = {}
+        override func becomeFirstResponder() -> Bool { let took = super.becomeFirstResponder(); if took { onFocus() }; return took }
         var board = NSPasteboard.general
         override func paste(_ sender: Any?) { if !onPaste(board, true) { super.paste(sender) } }
         override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
