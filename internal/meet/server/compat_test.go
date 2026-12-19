@@ -1,11 +1,14 @@
 package server
 
 import (
+	"bufio"
+	"bytes"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -91,8 +94,9 @@ UPDATE seats SET owner='some-owner-hash', ver=3 WHERE chat=? AND id=?;
 	}
 
 	// A 0.14.0 <set>... bearer credential must be rejected with not_found.
+	setCred := cryptokit.ID() + "." + cryptokit.ID() + "." + cryptokit.Token() + ".sig." + seatID
 	req, _ := http.NewRequest("GET", h.URL+"/v1/chats/"+chat+"/log", nil)
-	req.Header.Set("Authorization", "Bearer "+cryptokit.ID()+"."+cryptokit.ID()+"."+cryptokit.Token()+".sig."+seatID)
+	req.Header.Set("Authorization", "Bearer "+setCred)
 	r1, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -128,5 +132,56 @@ UPDATE seats SET owner='some-owner-hash', ver=3 WHERE chat=? AND id=?;
 		return tx.QueryRow(`SELECT state FROM seats WHERE chat=? AND id=?`, chat, seatID).Scan(&gotState)
 	}); err != nil || gotState != "in" {
 		t.Fatalf("seat state=%q err=%v", gotState, err)
+	}
+
+	// POST /v1/stream rejects <set>... with gone=not_found and accepts cred.
+	streamFirst := func(c string) proto.StreamEvent {
+		t.Helper()
+		b, _ := json.Marshal(proto.StreamRequest{Chats: []proto.StreamChat{{Chat: chat, Credential: c}}})
+		sr, err := http.Post(h.URL+"/v1/stream", "application/json", bytes.NewReader(b))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer sr.Body.Close()
+		line, err := bufio.NewReader(sr.Body).ReadBytes('\n')
+		if err != nil {
+			t.Fatalf("reading stream first line: %v", err)
+		}
+		var ev proto.StreamEvent
+		if err := json.Unmarshal(line, &ev); err != nil {
+			t.Fatalf("decoding stream event %q: %v", line, err)
+		}
+		return ev
+	}
+	if ev := streamFirst(setCred); len(ev.Chats) != 1 || ev.Chats[0].Gone != proto.ErrNotFound {
+		t.Fatalf("stream with set credential got %+v, want gone=%q", ev, proto.ErrNotFound)
+	}
+	if ev := streamFirst(cred); !ev.Ready || len(ev.Chats) != 1 || ev.Chats[0].Gone != "" {
+		t.Fatalf("stream with original cred_hash got %+v, want ready without gone", ev)
+	}
+
+	// Snapshot -> Check -> Restore succeeds on the 4881e1d-schema database.
+	var snap bytes.Buffer
+	if err := Snapshot(dir, &snap); err != nil {
+		t.Fatalf("snapshot of migrated DB: %v", err)
+	}
+	snapPath := filepath.Join(t.TempDir(), "snap.db")
+	if err := os.WriteFile(snapPath, snap.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if rep := Check(snapPath); !rep.OK || rep.Seats != 1 || rep.Chats != 1 {
+		t.Fatalf("check snapshot got %+v", rep)
+	}
+	restoreDir := filepath.Join(t.TempDir(), "restored")
+	if rep, err := Restore(restoreDir, bytes.NewReader(snap.Bytes())); err != nil || !rep.OK {
+		t.Fatalf("restore snapshot got rep=%+v err=%v", rep, err)
+	}
+	rdb, err := Open(restoreDir)
+	if err != nil {
+		t.Fatalf("open restored DB: %v", err)
+	}
+	t.Cleanup(func() { rdb.Close() })
+	if _, err := rdb.Log(chat, cred, 0); err != nil {
+		t.Fatalf("log on restored DB with original cred_hash: %v", err)
 	}
 }

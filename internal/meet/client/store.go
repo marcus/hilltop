@@ -94,8 +94,10 @@ func OpenProfile(dir string) (Store, error) {
 	db.Exec(`ALTER TABLE markers ADD COLUMN old_seen INTEGER NOT NULL DEFAULT 0`)
 	db.Exec(`ALTER TABLE entries ADD COLUMN also INTEGER NOT NULL DEFAULT -1`)
 	// Profiles from 0.14.0 may have tied seats using chats.token and config['set'].
-	db.Exec(`UPDATE chats SET credential=token, token='' WHERE token<>''`)
-	db.Exec(`DELETE FROM config WHERE key='set'`)
+	if err := dropSets(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("cannot prepare the profile: %w", err)
+	}
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_unthreaded ON entries(chat) WHERE also<0 AND reply_to<>''`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_by ON entries(chat, seat, agent, thread) WHERE kind='message'`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_mentions ON entries(chat) WHERE kind='message' AND instr(body, '"mentions":')>0`)
@@ -106,6 +108,42 @@ func OpenProfile(dir string) (Store, error) {
 		return nil, fmt.Errorf("cannot prepare the profile: %w", err)
 	}
 	return s, nil
+}
+
+// dropSets moves any 0.14.0 original credential from chats.token back into
+// chats.credential and removes config['set']. Any error fails OpenProfile so a
+// tied <set>... token can never survive into sync and mark chats gone.
+func dropSets(db *sql.DB) error {
+	rows, err := db.Query(`PRAGMA table_info(chats)`)
+	if err != nil {
+		return err
+	}
+	hasToken := false
+	for rows.Next() {
+		var cid, notNull, pk int
+		var name, typ string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &typ, &notNull, &dflt, &pk); err != nil {
+			rows.Close()
+			return err
+		}
+		if name == "token" {
+			hasToken = true
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if hasToken {
+		if _, err := db.Exec(`UPDATE chats SET credential=token, token='' WHERE token<>''`); err != nil {
+			return err
+		}
+	}
+	_, err = db.Exec(`DELETE FROM config WHERE key='set'`)
+	return err
 }
 
 func (s *sqlStore) Close() error { return s.db.Close() }

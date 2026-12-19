@@ -738,7 +738,7 @@ func (d *DB) Replay(chat, cred string, entries []proto.Entry, now int64) (c Chan
 					c.Ended, c.Reason = append(c.Ended, ch.Ended...), ch.Reason
 				}
 				if e.Kind == proto.Removed && !ch.Deleted {
-					if ch, err = endGuest(tx, chat, e.Seat, by, now); err != nil {
+					if ch, err = endGuest(tx, chat, e.Seat, now); err != nil {
 						return err
 					}
 					c.Ended, c.Reason = append(c.Ended, ch.Ended...), ch.Reason
@@ -761,7 +761,7 @@ func (d *DB) Replay(chat, cred string, entries []proto.Entry, now int64) (c Chan
 // endGuest ends a seat that was let in since the server was restored, if it is
 // still in, and those it let in since. Nobody signs this, because it is the
 // server that learned it.
-func endGuest(tx *sql.Tx, chat, guest, host string, now int64) (c Change, err error) {
+func endGuest(tx *sql.Tx, chat, guest string, now int64) (c Change, err error) {
 	rows, err := tx.Query(`WITH RECURSIVE g(id, by) AS (
 		SELECT id, invited_by FROM seats WHERE chat=?1 AND id=?2
 		UNION SELECT s.id, s.invited_by FROM seats s JOIN g ON s.invited_by=g.id WHERE s.chat=?1 AND s.joined>(SELECT base FROM chats WHERE id=?1)
