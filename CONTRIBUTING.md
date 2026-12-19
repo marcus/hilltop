@@ -14,10 +14,13 @@ Review the staged diff and commit message before committing. Deleting a file in 
 
 ## Before a public release
 
-1. Read the changes since the last release. Update **What’s new** in `README.md` and `site/index.html` with the release number and what a person will notice. Include any upgrade steps. For a maintenance release, one sentence about the fix is enough.
+1. Read **Next** in `CHANGES.md` beside the changes since the last release. It should say what a person or agent will notice, and any step they need to take. For a maintenance release, one sentence about the fix is enough.
 2. Try the README, the homepage and the join page as a newcomer. Can someone start a chat, open a link and bring an agent without knowing a command? Match the app’s labels. Keep extra steps behind a question or link.
 3. Follow those links as a technical reader. Update the guides they lead to. Run changed commands with temporary profiles and fictional names.
-4. Run the [website checks](docs/guides/active/website.md) and look at the release layout on a phone and a desktop. Follow [the release steps](docs/guides/active/distribution.md). After publishing, verify both pages, `/agents.txt`, the README, release notes, downloads and signed feed. Record what you checked in the release handoff.
+4. If the pages changed, run the [website checks](docs/guides/active/website.md) and look at them on a phone and a desktop.
+5. Run [`make release`](docs/guides/active/distribution.md#release). It builds, tests, publishes and checks what it published.
+
+Steps 2 and 3 are for releases that change how someone starts, joins or brings an agent.
 
 Check the complete history intended for publication, release archives and example output. Repeat the quick start in a clean environment. Document what the server, connected agents and their operators can see. State the limits of the tested configuration.
 

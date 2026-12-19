@@ -19,7 +19,6 @@ const source = path => read(join(root, 'site', path))
 const projectText = path => read(join(root, path), 'utf8')
 const settings = projectText('packaging/macos/version.env')
 const version = settings.match(/^HILLTOP_VERSION=(\d+\.\d+\.\d+)$/m)[1]
-const build = settings.match(/^HILLTOP_BUILD=(\d+)$/m)[1]
 const tag = `https://github.com/marcus/hilltop/releases/tag/v${version}`
 const files = `https://github.com/marcus/hilltop/releases/download/v${version}`
 const download = `${files}/Hilltop-${version}-macos-arm64.zip`
@@ -27,8 +26,8 @@ const download = `${files}/Hilltop-${version}-macos-arm64.zip`
 // Summaries are written for each release, so last release's advice can't pass without a fresh look.
 const readme = projectText('README.md')
 assert(readme.includes(`## What’s new in ${version}\n`) && readme.includes(`(${tag})`), 'Review README.md and update the release summary and notes link for ' + version)
-const distribution = projectText('docs/guides/active/distribution.md')
-assert(distribution.includes(`Hilltop ${version} (build ${build})`) && distribution.includes(download), `Update the distribution guide for ${version} build ${build}`)
+const news = projectText('CHANGES.md').split(/^## /m).find(part => part.startsWith(version + ' '))?.replace(/^.*\n/, '').trim()
+assert(news && readme.includes(news), `README.md and CHANGES.md should say the same about ${version}`)
 // Every link from the README and the guides to a file here leads somewhere.
 const guides = readdirSync(join(root, 'docs/guides/active')).map(name => 'docs/guides/active/' + name)
 for (const page of ['README.md', 'CONTRIBUTING.md', ...guides]) {
@@ -58,6 +57,7 @@ const render = (text, prefix = '') => String(text).replace(
     return 'https://github.com/marcus/hilltop/blob/main/' + path
   }
   if (key === 'notes') return tag
+  if (key === 'news') return html(news)
   if (key === 'version') return version
   if (key === 'download') return download
   if (key === 'files') return files
@@ -103,6 +103,16 @@ try {
   rmSync(staged, {force:true, recursive:true})
 }
 console.log(JSON.stringify({mode, version, output, files:assets.size, download:released ? download : null}))
+
+// The few kinds of Markdown CHANGES.md uses: paragraphs, lists, bold, code and links.
+function html(text) {
+  const inline = part => part.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/`(.+?)`/g, '<b class="typed">$1</b>')
+    .replace(/\[(.+?)\]\((https:[^)\s]+)\)/g, released ? '<a href="$2">$1</a>' : '$1')
+  return text.split(/\n{2,}/).map(block => /^- /.test(block)
+    ? '<ul>' + block.split(/\n(?=- )/).map(item => '<li>' + inline(item.slice(2).replace(/\n\s*/g, ' ')) + '</li>').join('') + '</ul>'
+    : '<p>' + inline(block.replace(/\n/g, ' ')) + '</p>').join('\n    ')
+}
 
 // The join page holds a link that lets someone into a chat.
 function checkJoin(script, html) {

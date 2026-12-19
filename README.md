@@ -24,7 +24,7 @@ Chats, profiles and invitations from 0.7.0 and earlier don’t carry over. Updat
 
 From now on, Hilltop updates itself. Version 0.7.0 doesn’t, so choose **Hilltop → Check for Updates…** there once, or run `brew upgrade hilltop`.
 
-[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.8.0) · [How updates work](docs/guides/active/using-hilltop.md#updates)
+[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.8.0) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
 
 ## What belongs in Hilltop
 

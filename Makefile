@@ -2,7 +2,7 @@ GOMAXPROCS ?= 3
 export GOMAXPROCS
 BINDIR ?= $(HOME)/.local/bin
 
-.PHONY: build scenario test vet cross-build install clean
+.PHONY: build scenario test vet cross-build install clean release
 build:
 	CGO_ENABLED=0 go build -p 2 -trimpath -o bin/hilltop ./cmd/hilltop
 
@@ -58,3 +58,7 @@ mac-appcast:
 
 mac-test-updates:
 	./scripts/mac-test-updates.sh "$(SPARKLE_TOOLS)"
+
+# Build, test and publish what is on main: make release, or make release V=minor.
+release:
+	@./scripts/release.py $(V)

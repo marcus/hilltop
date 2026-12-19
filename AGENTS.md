@@ -13,4 +13,6 @@ Follow [the meeting place plan](docs/plans/active/meeting-place.md). The pairing
 
 Follow [the contributor guide](CONTRIBUTING.md). Keep conversation behavior in the shared Go client, available to people and agents through the same rules. Verify with fictional participants and temporary profiles. A working installation and a live invitation belong to their owner.
 
+With each change someone would notice, add a line under **Next** in `CHANGES.md`, in the words you’d use to tell them. [`make release`](docs/guides/active/distribution.md#release) publishes what is on `main`. Run it when the maintainer has asked for a release or said that changes may go out.
+
 For every release, follow the [public documentation checklist](CONTRIBUTING.md#before-a-public-release). Read the README, homepage and join page together. Show the first steps in the Mac app before asking anyone to use a terminal. Link to the detailed guides where someone might need them.

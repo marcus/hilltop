@@ -9,7 +9,7 @@ node scripts/site.mjs release dist/site-live dist/feed-candidate/appcast.xml
 
 Use a new output folder each time. A preview has no downloads and no links to GitHub, and CI builds one. A release needs the signed feed from [Mac builds, releases and updates](distribution.md). For a change of words only, use the feed that is live now and leave the version alone.
 
-Both stop if `README.md`, the homepage or the distribution guide describe another version, or if a guide links to a missing file. Follow the [release checklist](../../../CONTRIBUTING.md#before-a-public-release) even for a small release. Keep the old folder so you can go back.
+**What’s new** comes from `CHANGES.md`. Both stop if the README says something else about this version, or if a guide links to a missing file. [`make release`](distribution.md#release) builds and publishes the website with each release.
 
 | Page | For |
 |---|---|

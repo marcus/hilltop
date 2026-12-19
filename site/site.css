@@ -126,3 +126,6 @@ details[open] summary svg { transform: rotate(180deg) }
   footer { flex-wrap: wrap; gap: 4px 22px }
   footer span { width: 100% }
 }
+.questions details ul { margin: 0 0 16px; padding-left: 20px; color: var(--muted) }
+.questions details li { margin-top: 6px }
+.typed { font: 500 .92em ui-monospace, Menlo, monospace }

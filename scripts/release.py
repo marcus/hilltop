@@ -1,0 +1,363 @@
+#!/usr/bin/env python3
+"""Release Hilltop with one command. See docs/guides/active/distribution.md.
+
+  scripts/release.py [patch|minor|major|X.Y.Z]   build, test and publish what is on main
+  scripts/release.py --dry-run [...]             build from this checkout and publish nothing
+  scripts/release.py --resume X.Y.Z              finish a release that stopped while publishing
+
+What people read comes from **Next** in CHANGES.md. Nothing public changes until
+the tests have passed and the finished app has opened. Progress goes to standard
+error. The result is one JSON object on standard output.
+"""
+import argparse, concurrent.futures as futures, datetime, hashlib, json, os, re, shutil, signal, subprocess, sys, tempfile, threading, time, urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+REPO, TAP, SITE = 'marcus/hilltop', 'marcus/homebrew-tap', 'https://hilltop.opentangle.com'
+CONFIG = Path(os.environ.get('HILLTOP_RELEASE_CONFIG', Path.home() / '.config/hilltop/release.json'))
+WRITTEN = {'CHANGES.md', 'README.md', 'packaging/macos/version.env'}
+
+
+class Stop(Exception):
+    """A reason to stop, in words for whoever ran this."""
+
+
+# The words
+
+def entry(changes, heading):
+    """The text under one heading in CHANGES.md."""
+    found = re.search(rf'^## {re.escape(heading)}(?: ·[^\n]*)?\n(.*?)(?=^## |\Z)', changes, re.M | re.S)
+    if not found: raise Stop(f'CHANGES.md has no “{heading}” section.')
+    return found[1].strip()
+
+
+def bump(version, how):
+    if re.fullmatch(r'\d+\.\d+\.\d+', how): new = how
+    else:
+        a, b, c = map(int, version.split('.'))
+        new = {'patch': f'{a}.{b}.{c + 1}', 'minor': f'{a}.{b + 1}.0', 'major': f'{a + 1}.0.0'}[how]
+    if tuple(map(int, new.split('.'))) <= tuple(map(int, version.split('.'))): raise Stop(f'{new} is not newer than {version}.')
+    return new
+
+
+def write_release(tree, how, today):
+    """Turn Next into a version, everywhere it is named. Returns the version, build and notes."""
+    env, changes, readme = tree / 'packaging/macos/version.env', tree / 'CHANGES.md', tree / 'README.md'
+    settings, log, page = env.read_text(), changes.read_text(), readme.read_text()
+    version = bump(re.search(r'^HILLTOP_VERSION=(.+)$', settings, re.M)[1], how)
+    build = int(re.search(r'^HILLTOP_BUILD=(\d+)$', settings, re.M)[1]) + 1
+    notes = entry(log, 'Next')
+    if not notes: raise Stop('Nothing is under Next in CHANGES.md. Say what people will notice, then run this again.')
+    if '—' in notes: raise Stop('Use a comma, a period or parentheses instead of an em dash in CHANGES.md.')
+    settings = re.sub(r'^HILLTOP_VERSION=.+$', f'HILLTOP_VERSION={version}', settings, flags=re.M)
+    env.write_text(re.sub(r'^HILLTOP_BUILD=.+$', f'HILLTOP_BUILD={build}', settings, flags=re.M))
+    changes.write_text(log.replace('## Next\n', f'## Next\n\n## {version} · {today}\n', 1))
+    section = (f'## What’s new in {version}\n\n{notes}\n\n[Release notes](https://github.com/{REPO}/releases/tag/v{version})'
+               ' · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)\n\n')
+    page, n = re.subn(r'^## What’s new in [^\n]+\n.*?(?=^## )', lambda _: section, page, flags=re.M | re.S)
+    if n != 1: raise Stop('README.md needs exactly one “What’s new in” section.')
+    readme.write_text(page)
+    return version, build, notes
+
+
+def release_notes(version, notes):
+    guide = f'https://github.com/{REPO}/blob/v{version}/docs/guides/active'
+    return (f'{notes}\n\nHilltop updates itself. To get this now, choose **Hilltop → Check for Updates…**\n\n'
+            f'[Using Hilltop]({guide}/using-hilltop.md) · [Bring an agent]({guide}/bring-an-agent.md)\n')
+
+
+# Running things
+
+started, children = time.monotonic(), set()
+stopping, causes = threading.Event(), []  # what went wrong first, before everything else was stopped
+
+
+def say(text): print(f'{int(time.monotonic() - started) // 60}:{int(time.monotonic() - started) % 60:02} {text}', file=sys.stderr, flush=True)
+
+
+def run(*command, cwd=ROOT, env=None, log=None, ok=False, timeout=1800):
+    """Run one command and return what it printed. Its own group, so stopping stops everything under it."""
+    if stopping.is_set() and not ok: raise Stop('Stopped.')
+    p = subprocess.Popen([str(c) for c in command], cwd=cwd, env={**os.environ, **(env or {})}, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.PIPE, stderr=open(log, 'ab') if log else subprocess.PIPE, start_new_session=True)
+    children.add(p)
+    try: out, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL); p.communicate()
+        raise Stop(f'{Path(str(command[0])).name} took more than {timeout // 60} minutes.')
+    finally: children.discard(p)
+    if log and out: Path(log).open('ab').write(out)
+    if p.returncode and not ok:
+        said = Path(log).read_bytes() if log else (err or b'') + (out or b'')
+        tail = '\n'.join(said.decode(errors='replace').strip().splitlines()[-15:])
+        raise Stop(f'{" ".join(str(c) for c in command[:3])} failed.\n{tail}' + (f'\nAll of it: {log}' if log else ''))
+    return '' if ok and p.returncode else out.decode(errors='replace').strip()
+
+
+def stop_children():
+    for p in list(children):
+        try: os.killpg(p.pid, signal.SIGTERM)
+        except ProcessLookupError: pass
+
+
+def together(**jobs):
+    """Do independent jobs at once. The first failure stops the rest."""
+    with futures.ThreadPoolExecutor(len(jobs)) as pool:
+        going = {pool.submit(job): name for name, job in jobs.items()}
+        try: return {going[f]: f.result() for f in futures.as_completed(going)}
+        except BaseException as e:
+            causes.append(e); stopping.set(); stop_children()
+            raise
+
+
+def fetch(url, tries=6):
+    for n in range(tries):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'hilltop-release', 'Cache-Control': 'no-cache'}), timeout=60) as r: return r.read()
+        except OSError as e:
+            if n == tries - 1: raise Stop(f'Could not fetch {url}: {e}')
+            time.sleep(2 ** n)
+
+
+def digest(path): return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+class Release:
+    def __init__(self, config, version=None):
+        self.config, self.work = config, Path(config['work_dir']).expanduser()
+        self.work.mkdir(parents=True, exist_ok=True)
+        if version: self.open(version)
+
+    def open(self, version):
+        self.version, self.dir, self.out = version, self.work / version, self.work / version / 'out'
+        self.zip = f'Hilltop-{version}-macos-arm64.zip'
+        self.linux = [f'hilltop-{version}-linux-{cpu}' for cpu in ('amd64', 'arm64')]
+        self.files = [self.zip, 'SHA256SUMS'] + [n + end for n in self.linux for end in ('', '.sha256')]
+
+    @property
+    def record(self): return json.loads((self.dir / 'release.json').read_text())
+
+    def tools(self):
+        """Sparkle's pinned tools, downloaded and checked once for each version."""
+        pin = re.search(r'^SPARKLE_VERSION=(.+)$', (ROOT / 'packaging/macos/version.env').read_text(), re.M)[1]
+        tools = self.work / f'sparkle-{pin}'
+        if not tools.exists(): run(ROOT / 'scripts/mac-sparkle.sh', tools)
+        return tools
+
+    def signing(self):
+        account = self.config['sparkle_key_account']
+        return {'SIGN_IDENTITY': self.config['sign_identity'], 'NOTARY_PROFILE': self.config['notary_profile'], 'SPARKLE_KEY_ACCOUNT': account,
+                'SPARKLE_PUBLIC_KEY': run(self.tools() / 'bin/generate_keys', '--account', account, '-p')}
+
+    # Before anything is public
+
+    def prepare(self, how, dry):
+        run('git', 'fetch', '-q', '--tags', 'origin')
+        if dry:
+            if run('git', 'status', '--porcelain'): raise Stop('Commit your changes first.')
+            base = run('git', 'rev-parse', 'HEAD')
+        else:
+            base = run('git', 'rev-parse', 'origin/main')
+            ahead = run('git', 'rev-list', '--count', 'origin/main..main', ok=True)
+            if ahead not in ('', '0'): raise Stop(f'Your main has {ahead} commits that aren’t pushed. Push them first, or they would be left out.')
+        tree = Path(tempfile.mkdtemp(prefix='.tree-', dir=self.work)) / 'hilltop'
+        run('git', 'worktree', 'add', '-q', '--detach', tree, base)
+        branch = None
+        try:
+            today = datetime.date.today()
+            version, build, notes = write_release(tree, how, f'{today:%B} {today.day}, {today.year}')
+            self.open(version)
+            if run('git', 'tag', '-l', f'v{version}'): raise Stop(f'v{version} is already out. If it stopped partway, use --resume {version}.')
+            live = max(map(int, re.findall(rb'<sparkle:version>(\d+)<', fetch(f'{SITE}/appcast.xml'))))
+            if build <= live: raise Stop(f'Build {build} must be higher than {live}, the one people have.')
+            if self.dir.exists(): shutil.rmtree(self.dir)
+            self.out.mkdir(parents=True)
+            say(f'Hilltop {version}, build {build}' + (' (dry run)' if dry else ''))
+            run('git', 'commit', '-q', '-a', '-m', f'Release Hilltop {version}', cwd=tree)
+            commit = run('git', 'rev-parse', 'HEAD', cwd=tree)
+            (self.out / 'release-notes.md').write_text(release_notes(version, notes))
+            jobs = {'files': lambda: self.build(tree)}
+            if not dry:
+                branch = f'release/v{version}'
+                run('git', 'push', '-q', '--force', 'origin', f'{commit}:refs/heads/{branch}')
+                jobs['tests'] = lambda: self.tests(commit)
+            together(**jobs)
+            if run('git', 'status', '--porcelain', cwd=tree) or run('git', 'rev-parse', 'HEAD', cwd=tree) != commit: raise Stop('The source changed during the build.')
+            (self.dir / 'release.json').write_text(json.dumps({'version': version, 'build': build, 'base': base, 'commit': commit, 'dry_run': dry}, indent=1) + '\n')
+        except BaseException:
+            stop_children()
+            if branch: self.drop(branch)
+            raise
+        finally:
+            run('git', 'worktree', 'remove', '--force', tree, ok=True); shutil.rmtree(tree.parent, ignore_errors=True)
+
+    def drop(self, branch): run('git', 'push', '-q', 'origin', '--delete', branch, ok=True)
+
+    def build(self, tree):
+        env, logs, made = self.signing(), self.dir, Path(tempfile.mkdtemp(prefix='.made-', dir=self.dir))
+        scripts, archive = tree / 'scripts', made / 'mac' / self.zip
+
+        def mac():
+            run(scripts / 'mac-package.sh', 'release', '--output', made / 'mac', cwd=tree, env=env, log=logs / 'mac.log')
+            say('signed and notarized')
+            together(
+                feed=lambda: run(scripts / 'mac-appcast.sh', '--archive', archive, '--tools', self.tools(), '--output', made / 'feed', cwd=tree, env=env, log=logs / 'feed.log'),
+                cask=lambda: run(scripts / 'mac-cask.sh', '--archive', archive, '--homepage', SITE + '/', '--url', self.link(self.zip), '--output', made / 'cask/hilltop.rb', cwd=tree, log=logs / 'cask.log'),
+                trial=lambda: self.trial(archive, tree))
+            run('node', scripts / 'site.mjs', 'release', self.out / 'site', made / 'feed/appcast.xml', cwd=tree, log=logs / 'site.log')
+
+        together(mac=mac, linux=lambda: run(scripts / 'linux-package.sh', made / 'linux', cwd=tree, log=logs / 'linux.log'))
+        for source in [archive, made / 'mac/SHA256SUMS', made / 'feed/appcast.xml', made / 'cask/hilltop.rb', *(made / 'linux').iterdir()]: shutil.copy2(source, self.out)
+        shutil.rmtree(made)
+        say('files ready')
+
+    def trial(self, archive, tree):
+        """Open the app that will ship, and hold a whole meeting with the command inside it."""
+        with tempfile.TemporaryDirectory(prefix='hilltop-release-trial-') as folder:
+            folder = Path(folder).resolve(); app = folder / 'Hilltop.app'
+            run('ditto', '-x', '-k', archive, folder)
+            run(tree / 'scripts/meeting-scenario.sh', cwd=tree, env={'HILLTOP_BIN': str(app / 'Contents/Helpers/hilltop')}, log=self.dir / 'scenario.log')
+            # Hidden and in the background. It has started once its window's store runs the command that listens.
+            run('open', '-g', '-j', '-n', app, '--args', '--profile', folder / 'profile')
+            mine = lambda name: [int(p) for p in run('pgrep', '-f', f'{app}/Contents/{name}'.replace('.', '[.]', 1), ok=True).split()]
+            try:
+                until = time.monotonic() + 30
+                while not (mine('MacOS/Hilltop') and mine('Helpers/hilltop .*listen')):
+                    if time.monotonic() > until: raise Stop('The finished app didn’t start.')
+                    if stopping.wait(0.25): raise Stop('Stopped.')
+                time.sleep(3)
+                if not (mine('MacOS/Hilltop') and mine('Helpers/hilltop .*listen')): raise Stop('The finished app stopped right after it opened.')
+            finally:
+                for sign in (signal.SIGTERM, signal.SIGKILL):
+                    for pid in mine('MacOS/Hilltop'):
+                        try: os.kill(pid, sign)
+                        except ProcessLookupError: pass
+                    until = time.monotonic() + 10
+                    while mine('MacOS/Hilltop') and time.monotonic() < until: time.sleep(0.2)
+                run('/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-u', app, ok=True)
+        say('the finished app opens, and a meeting works')
+
+    def tests(self, commit):
+        until = time.monotonic() + 1800
+        while time.monotonic() < until:
+            runs = json.loads(run('gh', 'run', 'list', '-R', REPO, '--commit', commit, '--json', 'databaseId,status,conclusion,url') or '[]')
+            if runs and all(r['status'] == 'completed' for r in runs):
+                bad = [r['url'] for r in runs if r['conclusion'] != 'success']
+                if bad: raise Stop('The tests on GitHub failed: ' + ', '.join(bad))
+                return say('tests passed on GitHub')
+            if stopping.wait(10): raise Stop('Stopped.')
+        raise Stop('The tests on GitHub took more than half an hour.')
+
+    # Publishing. Each step looks first, so running it again is safe.
+
+    def link(self, name): return f'https://github.com/{REPO}/releases/download/v{self.version}/{name}'
+
+    def publish(self):
+        commit, base = self.record['commit'], self.record['base']
+        if self.record['dry_run']: raise Stop('That was a dry run. Run a release without --dry-run.')
+        run('git', 'fetch', '-q', '--tags', 'origin')
+        if not run('git', 'cat-file', '-t', commit, ok=True): raise Stop('The release commit is missing from this checkout.')
+        main = self.join_main(commit, base)
+        self.server(commit)
+        self.github(commit)
+        if main: run('git', 'push', '-q', 'origin', f'{main}:refs/heads/main'); say('main is up to date')
+        self.tap()
+        self.website(commit)
+        self.check()
+        self.drop(f'release/v{self.version}')
+        old = sorted((p for p in self.work.iterdir() if re.fullmatch(r'\d+\.\d+\.\d+', p.name)), key=lambda p: tuple(map(int, p.name.split('.'))))
+        for folder in old[:-2]: shutil.rmtree(folder)
+
+    def join_main(self, commit, base):
+        """What main should become. Other work may have landed while the tests ran."""
+        now = run('git', 'rev-parse', 'origin/main')
+        if not run('git', 'rev-list', '--max-count=1', f'{now}..{commit}'): return None
+        if now == base: return commit
+        clash = WRITTEN & set(run('git', 'diff', '--name-only', base, now).splitlines())
+        if clash: raise Stop(f'main changed {", ".join(sorted(clash))} while this ran. Nothing is public yet. Run the release again to include it.')
+        tree = run('git', 'merge-tree', '--write-tree', now, commit)
+        return run('git', 'commit-tree', tree, '-p', now, '-p', commit, '-m', f'Merge release {self.version}')
+
+    def server(self, commit):
+        """The server goes first, because a new app may need it."""
+        if not self.config.get('server_revision'): return
+        live = run(*self.config['server_revision'])
+        if not re.fullmatch(r'[0-9a-f]{7,40}', live): raise Stop('Could not tell which version the server runs.')
+        if not run('git', 'diff', '--name-only', live, commit, '--', 'internal/meet/server', 'internal/meet/proto', 'go.mod'): return say('the server needs no update')
+        run(*self.config['deploy_server'], self.out / self.linux[0], commit[:12], log=self.dir / 'server.log')
+        if json.loads(fetch(f'{SITE}/v1/health')).get('hilltop') != 'meeting-place': raise Stop('The server doesn’t answer after its update.')
+        say('server updated')
+
+    def github(self, commit):
+        tag = f'v{self.version}'
+        there = run('git', 'ls-remote', 'origin', f'refs/tags/{tag}').split('\t')[0]
+        if there and there != commit: raise Stop(f'{tag} already points at another commit.')
+        if not there: run('git', 'push', '-q', 'origin', f'{commit}:refs/tags/{tag}')
+        found = run('gh', 'release', 'view', tag, '-R', REPO, '--json', 'assets', ok=True)
+        if not found:
+            run('gh', 'release', 'create', tag, '-R', REPO, '--verify-tag', '--title', f'Hilltop {self.version}', '--notes-file', self.out / 'release-notes.md', *[self.out / f for f in self.files])
+        else:
+            missing = set(self.files) - {a['name'] for a in json.loads(found)['assets']}
+            if missing: run('gh', 'release', 'upload', tag, '-R', REPO, *[self.out / f for f in missing])
+        for name, same in together(**{f: (lambda f=f: fetch(self.link(f)) == (self.out / f).read_bytes()) for f in self.files}).items():
+            if not same: raise Stop(f'{name} on GitHub is not the file made here. Never replace a published file. Make a new version.')
+        say('on GitHub, and every download matches')
+
+    def tap(self):
+        with tempfile.TemporaryDirectory() as folder:
+            run('git', 'clone', '-q', '--depth', '1', f'git@github.com:{TAP}.git', folder)
+            cask = Path(folder) / 'Casks/hilltop.rb'
+            if not cask.exists() or cask.read_bytes() != (self.out / 'hilltop.rb').read_bytes():
+                cask.write_bytes((self.out / 'hilltop.rb').read_bytes()); cask.chmod(0o644)
+                run('git', 'add', 'Casks/hilltop.rb', cwd=folder)
+                run('git', 'commit', '-q', '-m', f'hilltop {self.version}', cwd=folder)
+                run('git', 'push', '-q', 'origin', 'HEAD:main', cwd=folder)
+        say('on Homebrew')
+
+    def website(self, commit):
+        """Last, because it carries the feed. From here on, people get the update."""
+        if fetch(f'{SITE}/appcast.xml') != (self.out / 'appcast.xml').read_bytes():
+            run(*self.config['publish_site'], self.out / 'site', f'release-{self.version.replace(".", "")}-{commit[:7]}-{int(time.time())}', log=self.dir / 'website.log')
+        say('website and update feed published')
+
+    def check(self):
+        """Look at it the way everyone else does."""
+        sign, account = self.tools() / 'bin/sign_update', self.config['sparkle_key_account']
+        with tempfile.TemporaryDirectory() as folder:
+            feed, archive = Path(folder) / 'appcast.xml', Path(folder) / self.zip
+            feed.write_bytes(fetch(f'{SITE}/appcast.xml'))
+            text = feed.read_text()
+            if self.link(self.zip) not in text or feed.read_bytes() != (self.out / 'appcast.xml').read_bytes(): raise Stop('The public feed is not this release.')
+            archive.write_bytes(fetch(self.link(self.zip)))
+            run(sign, '--account', account, '--verify', feed)
+            run(sign, '--account', account, '--verify', archive, re.search(r'sparkle:edSignature="([^"]+)"', text)[1])
+        for page, words in {'/': self.link(self.zip), '/join': self.link(self.zip), '/agents.txt': self.version}.items():
+            if words not in fetch(SITE + page).decode(): raise Stop(f'{SITE}{page} doesn’t show {self.version}.')
+        if json.loads(fetch(f'{SITE}/v1/health')).get('hilltop') != 'meeting-place': raise Stop('The server doesn’t answer.')
+        say('checked from the outside')
+
+
+def main():
+    ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ask.add_argument('how', nargs='?', default='patch', help='patch (the default), minor, major or a version')
+    ask.add_argument('--dry-run', action='store_true')
+    ask.add_argument('--resume', metavar='X.Y.Z')
+    a = ask.parse_args()
+    if a.how not in ('patch', 'minor', 'major') and not re.fullmatch(r'\d+\.\d+\.\d+', a.how): ask.error('say patch, minor, major or a version such as 0.9.0')
+    try:
+        if not CONFIG.exists(): raise Stop(f'Put the signing and publishing settings in {CONFIG}. The distribution guide lists them.')
+        config = json.loads(CONFIG.read_text())
+        release = Release(config, a.resume)
+        if a.resume:
+            if not (release.dir / 'release.json').exists(): raise Stop(f'There is no finished build of {a.resume} here.')
+        else: release.prepare(a.how, a.dry_run)
+        if not a.dry_run: release.publish()
+        print(json.dumps({'ok': True, 'version': release.version, 'commit': release.record['commit'], 'published': not a.dry_run, 'files': str(release.out),
+                          'seconds': int(time.monotonic() - started), **({} if a.dry_run else {'notes': f'https://github.com/{REPO}/releases/tag/v{release.version}'})}))
+    except (Stop, KeyboardInterrupt) as e:
+        stop_children()
+        e = causes[0] if causes else e
+        print(json.dumps({'ok': False, 'problem': str(e) or 'Stopped.'}, ensure_ascii=False)); sys.exit(1)
+
+
+if __name__ == '__main__': main()

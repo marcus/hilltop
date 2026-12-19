@@ -1,5 +1,8 @@
 name: Hilltop
-on: [push, pull_request]
+on:
+  push:
+    branches: ['**'] # a release tag names a commit that was already tested
+  pull_request:
 permissions:
   contents: read
 jobs:
@@ -31,6 +34,8 @@ jobs:
           cp "hilltop-$HILLTOP_VERSION-linux-$cpu" "$RUNNER_TEMP/hilltop"
           cd ../..
           HILLTOP_BIN="$RUNNER_TEMP/hilltop" ./scripts/meeting-scenario.sh
+      - name: Check how a release is written
+        run: python3 -B scripts/test_release.py
       - name: Build and check the website
         run: node scripts/site.mjs preview dist/site-preview
       - name: Test the Mac app against the command

@@ -1,8 +1,39 @@
 # Mac builds, releases and updates
 
-Hilltop 0.8.0 (build 12) supports Apple silicon and macOS 14 or later. The app contains its matching command. Change `packaging/macos/version.env` for the next release, and raise the build number every time, because updates compare that.
+Hilltop supports Apple silicon and macOS 14 or later. The app contains its matching command.
 
-The scripts here prepare files on this computer. None of them installs, uploads, tags, or changes a tap, a website or a feed.
+## Release
+
+Add a line under **Next** in [CHANGES.md](../../../CHANGES.md) with each change someone would notice. When `main` holds what you want people to have:
+
+```sh
+make release
+```
+
+That makes the next patch version. `make release V=minor` or `V=0.9.0` picks another. It takes about as long as the tests on GitHub, and does this:
+
+1. Takes what is on `origin/main` into a separate folder, so your checkout and anyone else’s work stay as they are.
+2. Raises the version and build, and gives **Next** its version in `CHANGES.md`, the README, the website and the release notes.
+3. Builds, signs and notarizes the app and builds the Linux commands while the tests run on GitHub. It opens the finished app out of sight and holds a whole meeting with the command inside it.
+4. Publishes: the server if its code changed, the GitHub release, `main`, Homebrew, then the website. The website carries the update feed, so people get the update last, when everything it points to is there.
+5. Fetches the feed and the download the way everyone else does, and checks both signatures.
+
+Before step 4, a failure leaves nothing public. If it stops during step 4, run `scripts/release.py --resume X.Y.Z`. Each step looks at what is already there and does only the rest. A published file is never replaced. Fix a bad release with another one.
+
+`scripts/release.py --dry-run` does steps 1 to 3 with your own last commit and without GitHub. Use it to try a signed build, for example when a change touches updates or packaging. The result is in the folder it prints.
+
+### Settings
+
+The names of keys and the commands that reach your own server stay out of this repository, in `~/.config/hilltop/release.json`:
+
+| Setting | |
+|---|---|
+| `work_dir` | Where builds go. The last two releases are kept. |
+| `sign_identity`, `notary_profile`, `sparkle_key_account` | The names from [Before the first signed release](#before-the-first-signed-release). |
+| `publish_site` | A command that takes a folder and a name, puts that folder online and checks it. |
+| `server_revision`, `deploy_server` | Optional. One prints the commit the server runs. The other takes a Linux command and a commit, and goes back to the old one if the new one doesn’t answer. |
+
+Commands are lists, such as `["python3", "/path/to/publish.py"]`. It also needs `gh` signed in and a way to push to this repository and the tap.
 
 ## How updates work
 
@@ -49,41 +80,17 @@ The operator does this once, in private. Nobody else makes a key or borrows one.
 
 Every released version has used the same key. An installed Hilltop accepts updates from no other.
 
-## Prepare a release
+## The parts of a release
 
-From a clean, reviewed checkout, with those four set:
-
-```sh
-make mac-release
-./scripts/linux-package.sh
-./scripts/mac-appcast.sh \
-  --archive dist/mac-release/Hilltop-0.8.0-macos-arm64.zip \
-  --tools dist/sparkle-tools \
-  --output dist/feed-candidate
-./scripts/mac-cask.sh \
-  --archive dist/mac-release/Hilltop-0.8.0-macos-arm64.zip \
-  --homepage https://hilltop.opentangle.com/ \
-  --url https://github.com/marcus/hilltop/releases/download/v0.8.0/Hilltop-0.8.0-macos-arm64.zip \
-  --output dist/cask/hilltop.rb
-node scripts/site.mjs release dist/site-live dist/feed-candidate/appcast.xml
-```
+`scripts/release.py` runs these. Each one also works alone and changes nothing outside this computer.
 
 - `make mac-release` signs everything inside out with the hardened runtime, has Apple notarize it, staples it and checks it with Gatekeeper, then does the same with the app from the finished ZIP. It writes `SHA256SUMS`.
 - `linux-package.sh` makes one command for x86-64 and one for arm64, each with a `.sha256` file.
 - `mac-appcast.sh` checks the pinned tools, the ZIP and that the key matches the one in the app. It signs the feed and the download, verifies both signatures, and makes the feed point at that exact file on GitHub. Never edit the feed afterwards.
 - `mac-cask.sh` writes the cask with the ZIP's checksum.
+- `site.mjs release` builds the [website](website.md) with that feed.
 
-Try the result before publishing, on a spare Mac or a virtual machine: an update from the released version, a restart into it, and a wrong signature being refused.
-
-## Publish
-
-1. Tag the release commit and create the GitHub release with the Mac ZIP, `SHA256SUMS`, and both Linux commands with their checksums. Download them again and compare.
-2. Put that commit on `main`, because the README and website link to the release and the guides.
-3. Put the cask in `marcus/homebrew-tap` as `Casks/hilltop.rb`.
-4. Publish the [website](website.md). It includes the feed, so this is the moment people get the update.
-5. Fetch the feed and the ZIP from their public addresses and verify both signatures.
-
-The README, website, feed and cask must all name the same ZIP. Never replace a published file.
+When a change touches updating itself, also try an update from the released version on a spare Mac or a virtual machine, and a wrong signature being refused.
 
 ## Checks
 
