@@ -115,6 +115,13 @@ func (c *Client) Sync(ctx context.Context, chat string) (offline bool) {
 			down[ch.Server], offline = true, true
 		}
 	}
+	// Words first. Then files that were left waiting, since no listener may be
+	// running to send them. Cut short, they go on from there next time.
+	for _, ch := range chats {
+		if (chat == "" || ch.ID == chat) && !down[ch.Server] && c.carryOn(ctx, ch.ID) {
+			c.syncChat(ctx, ch.ID, -1)
+		}
+	}
 	return
 }
 
@@ -122,6 +129,7 @@ func (c *Client) Sync(ctx context.Context, chat string) (offline bool) {
 func (c *Client) end(chat, state string) error {
 	return c.Store.Update(func(tx *sql.Tx) error {
 		tx.Exec(`DELETE FROM outbox WHERE chat=?`, chat)
+		tx.Exec(`DELETE FROM uploads WHERE chat=?`, chat)
 		tx.Exec(`UPDATE links SET state='revoked', secret=NULL WHERE chat=? AND state='open'`, chat)
 		_, err := tx.Exec(`UPDATE chats SET state=?, changed=changed+1 WHERE id=?`, state, chat)
 		return err
@@ -400,6 +408,20 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 	})
 }
 
+// nextToSend finds what goes next: the outbox in order, then messages whose
+// files are up. Leaving comes last, once no file is still on its way, because
+// nothing can be sent after it. n is 0 for a message with files.
+func (c *Client) nextToSend(chat string) (n int64, op, ref string, ok bool) {
+	ok = c.Store.View(func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT n, op, ref FROM (
+			SELECT 1 AS turn, n, op, ref FROM outbox WHERE chat=?1 AND op<>'leave'
+			UNION ALL SELECT 2, 0, 'post', entry FROM uploads WHERE chat=?1 AND state='sent'
+			UNION ALL SELECT 3, n, op, ref FROM outbox WHERE chat=?1 AND op='leave' AND NOT EXISTS(SELECT 1 FROM uploads WHERE chat=?1 AND state='waiting')
+		) ORDER BY turn, n LIMIT 1`, chat).Scan(&n, &op, &ref)
+	}) == nil
+	return
+}
+
 // flush sends what is waiting for one chat, oldest first, and stops at the
 // first thing the server cannot be reached for. Another process can change the
 // chat at any moment, so it is read again for each.
@@ -409,13 +431,9 @@ func (c *Client) flush(ctx context.Context, id string) error {
 		if err != nil {
 			return err
 		}
-		var n int64
-		var op, ref string
-		err = c.Store.View(func(tx *sql.Tx) error {
-			return tx.QueryRow(`SELECT n, op, ref FROM outbox WHERE chat=? ORDER BY n LIMIT 1`, ch.ID).Scan(&n, &op, &ref)
-		})
-		if err != nil {
-			return nil // nothing waiting
+		n, op, ref, ok := c.nextToSend(ch.ID)
+		if !ok {
+			return nil
 		}
 		err = c.send(ctx, ch, op, ref)
 		if err == errOffline || refusal(err) == proto.ErrLimited {
@@ -430,12 +448,14 @@ func (c *Client) flush(ctx context.Context, id string) error {
 		if op == opLeave && (err == nil || refusal(err) != "") {
 			return c.end(ch.ID, LeftIt)
 		}
-		problem := ""
+		problem, again := "", false
 		switch refusal(err) {
 		case "":
 			if err != nil {
 				return err
 			}
+		case proto.ErrFileGone:
+			again = true
 		case proto.ErrFull:
 			problem = "This chat has reached the server's storage ceiling."
 		case proto.ErrTooLarge:
@@ -445,7 +465,12 @@ func (c *Client) flush(ctx context.Context, id string) error {
 		}
 		if err := c.Store.Update(func(tx *sql.Tx) error {
 			if problem != "" && op == opPost {
-				tx.Exec(`UPDATE entries SET failed=? WHERE chat=? AND id=?`, problem, ch.ID, ref)
+				failUpload(tx, ch.ID, ref, problem)
+			}
+			if again {
+				uploadAgain(tx, ch.ID, ref)
+			} else if problem == "" && op == opPost {
+				tx.Exec(`DELETE FROM uploads WHERE chat=? AND entry=?`, ch.ID, ref)
 			}
 			if problem != "" && op == opLink {
 				tx.Exec(`UPDATE links SET state='expired', secret=NULL WHERE chat=? AND id=?`, ch.ID, ref)
@@ -484,7 +509,16 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 		if err != nil {
 			return err
 		}
-		return c.in(ctx, ch, "POST", "/log", proto.PostRequest{ID: ref, Body: sealed}, nil)
+		// The server has to know which post a file belongs to, to show it to
+		// the same people. It learns nothing else about it.
+		var b Body
+		json.Unmarshal([]byte(body), &b)
+		var ids []string
+		files, _ := b.files()
+		for _, a := range files {
+			ids = append(ids, a.ID)
+		}
+		return c.in(ctx, ch, "POST", "/log", proto.PostRequest{ID: ref, Body: sealed, Files: ids}, nil)
 	case opSeat:
 		var card, marker []byte
 		c.Store.View(func(tx *sql.Tx) error {

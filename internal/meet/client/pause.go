@@ -141,7 +141,7 @@ func (c *Client) Pause(ctx context.Context, ref, as string, on bool) (*ChatView,
 		if on {
 			action = paused
 		}
-		_, err = post(tx, ch, c.now(), Body{Kind: "pause", Agent: who, Action: action})
+		_, err = c.post(tx, ch, Body{Kind: "pause", Agent: who, Action: action})
 		return err
 	})
 	if err != nil {

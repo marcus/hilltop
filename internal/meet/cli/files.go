@@ -1,0 +1,162 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/marcus/hilltop/internal/meet/client"
+	"github.com/marcus/hilltop/internal/meet/server"
+)
+
+// moving is how long a command may take that carries files. Each piece has a
+// limit of its own, so this only ends one that would never finish.
+const moving = time.Hour
+
+// what reads the message to send: its text and the paths of its files.
+func what(a *args, stdin io.Reader) (text string, files []string, err error) {
+	const howto = "send CHAT TEXT [--file PATH]"
+	if err := a.need(1, howto); err != nil {
+		return "", nil, err
+	}
+	if a.flags["from-json"] != "" {
+		var in struct {
+			Text  string   `json:"text"`
+			Files []string `json:"files"`
+		}
+		if json.NewDecoder(io.LimitReader(stdin, 8<<20)).Decode(&in) != nil {
+			return "", nil, usage(`--from-json reads {"text":"…","files":["PATH"]} from standard input.`)
+		}
+		return in.Text, in.Files, nil
+	}
+	if len(a.files) == 0 {
+		if err := a.need(2, howto); err != nil {
+			return "", nil, err
+		}
+	}
+	text = strings.Join(a.pos[2:], " ")
+	if text == "-" {
+		b, err := io.ReadAll(io.LimitReader(stdin, 1<<20))
+		return string(b), a.files, err
+	}
+	return text, a.files, nil
+}
+
+func fetch(ctx context.Context, c *client.Client, a *args, stdout io.Writer, show func(any, func()) error) error {
+	if err := a.need(2, "fetch CHAT MESSAGE [FILE] [--to DIR]"); err != nil {
+		return err
+	}
+	which := strings.Join(a.pos[3:], " ")
+	var tell func(client.Progress)
+	if a.flags["progress"] != "" {
+		enc := json.NewEncoder(stdout)
+		tell = func(p client.Progress) { enc.Encode(map[string]any{"progress": p}) }
+	}
+	if size := a.flags["preview"]; size != "" {
+		if size != "small" && size != "large" {
+			return usage("--preview is small or large.")
+		}
+		p, err := c.Preview(ctx, a.pos[1], a.pos[2], which, size == "large", tell)
+		if err != nil {
+			return err
+		}
+		return show(p, func() { fmt.Fprintln(stdout, one(p.Path)) })
+	}
+	files, err := c.Fetch(ctx, a.pos[1], a.pos[2], which, a.flags["to"], tell)
+	if err != nil {
+		return err
+	}
+	return show(files, func() {
+		for _, f := range files {
+			fmt.Fprintln(stdout, one(f.Path))
+		}
+	})
+}
+
+// errNotSent ends a command that has already said why, and which message it was.
+var errNotSent = errors.New("not sent")
+
+func sent(m *client.Message, err error) error {
+	if err == nil && m.Failed != "" {
+		return errNotSent
+	}
+	return err
+}
+
+func said(w io.Writer, m *client.Message) {
+	switch {
+	case m.Failed != "":
+		fmt.Fprintln(w, "Not sent. "+one(m.Failed))
+		fmt.Fprintln(w, "Try again with `retry`, or drop it with `take-back`. The message is "+short(m.ID)+".")
+	case m.Pending:
+		fmt.Fprintln(w, "Waiting to send. It will go when the server can be reached.")
+	default:
+		fmt.Fprintln(w, "Sent.")
+	}
+}
+
+// printFiles lists what a message carries and how to get it.
+func printFiles(w io.Writer, m client.Message) {
+	for _, f := range m.Files {
+		kind := "File: "
+		if f.Picture {
+			kind = "Picture: "
+		}
+		line := "    " + kind + one(f.Name) + ", " + client.SizeText(f.Size)
+		switch {
+		case f.Path != "":
+			line += ", at " + one(f.Path)
+		case f.Gone:
+			line += ", no longer on the server"
+		}
+		fmt.Fprintln(w, line)
+	}
+	if words := strings.Fields(m.Fetch); len(words) == 3 {
+		fmt.Fprintf(w, "    To get it: %s %s %s\n", words[0], short(words[1]), short(words[2]))
+	}
+}
+
+// space reads an amount such as 20GB.
+func space(s string) (int64, error) {
+	num := strings.TrimSpace(strings.ToUpper(s))
+	unit := int64(1)
+	for _, u := range []struct {
+		end  string
+		size int64
+	}{{"TB", 1 << 40}, {"GB", 1 << 30}, {"MB", 1 << 20}} {
+		if rest, ok := strings.CutSuffix(num, u.end); ok {
+			num, unit = strings.TrimSpace(rest), u.size
+			break
+		}
+	}
+	n, err := strconv.ParseFloat(num, 64)
+	if err != nil || !(n >= 0 && n*float64(unit) < 1<<60) || unit == 1 && n != 0 {
+		return 0, usage("--files-space takes an amount such as 20GB, or 0 to take no files.")
+	}
+	return int64(n * float64(unit)), nil
+}
+
+func deleteFiles(a *args, stdout io.Writer, show func(any, func()) error) error {
+	if len(a.pos) < 3 {
+		return usage("Usage: server delete-files CHAT --data DIR.")
+	}
+	n, err := server.DeleteChatFiles(a.flags["data"], a.pos[2])
+	if err != nil {
+		return err
+	}
+	return show(map[string]int64{"deleted": n}, func() {
+		switch n {
+		case 0:
+			fmt.Fprintln(stdout, "That chat has no files on the server.")
+		case 1:
+			fmt.Fprintln(stdout, "Deleted 1 file. The chat carries on.")
+		default:
+			fmt.Fprintf(stdout, "Deleted %d files. The chat carries on.\n", n)
+		}
+	})
+}

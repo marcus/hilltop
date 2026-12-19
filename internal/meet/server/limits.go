@@ -1,6 +1,10 @@
 package server
 
-import "time"
+import (
+	"time"
+
+	"github.com/marcus/hilltop/internal/meet/proto"
+)
 
 // Every limit the server enforces, each with the abuse it prevents. Someone
 // using Hilltop normally never meets one. There is no cap on members, agents
@@ -37,4 +41,32 @@ const (
 	LogPageBytes    = 8 << 20
 	LinkLife        = 14 * 24 * time.Hour
 	streamKeepAlive = 25 * time.Second
+)
+
+// Files. They sit outside the database and can never use the room messages
+// need.
+const (
+	// One file. A person sending a build or a recording stays under it.
+	FileBytes = proto.FileBytes
+	// How long a file is kept. Hilltop delivers files and does not store them.
+	FileLife = proto.FileDays * 24 * time.Hour
+	// The default for all files together, which `server run --files-space`
+	// changes. Small enough for a small server.
+	FilesSpace = 5 << 30
+	// Files stop here however much room the flag gives them, because a full
+	// disk would stop messages.
+	DiskReserve = 2 << 30
+	// One chat filling the server for everyone else.
+	ChatFileBytes = 2 << 30
+	// One address filling it through many chats.
+	FileBytesPerHour = 2 << 30
+	// An upload that was started and never sent in a message.
+	UnsentFileLife = 24 * time.Hour
+	// What the smallest file counts for, with its row and its place on disk.
+	smallestFile = 64 << 10
+	// A piece sent a byte at a time. Long enough for one on a poor connection.
+	PieceTime = 2 * time.Minute
+	// Pieces arriving at once, in all and from one address.
+	PiecesAtOnce           = 256
+	PiecesAtOncePerAddress = 32
 )

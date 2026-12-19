@@ -1,6 +1,6 @@
 # Third-party notices
 
-Hilltop stores its data in SQLite through `modernc.org/sqlite`, a translation of SQLite to Go that needs no C compiler, so the command still builds with `CGO_ENABLED=0` for every platform. It and the modules it brings in are listed here with their licenses.
+Hilltop stores its data in SQLite through `modernc.org/sqlite`, a translation of SQLite to Go that needs no C compiler, so the command still builds with `CGO_ENABLED=0` for every platform. It, the modules it brings in and the others Hilltop uses are listed here with their licenses.
 
 ## github.com/dustin/go-humanize v1.0.1
 
@@ -137,7 +137,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ```
 
-## golang.org/x/sys v0.47.0
+## golang.org/x/image v0.49.0
+
+Decodes WebP pictures. It has the same license as `golang.org/x/sys` below.
+
+## golang.org/x/sys v0.51.0
 
 ```
 Copyright 2009 The Go Authors.

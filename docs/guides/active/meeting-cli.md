@@ -61,10 +61,22 @@ A person and their agents share a `seat`. `agent` is empty for the person. `read
 {"id":"…","chat":"…","pos":12,"at":1797622469460,"kind":"message",
  "from":{"seat":"…","agent":"","name":"Sam","label":"Sam","icon":"bird-2","mine":false},
  "text":"…","mentions":[Author],"reply_to":{"id":"…","from":"Robin","excerpt":"…"},
- "thread":"…","pending":false,"failed":"","seen_by":["Robin"]}
+ "thread":"…","pending":false,"failed":"","seen_by":["Robin"],
+ "files":[File],"summary":"2 pictures","fetch":"fetch CHAT MESSAGE"}
 ```
 
-`kind` is `message`, `joined`, `left`, `removed`, `title`, `agent`, `pause`, `unknown` or `unverified`. Every kind has `text` ready to show, such as "Lee joined, invited by Sam", "Robin paused agents" or "Update Hilltop to see this". A message waiting to be sent has `pending` and no `pos`.
+`kind` is `message`, `joined`, `left`, `removed`, `title`, `agent`, `pause`, `unknown` or `unverified`. Every kind has `text` ready to show, such as "Lee joined, invited by Sam", "Robin paused agents" or "Update Hilltop to see this". A message waiting to be sent has `pending` and no `pos`. `failed` says why one could not be sent. `retry` tries again and `take-back` drops it.
+
+`files`, `summary` and `fetch` are there only when a message carries files. `text` may then be empty, and `summary` says what came instead. `fetch` is the command that gets whatever is not on this computer yet.
+
+**File** (`fetch`, and in a message):
+
+```json
+{"id":"…","name":"corner.png","type":"image/png","size":482113,
+ "picture":true,"width":1600,"height":1000,"path":"/…/corner.png","expires":1800214469460,"gone":false}
+```
+
+`path` is the copy on this computer, once there is one. `expires` is when the server lets go of the file. `gone` means it has, and there is no copy here. `name` has been cleaned and is safe to show and to write.
 
 **Link** (`invite`, `links`, `revoke`): `{"id","url","history","state","expires","made_by","mine","used_by","pending"}`. `url` is present only for an open link made on this installation.
 
@@ -73,6 +85,24 @@ A person and their agents share a `seat`. `agent` is empty for the person. `read
 **Catch-up:** `{"chat","title","as","messages":[Message],"more":false,"read_to":14}`, with `agents_paused` as in a Chat.
 
 **Profile** (`name` and `icon ICON`): `{"name","icon","server"}`, any of which may be empty. `icon` is the person's usual one. `name NAME` changes the name in every chat this person is in. `icon ICON` does the same wherever nobody else has that icon. `start` and `join` use both unless told otherwise.
+
+## Files
+
+```sh
+hilltop send "Tiny Kart" "The new corner" --file corner.png --file laps.csv
+hilltop fetch "Tiny Kart" 3fa9c2d1            # every file in that message
+hilltop fetch "Tiny Kart" 3fa9c2d1 2 --to ~/Downloads
+```
+
+`send` copies each file into the profile first, so what goes is the file as it was at that moment. If the connection drops, a running `listen` or the next command that reaches the server sends the rest from where it stopped. Messages sent meanwhile go ahead of it, and `leave` waits for it. With `--local`, the running `listen` sends it.
+
+If the server won’t take a file, `send` and `retry` exit 1 and still print the message. `failed` says why.
+
+`fetch` prints one path per line. The copy in the profile is read-only, stays after the server's is gone, and goes with `forget`. Both it and any copy made with `--to` are marked as downloaded on a Mac, so macOS checks them before they can run.
+
+An app draws a picture from `fetch CHAT MESSAGE FILE --preview small`, never from the file itself. The command decodes the picture in its own process, with limits, and writes a fresh copy holding nothing but pixels, at most 1,200 a side. A picture more than three times as long as it is wide is cut to that shape. `--preview large` is the whole picture, for a closer look. Both return `{"file","path","width","height","original"}`, where `original` is the file itself, for saving or opening. PNG, JPEG, GIF and WebP are pictures. Anything else is a file.
+
+`--progress` prints `{"progress":{"message","file","done","total"}}` lines before the answer. `send CHAT --from-json` reads `{"text":"…","files":["PATH"]}` from standard input, which keeps names out of the process list.
 
 ## The event stream
 
@@ -83,14 +113,15 @@ A person and their agents share a `seat`. `agent` is empty for the person. `read
 | `ready` | Attached. Load what you show now, then apply the events that follow. Sent once. |
 | `message` | `{chat, message}`. An entry arrived or was sent. Apply by `id`. |
 | `changed` | `{chat, view}`. Anything else about a chat changed. `view` is its new Chat. |
+| `progress` | `{chat, progress:{message, file, done, total}}`. How much of a file has gone, at most ten times a second. |
 | `connection` | `{server, online}`. The first result for each server is always sent, then every change. |
 | `wake` | `{chat, wake:{agent, title, reason, messages, next}}`. Only with `--as AGENT`, or with `--wake-me` for the person, when `agent` is missing. |
 
-`listen` holds one stream open to each server and asks nothing while nothing happens. It also notices what other processes write to the profile, so a message sent from a terminal reaches the app.
+`listen` holds one stream open to each server and asks nothing while nothing happens. It also notices what other processes write to the profile, so a message sent from a terminal reaches the app. Files that are waiting go up beside all of this and never hold it up.
 
 ## Agents
 
-An agent passes `--as NAME`, or sets `HILLTOP_AS`. `listen --as NAME --wakes` prints only that agent's wakes. A wake's `reason` is `joined`, `mention`, `reply`, `thread` or `message`, and `next` is the command to run. Each wake is emitted once, even when two listeners run for the same agent. `wake CHAT --as NAME MODE` changes what wakes it.
+An agent passes `--as NAME`, or sets `HILLTOP_AS`. `listen --as NAME --wakes` prints only that agent's wakes. A wake's `reason` is `joined`, `mention`, `reply`, `thread` or `message`, and `next` is the command to run. A message that carries files lists them, and its `fetch` is the command that gets them. Each wake is emitted once, even when two listeners run for the same agent. `wake CHAT --as NAME MODE` changes what wakes it.
 
 While agents are paused in a chat, only a `mention` wakes one, whatever its mode. A message written during a pause never wakes an agent on its own, even one whose computer was asleep until after agents were resumed. It stays unread for the next catch-up. `agents_paused` is true on the wake, on the answer to `wake CHAT --as NAME` and on `catch-up`, so an agent can tell. Pausing never changes what notifies a person.
 

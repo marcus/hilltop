@@ -27,11 +27,17 @@ type Server struct {
 	// StreamsPerAddress and BodyTime default to the limits of the same name.
 	StreamsPerAddress int
 	BodyTime          time.Duration
+	// Blobs holds the files. FilesSpace is the room for all of them, and 0
+	// takes none. DiskReserve and PieceTime default to their limits.
+	Blobs                   Blobs
+	FilesSpace, DiskReserve int64
+	PieceTime               time.Duration
 
-	epoch string
-	hub   hub
-	mu    sync.Mutex
-	rates map[string]*rate
+	epoch  string
+	hub    hub
+	pieces gate
+	mu     sync.Mutex
+	rates  map[string]*rate
 }
 
 func New(store Store) (*Server, error) {
@@ -39,7 +45,8 @@ func New(store Store) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{Store: store, Now: time.Now, epoch: epoch, rates: map[string]*rate{}, StreamsPerAddress: StreamsPerAddress, BodyTime: BodyTime}
+	s := &Server{Store: store, Now: time.Now, epoch: epoch, rates: map[string]*rate{}, StreamsPerAddress: StreamsPerAddress, BodyTime: BodyTime,
+		Blobs: store.Blobs(), FilesSpace: FilesSpace, DiskReserve: DiskReserve, PieceTime: PieceTime}
 	s.hub.chats, s.hub.addresses = map[string]map[*listener]string{}, map[string]int{}
 	return s, nil
 }
@@ -49,7 +56,11 @@ func (s *Server) now() int64 { return s.Now().UnixMilli() }
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) {
-		s.reply(w, map[string]any{"hilltop": "meeting-place", "protocol": 1}, nil)
+		h := proto.Health{Hilltop: "meeting-place", Protocol: 1}
+		if s.FilesSpace > 0 {
+			h.Files = FileBytes
+		}
+		s.reply(w, h, nil)
 	})
 	mux.HandleFunc("POST /v1/chats", s.createChat)
 	mux.HandleFunc("POST /v1/links/{link}/look", s.look)
@@ -62,6 +73,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/chats/{chat}/links", s.addLink)
 	mux.HandleFunc("DELETE /v1/chats/{chat}/links/{link}", s.revokeLink)
 	mux.HandleFunc("POST /v1/chats/{chat}/replay", s.replay)
+	mux.HandleFunc("POST /v1/chats/{chat}/files", s.beginFile)
+	mux.HandleFunc("PUT /v1/chats/{chat}/files/{file}/{n}", s.putPiece)
+	mux.HandleFunc("GET /v1/chats/{chat}/files/{file}/{n}", s.getPiece)
 	mux.HandleFunc("POST /v1/stream", s.stream)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set(proto.EpochHeader, s.epoch)
@@ -80,6 +94,7 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 	h := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	go func() {
+		s.sweepFiles()
 		t := time.NewTicker(time.Hour)
 		defer t.Stop()
 		for {
@@ -92,6 +107,7 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 				return
 			case <-t.C:
 				s.Store.Sweep(s.now())
+				s.sweepFiles()
 			}
 		}
 	}()
@@ -107,11 +123,11 @@ func status(code string) int {
 		return http.StatusNotFound
 	case proto.ErrRemoved, proto.ErrLeft, proto.ErrForbidden:
 		return http.StatusForbidden
-	case proto.ErrLinkUsed, proto.ErrLinkRevoked, proto.ErrLinkExpired:
+	case proto.ErrLinkUsed, proto.ErrLinkRevoked, proto.ErrLinkExpired, proto.ErrFileGone:
 		return http.StatusGone
 	case proto.ErrConflict, proto.ErrRestored:
 		return http.StatusConflict
-	case proto.ErrTooLarge, proto.ErrFull:
+	case proto.ErrTooLarge, proto.ErrFull, proto.ErrFilesFull, proto.ErrChatFilesFull:
 		return http.StatusRequestEntityTooLarge
 	case proto.ErrLimited:
 		return http.StatusTooManyRequests
@@ -185,6 +201,17 @@ func (s *Server) address(r *http.Request) string {
 func (s *Server) over(r *http.Request, what string, limit int, window time.Duration, add bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	x := s.rate(what+" "+s.address(r), window)
+	if add {
+		x.n++
+		return x.n > limit
+	}
+	return x.n >= limit
+}
+
+// rate finds a running count, or starts one when its window is over. Called
+// with the server locked.
+func (s *Server) rate(key string, window time.Duration) *rate {
 	now := s.Now()
 	if len(s.rates) > 100000 {
 		for k, v := range s.rates {
@@ -193,17 +220,12 @@ func (s *Server) over(r *http.Request, what string, limit int, window time.Durat
 			}
 		}
 	}
-	key := what + " " + s.address(r)
 	x := s.rates[key]
 	if x == nil || now.Sub(x.start) > window {
 		x = &rate{start: now}
 		s.rates[key] = x
 	}
-	if add {
-		x.n++
-		return x.n > limit
-	}
-	return x.n >= limit
+	return x
 }
 
 func (s *Server) createChat(w http.ResponseWriter, r *http.Request) {

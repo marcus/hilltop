@@ -6,7 +6,7 @@ Requests and answers are JSON over HTTPS. Plain HTTP is accepted only on a loopb
 
 ## What the server knows
 
-For each chat the server keeps an ordered log, a list of seats and a list of links. It never has the chat key. It sees seat IDs, which seat invited which, sizes and times. It cannot read names, titles, messages, icons or read positions.
+For each chat the server keeps an ordered log, a list of seats and a list of links. It never has the chat key. It sees seat IDs, which seat invited which, sizes and times, and which post a file went with. It cannot read names, titles, messages, files, icons or read positions.
 
 - **Chat ID.** 16 random bytes in hex, chosen by the client that starts the chat. Knowing it gets you nothing.
 - **Seat.** One installation's place in one chat. A seat's ID is its Ed25519 public key in hex, made fresh for each chat, so a seat cannot be linked across chats and a signature can be checked from the ID alone.
@@ -25,7 +25,7 @@ Everything a seat writes is sealed with the chat key (AES-256-GCM) and signed by
 
 Opened, a seat's writings are:
 
-- **Entry body:** `{"kind":"message","agent":"Scout","text":"…","mentions":[{"seat":"…","agent":"…"}],"reply_to":"<entry id>","thread":"<entry id>","sent":<ms>}`. `agent` is empty when the seat's person wrote it. Other kinds are `title` (`title`), `agent` (`name`, `action` of `brought` or `dismissed`) and `pause` (`action` of `paused` or `resumed`). The latest `pause` says whether agents are paused. `attachments` is reserved. A reader skips kinds it does not know.
+- **Entry body:** `{"kind":"message","agent":"Scout","text":"…","mentions":[{"seat":"…","agent":"…"}],"reply_to":"<entry id>","thread":"<entry id>","sent":<ms>}`. `agent` is empty when the seat's person wrote it. Other kinds are `title` (`title`), `agent` (`name`, `action` of `brought` or `dismissed`) and `pause` (`action` of `paused` or `resumed`). The latest `pause` says whether agents are paused. `attachments` lists its [files](#files). A reader skips kinds it does not know.
 - **Card:** `{"person":"Sam","owner":"","agents":["Scout"],"icons":{"":"bird-2","Scout":"comet-1"},"pause":{"on":true,"at":<ms>}}`. `owner` names whose agents these are when no person sits at the seat. Icon names are opaque. `pause` repeats the latest `pause` entry the seat knows of, with its time. Someone who can see no such entry, because they joined later, goes by the newest one on any card.
 - **Marker:** `{"":12,"Scout":15}`, the position each member of the seat has read to.
 
@@ -41,9 +41,28 @@ A link is `<server>/join#<secret>`, where the secret is 32 random bytes in URL-s
 
 The note is `{"key":"<chat key>","key_number":1,"title":"…","inviter":"…","inviter_icon":"…","inviter_seat":"…","icons":["…"]}`, sealed with the note key. The server deletes it when the link is used, revoked or expired.
 
+## Files
+
+A message names its files in `attachments`:
+
+```json
+{"id":"<16 random bytes, hex>","key":"<32 random bytes, base64>","name":"corner.png","type":"image/png",
+ "size":482113,"sha256":"<base64>","width":1600,"height":1000}
+```
+
+`width` and `height` are there for a picture a reader can show, the right way up, so it can leave room for it. The message is sealed and signed like any other, so the server sees none of this, and the hash makes the bytes as much the sender's word as the text is.
+
+The sender cuts the file into pieces of 1 MiB, the last one shorter. An empty file is one empty piece. Each piece is sealed with the file's own key (AES-256-GCM, with the nonce in front), which makes it 28 bytes longer. The additional data is `hilltop/m1/file`, the chat, the file ID, the number of the piece and the size of the whole file, so a piece opens only in its own place.
+
+Files go to the server first and the post after them. `files` in the post lists their IDs, which is how the server knows who may fetch each one: whoever may read the post. A post that lists a file the server does not have is refused with `file_gone`, and the sender uploads it again. Until then only the seat that uploaded it can touch it, and after a day it is deleted.
+
+A reader checks every piece, the size and the hash before it keeps anything, and treats the rest as a stranger's claim. Clean the name before showing it, never build a path from it, and recognize a picture by its contents instead of its `type`. Keep copies by the ID and the hash together, because any member can put another file behind an ID that has run out. Before decoding a picture, limit its size in pixels and how many passes a progressive JPEG takes, since a few kilobytes can ask for thousands. A version that cannot open files says that the message has one.
+
+The server deletes a file 30 days after its post, and all of a chat's files with the chat. Files are not in snapshots, so after a restore they have gone too. Each of these reads as `file_gone`, which never means anything about the chat.
+
 ## Operations
 
-A refusal is a non-200 answer `{"error":"<code>"}`. Codes: `not_found`, `removed`, `left`, `link_used`, `link_revoked`, `link_expired`, `forbidden`, `conflict`, `too_large`, `chat_full`, `rate_limited`, `bad_request`, `restored`.
+A refusal is a non-200 answer `{"error":"<code>"}`. Codes: `not_found`, `removed`, `left`, `link_used`, `link_revoked`, `link_expired`, `forbidden`, `conflict`, `too_large`, `chat_full`, `rate_limited`, `bad_request`, `restored`, `file_gone`, `files_full`, `chat_files_full`.
 
 Any request about a chat from a caller with no seat in it gets the same `not_found`, whether or not the chat exists. A seat that left or was removed gets `left` or `removed`.
 
@@ -55,7 +74,11 @@ Any request about a chat from a caller with no seat in it gets the same `not_fou
 | `POST /v1/links/{id}/look` `{proof}` | Returns `{chat, note, expires}` for an open link. |
 | `POST /v1/links/{id}/join` `{proof, seat, credential_hash, card}` | Spends the link and creates the seat in one transaction. Returns `{chat, from, invited_by}`. The same seat repeating the same join succeeds again. |
 | `GET /v1/chats/{chat}/log?after=N` | Returns `{head, entries}`: up to 500 entries after position N, never earlier than the seat's `from`. |
-| `POST /v1/chats/{chat}/log` `{id, body}` | Appends a post. `id` is 16 random bytes in hex. The same ID from the same seat returns its position again. |
+| `POST /v1/chats/{chat}/log` `{id, body, files?}` | Appends a post. `id` is 16 random bytes in hex. The same ID from the same seat returns its position again. `files` lists the files it carries, up to 30. |
+| `POST /v1/chats/{chat}/files` `{id, size}` | Starts an upload and returns `{next}`, the first piece the server needs. Repeating it finds where to carry on. `files_full` and `chat_files_full` mean there is no room. Messages still go. |
+| `PUT /v1/chats/{chat}/files/{file}/{n}` | Takes sealed piece `n` as raw bytes, in order. Returns `{next}`. |
+| `GET /v1/chats/{chat}/files/{file}/{n}` | Returns sealed piece `n` as raw bytes to a seat that may read the post. |
+| `GET /v1/health` | Returns `{hilltop, protocol, files}`. `files` is the largest file this server takes, in bytes. Without it, the server takes none. |
 | `GET /v1/chats/{chat}/state` | Returns `{epoch, prev_epoch, base, head, rev, seat, from, eldest, seats, links}`. |
 | `PUT /v1/chats/{chat}/seat` `{card?, marker?}` | Replaces the caller's card or marker. |
 | `POST /v1/chats/{chat}/seats/{seat}/end` `{sig}` | Leaves (own seat) or removes (another's, only by `eldest`). `sig` signs `hilltop/m1/end`, the chat, the actor and the target. |
@@ -88,4 +111,4 @@ A client that sends the `Hilltop-Epoch` it last saw is refused with `restored` u
 
 ## Limits
 
-Every limit is in `internal/meet/server/limits.go` beside the abuse it prevents. New chats, failed link attempts and open streams are counted by network address. A request body must arrive within 30 seconds. Each chat has a storage ceiling. None is a cap on members, agents or chats.
+Every limit is in `internal/meet/server/limits.go` beside the abuse it prevents. New chats, failed link attempts and open streams are counted by network address. A request body must arrive within 30 seconds, and a piece of a file within two minutes. A file can be up to 100 MiB. Each chat has a storage ceiling, and files have room of their own that can never crowd out messages. None is a cap on members, agents or chats.

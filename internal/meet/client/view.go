@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"os"
 	"sort"
 	"strings"
 	"unicode"
@@ -80,6 +81,11 @@ type Message struct {
 	Pending  bool     `json:"pending,omitempty"`
 	Failed   string   `json:"failed,omitempty"`
 	SeenBy   []string `json:"seen_by,omitempty"`
+	// Files it carries. Summary says so in words, such as "3 pictures", and
+	// Fetch is the command that brings them here, while any is still missing.
+	Files   []File `json:"files,omitempty"`
+	Summary string `json:"summary,omitempty"`
+	Fetch   string `json:"fetch,omitempty"`
 }
 
 type LinkView struct {
@@ -96,6 +102,7 @@ type LinkView struct {
 }
 
 type roster struct {
+	c     *Client
 	ch    *chatRow
 	cards map[string]Card
 	rows  []memberRow
@@ -107,8 +114,8 @@ type memberRow struct {
 	markers                map[string]int64
 }
 
-func loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
-	r := &roster{ch: ch, cards: map[string]Card{}}
+func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
+	r := &roster{c: c, ch: ch, cards: map[string]Card{}}
 	rows, err := tx.Query(`SELECT seat, card, marker, invited_by, state FROM members WHERE chat=? ORDER BY joined, rowid`, ch.ID)
 	if err != nil {
 		return nil, err
@@ -260,7 +267,7 @@ func (c *Client) Members(ref string) (out []Member, err error) {
 		return nil, err
 	}
 	err = c.Store.View(func(tx *sql.Tx) error {
-		r, err := loadRoster(tx, ch)
+		r, err := c.loadRoster(tx, ch)
 		if err == nil {
 			out = r.members()
 		}
@@ -272,21 +279,47 @@ func (c *Client) Members(ref string) (out []Member, err error) {
 	return
 }
 
-// shown is a message's text. This version cannot open files, so it says when a
-// message carries some instead of showing a blank or leaving them out.
+// shown is a message's text. If it carries something this version cannot
+// read, it says so instead of leaving it out.
 func (b Body) shown() string {
-	if len(b.Attachments) == 0 {
+	if _, more := b.files(); !more {
 		return b.Text
 	}
 	return strings.TrimSpace(b.Text + "\n\n[File attached. Update Hilltop to open it.]")
+}
+
+// carry adds a message's files to what is shown of it.
+func (r *roster) carry(m *Message, b Body) {
+	files, _ := b.files()
+	for _, a := range files {
+		f := r.c.fileView(r.ch.ID, a, m.At, m.Pos > 0)
+		if f.Path == "" && !f.Gone {
+			m.Fetch = "fetch " + r.ch.ID + " " + m.ID
+		}
+		m.Files = append(m.Files, f)
+	}
+	m.Summary = summary(m.Files)
+}
+
+// quoted is what a reply shows of the message it answers.
+func (b Body) quoted() string {
+	if s := b.shown(); s != "" {
+		return excerpt(s)
+	}
+	var fs []File
+	files, _ := b.files()
+	for _, a := range files {
+		fs = append(fs, File{Name: a.Name, Picture: a.isPicture()})
+	}
+	return summary(fs)
 }
 
 // mentions finds @Name in text for the members of a chat. The longest name
 // wins, and a name shared by two members mentions both. unknown reports an
 // @word that matched nobody this installation knows of, who may be someone
 // that joined since it last heard from the server.
-func mentions(tx *sql.Tx, ch *chatRow, text string) (out []Ref, unknown bool) {
-	r, err := loadRoster(tx, ch)
+func (c *Client) mentions(tx *sql.Tx, ch *chatRow, text string) (out []Ref, unknown bool) {
+	r, err := c.loadRoster(tx, ch)
 	if err != nil {
 		return nil, false
 	}
@@ -349,6 +382,7 @@ func (r *roster) message(tx *sql.Tx, e entryRow) Message {
 	switch e.kind {
 	case "message":
 		m.From, m.Text, m.Thread = r.author(e.seat, e.agent), b.shown(), b.Thread
+		r.carry(&m, b)
 		for _, x := range b.Mentions {
 			m.Mentions = append(m.Mentions, *r.author(x.Seat, x.Agent))
 		}
@@ -358,7 +392,7 @@ func (r *roster) message(tx *sql.Tx, e entryRow) Message {
 			if tx.QueryRow(`SELECT seat, agent, body FROM entries WHERE chat=? AND id=?`, r.ch.ID, b.ReplyTo).Scan(&seat, &agent, &body) == nil {
 				var t Body
 				json.Unmarshal([]byte(body), &t)
-				m.ReplyTo.From, m.ReplyTo.Excerpt = r.author(seat, agent).Label, excerpt(t.shown())
+				m.ReplyTo.From, m.ReplyTo.Excerpt = r.author(seat, agent).Label, t.quoted()
 			}
 		}
 		if e.pos.Valid && e.pos.Int64 > 0 {
@@ -407,7 +441,7 @@ func (r *roster) message(tx *sql.Tx, e entryRow) Message {
 func (c *Client) query(ch *chatRow, where string, args ...any) (out []Message, err error) {
 	out = []Message{}
 	err = c.Store.View(func(tx *sql.Tx) error {
-		r, err := loadRoster(tx, ch)
+		r, err := c.loadRoster(tx, ch)
 		if err != nil {
 			return err
 		}
@@ -509,7 +543,7 @@ func (c *Client) CatchUp(ctx context.Context, ref, as string, peek bool, limit i
 	var pos, old int64
 	var pausedNow bool
 	if err := c.Store.View(func(tx *sql.Tx) error {
-		r, err := loadRoster(tx, ch)
+		r, err := c.loadRoster(tx, ch)
 		if err != nil {
 			return err
 		}
@@ -558,7 +592,7 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 		if a := localAgents(tx, ch.ID); a != nil {
 			v.Agents = a
 		}
-		r, err := loadRoster(tx, ch)
+		r, err := c.loadRoster(tx, ch)
 		if err != nil {
 			return err
 		}
@@ -589,7 +623,7 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 		tx.QueryRow(`SELECT marked FROM markers WHERE chat=? AND member=?`, ch.ID, who).Scan(&v.MarkedUnread)
 		pos, old := markerOf(tx, ch.ID, who)
 		tx.QueryRow(`SELECT COUNT(*) FROM entries WHERE chat=? AND kind='message' AND NOT (seat=? AND agent=?) `+unreadSQL, ch.ID, ch.Seat, who, sql.Named("marker", pos), sql.Named("old", old)).Scan(&v.Unread)
-		tx.QueryRow(`SELECT COUNT(*) FROM outbox WHERE chat=? AND op=?`, ch.ID, opPost).Scan(&v.Pending)
+		tx.QueryRow(`SELECT (SELECT COUNT(*) FROM outbox WHERE chat=?1 AND op='post') + (SELECT COUNT(*) FROM uploads WHERE chat=?1 AND state<>'failed')`, ch.ID).Scan(&v.Pending)
 		tx.QueryRow(`SELECT COALESCE(MAX(at),0) FROM entries WHERE chat=?`, ch.ID).Scan(&v.LastAt)
 		return nil
 	})
@@ -632,8 +666,9 @@ func (c *Client) Forget(ref string) error {
 	if ch.State == Active || ch.State == Leaving {
 		return fail("still_here", "You are still in this chat. Leave it first.")
 	}
+	defer os.RemoveAll(c.fileFolder(ch.ID))
 	return c.Store.Update(func(tx *sql.Tx) error {
-		for _, t := range []string{"entries", "members", "markers", "agents", "links", "outbox"} {
+		for _, t := range []string{"entries", "members", "markers", "agents", "links", "outbox", "uploads"} {
 			tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, ch.ID)
 		}
 		_, err := tx.Exec(`DELETE FROM chats WHERE id=?`, ch.ID)
@@ -649,7 +684,7 @@ func (c *Client) Links(ref string) (out []LinkView, err error) {
 	}
 	out = []LinkView{}
 	err = c.Store.View(func(tx *sql.Tx) error {
-		r, err := loadRoster(tx, ch)
+		r, err := c.loadRoster(tx, ch)
 		if err != nil {
 			return err
 		}

@@ -27,6 +27,8 @@ type Store interface {
 	View(fn func(*sql.Tx) error) error
 	// Version changes whenever any process writes to the profile.
 	Version() int64
+	// Dir is the profile's folder, where copies of files are kept.
+	Dir() string
 	Close() error
 }
 
@@ -59,7 +61,10 @@ CREATE TABLE IF NOT EXISTS links(chat TEXT NOT NULL, id TEXT NOT NULL, secret BL
 CREATE TABLE IF NOT EXISTS outbox(n INTEGER PRIMARY KEY AUTOINCREMENT, chat TEXT NOT NULL, op TEXT NOT NULL, ref TEXT NOT NULL DEFAULT '');
 `
 
-type sqlStore struct{ db *sql.DB }
+type sqlStore struct {
+	db  *sql.DB
+	dir string
+}
 
 // OpenProfile opens or creates a profile in a private directory.
 func OpenProfile(dir string) (Store, error) {
@@ -72,7 +77,7 @@ func OpenProfile(dir string) (Store, error) {
 		return nil, errors.New("cannot open the profile")
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema); err != nil {
+	if _, err := db.Exec(schema + uploadSchema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("cannot prepare the profile: %w", err)
 	}
@@ -82,7 +87,7 @@ func OpenProfile(dir string) (Store, error) {
 	db.Exec(`ALTER TABLE chats ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0`)
 	db.Exec(`ALTER TABLE markers ADD COLUMN marked INTEGER NOT NULL DEFAULT 0`)
 	_ = os.Chmod(path, 0600)
-	s := &sqlStore{db}
+	s := &sqlStore{db, dir}
 	if err := reopen(s); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("cannot prepare the profile: %w", err)
@@ -91,6 +96,7 @@ func OpenProfile(dir string) (Store, error) {
 }
 
 func (s *sqlStore) Close() error { return s.db.Close() }
+func (s *sqlStore) Dir() string  { return s.dir }
 
 func (s *sqlStore) Update(fn func(*sql.Tx) error) error {
 	tx, err := s.db.BeginTx(context.Background(), nil)

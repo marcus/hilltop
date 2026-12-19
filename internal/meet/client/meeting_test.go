@@ -34,6 +34,7 @@ type place struct {
 	failFor atomic.Value // the credential whose fetches fail
 	streams atomic.Int64 // streams asked for
 	db      *server.DB
+	s       *server.Server
 	dirs    map[*Client]string
 }
 
@@ -77,7 +78,7 @@ func (p *place) open(dir string) {
 		p.t.Fatal(err)
 	}
 	h := s.Handler()
-	p.db, p.dir = db, dir
+	p.db, p.dir, p.s = db, dir, s
 	p.handler.Store(&h)
 }
 
@@ -603,8 +604,8 @@ func TestUnknownKindsAreSkipped(t *testing.T) {
 	}
 }
 
-// Files come in a later version. Until then a message that carries one says so,
-// and is never blank.
+// A message that carries something this version cannot read says so, and is
+// never blank.
 func TestAMessageWithAFileSaysSo(t *testing.T) {
 	p := newPlace(t)
 	robin := p.person("Robin")

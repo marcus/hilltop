@@ -22,6 +22,7 @@ import (
 //	connection  a server became reachable or unreachable
 //	wake        an agent or the person should look at a chat (only with
 //	            ListenOptions.As or Me)
+//	progress    a file in a message on its way out has got this far
 type Event struct {
 	Type    string    `json:"type"`
 	Chat    string    `json:"chat,omitempty"`
@@ -30,6 +31,8 @@ type Event struct {
 	Server  string    `json:"server,omitempty"`
 	Online  *bool     `json:"online,omitempty"`
 	Wake    *Wake     `json:"wake,omitempty"`
+
+	Progress *Progress `json:"progress,omitempty"`
 }
 
 // Wake tells an agent why to look and at what, or a person when Agent is empty.
@@ -220,6 +223,37 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		retry[id] = again{time.Now().Add(pause), pause}
 	}
 
+	// Files go up beside everything else, a few at a time, so that messages
+	// keep coming and going meanwhile. One that fails is tried again like a
+	// fetch, from where it stopped.
+	type upload struct {
+		chat, entry string
+		progress    *Progress
+		err         error
+	}
+	uploads := make(chan upload, 16)
+	sending := map[[2]string]bool{}
+	resend := map[[2]string]again{}
+	startUploads := func() {
+		for _, u := range c.waitingUploads() {
+			ch, err := c.Store.Chat(u[0])
+			if err != nil || !online[ch.Server] || ch.Epoch != c.epoch(ch.Server) || sending[u] || len(sending) >= 3 || time.Now().Before(resend[u].at) {
+				continue
+			}
+			sending[u] = true
+			go func() {
+				pass := func(up upload) {
+					select {
+					case uploads <- up:
+					case <-ctx.Done():
+					}
+				}
+				err := c.upload(ctx, u[0], u[1], func(p Progress) { pass(upload{chat: u[0], entry: u[1], progress: &p}) })
+				pass(upload{chat: u[0], entry: u[1], err: err})
+			}()
+		}
+	}
+
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	version := c.Store.Version()
@@ -255,13 +289,31 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 				}
 				var queued int
 				c.Store.View(func(tx *sql.Tx) error {
-					return tx.QueryRow(`SELECT COUNT(*) FROM outbox WHERE chat=?`, ch.Chat).Scan(&queued)
+					return tx.QueryRow(`SELECT (SELECT COUNT(*) FROM outbox WHERE chat=?1) + (SELECT COUNT(*) FROM uploads WHERE chat=?1 AND state='sent')`, ch.Chat).Scan(&queued)
 				})
 				if ch.Gone != "" || ch.Head > local.Cursor || ch.Rev != local.Rev || queued > 0 || local.Epoch != c.epoch(m.server) {
 					try(ch.Chat, ch.Rev)
 				}
 			}
+		case u := <-uploads:
+			if u.progress != nil {
+				if err := out(Event{Type: "progress", Chat: u.chat, Progress: u.progress}); err != nil {
+					return err
+				}
+				dirty = false
+				continue
+			}
+			key := [2]string{u.chat, u.entry}
+			delete(sending, key)
+			if u.err != nil {
+				pause := min(max(resend[key].pause*2, time.Second), 30*time.Second)
+				resend[key] = again{time.Now().Add(pause), pause}
+			} else {
+				delete(resend, key)
+				try(u.chat, -1)
+			}
 		case <-tick.C:
+			startUploads()
 			worked := false
 			for id, r := range retry {
 				ch, err := c.Store.Chat(id)
@@ -277,7 +329,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 				// Another process queued something. Send it if we can.
 				var ids []string
 				c.Store.View(func(tx *sql.Tx) error {
-					rows, err := tx.Query(`SELECT DISTINCT chat FROM outbox`)
+					rows, err := tx.Query(`SELECT chat FROM outbox UNION SELECT chat FROM uploads WHERE state='sent'`)
 					if err != nil {
 						return err
 					}
@@ -406,7 +458,7 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 		if name != "" {
 			next += " --as " + quote(name)
 		}
-		r, err := loadRoster(tx, ch)
+		r, err := c.loadRoster(tx, ch)
 		if err != nil {
 			return err
 		}

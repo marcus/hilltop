@@ -139,6 +139,31 @@ expect "Rover has two new messages, and its own is not one of them" "$(as rover 
 as rover catch-up "$CHAT" > /dev/null
 expect "after catching up, nothing is unread" "$(as rover catch-up "$CHAT" --peek --json | get 'len(d["messages"])')" "0"
 
+say "Robin sends a picture and a file. Rover gets them"
+python3 - "$WORK/corner.png" "$WORK/laps.csv" <<'PY'
+import struct, sys, zlib
+w, h = 320, 200
+rows = b"".join(b"\0" + bytes(v for x in range(w) for v in (x * 255 // w, y * 255 // h, 140)) for y in range(h))
+chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+open(sys.argv[1], "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+open(sys.argv[2], "w").write("lap,seconds\n" + "".join(f"{n},{60 + n % 7}.25\n" for n in range(200000)))
+PY
+if [ -z "${REMOTE_ROBIN:-}" ]; then
+  SENT=$(as robin send "$CHAT" "@Rover the new corner, and every lap so far." --file "$WORK/corner.png" --file "$WORK/laps.csv" --json | get 'd["id"]')
+  wait_for "$WORK/Rover.wakes" '"fetch":"fetch '"$CHAT $SENT"'"'
+  echo "ok  the wake says what came and how to get it"
+  as rover catch-up "$CHAT"
+  SUMS=$(as rover fetch "$CHAT" "$SENT" --json | get '[(f["name"], f["size"]) for f in d]')
+  expect "Rover has both" "$SUMS" "[('corner.png', $(wc -c < "$WORK/corner.png" | tr -d ' ')), ('laps.csv', $(wc -c < "$WORK/laps.csv" | tr -d ' '))]"
+  if [ -z "${REMOTE_ROVER:-}" ]; then
+    as rover fetch "$CHAT" "$SENT" 2 | { read -r path; cmp "$path" "$WORK/laps.csv"; }
+    echo "ok  byte for byte"
+  fi
+  as rover fetch "$CHAT" "$SENT" 1 --preview small > /dev/null
+  if grep -r -a -q -e "lap,seconds" -e "corner.png" -e "laps.csv" "$WORK/server"; then fail "the server can read the files"; fi
+  echo "ok  the server cannot read them"
+fi
+
 say "Pip chooses to be woken by everything"
 as lee wake "$CHAT" --as Pip everything
 as lee send "$CHAT" "I can have kart sprites by Saturday."

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -28,15 +29,17 @@ type Client struct {
 	// running Listen. What is written still waits in the profile to be sent.
 	Local bool
 
+	self   string // names this process, to others using the profile
 	mu     sync.Mutex
 	epochs map[string]string // server -> epoch last seen by this process
+	takes  map[string]int64  // server -> the largest file it takes
 }
 
 func New(store Store) *Client {
 	// A server answers for itself. Following a redirect would hand a seat's
 	// credential to wherever it pointed.
 	hc := &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	return &Client{Store: store, HTTP: hc, Now: time.Now, epochs: map[string]string{}}
+	return &Client{Store: store, HTTP: hc, Now: time.Now, self: cryptokit.ID(), epochs: map[string]string{}, takes: map[string]int64{}}
 }
 
 func (c *Client) now() int64 { return c.Now().UnixMilli() }
@@ -454,7 +457,7 @@ func (c *Client) SetUsualIcon(icon string) (string, error) {
 		if ch.Icon == icon {
 			return false, nil
 		}
-		r, err := loadRoster(tx, ch)
+		r, err := c.loadRoster(tx, ch)
 		if err != nil {
 			return false, err
 		}
@@ -768,7 +771,8 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 				ch.Epoch, ch.Cursor = oldEpoch, oldCursor
 			} else {
 				// A new seat in a chat this profile was in before starts clean.
-				for _, q := range []string{`DELETE FROM entries WHERE chat=?`, `DELETE FROM members WHERE chat=?`, `DELETE FROM markers WHERE chat=?`, `DELETE FROM agents WHERE chat=?`, `DELETE FROM links WHERE chat=?`} {
+				defer os.RemoveAll(c.fileFolder(ch.ID))
+				for _, q := range []string{`DELETE FROM entries WHERE chat=?`, `DELETE FROM uploads WHERE chat=?`, `DELETE FROM members WHERE chat=?`, `DELETE FROM markers WHERE chat=?`, `DELETE FROM agents WHERE chat=?`, `DELETE FROM links WHERE chat=?`} {
 					tx.Exec(q, ch.ID)
 				}
 			}
@@ -801,7 +805,8 @@ func (c *Client) forgetJoin(id string) {
 }
 
 // post queues one sealed entry. It appears locally at once, marked pending.
-func post(tx *sql.Tx, ch *chatRow, now int64, b Body) (string, error) {
+func (c *Client) post(tx *sql.Tx, ch *chatRow, b Body) (string, error) {
+	now := c.now()
 	id := cryptokit.ID()
 	b.Sent = now
 	if b.Kind == "message" && b.Thread == "" {
@@ -812,17 +817,27 @@ func post(tx *sql.Tx, ch *chatRow, now int64, b Body) (string, error) {
 		ch.ID, id, b.Kind, ch.Seat, b.Agent, now, b.Thread, b.ReplyTo, string(plain)); err != nil {
 		return "", err
 	}
+	if len(b.Attachments) > 0 {
+		return id, c.awaitUpload(tx, ch.ID, id)
+	}
 	return id, enqueue(tx, ch.ID, opPost, id)
 }
 
 // Send posts a message, as the person or as one of this seat's agents. reply
 // is the ID of the message being answered, or empty.
 func (c *Client) Send(ctx context.Context, ref, as, text, reply string) (*Message, error) {
+	return c.SendFiles(ctx, ref, as, text, reply, nil)
+}
+
+// SendFiles is Send with files, given by their paths. Text may then be empty.
+func (c *Client) SendFiles(ctx context.Context, ref, as, text, reply string, paths []string) (*Message, error) {
 	ch, err := c.active(ref)
 	if err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(text) == "" {
+	if strings.TrimSpace(text) == "" && len(paths) > 0 {
+		text = ""
+	} else if strings.TrimSpace(text) == "" {
 		return nil, fail("empty", "There is nothing to send.")
 	}
 	if len(text) > 512<<10 {
@@ -844,10 +859,14 @@ func (c *Client) Send(ctx context.Context, ref, as, text, reply string) (*Messag
 		// heard from the server. Fetch first only when a name is not known
 		// here. Offline, the message is saved all the same.
 		unknown := false
-		c.Store.View(func(tx *sql.Tx) error { _, unknown = mentions(tx, ch, text); return nil })
+		c.Store.View(func(tx *sql.Tx) error { _, unknown = c.mentions(tx, ch, text); return nil })
 		if unknown {
 			c.Sync(ctx, ch.ID)
 		}
+	}
+	files, err := c.keep(ch.ID, paths)
+	if err != nil {
+		return nil, err
 	}
 	var id string
 	err = c.Store.Update(func(tx *sql.Tx) error {
@@ -856,6 +875,10 @@ func (c *Client) Send(ctx context.Context, ref, as, text, reply string) (*Messag
 			return err
 		}
 		b := Body{Kind: "message", Agent: who, Text: text}
+		for _, a := range files {
+			raw, _ := json.Marshal(a)
+			b.Attachments = append(b.Attachments, raw)
+		}
 		if reply != "" {
 			var rid, thread string
 			var pos sql.NullInt64
@@ -878,14 +901,19 @@ func (c *Client) Send(ctx context.Context, ref, as, text, reply string) (*Messag
 			}
 		}
 		clearMark(tx, ch.ID, who)
-		b.Mentions, _ = mentions(tx, ch, text)
-		id, err = post(tx, ch, c.now(), b)
+		b.Mentions, _ = c.mentions(tx, ch, text)
+		id, err = c.post(tx, ch, b)
 		return err
 	})
 	if err != nil {
+		c.dropFiles(ch.ID, files)
 		return nil, err
 	}
 	c.Sync(ctx, ch.ID)
+	if len(files) > 0 && !c.Local {
+		c.upload(ctx, ch.ID, id, nil)
+		c.Sync(ctx, ch.ID)
+	}
 	return c.message(ch.ID, id)
 }
 
@@ -919,7 +947,7 @@ func (c *Client) Rename(ctx context.Context, ref, as, title string) (*ChatView, 
 		if _, err := tx.Exec(`UPDATE chats SET title=? WHERE id=?`, title, ch.ID); err != nil {
 			return err
 		}
-		_, err = post(tx, ch, c.now(), Body{Kind: "title", Agent: who, Title: title})
+		_, err = c.post(tx, ch, Body{Kind: "title", Agent: who, Title: title})
 		return err
 	})
 	if err != nil {
@@ -959,7 +987,7 @@ func (c *Client) Bring(ctx context.Context, ref, agent, icon string) (*ChatView,
 		if err := enqueue(tx, ch.ID, opSeat, ""); err != nil {
 			return err
 		}
-		_, err = post(tx, ch, c.now(), Body{Kind: "agent", Name: agent, Action: "brought"})
+		_, err = c.post(tx, ch, Body{Kind: "agent", Name: agent, Action: "brought"})
 		return err
 	})
 	if err != nil {
@@ -1021,7 +1049,7 @@ func (c *Client) Dismiss(ctx context.Context, ref, agent string) (*ChatView, err
 		if err := enqueue(tx, ch.ID, opSeat, ""); err != nil {
 			return err
 		}
-		_, err = post(tx, ch, c.now(), Body{Kind: "agent", Name: who, Action: "dismissed"})
+		_, err = c.post(tx, ch, Body{Kind: "agent", Name: who, Action: "dismissed"})
 		return err
 	})
 	if err != nil {
@@ -1251,7 +1279,7 @@ func (c *Client) Wake(ref, as, mode string, snoozeUntil int64) (*WakeView, error
 		if err := tx.QueryRow(`SELECT mode, snooze_until FROM agents WHERE chat=? AND name=?`, ch.ID, who).Scan(&v.Mode, &v.SnoozeUntil); err != nil {
 			return err
 		}
-		r, err := loadRoster(tx, ch)
+		r, err := c.loadRoster(tx, ch)
 		if err != nil {
 			return err
 		}

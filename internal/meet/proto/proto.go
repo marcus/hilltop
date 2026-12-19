@@ -119,6 +119,9 @@ type JoinResponse struct {
 type PostRequest struct {
 	ID   string `json:"id"`
 	Body Sealed `json:"body"`
+	// Files are the IDs of the files this post carries, all of them uploaded
+	// by this seat. They can be fetched by whoever can read the post.
+	Files []string `json:"files,omitempty"`
 }
 type PostResponse struct {
 	Pos int64 `json:"pos"`

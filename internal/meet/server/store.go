@@ -37,6 +37,7 @@ type Store interface {
 	Replay(chat, cred string, entries []proto.Entry, now int64) (Change, error)
 	Watch(chat, cred string) (seat string, c Change, err error)
 	Sweep(now int64) error
+	FileStore
 	Close() error
 }
 
@@ -50,7 +51,10 @@ type Change struct {
 	Deleted bool     // the last seat left and the chat is gone
 }
 
-type DB struct{ db *sql.DB }
+type DB struct {
+	db    *sql.DB
+	blobs Blobs
+}
 
 const schema = `
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -82,7 +86,7 @@ func Open(dir string) (*DB, error) {
 		return nil, errors.New("cannot open the server database")
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema); err != nil {
+	if _, err := db.Exec(schema + fileSchema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("cannot prepare the server database: %w", err)
 	}
@@ -91,7 +95,13 @@ func Open(dir string) (*DB, error) {
 		return nil, err
 	}
 	_ = os.Chmod(path, 0600)
-	return &DB{db}, nil
+	// Files live beside the database. A snapshot copies only the database.
+	blobs, err := newDisk(filepath.Join(dir, "files"))
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &DB{db, blobs}, nil
 }
 
 func (d *DB) Close() error { return d.db.Close() }
@@ -435,6 +445,9 @@ func (d *DB) Post(chat, cred string, r proto.PostRequest, now int64) (pos int64,
 			return refuse(proto.ErrFull)
 		}
 		pos, err = appendLog(tx, chat, proto.Entry{ID: r.ID, Kind: proto.Post, Seat: s.id, At: now, Body: &r.Body}, false)
+		if err == nil {
+			err = attach(tx, chat, s.id, pos, now, r.Files)
+		}
 		c = heads(tx, chat)
 		return err
 	})
@@ -572,7 +585,7 @@ func end(tx *sql.Tx, chat, target, by string, sig []byte, now int64) (c Change, 
 			c.Ended = append(c.Ended, id)
 		}
 		rows.Close()
-		for _, q := range []string{`DELETE FROM log WHERE chat=?`, `DELETE FROM seats WHERE chat=?`, `DELETE FROM links WHERE chat=?`, `DELETE FROM chats WHERE id=?`} {
+		for _, q := range []string{`DELETE FROM log WHERE chat=?`, `DELETE FROM seats WHERE chat=?`, `DELETE FROM links WHERE chat=?`, `DELETE FROM files WHERE chat=?`, `DELETE FROM chats WHERE id=?`} {
 			if _, err := tx.Exec(q, chat); err != nil {
 				return c, err
 			}
@@ -607,7 +620,16 @@ func (d *DB) EndSeat(chat, cred, target string, sig []byte, now int64) (c Change
 		c, err = end(tx, chat, target, s.id, sig, now)
 		return err
 	})
+	d.ended(c, err)
 	return
+}
+
+// ended deletes the files of a chat that has just ended. If the server stops
+// before it can, the next sweep does.
+func (d *DB) ended(c Change, err error) {
+	if err == nil && c.Deleted {
+		d.blobs.DeleteChat(c.Chat)
+	}
 }
 
 // Replay takes back entries this server forgot when it was restored from an
@@ -673,6 +695,7 @@ func (d *DB) Replay(chat, cred string, entries []proto.Entry, now int64) (c Chan
 		c.Ended, c.Reason = ended, reason
 		return nil
 	})
+	d.ended(c, err)
 	return
 }
 

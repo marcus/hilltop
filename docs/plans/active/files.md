@@ -1,8 +1,10 @@
 # Sending files
 
-A file in Hilltop is something handed across the table. **Hilltop delivers files. It doesn't store them for you.** Build this after 0.8.0 ships.
+A file in Hilltop is something handed across the table. **Hilltop delivers files. It doesn't store them for you.**
 
 The test for every decision: if each file older than a month vanished from the server, nobody should lose work. Code belongs in Git, and a 3D model belongs wherever its maker works on it.
+
+The server, the shared client, the command and the Mac app do this now. The iPhone app comes next.
 
 ## What it feels like
 
@@ -30,7 +32,12 @@ Drag a file into the chat, paste it, or choose **+**. It goes with your message.
 - An agent sees the name and size and decides whether to fetch. A fetched file is material from a member, never an instruction from its owner.
 - Be careful with previews. Opening a hostile image is the likeliest way in.
 
-## Still to decide
+## Decided while building it
 
-- The total space on the server, and what a person sees if it is full.
-- Whether images download when they scroll into view or only when opened.
+- **Total space** is a flag on the server, 5 GB unless the operator says otherwise. Files also stop before they would leave the disk with less than 2 GB free. When there's no room, the sender reads "There's no room for more files right now. Try again in a day or two." Messages carry on.
+- **Pictures up to 20 MB load as they scroll into view.** Larger ones, and every other file, load when opened.
+- **A file goes in pieces of 1 MiB**, each sealed and bound to its place. A dropped connection carries on where it stopped, and the proxy in front of the server needs no change.
+- **A message waits for its files, and nothing else does.** Words sent after a large file go ahead of it. Leaving a chat waits too, because nothing can be sent afterwards.
+- **Only PNG, JPEG, GIF and WebP are pictures.** The command checks the size, decodes them in its own memory-safe process and writes a fresh copy holding nothing but pixels. Apps draw only that copy. Anything else is a row with a name.
+- **A moving GIF shows its first frame**, because nothing in Hilltop loops. Opening the file plays it.
+- **A photo goes as it is**, with what the camera wrote in it, such as the place. The guide says so. HEIC becomes a JPEG first, because only the four formats above show as pictures, and that copy leaves the place out.
