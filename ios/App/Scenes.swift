@@ -37,9 +37,20 @@ enum Scenes {
             case "already-use-qr": store.arrivalMode = .scanQR
             case "already-use-signin": store.arrivalMode = .signIn
             case "already-use-forgot": store.arrivalMode = .forgotPassword
-            case "settings-devices-in":
+            case "settings-devices-in", "settings-remove-device", "settings-change-password", "settings-recovery-email":
                 await source.configureAccount(username: "sam", email: "sam@example.org", emailEnabled: true)
                 await store.refreshAccount()
+            case "settings-add-qr":
+                await source.configureAccount(username: "sam", email: "sam@example.org", emailEnabled: true)
+                await store.refreshAccount()
+                _ = await store.startPairing()
+            case "settings-add-approve":
+                await source.configureAccount(username: "sam", email: "sam@example.org", emailEnabled: true)
+                await store.refreshAccount()
+                if let session = await store.startPairing() {
+                    await source.simulatePairingRequest(id: session.id, name: "Sam’s Mac", kind: "mac")
+                    await store.pollPairingStatus(id: session.id)
+                }
             case "join": store.keep.name = "Sam"; await store.open(link: Sample.link)
             case "link": store.joining = .init(link: "")
             case "new": store.beginStarting()

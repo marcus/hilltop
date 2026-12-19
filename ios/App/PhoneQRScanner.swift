@@ -6,6 +6,7 @@ import UIKit
 struct PhoneQRScanner: View {
     @Environment(\.theme) private var theme
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
     let onScan: (String) -> Void
 
     private enum Status: Equatable {
@@ -26,9 +27,9 @@ struct PhoneQRScanner: View {
             case .ready:
                 QRCameraPreview(onScan: onScan)
                     .frame(maxWidth: .infinity, minHeight: 240, maxHeight: 300)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .strokeBorder(Color(theme.outline).opacity(0.4), lineWidth: 1)
                     }
                     .accessibilityLabel("Camera preview scanning for a QR code")
@@ -44,7 +45,7 @@ struct PhoneQRScanner: View {
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity, minHeight: 160)
-                .background(Color(theme.control), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Color(theme.control), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             case .denied:
                 VStack(spacing: 12) {
                     Image(systemName: "camera.fill")
@@ -62,10 +63,15 @@ struct PhoneQRScanner: View {
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity, minHeight: 160)
-                .background(Color(theme.control), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Color(theme.control), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
         }
         .task { await checkPermission() }
+        .onChange(of: scenePhase) { _, now in
+            if now == .active {
+                Task { await checkPermission() }
+            }
+        }
     }
 
     private func checkPermission() async {
@@ -103,6 +109,7 @@ private struct QRCameraPreview: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ uiView: PreviewView, coordinator: Coordinator) {
+        uiView.previewLayer.session = nil
         coordinator.stop()
     }
 
@@ -144,9 +151,10 @@ private struct QRCameraPreview: UIViewRepresentable {
         }
 
         func stop() {
-            queue.async { [weak self] in
-                guard let self, self.session.isRunning else { return }
-                self.session.stopRunning()
+            let session = self.session
+            queue.async {
+                guard session.isRunning else { return }
+                session.stopRunning()
             }
         }
 

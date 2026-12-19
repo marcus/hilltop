@@ -117,7 +117,11 @@ private struct ChatList: View {
         .sheet(isPresented: $settings) { PhoneSettings(store: store) }
         // iOS shows one sheet at a time. A link you tapped matters more than what was left open.
         .onChange(of: store.joining != nil) { _, joining in if joining { settings = false; store.showsInfo = false; store.adding = nil } }
+        .onChange(of: store.pendingPairingSheet) { _, pending in if pending { settings = false; store.showsInfo = false; store.adding = nil } }
         .sheet(isPresented: arriving) { Arrive(store: store).interactiveDismissDisabled(store.isStarting || store.joining?.busy == true) }
+        .sheet(isPresented: $store.pendingPairingSheet, onDismiss: { store.cancelPairingJoin() }) {
+            PhoneSignInSheet(store: store, startsWithPairing: true)
+        }
     }
 }
 

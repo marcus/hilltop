@@ -31,20 +31,77 @@ struct ProcessRunner: CommandRunner {
     func run(_ arguments: [String], input: String?) async throws -> Data {
         let p = command(arguments), output = Pipe(), stdin = Pipe()
         p.standardOutput = output; p.standardInput = stdin
-        return try await withCheckedThrowingContinuation { done in
-            DispatchQueue.global(qos: .userInitiated).async {
-                do { try p.run() } catch {
-                    done.resume(throwing: ChatProblem(code: "no_command", message: "Part of Hilltop is missing. Download it again to repair it."))
-                    return
+        let box = ProcessBox()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { done in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    guard box.attachAndCheck(p) else {
+                        done.resume(throwing: CancellationError())
+                        return
+                    }
+                    do { try p.run() } catch {
+                        box.clear()
+                        done.resume(throwing: ChatProblem(code: "no_command", message: "Part of Hilltop is missing. Download it again to repair it."))
+                        return
+                    }
+                    if box.isCancelled, p.isRunning {
+                        p.terminate()
+                    }
+                    // Written beside the read, so neither side can wait on a full pipe.
+                    DispatchQueue.global().async {
+                        if let input { try? stdin.fileHandleForWriting.write(contentsOf: Data(input.utf8)) }
+                        try? stdin.fileHandleForWriting.close()
+                    }
+                    let data = output.fileHandleForReading.readDataToEndOfFile()
+                    p.waitUntilExit()
+                    let cancelled = box.finish()
+                    if cancelled {
+                        done.resume(throwing: CancellationError())
+                    } else {
+                        done.resume(returning: data)
+                    }
                 }
-                // Written beside the read, so neither side can wait on a full pipe.
-                DispatchQueue.global().async {
-                    if let input { try? stdin.fileHandleForWriting.write(contentsOf: Data(input.utf8)) }
-                    try? stdin.fileHandleForWriting.close()
-                }
-                let data = output.fileHandleForReading.readDataToEndOfFile()
-                p.waitUntilExit()
-                done.resume(returning: data)
+            }
+        } onCancel: {
+            box.cancel()
+        }
+    }
+
+    private final class ProcessBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var process: Process?
+        private var cancelled = false
+
+        var isCancelled: Bool {
+            lock.lock(); defer { lock.unlock() }
+            return cancelled
+        }
+
+        func attachAndCheck(_ p: Process) -> Bool {
+            lock.lock(); defer { lock.unlock() }
+            if cancelled { return false }
+            process = p
+            return true
+        }
+
+        func clear() {
+            lock.lock(); defer { lock.unlock() }
+            process = nil
+        }
+
+        func finish() -> Bool {
+            lock.lock(); defer { lock.unlock() }
+            process = nil
+            return cancelled
+        }
+
+        func cancel() {
+            lock.lock()
+            cancelled = true
+            let running = process
+            lock.unlock()
+            if let running, running.isRunning {
+                running.terminate()
             }
         }
     }

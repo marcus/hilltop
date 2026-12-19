@@ -314,4 +314,240 @@ private actor RecordingRunner: CommandRunner {
         XCTAssertFalse(member.printable.deviceName?.contains("\u{202E}") ?? true)
         XCTAssertEqual(member.printable.deviceName, "Mac\u{FFFD}Book")
     }
+
+    // MARK: - Round 1 Regression Tests
+
+    func testPairingExpiryClearsSessionAndStopsPolling() async {
+        let runner = RecordingRunner()
+        let source = CommandSource(runner: runner)
+        let store = ChatStore(source: source)
+        store.account = AccountView(signedIn: true, username: "sam")
+        store.activePairing = PairingSession(id: "pair-exp", url: "https://chat.example.org/pair#" + String(repeating: "a", count: 43), expiresAt: 1000)
+        store.pairingStatus = PairingStatus(id: "pair-exp", state: "waiting", expiresAt: 1000)
+
+        await runner.enqueue(#"{"error":{"code":"pairing_expired","message":"This pairing code expired. Start a new one."}}"#)
+        await store.pollPairingStatus(id: "pair-exp")
+
+        XCTAssertNil(store.activePairing)
+        XCTAssertNil(store.pairingStatus)
+        XCTAssertEqual(store.accountProblem, "This pairing code expired. Start a new one.")
+
+        // Also handles not_found
+        store.accountProblem = nil
+        store.activePairing = PairingSession(id: "pair-nf", url: "https://chat.example.org/pair#" + String(repeating: "b", count: 43), expiresAt: 1000)
+        store.pairingStatus = PairingStatus(id: "pair-nf", state: "waiting", expiresAt: 1000)
+        await runner.enqueue(#"{"error":{"code":"not_found","message":"Pairing session not found."}}"#)
+        await store.pollPairingStatus(id: "pair-nf")
+        XCTAssertNil(store.activePairing)
+        XCTAssertNil(store.pairingStatus)
+        XCTAssertEqual(store.accountProblem, "Pairing session not found.")
+
+        // Also handles device_removed
+        await runner.enqueue(#"{"error":{"code":"device_removed","message":"Device removed."}}"#)
+        store.activePairing = PairingSession(id: "pair-rm", url: "https://chat.example.org/pair#" + String(repeating: "c", count: 43), expiresAt: 1000)
+        store.pairingStatus = PairingStatus(id: "pair-rm", state: "waiting", expiresAt: 1000)
+        await store.pollPairingStatus(id: "pair-rm")
+        XCTAssertFalse(store.isSignedIn)
+        XCTAssertNil(store.activePairing)
+        XCTAssertNotNil(store.removalNotice)
+    }
+
+    func testCreateAccountWithFailedEmailReturnsRecoveryOutcome() async {
+        let runner = RecordingRunner()
+        let source = CommandSource(runner: runner)
+        let store = ChatStore(source: source)
+
+        await runner.enqueue(#"{"signed_in":true,"account_id":"acc1","username":"sam","home_server":"https://chat.example.org","device_id":"d1","device_name":"Mac","device_kind":"mac"}"#)
+        await runner.enqueue(#"{"devices":[],"devices_rev":1}"#)
+        await runner.enqueue(#"{"enabled":true}"#)
+        await runner.enqueue(#"{"error":{"code":"bad_email","message":"That email address doesn’t look right."}}"#)
+
+        let outcome = await store.createAccount(username: "sam", password: "secret-password", email: "bad@")
+        XCTAssertEqual(outcome, .accountCreatedEmailFailed(email: "bad@", message: "That email address doesn’t look right."))
+        XCTAssertTrue(store.isSignedIn)
+        XCTAssertEqual(store.accountProblem, "That email address doesn’t look right.")
+        XCTAssertFalse(store.accountBusy)
+    }
+
+    func testPairingJoinCancellationAndReentrancyGuard() async {
+        let blocker = BlockingPairingRunner()
+        let source = CommandSource(runner: blocker)
+        let store = ChatStore(source: source)
+        let secret = String(repeating: "x", count: 43)
+        let link = "https://chat.example.org/pair#\(secret)"
+
+        let first = Task { await store.joinWithPairing(url: link) }
+        await blocker.waitUntilStarted()
+        XCTAssertTrue(store.pairingJoinInFlight)
+        XCTAssertTrue(store.accountBusy)
+
+        // Second concurrent call is rejected by guard.
+        let duplicate = await store.joinWithPairing(url: link)
+        XCTAssertFalse(duplicate)
+        let count = await blocker.startCount
+        XCTAssertEqual(count, 1)
+
+        // Cancel clears state immediately and prevents stale errors/sign-in.
+        store.cancelPairingJoin()
+        XCTAssertFalse(store.pairingJoinInFlight)
+        XCTAssertFalse(store.accountBusy)
+
+        // Simulate a late problem written after cancellation — should not overwrite accountProblem.
+        store.accountProblem = "Keep this"
+        let firstOK = await first.value
+        XCTAssertFalse(firstOK)
+        XCTAssertFalse(store.isSignedIn)
+        XCTAssertEqual(store.accountProblem, "Keep this")
+    }
+
+    func testClearLocalAccountStateWipesFileShelfOfflineServersAndNotifications() async throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("hilltop-wipe-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let windowFile = tempDir.appendingPathComponent("app/window.json")
+        let source = Sample.source()
+        await source.configureAccount(username: "sam")
+        let store = ChatStore(source: source, file: windowFile)
+        let notifier = RecordingNotifier()
+        store.notifier = notifier
+        await store.load()
+
+        // Create a waiting attachment file in store.room.
+        let waitingID = UUID().uuidString
+        let waitingFile = store.room.appendingPathComponent(waitingID)
+        try FileManager.default.createDirectory(at: store.room, withIntermediateDirectories: true)
+        try Data("secret-attachment".utf8).write(to: waitingFile)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: waitingFile.path))
+
+        // Populate FileShelf state, looking URL, and offlineServers.
+        store.files.looking = waitingFile
+        store.files.copying["kart"] = Task { try? await Task.sleep(for: .seconds(60)) }
+        await store.apply(.connection(server: "https://chat.example.org", online: false))
+        XCTAssertTrue(store.isOffline)
+        store.keep.drafts["kart"] = "draft to wipe"
+
+        let loadedIDs = Set(store.chats.map(\.id))
+        XCTAssertFalse(loadedIDs.isEmpty)
+
+        store.clearLocalAccountState(notice: "Removed")
+        await store.files.tidying?.value
+
+        XCTAssertFalse(store.isOffline)
+        XCTAssertTrue(store.offlineServers.isEmpty)
+        XCTAssertNil(store.files.looking)
+        XCTAssertTrue(store.files.copying.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: waitingFile.path))
+        XCTAssertEqual(Set(notifier.cleared), loadedIDs)
+        XCTAssertEqual(store.removalNotice, "Removed")
+        XCTAssertFalse(store.devicesLoaded)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: windowFile.path))
+    }
+
+    func testOpenPairingLinkAcrossAppStates() async {
+        let secret = String(repeating: "z", count: 43)
+        let link = "https://chat.example.org/pair#\(secret)"
+
+        // 1. Already signed in: calm notice, never falls into joining.
+        let signedInSource = Sample.source()
+        await signedInSource.configureAccount(username: "sam")
+        let signedIn = ChatStore(source: signedInSource)
+        await signedIn.load()
+        await signedIn.openPairingLink(link)
+        XCTAssertNil(signedIn.joining)
+        XCTAssertNil(signedIn.arrivalMode)
+        XCTAssertFalse(signedIn.pendingPairingSheet)
+        XCTAssertEqual(signedIn.accountProblem, "This device is already signed in.")
+        XCTAssertEqual(signedIn.problem, "This device is already signed in.")
+
+        // 2. Signed out, new device: switches arrivalMode = .scanQR and completes pairing.
+        let newcomerSource = SampleSource()
+        let newcomer = ChatStore(source: newcomerSource)
+        await newcomer.load()
+        XCTAssertTrue(newcomer.isNew)
+        await newcomer.openPairingLink(link)
+        XCTAssertNil(newcomer.joining)
+        XCTAssertTrue(newcomer.isSignedIn)
+        XCTAssertNil(newcomer.arrivalMode)
+
+        // 3. Signed out with existing chats: presents pendingPairingSheet and completes pairing.
+        let existingSource = Sample.source()
+        let existing = ChatStore(source: existingSource)
+        await existing.load()
+        XCTAssertFalse(existing.isNew)
+        await existing.openPairingLink(link)
+        XCTAssertNil(existing.joining)
+        XCTAssertTrue(existing.isSignedIn)
+        XCTAssertFalse(existing.pendingPairingSheet)
+
+        // 4. Cold launch (phase == .loading): queues link until load() completes.
+        let coldSource = Sample.source()
+        let cold = ChatStore(source: coldSource)
+        XCTAssertEqual(cold.phase, .loading)
+        await cold.openPairingLink(link)
+        XCTAssertFalse(cold.isSignedIn)
+        await cold.load()
+        XCTAssertTrue(cold.isSignedIn)
+        XCTAssertNil(cold.joining)
+    }
+
+    func testSignedInZeroChatsIsNewAndSignedIn() async {
+        let source = SampleSource()
+        await source.configureAccount(username: "sam")
+        let store = ChatStore(source: source)
+        await store.load()
+        XCTAssertTrue(store.isSignedIn)
+        XCTAssertTrue(store.isNew)
+        XCTAssertEqual(ChatStore.signInTitle(forChatCount: 0), "Sign In")
+    }
+
+    #if os(macOS)
+    func testProcessRunnerTerminatesSubprocessOnCancellation() async throws {
+        let runner = ProcessRunner(executable: URL(fileURLWithPath: "/bin/sleep"), profileFolder: nil)
+        let start = ContinuousClock.now
+        let task = Task {
+            try await runner.run(["30"], input: nil)
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        task.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("Expected CancellationError")
+        } catch is CancellationError {
+            // Expected
+        }
+        let elapsed = start.duration(to: ContinuousClock.now)
+        XCTAssertLessThan(elapsed, .seconds(5))
+    }
+    #endif
+}
+
+private actor BlockingPairingRunner: CommandRunner {
+    private(set) var startCount = 0
+    private var startedWaiters: [CheckedContinuation<Void, Never>] = []
+
+    func waitUntilStarted() async {
+        if startCount > 0 { return }
+        await withCheckedContinuation { startedWaiters.append($0) }
+    }
+
+    func run(_ arguments: [String], input: String?) async throws -> Data {
+        startCount += 1
+        let waiters = startedWaiters
+        startedWaiters = []
+        for w in waiters { w.resume() }
+        try await Task.sleep(for: .seconds(30))
+        return Data(#"{"account":{"signed_in":true,"username":"sam"},"added_chats":0,"claimed_chats":0,"merged_chats":0}"#.utf8)
+    }
+
+    nonisolated func lines(_ arguments: [String]) -> AsyncStream<Data> {
+        AsyncStream { $0.finish() }
+    }
+}
+
+@MainActor private final class RecordingNotifier: Notifying {
+    private(set) var cleared: [Chat.ID] = []
+    func ask() {}
+    func show(_ notice: Notice) {}
+    func clear(_ chat: Chat.ID) { cleared.append(chat) }
 }

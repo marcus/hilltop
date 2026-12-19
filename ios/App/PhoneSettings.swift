@@ -11,6 +11,8 @@ struct PhoneSettings: View {
     @State private var iconProblem: String?
     /// Shown while it's being saved.
     @State private var chosen: String?
+    @State private var deviceSheet: PhoneDevicesSection.SheetKind?
+    @State private var confirmingSignOut = false
     @FocusState private var naming: Bool
     private enum Page: Hashable { case icons }
 
@@ -38,7 +40,7 @@ struct PhoneSettings: View {
                         // The segments never grow, so very large text gets a list.
                         if type.isAccessibilitySize { choice.pickerStyle(.inline) } else { choice.pickerStyle(.segmented) }
                     }
-                    PhoneDevicesSection(store: store)
+                    PhoneDevicesSection(store: store, sheet: $deviceSheet, confirmingSignOut: $confirmingSignOut)
                     if let permission = store.permission {
                         Section {
                             LabeledContent("Notifications", value: permission == .on ? "On" : "Off")
@@ -62,6 +64,63 @@ struct PhoneSettings: View {
             }
         }
         .task { await store.refreshProfile(); _ = store.usualIcon() }
+        .sheet(item: $deviceSheet) { kind in
+            switch kind {
+            case .createAccount:
+                PhoneCreateAccountSheet(store: store)
+            case .signIn:
+                PhoneSignInSheet(store: store)
+            case .addDevice:
+                PhoneAddDeviceSheet(store: store)
+            case .removeDevice(let device):
+                PhoneRemoveDeviceSheet(store: store, device: device)
+            case .changePassword:
+                PhoneChangePasswordSheet(store: store)
+            case .email:
+                PhoneRecoveryEmailSheet(store: store)
+            }
+        }
+        .confirmationDialog("Sign out of this iPhone?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
+            Button("Sign Out", role: .destructive) { Task { _ = await store.signOut() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your chats stay on your other devices and are removed from this iPhone. You don’t need a password, and this works offline.")
+        }
+        .onChange(of: store.isSignedIn) { was, now in
+            if was && !now {
+                deviceSheet = nil
+                confirmingSignOut = false
+            }
+        }
+        #if DEBUG
+        .task {
+            let scene = ProcessInfo.processInfo.environment["HILLTOP_SCENE"] ?? ""
+            guard scene.hasPrefix("settings-"), scene != "settings-devices-in", scene != "settings-devices-out" else { return }
+            while store.phase == .loading { try? await Task.sleep(for: .milliseconds(20)) }
+            try? await Task.sleep(for: .milliseconds(450))
+            switch scene {
+            case "settings-create-account": deviceSheet = .createAccount
+            case "settings-signin-merge": deviceSheet = .signIn
+            case "settings-add-qr":
+                while store.activePairing == nil { try? await Task.sleep(for: .milliseconds(20)) }
+                deviceSheet = .addDevice
+            case "settings-add-approve":
+                while store.pairingStatus?.state != "requested" { try? await Task.sleep(for: .milliseconds(20)) }
+                deviceSheet = .addDevice
+            case "settings-remove-device":
+                while store.devicesList.isEmpty { try? await Task.sleep(for: .milliseconds(20)) }
+                let target = store.devicesList.first { !$0.isCurrent } ?? DeviceInfo(id: "dev-mac", name: "Sam’s Mac", kind: "mac")
+                deviceSheet = .removeDevice(target)
+            case "settings-change-password":
+                while !store.isSignedIn { try? await Task.sleep(for: .milliseconds(20)) }
+                deviceSheet = .changePassword
+            case "settings-recovery-email":
+                while !store.isSignedIn { try? await Task.sleep(for: .milliseconds(20)) }
+                deviceSheet = .email
+            default: break
+            }
+        }
+        #endif
         .onAppear { if store.keep.myName != nil { naming = true } }
         .onChange(of: naming) { _, now in if !now { finish() } }
         .onDisappear(perform: finish)

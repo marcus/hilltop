@@ -36,9 +36,12 @@ public final class ChatStore {
     /// Your account and connected devices, once signed in.
     public internal(set) var account = AccountView(signedIn: false)
     public internal(set) var devicesList: [DeviceInfo] = []
+    public internal(set) var devicesLoaded = false
     public internal(set) var emailStatus: EmailStatus?
     /// Sub-screen open from the welcome screen's "I Already Use Hilltop".
     public var arrivalMode: ArrivalMode?
+    /// Presents the pairing/sign-in sheet when a pairing link arrives on a signed-out device with existing chats.
+    public var pendingPairingSheet = false
     /// Shown calmly on the welcome screen after this device is removed from an account.
     public var removalNotice: String?
     /// Subtle note shown when another device joins the account.
@@ -48,8 +51,12 @@ public final class ChatStore {
     public internal(set) var incomingPairingSeq: Int = 0
     public internal(set) var activePairing: PairingSession?
     public internal(set) var pairingStatus: PairingStatus?
+    public internal(set) var pairingJoinInFlight = false
     public var accountProblem: String?
     public internal(set) var accountBusy = false
+    @ObservationIgnored var pairingJoinTask: Task<Bool, Never>?
+    @ObservationIgnored var pairingJoinGeneration = 0
+    @ObservationIgnored var pendingPairingLink: String?
     public private(set) var offlineServers: Set<String> = []
     public var selection: Chat.ID? {
         didSet {
@@ -190,7 +197,6 @@ public final class ChatStore {
             var before: Int, list: [Chat]
             repeat { before = edits; list = try await source.chats() } while edits != before
             chats = sorted(list)
-            phase = .ready
             if let acc = try? await source.account() {
                 account = acc
                 if acc.signedIn {
@@ -200,14 +206,20 @@ public final class ChatStore {
                     }
                 } else {
                     devicesList = []
+                    devicesLoaded = false
                     emailStatus = nil
                 }
             }
+            phase = .ready
             if selected == nil { selection = chats.contains { $0.id == keep.selection } ? keep.selection : restsOnList ? nil : chats.first?.id }
             giveIcons()
             await moveOldReplies()
             if let id = selection { await reload(id) }
             if let place = openPlace { await reload(place) }
+            if let queued = pendingPairingLink {
+                pendingPairingLink = nil
+                await openPairingLink(queued)
+            }
         } catch { if phase != .ready { phase = .failed(ChatProblem.of(error).message) } }
     }
 
@@ -232,7 +244,6 @@ public final class ChatStore {
             clearLocalAccountState(notice: "This device was removed from your account, and its chats were cleared.")
         case .vaultChanged:
             await load()
-            await refreshAccount()
         case .pairing(_, let pairingID):
             incomingPairingID = pairingID
             incomingPairingSeq += 1
@@ -245,6 +256,12 @@ public final class ChatStore {
     }
 
     func clearLocalAccountState(notice: String?) {
+        let oldChatIDs = chats.map(\.id)
+        for id in oldChatIDs { notifier?.clear(id) }
+        cancelPairingJoin()
+        files.reset()
+        files.tidying = FileShelf.tidy(room, keeping: [])
+        offlineServers = []
         chats = []
         messages = [:]
         hasEarlier = [:]
@@ -263,12 +280,15 @@ public final class ChatStore {
         accountProblem = nil
         account = AccountView(signedIn: false)
         devicesList = []
+        devicesLoaded = false
         emailStatus = nil
         activePairing = nil
         pairingStatus = nil
         incomingPairingID = nil
         deviceNotice = nil
         arrivalMode = nil
+        pendingPairingSheet = false
+        pendingPairingLink = nil
         removalNotice = notice
         profile = Profile(name: "", server: profile.server)
         keep.selection = nil
@@ -281,6 +301,7 @@ public final class ChatStore {
         keep.myName = nil
         keep.newTitle = ""
         phase = .ready
+        saveNow()
     }
 
     /// Pinned chats hold their places at the top. The rest go by what happened last.

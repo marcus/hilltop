@@ -11,6 +11,7 @@ public enum CreateAccountOutcome: Equatable, Sendable {
     case done
     case verifyEmail(String)
     case emailUnavailable(String)
+    case accountCreatedEmailFailed(email: String, message: String)
     case failed(String)
 }
 
@@ -43,15 +44,21 @@ extension ChatStore {
             await refreshEmailStatus()
         } else {
             devicesList = []
+            devicesLoaded = false
             emailStatus = nil
         }
     }
 
     public func refreshDevices() async {
-        guard account.signedIn else { devicesList = []; return }
+        guard account.signedIn else {
+            devicesList = []
+            devicesLoaded = false
+            return
+        }
         do {
             let list = try await source.devices()
             devicesList = sortedDevices(list.devices)
+            devicesLoaded = true
         } catch {
             if ChatProblem.of(error).code == "device_removed" {
                 clearLocalAccountState(notice: "This device was removed from your account, and its chats were cleared.")
@@ -69,6 +76,7 @@ extension ChatStore {
                 deviceNotice = "New device added: \(added.displayName)."
             }
             devicesList = sorted
+            devicesLoaded = true
         } catch {
             if ChatProblem.of(error).code == "device_removed" {
                 clearLocalAccountState(notice: "This device was removed from your account, and its chats were cleared.")
@@ -94,6 +102,7 @@ extension ChatStore {
     // MARK: Creating an account, signing in, signing out
 
     public func createAccount(username: String, password: String, server: String = "", email: String = "") async -> CreateAccountOutcome {
+        guard !accountBusy else { return .failed(accountProblem ?? "Please wait for the current step to finish.") }
         let trimmedUser = username.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedServer = server.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -133,7 +142,7 @@ extension ChatStore {
                         return .emailUnavailable("Your account is ready, though this server doesn’t have email recovery turned on.")
                     }
                     accountProblem = problem.message
-                    return .failed(problem.message)
+                    return .accountCreatedEmailFailed(email: trimmedEmail, message: problem.message)
                 }
             }
             return .done
@@ -145,6 +154,7 @@ extension ChatStore {
     }
 
     public func signIn(username: String, password: String, server: String = "") async -> Bool {
+        guard !accountBusy else { return false }
         let trimmedUser = username.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedServer = server.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedUser.isEmpty, !password.isEmpty else {
@@ -165,6 +175,7 @@ extension ChatStore {
             )
             account = res.account
             arrivalMode = nil
+            pendingPairingSheet = false
             removalNotice = nil
             await load()
             await refreshDevices()
@@ -177,6 +188,7 @@ extension ChatStore {
     }
 
     public func signOut() async -> SignOutResult? {
+        guard !accountBusy else { return nil }
         accountBusy = true
         accountProblem = nil
         defer { accountBusy = false }
@@ -193,6 +205,7 @@ extension ChatStore {
     // MARK: Devices & Password
 
     public func removeDevice(id: String, password: String, newPassword: String? = nil) async -> Bool {
+        guard !accountBusy else { return false }
         guard !password.isEmpty else {
             accountProblem = "Enter your password."
             return false
@@ -214,6 +227,7 @@ extension ChatStore {
     }
 
     public func changePassword(current: String, new: String) async -> Bool {
+        guard !accountBusy else { return false }
         guard !current.isEmpty, !new.isEmpty else {
             accountProblem = "Enter your current password and a new password."
             return false
@@ -233,6 +247,7 @@ extension ChatStore {
     // MARK: QR Pairing
 
     public func startPairing() async -> PairingSession? {
+        guard !accountBusy else { return nil }
         accountBusy = true
         accountProblem = nil
         defer { accountBusy = false }
@@ -254,14 +269,20 @@ extension ChatStore {
             guard activePairing?.id == id else { return }
             pairingStatus = status
         } catch {
+            guard activePairing?.id == id else { return }
             let problem = ChatProblem.of(error)
-            if problem.code == "pairing_expired" || problem.code == "not_found" {
+            if problem.code == "device_removed" {
+                clearLocalAccountState(notice: "This device was removed from your account, and its chats were cleared.")
+            } else if problem.code == "pairing_expired" || problem.code == "not_found" {
+                activePairing = nil
+                pairingStatus = nil
                 accountProblem = problem.message
             }
         }
     }
 
     public func approvePairing(id: String) async -> Bool {
+        guard !accountBusy else { return false }
         accountBusy = true
         accountProblem = nil
         defer { accountBusy = false }
@@ -282,33 +303,93 @@ extension ChatStore {
         pairingStatus = nil
     }
 
+    public func cancelPairingJoin() {
+        let hadJoin = pairingJoinTask != nil || pairingJoinInFlight
+        pairingJoinGeneration += 1
+        pairingJoinTask?.cancel()
+        pairingJoinTask = nil
+        if hadJoin {
+            pairingJoinInFlight = false
+            accountBusy = false
+        }
+    }
+
+    public func openPairingLink(_ raw: String) async {
+        guard let extracted = PairingLink.extract(from: raw) else { return }
+        if phase == .loading {
+            pendingPairingLink = extracted
+            return
+        }
+        if isSignedIn {
+            let msg = "This device is already signed in."
+            accountProblem = msg
+            problem = msg
+            return
+        }
+        joining = nil
+        starting = false
+        accountProblem = nil
+        if isNew {
+            arrivalMode = .scanQR
+        } else {
+            pendingPairingSheet = true
+        }
+        _ = await joinWithPairing(url: extracted)
+    }
+
     public func joinWithPairing(url raw: String, timeoutSeconds: Int = 120) async -> Bool {
+        guard !accountBusy, !pairingJoinInFlight else { return false }
         guard let extracted = PairingLink.extract(from: raw) else {
             accountProblem = "That isn’t a Hilltop pairing code. Scan the QR code or paste the whole link."
             return false
         }
+        pairingJoinGeneration += 1
+        let generation = pairingJoinGeneration
         accountBusy = true
+        pairingJoinInFlight = true
         accountProblem = nil
-        defer { accountBusy = false }
         let dev = LocalDevice.current()
-        do {
-            let res = try await source.joinPairing(url: extracted, deviceName: dev.name, deviceKind: dev.kind, timeoutSeconds: timeoutSeconds)
-            account = res.account
-            arrivalMode = nil
-            removalNotice = nil
-            await load()
-            await refreshDevices()
-            await refreshEmailStatus()
-            return true
-        } catch {
-            accountProblem = ChatProblem.of(error).message
-            return false
+        let task = Task<Bool, Never> { @MainActor [weak self, source] in
+            guard let self else { return false }
+            do {
+                let res = try await source.joinPairing(url: extracted, deviceName: dev.name, deviceKind: dev.kind, timeoutSeconds: timeoutSeconds)
+                guard !Task.isCancelled, self.pairingJoinGeneration == generation else { return false }
+                self.account = res.account
+                self.arrivalMode = nil
+                self.pendingPairingSheet = false
+                self.removalNotice = nil
+                self.pairingJoinTask = nil
+                self.pairingJoinInFlight = false
+                self.accountBusy = false
+                await self.load()
+                guard !Task.isCancelled, self.pairingJoinGeneration == generation else { return false }
+                return true
+            } catch is CancellationError {
+                if self.pairingJoinGeneration == generation {
+                    self.pairingJoinTask = nil
+                    self.pairingJoinInFlight = false
+                    self.accountBusy = false
+                }
+                return false
+            } catch {
+                guard self.pairingJoinGeneration == generation else { return false }
+                self.pairingJoinTask = nil
+                self.pairingJoinInFlight = false
+                self.accountBusy = false
+                if !Task.isCancelled {
+                    self.accountProblem = ChatProblem.of(error).message
+                }
+                return false
+            }
         }
+        pairingJoinTask = task
+        return await task.value
     }
 
     // MARK: Recovery email & Password reset
 
     public func startAddEmail(_ email: String) async -> Bool {
+        guard !accountBusy else { return false }
         let trimmed = email.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             accountProblem = "Enter an email address."
@@ -327,9 +408,10 @@ extension ChatStore {
     }
 
     public func confirmEmail(_ email: String, code: String) async -> Bool {
+        guard !accountBusy else { return false }
         let trimmedCode = code.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmedCode.count == 6 else {
-            accountProblem = "Enter the 6-digit code from your email."
+            accountProblem = "Enter the 6\u{2011}digit code from your email."
             return false
         }
         accountBusy = true
@@ -346,6 +428,7 @@ extension ChatStore {
     }
 
     public func removeEmail() async -> Bool {
+        guard !accountBusy else { return false }
         accountBusy = true
         accountProblem = nil
         defer { accountBusy = false }
@@ -360,6 +443,7 @@ extension ChatStore {
     }
 
     public func startPasswordReset(identifier: String, server: String = "") async -> Bool {
+        guard !accountBusy else { return false }
         let trimmed = identifier.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             accountProblem = "Enter your username or email address."
@@ -378,10 +462,11 @@ extension ChatStore {
     }
 
     public func finishPasswordReset(identifier: String, code: String, newPassword: String, server: String = "") async -> Bool {
+        guard !accountBusy else { return false }
         let trimmedID = identifier.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedCode = code.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedID.isEmpty, trimmedCode.count == 6, !newPassword.isEmpty else {
-            accountProblem = "Enter the 6-digit code and choose a new password."
+            accountProblem = "Enter the 6\u{2011}digit code and choose a new password."
             return false
         }
         accountBusy = true
@@ -399,6 +484,7 @@ extension ChatStore {
             )
             account = res.account
             arrivalMode = nil
+            pendingPairingSheet = false
             removalNotice = nil
             await load()
             await refreshDevices()

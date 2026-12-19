@@ -2,6 +2,8 @@ import Foundation
 import Security
 #if os(iOS)
 import UIKit
+#elseif os(macOS)
+import SystemConfiguration
 #endif
 
 // MARK: - Account & Device JSON Shapes
@@ -219,7 +221,7 @@ public struct EmailStatus: Codable, Equatable, Sendable {
 public enum LocalDevice {
     @MainActor public static func current() -> (name: String, kind: String) {
         #if os(macOS)
-        let raw = Host.current().localizedName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let raw = (SCDynamicStoreCopyComputerName(nil, nil) as String?)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return (raw.isEmpty ? "Mac" : raw, "mac")
         #elseif os(iOS)
         let raw = UIDevice.current.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -247,10 +249,18 @@ public enum PasswordGenerator {
         for _ in 0..<groups {
             var chars: [Character] = []
             chars.reserveCapacity(groupLength)
+            var failures = 0
             while chars.count < groupLength {
                 var byte: UInt8 = 0
                 let status = SecRandomCopyBytes(kSecRandomDefault, 1, &byte)
-                guard status == errSecSuccess else { continue }
+                guard status == errSecSuccess else {
+                    failures += 1
+                    if failures >= 16 {
+                        preconditionFailure("SecRandomCopyBytes failed repeatedly (OSStatus \(status))")
+                    }
+                    continue
+                }
+                failures = 0
                 let value = Int(byte)
                 guard value < limit else { continue }
                 chars.append(alphabet[value % count])

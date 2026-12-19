@@ -134,7 +134,7 @@ struct StartView: View {
             Proceed(title: "Start Chat", ready: !store.isStarting && !store.keep.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, action: start)
             Button("Have a link? Join a chat") { store.joining = .init(link: "") }
                 .buttonStyle(.plain).font(.button).foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink)).padding(.top, 6)
-            if store.isNew {
+            if store.isNew && !store.isSignedIn {
                 Button("I Already Use Hilltop") {
                     store.accountProblem = nil
                     store.arrivalMode = .menu
@@ -203,7 +203,6 @@ struct AlreadyUseView: View {
     let mode: ArrivalMode
 
     @State private var pairingInput = ""
-    @State private var waitingForApproval = false
     @State private var username = ""
     @State private var password = ""
     @State private var revealPassword = false
@@ -218,7 +217,7 @@ struct AlreadyUseView: View {
             switch mode {
             case .menu:
                 Welcome(title: "I Already Use Hilltop", problem: store.accountProblem) {
-                    Proceed(title: "Scan a QR Code", ready: true) {
+                    Proceed(title: "Use a Pairing Code", ready: true) {
                         store.accountProblem = nil
                         store.arrivalMode = .scanQR
                     }
@@ -244,13 +243,18 @@ struct AlreadyUseView: View {
                 }
             case .scanQR:
                 Welcome(title: "Add This Mac", problem: store.accountProblem) {
-                    if waitingForApproval {
+                    if store.pairingJoinInFlight {
                         VStack(spacing: 12) {
                             ProgressView().controlSize(.regular)
                             Text("Waiting for approval on your other device…")
                                 .font(.control)
                                 .foregroundStyle(Color(theme.secondary))
                                 .multilineTextAlignment(.center)
+                            Button("Cancel") {
+                                store.cancelPairingJoin()
+                            }
+                            .buttonStyle(ActionButton(primary: false))
+                            .padding(.top, 4)
                         }
                         .padding(.vertical, 8)
                     } else {
@@ -264,9 +268,10 @@ struct AlreadyUseView: View {
                             .onChange(of: pairingInput) { _, text in
                                 if PairingLink.isWhole(text) { pair() }
                             }
-                        Proceed(title: "Connect", ready: PairingLink.extract(from: pairingInput) != nil, action: pair)
+                        Proceed(title: "Connect", ready: !pairingInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, action: pair)
                     }
                     Button("Sign In with Password Instead") {
+                        store.cancelPairingJoin()
                         store.accountProblem = nil
                         store.arrivalMode = .signIn
                     }
@@ -280,7 +285,7 @@ struct AlreadyUseView: View {
                     EntryField(label: "Username", text: $username)
                     PasswordEntryField(label: "Password", text: $password, revealed: $revealPassword)
                     Proceed(title: store.accountBusy ? "Signing In…" : "Sign In",
-                            ready: !store.accountBusy && !username.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty,
+                            ready: !store.accountBusy && !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty,
                             action: signIn)
                     Button("Forgot Password?") {
                         store.accountProblem = nil
@@ -295,11 +300,11 @@ struct AlreadyUseView: View {
             case .forgotPassword:
                 Welcome(title: "Forgot Password", problem: store.accountProblem) {
                     if resetCodeSent {
-                        Text("If that account has a recovery email, a 6-digit code is on its way.")
+                        Text("If that account has a recovery email, a 6\u{2011}digit code is on its way.")
                             .font(.secondaryText)
                             .foregroundStyle(Color(theme.secondary))
                             .multilineTextAlignment(.center)
-                        EntryField(label: "6-digit code", text: $resetCode)
+                        EntryField(label: "6\u{2011}digit code", text: $resetCode)
                         PasswordEntryField(label: "New password", text: $resetPassword, revealed: $revealResetPassword)
                         Button("Make a Strong Password") {
                             resetPassword = PasswordGenerator.generate()
@@ -309,7 +314,7 @@ struct AlreadyUseView: View {
                         .font(.secondaryText.weight(.medium))
                         .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
                         Proceed(title: store.accountBusy ? "Resetting…" : "Reset Password",
-                                ready: !store.accountBusy && resetCode.trimmingCharacters(in: .whitespaces).count == 6 && !resetPassword.isEmpty,
+                                ready: !store.accountBusy && resetCode.trimmingCharacters(in: .whitespacesAndNewlines).count == 6 && !resetPassword.isEmpty,
                                 action: finishReset)
                     } else {
                         Text("Enter your username or email to receive a 6\u{2011}digit code.")
@@ -319,7 +324,7 @@ struct AlreadyUseView: View {
                         EntryField(label: "Username or email", text: $resetIdentifier)
                             .onSubmit(startReset)
                         Proceed(title: store.accountBusy ? "Sending…" : "Send Code",
-                                ready: !store.accountBusy && !resetIdentifier.trimmingCharacters(in: .whitespaces).isEmpty,
+                                ready: !store.accountBusy && !resetIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                                 action: startReset)
                     }
                 }
@@ -327,6 +332,7 @@ struct AlreadyUseView: View {
         }
         .overlay(alignment: .topTrailing) {
             ToolButton("Close", symbol: "xmark") {
+                store.cancelPairingJoin()
                 store.accountProblem = nil
                 store.arrivalMode = nil
             }
@@ -336,6 +342,7 @@ struct AlreadyUseView: View {
         .overlay(alignment: .topLeading) {
             if mode != .menu {
                 ToolButton("Back", symbol: "chevron.left") {
+                    store.cancelPairingJoin()
                     store.accountProblem = nil
                     if mode == .forgotPassword, resetCodeSent {
                         resetCodeSent = false
@@ -346,16 +353,23 @@ struct AlreadyUseView: View {
                 .padding(14)
             }
         }
+        .onChange(of: mode) { old, new in
+            if old == .scanQR && new != .scanQR {
+                store.cancelPairingJoin()
+            }
+        }
+        .onDisappear {
+            store.cancelPairingJoin()
+        }
     }
 
     private func pair() {
         let link = pairingInput
-        guard PairingLink.extract(from: link) != nil else { return }
-        waitingForApproval = true
+        guard !link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         Task {
-            let ok = await store.joinWithPairing(url: link)
-            waitingForApproval = false
-            if ok { pairingInput = "" }
+            if await store.joinWithPairing(url: link) {
+                pairingInput = ""
+            }
         }
     }
 

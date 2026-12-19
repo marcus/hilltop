@@ -45,6 +45,7 @@ public final class FileShelf {
     @ObservationIgnored private var originals: [Attachment.ID: URL] = [:]
     /// Oldest first, to let go of pictures nobody is looking at.
     @ObservationIgnored private var recent: [Attachment.ID] = []
+    @ObservationIgnored private var generation = 0
     static let atOnce = 3
     #if os(iOS)
     static let memory = 100_000_000
@@ -88,20 +89,47 @@ public final class FileShelf {
         for want in again { get(want.file, of: want.message, asked: true) }
     }
 
+    func reset() {
+        generation += 1
+        for task in copying.values { task.cancel() }
+        copying = [:]
+        tidying?.cancel()
+        tidying = nil
+        states = [:]
+        images = [:]
+        sending = [:]
+        saved = []
+        adding = [:]
+        refused = [:]
+        untold = [:]
+        looking = nil
+        queue = []
+        visible = []
+        closeUp = nil
+        failed = [:]
+        originals = [:]
+        recent = []
+    }
+
     /// What came on screen last goes first, and what has left again can wait.
     private func next() {
         while running < Self.atOnce, let want = queue.popLast() {
             let id = want.file.id
             guard want.asked || isVisible(id) else { states[id] = nil; continue }
+            let gen = generation
             running += 1
             Task {
                 do {
                     let fresh = try await source.picture(id, of: want.message.id, in: want.message.chat, large: false, progress: follow(id))
                     guard let image = await Self.read(fresh.path) else { throw ChatProblem(code: "no_picture", message: Self.noPicture) }
-                    originals[id] = URL(fileURLWithPath: fresh.original)
-                    keep(image, as: id)
-                    states[id] = nil
-                } catch { fail(want, error) }
+                    if self.generation == gen {
+                        originals[id] = URL(fileURLWithPath: fresh.original)
+                        keep(image, as: id)
+                        states[id] = nil
+                    }
+                } catch {
+                    if self.generation == gen { fail(want, error) }
+                }
                 running -= 1
                 next()
             }

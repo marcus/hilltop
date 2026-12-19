@@ -27,8 +27,8 @@ struct PhoneDevicesSection: View {
         }
     }
 
-    @State private var sheet: SheetKind?
-    @State private var confirmingSignOut = false
+    @Binding var sheet: SheetKind?
+    @Binding var confirmingSignOut: Bool
 
     var body: some View {
         Section("Devices") {
@@ -38,37 +38,10 @@ struct PhoneDevicesSection: View {
                 signedOutRows
             }
         }
-        .sheet(item: $sheet) { kind in
-            switch kind {
-            case .createAccount:
-                PhoneCreateAccountSheet(store: store)
-            case .signIn:
-                PhoneSignInSheet(store: store)
-            case .addDevice:
-                PhoneAddDeviceSheet(store: store)
-            case .removeDevice(let device):
-                PhoneRemoveDeviceSheet(store: store, device: device)
-            case .changePassword:
-                PhoneChangePasswordSheet(store: store)
-            case .email:
-                PhoneRecoveryEmailSheet(store: store)
-            }
-        }
-        .confirmationDialog("Sign out of this iPhone?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
-            Button("Sign Out", role: .destructive) { Task { _ = await store.signOut() } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Your chats stay on your other devices and are removed from this iPhone. You don’t need a password, and this works offline.")
-        }
         .task(id: store.account.signedIn) {
             if store.account.signedIn {
                 await store.refreshDevices()
                 await store.refreshEmailStatus()
-            }
-        }
-        .onChange(of: store.incomingPairingSeq) { _, _ in
-            if store.isSignedIn, sheet == .addDevice, let id = store.incomingPairingID {
-                Task { await store.pollPairingStatus(id: id) }
             }
         }
     }
@@ -87,20 +60,45 @@ struct PhoneDevicesSection: View {
 
     @ViewBuilder private var signedInRows: some View {
         LabeledContent {
-            Text(store.devicesList.count == 1 ? "1 device" : "\(store.devicesList.count) devices")
-                .font(.secondaryText)
-                .foregroundStyle(Color(theme.secondary))
-        } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("@\(store.account.username ?? "")")
-                    .font(.button)
-                    .foregroundStyle(Color(theme.ink))
-                if let notice = store.deviceNotice {
-                    Text(notice)
-                        .font(.secondaryText)
-                        .foregroundStyle(Color(theme.accent))
-                }
+            if store.devicesLoaded {
+                Text(store.devicesList.count == 1 ? "1 device" : "\(store.devicesList.count) devices")
+                    .font(.secondaryText)
+                    .foregroundStyle(Color(theme.secondary))
+            } else if store.isOffline {
+                Text("Offline")
+                    .font(.secondaryText)
+                    .foregroundStyle(Color(theme.secondary))
             }
+        } label: {
+            Text("@\(store.account.username ?? "")")
+                .font(.button)
+                .foregroundStyle(Color(theme.ink))
+        }
+
+        if let notice = store.deviceNotice {
+            HStack(spacing: 8) {
+                Text(notice)
+                    .font(.secondaryText)
+                    .foregroundStyle(Color(theme.accent))
+                Spacer(minLength: 0)
+                Button {
+                    store.dismissDeviceNotice()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.smallSymbol.weight(.semibold))
+                        .foregroundStyle(Color(theme.secondary))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Dismiss notice")
+            }
+        }
+
+        if let problem = store.accountProblem, sheet == nil {
+            Text(problem)
+                .font(.secondaryText)
+                .foregroundStyle(Color(theme.alert))
         }
 
         Button("Add a Device", systemImage: "qrcode") {
@@ -117,7 +115,7 @@ struct PhoneDevicesSection: View {
                     .foregroundStyle(Color(theme.secondary))
                     .frame(width: 28)
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         Text(device.displayName)
                             .font(.control)
                             .foregroundStyle(Color(theme.ink))
@@ -138,6 +136,7 @@ struct PhoneDevicesSection: View {
                         store.accountProblem = nil
                         sheet = .removeDevice(device)
                     }
+                    .buttonStyle(.borderless)
                     .font(.button)
                     .foregroundStyle(Color(theme.alert))
                     .frame(minHeight: 44)
@@ -235,6 +234,7 @@ struct PhoneCreateAccountSheet: View {
     @State private var revealPassword = false
     @State private var email = ""
     @State private var verificationEmail: String?
+    @State private var emailNeedsRetry = false
     @State private var code = ""
     @State private var unavailableNote: String?
 
@@ -254,10 +254,10 @@ struct PhoneCreateAccountSheet: View {
                         }
                     } else if let pending = verificationEmail {
                         Section {
-                            Text("Enter the 6-digit code sent to \(pending).")
+                            Text("Enter the 6\u{2011}digit code sent to \(pending).")
                                 .font(.secondaryText)
                                 .foregroundStyle(Color(theme.secondary))
-                            TextField("6-digit code", text: $code, prompt: Text("6-digit code").foregroundStyle(Color(theme.secondary)))
+                            TextField("6\u{2011}digit code", text: $code, prompt: Text("6\u{2011}digit code").foregroundStyle(Color(theme.secondary)))
                                 .keyboardType(.numberPad)
                                 .textContentType(.oneTimeCode)
                                 .foregroundStyle(Color(theme.ink))
@@ -265,13 +265,47 @@ struct PhoneCreateAccountSheet: View {
                         if let problem = store.accountProblem {
                             Section { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
                         }
+                        let canConfirm = !store.accountBusy && code.trimmingCharacters(in: .whitespacesAndNewlines).count == 6
                         Section {
                             Button(store.accountBusy ? "Checking…" : "Confirm Email") {
                                 Task { if await store.confirmEmail(pending, code: code) { dismiss() } }
                             }
                             .fontWeight(.semibold)
-                            .foregroundStyle(Color(theme.accent))
-                            .disabled(store.accountBusy || code.trimmingCharacters(in: .whitespaces).count != 6)
+                            .foregroundStyle(Color(canConfirm ? theme.accent : theme.secondary))
+                            .disabled(!canConfirm)
+                            .frame(minHeight: 44)
+                            Button("Skip for Now") { dismiss() }
+                                .foregroundStyle(Color(theme.secondary))
+                                .frame(minHeight: 44)
+                        }
+                    } else if emailNeedsRetry {
+                        Section {
+                            Text("Your account is ready. Fix your email below to add recovery, or skip for now.")
+                                .font(.secondaryText)
+                                .foregroundStyle(Color(theme.secondary))
+                            TextField("robin@example.org", text: $email, prompt: Text("robin@example.org").foregroundStyle(Color(theme.secondary)))
+                                .keyboardType(.emailAddress)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .textContentType(.emailAddress)
+                                .foregroundStyle(Color(theme.ink))
+                        }
+                        if let problem = store.accountProblem {
+                            Section { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
+                        }
+                        let canSend = !store.accountBusy && email.trimmingCharacters(in: .whitespacesAndNewlines).contains("@")
+                        Section {
+                            Button(store.accountBusy ? "Sending…" : "Send Code") {
+                                Task {
+                                    if await store.startAddEmail(email) {
+                                        emailNeedsRetry = false
+                                        verificationEmail = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                                    }
+                                }
+                            }
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Color(canSend ? theme.accent : theme.secondary))
+                            .disabled(!canSend)
                             .frame(minHeight: 44)
                             Button("Skip for Now") { dismiss() }
                                 .foregroundStyle(Color(theme.secondary))
@@ -300,6 +334,7 @@ struct PhoneCreateAccountSheet: View {
                         if let problem = store.accountProblem {
                             Section { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
                         }
+                        let canCreate = !store.accountBusy && !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty
                         Section {
                             Button(store.accountBusy ? "Creating…" : "Create Account") {
                                 Task {
@@ -307,13 +342,16 @@ struct PhoneCreateAccountSheet: View {
                                     case .done: dismiss()
                                     case .verifyEmail(let address): verificationEmail = address
                                     case .emailUnavailable(let note): unavailableNote = note
+                                    case .accountCreatedEmailFailed(let address, _):
+                                        email = address
+                                        emailNeedsRetry = true
                                     case .failed: break
                                     }
                                 }
                             }
                             .fontWeight(.semibold)
-                            .foregroundStyle(Color(theme.accent))
-                            .disabled(store.accountBusy || username.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
+                            .foregroundStyle(Color(canCreate ? theme.accent : theme.secondary))
+                            .disabled(!canCreate)
                             .frame(minHeight: 44)
                         }
                     }
@@ -323,7 +361,7 @@ struct PhoneCreateAccountSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(Color(theme.sidebar))
-            .navigationTitle(verificationEmail == nil ? "Create Account" : "Confirm Email")
+            .navigationTitle(verificationEmail != nil ? "Confirm Email" : emailNeedsRetry ? "Recovery Email" : "Create Account")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -342,12 +380,16 @@ struct PhoneSignInSheet: View {
     @Bindable var store: ChatStore
 
     private enum Mode { case password, qr, forgot }
-    @State private var mode: Mode = .password
+    @State private var mode: Mode
     @State private var username = ""
     @State private var password = ""
     @State private var revealPassword = false
     @State private var pairingURL = ""
-    @State private var waitingForApproval = false
+
+    init(store: ChatStore, startsWithPairing: Bool = false) {
+        self.store = store
+        _mode = State(initialValue: startsWithPairing ? .qr : .password)
+    }
 
     var body: some View {
         NavigationStack {
@@ -377,20 +419,21 @@ struct PhoneSignInSheet: View {
                             if let problem = store.accountProblem {
                                 Section { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
                             }
+                            let canSignIn = !store.accountBusy && !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty
                             Section {
                                 Button(store.accountBusy ? "Signing In…" : store.signInButtonTitle) {
                                     Task { if await store.signIn(username: username, password: password) { dismiss() } }
                                 }
                                 .fontWeight(.semibold)
-                                .foregroundStyle(Color(theme.accent))
-                                .disabled(store.accountBusy || username.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
+                                .foregroundStyle(Color(canSignIn ? theme.accent : theme.secondary))
+                                .disabled(!canSignIn)
                                 .frame(minHeight: 44)
                                 Button("Forgot Password?") { store.accountProblem = nil; mode = .forgot }
                                     .foregroundStyle(Color(theme.secondary))
                                     .frame(minHeight: 44)
                             }
                         } else {
-                            if waitingForApproval {
+                            if store.pairingJoinInFlight {
                                 Section {
                                     HStack(spacing: 12) {
                                         ProgressView()
@@ -398,11 +441,17 @@ struct PhoneSignInSheet: View {
                                             .foregroundStyle(Color(theme.secondary))
                                     }
                                     .padding(.vertical, 8)
+                                    Button("Cancel") {
+                                        store.cancelPairingJoin()
+                                    }
+                                    .foregroundStyle(Color(theme.secondary))
+                                    .frame(minHeight: 44)
                                 }
                             } else {
                                 Section {
                                     PhoneQRScanner { scanned in pair(with: scanned) }
                                 }
+                                let canConnect = !store.accountBusy && !pairingURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                 Section {
                                     TextField("Paste pairing link", text: $pairingURL, prompt: Text("Paste pairing link").foregroundStyle(Color(theme.secondary)))
                                         .textInputAutocapitalization(.never)
@@ -411,8 +460,8 @@ struct PhoneSignInSheet: View {
                                         .foregroundStyle(Color(theme.ink))
                                     Button(store.signInButtonTitle) { pair(with: pairingURL) }
                                         .fontWeight(.semibold)
-                                        .foregroundStyle(Color(theme.accent))
-                                        .disabled(PairingLink.extract(from: pairingURL) == nil)
+                                        .foregroundStyle(Color(canConnect ? theme.accent : theme.secondary))
+                                        .disabled(!canConnect)
                                         .frame(minHeight: 44)
                                 }
                             }
@@ -431,18 +480,28 @@ struct PhoneSignInSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }.tint(Color(theme.ink))
+                    Button("Close", systemImage: "xmark", role: .close) {
+                        store.cancelPairingJoin()
+                        dismiss()
+                    }.tint(Color(theme.ink))
                 }
+            }
+            .onChange(of: mode) { old, new in
+                store.accountProblem = nil
+                if old == .qr && new != .qr {
+                    store.cancelPairingJoin()
+                }
+            }
+            .onDisappear {
+                store.cancelPairingJoin()
             }
         }
     }
 
     private func pair(with url: String) {
-        waitingForApproval = true
+        guard !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         Task {
-            let ok = await store.joinWithPairing(url: url)
-            waitingForApproval = false
-            if ok { dismiss() }
+            if await store.joinWithPairing(url: url) { dismiss() }
         }
     }
 }
@@ -455,6 +514,7 @@ struct PhoneAddDeviceSheet: View {
     @Bindable var store: ChatStore
 
     @State private var copied = false
+    @State private var startedHere = false
 
     var body: some View {
         NavigationStack {
@@ -482,9 +542,9 @@ struct PhoneAddDeviceSheet: View {
                         } label: {
                             Text(store.accountBusy ? "Approving…" : "Approve")
                                 .font(.button)
-                                .foregroundStyle(Color(theme.onButton))
+                                .foregroundStyle(Color(store.accountBusy ? theme.secondary : theme.onButton))
                                 .frame(maxWidth: .infinity, minHeight: 50)
-                                .background(Color(theme.button), in: Capsule())
+                                .background(Color(store.accountBusy ? theme.control : theme.button), in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .disabled(store.accountBusy)
@@ -540,6 +600,7 @@ struct PhoneAddDeviceSheet: View {
         }
         .task {
             if store.activePairing == nil {
+                startedHere = true
                 _ = await store.startPairing()
             }
             while !Task.isCancelled {
@@ -549,7 +610,9 @@ struct PhoneAddDeviceSheet: View {
                 try? await Task.sleep(for: .seconds(1.5))
             }
         }
-        .onDisappear { store.cancelPairing() }
+        .onDisappear {
+            if startedHere { store.cancelPairing() }
+        }
     }
 }
 
@@ -592,6 +655,7 @@ struct PhoneRemoveDeviceSheet: View {
                     if let problem = store.accountProblem {
                         Section { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
                     }
+                    let canRemove = !store.accountBusy && !password.isEmpty && (!changePassword || !newPassword.isEmpty)
                     Section {
                         Button(store.accountBusy ? "Removing…" : "Remove Device", role: .destructive) {
                             Task {
@@ -602,8 +666,8 @@ struct PhoneRemoveDeviceSheet: View {
                             }
                         }
                         .fontWeight(.semibold)
-                        .foregroundStyle(Color(theme.alert))
-                        .disabled(store.accountBusy || password.isEmpty || (changePassword && newPassword.isEmpty))
+                        .foregroundStyle(Color(canRemove ? theme.alert : theme.secondary))
+                        .disabled(!canRemove)
                         .frame(minHeight: 44)
                     }
                 }
@@ -648,13 +712,14 @@ struct PhoneChangePasswordSheet: View {
                     if let problem = store.accountProblem {
                         Section { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
                     }
+                    let canChange = !store.accountBusy && !current.isEmpty && !next.isEmpty
                     Section {
                         Button(store.accountBusy ? "Saving…" : "Change Password") {
                             Task { if await store.changePassword(current: current, new: next) { dismiss() } }
                         }
                         .fontWeight(.semibold)
-                        .foregroundStyle(Color(theme.accent))
-                        .disabled(store.accountBusy || current.isEmpty || next.isEmpty)
+                        .foregroundStyle(Color(canChange ? theme.accent : theme.secondary))
+                        .disabled(!canChange)
                         .frame(minHeight: 44)
                     }
                 }
@@ -691,10 +756,10 @@ struct PhoneRecoveryEmailSheet: View {
                 Group {
                     if awaitingCode {
                         Section {
-                            Text("Enter the 6-digit code sent to \(email).")
+                            Text("Enter the 6\u{2011}digit code sent to \(email).")
                                 .font(.secondaryText)
                                 .foregroundStyle(Color(theme.secondary))
-                            TextField("6-digit code", text: $code, prompt: Text("6-digit code").foregroundStyle(Color(theme.secondary)))
+                            TextField("6\u{2011}digit code", text: $code, prompt: Text("6\u{2011}digit code").foregroundStyle(Color(theme.secondary)))
                                 .keyboardType(.numberPad)
                                 .textContentType(.oneTimeCode)
                                 .foregroundStyle(Color(theme.ink))
@@ -702,13 +767,14 @@ struct PhoneRecoveryEmailSheet: View {
                         if let problem = store.accountProblem {
                             Section { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
                         }
+                        let canConfirm = !store.accountBusy && code.trimmingCharacters(in: .whitespacesAndNewlines).count == 6
                         Section {
                             Button(store.accountBusy ? "Checking…" : "Confirm Email") {
                                 Task { if await store.confirmEmail(email, code: code) { dismiss() } }
                             }
                             .fontWeight(.semibold)
-                            .foregroundStyle(Color(theme.accent))
-                            .disabled(store.accountBusy || code.trimmingCharacters(in: .whitespaces).count != 6)
+                            .foregroundStyle(Color(canConfirm ? theme.accent : theme.secondary))
+                            .disabled(!canConfirm)
                             .frame(minHeight: 44)
                             Button("Back") { awaitingCode = false; store.accountProblem = nil }
                                 .foregroundStyle(Color(theme.secondary))
@@ -729,19 +795,21 @@ struct PhoneRecoveryEmailSheet: View {
                         if let problem = store.accountProblem {
                             Section { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
                         }
+                        let canSend = !store.accountBusy && email.trimmingCharacters(in: .whitespacesAndNewlines).contains("@")
                         Section {
                             Button(store.accountBusy ? "Sending…" : "Send Code") {
                                 Task { if await store.startAddEmail(email) { awaitingCode = true } }
                             }
                             .fontWeight(.semibold)
-                            .foregroundStyle(Color(theme.accent))
-                            .disabled(store.accountBusy || !email.contains("@"))
+                            .foregroundStyle(Color(canSend ? theme.accent : theme.secondary))
+                            .disabled(!canSend)
                             .frame(minHeight: 44)
                             if let current = store.emailStatus?.email, !current.isEmpty {
                                 Button("Remove Email", role: .destructive) {
                                     Task { if await store.removeEmail() { dismiss() } }
                                 }
-                                .foregroundStyle(Color(theme.alert))
+                                .foregroundStyle(Color(store.accountBusy ? theme.secondary : theme.alert))
+                                .disabled(store.accountBusy)
                                 .frame(minHeight: 44)
                             }
                         }
@@ -783,10 +851,10 @@ struct PhoneForgotPasswordSections: View {
     var body: some View {
         if codeSent {
             Section {
-                Text("If that account has a recovery email, a 6-digit code is on its way.")
+                Text("If that account has a recovery email, a 6\u{2011}digit code is on its way.")
                     .font(.secondaryText)
                     .foregroundStyle(Color(theme.secondary))
-                TextField("6-digit code", text: $code, prompt: Text("6-digit code").foregroundStyle(Color(theme.secondary)))
+                TextField("6\u{2011}digit code", text: $code, prompt: Text("6\u{2011}digit code").foregroundStyle(Color(theme.secondary)))
                     .keyboardType(.numberPad)
                     .textContentType(.oneTimeCode)
                     .foregroundStyle(Color(theme.ink))
@@ -794,7 +862,7 @@ struct PhoneForgotPasswordSections: View {
             }
         } else {
             Section {
-                Text("Enter your username or email to get a 6-digit reset code.")
+                Text("Enter your username or email to get a 6\u{2011}digit reset code.")
                     .font(.secondaryText)
                     .foregroundStyle(Color(theme.secondary))
                 TextField("Username or email", text: $identifier, prompt: Text("Username or email").foregroundStyle(Color(theme.secondary)))
@@ -808,6 +876,7 @@ struct PhoneForgotPasswordSections: View {
         }
         Section {
             if codeSent {
+                let canReset = !store.accountBusy && code.trimmingCharacters(in: .whitespacesAndNewlines).count == 6 && !newPassword.isEmpty
                 Button(store.accountBusy ? "Resetting…" : "Reset Password") {
                     Task {
                         if await store.finishPasswordReset(identifier: identifier, code: code, newPassword: newPassword) {
@@ -816,16 +885,17 @@ struct PhoneForgotPasswordSections: View {
                     }
                 }
                 .fontWeight(.semibold)
-                .foregroundStyle(Color(theme.accent))
-                .disabled(store.accountBusy || code.trimmingCharacters(in: .whitespaces).count != 6 || newPassword.isEmpty)
+                .foregroundStyle(Color(canReset ? theme.accent : theme.secondary))
+                .disabled(!canReset)
                 .frame(minHeight: 44)
             } else {
+                let canSend = !store.accountBusy && !identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 Button(store.accountBusy ? "Sending…" : "Send Code") {
                     Task { if await store.startPasswordReset(identifier: identifier) { codeSent = true } }
                 }
                 .fontWeight(.semibold)
-                .foregroundStyle(Color(theme.accent))
-                .disabled(store.accountBusy || identifier.trimmingCharacters(in: .whitespaces).isEmpty)
+                .foregroundStyle(Color(canSend ? theme.accent : theme.secondary))
+                .disabled(!canSend)
                 .frame(minHeight: 44)
             }
             Button("Back") {

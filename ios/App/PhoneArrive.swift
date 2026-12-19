@@ -6,6 +6,8 @@ struct Arrive: View {
     @Environment(\.theme) private var theme
     @Environment(\.motion) private var motion
     @Bindable var store: ChatStore
+    @State private var showingSettings = false
+    @State private var resetCodeSent = false
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -16,7 +18,7 @@ struct Arrive: View {
                     if let joining = store.joining {
                         Join(store: store, joining: joining)
                     } else if let mode = store.arrivalMode, store.isNew {
-                        PhoneAlreadyUse(store: store, mode: mode)
+                        PhoneAlreadyUse(store: store, mode: mode, resetCodeSent: $resetCodeSent)
                     } else {
                         Start(store: store)
                     }
@@ -25,11 +27,43 @@ struct Arrive: View {
             }
             .scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
         }
+        .overlay(alignment: .topLeading) {
+            if store.joining == nil, store.isNew, let mode = store.arrivalMode, mode != .menu {
+                Button("Back", systemImage: "chevron.left") {
+                    store.cancelPairingJoin()
+                    store.accountProblem = nil
+                    if mode == .forgotPassword, resetCodeSent {
+                        resetCodeSent = false
+                    } else {
+                        store.arrivalMode = .menu
+                    }
+                }
+                .labelStyle(.iconOnly).font(.button).buttonBorderShape(.circle).controlSize(.large).modifier(FloatingButton()).padding(16)
+            }
+        }
         .overlay(alignment: .topTrailing) {
             if store.joining != nil || store.arrivalMode != nil || !store.isNew {
-                Button("Close", systemImage: "xmark") { store.joining = nil; store.arrivalMode = nil; store.accountProblem = nil; store.starting = false }
-                    .labelStyle(.iconOnly).font(.button).buttonBorderShape(.circle).controlSize(.large).modifier(FloatingButton()).padding(16)
+                Button("Close", systemImage: "xmark") {
+                    store.cancelPairingJoin()
+                    store.joining = nil
+                    store.arrivalMode = nil
+                    store.accountProblem = nil
+                    store.starting = false
+                    resetCodeSent = false
+                }
+                .labelStyle(.iconOnly).font(.button).buttonBorderShape(.circle).controlSize(.large).modifier(FloatingButton()).padding(16)
+            } else if store.isSignedIn && store.isNew {
+                Button("Settings", systemImage: "gearshape") {
+                    showingSettings = true
+                }
+                .labelStyle(.iconOnly).font(.button).buttonBorderShape(.circle).controlSize(.large).modifier(FloatingButton()).padding(16)
             }
+        }
+        .sheet(isPresented: $showingSettings) {
+            PhoneSettings(store: store)
+        }
+        .onChange(of: store.arrivalMode) { _, mode in
+            if mode != .forgotPassword { resetCodeSent = false }
         }
         .animation(motion.quick, value: store.joining?.invitation)
         .animation(motion.quick, value: store.joining == nil)
@@ -114,7 +148,7 @@ private struct Start: View {
             Proceed(title: "Start Chat", ready: named && !store.isStarting, action: start)
             Button("Have a link? Join a chat") { store.joining = .init(link: "") }
                 .font(.button).foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink)).frame(minHeight: 44)
-            if store.isNew {
+            if store.isNew && !store.isSignedIn {
                 Button("I Already Use Hilltop") {
                     store.accountProblem = nil
                     store.arrivalMode = .menu
@@ -178,9 +212,9 @@ private struct PhoneAlreadyUse: View {
     @Environment(\.theme) private var theme
     @Bindable var store: ChatStore
     let mode: ArrivalMode
+    @Binding var resetCodeSent: Bool
 
     @State private var pairingInput = ""
-    @State private var waitingForApproval = false
     @State private var username = ""
     @State private var password = ""
     @State private var revealPassword = false
@@ -188,161 +222,173 @@ private struct PhoneAlreadyUse: View {
     @State private var resetCode = ""
     @State private var resetPassword = ""
     @State private var revealResetPassword = false
-    @State private var resetCodeSent = false
 
     var body: some View {
-        switch mode {
-        case .menu:
-            Welcome(title: "I Already Use Hilltop", problem: store.accountProblem) {
-                Proceed(title: "Scan a QR Code", ready: true) {
-                    store.accountProblem = nil
-                    store.arrivalMode = .scanQR
-                }
-                Button {
-                    store.accountProblem = nil
-                    store.arrivalMode = .signIn
-                } label: {
-                    Text("Sign In with Password")
-                        .fontWeight(.semibold)
-                        .foregroundStyle(Color(theme.ink))
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .background(Color(theme.control), in: Capsule())
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                Button("Forgot Password?") {
-                    store.accountProblem = nil
-                    store.arrivalMode = .forgotPassword
-                }
-                .font(.button)
-                .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
-                .frame(minHeight: 44)
-            }
-        case .scanQR:
-            Welcome(title: "Scan a QR Code", problem: store.accountProblem) {
-                if waitingForApproval {
-                    VStack(spacing: 12) {
-                        ProgressView().controlSize(.large).frame(minHeight: 50)
-                        Text("Waiting for approval on your other device…")
-                            .font(.control)
-                            .foregroundStyle(Color(theme.secondary))
-                            .multilineTextAlignment(.center)
+        Group {
+            switch mode {
+            case .menu:
+                Welcome(title: "I Already Use Hilltop", problem: store.accountProblem) {
+                    Proceed(title: "Scan a QR Code", ready: true) {
+                        store.accountProblem = nil
+                        store.arrivalMode = .scanQR
                     }
-                } else {
-                    PhoneQRScanner { scanned in pair(with: scanned) }
-                    Entry(label: "Paste pairing link", text: $pairingInput)
-                        .textContentType(.URL)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.go)
-                        .onSubmit { pair(with: pairingInput) }
-                        .onChange(of: pairingInput) { _, text in
-                            if PairingLink.isWhole(text) { pair(with: text) }
+                    Button {
+                        store.accountProblem = nil
+                        store.arrivalMode = .signIn
+                    } label: {
+                        Text("Sign In with Password")
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Color(theme.ink))
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .background(Color(theme.control), in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    Button("Forgot Password?") {
+                        store.accountProblem = nil
+                        store.arrivalMode = .forgotPassword
+                    }
+                    .font(.button)
+                    .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
+                    .frame(minHeight: 44)
+                }
+            case .scanQR:
+                Welcome(title: "Scan a QR Code", problem: store.accountProblem) {
+                    if store.pairingJoinInFlight {
+                        VStack(spacing: 12) {
+                            ProgressView().controlSize(.large).frame(minHeight: 50)
+                            Text("Waiting for approval on your other device…")
+                                .font(.control)
+                                .foregroundStyle(Color(theme.secondary))
+                                .multilineTextAlignment(.center)
+                            Button("Cancel") {
+                                store.cancelPairingJoin()
+                            }
+                            .font(.button)
+                            .foregroundStyle(Color(theme.ink))
+                            .padding(.horizontal, 24)
+                            .frame(minHeight: 44)
+                            .background(Color(theme.control), in: Capsule())
+                            .buttonStyle(.plain)
                         }
-                    if PairingLink.extract(from: pairingInput) != nil {
-                        Proceed(title: "Connect", ready: true) { pair(with: pairingInput) }
-                    } else if pairingInput.isEmpty {
-                        PasteButton(supportedContentTypes: [.url, .plainText]) { found in
-                            Task { @MainActor in
-                                for one in found {
-                                    if one.canLoadObject(ofClass: URL.self), let url = await withCheckedContinuation({ done in _ = one.loadObject(ofClass: URL.self) { u, _ in done.resume(returning: u) } }) {
-                                        pairingInput = url.absoluteString; pair(with: url.absoluteString); return
-                                    }
-                                    if one.canLoadObject(ofClass: String.self), let s = await withCheckedContinuation({ done in _ = one.loadObject(ofClass: String.self) { s, _ in done.resume(returning: s) } }) {
-                                        pairingInput = s; pair(with: s); return
+                    } else {
+                        PhoneQRScanner { scanned in pair(with: scanned) }
+                        Entry(label: "Paste pairing link", text: $pairingInput)
+                            .textContentType(.URL)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .submitLabel(.go)
+                            .onSubmit { pair(with: pairingInput) }
+                            .onChange(of: pairingInput) { _, text in
+                                if PairingLink.isWhole(text) { pair(with: text) }
+                            }
+                        if !pairingInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Proceed(title: "Connect", ready: true) { pair(with: pairingInput) }
+                        } else {
+                            PasteButton(supportedContentTypes: [.url, .plainText]) { found in
+                                Task { @MainActor in
+                                    for one in found {
+                                        if one.canLoadObject(ofClass: URL.self), let url = await withCheckedContinuation({ done in _ = one.loadObject(ofClass: URL.self) { u, _ in done.resume(returning: u) } }) {
+                                            let s = url.absoluteString
+                                            pairingInput = s
+                                            if !PairingLink.isWhole(s) { pair(with: s) }
+                                            return
+                                        }
+                                        if one.canLoadObject(ofClass: String.self), let s = await withCheckedContinuation({ done in _ = one.loadObject(ofClass: String.self) { s, _ in done.resume(returning: s) } }) {
+                                            pairingInput = s
+                                            if !PairingLink.isWhole(s) { pair(with: s) }
+                                            return
+                                        }
                                     }
                                 }
                             }
+                            .buttonBorderShape(.capsule).controlSize(.large)
                         }
-                        .buttonBorderShape(.capsule).controlSize(.large)
                     }
-                }
-                Button("Sign In with Password Instead") {
-                    store.accountProblem = nil
-                    store.arrivalMode = .signIn
-                }
-                .font(.secondaryText.weight(.medium))
-                .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
-                .frame(minHeight: 44)
-            }
-        case .signIn:
-            Welcome(title: "Sign In", problem: store.accountProblem) {
-                Entry(label: "Username", text: $username)
-                    .textContentType(.username)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                PasswordEntry(label: "Password", text: $password, revealed: $revealPassword)
-                Proceed(title: store.accountBusy ? "Signing In…" : "Sign In",
-                        ready: !store.accountBusy && !username.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty) {
-                    Task { _ = await store.signIn(username: username, password: password) }
-                }
-                Button("Forgot Password?") {
-                    store.accountProblem = nil
-                    resetIdentifier = username
-                    store.arrivalMode = .forgotPassword
-                }
-                .font(.secondaryText.weight(.medium))
-                .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
-                .frame(minHeight: 44)
-                Button("Back") { store.accountProblem = nil; store.arrivalMode = .menu }
-                    .font(.secondaryText)
-                    .foregroundStyle(Color(theme.secondary))
-                    .frame(minHeight: 44)
-            }
-        case .forgotPassword:
-            Welcome(title: "Forgot Password", problem: store.accountProblem) {
-                if resetCodeSent {
-                    Text("If that account has a recovery email, a 6-digit code is on its way.")
-                        .font(.secondaryText)
-                        .foregroundStyle(Color(theme.secondary))
-                        .multilineTextAlignment(.center)
-                    Entry(label: "6-digit code", text: $resetCode)
-                        .keyboardType(.numberPad)
-                        .textContentType(.oneTimeCode)
-                    PasswordEntry(label: "New password", text: $resetPassword, revealed: $revealResetPassword)
-                    Button("Make a Strong Password") {
-                        resetPassword = PasswordGenerator.generate()
-                        revealResetPassword = true
+                    Button("Sign In with Password Instead") {
+                        store.cancelPairingJoin()
+                        store.accountProblem = nil
+                        store.arrivalMode = .signIn
                     }
                     .font(.secondaryText.weight(.medium))
                     .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
                     .frame(minHeight: 44)
-                    Proceed(title: store.accountBusy ? "Resetting…" : "Reset Password",
-                            ready: !store.accountBusy && resetCode.trimmingCharacters(in: .whitespaces).count == 6 && !resetPassword.isEmpty) {
-                        Task { _ = await store.finishPasswordReset(identifier: resetIdentifier, code: resetCode, newPassword: resetPassword) }
-                    }
-                } else {
-                    Text("Enter your username or email to get a 6\u{2011}digit code.")
-                        .font(.secondaryText)
-                        .foregroundStyle(Color(theme.secondary))
-                        .multilineTextAlignment(.center)
-                    Entry(label: "Username or email", text: $resetIdentifier)
+                }
+            case .signIn:
+                Welcome(title: "Sign In", problem: store.accountProblem) {
+                    Entry(label: "Username", text: $username)
+                        .textContentType(.username)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    Proceed(title: store.accountBusy ? "Sending…" : "Send Code",
-                            ready: !store.accountBusy && !resetIdentifier.trimmingCharacters(in: .whitespaces).isEmpty) {
-                        Task { if await store.startPasswordReset(identifier: resetIdentifier) { resetCodeSent = true } }
+                    PasswordEntry(label: "Password", text: $password, revealed: $revealPassword)
+                    Proceed(title: store.accountBusy ? "Signing In…" : "Sign In",
+                            ready: !store.accountBusy && !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty) {
+                        Task { _ = await store.signIn(username: username, password: password) }
+                    }
+                    Button("Forgot Password?") {
+                        store.accountProblem = nil
+                        resetIdentifier = username
+                        store.arrivalMode = .forgotPassword
+                    }
+                    .font(.secondaryText.weight(.medium))
+                    .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
+                    .frame(minHeight: 44)
+                }
+            case .forgotPassword:
+                Welcome(title: "Forgot Password", problem: store.accountProblem) {
+                    if resetCodeSent {
+                        Text("If that account has a recovery email, a 6\u{2011}digit code is on its way.")
+                            .font(.secondaryText)
+                            .foregroundStyle(Color(theme.secondary))
+                            .multilineTextAlignment(.center)
+                        Entry(label: "6\u{2011}digit code", text: $resetCode)
+                            .keyboardType(.numberPad)
+                            .textContentType(.oneTimeCode)
+                        PasswordEntry(label: "New password", text: $resetPassword, revealed: $revealResetPassword)
+                        Button("Make a Strong Password") {
+                            resetPassword = PasswordGenerator.generate()
+                            revealResetPassword = true
+                        }
+                        .font(.secondaryText.weight(.medium))
+                        .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
+                        .frame(minHeight: 44)
+                        Proceed(title: store.accountBusy ? "Resetting…" : "Reset Password",
+                                ready: !store.accountBusy && resetCode.trimmingCharacters(in: .whitespacesAndNewlines).count == 6 && !resetPassword.isEmpty) {
+                            Task { _ = await store.finishPasswordReset(identifier: resetIdentifier, code: resetCode, newPassword: resetPassword) }
+                        }
+                    } else {
+                        Text("Enter your username or email to get a 6\u{2011}digit code.")
+                            .font(.secondaryText)
+                            .foregroundStyle(Color(theme.secondary))
+                            .multilineTextAlignment(.center)
+                        Entry(label: "Username or email", text: $resetIdentifier)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        Proceed(title: store.accountBusy ? "Sending…" : "Send Code",
+                                ready: !store.accountBusy && !resetIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                            Task { if await store.startPasswordReset(identifier: resetIdentifier) { resetCodeSent = true } }
+                        }
                     }
                 }
-                Button("Back") {
-                    store.accountProblem = nil
-                    if resetCodeSent { resetCodeSent = false } else { store.arrivalMode = .menu }
-                }
-                .font(.secondaryText)
-                .foregroundStyle(Color(theme.secondary))
-                .frame(minHeight: 44)
             }
+        }
+        .onChange(of: mode) { old, new in
+            if old == .scanQR && new != .scanQR {
+                store.cancelPairingJoin()
+            }
+        }
+        .onDisappear {
+            store.cancelPairingJoin()
         }
     }
 
     private func pair(with raw: String) {
-        guard PairingLink.extract(from: raw) != nil else { return }
-        waitingForApproval = true
+        guard !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         Task {
-            let ok = await store.joinWithPairing(url: raw)
-            waitingForApproval = false
-            if ok { pairingInput = "" }
+            if await store.joinWithPairing(url: raw) {
+                pairingInput = ""
+            }
         }
     }
 }

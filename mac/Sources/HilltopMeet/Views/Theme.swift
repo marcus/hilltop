@@ -98,7 +98,7 @@ struct ActionButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.button)
-            .foregroundStyle(Color(primary && enabled ? theme.onButton : theme.ink))
+            .foregroundStyle(Color(primary && enabled ? theme.onButton : enabled ? theme.ink : theme.secondary))
             .padding(.horizontal, 16).frame(height: 32)
             .background(Color(primary && enabled ? theme.button : theme.control), in: Capsule())
             .opacity(configuration.isPressed ? 0.8 : 1)

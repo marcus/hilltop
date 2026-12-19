@@ -37,9 +37,8 @@ struct HilltopApp: App {
                 .task { delegate.openWindow = { openWindow(id: "main") } }
                 .onOpenURL { url in
                     Task {
-                        if let pairURL = PairingLink.extract(from: url.absoluteString), !store.isSignedIn {
-                            store.arrivalMode = .scanQR
-                            _ = await store.joinWithPairing(url: pairURL)
+                        if let pairURL = PairingLink.extract(from: url.absoluteString) {
+                            await store.openPairingLink(pairURL)
                         } else {
                             await store.open(link: url.absoluteString)
                         }

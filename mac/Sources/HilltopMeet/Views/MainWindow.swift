@@ -24,6 +24,13 @@ public struct MainWindow: View {
                 .animation(motion.quick, value: store.arrivalMode != nil)
                 .animation(motion.quick, value: store.isNew)
                 .animation(motion.quick, value: store.starting)
+                .sheet(isPresented: $store.pendingPairingSheet) {
+                    SignInSheet(store: store, startsWithPairing: true) {
+                        store.cancelPairingJoin()
+                        store.pendingPairingSheet = false
+                    }
+                    .modifier(Themed())
+                }
         }
 
         @ViewBuilder private var screen: some View {

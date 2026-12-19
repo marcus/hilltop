@@ -21,16 +21,22 @@ struct HilltopApp: App {
                 .modifier(Themed())
                 .onOpenURL { url in
                     Task {
-                        if let pairURL = PairingLink.extract(from: url.absoluteString), !store.isSignedIn {
-                            store.arrivalMode = .scanQR
-                            _ = await store.joinWithPairing(url: pairURL)
+                        if let pairURL = PairingLink.extract(from: url.absoluteString) {
+                            await store.openPairingLink(pairURL)
                         } else {
                             await store.open(link: url.absoluteString)
                         }
                     }
                 }
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
-                    if let url = activity.webpageURL { Task { await store.open(link: url.absoluteString) } }
+                    guard let url = activity.webpageURL else { return }
+                    Task {
+                        if let pairURL = PairingLink.extract(from: url.absoluteString) {
+                            await store.openPairingLink(pairURL)
+                        } else {
+                            await store.open(link: url.absoluteString)
+                        }
+                    }
                 }
         }
         .onChange(of: phase, initial: true) { _, now in
