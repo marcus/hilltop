@@ -207,12 +207,58 @@ expect "Lee still hears Sam" "$(as lee catch-up "$CHAT" --json | get 'd["message
 expect "Robin is out" "$(as robin send "$CHAT" "Still here?" --json | get 'd["error"]["code"]')" "left"
 expect "five members remain" "$(as sam chat "$CHAT" --json | get 'len(d["members"])')" "5"
 
+say "One person on three devices: create account, QR pair, sign in, remove, sign out"
+for who in alex1 alex2 alex3; do as $who server use "$URL" > /dev/null; done
+as alex1 name Alex
+ALEX_CHAT=$(as alex1 start "Design Sync" --icon bird-4 --json | get 'd["id"]')
+as alex1 send "$ALEX_CHAT" "Notes from my Mac." > /dev/null
+printf '{"username":"alex","password":"alex-test-password-1","device_name":"Alex Mac","device_kind":"mac"}' \
+  | as alex1 account create --from-json --json | get 'd["username"]' > /dev/null
+expect "alex1 signed in" "$(as alex1 account --json | get 'd["signed_in"]')" "True"
+
+PAIR_JSON=$(as alex1 pair start --json)
+PAIR_ID=$(printf '%s' "$PAIR_JSON" | get 'd["id"]')
+PAIR_URL=$(printf '%s' "$PAIR_JSON" | get 'd["url"]')
+printf '{"url":"%s","device_name":"Alex iPhone","device_kind":"iphone"}' "$PAIR_URL" \
+  | as alex2 pair join --from-json --timeout 15s --json > "$WORK/alex2.pair" 2>&1 &
+PAIR_PID=$!; PIDS+=("$PAIR_PID")
+for _ in $(seq 1 50); do
+  PSTATE=$(as alex1 pair status "$PAIR_ID" --json | get 'd["state"]')
+  [ "$PSTATE" = "requested" ] && break
+  sleep 0.1
+done
+expect "alex2 requested pairing" "$PSTATE" "requested"
+expect "alex1 sees decrypted device name" "$(as alex1 pair status "$PAIR_ID" --json | get 'd["device_name"]')" "Alex iPhone"
+ALEX2_DEV=$(as alex1 pair approve "$PAIR_ID" --json | get 'd["device_id"]')
+wait "$PAIR_PID"
+expect "alex2 sees Design Sync after QR pair" "$(as alex2 chats --json | get '[c["id"] for c in d]')" "['$ALEX_CHAT']"
+
+printf '{"username":"alex","password":"alex-test-password-1","device_name":"Alex Linux","device_kind":"linux"}' \
+  | as alex3 sign-in --from-json --json > /dev/null
+expect "alex3 sees Design Sync after sign-in" "$(as alex3 chats --json | get '[c["id"] for c in d]')" "['$ALEX_CHAT']"
+expect "three active devices" "$(as alex1 devices --json | get 'len(d["devices"])')" "3"
+
+as alex1 bring "$ALEX_CHAT" --agent Helper > /dev/null
+as alex1 sync > /dev/null
+expect "alex2 sees Helper's device" "$(as alex2 members "$ALEX_CHAT" --json | get '[m["device_name"] for m in d if m.get("agent")=="Helper"]')" "['Alex Mac']"
+
+printf '{"device_id":"%s","password":"alex-test-password-1","new_password":"alex-test-password-2"}' "$ALEX2_DEV" \
+  | as alex1 remove-device --from-json --json > /dev/null
+as alex2 sync > /dev/null || true
+expect "removed device wiped locally" "$(as alex2 account --json | get 'd["signed_in"]')" "False"
+expect "removed device has no chats" "$(as alex2 chats --json | get 'len(d)')" "0"
+
+as alex3 sign-out --json > /dev/null
+expect "signed-out device has no chats" "$(as alex3 chats --json | get 'len(d)')" "0"
+expect "signed-out device not signed in" "$(as alex3 account --json | get 'd["signed_in"]')" "False"
+expect "one device remains" "$(as alex1 devices --json | get 'len(d["devices"])')" "1"
+
 say "A snapshot of the running server opens and holds nothing readable"
 "$BIN" server snapshot --data "$WORK/server" > "$WORK/snapshot.db"
 "$BIN" server check "$WORK/snapshot.db"
 # Names are looked for as they were typed. Sealed text is random letters, which spell a
 # five letter name in some mix of capitals about once in 800 runs.
-readable() { grep -a -q -i -e sprites -e "Tiny Kart" -e "lap timer" "$1" || grep -a -q -e Robin -e Scout "$1"; }
+readable() { grep -a -q -i -e sprites -e "Tiny Kart" -e "lap timer" -e "Design Sync" -e "Notes from my Mac" -e "alex-test-password" -e "Alex iPhone" -e "Alex Mac" "$1" || grep -a -q -e Robin -e Scout "$1"; }
 if readable "$WORK/snapshot.db"; then fail "the snapshot contains readable text"; fi
 echo "ok  no names, titles or message text in the snapshot"
 

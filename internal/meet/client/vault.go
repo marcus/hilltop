@@ -1,0 +1,700 @@
+package client
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"maps"
+	"os"
+	"strings"
+
+	"github.com/marcus/hilltop/internal/cryptokit"
+)
+
+const (
+	vaultVersion        = 1
+	vaultKeyWrapContext = "hilltop/v1/account/vault-key"
+	vaultAADPrefix      = "hilltop/v1/vault\n"
+	deviceNameContext   = "hilltop/v1/device-name"
+)
+
+// Vault is the encrypted state shared across all devices of an account.
+// It is sealed client-side with AES-256-GCM using vault_key and AAD bound to
+// the account ID ("hilltop/v1/vault\n<account_id>").
+type Vault struct {
+	Version          int                    `json:"v"`
+	Name             string                 `json:"name,omitempty"`
+	NameAt           int64                  `json:"name_at,omitempty"`
+	Icon             string                 `json:"icon,omitempty"`
+	IconAt           int64                  `json:"icon_at,omitempty"`
+	NotifDefaults    map[string]string      `json:"notif_defaults,omitempty"`
+	Chats            map[string]VaultChat   `json:"chats"`
+	Removed          map[string]int64       `json:"removed,omitempty"` // chat_id -> removed_at_ms tombstone
+	Agents           map[string]VaultAgent  `json:"agents,omitempty"`  // "<chat_id>:<lower_name>" -> agent
+	Devices          map[string]string      `json:"devices,omitempty"` // device_id -> friendly name (fallback for password login)
+	PendingRotations []VaultPendingRotation `json:"pending_rotations,omitempty"`
+}
+
+// VaultChat stores one chat membership inside the encrypted vault.
+type VaultChat struct {
+	ID          string `json:"id"`
+	Server      string `json:"server"`
+	Key         []byte `json:"key"`
+	KeyNumber   int    `json:"key_number"`
+	Seat        string `json:"seat"`
+	SeatPrivate []byte `json:"seat_private"`
+	Credential  string `json:"credential,omitempty"` // required for third-party servers
+	Title       string `json:"title,omitempty"`
+	State       string `json:"state,omitempty"`
+	Created     int64  `json:"created,omitempty"`
+	Pinned      int64  `json:"pinned,omitempty"`
+	PinnedAt    int64  `json:"pinned_at,omitempty"`
+	Mode        string `json:"mode,omitempty"` // person notification mode in this chat
+	ModeAt      int64  `json:"mode_at,omitempty"`
+	SnoozeUntil int64  `json:"snooze_until,omitempty"`
+	SnoozeAt      int64  `json:"snooze_at,omitempty"`
+	CredUpdatedAt int64  `json:"cred_updated_at,omitempty"`
+	UpdatedAt     int64  `json:"updated_at,omitempty"`
+}
+
+// VaultAgent records an active (or tombstoned) local agent and which device runs it.
+type VaultAgent struct {
+	Chat       string `json:"chat"`
+	Name       string `json:"name"`
+	Icon       string `json:"icon,omitempty"`
+	Mode       string `json:"mode,omitempty"`
+	DeviceID   string `json:"device_id,omitempty"`
+	DeviceName string `json:"device_name,omitempty"`
+	RemovedAt  int64  `json:"removed_at,omitempty"`
+	UpdatedAt  int64  `json:"updated_at,omitempty"`
+}
+
+// VaultPendingRotation records a third-party server chat whose per-seat
+// credential still needs rotation after removing a device.
+type VaultPendingRotation struct {
+	Chat   string `json:"chat"`
+	Server string `json:"server"`
+	Since  int64  `json:"since"`
+}
+
+func newVault() *Vault {
+	return &Vault{
+		Version: vaultVersion,
+		Chats:   map[string]VaultChat{},
+		Removed: map[string]int64{},
+		Agents:  map[string]VaultAgent{},
+		Devices: map[string]string{},
+	}
+}
+
+func normalizeVault(v *Vault) *Vault {
+	if v == nil {
+		return newVault()
+	}
+	v.Version = vaultVersion
+	if v.Chats == nil {
+		v.Chats = map[string]VaultChat{}
+	}
+	if v.Removed == nil {
+		v.Removed = map[string]int64{}
+	}
+	if v.Agents == nil {
+		v.Agents = map[string]VaultAgent{}
+	}
+	if v.Devices == nil {
+		v.Devices = map[string]string{}
+	}
+	return v
+}
+
+func vaultAgentKey(chatID, name string) string {
+	return chatID + ":" + strings.ToLower(name)
+}
+
+func wrapVaultKey(wrapKey, vaultKey []byte) ([]byte, error) {
+	return cryptokit.Seal(wrapKey, vaultKey, vaultKeyWrapContext)
+}
+
+func unwrapVaultKey(wrapKey, wrapped []byte) ([]byte, error) {
+	key, err := cryptokit.Open(wrapKey, wrapped, vaultKeyWrapContext)
+	if err != nil {
+		return nil, err
+	}
+	if len(key) != cryptokit.KeySize {
+		return nil, errors.New("invalid vault key length")
+	}
+	return key, nil
+}
+
+func sealVault(vaultKey []byte, accountID string, v *Vault) ([]byte, error) {
+	if len(vaultKey) != cryptokit.KeySize || accountID == "" {
+		return nil, errors.New("cannot seal vault without key and account ID")
+	}
+	plain, err := json.Marshal(normalizeVault(v))
+	if err != nil {
+		return nil, err
+	}
+	return cryptokit.Seal(vaultKey, plain, vaultAADPrefix+accountID)
+}
+
+func openVault(vaultKey []byte, accountID string, blob []byte) (*Vault, error) {
+	if len(blob) == 0 {
+		return newVault(), nil
+	}
+	plain, err := cryptokit.Open(vaultKey, blob, vaultAADPrefix+accountID)
+	if err != nil {
+		return nil, fail("vault_corrupt", "Could not decrypt the account vault.")
+	}
+	var v Vault
+	if err := json.Unmarshal(plain, &v); err != nil {
+		return nil, fail("vault_corrupt", "Could not read the account vault.")
+	}
+	return normalizeVault(&v), nil
+}
+
+func sealDeviceName(vaultKey []byte, name string) ([]byte, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, nil
+	}
+	if len(name) > 256 {
+		name = name[:256]
+	}
+	return cryptokit.Seal(vaultKey, []byte(name), deviceNameContext)
+}
+
+func openDeviceName(vaultKey, sealed []byte) string {
+	if len(sealed) == 0 || len(vaultKey) != cryptokit.KeySize {
+		return ""
+	}
+	plain, err := cryptokit.Open(vaultKey, sealed, deviceNameContext)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(plain))
+}
+
+func endedState(state string) bool {
+	return state == LeftIt || state == Removed || state == Gone || state == Lost
+}
+
+func mergeVaultChat(a, b VaultChat) VaultChat {
+	// Different seats in the same chat: prefer an active seat if the other ended
+	// (e.g. rejoined after leaving); otherwise keep the earlier seat deterministically.
+	if a.Seat != b.Seat {
+		aEnded, bEnded := endedState(a.State), endedState(b.State)
+		if aEnded != bEnded {
+			if bEnded {
+				return a
+			}
+			return b
+		}
+		if a.Created < b.Created || (a.Created == b.Created && a.Seat < b.Seat) {
+			return a
+		}
+		return b
+	}
+	out := a
+	// State: Leaving/ended dominates Active for the same seat.
+	if endedState(b.State) && !endedState(a.State) {
+		out.State = b.State
+	} else if b.State == Leaving && a.State == Active {
+		out.State = Leaving
+	} else if endedState(b.State) && endedState(a.State) && b.UpdatedAt > a.UpdatedAt {
+		out.State = b.State
+	}
+	// Credentials: prefer the one with the higher CredUpdatedAt (falling back to UpdatedAt).
+	if b.Credential != "" && (a.Credential == "" || b.CredUpdatedAt > a.CredUpdatedAt || (b.CredUpdatedAt == a.CredUpdatedAt && b.UpdatedAt > a.UpdatedAt)) {
+		out.Credential = b.Credential
+		out.CredUpdatedAt = b.CredUpdatedAt
+	}
+	if b.Title != "" && (a.Title == "" || b.UpdatedAt > a.UpdatedAt) {
+		out.Title = b.Title
+	}
+	if b.PinnedAt > a.PinnedAt {
+		out.Pinned, out.PinnedAt = b.Pinned, b.PinnedAt
+	}
+	if b.ModeAt > a.ModeAt {
+		out.Mode, out.ModeAt = b.Mode, b.ModeAt
+	}
+	if b.SnoozeAt > a.SnoozeAt {
+		out.SnoozeUntil, out.SnoozeAt = b.SnoozeUntil, b.SnoozeAt
+	}
+	if b.KeyNumber > a.KeyNumber {
+		out.Key, out.KeyNumber = b.Key, b.KeyNumber
+	}
+	if b.UpdatedAt > out.UpdatedAt {
+		out.UpdatedAt = b.UpdatedAt
+	}
+	return out
+}
+
+func mergeVaultAgent(a, b VaultAgent) VaultAgent {
+	aAt := max(a.UpdatedAt, a.RemovedAt)
+	bAt := max(b.UpdatedAt, b.RemovedAt)
+	if bAt > aAt {
+		return b
+	}
+	if aAt > bAt {
+		return a
+	}
+	// Tie-break: tombstone wins at identical timestamp.
+	if b.RemovedAt > a.RemovedAt {
+		return b
+	}
+	return a
+}
+
+// mergeVaults deterministically combines remote and local vaults.
+func mergeVaults(remote, local *Vault) *Vault {
+	r := normalizeVault(remote)
+	l := normalizeVault(local)
+	out := newVault()
+
+	if l.NameAt > r.NameAt || (l.NameAt == r.NameAt && l.Name != "" && r.Name == "") {
+		out.Name, out.NameAt = l.Name, l.NameAt
+	} else {
+		out.Name, out.NameAt = r.Name, r.NameAt
+	}
+	if l.IconAt > r.IconAt || (l.IconAt == r.IconAt && l.Icon != "" && r.Icon == "") {
+		out.Icon, out.IconAt = l.Icon, l.IconAt
+	} else {
+		out.Icon, out.IconAt = r.Icon, r.IconAt
+	}
+	if len(r.NotifDefaults) > 0 || len(l.NotifDefaults) > 0 {
+		out.NotifDefaults = map[string]string{}
+		maps.Copy(out.NotifDefaults, r.NotifDefaults)
+		maps.Copy(out.NotifDefaults, l.NotifDefaults)
+	}
+	maps.Copy(out.Devices, r.Devices)
+	for k, v := range l.Devices {
+		if v != "" {
+			out.Devices[k] = v
+		}
+	}
+
+	// Tombstones: keep the latest timestamp per chat.
+	maps.Copy(out.Removed, r.Removed)
+	for id, at := range l.Removed {
+		if at > out.Removed[id] {
+			out.Removed[id] = at
+		}
+	}
+
+	// Merge chats, respecting tombstones unless a newer seat rejoined.
+	allChats := map[string]VaultChat{}
+	maps.Copy(allChats, r.Chats)
+	for id, lc := range l.Chats {
+		if rc, ok := allChats[id]; ok {
+			allChats[id] = mergeVaultChat(rc, lc)
+		} else {
+			allChats[id] = lc
+		}
+	}
+	for id, ch := range allChats {
+		if remAt := out.Removed[id]; remAt > 0 && remAt >= ch.Created {
+			continue
+		}
+		// If the chat has been recreated/rejoined after removal, drop stale tombstone.
+		if remAt := out.Removed[id]; remAt > 0 && ch.Created > remAt {
+			delete(out.Removed, id)
+		}
+		out.Chats[id] = ch
+	}
+
+	// Merge agents (including tombstones so dismissed agents stay dismissed).
+	maps.Copy(out.Agents, r.Agents)
+	for k, la := range l.Agents {
+		if ra, ok := out.Agents[k]; ok {
+			out.Agents[k] = mergeVaultAgent(ra, la)
+		} else {
+			out.Agents[k] = la
+		}
+	}
+
+	// Merge pending third-party credential rotations by chat ID.
+	rots := map[string]VaultPendingRotation{}
+	for _, p := range append(append([]VaultPendingRotation{}, r.PendingRotations...), l.PendingRotations...) {
+		if p.Chat == "" {
+			continue
+		}
+		if cur, ok := rots[p.Chat]; !ok || (p.Since > 0 && p.Since < cur.Since) {
+			rots[p.Chat] = p
+		}
+	}
+	for _, p := range rots {
+		// Drop rotations for chats no longer present, no longer active, or
+		// already rotated at or after p.Since.
+		ch, ok := out.Chats[p.Chat]
+		if !ok || endedState(ch.State) || (p.Since > 0 && ch.CredUpdatedAt >= p.Since) {
+			continue
+		}
+		out.PendingRotations = append(out.PendingRotations, p)
+	}
+	return out
+}
+
+// snapshotVault builds a Vault from the current local profile and account state.
+func (c *Client) snapshotVault(acc *AccountState) (*Vault, error) {
+	v := newVault()
+	if acc != nil {
+		maps.Copy(v.Removed, acc.LocalRemoved)
+		maps.Copy(v.Devices, acc.DeviceNames)
+		maps.Copy(v.Agents, acc.AgentTombstones)
+		for _, p := range acc.PendingRotations {
+			v.PendingRotations = append(v.PendingRotations, p)
+		}
+		v.Name = acc.Name
+		v.NameAt = acc.NameAt
+		v.Icon = acc.Icon
+		v.IconAt = acc.IconAt
+		if len(acc.NotifDefaults) > 0 {
+			v.NotifDefaults = map[string]string{}
+			maps.Copy(v.NotifDefaults, acc.NotifDefaults)
+		}
+	}
+	err := c.Store.View(func(tx *sql.Tx) error {
+		if v.Name == "" {
+			tx.QueryRow(`SELECT value FROM config WHERE key='name'`).Scan(&v.Name)
+		}
+		if v.Icon == "" {
+			tx.QueryRow(`SELECT value FROM config WHERE key='icon'`).Scan(&v.Icon)
+		}
+		rows, err := tx.Query(`SELECT ` + chatCols + `, pinned FROM chats ORDER BY created`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		var chats []VaultChat
+		for rows.Next() {
+			var ch chatRow
+			var pinned int64
+			if err := rows.Scan(&ch.ID, &ch.Server, &ch.Key, &ch.KeyNumber, &ch.Seat, &ch.SeatPrivate, &ch.Credential,
+				&ch.Title, &ch.Person, &ch.Owner, &ch.Creator, &ch.Cursor, &ch.From, &ch.Rev, &ch.Epoch,
+				&ch.Eldest, &ch.State, &ch.Created, &ch.Changed, &ch.Icon, &ch.SeatVer, &pinned); err != nil {
+				return err
+			}
+			vc := VaultChat{
+				ID:          ch.ID,
+				Server:      ch.Server,
+				Key:         ch.Key,
+				KeyNumber:   ch.KeyNumber,
+				Seat:        ch.Seat,
+				SeatPrivate: ch.SeatPrivate,
+				Title:       ch.Title,
+				State:       ch.State,
+				Created:     ch.Created,
+				Pinned:      pinned,
+				UpdatedAt:   ch.Created,
+			}
+			if acc != nil {
+				if meta, ok := acc.ChatMeta[ch.ID]; ok {
+					vc.PinnedAt = meta.PinnedAt
+					vc.ModeAt = meta.ModeAt
+					vc.SnoozeAt = meta.SnoozeAt
+					vc.CredUpdatedAt = meta.CredUpdatedAt
+					if meta.UpdatedAt > vc.UpdatedAt {
+						vc.UpdatedAt = meta.UpdatedAt
+					}
+				}
+			}
+			// Include credential for third-party servers (and for home-server
+			// chats until claimed).
+			if acc == nil || ch.Server != acc.HomeServer {
+				vc.Credential = ch.Credential
+			} else {
+				vc.Credential = ch.Credential
+			}
+			chats = append(chats, vc)
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for i := range chats {
+			vc := &chats[i]
+			var mode string
+			var snooze int64
+			if tx.QueryRow(`SELECT mode, snooze_until FROM agents WHERE chat=? AND name=''`, vc.ID).Scan(&mode, &snooze) == nil {
+				vc.Mode = mode
+				vc.SnoozeUntil = snooze
+			}
+			v.Chats[vc.ID] = *vc
+		}
+
+		// Active local agents (name <> '').
+		arows, err := tx.Query(`SELECT chat, name, icon, mode, device_id, device_name FROM agents WHERE name<>'' ORDER BY chat, name`)
+		if err != nil {
+			return err
+		}
+		defer arows.Close()
+		for arows.Next() {
+			var a VaultAgent
+			if err := arows.Scan(&a.Chat, &a.Name, &a.Icon, &a.Mode, &a.DeviceID, &a.DeviceName); err != nil {
+				return err
+			}
+			if acc != nil && a.DeviceID == "" {
+				a.DeviceID = acc.DeviceID
+				a.DeviceName = acc.DeviceName
+			}
+			key := vaultAgentKey(a.Chat, a.Name)
+			if acc != nil {
+				if meta, ok := acc.AgentMeta[key]; ok {
+					a.UpdatedAt = meta
+				}
+			}
+			if existing, ok := v.Agents[key]; ok {
+				v.Agents[key] = mergeVaultAgent(existing, a)
+			} else {
+				v.Agents[key] = a
+			}
+		}
+		return arows.Err()
+	})
+	return v, err
+}
+
+// applyVault reconciles a merged Vault into the local SQLite profile and
+// returns whether the set of active chats changed (so Listen can resubscribe).
+func (c *Client) applyVault(v *Vault, vaultVer int64) (chatsChanged bool, err error) {
+	v = normalizeVault(v)
+	var removeDirs []string
+	err = c.Store.Update(func(tx *sql.Tx) error {
+		acc, err := loadAccountTx(tx)
+		if err != nil || acc == nil {
+			return err
+		}
+		if acc.ChatMeta == nil {
+			acc.ChatMeta = map[string]chatVaultMeta{}
+		}
+		if acc.AgentMeta == nil {
+			acc.AgentMeta = map[string]int64{}
+		}
+		if acc.AgentTombstones == nil {
+			acc.AgentTombstones = map[string]VaultAgent{}
+		}
+		if acc.LocalRemoved == nil {
+			acc.LocalRemoved = map[string]int64{}
+		}
+		if acc.DeviceNames == nil {
+			acc.DeviceNames = map[string]string{}
+		}
+
+		// Sync account-level preferences.
+		if v.Name != "" && (v.NameAt > acc.NameAt || acc.Name == "") {
+			acc.Name, acc.NameAt = v.Name, v.NameAt
+			tx.Exec(`INSERT INTO config VALUES('name',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, v.Name)
+			tx.Exec(`UPDATE chats SET person=? WHERE state=? AND person<>'' AND person<>?`, v.Name, Active, v.Name)
+		}
+		if v.Icon != "" && (v.IconAt > acc.IconAt || acc.Icon == "") {
+			acc.Icon, acc.IconAt = v.Icon, v.IconAt
+			tx.Exec(`INSERT INTO config VALUES('icon',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, v.Icon)
+			tx.Exec(`UPDATE chats SET icon=? WHERE state=? AND person<>'' AND icon=''`, v.Icon, Active)
+		}
+		if len(v.NotifDefaults) > 0 {
+			acc.NotifDefaults = map[string]string{}
+			maps.Copy(acc.NotifDefaults, v.NotifDefaults)
+		}
+		maps.Copy(acc.DeviceNames, v.Devices)
+		acc.PendingRotations = append([]VaultPendingRotation(nil), v.PendingRotations...)
+		maps.Copy(acc.LocalRemoved, v.Removed)
+
+		// Apply tombstones: remove locally forgotten chats.
+		for id, remAt := range v.Removed {
+			var created int64
+			if tx.QueryRow(`SELECT created FROM chats WHERE id=?`, id).Scan(&created) == nil && remAt >= created {
+				for _, t := range []string{"entries", "members", "markers", "thread_markers", "agents", "links", "outbox", "uploads"} {
+					tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, id)
+				}
+				tx.Exec(`DELETE FROM chats WHERE id=?`, id)
+				removeDirs = append(removeDirs, c.fileFolder(id))
+				chatsChanged = true
+			}
+		}
+
+		// Upsert chats from vault.
+		for id, vc := range v.Chats {
+			if remAt := v.Removed[id]; remAt > 0 && remAt >= vc.Created {
+				continue
+			}
+			meta := acc.ChatMeta[id]
+			var localSeat, localState, localCred string
+			var localPinned, localCreated int64
+			err := tx.QueryRow(`SELECT seat, state, credential, pinned, created FROM chats WHERE id=?`, id).
+				Scan(&localSeat, &localState, &localCred, &localPinned, &localCreated)
+			if err == sql.ErrNoRows {
+				state := vc.State
+				if state == "" {
+					state = Active
+				}
+				person := acc.Name
+				if person == "" {
+					tx.QueryRow(`SELECT value FROM config WHERE key='name'`).Scan(&person)
+				}
+				icon := acc.Icon
+				if icon == "" {
+					tx.QueryRow(`SELECT value FROM config WHERE key='icon'`).Scan(&icon)
+				}
+				cred := vc.Credential
+				if cred == "" {
+					cred = cryptokit.Token()
+				}
+				created := vc.Created
+				if created == 0 {
+					created = c.now()
+				}
+				ch := &chatRow{
+					ID:          vc.ID,
+					Server:      vc.Server,
+					Key:         vc.Key,
+					KeyNumber:   max(vc.KeyNumber, 1),
+					Seat:        vc.Seat,
+					SeatPrivate: vc.SeatPrivate,
+					Credential:  cred,
+					Title:       vc.Title,
+					Person:      person,
+					Icon:        icon,
+					Rev:         -1,
+					State:       state,
+					Created:     created,
+					Changed:     1,
+					SeatVer:     -1,
+				}
+				if err := insertChat(tx, ch); err != nil {
+					return err
+				}
+				if vc.Pinned != 0 {
+					tx.Exec(`UPDATE chats SET pinned=? WHERE id=?`, vc.Pinned, id)
+				}
+				if err := saveOwnCard(tx, ch); err != nil {
+					return err
+				}
+				if vc.Mode != "" || vc.SnoozeUntil != 0 {
+					tx.Exec(`INSERT INTO agents(chat, name, mode, snooze_until, wake_cursor, join_wake) VALUES(?, '', ?, ?, 0, 0)
+						ON CONFLICT(chat, name) DO UPDATE SET mode=excluded.mode, snooze_until=excluded.snooze_until`,
+						id, vc.Mode, vc.SnoozeUntil)
+				}
+				meta = chatVaultMeta{PinnedAt: vc.PinnedAt, ModeAt: vc.ModeAt, SnoozeAt: vc.SnoozeAt, CredUpdatedAt: vc.CredUpdatedAt, UpdatedAt: vc.UpdatedAt}
+				acc.ChatMeta[id] = meta
+				chatsChanged = true
+				continue
+			} else if err != nil {
+				return err
+			}
+
+			// Existing chat locally.
+			if localSeat != vc.Seat {
+				// Vault chose a different (earlier or active) seat for this chat.
+				if !endedState(localState) && endedState(vc.State) {
+					continue
+				}
+				if endedState(localState) || vc.Created < localCreated || (vc.Created == localCreated && vc.Seat < localSeat) {
+					for _, t := range []string{"entries", "members", "markers", "thread_markers", "links", "outbox", "uploads"} {
+						tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, id)
+					}
+					cred := vc.Credential
+					if cred == "" {
+						cred = localCred
+					}
+					state := vc.State
+					if state == "" {
+						state = Active
+					}
+					tx.Exec(`UPDATE chats SET server=?, key=?, key_number=?, seat=?, seat_private=?, credential=?, title=?, cursor=0, from_pos=0, rev=-1, epoch='', eldest='', state=?, created=?, seat_ver=-1, changed=changed+1 WHERE id=?`,
+						vc.Server, vc.Key, max(vc.KeyNumber, 1), vc.Seat, vc.SeatPrivate, cred, vc.Title, state, vc.Created, id)
+					removeDirs = append(removeDirs, c.fileFolder(id))
+					chatsChanged = true
+					if ch, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=?`, id)); err == nil {
+						saveOwnCard(tx, ch)
+					}
+				}
+			} else {
+				// Same seat: update rotated credential, pin, mode, snooze, state, title.
+				if vc.Credential != "" && vc.Credential != localCred && (vc.CredUpdatedAt > meta.CredUpdatedAt || (vc.CredUpdatedAt == meta.CredUpdatedAt && vc.UpdatedAt > meta.UpdatedAt)) {
+					tx.Exec(`UPDATE chats SET credential=?, changed=changed+1 WHERE id=?`, vc.Credential, id)
+					if vc.CredUpdatedAt > meta.CredUpdatedAt {
+						meta.CredUpdatedAt = vc.CredUpdatedAt
+					}
+					if vc.UpdatedAt > meta.UpdatedAt {
+						meta.UpdatedAt = vc.UpdatedAt
+					}
+					chatsChanged = true
+				}
+				if vc.PinnedAt > meta.PinnedAt {
+					tx.Exec(`UPDATE chats SET pinned=?, changed=changed+1 WHERE id=?`, vc.Pinned, id)
+					meta.PinnedAt = vc.PinnedAt
+				}
+				if vc.ModeAt > meta.ModeAt {
+					tx.Exec(`INSERT INTO agents(chat, name, mode, wake_cursor, join_wake) VALUES(?, '', ?, 0, 0)
+						ON CONFLICT(chat, name) DO UPDATE SET mode=excluded.mode`, id, vc.Mode)
+					meta.ModeAt = vc.ModeAt
+					touch(tx, id)
+				}
+				if vc.SnoozeAt > meta.SnoozeAt {
+					tx.Exec(`INSERT INTO agents(chat, name, snooze_until, wake_cursor, join_wake) VALUES(?, '', ?, 0, 0)
+						ON CONFLICT(chat, name) DO UPDATE SET snooze_until=excluded.snooze_until`, id, vc.SnoozeUntil)
+					meta.SnoozeAt = vc.SnoozeAt
+					touch(tx, id)
+				}
+				if endedState(vc.State) && !endedState(localState) {
+					tx.Exec(`DELETE FROM outbox WHERE chat=?`, id)
+					tx.Exec(`DELETE FROM uploads WHERE chat=?`, id)
+					tx.Exec(`UPDATE chats SET state=?, changed=changed+1 WHERE id=?`, vc.State, id)
+					chatsChanged = true
+				}
+			}
+			acc.ChatMeta[id] = meta
+		}
+
+		// Apply agents from vault (including remote dismissals).
+		for key, va := range v.Agents {
+			if va.Chat == "" || va.Name == "" {
+				continue
+			}
+			if _, ok := v.Chats[va.Chat]; !ok {
+				continue
+			}
+			if va.RemovedAt > 0 && va.RemovedAt >= va.UpdatedAt {
+				acc.AgentTombstones[key] = va
+				res, _ := tx.Exec(`DELETE FROM agents WHERE chat=? AND name=? COLLATE NOCASE`, va.Chat, va.Name)
+				if n, _ := res.RowsAffected(); n > 0 {
+					tx.Exec(`DELETE FROM markers WHERE chat=? AND member=? COLLATE NOCASE`, va.Chat, va.Name)
+					tx.Exec(`DELETE FROM thread_markers WHERE chat=? AND member=? COLLATE NOCASE`, va.Chat, va.Name)
+					if ch, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=?`, va.Chat)); err == nil {
+						saveOwnCard(tx, ch)
+						enqueue(tx, ch.ID, opSeat, "")
+					}
+					touch(tx, va.Chat)
+				}
+				continue
+			}
+			localAt := acc.AgentMeta[key]
+			var exists int
+			tx.QueryRow(`SELECT COUNT(*) FROM agents WHERE chat=? AND name=? COLLATE NOCASE`, va.Chat, va.Name).Scan(&exists)
+			if exists == 0 {
+				var cur int64
+				tx.QueryRow(`SELECT cursor FROM chats WHERE id=?`, va.Chat).Scan(&cur)
+				tx.Exec(`INSERT OR IGNORE INTO agents(chat, name, icon, mode, wake_cursor, join_wake, device_id, device_name) VALUES(?,?,?,?,?,0,?,?)`,
+					va.Chat, va.Name, va.Icon, va.Mode, cur, va.DeviceID, va.DeviceName)
+				acc.AgentMeta[key] = va.UpdatedAt
+				if ch, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=?`, va.Chat)); err == nil {
+					saveOwnCard(tx, ch)
+				}
+				touch(tx, va.Chat)
+			} else if va.UpdatedAt > localAt {
+				tx.Exec(`UPDATE agents SET icon=?, mode=?, device_id=?, device_name=? WHERE chat=? AND name=? COLLATE NOCASE`,
+					va.Icon, va.Mode, va.DeviceID, va.DeviceName, va.Chat, va.Name)
+				acc.AgentMeta[key] = va.UpdatedAt
+				touch(tx, va.Chat)
+			}
+		}
+
+		if vaultVer > acc.VaultVer {
+			acc.VaultVer = vaultVer
+		}
+		return saveAccountTx(tx, acc)
+	})
+	for _, d := range removeDirs {
+		os.RemoveAll(d)
+	}
+	return chatsChanged, err
+}

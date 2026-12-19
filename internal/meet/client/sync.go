@@ -35,10 +35,14 @@ func (c *Client) call(ctx context.Context, method, server, path, credential stri
 // step with. A restored server refuses it, untouched, so that recovery
 // always comes before anything new.
 func (c *Client) in(ctx context.Context, ch *chatRow, method, path string, in, out any) error {
-	return c.callAt(ctx, ch.Epoch, method, ch.Server, "/v1/chats/"+ch.ID+path, ch.Credential, in, out)
+	return c.callAt(ctx, ch.Epoch, method, ch.Server, "/v1/chats/"+ch.ID+path, c.chatBearer(ch), in, out)
 }
 
 func (c *Client) callAt(ctx context.Context, epoch, method, server, path, credential string, in, out any) error {
+	return c.callRaw(ctx, epoch, method, server, path, credential, in, out, true)
+}
+
+func (c *Client) callRaw(ctx context.Context, epoch, method, server, path, credential string, in, out any, wipeOnRemoved bool) error {
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
@@ -79,6 +83,9 @@ func (c *Client) callAt(ctx context.Context, epoch, method, server, path, creden
 		if json.Unmarshal(b, &pe) != nil || pe.Code == "" || res.StatusCode >= 500 {
 			return errOffline // a proxy or a failing server, not an answer
 		}
+		if wipeOnRemoved && pe.Code == proto.ErrDeviceRemoved && c.isCurrentDeviceBearer(server, credential) {
+			_ = c.wipeLocal(nil)
+		}
 		return &pe
 	}
 	if out != nil && json.Unmarshal(b, out) != nil {
@@ -100,6 +107,15 @@ func refusal(err error) string {
 func (c *Client) Sync(ctx context.Context, chat string) (offline bool) {
 	if c.Local {
 		return false
+	}
+	c.flushPendingRevocations(ctx)
+	if acc := c.loadAccount(); acc != nil {
+		if _, err := c.SyncVault(ctx); err == errOffline {
+			offline = true
+		} else if refusal(err) == proto.ErrDeviceRemoved {
+			return false
+		}
+		c.rotatePendingCredentials(ctx)
 	}
 	chats, err := c.Store.Chats()
 	if err != nil {
@@ -139,10 +155,23 @@ func (c *Client) end(chat, state string) error {
 // refused handles a chat-level refusal and reports whether it was one.
 func (c *Client) refused(ch *chatRow, err error) bool {
 	switch refusal(err) {
+	case proto.ErrDeviceRemoved:
+		// callRaw already wiped local state when the current device token was used.
+		return true
 	case proto.ErrRemoved:
 		c.end(ch.ID, Removed)
+		c.markVaultDirty(func(a *AccountState, ts int64) {
+			m := a.ChatMeta[ch.ID]
+			m.UpdatedAt = ts
+			a.ChatMeta[ch.ID] = m
+		})
 	case proto.ErrLeft:
 		c.end(ch.ID, LeftIt)
+		c.markVaultDirty(func(a *AccountState, ts int64) {
+			m := a.ChatMeta[ch.ID]
+			m.UpdatedAt = ts
+			a.ChatMeta[ch.ID] = m
+		})
 	case proto.ErrNotFound:
 		switch {
 		case ch.State == Leaving:
@@ -213,6 +242,9 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 	for {
 		var res proto.LogResponse
 		if err := c.in(ctx, ch, "GET", "/log?after="+strconv.FormatInt(ch.Cursor, 10), nil, &res); err != nil {
+			if c.refusedThirdPartyRotated(ctx, ch, err) {
+				return errOffline
+			}
 			if c.refused(ch, err) {
 				return nil
 			}
@@ -245,6 +277,9 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 	}
 	var st proto.StateResponse
 	if err := c.in(ctx, ch, "GET", "/state", nil, &st); err != nil {
+		if c.refusedThirdPartyRotated(ctx, ch, err) {
+			return errOffline
+		}
 		if c.refused(ch, err) {
 			return nil
 		}
@@ -308,6 +343,11 @@ func (c *Client) apply(ch *chatRow, entries []proto.Entry) error {
 			}
 			if r.kind == "title" && r.b.Title != "" {
 				tx.Exec(`UPDATE chats SET title=? WHERE id=?`, r.b.Title, ch.ID)
+				c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
+					m := a.ChatMeta[ch.ID]
+					m.UpdatedAt = ts
+					a.ChatMeta[ch.ID] = m
+				})
 			}
 			pause = pause || r.kind == "pause"
 			cursor = r.e.Pos
@@ -341,6 +381,7 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 		}
 		seats = append(seats, x)
 	}
+	mergeMarks := c.loadAccount() != nil
 	return c.Store.Update(func(tx *sql.Tx) error {
 		// Several processes fetch state and may apply their answers in any
 		// order. An answer older than one already applied would undo what
@@ -358,8 +399,13 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 		tx.Exec(`UPDATE members SET state='lost' WHERE chat=? AND state='in' AND seat<>?`, ch.ID, ch.Seat)
 		for _, s := range seats {
 			if s.ID == ch.Seat {
-				// This installation is the authority on its own card and markers.
+				// On single-device profiles this installation is the sole authority
+				// on its own card and markers. On multi-device accounts, merge read
+				// positions (further read position wins per member and thread).
 				tx.Exec(`UPDATE members SET invited_by=?, joined=?, state=? WHERE chat=? AND seat=?`, s.InvitedBy, s.Joined, s.State, ch.ID, s.ID)
+				if mergeMarks && s.marker != "" {
+					mergeOwnMarksTx(tx, ch.ID, openedMarks([]byte(s.marker)))
+				}
 				continue
 			}
 			if _, err := tx.Exec(`INSERT INTO members(chat, seat, card, marker, invited_by, joined, state) VALUES(?,?,?,?,?,?,?)
@@ -403,7 +449,7 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 		for _, id := range stale {
 			tx.Exec(`UPDATE links SET state='expired', secret=NULL WHERE chat=? AND id=?`, ch.ID, id)
 		}
-		_, err = tx.Exec(`UPDATE chats SET rev=?, eldest=?, from_pos=?, changed=changed+1 WHERE id=?`, st.Rev, st.Eldest, st.From, ch.ID)
+		_, err = tx.Exec(`UPDATE chats SET rev=?, eldest=?, from_pos=?, seat_ver=?, changed=changed+1 WHERE id=?`, st.Rev, st.Eldest, st.From, st.SeatVer, ch.ID)
 		return err
 	})
 }
@@ -444,6 +490,9 @@ func (c *Client) flush(ctx context.Context, id string) error {
 		}
 		if refusal(err) == proto.ErrRestored {
 			return err
+		}
+		if err != nil && c.refusedThirdPartyRotated(ctx, ch, err) {
+			return errOffline
 		}
 		if err != nil && c.refused(ch, err) {
 			return nil
@@ -500,7 +549,7 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 		if err != nil {
 			return err
 		}
-		return c.call(ctx, "POST", ch.Server, "/v1/chats", "", proto.CreateChat{Chat: ch.ID, Seat: ch.Seat, CredentialHash: cryptokit.Hash(ch.Credential), Card: sealed}, nil)
+		return c.call(ctx, "POST", ch.Server, "/v1/chats", c.homeBearer(ch.Server), proto.CreateChat{Chat: ch.ID, Seat: ch.Seat, CredentialHash: cryptokit.Hash(ch.Credential), Card: sealed}, nil)
 	case opPost:
 		var body string
 		if c.Store.View(func(tx *sql.Tx) error {
@@ -523,21 +572,7 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 		}
 		return c.in(ctx, ch, "POST", "/log", proto.PostRequest{ID: ref, Body: sealed, Files: ids}, nil)
 	case opSeat:
-		var card, marker []byte
-		c.Store.View(func(tx *sql.Tx) error {
-			card, _ = json.Marshal(ownCard(tx, ch))
-			marker = sealedMarks(ownMarks(tx, ch.ID))
-			return nil
-		})
-		sc, err := c.seal(ch, proto.ForCard, "", card)
-		if err != nil {
-			return err
-		}
-		sm, err := c.seal(ch, proto.ForMarker, "", marker)
-		if err != nil {
-			return err
-		}
-		return c.in(ctx, ch, "PUT", "/seat", proto.PutSeat{Card: &sc, Marker: &sm}, nil)
+		return c.sendSeat(ctx, ch)
 	case opLink:
 		var secret []byte
 		var history string
@@ -580,6 +615,116 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 	return nil
 }
 
+// sendSeat pushes this seat's card and read markers using optimistic concurrency
+// (on: seat_ver) when known. On 409 stale, it reloads state, merges read
+// positions (further read position wins per member and thread), and retries.
+func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
+	for range 5 {
+		fresh, err := c.Store.Chat(ch.ID)
+		if err != nil {
+			return err
+		}
+		ch = fresh
+		var card, marker []byte
+		c.Store.View(func(tx *sql.Tx) error {
+			card, _ = json.Marshal(ownCard(tx, ch))
+			marker = sealedMarks(ownMarks(tx, ch.ID))
+			return nil
+		})
+		sc, err := c.seal(ch, proto.ForCard, "", card)
+		if err != nil {
+			return err
+		}
+		sm, err := c.seal(ch, proto.ForMarker, "", marker)
+		if err != nil {
+			return err
+		}
+		req := proto.PutSeat{Card: &sc, Marker: &sm}
+		if ch.SeatVer >= 0 {
+			on := ch.SeatVer
+			req.On = &on
+		}
+		var res proto.PutSeatResponse
+		err = c.in(ctx, ch, "PUT", "/seat", req, &res)
+		if err == nil {
+			return c.Store.Update(func(tx *sql.Tx) error {
+				_, e := tx.Exec(`UPDATE chats SET seat_ver=? WHERE id=?`, res.Ver, ch.ID)
+				return e
+			})
+		}
+		if refusal(err) != proto.ErrStale {
+			return err
+		}
+		// 409 stale: reload state, merge remote markers (max wins), and retry.
+		var st proto.StateResponse
+		if gerr := c.in(ctx, ch, "GET", "/state", nil, &st); gerr != nil {
+			return gerr
+		}
+		var remoteMarker map[string]marks
+		for _, s := range st.Seats {
+			if s.ID == ch.Seat && s.Marker != nil {
+				if b, oerr := proto.Open(ch.Key, *s.Marker, proto.ForMarker, ch.ID, s.ID, ""); oerr == nil {
+					remoteMarker = openedMarks(b)
+				}
+				break
+			}
+		}
+		if uerr := c.Store.Update(func(tx *sql.Tx) error {
+			if len(remoteMarker) > 0 {
+				mergeOwnMarksTx(tx, ch.ID, remoteMarker)
+			}
+			_, e := tx.Exec(`UPDATE chats SET seat_ver=?, changed=changed+1 WHERE id=?`, st.SeatVer, ch.ID)
+			return e
+		}); uerr != nil {
+			return uerr
+		}
+	}
+	return fail(proto.ErrStale, "Could not update seat state after several concurrent edits.")
+}
+
+// mergeOwnMarksTx merges remote read markers into the local markers and
+// thread_markers tables, keeping the further read position per member and thread.
+func mergeOwnMarksTx(tx *sql.Tx, chatID string, remote map[string]marks) {
+	for who, rm := range remote {
+		if rm.Read > 0 || rm.Seen > 0 {
+			tx.Exec(`INSERT INTO markers(chat, member, pos, seen) VALUES(?1,?2,?3,?4)
+				ON CONFLICT(chat, member) DO UPDATE SET pos=MAX(pos, excluded.pos), seen=MAX(seen, excluded.seen)`,
+				chatID, who, rm.Read, rm.Seen)
+		}
+		for thread, pos := range rm.Threads {
+			if pos > 0 {
+				tx.Exec(`INSERT INTO thread_markers(chat, member, thread, pos) VALUES(?1,?2,?3,?4)
+					ON CONFLICT(chat, member, thread) DO UPDATE SET pos=MAX(pos, excluded.pos)`,
+					chatID, who, thread, pos)
+			}
+		}
+		if rm.Read > 0 {
+			tx.Exec(`DELETE FROM thread_markers WHERE chat=?1 AND member=?2 AND pos<=?3`, chatID, who, rm.Read)
+		}
+	}
+}
+
+// refusedThirdPartyRotated checks whether a not_found on a third-party chat
+// happened because another device rotated the seat's credential. If so, it
+// adopts the rotated credential from the vault and asks the caller to retry.
+func (c *Client) refusedThirdPartyRotated(ctx context.Context, ch *chatRow, err error) bool {
+	if refusal(err) != proto.ErrNotFound {
+		return false
+	}
+	acc := c.loadAccount()
+	if acc == nil || ch.Server == acc.HomeServer {
+		return false
+	}
+	if _, perr := c.pullVault(ctx); perr != nil {
+		return false
+	}
+	fresh, ferr := c.Store.Chat(ch.ID)
+	if ferr != nil {
+		return false
+	}
+	return fresh.Credential != ch.Credential
+}
+
 func (c *Client) title(chat string) string {
 	ch, err := c.Store.Chat(chat)
 	if err != nil {
@@ -601,12 +746,13 @@ func inviterName(c *Client, ch *chatRow) string {
 // entry once, and is then read again in the server's new order.
 func (c *Client) recover(ctx context.Context, ch *chatRow) (base int64, err error) {
 	var st proto.StateResponse
-	err = c.call(ctx, "GET", ch.Server, "/v1/chats/"+ch.ID+"/state", ch.Credential, nil, &st)
+	bearer := c.chatBearer(ch)
+	err = c.call(ctx, "GET", ch.Server, "/v1/chats/"+ch.ID+"/state", bearer, nil, &st)
 	if refusal(err) == proto.ErrNotFound && ch.Creator {
 		// The chat itself is newer than the snapshot. Whoever started it
 		// starts it again and gives back everything.
 		if err = c.send(ctx, ch, opCreate, ""); err == nil {
-			err = c.call(ctx, "GET", ch.Server, "/v1/chats/"+ch.ID+"/state", ch.Credential, nil, &st)
+			err = c.call(ctx, "GET", ch.Server, "/v1/chats/"+ch.ID+"/state", bearer, nil, &st)
 		}
 	}
 	if err != nil {
@@ -621,7 +767,7 @@ func (c *Client) recover(ctx context.Context, ch *chatRow) (base int64, err erro
 		if len(batch) == 0 {
 			return nil
 		}
-		err := c.call(ctx, "POST", ch.Server, "/v1/chats/"+ch.ID+"/replay", ch.Credential, proto.ReplayRequest{Entries: batch}, nil)
+		err := c.call(ctx, "POST", ch.Server, "/v1/chats/"+ch.ID+"/replay", bearer, proto.ReplayRequest{Entries: batch}, nil)
 		batch, size = nil, 0
 		return err
 	}

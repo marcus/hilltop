@@ -101,6 +101,20 @@ People
   remove CHAT MEMBER           Only the longest-standing member can.
   forget CHAT                  Delete your copy of a chat you are no longer in.
 
+Accounts and devices
+  account [status]             Show whether this profile is signed in.
+  account create --from-json   Create an account on your server and attach chats.
+  sign-in --from-json          Sign in and merge existing local chats.
+  sign-out                     Sign out this device (no password, offline-safe).
+  devices                      List active devices on your account.
+  pair start|status|approve|join
+                               Add another device with a QR pairing code.
+  remove-device [ID] --from-json
+                               Remove another device (optional password change).
+  password --from-json         Change your account password.
+  Passwords and pairing URIs are read from standard input, never arguments.
+  See PROG COMMAND --help for exact JSON shapes and flags.
+
 Agents
   An agent is a member like any other and always shows whose it is. An agent
   on its person's computer shares that profile and passes --as NAME. An agent
@@ -415,6 +429,8 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		limit := 30 * time.Second
 		if cmd == "fetch" || cmd == "retry" || cmd == "send" && (len(a.files) > 0 || a.flags["from-json"] != "") {
 			limit = moving
+		} else if cmd == "pair" && len(a.pos) > 1 && a.pos[1] == "join" {
+			limit = 150 * time.Second
 		}
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, limit)
@@ -737,6 +753,20 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			return err
 		}
 		return chat(c.Remove(ctx, a.pos[1], strings.Join(a.pos[2:], " ")))
+	case "account":
+		return accountCommand(ctx, c, a, stdin, stdout, show)
+	case "devices":
+		return devicesCommand(ctx, c, stdout, show)
+	case "sign-in":
+		return signInCommand(ctx, c, a, stdin, stdout, show)
+	case "sign-out":
+		return signOutCommand(ctx, c, stdout, show)
+	case "pair":
+		return pairCommand(ctx, c, a, stdin, stdout, show)
+	case "remove-device":
+		return removeDeviceCommand(ctx, c, a, stdin, stdout, show)
+	case "password":
+		return passwordCommand(ctx, c, a, stdin, stdout, show)
 	case "forget":
 		if err := a.need(1, "forget CHAT"); err != nil {
 			return err

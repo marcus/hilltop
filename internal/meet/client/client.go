@@ -406,7 +406,7 @@ func (c *Client) Start(ctx context.Context, title, name, icon, server string) (*
 		return nil, err
 	}
 	ch := &chatRow{ID: cryptokit.ID(), Server: srv, Key: cryptokit.Random(32), KeyNumber: 1, Seat: seat, SeatPrivate: priv,
-		Credential: cryptokit.Token(), Title: title, Person: name, Icon: icon, Creator: true, Eldest: seat, State: Active, Created: c.now()}
+		Credential: cryptokit.Token(), Title: title, Person: name, Icon: icon, Creator: true, Eldest: seat, State: Active, Created: c.now(), SeatVer: -1}
 	err = c.Store.Update(func(tx *sql.Tx) error {
 		if err := insertChat(tx, ch); err != nil {
 			return err
@@ -414,6 +414,10 @@ func (c *Client) Start(ctx context.Context, title, name, icon, server string) (*
 		if err := saveOwnCard(tx, ch); err != nil {
 			return err
 		}
+		c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
+			delete(a.LocalRemoved, ch.ID)
+			a.ChatMeta[ch.ID] = chatVaultMeta{UpdatedAt: ts}
+		})
 		return enqueue(tx, ch.ID, opCreate, "")
 	})
 	if err != nil {
@@ -496,6 +500,14 @@ func (c *Client) everywhere(key, value string, change func(*sql.Tx, *chatRow) (b
 		if _, err := tx.Exec(`INSERT INTO config VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, value); err != nil {
 			return err
 		}
+		c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
+			switch key {
+			case "name":
+				a.Name, a.NameAt = value, ts
+			case "icon":
+				a.Icon, a.IconAt = value, ts
+			}
+		})
 		rows, err := tx.Query(`SELECT `+chatCols+` FROM chats WHERE state=? AND person<>''`, Active)
 		if err != nil {
 			return err
@@ -770,7 +782,7 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 		return nil, err
 	}
 	var res proto.JoinResponse
-	err = c.call(ctx, "POST", server, "/v1/links/"+id+"/join", "", proto.JoinRequest{Proof: proof, Seat: seat, CredentialHash: cryptokit.Hash(p.Credential), Card: sealed}, &res)
+	err = c.call(ctx, "POST", server, "/v1/links/"+id+"/join", c.homeBearer(server), proto.JoinRequest{Proof: proof, Seat: seat, CredentialHash: cryptokit.Hash(p.Credential), Card: sealed}, &res)
 	if err != nil {
 		if _, refused := err.(*proto.Error); refused {
 			c.forgetJoin(id)
@@ -779,7 +791,7 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 	}
 	ch := &chatRow{ID: res.Chat, Server: server, Key: p.Note.Key, KeyNumber: p.Note.KeyNumber, Seat: seat, SeatPrivate: p.Private,
 		Credential: p.Credential, Title: p.Note.Title, Person: card.Person, Owner: card.Owner, Cursor: res.From - 1, From: res.From,
-		Epoch: c.epoch(server), State: Active, Created: c.now()}
+		Epoch: c.epoch(server), State: Active, Created: c.now(), SeatVer: -1}
 	if agent == "" {
 		ch.Icon = icon
 	}
@@ -810,6 +822,10 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 				return err
 			}
 		}
+		c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
+			delete(a.LocalRemoved, ch.ID)
+			a.ChatMeta[ch.ID] = chatVaultMeta{UpdatedAt: ts}
+		})
 		return saveOwnCard(tx, ch)
 	})
 	if err != nil {
@@ -966,6 +982,11 @@ func (c *Client) Rename(ctx context.Context, ref, as, title string) (*ChatView, 
 		if _, err := tx.Exec(`UPDATE chats SET title=? WHERE id=?`, title, ch.ID); err != nil {
 			return err
 		}
+		c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
+			m := a.ChatMeta[ch.ID]
+			m.UpdatedAt = ts
+			a.ChatMeta[ch.ID] = m
+		})
 		_, err = c.post(tx, ch, Body{Kind: "title", Agent: who, Title: title})
 		return err
 	})
@@ -992,7 +1013,11 @@ func (c *Client) Bring(ctx context.Context, ref, agent, icon string) (*ChatView,
 		return nil, err
 	}
 	err = c.Store.Update(func(tx *sql.Tx) error {
-		res, err := tx.Exec(`INSERT OR IGNORE INTO agents(chat, name, icon, wake_cursor) VALUES(?,?,?,?)`, ch.ID, agent, icon, ch.Cursor)
+		devID, devName := "", ""
+		if acc, _ := loadAccountTx(tx); acc != nil {
+			devID, devName = acc.DeviceID, acc.DeviceName
+		}
+		res, err := tx.Exec(`INSERT OR IGNORE INTO agents(chat, name, icon, wake_cursor, device_id, device_name) VALUES(?,?,?,?,?,?)`, ch.ID, agent, icon, ch.Cursor, devID, devName)
 		if err != nil {
 			return err
 		}
@@ -1000,6 +1025,11 @@ func (c *Client) Bring(ctx context.Context, ref, agent, icon string) (*ChatView,
 			return nil // already here
 		}
 		c.markRead(tx, ch, agent, ch.Cursor, ch.Cursor, "", 0)
+		c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
+			key := vaultAgentKey(ch.ID, agent)
+			delete(a.AgentTombstones, key)
+			a.AgentMeta[key] = ts
+		})
 		if err := saveOwnCard(tx, ch); err != nil {
 			return err
 		}
@@ -1034,6 +1064,9 @@ func (c *Client) SetIcon(ctx context.Context, ref, as, icon string) (*ChatView, 
 			tx.Exec(`UPDATE chats SET icon=? WHERE id=?`, icon, ch.ID)
 		} else {
 			tx.Exec(`UPDATE agents SET icon=? WHERE chat=? AND name=?`, icon, ch.ID, who)
+			c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
+				a.AgentMeta[vaultAgentKey(ch.ID, who)] = ts
+			})
 		}
 		if err := saveOwnCard(tx, ch); err != nil {
 			return err
@@ -1063,6 +1096,11 @@ func (c *Client) Dismiss(ctx context.Context, ref, agent string) (*ChatView, err
 		tx.Exec(`DELETE FROM agents WHERE chat=? AND name=?`, ch.ID, who)
 		tx.Exec(`DELETE FROM markers WHERE chat=? AND member=?`, ch.ID, who)
 		tx.Exec(`DELETE FROM thread_markers WHERE chat=? AND member=?`, ch.ID, who)
+		c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
+			key := vaultAgentKey(ch.ID, who)
+			a.AgentTombstones[key] = VaultAgent{Chat: ch.ID, Name: who, RemovedAt: ts}
+			delete(a.AgentMeta, key)
+		})
 		if err := saveOwnCard(tx, ch); err != nil {
 			return err
 		}
@@ -1088,6 +1126,11 @@ func (c *Client) Leave(ctx context.Context, ref string) (*ChatView, error) {
 		if _, err := tx.Exec(`UPDATE chats SET state=?, changed=changed+1 WHERE id=?`, Leaving, ch.ID); err != nil {
 			return err
 		}
+		c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
+			m := a.ChatMeta[ch.ID]
+			m.UpdatedAt = ts
+			a.ChatMeta[ch.ID] = m
+		})
 		return enqueue(tx, ch.ID, opLeave, "")
 	})
 	if err != nil {
@@ -1203,6 +1246,13 @@ func (c *Client) Pin(ref string, on bool) (*ChatView, error) {
 			q, at = `UPDATE chats SET pinned=? WHERE id=? AND pinned=0`, c.now()
 		}
 		_, err := tx.Exec(q, at, ch.ID)
+		if err == nil {
+			c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
+				m := a.ChatMeta[ch.ID]
+				m.PinnedAt = ts
+				a.ChatMeta[ch.ID] = m
+			})
+		}
 		touch(tx, ch.ID)
 		return err
 	})
@@ -1294,6 +1344,20 @@ func (c *Client) Wake(ref, as, mode string, snoozeUntil int64) (*WakeView, error
 		}
 		if mode != "" || snoozeUntil != 0 {
 			touch(tx, ch.ID)
+			c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
+				if who == "" {
+					m := a.ChatMeta[ch.ID]
+					if mode != "" {
+						m.ModeAt = ts
+					}
+					if snoozeUntil != 0 {
+						m.SnoozeAt = ts
+					}
+					a.ChatMeta[ch.ID] = m
+				} else {
+					a.AgentMeta[vaultAgentKey(ch.ID, who)] = ts
+				}
+			})
 		}
 		v.Agent = who
 		if err := tx.QueryRow(`SELECT mode, snooze_until FROM agents WHERE chat=? AND name=?`, ch.ID, who).Scan(&v.Mode, &v.SnoozeUntil); err != nil {

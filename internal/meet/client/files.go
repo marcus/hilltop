@@ -576,7 +576,8 @@ func (c *Client) pieceOnce(ctx context.Context, ch *chatRow, method, id string, 
 		req.ContentLength = int64(len(sealed))
 		req.Header.Set("Content-Type", "application/octet-stream")
 	}
-	req.Header.Set("Authorization", "Bearer "+ch.Credential)
+	bearer := c.chatBearer(ch)
+	req.Header.Set("Authorization", "Bearer "+bearer)
 	if ch.Epoch != "" {
 		req.Header.Set(proto.EpochHeader, ch.Epoch)
 	}
@@ -595,6 +596,9 @@ func (c *Client) pieceOnce(ctx context.Context, ch *chatRow, method, id string, 
 		var pe proto.Error
 		if json.Unmarshal(b, &pe) != nil || pe.Code == "" || res.StatusCode >= 500 {
 			return nil, errOffline
+		}
+		if pe.Code == proto.ErrDeviceRemoved && c.isCurrentDeviceBearer(ch.Server, bearer) {
+			_ = c.wipeLocal(nil)
 		}
 		return nil, &pe
 	}

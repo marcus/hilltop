@@ -49,9 +49,11 @@ type Member struct {
 	Mine      bool   `json:"mine,omitempty"` // on this installation
 	State     string `json:"state"`          // in, left, removed or lost
 	InvitedBy string `json:"invited_by,omitempty"`
-	ReadTo    int64  `json:"read_to"`              // in the chat
-	CanRemove bool   `json:"can_remove,omitempty"` // this installation may remove them
-	marks     marks
+	ReadTo     int64  `json:"read_to"`              // in the chat
+	CanRemove  bool   `json:"can_remove,omitempty"` // this installation may remove them
+	DeviceID   string `json:"device_id,omitempty"`  // which device runs this agent (when signed in)
+	DeviceName string `json:"device_name,omitempty"`
+	marks      marks
 }
 
 type Author struct {
@@ -110,10 +112,11 @@ type LinkView struct {
 }
 
 type roster struct {
-	c     *Client
-	ch    *chatRow
-	cards map[string]Card
-	rows  []memberRow
+	c            *Client
+	ch           *chatRow
+	cards        map[string]Card
+	rows         []memberRow
+	agentDevices map[string][2]string // lower agent name -> [device_id, device_name]
 }
 
 type memberRow struct {
@@ -123,7 +126,15 @@ type memberRow struct {
 }
 
 func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
-	r := &roster{c: c, ch: ch, cards: map[string]Card{}}
+	r := &roster{c: c, ch: ch, cards: map[string]Card{}, agentDevices: map[string][2]string{}}
+	if arows, err := tx.Query(`SELECT name, device_id, device_name FROM agents WHERE chat=? AND name<>'' AND (device_id<>'' OR device_name<>'')`, ch.ID); err == nil {
+		for arows.Next() {
+			var name, devID, devName string
+			arows.Scan(&name, &devID, &devName)
+			r.agentDevices[strings.ToLower(name)] = [2]string{devID, devName}
+		}
+		arows.Close()
+	}
 	rows, err := tx.Query(`SELECT seat, card, marker, invited_by, state FROM members WHERE chat=? ORDER BY joined, rowid`, ch.ID)
 	if err != nil {
 		return nil, err
@@ -260,8 +271,14 @@ func (r *roster) members() []Member {
 			owner = m.card.Owner
 		}
 		for _, a := range m.card.Agents {
-			out = append(out, Member{Seat: m.seat, Agent: a, Name: a, Label: agentLabel(m.card, a), Icon: m.card.Icons[a], Kind: "agent", Owner: owner, Mine: mine,
-				State: m.state, InvitedBy: by, ReadTo: m.marks[a].chat(), marks: m.marks[a], CanRemove: can && !mine && m.state == "in"})
+			mem := Member{Seat: m.seat, Agent: a, Name: a, Label: agentLabel(m.card, a), Icon: m.card.Icons[a], Kind: "agent", Owner: owner, Mine: mine,
+				State: m.state, InvitedBy: by, ReadTo: m.marks[a].chat(), marks: m.marks[a], CanRemove: can && !mine && m.state == "in"}
+			if mine {
+				if dev, ok := r.agentDevices[strings.ToLower(a)]; ok {
+					mem.DeviceID, mem.DeviceName = dev[0], dev[1]
+				}
+			}
+			out = append(out, mem)
 		}
 	}
 	return out
@@ -653,6 +670,9 @@ func (c *Client) Forget(ref string) error {
 		for _, t := range []string{"entries", "members", "markers", "thread_markers", "agents", "links", "outbox", "uploads"} {
 			tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, ch.ID)
 		}
+		c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
+			a.LocalRemoved[ch.ID] = ts
+		})
 		_, err := tx.Exec(`DELETE FROM chats WHERE id=?`, ch.ID)
 		return err
 	})

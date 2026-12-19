@@ -19,13 +19,17 @@ import (
 
 // Event is one line of the long-lived stream every front end sits on.
 //
-//	ready       the stream is attached; load what you show, then apply events
-//	message     an entry arrived or was sent
-//	changed     something else about a chat changed; View is its new summary
-//	connection  a server became reachable or unreachable
-//	wake        an agent or the person should look at a chat (only with
-//	            ListenOptions.As or Me)
-//	progress    a file in a message on its way out has got this far
+//	ready           the stream is attached; load what you show, then apply events
+//	message         an entry arrived or was sent
+//	changed         something else about a chat changed; View is its new summary
+//	connection      a server became reachable or unreachable
+//	wake            an agent or the person should look at a chat (only with
+//	                ListenOptions.As or Me)
+//	progress        a file in a message on its way out has got this far
+//	device_removed  this device was removed from its account and wiped locally
+//	vault_changed   the account vault was updated and reconciled
+//	pairing         another device requested QR pairing approval
+//	devices_changed the account's active device list changed
 type Event struct {
 	Type    string    `json:"type"`
 	Chat    string    `json:"chat,omitempty"`
@@ -35,7 +39,10 @@ type Event struct {
 	Online  *bool     `json:"online,omitempty"`
 	Wake    *Wake     `json:"wake,omitempty"`
 
-	Progress *Progress `json:"progress,omitempty"`
+	Progress   *Progress `json:"progress,omitempty"`
+	PairingID  string    `json:"pairing_id,omitempty"`
+	DevicesRev int64     `json:"devices_rev,omitempty"`
+	VaultVer   int64     `json:"vault_ver,omitempty"`
 }
 
 // Wake tells an agent why to look and at what, or a person when Agent is empty.
@@ -87,6 +94,7 @@ type streamMsg struct {
 	server  string
 	online  bool
 	changes []proto.ChatChange
+	account *proto.AccountChange
 }
 
 type seen struct{ pos, changed int64 }
@@ -147,25 +155,36 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 
 	reconcile := func() {
 		chats, _ := c.Store.Chats()
+		acc := c.loadAccount()
 		want := map[string][]proto.StreamChat{}
+		wantAccount := map[string]string{}
+		if acc != nil {
+			// Always watch the home server while signed in, even with 0 chats.
+			wantAccount[acc.HomeServer] = acc.DeviceToken
+			if want[acc.HomeServer] == nil {
+				want[acc.HomeServer] = []proto.StreamChat{}
+			}
+		}
 		for _, ch := range chats {
 			// A chat being left still needs its server: the leaving waits
 			// to be sent, and may be the only reason to connect at all.
 			if ch.State == Active || ch.State == Leaving {
-				want[ch.Server] = append(want[ch.Server], proto.StreamChat{Chat: ch.ID, Credential: ch.Credential})
+				want[ch.Server] = append(want[ch.Server], proto.StreamChat{Chat: ch.ID, Credential: c.chatBearer(ch)})
 			}
 		}
 		for server, r := range streams {
-			if len(want[server]) == 0 {
+			if _, ok := want[server]; !ok {
 				r.cancel()
 				delete(streams, server)
 			}
 		}
 		for server, list := range want {
 			sort.Slice(list, func(i, j int) bool { return list[i].Chat < list[j].Chat })
+			acctDev := wantAccount[server]
 			var key strings.Builder
+			key.WriteString(acctDev)
 			for _, x := range list {
-				key.WriteString(x.Chat + x.Credential[:8])
+				key.WriteString("|" + x.Chat + ":" + cryptokit.Hash(x.Credential)[:12])
 			}
 			if r := streams[server]; r != nil && r.key == key.String() {
 				continue
@@ -174,7 +193,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 			}
 			sctx, cancel := context.WithCancel(ctx)
 			streams[server] = &running{key.String(), cancel}
-			go c.stream(sctx, server, list, msgs)
+			go c.stream(sctx, server, list, acctDev, msgs)
 		}
 	}
 
@@ -254,6 +273,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		pause time.Duration
 	}
 	retry := map[string]again{}
+	var rotRetry again
 	try := func(id string, rev int64) {
 		if err := c.syncChat(ctx, id, rev); err == nil || ctx.Err() != nil {
 			delete(retry, id)
@@ -326,13 +346,98 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 			// The first result for a server is reported either way, so an
 			// app started with no connection is told so.
 			if m.online != online[m.server] || !told[m.server] {
+				wasOnline := online[m.server]
 				online[m.server], told[m.server] = m.online, true
 				on := m.online
 				if err := out(Event{Type: "connection", Server: m.server, Online: &on}); err != nil {
 					return err
 				}
+				if m.online && !wasOnline {
+					c.flushPendingRevocations(ctx)
+					if acc := c.loadAccount(); acc != nil {
+						if acc.HomeServer == m.server && acc.VaultDirty {
+							_, _ = c.pushVault(ctx)
+						}
+						if len(acc.PendingRotations) > 0 {
+							c.rotatePendingCredentials(ctx)
+						}
+					}
+				}
+			}
+			if ac := m.account; ac != nil {
+				if ac.Gone == proto.ErrDeviceRemoved {
+					_ = c.wipeLocal(nil)
+					for sr, r := range streams {
+						r.cancel()
+						delete(streams, sr)
+					}
+					if err := out(Event{Type: "device_removed", Server: m.server}); err != nil {
+						return err
+					}
+					continue
+				}
+				if acc := c.loadAccount(); acc != nil {
+					if ac.VaultVer > 0 && (ac.VaultVer != acc.VaultVer || acc.VaultDirty) {
+						chatsChanged, err := c.SyncVault(ctx)
+						if refusal(err) == proto.ErrDeviceRemoved {
+							for sr, r := range streams {
+								r.cancel()
+								delete(streams, sr)
+							}
+							if err := out(Event{Type: "device_removed", Server: m.server}); err != nil {
+								return err
+							}
+							continue
+						}
+						if err == nil {
+							after := c.loadAccount()
+							ver := ac.VaultVer
+							if after != nil {
+								ver = after.VaultVer
+							}
+							if err := out(Event{Type: "vault_changed", Server: m.server, VaultVer: ver}); err != nil {
+								return err
+							}
+							if chatsChanged {
+								reconcile()
+							}
+							if after != nil && len(after.PendingRotations) > 0 {
+								c.rotatePendingCredentials(ctx)
+							}
+						}
+					}
+					if ac.Pairing != "" {
+						if err := out(Event{Type: "pairing", Server: m.server, PairingID: ac.Pairing}); err != nil {
+							return err
+						}
+					}
+					if ac.DevicesRev > 0 && ac.DevicesRev > acc.DevicesRev {
+						_ = c.updateAccount(func(a *AccountState) error {
+							if ac.DevicesRev > a.DevicesRev {
+								a.DevicesRev = ac.DevicesRev
+							}
+							return nil
+						})
+						if err := out(Event{Type: "devices_changed", Server: m.server, DevicesRev: ac.DevicesRev}); err != nil {
+							return err
+						}
+					}
+				}
 			}
 			for _, ch := range m.changes {
+				if ch.Gone == proto.ErrDeviceRemoved {
+					if acc := c.loadAccount(); acc != nil && acc.HomeServer == m.server {
+						_ = c.wipeLocal(nil)
+						for sr, r := range streams {
+							r.cancel()
+							delete(streams, sr)
+						}
+						if err := out(Event{Type: "device_removed", Server: m.server}); err != nil {
+							return err
+						}
+						break
+					}
+				}
 				local, err := c.Store.Chat(ch.Chat)
 				if err != nil {
 					continue
@@ -374,8 +479,23 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 					worked = true
 				}
 			}
+			if acc := c.loadAccount(); acc != nil && len(acc.PendingRotations) > 0 && !time.Now().Before(rotRetry.at) {
+				c.rotatePendingCredentials(ctx)
+				if after := c.loadAccount(); after != nil && len(after.PendingRotations) > 0 {
+					pause := min(max(rotRetry.pause*2, time.Second), 30*time.Second)
+					rotRetry = again{time.Now().Add(pause), pause}
+				} else {
+					rotRetry = again{}
+				}
+				worked = true
+			}
 			if v := c.Store.Version(); v != version {
 				version = v
+				if acc := c.loadAccount(); acc != nil && acc.VaultDirty && online[acc.HomeServer] {
+					if _, err := c.pushVault(ctx); err == nil {
+						worked = true
+					}
+				}
 				// Another process queued something. Send it if we can.
 				var ids []string
 				c.Store.View(func(tx *sql.Tx) error {
@@ -409,7 +529,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 // stream holds one connection to a server and passes on what it says. It
 // reconnects with a growing pause, and a reconnect catches up by itself
 // because the first event lists where every chat stands.
-func (c *Client) stream(ctx context.Context, server string, chats []proto.StreamChat, out chan<- streamMsg) {
+func (c *Client) stream(ctx context.Context, server string, chats []proto.StreamChat, accountDevice string, out chan<- streamMsg) {
 	send := func(m streamMsg) {
 		m.server = server
 		select {
@@ -417,12 +537,12 @@ func (c *Client) stream(ctx context.Context, server string, chats []proto.Stream
 		case <-ctx.Done():
 		}
 	}
-	body, _ := json.Marshal(proto.StreamRequest{Chats: chats})
+	body, _ := json.Marshal(proto.StreamRequest{Chats: chats, AccountDevice: accountDevice})
 	hc := *c.HTTP
 	hc.Timeout = 0
 	pause := time.Second
 	for ctx.Err() == nil {
-		// The server closes a stream that has no chat left to report on.
+		// The server closes a stream that has no chat or device left to report on.
 		// That is an answer, not an outage: it is not reported as one, and
 		// asking again waits longer each time.
 		ready, watching := false, 0
@@ -454,6 +574,13 @@ func (c *Client) stream(ctx context.Context, server string, chats []proto.Stream
 				if json.Unmarshal(sc.Bytes(), &ev) != nil {
 					return
 				}
+				if ev.Account != nil {
+					if ev.Ready && ev.Account.Gone == "" {
+						watching++
+					} else if !ev.Ready && ev.Account.Gone != "" {
+						watching--
+					}
+				}
 				for _, ch := range ev.Chats {
 					if ev.Ready && ch.Gone == "" {
 						watching++
@@ -470,12 +597,16 @@ func (c *Client) stream(ctx context.Context, server string, chats []proto.Stream
 						c.epochs[server] = ev.Epoch
 						c.mu.Unlock()
 					}
-					send(streamMsg{online: true})
+					send(streamMsg{online: true, account: ev.Account})
 				}
 				if ev.Chats == nil {
 					ev.Chats = []proto.ChatChange{}
 				}
-				send(streamMsg{online: true, changes: ev.Chats})
+				if !ev.Ready {
+					send(streamMsg{online: true, changes: ev.Chats, account: ev.Account})
+				} else if len(ev.Chats) > 0 {
+					send(streamMsg{online: true, changes: ev.Chats})
+				}
 			}
 		}()
 		if ctx.Err() != nil {

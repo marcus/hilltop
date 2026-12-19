@@ -40,10 +40,11 @@ CREATE TABLE IF NOT EXISTS chats(
   title TEXT NOT NULL, person TEXT NOT NULL, icon TEXT NOT NULL DEFAULT '', owner TEXT NOT NULL DEFAULT '', creator INTEGER NOT NULL DEFAULT 0,
   cursor INTEGER NOT NULL DEFAULT 0, from_pos INTEGER NOT NULL DEFAULT 0, rev INTEGER NOT NULL DEFAULT -1,
   epoch TEXT NOT NULL DEFAULT '', eldest TEXT NOT NULL DEFAULT '', state TEXT NOT NULL,
-  created INTEGER NOT NULL, changed INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0);
+  created INTEGER NOT NULL, changed INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0, seat_ver INTEGER NOT NULL DEFAULT -1);
 CREATE TABLE IF NOT EXISTS agents(chat TEXT NOT NULL, name TEXT NOT NULL, icon TEXT NOT NULL DEFAULT '', mode TEXT NOT NULL DEFAULT 'mentions',
   snooze_until INTEGER NOT NULL DEFAULT 0, wake_cursor INTEGER NOT NULL DEFAULT 0, old_wake INTEGER NOT NULL DEFAULT 0,
-  join_wake INTEGER NOT NULL DEFAULT 1, wake_claim TEXT NOT NULL DEFAULT '', wake_claim_until INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat, name));
+  join_wake INTEGER NOT NULL DEFAULT 1, wake_claim TEXT NOT NULL DEFAULT '', wake_claim_until INTEGER NOT NULL DEFAULT 0,
+  device_id TEXT NOT NULL DEFAULT '', device_name TEXT NOT NULL DEFAULT '', PRIMARY KEY(chat, name));
 CREATE TABLE IF NOT EXISTS markers(chat TEXT NOT NULL, member TEXT NOT NULL, pos INTEGER NOT NULL, old_pos INTEGER NOT NULL DEFAULT 0,
   marked INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, old_seen INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat, member));
 CREATE TABLE IF NOT EXISTS thread_markers(chat TEXT NOT NULL, member TEXT NOT NULL, thread TEXT NOT NULL, pos INTEGER NOT NULL,
@@ -101,6 +102,10 @@ func OpenProfile(dir string) (Store, error) {
 	// Profiles made before wake claims were leased until emit succeeded.
 	db.Exec(`ALTER TABLE agents ADD COLUMN wake_claim TEXT NOT NULL DEFAULT ''`)
 	db.Exec(`ALTER TABLE agents ADD COLUMN wake_claim_until INTEGER NOT NULL DEFAULT 0`)
+	// Profiles made before accounts tracked seat_ver and agent device ownership.
+	db.Exec(`ALTER TABLE chats ADD COLUMN seat_ver INTEGER NOT NULL DEFAULT -1`)
+	db.Exec(`ALTER TABLE agents ADD COLUMN device_id TEXT NOT NULL DEFAULT ''`)
+	db.Exec(`ALTER TABLE agents ADD COLUMN device_name TEXT NOT NULL DEFAULT ''`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_unthreaded ON entries(chat) WHERE also<0 AND reply_to<>''`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_by ON entries(chat, seat, agent, thread) WHERE kind='message'`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_mentions ON entries(chat) WHERE kind='message' AND instr(body, '"mentions":')>0`)
@@ -195,13 +200,14 @@ type chatRow struct {
 	Epoch, Eldest, State string
 	Created, Changed     int64
 	Icon                 string
+	SeatVer              int64
 }
 
-const chatCols = `id, server, key, key_number, seat, seat_private, credential, title, person, owner, creator, cursor, from_pos, rev, epoch, eldest, state, created, changed, icon`
+const chatCols = `id, server, key, key_number, seat, seat_private, credential, title, person, owner, creator, cursor, from_pos, rev, epoch, eldest, state, created, changed, icon, seat_ver`
 
 func scanChat(row interface{ Scan(...any) error }) (*chatRow, error) {
 	var c chatRow
-	err := row.Scan(&c.ID, &c.Server, &c.Key, &c.KeyNumber, &c.Seat, &c.SeatPrivate, &c.Credential, &c.Title, &c.Person, &c.Owner, &c.Creator, &c.Cursor, &c.From, &c.Rev, &c.Epoch, &c.Eldest, &c.State, &c.Created, &c.Changed, &c.Icon)
+	err := row.Scan(&c.ID, &c.Server, &c.Key, &c.KeyNumber, &c.Seat, &c.SeatPrivate, &c.Credential, &c.Title, &c.Person, &c.Owner, &c.Creator, &c.Cursor, &c.From, &c.Rev, &c.Epoch, &c.Eldest, &c.State, &c.Created, &c.Changed, &c.Icon, &c.SeatVer)
 	return &c, err
 }
 
@@ -230,8 +236,8 @@ func (s *sqlStore) Chat(id string) (*chatRow, error) {
 }
 
 func insertChat(tx *sql.Tx, c *chatRow) error {
-	_, err := tx.Exec(`INSERT INTO chats(`+chatCols+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		c.ID, c.Server, c.Key, c.KeyNumber, c.Seat, c.SeatPrivate, c.Credential, c.Title, c.Person, c.Owner, c.Creator, c.Cursor, c.From, c.Rev, c.Epoch, c.Eldest, c.State, c.Created, c.Changed, c.Icon)
+	_, err := tx.Exec(`INSERT INTO chats(`+chatCols+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		c.ID, c.Server, c.Key, c.KeyNumber, c.Seat, c.SeatPrivate, c.Credential, c.Title, c.Person, c.Owner, c.Creator, c.Cursor, c.From, c.Rev, c.Epoch, c.Eldest, c.State, c.Created, c.Changed, c.Icon, c.SeatVer)
 	return err
 }
 

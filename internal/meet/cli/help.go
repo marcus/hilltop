@@ -52,6 +52,9 @@ var valueFlags = map[string]bool{
 	"data":        true,
 	"listen":      true,
 	"files-space": true,
+	"username":    true,
+	"device":      true,
+	"kind":        true,
 }
 
 var commandSpecs = map[string]cmdSpec{
@@ -310,6 +313,97 @@ Modes: everything, people, threads, mentions, nothing.
   --until 2026-01-31T09:00:00Z  Hold wakes until a specific RFC3339 time.
   --unsnooze                End a snooze now.`,
 	},
+	"account": {
+		flags: []string{"username", "device", "kind", "server", "from-json"},
+		help: `Usage:
+  PROG account [status]
+  PROG account create [--username NAME] [--device NAME] [--kind KIND] [--server URL] --from-json
+
+Show the signed-in account, or create one to share chats across devices.
+See PROG account create --help for details.`,
+	},
+	"account status": {
+		help: `Usage: PROG account [status] [--json]
+
+Show whether this profile is signed in to an account.`,
+	},
+	"account create": {
+		flags: []string{"username", "device", "kind", "server", "from-json"},
+		help: `Usage: PROG account create [--username NAME] [--device NAME] [--kind KIND] [--server URL] [--from-json]
+
+Create an account on your server and attach your existing chats on that server.
+Passwords are read from standard input (never from arguments):
+  --from-json  Read {"username":"…","password":"…","server":"…","device_name":"…","device_kind":"…"}.`,
+	},
+	"devices": {
+		help: `Usage: PROG devices [--json]
+
+List the active devices signed in to your account.`,
+	},
+	"sign-in": {
+		flags: []string{"username", "device", "kind", "server", "from-json"},
+		help: `Usage: PROG sign-in [--username NAME] [--device NAME] [--kind KIND] [--server URL] [--from-json]
+
+Sign in to an existing account, pull its encrypted vault, and merge any chats
+already on this device. Passwords are read from standard input:
+  --from-json  Read {"username":"…","password":"…","server":"…","device_name":"…","device_kind":"…"}.`,
+	},
+	"sign-out": {
+		help: `Usage: PROG sign-out [--json]
+
+Sign out this device without a password and immediately delete its local chats,
+files and account keys. Works offline and revokes the session once reachable.`,
+	},
+	"pair": {
+		flags: []string{"device", "kind", "timeout", "from-json"},
+		help: `Usage:
+  PROG pair start
+  PROG pair status ID
+  PROG pair approve ID [--device NAME] [--from-json]
+  PROG pair join [URI|-] [--device NAME] [--kind KIND] [--timeout DUR] [--from-json]
+
+Add another device by QR pairing code. See PROG pair SUBCOMMAND --help.`,
+	},
+	"pair start": {
+		help: `Usage: PROG pair start [--json]
+
+Open a 2-minute QR pairing session from a signed-in device.`,
+	},
+	"pair status": {
+		help: `Usage: PROG pair status ID_OR_URI [--json]
+
+Check whether a device has requested approval for a pairing session.`,
+	},
+	"pair approve": {
+		flags: []string{"device", "from-json"},
+		help: `Usage: PROG pair approve [ID_OR_URI|-] [--device NAME] [--from-json]
+
+Approve a waiting pairing request, sealing the account vault key to the new device.
+  --from-json  Read {"id":"…","url":"…","device_name":"…"} from standard input.`,
+	},
+	"pair join": {
+		flags: []string{"device", "kind", "timeout", "from-json"},
+		help: `Usage: PROG pair join [URI|-] [--device NAME] [--kind KIND] [--timeout DUR] [--from-json]
+
+Pair this device using a QR pairing URI. Pass - or --from-json to keep the
+pairing secret out of process arguments.
+  --from-json  Read {"url":"…","device_name":"…","device_kind":"…"} from standard input.`,
+	},
+	"remove-device": {
+		flags: []string{"from-json"},
+		help: `Usage: PROG remove-device [DEVICE_ID] [--from-json]
+
+Remove another device from your account. Requires your current password on
+standard input and rotates credentials on any third-party servers.
+  --from-json  Read {"device_id":"…","password":"…","new_password":"…"} from standard input.`,
+	},
+	"password": {
+		flags: []string{"from-json"},
+		help: `Usage: PROG password --from-json
+
+Change your account password. Reads {"password":"…","new_password":"…"} from
+standard input.`,
+	},
 	"listen": {
 		flags: []string{"wake-me", "wakes", "once", "timeout", "wake-delay", "until-eof"},
 		help: `Usage:
@@ -334,8 +428,8 @@ func specFor(pos []string) (key string, spec cmdSpec, ok bool) {
 	if len(pos) == 0 {
 		return "", cmdSpec{}, false
 	}
-	if pos[0] == "server" && len(pos) > 1 {
-		key = "server " + pos[1]
+	if (pos[0] == "server" || pos[0] == "account" || pos[0] == "pair") && len(pos) > 1 {
+		key = pos[0] + " " + pos[1]
 		spec, ok = commandSpecs[key]
 		return key, spec, ok
 	}
