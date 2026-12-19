@@ -16,6 +16,7 @@ name=${SIMULATOR:-Hilltop} made="$HOME/Library/Caches/ios-kit/Hilltop/DerivedDat
 id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next((d["udid"] for l in json.load(sys.stdin)["devices"].values() for d in l if d["name"]==sys.argv[1]),""))' "$name")
 [ -n "$id" ] || { echo "sim: there is no simulator named $name" >&2; exit 2; }
 command=${1:-run}; shift || true
+ready() { xcrun simctl boot "$id" 2>/dev/null || true; xcrun simctl bootstatus "$id" >/dev/null; }
 shot() { xcrun simctl io "$id" screenshot "$1" >/dev/null 2>&1; }
 # Waits until two pictures in a row are the same, so nothing is caught moving.
 settled() {
@@ -28,13 +29,13 @@ case $command in
         HILLTOP_TEAM="${HILLTOP_TEAM:-}" xcodegen generate --quiet
         xcodebuild -project Hilltop.xcodeproj -scheme Hilltop -destination "id=$id" -derivedDataPath "$made" -jobs "${JOBS:-6}" build -quiet ;;
     run)
-        xcrun simctl boot "$id" 2>/dev/null || true
-        xcrun simctl bootstatus "$id" >/dev/null
+        ready
         xcrun simctl install "$id" "$made/Build/Products/Debug-iphonesimulator/Hilltop.app"
         SIMCTL_CHILD_HILLTOP_USE_SERVER="${HILLTOP_USE_SERVER:-}" SIMCTL_CHILD_HILLTOP_SCENE="${HILLTOP_SCENE:-}" xcrun simctl launch --terminate-running-process "$id" com.opentangle.Hilltop "$@" ;;
     shot) shot "$1" ;;
     pictures)
         dir=$1; shift; mkdir -p "$dir"
+        ready
         xcrun simctl status_bar "$id" override --time 9:50 --batteryState discharging --batteryLevel 100 --wifiBars 3 --cellularBars 4 --dataNetwork wifi
         xcrun simctl ui "$id" content_size "${TEXT:-large}"
         for look in light dark; do
