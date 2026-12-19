@@ -11,18 +11,25 @@ struct PhoneMessage: View {
     var now = Date()
     /// Follows another message from the same member, so the icon and name are left out.
     var continues = false
+    var icon = Self.icon
+    var repliesToPrevious = false
+    /// In its thread, so what it answers is right there.
+    var inThread = false
+    /// Opens the message's thread to read, and to reply. Nil where there is none to open.
+    var onOpen: (() -> Void)?
+    var onReply: (() -> Void)?
 
     var body: some View {
         Group {
             // Very large text needs the whole width, so the icon moves up beside the name.
             if type.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 6) {
-                    if !continues { HStack(alignment: .top, spacing: Self.gutter) { face; VStack(alignment: .leading, spacing: 2) { name; HStack(spacing: 8) { whose; time } } } }
+                    if !continues { HStack(alignment: .top, spacing: Self.gutter) { face; VStack(alignment: .leading, spacing: 2) { name; ViewThatFits(in: .horizontal) { HStack(spacing: 8) { whose; time }.lineLimit(1); VStack(alignment: .leading, spacing: 2) { whose; time } } } } }
                     words
                 }
             } else {
                 HStack(alignment: .top, spacing: Self.gutter) {
-                    if continues { Color.clear.frame(width: Self.icon, height: 1) } else { face }
+                    if continues { Color.clear.frame(width: icon, height: 1) } else { face }
                     VStack(alignment: .leading, spacing: 2) {
                         if !continues { HStack(alignment: .firstTextBaseline, spacing: 6) { name; whose.layoutPriority(-1); time.fixedSize() }.lineLimit(1) }
                         words
@@ -33,19 +40,25 @@ struct PhoneMessage: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(motion.quick, value: message.pending == true)
         .contentShape(Rectangle()).contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .gesture(TapGesture().onEnded { onOpen?() }, isEnabled: onOpen != nil)
         .contextMenu {
+            if let onReply { Button("Reply in Thread", systemImage: "arrowshape.turn.up.left", action: onReply) }
             Button("Copy", systemImage: "doc.on.doc") { Clipboard.copy(markdown: message.text) }
             Button("Select Text", systemImage: "selection.pin.in.out") { selecting = true }
         }
         .sheet(isPresented: $selecting) { SelectText(text: message.text) }
         .accessibilityElement(children: .ignore).accessibilityLabel(spoken).accessibilityAddTraits(.isStaticText)
-        .accessibilityAction(named: "Copy") { Clipboard.copy(markdown: message.text) }
+        .accessibilityActions {
+            if message.replies != nil, let onOpen { Button("Open Thread", action: onOpen) }
+            if let onReply { Button("Reply in Thread", action: onReply) }
+            Button("Copy") { Clipboard.copy(markdown: message.text) }
+        }
     }
 
     private var isMe: Bool { message.from?.isMe == true }
     private var face: some View {
         // The icon someone has now, or the one they left with.
-        MemberIcon(name: message.from.flatMap { chat.icons[$0.id] ?? $0.icon } ?? "", kind: message.from?.agent == nil ? .person : .agent, size: Self.icon)
+        MemberIcon(name: message.from.flatMap { chat.icons[$0.id] ?? $0.icon } ?? "", kind: message.from?.agent == nil ? .person : .agent, size: icon)
     }
     private var name: some View {
         Text(isMe ? "You" : message.from?.name ?? "Former member").font(.name).foregroundStyle(Color(isMe ? theme.accent : theme.ink))
@@ -59,6 +72,7 @@ struct PhoneMessage: View {
 
     private var words: some View {
         VStack(alignment: .leading, spacing: 4) {
+            if !inThread, let quoted = message.replyTo { quote(quoted) }
             if !message.text.isEmpty { PhoneText(text: message.text, names: Array(Set((message.mentions ?? []).map(\.name) + chat.members.map(\.name)))) }
             // Opening them here comes next. Until then you can at least see that something was sent.
             ForEach(message.files ?? []) { file in
@@ -69,16 +83,30 @@ struct PhoneMessage: View {
             } else if message.pending == true, !message.id.hasPrefix("sending-") {
                 Text("Waiting to send").font(.secondaryText).foregroundStyle(Color(theme.secondary)).transition(.opacity)
             }
-            // Opening a thread here comes next. Until then you can at least see that there are answers.
-            if let replies = message.replies { ThreadSummary(chat: chat, replies: replies, now: now) }
+            if !inThread, let replies = message.replies { ThreadSummary(chat: chat, replies: replies, now: now) { onOpen?() } }
         }
     }
 
+    /// A reply that was also sent to the chat says what it answers.
+    @ViewBuilder private func quote(_ quoted: Message.Reply) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "arrowshape.turn.up.left").font(.smallSymbol)
+            if let from = quoted.from {
+                let who = chat.members.first { $0.label == from }
+                Text(who?.isMe == true ? "You" : who?.name ?? from).fontWeight(.medium).layoutPriority(1)
+                if !repliesToPrevious, let excerpt = quoted.excerpt { Text(MessageBlock.plainText(excerpt)).foregroundStyle(Color(theme.secondary)) }
+            } else { Text("Earlier message") }
+        }
+        .font(.secondaryText).foregroundStyle(Color(quoted.from == nil ? theme.secondary : theme.accent)).lineLimit(1)
+    }
+
     private var spoken: String {
-        var parts = [isMe ? "You" : message.from?.label ?? "", ChatTime.clock(message.date), MessageBlock.spoken(message.text)] + (message.files ?? []).map { $0.isPicture ? "Picture, \($0.name)" : $0.name }
+        var parts = [isMe ? "You" : message.from?.label ?? "", ChatTime.clock(message.date)]
+        if !inThread, let quoted = message.replyTo { parts += ["replying to " + (quoted.from ?? "an earlier message"), quoted.excerpt.map(MessageBlock.spoken) ?? ""] }
+        parts += [MessageBlock.spoken(message.text)] + (message.files ?? []).map { $0.isPicture ? "Picture, \($0.name)" : $0.name }
         if message.pending == true { parts.append("Waiting to send") }
         if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") }
-        if let replies = message.replies { parts += replies.spoken }
+        if !inThread, let replies = message.replies { parts += replies.spoken }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

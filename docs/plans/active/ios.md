@@ -112,8 +112,9 @@ Apple asks every app about encryption before anyone can install a build, testers
 1. Shared code builds for iPhone. Done on 18 December 2026.
 2. The first build: start, join, talk, invite, leave, Settings. Done on 18 December 2026.
 3. TestFlight for the team.
-4. Pausing agents, threads, then files and pictures from the photo picker, the camera, Files and paste. A reply opens its thread.
-5. Notifications.
-6. Links that open the app, and the join page's way to TestFlight.
-7. Each thing the Mac app gains, as it lands. The row of formatting buttons sits above the keyboard.
-8. Apple's beta review for a public link, once [one person can use several devices](devices.md).
+4. Pausing agents and threads. Done on 18 December 2026.
+5. Files and pictures from the photo picker, the camera, Files and paste.
+6. Notifications.
+7. Links that open the app, and the join page's way to TestFlight.
+8. Each thing the Mac app gains, as it lands. The row of formatting buttons sits above the keyboard.
+9. Apple's beta review for a public link, once [one person can use several devices](devices.md).

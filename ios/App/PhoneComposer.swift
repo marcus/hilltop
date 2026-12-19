@@ -7,11 +7,18 @@ struct PhoneComposer: View {
     @Environment(\.motion) private var motion
     @Bindable var store: ChatStore
     let chat: Chat
+    /// Writes in a thread. Nil writes in the chat.
+    var thread: Message.ID?
+    @Environment(\.verticalSizeClass) private var tall
     @State private var mention: String?
     @State private var completion: String?
     @State private var sent = 0
 
-    private var text: Binding<String> { Binding { store.keep.drafts[chat.id] ?? "" } set: { store.keep.drafts[chat.id] = $0.isEmpty ? nil : $0 } }
+    private var text: Binding<String> { Binding { store.keep.drafts[place] ?? "" } set: { store.keep.drafts[place] = $0.isEmpty ? nil : $0 } }
+    private var place: String { ChatStore.place(chat.id, thread) }
+    private var label: String { thread == nil ? "Message" : "Reply" }
+    /// A phone on its side has the width for one row, and no height to spare.
+    private var inOneRow: Bool { thread == nil || tall == .compact }
     private var isEmpty: Bool { text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var names: [Member] {
         guard let mention else { return [] }
@@ -22,24 +29,30 @@ struct PhoneComposer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             // Both words have to stay on one line, so the largest sizes stop here.
-            if chat.agentsPaused == true { PausedAgents(store: store, chat: chat).dynamicTypeSize(...DynamicTypeSize.accessibility2).transition(motion.rise) }
-            if let problem = store.problem {
+            if chat.agentsPaused == true, thread == nil { PausedAgents(store: store, chat: chat).dynamicTypeSize(...DynamicTypeSize.accessibility2).transition(motion.rise) }
+            if let problem = store.problem(in: thread) {
                 Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)).padding(.horizontal, 16).fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: 0) {
                 if !names.isEmpty { suggestions.padding(.top, 8).transition(.opacity) }
                 HStack(alignment: .bottom, spacing: 4) {
-                    GrowingText(text: text, mention: $mention, completion: $completion, ink: UIColor(Color(theme.ink)), tint: UIColor(Color(theme.accent)), onSend: send)
+                    GrowingText(text: text, mention: $mention, completion: $completion, label: label, takesKeyboard: thread != nil && store.replying == thread,
+                                ink: UIColor(Color(theme.ink)), tint: UIColor(Color(theme.accent)), onSend: send)
                         .overlay(alignment: .topLeading) {
-                            if text.wrappedValue.isEmpty { Text("Message").foregroundStyle(Color(theme.secondary)).padding(.top, GrowingText.inset).allowsHitTesting(false).accessibilityHidden(true) }
+                            if text.wrappedValue.isEmpty { Text(label).foregroundStyle(Color(theme.secondary)).padding(.top, GrowingText.inset).allowsHitTesting(false).accessibilityHidden(true) }
                         }
-                        .padding(.leading, 18)
-                    Button(action: send) {
-                        Image(systemName: "arrow.up").font(.toolSymbol).dynamicTypeSize(...DynamicTypeSize.large).foregroundStyle(Color(isEmpty ? theme.secondary : theme.onButton))
-                            .frame(width: 34, height: 34).background(Color(isEmpty ? theme.control : theme.button), in: Circle())
-                            .frame(width: 46, height: 46).contentShape(Rectangle())
+                        .padding(.leading, 18).padding(.trailing, inOneRow ? 0 : 18)
+                    if inOneRow {
+                        if thread != nil { AlsoSend(store: store, place: place).fixedSize() }
+                        sendButton
                     }
-                    .buttonStyle(.plain).disabled(isEmpty).accessibilityLabel("Send")
+                }
+                if !inOneRow {
+                    HStack(spacing: 4) {
+                        AlsoSend(store: store, place: place).padding(.leading, 16)
+                        Spacer(minLength: 0)
+                        sendButton
+                    }
                 }
             }
             .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
@@ -48,12 +61,22 @@ struct PhoneComposer: View {
         .animation(motion.quick, value: names.map(\.id))
         .animation(motion.quick, value: chat.agentsPaused)
         .sensoryFeedback(.impact(weight: .light), trigger: sent)
+        .onAppear { if thread != nil { store.replying = nil } }
+    }
+
+    private var sendButton: some View {
+        Button(action: send) {
+            Image(systemName: "arrow.up").font(.toolSymbol).dynamicTypeSize(...DynamicTypeSize.large).foregroundStyle(Color(isEmpty ? theme.secondary : theme.onButton))
+                .frame(width: 34, height: 34).background(Color(isEmpty ? theme.control : theme.button), in: Circle())
+                .frame(width: 46, height: 46).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(isEmpty).accessibilityLabel("Send")
     }
 
     private func send() {
         guard !isEmpty else { return }
         sent += 1
-        Task { await store.send() }
+        Task { await store.send(in: thread) }
     }
 
     private var suggestions: some View {
@@ -82,6 +105,9 @@ struct GrowingText: UIViewRepresentable {
     @Binding var mention: String?
     /// Set to finish the mention being typed.
     @Binding var completion: String?
+    var label = "Message"
+    /// Takes the keyboard as it comes on screen.
+    var takesKeyboard = false
     var ink: UIColor, tint: UIColor
     var onSend: () -> Void
 
@@ -92,7 +118,7 @@ struct GrowingText: UIViewRepresentable {
         view.delegate = context.coordinator
         view.backgroundColor = .clear; view.font = .preferredFont(forTextStyle: .body); view.adjustsFontForContentSizeCategory = true
         view.textContainerInset = UIEdgeInsets(top: Self.inset, left: 0, bottom: Self.inset, right: 0); view.textContainer.lineFragmentPadding = 0
-        view.showsVerticalScrollIndicator = false; view.accessibilityLabel = "Message"; view.accessibilityIdentifier = "message"
+        view.showsVerticalScrollIndicator = false; view.accessibilityLabel = label; view.accessibilityIdentifier = label.lowercased(); view.takesKeyboard = takesKeyboard
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return view
     }
@@ -116,6 +142,11 @@ struct GrowingText: UIViewRepresentable {
 
     final class Field: UITextView {
         var onSend: () -> Void = {}
+        var takesKeyboard = false
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if takesKeyboard, window != nil { takesKeyboard = false; becomeFirstResponder() }
+        }
         override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
             let returns = presses.contains { $0.key?.keyCode == .keyboardReturnOrEnter && $0.key?.modifierFlags.isDisjoint(with: [.shift, .alternate]) == true }
             if returns, markedTextRange == nil { onSend() } else { super.pressesBegan(presses, with: event) }

@@ -4,12 +4,9 @@ import SwiftUI
 struct ThreadSummary: View {
     @Environment(\.theme) private var theme
     let chat: Chat, replies: Replies, now: Date
-    /// Nil where threads can't be opened yet. It then looks like what it is, something to read.
-    var open: (() -> Void)?
+    let open: () -> Void
 
-    var body: some View {
-        if let open { Button(action: open) { line }.buttonStyle(.plain).help("Open Thread") } else { line }
-    }
+    var body: some View { Button(action: open) { line }.buttonStyle(.plain).help("Open Thread") }
 
     /// Where there's little room the count stays, or that one wasn't sent.
     private var line: some View {
@@ -20,7 +17,7 @@ struct ThreadSummary: View {
     private func row(faces: Bool, time: Bool, count: Bool = true) -> some View {
         HStack(spacing: 6) {
             if faces, replies.count > 0 { ThreadFaces(authors: replies.from, chat: chat) }
-            if count, replies.count > 0 { Text(replies.label).font(.secondaryText.weight(replies.isUnread ? .semibold : .medium)).foregroundStyle(Color(open == nil ? theme.secondary : theme.accent)) }
+            if count, replies.count > 0 { Text(replies.label).font(.secondaryText.weight(replies.isUnread ? .semibold : .medium)).foregroundStyle(Color(theme.accent)) }
             if replies.hasFailed { Text(replies.notSent).font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.alert)) }
             if time { Text(ChatTime.brief(Date(milliseconds: replies.lastAt), now: now)).font(.detail).foregroundStyle(Color(theme.secondary)) }
             if replies.isUnread { Circle().fill(Color(theme.accent)).frame(width: 8, height: 8) }
@@ -35,12 +32,17 @@ struct NewReplies: View {
     /// The thread's first message.
     let first: Message
     let chat: Chat, now: Date, open: () -> Void
+    #if os(macOS)
+    private static let height: CGFloat = 24
+    #else
+    private static let height: CGFloat = 44
+    #endif
 
     var body: some View {
         Button(action: open) {
             // Where there's little room, what's new stays.
             ViewThatFits(in: .horizontal) { row(words, rest: true); row(words); row(news) }
-                .lineLimit(1).frame(height: 24).contentShape(Rectangle())
+                .lineLimit(1).frame(minHeight: Self.height).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help("Open Thread").accessibilityLabel("\(words), \(first.text.isEmpty ? first.gist : MessageBlock.spoken(first.text))").accessibilityHint("Opens the thread")
         .frame(maxWidth: Metrics.measure, alignment: .leading)

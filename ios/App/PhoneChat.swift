@@ -16,13 +16,14 @@ struct PhoneChat: View {
         let empty = chat.isJustYou && !talk.contains(where: \.isTalk)
         return ZStack {
             Color(theme.page).ignoresSafeArea()
-            if empty { JustYou(store: store, chat: chat) } else { Transcript(store: store, chat: chat, talk: talk) }
+            if empty { JustYou(store: store, chat: chat) } else { Transcript(store: store, chat: chat) }
         }
         .animation(motion.quick, value: empty)
         .safeAreaBar(edge: .bottom) {
             if chat.isActive { PhoneComposer(store: store, chat: chat) } else { Ended(store: store, chat: chat) }
         }
-        .navigationBarTitleDisplayMode(.inline)
+        // For the menu on a thread's back button. Here the one below is shown.
+        .navigationTitle(chat.title).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Button { store.showsInfo = true } label: {
@@ -62,45 +63,66 @@ private struct Roster: View {
     }
 }
 
-private struct Transcript: View {
+/// What was said in the chat, or in one thread.
+struct Transcript: View {
     @Environment(\.theme) private var theme
     @Environment(\.motion) private var motion
+    @Environment(\.dynamicTypeSize) private var type
     @Bindable var store: ChatStore
-    let chat: Chat, talk: [Message]
+    let chat: Chat
+    var thread: Message.ID?
     @State private var atBottom = true
     /// Stays at the end while words arrive, the keyboard opens or the box grows, until you scroll away yourself.
     @State private var follows = true
     private static let end = "end"
+    private var place: String { ChatStore.place(chat.id, thread) }
+    private var talk: [Message] { store.messages[place] ?? [] }
+    private var icon: CGFloat { thread == nil ? PhoneMessage.icon : 28 }
+    /// Where the words start. Very large text takes the whole width.
+    private var indent: CGFloat { type.isAccessibilitySize ? 0 : icon + PhoneMessage.gutter }
+    /// The newest few threads with something new. Their messages may be a long way up. The last message says so itself.
+    private var newReplies: [Message] {
+        thread == nil && chat.isActive ? Array(store.newReplies.filter { $0.id != talk.last(where: \.isTalk)?.id }.prefix(3)) : []
+    }
 
     var body: some View {
+        let talk = talk
         ScrollViewReader { proxy in
             ScrollView {
                 // Not lazy. A lazy stack guesses the height of rows it hasn't made, and with large text a chat could open past its end, on nothing.
                 // Messages come a page at a time, so there are never many more than someone asked for.
                 VStack(alignment: .leading, spacing: 0) {
-                    if store.hasEarlier[chat.id] == true {
-                        Button("Show Earlier Messages") {
-                            let top = talk.first?.id
-                            Task { await store.loadEarlier(chat.id); if let top { proxy.scrollTo(top, anchor: .top) } }
-                        }
-                        .font(.secondaryText.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
-                    }
+                    if thread == nil { earlier(proxy) }
                     ForEach(Array(talk.enumerated()), id: \.element.id) { i, message in
                         let before = i > 0 ? talk[i - 1] : nil
                         VStack(alignment: .leading, spacing: 0) {
+                            if thread != nil, i == 1 {
+                                let sent = max(talk[0].replies?.count ?? 0, talk.dropFirst().count { ($0.failed ?? "").isEmpty })
+                                if sent > 0 { divider(Replies.label(sent)) }
+                                earlier(proxy)
+                            }
                             if let before, !Calendar.current.isDate(before.date, inSameDayAs: message.date) { divider(ChatTime.day(message.date, now: store.now())) }
-                            if isFirstNew(message, before) { divider("New", accent: true) }
+                            if isFirstNew(message, before), thread == nil || i > 1 { divider("New", accent: true) }
                             row(message, before)
                         }
                         .id(message.id)
                         .modifier(Arriving(at: store.arrival?.id == message.id ? store.arrival?.at : nil))
                     }
-                    if let seen = seenBy, !seen.isEmpty { SeenBy(chat: chat, members: seen).padding(.leading, PhoneMessage.icon + PhoneMessage.gutter).padding(.top, 8) }
+                    if let seen = seenBy, !seen.isEmpty { SeenBy(chat: chat, members: seen).padding(.leading, indent).padding(.top, 8) }
+                    if !newReplies.isEmpty {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(newReplies) { first in NewReplies(first: first, chat: chat, now: store.now()) { store.openThread(first.threadID) } }
+                        }
+                        .padding(.leading, indent).padding(.top, 4).transition(.opacity)
+                    }
                     Color.clear.frame(height: 12).id(Self.end)
                 }
                 .padding(.horizontal, 16)
+                .animation(motion.quick, value: newReplies.map(\.id))
             }
             .defaultScrollAnchor(.bottom)
+            // A short thread starts under its title.
+            .defaultScrollAnchor(thread == nil ? .bottom : .top, for: .alignment)
             .defaultScrollAnchor(follows ? .bottom : nil, for: .sizeChanges)
             .scrollDismissesKeyboard(.interactively)
             .onScrollGeometryChange(for: Bool.self, of: Self.isAtEnd) { _, now in atBottom = now }
@@ -110,7 +132,7 @@ private struct Transcript: View {
             .onScrollPhaseChange { _, now, scroll in
                 if now == .idle { follows = Self.isAtEnd(scroll.geometry) } else if now == .interacting { follows = false }
             }
-            .onChange(of: atBottom, initial: true) { _, now in store.scrolled(toBottom: now) }
+            .onChange(of: atBottom, initial: true) { _, now in store.scrolled(toBottom: now, inThread: thread != nil) }
             .onChange(of: talk.last?.id) { before, _ in
                 guard before != nil else { return }
                 // Your own words always come into view. Someone else's don't pull you away from what you're reading.
@@ -120,9 +142,10 @@ private struct Transcript: View {
             .overlay(alignment: .bottomTrailing) {
                 ZStack {
                     if !atBottom, !follows {
-                        Button(chat.unread > 0 ? "New Messages" : "Latest", systemImage: "arrow.down") { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
+                        let new = thread == nil ? chat.unread > 0 : talk.first?.replies?.isUnread == true
+                        Button(new ? "New Messages" : "Latest", systemImage: "arrow.down") { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
                             .labelStyle(.iconOnly).font(.toolSymbol).buttonBorderShape(.circle).controlSize(.large)
-                            .modifier(FloatingButton(primary: chat.unread > 0))
+                            .modifier(FloatingButton(primary: new))
                             .padding(.trailing, 12).padding(.bottom, 8).transition(motion.rise)
                     }
                 }.animation(motion.quick, value: atBottom)
@@ -132,18 +155,34 @@ private struct Transcript: View {
 
     private static func isAtEnd(_ g: ScrollGeometry) -> Bool { g.contentOffset.y + g.contentInsets.top + g.containerSize.height >= g.contentSize.height - 12 }
 
+    @ViewBuilder private func earlier(_ proxy: ScrollViewProxy) -> some View {
+        if store.hasEarlier[place] == true {
+            Button(thread == nil ? "Show Earlier Messages" : "Show Earlier Replies") {
+                let top = talk.dropFirst(thread == nil ? 0 : 1).first?.id
+                Task { await store.loadEarlier(place); if let top { proxy.scrollTo(top, anchor: .top) } }
+            }
+            .font(.secondaryText.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
+        }
+    }
+
     @ViewBuilder private func row(_ message: Message, _ before: Message?) -> some View {
         if message.isTalk {
-            let continues = before.map { $0.isTalk && $0.replies == nil && $0.from?.id == message.from?.id && message.at - $0.at < 300_000 } ?? false
-            PhoneMessage(chat: chat, message: message, now: store.now(), continues: continues).padding(.top, before == nil ? 8 : continues ? 4 : 16)
+            // Someone going on keeps their name, unless it is the reply under the message that started the thread.
+            let apart = thread == nil ? message.replyTo != nil || before?.replies != nil : before?.id == talk.first?.id
+            let continues = before.map { $0.isTalk && $0.from?.id == message.from?.id && !apart && message.at - $0.at < 300_000 } ?? false
+            let canReply = thread == nil && chat.isActive && message.pos != nil
+            PhoneMessage(chat: chat, message: message, now: store.now(), continues: continues, icon: icon, repliesToPrevious: before?.id == message.replyTo?.id,
+                         inThread: thread != nil, onOpen: canReply || thread == nil && message.replies != nil ? { store.openThread(message.threadID) } : nil,
+                         onReply: canReply ? { store.reply(to: message.id) } : nil)
+                .padding(.top, before == nil ? 8 : continues ? 4 : 16)
         } else {
             Text(message.text).font(.secondaryText).foregroundStyle(Color(theme.secondary))
-                .padding(.leading, PhoneMessage.icon + PhoneMessage.gutter).padding(.top, 12)
+                .padding(.leading, indent).padding(.top, 12)
         }
     }
 
     private func isFirstNew(_ m: Message, _ before: Message?) -> Bool {
-        guard let from = store.newFrom[chat.id], let pos = m.pos, pos > from, let before else { return false }
+        guard let from = store.newFrom[place], let pos = m.pos, pos > from, let before else { return false }
         return (before.pos ?? .max) <= from
     }
 

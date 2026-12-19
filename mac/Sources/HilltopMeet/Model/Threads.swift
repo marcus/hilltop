@@ -57,7 +57,9 @@ extension ChatStore {
     /// Opens the thread a message is in, or starts one, ready to write in.
     public func reply(to id: Message.ID) {
         guard let chat = selection else { return }
-        openThread((messages[chat]?.first { $0.id == id })?.threadID ?? id)
+        let thread = (messages[chat]?.first { $0.id == id })?.threadID ?? id
+        replying = thread
+        openThread(thread)
     }
 
     /// Opens the newest message's thread, then the one before it each time it is asked again.

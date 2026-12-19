@@ -163,6 +163,35 @@ import XCTest
         await wait("a new message gets one") { store.newFrom["kart"] != nil }
     }
 
+    /// On an iPhone the thread is all you see. What is said in the chat behind it waits until you go back.
+    func testAThreadCoversTheChatOnAnIPhone() async throws {
+        let source = Sample.source(), store = ChatStore(source: source)
+        store.restsOnList = true; store.isWatching = true
+        let running = Task { await store.run() }
+        defer { running.cancel(); store.stop() }
+        await wait("it rests on its list") { store.phase == .ready && store.selection == nil }
+        try await source.say("The tuning is in.", as: member("Wren"), in: "kart", replyingTo: "k6")
+        store.show("kart")
+        await wait("opening the chat leaves the reply to find") { store.newReplies.map(\.id) == ["k6"] && store.selected?.unread == 1 }
+        store.reply(to: "k6")
+        await wait("opening its thread reads it") { store.selected?.unread == 0 && !store.hasNewReplies }
+
+        let read = try XCTUnwrap(store.selected?.me?.readTo)
+        try await source.say("Lunch?", as: member("Lee"), in: "kart")
+        await wait("it arrives behind the thread") { self.texts(store, "kart").last == "Lunch?" }
+        store.scrolled(toBottom: true)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(store.selected?.unread, 1, "nobody has seen it")
+        store.closeThread()
+        XCTAssertEqual(store.newFrom["kart"], read, "it is below a line when you're back")
+        await wait("and then read") { store.selected?.unread == 0 }
+
+        // The list leads to the chat again, and what you had typed in the thread is still there.
+        store.reply(to: "k6"); store.keep.drafts["kart/k6"] = "Half a thought"
+        store.selection = nil; store.show("kart")
+        XCTAssertNil(store.thread); XCTAssertEqual(store.keep.drafts["kart/k6"], "Half a thought")
+    }
+
     func testALongThreadLoadsEarlierRepliesUnderItsFirstMessage() async throws {
         let source = Sample.source(), lee = member("Lee")
         for i in 1...250 { try await source.say("Note \(i)", as: lee, in: "kart", replyingTo: "k2") }

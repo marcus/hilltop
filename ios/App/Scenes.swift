@@ -8,7 +8,7 @@ enum Scenes {
         let source: SampleSource
         switch scene {
         case "welcome", "join", "link": source = SampleSource()
-        case "long", "long-info": source = long()
+        case "long", "long-info", "crowded-replies": source = long()
         case "many": source = many()
         case "files": source = files()
         case "formatted": source = formatted()
@@ -42,16 +42,40 @@ enum Scenes {
             case "paused-info": store.show("kart"); store.setPaused("kart", true); store.showsInfo = true
             case "left": store.show("kart"); await store.leave()
             case "long", "many", "files", "formatted": store.show("kart")
-            case "replies":
-                store.show("kart")
-                for (id, name, text) in [("k5", "Lee", "Nice."), ("k5", "Robin", "That was the one I worried about."), ("k6", "Wren", "Done. It’s in build 49.")] {
-                    try? await source.say(text, as: Sample.room.first { $0.name == name }!, in: "kart", replyingTo: id)
+            case "new-replies", "crowded-replies": await answered(source); store.show("kart")
+            case "thread": store.show("kart"); store.openThread("k1")
+            case "thread-new": store.show("kart"); store.reply(to: "k5")
+            case "thread-new-replies": await answered(source); store.show("kart"); store.openThread("k1")
+            case "thread-draft":
+                store.show("kart"); store.reply(to: "k1"); store.keep.alsoToChat = ["kart/k1"]
+                store.keep.drafts["kart/k1"] = "Both, then. I’ll draw skid marks for the wide one and leave the old corner behind a ghost gate, so we can switch between them on Friday."
+            case "thread-failed":
+                store.show("kart"); store.reply(to: "k1"); store.keep.drafts["kart/k1"] = "Both, then."
+                await source.fail(with: ChatProblem(code: "failed", message: "Hilltop couldn’t save your message. Check that your iPhone isn’t full and try again."))
+                await store.send(in: "k1")
+            case "thread-long", "also-in-chat":
+                let lee = Sample.room.first { $0.name == "Lee" }!
+                try? await source.say("The wide corner is in build 49. Please try it.", as: lee, in: "kart", replyingTo: "k1", alsoToChat: true)
+                for i in 0..<14 {
+                    let text = i == 9 ? "This one passes:\n```\ncorner = { \"radius\": 11.0, \"camber\": 4 }\n```\nAnd it *keeps* the shortcut." : ["Lap \(i + 1) was clean.", "I missed the gate on lap \(i + 1), but only just. The camera turned a moment too late."][i % 2]
+                    try? await source.say(text, as: Sample.room.first { $0.name == ["Finch", "Juniper", "Robin"][i % 3] }!, in: "kart", replyingTo: "k1")
                 }
+                await store.load(); store.show("kart")
+                if scene == "thread-long" { store.openThread("k1") }
+            case "thread-ended": store.show("kart"); await store.leave(); store.openThread("k1")
             case "long-info": store.show("kart"); store.showsInfo = true
             default: break
             }
         }
         return store
+    }
+
+    /// Answers that came while you were away, in two threads whose messages are further up and in one under the last message.
+    private static func answered(_ source: SampleSource) async {
+        for (id, name, text) in [("k6", "Wren", "Done. It’s in build 49."), ("k5", "Robin", "That was the one I worried about."),
+                                 ("k1", "Lee", "I’ll have the corner by ten."), ("k1", "Lee", "Two versions of it, so we can compare.")] {
+            try? await source.say(text, as: Sample.room.first { $0.name == name }!, in: "kart", replyingTo: id)
+        }
     }
 
     /// A full page of talk, in messages of every length.

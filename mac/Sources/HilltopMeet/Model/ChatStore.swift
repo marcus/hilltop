@@ -32,10 +32,18 @@ public final class ChatStore {
     /// Your name and usual icon, as the command keeps them.
     public private(set) var profile = Profile(name: "", server: "")
     public private(set) var offlineServers: Set<String> = []
-    public var selection: Chat.ID? { didSet { if selection != oldValue { opened(); looked() } } }
+    public var selection: Chat.ID? {
+        didSet {
+            guard selection != oldValue else { return }
+            // The list leads to a chat, not back to a thread you had open in it.
+            if restsOnList, let oldValue, keep.threads[oldValue] != nil { keep.threads[oldValue] = nil }
+            opened(); looked()
+        }
+    }
     public var search = ""
-    /// An iPhone rests on its list, with no chat open. A Mac always has one open beside it.
+    /// An iPhone shows one thing at a time. It rests on its list, a chat covers that, and a thread covers the chat. A Mac has them beside each other.
     public var restsOnList = false
+    private var isCovered: Bool { restsOnList && thread != nil }
     public var keep: Keepsake { didSet { if keep != oldValue { scheduleSave() } } }
     public var joining: Joining? { didSet { if joining == nil { looked() } } }
     /// Moving through the list with the arrow keys, which keeps the keyboard there instead of in the message box.
@@ -54,6 +62,8 @@ public final class ChatStore {
     public internal(set) var problemThread: Message.ID?
     /// Goes up each time a thread is asked for, so that its message box takes the keyboard even if it was open already.
     public private(set) var asked = 0
+    /// The thread you chose to reply in. On an iPhone only that one opens with the keyboard up, since you may be there to read.
+    @ObservationIgnored var replying: Message.ID?
     /// The window is in front, so what is on screen is being read.
     public var isWatching = false { didSet { if isWatching { markRead(); markThreadRead(); looked() } } }
     /// The message box files are being chosen for, by its `place`.
@@ -331,7 +341,7 @@ public final class ChatStore {
                 }
             } catch {
                 // A thread that is no longer here, as after being let back in.
-                if thread != nil, keep.threads[id] == thread, ChatProblem.of(error).code == "no_message" { keep.threads[id] = nil }
+                if thread != nil, keep.threads[id] == thread, ChatProblem.of(error).code == "no_message" { if id == selection { closeThread() } else { keep.threads[id] = nil } }
             }
         } while reloadAgain.contains(place)
         reloading.remove(place)
@@ -370,7 +380,16 @@ public final class ChatStore {
         keep.threads[chat] = id
         enter()
     }
-    public func closeThread() { if let chat = selection, keep.threads[chat] != nil { keep.threads[chat] = nil } }
+    public func closeThread() {
+        guard let chat = selection, keep.threads[chat] != nil else { return }
+        keep.threads[chat] = nil
+        if restsOnList { uncovered() }
+    }
+    /// What was said in the chat while a thread covered it is new to you when you're back.
+    private func uncovered() {
+        if let chat = selected, let me = chat.me, chat.unread > 0, firstNew(in: chat.id, after: me.readTo) != nil { newFrom[chat.id] = me.readTo }
+        markRead()
+    }
     /// What Esc does in a message box.
     func closePanel() { closeThread(); showsInfo = false }
 
@@ -414,7 +433,7 @@ public final class ChatStore {
     /// The latest reading on its way. A mark made now waits for it, or it would be taken away again.
     @ObservationIgnored private var reading: Task<Void, Never>?
     private func markRead() {
-        guard isWatching, atBottom, joining == nil, !starting, let chat = selected, chat.isActive, let me = chat.me, messages[chat.id] != nil,
+        guard isWatching, atBottom, !isCovered, joining == nil, !starting, let chat = selected, chat.isActive, let me = chat.me, messages[chat.id] != nil,
               chat.head > me.readTo else { return }
         reading = Task { if let after = try? await source.read(chat.id, to: chat.head) { merge(after) } }
     }

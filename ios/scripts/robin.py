@@ -18,7 +18,8 @@ with open(link_file, "w") as out:
     out.write(run("invite", chat, "--history", "all")["url"])
 
 answers = {"Hello from my phone": (0, "Hi Sam, good to see you"), "is the corner fixed?": (0, "Yes, it is fixed"),
-           "Back in a minute": (6, "Said while you were away")}
+           "Back in a minute": (6, "Said while you were away"), "Where does the windmill go?": (0, "Beside the last corner")}
+in_thread = {"Where does the windmill go?"}
 heard = set()
 listener = subprocess.Popen([*base, "listen", "--json"], stdout=subprocess.PIPE, text=True)
 for line in listener.stdout:
@@ -30,5 +31,5 @@ for line in listener.stdout:
     for said, (pause, answer) in answers.items():
         if said in message.get("text", ""):
             time.sleep(pause)
-            run("send", chat, answer)
+            run("send", chat, answer, *(["--reply", message["id"]] if said in in_thread else []))
             print(f"{message['from']['label']}: {message['text']} -> {answer}", flush=True)

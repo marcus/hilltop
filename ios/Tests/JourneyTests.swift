@@ -20,7 +20,7 @@ import XCTest
         appears(app.staticTexts["It’s just you here"], "a new chat")
 
         // A friend's link, typed into the app.
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        back()
         tap(app.buttons["New Chat"])
         tap(app.buttons["Have a link? Join a chat"])
         let field = app.textFields["Paste your link"]
@@ -42,6 +42,38 @@ import XCTest
         hears("Yes, it is fixed")
         XCTAssertEqual(box.value as? String, "", "the box empties when its words are sent")
         keep("chat")
+
+        // An answer that is only in a thread. The chat says so, and stays unread until the thread has been opened.
+        say("Where does the windmill go?", in: box)
+        hears("1 reply, 1 new")
+        back()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tiny Kart'")).firstMatch
+        appears(row, "the list"); XCTAssertEqual(row.value as? String, "1 unread")
+        row.tap()
+        hears("1 reply, 1 new")
+        element("Where does the windmill go?").tap()
+        hears("Beside the last corner")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "you came to read")
+        keep("thread")
+        let reply = app.textViews["reply"]
+        reply.tap(); reply.typeText("Then it can be a landmark")
+        tap(app.descendants(matching: .any)["Also send to chat"].firstMatch)
+        app.buttons["Send"].tap()
+        hears("Then it can be a landmark")
+        XCTAssertEqual(reply.value as? String, "", "the box empties")
+        back()
+        hears("replying to You, Where does the windmill go?, Then it can be a landmark")
+        hears("2 replies"); XCTAssertFalse(element("1 new").exists)
+        keep("thread-and-chat")
+        // A long press replies too, with the keyboard up.
+        element("Yes, it is fixed").press(forDuration: 1)
+        tap(app.buttons["Reply in Thread"])
+        appears(reply, "the thread"); appears(app.keyboards.firstMatch, "the keyboard")
+        reply.typeText("Thank you")
+        back(); back()
+        appears(row, "the list"); XCTAssertEqual(row.value as? String, "", "everything has been read")
+        row.tap()
+        appears(box, "the chat, not the thread")
 
         // Agents can be paused in Chat Info and resumed above the message box.
         app.navigationBars.buttons["Chat Info"].firstMatch.tap()
@@ -100,7 +132,7 @@ import XCTest
     /// Colors are tested with the palette, and large text with pictures. Apple's versions of those also stop at words passing under a bar.
     func testEveryoneCanUseIt() throws {
         var found: [String] = []
-        for scene in ["welcome", "join", "list", "chat", "info", "new", "left", "settings"] {
+        for scene in ["welcome", "join", "list", "chat", "new-replies", "thread", "info", "new", "left", "settings"] {
             app.launchEnvironment["HILLTOP_SCENE"] = scene
             app.launch()
             _ = app.staticTexts["never there"].waitForExistence(timeout: 1.5)
@@ -135,23 +167,24 @@ import XCTest
         var wrong: [String] = []
         for (look, size) in [(XCUIDevice.Appearance.light, "L"), (.dark, "AccessibilityXXXL")] {
             XCUIDevice.shared.appearance = look
-            for scene in ["many", "full-list", "long-info", "settings"] {
+            for scene in ["many", "thread-long", "full-list", "long-info", "settings"] {
                 app.launchEnvironment["HILLTOP_SCENE"] = scene
                 app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
                 app.launch()
                 _ = app.staticTexts["never there"].waitForExistence(timeout: 1.5)
                 // A chat opens at its end, and everything else at its top.
-                if scene == "many" { app.swipeDown() } else { app.swipeUp() }
-                let bar = app.navigationBars.allElementsBoundByIndex.last!, box = scene == "many" ? app.textViews["message"] : app.searchFields.firstMatch
+                let talk = scene == "many" || scene == "thread-long"
+                if talk { app.swipeDown() } else { app.swipeUp() }
+                let bar = app.navigationBars.allElementsBoundByIndex.last!, box = talk ? app.textViews[scene == "many" ? "message" : "reply"] : app.searchFields.firstMatch
                 var parts = [("title", bar.frame)]
                 // The very edge of the glass catches some light from words beside it.
-                if ["many", "full-list"].contains(scene) { parts.append(("box", box.frame.insetBy(dx: 2, dy: 2))) }
+                if talk || scene == "full-list" { parts.append(("box", box.frame.insetBy(dx: 2, dy: 2))) }
                 let name = "scrolled-\(scene)-\(look == .light ? "light" : "dark")"
                 let one = app.screenshot()
                 keep(name, of: one)
                 for distance in [23.0, 41] {
                     let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.6))
-                    from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: scene == "many" ? distance : -distance)), withVelocity: .slow, thenHoldForDuration: 0.3)
+                    from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: talk ? distance : -distance)), withVelocity: .slow, thenHoldForDuration: 0.3)
                     _ = app.staticTexts["never there"].waitForExistence(timeout: 0.8)
                     let two = app.screenshot()
                     for (what, frame) in parts {
@@ -164,20 +197,40 @@ import XCTest
         XCTAssertEqual(wrong, [])
     }
 
+    /// With the keyboard up there is less room, and what was said last still shows right above it.
+    func testWordsShowAboveTheKeyboard() throws {
+        for (scene, field) in [("chat", "message"), ("thread", "reply"), ("thread-long", "reply"), ("full-list", "")] {
+            app.launchEnvironment["HILLTOP_SCENE"] = scene
+            app.launch()
+            let box = field.isEmpty ? app.searchFields.firstMatch : app.textViews[field]
+            appears(box, scene); box.tap()
+            appears(app.keyboards.firstMatch, "the keyboard")
+            _ = app.staticTexts["never there"].waitForExistence(timeout: 1)
+            let shot = app.screenshot(), above = CGRect(x: 16, y: box.frame.minY - 100, width: app.frame.width - 32, height: 80)
+            keep("keyboard-\(scene)", of: shot)
+            XCTAssertGreaterThan(Self.inked(shot.image, in: above), 0.02, "\(scene): nothing shows above the keyboard")
+        }
+    }
+
+    /// How much of one part isn't plain page, from 0 to 1.
+    private static func inked(_ image: UIImage, in part: CGRect) -> Double {
+        let bytes = pixels(image, in: part)
+        return bytes.isEmpty ? 0 : Double(stride(from: 0, to: bytes.count, by: 4).count { bytes[$0] < 160 }) / Double(bytes.count / 4)
+    }
+
     /// How much of one part differs between two pictures, from 0 to 1. A glass button's shadow changes a little with the page, by about 12 of 255.
     private static func changed(_ one: UIImage, _ two: UIImage, in part: CGRect) -> Double {
-        func pixels(_ image: UIImage) -> [UInt8] {
-            let box = CGRect(x: part.minX * image.scale, y: part.minY * image.scale, width: part.width * image.scale, height: part.height * image.scale).integral
-            guard let cut = image.cgImage?.cropping(to: box) else { return [] }
-            var bytes = [UInt8](repeating: 0, count: cut.width * cut.height * 4)
-            let space = CGColorSpaceCreateDeviceRGB()
-            CGContext(data: &bytes, width: cut.width, height: cut.height, bitsPerComponent: 8, bytesPerRow: cut.width * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
-                .draw(cut, in: CGRect(x: 0, y: 0, width: cut.width, height: cut.height))
-            return bytes
-        }
-        let a = pixels(one), b = pixels(two)
+        let a = pixels(one, in: part), b = pixels(two, in: part)
         guard !a.isEmpty, a.count == b.count else { return 1 }
         return Double(zip(a, b).count { abs(Int($0) - Int($1)) > 24 }) / Double(a.count)
+    }
+    private static func pixels(_ image: UIImage, in part: CGRect) -> [UInt8] {
+        let box = CGRect(x: part.minX * image.scale, y: part.minY * image.scale, width: part.width * image.scale, height: part.height * image.scale).integral
+        guard let cut = image.cgImage?.cropping(to: box) else { return [] }
+        var bytes = [UInt8](repeating: 0, count: cut.width * cut.height * 4)
+        CGContext(data: &bytes, width: cut.width, height: cut.height, bitsPerComponent: 8, bytesPerRow: cut.width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+            .draw(cut, in: CGRect(x: 0, y: 0, width: cut.width, height: cut.height))
+        return bytes
     }
 
     private func putAway() {
@@ -185,13 +238,14 @@ import XCTest
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)
     }
     private func say(_ words: String, in box: XCUIElement) { box.tap(); box.typeText(words); app.buttons["Send"].tap(); hears(words) }
+    private func back() { app.navigationBars.buttons.element(boundBy: 0).tap() }
     private func tap(_ it: XCUIElement) { appears(it, it.description); it.tap() }
     private func appears(_ it: XCUIElement, _ what: String) { XCTAssertTrue(it.waitForExistence(timeout: 15), "\(what) never came") }
     /// A message is one element that reads who, what and when.
     private func hears(_ words: String) {
-        let found = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
-        XCTAssertTrue(found.waitForExistence(timeout: 20), "“\(words)” never came")
+        XCTAssertTrue(element(words).waitForExistence(timeout: 20), "“\(words)” never came")
     }
+    private func element(_ words: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch }
     private func keep(_ name: String, of shot: XCUIScreenshot? = nil) {
         let picture = XCTAttachment(screenshot: shot ?? app.screenshot()); picture.name = name; picture.lifetime = .keepAlways; add(picture)
     }

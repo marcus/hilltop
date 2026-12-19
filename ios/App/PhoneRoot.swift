@@ -39,7 +39,16 @@ private struct ChatList: View {
 
     @State private var settings = Self.startsInSettings
 
-    private var path: Binding<[Chat.ID]> { Binding { store.selection.map { [$0] } ?? [] } set: { store.selection = $0.last } }
+    /// What is on top of the list.
+    private enum Step: Hashable { case chat(Chat.ID), thread(Message.ID, in: Chat.ID) }
+    private var path: Binding<[Step]> {
+        Binding {
+            guard let chat = store.selection else { return [] }
+            return [.chat(chat)] + (store.thread.map { [.thread($0, in: chat)] } ?? [])
+        } set: { left in
+            if left.isEmpty { store.selection = nil } else if left.count == 1 { store.closeThread() }
+        }
+    }
     private var arriving: Binding<Bool> {
         Binding { store.starting || store.joining != nil } set: { if !$0 { store.starting = false; store.joining = nil } }
     }
@@ -83,7 +92,12 @@ private struct ChatList: View {
                 ToolbarSpacer(.fixed, placement: .bottomBar)
                 ToolbarItem(placement: .bottomBar) { Button("New Chat", systemImage: "square.and.pencil") { store.beginStarting() }.tint(Color(theme.ink)) }
             }
-            .navigationDestination(for: Chat.ID.self) { PhoneChat(store: store, id: $0) }
+            .navigationDestination(for: Step.self) { step in
+                switch step {
+                case .chat(let id): PhoneChat(store: store, id: id)
+                case .thread(let thread, let id): PhoneThread(store: store, id: id, thread: thread)
+                }
+            }
         }
         .sheet(isPresented: $settings) { PhoneSettings(store: store) }
         // iOS shows one sheet at a time. A link you tapped matters more than what was left open.
