@@ -10,10 +10,13 @@ import (
 	"io"
 	"math/big"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/marcus/hilltop/internal/meet/proto"
 )
 
 // Email is one outgoing transactional message.
@@ -124,11 +127,18 @@ func CloudflareMailerFromEnv() (*CloudflareMailer, error) {
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("email is half set up: %s missing", strings.Join(missing, ", "))
 	}
+	from = proto.NormalizeEmail(from)
+	if !proto.ValidEmail(from) {
+		return nil, fmt.Errorf("invalid %s", EnvCloudflareEmailFrom)
+	}
 	name := get(EnvEmailFromName)
 	if name == "" {
 		name = "Hilltop"
 	}
-	replyTo := get(EnvEmailReplyTo)
+	replyTo := proto.NormalizeEmail(get(EnvEmailReplyTo))
+	if replyTo != "" && !proto.ValidEmail(replyTo) {
+		return nil, fmt.Errorf("invalid %s", EnvEmailReplyTo)
+	}
 	return NewCloudflareMailer(account, token, from, name, replyTo), nil
 }
 
@@ -162,8 +172,8 @@ func (m *CloudflareMailer) Send(ctx context.Context, msg Email) error {
 	if err != nil {
 		return &MailError{Message: "cloudflare email: could not encode request"}
 	}
-	url := fmt.Sprintf("%s/accounts/%s/email/sending/send", m.baseURL, m.accountID)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
+	endpoint := fmt.Sprintf("%s/accounts/%s/email/sending/send", m.baseURL, url.PathEscape(m.accountID))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
 		return &MailError{Message: "cloudflare email: invalid request"}
 	}

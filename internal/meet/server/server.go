@@ -37,13 +37,18 @@ type Server struct {
 	// email recovery cleanly.
 	Mailer Mailer
 
-	epoch     string
-	hub       hub
-	transfers transfers
-	pieces    gate
-	mailWG    sync.WaitGroup
-	mu        sync.Mutex
-	rates     map[string]*rate
+	epoch      string
+	hub        hub
+	transfers  transfers
+	pieces     gate
+	mailMu     sync.Mutex
+	mailClosed bool
+	mailWG     sync.WaitGroup
+	mailSem    chan struct{}
+	mailCtx    context.Context
+	mailCancel context.CancelFunc
+	mu         sync.Mutex
+	rates      map[string]*rate
 }
 
 func New(store Store) (*Server, error) {
@@ -51,8 +56,10 @@ func New(store Store) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	mailCtx, mailCancel := context.WithCancel(context.Background())
 	s := &Server{Store: store, Now: time.Now, epoch: epoch, rates: map[string]*rate{}, StreamsPerAddress: StreamsPerAddress, BodyTime: BodyTime,
-		Blobs: store.Blobs(), FilesSpace: FilesSpace, DiskReserve: DiskReserve, PieceTime: PieceTime}
+		Blobs: store.Blobs(), FilesSpace: FilesSpace, DiskReserve: DiskReserve, PieceTime: PieceTime,
+		mailSem: make(chan struct{}, MaxConcurrentResetEmails), mailCtx: mailCtx, mailCancel: mailCancel}
 	s.hub.chats, s.hub.accounts, s.hub.addresses = map[string]map[*listener]chatSub{}, map[string]map[*listener]string{}, map[string]int{}
 	return s, nil
 }
@@ -122,19 +129,21 @@ func (s *Server) Handler() http.Handler {
 // Serve runs until ctx ends.
 func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 	h := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	serveCtx, stopServe := context.WithCancel(ctx)
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		s.sweepFiles()
 		sweep := time.NewTicker(time.Minute)
 		defer sweep.Stop()
 		filesTick := 0
 		for {
 			select {
-			case <-ctx.Done():
+			case <-serveCtx.Done():
 				sc, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 				defer cancel()
 				s.hub.closeAll()
 				h.Shutdown(sc)
-				s.mailWG.Wait()
 				return
 			case <-sweep.C:
 				s.Store.Sweep(s.now())
@@ -146,8 +155,12 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 			}
 		}
 	}()
-	if err := h.Serve(l); !errors.Is(err, http.ErrServerClosed) {
-		return err
+	serveErr := h.Serve(l)
+	stopServe()
+	<-done
+	s.stopMail(2 * time.Second)
+	if !errors.Is(serveErr, http.ErrServerClosed) {
+		return serveErr
 	}
 	return nil
 }

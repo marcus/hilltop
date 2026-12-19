@@ -114,4 +114,6 @@ const (
 	ResetVerifiesPerTenMinutes      = 15
 	ResetVerifiesPerIDPerTenMinutes = 10
 	ResetFinishesPerTenMinutes      = 10
+	// Concurrent asynchronous password-reset email sends allowed in flight.
+	MaxConcurrentResetEmails = 16
 )

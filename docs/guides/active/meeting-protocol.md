@@ -100,7 +100,7 @@ Usernames are 3 to 30 lowercase ASCII characters from `a-z0-9._-`. Passwords are
 | `POST /v1/accounts/login` `{username, proof, device_name?, device_kind?}` | Registers a new device on the account and returns the same response as account creation. Unknown usernames and wrong passwords both return `401 no_match`. |
 | `GET /v1/devices` | Lists active devices for the caller's account (`{devices, devices_rev}`). |
 | `DELETE /v1/devices/current` | Passwordless self sign-out. Revokes the current device, closes its open links and closes its open streams immediately. |
-| `DELETE /v1/devices/{id}` `{proof, new_password?}` | Removes another device (requiring the current password proof) and optionally updates the password verifier and wrapped `vault_key` in the same transaction. Closes its open links and streams immediately. |
+| `DELETE /v1/devices/{id}` `{proof, new_password?}` | Removes another device (requiring the current password proof) and optionally updates the password verifier and wrapped `vault_key` in the same transaction (also clearing any pending reset codes or tokens). Closes its open links and streams immediately. |
 | `PUT /v1/accounts/password` `{proof, salt, kdf, new_proof, wrapped_vault_key}` | Changes the account password after verifying the current proof. Clears any pending reset codes or tokens. |
 | `GET /v1/accounts/email` | Returns `{email?, enabled}`: the account's verified recovery email (if set) and whether email sending is configured on the server. |
 | `POST /v1/accounts/email/start` `{email}` | Emails a fresh 6-digit verification code (10-minute expiry). Returns `409 email_taken` if another account owns the email, `503 email_unavailable` if email is disabled, or `502 email_failed` if delivery fails. |

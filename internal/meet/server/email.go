@@ -361,12 +361,14 @@ func (s *Server) startAddEmail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	codeID, err := s.Store.StartAddEmail(bearer, email, cryptokit.Hash(code), s.now())
+	if err == nil || isCode(err, proto.ErrEmailTaken) {
+		s.over(r, "email-start-ip", EmailStartsPerHour, time.Hour, true)
+		s.overKey("email-start-acc "+accountID, EmailStartsPerAccountPerHour, time.Hour, true)
+	}
 	if err != nil {
 		s.reply(w, nil, err)
 		return
 	}
-	s.over(r, "email-start-ip", EmailStartsPerHour, time.Hour, true)
-	s.overKey("email-start-acc "+accountID, EmailStartsPerAccountPerHour, time.Hour, true)
 	if err := s.Mailer.Send(r.Context(), addEmailMessage(email, code)); err != nil {
 		_ = s.Store.DeleteEmailCode(codeID)
 		log.Printf("email verification send failed: %s", mailLogMessage(err))
@@ -437,7 +439,7 @@ func (s *Server) startPasswordReset(w http.ResponseWriter, r *http.Request) {
 		s.reply(w, nil, err)
 		return
 	}
-	_, toEmail, found, err := s.Store.StartPasswordReset(id, cryptokit.Hash(code), s.now())
+	codeID, toEmail, found, err := s.Store.StartPasswordReset(id, cryptokit.Hash(code), s.now())
 	if err != nil {
 		s.reply(w, nil, err)
 		return
@@ -445,19 +447,81 @@ func (s *Server) startPasswordReset(w http.ResponseWriter, r *http.Request) {
 	if found {
 		// Send asynchronously so response timing and status are identical
 		// whether or not the identifier exists or has a recovery email.
-		msg := resetPasswordMessage(toEmail, code)
-		mailer := s.Mailer
-		s.mailWG.Add(1)
-		go func() {
-			defer s.mailWG.Done()
-			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-			defer cancel()
-			if err := mailer.Send(ctx, msg); err != nil {
-				log.Printf("password reset email send failed: %s", mailLogMessage(err))
-			}
-		}()
+		s.dispatchResetEmail(codeID, resetPasswordMessage(toEmail, code))
 	}
 	s.reply(w, struct{}{}, nil)
+}
+
+func (s *Server) dispatchResetEmail(codeID string, msg Email) {
+	s.mailMu.Lock()
+	if s.mailClosed {
+		s.mailMu.Unlock()
+		_ = s.Store.DeleteEmailCode(codeID)
+		return
+	}
+	if s.mailSem == nil {
+		s.mailSem = make(chan struct{}, MaxConcurrentResetEmails)
+	}
+	if s.mailCtx == nil {
+		s.mailCtx, s.mailCancel = context.WithCancel(context.Background())
+	}
+	select {
+	case s.mailSem <- struct{}{}:
+	default:
+		s.mailMu.Unlock()
+		_ = s.Store.DeleteEmailCode(codeID)
+		log.Printf("password reset email dropped: send queue full")
+		return
+	}
+	s.mailWG.Add(1)
+	parentCtx := s.mailCtx
+	mailer := s.Mailer
+	s.mailMu.Unlock()
+
+	go func() {
+		defer s.mailWG.Done()
+		defer func() { <-s.mailSem }()
+		ctx, cancel := context.WithTimeout(parentCtx, 20*time.Second)
+		defer cancel()
+		if err := mailer.Send(ctx, msg); err != nil {
+			_ = s.Store.DeleteEmailCode(codeID)
+			log.Printf("password reset email send failed: %s", mailLogMessage(err))
+		}
+	}()
+}
+
+// stopMail stops accepting new async reset emails, gives in-flight sends up to
+// grace to finish before cancelling their context, and waits for all send
+// goroutines (including any cleanup writes) to exit.
+func (s *Server) stopMail(grace time.Duration) {
+	s.mailMu.Lock()
+	s.mailClosed = true
+	cancel := s.mailCancel
+	s.mailMu.Unlock()
+
+	if cancel == nil {
+		s.mailWG.Wait()
+		return
+	}
+	finished := make(chan struct{})
+	go func() {
+		s.mailWG.Wait()
+		close(finished)
+	}()
+	if grace <= 0 {
+		cancel()
+		<-finished
+		return
+	}
+	timer := time.NewTimer(grace)
+	defer timer.Stop()
+	select {
+	case <-finished:
+		cancel()
+	case <-timer.C:
+		cancel()
+		<-finished
+	}
 }
 
 func (s *Server) verifyPasswordReset(w http.ResponseWriter, r *http.Request) {

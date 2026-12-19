@@ -8,11 +8,14 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -41,6 +44,7 @@ func newEmailWorld(t *testing.T) (*accountWorld, *RecordingMailer) {
 	w := newAccountWorld(t)
 	m := NewRecordingMailer()
 	w.srv.Mailer = m
+	t.Cleanup(func() { w.srv.stopMail(time.Second) })
 	return w, m
 }
 
@@ -112,6 +116,21 @@ func TestCloudflareMailerRequestAndErrors(t *testing.T) {
 	}
 	if strings.Contains(m.Describe(), "secret-token-xyz") {
 		t.Fatalf("Describe leaked token: %s", m.Describe())
+	}
+
+	// Account ID is path-escaped in request URL.
+	var escapedPath string
+	ps := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		escapedPath = r.URL.EscapedPath()
+		_, _ = w.Write([]byte(`{"success":true,"errors":[],"result":{}}`))
+	}))
+	defer ps.Close()
+	pm := NewCloudflareMailer("acct/one", "tok", "noreply@example.org", "Hilltop", "").WithBaseURL(ps.URL)
+	if err := pm.Send(context.Background(), Email{To: "robin@example.org", Subject: "s", Text: "t", HTML: "h"}); err != nil {
+		t.Fatalf("Send with special accountID failed: %v", err)
+	}
+	if escapedPath != "/accounts/acct%2Fone/email/sending/send" {
+		t.Fatalf("expected path-escaped account ID, got %q", escapedPath)
 	}
 
 	// Without reply_to, field is omitted.
@@ -190,6 +209,17 @@ func TestCloudflareMailerFromEnv(t *testing.T) {
 	m, err = CloudflareMailerFromEnv()
 	if err != nil || m.fromName != "Team Room" || m.replyTo != "reply@example.org" {
 		t.Fatalf("unexpected custom config: %+v %v", m, err)
+	}
+
+	// Invalid CLOUDFLARE_EMAIL_FROM and HILLTOP_EMAIL_REPLY_TO fail fast without echoing values.
+	t.Setenv(EnvCloudflareEmailFrom, "not-an-email-secret")
+	if _, err := CloudflareMailerFromEnv(); err == nil || !strings.Contains(err.Error(), EnvCloudflareEmailFrom) || strings.Contains(err.Error(), "not-an-email-secret") {
+		t.Fatalf("expected invalid from error without value leak, got %v", err)
+	}
+	t.Setenv(EnvCloudflareEmailFrom, "hi@example.org")
+	t.Setenv(EnvEmailReplyTo, "bad-reply-secret")
+	if _, err := CloudflareMailerFromEnv(); err == nil || !strings.Contains(err.Error(), EnvEmailReplyTo) || strings.Contains(err.Error(), "bad-reply-secret") {
+		t.Fatalf("expected invalid reply_to error without value leak, got %v", err)
 	}
 }
 
@@ -493,5 +523,176 @@ func TestEmailLifecycleNonDisclosureLimitsAndRestore(t *testing.T) {
 	}
 	if err := w.db.db.QueryRow(`SELECT COUNT(*) FROM email_codes WHERE account_id=?`, alice.AccountID).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("expected DELETE email to clear pending codes, got count=%d err=%v", n, err)
+	}
+}
+
+func TestStartAddEmailRateLimitsTakenProbes(t *testing.T) {
+	w, mailer := newEmailWorld(t)
+	alice, aliceVK := makeAccountWithKey(t, w, "alice", "alice-pw")
+	bob, _ := makeAccountWithKey(t, w, "bob", "bob-pw")
+	carol, _ := makeAccountWithKey(t, w, "carol", "carol-pw")
+	dave, _ := makeAccountWithKey(t, w, "dave", "dave-pw")
+	eve, _ := makeAccountWithKey(t, w, "eve", "eve-pw")
+
+	// Verify Alice's email first.
+	if st, code := w.req("POST", "/v1/accounts/email/start", alice.DeviceToken, "198.51.100.1", proto.EmailStartRequest{Email: "alice@example.org"}, nil); st != 200 {
+		t.Fatalf("alice start failed: %d %s", st, code)
+	}
+	code := extractCode(t, mailer.WaitFor(1, time.Second)[0])
+	if st, c := w.req("POST", "/v1/accounts/email/confirm", alice.DeviceToken, "198.51.100.1", proto.EmailConfirmRequest{
+		Email: "alice@example.org", Code: code, VaultKey: aliceVK,
+	}, nil); st != 200 {
+		t.Fatalf("alice confirm failed: %d %s", st, c)
+	}
+
+	// Per-account limit: Bob hits email_taken EmailStartsPerAccountPerHour times, then 429.
+	for i := range EmailStartsPerAccountPerHour {
+		st, c := w.req("POST", "/v1/accounts/email/start", bob.DeviceToken, "203.0.113.1", proto.EmailStartRequest{Email: "alice@example.org"}, nil)
+		if st != http.StatusConflict || c != proto.ErrEmailTaken {
+			t.Fatalf("bob probe %d expected 409 email_taken, got %d %s", i+1, st, c)
+		}
+	}
+	if st, c := w.req("POST", "/v1/accounts/email/start", bob.DeviceToken, "203.0.113.2", proto.EmailStartRequest{Email: "alice@example.org"}, nil); st != http.StatusTooManyRequests || c != proto.ErrLimited {
+		t.Fatalf("bob probe %d expected 429 rate_limited, got %d %s", EmailStartsPerAccountPerHour+1, st, c)
+	}
+
+	// Per-IP limit across accounts: Carol (5) + Dave (5) fill EmailStartsPerHour (10), Eve hits 429.
+	sharedIP := "203.0.113.8"
+	for _, acc := range []proto.AccountAuthResponse{carol, dave} {
+		for i := range EmailStartsPerAccountPerHour {
+			st, c := w.req("POST", "/v1/accounts/email/start", acc.DeviceToken, sharedIP, proto.EmailStartRequest{Email: "alice@example.org"}, nil)
+			if st != http.StatusConflict || c != proto.ErrEmailTaken {
+				t.Fatalf("shared-ip probe %d expected 409 email_taken, got %d %s", i+1, st, c)
+			}
+		}
+	}
+	if st, c := w.req("POST", "/v1/accounts/email/start", eve.DeviceToken, sharedIP, proto.EmailStartRequest{Email: "alice@example.org"}, nil); st != http.StatusTooManyRequests || c != proto.ErrLimited {
+		t.Fatalf("eve shared-ip probe expected 429 rate_limited, got %d %s", st, c)
+	}
+}
+
+type blockingMailer struct {
+	started    chan struct{}
+	once       sync.Once
+	cancelled  atomic.Bool
+	sendExited atomic.Bool
+}
+
+func (b *blockingMailer) Send(ctx context.Context, _ Email) error {
+	b.once.Do(func() { close(b.started) })
+	<-ctx.Done()
+	b.cancelled.Store(true)
+	time.Sleep(30 * time.Millisecond)
+	b.sendExited.Store(true)
+	return ctx.Err()
+}
+
+func (b *blockingMailer) Describe() string { return "blocking (tests)" }
+
+func TestAsyncResetEmailShutdownAndBounds(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "server")
+	db, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	srv, err := New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.TrustProxy = true
+	bm := &blockingMailer{started: make(chan struct{})}
+	srv.Mailer = bm
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	serveDone := make(chan error, 1)
+	go func() { serveDone <- srv.Serve(ctx, ln) }()
+
+	baseURL := "http://" + ln.Addr().String()
+	doPost := func(path, ip string, body any) int {
+		b, _ := json.Marshal(body)
+		req, _ := http.NewRequest(http.MethodPost, baseURL+path, bytes.NewReader(b))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Forwarded-For", ip)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return 0
+		}
+		defer resp.Body.Close()
+		_, _ = io.ReadAll(resp.Body)
+		return resp.StatusCode
+	}
+
+	// Create an account with verified email + recovery_vault_key directly.
+	salt := cryptokit.Random(cryptokit.PasswordSaltSize)
+	proof, wrapKey, err := cryptokit.StretchPassword("pw", salt, fastTestKDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vk := cryptokit.Random(cryptokit.KeySize)
+	wrapped, _ := cryptokit.Seal(wrapKey, vk, "w")
+	auth, err := db.CreateAccount(proto.CreateAccountRequest{
+		Username: "alice", Salt: salt, KDF: fastTestKDF.Encode(),
+		Proof: hex.EncodeToString(proof), WrappedVaultKey: wrapped,
+	}, time.Now().UnixMilli())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.db.Exec(`UPDATE accounts SET email='alice@example.org', recovery_vault_key=? WHERE id=?`, vk, auth.AccountID); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Semaphore saturation drops cleanly and deletes codeID.
+	for range MaxConcurrentResetEmails {
+		srv.mailSem <- struct{}{}
+	}
+	if st := doPost("/v1/accounts/reset/start", "198.51.100.1", proto.ResetStartRequest{Identifier: "alice"}); st != http.StatusOK {
+		t.Fatalf("saturated reset/start expected 200, got %d", st)
+	}
+	var n int
+	if err := db.db.QueryRow(`SELECT COUNT(*) FROM email_codes WHERE account_id=?`, auth.AccountID).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("expected saturated reset/start to delete code row, got count=%d err=%v", n, err)
+	}
+	for range MaxConcurrentResetEmails {
+		<-srv.mailSem
+	}
+
+	// 2. Slow in-flight reset send during concurrent requests + Serve() shutdown.
+	if st := doPost("/v1/accounts/reset/start", "198.51.100.2", proto.ResetStartRequest{Identifier: "alice"}); st != http.StatusOK {
+		t.Fatalf("reset/start expected 200, got %d", st)
+	}
+	select {
+	case <-bm.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("blockingMailer never started")
+	}
+
+	var reqWG sync.WaitGroup
+	for i := range 3 {
+		reqWG.Add(1)
+		go func(i int) {
+			defer reqWG.Done()
+			doPost("/v1/accounts/reset/start", "198.51.100."+string(rune('3'+i)), proto.ResetStartRequest{Identifier: "alice"})
+		}(i)
+	}
+	time.Sleep(15 * time.Millisecond)
+	cancel()
+	if err := <-serveDone; err != nil {
+		t.Fatalf("Serve returned error: %v", err)
+	}
+	reqWG.Wait()
+
+	if !bm.cancelled.Load() {
+		t.Fatal("expected Serve shutdown to cancel in-flight mailer context")
+	}
+	if !bm.sendExited.Load() {
+		t.Fatal("expected Serve to wait for in-flight mailer goroutine to exit before returning")
+	}
+	if err := db.db.QueryRow(`SELECT COUNT(*) FROM email_codes WHERE account_id=?`, auth.AccountID).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("expected failed async reset send to delete code row, got count=%d err=%v", n, err)
 	}
 }

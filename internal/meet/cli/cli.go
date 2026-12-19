@@ -1130,11 +1130,11 @@ func serverCommand(ctx context.Context, a *args, stdin io.Reader, stdout io.Writ
 		if err != nil {
 			return &client.Error{Code: "listen", Message: "Cannot listen on " + addr + "."}
 		}
+		startup := map[string]string{"listening": "http://" + l.Addr().String()}
 		if mailer != nil {
-			fmt.Fprintf(stdout, "{\"listening\":%q,\"email\":%q}\n", "http://"+l.Addr().String(), mailer.Describe())
-		} else {
-			fmt.Fprintf(stdout, "{\"listening\":%q}\n", "http://"+l.Addr().String())
+			startup["email"] = mailer.Describe()
 		}
+		_ = json.NewEncoder(stdout).Encode(startup)
 		sctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		return s.Serve(sctx, l)
