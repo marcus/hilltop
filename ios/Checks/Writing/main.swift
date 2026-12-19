@@ -65,6 +65,8 @@ MainActor.assumeIsolated {
         box.text = ""; box.draw(); same(view.text, "", "sent, and the box is empty")
         view.apply(.bold); view.apply(.bullets); view.insertText("one"); turn(); same(box.writing.on, [.bold, .bullets], "the buttons that are on")
         box.text = ""; box.draw(); turn(); same(view.text, "", "sent again"); same(box.writing.on, [], "nothing is on in an empty box"); same(box.writing.inBlock, false, "and it says what it's for")
+        // A picture goes with a bullet that has nothing in it. There are no words to change.
+        view.apply(.bullets); turn(); same(box.text, "", "nothing to send"); same(box.writing.inBlock, true, "a bullet"); box.writing.clear(); turn(); same(view.text, "", "gone with the picture"); same(box.writing.on, [], "and off")
         same(view.inlinePredictionType, .no, "a word that is only predicted isn't written")
     } else { failed += 1; print("FAILED there is no message box") }
     // Japanese. Nothing is touched until it is done.
@@ -80,6 +82,12 @@ MainActor.assumeIsolated {
     // Dictation brings words, thinks again, and ends.
     h = Hand("- "); for s in ["buy", "buy the", "by the last", "Buy the lasagna."] { h.v.replace(h.range(NSRange(location: 2, length: (h.v.text as NSString).length - 2)), withText: s); turn(); h.ok("dictating") }
     same(h.v.markdown, "- Buy the lasagna.", "dictation in a list")
+    // A word put in its own place comes without its look.
+    h = Hand("a **fast** kart"); h.v.replace(h.range(NSRange(location: 2, length: 4)), withText: "fast"); turn(); h.ok("the same word again"); same(h.v.markdown, "a **fast** kart", "still bold")
+    // With the line above a list gone, the insertion point is after the bullet. A correction leaves the buttons alone.
+    h = Hand("one\n- two"); h.v.selectedRange = NSRange(location: 0, length: 4); turn(); h.delete(); h.type("No "); same(h.v.markdown, "- No two", "deleting the line above a list")
+    h = Hand("1. a\n2. b"); h.v.selectedRange = NSRange(location: 0, length: (h.v.text as NSString).length); turn(); h.type("1 kart"); same(h.v.markdown, "1 kart", "typing over a list")
+    h = Hand(); h.v.apply(.bold); h.type("teh"); h.v.apply(.bold); h.correct("teh", "the"); h.type(" end"); same(h.v.markdown, "**the** end", "a correction after a button")
     // Deleting over a bullet, and the insertion point beside it.
     h = Hand("a\n- b"); h.delete(2); same(h.v.text, "a\n", "the bullet goes as one"); h.delete(2); same(h.v.text, "", "and the rest")
     h = Hand("- b"); h.v.selectedRange = NSRange(location: 1, length: 0); turn(); h.ok("tapping the bullet"); same(h.v.selectedRange.location, 2, "after the bullet")

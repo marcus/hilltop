@@ -47,6 +47,30 @@ import XCTest
         window.contentView = nil
     }
 
+    /// What was selected is what goes, also when the same letter comes back, and the insertion point never ends up in front of a bullet.
+    func testTypingOverWhatIsSelected() {
+        var k = written("one\n- two"); k.w.moved(to: NSRange(location: 0, length: 4)); k.delete(); XCTAssertEqual(k.words, "•\ttwo"); XCTAssertEqual(k.w.selection.location, 2)
+        k.type("No"); XCTAssertEqual(k.sent, "- Notwo")
+        k = written("- one\n- two"); k.w.moved(to: NSRange(location: 0, length: 6)); k.delete(); k.type("No "); XCTAssertEqual(k.sent, "- No two")
+        for (before, after) in [("one\n- two", "- Notwo"), ("one\n2. two", "2. Notwo")] {
+            k = written(before); k.w.moved(to: NSRange(location: 0, length: 4)); k.w.insert(""); k.type("No"); XCTAssertEqual(k.sent, after, "cut")
+        }
+        k = written("one\n- two"); k.w.moved(to: NSRange(location: 0, length: 4)); k.w.setLink("https://example.org"); k.type("x"); XCTAssertEqual(k.words, "one\n•\txtwo", "a link over the end of a line")
+        k = written("1. a\n2. b"); k.w.moved(to: NSRange(location: 0, length: (k.words as NSString).length)); k.type("1 kart, please"); XCTAssertEqual(k.sent, "1 kart, please")
+        k = written("12. a"); k.w.moved(to: NSRange(location: 0, length: 5)); k.type("12"); XCTAssertEqual(k.sent, "12")
+        k = written("`a"); k.select("a"); k.type("`"); XCTAssertEqual(k.words, "``")
+        k = written("see `it"); k.type("x"); k.select("x"); k.type("`"); XCTAssertEqual(k.sent, "see `it`", "a symbol typed over a letter")
+        k = written("**aa** b"); k.select("aa"); k.type("a"); XCTAssertEqual(k.sent, "**a** b"); k.w.undo(); XCTAssertEqual(k.sent, "**aa** b")
+    }
+    /// iOS corrects a word when the next key comes, after someone may have tapped a button.
+    func testACorrectionLeavesTheButtonsAlone() {
+        var k = written(); k.w.apply(.bold); k.type("teh"); k.w.apply(.bold); k.correct("teh", "the"); XCTAssertEqual(k.w.formats, []); k.type(" end"); XCTAssertEqual(k.sent, "**the** end")
+        k = written(); k.type("teh"); k.w.apply(.bold); k.correct("teh", "the"); XCTAssertEqual(k.w.formats, [.bold]); k.type(" end"); XCTAssertEqual(k.sent, "the **end**")
+        k = written(); k.w.apply(.bold); k.type("occassion"); k.w.apply(.bold); k.correct("occassion", "occasion"); k.type(" end"); XCTAssertEqual(k.sent, "**occasion** end")
+        k = written(); k.type("dont"); k.w.apply(.bold); k.correct("dont", "don’t"); k.type(" go"); XCTAssertEqual(k.sent, "don’t **go**")
+        k = written("```\na\n```"); k.w.apply(.bold); XCTAssertEqual(k.w.formats, [.codeBlock], "code has no bold in it"); k.type("b"); XCTAssertEqual(k.sent, "```\nab\n```")
+    }
+
     func testWhatIOSChangesKeepsItsFormatting() {
         // Autocorrect in bold words, then a space and more of them.
         var k = written(); k.w.apply(.bold); k.type("teh"); k.correct("teh", "the"); k.type(" trakc"); k.correct("trakc", "track"); k.type(" ")

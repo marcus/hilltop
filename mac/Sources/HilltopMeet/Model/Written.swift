@@ -55,8 +55,10 @@ struct Written {
     mutating func took(_ words: String, selection at: NSRange) {
         let old = text.string as NSString, new = words as NSString
         guard !old.isEqual(to: words) else { return moved(to: at) }
-        let (gone, added) = Self.difference(old, new, at: at), next = next, line = rows[Typing.place(gone.location, in: rows).line]
-        let typed = gone.length == 0 && selection == gone ? new.substring(with: added) : ""
+        let (gone, added) = Self.difference(old, new, at: at, selected: selection), next = next, line = rows[Typing.place(gone.location, in: rows).line]
+        let typed = selection == gone ? new.substring(with: added) : ""
+        // Correcting the word before leaves a button that was just tapped as it is.
+        let corrects = selection.length == 0 && gone != selection && (added.length > 0 ? NSMaxRange(gone) <= selection.location : NSMaxRange(gone) < selection.location), kept = corrects ? chosen : nil
 
         // Return in a list or a heading, from a key that didn't ask first.
         if typed == "\n", Typing.newLine(lines, at: Typing.place(gone.location, in: rows)) != nil { return newLine() }
@@ -84,7 +86,8 @@ struct Written {
         let moved = over.location - gone.location + (came as NSString).length - added.length
         selection = NSRange(location: min(max(0, at.location + (at.location >= NSMaxRange(added) ? moved : 0)), text.length), length: at.length)
         if NSMaxRange(selection) > text.length { selection.length = 0 }
-        chosen = nil; going?.end = selection.location
+        land(selection)
+        chosen = kept; going?.end = selection.location
 
         guard typed.count == 1, at.length == 0 else { return }
         switch Typing.shape(after: typed, at: selection.location, in: rows, of: text, style: self.next.style) {
@@ -104,8 +107,16 @@ struct Written {
         selection = lands; chosen = nil; going = nil
     }
 
-    /// What was there and what came in its place. The insertion point tells where, when a letter was typed beside the same one.
-    private static func difference(_ old: NSString, _ new: NSString, at: NSRange) -> (NSRange, NSRange) {
+    /// With the line above gone, the insertion point would be in front of a bullet.
+    private mutating func land(_ at: NSRange) { selection = Typing.landing(at, from: at, row: rows[Typing.place(at.location, in: rows).line]) }
+
+    /// What was there and what came in its place. What was selected is what went, also when the same letter came back.
+    /// Otherwise the insertion point tells where, when a letter was typed beside the same one.
+    private static func difference(_ old: NSString, _ new: NSString, at: NSRange, selected: NSRange) -> (NSRange, NSRange) {
+        let rest = old.length - NSMaxRange(selected), came = new.length - rest - selected.location
+        if selected.length > 0, came >= 0, new.substring(to: selected.location) == old.substring(to: selected.location), new.substring(from: new.length - rest) == old.substring(from: NSMaxRange(selected)) {
+            return (selected, NSRange(location: selected.location, length: came))
+        }
         let most = min(old.length, new.length), after = min(most, max(0, new.length - NSMaxRange(at)))
         var head = 0, foot = 0
         func sameEnd() -> Bool { old.character(at: old.length - 1 - foot) == new.character(at: new.length - 1 - foot) }
@@ -174,6 +185,8 @@ struct Written {
     }
     private mutating func toggle(_ style: Style) {
         let was = self.style, on = !was.contains(style)
+        // Code has no bold in it.
+        if selection.length == 0, isInCode { return }
         guard selection.length > 0 else { chosen = on ? was.union(style) : was.subtracting(style); going = nil; return }
         let range = selection
         step(); replace(range, with: Typing.toggled(style, on: on, range, in: text), tail: tail); selection = range
@@ -204,7 +217,7 @@ struct Written {
     mutating func insert(_ words: String, over range: NSRange? = nil) {
         let range = range ?? selection, line = rows[Typing.place(range.location, in: rows).line], style = range == selection ? next.style : Typing.here(range, row: line, in: text).style
         step(); replace(range, with: Self.words(words, style, in: line), tail: NSMaxRange(range) >= rows.last!.range.location ? line.stored : tail)
-        selection = NSRange(location: range.location + (words as NSString).length, length: 0); chosen = nil
+        land(NSRange(location: range.location + (words as NSString).length, length: 0)); chosen = nil
     }
 
     // MARK: Links
@@ -216,7 +229,7 @@ struct Written {
         let range = linkTarget, style = next.style
         let new = Typing.linked(address, range, in: text, style: style.isEmpty ? [:] : [.richStyle: style.rawValue])
         step(); replace(range, with: new, tail: tail)
-        selection = NSRange(location: range.location + new.length, length: 0); chosen = nil
+        land(NSRange(location: range.location + new.length, length: 0)); chosen = nil
     }
 
     // MARK: Copying and pasting
