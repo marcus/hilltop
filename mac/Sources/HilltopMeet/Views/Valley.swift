@@ -12,10 +12,15 @@ struct Valley: View {
 
         init(_ time: String) {
             // The packaged app ships the four WebPs directly in Contents/Resources.
-            // SwiftPM puts them in a resource bundle for previews, tests and swift run.
-            let bundle = Bundle.main.bundleURL.pathExtension == "app" ? Bundle.main : Bundle.module
+            // Previews, tests and swift run read them from the source folder.
+            var folder = Bundle.main.resourceURL
+            #if DEBUG
+            if Bundle.main.bundleURL.pathExtension != "app" {
+                folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Art")
+            }
+            #endif
             func load(_ name: String) -> CGImage? {
-                guard let url = bundle.url(forResource: "\(name)-\(time)", withExtension: "webp"),
+                guard let url = folder?.appendingPathComponent("\(name)-\(time).webp"),
                       let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
                 return CGImageSourceCreateImageAtIndex(source, 0, nil)
             }

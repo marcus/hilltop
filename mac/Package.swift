@@ -13,7 +13,9 @@ let package = Package(
     ],
     targets: [
         // Views and their model. Everything testable lives here.
-        .target(name: "HilltopMeet", resources: [.process("Art")]),
+        // The packaging script ships Art. A SwiftPM resource bundle would put
+        // the path of the build folder inside the app.
+        .target(name: "HilltopMeet", exclude: ["Art"]),
         // Background updates. The only code that knows about Sparkle.
         .target(name: "HilltopUpdating", dependencies: ["HilltopMeet", .product(name: "Sparkle", package: "Sparkle")]),
         .executableTarget(name: "Hilltop", dependencies: ["HilltopMeet", "HilltopUpdating"],

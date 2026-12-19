@@ -78,7 +78,7 @@ With `HILLTOP_TEST_HELPER` set, the tests start a real server on this Mac. Two p
 
 ## The valley
 
-Welcome, New Chat and Join use the same painting. The four WebPs under `mac/Sources/HilltopMeet/Art` are the source art shipped with the app. SwiftPM bundles them for development. The Mac packaging script copies them into the app’s Resources folder. They need no network connection or animation timer.
+Welcome, New Chat and Join use the same painting. The four WebPs under `mac/Sources/HilltopMeet/Art` are the source art shipped with the app. The Mac packaging script copies them into the app’s Resources folder. Debug builds outside an app read them from the source folder. They need no network connection or animation timer.
 
 We made the paintings for Hilltop with the built-in OpenAI image generator, starting from [our website illustration](../../../site/valley.webp). No outside artwork went into them. To extend the scene, use the existing WebPs as references. Generating again gives a new interpretation.
 
