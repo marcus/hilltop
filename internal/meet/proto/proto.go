@@ -70,6 +70,9 @@ type Seat struct {
 	InvitedBy string  `json:"invited_by,omitempty"`
 	Joined    int64   `json:"joined"`
 	State     string  `json:"state"` // in, left or removed
+	// Through marks the device whose link let this seat in. Only the seat that
+	// made the link is told.
+	Through string `json:"through,omitempty"`
 }
 
 type Link struct {
@@ -79,13 +82,17 @@ type Link struct {
 	Expires int64  `json:"expires"`
 	State   string `json:"state"` // open, used, revoked or expired
 	UsedBy  string `json:"used_by,omitempty"`
+	Device  string `json:"device,omitempty"` // marks the device that made it, for the maker's seat
 }
 
 type CreateChat struct {
-	Chat           string `json:"chat"`
-	Seat           string `json:"seat"`
-	CredentialHash string `json:"credential_hash"`
+	Chat string `json:"chat"`
+	Seat string `json:"seat"`
+	// CredentialHash is left out by a device that shows its set instead.
+	CredentialHash string `json:"credential_hash,omitempty"`
 	Card           Sealed `json:"card"`
+	// Random is what the chat's ID is made from, with the set's ID.
+	Random string `json:"random,omitempty"`
 }
 
 type CreateLink struct {
@@ -107,7 +114,7 @@ type LookResponse struct {
 type JoinRequest struct {
 	Proof          string `json:"proof"`
 	Seat           string `json:"seat"`
-	CredentialHash string `json:"credential_hash"`
+	CredentialHash string `json:"credential_hash,omitempty"` // as in CreateChat
 	Card           Sealed `json:"card"`
 }
 type JoinResponse struct {
@@ -143,11 +150,17 @@ type StateResponse struct {
 	Eldest    string `json:"eldest"` // the longest-standing seat, who may remove others
 	Seats     []Seat `json:"seats"`
 	Links     []Link `json:"links"`
+	// Ver counts what has been written to the caller's card and marker. Several
+	// devices can share a seat.
+	Ver int64 `json:"ver"`
 }
 
 type PutSeat struct {
 	Card   *Sealed `json:"card,omitempty"`
 	Marker *Sealed `json:"marker,omitempty"`
+	// On is the Ver this was based on. If the seat has been written since, the
+	// server answers ErrStale. Without it the latest write holds.
+	On *int64 `json:"on,omitempty"`
 }
 
 // EndRequest leaves (the seat itself signs) or removes (the eldest signs).

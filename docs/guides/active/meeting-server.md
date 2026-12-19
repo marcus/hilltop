@@ -57,6 +57,8 @@ Then open a link from a different network. If that is refused too, the flag is m
 
 The database holds sealed messages, sealed names and hashed credentials. It holds no chat keys. Whoever has it learns which seats share a chat, sizes and times, and nothing that was said.
 
+It also holds the [list of each person's devices](meeting-protocol.md#sets), as public keys and sealed names. Whoever has it learns how many devices someone has and when that changed, and not which seats are theirs.
+
 ## Files
 
 Files people send are kept sealed in `files` inside the data directory, for 30 days or until their chat ends. They may take up 5 GB in all. `--files-space 20GB` changes that, and `--files-space 0` takes none.

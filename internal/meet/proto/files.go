@@ -56,6 +56,7 @@ type Health struct {
 	Hilltop  string `json:"hilltop"`
 	Protocol int    `json:"protocol"`
 	Files    int64  `json:"files,omitempty"`
+	Sets     int    `json:"sets,omitempty"` // 1 when seats can belong to a set
 }
 
 // Pieces is how many pieces a file of this size is sent in. An empty file is
