@@ -1,0 +1,119 @@
+import SwiftUI
+
+/// One message. Everyone, the reader included, speaks from the same column, and the words fill the width.
+struct PhoneMessage: View {
+    static let icon: CGFloat = 36, gutter: CGFloat = 12
+    @Environment(\.theme) private var theme
+    @Environment(\.motion) private var motion
+    @Environment(\.dynamicTypeSize) private var type
+    let chat: Chat, message: Message
+    /// Follows another message from the same member, so the icon and name are left out.
+    var continues = false
+
+    var body: some View {
+        Group {
+            // Very large text needs the whole width, so the icon moves up beside the name.
+            if type.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 6) {
+                    if !continues { HStack(alignment: .top, spacing: Self.gutter) { face; VStack(alignment: .leading, spacing: 2) { name; HStack(spacing: 8) { whose; time } } } }
+                    words
+                }
+            } else {
+                HStack(alignment: .top, spacing: Self.gutter) {
+                    if continues { Color.clear.frame(width: Self.icon, height: 1) } else { face }
+                    VStack(alignment: .leading, spacing: 2) {
+                        if !continues { HStack(alignment: .firstTextBaseline, spacing: 6) { name; whose.layoutPriority(-1); time.fixedSize() }.lineLimit(1) }
+                        words
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(motion.quick, value: message.pending == true)
+        .contentShape(Rectangle()).contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .contextMenu { Button("Copy", systemImage: "doc.on.doc") { Clipboard.copy(message.text) } }
+        .accessibilityElement(children: .ignore).accessibilityLabel(spoken).accessibilityAddTraits(.isStaticText)
+        .accessibilityAction(named: "Copy") { Clipboard.copy(message.text) }
+    }
+
+    private var isMe: Bool { message.from?.isMe == true }
+    private var face: some View {
+        // The icon someone has now, or the one they left with.
+        MemberIcon(name: message.from.flatMap { chat.icons[$0.id] ?? $0.icon } ?? "", kind: message.from?.agent == nil ? .person : .agent, size: Self.icon)
+    }
+    private var name: some View {
+        Text(isMe ? "You" : message.from?.name ?? "Former member").font(.body.weight(.semibold)).foregroundStyle(Color(isMe ? theme.accent : theme.ink))
+    }
+    @ViewBuilder private var whose: some View {
+        if let ownership = chat.members.first(where: { $0.id == message.from?.id })?.ownership ?? (message.from?.agent == nil ? nil : "agent") {
+            Text(ownership).font(.subheadline).foregroundStyle(Color(theme.secondary))
+        }
+    }
+    private var time: some View { Text(ChatTime.clock(message.date)).font(.caption).foregroundStyle(Color(theme.secondary)) }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            PhoneText(text: message.text, names: Array(Set((message.mentions ?? []).map(\.name) + chat.members.map(\.name))))
+            if let failed = message.failed, !failed.isEmpty {
+                Text("Not sent. \(failed)").font(.footnote).foregroundStyle(Color(theme.alert))
+            } else if message.pending == true, !message.id.hasPrefix("sending-") {
+                Text("Waiting to send").font(.footnote).foregroundStyle(Color(theme.secondary)).transition(.opacity)
+            }
+        }
+    }
+
+    private var spoken: String {
+        var parts = [isMe ? "You" : message.from?.label ?? "", ChatTime.clock(message.date), MessageBlock.spoken(message.text)]
+        if message.pending == true { parts.append("Waiting to send") }
+        if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") }
+        return parts.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+}
+
+/// A message's paragraphs, lists and code, in the sizes someone has chosen for their phone.
+struct PhoneText: View {
+    @Environment(\.theme) private var theme
+    @ScaledMetric(relativeTo: .body) private var digit = 10.0
+    let text: String, names: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(MessageBlock.parse(text).enumerated()), id: \.offset) { _, block in
+                switch block {
+                case .heading(let t): Text(MessageBlock.inline(t)).font(.headline).fixedSize(horizontal: false, vertical: true)
+                case .paragraph(let t): line(t)
+                case .list(let items):
+                    let widest = CGFloat(items.map(\.marker.count).max() ?? 1)
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(item.marker).monospacedDigit().foregroundStyle(Color(theme.secondary)).frame(width: widest * digit, alignment: .trailing)
+                                line(item.text)
+                            }.padding(.leading, CGFloat(item.depth) * 16)
+                        }
+                    }
+                case .code(let code):
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        Text(code).font(.footnote.monospaced()).lineSpacing(2).fixedSize().padding(12)
+                    }
+                    .background(Color(theme.code), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+            }
+        }
+        .font(.body).foregroundStyle(Color(theme.ink))
+    }
+
+    private func line(_ t: String) -> some View { Text(mentions(in: MessageBlock.inline(t))).lineSpacing(2).fixedSize(horizontal: false, vertical: true) }
+
+    private func mentions(in source: AttributedString) -> AttributedString {
+        var s = source
+        for name in names where !name.isEmpty {
+            var from = s.startIndex
+            while let r = s[from...].range(of: "@\(name)", options: .caseInsensitive) {
+                s[r].foregroundColor = Color(theme.accent); s[r].font = .body.weight(.semibold)
+                from = r.upperBound
+            }
+        }
+        return s
+    }
+}

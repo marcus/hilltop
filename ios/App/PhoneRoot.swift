@@ -1,0 +1,113 @@
+import SwiftUI
+
+/// The whole app: the list of chats, with one open on top of it.
+struct PhoneRoot: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.motion) private var motion
+    @Bindable var store: ChatStore
+
+    var body: some View {
+        ZStack {
+            Color(theme.page).ignoresSafeArea()
+            switch store.phase {
+            case .loading: EmptyView()
+            case .failed(let why):
+                VStack(spacing: 20) {
+                    Text(why).foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center)
+                    Button { Task { await store.load() } } label: { Text("Try Again").fontWeight(.semibold).padding(.horizontal, 12) }
+                        .buttonStyle(.glassProminent).tint(Color(theme.button)).controlSize(.large)
+                }.padding(32)
+            case .ready:
+                if store.isNew { Arrive(store: store).transition(.opacity) } else { ChatList(store: store).transition(.opacity) }
+            }
+        }
+        .animation(motion.quick, value: store.isNew)
+    }
+}
+
+private struct ChatList: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.motion) private var motion
+    @Bindable var store: ChatStore
+
+    private var path: Binding<[Chat.ID]> { Binding { store.selection.map { [$0] } ?? [] } set: { store.selection = $0.last } }
+    private var arriving: Binding<Bool> {
+        Binding { store.starting || store.joining != nil } set: { if !$0 { store.starting = false; store.joining = nil } }
+    }
+
+    var body: some View {
+        NavigationStack(path: path) {
+            List {
+                if store.isOffline {
+                    Label("Not connected. Trying again…", systemImage: "wifi.slash").font(.footnote).foregroundStyle(Color(theme.secondary))
+                        .listRowSeparator(.hidden).listRowBackground(Color(theme.page))
+                }
+                ForEach(store.visibleChats) { chat in
+                    Button { store.show(chat.id) } label: { ChatRow(chat: chat, now: store.now()) }
+                        .contextMenu { ChatChoices(store: store, chat: chat) }
+                        .swipeActions(edge: .leading) {
+                            if chat.isActive {
+                                Button(chat.isUnread ? "Mark as Read" : "Mark as Unread", systemImage: chat.isUnread ? "message" : "message.badge") { store.setRead(chat.id, chat.isUnread) }
+                                    .tint(Color(theme.button))
+                            }
+                        }
+                        .swipeActions(edge: .trailing) {
+                            Button(chat.isPinned ? "Unpin" : "Pin", systemImage: chat.isPinned ? "pin.slash" : "pin") { store.setPinned(chat.id, !chat.isPinned) }
+                                .tint(Color(theme.button))
+                        }
+                        .listRowSeparator(.hidden).listRowBackground(Color(theme.page))
+                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                }
+            }
+            .listStyle(.plain).scrollContentBackground(.hidden).background(Color(theme.page))
+            .animation(motion.slide, value: store.chats.map(\.id))
+            .overlay { if store.visibleChats.isEmpty { ContentUnavailableView.search(text: store.search) } }
+            .navigationTitle("Chats")
+            .searchable(text: $store.search)
+            .toolbar {
+                DefaultToolbarItem(kind: .search, placement: .bottomBar)
+                ToolbarSpacer(.fixed, placement: .bottomBar)
+                ToolbarItem(placement: .bottomBar) { Button("New Chat", systemImage: "square.and.pencil") { store.beginStarting() } }
+            }
+            .navigationDestination(for: Chat.ID.self) { PhoneChat(store: store, id: $0) }
+        }
+        .sheet(isPresented: arriving) { Arrive(store: store).interactiveDismissDisabled(store.isStarting || store.joining?.busy == true) }
+    }
+}
+
+private struct ChatRow: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.dynamicTypeSize) private var type
+    let chat: Chat, now: Date
+
+    var body: some View {
+        let unread = chat.isUnread
+        HStack(spacing: 12) {
+            ChatIcon(chat: chat, behind: Color(theme.page), size: 52).opacity(chat.isActive ? 1 : 0.55)
+            VStack(alignment: .leading, spacing: 2) {
+                if type.isAccessibilitySize { title; time } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) { title; Spacer(minLength: 4); time }
+                }
+                HStack(alignment: .top, spacing: 8) {
+                    Text(chat.preview).font(.subheadline.weight(unread ? .medium : .regular)).foregroundStyle(Color(unread ? theme.ink : theme.secondary))
+                        .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                    if unread { Circle().fill(Color(theme.accent)).frame(width: 10, height: 10).padding(.top, 5) }
+                }
+            }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(chat.title). \(chat.preview)")
+        .accessibilityValue([chat.unread > 0 ? "\(chat.unread) unread" : unread ? "Marked unread" : nil, chat.isPinned ? "Pinned" : nil].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    private var title: some View {
+        Text(chat.title).font(.headline).foregroundStyle(Color(theme.ink)).lineLimit(type.isAccessibilitySize ? 2 : 1)
+    }
+    private var time: some View {
+        HStack(spacing: 5) {
+            if chat.isPinned { Image(systemName: "pin.fill").font(.caption2) }
+            Text(ChatTime.brief(chat.lastActivity, now: now)).font(.subheadline)
+        }.foregroundStyle(Color(theme.secondary)).lineLimit(1).fixedSize()
+    }
+}

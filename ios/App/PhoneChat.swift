@@ -1,0 +1,192 @@
+import SwiftUI
+
+/// One chat: what was said, and the box to say something in.
+struct PhoneChat: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.motion) private var motion
+    @Bindable var store: ChatStore
+    let id: Chat.ID
+
+    var body: some View {
+        if let chat = store.chats.first(where: { $0.id == id }) { content(chat) } else { Color(theme.page).ignoresSafeArea() }
+    }
+
+    private func content(_ chat: Chat) -> some View {
+        let talk = store.messages[id] ?? []
+        let empty = chat.isJustYou && !talk.contains(where: \.isTalk)
+        return ZStack {
+            Color(theme.page).ignoresSafeArea()
+            if empty { JustYou(store: store, chat: chat) } else { Transcript(store: store, chat: chat, talk: talk) }
+        }
+        .animation(motion.quick, value: empty)
+        .safeAreaBar(edge: .bottom) {
+            if chat.isActive { PhoneComposer(store: store, chat: chat) } else { Ended(store: store, chat: chat) }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Button { store.showsInfo = true } label: {
+                    VStack(spacing: 0) {
+                        Text(chat.title).font(.headline).foregroundStyle(Color(theme.ink))
+                        if chat.automaticTitle != true { Text(chat.memberNames).font(.caption).foregroundStyle(Color(theme.secondary)) }
+                    }.lineLimit(1)
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(.isHeader).accessibilityHint("Opens Chat Info")
+            }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if chat.isActive { Button("Invite or Bring an Agent", systemImage: "person.badge.plus") { store.adding = .both } }
+                Button("Chat Info", systemImage: "info.circle") { store.showsInfo = true }
+            }
+        }
+        .sheet(isPresented: $store.showsInfo) { PhoneInfo(store: store, chat: chat) }
+        .sheet(isPresented: Binding { store.adding != nil } set: { if !$0 { store.adding = nil } }) {
+            AddSheetPhone(store: store, chat: chat, showing: store.adding ?? .both)
+        }
+    }
+}
+
+private struct Transcript: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.motion) private var motion
+    @Bindable var store: ChatStore
+    let chat: Chat, talk: [Message]
+    @State private var atBottom = true
+    private static let end = "end"
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if store.hasEarlier[chat.id] == true {
+                        Button("Show Earlier Messages") {
+                            let top = talk.first?.id
+                            Task { await store.loadEarlier(chat.id); if let top { proxy.scrollTo(top, anchor: .top) } }
+                        }
+                        .font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    ForEach(Array(talk.enumerated()), id: \.element.id) { i, message in
+                        let before = i > 0 ? talk[i - 1] : nil
+                        VStack(alignment: .leading, spacing: 0) {
+                            if let before, !Calendar.current.isDate(before.date, inSameDayAs: message.date) { divider(ChatTime.day(message.date, now: store.now())) }
+                            if isFirstNew(message, before) { divider("New", accent: true) }
+                            row(message, before)
+                        }
+                        .id(message.id)
+                        .modifier(Arriving(at: store.arrival?.id == message.id ? store.arrival?.at : nil))
+                    }
+                    if let seen = seenBy, !seen.isEmpty { SeenBy(chat: chat, members: seen).padding(.leading, PhoneMessage.icon + PhoneMessage.gutter).padding(.top, 8) }
+                    Color.clear.frame(height: 12).id(Self.end)
+                }
+                .padding(.horizontal, 16)
+            }
+            .defaultScrollAnchor(.bottom)
+            .defaultScrollAnchor(atBottom ? .bottom : nil, for: .sizeChanges)
+            .scrollDismissesKeyboard(.interactively)
+            .onScrollGeometryChange(for: Bool.self) { $0.bounds.maxY - $0.contentInsets.bottom >= $0.contentSize.height - 12 } action: { _, now in atBottom = now }
+            .onChange(of: atBottom, initial: true) { _, now in store.scrolled(toBottom: now) }
+            .onChange(of: talk.last?.id) { _, _ in
+                // Your own words always come into view. Someone else's don't pull you away from what you're reading.
+                if atBottom || talk.last?.from?.isMe == true { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                ZStack {
+                    if !atBottom {
+                        Button(chat.unread > 0 ? "New Messages" : "Latest", systemImage: "arrow.down") { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
+                            .labelStyle(.iconOnly).font(.body.weight(.semibold)).buttonBorderShape(.circle).controlSize(.large)
+                            .modifier(FloatingButton(primary: chat.unread > 0))
+                            .padding(.trailing, 12).padding(.bottom, 8).transition(motion.rise)
+                    }
+                }.animation(motion.quick, value: atBottom)
+            }
+        }
+    }
+
+    @ViewBuilder private func row(_ message: Message, _ before: Message?) -> some View {
+        if message.isTalk {
+            let continues = before.map { $0.isTalk && $0.from?.id == message.from?.id && message.at - $0.at < 300_000 } ?? false
+            PhoneMessage(chat: chat, message: message, continues: continues).padding(.top, before == nil ? 8 : continues ? 4 : 16)
+        } else {
+            Text(message.text).font(.footnote).foregroundStyle(Color(theme.secondary))
+                .padding(.leading, PhoneMessage.icon + PhoneMessage.gutter).padding(.top, 12)
+        }
+    }
+
+    private func isFirstNew(_ m: Message, _ before: Message?) -> Bool {
+        guard let from = store.newFrom[chat.id], let pos = m.pos, pos > from, let before else { return false }
+        return (before.pos ?? .max) <= from
+    }
+
+    private func divider(_ text: String, accent: Bool = false) -> some View {
+        HStack(spacing: 12) {
+            Color(theme.divider).frame(height: 1)
+            Text(text).font(.caption.weight(.medium)).foregroundStyle(Color(accent ? theme.accent : theme.secondary)).fixedSize()
+            Color(theme.divider).frame(height: 1)
+        }.padding(.top, 16)
+    }
+
+    private var seenBy: [Member]? {
+        guard let last = talk.last(where: \.isTalk), last.from?.mine == true, let seen = last.seenBy else { return nil }
+        return chat.others.filter { seen.contains($0.label) }
+    }
+}
+
+/// Your words rise from the composer and everyone else's fade in. History is already there.
+private struct Arriving: ViewModifier {
+    @Environment(\.motion) private var motion
+    let at: ContinuousClock.Instant?
+    @State private var shown = false
+
+    func body(content: Content) -> some View {
+        let length = Duration.milliseconds(180), elapsed = at?.duration(to: .now) ?? length
+        let left = motion.reduced ? 0 : max(0, 1 - elapsed / length)
+        content.opacity(shown ? 1 : 1 - 0.85 * left).offset(y: shown ? 0 : 9 * left)
+            .onAppear { if left > 0 { withAnimation(.easeOut(duration: 0.18 * left)) { shown = true } } }
+    }
+}
+
+private struct SeenBy: View {
+    @Environment(\.theme) private var theme
+    let chat: Chat, members: [Member]
+    var body: some View {
+        HStack(spacing: 4) {
+            Text("Seen by").font(.caption).foregroundStyle(Color(theme.secondary)).padding(.trailing, 2)
+            ForEach(members.prefix(10)) { MemberIcon($0, in: chat, size: 18) }
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel("Seen by \(members.map(\.name).formatted(.list(type: .and)))")
+    }
+}
+
+/// A chat nobody else has joined yet.
+private struct JustYou: View {
+    @Environment(\.theme) private var theme
+    @Bindable var store: ChatStore
+    let chat: Chat
+    var body: some View {
+        VStack(spacing: 20) {
+            if let me = chat.me { MemberIcon(me, in: chat, size: 80) }
+            Text("It’s just you here").font(.title2.weight(.semibold)).foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader)
+            VStack(spacing: 12) {
+                choice("Invite Someone", .invite, primary: true)
+                choice("Bring an Agent", .agent)
+            }.fixedSize(horizontal: true, vertical: false)
+        }.padding(24)
+    }
+    private func choice(_ title: String, _ kind: ChatStore.AddPopover, primary: Bool = false) -> some View {
+        Button { store.adding = kind } label: { Text(title).fontWeight(.medium).frame(maxWidth: .infinity).padding(.horizontal, 16) }
+            .controlSize(.large).modifier(FloatingButton(primary: primary))
+    }
+}
+
+/// Where the message box was, once you're no longer in the chat.
+private struct Ended: View {
+    @Environment(\.theme) private var theme
+    @Bindable var store: ChatStore
+    let chat: Chat
+    var body: some View {
+        VStack(spacing: 12) {
+            Text(chat.note ?? "You’re no longer in this chat.").font(.subheadline).foregroundStyle(Color(theme.secondary)).multilineTextAlignment(.center)
+            Button("Delete Chat") { Task { await store.forget() } }.controlSize(.large).modifier(FloatingButton())
+        }
+        .frame(maxWidth: .infinity).padding(.horizontal, 24).padding(.vertical, 12)
+    }
+}

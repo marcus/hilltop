@@ -1,0 +1,75 @@
+import SwiftUI
+import UIKit
+
+/// Inviting someone and bringing an agent. Each ends in the system's share sheet, which can also copy.
+struct AddSheetPhone: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    @Bindable var store: ChatStore
+    let chat: Chat, showing: ChatStore.AddPopover
+    @State private var everything = false
+    @State private var working = false
+    @State private var sharing: Shared?
+    @State private var height: CGFloat = 320
+    private struct Shared: Identifiable { let id = UUID(), item: Any }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 32) {
+                if showing != .agent { invite }
+                if showing != .invite { agent }
+                if let problem = store.problem { Text(problem).font(.subheadline).foregroundStyle(Color(theme.alert)) }
+            }
+            .padding(24).padding(.top, 8).frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .disabled(working)
+        .presentationDetents([.height(height)]).presentationDragIndicator(.visible).presentationBackground(Color(theme.page))
+        .sheet(item: $sharing) { ShareSheet(item: $0.item).presentationDetents([.medium, .large]).ignoresSafeArea() }
+    }
+
+    private var invite: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                title("Invite Someone")
+                hint(store.isOffline ? "The link will work once you’re back online." : "A private link that works once.")
+            }
+            if (store.messages[chat.id] ?? []).contains(where: \.isTalk) {
+                HStack {
+                    Text("They’ll see").foregroundStyle(Color(theme.ink))
+                    Spacer()
+                    Picker("They’ll see", selection: $everything) { Text("From now on").tag(false); Text("Everything so far").tag(true) }.pickerStyle(.menu).labelsHidden()
+                }.frame(minHeight: 44)
+            }
+            button("Share Link", primary: true) { await store.makeLink(sharingEverything: everything)?.url.flatMap(URL.init(string:)) }
+        }
+    }
+
+    private var agent: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                title("Bring an Agent")
+                hint("Paste this prompt into an agent on your computer.")
+            }
+            button("Share Prompt", primary: showing == .agent) { await store.agentPrompt(onAnotherComputer: true) }
+        }
+    }
+
+    private func title(_ t: String) -> some View { Text(t).font(.title3.weight(.semibold)).foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader) }
+    private func hint(_ t: String) -> some View { Text(t).font(.subheadline).foregroundStyle(Color(theme.secondary)) }
+
+    private func button(_ title: String, primary: Bool, make: @escaping () async -> Any?) -> some View {
+        Button {
+            working = true
+            Task { if let item = await make() { sharing = Shared(item: item) }; working = false }
+        } label: { Label(title, systemImage: "square.and.arrow.up").fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 34) }
+            .buttonBorderShape(.capsule).controlSize(.large).modifier(FloatingButton(primary: primary))
+    }
+}
+
+private struct ShareSheet: UIViewControllerRepresentable {
+    let item: Any
+    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: [item], applicationActivities: nil) }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}

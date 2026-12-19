@@ -43,17 +43,18 @@ struct ChatIcon: View {
     let chat: Chat
     /// The color behind it, used to keep a gap between the two shapes.
     let behind: Color
+    var size: CGFloat = 42
 
     var body: some View {
-        let faces = chat.faces
+        let faces = chat.faces, k = size / 42
         ZStack {
             if faces.count > 1 {
-                MemberIcon(faces[1], in: chat, size: 27).offset(x: 7.5, y: 7.5)
-                MemberIcon(faces[0], in: chat, size: 27)
-                    .background { MemberOutline(kind: faces[0].kind).fill(behind).frame(width: 31, height: 31) }
-                    .offset(x: -7.5, y: -7.5)
-            } else if let only = faces.first { MemberIcon(only, in: chat, size: 40) }
+                MemberIcon(faces[1], in: chat, size: 27 * k).offset(x: 7.5 * k, y: 7.5 * k)
+                MemberIcon(faces[0], in: chat, size: 27 * k)
+                    .background { MemberOutline(kind: faces[0].kind).fill(behind).frame(width: 31 * k, height: 31 * k) }
+                    .offset(x: -7.5 * k, y: -7.5 * k)
+            } else if let only = faces.first { MemberIcon(only, in: chat, size: 40 * k) }
         }
-        .frame(width: 42, height: 42)
+        .frame(width: size, height: size)
     }
 }

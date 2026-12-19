@@ -31,6 +31,8 @@ public final class ChatStore {
     public private(set) var offlineServers: Set<String> = []
     public var selection: Chat.ID? { didSet { if selection != oldValue { opened(); looked() } } }
     public var search = ""
+    /// An iPhone rests on its list, with no chat open. A Mac always has one open beside it.
+    public var restsOnList = false
     public var keep: Keepsake { didSet { if keep != oldValue { scheduleSave() } } }
     public var joining: Joining? { didSet { if joining == nil { looked() } } }
     /// Moving through the list with the arrow keys, which keeps the keyboard there instead of in the message box.
@@ -128,7 +130,7 @@ public final class ChatStore {
             repeat { before = edits; list = try await source.chats() } while edits != before
             chats = sorted(list)
             phase = .ready
-            if selected == nil { selection = chats.contains { $0.id == keep.selection } ? keep.selection : chats.first?.id }
+            if selected == nil { selection = chats.contains { $0.id == keep.selection } ? keep.selection : restsOnList ? nil : chats.first?.id }
             giveIcons()
             if let id = selection { await reload(id) }
         } catch { if phase != .ready { phase = .failed(ChatProblem.of(error).message) } }
@@ -178,7 +180,7 @@ public final class ChatStore {
         if let me = chat.me, let was = chats.first(where: { $0.id == chat.id })?.me, (me.name, me.icon) != (was.name, was.icon) { Task { await refreshProfile() } }
         chats = sorted(chats.filter { $0.id != chat.id } + [chat])
         // The first chat can come from a command line while the window is still greeting you.
-        if selection == nil { selection = chat.id }
+        if selection == nil, !restsOnList { selection = chat.id }
         giveIcons()
         if showsInfo, chat.id == selection { refreshLinks(); refreshAttention() }
         if chat.id == selection { markRead() }
@@ -282,7 +284,7 @@ public final class ChatStore {
     private func opened() {
         problem = nil; adding = nil; original = nil; viewing = nil; atBottom = true
         arrival = nil; lastDelivery = nil
-        guard let id = selection else { return }
+        guard let id = selection else { if restsOnList { keep.selection = nil }; return }
         starting = false
         keep.selection = id
         if let chat = selected, let me = chat.me, chat.unread > 0 { newFrom[id] = me.readTo } else { newFrom[id] = nil }
@@ -589,7 +591,7 @@ public final class ChatStore {
             chats.removeAll { $0.id == chat.id }; messages[chat.id] = nil
             keep.drafts[chat.id] = nil; keep.replies[chat.id] = nil; keep.nameDrafts[chat.id] = nil
             drop(waiting(in: chat.id)); keep.files[chat.id] = nil
-            selection = chats.first?.id
+            selection = restsOnList ? nil : chats.first?.id
         } catch { problem = ChatProblem.of(error).message }
     }
 

@@ -1,0 +1,28 @@
+#!/bin/bash
+# Builds and runs the iPhone app in a simulator, without opening a window or touching the clipboard.
+#   sim.sh build                    build it
+#   sim.sh run [ARGUMENT…]          install and open it. HILLTOP_USE_SERVER names a local server,
+#                                   HILLTOP_SCENE opens made-up chats instead (see App/Scenes.swift)
+#   sim.sh shot FILE.png            take a picture
+#   sim.sh off                      shut the simulator down
+# SIMULATOR names the one to use. The default is “Hilltop”.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+name=${SIMULATOR:-Hilltop} made="$HOME/Library/Caches/ios-kit/Hilltop/DerivedData"
+id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next((d["udid"] for l in json.load(sys.stdin)["devices"].values() for d in l if d["name"]==sys.argv[1]),""))' "$name")
+[ -n "$id" ] || { echo "sim: there is no simulator named $name" >&2; exit 2; }
+command=${1:-run}; shift || true
+case $command in
+    build)
+        HILLTOP_TEAM="${HILLTOP_TEAM:-}" xcodegen generate --quiet
+        xcodebuild -project Hilltop.xcodeproj -scheme Hilltop -destination "id=$id" -derivedDataPath "$made" -jobs "${JOBS:-6}" build -quiet ;;
+    run)
+        xcrun simctl boot "$id" 2>/dev/null || true
+        xcrun simctl bootstatus "$id" >/dev/null
+        xcrun simctl install "$id" "$made/Build/Products/Debug-iphonesimulator/Hilltop.app"
+        SIMCTL_CHILD_HILLTOP_USE_SERVER="${HILLTOP_USE_SERVER:-}" SIMCTL_CHILD_HILLTOP_SCENE="${HILLTOP_SCENE:-}" xcrun simctl launch --terminate-running-process "$id" com.opentangle.Hilltop "$@" ;;
+    shot) xcrun simctl io "$id" screenshot "$1" 2>/dev/null ;;
+    off) xcrun simctl shutdown "$id" ;;
+    *) sed -n '2,9p' "$0" >&2; exit 2 ;;
+esac
