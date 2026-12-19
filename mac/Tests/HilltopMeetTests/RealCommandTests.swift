@@ -86,7 +86,7 @@ import XCTest
         let message = try XCTUnwrap(talk(sam).last), picture = try XCTUnwrap(message.pictures.first), table = try XCTUnwrap(message.otherFiles.first)
         XCTAssertEqual(picture.name, "the corner.png"); XCTAssertEqual(picture.shape, CGSize(width: 320, height: 200))
         XCTAssertEqual(table.name, "laps.csv"); XCTAssertNil(table.path)
-        XCTAssertEqual(sam.selected?.preview, "2 files")
+        await wait("and the list says so") { sam.selected?.preview == "2 files" } // The command tells the list just after the message.
         sam.files.show(picture, of: message)
         await wait("the picture shows") { sam.files.images[picture.id]?.width == 320 }
         let saved = folder.appendingPathComponent("saved"); try FileManager.default.createDirectory(at: saved, withIntermediateDirectories: true)
