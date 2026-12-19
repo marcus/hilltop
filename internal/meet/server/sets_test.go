@@ -521,6 +521,65 @@ func TestGuestsStayWhenTheRemovalIsNew(t *testing.T) {
 	}
 }
 
+// A device that came along with its set was never out, so its guests are not
+// those of a device that was out before the restore.
+func TestComingAlongIsNotBeingOut(t *testing.T) {
+	w := setWorld(t)
+	mac, laptop := w.start(), w.start()
+	one, two := mac.me, laptop.me
+	one.devices["laptop"] = two.devices["mac"]
+	one.add("laptop")
+	one.add("phone")
+	two.joins(one)
+	bring := func(name string, had bool) {
+		t.Helper()
+		for _, p := range []*person{one, two} {
+			r := proto.PutStatements{Statements: p.said, Shows: []string{one.shows(name), two.showsFor(one.devices[name], here)}}
+			if had {
+				r.Had = map[*person]int64{one: 3, two: 2}[p]
+			}
+			if code := w.bring(p.set, r); code != "" {
+				t.Fatalf("%s brings statements: %s", name, code)
+			}
+		}
+	}
+	bring("mac", false)
+	w.snapshot(w.dir())()
+	bring("laptop", true)
+	guest := w.mustJoin(laptop, "all")
+	friend := w.mustJoin(guest, "all")
+	one.remove("laptop") // an ordinary removal, long after the restore
+	bring("mac", true)
+	bring("phone", true) // which slept through all of it
+	w.refusedEverywhere(laptop, proto.ErrDeviceRemoved)
+	w.works(guest)
+	w.works(friend)
+}
+
+// The device in your hand can take itself off, also when it is the only one.
+func TestSigningOutClosesItsLinks(t *testing.T) {
+	w := setWorld(t)
+	mac := w.start()
+	phone := w.with(mac, "phone")
+	sam := w.mustJoin(mac, "all")
+	for _, x := range []struct {
+		name string
+		seat *who
+	}{{"mac", mac}, {"phone", phone}} {
+		link := w.invite(x.seat, "all")
+		mac.me.remove(x.name)
+		w.mustTell(mac.me, mac.me.shows(x.name))
+		w.refusedEverywhere(x.seat, proto.ErrDeviceRemoved)
+		if code, _ := w.join(link, w.newSeat(mac.chat, mac.key)); code != proto.ErrLinkRevoked {
+			t.Errorf("after the %s signed out its link answers %q", x.name, code)
+		}
+	}
+	w.works(sam)
+	mac.me.add("tablet") // signing in again later
+	w.mustTell(mac.me)
+	w.works(mac.on(mac.me.devices["tablet"]))
+}
+
 // Two histories that part ways: the server keeps the one it heard first.
 func TestTheFirstHistoryStays(t *testing.T) {
 	w := setWorld(t)
@@ -569,7 +628,9 @@ func TestASetBecomesPartOfAnother(t *testing.T) {
 	one.devices["laptop"] = two.devices["mac"]
 	one.add("laptop")
 	two.joins(one)
-	w.mustTell(two) // the last statement may come before the other set's news
+	early := w.invite(laptop, "all")
+	// The last statement may come before the other set's news.
+	w.mustTell(two, two.shows("mac"))
 	if _, code := w.log(laptop, 0); code != proto.ErrStatements {
 		t.Errorf("in between, the laptop gets %q", code)
 	}
@@ -588,6 +649,9 @@ func TestASetBecomesPartOfAnother(t *testing.T) {
 		}
 	}
 
+	if code, _ := w.join(early, w.newSeat(laptop.chat, laptop.key)); code != "" {
+		t.Errorf("a link by a device that came along answers %q", code)
+	}
 	w.mustTell(one, one.shows("mac"), two.showsFor(one.devices["mac"], here))
 	if code, _ := w.join(forgotten, w.newSeat(laptop.chat, laptop.key)); code != proto.ErrLinkRevoked {
 		t.Errorf("a link from before, by a device that was out, answers %q", code)
@@ -625,8 +689,7 @@ func TestTyingASeat(t *testing.T) {
 	w := newWorld(t)
 	robin := w.start()
 	sam := w.mustJoin(robin, "all")
-	open := w.stream(robin)
-	next(t, open)
+	open, link := w.stream(robin), w.invite(robin, "all")
 	me, thief := newPerson(t, "mac"), newPerson(t, "x")
 	w.mustTell(me)
 	w.mustTell(thief)
@@ -647,6 +710,12 @@ func TestTyingASeat(t *testing.T) {
 	if status, code := tie(thief, "x", robin, robin.private); status == 200 || code != proto.ErrConflict {
 		t.Errorf("a tied seat moves to another set: %q", code)
 	}
+	for gone := ""; gone != proto.ErrReplaced; { // a stream that showed the credential is over
+		for _, c := range next(t, open).Chats {
+			gone = c.Gone
+		}
+	}
+	me.add("phone")
 	me.add("laptop")
 	me.remove("laptop")
 	w.mustTell(me)
@@ -657,16 +726,39 @@ func TestTyingASeat(t *testing.T) {
 	now.me = me
 	now.cred = me.shows("mac") + "." + robin.id
 	w.works(&now)
+	// A stream that shows the set is not disturbed by the same tie again.
+	fine := w.stream(&now)
+	next(t, fine)
+	tie(me, "mac", robin, robin.private)
+	w.post(sam, "hi")
+	if ev := next(t, fine); len(ev.Chats) != 1 || ev.Chats[0].Gone != "" {
+		t.Errorf("after the same tie again a stream says %+v", ev)
+	}
 	// The app from before sets takes 503 for a server that is away.
 	if status, code, _ := w.do("GET", "/v1/chats/"+robin.chat+"/log", robin.cred, nil, nil); status != 503 || code != proto.ErrReplaced {
 		t.Errorf("the old credential answers %d %q", status, code)
 	}
 	w.refusedEverywhere(robin, proto.ErrReplaced)
 	w.works(sam)
-	if w.end(&now, robin.id) != "" {
+	// What the seat did before counts as done by the device that tied it.
+	x, _ := proto.ReadShown(me.shows("phone"))
+	phone := now.on(me.devices["phone"])
+	var st proto.StateResponse
+	w.do("GET", "/v1/chats/"+robin.chat+"/state", phone.cred, nil, &st)
+	for _, s := range st.Seats {
+		if s.ID == sam.id && s.Through != x.Mark(me.devices["mac"].ID, robin.chat) {
+			t.Error("nobody can tell which device let sam in")
+		}
+	}
+	me.remove("mac")
+	w.mustTell(me, me.shows("phone"))
+	if code, _ := w.join(link, w.newSeat(robin.chat, robin.key)); code != proto.ErrLinkRevoked {
+		t.Errorf("a link from before the tie, by a device that is out, answers %q", code)
+	}
+	if w.end(phone, robin.id) != "" {
 		t.Fatal("leaving")
 	}
-	if _, code := tie(me, "mac", robin, robin.private); code != proto.ErrLeft {
+	if _, code := tie(me, "phone", robin, robin.private); code != proto.ErrLeft {
 		t.Errorf("a seat that left answers %q", code)
 	}
 }
@@ -825,6 +917,60 @@ func TestNewSetsAreCounted(t *testing.T) {
 	mac.me.remove("laptop")
 	w.mustTell(mac.me)
 	w.refusedEverywhere(laptop, proto.ErrDeviceRemoved)
+	// Nor does it keep a person out of chats whose set became part of theirs.
+	other := newPerson(t, "tablet")
+	mac.me.joins(other)
+	w.mustTell(mac.me)
+	w.mustTell(other)
+	w.works(mac.on(other.devices["tablet"]))
+}
+
+// Whatever limit a set has reached, a device can be taken off its list.
+func TestARemovalAlwaysFits(t *testing.T) {
+	full := func(p *person, change func([]proto.Device)) (list []proto.Device) {
+		list = append(list, p.last.Devices...)
+		for len(list) < proto.SetDevices {
+			list = append(list, newDevice().Device)
+		}
+		change(list)
+		return
+	}
+	for name, change := range map[string]func([]proto.Device){
+		"bytes": func(list []proto.Device) {
+			for i := range list {
+				list[i].Name, list[i].Docs = make([]byte, proto.DeviceName), make([]byte, proto.DeviceDocs)
+			}
+		},
+		"devices": func(list []proto.Device) {
+			for i := range list[2:] {
+				list[i+2] = newDevice().Device
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := setWorld(t)
+			mac := w.start()
+			laptop, me := w.with(mac, "laptop"), mac.me
+			code, kept := "", me
+			for i := 0; i < 200 && code == ""; i++ {
+				if i%20 == 19 { // tell it now and then, so that one request is not too large
+					w.mustTell(me)
+				}
+				kept = me.copy()
+				me.say(full(me, change)...)
+				code = w.bring(me.set, proto.PutStatements{Statements: me.said[len(me.said)-1:]})
+			}
+			if code != proto.ErrTooLarge {
+				t.Fatalf("a set without end answers %q", code)
+			}
+			kept.remove("laptop")
+			if code := w.bring(me.set, proto.PutStatements{Statements: kept.said[len(kept.said)-1:]}); code != "" {
+				t.Fatalf("a removal answers %q", code)
+			}
+			w.refusedEverywhere(laptop, proto.ErrDeviceRemoved)
+			w.works(mac)
+		})
+	}
 }
 
 // A database from before sets opens, and its seats go on as they were.

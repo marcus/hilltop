@@ -25,14 +25,16 @@ type SetStore interface {
 	// Statements returns those after a number, to a device that is or was listed.
 	Statements(set, shown string, after int64) ([]proto.SignedStatement, error)
 	// Tie gives a seat to the caller's set.
-	Tie(chat, seat, shown string, sig []byte) error
+	Tie(chat, seat, shown string, sig []byte) (Change, error)
 	// Listed reports the sets that decide whether a device may use a set's
 	// seats, or why it may not.
 	Listed(set, device string) (path []string, err error)
 }
 
 // sets and devices say what the newest statement says, so that a request needs
-// no reading of it. out is the statement that left a device out, and 0 until then.
+// no reading of it. out is the statement that left a device out, and 0 until
+// then. A set that becomes part of another takes its devices along, so its last
+// statement leaves nobody out.
 const setSchema = `
 CREATE TABLE IF NOT EXISTS sets(id TEXT PRIMARY KEY, n INTEGER NOT NULL, hash TEXT NOT NULL, key TEXT NOT NULL, into_set TEXT NOT NULL, bytes INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS statements(set_id TEXT NOT NULL, n INTEGER NOT NULL, body BLOB NOT NULL, sig BLOB NOT NULL, PRIMARY KEY(set_id, n));
@@ -90,9 +92,9 @@ func listed(tx *sql.Tx, set, device string) (path []string, err error) {
 	was := false
 	for range 8 { // two sets could each name the other
 		path = append(path, set)
-		var n, out int64
+		var out int64
 		var into string
-		if tx.QueryRow(`SELECT n, into_set FROM sets WHERE id=?`, set).Scan(&n, &into) != nil {
+		if tx.QueryRow(`SELECT into_set FROM sets WHERE id=?`, set).Scan(&into) != nil {
 			return path, refuse(proto.ErrStatements)
 		}
 		known := tx.QueryRow(`SELECT out FROM devices WHERE set_id=? AND id=?`, set, device).Scan(&out) == nil
@@ -105,7 +107,7 @@ func listed(tx *sql.Tx, set, device string) (path []string, err error) {
 			}
 			return path, refuse(proto.ErrStatements)
 		}
-		was = was || (known && out < n) // out before its set became part of the next
+		was = was || (known && out > 0)
 		set = into
 	}
 	return path, refuse(proto.ErrDeviceRemoved)
@@ -149,6 +151,17 @@ func (d *DB) PutStatements(set string, r proto.PutStatements, mayStart bool, now
 	}
 	err = d.tx(func(tx *sql.Tx) error {
 		started, cs = false, nil
+		// A device that signs itself out is on the list until this request, and
+		// may be the last one that can say which links were its own.
+		able := make([]bool, len(shows))
+		ask := func() {
+			for i, x := range shows {
+				if _, err := listed(tx, x.Set, x.Device); err == nil {
+					able[i] = true
+				}
+			}
+		}
+		ask()
 		h := proto.SetHead{Set: set}
 		var bytes int64
 		known := tx.QueryRow(`SELECT n, hash, key, into_set, bytes FROM sets WHERE id=?`, set).Scan(&h.N, &h.Hash, &h.Key, &h.Into, &bytes) == nil
@@ -174,12 +187,15 @@ func (d *DB) PutStatements(set string, r proto.PutStatements, mayStart bool, now
 				return refuse(proto.ErrConflict)
 			}
 			if !known && !mayStart {
-				return refuse(proto.ErrLimited)
+				// Another set this server has became part of it. That one's seats
+				// wait for this list.
+				var named bool
+				if tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM sets WHERE into_set=?)`, set).Scan(&named); !named {
+					return refuse(proto.ErrLimited)
+				}
 			}
 			started, known = started || !known, true
-			if bytes += int64(len(signed.B) + len(signed.S)); bytes > SetBytes {
-				return refuse(proto.ErrTooLarge)
-			}
+			bytes += int64(len(signed.B) + len(signed.S))
 			if err := take(tx, s, signed, h, bytes); err != nil {
 				return err
 			}
@@ -188,7 +204,14 @@ func (d *DB) PutStatements(set string, r proto.PutStatements, mayStart bool, now
 			return refuse(proto.ErrStatements)
 		}
 		n = h.N
-		cs, err = shutOut(tx, set, shows, r.Had, now)
+		ask()
+		var ours []proto.Shown
+		for i, x := range shows {
+			if able[i] {
+				ours = append(ours, x)
+			}
+		}
+		cs, err = shutOut(tx, set, ours, r.Had, now)
 		return err
 	})
 	for _, c := range cs {
@@ -205,11 +228,19 @@ func take(tx *sql.Tx, s proto.Statement, signed proto.SignedStatement, h proto.S
 	if _, err := tx.Exec(`INSERT OR REPLACE INTO sets(id, n, hash, key, into_set, bytes) VALUES(?,?,?,?,?,?)`, s.Set, h.N, h.Hash, h.Key, h.Into, bytes); err != nil {
 		return err
 	}
+	if s.Into != "" {
+		return nil
+	}
 	was, err := devices(tx, s.Set)
 	if err != nil {
 		return err
 	}
-	in := map[string]bool{}
+	ever, before, in := len(was), 0, map[string]bool{}
+	for _, out := range was {
+		if out == 0 {
+			before++
+		}
+	}
 	for _, dev := range s.Devices {
 		in[dev.ID] = true
 		if out, known := was[dev.ID]; known && out > 0 {
@@ -217,9 +248,14 @@ func take(tx *sql.Tx, s proto.Statement, signed proto.SignedStatement, h proto.S
 		} else if known {
 			continue
 		}
+		ever++
 		if _, err := tx.Exec(`INSERT INTO devices(set_id, id) VALUES(?,?)`, s.Set, dev.ID); err != nil {
 			return err
 		}
+	}
+	// A shorter list always fits, so a device can be removed at any limit.
+	if (bytes > SetBytes || ever > SetDevicesEver) && len(s.Devices) >= before {
+		return refuse(proto.ErrTooLarge)
 	}
 	for id, out := range was {
 		if out == 0 && !in[id] {
@@ -250,40 +286,26 @@ func devices(tx *sql.Tx, set string) (map[string]int64, error) {
 	return all, rows.Err()
 }
 
-// shutOut ends what a device that is out has left behind, once a device that
-// is in shows which links and seats those are. It closes the links. When the
-// server was restored, a device out by statement had was out before that, so
+// shutOut ends what the devices that are out have left behind. What a device of
+// the set shows tells which links and seats those are. It closes the links. When
+// the server was restored, a device out by statement had was out before that, so
 // whoever it let in since leaves too, with everyone they let in.
 func shutOut(tx *sql.Tx, set string, shows []proto.Shown, had, now int64) (cs []Change, err error) {
 	if _, prev := epochs(tx); prev == "" {
 		had = 0
 	}
-	type place struct{ chat, id, mark, by string }
-	find := func(q string) (out []place, err error) {
-		rows, err := tx.Query(q)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var p place
-			if err := rows.Scan(&p.chat, &p.id, &p.mark, &p.by); err != nil {
-				return nil, err
-			}
-			out = append(out, p)
-		}
-		return out, rows.Err()
-	}
 	for _, x := range shows {
-		path, err := listed(tx, x.Set, x.Device)
-		if err != nil || !slices.Contains(path, set) {
-			continue // only a device that is in can say
+		path, _ := listed(tx, x.Set, x.Device)
+		last := path[len(path)-1]
+		var over bool
+		if !slices.Contains(path, set) || tx.QueryRow(`SELECT into_set<>'' FROM sets WHERE id=?`, last).Scan(&over) != nil || over {
+			continue // not this set's, or the list that decides is not known here yet
 		}
-		in, err := devices(tx, path[len(path)-1])
+		in, err := devices(tx, last)
 		if err != nil {
 			return nil, err
 		}
-		gone, before := []string{}, []string{}
+		var gone, before []string
 		for _, s := range path {
 			ever, err := devices(tx, s)
 			if err != nil {
@@ -299,45 +321,72 @@ func shutOut(tx *sql.Tx, set string, shows []proto.Shown, had, now int64) (cs []
 				}
 			}
 		}
-		by := func(ids []string, p place) bool {
-			return slices.ContainsFunc(ids, func(id string) bool { return x.Mark(id, p.chat) == p.mark })
+		links, err := leftBy(tx, x, gone, `SELECT l.chat, l.id, l.device, l.made_by, s.owner FROM links l JOIN seats s ON s.chat=l.chat AND s.id=l.made_by WHERE l.state='open' AND l.device<>''`)
+		if err != nil {
+			return nil, err
 		}
-		if len(gone) > 0 {
-			links, err := find(`SELECT chat, id, device, made_by FROM links WHERE state='open' AND device<>''`)
+		for _, l := range links {
+			if _, err := tx.Exec(`UPDATE links SET state='revoked', note=NULL WHERE id=?`, l.id); err != nil {
+				return nil, err
+			}
+			if _, err := tx.Exec(`UPDATE chats SET rev=rev+1 WHERE id=?`, l.chat); err != nil {
+				return nil, err
+			}
+			cs = append(cs, heads(tx, l.chat))
+		}
+		guests, err := leftBy(tx, x, before, `SELECT g.chat, g.id, g.through, g.invited_by, s.owner FROM seats g JOIN chats c ON c.id=g.chat JOIN seats s ON s.chat=g.chat AND s.id=g.invited_by WHERE g.state='in' AND g.through<>'' AND g.joined>c.base`)
+		if err != nil {
+			return nil, err
+		}
+		for _, g := range guests {
+			c, err := endGuest(tx, g.chat, g.id, g.by, now)
 			if err != nil {
 				return nil, err
 			}
-			for _, l := range links {
-				if !by(gone, l) {
-					continue
-				}
-				if _, err := tx.Exec(`UPDATE links SET state='revoked', note=NULL WHERE id=?`, l.id); err != nil {
-					return nil, err
-				}
-				if _, err := tx.Exec(`UPDATE chats SET rev=rev+1 WHERE id=?`, l.chat); err != nil {
-					return nil, err
-				}
-				cs = append(cs, heads(tx, l.chat))
-			}
-		}
-		if len(before) > 0 {
-			guests, err := find(`SELECT s.chat, s.id, s.through, s.invited_by FROM seats s JOIN chats c ON c.id=s.chat WHERE s.state='in' AND s.through<>'' AND s.joined>c.base`)
-			if err != nil {
-				return nil, err
-			}
-			for _, g := range guests {
-				if !by(before, g) {
-					continue
-				}
-				c, err := endGuest(tx, g.chat, g.id, g.by, now)
-				if err != nil {
-					return nil, err
-				}
-				cs = append(cs, c)
-			}
+			cs = append(cs, c)
 		}
 	}
 	return cs, nil
+}
+
+// left is a link, or a seat that came in through one.
+type left struct{ chat, id, mark, by string }
+
+// leftBy finds what some of the set's devices left behind. Each chat's hashes
+// are worked out once, and only for chats the set has a seat in.
+func leftBy(tx *sql.Tx, x proto.Shown, ids []string, query string) (out []left, err error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := tx.Query(query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	owners, marks := map[string]string{}, map[string]map[string]bool{}
+	for rows.Next() {
+		var l left
+		var owner string
+		if err := rows.Scan(&l.chat, &l.id, &l.mark, &l.by, &owner); err != nil {
+			return nil, err
+		}
+		if owners[l.chat] == "" {
+			owners[l.chat] = x.Owner(l.chat)
+		}
+		if owner != owners[l.chat] {
+			continue
+		}
+		if marks[l.chat] == nil {
+			marks[l.chat] = map[string]bool{}
+			for _, id := range ids {
+				marks[l.chat][x.Mark(id, l.chat)] = true
+			}
+		}
+		if marks[l.chat][l.mark] {
+			out = append(out, l)
+		}
+	}
+	return out, rows.Err()
 }
 
 // endGuest ends a seat that was let in since the server was restored, and
@@ -387,8 +436,12 @@ func (d *DB) Statements(set, shown string, after int64) (out []proto.SignedState
 		upto := int64(1) << 62
 		if _, err := listed(tx, set, x.Device); err != nil {
 			// A device that is out may read how that came about, and no more.
-			if tx.QueryRow(`SELECT out FROM devices WHERE set_id=? AND id=?`, set, x.Device).Scan(&upto) != nil {
+			var out int64
+			if tx.QueryRow(`SELECT out FROM devices WHERE set_id=? AND id=?`, set, x.Device).Scan(&out) != nil {
 				return refuse(proto.ErrStatements)
+			}
+			if out > 0 {
+				upto = out
 			}
 		}
 		rows, err := tx.Query(`SELECT body, sig FROM statements WHERE set_id=? AND n>? AND n<=? ORDER BY n`, set, after, upto)
@@ -408,13 +461,13 @@ func (d *DB) Statements(set, shown string, after int64) (out []proto.SignedState
 	return
 }
 
-func (d *DB) Tie(chat, seat, shown string, sig []byte) error {
+func (d *DB) Tie(chat, seat, shown string, sig []byte) (c Change, err error) {
 	x, ok := readShown(shown)
 	// The signature comes first. Whoever can't make it learns nothing about a seat.
 	if !ok || !proto.ValidID(chat, 16) || !proto.ValidID(seat, 32) || !proto.TieSigned(sig, x, chat, seat) {
-		return refuse(proto.ErrBadRequest)
+		return c, refuse(proto.ErrBadRequest)
 	}
-	return d.tx(func(tx *sql.Tx) error {
+	err = d.tx(func(tx *sql.Tx) error {
 		if _, err := listed(tx, x.Set, x.Device); err != nil {
 			return err
 		}
@@ -430,9 +483,23 @@ func (d *DB) Tie(chat, seat, shown string, sig []byte) error {
 		case owner != "":
 			return refuse(proto.ErrConflict)
 		}
-		_, err := tx.Exec(`UPDATE seats SET owner=? WHERE chat=? AND id=?`, x.Owner(chat), chat, seat)
-		return err
+		if _, err := tx.Exec(`UPDATE seats SET owner=? WHERE chat=? AND id=?`, x.Owner(chat), chat, seat); err != nil {
+			return err
+		}
+		// Until now the seat was this one device's, and so were its links.
+		mark := x.Mark(x.Device, chat)
+		if _, err := tx.Exec(`UPDATE links SET device=? WHERE chat=? AND made_by=?`, mark, chat, seat); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE seats SET through=? WHERE chat=? AND invited_by=?`, mark, chat, seat); err != nil {
+			return err
+		}
+		// A stream that showed the credential is over.
+		c = heads(tx, chat)
+		c.Ended, c.Reason = []string{seat}, proto.ErrReplaced
+		return nil
 	})
+	return
 }
 
 func (s *Server) putStatements(w http.ResponseWriter, r *http.Request) {
@@ -470,7 +537,9 @@ func (s *Server) tie(w http.ResponseWriter, r *http.Request) {
 		s.reply(w, nil, err)
 		return
 	}
-	s.reply(w, struct{}{}, s.Store.Tie(r.PathValue("chat"), r.PathValue("seat"), credential(r), req.Sig))
+	c, err := s.Store.Tie(r.PathValue("chat"), r.PathValue("seat"), credential(r), req.Sig)
+	s.hub.notify(c)
+	s.reply(w, struct{}{}, err)
 }
 
 // showing is a device and the set whose seats it uses.

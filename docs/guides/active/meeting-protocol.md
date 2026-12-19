@@ -56,7 +56,7 @@ It travels as `{"b":"<its bytes, base64>","s":"<signature, base64>"}`. The signa
 
 The bytes are the statement. Keep and pass on exactly those. There is one way to write each statement: JSON with the fields in the order above, no spaces, no escapes and nothing else in it. A reader writes down what it has read and refuses a statement that doesn't come out the same.
 
-Starting from the set's ID alone, anyone can check every statement in turn. A device that isn't in the newest one is out. A device that has been out is never listed again. If its person signs in on it again, it makes new keys.
+Starting from the set's ID alone, anyone can check every statement in turn. A device that isn't in the newest one is out. A device that has been out is never listed again. If its person signs in on it again, it makes new keys. A set that becomes part of another takes its devices along. One that shouldn't come is taken off the list first.
 
 ### What a device shows
 
@@ -75,7 +75,7 @@ The server never stores the secret. These are the hashes it keeps instead, each 
 
 **Chat IDs.** A set starts a chat under the first 16 bytes of the SHA-256 of `hilltop/m1/chat`, the set and 16 random bytes in hex. It sends the random part along. The server checks it, notes that the chat is proven and forgets it. A proven chat takes the place of one with the same ID that wasn't. Keep the random part with the chat, to start it again after a restore.
 
-**Seats from before sets.** `PUT …/seats/{seat}/set` gives one to the caller's set, once. The signature is the seat's, over `hilltop/m1/tie`, the chat, the seat and the hash that says whose it is. From then on the old credential gets `replaced`.
+**Seats from before sets.** `PUT …/seats/{seat}/set` gives one to the caller's set, once. The signature is the seat's, over `hilltop/m1/tie`, the chat, the seat and the hash that says whose it is. The seat's links, and whoever came in through them, then carry the mark of the device that does this. From then on the old credential gets `replaced`, and a stream opened with it ends.
 
 ### Usernames, notes and documents
 
@@ -85,7 +85,7 @@ No server takes these yet. They are written down here so that nothing above has 
 - **`docs`** in a statement is `{"k":<number>,"key":"<documents key>"}` in a box to that device, with `hilltop/m1/docs`, the set and the device as additional data. The key changes when a device is removed. `name` is `{"name":"…","kind":"mac","added":<ms>}`, sealed with the current documents key, with `hilltop/m1/name`, the set and the device.
 - **Username.** 3 to 30 of `a` to `z`, `0` to `9`, `.`, `_` and `-`. Capitals are made small first.
 - **Password.** Normalized (NFC), then Argon2id with 3 passes, 64 MiB, one lane and 32 bytes out. The salt is the first 16 bytes of the SHA-256 of `hilltop/m1/password`, the server's address as above and the username. HKDF-SHA256 makes two things of the result: the proof shown to the server (`hilltop/m1/password/proof`) and the key to the note (`hilltop/m1/password/note`).
-- **Note.** `{"set":"…","n":<number>,"key":"<private half of the key that signs the next statement>","shared":"<the shared secret>","docs":["<each documents key>"],"email":"<public half>","passkeys":[…]}`. It is sealed with the password's key and put in a box for the email and for each passkey. The additional data is `hilltop/m1/note`, which of these it is, the set and `n`. The server seals all of it again with a secret it keeps apart from its database. That seal names the username and `n`.
+- **Note.** `{"set":"…","n":<number>,"key":"<private half of the key that signs the next statement>","sets":[{"set":"…","shared":"<its shared secret>"}],"docs":["<each documents key>"],"email":"<public half>","passkeys":[…]}`. It is sealed with the password's key and put in a box for the email and for each passkey. `sets` has the set itself first and then every set that became part of it, because each one's seats need its own secret. The additional data is `hilltop/m1/note`, which of these it is, the set and `n`. The server seals all of it again with a secret it keeps apart from its database. That seal names the username and `n`.
 - **Changing the list** sends the next statement and everything that belongs to the username as one request. The second part is signed by the same key as the statement, over `hilltop/m1/change` and its exact bytes. It names the statement by its hash.
 - **Email.** The private half of its X25519 key is HKDF-SHA256 of two 32-byte halves, one after the other, with the context `hilltop/m1/email`. The server has the first. The second is in the message's link, after the `#`.
 - **Document.** One for each device, sealed with the current documents key and signed by the device.
@@ -135,7 +135,7 @@ What is wrong with a device is said before the server looks at any chat:
 
 | Request | Does |
 |---|---|
-| `POST /v1/sets/{set}/statements` `{statements, shows?, had?}` | Takes the statements that follow the newest it has, and returns `{n}`. It needs no credential, since anyone may bring them. The ones it has already must be the same, or it answers `conflict`. `shows` is what the calling device shows here, once for the set and once for each set that became part of it. With those it closes the open links of devices that are out. `had` is for [restores](#restores). |
+| `POST /v1/sets/{set}/statements` `{statements, shows?, had?}` | Takes the statements that follow the newest it has, and returns `{n}`. It needs no credential, since anyone may bring them. The ones it has already must be the same, or it answers `conflict`. `shows` is what the calling device shows here, once for the set and once for each set that became part of it, at most 16. With those it closes the open links of devices that are out. A device that signs itself out shows its own. A long history can come in several requests. `had` is for [restores](#restores). |
 | `GET /v1/sets/{set}/statements?after=N` | Returns `{statements}`, all after number N, to a device that is or was on the list. |
 | `POST /v1/chats` `{chat, seat, credential_hash?, card, random?}` | Starts a chat with one seat. Repeating it is fine. The seat belongs to the set the caller shows, or has the credential. |
 | `PUT /v1/chats/{chat}/seats/{seat}/set` `{sig}` | Gives a seat with a credential to the caller's set. |
@@ -148,7 +148,7 @@ What is wrong with a device is said before the server looks at any chat:
 | `POST /v1/chats/{chat}/files` `{id, size}` | Starts an upload and returns `{next}`, the first piece the server needs. Repeating it finds where to carry on. `files_full` and `chat_files_full` mean there is no room. Messages still go. |
 | `PUT /v1/chats/{chat}/files/{file}/{n}` | Takes sealed piece `n` as raw bytes, in order. Returns `{next}`. |
 | `GET /v1/chats/{chat}/files/{file}/{n}` | Returns sealed piece `n` as raw bytes to a seat that may read the post. |
-| `GET /v1/health` | Returns `{hilltop, protocol, files}`. `files` is the largest file this server takes, in bytes. Without it, the server takes none. |
+| `GET /v1/health` | Returns `{hilltop, protocol, files, sets}`. `files` is the largest file this server takes, in bytes. Without it, the server takes none. `sets` is 1 when seats can belong to a [set](#sets). |
 | `GET /v1/chats/{chat}/state` | Returns `{epoch, prev_epoch, base, head, rev, seat, from, eldest, seats, links, ver}`. `ver` counts what has been written to the caller's card and marker. A seat that the caller's links let in has `through`, and the caller's own links have `device`: the mark of the device that made the link. |
 | `PUT /v1/chats/{chat}/seat` `{card?, marker?, on?}` | Replaces the caller's card or marker and returns `{ver}`. With `on`, the `ver` it is based on, it is refused with `stale` if another device has written since. |
 | `POST /v1/chats/{chat}/seats/{seat}/end` `{sig}` | Leaves (own seat) or removes (another's, only by `eldest`). `sig` signs `hilltop/m1/end`, the chat, the actor and the target. The entry's ID is the first 16 bytes of the SHA-256 of `hilltop/m1/end-id`, the chat and the seat, or a random one if something has that. |

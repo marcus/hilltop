@@ -77,7 +77,7 @@ So adding a device, removing one, signing out, a new password and a changed emai
 
 ### What the server keeps for a username
 
-It keeps one **note** for each username. Inside are the signing key's private half, the secret that says which seats are yours, and the keys to your documents. The note is sealed once for each way in:
+It keeps one **note** for each username. Inside are the signing key's private half, the secrets that say which seats are yours, and the keys to your documents. There is one such secret for your set and one for each set that became part of it. The note is sealed once for each way in:
 
 | Way in | What opens it | What the server has |
 |---|---|---|
