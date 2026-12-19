@@ -232,7 +232,7 @@ import XCTest
     }
 
     /// Passing on someone else's picture keeps it as it came (no re-encoding) while still showing its thumbnail in the composer.
-    func testSomeoneElsesFileIsNotOpened() async throws {
+    func testForwardedHilltopFileKeepsBytesAndShowsThumbnail() async throws {
         let store = await ready()
         func marked(_ name: String, by app: String, _ type: UTType) throws -> Incoming {
             let url = try write(name, data(image(80, 50), type)), mark = "0081;6584fe1a;\(app);A1B2"

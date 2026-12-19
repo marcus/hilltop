@@ -406,6 +406,27 @@ func TestLookReaderMatchesLook(t *testing.T) {
 		copy(b[8:], data)
 		return b
 	}
+	webpChunk := func(kind string, data []byte) []byte {
+		b := make([]byte, 8+len(data)+len(data)%2)
+		copy(b[:4], kind)
+		binary.LittleEndian.PutUint32(b[4:], uint32(len(data)))
+		copy(b[8:], data)
+		return b
+	}
+	vp8x := make([]byte, 10)
+	vp8x[0] = 0x08 // EXIF present
+	// 60x40 canvas stored as width-1 and height-1 in 24-bit little-endian.
+	vp8x[4], vp8x[7] = 59, 39
+	// Include an odd-length chunk before EXIF to verify padding skips.
+	webpBody := slices.Concat([]byte("WEBP"), webpChunk("VP8X", vp8x), webpChunk("JUNK", []byte("abc")), webpChunk("EXIF", append([]byte("Exif\x00\x00"), exif(6)...)))
+	rotatedWebP := make([]byte, 8+len(webpBody))
+	copy(rotatedWebP[:4], "RIFF")
+	binary.LittleEndian.PutUint32(rotatedWebP[4:], uint32(len(webpBody)))
+	copy(rotatedWebP[8:], webpBody)
+	var gifBuf bytes.Buffer
+	if err := gif.Encode(&gifBuf, corners(60, 40), nil); err != nil {
+		t.Fatal(err)
+	}
 	basePNG := asPNG(corners(60, 40))
 	exifPNG := slices.Concat(basePNG[:33], pngChunk("eXIf", exif(6)), basePNG[33:])
 	cases := []struct {
@@ -415,6 +436,8 @@ func TestLookReaderMatchesLook(t *testing.T) {
 	}{
 		{"png", basePNG, true},
 		{"png rotated", exifPNG, true},
+		{"gif", gifBuf.Bytes(), true},
+		{"webp rotated", rotatedWebP, true},
 		{"jpeg", asJPEG(corners(60, 40)), true},
 		{"jpeg rotated", withNotes(asJPEG(corners(60, 40)), segment(0xe1, append([]byte("Exif\x00\x00"), exif(8)...))), true},
 		{"jpeg with trailing junk", append(asJPEG(corners(16, 16)), bytes.Repeat([]byte("\xff\xda\x00\x02"), 500)...), true},

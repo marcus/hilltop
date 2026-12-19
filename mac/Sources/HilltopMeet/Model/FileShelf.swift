@@ -138,7 +138,7 @@ public final class FileShelf {
     }
 
     private struct Drawn: @unchecked Sendable { let image: CGImage? }
-    /// Only ever given a fresh copy from the command, or a file of your own.
+    /// Given a fresh copy from the command, a file of your own, or a forwarded Hilltop photo for its composer thumbnail.
     private static func read(_ path: String, atMost size: Int? = nil) async -> CGImage? {
         await Task.detached(priority: .userInitiated) {
             guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) else { return Drawn(image: nil) }

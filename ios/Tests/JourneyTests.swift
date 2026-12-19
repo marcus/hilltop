@@ -115,9 +115,9 @@ import XCTest
         app.buttons["QLOverlayDoneButtonAccessibilityIdentifier"].firstMatch.tap()
         XCTAssertTrue(preview.waitForNonExistence(timeout: 5)); appears(box, "the chat")
 
-        // A photo from the library goes whole, with its time and without its place. Robin looks inside.
+        // A JPEG photo from the library goes whole, with its metadata intact. Robin looks inside.
         choosePhoto(taken: "July 04"); app.buttons["Send"].tap()
-        hears("without the place, with the time")
+        hears("Got jpg, with the place, with the time")
         keep("photo-sent")
 
         // Put away the moment a message is sent. It still goes, and what was said meanwhile is here on the way back.

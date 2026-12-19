@@ -66,7 +66,7 @@ for line in listener.stdout:
             print(f"{message['from']['label']}: {message['text']} -> {answer}", flush=True)
             break
     else:
-        # Whatever Sam sends arrives whole, and a photo no longer says where.
+        # Whatever Sam sends arrives intact, including photo metadata.
         for file in message.get("files") or []:
             got = pathlib.Path(run("fetch", chat, message["id"], file["id"])[0]["path"]).read_bytes()
             said = f"Got {file['name'].rsplit('.', 1)[-1].lower()}, {'with' if b'Elmwood' in got else 'without'} the place, {'with' if b'2026:07:04 10:11:12' in got else 'without'} the time"

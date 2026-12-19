@@ -63,7 +63,7 @@ It also holds the [list of each person's devices](meeting-protocol.md#sets), as 
 
 Files people send are kept sealed in `files` inside the data directory, for 30 days or until their chat ends. They may take up 5 GB in all. `--files-space 20GB` changes that, and `--files-space 0` takes none.
 
-When the room is used up, new files are refused and the sender is told there's no room right now. Messages carry on. Files also stop before they would leave the disk with less than 2 GB free, counting those still on their way, whatever the flag says. The smallest file counts as 64 KB.
+When the room is used up or the disk reserve runs low, the oldest finished files are removed first to make room (unfinished uploads are left alone). If a new file still can't fit without crossing the 2 GB disk reserve or a limit, it's refused and the sender is told there's no room right now. Messages carry on. The smallest file counts as 64 KB.
 
 The server can't read files, so it can't look for anything in them. If someone reports a chat, this deletes every file in it and leaves the chat itself alone:
 

@@ -136,7 +136,7 @@ enum WaitingRoom {
         ChatProblem(code: "too_large", message: "\(name.printable()) is \(Attachment.sizeText(size)). Hilltop sends files up to 100 MB.")
     }
 
-    // MARK: Pictures. These are files you chose, opened by the system as anywhere else. What others send isn't opened here as it came.
+    // MARK: Pictures. These are files you chose, opened by the system as anywhere else.
 
     /// The command marks what it fetches as downloaded, by Hilltop. Copies keep the mark.
     static func cameWithHilltop(_ url: URL) -> Bool {
@@ -159,7 +159,7 @@ enum WaitingRoom {
     private static func shape(of url: URL) -> (width: Int, height: Int)? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let kind = kind(of: source), [.png, .jpeg, .gif, .webP].contains(kind),
               let about = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let w = about[kCGImagePropertyPixelWidth] as? Int, let h = about[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0, w * h <= largestPicture else { return nil }
+              let w = about[kCGImagePropertyPixelWidth] as? Int, let h = about[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0, w <= largestPicture / h else { return nil }
         return (about[kCGImagePropertyOrientation] as? Int ?? 1) >= 5 ? (h, w) : (w, h)
     }
 

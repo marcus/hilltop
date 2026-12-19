@@ -522,7 +522,12 @@ public final class ChatStore {
             if !chat.isJustYou { notifier?.ask() }
         } catch {
             // Give the words and files back only if the command never accepted it.
-            for place in places { messages[place]?.removeAll { $0.id == placeholder.id && $0.isPlaceholder } }
+            var settled = false
+            for place in places {
+                if messages[place]?.contains(where: { $0.id == placeholder.id && !$0.isPlaceholder }) == true { settled = true }
+                messages[place]?.removeAll { $0.id == placeholder.id && $0.isPlaceholder }
+            }
+            guard !settled else { return }
             keep.drafts[place] = [text, keep.drafts[place] ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
             if !carried.isEmpty { keep.files[place] = carried + waiting(in: place) }
             if also { keep.alsoToChat.insert(place) }
