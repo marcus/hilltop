@@ -27,10 +27,10 @@ import XCTest
         if let folder { try? FileManager.default.removeItem(at: folder) }
     }
 
-    private func startServer(port: String) throws {
+    private func startServer(port: String, more: [String] = []) throws {
         let p = Process(), out = Pipe()
         p.executableURL = helper
-        p.arguments = ["server", "run", "--data", folder.appendingPathComponent("server").path, "--listen", "127.0.0.1:\(port)"]
+        p.arguments = ["server", "run", "--data", folder.appendingPathComponent("server").path, "--listen", "127.0.0.1:\(port)"] + more
         p.standardOutput = out; p.standardError = FileHandle.nullDevice
         try p.run()
         server = p
@@ -64,6 +64,62 @@ import XCTest
         XCTAssertTrue(done(), what, line: line)
     }
     private func talk(_ store: ChatStore) -> [Message] { store.selection.flatMap { store.messages[$0] } ?? [] }
+
+    /// Through the same steps as the app: wait in the message box, send, show, open, lose the server, fail and try again.
+    func testPicturesAndFiles() async throws {
+        let robin = try await person("Robin"), sam = try await person("Sam")
+        defer { robin.stop(); sam.stop() }
+        await robin.start()
+        let chat = try XCTUnwrap(robin.selection), made = await robin.makeLink(sharingEverything: true)
+        await sam.open(link: try XCTUnwrap(made?.url)); await sam.join()
+
+        let art = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 320, pixelsHigh: 200, bitsPerSample: 8, samplesPerPixel: 3, hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        let corner = folder.appendingPathComponent("the corner.png"), laps = folder.appendingPathComponent("laps.csv")
+        try art.representation(using: .png, properties: [:])!.write(to: corner)
+        try Data(String(repeating: "1,61.25\n", count: 400_000).utf8).write(to: laps)
+        robin.attach([.file(corner), .file(laps)])
+        await robin.send()
+        XCTAssertNil(robin.problem)
+        await wait("it goes") { self.talk(robin).last?.pos != nil && self.talk(robin).last?.files?.count == 2 }
+        XCTAssertEqual(talk(robin).filter { $0.files != nil }.count, 1)
+        await wait("Sam has it") { self.talk(sam).last?.files?.count == 2 }
+        let message = try XCTUnwrap(talk(sam).last), picture = try XCTUnwrap(message.pictures.first), table = try XCTUnwrap(message.otherFiles.first)
+        XCTAssertEqual(picture.name, "the corner.png"); XCTAssertEqual(picture.shape, CGSize(width: 320, height: 200))
+        XCTAssertEqual(table.name, "laps.csv"); XCTAssertNil(table.path)
+        XCTAssertEqual(sam.selected?.preview, "2 files")
+        sam.files.show(picture, of: message)
+        await wait("the picture shows") { sam.files.images[picture.id]?.width == 320 }
+        let saved = folder.appendingPathComponent("saved"); try FileManager.default.createDirectory(at: saved, withIntermediateDirectories: true)
+        let copy = await sam.files.save(table, of: message, to: saved)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(copy)), try Data(contentsOf: laps))
+
+        // With no server, a picture waits and the words after it wait too. Nothing is lost.
+        let port = address.split(separator: ":").last.map(String.init)!
+        stopServer()
+        await wait("Robin notices") { robin.isOffline }
+        robin.attach([.file(corner)])
+        await robin.send()
+        XCTAssertNil(robin.problem)
+        XCTAssertEqual(talk(robin).last?.pending, true)
+        XCTAssertNotNil(talk(robin).last?.files?.first.flatMap { robin.files.images[$0.id] }, "it is on screen while it waits")
+        try startServer(port: port)
+        await wait("it goes by itself", seconds: 40) { self.talk(sam).last?.summary == "Picture" }
+
+        // A server with no room says so, and the message can be dropped.
+        stopServer()
+        try startServer(port: port, more: ["--files-space", "0"])
+        await wait("back again", seconds: 40) { !robin.isOffline }
+        let second = folder.appendingPathComponent("again.csv"); try Data("1".utf8).write(to: second)
+        robin.attach([.file(second)])
+        await robin.send()
+        await wait("it says why", seconds: 20) { self.talk(robin).last?.failed?.isEmpty == false }
+        let failed = try XCTUnwrap(talk(robin).last)
+        robin.delete(unsent: failed)
+        await wait("it is gone") { !self.talk(robin).contains { $0.id == failed.id } }
+        await robin.reload(chat)
+        XCTAssertFalse(talk(robin).contains { $0.id == failed.id })
+        XCTAssertNil(robin.problem)
+    }
 
     func testTwoPeopleAndAnAgent() async throws {
         let robin = try await person("Robin"), sam = try await person("Sam")

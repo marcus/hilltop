@@ -1,0 +1,221 @@
+import Foundation
+import ImageIO
+import Observation
+
+/// Pictures and files on their way in, and the pictures on screen.
+@MainActor @Observable
+public final class FileShelf {
+    public enum State: Equatable, Sendable {
+        /// Nil until it is known how far.
+        case loading(Double?)
+        /// What went wrong. It can be tried again.
+        case failed(String)
+        /// Nor would trying again help.
+        case gone(String)
+    }
+
+    private(set) var states: [Attachment.ID: State] = [:]
+    private(set) var images: [Attachment.ID: CGImage] = [:]
+    /// Your own files on their way out.
+    private(set) var sending: [Attachment.ID: Double] = [:]
+    /// Just saved, for a moment.
+    private(set) var saved: Set<Attachment.ID> = []
+    /// Files still being copied into each message box.
+    var adding: [Chat.ID: Int] = [:]
+    @ObservationIgnored var copying: [Chat.ID: Task<Void, Never>] = [:]
+    @ObservationIgnored var tidying: Task<Void, Never>?
+    /// A file to look at in the system's own viewer.
+    var looking: URL?
+
+    private struct Want { let file: Attachment, message: Message, asked: Bool }
+    private let source: any FileSource
+    @ObservationIgnored private var queue: [Want] = []
+    @ObservationIgnored private var running = 0
+    @ObservationIgnored private var visible: Set<Attachment.ID> = []
+    /// The one being looked at closely.
+    @ObservationIgnored private var closeUp: Attachment.ID?
+    @ObservationIgnored private var failed: [Attachment.ID: Want] = [:]
+    @ObservationIgnored private var originals: [Attachment.ID: URL] = [:]
+    /// Oldest first, to let go of pictures nobody is looking at.
+    @ObservationIgnored private var recent: [Attachment.ID] = []
+    static let atOnce = 3, memory = 200_000_000
+    private static let noPicture = "This picture can’t be shown."
+
+    init(source: any FileSource) { self.source = source }
+
+    // MARK: Pictures in the chat
+
+    /// A picture has come on screen. Larger ones wait until they're asked for.
+    func show(_ file: Attachment, of message: Message, asked: Bool = false) {
+        visible.insert(file.id)
+        get(file, of: message, asked: asked)
+    }
+    func hide(_ file: Attachment) { visible.remove(file.id) }
+    func lookClosely(at file: Attachment, of message: Message) {
+        closeUp = file.id
+        get(file, of: message, asked: true)
+    }
+    func lookAway() { closeUp = nil }
+
+    private func get(_ file: Attachment, of message: Message, asked: Bool) {
+        guard images[file.id] == nil, !message.isPlaceholder, file.gone != true, asked || !file.waitsToBeAsked else { return }
+        switch states[file.id] {
+        case .loading, .gone: return
+        case .failed, nil: break
+        }
+        states[file.id] = .loading(nil)
+        queue.append(Want(file: file, message: message, asked: asked))
+        next()
+    }
+
+    /// The connection is back.
+    func tryAgain() {
+        let again = failed.values.filter { visible.contains($0.file.id) }
+        failed = [:]
+        for want in again { show(want.file, of: want.message, asked: true) }
+    }
+
+    /// What came on screen last goes first, and what has left again can wait.
+    private func next() {
+        while running < Self.atOnce, let want = queue.popLast() {
+            let id = want.file.id
+            guard want.asked || visible.contains(id) else { states[id] = nil; continue }
+            running += 1
+            Task {
+                do {
+                    let fresh = try await source.picture(id, of: want.message.id, in: want.message.chat, large: false, progress: follow(id))
+                    guard let image = await Self.read(fresh.path) else { throw ChatProblem(code: "no_picture", message: Self.noPicture) }
+                    originals[id] = URL(fileURLWithPath: fresh.original)
+                    keep(image, as: id)
+                    states[id] = nil
+                } catch { fail(want, error) }
+                running -= 1
+                next()
+            }
+        }
+    }
+
+    private func fail(_ want: Want, _ error: Error) {
+        let problem = ChatProblem.of(error), id = want.file.id
+        states[id] = ["file_gone", "no_picture"].contains(problem.code) ? .gone(problem.message) : .failed(problem.message)
+        if problem.code == "offline" { failed[id] = want }
+    }
+
+    private func follow(_ id: Attachment.ID) -> @Sendable (Double) -> Void {
+        { [weak self] done in Task { @MainActor in if case .loading = self?.states[id] { self?.states[id] = .loading(done) } } }
+    }
+
+    private func keep(_ image: CGImage, as id: Attachment.ID) {
+        images[id] = image
+        recent.removeAll { $0 == id }; recent.append(id)
+        var total = images.values.reduce(0) { $0 + $1.bytesPerRow * $1.height }
+        for old in recent where total > Self.memory && !visible.contains(old) && old != id && old != closeUp {
+            total -= images[old].map { $0.bytesPerRow * $0.height } ?? 0
+            images[old] = nil
+        }
+        recent.removeAll { images[$0] == nil }
+    }
+
+    /// For a closer look.
+    func large(_ file: Attachment, of message: Message) async throws -> CGImage {
+        let fresh = try await source.picture(file.id, of: message.id, in: message.chat, large: true, progress: { _ in })
+        guard let image = await Self.read(fresh.path) else { throw ChatProblem(code: "no_picture", message: Self.noPicture) }
+        originals[file.id] = URL(fileURLWithPath: fresh.original)
+        return image
+    }
+
+    private struct Drawn: @unchecked Sendable { let image: CGImage? }
+    /// Only ever given a fresh copy from the command, or a file of your own.
+    private static func read(_ path: String, atMost size: Int? = nil) async -> CGImage? {
+        await Task.detached(priority: .userInitiated) {
+            guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) else { return Drawn(image: nil) }
+            guard let size else { return Drawn(image: CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)) }
+            return Drawn(image: CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                                                                                kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: size] as CFDictionary))
+        }.value.image
+    }
+
+    // MARK: Your own, on the way out
+
+    func show(_ waiting: WaitingFile, at url: URL) async {
+        guard waiting.width != nil, images[waiting.id] == nil, let image = await Self.read(url.path, atMost: 1200) else { return }
+        visible.insert(waiting.id)
+        keep(image, as: waiting.id)
+    }
+    func letGo(_ waiting: WaitingFile) { visible.remove(waiting.id); images[waiting.id] = nil; recent.removeAll { $0 == waiting.id } }
+
+    /// A message has taken the place of the one shown while it was being sent. Its pictures stay where they are.
+    func carry(_ place: Message, to real: Message) {
+        for (from, to) in zip(place.files ?? [], real.files ?? []) {
+            if let path = to.path { originals[to.id] = URL(fileURLWithPath: path) }
+            guard let image = images[from.id] else { continue }
+            visible.insert(to.id); visible.remove(from.id)
+            if images[to.id] == nil { keep(image, as: to.id) }
+            images[from.id] = nil; recent.removeAll { $0 == from.id }
+        }
+    }
+    func sent(_ progress: FileProgress) { sending[progress.file] = progress.fraction }
+    func arrived(_ message: Message) {
+        guard message.pos != nil, !sending.isEmpty else { return }
+        for file in message.files ?? [] { sending[file.id] = nil }
+    }
+
+    // MARK: Opening, saving and handing out
+
+    /// The file itself, fetched if it isn't here.
+    private func original(_ file: Attachment, of message: Message) async -> URL? {
+        if let here = originals[file.id] ?? file.path.map(URL.init(fileURLWithPath:)), FileManager.default.fileExists(atPath: here.path) { return here }
+        if case .loading = states[file.id] { return nil }
+        states[file.id] = .loading(nil)
+        do {
+            let url = try await source.fetch(file.id, of: message.id, in: message.chat, to: nil, progress: follow(file.id))
+            originals[file.id] = url; states[file.id] = nil
+            if file.isPicture { get(file, of: message, asked: true) }
+            return url
+        } catch { fail(Want(file: file, message: message, asked: true), error); return nil }
+    }
+
+    /// A copy of its own, to open, drag or paste. The one Hilltop keeps stays as it arrived.
+    nonisolated static func handOut(_ url: URL) -> URL? {
+        let folder = outbox.appendingPathComponent(UUID().uuidString), copy = folder.appendingPathComponent(url.lastPathComponent)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try FileManager.default.copyItem(at: url, to: copy)
+            try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: copy.path)
+            return copy
+        } catch { return nil }
+    }
+    private nonisolated static let outbox = FileManager.default.temporaryDirectory.appendingPathComponent("Hilltop files")
+
+    /// A copy to hand out right now, if the file is here.
+    func copyInHand(_ file: Attachment) -> URL? {
+        let here = originals[file.id] ?? file.path.map(URL.init(fileURLWithPath:))
+        return here.flatMap(Self.handOut)
+    }
+    func copy(_ file: Attachment, of message: Message) async -> URL? { await original(file, of: message).flatMap(Self.handOut) }
+    func open(_ file: Attachment, of message: Message) async { if let url = await copy(file, of: message) { looking = url } }
+
+    func save(_ file: Attachment, of message: Message, to folder: URL) async -> URL? {
+        guard await original(file, of: message) != nil else { return nil }
+        do {
+            let url = try await source.fetch(file.id, of: message.id, in: message.chat, to: folder, progress: { _ in })
+            saved.insert(file.id)
+            Task { try? await Task.sleep(for: .seconds(2)); saved.remove(file.id) }
+            return url
+        } catch { fail(Want(file: file, message: message, asked: true), error); return nil }
+    }
+
+    /// Copies handed out last time, and anything in the waiting room that no message box has.
+    nonisolated static func tidy(_ room: URL, keeping: Set<String>) -> Task<Void, Never> {
+        // Listed now, so that nothing added while this runs is taken for a leftover.
+        let left = ((try? FileManager.default.contentsOfDirectory(atPath: room.path)) ?? []).filter { UUID(uuidString: $0) != nil && !keeping.contains($0) }
+        return Task.detached(priority: .background) {
+            let files = FileManager.default
+            for old in (try? files.contentsOfDirectory(at: outbox, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
+                let made = (try? old.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .now
+                if made.timeIntervalSinceNow < -86_400 { try? files.removeItem(at: old) }
+            }
+            for old in left { try? files.removeItem(at: room.appendingPathComponent(old)) }
+        }
+    }
+}

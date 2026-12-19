@@ -1,0 +1,135 @@
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+
+/// A file in the message box, not sent yet. Hilltop has its own copy, so it survives a quit and whatever happens to the original.
+public struct WaitingFile: Codable, Identifiable, Equatable, Sendable {
+    public var id = UUID().uuidString
+    public var name: String
+    public var size: Int64
+    /// Of a picture, the right way up.
+    public var width: Int?
+    public var height: Int?
+
+    var attachment: Attachment {
+        Attachment(id: id, name: name.printable(), size: size, picture: width != nil, width: width, height: height)
+    }
+}
+
+/// Something chosen, dropped or pasted.
+public enum Incoming: Sendable {
+    case file(URL)
+    /// A picture with no file behind it, such as a screenshot on the clipboard.
+    case picture(Data)
+}
+
+/// Takes copies of what someone adds. Slow disks and large folders happen here, away from the main thread.
+enum WaitingRoom {
+    static let most = 30
+    static let largest: Int64 = 100 << 20
+    /// A folder this large isn't worth compressing to find out.
+    private static let largestFolder: Int64 = 1 << 30
+    private static let largestPicture = 50_000_000
+
+    static func place(_ file: WaitingFile, in room: URL) -> URL { room.appendingPathComponent(file.id).appendingPathComponent(file.name) }
+
+    static func take(_ item: Incoming, into room: URL) throws -> WaitingFile {
+        var file = WaitingFile(name: "Picture.png", size: 0)
+        let folder = room.appendingPathComponent(file.id)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            switch item {
+            case .file(let url): file.name = try copy(url, into: folder)
+            case .picture(let data):
+                if kind(of: CGImageSourceCreateWithData(data as CFData, nil)) == .png { try data.write(to: folder.appendingPathComponent(file.name)) }
+                else if !redraw(CGImageSourceCreateWithData(data as CFData, nil), as: .png, to: folder.appendingPathComponent(file.name)) { throw unreadable("that picture") }
+            }
+            var here = folder.appendingPathComponent(file.name)
+            // Someone else's file, passed on. It waits under its name, and once sent the command draws it like any other.
+            if cameWithHilltop(here) {
+                file.size = Int64(try here.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+                return file
+            }
+            // An iPhone's own format, which few other things can open.
+            if [.heic, .heif, UTType("public.avif")].contains(kind(of: CGImageSourceCreateWithURL(here as CFURL, nil))) {
+                let name = (file.name as NSString).deletingPathExtension + ".jpg", made = folder.appendingPathComponent(name + ".new")
+                if redraw(CGImageSourceCreateWithURL(here as CFURL, nil), as: .jpeg, to: made) {
+                    try FileManager.default.removeItem(at: here)
+                    here = folder.appendingPathComponent(name); file.name = name
+                    try FileManager.default.moveItem(at: made, to: here)
+                }
+            }
+            file.size = Int64(try here.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+            guard file.size <= largest else { throw tooLarge(file.name, file.size) }
+            if let shape = shape(of: here) { file.width = shape.width; file.height = shape.height }
+            return file
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            throw error
+        }
+    }
+
+    private static func copy(_ url: URL, into folder: URL) throws -> String {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let url = url.resolvingSymlinksInPath(), name = url.lastPathComponent
+        guard let about = try? url.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey, .fileSizeKey]), about.isDirectory == true || about.isRegularFile == true else { throw unreadable(name) }
+        let isFolder = about.isDirectory == true
+        if isFolder, weight(of: url) > largestFolder { throw ChatProblem(code: "too_large", message: "\(name.printable()) is too large. Hilltop sends files up to 100 MB.") }
+        if let size = about.fileSize, !isFolder, size > largest { throw tooLarge(name, Int64(size)) }
+        let target = isFolder ? name + ".zip" : name
+        var problem: NSError?, failed: Error?
+        // Compresses a folder, and waits for a file that is still in iCloud.
+        NSFileCoordinator().coordinate(readingItemAt: url, options: isFolder ? .forUploading : [], error: &problem) { ready in
+            do { try FileManager.default.copyItem(at: ready, to: folder.appendingPathComponent(target)) } catch { failed = error }
+        }
+        if problem != nil || failed != nil { throw unreadable(name) }
+        return target
+    }
+
+    private static func weight(of folder: URL) -> Int64 {
+        var total: Int64 = 0
+        for case let url as URL in FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey]) ?? .init() {
+            total += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+            if total > largestFolder { break }
+        }
+        return total
+    }
+
+    private static func unreadable(_ name: String) -> ChatProblem { ChatProblem(code: "no_file", message: "Hilltop can’t read \(name.printable()).") }
+    private static func tooLarge(_ name: String, _ size: Int64) -> ChatProblem {
+        ChatProblem(code: "too_large", message: "\(name.printable()) is \(Attachment.sizeText(size)). Hilltop sends files up to 100 MB.")
+    }
+
+    // MARK: Pictures. These are your own files, the way the Finder shows them. What others send never comes through here.
+
+    /// The command marks what it fetches as downloaded, by Hilltop. Copies keep the mark.
+    static func cameWithHilltop(_ url: URL) -> Bool {
+        var mark = [UInt8](repeating: 0, count: 256)
+        let length = getxattr(url.path, "com.apple.quarantine", &mark, mark.count, 0, 0)
+        guard length > 0 else { return false }
+        let parts = String(decoding: mark[..<length], as: UTF8.self).split(separator: ";", omittingEmptySubsequences: false)
+        return parts.count > 2 && parts[2] == "Hilltop"
+    }
+
+    private static func kind(of source: CGImageSource?) -> UTType? { source.flatMap(CGImageSourceGetType).flatMap { UTType($0 as String) } }
+
+    /// The shape of what the command will also call a picture.
+    private static func shape(of url: URL) -> (width: Int, height: Int)? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let kind = kind(of: source), [.png, .jpeg, .gif, .webP].contains(kind),
+              let about = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = about[kCGImagePropertyPixelWidth] as? Int, let h = about[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0, w * h <= largestPicture else { return nil }
+        return (about[kCGImagePropertyOrientation] as? Int ?? 1) >= 5 ? (h, w) : (w, h)
+    }
+
+    /// Keeps the way up, and leaves behind what the camera noted, such as the place.
+    private static func redraw(_ source: CGImageSource?, as type: UTType, to url: URL) -> Bool {
+        guard let source, let about = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = about[kCGImagePropertyPixelWidth] as? Int, let h = about[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0, w <= 200_000_000 / h,
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                                                                          kCGImageSourceThumbnailMaxPixelSize: min(max(w, h), 8000)] as CFDictionary),
+              let out = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil) else { return false }
+        CGImageDestinationAddImage(out, image, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
+        return CGImageDestinationFinalize(out)
+    }
+}

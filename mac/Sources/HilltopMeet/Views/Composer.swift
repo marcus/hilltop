@@ -13,7 +13,7 @@ struct Composer: View {
     @State private var dismissed: String?
 
     private var text: Binding<String> { Binding { store.keep.drafts[chat.id] ?? "" } set: { store.keep.drafts[chat.id] = $0.isEmpty ? nil : $0 } }
-    private var isEmpty: Bool { text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var isEmpty: Bool { text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && store.waiting(in: chat.id).isEmpty && (store.files.adding[chat.id] ?? 0) == 0 }
     private var answering: Message? { store.keep.replies[chat.id].flatMap { id in store.messages[chat.id]?.first { $0.id == id } } }
 
     private var names: [Member] {
@@ -31,10 +31,13 @@ struct Composer: View {
             if let problem = store.problem {
                 Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)).padding(.horizontal, 4).fixedSize(horizontal: false, vertical: true)
             }
+            VStack(alignment: .leading, spacing: 0) {
+            ComposerTray(store: store, chat: chat).padding(.leading, 9).padding(.trailing, 12)
             HStack(alignment: .bottom, spacing: 8) {
+                AttachButton(store: store).padding(.bottom, 3)
                 ComposerText(text: text, height: $height, label: "Message", ink: NSColor(Color(theme.ink)), mention: $mention, completion: $completion,
-                             focusToken: store.browsing ? nil : AnyHashable([chat.id, store.keep.replies[chat.id] ?? ""]), onSend: { Task { await store.send() } },
-                             onMenuKey: key, onCancel: { store.reply(to: nil) })
+                             focusToken: store.browsing || store.viewing != nil ? nil : AnyHashable([chat.id, store.keep.replies[chat.id] ?? "", "\(store.waiting(in: chat.id).count)"]), onSend: { Task { await store.send() } },
+                             onMenuKey: key, onCancel: { store.reply(to: nil) }, onPaste: paste)
                     .frame(height: height)
                     .background(alignment: .topLeading) {
                         if text.wrappedValue.isEmpty { Text("Message").font(.message).foregroundStyle(Color(theme.secondary)).padding(.top, 9).accessibilityHidden(true) }
@@ -45,7 +48,8 @@ struct Composer: View {
                 }
                 .buttonStyle(.plain).disabled(isEmpty).accessibilityLabel("Send").padding(.bottom, 4)
             }
-            .padding(.leading, 14).padding(.trailing, 5)
+            }
+            .padding(.leading, 5).padding(.trailing, 5)
             .background {
                 RoundedRectangle(cornerRadius: 17).fill(Color(theme.outline))
                 RoundedRectangle(cornerRadius: 16).fill(Color(theme.page)).padding(1)
@@ -56,6 +60,15 @@ struct Composer: View {
         .animation(motion.quick, value: chat.agentsPaused)
         .animation(motion.quick, value: names.isEmpty)
         .onChange(of: mention) { _, now in choice = 0; if now == nil { dismissed = nil } }
+    }
+
+    /// Files and pictures go in the tray. Anything else is pasted as words.
+    private func paste(_ board: NSPasteboard, _ doIt: Bool) -> Bool {
+        // Asked for every menu, so it only looks at what kinds of thing are there.
+        guard doIt else { return Handover.carries(board) }
+        let found = Handover.copied(board)
+        store.attach(found)
+        return !found.isEmpty
     }
 
     private func key(_ key: ComposerText.MenuKey) -> Bool {
@@ -93,9 +106,9 @@ struct Composer: View {
         HStack(spacing: 6) {
             Image(systemName: "arrowshape.turn.up.left").font(.smallSymbol)
             Text("Replying to \(Text(message.from?.isMe == true ? "yourself" : message.from?.name ?? "").fontWeight(.semibold))").lineLimit(1)
-                .accessibilityHint(MessageBlock.plainText(message.text))
+                .accessibilityHint(message.gist)
             if message.id != store.messages[chat.id]?.last?.id {
-                Text(MessageBlock.plainText(message.text)).lineLimit(1).layoutPriority(-1)
+                Text(message.gist).lineLimit(1).layoutPriority(-1)
             }
             Spacer(minLength: 0)
             Button { store.reply(to: nil) } label: { Image(systemName: "xmark").font(.smallSymbol.weight(.semibold)).frame(width: 20, height: 20).contentShape(Rectangle()) }

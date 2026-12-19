@@ -18,6 +18,8 @@ struct ComposerText: NSViewRepresentable {
     /// Offered Up, Down, Return, Tab and Escape first while names are showing. Returns true if it used the key.
     var onMenuKey: (MenuKey) -> Bool
     var onCancel: () -> Void
+    /// Offered a paste first, or asked if it would take it. Returns true if it does.
+    var onPaste: (NSPasteboard, _ doIt: Bool) -> Bool = { _, _ in false }
 
     enum MenuKey { case up, down, accept, cancel }
     static let font = NSFont.message
@@ -38,6 +40,7 @@ struct ComposerText: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let view = scroll.documentView as! NSTextView, c = context.coordinator
         c.parent = self
+        (view as? FocusingTextView)?.onPaste = onPaste
         view.textColor = ink; view.insertionPointColor = ink
         if view.string != text, !view.hasMarkedText() {
             view.string = text
@@ -56,6 +59,12 @@ struct ComposerText: NSViewRepresentable {
     /// A new chat brings a new text area, which isn't in the window yet when it is first asked to take the keyboard.
     final class FocusingTextView: NSTextView {
         var wantsFocus = false { didSet { claim() } }
+        var onPaste: (NSPasteboard, Bool) -> Bool = { _, _ in false }
+        var board = NSPasteboard.general
+        override func paste(_ sender: Any?) { if !onPaste(board, true) { super.paste(sender) } }
+        override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+            item.action == #selector(paste(_:)) && onPaste(board, false) || super.validateUserInterfaceItem(item)
+        }
         override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); claim() }
         private func claim() {
             guard wantsFocus, window != nil else { return }

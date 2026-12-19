@@ -1,11 +1,12 @@
 #if os(macOS)
+import QuickLook
 import SwiftUI
 
 /// The whole window.
 public struct MainWindow: View {
     @Bindable var store: ChatStore
     public init(store: ChatStore) { self.store = store }
-    public var body: some View { Content(store: store).modifier(Themed()) }
+    public var body: some View { Content(store: store).modifier(Themed()).environment(store) }
 
     private struct Content: View {
         @Environment(\.theme) private var theme
@@ -13,7 +14,12 @@ public struct MainWindow: View {
         @Environment(\.motion) private var motion
 
         var body: some View {
-            ZStack { screen }
+            ZStack {
+                screen.accessibilityHidden(store.viewing != nil)
+                if let (message, file) = store.viewed { PictureViewer(store: store, message: message, file: file).transition(.opacity) }
+            }
+                .animation(store.viewing?.from == nil ? motion.quick : nil, value: store.viewing == nil)
+                .quickLookPreview(Bindable(store.files).looking)
                 .animation(motion.quick, value: store.joining != nil)
                 .animation(motion.quick, value: store.isNew)
                 .animation(motion.quick, value: store.starting)
@@ -60,7 +66,13 @@ public struct ChatCommands: Commands {
             Button("New Chat") { openWindow(id: "main"); store.beginStarting() }.keyboardShortcut("n").disabled(store.phase != .ready)
             Button("Join with a Link…") { openWindow(id: "main"); store.joining = .init(link: "") }.keyboardShortcut("o").disabled(store.phase != .ready)
         }
+        CommandGroup(replacing: .saveItem) {
+            // It replaces Close too, so that comes back with it.
+            Button("Close") { NSApp.keyWindow?.performClose(nil) }.keyboardShortcut("w")
+            Button("Save to Downloads") { if let (message, file) = store.viewed { store.saveToDownloads(file, of: message) } }.keyboardShortcut("s").disabled(store.viewed == nil)
+        }
         CommandMenu("Chat") {
+            Button("Attach Files…") { openWindow(id: "main"); store.attaching = true }.keyboardShortcut("a", modifiers: [.command, .shift]).disabled(!active)
             Button("Reply to Previous Message") { openWindow(id: "main"); store.replyToPrevious() }.keyboardShortcut("r").disabled(!active)
             Divider()
             Button("Invite Someone…") { add(.invite) }.keyboardShortcut("i", modifiers: [.command, .shift]).disabled(!active)

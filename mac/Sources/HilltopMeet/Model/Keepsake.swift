@@ -1,11 +1,12 @@
 import Foundation
 
-/// What the app remembers between launches: unsent words, the open chat and your usual icon.
+/// What the app remembers between launches: unsent words and files, the open chat and your usual icon.
 /// Everything else lives in the command's profile.
 public struct Keepsake: Codable, Equatable, Sendable {
     public var selection: Chat.ID?
     public var drafts: [Chat.ID: String] = [:]
     public var replies: [Chat.ID: Message.ID] = [:]
+    public var files: [Chat.ID: [WaitingFile]] = [:]
     public var icon: String?
     public var name = ""
     public var newTitle = ""
@@ -21,7 +22,7 @@ public struct Keepsake: Codable, Equatable, Sendable {
         func read<T: Decodable>(_ key: CodingKeys) -> T? { try? c.decodeIfPresent(T.self, forKey: key) }
         selection = read(.selection); icon = read(.icon)
         nameDrafts = read(.nameDrafts) ?? [:]
-        drafts = read(.drafts) ?? [:]; replies = read(.replies) ?? [:]
+        drafts = read(.drafts) ?? [:]; replies = read(.replies) ?? [:]; files = read(.files) ?? [:]
         appearance = read(.appearance) ?? .auto; myName = read(.myName)
         name = read(.name) ?? ""; newTitle = read(.newTitle) ?? ""
     }

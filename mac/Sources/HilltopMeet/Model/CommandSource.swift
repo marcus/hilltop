@@ -88,12 +88,14 @@ public struct CommandSource: ChatSource {
         return d
     }
 
-    private func run<T: Decodable>(_ arguments: [String], input: String? = nil) async throws -> T {
-        let data = try await runner.run(["--json"] + arguments, input: input)
-        if let failure = try? Self.decoder().decode(Failure.self, from: data) {
+    func run<T: Decodable>(_ arguments: [String], input: String? = nil) async throws -> T {
+        try Self.read(await runner.run(["--json"] + arguments, input: input))
+    }
+    static func read<T: Decodable>(_ data: Data) throws -> T {
+        if let failure = try? decoder().decode(Failure.self, from: data) {
             throw ChatProblem(code: failure.error.code, message: failure.error.message.printable())
         }
-        do { return try Self.decoder().decode(T.self, from: data) } catch {
+        do { return try decoder().decode(T.self, from: data) } catch {
             throw ChatProblem(code: "unreadable", message: "Hilltop couldn’t finish that. Try again.")
         }
     }
@@ -108,6 +110,7 @@ public struct CommandSource: ChatSource {
         var wake: Wake?
         var server: String?
         var online: Bool?
+        var progress: FileProgress?
 
         var event: ChatEvent? {
             switch type {
@@ -115,6 +118,7 @@ public struct CommandSource: ChatSource {
             case "message": return message.map { .message($0.printable) }
             case "changed": return view.map { .changed($0.printable) }
             case "wake": return wake.flatMap { w in chat.map { .wake($0, w.printable) } }
+            case "progress": return progress.map { .progress($0) }
             case "connection": return .connection(server: server ?? "", online: online ?? false)
             default: return nil
             }

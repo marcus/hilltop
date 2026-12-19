@@ -1,7 +1,7 @@
 import Foundation
 
 /// Where chats come from. The app uses the bundled command. Tests and renders use `SampleSource`.
-public protocol ChatSource: Sendable {
+public protocol ChatSource: FileSource {
     func profile() async throws -> Profile
     /// Your name and your usual icon, in every chat and the ones to come. Where someone else has the icon, you keep yours.
     func setName(_ name: String) async throws
@@ -51,6 +51,8 @@ public enum ChatEvent: Sendable, Equatable {
     /// Something you should be told about. Each comes once.
     case wake(Chat.ID, Wake)
     case connection(server: String, online: Bool)
+    /// How much of a file on its way out has gone.
+    case progress(FileProgress)
 }
 
 /// Something to tell a person, already in plain words.

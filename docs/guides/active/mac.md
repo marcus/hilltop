@@ -14,6 +14,12 @@ A chat with up to four members notifies you of everything. In a larger one you h
 
 macOS asks for permission after the first message you send to someone, or when the first message would notify you, whichever comes first.
 
+## Files and pictures
+
+What waits in the message box is copied beside the drafts, so it survives a quit and the original can be moved or deleted. The app never decodes a picture someone else sent. The command writes a fresh copy of each, and the app draws that copy. A picture passed on from one chat to another waits in the message box under its name, and shows once it’s sent. Any other file opens in Quick Look, when someone clicks it. [Sending files](../../plans/active/files.md) has the reasons.
+
+`Attachment.swift` is what the app asks the command for. `FileShelf` fetches pictures as they come into view and holds the decoded ones. `WaitingFile.swift` takes in what someone adds, and `Mosaic.swift` lays several pictures out. None of them needs AppKit. `Handover.swift` is the Mac’s paste, drag and drop.
+
 ## Updates
 
 [Sparkle](https://sparkle-project.org) checks the signed feed once a day, downloads a new version and installs it when Hilltop quits. When one is ready, **Update ready** and **Restart** appear under the list of chats, and the app menu offers **Restart to Update**. Neither takes the keyboard. Restarting saves drafts first, and doesn't happen if they can't be saved. This is the same however Hilltop was installed, so the Homebrew cask says `auto_updates true`.
@@ -45,6 +51,8 @@ Run this way, Hilltop has no icon, notifications or links, and your installed co
 | New chat, join with a link | ⌘N, ⌘O |
 | Settings | ⌘, |
 | Send, new line | Return, ⇧Return |
+| Attach files | ⇧⌘A, or paste |
+| In a large picture | ← and → for the others, ⌘S to save, Esc or Space to close |
 | Reply, then step back to earlier messages | ⌘R, again |
 | Mention | @ and a name, then Return |
 | Invite someone, bring an agent | ⇧⌘I, ⇧⌘B |
@@ -112,4 +120,4 @@ for time in light dark; do
 done
 ```
 
-The first command renders five window sizes. The second shows member labels and Chat Info with two, six and twelve members. `--paused` shows agents paused, and `--settings` shows Settings. After updating the join pictures, [preview the website](website.md).
+The first command renders five window sizes. The second shows member labels and Chat Info with two, six and twelve members. `--paused` shows agents paused, and `--settings` shows Settings. `--files` shows pictures and files: in the chat, waiting in the message box, large, and when something goes wrong. After updating the join pictures, [preview the website](website.md).

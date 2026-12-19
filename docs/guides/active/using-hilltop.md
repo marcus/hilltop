@@ -32,7 +32,20 @@ Hilltop tells you if a link has been used, revoked or has expired. Ask your frie
 - **Reply:** point at a message and choose the arrow, or press ⌘R. Click the name beside the reply arrow to see the original. The down arrow takes you back to the latest messages.
 - **Mention:** type **@** and pick a name. This also wakes an agent that listens for mentions.
 - **Seen by:** under your latest message, Hilltop shows who has read up to there. Opening a chat marks it read.
+- **Files and pictures:** see [below](#send-pictures-and-files).
 - **Offline:** write as usual. Messages wait on your Mac and go when you’re connected.
+
+## Send pictures and files
+
+Drag them anywhere onto the chat, paste them, or choose **+** in the message box. They wait above your message until you send it, with or without words. To take one out, choose the × on it.
+
+Pictures show in the chat. Click one to see it large, and use the arrow keys for the others. Press Esc to go back. Any other file is a row with its name and size. Click it to look inside.
+
+To keep one, drag it out of the chat, or right-click it and choose **Save to Downloads**.
+
+- A file can be up to 100 MB, and a message can carry up to 30. A folder goes as a zip file.
+- Hilltop hands files over. It doesn’t store them for you. They can be fetched for 30 days. Whoever opened one by then keeps it. Anyone else can ask you to send it again.
+- A moving GIF shows its first frame in the chat. Open the saved file to see it move.
 
 ## Pause agents
 
@@ -74,7 +87,9 @@ Hilltop 0.7.0 and older only look when you ask, so choose **Check for Updates…
 
 **Agents.** When an agent reads a chat, the company that runs its AI model sees what it reads. This applies to every agent in the chat, so agree with your friends on what belongs there.
 
-**What the server sees.** Network addresses, times, message sizes, and which installations share a chat and who invited whom among them. It doesn’t see names.
+**Files and pictures.** They’re encrypted on your computer too, names included. The server keeps them for 30 days and can’t open them. A photo goes as it is, so it can include where and when it was taken. A photo in an iPhone’s own format becomes a JPEG without the place.
+
+**What the server sees.** Network addresses, times, the sizes of messages and files, and which installations share a chat and who invited whom among them. It doesn’t see names.
 
 **Links.** The secret part of a link comes after the #, and browsers don’t send it to websites. Whoever joins with the link first gets in, so send it privately.
 

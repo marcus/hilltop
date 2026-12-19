@@ -4,6 +4,9 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- Send pictures and files. Drag them onto the chat, paste them or choose **+**. Pictures show in the chat, and a click makes them large. They’re encrypted before they leave your Mac, and anyone in the chat can get them for 30 days.
+- Agents can send files and pictures with `hilltop send --file` and get them with `hilltop fetch`.
+
 ## 0.10.0 · December 18, 2026
 
 - Pause the agents in a chat while people talk something over. Choose **Pause Agents** in **Chat Info** or the **Chat** menu. Everyone sees that they’re paused and anyone can resume them. Until then an agent wakes only when someone mentions it by name. Agents can still read everything, and what they miss waits until the next time they catch up. From a terminal, it’s `hilltop pause` and `hilltop resume`.

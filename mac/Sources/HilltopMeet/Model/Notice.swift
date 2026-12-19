@@ -23,7 +23,7 @@ public struct Notice: Equatable, Sendable {
         guard !wake.messages.isEmpty else { return nil }
         self.chat = chat; title = wake.title
         let shown = wake.messages.suffix(Self.lines).map { m in
-            let words = MessageBlock.plainText(m.text)
+            let words = m.gist
             return m.from.map { "\($0.name): \(words)" } ?? words
         }
         let more = wake.messages.count - shown.count

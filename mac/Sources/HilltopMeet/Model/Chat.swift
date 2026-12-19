@@ -64,9 +64,15 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     public var pending: Bool?
     public var failed: String?
     public var seenBy: [String]?
+    public var files: [Attachment]?
+    /// What it carries, in words, such as “3 pictures”.
+    public var summary: String?
 
     public var date: Date { Date(milliseconds: at) }
     public var isTalk: Bool { kind == "message" }
+    /// On screen while the command takes it, before it has an ID of its own.
+    var isPlaceholder: Bool { id.hasPrefix(Self.placeholder) }
+    static let placeholder = "sending-"
 }
 
 public struct Invitation: Codable, Equatable, Sendable {
@@ -187,7 +193,7 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     var preview: String {
         if !isActive { return note ?? "" }
         guard let last else { return others.isEmpty ? "Just you so far" : "No messages yet" }
-        let line = MessageBlock.plainText(last.text)
+        let line = last.gist
         guard let from = last.from else { return line }
         if from.isMe { return "You: \(line)" }
         return others.count > 1 ? "\(from.name): \(line)" : line

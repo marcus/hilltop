@@ -32,6 +32,7 @@ struct ChatView: View {
             .clipped()
         }
         .frame(maxWidth: .infinity).background(Color(theme.page))
+        .overlay { if chat.isActive { DropArea(store: store) } }
     }
     private var talk: [Message] { store.messages[chat.id] ?? [] }
 }
@@ -122,8 +123,7 @@ private struct Transcript: View {
                             Button { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } } label: {
                                 Image(systemName: "arrow.down").font(.toolSymbol.weight(.semibold))
                             }
-                            .controlSize(.large).buttonBorderShape(.circle)
-                            .modifier(FloatingButton(primary: chat.unread > 0))
+                            .controlSize(.large).modifier(FloatingButton(primary: chat.unread > 0, round: true))
                             .accessibilityLabel(label).help(label).padding(.trailing, Metrics.side).padding(.bottom, 8)
                             .transition(motion.rise)
                         }
@@ -144,7 +144,7 @@ private struct Transcript: View {
                     RoundedRectangle(cornerRadius: 9).fill(Color(theme.selection))
                         .opacity(highlight == message.id ? 0.75 : 0).padding(-5)
                 }
-                .padding(.top, before == nil ? 8 : continues ? 4 : 15)
+                .padding(.top, before == nil ? 8 : !continues ? 15 : message.files == nil && before?.files == nil ? 4 : 12)
         } else { EventRow(message: message).padding(.top, 12) }
     }
 

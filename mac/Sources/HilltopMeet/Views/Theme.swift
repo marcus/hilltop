@@ -118,8 +118,12 @@ struct FloatingButton: ViewModifier {
     @Environment(\.offscreen) private var offscreen
     var primary = false
     var large = false
+    var round = false
 
     @ViewBuilder func body(content: Content) -> some View {
+        styled(content).buttonBorderShape(round ? .circle : .automatic)
+    }
+    @ViewBuilder private func styled(_ content: Content) -> some View {
         if #available(macOS 26, *), !offscreen {
             if primary {
                 content.buttonStyle(.glassProminent).tint(Color(theme.button))
@@ -127,18 +131,18 @@ struct FloatingButton: ViewModifier {
                 content.buttonStyle(.glass).foregroundStyle(Color(theme.ink))
             }
         } else {
-            content.buttonStyle(PlainCapsule(primary: primary, large: large))
+            content.buttonStyle(PlainCapsule(primary: primary, large: large, round: round))
         }
     }
 
     private struct PlainCapsule: ButtonStyle {
         @Environment(\.theme) private var theme
         @Environment(\.isEnabled) private var enabled
-        let primary, large: Bool
+        let primary, large, round: Bool
         func makeBody(configuration: Configuration) -> some View {
             configuration.label
                 .foregroundStyle(Color(primary && enabled ? theme.onButton : enabled ? theme.ink : theme.secondary))
-                .padding(.horizontal, 16).frame(height: large ? 44 : 36)
+                .padding(.horizontal, round ? 0 : 16).frame(width: round ? 36 : nil, height: large ? 44 : 36)
                 .background(Color(primary && enabled ? theme.button : theme.control), in: Capsule())
                 .opacity(configuration.isPressed ? 0.8 : 1)
         }

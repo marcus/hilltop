@@ -46,6 +46,11 @@ public final class ChatStore {
     public var problem: String?
     /// The window is in front, so what is on screen is being read.
     public var isWatching = false { didSet { if isWatching { markRead(); looked() } } }
+    /// Choosing files to send.
+    public var attaching = false
+    /// A picture seen up close, over everything else.
+    public var viewing: Viewing? { didSet { if viewing == nil { looked() } } }
+    public let files: FileShelf
     /// Fixed in renders so that they repeat.
     public var now: () -> Date = Date.init
 
@@ -54,8 +59,10 @@ public final class ChatStore {
     @ObservationIgnored public weak var updater: (any Updating)?
     public var update = AppUpdate.off
 
-    private let source: ChatSource
+    let source: ChatSource
     private let file: URL?
+    /// Holds copies of files waiting to be sent.
+    let room: URL
     private var listening: Task<Void, Never>?
     private var saving: Task<Void, Never>?
     private var reloading: Set<Chat.ID> = []
@@ -73,7 +80,11 @@ public final class ChatStore {
     static let page = 100
 
     public init(source: ChatSource, file: URL? = nil) {
-        self.source = source; self.file = file; keep = Keepsake.load(file)
+        self.source = source; self.file = file; files = FileShelf(source: source)
+        room = (file?.deletingLastPathComponent() ?? FileManager.default.temporaryDirectory.appendingPathComponent("Hilltop-" + UUID().uuidString)).appendingPathComponent("waiting")
+        keep = Keepsake.load(file)
+        for (chat, list) in keep.files { keep.files[chat] = list.filter { FileManager.default.fileExists(atPath: place($0).path) } }
+        files.tidying = FileShelf.tidy(room, keeping: Set(keep.files.values.joined().map(\.id)))
     }
 
     public var selected: Chat? { chats.first { $0.id == selection } }
@@ -135,7 +146,8 @@ public final class ChatStore {
             if isLooking(at: id) { return }
             if let notice = Notice(id, wake) { notifier?.show(notice) }
         case .connection(let server, let online):
-            if online { offlineServers.remove(server) } else { offlineServers.insert(server) }
+            if online { offlineServers.remove(server); files.tryAgain() } else { offlineServers.insert(server) }
+        case .progress(let progress): files.sent(progress)
         }
     }
 
@@ -181,7 +193,9 @@ public final class ChatStore {
         arrival = (m.id, time)
     }
 
-    private func insert(_ m: Message) {
+    func remove(_ m: Message) { messages[m.chat]?.removeAll { $0.id == m.id } }
+    func insert(_ m: Message) {
+        files.arrived(m)
         // A chat that isn't loaded is read whole when it is opened.
         guard var list = messages[m.chat] else { return }
         if let i = list.firstIndex(where: { $0.id == m.id }) {
@@ -203,10 +217,11 @@ public final class ChatStore {
     /// Takes away each placeholder whose message has arrived, whichever way it came.
     private func settle(_ id: Chat.ID) {
         guard !known.isEmpty else { return }
-        for place in messages[id] ?? [] where place.id.hasPrefix(Self.local) {
+        for place in messages[id] ?? [] where place.isPlaceholder {
             guard let before = known[place.id], let real = messages[id]?.first(where: {
-                !$0.id.hasPrefix(Self.local) && !before.contains($0.id) && $0.from?.isMe == true && $0.text == place.text
+                !$0.isPlaceholder && !before.contains($0.id) && $0.from?.isMe == true && $0.text == place.text && $0.files?.map(\.size) == place.files?.map(\.size)
             }) else { continue }
+            files.carry(place, to: real)
             messages[id]?.removeAll { $0.id == place.id }
             if arrival?.id == place.id { arrival?.id = real.id }
             known[place.id] = nil
@@ -235,7 +250,7 @@ public final class ChatStore {
                 let meets = now.contains { ($0.pos ?? -1) >= first }
                 let earlier = fresh.count >= Self.page && meets ? now.filter { ($0.pos ?? .max) < first } : []
                 // Words on their way out stay until the command knows about them.
-                messages[id] = earlier + fresh + now.filter { $0.id.hasPrefix(Self.local) }
+                messages[id] = earlier + fresh + now.filter(\.isPlaceholder)
                 if earlier.isEmpty { hasEarlier[id] = fresh.count >= Self.page }
                 settle(id)
             }
@@ -265,7 +280,7 @@ public final class ChatStore {
     }
 
     private func opened() {
-        problem = nil; adding = nil; original = nil; atBottom = true
+        problem = nil; adding = nil; original = nil; viewing = nil; atBottom = true
         arrival = nil; lastDelivery = nil
         guard let id = selection else { return }
         starting = false
@@ -338,25 +353,28 @@ public final class ChatStore {
 
     // MARK: Talking
 
-    private static let local = "sending-"
-
     public func send() async {
         guard let chat = selected, chat.isActive, let me = chat.me else { return }
-        let text = keep.drafts[chat.id] ?? "", reply = keep.replies[chat.id]
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        // A picture pasted a moment ago goes with the words.
+        await files.copying[chat.id]?.value
+        let text = keep.drafts[chat.id] ?? "", reply = keep.replies[chat.id], carried = waiting(in: chat.id)
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !carried.isEmpty else { return }
         problem = nil
         // On screen at once. The command may be waiting on a slow connection.
         let quoted = reply.flatMap { id in messages[chat.id]?.first { $0.id == id } }
-        let placeholder = Message(id: Self.local + UUID().uuidString, chat: chat.id, at: now().milliseconds, kind: "message",
+        let placeholder = Message(id: Message.placeholder + UUID().uuidString, chat: chat.id, at: now().milliseconds, kind: "message",
                                   from: Author(seat: me.seat, name: me.name, label: me.label, icon: me.icon, mine: true), text: text.printable(lines: true),
-                                  replyTo: quoted.map { .init(id: $0.id, from: $0.from?.label, excerpt: MessageBlock.plainText($0.text)) }, pending: true)
+                                  replyTo: quoted.map { .init(id: $0.id, from: $0.from?.label, excerpt: $0.gist) }, pending: true,
+                                  files: carried.isEmpty ? nil : carried.map(\.attachment), summary: Message.summary(carried.map(\.attachment)))
         known[placeholder.id] = Set((messages[chat.id] ?? []).map(\.id))
         received(placeholder)
         messages[chat.id, default: []].append(placeholder)
-        keep.drafts[chat.id] = nil; keep.replies[chat.id] = nil
+        keep.drafts[chat.id] = nil; keep.replies[chat.id] = nil; keep.files[chat.id] = nil
         newFrom[chat.id] = nil
         do {
-            let sent = try await source.send(text, to: chat.id, replyingTo: reply)
+            let sent = carried.isEmpty ? try await source.send(text, to: chat.id, replyingTo: reply)
+                : try await source.send(text, files: carried.map(place), to: chat.id, replyingTo: reply)
+            files.carry(placeholder, to: sent); drop(carried)
             messages[chat.id]?.removeAll { $0.id == placeholder.id }
             if known.removeValue(forKey: placeholder.id) != nil { for other in known.keys { known[other]?.insert(sent.id) } }
             if arrival?.id == placeholder.id { arrival?.id = sent.id }
@@ -364,11 +382,12 @@ public final class ChatStore {
             // You're now waiting for an answer, so this is when being told about one makes sense. macOS asks only once.
             if !chat.isJustYou { notifier?.ask() }
         } catch {
-            // Give the words back, above anything typed since.
+            // Give the words and files back, before anything added since.
             messages[chat.id]?.removeAll { $0.id == placeholder.id }
             known[placeholder.id] = nil
             keep.drafts[chat.id] = [text, keep.drafts[chat.id] ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
             keep.replies[chat.id] = keep.replies[chat.id] ?? reply
+            if !carried.isEmpty { keep.files[chat.id] = carried + waiting(in: chat.id) }
             problem = ChatProblem.of(error).message
         }
     }
@@ -569,6 +588,7 @@ public final class ChatStore {
             try await source.forget(chat.id)
             chats.removeAll { $0.id == chat.id }; messages[chat.id] = nil
             keep.drafts[chat.id] = nil; keep.replies[chat.id] = nil; keep.nameDrafts[chat.id] = nil
+            drop(waiting(in: chat.id)); keep.files[chat.id] = nil
             selection = chats.first?.id
         } catch { problem = ChatProblem.of(error).message }
     }

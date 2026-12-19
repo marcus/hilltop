@@ -21,6 +21,12 @@ public actor SampleSource: ChatSource {
     func hold(_ on: Bool) { if on { held = [] } else { held?.forEach { $0.resume() }; held = nil } }
     var holding: Int { held?.count ?? 0 }
     private var held: [CheckedContinuation<Void, Never>]?
+    /// Pictures and files that can be fetched, by ID. One listed in `never` stays on its way.
+    var shelf: [Attachment.ID: URL] = [:]
+    var never: Set<Attachment.ID> = []
+    private(set) var fetched: [Attachment.ID] = []
+    public func put(_ url: URL, as id: Attachment.ID) { shelf[id] = url }
+    public func stall(_ id: Attachment.ID) { never.insert(id) }
 
     func fail(with problem: ChatProblem?) { failure = problem }
     public func offer(_ invitation: Invitation, link: String) { invitations[link] = invitation }
@@ -53,9 +59,9 @@ public actor SampleSource: ChatSource {
     private func emit(_ event: ChatEvent) { listeners.values.forEach { $0.yield(event) } }
     private func changed(_ i: Int) -> Chat { emit(.changed(list[i])); return list[i] }
 
-    private func post(_ i: Int, kind: String, from: Author?, text: String, replyTo: Message.Reply? = nil) -> Message {
+    private func post(_ i: Int, kind: String, from: Author?, text: String, replyTo: Message.Reply? = nil, files: [Attachment]? = nil) -> Message {
         list[i].head += 1; list[i].lastAt = now().milliseconds
-        let m = Message(id: id("m"), chat: list[i].id, pos: list[i].head, at: list[i].lastAt!, kind: kind, from: from, text: text, replyTo: replyTo)
+        let m = Message(id: id("m"), chat: list[i].id, pos: list[i].head, at: list[i].lastAt!, kind: kind, from: from, text: text, replyTo: replyTo, files: files, summary: files.flatMap(Message.summary))
         talk[list[i].id, default: []].append(m)
         if m.isTalk { list[i].last = m }
         emit(.message(m))
@@ -104,6 +110,50 @@ public actor SampleSource: ChatSource {
         _ = changed(i)
         if held != nil { await withCheckedContinuation { held?.append($0) } }
         return sent
+    }
+    public func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?) async throws -> Message {
+        try check()
+        let i = try index(chat), m = list[i].me!
+        var carried: [Attachment] = []
+        for url in files {
+            // Keeps its own copy, like the command.
+            let file = try WaitingRoom.take(.file(url), into: FileManager.default.temporaryDirectory.appendingPathComponent("Hilltop sample"))
+            var a = file.attachment; a.id = id("f")
+            let kept = WaitingRoom.place(file, in: FileManager.default.temporaryDirectory.appendingPathComponent("Hilltop sample"))
+            a.path = kept.path; shelf[a.id] = kept; carried.append(a)
+        }
+        let sent = post(i, kind: "message", from: Author(seat: m.seat, name: m.name, label: m.label, icon: m.icon, mine: true), text: text, files: carried)
+        _ = changed(i)
+        if held != nil { await withCheckedContinuation { held?.append($0) } }
+        return sent
+    }
+    public func retry(_ message: Message.ID, in chat: Chat.ID) throws -> Message {
+        try check()
+        guard let k = talk[chat]?.firstIndex(where: { $0.id == message }) else { throw ChatProblem(code: "no_message", message: "No message here has that ID.") }
+        talk[chat]![k].failed = nil; talk[chat]![k].pending = true
+        return talk[chat]![k]
+    }
+    public func takeBack(_ message: Message.ID, in chat: Chat.ID) { talk[chat]?.removeAll { $0.id == message } }
+    public func picture(_ file: Attachment.ID, of message: Message.ID, in chat: Chat.ID, large: Bool, progress: @escaping @Sendable (Double) -> Void) async throws -> FreshPicture {
+        let url = try await get(file, message, progress)
+        return FreshPicture(path: url.path, width: 0, height: 0, original: url.path)
+    }
+    public func fetch(_ file: Attachment.ID, of message: Message.ID, in chat: Chat.ID, to folder: URL?, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
+        let url = try await get(file, message, progress)
+        guard let folder else { return url }
+        let copy = folder.appendingPathComponent(url.lastPathComponent)
+        try FileManager.default.copyItem(at: url, to: copy)
+        return copy
+    }
+    private func get(_ file: Attachment.ID, _ message: Message.ID, _ progress: @Sendable (Double) -> Void) async throws -> URL {
+        try check()
+        fetched.append(file)
+        if never.contains(file) { progress(0.4); try await Task.sleep(for: .seconds(3600)) }
+        guard let url = shelf[file] else {
+            let from = talk.values.joined().first { $0.id == message }?.from?.name ?? "them"
+            throw ChatProblem(code: "file_gone", message: "Ask \(from) to send it again.")
+        }
+        return url
     }
     public func read(_ chat: Chat.ID, to position: Int64?) throws -> Chat {
         let i = try index(chat), to = position ?? list[i].head

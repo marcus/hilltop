@@ -318,6 +318,11 @@ private actor SlowList: ChatSource {
     func setUsualIcon(_ icon: String) async throws { await real.setUsualIcon(icon) }
     func messages(_ chat: Chat.ID, before: Int64?, limit: Int) async throws -> [Message] { await real.messages(chat, before: before, limit: limit) }
     func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?) async throws -> Message { try await real.send(text, to: chat, replyingTo: replyingTo) }
+    func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?) async throws -> Message { try await real.send(text, files: files, to: chat, replyingTo: replyingTo) }
+    func retry(_ message: Message.ID, in chat: Chat.ID) async throws -> Message { try await real.retry(message, in: chat) }
+    func takeBack(_ message: Message.ID, in chat: Chat.ID) async throws { await real.takeBack(message, in: chat) }
+    func picture(_ file: Attachment.ID, of message: Message.ID, in chat: Chat.ID, large: Bool, progress: @escaping @Sendable (Double) -> Void) async throws -> FreshPicture { try await real.picture(file, of: message, in: chat, large: large, progress: progress) }
+    func fetch(_ file: Attachment.ID, of message: Message.ID, in chat: Chat.ID, to folder: URL?, progress: @escaping @Sendable (Double) -> Void) async throws -> URL { try await real.fetch(file, of: message, in: chat, to: folder, progress: progress) }
     func read(_ chat: Chat.ID, to position: Int64?) async throws -> Chat { try await real.read(chat, to: position) }
     func markUnread(_ chat: Chat.ID) async throws -> Chat { try await real.markUnread(chat) }
     func pin(_ chat: Chat.ID, _ on: Bool) async throws -> Chat { try await real.pin(chat, on) }

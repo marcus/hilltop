@@ -4,6 +4,7 @@ import SwiftUI
 struct MessageRow: View {
     @Environment(\.theme) private var theme
     @Environment(\.motion) private var motion
+    @Environment(ChatStore.self) private var store: ChatStore?
     let chat: Chat
     let message: Message
     /// Follows another message from the same member, so the icon and name are left out.
@@ -18,12 +19,9 @@ struct MessageRow: View {
             if continues { Color.clear.frame(width: Metrics.icon, height: 1) } else { icon(message.from, size: Metrics.icon) }
             VStack(alignment: .leading, spacing: 4) {
                 if !continues { byline }
-                MessageText(text: message.text, names: names)
-                if let failed = message.failed, !failed.isEmpty {
-                    Text("Not sent. \(failed)").font(.secondaryText).foregroundStyle(Color(theme.alert))
-                } else if message.pending == true, !message.id.hasPrefix("sending-") {
-                    Text("Waiting to send").font(.secondaryText).foregroundStyle(Color(theme.secondary)).transition(.opacity)
-                }
+                if !message.text.isEmpty { MessageText(text: message.text, names: names) }
+                if message.files != nil { MessageFiles(message: message) }
+                Outcome(message: message)
             }
             .frame(maxWidth: Metrics.measure, alignment: .leading)
             Spacer(minLength: 0)
@@ -35,7 +33,7 @@ struct MessageRow: View {
         .contentShape(Rectangle()).onHover { hovering = $0 }
         .contextMenu {
             if canReply { Button("Reply", action: onReply) }
-            Button("Copy") { Clipboard.copy(message.text) }
+            if !message.text.isEmpty { Button("Copy") { Clipboard.copy(message.text) } }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
@@ -43,6 +41,16 @@ struct MessageRow: View {
         .accessibilityActions {
             if canReply { Button("Reply", action: onReply) }
             if message.replyTo?.from != nil { Button("Show Original Message", action: onShowQuoted) }
+            if let store, !message.isPlaceholder {
+                ForEach((message.files ?? []).filter { $0.gone != true }) { file in
+                    Button("Open \(file.name)") { if file.isPicture { store.view(file, of: message) } else { Task { await store.files.open(file, of: message) } } }
+                    Button("Save \(file.name) to Downloads") { store.saveToDownloads(file, of: message) }
+                }
+                if message.failed?.isEmpty == false {
+                    Button("Try Again") { store.sendAgain(message) }
+                    Button("Delete") { store.delete(unsent: message) }
+                }
+            }
         }
     }
 
@@ -57,7 +65,8 @@ struct MessageRow: View {
             if let excerpt = r.excerpt { parts.append(MessageBlock.spoken(excerpt)) }
         }
         parts.append(MessageBlock.spoken(message.text))
-        if message.pending == true { parts.append("Waiting to send") }
+        for file in message.files ?? [] { parts.append(file.isPicture ? "Picture, \(file.name)" : "\(file.name), \(file.sizeText)") }
+        if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") } else if message.pending == true { parts.append("Waiting to send") }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
