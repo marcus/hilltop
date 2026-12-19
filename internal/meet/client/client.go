@@ -33,6 +33,7 @@ type Client struct {
 	mu     sync.Mutex
 	epochs map[string]string // server -> epoch last seen by this process
 	takes  map[string]int64  // server -> the largest file it takes
+	sets   map[string]bool   // server -> whether seats can belong to a set
 }
 
 func New(store Store) *Client {
@@ -46,7 +47,7 @@ func New(store Store) *Client {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.HTTP2 = &http.HTTP2Config{SendPingTimeout: 15 * time.Second, PingTimeout: 10 * time.Second}
 	hc := &http.Client{Transport: tr, Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	return &Client{Store: store, HTTP: hc, Now: time.Now, self: cryptokit.ID(), epochs: map[string]string{}, takes: map[string]int64{}}
+	return &Client{Store: store, HTTP: hc, Now: time.Now, self: cryptokit.ID(), epochs: map[string]string{}, takes: map[string]int64{}, sets: map[string]bool{}}
 }
 
 func (c *Client) now() int64 { return c.Now().UnixMilli() }

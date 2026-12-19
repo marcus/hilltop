@@ -121,6 +121,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 	waiting := false                    // a wake is gathering or snoozed
 
 	reconcile := func() {
+		takeUp(c.Store)
 		chats, _ := c.Store.Chats()
 		want := map[string][]proto.StreamChat{}
 		for _, ch := range chats {
@@ -294,6 +295,10 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 					return err
 				}
 			}
+			sets := false
+			if len(m.changes) > 0 {
+				sets, _ = c.knowsSets(ctx, m.server)
+			}
 			for _, ch := range m.changes {
 				local, err := c.Store.Chat(ch.Chat)
 				if err != nil {
@@ -303,7 +308,8 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 				c.Store.View(func(tx *sql.Tx) error {
 					return tx.QueryRow(`SELECT (SELECT COUNT(*) FROM outbox WHERE chat=?1) + (SELECT COUNT(*) FROM uploads WHERE chat=?1 AND state='sent')`, ch.Chat).Scan(&queued)
 				})
-				if ch.Gone != "" || ch.Head > local.Cursor || ch.Rev != local.Rev || queued > 0 || local.Epoch != c.epoch(m.server) {
+				untied := sets && local.Token == "" && local.State == Active // also where nothing happens
+				if ch.Gone != "" || ch.Head > local.Cursor || ch.Rev != local.Rev || queued > 0 || local.Epoch != c.epoch(m.server) || untied {
 					try(ch.Chat, ch.Rev)
 				}
 			}

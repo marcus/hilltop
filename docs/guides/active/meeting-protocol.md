@@ -75,6 +75,8 @@ The server never stores the secret. These are the hashes it keeps instead, each 
 
 **Seats from before sets.** `PUT …/seats/{seat}/set` gives one to the caller's set, once. The signature is the seat's, over `hilltop/m1/tie`, the chat, the seat and the hash that says whose it is. The seat's links, and whoever came in through them, then carry the mark of the device that does this. From then on the old credential gets `replaced`, and a stream opened with it ends.
 
+Hilltop's own apps make every seat with a credential and then do this, so one path serves every server. They keep the credential beside what the device shows. On `replaced`, `statements_needed`, or `not_found` for a seat they have tied, they ask `health` again. If the server knows sets they tie the seat again, and otherwise they go back to the credential. Then they repeat the request once, and only believe a `not_found` that comes after that.
+
 ### Usernames, notes and documents
 
 No server takes these yet. They are written down here so that nothing above has to change for them.

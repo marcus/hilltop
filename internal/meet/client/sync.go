@@ -2,6 +2,7 @@ package client
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -35,7 +36,13 @@ func (c *Client) call(ctx context.Context, method, server, path, credential stri
 // step with. A restored server refuses it, untouched, so that recovery
 // always comes before anything new.
 func (c *Client) in(ctx context.Context, ch *chatRow, method, path string, in, out any) error {
-	return c.callAt(ctx, ch.Epoch, method, ch.Server, "/v1/chats/"+ch.ID+path, ch.Credential, in, out)
+	return c.inAt(ctx, ch, ch.Epoch, method, path, in, out)
+}
+
+func (c *Client) inAt(ctx context.Context, ch *chatRow, epoch, method, path string, in, out any) error {
+	return c.seated(ctx, ch, epoch, func() error {
+		return c.callAt(ctx, epoch, method, ch.Server, "/v1/chats/"+ch.ID+path, ch.Credential, in, out)
+	})
 }
 
 func (c *Client) callAt(ctx context.Context, epoch, method, server, path, credential string, in, out any) error {
@@ -76,7 +83,7 @@ func (c *Client) callAt(ctx context.Context, epoch, method, server, path, creden
 	}
 	if res.StatusCode != 200 {
 		var pe proto.Error
-		if json.Unmarshal(b, &pe) != nil || pe.Code == "" || res.StatusCode >= 500 {
+		if json.Unmarshal(b, &pe) != nil || pe.Code == "" || (res.StatusCode >= 500 && pe.Code != proto.ErrReplaced) {
 			return errOffline // a proxy or a failing server, not an answer
 		}
 		return &pe
@@ -131,7 +138,7 @@ func (c *Client) end(chat, state string) error {
 		tx.Exec(`DELETE FROM outbox WHERE chat=?`, chat)
 		tx.Exec(`DELETE FROM uploads WHERE chat=?`, chat)
 		tx.Exec(`UPDATE links SET state='revoked', secret=NULL WHERE chat=? AND state='open'`, chat)
-		_, err := tx.Exec(`UPDATE chats SET state=?, changed=changed+1 WHERE id=?`, state, chat)
+		_, err := tx.Exec(`UPDATE chats SET state=?, token='', changed=changed+1 WHERE id=?`, state, chat)
 		return err
 	})
 }
@@ -177,10 +184,9 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 	if err != nil || (ch.State != Active && ch.State != Leaving) {
 		return err
 	}
-	if c.epoch(ch.Server) == "" {
-		if err := c.call(ctx, "GET", ch.Server, "/v1/health", "", nil, nil); err != nil {
-			return errOffline
-		}
+	sets, err := c.knowsSets(ctx, ch.Server) // and its epoch
+	if err != nil {
+		return err
 	}
 	var pendingCreate int
 	c.Store.View(func(tx *sql.Tx) error {
@@ -209,6 +215,9 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 	}
 	if ch, err = c.Store.Chat(id); err != nil || ch.State != Active {
 		return err
+	}
+	if sets && ch.Token == "" {
+		c.tie(ctx, ch, ch.Epoch) // the credential goes on working until this does
 	}
 	for {
 		var res proto.LogResponse
@@ -500,7 +509,7 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 		if err != nil {
 			return err
 		}
-		return c.call(ctx, "POST", ch.Server, "/v1/chats", "", proto.CreateChat{Chat: ch.ID, Seat: ch.Seat, CredentialHash: cryptokit.Hash(ch.Credential), Card: sealed}, nil)
+		return c.call(ctx, "POST", ch.Server, "/v1/chats", "", proto.CreateChat{Chat: ch.ID, Seat: ch.Seat, CredentialHash: cryptokit.Hash(cmp.Or(ch.Token, ch.Credential)), Card: sealed}, nil)
 	case opPost:
 		var body string
 		if c.Store.View(func(tx *sql.Tx) error {
@@ -601,12 +610,12 @@ func inviterName(c *Client, ch *chatRow) string {
 // entry once, and is then read again in the server's new order.
 func (c *Client) recover(ctx context.Context, ch *chatRow) (base int64, err error) {
 	var st proto.StateResponse
-	err = c.call(ctx, "GET", ch.Server, "/v1/chats/"+ch.ID+"/state", ch.Credential, nil, &st)
+	err = c.inAt(ctx, ch, "", "GET", "/state", nil, &st)
 	if refusal(err) == proto.ErrNotFound && ch.Creator {
 		// The chat itself is newer than the snapshot. Whoever started it
 		// starts it again and gives back everything.
 		if err = c.send(ctx, ch, opCreate, ""); err == nil {
-			err = c.call(ctx, "GET", ch.Server, "/v1/chats/"+ch.ID+"/state", ch.Credential, nil, &st)
+			err = c.inAt(ctx, ch, "", "GET", "/state", nil, &st)
 		}
 	}
 	if err != nil {
@@ -621,7 +630,7 @@ func (c *Client) recover(ctx context.Context, ch *chatRow) (base int64, err erro
 		if len(batch) == 0 {
 			return nil
 		}
-		err := c.call(ctx, "POST", ch.Server, "/v1/chats/"+ch.ID+"/replay", ch.Credential, proto.ReplayRequest{Entries: batch}, nil)
+		err := c.inAt(ctx, ch, "", "POST", "/replay", proto.ReplayRequest{Entries: batch}, nil)
 		batch, size = nil, 0
 		return err
 	}

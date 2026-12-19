@@ -570,7 +570,15 @@ func (c *counted) Read(p []byte) (int, error) {
 	return k, err
 }
 
-func (c *Client) pieceOnce(ctx context.Context, ch *chatRow, method, id string, n int, sealed []byte, moved func(int64)) ([]byte, error) {
+func (c *Client) pieceOnce(ctx context.Context, ch *chatRow, method, id string, n int, sealed []byte, moved func(int64)) (got []byte, err error) {
+	err = c.seated(ctx, ch, ch.Epoch, func() (err error) {
+		got, err = c.movePiece(ctx, ch, method, id, n, sealed, moved)
+		return
+	})
+	return
+}
+
+func (c *Client) movePiece(ctx context.Context, ch *chatRow, method, id string, n int, sealed []byte, moved func(int64)) ([]byte, error) {
 	pctx, cancel := context.WithTimeout(ctx, pieceTime)
 	defer cancel()
 	var body io.Reader
@@ -602,7 +610,7 @@ func (c *Client) pieceOnce(ctx context.Context, ch *chatRow, method, id string, 
 	if res.StatusCode != 200 {
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
 		var pe proto.Error
-		if json.Unmarshal(b, &pe) != nil || pe.Code == "" || res.StatusCode >= 500 {
+		if json.Unmarshal(b, &pe) != nil || pe.Code == "" || (res.StatusCode >= 500 && pe.Code != proto.ErrReplaced) {
 			return nil, errOffline
 		}
 		return nil, &pe

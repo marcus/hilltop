@@ -1,6 +1,7 @@
 package client
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -36,7 +37,7 @@ const schema = `
 CREATE TABLE IF NOT EXISTS config(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS chats(
   id TEXT PRIMARY KEY, server TEXT NOT NULL, key BLOB NOT NULL, key_number INTEGER NOT NULL,
-  seat TEXT NOT NULL, seat_private BLOB NOT NULL, credential TEXT NOT NULL,
+  seat TEXT NOT NULL, seat_private BLOB NOT NULL, credential TEXT NOT NULL, token TEXT NOT NULL DEFAULT '',
   title TEXT NOT NULL, person TEXT NOT NULL, icon TEXT NOT NULL DEFAULT '', owner TEXT NOT NULL DEFAULT '', creator INTEGER NOT NULL DEFAULT 0,
   cursor INTEGER NOT NULL DEFAULT 0, from_pos INTEGER NOT NULL DEFAULT 0, rev INTEGER NOT NULL DEFAULT -1,
   epoch TEXT NOT NULL DEFAULT '', eldest TEXT NOT NULL DEFAULT '', state TEXT NOT NULL,
@@ -93,12 +94,14 @@ func OpenProfile(dir string) (Store, error) {
 	db.Exec(`ALTER TABLE markers ADD COLUMN seen INTEGER NOT NULL DEFAULT 0`)
 	db.Exec(`ALTER TABLE markers ADD COLUMN old_seen INTEGER NOT NULL DEFAULT 0`)
 	db.Exec(`ALTER TABLE entries ADD COLUMN also INTEGER NOT NULL DEFAULT -1`)
+	// Profiles made before sets.
+	db.Exec(`ALTER TABLE chats ADD COLUMN token TEXT NOT NULL DEFAULT ''`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_unthreaded ON entries(chat) WHERE also<0 AND reply_to<>''`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_by ON entries(chat, seat, agent, thread) WHERE kind='message'`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_mentions ON entries(chat) WHERE kind='message' AND instr(body, '"mentions":')>0`)
 	_ = os.Chmod(path, 0600)
 	s := &sqlStore{db, dir}
-	if err := reopen(s); err != nil {
+	if err := cmp.Or(reopen(s), makeSet(s), takeUp(s)); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("cannot prepare the profile: %w", err)
 	}
@@ -144,7 +147,8 @@ type chatRow struct {
 	KeyNumber            int
 	Seat                 string
 	SeatPrivate          []byte
-	Credential           string
+	Credential           string // what is sent to the server to use the seat
+	Token                string // what that was before the seat belonged to a set
 	Title, Person, Owner string
 	Creator              bool
 	Cursor, From, Rev    int64
@@ -153,11 +157,11 @@ type chatRow struct {
 	Icon                 string
 }
 
-const chatCols = `id, server, key, key_number, seat, seat_private, credential, title, person, owner, creator, cursor, from_pos, rev, epoch, eldest, state, created, changed, icon`
+const chatCols = `id, server, key, key_number, seat, seat_private, credential, title, person, owner, creator, cursor, from_pos, rev, epoch, eldest, state, created, changed, icon, token`
 
 func scanChat(row interface{ Scan(...any) error }) (*chatRow, error) {
 	var c chatRow
-	err := row.Scan(&c.ID, &c.Server, &c.Key, &c.KeyNumber, &c.Seat, &c.SeatPrivate, &c.Credential, &c.Title, &c.Person, &c.Owner, &c.Creator, &c.Cursor, &c.From, &c.Rev, &c.Epoch, &c.Eldest, &c.State, &c.Created, &c.Changed, &c.Icon)
+	err := row.Scan(&c.ID, &c.Server, &c.Key, &c.KeyNumber, &c.Seat, &c.SeatPrivate, &c.Credential, &c.Title, &c.Person, &c.Owner, &c.Creator, &c.Cursor, &c.From, &c.Rev, &c.Epoch, &c.Eldest, &c.State, &c.Created, &c.Changed, &c.Icon, &c.Token)
 	return &c, err
 }
 
@@ -186,8 +190,8 @@ func (s *sqlStore) Chat(id string) (*chatRow, error) {
 }
 
 func insertChat(tx *sql.Tx, c *chatRow) error {
-	_, err := tx.Exec(`INSERT INTO chats(`+chatCols+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		c.ID, c.Server, c.Key, c.KeyNumber, c.Seat, c.SeatPrivate, c.Credential, c.Title, c.Person, c.Owner, c.Creator, c.Cursor, c.From, c.Rev, c.Epoch, c.Eldest, c.State, c.Created, c.Changed, c.Icon)
+	_, err := tx.Exec(`INSERT INTO chats(`+chatCols+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		c.ID, c.Server, c.Key, c.KeyNumber, c.Seat, c.SeatPrivate, c.Credential, c.Title, c.Person, c.Owner, c.Creator, c.Cursor, c.From, c.Rev, c.Epoch, c.Eldest, c.State, c.Created, c.Changed, c.Icon, c.Token)
 	return err
 }
 

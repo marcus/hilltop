@@ -43,7 +43,7 @@ So taking a device off the list ends it everywhere at once. No chat has to chang
 
 We call the list a **set**. People never see the word.
 
-**Everyone is a set of one from the start.** Someone with a single device uses the same path as someone with five. A new seat belongs to its set from its first moment and has no credential. Credentials remain only for older apps.
+**Everyone is a set of one from the start.** Someone with a single device uses the same path as someone with five. A seat is made with a credential, as it always was, and the app gives it to the set straight away. From then on the server takes only what the device shows. The profile keeps the credential, for a server that is put back to a version from before sets.
 
 ### One key signs the list
 
@@ -67,9 +67,9 @@ The bytes that were signed are the statement. Everyone keeps and passes on exact
 
 ### Where the private half is
 
-**Before there is a password,** it is on the one device, beside that device's other keys. It can only speak for a set that this device is all of. Losing the device loses the place in each chat, as it does today.
+**Before there is a password,** it is on the one device, beside that device's other keys. It can only speak for a set that this device is all of. Losing the device loses the place in each chat, as it does today. A profile that already has chats when the new app first opens it makes its keys from those of its oldest chat. So a backup from before that, or a copy on another Mac, is the same device and keeps its chats.
 
-**When the first password is chosen,** the device makes a new key and signs one last statement with the old one, naming the new. The new private half is sealed with the password and left on the server. The old one is deleted. If a copy of it survived somewhere, it would be worth nothing to any server that has the new statement. Your server has it at once, and the device brings it to the others straight away.
+**When the first password is chosen,** the device makes a new key and signs one last statement with the old one, naming the new. That statement also lists new keys for the device itself, since copies of the profile may have the first ones. The new private half is sealed with the password and left on the server. The old one is deleted. If a copy of it survived somewhere, it would be worth nothing to any server that has the new statement. Your server has it at once, and the device brings it to the others straight away.
 
 **From then on no device keeps it.** To change the list, a device asks for the password, gets the sealed key from the server, opens it, signs the one statement and seals the next key. The private half is in the open on that device for as long as this takes.
 
@@ -168,10 +168,11 @@ An agent wakes only on the device it runs on. Two devices can't each bring an ag
 
 ### Older apps and older servers
 
-- When the new app first runs, it ties each seat it has to its set, once.
-- An older app on the same profile then gets a 503 for that seat. Apps since 0.8.0 take that for a server that is away, and keep everything. What they still had to send goes when the new app has run.
-- Everyone else in the chat can use an older app and notices nothing.
-- On a server that doesn't know sets yet, the new app uses a credential as before. Such a chat stays on the device that joined it until the server is updated, and **Settings → Devices** says so.
+- When the new app first runs, it ties each seat it has to its set, once. No message or change shows in the chat, and everyone else in it can use an older app.
+- What the device shows then takes the credential's place in the profile. An older app on the same profile sends that without knowing what it is, and goes on working. This matters most for an agent whose listener was started before the update and still runs.
+- A process that still holds the credential in memory gets a 503 until it reads the profile again. Apps since 0.8.0 take that for a server that is away, and keep everything.
+- On a server that doesn't know sets yet, the new app uses the credential as before. Such a chat stays on the device that joined it until the server is updated, and **Settings → Devices** says so.
+- If a server is put back to a version from before sets, the new app goes back to the credential there, and ties the seats again after the next update. An older app on the same profile can't do that, and takes the chats for gone. The new app takes them up again when it next runs, with the messages that were waiting.
 
 ### After a restore
 
@@ -215,7 +216,7 @@ Everything here has a command with `--json`: list devices, choose a username, si
 - Your server knows the username, the email address and when each device was last used. Nothing in anyone's chat mentions the username.
 - A friend's server sees how many devices you have and when one comes or goes. Two servers comparing notes could tell that the same person uses both.
 - The secret kept apart from the backups needs a backup of its own. Without it no note opens, and nobody on that server can add or remove a device.
-- Once seats belong to sets, a server can't go back to a version from before them.
+- Once people use several devices, their server can't go back to a version from before sets.
 
 ## Proof that it is safe
 
@@ -253,7 +254,7 @@ Each part lands on `main` by itself and is finished before the next starts. Noth
 | | Part | Updates the server |
 |---|---|---|
 | 1 | **The server knows sets.** Statements, devices, seats that belong to a set, a set becoming part of another, what a restore gives back, and cards and markers on top of the latest. The [protocol guide](../../guides/active/meeting-protocol.md) describes the whole format, with what the later parts use. Fixed examples in a test keep it from changing by accident. | Yes |
-| 2 | **Every app is a set of one.** New seats have no credential and existing ones are tied once. Older servers and older apps on the same profile go on working. | No |
+| 2 | **Every app is a set of one.** Every seat is tied to its set, new ones straight away and existing ones once. Older servers and older apps on the same profile go on working. | No |
 | 3 | **Usernames on the server.** The note, signing in, changing the list with a new note, documents, limits on guessing, and the secret kept apart with its backup. Brings in Argon2id and Unicode normalization, so `go.mod` changes. | Yes |
 | 4 | **Several devices from the command.** Choose a username, sign in, sign out, list, remove, new password, documents, chats on other servers. Signing in on a device that has chats is refused until part 5. Finished when `make scenario` runs one person on three devices and removes one. | No |
 | 5 | **A device that already has chats** joins the others. | No |
@@ -261,4 +262,6 @@ Each part lands on `main` by itself and is finished before the next starts. Noth
 | 7 | **The apps.** Devices in Settings and **I Already Use Hilltop**, on Mac and iPhone. Then the public TestFlight link. | No |
 | 8 | **Passkeys.** | Yes |
 
-Part 2 is released only when the server runs part 1 and has been seen to work, because after it there is no going back to an older server.
+Part 2 is released only when the server runs part 1 and has been seen to work. Until part 4 the server could still go back to an older version, at the price described under [Older apps and older servers](#older-apps-and-older-servers).
+
+Left for part 4, because a set of one has a single statement and has never removed anyone: bringing the statements and the server's own word before anything else after a restore, sending a long history in parts, and new keys for the device when the first password is chosen.
