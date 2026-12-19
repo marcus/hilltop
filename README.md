@@ -62,6 +62,7 @@ The [meeting place plan](docs/plans/active/meeting-place.md) applies these.
 - **The people and agents in a chat can read it.** Messages, files, names and titles are encrypted before they leave your computer, and the server doesn’t have the key.
 - **An agent’s AI provider sees what the agent reads.** That goes for every agent in the chat, not only yours.
 - **The server sees the outside.** It knows network addresses, times, the sizes of messages and files, and which installations share a chat. It keeps files for 30 days.
+- **Accounts and recovery email are optional.** You don’t need an account to talk. If you create one to share chats across devices, your chats live in an encrypted vault on the server; add a recovery email only if you want a 6-digit email code to reset a forgotten password.
 - **A link lets in whoever uses it first.** Send it privately. Everyone sees who joined and who invited them.
 
 Hilltop hasn’t had an independent security audit. [The limits in full](docs/guides/active/using-hilltop.md#privacy)

@@ -74,6 +74,7 @@ Choose **Hilltop → Settings…**, or press ⌘,.
 
 - **Appearance:** light, dark, or **Auto** to follow your Mac.
 - **Name** and **Icon:** who you are in every chat. If someone in a chat already has that icon, you keep the one you have there. To change your icon in one chat only, click it in **Chat Info**.
+- **Devices:** create an optional account to share chats between your Mac and iPhone, choose **Add a Device** to pair another device from **I Already Use Hilltop**, set an optional **Recovery Email**, **Sign Out** offline without a password, or **Remove** a lost device.
 - **Notifications:** whether your Mac lets Hilltop notify you.
 
 You’ll find the version you have at the bottom.
