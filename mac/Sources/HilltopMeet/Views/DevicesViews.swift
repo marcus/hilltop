@@ -81,6 +81,9 @@ public struct DevicesSection: View {
             if old == .addDevice && new != .addDevice {
                 store.cancelPairing()
             }
+            if old != nil && new == nil {
+                store.accountProblem = nil
+            }
         }
     }
 

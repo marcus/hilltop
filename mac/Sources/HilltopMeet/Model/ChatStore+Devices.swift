@@ -197,6 +197,7 @@ extension ChatStore {
             clearLocalAccountState(notice: nil)
             return res
         } catch {
+            if error is CancellationError || Task.isCancelled { return nil }
             accountProblem = ChatProblem.of(error).message
             return nil
         }
@@ -257,6 +258,7 @@ extension ChatStore {
             pairingStatus = PairingStatus(id: session.id, state: "waiting", expiresAt: session.expiresAt)
             return session
         } catch {
+            if error is CancellationError || Task.isCancelled { return nil }
             accountProblem = ChatProblem.of(error).message
             return nil
         }

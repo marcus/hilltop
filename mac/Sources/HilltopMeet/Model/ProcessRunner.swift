@@ -35,16 +35,15 @@ struct ProcessRunner: CommandRunner {
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { done in
                 DispatchQueue.global(qos: .userInitiated).async {
-                    guard box.attachAndCheck(p) else {
+                    if box.isCancelled {
                         done.resume(throwing: CancellationError())
                         return
                     }
                     do { try p.run() } catch {
-                        box.clear()
                         done.resume(throwing: ChatProblem(code: "no_command", message: "Part of Hilltop is missing. Download it again to repair it."))
                         return
                     }
-                    if box.isCancelled, p.isRunning {
+                    if !box.attachAndCheck(p), p.isRunning {
                         p.terminate()
                     }
                     // Written beside the read, so neither side can wait on a full pipe.

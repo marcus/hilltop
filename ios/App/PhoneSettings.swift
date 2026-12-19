@@ -92,6 +92,11 @@ struct PhoneSettings: View {
                 confirmingSignOut = false
             }
         }
+        .onChange(of: deviceSheet) { old, new in
+            if old != nil && new == nil {
+                store.accountProblem = nil
+            }
+        }
         #if DEBUG
         .task {
             let scene = ProcessInfo.processInfo.environment["HILLTOP_SCENE"] ?? ""
