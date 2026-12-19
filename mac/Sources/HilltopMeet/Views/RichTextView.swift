@@ -258,8 +258,10 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
     }
 
     private func toggle(_ format: Format, _ ends: (Place, Place)) {
-        let (a, b) = ends, selected = selectedRange().length > 0
+        let (a, b) = ends, selected = selectedRange().length > 0, style = styleHere
         set(Typing.toggled(format, rich.lines, a, b), select: a, selected ? b : nil)
+        // Bold that was just turned on stays on when a list is started.
+        if !selected, styleHere != style, row(at: selectedRange().location).block != .code { settle(style) }
     }
 
     // MARK: Typing

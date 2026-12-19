@@ -130,6 +130,8 @@ import XCTest
         v.apply(.quote); XCTAssertEqual(v.markdown, "> one\n> two\n> three")
         v.apply(.code); XCTAssertEqual(v.markdown, "```\none\ntwo\nthree\n```", "code over several lines is a block")
         v.apply(.codeBlock); XCTAssertEqual(v.markdown, "one\ntwo\nthree")
+        start(); v.apply(.bold); v.apply(.bullets); XCTAssertEqual(v.formats, [.bold, .bullets], "bold stays on when a list is started"); type("x"); XCTAssertEqual(v.markdown, "- **x**")
+        start(); v.apply(.bold); v.apply(.codeBlock); XCTAssertEqual(v.formats, [.codeBlock]); type("x"); XCTAssertEqual(v.markdown, "```\nx\n```")
         start(); v.apply(.codeBlock); XCTAssertEqual(v.formats, [.codeBlock]); XCTAssertEqual(v.markdown, "", "an empty block is nothing to send"); type("x"); XCTAssertEqual(v.markdown, "```\nx\n```")
     }
 

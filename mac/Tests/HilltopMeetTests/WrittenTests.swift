@@ -112,5 +112,7 @@ import XCTest
         k = written("- one\n- **two**"); k.w.moved(to: NSRange(location: 0, length: 11)); XCTAssertEqual(k.w.selectedMarkdown, "- one\n- **two**"); k.select("wo"); XCTAssertEqual(k.w.selectedMarkdown, "**wo**", "some words out of a list are only words")
         // A button with nothing selected is for what comes next.
         k = written("a "); k.w.apply(.bold); k.type("b"); k.w.apply(.bold); k.type(" c"); XCTAssertEqual(k.sent, "a **b** c")
+        k = written(); k.w.apply(.bold); k.w.apply(.bullets); XCTAssertEqual(k.w.formats, [.bold, .bullets], "bold stays on when a list is started"); k.type("x"); XCTAssertEqual(k.sent, "- **x**")
+        k = written(); k.w.apply(.bold); k.w.apply(.codeBlock); XCTAssertEqual(k.w.formats, [.codeBlock]); k.type("x"); XCTAssertEqual(k.sent, "```\nx\n```")
     }
 }

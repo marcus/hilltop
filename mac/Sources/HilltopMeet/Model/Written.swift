@@ -163,7 +163,11 @@ struct Written {
         case .italic: toggle(.italic)
         case .strikethrough: toggle(.strike)
         case .code where a.line == b.line && !isInCode: toggle(.code)
-        case .code, .codeBlock, .bullets, .numbers, .quote: set(Typing.toggled(format == .code ? .codeBlock : format, lines, a, b), select: a, selection.length > 0 ? b : nil)
+        case .code, .codeBlock, .bullets, .numbers, .quote:
+            let selected = selection.length > 0, was = chosen
+            set(Typing.toggled(format == .code ? .codeBlock : format, lines, a, b), select: a, selected ? b : nil)
+            // Bold that was just turned on stays on when a list is started.
+            if !selected, !isInCode { chosen = was }
         // That one needs an address first.
         case .link: break
         }
