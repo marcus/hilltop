@@ -193,16 +193,16 @@ import XCTest
         XCTAssertEqual(store.files.adding["kart"], 3)
         XCTAssertTrue(store.isSending, "it has to be here before it can go")
         store.keep.drafts["kart"] = "Here are my notes"
-        async let sent: Void = store.send()
+        let sending = Task { await store.send() }
         await Task.yield()
         store.stopAdding(to: "kart")
         XCTAssertNil(store.files.adding["kart"])
-        await sent
-        XCTAssertEqual(store.messages["kart"]?.last?.files?.map(\.name), ["notes.txt"])
+        await wait("the words go with what was there") { store.messages["kart"]?.last?.files?.map(\.name) == ["notes.txt"] && store.waiting(in: "kart").isEmpty }
         XCTAssertNil(store.problem)
         XCTAssertFalse(store.isSending)
-        store.attach([.file(notes)]); await store.attached()
-        await gate.open()
+        store.attach([.file(notes)])
+        await wait("the next one doesn't wait for them") { store.waiting(in: "kart").count == 1 }
+        await gate.open(); await sending.value
         await wait("what came late is cleared") { (try? FileManager.default.contentsOfDirectory(atPath: late.path)) == [] }
         await wait("and its copies") { self.left(in: store).count == 1 }
         XCTAssertEqual(store.waiting(in: "kart").map(\.name), ["notes.txt"])
