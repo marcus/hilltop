@@ -198,6 +198,9 @@ func (d *DB) PutStatements(set string, r proto.PutStatements, mayStart bool, now
 	if !proto.ValidID(set, 32) || len(r.Shows) > ShowsPerRequest {
 		return res, false, nil, refuse(proto.ErrBadRequest)
 	}
+	if len(r.Statements) > StatementsPerRequest {
+		return res, false, nil, refuse(proto.ErrTooLarge)
+	}
 	var shows []proto.Shown
 	for _, s := range r.Shows {
 		x, ok := readShown(s)
@@ -224,6 +227,10 @@ func (d *DB) PutStatements(set string, r proto.PutStatements, mayStart bool, now
 		known := tx.QueryRow(`SELECT n, hash, key, into_set, bytes FROM sets WHERE id=?`, set).Scan(&h.N, &h.Hash, &h.Key, &h.Into, &bytes) == nil
 		if !known {
 			h = proto.SetHead{}
+		}
+		was, err := devices(tx, set)
+		if err != nil {
+			return err
 		}
 		for _, signed := range r.Statements {
 			s, err := proto.ReadStatement(signed.B)
@@ -253,7 +260,7 @@ func (d *DB) PutStatements(set string, r proto.PutStatements, mayStart bool, now
 			}
 			started, known = started || !known, true
 			bytes += int64(len(signed.B) + len(signed.S))
-			if err := take(tx, s, signed, h, bytes); err != nil {
+			if err := take(tx, s, signed, h, bytes, was); err != nil {
 				return err
 			}
 		}
@@ -278,8 +285,10 @@ func (d *DB) PutStatements(set string, r proto.PutStatements, mayStart bool, now
 	return
 }
 
-// take keeps a statement that follows, and puts its list in force.
-func take(tx *sql.Tx, s proto.Statement, signed proto.SignedStatement, h proto.SetHead, bytes int64) error {
+// take keeps a statement that follows, and puts its list in force. was holds
+// the devices as the statement before left them, and is brought up to date.
+// Reading them again for each statement would let one request stop the server.
+func take(tx *sql.Tx, s proto.Statement, signed proto.SignedStatement, h proto.SetHead, bytes int64, was map[string]int64) error {
 	if _, err := tx.Exec(`INSERT INTO statements(set_id, n, body, sig) VALUES(?,?,?,?)`, s.Set, s.N, signed.B, signed.S); err != nil {
 		return err
 	}
@@ -288,10 +297,6 @@ func take(tx *sql.Tx, s proto.Statement, signed proto.SignedStatement, h proto.S
 	}
 	if s.Into != "" {
 		return nil
-	}
-	was, err := devices(tx, s.Set)
-	if err != nil {
-		return err
 	}
 	ever, before, in := len(was), 0, map[string]bool{}
 	for _, out := range was {
@@ -310,6 +315,7 @@ func take(tx *sql.Tx, s proto.Statement, signed proto.SignedStatement, h proto.S
 		if _, err := tx.Exec(`INSERT INTO devices(set_id, id) VALUES(?,?)`, s.Set, dev.ID); err != nil {
 			return err
 		}
+		was[dev.ID] = 0
 	}
 	// A shorter list always fits, so a device can be removed at any limit.
 	if (bytes > SetBytes || ever > SetDevicesEver) && len(s.Devices) >= before {
@@ -320,6 +326,7 @@ func take(tx *sql.Tx, s proto.Statement, signed proto.SignedStatement, h proto.S
 			if _, err := tx.Exec(`UPDATE devices SET out=? WHERE set_id=? AND id=?`, s.N, s.Set, id); err != nil {
 				return err
 			}
+			was[id] = s.N
 		}
 	}
 	return nil

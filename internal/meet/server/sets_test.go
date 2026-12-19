@@ -1018,6 +1018,27 @@ func TestARemovalAlwaysFits(t *testing.T) {
 	}
 }
 
+// Nobody waits long behind a stranger who brings a set without end.
+func TestAHistoryComesInParts(t *testing.T) {
+	w := setWorld(t)
+	p := newPerson(t, "mac")
+	for len(p.said) <= StatementsPerRequest {
+		p.say(p.last.Devices...)
+	}
+	if code := w.tell(p); code != proto.ErrTooLarge {
+		t.Fatalf("too many statements at once answer %q", code)
+	}
+	for _, part := range [][]proto.SignedStatement{p.said[:StatementsPerRequest], p.said[StatementsPerRequest:]} {
+		if code := w.bring(p.set, proto.PutStatements{Statements: part}); code != "" {
+			t.Fatalf("a part answers %q", code)
+		}
+	}
+	var res proto.PutStatementsResponse
+	if w.do("POST", "/v1/sets/"+p.set+"/statements", "", proto.PutStatements{}, &res); res.N != int64(len(p.said)) {
+		t.Errorf("the server followed it up to %d", res.N)
+	}
+}
+
 // A database from before sets opens, and its seats go on as they were.
 func TestAnOlderServerGainsSets(t *testing.T) {
 	w := newWorld(t)

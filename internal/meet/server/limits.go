@@ -22,6 +22,9 @@ const (
 	SetDevicesEver = 1000
 	// What a restored server is brought at once, which is usually all of them.
 	StatementsBytes = 16 << 20
+	// One request keeping everyone else waiting while its signatures are checked.
+	// A person never comes near it, and more can come in another request.
+	StatementsPerRequest = 1000
 	// A person's set and those that became part of it, named in one request.
 	ShowsPerRequest = 16
 	// Guessing link IDs or proofs. A real guest with a mistyped link fails once.
