@@ -39,7 +39,9 @@ private struct ChatList: View {
 
     @State private var settings = Self.startsInSettings
 
-    private var path: Binding<[Chat.ID]> { Binding { store.selection.map { [$0] } ?? [] } set: { store.selection = $0.last } }
+    /// The list has its place on the screen. One that is first built behind a chat gets a wrong one on iOS 26, and once you go back, taps miss its rows.
+    @State private var placed = false
+    private var path: Binding<[Chat.ID]> { Binding { placed ? store.selection.map { [$0] } ?? [] : [] } set: { store.selection = $0.last } }
     private var arriving: Binding<Bool> {
         Binding { store.starting || store.joining != nil } set: { if !$0 { store.starting = false; store.joining = nil } }
     }
@@ -68,6 +70,12 @@ private struct ChatList: View {
                         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                 }
             }
+            .onGeometryChange(for: Bool.self) { $0.size.height > 0 } action: { shown in
+                guard shown, !placed else { return }
+                // Hilltop opens where you left it, so the chat is there without sliding in.
+                var still = Transaction(); still.disablesAnimations = true
+                withTransaction(still) { placed = true }
+            }
             .listStyle(.plain).scrollContentBackground(.hidden).background(Color(theme.page))
             // With very large text the search field grows past the room iOS keeps for it.
             .modifier(SolidEdges(page: Color(theme.page), lift: type.isAccessibilitySize ? 16 : 0))
@@ -85,6 +93,7 @@ private struct ChatList: View {
             }
             .navigationDestination(for: Chat.ID.self) { PhoneChat(store: store, id: $0) }
         }
+        .overlay { if !placed, store.selection != nil { Color(theme.page).ignoresSafeArea() } }
         .sheet(isPresented: $settings) { PhoneSettings(store: store) }
         // iOS shows one sheet at a time. A link you tapped matters more than what was left open.
         .onChange(of: store.joining != nil) { _, joining in if joining { settings = false; store.showsInfo = false; store.adding = nil } }

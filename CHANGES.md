@@ -5,6 +5,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 ## Next
 
 - On the iPhone, the last messages stay in view above the keyboard while you write. You can also pause a chat’s agents and resume them, in **Chat Info**.
+- On the iPhone, going back to your chats always works again. When Hilltop opened straight into a chat, the list behind it could stop opening chats.
 
 ## 0.11.0 · December 18, 2026
 

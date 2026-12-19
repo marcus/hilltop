@@ -200,6 +200,31 @@ import XCTest
         return bytes
     }
 
+    /// However you come back to the list, with the keyboard up or not, it still opens chats.
+    func testTheListOpensChatsHoweverYouComeBack() throws {
+        let box = app.textViews["message"], row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tiny Kart'")).firstMatch
+        func open(_ scene: String) { app.launchEnvironment["HILLTOP_SCENE"] = scene; app.launch(); appears(scene == "chat" ? box : row, scene) }
+        func write(in field: XCUIElement) { tap(field); appears(app.keyboards.firstMatch, "the keyboard") }
+        func goBack() { app.navigationBars.buttons.element(boundBy: 0).tap() }
+        func swipeBack() { app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.3)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.3))) }
+        func stillOpens(_ how: String) {
+            appears(row, "the list, \(how)"); row.tap()
+            XCTAssertTrue(box.waitForExistence(timeout: 5), "the list no longer opens a chat, \(how)")
+        }
+        // Hilltop opens where you left it, so the chat can be there before the list has ever been seen.
+        open("chat"); write(in: box); goBack(); stillOpens("going back with the keyboard up")
+        open("chat"); goBack(); stillOpens("going back")
+        open("chat"); write(in: box); swipeBack(); stillOpens("swiping back with the keyboard up")
+        open("chat"); swipeBack(); stillOpens("swiping back")
+        open("chat"); app.navigationBars.buttons["Chat Info"].firstMatch.tap(); write(in: app.textFields.firstMatch)
+        tap(app.buttons["Close Chat Info"]); appears(box, "the chat"); goBack(); stillOpens("after Chat Info")
+
+        open("list"); tap(app.buttons["Settings"]); write(in: app.textFields["Your name"]); tap(app.buttons["Close Settings"]); stillOpens("after Settings")
+        open("list"); tap(app.buttons["New Chat"]); tap(app.buttons["Have a link? Join a chat"]); write(in: app.textFields["Paste your link"])
+        tap(app.buttons["Close"]); stillOpens("after the join page")
+        open("list"); write(in: app.searchFields.firstMatch); app.typeText("Tiny"); stillOpens("searching"); goBack(); stillOpens("after a search")
+    }
+
     private func putAway() {
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)
