@@ -62,12 +62,12 @@ private struct ChatList: View {
             .listStyle(.plain).scrollContentBackground(.hidden).background(Color(theme.page))
             .animation(motion.slide, value: store.chats.map(\.id))
             .overlay { if store.visibleChats.isEmpty { ContentUnavailableView.search(text: store.search) } }
-            .navigationTitle("Chats")
+            .navigationTitle("Chats").toolbarTitleDisplayMode(.inlineLarge)
             .searchable(text: $store.search)
             .toolbar {
                 DefaultToolbarItem(kind: .search, placement: .bottomBar)
                 ToolbarSpacer(.fixed, placement: .bottomBar)
-                ToolbarItem(placement: .bottomBar) { Button("New Chat", systemImage: "square.and.pencil") { store.beginStarting() } }
+                ToolbarItem(placement: .bottomBar) { Button("New Chat", systemImage: "square.and.pencil") { store.beginStarting() }.tint(Color(theme.ink)) }
             }
             .navigationDestination(for: Chat.ID.self) { PhoneChat(store: store, id: $0) }
         }

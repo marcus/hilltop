@@ -34,8 +34,8 @@ struct PhoneChat: View {
                 .buttonStyle(.plain).accessibilityAddTraits(.isHeader).accessibilityHint("Opens Chat Info")
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if chat.isActive { Button("Invite or Bring an Agent", systemImage: "person.badge.plus") { store.adding = .both } }
-                Button("Chat Info", systemImage: "info.circle") { store.showsInfo = true }
+                if chat.isActive { Button("Invite or Bring an Agent", systemImage: "person.badge.plus") { store.adding = .both }.tint(Color(theme.ink)) }
+                Button("Chat Info", systemImage: "info.circle") { store.showsInfo = true }.tint(Color(theme.ink))
             }
         }
         .sheet(isPresented: $store.showsInfo) { PhoneInfo(store: store, chat: chat) }
@@ -82,9 +82,10 @@ private struct Transcript: View {
             .defaultScrollAnchor(.bottom)
             .defaultScrollAnchor(atBottom ? .bottom : nil, for: .sizeChanges)
             .scrollDismissesKeyboard(.interactively)
-            .onScrollGeometryChange(for: Bool.self) { $0.bounds.maxY - $0.contentInsets.bottom >= $0.contentSize.height - 12 } action: { _, now in atBottom = now }
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top + $0.containerSize.height >= $0.contentSize.height - 12 } action: { _, now in atBottom = now }
             .onChange(of: atBottom, initial: true) { _, now in store.scrolled(toBottom: now) }
-            .onChange(of: talk.last?.id) { _, _ in
+            .onChange(of: talk.last?.id) { before, _ in
+                guard before != nil else { return }
                 // Your own words always come into view. Someone else's don't pull you away from what you're reading.
                 if atBottom || talk.last?.from?.isMe == true { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
             }

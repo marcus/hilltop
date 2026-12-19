@@ -63,7 +63,7 @@ struct AddSheetPhone: View {
         Button {
             working = true
             Task { if let item = await make() { sharing = Shared(item: item) }; working = false }
-        } label: { Label(title, systemImage: "square.and.arrow.up").fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 34) }
+        } label: { Label(title, systemImage: "square.and.arrow.up").fontWeight(.semibold).frame(maxWidth: .infinity) }
             .buttonBorderShape(.capsule).controlSize(.large).modifier(FloatingButton(primary: primary))
     }
 }

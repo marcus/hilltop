@@ -36,7 +36,7 @@ struct PhoneInfo: View {
             .scrollDismissesKeyboard(.interactively)
             .background(Color(theme.page))
             .navigationTitle("Chat Info").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close Chat Info", systemImage: "xmark", role: .close) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close Chat Info", systemImage: "xmark", role: .close) { dismiss() }.tint(Color(theme.ink)) } }
             .navigationDestination(for: Page.self) { _ in IconGrid(store: store, chat: chat) }
         }
         .onChange(of: naming) { _, now in if !now { let draft = title.wrappedValue; Task { await store.rename(to: draft) } } }

@@ -48,7 +48,8 @@ targets:
         CFBundleDisplayName: Hilltop
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UILaunchScreen: {}
+        # The app's own page color, so opening it doesn't flash.
+        UILaunchScreen: { UIColorName: Page }
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         # The join page hands a link to the app with this.
         CFBundleURLTypes:

@@ -72,8 +72,11 @@ private struct Proceed: View {
     @Environment(\.theme) private var theme
     let title: String, ready: Bool, action: () -> Void
     var body: some View {
-        Button(action: action) { Text(title).fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 34) }
-            .buttonBorderShape(.capsule).controlSize(.large).modifier(FloatingButton(primary: true)).disabled(!ready)
+        // Solid, because glass takes on the painting's colors and leaves the words hard to read.
+        Button(action: action) {
+            Text(title).fontWeight(.semibold).foregroundStyle(ready ? .white : Color(theme.secondary)).frame(maxWidth: .infinity, minHeight: 50)
+                .background(Color(ready ? theme.button : theme.control), in: Capsule()).contentShape(Capsule())
+        }.buttonStyle(.plain).disabled(!ready)
     }
 }
 
