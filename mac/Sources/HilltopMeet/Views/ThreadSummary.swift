@@ -71,7 +71,7 @@ struct NewReplies: View {
 
 private struct ThreadFaces: View {
     let authors: [Author], chat: Chat
-    var body: some View { HStack(spacing: 3) { ForEach(authors, id: \.id) { MemberIcon(author: $0, in: chat, size: 16) } } }
+    var body: some View { HStack(spacing: 3) { ForEach(atOnce: authors) { MemberIcon(author: $0, in: chat, size: 16) } } }
 }
 
 extension MemberIcon {

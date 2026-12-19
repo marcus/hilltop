@@ -162,7 +162,7 @@ struct MessageTable: View {
     private func grid(_ widest: CGFloat?) -> some View {
         Grid(alignment: .topLeading, horizontalSpacing: 20, verticalSpacing: 6) {
             row(table.header, widest).font(.name)
-            ForEach(Array(table.rows.enumerated()), id: \.offset) { _, cells in
+            ForEach(atOnce: table.rows) { cells in
                 Rectangle().fill(Color(theme.divider)).frame(height: 1).gridCellUnsizedAxes(.horizontal)
                 row(cells, widest)
             }
@@ -170,7 +170,7 @@ struct MessageTable: View {
     }
     private func row(_ cells: [String], _ widest: CGFloat?) -> some View {
         GridRow {
-            ForEach(Array(cells.enumerated()), id: \.offset) { i, cell in
+            ForEach(atOnce: cells.enumerated()) { i, cell in
                 Words(text: cell, names: names)
                     .multilineTextAlignment(table.edges[i] == .trailing ? .trailing : table.edges[i] == .center ? .center : .leading)
                     .frame(maxWidth: widest, alignment: .leading)

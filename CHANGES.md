@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- The iPhone app no longer closes by itself now and then when a message gets its first reply.
+
 ## 0.13.2 · December 18, 2026
 
 - Removing someone from a chat always works.

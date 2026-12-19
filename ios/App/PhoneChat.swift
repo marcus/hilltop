@@ -55,7 +55,7 @@ private struct Roster: View {
         if chat.isActive, names.count > 3 {
             ViewThatFits(in: .horizontal) {
                 Text(chat.memberNames)
-                ForEach(Array((1...min(5, names.count - 2)).reversed()), id: \.self) { shown in
+                ForEach(atOnce: (1...min(5, names.count - 2)).reversed()) { shown in
                     Text((names.prefix(shown) + ["\(names.count - shown) more"]).formatted(.list(type: .and)))
                 }
             }.accessibilityElement(children: .ignore).accessibilityLabel(chat.memberNames)

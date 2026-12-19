@@ -274,10 +274,10 @@ private struct SeenBy: View {
     var body: some View {
         // As many icons as there is room for, on one line.
         ViewThatFits(in: .horizontal) {
-            ForEach([12, 8, 5, 3, 2, 1, 0], id: \.self) { most in
+            ForEach(atOnce: [12, 8, 5, 3, 2, 1, 0]) { most in
                 HStack(spacing: 4) {
                     Text("Seen by").padding(.trailing, 2)
-                    ForEach(members.prefix(most)) { MemberIcon($0, in: chat, size: 16) }
+                    ForEach(atOnce: members.prefix(most)) { MemberIcon($0, in: chat, size: 16) }
                     if members.count > most { Text(most == 0 ? "\(members.count)" : "+\(members.count - most)") }
                 }
                 .font(.detail).foregroundStyle(Color(theme.secondary)).lineLimit(1).fixedSize()
