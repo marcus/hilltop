@@ -50,6 +50,8 @@ MainActor.assumeIsolated {
     h.v.unmarkText(); turn(); h.ok("composing"); same(h.v.isComposing, false, "done"); same(h.v.markdown, "**速い日本** - ", "Japanese in bold")
     h.v.setMarkedText("か", selectedRange: NSRange(location: 1, length: 0)); turn(); h.v.setMarkedText("", selectedRange: NSRange(location: 0, length: 0)); h.v.unmarkText(); turn(); h.ok("giving up"); same(h.v.markdown, "**速い日本** - ", "nothing is left of what wasn't kept")
     undo.undo(); h.v.undoManager!.undo(); turn(); h.ok("undoing Japanese"); same(h.v.markdown, "**速い** - ", "undone as one")
+    // A button keeps the word that was being composed.
+    h.v.setMarkedText("か", selectedRange: NSRange(location: 1, length: 0)); turn(); h.v.apply(.bullets); turn(); h.ok("a button while composing"); same(h.v.isComposing, false, "decided"); same(h.v.markdown, "- **速いか** - ", "a list, with the word")
     // Sent while composing: the box is emptied.
     h.v.setMarkedText("か", selectedRange: NSRange(location: 1, length: 0)); h.v.show(""); turn(); h.ok("sending"); same(h.v.text, "", "empty"); h.type("ok"); same(h.v.markdown, "ok", "and goes on")
     // Dictation brings words, thinks again, and ends.
