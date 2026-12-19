@@ -21,6 +21,9 @@ enum Scenes {
         store.restsOnList = true
         store.keep.icon = "bird-3"
         if !newcomer { store.keep.name = "Sam" }
+        // Closed with a chat open. The chat is there as soon as the list is.
+        if scene.hasPrefix("reopened") { store.keep.selection = "kart" }
+        if scene == "reopened-thread" { store.keep.threads["kart"] = "k1" }
         Task {
             await source.offer(Sample.invitation, link: Sample.link)
             while store.phase == .loading { try? await Task.sleep(for: .milliseconds(20)) }

@@ -233,6 +233,39 @@ import XCTest
         return bytes
     }
 
+    /// However you come back to the list, with the keyboard up or not, it still opens chats.
+    func testTheListOpensChatsHoweverYouComeBack() throws {
+        let box = app.textViews["message"], reply = app.textViews["reply"], row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tiny Kart'")).firstMatch
+        func open(_ scene: String) { app.launchEnvironment["HILLTOP_SCENE"] = scene; app.launch(); appears(scene == "list" ? row : scene == "reopened-thread" ? reply : box, scene) }
+        func write(in field: XCUIElement) { tap(field); appears(app.keyboards.firstMatch, "the keyboard") }
+        func swipeBack() { app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.3)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.3))) }
+        func stillOpens(_ how: String) {
+            appears(row, "the list, \(how)"); row.tap()
+            XCTAssertTrue(box.waitForExistence(timeout: 5), "the list no longer opens a chat, \(how)")
+        }
+        // Hilltop opens where you left it, so the chat can be there before the list has ever been seen.
+        for scene in ["reopened", "chat"] {
+            open(scene); write(in: box); back(); stillOpens("\(scene), going back with the keyboard up")
+            open(scene); back(); stillOpens("\(scene), going back")
+            open(scene); write(in: box); swipeBack(); stillOpens("\(scene), swiping back with the keyboard up")
+            open(scene); swipeBack(); stillOpens("\(scene), swiping back")
+        }
+        open("chat"); app.navigationBars.buttons["Chat Info"].firstMatch.tap(); write(in: app.textFields.firstMatch)
+        tap(app.buttons["Close Chat Info"]); appears(box, "the chat"); back(); stillOpens("after Chat Info")
+
+        open("reopened-thread"); write(in: reply); back(); appears(box, "the chat"); back(); stillOpens("going back from a thread")
+        // The first chat of all, which brings the list with it.
+        app.launchEnvironment["HILLTOP_SCENE"] = "welcome"; app.launch()
+        write(in: app.textFields["Your name"]); app.typeText("Sam"); app.buttons["Start Chat"].tap(); write(in: box); back()
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'New chat'")).firstMatch)
+        XCTAssertTrue(box.waitForExistence(timeout: 5), "the list no longer opens a chat, after starting the first one")
+
+        open("list"); tap(app.buttons["Settings"]); write(in: app.textFields["Your name"]); tap(app.buttons["Close Settings"]); stillOpens("after Settings")
+        open("list"); tap(app.buttons["New Chat"]); tap(app.buttons["Have a link? Join a chat"]); write(in: app.textFields["Paste your link"])
+        tap(app.buttons["Close"]); stillOpens("after the join page")
+        open("list"); write(in: app.searchFields.firstMatch); app.typeText("Tiny"); stillOpens("searching"); back(); stillOpens("after a search")
+    }
+
     private func putAway() {
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)
