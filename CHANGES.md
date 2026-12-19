@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- Removing someone from a chat always works.
+
 ## 0.13.1 · December 18, 2026
 
 - Threads open on the iPhone. Tap a message to open its thread, or hold it and choose **Reply in Thread** to start writing. Tick **Also send to chat** when everyone should see your reply. A line at the end of the chat takes you to new replies, and once you’ve opened them the chat no longer stays unread.

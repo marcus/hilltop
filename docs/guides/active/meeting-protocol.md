@@ -74,14 +74,14 @@ Any request about a chat from a caller with no seat in it gets the same `not_fou
 | `POST /v1/links/{id}/look` `{proof}` | Returns `{chat, note, expires}` for an open link. |
 | `POST /v1/links/{id}/join` `{proof, seat, credential_hash, card}` | Spends the link and creates the seat in one transaction. Returns `{chat, from, invited_by}`. The same seat repeating the same join succeeds again. |
 | `GET /v1/chats/{chat}/log?after=N` | Returns `{head, entries}`: up to 500 entries after position N, never earlier than the seat's `from`. |
-| `POST /v1/chats/{chat}/log` `{id, body, files?}` | Appends a post. `id` is 16 random bytes in hex. The same ID from the same seat returns its position again. `files` lists the files it carries, up to 30. |
+| `POST /v1/chats/{chat}/log` `{id, body, files?}` | Appends a post. `id` is 16 random bytes in hex. The same ID from the same seat returns its position again. The IDs of endings are refused with `conflict`. `files` lists the files it carries, up to 30. |
 | `POST /v1/chats/{chat}/files` `{id, size}` | Starts an upload and returns `{next}`, the first piece the server needs. Repeating it finds where to carry on. `files_full` and `chat_files_full` mean there is no room. Messages still go. |
 | `PUT /v1/chats/{chat}/files/{file}/{n}` | Takes sealed piece `n` as raw bytes, in order. Returns `{next}`. |
 | `GET /v1/chats/{chat}/files/{file}/{n}` | Returns sealed piece `n` as raw bytes to a seat that may read the post. |
 | `GET /v1/health` | Returns `{hilltop, protocol, files}`. `files` is the largest file this server takes, in bytes. Without it, the server takes none. |
 | `GET /v1/chats/{chat}/state` | Returns `{epoch, prev_epoch, base, head, rev, seat, from, eldest, seats, links}`. |
 | `PUT /v1/chats/{chat}/seat` `{card?, marker?}` | Replaces the caller's card or marker. |
-| `POST /v1/chats/{chat}/seats/{seat}/end` `{sig}` | Leaves (own seat) or removes (another's, only by `eldest`). `sig` signs `hilltop/m1/end`, the chat, the actor and the target. |
+| `POST /v1/chats/{chat}/seats/{seat}/end` `{sig}` | Leaves (own seat) or removes (another's, only by `eldest`). `sig` signs `hilltop/m1/end`, the chat, the actor and the target. The entry's ID is the first 16 bytes of the SHA-256 of `hilltop/m1/end-id`, the chat and the seat, or a random one if something has that. |
 | `POST /v1/chats/{chat}/replay` `{entries}` | After a restore, gives back entries the server forgot. |
 | `POST /v1/stream` `{chats:[{chat, credential}]}` | Streams changes. |
 
@@ -107,7 +107,7 @@ A restored server has gone back in time. It starts a new epoch, closes every lin
 
 A client that sends the `Hilltop-Epoch` it last saw is refused with `restored` until it has recovered. To recover, it reads `state`. If `prev_epoch` is the epoch it knew, positions up to `base` are unchanged. Otherwise it trusts nothing. It sends everything it holds after that point to `replay`, in order, and reads the log again from there.
 
-`replay` keeps each entry once, by ID. A post needs its author's signature, and the author need not be a seat the restored server knows, since people who joined after the snapshot wrote real messages. A member could therefore add entries under a key that was never a seat. Readers show those as from a former member. A leaving needs the leaver's. A removal needs the signature of the seat that is longest-standing at that point of the replay, the same rule as when it first happened. A join cannot be proved again and is skipped, so a seat created after the snapshot must join with a new link. `replay` is refused on a server that has never been restored.
+`replay` keeps each entry once: a post by its ID, and an ending by its seat. A post needs its author's signature, and the author need not be a seat the restored server knows, since people who joined after the snapshot wrote real messages. A member could therefore add entries under a key that was never a seat. Readers show those as from a former member. A leaving needs the leaver's. A removal needs the signature of the seat that is longest-standing at that point of the replay, the same rule as when it first happened. A join cannot be proved again and is skipped, so a seat created after the snapshot must join with a new link. `replay` is refused on a server that has never been restored.
 
 ## Limits
 

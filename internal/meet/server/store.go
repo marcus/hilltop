@@ -440,6 +440,11 @@ func (d *DB) Post(chat, cred string, r proto.PostRequest, now int64) (pos int64,
 			}
 			return nil // already posted
 		}
+		if endings, err := endingIDs(tx, chat); err != nil {
+			return err
+		} else if endings[r.ID] {
+			return refuse(proto.ErrConflict)
+		}
 		var used int64
 		if tx.QueryRow(`SELECT bytes FROM chats WHERE id=?`, chat).Scan(&used); used+int64(len(r.Body.C)) > ChatBytes {
 			return refuse(proto.ErrFull)
@@ -553,10 +558,45 @@ func (d *DB) PutSeat(chat, cred string, r proto.PutSeat) (c Change, err error) {
 	return
 }
 
+// taken reports whether an entry of the chat has this ID.
+func taken(tx *sql.Tx, chat, id string) (yes bool) {
+	tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM log WHERE chat=? AND id=?)`, chat, id).Scan(&yes)
+	return
+}
+
+// endingIDs are the IDs for the entries that end the chat's seats. Anyone can
+// work them out, so a post may not have one.
+func endingIDs(tx *sql.Tx, chat string) (map[string]bool, error) {
+	rows, err := tx.Query(`SELECT id FROM seats WHERE chat=?`, chat)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := map[string]bool{}
+	for rows.Next() {
+		var seat string
+		if err := rows.Scan(&seat); err != nil {
+			return nil, err
+		}
+		ids[proto.EndID(chat, seat)] = true
+	}
+	return ids, rows.Err()
+}
+
+// endingID is the ID for the entry that ends a seat. A post can have the usual
+// one if it came before the seat did, or before servers refused that. Then the
+// ending has one of its own, since apps keep one entry for each ID.
+func endingID(tx *sql.Tx, chat, target string) string {
+	if id := proto.EndID(chat, target); !taken(tx, chat, id) {
+		return id
+	}
+	return cryptokit.ID()
+}
+
 // end closes target's seat. Its open links close with it, since nobody could
 // revoke them afterwards. When no seat is left the chat's data is deleted.
 func end(tx *sql.Tx, chat, target, by string, sig []byte, now int64) (c Change, err error) {
-	e := proto.Entry{ID: proto.EndID(chat, target), Kind: proto.Left, Seat: target, At: now, Sig: sig}
+	e := proto.Entry{ID: endingID(tx, chat, target), Kind: proto.Left, Seat: target, At: now, Sig: sig}
 	if by != target {
 		e.Kind, e.By = proto.Removed, by
 	}
@@ -633,11 +673,12 @@ func (d *DB) ended(c Change, err error) {
 }
 
 // Replay takes back entries this server forgot when it was restored from an
-// older snapshot. Each lands once, by ID, in the order given. A post needs its
-// author's signature. A leaving needs the leaver's, and a removal the
-// signature of whoever is the longest-standing seat at that point in the
-// replay, so nobody can use a restore to remove someone they could not have
-// removed before. A join cannot be proved again and is skipped.
+// older snapshot. Each lands once, in the order given. A post goes by its ID
+// and needs its author's signature. An ending goes by its seat, whatever ID it
+// comes with, so nothing else can stand in for it. A leaving needs the leaver's
+// signature, and a removal that of whoever is the longest-standing seat at that
+// point in the replay, so nobody can use a restore to remove someone they could
+// not have removed before. A join cannot be proved again and is skipped.
 func (d *DB) Replay(chat, cred string, entries []proto.Entry, now int64) (c Change, err error) {
 	err = d.tx(func(tx *sql.Tx) error {
 		if _, err := member(tx, chat, cred); err != nil {
@@ -646,18 +687,21 @@ func (d *DB) Replay(chat, cred string, entries []proto.Entry, now int64) (c Chan
 		if _, prev := epochs(tx); prev == "" {
 			return refuse(proto.ErrForbidden) // this server has never been restored
 		}
+		endings, err := endingIDs(tx, chat) // nobody joins in a replay, so once will do
+		if err != nil {
+			return err
+		}
 		for _, e := range entries {
-			var n int
 			if !proto.ValidID(e.ID, 16) || !proto.ValidID(e.Seat, 32) {
-				continue
-			}
-			if tx.QueryRow(`SELECT COUNT(*) FROM log WHERE chat=? AND id=?`, chat, e.ID).Scan(&n); n > 0 {
 				continue
 			}
 			at := min(e.At, now)
 			switch e.Kind {
 			case proto.Post:
 				if e.Body == nil || !validSealed(*e.Body, EntryBytes) || !proto.Signed(*e.Body, proto.ForEntry, chat, e.Seat, e.ID) {
+					continue
+				}
+				if endings[e.ID] || taken(tx, chat, e.ID) {
 					continue
 				}
 				var used int64
@@ -673,7 +717,7 @@ func (d *DB) Replay(chat, cred string, entries []proto.Entry, now int64) (c Chan
 					by = e.By
 				}
 				var state string
-				if e.ID != proto.EndID(chat, e.Seat) || tx.QueryRow(`SELECT state FROM seats WHERE chat=? AND id=?`, chat, e.Seat).Scan(&state) != nil || state != "in" {
+				if tx.QueryRow(`SELECT state FROM seats WHERE chat=? AND id=?`, chat, e.Seat).Scan(&state) != nil || state != "in" {
 					continue
 				}
 				if !proto.EndSigned(e.Sig, chat, by, e.Seat) || (e.Kind == proto.Removed && eldest(tx, chat) != by) {
