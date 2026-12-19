@@ -2,18 +2,14 @@
 import AppKit
 import SwiftUI
 
-extension NSAttributedString.Key {
-    /// What the words are, apart from how they look. Fonts and colors follow from these.
-    static let richStyle = NSAttributedString.Key("HilltopStyle"), richLink = NSAttributedString.Key("HilltopLink"), richBlock = NSAttributedString.Key("HilltopBlock")
-}
-
 /// Draws formatting as it's typed, and the symbols step aside. Everything else is the system's own text view: undo,
 /// dictation, spelling, emoji, input methods, VoiceOver and the arrow keys.
-///
-/// A list's bullet or number is part of the text. Quotes, code and headings are an attribute of their lines.
+/// What the symbols mean is in `Typing`, which the iPhone shares.
 class RichTextView: NSTextView, NSTextStorageDelegate {
     typealias Style = RichText.Style
     typealias Line = RichText.Line
+    private typealias Row = Typing.Row
+    private typealias Place = Typing.Place
 
     var theme = Theme.light { didSet { if theme.page != oldValue.page { insertionPointColor = NSColor(Color(theme.ink)); dress(all: true); settle(again: true); needsDisplay = true } } }
     /// Called when the formatting at the insertion point may have changed.
@@ -31,47 +27,13 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
 
     // MARK: Lines
 
-    private struct Row {
-        var range: NSRange, ends: Bool, stored: Int?, mark: Int, block: RichText.Block
-        /// Where the words start, after any bullet or number.
-        var start: Int { range.location + mark }
-        var end: Int { NSMaxRange(range) }
-        var whole: NSRange { NSRange(location: range.location, length: range.length + (ends ? 1 : 0)) }
-    }
-    private static let marker = try! NSRegularExpression(pattern: "^(\t{0,4})(•|[0-9]{1,6}\\.)\t")
-
-    private static func stored(_ block: RichText.Block) -> Int? {
-        switch block {
-        case .quote: 1
-        case .code: 2
-        case .heading(let level): 10 + level
-        default: nil
-        }
-    }
-    private static func block(_ stored: Int) -> RichText.Block { stored == 1 ? .quote : stored == 2 ? .code : .heading(min(max(stored - 10, 1), 6)) }
-
-    private func row(at location: Int) -> Row {
-        let s = string as NSString, whole = s.paragraphRange(for: NSRange(location: min(location, s.length), length: 0))
-        let ends = whole.length > 0 && [10, 13, 0x2029].contains(s.character(at: NSMaxRange(whole) - 1))
-        let range = NSRange(location: whole.location, length: whole.length - (ends ? 1 : 0))
-        let stored = whole.length > 0 ? textStorage!.attribute(.richBlock, at: whole.location, effectiveRange: nil) as? Int : tail
-        if let stored { return Row(range: range, ends: ends, stored: stored, mark: 0, block: Self.block(stored)) }
-        guard let m = Self.marker.firstMatch(in: string, range: range) else { return Row(range: range, ends: ends, stored: nil, mark: 0, block: .text) }
-        let depth = m.range(at: 1).length, mark = s.substring(with: m.range(at: 2))
-        return Row(range: range, ends: ends, stored: nil, mark: m.range.length, block: mark == "•" ? .bullet(depth: depth) : .number(Int(mark.dropLast()) ?? 1, depth: depth))
-    }
+    private func row(at location: Int) -> Row { Typing.row(at: location, in: textStorage!, tail: tail) }
     /// Kept until the text changes.
     private var known: [Row]?
     private func rows() -> [Row] {
         if let known { return known }
         if textStorage!.delegate !== self { textStorage!.delegate = self }
-        var out: [Row] = [], at = 0
-        while true {
-            let next = row(at: at)
-            out.append(next)
-            if !next.ends { break }
-            at = NSMaxRange(next.whole)
-        }
+        let out = Typing.rows(textStorage!, tail: tail)
         known = out
         return out
     }
@@ -84,17 +46,7 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
     private var edited: NSRange?
     private var written: [Line: String] = [:]
 
-    private func line(_ row: Row) -> Line { Line(block: row.block, runs: runs(NSRange(location: row.start, length: row.end - row.start), in: row)) }
-    private func runs(_ range: NSRange, in row: Row) -> [RichText.Run] {
-        guard range.length > 0 else { return [] }
-        if row.block == .code { return [.init(text: (string as NSString).substring(with: range))] }
-        var out: [RichText.Run] = []
-        textStorage!.enumerateAttributes(in: range) { a, r, _ in
-            let text = (string as NSString).substring(with: r), link = a[.richLink] as? String
-            out.append(.init(text: text, style: Style(rawValue: a[.richStyle] as? Int ?? 0), link: link.flatMap { RichText.isItself(text, $0) ? nil : $0 }))
-        }
-        return RichText.merged(out)
-    }
+    private func line(_ row: Row) -> Line { Typing.line(row, in: textStorage!) }
 
     var rich: RichText { RichText(lines: rows().map(line)) }
     /// As it's saved and sent. Nothing, when only a bullet or an empty block is there.
@@ -106,34 +58,13 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
     /// Shows something else. There is nothing to undo into.
     func show(_ markdown: String) {
         let lines = RichText(markdown: markdown).lines
-        tail = Self.stored(lines.last!.block)
+        tail = Typing.stored(lines.last!.block)
         changing = true
-        textStorage!.setAttributedString(Self.attributed(lines, ends: false))
+        textStorage!.setAttributedString(Typing.attributed(lines, ends: false))
         changing = false
         dress(all: true)
         setSelectedRange(NSRange(location: (string as NSString).length, length: 0))
         settle(again: true)
-    }
-
-    private static func attributed(_ lines: [Line], ends: Bool) -> NSAttributedString {
-        let out = NSMutableAttributedString()
-        for (i, line) in lines.enumerated() {
-            let start = out.length
-            switch line.block {
-            case .bullet(let d): out.append(.init(string: String(repeating: "\t", count: d) + "•\t"))
-            case .number(let n, let d): out.append(.init(string: String(repeating: "\t", count: d) + "\(n).\t"))
-            default: break
-            }
-            for run in line.runs {
-                var a: [NSAttributedString.Key: Any] = [:]
-                if !run.style.isEmpty, line.block != .code { a[.richStyle] = run.style.rawValue }
-                if let link = run.link, line.block != .code { a[.richLink] = link }
-                out.append(.init(string: run.text, attributes: a))
-            }
-            if i < lines.count - 1 || ends { out.append(.init(string: "\n")) }
-            if let stored = stored(line.block) { out.addAttribute(.richBlock, value: stored, range: NSRange(location: start, length: out.length - start)) }
-        }
-        return out
     }
 
     // MARK: How it looks
@@ -214,14 +145,7 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
         guard again || chosen != nil || settled != at else { return }
         settled = at
         let row = row(at: at.location), t = textStorage!
-        var style = chosen ?? [], link: String?
-        let near = at.length > 0 && at.location < t.length ? at.location : at.location > row.start ? at.location - 1 : nil
-        if let near {
-            let a = t.attributes(at: near, effectiveRange: nil)
-            if chosen == nil { style = Style(rawValue: a[.richStyle] as? Int ?? 0) }
-            // Inside a link, not at its end.
-            if at.location < row.end, let here = a[.richLink] as? String, t.attribute(.richLink, at: at.location, effectiveRange: nil) as? String == here { link = here }
-        }
+        let here = Typing.here(at, row: row, in: t), style = chosen ?? here.style, link = here.link
         let rows = rows(), i = rows.firstIndex { $0.range.location == row.range.location } ?? 0
         typingAttributes = look(style, link: link, row: row, paragraph: paragraph(row, first: i == 0 || rows[i - 1].block != row.block, last: i == rows.count - 1 || rows[i + 1].block != row.block))
         if let chosen, at.length == 0 { breakUndoCoalescing(); watchUndo(); turned = (at.location, chosen) }
@@ -262,24 +186,8 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
 
     // MARK: Where the insertion point is
 
-    /// A place in a line, counted from where its words start, so a bullet can come or go without moving it.
-    private struct Place { var line: Int, offset: Int }
-    private func place(_ location: Int, in rows: [Row]) -> Place {
-        let i = rows.lastIndex { $0.range.location <= location } ?? 0
-        return Place(line: i, offset: max(0, location - rows[i].start))
-    }
-    private func location(_ place: Place) -> Int {
-        let rows = rows(), row = rows[min(max(place.line, 0), rows.count - 1)]
-        return min(row.start + place.offset, row.end)
-    }
-    private var ends: (Place, Place) {
-        let rows = rows(), s = selectedRange()
-        var a = place(s.location, in: rows), b = place(NSMaxRange(s), in: rows)
-        // Dragging down to the start of a line doesn't mean that line.
-        if b.line > a.line, NSMaxRange(s) <= rows[b.line].start { b = Place(line: b.line - 1, offset: rows[b.line - 1].end - rows[b.line - 1].start) }
-        if b.line < a.line { a = b }
-        return (a, b)
-    }
+    private func location(_ place: Place) -> Int { Typing.location(place, in: rows()) }
+    private var ends: (Place, Place) { Typing.ends(selectedRange(), in: rows()) }
 
     /// The insertion point steps over a bullet or number as if it were one thing.
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
@@ -381,15 +289,8 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
 
     /// Replaces the lines that differ.
     private func set(_ lines: [Line], select a: Place, _ b: Place? = nil, alone: Bool = true, renumber: Bool = true) {
-        let old = rows(), was = old.map(line), new = renumber ? RichText.renumbered(lines, was: was) : lines
-        if was != new {
-            let most = min(was.count, new.count) - 1
-            var head = 0, foot = 0
-            while head < most, was[head] == new[head] { head += 1 }
-            while foot < most - head, was[was.count - 1 - foot] == new[new.count - 1 - foot] { foot += 1 }
-            let from = old[head].range.location, to = NSMaxRange(foot > 0 ? old[old.count - 1 - foot].whole : old[old.count - 1].range)
-            change(NSRange(location: from, length: to - from), to: Self.attributed(Array(new[head..<(new.count - foot)]), ends: foot > 0),
-                   tail: foot == 0 ? .some(Self.stored(new.last!.block)) : nil, alone: alone)
+        if let new = Typing.difference(lines, from: rows(), of: textStorage!, renumber: renumber) {
+            change(new.range, to: new.new, tail: new.reachesEnd ? .some(Typing.stored(new.last)) : nil, alone: alone)
         }
         let from = location(a), to = b.map(location) ?? from
         finish(NSRange(location: from, length: max(0, to - from)))
@@ -398,34 +299,12 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
 
     /// The formatting at the insertion point, or shared by everything selected.
     var formats: Set<Format> {
-        var out: Set<Format> = []
-        let style = styleHere
-        if style.contains(.bold) { out.insert(.bold) }
-        if style.contains(.italic) { out.insert(.italic) }
-        if style.contains(.strike) { out.insert(.strikethrough) }
-        if style.contains(.code) { out.insert(.code) }
-        if linkHere != nil { out.insert(.link) }
-        let (a, b) = ends, rows = rows()
-        for kind in Format.allCases where kind.isBlock && rows[a.line...b.line].allSatisfy({ Self.is($0.block, kind) }) { out.insert(kind) }
-        return out
-    }
-    private static func `is`(_ block: RichText.Block, _ format: Format) -> Bool {
-        switch (block, format) {
-        case (.bullet, .bullets), (.number, .numbers), (.quote, .quote), (.code, .codeBlock): true
-        default: false
-        }
+        let (a, b) = ends
+        return Typing.formats(styleHere, isLink: linkHere != nil, blocks: rows()[a.line...b.line].map(\.block))
     }
     private var styleHere: Style {
         let range = selectedRange()
-        guard range.length > 0 else { return Style(rawValue: typingAttributes[.richStyle] as? Int ?? 0) }
-        var all: Style = [.bold, .italic, .strike, .code], any = false
-        for row in rows() {
-            let part = NSIntersectionRange(range, NSRange(location: row.start, length: row.end - row.start))
-            guard part.length > 0 else { continue }
-            any = true
-            textStorage!.enumerateAttribute(.richStyle, in: part) { v, _, _ in all.formIntersection(Style(rawValue: v as? Int ?? 0)) }
-        }
-        return any ? all : []
+        return range.length > 0 ? Typing.style(range, in: rows(), of: textStorage!) : Style(rawValue: typingAttributes[.richStyle] as? Int ?? 0)
     }
 
     func apply(_ format: Format) {
@@ -446,35 +325,16 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
     private func toggle(_ style: Style) {
         let range = selectedRange(), on = !styleHere.contains(style)
         guard range.length > 0 else { return settle(on ? styleHere.union(style) : styleHere.subtracting(style)) }
-        let new = NSMutableAttributedString(attributedString: textStorage!.attributedSubstring(from: range))
-        new.enumerateAttribute(.richStyle, in: NSRange(location: 0, length: new.length)) { v, part, _ in
-            let was = Style(rawValue: v as? Int ?? 0), now = on ? was.union(style) : was.subtracting(style)
-            if now.isEmpty { new.removeAttribute(.richStyle, range: part) } else { new.addAttribute(.richStyle, value: now.rawValue, range: part) }
-        }
+        let new = Typing.toggled(style, on: on, range, in: textStorage!)
         change(range, to: new); finish(range)
     }
 
     private func toggle(_ format: Format, _ ends: (Place, Place)) {
-        var lines = rich.lines
-        let (a, b) = ends, off = lines[a.line...b.line].allSatisfy { Self.is($0.block, format) }, selected = selectedRange().length > 0
-        for i in a.line...b.line {
-            var depth = 0
-            if case .bullet(let d) = lines[i].block { depth = d } else if case .number(_, let d) = lines[i].block { depth = d }
-            switch format {
-            case _ where off: lines[i].block = .text
-            case .bullets: lines[i].block = .bullet(depth: depth)
-            case .numbers: lines[i].block = .number(1, depth: depth)
-            case .quote: lines[i].block = .quote
-            default: lines[i] = Line(block: .code, runs: lines[i].text.isEmpty ? [] : [.init(text: lines[i].text)])
-            }
-        }
-        set(lines, select: a, selected ? b : nil)
+        let (a, b) = ends, selected = selectedRange().length > 0
+        set(Typing.toggled(format, rich.lines, a, b), select: a, selected ? b : nil)
     }
 
     // MARK: Typing
-
-    private static let pairs: [(String, Style)] = [("***", [.bold, .italic]), ("___", [.bold, .italic]), ("**", .bold), ("__", .bold), ("~~", .strike), ("`", .code), ("*", .italic), ("_", .italic), ("~", .strike)]
-    private static let written = try! NSRegularExpression(pattern: "\\[([^\\[\\]]+)\\]\\(([^\\s()]+)\\)$")
 
     override func insertText(_ text: Any, replacementRange: NSRange) {
         let typed = (text as? NSAttributedString)?.string ?? text as? String ?? ""
@@ -485,112 +345,31 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
     }
 
     private func shape(after typed: String) {
-        let at = selectedRange().location, row = row(at: at), s = string as NSString
-        guard row.block != .code, at >= row.start else { return }
-        let before = s.substring(with: NSRange(location: row.start, length: at - row.start)) as NSString
-        if row.block == .text, typed == " " || typed == "`" {
-            let (block, rest) = RichText.block(before as String)
-            // Three marks make a block. A fourth would be part of the code.
-            let new: RichText.Block? = typed == "`" ? (before == "```" ? .code : nil) : block != .text && rest.isEmpty ? block : typed == " " && before.length > 1 ? Self.heading(before as String) : nil
-            if let new {
-                var lines = rich.lines
-                let here = place(at, in: rows())
-                let after = RichText.split(lines[here.line].runs, at: here.offset).1
-                lines[here.line] = Line(block: new, runs: new == .code ? (after.isEmpty ? [] : [.init(text: after.map(\.text).joined())]) : after)
-                // A number someone typed is the one they mean.
-                return set(lines, select: Place(line: here.line, offset: 0), renumber: false)
-            }
+        switch Typing.shape(after: typed, at: selectedRange().location, in: rows(), of: textStorage!, style: styleHere) {
+        case .lines(let lines, let place): set(lines, select: place, renumber: false)
+        case .words(let range, let new, let next):
+            change(range, to: new)
+            finish(NSRange(location: range.location + new.length, length: 0), next: next)
+        case nil: break
         }
-        if typed == ")", let m = Self.written.firstMatch(in: before as String, range: NSRange(location: 0, length: before.length)), let address = Links.address(before.substring(with: m.range(at: 2))) {
-            let new = NSMutableAttributedString(attributedString: textStorage!.attributedSubstring(from: NSRange(location: row.start + m.range(at: 1).location, length: m.range(at: 1).length)))
-            new.addAttribute(.richLink, value: address, range: NSRange(location: 0, length: new.length))
-            change(NSRange(location: row.start + m.range.location, length: m.range.length), to: new)
-            return finish(NSRange(location: row.start + m.range.location + new.length, length: 0))
-        }
-        guard typed == "*" || typed == "_" || typed == "~" || typed == "`" else { return }
-        for (mark, style) in Self.pairs where before.hasSuffix(mark) && mark.hasSuffix(typed) {
-            let m = (mark as NSString).length, end = before.length - m
-            guard end > 0 else { continue }
-            let open = before.range(of: mark, options: .backwards, range: NSRange(location: 0, length: end))
-            guard open.location != NSNotFound, open.location + m < end else { continue }
-            let inside = NSRange(location: open.location + m, length: end - open.location - m), words = before.substring(with: inside)
-            // `2 * 3 *` and snake_case stay as they are. So does the first half of `**bold**`.
-            if words.first!.isWhitespace || words.last!.isWhitespace || (m == 1 && mark != "`" && (words.first == Character(mark) || words.last == Character(mark))) { continue }
-            if open.location > 0, let c = before.substring(to: open.location).last, c == mark.first || (mark != "`" && (c.isLetter || c.isNumber)) { continue }
-            if Style(rawValue: textStorage!.attribute(.richStyle, at: row.start + open.location, effectiveRange: nil) as? Int ?? 0).contains(.code) { continue }
-            let new = NSMutableAttributedString(attributedString: textStorage!.attributedSubstring(from: NSRange(location: row.start + inside.location, length: inside.length)))
-            new.enumerateAttribute(.richStyle, in: NSRange(location: 0, length: new.length)) { v, r, _ in
-                new.addAttribute(.richStyle, value: style == .code ? style.rawValue : Style(rawValue: v as? Int ?? 0).union(style).rawValue, range: r)
-            }
-            let was = styleHere
-            change(NSRange(location: row.start + open.location, length: end + m - open.location), to: new)
-            return finish(NSRange(location: row.start + open.location + new.length, length: 0), next: was.subtracting(style))
-        }
-    }
-    private static func heading(_ before: String) -> RichText.Block? {
-        let marks = before.dropLast()
-        return marks.count <= 6 && marks.allSatisfy { $0 == "#" } ? .heading(marks.count) : nil
     }
 
     /// A new line without sending. Lists, quotes and code go on, and an empty line ends them.
     func newLine() {
         if selectedRange().length > 0 { insertText("", replacementRange: selectedRange()) }
-        let rows = rows(), here = place(selectedRange().location, in: rows), row = rows[here.line]
-        var lines = rows.map(line)
-        let empty = lines[here.line].text.isEmpty
-        switch row.block {
-        case .bullet(let depth), .number(_, let depth):
-            if empty { return outdent(here) }
-            let (head, rest) = RichText.split(lines[here.line].runs, at: here.offset)
-            lines[here.line].runs = head
-            if case .number(let n, _) = row.block { lines.insert(Line(block: .number(n + 1, depth: depth), runs: rest), at: here.line + 1) } else { lines.insert(Line(block: row.block, runs: rest), at: here.line + 1) }
-            set(lines, select: Place(line: here.line + 1, offset: 0))
-        case .quote where empty:
-            lines[here.line].block = .text
-            set(lines, select: here)
-        case .code:
-            let alone = here.line == 0 || lines[here.line - 1].block != .code, last = here.line == lines.count - 1 || lines[here.line + 1].block != .code
-            if alone, last, CodeColors.languages.contains(lines[here.line].text.lowercased()) {
-                // Someone who writes ```swift means the language, not a line of code.
-                lines[here.line].runs = []
-                set(lines, select: Place(line: here.line, offset: 0))
-            } else if empty, last, !alone, lines[here.line - 1].text.isEmpty {
-                lines[here.line].block = .text; lines.remove(at: here.line - 1)
-                set(lines, select: Place(line: here.line - 1, offset: 0))
-            } else { insertText("\n", replacementRange: selectedRange()) }
-        case .heading:
-            // The line after a heading is ordinary.
-            let (head, rest) = RichText.split(lines[here.line].runs, at: here.offset)
-            lines[here.line].runs = head; lines.insert(Line(runs: rest), at: here.line + 1)
-            set(lines, select: Place(line: here.line + 1, offset: 0))
-        default: insertText("\n", replacementRange: selectedRange())
-        }
+        let rows = rows()
+        if let (lines, place) = Typing.newLine(rows.map(line), at: Typing.place(selectedRange().location, in: rows)) { set(lines, select: place) } else { insertText("\n", replacementRange: selectedRange()) }
     }
     /// The insertion point is in a block of code, where Return makes a new line.
     var isInCode: Bool { row(at: selectedRange().location).block == .code }
 
-    private func outdent(_ here: Place) {
-        var lines = rich.lines
-        switch lines[here.line].block {
-        case .bullet(let d) where d > 0: lines[here.line].block = .bullet(depth: d - 1)
-        case .number(let n, let d) where d > 0: lines[here.line].block = .number(n, depth: d - 1)
-        default: lines[here.line].block = .text
-        }
-        set(lines, select: here)
-    }
     /// Tab in a list moves the item in, and ⇧Tab out. Returns false anywhere else.
     func indent(_ by: Int) -> Bool {
-        let (a, b) = ends, selected = selectedRange().length > 0
-        var lines = rich.lines, inList = false
-        for i in a.line...b.line {
-            switch lines[i].block {
-            case .bullet(let d): inList = true; lines[i].block = .bullet(depth: min(max(d + by, 0), 4))
-            case .number(_, let d): inList = true; lines[i].block = .number(1, depth: min(max(d + by, 0), 4))
-            default: break
-            }
-        }
-        if inList { set(lines, select: a, selected ? b : nil) } else if by > 0, lines[a.line].block == .code, a.line == b.line { insertText("    ", replacementRange: selectedRange()); return true }
-        return inList
+        let (a, b) = ends, selected = selectedRange().length > 0, lines = rich.lines
+        if let moved = Typing.indented(lines, a, b, by: by) { set(moved, select: a, selected ? b : nil); return true }
+        guard by > 0, lines[a.line].block == .code, a.line == b.line else { return false }
+        insertText("    ", replacementRange: selectedRange())
+        return true
     }
     /// An arrow past the top or bottom of everything leaves a block of code that has nothing beside it.
     func leaveCode(down: Bool) -> Bool {
@@ -604,11 +383,8 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
 
     /// At the start of a line, deleting first takes away what the line is.
     private func unformat() -> Bool {
-        let range = selectedRange(), rows = rows(), here = place(range.location, in: rows), row = rows[here.line]
-        guard range.length == 0, !hasMarkedText(), here.offset == 0, row.block != .text else { return false }
-        // A line of code or a quote joins the one above it.
-        if row.stored != nil, here.line > 0, rows[here.line - 1].block == row.block { return false }
-        outdent(here)
+        guard !hasMarkedText(), let here = Typing.unformats(selectedRange(), in: rows()) else { return false }
+        set(Typing.outdented(rich.lines, here.line), select: here)
         return true
     }
     override func deleteBackward(_ sender: Any?) { if !unformat() { super.deleteBackward(sender) } }
@@ -644,24 +420,13 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
 
     /// The link at the insertion point, or the one thing selected.
     var linkHere: (address: String, range: NSRange)? {
-        guard let t = textStorage, t.length > 0 else { return nil }
-        let range = selectedRange(), row = row(at: range.location)
-        for at in [range.location, range.location - 1] where at >= row.start && at < row.end {
-            var whole = NSRange()
-            guard let link = t.attribute(.richLink, at: at, longestEffectiveRange: &whole, in: row.range) as? String, NSMaxRange(range) <= NSMaxRange(whole) else { continue }
-            return (link, whole)
-        }
-        return nil
+        let range = selectedRange()
+        return Typing.link(range, row: row(at: range.location), in: textStorage!)
     }
     /// What an address would be given to.
     var linkTarget: NSRange { linkHere?.range ?? selectedRange() }
     func setLink(_ address: String?) {
-        let range = linkTarget
-        let new = NSMutableAttributedString(attributedString: textStorage!.attributedSubstring(from: range)), all = NSRange(location: 0, length: new.length)
-        if let address {
-            if range.length == 0 { new.append(.init(string: address.hasPrefix("mailto:") ? String(address.dropFirst(7)) : address, attributes: typingAttributes)) }
-            new.addAttribute(.richLink, value: address, range: NSRange(location: 0, length: new.length))
-        } else { new.removeAttribute(.richLink, range: all) }
+        let range = linkTarget, new = Typing.linked(address, range, in: textStorage!, style: typingAttributes)
         change(range, to: new)
         finish(NSRange(location: range.location + new.length, length: 0))
     }
@@ -674,15 +439,11 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
     private var selectedMarkdown: String? {
         let range = selectedRange()
         guard range.length > 0 else { return nil }
-        let picked: [Line] = rows().compactMap { row in
+        return Typing.copied(rows(), of: textStorage!) { row in
             let part = NSIntersectionRange(range, NSRange(location: row.start, length: row.end - row.start))
-            guard part.length > 0 || (row.range.location >= range.location && row.range.location < NSMaxRange(range)) else { return nil }
-            // Some words out of a list or a quote are only words.
-            return Line(block: range.location > row.start && row.block != .code ? .text : row.block, runs: runs(part, in: row))
+            if part.length > 0 { return part }
+            return row.range.location >= range.location && row.range.location < NSMaxRange(range) ? NSRange(location: row.start, length: 0) : nil
         }
-        // A few words out of a line of code aren't a block.
-        if picked.count == 1, picked[0].block == .code, range.location > row(at: range.location).start || NSMaxRange(range) < row(at: range.location).end { return RichText(lines: [Line(runs: picked[0].runs)]).markdown }
-        return RichText(lines: picked).markdown
     }
     /// A line break on its own leaves the clipboard as it was.
     override func copy(_ sender: Any?) { if let selectedMarkdown, !selectedMarkdown.isEmpty { Clipboard.copy(markdown: selectedMarkdown) } }
@@ -696,7 +457,7 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
     /// Paste and Match Style. The words as they are, symbols and all.
     override func pasteAsPlainText(_ sender: Any?) {
         guard let text = Self.words(Clipboard.board) else { return super.pasteAsPlainText(sender) }
-        put(text.components(separatedBy: "\n").map { Line(runs: $0.isEmpty ? [] : [.init(text: $0)]) })
+        put(Typing.plain(text))
     }
 
     override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
@@ -705,99 +466,30 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
     }
 
     private static func words(_ board: NSPasteboard) -> String? {
-        board.string(forType: .string)?.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n").replacingOccurrences(of: "\u{2028}", with: "\n").replacingOccurrences(of: "\u{2029}", with: "\n")
+        board.string(forType: .string).map(Typing.words)
     }
     func paste(from board: NSPasteboard) -> Bool {
         let code = isInCode
         if !code, let kept = board.string(forType: .init(CopiedText.kind)) { put(RichText(markdown: kept).lines); return true }
         guard let text = Self.words(board) else { return false }
-        let plain = text.components(separatedBy: "\n").map { Line(runs: $0.isEmpty ? [] : [.init(text: $0)]) }
+        let plain = Typing.plain(text)
         if code { put(plain); return true }
         if selectedRange().length > 0, ends.0.line == ends.1.line, Links.isAddress(text), let address = Links.address(text) { setLink(address); return true }
-        var shaped: [Line]?
-        let marked = RichText(markdown: text)
-        if let rich = board.data(forType: .rtf).flatMap({ NSAttributedString(rtf: $0, documentAttributes: nil) }), let lines = Self.lines(rich) {
-            shaped = lines
-        } else if marked.lines.contains(where: { $0.block == .code }) {
-            shaped = marked.lines
-        } else if CodeGuess.isCode(text) {
-            shaped = Self.code(text)
-        } else if marked.isFormatted { shaped = marked.lines }
+        let shaped = Typing.shaped(text, rtf: board.data(forType: .rtf).flatMap { NSAttributedString(rtf: $0, documentAttributes: nil) })
         // First as it came, then as it looks. ⌘Z gives back the first.
         let old = rich.lines, spot = ends
         put(plain)
         if let shaped { put(shaped, into: old, at: spot) }
         return true
     }
-    private static func code(_ text: String) -> [Line] {
-        var lines = text.components(separatedBy: "\n")
-        while lines.count > 1, lines.last!.allSatisfy(\.isWhitespace) { lines.removeLast() }
-        while lines.count > 1, lines.first!.allSatisfy(\.isWhitespace) { lines.removeFirst() }
-        return lines.map { Line(block: .code, runs: $0.isEmpty ? [] : [.init(text: $0)]) }
-    }
-    /// From another app. Nil when it has nothing to add to the words.
-    private static func lines(_ rich: NSAttributedString) -> [Line]? {
-        let s = rich.string as NSString
-        guard s.length > 0, s.length <= 100_000, !s.contains("\u{FFFC}") else { return nil }
-        var fixed = true
-        rich.enumerateAttribute(.font, in: NSRange(location: 0, length: s.length)) { v, r, stop in
-            if (v as? NSFont)?.isFixedPitch != true, s.substring(with: r).contains(where: { !$0.isWhitespace }) { fixed = false; stop.pointee = true }
-        }
-        let text = (s as String).trimmingCharacters(in: .newlines)
-        // Everything in a code font came from an editor or a terminal.
-        if fixed { return text.contains("\n") ? code(s as String) : nil }
-        var out: [Line] = [], at = 0
-        while at < s.length {
-            let whole = s.paragraphRange(for: NSRange(location: at, length: 0)); at = NSMaxRange(whole)
-            var range = whole, block = RichText.Block.text
-            while range.length > 0, let c = UnicodeScalar(s.character(at: NSMaxRange(range) - 1)), CharacterSet.newlines.contains(c) { range.length -= 1 }
-            let words = s.substring(with: range) as NSString
-            if let m = bullet.firstMatch(in: words as String, range: NSRange(location: 0, length: words.length)) {
-                let lists = (rich.attribute(.paragraphStyle, at: whole.location, effectiveRange: nil) as? NSParagraphStyle)?.textLists.count ?? 1, mark = words.substring(with: m.range(at: 1))
-                block = Int(mark.dropLast()).map { .number($0, depth: min(max(lists - 1, 0), 4)) } ?? .bullet(depth: min(max(lists - 1, 0), 4))
-                range = NSRange(location: range.location + m.range.length, length: range.length - m.range.length)
-            }
-            var runs: [RichText.Run] = []
-            rich.enumerateAttributes(in: range) { a, r, _ in
-                let font = a[.font] as? NSFont, traits = font?.fontDescriptor.symbolicTraits ?? []
-                var style: Style = []
-                if traits.contains(.bold) { style.insert(.bold) }
-                if traits.contains(.italic) { style.insert(.italic) }
-                if a[.strikethroughStyle] as? Int ?? 0 != 0 { style.insert(.strike) }
-                if font?.isFixedPitch == true { style.insert(.code) }
-                let link = (a[.link] as? URL)?.absoluteString ?? a[.link] as? String, text = s.substring(with: r)
-                runs.append(.init(text: text, style: style, link: link.flatMap(Links.address).flatMap { RichText.isItself(text, $0) ? nil : $0 }))
-            }
-            out.append(Line(block: block, runs: RichText.merged(runs)))
-        }
-        return RichText(lines: out).isFormatted ? out : nil
-    }
-    private static let bullet = try! NSRegularExpression(pattern: "^\\t(•|◦|▪|‣|⁃|-|[0-9]{1,6}\\.)\\t")
-
     /// Puts lines where the selection is. Words join the line they land in. A list, a quote or code keeps its own lines.
     private func put(_ new: [Line], into old: [Line]? = nil, at spot: (Place, Place)? = nil) {
         guard !new.isEmpty else { return }
-        var lines = old ?? rich.lines
         let (a, b) = spot ?? { () -> (Place, Place) in
             let rows = rows(), s = selectedRange()
-            return (place(s.location, in: rows), place(NSMaxRange(s), in: rows))
+            return (Typing.place(s.location, in: rows), Typing.place(NSMaxRange(s), in: rows))
         }()
-        let into = lines[a.line].block
-        let head = RichText.split(lines[a.line].runs, at: a.offset).0, rest = RichText.split(lines[b.line].runs, at: b.offset).1
-        var mid = new
-        if into == .code { mid = mid.map { Line(block: .code, runs: $0.text.isEmpty ? [] : [.init(text: $0.text)]) } }
-        if mid[0].block == .text || into == .code || (head.isEmpty && into == mid[0].block) {
-            mid[0] = Line(block: into, runs: head + mid[0].runs)
-            // More lines of plain words in a quote are the same quote.
-            if into == .quote { for i in mid.indices where mid[i].block == .text { mid[i].block = .quote } }
-        } else if !head.isEmpty || into != .text { mid.insert(Line(block: into, runs: head), at: 0) }
-        var end = Place(line: a.line + mid.count - 1, offset: (mid[mid.count - 1].text as NSString).length)
-        if into != .code, mid[mid.count - 1].block == .code {
-            // Somewhere to go on writing, after the code.
-            mid.append(Line(runs: rest)); end = Place(line: end.line + 1, offset: 0)
-        } else { mid[mid.count - 1].runs += rest }
-        for i in mid.indices { mid[i].runs = RichText.merged(mid[i].runs) }
-        lines.replaceSubrange(a.line...b.line, with: mid)
+        let (lines, end) = Typing.put(new, into: old ?? rich.lines, a, b)
         set(lines, select: end, renumber: false)
     }
 
