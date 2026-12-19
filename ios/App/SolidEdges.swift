@@ -11,15 +11,20 @@ struct SolidEdges: ViewModifier {
     func body(content: Content) -> some View {
         content.scrollEdgeEffectHidden(true, for: .vertical).contentMargins(.bottom, lift > 0 ? lift : nil, for: .scrollContent).overlay {
             GeometryReader { space in
+                // Placed from the room that is left between them. With the keyboard up that can be less than the edges are tall.
+                let edge = space.safeAreaInsets, width = space.size.width + edge.leading + edge.trailing
                 VStack(spacing: 0) {
-                    page.frame(height: space.safeAreaInsets.top)
+                    page.frame(height: edge.top)
                     LinearGradient(colors: [page, page.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: Self.fade)
-                    Spacer(minLength: 0)
-                    if space.safeAreaInsets.bottom > 0 {
+                }
+                .frame(width: width).offset(x: -edge.leading, y: -edge.top)
+                if edge.bottom > 0 {
+                    VStack(spacing: 0) {
                         LinearGradient(colors: [page.opacity(0), page], startPoint: .top, endPoint: .bottom).frame(height: Self.fade)
-                        page.frame(height: space.safeAreaInsets.bottom + lift)
+                        page.frame(height: edge.bottom + lift)
                     }
-                }.ignoresSafeArea()
+                    .frame(width: width).offset(x: -edge.leading, y: space.size.height - lift - Self.fade)
+                }
             }.allowsHitTesting(false).accessibilityHidden(true)
         }
     }

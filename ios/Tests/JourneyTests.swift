@@ -164,20 +164,40 @@ import XCTest
         XCTAssertEqual(wrong, [])
     }
 
+    /// With the keyboard up there is less room, and what was said last still shows right above it.
+    func testWordsShowAboveTheKeyboard() throws {
+        for (scene, field) in [("chat", "message"), ("full-list", "")] {
+            app.launchEnvironment["HILLTOP_SCENE"] = scene
+            app.launch()
+            let box = field.isEmpty ? app.searchFields.firstMatch : app.textViews[field]
+            appears(box, scene); box.tap()
+            appears(app.keyboards.firstMatch, "the keyboard")
+            _ = app.staticTexts["never there"].waitForExistence(timeout: 1)
+            let shot = app.screenshot(), above = CGRect(x: 16, y: box.frame.minY - 100, width: app.frame.width - 32, height: 80)
+            keep("keyboard-\(scene)", of: shot)
+            XCTAssertGreaterThan(Self.inked(shot.image, in: above), 0.02, "\(scene): nothing shows above the keyboard")
+        }
+    }
+
+    /// How much of one part isn't plain page, from 0 to 1.
+    private static func inked(_ image: UIImage, in part: CGRect) -> Double {
+        let bytes = pixels(image, in: part)
+        return bytes.isEmpty ? 0 : Double(stride(from: 0, to: bytes.count, by: 4).count { bytes[$0] < 160 }) / Double(bytes.count / 4)
+    }
+
     /// How much of one part differs between two pictures, from 0 to 1. A glass button's shadow changes a little with the page, by about 12 of 255.
     private static func changed(_ one: UIImage, _ two: UIImage, in part: CGRect) -> Double {
-        func pixels(_ image: UIImage) -> [UInt8] {
-            let box = CGRect(x: part.minX * image.scale, y: part.minY * image.scale, width: part.width * image.scale, height: part.height * image.scale).integral
-            guard let cut = image.cgImage?.cropping(to: box) else { return [] }
-            var bytes = [UInt8](repeating: 0, count: cut.width * cut.height * 4)
-            let space = CGColorSpaceCreateDeviceRGB()
-            CGContext(data: &bytes, width: cut.width, height: cut.height, bitsPerComponent: 8, bytesPerRow: cut.width * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
-                .draw(cut, in: CGRect(x: 0, y: 0, width: cut.width, height: cut.height))
-            return bytes
-        }
-        let a = pixels(one), b = pixels(two)
+        let a = pixels(one, in: part), b = pixels(two, in: part)
         guard !a.isEmpty, a.count == b.count else { return 1 }
         return Double(zip(a, b).count { abs(Int($0) - Int($1)) > 24 }) / Double(a.count)
+    }
+    private static func pixels(_ image: UIImage, in part: CGRect) -> [UInt8] {
+        let box = CGRect(x: part.minX * image.scale, y: part.minY * image.scale, width: part.width * image.scale, height: part.height * image.scale).integral
+        guard let cut = image.cgImage?.cropping(to: box) else { return [] }
+        var bytes = [UInt8](repeating: 0, count: cut.width * cut.height * 4)
+        CGContext(data: &bytes, width: cut.width, height: cut.height, bitsPerComponent: 8, bytesPerRow: cut.width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+            .draw(cut, in: CGRect(x: 0, y: 0, width: cut.width, height: cut.height))
+        return bytes
     }
 
     private func putAway() {

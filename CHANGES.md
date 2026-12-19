@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- On the iPhone, the last messages stay in view above the keyboard while you write. You can also pause a chat’s agents and resume them, in **Chat Info**.
+
 ## 0.11.0 · December 18, 2026
 
 - Send pictures and files. Drag them onto the chat, paste them or choose **+**. Pictures show in the chat, and a click makes them large. They’re encrypted before they leave your Mac, and anyone in the chat can get them for 30 days.
