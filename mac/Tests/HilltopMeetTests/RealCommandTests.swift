@@ -261,8 +261,8 @@ import XCTest
         await wait("nothing is waiting", seconds: 30) { !robin.isOffline && self.talk(robin).last?.pending != true }
         XCTAssertEqual(talk(sam).filter { $0.text == "Sent from the train" }.count, 1)
 
-        // Reading something new clears a mark, so let that finish first.
-        await wait("Robin has read it") { robin.selected.map { $0.me?.readTo == $0.head } == true }
+        // Reading something new clears a mark, so let that finish first. A message shows as sent a moment before the chat counts it.
+        await wait("Robin has read it") { robin.selected.map { $0.head >= (self.talk(robin).last?.pos ?? .max) && $0.me?.readTo == $0.head } == true }
         // A pin and an unread mark are kept by the command, and the command's own answer clears them.
         robin.setPinned(chat, true); robin.setRead(chat, false)
         await wait("pinned and marked") { robin.selected?.isPinned == true && robin.selected?.isUnread == true }
