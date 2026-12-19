@@ -14,10 +14,11 @@ function place(hash, agent, touch) {
 // Built again from its parts, so anything a message app added before the # is left behind.
 const invitation = () => location.origin + '/join' + location.hash
 
+const title = document.title
 function show() {
   const found = place(location.hash, navigator.userAgent, navigator.maxTouchPoints)
   for (const part of document.querySelectorAll('[data-for]')) part.hidden = part.dataset.for !== found
-  if (found === 'broken') document.title = 'This link isn’t complete · Hilltop'
+  document.title = found === 'broken' ? 'This link isn’t complete · Hilltop' : title
 }
 show()
 addEventListener('hashchange', show)
@@ -35,13 +36,6 @@ document.getElementById('download')?.addEventListener('click', () => {
   document.getElementById('after-download').textContent =
     'Downloading. Open the download, drag Hilltop to Applications and open it. Keep this page open and come back for step 2.'
 })
-
-const share = document.getElementById('share')
-if (navigator.share) {
-  share.hidden = false
-  share.addEventListener('click', () => { navigator.share({ url: invitation() }).catch(() => {}) })
-  document.querySelector('[data-for=elsewhere] [data-copy-link]').classList.remove('cta')
-}
 
 for (const button of document.querySelectorAll('[data-copy-link]')) {
   const label = button.querySelector('span'), before = label.textContent

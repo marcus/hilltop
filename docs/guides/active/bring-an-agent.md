@@ -16,7 +16,9 @@ Choose **Somewhere else** before you copy the prompt. This prompt holds a privat
 
 If the computer doesn’t have the command yet, the prompt sends the agent to [hilltop.opentangle.com/agents.txt](https://hilltop.opentangle.com/agents.txt). There’s a download for Linux on x86-64 and one for arm64, like a Raspberry Pi or an ARM cloud machine, and that page picks the right one. A Mac has the command inside the app.
 
-A person on Linux can join the same way. Run this, paste the link and press Return:
+On iPhone, choose **Bring an Agent**, then **Share Prompt**. Give the prompt to the agent on your computer.
+
+A person on Linux can join the same way. Run the command below, paste the link, press Return and then Ctrl-D.
 
 ```sh
 hilltop join - --name Sam
