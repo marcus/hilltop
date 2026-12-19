@@ -1026,12 +1026,12 @@ func TestDeleteAccount(t *testing.T) {
 		t.Fatalf("link state=%q (err=%v), want revoked", linkState, err)
 	}
 
-	// Robin's seat has cleared account_id and cred_hash; old single-device credential cannot authenticate.
+	// Robin's seat has cleared account_id and invalidated cred_hash; old single-device credential cannot authenticate.
 	var seatAcc, seatCredHash string
 	if err := w.db.db.QueryRow(`SELECT account_id, cred_hash FROM seats WHERE chat=? AND id=?`, chatID, robinSeat).Scan(&seatAcc, &seatCredHash); err != nil {
 		t.Fatal(err)
 	}
-	if seatAcc != "" || seatCredHash != "" {
+	if seatAcc != "" || seatCredHash != "deleted:"+robinSeat {
 		t.Fatalf("seat not cleared: account_id=%q cred_hash=%q", seatAcc, seatCredHash)
 	}
 	if st, _ := w.req("GET", "/v1/chats/"+chatID+"/state", robinCred, "10.0.0.1", nil, nil); st != http.StatusNotFound {
@@ -1041,6 +1041,20 @@ func TestDeleteAccount(t *testing.T) {
 	// Lee's chat remains completely intact and readable.
 	if st, code := w.req("GET", "/v1/chats/"+chatID+"/state", leeCred, "10.0.0.3", nil, nil); st != http.StatusOK {
 		t.Fatalf("Lee's chat state got %d %s, want 200", st, code)
+	}
+
+	// A second member in the same chat can also claim and delete their account without hitting UNIQUE(chat, cred_hash).
+	leeAcc, _, leeSalt := makeAccount(t, w, "lee", "lee-pw", nil)
+	leeProof, _ := stretch(t, "lee-pw", leeSalt, fastTestKDF)
+	leeClaimSig, err := proto.SignClaim(leePriv, chatID, leeSeat, leeAcc.AccountID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st, code := w.req("PUT", "/v1/chats/"+chatID+"/seats/"+leeSeat+"/claim", leeAcc.DeviceToken, "10.0.0.3", proto.ClaimSeatRequest{Sig: leeClaimSig}, nil); st != http.StatusOK {
+		t.Fatalf("lee claim got %d %s", st, code)
+	}
+	if st, code := w.req("DELETE", "/v1/accounts/current", leeAcc.DeviceToken, "10.0.0.3", proto.DeleteAccountRequest{Proof: leeProof}, nil); st != http.StatusOK {
+		t.Fatalf("second member deleteAccount in same chat got %d %s", st, code)
 	}
 
 	// Username "robin" and email "robin@example.org" are immediately freed.

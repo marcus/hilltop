@@ -555,7 +555,7 @@ func (d *DB) DeleteAccount(bearer string, r proto.DeleteAccountRequest, now int6
 				return err
 			}
 		}
-		if _, err := tx.Exec(`UPDATE seats SET account_id='', cred_hash='', ver=ver+1 WHERE account_id=?`, dev.accountID); err != nil {
+		if _, err := tx.Exec(`UPDATE seats SET account_id='', cred_hash='deleted:' || id, ver=ver+1 WHERE account_id=?`, dev.accountID); err != nil {
 			return err
 		}
 		for _, chat := range affected {
