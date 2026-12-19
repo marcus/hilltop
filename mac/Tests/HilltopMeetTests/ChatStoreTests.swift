@@ -61,8 +61,20 @@ import XCTest
 
     func testLinks() {
         let link = "https://chat.example.org/join#abc"
-        for text in [link, " \(link)\n", "hilltop:\(link)"] { XCTAssertEqual(ChatStore.link(in: text), link) }
+        for text in [link, " \(link)\n", "hilltop:\(link)", "Come build with us \(link)", "Robin: <\(link)>. See you there!", "\(link)\nIt works once"] { XCTAssertEqual(ChatStore.link(in: text), link) }
         for text in ["", "hello", "file:///join#a", "https://chat.example.org/join", "https://chat.example.org/#a", "hilltop:rm"] { XCTAssertNil(ChatStore.link(in: text), text) }
+    }
+
+    /// An iPhone stops listening when it is put away. The chat left open then starts its new words below a line.
+    func testComingBackShowsWhereTheNewWordsStart() async throws {
+        let source = Sample.source(), store = await ready(source)
+        store.show("kart"); store.isWatching = true
+        await wait("the chat is read") { store.messages["kart"] != nil && store.chats.first { $0.id == "kart" }?.unread == 0 }
+        let read = try XCTUnwrap(store.chats.first { $0.id == "kart" }?.me?.readTo)
+        store.isWatching = false
+        try await source.say("Are you there?", as: Sample.kart.others[0], in: "kart")
+        await store.load()
+        XCTAssertEqual(store.newFrom["kart"], read)
     }
 
     func testATypedLinkWaitsUntilItIsWhole() {

@@ -13,8 +13,11 @@ public actor SampleSource: ChatSource {
     private var next = 1000
     private let now: @Sendable () -> Date
 
-    public init(name: String = "", chats: [Chat] = [], messages: [Chat.ID: [Message]] = [:], now: @escaping @Sendable () -> Date = { Date() }) {
-        self.now = now; me = Profile(name: name, server: "https://chat.example.org"); list = chats; talk = messages
+    /// Why the chats can't be opened at all.
+    private let shut: ChatProblem?
+
+    public init(name: String = "", chats: [Chat] = [], messages: [Chat.ID: [Message]] = [:], shut: ChatProblem? = nil, now: @escaping @Sendable () -> Date = { Date() }) {
+        self.shut = shut; self.now = now; me = Profile(name: name, server: "https://chat.example.org"); list = chats; talk = messages
     }
 
     /// Keeps sends from answering, though they have arrived, like a slow connection.
@@ -98,7 +101,7 @@ public actor SampleSource: ChatSource {
             _ = changed(i)
         }
     }
-    public func chats() throws -> [Chat] { list }
+    public func chats() throws -> [Chat] { if let shut { throw shut }; return list }
     public func messages(_ chat: Chat.ID, before: Int64?, limit: Int) -> [Message] {
         Array((talk[chat] ?? []).filter { before == nil || ($0.pos ?? .max) < before! }.suffix(limit))
     }

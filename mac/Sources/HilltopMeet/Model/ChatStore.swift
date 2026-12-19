@@ -104,7 +104,10 @@ public final class ChatStore {
     // MARK: Loading and listening
 
     public func run() async {
+        wanted = true
         await load()
+        // You can leave the app while the list is on its way.
+        guard wanted else { return }
         listening?.cancel()
         listening = Task { [weak self, source] in
             var pause = 1.0
@@ -120,7 +123,9 @@ public final class ChatStore {
         }
     }
 
-    public func stop() { listening?.cancel(); listening = nil; saveNow() }
+    /// Listening was asked for and not called off since.
+    @ObservationIgnored private var wanted = false
+    public func stop() { wanted = false; listening?.cancel(); listening = nil; saveNow() }
 
     public func load() async {
         do {
@@ -130,6 +135,8 @@ public final class ChatStore {
             repeat { before = edits; list = try await source.chats() } while edits != before
             chats = sorted(list)
             phase = .ready
+            // What came while nobody was listening starts below a line, also in the chat that was open all along.
+            if let chat = selected, chat.isActive, chat.unread > 0, let me = chat.me { newFrom[chat.id] = me.readTo }
             if selected == nil { selection = chats.contains { $0.id == keep.selection } ? keep.selection : restsOnList ? nil : chats.first?.id }
             giveIcons()
             if let id = selection { await reload(id) }
@@ -433,12 +440,10 @@ public final class ChatStore {
         } catch { problem = ChatProblem.of(error).message }
     }
 
-    /// Accepts a link as it was sent, or wrapped in the app's own scheme by the web page. Anything else is ignored.
+    /// Finds the link in what was sent, which may have words around it. The web page can also wrap one in the app's own scheme. Anything else is ignored.
     public nonisolated static func link(in text: String) -> String? {
-        var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        for scheme in ["hilltop:"] where s.hasPrefix(scheme) { s = String(s.dropFirst(scheme.count)) }
-        guard let url = URL(string: s), ["https", "http"].contains(url.scheme), url.path.hasSuffix("/join"), url.fragment?.isEmpty == false else { return nil }
-        return s
+        guard let found = text.range(of: ##"https?://[^\s<>"#?]*/join#[A-Za-z0-9_-]+"##, options: .regularExpression) else { return nil }
+        return String(text[found])
     }
 
     private static let badLink = "That isn’t a Hilltop link. Copy the whole link and try again."
