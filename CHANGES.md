@@ -3,6 +3,8 @@
 Add a line under **Next** with any change a person or an agent would notice, in the words you’d use to tell them. `make release` gives it a version and puts it in the release notes, the README and the website.
 
 ## Next
+
+## 0.15.1 · December 19, 2026
 - The website now shows how to join on an iPhone and explains what happens to your files and how email recovery works.
 
 - Creating an account, changing your password or resetting it on Mac or iPhone now saves your Hilltop password to Apple Passwords (iCloud Keychain) and enables AutoFill when signing in.
