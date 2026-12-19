@@ -1362,6 +1362,70 @@ func TestNameAndIconChangeEverywhere(t *testing.T) {
 	}
 }
 
+// Another process may be sending when a name changes. What it sends is the new one.
+func TestANameChangedWhileSendingStillReachesTheOthers(t *testing.T) {
+	p := newPlace(t)
+	robin, sam := p.person("Robin"), p.person("Sam")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", "bird-2"))
+	loaded := must(sam.Store.Chat(chat)) // as the sender has it
+	app := p.process(p.dirs[sam], "")
+	app.Local = true
+	must(app.SetName("Samantha"))
+	must(app.SetUsualIcon("bird-7"))
+	must(1, sam.Store.Update(func(tx *sql.Tx) error { return enqueue(tx, chat, opSeat, "") }))
+	if err := sam.send(ctx, loaded, opSeat, ""); err != nil {
+		t.Fatal(err)
+	}
+	robin.Sync(ctx, "")
+	for _, m := range must(robin.Chat(chat)).Members {
+		if m.Seat == loaded.Seat && (m.Name != "Samantha" || m.Icon != "bird-7") {
+			t.Fatalf("Robin sees %s with %s", m.Name, m.Icon)
+		}
+	}
+}
+
+// A name given only when starting a chat is still who you are.
+func TestANameGivenWithAChatIsYours(t *testing.T) {
+	p := newPlace(t)
+	robin := p.person("")
+	if got := robin.Profile().Name; got != "" {
+		t.Fatal(got)
+	}
+	must(robin.Start(ctx, "Tiny Kart", "Robin", "", ""))
+	if got := robin.Profile().Name; got != "Robin" {
+		t.Fatalf("%q", got)
+	}
+	// Another name given to one chat stays in that chat.
+	must(robin.Start(ctx, "Synth", "Rob", "", ""))
+	if v := must(robin.Start(ctx, "Maps", "", "", "")); v.Me != "Robin" || robin.Profile().Name != "Robin" {
+		t.Fatal(v.Me, robin.Profile().Name)
+	}
+}
+
+// An agent on its own computer is shown as its person's, whatever they're called now.
+func TestARemoteAgentFollowsItsPersonsName(t *testing.T) {
+	p := newPlace(t)
+	robin, sam, far := p.person("Robin"), p.person("Sam"), p.person("")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
+	must(far.Join(ctx, p.invite(sam, chat, "now"), "", "Wren", ""))
+	must(far.Send(ctx, chat, "Wren", "Hello", ""))
+	must(sam.SetName("Samantha"))
+	for _, c := range []*Client{sam, robin, far} {
+		c.Sync(ctx, "")
+		v := must(c.Chat(chat))
+		for _, m := range v.Members {
+			if m.Agent == "Wren" && (m.Label != "Wren (Samantha's agent)" || m.Owner != "Samantha") {
+				t.Errorf("%+v", m)
+			}
+		}
+		if v.Last.From.Label != "Wren (Samantha's agent)" {
+			t.Errorf("wrote as %s", v.Last.From.Label)
+		}
+	}
+}
+
 func mine(v *ChatView) Member {
 	for _, m := range v.Members {
 		if m.Mine && m.Kind == "person" {

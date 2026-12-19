@@ -81,13 +81,15 @@ struct PlainField: View {
     @Binding var text: String
     var axis: Axis = .horizontal
     var edge: HorizontalAlignment = .leading
+    /// Nobody is typing, so a long line ends in an ellipsis.
+    var resting = false
 
     var body: some View {
         TextField("", text: $text, prompt: Text(""), axis: axis)
             .textFieldStyle(.plain).multilineTextAlignment(edge == .trailing ? .trailing : .leading)
-            .accessibilityLabel(label).foregroundStyle(Color(theme.ink))
+            .accessibilityLabel(label).foregroundStyle(resting ? .clear : Color(theme.ink))
             .background(alignment: Alignment(horizontal: edge, vertical: .top)) {
-                if text.isEmpty { Text(label).foregroundStyle(Color(theme.secondary)).lineLimit(1).allowsHitTesting(false).accessibilityHidden(true) }
+                if text.isEmpty || resting { Text(text.isEmpty ? label : text).foregroundStyle(Color(text.isEmpty ? theme.secondary : theme.ink)).lineLimit(1).allowsHitTesting(false).accessibilityHidden(true) }
             }
     }
 }

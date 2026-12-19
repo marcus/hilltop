@@ -111,8 +111,7 @@ public final class ChatStore {
 
     public func load() async {
         do {
-            profile = try await source.profile()
-            if keep.name.isEmpty { keep.name = profile.name }
+            meet(try await source.profile())
             // You can start or join while the list is on its way. An answer from before that would lose the new chat.
             var before: Int, list: [Chat]
             repeat { before = edits; list = try await source.chats() } while edits != before
@@ -152,8 +151,19 @@ public final class ChatStore {
         return changed < shown
     }
 
+    /// Takes your name and icon from the command, which may have changed them while the app was closed or beside it.
+    private func meet(_ fresh: Profile) {
+        // A name being typed to join or start with stays as it is.
+        let first = phase != .ready, changed = fresh.name != profile.name && joining == nil && !starting
+        if !fresh.name.isEmpty, first || changed || keep.name.isEmpty { keep.name = fresh.name }
+        profile = fresh
+    }
+    func refreshProfile() async { if let fresh = try? await source.profile() { meet(fresh) } }
+
     private func update(_ chat: Chat) {
         if isOlder(chat) { return }
+        // Your own name or icon changed, perhaps from a command line.
+        if let me = chat.me, let was = chats.first(where: { $0.id == chat.id })?.me, (me.name, me.icon) != (was.name, was.icon) { Task { await refreshProfile() } }
         chats = sorted(chats.filter { $0.id != chat.id } + [chat])
         // The first chat can come from a command line while the window is still greeting you.
         if selection == nil { selection = chat.id }
@@ -372,12 +382,14 @@ public final class ChatStore {
 
     // MARK: Starting and joining
 
+    /// The one you chose for every chat, or the last you chose for any. Someone who started from a command line has one in their chats.
+    var knownIcon: String? {
+        [profile.icon, keep.icon].compactMap { $0 }.first { !$0.isEmpty } ?? chats.lazy.filter(\.isActive).compactMap(\.me?.icon).first { !$0.isEmpty }
+    }
     /// The icon you usually have, chosen once.
     func usualIcon() -> String {
-        if let icon = profile.icon, !icon.isEmpty { return icon }
-        if let icon = keep.icon { return icon }
-        // Someone who started from a command line already has one in their chats.
-        let icon = chats.lazy.filter(\.isActive).compactMap(\.me?.icon).first { !$0.isEmpty } ?? IconCatalog.pick(for: .person, id: UUID().uuidString, taken: [])
+        if let knownIcon { return knownIcon }
+        let icon = IconCatalog.pick(for: .person, id: UUID().uuidString, taken: [])
         keep.icon = icon
         return icon
     }
@@ -488,15 +500,33 @@ public final class ChatStore {
 
     // MARK: You
 
-    /// Changes your name in every chat. Returns what is wrong with it, if anything is.
-    func setMyName(_ name: String) async -> String? {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, name != profile.name else { keep.myName = nil; return nil }
-        do { try await source.setName(name) } catch { return ChatProblem.of(error).message }
-        profile.name = name; keep.name = name; keep.myName = nil
-        await load()
-        return nil
+    /// What is wrong with the name you're changing to.
+    private(set) var nameProblem: String?
+    /// You typed in the name just now. One left over from before you quit waits for you, and isn't used until you say so.
+    @ObservationIgnored private var namedNow = false
+    public func draftMyName(_ name: String?) {
+        let draft = name == profile.name ? nil : name
+        guard draft != keep.myName else { return }
+        keep.myName = draft; namedNow = draft != nil; nameProblem = nil
     }
+
+    /// Changes your name in every chat.
+    public func useMyName() async {
+        guard let draft = keep.myName else { return }
+        namedNow = false
+        let name = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        // You may have typed on while it was saved.
+        func done() { if keep.myName == draft { keep.myName = nil } }
+        guard !name.isEmpty, name != profile.name else { return done() }
+        do { try await source.setName(name) } catch {
+            if keep.myName == draft { nameProblem = ChatProblem.of(error).message }
+            return
+        }
+        profile.name = name; keep.name = name; done()
+        await load()
+    }
+    /// When you leave the field or close Settings.
+    func finishMyName() async { if namedNow { await useMyName() } }
     func setUsualIcon(_ icon: String) async -> String? {
         do { try await source.setUsualIcon(icon) } catch { return ChatProblem.of(error).message }
         profile.icon = icon
@@ -588,6 +618,7 @@ public final class ChatStore {
     /// Quits, installs the update and opens again. Unsent words come back as they were.
     public func restartToUpdate() {
         guard update.isReady else { return }
+        if namedNow { Task { await finishMyName(); restartToUpdate() }; return }
         if saveNow() { updater?.restart() } else { problem = "Hilltop couldn’t save your drafts, so it didn’t restart. Check that your disk isn’t full and try again." }
     }
 }

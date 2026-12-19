@@ -128,10 +128,27 @@ func loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	invitedBy := map[string]string{}
+	for _, m := range r.rows {
+		invitedBy[m.seat] = m.invitedBy
+	}
 	for i := range r.rows {
-		if r.rows[i].seat == ch.Seat {
-			r.rows[i].markers = ownMarkers(tx, ch.ID)
+		m := &r.rows[i]
+		if m.seat == ch.Seat {
+			m.markers = ownMarkers(tx, ch.ID)
 		}
+		if m.card.Person != "" {
+			continue
+		}
+		// An agent on its own computer belongs to whoever invited it, by the
+		// name they go by now. Its card has the one they had then.
+		for by, n := m.invitedBy, 0; by != "" && n < len(r.rows); by, n = invitedBy[by], n+1 {
+			if name := r.cards[by].Person; name != "" {
+				m.card.Owner = name
+				break
+			}
+		}
+		r.cards[m.seat] = m.card
 	}
 	return r, nil
 }

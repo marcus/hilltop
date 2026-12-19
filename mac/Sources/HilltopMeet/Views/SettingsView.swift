@@ -14,7 +14,7 @@ public struct SettingsView: View {
 
         var body: some View {
             Form {
-                Section { LabeledContent("Appearance") { AppearanceChoice(choice: $store.keep.appearance) }.padding(.vertical, 4) }
+                Section { LabeledContent("Appearance") { AppearanceChoice(choice: $store.keep.appearance) }.padding(.top, 8).padding(.bottom, 4) }
                 You(store: store)
                 if let permission = store.permission {
                     Section { Notices(store: store, permission: permission) }
@@ -40,7 +40,7 @@ private struct Row<Control: View>: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
+                    Text(title).fixedSize()
                     if let detail { Text(detail).font(.secondaryText).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true) }
                 }
                 .accessibilityElement(children: .combine)
@@ -68,9 +68,9 @@ private struct AppearanceChoice: View {
                 VStack(spacing: 8) {
                     AppearancePicture(appearance: each)
                         .overlay { RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Color(theme.accent), lineWidth: 2).padding(-4).opacity(chosen ? 1 : 0) }
-                    Text(each.name).font(.secondaryText.weight(chosen ? .semibold : .regular)).foregroundStyle(Color(chosen ? theme.ink : theme.secondary))
+                    Text(each.name).font(.secondaryText.weight(chosen ? .semibold : .regular)).foregroundStyle(Color(chosen && focused ? theme.onButton : chosen ? theme.ink : theme.secondary))
                         .padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(Color(theme.selection).opacity(chosen && focused ? 1 : 0), in: Capsule())
+                        .background(Color(theme.button).opacity(chosen && focused ? 1 : 0), in: Capsule())
                 }
                 .contentShape(Rectangle()).onTapGesture { choice = each }
                 .accessibilityElement(children: .ignore).accessibilityLabel(each.name)
@@ -140,23 +140,25 @@ private struct AppearancePicture: View {
 /// Your name and icon, everywhere you are. One chat's icon can still be changed in its Chat Info.
 private struct You: View {
     @Environment(\.theme) private var theme
-    @Bindable var store: ChatStore
+    let store: ChatStore
     @State private var choosing = false
-    @State private var nameProblem: String?
     @State private var iconProblem: String?
-    @State private var icon = ""
+    /// Shown while it's being saved.
+    @State private var chosen: String?
     @FocusState private var editing: Bool
 
     private var name: Binding<String> {
-        Binding { store.keep.myName ?? store.profile.name } set: { store.keep.myName = $0 == store.profile.name ? nil : $0; nameProblem = nil }
+        Binding { store.keep.myName ?? store.profile.name } set: { store.draftMyName($0) }
     }
+    private var icon: String { chosen ?? store.knownIcon ?? "" }
 
     var body: some View {
         Section {
-            Row(title: "Name", problem: nameProblem) {
-                PlainField(label: "Your name", text: name, edge: .trailing).labelsHidden().focused($editing)
-                    .onSubmit { save() }.onExitCommand { store.keep.myName = nil; nameProblem = nil; editing = false }
-                    .frame(width: 220)
+            Row(title: "Name", problem: store.nameProblem) {
+                PlainField(label: "Your name", text: name, edge: .trailing, resting: !editing).labelsHidden().focused($editing)
+                    .onSubmit { Task { await store.useMyName() } }
+                    .onExitCommand { store.draftMyName(nil); editing = false }
+                    .frame(maxWidth: .infinity).padding(.leading, 12).layoutPriority(1)
             }
             Row(title: "Icon", problem: iconProblem) {
                 Button { choosing = true } label: {
@@ -165,25 +167,27 @@ private struct You: View {
                         Image(systemName: "chevron.up.chevron.down").font(.smallSymbol.weight(.medium)).foregroundStyle(Color(theme.secondary))
                     }.contentShape(Rectangle())
                 }
-                    .buttonStyle(.plain).help("Change Your Icon").accessibilityLabel("Change Your Icon")
-                    .popover(isPresented: $choosing, arrowEdge: .trailing) {
-                        IconPicker(current: icon) { chosen in
-                            choosing = false; icon = chosen
-                            Task { iconProblem = await store.setUsualIcon(chosen) }
-                        }.modifier(Themed())
-                    }
+                .buttonStyle(.plain).help("Change Your Icon").accessibilityLabel("Change Your Icon")
+                .popover(isPresented: $choosing, arrowEdge: .trailing) {
+                    IconPicker(current: icon) { one in
+                        choosing = false; chosen = one
+                        Task { iconProblem = await store.setUsualIcon(one); chosen = nil }
+                    }.modifier(Themed())
+                }
             }
         }
-        // A name that wouldn't do last time is still there, with what was wrong.
-        .onAppear { icon = store.usualIcon(); save() }
-        .onChange(of: editing) { _, now in if !now { save() } }
-        .onDisappear(perform: save)
+        .task(id: store.phase) {
+            guard store.phase == .ready else { return }
+            await store.refreshProfile()
+            _ = store.usualIcon()
+        }
+        // A name you were still typing when you quit is where you left it.
+        .onAppear { if store.keep.myName != nil { editing = true } }
+        .onChange(of: editing) { _, now in if !now { finish() } }
+        .onDisappear(perform: finish)
     }
 
-    private func save() {
-        guard let draft = store.keep.myName else { return }
-        Task { nameProblem = await store.setMyName(draft) }
-    }
+    private func finish() { Task { await store.finishMyName() } }
 }
 
 // MARK: Notifications and updates

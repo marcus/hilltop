@@ -27,9 +27,10 @@ talk, invite others and leave. Nothing here runs commands or shares a computer.
 Usage: NAME [--profile DIR] [--json] COMMAND [ARGUMENTS]
 
 Getting in
-  name [NAME]                  Say who you are, in every chat you are in and
-                               those you start or join later. Without NAME, show
-                               the name, icon and server in use.
+  name [NAME]                  Say who you, the person, are in every chat you are
+                               in and those you start or join later. Without
+                               NAME, show the name, icon and server in use. An
+                               agent's name is the one it joins with.
   server use URL               Choose the server where your new chats start.
   start [TITLE] [--name NAME] [--icon ICON]
                                Open a chat. You can name it later with rename.
@@ -323,6 +324,9 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 				}
 			})
 		}
+		if as != "" {
+			return usage("This would rename the person, not " + as + ". An agent's name is the one it joined or was brought with.")
+		}
 		n, err := c.SetName(strings.Join(a.pos[1:], " "))
 		if err != nil {
 			return err
@@ -368,7 +372,8 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		}
 		if len(a.pos) == 2 {
 			// One word that names a chat, or an agent to act as, means the icon was left out.
-			if _, err := c.Find(a.pos[1]); err == nil || as != "" {
+			var none *client.Error
+			if _, err := c.Find(a.pos[1]); as != "" || !errors.As(err, &none) || none.Code != "no_chat" {
 				return usage("Usage: icon CHAT ICON.")
 			}
 			i, err := c.SetUsualIcon(a.pos[1])

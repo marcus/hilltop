@@ -111,3 +111,32 @@ func TestPrintedTextCannotDriveATerminal(t *testing.T) {
 		t.Errorf("JSON output: %q", out)
 	}
 }
+
+// An agent can't rename its person, and a word that names chats isn't an icon.
+func TestWhoseNameAndIconChange(t *testing.T) {
+	profile := filepath.Join(t.TempDir(), "sam")
+	run := func(args ...string) (int, string) {
+		var out bytes.Buffer
+		code := Run(context.Background(), "hilltop", append([]string{"--profile", profile, "--json", "--local"}, args...), strings.NewReader(""), &out, &out)
+		return code, out.String()
+	}
+	run("server", "use", "http://127.0.0.1:1")
+	run("name", "Sam")
+	run("start", "Maps")
+	run("start", "Maps")
+	for _, args := range [][]string{{"name", "Finch", "--as", "Finch"}, {"icon", "bird-3", "--as", "Finch"}, {"icon", "Maps"}, {"icon"}} {
+		if code, out := run(args...); code != 1 || !strings.Contains(out, `"usage"`) {
+			t.Errorf("%q was accepted: %s", args, out)
+		}
+	}
+	t.Setenv("HILLTOP_AS", "Finch")
+	if code, out := run("name", "Finch"); code != 1 {
+		t.Errorf("accepted: %s", out)
+	}
+	t.Setenv("HILLTOP_AS", "")
+	run("icon", "bird-3")
+	var p client.Profile
+	if _, out := run("name"); json.Unmarshal([]byte(out), &p) != nil || p.Name != "Sam" || p.Icon != "bird-3" {
+		t.Errorf("%+v", p)
+	}
+}

@@ -69,9 +69,11 @@ import SwiftUI
     }
     store.keep.appearance = .auto; store.permission = .unasked; store.update = .ready("0.9.1")
     try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-update-ready", to: out, size: size)
-    store.keep.myName = "Sam @ Tiny Kart"
+    store.draftMyName("Sam @ Tiny Kart"); await store.useMyName()
     try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-name-refused", to: out, size: size)
-    store.keep.myName = nil
+    store.draftMyName("Maximiliana Alexandrina Montgomery-Rodriguez of Tiny Kart Cup"); await store.useMyName()
+    try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-name-long", to: out, size: size)
+    store.draftMyName("Sam"); await store.useMyName()
     store.permission = .off; store.update = .misplaced
     try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-misplaced", to: out, size: size)
 }

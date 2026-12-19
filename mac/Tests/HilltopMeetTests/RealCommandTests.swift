@@ -125,12 +125,16 @@ import XCTest
 
         // A new name and icon reach the others, and the messages already there.
         let another = try XCTUnwrap(IconCatalog.all.first { e in e.kind == .person && sam.selected?.members.contains { $0.icon == e.name } == false }).name
-        let wrong = await sam.setMyName("Samantha"), refused = await sam.setUsualIcon(another)
-        XCTAssertNil(wrong); XCTAssertNil(refused)
+        sam.draftMyName("Samantha")
+        await sam.useMyName()
+        let refused = await sam.setUsualIcon(another)
+        XCTAssertNil(sam.nameProblem); XCTAssertNil(refused)
         await wait("Robin sees Samantha") {
             robin.selected?.members.contains { $0.name == "Samantha" && $0.icon == another } == true && self.talk(robin).last { $0.isTalk }?.from?.name == "Samantha"
         }
-        _ = await sam.setMyName("Sam")
+        // Changed back from a command line, and the app notices.
+        try run("Sam", ["name", "Sam"])
+        await wait("Sam's own app follows") { sam.profile.name == "Sam" && sam.keep.name == "Sam" }
         await wait("and Sam again") { robin.selected?.members.contains { $0.name == "Sam" } == true }
 
         await robin.rename(to: "Tiny Kart")

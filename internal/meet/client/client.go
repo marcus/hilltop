@@ -273,10 +273,14 @@ func actor(tx *sql.Tx, ch *chatRow, as string) (string, error) {
 	return "", fail("no_agent", "No agent called "+as+" is in this chat from this computer. Bring it with `bring`.")
 }
 
+// ownCard is this seat's card as the profile has it now. ch may have been
+// loaded before another process changed the name or icon.
 func ownCard(tx *sql.Tx, ch *chatRow) Card {
 	card := Card{Person: ch.Person, Owner: ch.Owner, Agents: localAgents(tx, ch.ID), Icons: map[string]string{}}
-	if ch.Icon != "" {
-		card.Icons[""] = ch.Icon
+	icon := ch.Icon
+	tx.QueryRow(`SELECT person, owner, icon FROM chats WHERE id=?`, ch.ID).Scan(&card.Person, &card.Owner, &icon)
+	if icon != "" {
+		card.Icons[""] = icon
 	}
 	if rows, err := tx.Query(`SELECT name, icon FROM agents WHERE chat=? AND name<>'' AND icon<>''`, ch.ID); err == nil {
 		defer rows.Close()
@@ -305,7 +309,8 @@ func saveOwnCard(tx *sql.Tx, ch *chatRow) error {
 var DefaultServer = ""
 
 // Profile is who this installation is and where its new chats start. Icon is
-// the person's usual one, empty until they choose.
+// the person's usual one, empty until they choose. Someone who only ever gave a
+// name with a chat goes by the one in their first.
 type Profile struct {
 	Name   string `json:"name"`
 	Icon   string `json:"icon"`
@@ -317,7 +322,13 @@ func (c *Client) Profile() Profile {
 	if s == "" {
 		s = DefaultServer
 	}
-	return Profile{Name: c.Store.Config("name"), Icon: c.Store.Config("icon"), Server: s}
+	p := Profile{Name: c.Store.Config("name"), Icon: c.Store.Config("icon"), Server: s}
+	if p.Name == "" {
+		c.Store.View(func(tx *sql.Tx) error {
+			return tx.QueryRow(`SELECT person FROM chats WHERE state=? AND person<>'' ORDER BY created, rowid LIMIT 1`, Active).Scan(&p.Name)
+		})
+	}
+	return p
 }
 
 func (c *Client) server(override string) (string, error) {
@@ -394,7 +405,7 @@ func (c *Client) Start(ctx context.Context, title, name, icon, server string) (*
 
 func (c *Client) personName(name string) (string, error) {
 	if name == "" {
-		name = c.Store.Config("name")
+		name = c.Profile().Name
 	}
 	if name == "" {
 		return "", fail("needs_name", "Say who you are with --name, or once with `name YOUR NAME`.")
