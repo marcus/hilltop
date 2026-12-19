@@ -6,6 +6,7 @@ struct PhoneInfo: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var type
     @Bindable var store: ChatStore
     let chat: Chat
     @FocusState private var naming: Bool
@@ -61,8 +62,11 @@ struct PhoneInfo: View {
                 HStack(spacing: 12) {
                     if m.isMe && chat.isActive {
                         NavigationLink(value: Page.icons) { person(m) }.buttonStyle(.plain).accessibilityHint("Changes your icon")
-                        NavigationLink(value: Page.icons) { Text("Change Icon").font(.subheadline.weight(.medium)).foregroundStyle(Color(theme.accent)).frame(minHeight: 44) }
-                            .buttonStyle(.plain).accessibilityHidden(true)
+                        // Very large text needs the room. Your own row does the same.
+                        NavigationLink(value: Page.icons) {
+                            Group { if type.isAccessibilitySize { Image(systemName: "chevron.forward") } else { Text("Change Icon") } }
+                                .font(.subheadline.weight(.medium)).foregroundStyle(Color(theme.accent)).frame(minHeight: 44)
+                        }.buttonStyle(.plain).accessibilityHidden(true)
                     } else { person(m) }
                     if let remove = removal(m) {
                         Menu { Button(remove, systemImage: "person.badge.minus", role: .destructive) { Task { await store.remove(m) } } } label: {
@@ -81,7 +85,7 @@ struct PhoneInfo: View {
                 Text(m.name).font(.body.weight(.medium)).foregroundStyle(Color(theme.ink))
                 if let detail = detail(m) { Text(detail).font(.subheadline).foregroundStyle(Color(theme.secondary)) }
             }
-            .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+            .lineLimit(type.isAccessibilitySize ? nil : 2).frame(maxWidth: .infinity, alignment: .leading)
         }
         .contentShape(Rectangle()).accessibilityElement(children: .combine)
     }

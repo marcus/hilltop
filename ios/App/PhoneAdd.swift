@@ -4,7 +4,7 @@ import UIKit
 /// Inviting someone and bringing an agent. Each ends in the system's share sheet, which can also copy.
 struct AddSheetPhone: View {
     @Environment(\.theme) private var theme
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
     @Bindable var store: ChatStore
     let chat: Chat, showing: ChatStore.AddPopover
     @State private var everything = false
@@ -36,10 +36,10 @@ struct AddSheetPhone: View {
                 hint(store.isOffline ? "The link will work once you’re back online." : "A private link that works once.")
             }
             if (store.messages[chat.id] ?? []).contains(where: \.isTalk) {
-                HStack {
-                    Text("They’ll see").foregroundStyle(Color(theme.ink))
-                    Spacer()
-                    Picker("They’ll see", selection: $everything) { Text("From now on").tag(false); Text("Everything so far").tag(true) }.pickerStyle(.menu).labelsHidden()
+                let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())
+                layout {
+                    Text("They’ll see").foregroundStyle(Color(theme.ink)).frame(maxWidth: .infinity, alignment: .leading)
+                    Picker("They’ll see", selection: $everything) { Text("From now on").tag(false); Text("Everything so far").tag(true) }.pickerStyle(.menu).labelsHidden().fixedSize(horizontal: false, vertical: true)
                 }.frame(minHeight: 44)
             }
             button("Share Link", primary: true) { await store.makeLink(sharingEverything: everything)?.url.flatMap(URL.init(string:)) }

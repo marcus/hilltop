@@ -9,6 +9,7 @@ enum Scenes {
         switch scene {
         case "welcome", "join", "link": source = SampleSource()
         case "long", "long-info": source = long()
+        case "many": source = many()
         default: source = Sample.source(fresh: scene == "empty")
         }
         let store = ChatStore(source: source)
@@ -29,12 +30,24 @@ enum Scenes {
             case "info": store.show("kart"); _ = await store.makeLink(sharingEverything: false); store.showsInfo = true
             case "add": store.show("kart"); try? await Task.sleep(for: .milliseconds(300)); store.adding = .both
             case "left": store.show("kart"); await store.leave()
-            case "long": store.show("kart")
+            case "long", "many": store.show("kart")
             case "long-info": store.show("kart"); store.showsInfo = true
             default: break
             }
         }
         return store
+    }
+
+    /// A full page of talk, in messages of every length.
+    private static func many() -> SampleSource {
+        let talk = (0..<12).flatMap { turn in
+            Sample.kartTalk.enumerated().map { i, m in
+                var m = m
+                m.id = "\(turn)-\(i)"; m.pos = Int64(turn * 100 + i + 1); m.at -= Int64(11 - turn) * 7_200_000
+                return m
+            }
+        }
+        return SampleSource(name: "Sam", chats: [Sample.kart] + Sample.others, messages: ["kart": talk])
     }
 
     private static func long() -> SampleSource {

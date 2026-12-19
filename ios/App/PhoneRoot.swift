@@ -82,7 +82,7 @@ private struct ChatRow: View {
 
     var body: some View {
         let unread = chat.isUnread
-        HStack(spacing: 12) {
+        HStack(alignment: type.isAccessibilitySize ? .top : .center, spacing: 12) {
             ChatIcon(chat: chat, behind: Color(theme.page), size: 52).opacity(chat.isActive ? 1 : 0.55)
             VStack(alignment: .leading, spacing: 2) {
                 if type.isAccessibilitySize { title; time } else {

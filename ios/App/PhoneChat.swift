@@ -98,10 +98,12 @@ private struct Transcript: View {
             .defaultScrollAnchor(.bottom)
             .defaultScrollAnchor(atBottom ? .bottom : nil, for: .sizeChanges)
             .scrollDismissesKeyboard(.interactively)
+            .onAppear { proxy.scrollTo(Self.end, anchor: .bottom) }
             .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top + $0.containerSize.height >= $0.contentSize.height - 12 } action: { _, now in atBottom = now }
             .onChange(of: atBottom, initial: true) { _, now in store.scrolled(toBottom: now) }
             .onChange(of: talk.last?.id) { before, _ in
-                guard before != nil else { return }
+                // The first words are simply there, at the end. A lazy stack only guesses its height until it is asked for a row.
+                guard before != nil else { proxy.scrollTo(Self.end, anchor: .bottom); return }
                 // Your own words always come into view. Someone else's don't pull you away from what you're reading.
                 if atBottom || talk.last?.from?.isMe == true { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
             }
@@ -176,21 +178,25 @@ private struct SeenBy: View {
 /// A chat nobody else has joined yet.
 private struct JustYou: View {
     @Environment(\.theme) private var theme
+    @Environment(\.dynamicTypeSize) private var type
     @Bindable var store: ChatStore
     let chat: Chat
     var body: some View {
-        VStack(spacing: 20) {
-            if let me = chat.me { MemberIcon(me, in: chat, size: 80) }
-            Text("It’s just you here").font(.title2.weight(.semibold)).foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader)
-            VStack(spacing: 12) {
-                choice("Invite Someone", .invite, primary: true)
-                choice("Bring an Agent", .agent)
-            }.fixedSize(horizontal: true, vertical: false)
-        }.padding(24)
+        ScrollView {
+            VStack(spacing: 20) {
+                if let me = chat.me { MemberIcon(me, in: chat, size: 80) }
+                Text("It’s just you here").font(.title2.weight(.semibold)).foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+                VStack(spacing: 12) {
+                    choice("Invite Someone", .invite, primary: true)
+                    choice("Bring an Agent", .agent)
+                }.frame(maxWidth: type.isAccessibilitySize ? .infinity : 220)
+            }.padding(24).frame(maxWidth: .infinity)
+        }
+        .defaultScrollAnchor(.center, for: .alignment).scrollBounceBehavior(.basedOnSize)
     }
     private func choice(_ title: String, _ kind: ChatStore.AddPopover, primary: Bool = false) -> some View {
-        Button { store.adding = kind } label: { Text(title).fontWeight(.medium).frame(maxWidth: .infinity).padding(.horizontal, 16) }
-            .controlSize(.large).modifier(FloatingButton(primary: primary))
+        Button { store.adding = kind } label: { Text(title).fontWeight(.medium).frame(maxWidth: .infinity) }
+            .buttonBorderShape(.capsule).controlSize(.large).modifier(FloatingButton(primary: primary))
     }
 }
 
