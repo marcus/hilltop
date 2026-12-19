@@ -76,11 +76,12 @@ private struct PictureTile: View {
             let frame = g.frame(in: .global)
             return Place(frame: frame, within: g.bounds(of: .scrollView)?.offsetBy(dx: frame.minX, dy: frame.minY))
         } action: { place = $0 }
-        .modifier(OnScreen { if $0 { store.files.show(file, of: message, in: thread) } else { store.files.hide(file, in: thread) } })
         #if os(iOS)
         .modifier(GrowsInto(message: message.id, file: file.id))
         #endif
         .modifier(Handling(store: store, file: file, message: message))
+        // Outside everything that changes when the picture arrives. Further in, the old view would say it left as it fades out.
+        .modifier(OnScreen { if $0 { store.files.show(file, of: message, in: thread) } else { store.files.hide(file, in: thread) } })
         .help(file.name)
         .opacity(store.viewing?.file == file.id && store.viewing?.thread == thread && store.viewing?.from != nil ? 0 : 1)
     }

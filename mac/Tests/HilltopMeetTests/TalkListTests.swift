@@ -248,8 +248,10 @@ import XCTest
         for _ in 0..<400 where store.files.images["a43"] == nil { try await Task.sleep(for: .milliseconds(5)) }
         XCTAssertNotNil(store.files.images["a43"])
         XCTAssertEqual(list.edges.frame(), content.convert(list.bounds, from: list))
-        // Far away again, it may be let go of when others need the memory.
-        XCTAssertTrue(store.files.isVisible("a43"))
+        // It stays while it can be seen, also once it has faded in. Far away again, it may be let go of when others need the memory.
+        var stayed = true
+        await settle(window, still: .milliseconds(400)) { stayed = stayed && store.files.isVisible("a43") }
+        XCTAssertTrue(stayed)
         for _ in 0..<80 where below(list) > 0.5 { try wheel(list, -400); await settle(window, still: .milliseconds(20)) }
         XCTAssertNil(list.rowFrames["k43"], "its row is gone")
         for _ in 0..<200 where store.files.isVisible("a43") { try await Task.sleep(for: .milliseconds(5)) }
