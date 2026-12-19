@@ -13,6 +13,7 @@ public struct Theme: Sendable {
     let onButton: UInt32 = 0xFFFFFF
 }
 
+#if os(macOS)
 /// The type in DESIGN.md. Choose by what the words are for. `LookTests` keeps other sizes out of the views.
 extension Font {
     static let message = Font.system(size: 13.5)
@@ -36,11 +37,27 @@ extension Font {
     static let smallSymbol = Font.system(size: 10)
 }
 
-#if os(macOS)
 extension NSFont {
     /// The same as `Font.message`, for the box you write in.
     static let message = NSFont.systemFont(ofSize: 13.5)
     static let button = NSFont.systemFont(ofSize: 13, weight: .medium)
+}
+#else
+/// The same names on the iPhone, as the system's text styles, so words follow the size someone chose.
+extension Font {
+    static let message = Font.body
+    static let name = Font.body.weight(.semibold)
+    static let heading = Font.headline
+    static let panelTitle = Font.title2.weight(.semibold)
+    static let screenTitle = Font.title.weight(.semibold)
+    static let screenControl = Font.body
+    static let control = Font.body
+    static let button = Font.body.weight(.medium)
+    static let secondaryText = Font.subheadline
+    static let detail = Font.caption
+    static let code = Font.footnote.monospaced()
+    static let toolSymbol = Font.body.weight(.semibold)
+    static let smallSymbol = Font.caption2
 }
 #endif
 

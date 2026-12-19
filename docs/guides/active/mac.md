@@ -86,7 +86,7 @@ make build && HILLTOP_TEST_HELPER="$PWD/bin/hilltop" swift test --package-path m
 
 The offscreen renderer uses the macOS 14 button shapes. Only a live window draws system glass.
 
-`HilltopMeet` is shared with the iPhone app. `make ios-check` tells you in a few seconds whether it still builds there. A view that is only for the Mac goes inside `#if os(macOS)`.
+`HilltopMeet` is shared with the iPhone app. `make ios-check` tells you in a few seconds whether it still builds there. A view that is only for the Mac goes inside `#if os(macOS)`. [Building the iPhone app](iphone.md) covers the rest.
 
 With `HILLTOP_TEST_HELPER` set, the tests start a real server on this Mac. Two people and an agent then start, invite, join, reply, lose the server, recover, revoke, remove and leave. Without it, that test is skipped.
 

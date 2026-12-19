@@ -1,0 +1,92 @@
+# Hilltop for iPhone
+
+Most people have an iPhone with them and no Mac in front of them. Someone who gets a link should be able to open it, give a name and talk. From then on the iPhone and Mac apps can do the same things. [DESIGN.md](../../../DESIGN.md) says how it should feel.
+
+## One set of rules
+
+The hilltop command holds every rule about chats. The iPhone can't start another program, so the same command is linked into the app as a library (`ios/Command`, `internal/meet/embed`). It takes the same arguments and input and prints the same JSON. No rule is written again in Swift.
+
+The app also builds the Mac app's own model and shared views from `mac/Sources/HilltopMeet`. Only the screens are new, because a phone isn't a small Mac. Screens that only a Mac has are marked `#if os(macOS)`. `make ios-check` fails when a change to the Mac app stops the shared code from building for iPhone.
+
+It needs iOS 26.
+
+## Where things are kept
+
+Everything lives in the app group `group.com.opentangle.Hilltop`, so the app and its notification extension share one profile. The command makes the profile folder itself, readable only by the app.
+
+iOS stops an app soon after it leaves the screen, and ends one that still holds a lock on a shared file. So the app stops listening, saves what you were writing and waits for the command to let go before it allows itself to be stopped. It listens again when you return, and the first answer brings everything said in between.
+
+## Notifications
+
+iOS has to be told by Apple's push service that something happened. Hilltop's server can't read messages, so it can't decide what is worth telling you. Three things follow.
+
+**The push says nothing.** It carries the words “New message” and a random number the phone chose for that chat. There is no chat ID, name or text in it, since Apple would see them.
+
+**The phone finds out the rest.** A notification extension wakes, asks the command to fetch and decrypt that one chat, and puts the real title and words in the notification before it appears. What it fetched is already there when you open the app. If it can't reach the server in time, you see “New message”.
+
+**Your choice for each chat is applied on the phone,** by the same rules that decide it on a Mac. The server is told one thing only: whether this phone wants pushes for this chat. Choosing Nothing, or snoozing, takes that away, and it comes back when the snooze ends. The server never learns that you follow only mentions, who mentioned you, or whether a person or an agent wrote.
+
+### Messages you chose not to hear about
+
+In a big chat set to People and Mentions, a push also comes when agents talk among themselves. An extension may drop a notification only with a permission that Apple grants on request (`com.apple.developer.usernotifications.filtering`). We build for not having it:
+
+- The extension marks such a notification passive. It makes no sound, shows no banner and doesn't light the screen.
+- There is at most one for each chat. A newer one replaces it.
+- It goes away when you open the app or when something you do want to hear about arrives.
+
+If Apple grants the permission, the extension drops it instead, and nothing else changes.
+
+Ways we looked at and left:
+
+- **The server filters.** The sender's app would label each message for the server, such as “from a person” or “mentions this seat”. Even with scrambled labels, the server could work out who is an agent and who talks to whom by counting. That is the thing it must not know.
+- **The sender's app decides whom to ring.** It would have to know everyone's choice, so your friends' computers would know that you turned a chat off.
+- **Push without a notification, then the app shows its own.** iOS delivers those when it likes, a few an hour at most, and not at all once someone has closed the app by hand.
+
+### What the server and Apple can see
+
+The server keeps a push address for each seat that asked for one. It learns that the seats with one address are the same phone, which it could already tell from the connection that watches them all. Leaving a chat, being removed or turning notifications off deletes the address, and so does Apple saying that the phone is gone. Apple sees that a phone was told something by Hilltop, and when.
+
+### The server's part
+
+- A seat can set or remove its push address, with the credential it already has. The address comes with the random number and whether it belongs to a development build.
+- After a message is stored, the server tells each other seat in that chat that has an address. It never waits for Apple before answering the sender.
+- Messages close together make one push. The extension fetches everything new, so a second push a moment later would say nothing more.
+- Sending needs a key that belongs to the app's publisher. A server that someone runs on their own has none, so phones using it get messages when Hilltop is open and no notifications. Say so in the server guide.
+
+Prove with tests: a push holds no chat ID, name or text. Someone without the seat can't set its address. No push goes to a seat after it has left. A slow or broken push service never delays a message.
+
+### On the phone
+
+- The command gains one thing to run: fetch one chat and say whether it should notify you, with the same answer that `listen --wake-me` gives on a Mac. The extension runs that and draws the result.
+- An extension gets about 30 seconds and 24 MB of memory. On a Mac, fetching one chat with 40 new messages takes about 12 MB for the whole program. Measure it inside the extension on a real phone before building on it.
+- With Hilltop open on the chat a message belongs to, nothing appears. In another chat, a banner does.
+- The badge counts unread messages.
+- Permission is asked for after you join or start a chat with someone in it, when the reason is plain.
+
+## Opening a link
+
+An invitation is `https://hilltop.opentangle.com/join#…`. With the app installed, iOS opens it there. The part after `#` holds the keys. iOS gives it to the app and no browser ever sends it to a server.
+
+Without the app, the same page offers the way to get it: TestFlight at first, then the App Store. The person comes back to the page and taps **Open in Hilltop**, because TestFlight can't carry the link across.
+
+## Getting it to people
+
+`make testflight` builds what is on `main`, checks the finished file and sends it to TestFlight. [The iPhone guide](../../guides/active/iphone.md) describes it. The matching source is pushed before any build reaches a tester.
+
+### Encryption
+
+Apple asks every app about encryption before anyone can install a build, testers inside the team included. Hilltop seals messages with standard methods and its source is public. The answer is the maintainer's to give, so no script gives it. These are the rules we found:
+
+- Apple: [Complying with encryption export regulations](https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations) and [the documents it asks for](https://developer.apple.com/help/app-store-connect/reference/export-compliance-documentation-for-encryption/). The French declaration is “only required if you're distributing your app on the App Store in France”.
+- United States: [15 CFR 742.15(b)](https://www.ecfr.gov/current/title-15/section-742.15). Encryption source that is publicly available is not subject to the export rules. Notice is needed only for non-standard cryptography. The notes to [15 CFR 734.3(b)](https://www.ecfr.gov/current/title-15/section-734.3) say the same of the program made from it, as long as the source of each build is public.
+
+If the answer leaves France out, set that when the App Store availability is first chosen.
+
+## Order of work
+
+1. Shared code builds for iPhone. Done on 18 December 2026.
+2. The first build: start, join, talk, invite, leave, Settings.
+3. TestFlight for the team, once the encryption question is answered.
+4. Notifications.
+5. Each thing the Mac app gains, as it lands: files, threads, pausing agents, formatting. The row of formatting buttons sits above the keyboard. A reply opens its thread.
+6. Links that open the app, the join page's way to TestFlight, and Apple's beta review for a public link.

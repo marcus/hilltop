@@ -38,17 +38,19 @@ struct PhoneInfo: View {
             .background(Color(theme.page))
             .navigationTitle("Chat Info").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close Chat Info", systemImage: "xmark", role: .close) { dismiss() }.tint(Color(theme.ink)) } }
-            .navigationDestination(for: Page.self) { _ in IconGrid(store: store, chat: chat) }
+            .navigationDestination(for: Page.self) { _ in
+                IconGrid(current: chat.me?.icon, taken: Set(chat.others.compactMap(\.icon))) { icon in Task { await store.setIcon(icon) } }
+            }
         }
         .onChange(of: naming) { _, now in if !now { let draft = title.wrappedValue; Task { await store.rename(to: draft) } } }
     }
 
-    private func heading(_ t: String) -> some View { Text(t).font(.subheadline.weight(.semibold)).foregroundStyle(Color(theme.secondary)).accessibilityAddTraits(.isHeader) }
+    private func heading(_ t: String) -> some View { Text(t).font(.secondaryText.weight(.semibold)).foregroundStyle(Color(theme.secondary)).accessibilityAddTraits(.isHeader) }
 
     private var name: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             TextField("Chat name", text: title, prompt: Text("Chat name").foregroundStyle(Color(theme.secondary)), axis: .vertical)
-                .font(.title2.weight(.semibold)).foregroundStyle(Color(theme.ink)).lineLimit(1...3).submitLabel(.done).focused($naming)
+                .font(.panelTitle).foregroundStyle(Color(theme.ink)).lineLimit(1...3).submitLabel(.done).focused($naming)
             if !naming {
                 Button("Rename Chat", systemImage: "pencil") { naming = true }.labelStyle(.iconOnly).foregroundStyle(Color(theme.secondary)).frame(minWidth: 44, minHeight: 44, alignment: .trailing)
             }
@@ -65,7 +67,7 @@ struct PhoneInfo: View {
                         // Very large text needs the room. Your own row does the same.
                         NavigationLink(value: Page.icons) {
                             Group { if type.isAccessibilitySize { Image(systemName: "chevron.forward") } else { Text("Change Icon") } }
-                                .font(.subheadline.weight(.medium)).foregroundStyle(Color(theme.accent)).frame(minHeight: 44)
+                                .font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.accent)).frame(minHeight: 44)
                         }.buttonStyle(.plain).accessibilityHidden(true)
                     } else { person(m) }
                     if let remove = removal(m) {
@@ -82,8 +84,8 @@ struct PhoneInfo: View {
         HStack(spacing: 12) {
             MemberIcon(m, in: chat, size: 40)
             VStack(alignment: .leading, spacing: 1) {
-                Text(m.name).font(.body.weight(.medium)).foregroundStyle(Color(theme.ink))
-                if let detail = detail(m) { Text(detail).font(.subheadline).foregroundStyle(Color(theme.secondary)) }
+                Text(m.name).font(.button).foregroundStyle(Color(theme.ink))
+                if let detail = detail(m) { Text(detail).font(.secondaryText).foregroundStyle(Color(theme.secondary)) }
             }
             .lineLimit(type.isAccessibilitySize ? nil : 2).frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -109,11 +111,11 @@ struct PhoneInfo: View {
             ForEach(links) { link in
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text((link.forAgent ?? "").isEmpty ? "For a friend" : "For an agent").font(.body.weight(.medium)).foregroundStyle(Color(theme.ink))
-                        Text(detail(link)).font(.subheadline).foregroundStyle(Color(theme.secondary))
+                        Text((link.forAgent ?? "").isEmpty ? "For a friend" : "For an agent").font(.button).foregroundStyle(Color(theme.ink))
+                        Text(detail(link)).font(.secondaryText).foregroundStyle(Color(theme.secondary))
                     }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
                     if link.mine == true {
-                        Button("Revoke") { Task { await store.revoke(link) } }.font(.subheadline.weight(.medium)).frame(minHeight: 44).accessibilityLabel("Revoke Invitation")
+                        Button("Revoke") { Task { await store.revoke(link) } }.font(.secondaryText.weight(.medium)).frame(minHeight: 44).accessibilityLabel("Revoke Invitation")
                     }
                 }.frame(minHeight: 48)
             }
@@ -126,11 +128,11 @@ struct PhoneInfo: View {
     }
 
     @ViewBuilder private var notifications: some View {
-        if store.notificationsOff {
+        if store.permission == .off {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Notifications").font(.body.weight(.medium)).foregroundStyle(Color(theme.ink))
-                Text("Off for Hilltop on this iPhone").font(.subheadline).foregroundStyle(Color(theme.secondary))
-                Button("Open Settings") { if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) } }.font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                Text("Notifications").font(.button).foregroundStyle(Color(theme.ink))
+                Text("Off for Hilltop on this iPhone").font(.secondaryText).foregroundStyle(Color(theme.secondary))
+                Button("Open Settings") { if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) } }.font(.secondaryText.weight(.medium)).frame(minHeight: 44)
             }
         } else if let now = store.attention[chat.id] {
             let snoozed = now.snoozed(at: store.now())
@@ -146,12 +148,12 @@ struct PhoneInfo: View {
                 }
             } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: snoozed != nil || now.mode == "nothing" ? "bell.slash" : "bell").font(.title3).frame(width: 40)
+                    Image(systemName: snoozed != nil || now.mode == "nothing" ? "bell.slash" : "bell").font(.toolSymbol).frame(width: 40)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Notifications").font(.body.weight(.medium))
-                        Text(state).font(.subheadline).foregroundStyle(Color(theme.secondary))
+                        Text("Notifications").font(.button)
+                        Text(state).font(.secondaryText).foregroundStyle(Color(theme.secondary))
                     }.frame(maxWidth: .infinity, alignment: .leading).multilineTextAlignment(.leading)
-                    Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.medium)).foregroundStyle(Color(theme.secondary))
+                    Image(systemName: "chevron.up.chevron.down").font(.detail.weight(.medium)).foregroundStyle(Color(theme.secondary))
                 }.foregroundStyle(Color(theme.ink)).frame(minHeight: 52).contentShape(Rectangle())
             }
             .accessibilityLabel("Notifications").accessibilityValue(state)
@@ -172,26 +174,5 @@ struct PhoneInfo: View {
         .confirmationDialog("Leave \(chat.title)?", isPresented: $leaving, titleVisibility: .visible) {
             Button("Leave Chat", role: .destructive) { Task { await store.leave() } }
         } message: { Text("You’ll need a new link to come back.") }
-    }
-}
-
-private struct IconGrid: View {
-    @Environment(\.theme) private var theme
-    @Environment(\.dismiss) private var dismiss
-    let store: ChatStore, chat: Chat
-
-    var body: some View {
-        let taken = Set(chat.others.compactMap(\.icon)), current = chat.me?.icon
-        ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 60), spacing: 12)], spacing: 12) {
-                ForEach(IconCatalog.all.filter { $0.kind == .person && !taken.contains($0.name) }) { e in
-                    Button { dismiss(); Task { await store.setIcon(e.name) } } label: {
-                        MemberIcon(name: e.name, kind: e.kind, size: 54).padding(4).overlay { if e.name == current { Circle().strokeBorder(Color(theme.accent), lineWidth: 3) } }
-                    }
-                    .buttonStyle(.plain).accessibilityLabel(e.description).accessibilityAddTraits(e.name == current ? .isSelected : [])
-                }
-            }.padding(20)
-        }
-        .background(Color(theme.page)).navigationTitle("Your Icon").navigationBarTitleDisplayMode(.inline)
     }
 }

@@ -38,8 +38,9 @@ final class LookTests: XCTestCase {
 
     /// Sizes and colors have names in Theme, so every screen uses the same few. See DESIGN.md.
     func testViewsTakeTypeAndColorFromTheme() throws {
-        let views = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/HilltopMeet/Views").standardized
-        let files = try FileManager.default.contentsOfDirectory(at: views, includingPropertiesForKeys: nil)
+        let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let files = try ["../../Sources/HilltopMeet/Views", "../../../ios/App"]
+            .flatMap { try FileManager.default.contentsOfDirectory(at: here.appendingPathComponent($0).standardized, includingPropertiesForKeys: nil) }
             .filter { $0.pathExtension == "swift" && !["Theme.swift", "Valley.swift"].contains($0.lastPathComponent) }
         XCTAssertGreaterThan(files.count, 8)
         let stray = try Regex(#"ystem(Font)?\((size|ofSize):|Color\((0x|red:|white:)|Color\.(white|red|blue|gray|yellow|green|orange)\b|[(: ]\.(white|red|blue|gray)\b"#)

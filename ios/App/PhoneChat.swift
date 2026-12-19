@@ -27,8 +27,8 @@ struct PhoneChat: View {
             ToolbarItem(placement: .principal) {
                 Button { store.showsInfo = true } label: {
                     VStack(spacing: 0) {
-                        Text(chat.title).font(.headline).foregroundStyle(Color(theme.ink))
-                        if chat.automaticTitle != true { Roster(chat: chat).font(.caption).foregroundStyle(Color(theme.secondary)) }
+                        Text(chat.title).font(.heading).foregroundStyle(Color(theme.ink))
+                        if chat.automaticTitle != true { Roster(chat: chat).font(.detail).foregroundStyle(Color(theme.secondary)) }
                     }.lineLimit(1)
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(.isHeader).accessibilityHint("Opens Chat Info")
@@ -78,7 +78,7 @@ private struct Transcript: View {
                             let top = talk.first?.id
                             Task { await store.loadEarlier(chat.id); if let top { proxy.scrollTo(top, anchor: .top) } }
                         }
-                        .font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
+                        .font(.secondaryText.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
                     }
                     ForEach(Array(talk.enumerated()), id: \.element.id) { i, message in
                         let before = i > 0 ? talk[i - 1] : nil
@@ -111,7 +111,7 @@ private struct Transcript: View {
                 ZStack {
                     if !atBottom {
                         Button(chat.unread > 0 ? "New Messages" : "Latest", systemImage: "arrow.down") { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
-                            .labelStyle(.iconOnly).font(.body.weight(.semibold)).buttonBorderShape(.circle).controlSize(.large)
+                            .labelStyle(.iconOnly).font(.toolSymbol).buttonBorderShape(.circle).controlSize(.large)
                             .modifier(FloatingButton(primary: chat.unread > 0))
                             .padding(.trailing, 12).padding(.bottom, 8).transition(motion.rise)
                     }
@@ -125,7 +125,7 @@ private struct Transcript: View {
             let continues = before.map { $0.isTalk && $0.from?.id == message.from?.id && message.at - $0.at < 300_000 } ?? false
             PhoneMessage(chat: chat, message: message, continues: continues).padding(.top, before == nil ? 8 : continues ? 4 : 16)
         } else {
-            Text(message.text).font(.footnote).foregroundStyle(Color(theme.secondary))
+            Text(message.text).font(.secondaryText).foregroundStyle(Color(theme.secondary))
                 .padding(.leading, PhoneMessage.icon + PhoneMessage.gutter).padding(.top, 12)
         }
     }
@@ -138,7 +138,7 @@ private struct Transcript: View {
     private func divider(_ text: String, accent: Bool = false) -> some View {
         HStack(spacing: 12) {
             Color(theme.divider).frame(height: 1)
-            Text(text).font(.caption.weight(.medium)).foregroundStyle(Color(accent ? theme.accent : theme.secondary)).fixedSize()
+            Text(text).font(.detail.weight(.medium)).foregroundStyle(Color(accent ? theme.accent : theme.secondary)).fixedSize()
             Color(theme.divider).frame(height: 1)
         }.padding(.top, 16)
     }
@@ -168,7 +168,7 @@ private struct SeenBy: View {
     let chat: Chat, members: [Member]
     var body: some View {
         HStack(spacing: 4) {
-            Text("Seen by").font(.caption).foregroundStyle(Color(theme.secondary)).padding(.trailing, 2)
+            Text("Seen by").font(.detail).foregroundStyle(Color(theme.secondary)).padding(.trailing, 2)
             ForEach(members.prefix(10)) { MemberIcon($0, in: chat, size: 18) }
         }
         .accessibilityElement(children: .ignore).accessibilityLabel("Seen by \(members.map(\.name).formatted(.list(type: .and)))")
@@ -185,7 +185,7 @@ private struct JustYou: View {
         ScrollView {
             VStack(spacing: 20) {
                 if let me = chat.me { MemberIcon(me, in: chat, size: 80) }
-                Text("It’s just you here").font(.title2.weight(.semibold)).foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+                Text("It’s just you here").font(.panelTitle).foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
                 VStack(spacing: 12) {
                     choice("Invite Someone", .invite, primary: true)
                     choice("Bring an Agent", .agent)
@@ -207,7 +207,7 @@ private struct Ended: View {
     let chat: Chat
     var body: some View {
         VStack(spacing: 12) {
-            Text(chat.note ?? "You’re no longer in this chat.").font(.subheadline).foregroundStyle(Color(theme.secondary)).multilineTextAlignment(.center)
+            Text(chat.note ?? "You’re no longer in this chat.").font(.secondaryText).foregroundStyle(Color(theme.secondary)).multilineTextAlignment(.center)
             Button("Delete Chat") { Task { await store.forget() } }.controlSize(.large).modifier(FloatingButton())
         }
         .frame(maxWidth: .infinity).padding(.horizontal, 24).padding(.vertical, 12)

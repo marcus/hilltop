@@ -1,0 +1,54 @@
+# Building the iPhone app
+
+You need Xcode with an iOS 26 simulator or later, Go from `go.mod` and [XcodeGen](https://github.com/yonaskolb/XcodeGen). The project file is made from `ios/project.yml` and never committed. [The plan](../../plans/active/ios.md) explains how the app is put together.
+
+## Run it
+
+Make a simulator named **Hilltop** once:
+
+```sh
+xcrun simctl create Hilltop "iPhone 18 Pro"
+```
+
+Then:
+
+```sh
+ios/scripts/sim.sh build
+HILLTOP_USE_SERVER=http://127.0.0.1:7460 ios/scripts/sim.sh run    # with your own local server
+HILLTOP_SCENE=chat ios/scripts/sim.sh run                          # with made-up chats
+ios/scripts/sim.sh shot picture.png
+ios/scripts/sim.sh off
+```
+
+No window opens and the clipboard is left alone. `SIMULATOR` names another simulator. `sim.sh pictures FOLDER SCENE…` takes made-up chats in light and dark, and `TEXT=accessibility-extra-extra-extra-large` takes them with the largest text. The scenes are in `ios/App/Scenes.swift`.
+
+## Check it
+
+- `make ios-check` builds the Mac app's shared code for iPhone. CI runs it. Run it when you change `mac/Sources/HilltopMeet`.
+- `ios/scripts/live-check.sh [PICTURES]` uses the real app: start, join by link, talk, leave it and come back, invite, leave the chat. It makes its own server and a friend who answers, and takes about two minutes.
+- `go test ./internal/meet/embed` covers the command as a library.
+
+## TestFlight
+
+```sh
+make testflight                       # send what is on main
+scripts/testflight.py --dry-run       # build and check your last commit, send nothing
+scripts/testflight.py --status        # the newest build at Apple
+```
+
+It builds `origin/main` in a folder of its own while GitHub's tests run, signs it, opens the finished file and checks the identity, version, rights, signature and server inside. Then it uploads it, waits for Apple and fills in **What to Test** from **Next** in `CHANGES.md`, ending with the commit. The build number is the number of commits, so the same commit is never sent twice. It sends nothing to testers outside the team, and it never answers Apple's encryption question.
+
+### Settings
+
+These stay out of the repository, under `iphone` in `~/.config/hilltop/release.json`:
+
+| Setting | |
+|---|---|
+| `team` | The Apple team's ID. |
+| `certificate`, `certificate_sha1` | The Apple Distribution certificate's ID at App Store Connect, and its fingerprint. |
+| `keychain`, `keychain_password_file` | A keychain file that holds only that certificate, and a private file with its password. It is opened for the build and closed again. The login keychain is never used. |
+| `api_keys` | The folder with the App Store Connect key, under Apple's name for it. |
+| `credentials` | Optional. A command that runs another with `APP_STORE_CONNECT_KEY_ID` and `APP_STORE_CONNECT_ISSUER_ID` set. |
+| `lock` | A file that keeps two releases on one Mac from running at once. |
+
+It makes the App Store profiles it needs, named **Hilltop App Store**, and makes one again when Apple has marked it invalid. It never touches a certificate, a key or another app's profile.

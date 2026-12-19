@@ -42,22 +42,22 @@ struct PhoneMessage: View {
         MemberIcon(name: message.from.flatMap { chat.icons[$0.id] ?? $0.icon } ?? "", kind: message.from?.agent == nil ? .person : .agent, size: Self.icon)
     }
     private var name: some View {
-        Text(isMe ? "You" : message.from?.name ?? "Former member").font(.body.weight(.semibold)).foregroundStyle(Color(isMe ? theme.accent : theme.ink))
+        Text(isMe ? "You" : message.from?.name ?? "Former member").font(.name).foregroundStyle(Color(isMe ? theme.accent : theme.ink))
     }
     @ViewBuilder private var whose: some View {
         if let ownership = chat.members.first(where: { $0.id == message.from?.id })?.ownership ?? (message.from?.agent == nil ? nil : "agent") {
-            Text(ownership).font(.subheadline).foregroundStyle(Color(theme.secondary))
+            Text(ownership).font(.secondaryText).foregroundStyle(Color(theme.secondary))
         }
     }
-    private var time: some View { Text(ChatTime.clock(message.date)).font(.caption).foregroundStyle(Color(theme.secondary)) }
+    private var time: some View { Text(ChatTime.clock(message.date)).font(.detail).foregroundStyle(Color(theme.secondary)) }
 
     private var words: some View {
         VStack(alignment: .leading, spacing: 4) {
             PhoneText(text: message.text, names: Array(Set((message.mentions ?? []).map(\.name) + chat.members.map(\.name))))
             if let failed = message.failed, !failed.isEmpty {
-                Text("Not sent. \(failed)").font(.footnote).foregroundStyle(Color(theme.alert))
+                Text("Not sent. \(failed)").font(.secondaryText).foregroundStyle(Color(theme.alert))
             } else if message.pending == true, !message.id.hasPrefix("sending-") {
-                Text("Waiting to send").font(.footnote).foregroundStyle(Color(theme.secondary)).transition(.opacity)
+                Text("Waiting to send").font(.secondaryText).foregroundStyle(Color(theme.secondary)).transition(.opacity)
             }
         }
     }
@@ -80,7 +80,7 @@ struct PhoneText: View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(MessageBlock.parse(text).enumerated()), id: \.offset) { _, block in
                 switch block {
-                case .heading(let t): Text(MessageBlock.inline(t)).font(.headline).fixedSize(horizontal: false, vertical: true)
+                case .heading(let t): Text(MessageBlock.inline(t)).font(.heading).fixedSize(horizontal: false, vertical: true)
                 case .paragraph(let t): line(t)
                 case .list(let items):
                     let widest = CGFloat(items.map(\.marker.count).max() ?? 1)
@@ -94,13 +94,13 @@ struct PhoneText: View {
                     }
                 case .code(let code):
                     ScrollView(.horizontal, showsIndicators: false) {
-                        Text(code).font(.footnote.monospaced()).lineSpacing(2).fixedSize().padding(12)
+                        Text(code).font(.code).lineSpacing(2).fixedSize().padding(12)
                     }
                     .background(Color(theme.code), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
             }
         }
-        .font(.body).foregroundStyle(Color(theme.ink))
+        .font(.message).foregroundStyle(Color(theme.ink))
     }
 
     private func line(_ t: String) -> some View { Text(mentions(in: MessageBlock.inline(t))).lineSpacing(2).fixedSize(horizontal: false, vertical: true) }
@@ -110,7 +110,7 @@ struct PhoneText: View {
         for name in names where !name.isEmpty {
             var from = s.startIndex
             while let r = s[from...].range(of: "@\(name)", options: .caseInsensitive) {
-                s[r].foregroundColor = Color(theme.accent); s[r].font = .body.weight(.semibold)
+                s[r].foregroundColor = Color(theme.accent); s[r].font = .name
                 from = r.upperBound
             }
         }

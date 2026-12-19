@@ -22,7 +22,7 @@ struct Arrive: View {
         .overlay(alignment: .topTrailing) {
             if store.joining != nil || !store.isNew {
                 Button("Close", systemImage: "xmark") { store.joining = nil; store.starting = false }
-                    .labelStyle(.iconOnly).font(.body.weight(.medium)).buttonBorderShape(.circle).controlSize(.large).modifier(FloatingButton()).padding(16)
+                    .labelStyle(.iconOnly).font(.button).buttonBorderShape(.circle).controlSize(.large).modifier(FloatingButton()).padding(16)
             }
         }
         .animation(motion.quick, value: store.joining?.invitation)
@@ -40,9 +40,9 @@ private struct Welcome<Content: View>: View {
     var body: some View {
         VStack(spacing: 20) {
             if let face { MemberIcon(name: face, kind: .person, size: 72) }
-            Text(title).font(.title.weight(.semibold)).foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+            Text(title).font(.screenTitle).foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
             VStack(spacing: 12) { content }
-            if let problem { Text(problem).font(.subheadline).foregroundStyle(Color(theme.alert)).multilineTextAlignment(.center) }
+            if let problem { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)).multilineTextAlignment(.center) }
         }
     }
 }
@@ -74,7 +74,7 @@ private struct Proceed: View {
     var body: some View {
         // Solid, because glass takes on the painting's colors and leaves the words hard to read.
         Button(action: action) {
-            Text(title).fontWeight(.semibold).foregroundStyle(ready ? .white : Color(theme.secondary)).frame(maxWidth: .infinity, minHeight: 50)
+            Text(title).fontWeight(.semibold).foregroundStyle(Color(ready ? theme.onButton : theme.secondary)).frame(maxWidth: .infinity, minHeight: 50)
                 .background(Color(ready ? theme.button : theme.control), in: Capsule()).contentShape(Capsule())
         }.buttonStyle(.plain).disabled(!ready)
     }
@@ -98,7 +98,7 @@ private struct Start: View {
             if asksTitle { Entry(label: "Chat name (optional)", text: $store.keep.newTitle).submitLabel(.go).focused($focus, equals: .title).onSubmit(start) }
             Proceed(title: "Start Chat", ready: named && !store.isStarting, action: start)
             Button("Have a link? Join a chat") { store.joining = .init(link: "") }
-                .font(.body.weight(.medium)).foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink)).frame(minHeight: 44)
+                .font(.button).foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink)).frame(minHeight: 44)
         }
         .onAppear {
             asksName = !named || store.isNew

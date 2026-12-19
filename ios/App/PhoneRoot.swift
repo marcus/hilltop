@@ -22,13 +22,21 @@ struct PhoneRoot: View {
             }
         }
         .animation(motion.quick, value: store.isNew)
+        .background(Dressed(appearance: store.keep.appearance))
     }
 }
 
 private struct ChatList: View {
+    #if DEBUG
+    private static let startsInSettings = ProcessInfo.processInfo.environment["HILLTOP_SCENE"] == "settings"
+    #else
+    private static let startsInSettings = false
+    #endif
     @Environment(\.theme) private var theme
     @Environment(\.motion) private var motion
     @Bindable var store: ChatStore
+
+    @State private var settings = Self.startsInSettings
 
     private var path: Binding<[Chat.ID]> { Binding { store.selection.map { [$0] } ?? [] } set: { store.selection = $0.last } }
     private var arriving: Binding<Bool> {
@@ -39,7 +47,7 @@ private struct ChatList: View {
         NavigationStack(path: path) {
             List {
                 if store.isOffline {
-                    Label("Not connected. Trying again…", systemImage: "wifi.slash").font(.footnote).foregroundStyle(Color(theme.secondary))
+                    Label("Not connected. Trying again…", systemImage: "wifi.slash").font(.secondaryText).foregroundStyle(Color(theme.secondary))
                         .listRowSeparator(.hidden).listRowBackground(Color(theme.page))
                 }
                 ForEach(store.visibleChats) { chat in
@@ -65,12 +73,16 @@ private struct ChatList: View {
             .navigationTitle("Chats").toolbarTitleDisplayMode(.inlineLarge)
             .searchable(text: $store.search)
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { settings = true } label: { MemberIcon(name: store.knownIcon ?? "", kind: .person, size: 36) }.buttonStyle(.plain).accessibilityLabel("Settings")
+                }.sharedBackgroundVisibility(.hidden)
                 DefaultToolbarItem(kind: .search, placement: .bottomBar)
                 ToolbarSpacer(.fixed, placement: .bottomBar)
                 ToolbarItem(placement: .bottomBar) { Button("New Chat", systemImage: "square.and.pencil") { store.beginStarting() }.tint(Color(theme.ink)) }
             }
             .navigationDestination(for: Chat.ID.self) { PhoneChat(store: store, id: $0) }
         }
+        .sheet(isPresented: $settings) { PhoneSettings(store: store) }
         .sheet(isPresented: arriving) { Arrive(store: store).interactiveDismissDisabled(store.isStarting || store.joining?.busy == true) }
     }
 }
@@ -89,7 +101,7 @@ private struct ChatRow: View {
                     HStack(alignment: .firstTextBaseline, spacing: 6) { title; Spacer(minLength: 4); time }
                 }
                 HStack(alignment: .top, spacing: 8) {
-                    Text(chat.preview).font(.subheadline.weight(unread ? .medium : .regular)).foregroundStyle(Color(unread ? theme.ink : theme.secondary))
+                    Text(chat.preview).font(.secondaryText.weight(unread ? .medium : .regular)).foregroundStyle(Color(unread ? theme.ink : theme.secondary))
                         .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                     if unread { Circle().fill(Color(theme.accent)).frame(width: 10, height: 10).padding(.top, 5) }
                 }
@@ -102,12 +114,12 @@ private struct ChatRow: View {
     }
 
     private var title: some View {
-        Text(chat.title).font(.headline).foregroundStyle(Color(theme.ink)).lineLimit(type.isAccessibilitySize ? 2 : 1)
+        Text(chat.title).font(.heading).foregroundStyle(Color(theme.ink)).lineLimit(type.isAccessibilitySize ? 2 : 1)
     }
     private var time: some View {
         HStack(spacing: 5) {
-            if chat.isPinned { Image(systemName: "pin.fill").font(.caption2) }
-            Text(ChatTime.brief(chat.lastActivity, now: now)).font(.subheadline)
+            if chat.isPinned { Image(systemName: "pin.fill").font(.smallSymbol) }
+            Text(ChatTime.brief(chat.lastActivity, now: now)).font(.secondaryText)
         }.foregroundStyle(Color(theme.secondary)).lineLimit(1).fixedSize()
     }
 }

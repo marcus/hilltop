@@ -22,7 +22,7 @@ struct PhoneComposer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let problem = store.problem {
-                Text(problem).font(.footnote).foregroundStyle(Color(theme.alert)).padding(.horizontal, 16).fixedSize(horizontal: false, vertical: true)
+                Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)).padding(.horizontal, 16).fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: 0) {
                 if !names.isEmpty { suggestions.padding(.top, 8).transition(.opacity) }
@@ -33,7 +33,7 @@ struct PhoneComposer: View {
                         }
                         .padding(.leading, 18)
                     Button(action: send) {
-                        Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)).foregroundStyle(isEmpty ? Color(theme.secondary) : .white)
+                        Image(systemName: "arrow.up").font(.toolSymbol).foregroundStyle(Color(isEmpty ? theme.secondary : theme.onButton))
                             .frame(width: 34, height: 34).background(Color(isEmpty ? theme.control : theme.button), in: Circle())
                             .frame(width: 46, height: 46).contentShape(Rectangle())
                     }
@@ -60,7 +60,7 @@ struct PhoneComposer: View {
                     HStack(spacing: 10) {
                         MemberIcon(m, in: chat, size: 28)
                         Text(m.name).fontWeight(.medium).foregroundStyle(Color(theme.ink))
-                        if let whose = m.ownership { Text(whose).font(.subheadline).foregroundStyle(Color(theme.secondary)) }
+                        if let whose = m.ownership { Text(whose).font(.secondaryText).foregroundStyle(Color(theme.secondary)) }
                         Spacer(minLength: 0)
                     }
                     .lineLimit(1).padding(.horizontal, 14).frame(minHeight: 44).contentShape(Rectangle())
