@@ -62,7 +62,14 @@ The server keeps the username, the email if there is one, a random salt, a hash 
 - The server seals each note once more with a secret kept apart from the database and its hourly backups, so a stolen backup can't be used to guess passwords. That secret has its own backup. If it were lost, people would set their password again from a device.
 - Email goes out the way Wordy sends it, as a code and a link that each work once and soon expire. An address does nothing until it is confirmed. Asking for a code gives the same answer whether or not the address is known. A new code never brings new guesses, and a new password ends every code sent before it.
 
-**Forgetting the password.** The server can't read anyone's chats, so proving an email address can't bring them back by itself. If a device is still signed in, it lets the new one in. What should happen when there is none is the maintainer's decision, still open.
+**Forgetting the password.** The server can't read anyone's chats, so proving an email address can't bring them back by itself. If a device is still signed in, it lets the new one in. If there is none, the person uses an email they kept (the maintainer's choice, 18 December 2026):
+
+- Adding an email sends one message. It confirms the address, and it says to keep it, because it is the way back in.
+- The device makes a recovery key, seals a note with it and splits it in two. The server keeps one half with the note. The other half goes out in the email and is never stored or logged. Neither half says anything about the key alone.
+- Pressing the button in the email opens Hilltop. The server sends a fresh code to the same address, to check that the mailbox is still theirs. With the code and both halves, the new device opens the note, joins the others and asks for a new password. Every chat is back, and any other device is told.
+- The half in the email comes after the `#` of its link, so opening it tells the server nothing.
+- The email keeps working after it is used. Any signed-in device can send a new one, which ends the old. Changing the address does the same.
+- Someone who has lost the email, the password and every device keeps the username. Friends invite them again.
 
 ### What the server gains
 
@@ -102,6 +109,7 @@ A passkey's secret never changes, so it is as lasting as a password. It belongs 
 - After a restore from before a removal, the removed device is back until the first of your other devices returns. A removed member already has the same window.
 - If a lost phone holds your passkey and someone can unlock it, they could sign in again. So removing a device closes the passkeys and passwords it made or used, and offers to close the rest.
 - The server knows the username and email of anyone who makes an account. It still can't see their name in a chat, or what anyone says.
+- Whoever adds an email trusts the server and the mail service not to keep the half of the recovery key that passes through them. Someone who has the mailbox can get in, as with any password reset.
 - A password is as strong as you make it. Someone who takes over the running server, and not only a backup, could try to guess a weak one.
 - A new computer can't show a code for your phone to scan, handy as that would be for a Mac mini. The same trick has been used to make people link a stranger's computer.
 - Someone with one device and no passkey or password loses their place when they lose the device. A friend can invite them again.
@@ -113,6 +121,7 @@ A passkey's secret never changes, so it is as lasting as a password. It belongs 
 - A used or expired code gets nobody in. Two devices racing for one code produce one device. An invitation is refused as a device code, and a device code as an invitation.
 - The server's database holds no password, device name or list of someone's chats. Everything in a devices chat is sealed. A copy of the database alone can't be used to test a guess.
 - Guessing one person's password is slowed down from any number of networks. No answer tells a stranger whether an account or email exists, except that a new username is taken.
+- The half of a recovery key that goes out by email is in no database, log or backup. The server's half with the note, or the email alone, opens nothing.
 - After restoring a snapshot from before a removal, the first remaining device shuts the removed one out again, along with anyone it let in.
 - Two devices changing the name, agents and read position at once end up the same, in any order, with one of them offline. Nothing unsent is lost when a credential changes.
 - An agent wakes once, on its own computer.
