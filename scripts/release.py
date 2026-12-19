@@ -110,7 +110,8 @@ def together(**jobs):
             raise
 
 
-def fetch(url, tries=6):
+def fetch(url, tries=8):
+    """Waits up to two minutes. GitHub can take more than half a one to hand out a file it has just been given."""
     for n in range(tries):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'hilltop-release', 'Cache-Control': 'no-cache'}), timeout=60) as r: return r.read()
