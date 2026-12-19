@@ -137,9 +137,10 @@ struct Transcript: View {
                 guard before != nil else { return }
                 // A thread opens with the message that started it, and its replies follow at once. They are just there, at the newest.
                 if thread != nil, before == talk.first?.id, talk.count > 2 { return proxy.scrollTo(Self.end, anchor: .bottom) }
-                // Your own words always come into view. Someone else's don't pull you away from what you're reading.
-                if follows || talk.last?.from?.isMe == true { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
+                if follows { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
             }
+            // Your own words always come into view, once. Someone else's don't pull you away from what you're reading, and neither do yours when they have gone.
+            .onChange(of: store.sends[place]) { follows = true; withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
             .modifier(SolidEdges(page: Color(theme.page)))
             .modifier(OpensPictures(store: store, thread: thread))
             .overlay(alignment: .bottomTrailing) {

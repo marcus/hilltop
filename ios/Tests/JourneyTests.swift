@@ -190,6 +190,20 @@ import XCTest
         XCTAssertTrue(bold.wait(for: \.isSelected, toEqual: false, timeout: 5), "nothing is on in an empty box"); keep("written")
     }
 
+    /// What you send comes into view. If you scroll up while it's still going, you stay there when it has gone and when someone answers.
+    func testYouStayWhereYouReadWhileSomethingGoes() throws {
+        app.launchEnvironment["HILLTOP_SCENE"] = "sending"; app.launch()
+        let box = app.textViews["message"], latest = app.buttons["Latest"], reading = element("Agreed. Build 48 passed")
+        appears(box, "the chat"); app.swipeDown(); appears(latest, "the way back to the end")
+        say("On its way", in: box)
+        XCTAssertTrue(element("On its way").isHittable, "what you send comes into view"); XCTAssertTrue(latest.waitForNonExistence(timeout: 5))
+        app.swipeDown(); appears(latest, "the way back to the end")
+        _ = app.staticTexts["never there"].waitForExistence(timeout: 1)
+        let place = reading.frame
+        appears(app.buttons["New Messages"], "an answer further down")
+        XCTAssertEqual(reading.frame.minY, place.minY, accuracy: 1, "the chat moved"); keep("stayed")
+    }
+
     /// What you add waits in the message box and can be taken out again. Nothing here needs iOS's permission.
     func testAddingPhotosAndFiles() throws {
         app.launchEnvironment["HILLTOP_SCENE"] = "thread"; app.launch()

@@ -13,6 +13,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - Multi-device accounts are now available in the Mac and iPhone apps as well as the command line (`account`, `sign-in`, `sign-out`, `devices`, `pair`, `remove-device`, and `password`). Open **Settings → Devices** to create an account with a generated strong password, add another device by scanning a QR code from **I Already Use Hilltop**, sign out offline without a password, or remove a lost device (with an optional password change).
 - Optional email recovery is available in **Settings → Devices** and **Forgot Password?** (as well as on the server and command line). Adding a recovery email lets a 6-digit code reset your password and restore your chats; skip or remove it to keep only your devices and password holding the key.
 - Formatting shows as you type on the iPhone too, and a row of buttons sits above the keyboard: bold, italics, links, lists, quotes and code. Tap one again to turn it off. Paste several lines of code and they become a code block.
+- On the iPhone, a photo that finishes sending no longer pulls you back to the end of the chat if you’ve scrolled up to read.
 
 ## 0.14.0 · December 19, 2026
 

@@ -63,6 +63,15 @@ enum Scenes {
             case "writing-code": store.show("kart"); store.keep.drafts["kart"] = "> It slides on the last corner.\nThis one holds:\n```\nkart[\"drift_grip\"] = 0.7\nkart[\"camber\"] = 4\n```"
             case "writing-list": store.show("kart"); store.keep.drafts["kart"] = "- "
             case "writing-thread": store.show("kart"); store.reply(to: "k1"); store.keep.drafts["kart/k1"] = halfWritten
+            case "sending":
+                // What you send takes its time. It goes once you've scrolled up again. Then you send something from your Mac, and someone answers.
+                store.show("kart"); await source.hold(true)
+                @MainActor func until(_ so: @MainActor () async -> Bool) async { while await !so() { try? await Task.sleep(for: .milliseconds(50)) } }
+                await until { await source.holding > 0 }; await until { store.atBottom }; await until { !store.atBottom }
+                try? await Task.sleep(for: .seconds(4)); await source.hold(false)
+                for (name, words) in [("Sam", "And one from my Mac."), ("Lee", "I can see both.")] {
+                    try? await Task.sleep(for: .seconds(1)); try? await source.say(words, as: Sample.room.first { $0.name == name }!, in: "kart")
+                }
             case "info": store.show("kart"); _ = await store.makeLink(sharingEverything: false); store.showsInfo = true
             case "add": store.show("kart"); try? await Task.sleep(for: .milliseconds(300)); store.adding = .both
             case "info-link": store.show("kart"); store.showsInfo = true; try? await Task.sleep(for: .seconds(1)); await store.open(link: Sample.link)
