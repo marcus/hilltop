@@ -50,10 +50,7 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
 
     var rich: RichText { RichText(lines: rows().map(line)) }
     /// As it's saved and sent. Nothing, when only a bullet or an empty block is there.
-    var markdown: String {
-        let rich = rich
-        return rich.lines.allSatisfy(\.text.isEmpty) ? String(repeating: "\n", count: rich.isFormatted ? 0 : rich.lines.count - 1) : rich.markdown(reusing: &written)
-    }
+    var markdown: String { Typing.markdown(rich.lines, reusing: &written) }
 
     /// Shows something else. There is nothing to undo into.
     func show(_ markdown: String) {
@@ -69,74 +66,13 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
 
     // MARK: How it looks
 
-    private static let ours: [NSAttributedString.Key] = [.richStyle, .richLink, .richBlock, .font, .foregroundColor, .backgroundColor, .strikethroughStyle, .paragraphStyle]
-    private static let swapped = NSAttributedString.Key("NSOriginalFont")
+    private var look: WritingLook { WritingLook(theme: theme, fonts: Self.fonts) }
+    private static let fonts = WritingLook.Fonts(message: .message, name: .name, heading: .heading, code: .code, codeBold: .codeBold, quoteMark: .quoteMark)
 
-    private func look(_ style: Style, link: String?, row: Row, paragraph: NSParagraphStyle, isMark: Bool = false) -> [NSAttributedString.Key: Any] {
-        let code = row.block == .code, style = code || isMark ? [] : style, link = code || isMark ? nil : link
-        var font = NSFont.message, color = theme.ink, out: [NSAttributedString.Key: Any] = [.paragraphStyle: paragraph]
-        if case .heading = row.block { font = .heading }
-        if code || style.contains(.code) { font = style.contains(.bold) ? .codeBold : .code } else if style.contains(.bold), row.stored ?? 0 < 10 { font = .name }
-        if style.contains(.italic) { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
-        if isMark || row.block == .quote { color = theme.secondary }
-        if link != nil { color = theme.accent }
-        out[.font] = font; out[.foregroundColor] = NSColor(Color(color))
-        if style.contains(.code) { out[.backgroundColor] = NSColor(Color(theme.code)) }
-        if style.contains(.strike) { out[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
-        if !style.isEmpty { out[.richStyle] = style.rawValue }
-        if let link { out[.richLink] = link }
-        if let stored = row.stored { out[.richBlock] = stored }
-        return out
-    }
-
-    private static var paragraphs: [String: NSParagraphStyle] = [:]
-    private func paragraph(_ row: Row, first: Bool, last: Bool) -> NSParagraphStyle {
-        let block = if case .number(_, let depth) = row.block { RichText.Block.number(1, depth: depth) } else { row.block }, key = "\(block)\(first)\(last)"
-        if let made = Self.paragraphs[key] { return made }
-        let p = NSMutableParagraphStyle()
-        defer { Self.paragraphs[key] = p }
-        p.lineSpacing = 3
-        switch row.block {
-        case .bullet(let depth), .number(_, let depth):
-            // As wide as in the message, so nothing moves when it's sent.
-            let indent = CGFloat(depth) * 16, mark: CGFloat = if case .bullet = row.block { 16 } else { 24 }
-            p.tabStops = (0..<depth).map { NSTextTab(textAlignment: .left, location: CGFloat($0 + 1) * 16) } + [NSTextTab(textAlignment: .left, location: indent + mark)]
-            p.headIndent = indent + mark
-        case .quote: p.firstLineHeadIndent = 16; p.headIndent = 16
-        case .code:
-            p.firstLineHeadIndent = 14; p.headIndent = 14; p.tailIndent = -14; p.lineSpacing = 2
-            // Room for the background to stand clear of the words on either side.
-            p.paragraphSpacingBefore = first ? 12 : 0; p.paragraphSpacing = last ? 10 : 0
-            p.defaultTabInterval = 28
-        default: break
-        }
-        return p
-    }
-
-    /// Makes every line that changed look like what it is, and the ones beside it, which may now begin or end a block.
     private func dress(all: Bool = false) {
         guard let t = textStorage else { return }
-        let rows = rows(), changed = all ? NSRange(location: 0, length: t.length) : edited ?? NSRange(location: 0, length: 0)
-        let first = max(0, (rows.firstIndex { NSMaxRange($0.whole) >= changed.location } ?? 0) - 1), last = min(rows.count - 1, (rows.lastIndex { $0.range.location <= NSMaxRange(changed) } ?? 0) + 1)
-        defer { edited = nil }
-        t.beginEditing()
-        for i in first...max(first, last) where rows[i].whole.length > 0 {
-            let row = rows[i]
-            let style = paragraph(row, first: i == 0 || rows[i - 1].block != row.block, last: i == rows.count - 1 || rows[i + 1].block != row.block)
-            t.enumerateAttributes(in: row.whole) { a, run, _ in
-                for isMark in [true, false] {
-                    let part = NSIntersectionRange(run, isMark ? NSRange(location: row.range.location, length: row.mark) : NSRange(location: row.start, length: NSMaxRange(row.whole) - row.start))
-                    guard part.length > 0 else { continue }
-                    let want = look(Style(rawValue: a[.richStyle] as? Int ?? 0), link: a[.richLink] as? String, row: row, paragraph: style, isMark: isMark)
-                    // A letter the font lacks is drawn with another, and the system keeps note of the one it was meant to have.
-                    var has = a.filter { Self.ours.contains($0.key) }
-                    if let meant = a[Self.swapped] { has[.font] = meant }
-                    guard !(has as NSDictionary).isEqual(want as NSDictionary) else { continue }
-                    t.setAttributes(a.filter { !Self.ours.contains($0.key) && $0.key != Self.swapped }.merging(want) { $1 }, range: part)
-                }
-            }
-        }
-        t.endEditing()
+        look.dress(t, as: t, rows(), in: all ? NSRange(location: 0, length: t.length) : edited ?? NSRange(location: 0, length: 0))
+        edited = nil
     }
 
     /// What the next letter will be.
@@ -147,7 +83,7 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
         let row = row(at: at.location), t = textStorage!
         let here = Typing.here(at, row: row, in: t), style = chosen ?? here.style, link = here.link
         let rows = rows(), i = rows.firstIndex { $0.range.location == row.range.location } ?? 0
-        typingAttributes = look(style, link: link, row: row, paragraph: paragraph(row, first: i == 0 || rows[i - 1].block != row.block, last: i == rows.count - 1 || rows[i + 1].block != row.block))
+        typingAttributes = look.attributes(style, link: link, row: row, paragraph: look.paragraph(i, in: rows))
         if let chosen, at.length == 0 { breakUndoCoalescing(); watchUndo(); turned = (at.location, chosen) }
         onFormats()
     }
@@ -193,16 +129,8 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         var ranges = ranges
         if !changing, ranges.count == 1, let want = ranges.first?.rangeValue, !hasMarkedText(), NSMaxRange(want) <= (string as NSString).length {
-            let row = row(at: want.location)
-            if row.mark > 0, want.location < row.start {
-                if want.length == 0 {
-                    let back = selectedRange() == NSRange(location: row.start, length: 0) && want.location == row.start - 1
-                    ranges = [NSValue(range: NSRange(location: back && row.range.location > 0 ? row.range.location - 1 : row.start, length: 0))]
-                } else if want.location > row.range.location, NSMaxRange(want) > row.start {
-                    let old = selectedRange(), at = old.location == row.start && NSMaxRange(old) == NSMaxRange(want) ? max(row.range.location - 1, 0) : row.start
-                    ranges = [NSValue(range: NSRange(location: at, length: NSMaxRange(want) - at))]
-                }
-            }
+            let lands = Typing.landing(want, from: selectedRange(), row: row(at: want.location))
+            if lands != want { ranges = [NSValue(range: lands)] }
         }
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         if !changing, !hasMarkedText() { settle() }

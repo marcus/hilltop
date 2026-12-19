@@ -8,13 +8,15 @@ import UIKit
     #if os(macOS)
     /// Yours, unless a test or a second copy of the app should leave yours alone.
     public static var board = NSPasteboard.general
+    #else
+    static var board = UIPasteboard.general
     #endif
 
     static func copy(_ text: String) {
         #if os(macOS)
         board.clearContents(); board.setString(text, forType: .string)
         #else
-        UIPasteboard.general.string = text
+        board.string = text
         #endif
     }
     /// A message or part of one. Words where only words fit, and formatted everywhere else.
@@ -24,7 +26,7 @@ import UIKit
         board.clearContents()
         board.setString(plain, forType: .string); board.setString(html, forType: .html); board.setString(markdown, forType: .init(CopiedText.kind))
         #else
-        UIPasteboard.general.items = [["public.utf8-plain-text": plain, "public.html": html, CopiedText.kind: Data(markdown.utf8)]]
+        board.items = [["public.utf8-plain-text": plain, "public.html": html, CopiedText.kind: Data(markdown.utf8)]]
         #endif
     }
 }
