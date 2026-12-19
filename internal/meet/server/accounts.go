@@ -88,7 +88,15 @@ func migrateAccounts(db *sql.DB) error {
 	// In 4881e1d, a table named "devices" held (set_id, id, out) for the removed
 	// sets sigchain machinery. Rename it aside so the clean account devices table
 	// can be created.
-	if hasColumn(db, "devices", "set_id") && !hasColumn(db, "devices", "account_id") {
+	hasSetID, err := hasColumn(db, "devices", "set_id")
+	if err != nil {
+		return err
+	}
+	hasAccountID, err := hasColumn(db, "devices", "account_id")
+	if err != nil {
+		return err
+	}
+	if hasSetID && !hasAccountID {
 		if _, err := db.Exec(`DROP TABLE IF EXISTS legacy_set_devices; ALTER TABLE devices RENAME TO legacy_set_devices`); err != nil {
 			return err
 		}
@@ -111,21 +119,28 @@ func migrateAccounts(db *sql.DB) error {
 	return nil
 }
 
-func hasColumn(db *sql.DB, table, col string) bool {
-	rows, err := db.Query(`PRAGMA table_info(` + table + `)`)
+type rowQuerier interface {
+	Query(query string, args ...any) (*sql.Rows, error)
+}
+
+func hasColumn(q rowQuerier, table, col string) (bool, error) {
+	rows, err := q.Query(`PRAGMA table_info(` + table + `)`)
 	if err != nil {
-		return false
+		return false, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var cid, notNull, pk int
 		var name, typ string
 		var dflt sql.NullString
-		if rows.Scan(&cid, &name, &typ, &notNull, &dflt, &pk) == nil && name == col {
-			return true
+		if err := rows.Scan(&cid, &name, &typ, &notNull, &dflt, &pk); err != nil {
+			return false, err
+		}
+		if name == col {
+			return true, nil
 		}
 	}
-	return false
+	return false, rows.Err()
 }
 
 // authDevice verifies a device bearer token ("<device_id>.<secret>", or with
@@ -156,17 +171,21 @@ func touchDevice(tx *sql.Tx, d authedDevice, now int64) {
 	}
 }
 
-func validPasswordFields(salt []byte, kdf, proof string, wrapped []byte) bool {
+func validPasswordFields(salt []byte, kdf, proof string, wrapped []byte) (string, bool) {
 	if len(salt) != cryptokit.PasswordSaltSize {
-		return false
+		return "", false
 	}
-	if _, err := cryptokit.ParseKDFParams(kdf); err != nil {
-		return false
+	p, err := cryptokit.ParseKDFParams(kdf)
+	if err != nil {
+		return "", false
 	}
 	if !proto.ValidID(proof, 32) {
-		return false
+		return "", false
 	}
-	return len(wrapped) > 0 && len(wrapped) <= 4096
+	if len(wrapped) == 0 || len(wrapped) > 4096 {
+		return "", false
+	}
+	return p.Encode(), true
 }
 
 func validDeviceMeta(name []byte, kind string) bool {
@@ -179,8 +198,9 @@ func activeDeviceCount(tx *sql.Tx, accountID string) (n int, err error) {
 }
 
 func (d *DB) CreateAccount(r proto.CreateAccountRequest, now int64) (res proto.AccountAuthResponse, err error) {
+	kdf, ok := validPasswordFields(r.Salt, r.KDF, r.Proof, r.WrappedVaultKey)
 	if !proto.ValidUsername(r.Username) ||
-		!validPasswordFields(r.Salt, r.KDF, r.Proof, r.WrappedVaultKey) ||
+		!ok ||
 		len(r.Vault) > VaultBytes ||
 		!validDeviceMeta(r.DeviceName, r.DeviceKind) {
 		return res, refuse(proto.ErrBadRequest)
@@ -199,7 +219,7 @@ func (d *DB) CreateAccount(r proto.CreateAccountRequest, now int64) (res proto.A
 			return refuse(proto.ErrUsernameTaken)
 		}
 		if _, err := tx.Exec(`INSERT INTO accounts(id,username,salt,kdf,proof_hash,wrapped_vault_key,vault,vault_ver,devices_rev,created_at) VALUES(?,?,?,?,?,?,?,?,1,?)`,
-			accountID, r.Username, r.Salt, r.KDF, proofHash, r.WrappedVaultKey, nullableBytes(r.Vault), vaultVer, now); err != nil {
+			accountID, r.Username, r.Salt, kdf, proofHash, r.WrappedVaultKey, nullableBytes(r.Vault), vaultVer, now); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`INSERT INTO devices(id,account_id,token_hash,name,kind,created_at,last_seen_at,revoked_at) VALUES(?,?,?,?,?,?,?,0)`,
@@ -392,13 +412,21 @@ func (d *DB) RemoveDevice(bearer, targetID string, r proto.RemoveDeviceRequest, 
 	if !proto.ValidID(targetID, 16) {
 		return "", 0, nil, refuse(proto.ErrNotFound)
 	}
-	if r.NewPassword != nil && !validPasswordFields(r.NewPassword.Salt, r.NewPassword.KDF, r.NewPassword.Proof, r.NewPassword.WrappedVaultKey) {
-		return "", 0, nil, refuse(proto.ErrBadRequest)
+	var newKDF string
+	if r.NewPassword != nil {
+		var ok bool
+		newKDF, ok = validPasswordFields(r.NewPassword.Salt, r.NewPassword.KDF, r.NewPassword.Proof, r.NewPassword.WrappedVaultKey)
+		if !ok {
+			return "", 0, nil, refuse(proto.ErrBadRequest)
+		}
 	}
 	err = d.tx(func(tx *sql.Tx) error {
 		dev, err := authDevice(tx, bearer)
 		if err != nil {
 			return err
+		}
+		if targetID == dev.id {
+			return refuse(proto.ErrBadRequest)
 		}
 		touchDevice(tx, dev, now)
 		var proofHash string
@@ -416,7 +444,7 @@ func (d *DB) RemoveDevice(bearer, targetID string, r proto.RemoveDeviceRequest, 
 		if r.NewPassword != nil {
 			np := r.NewPassword
 			if _, err := tx.Exec(`UPDATE accounts SET salt=?, kdf=?, proof_hash=?, wrapped_vault_key=? WHERE id=?`,
-				np.Salt, np.KDF, cryptokit.Hash(np.Proof), np.WrappedVaultKey, dev.accountID); err != nil {
+				np.Salt, newKDF, cryptokit.Hash(np.Proof), np.WrappedVaultKey, dev.accountID); err != nil {
 				return err
 			}
 		}
@@ -426,7 +454,8 @@ func (d *DB) RemoveDevice(bearer, targetID string, r proto.RemoveDeviceRequest, 
 }
 
 func (d *DB) ChangePassword(bearer string, r proto.ChangePasswordRequest, now int64) error {
-	if !validPasswordFields(r.Salt, r.KDF, r.NewProof, r.WrappedVaultKey) {
+	newKDF, ok := validPasswordFields(r.Salt, r.KDF, r.NewProof, r.WrappedVaultKey)
+	if !ok {
 		return refuse(proto.ErrBadRequest)
 	}
 	return d.tx(func(tx *sql.Tx) error {
@@ -443,7 +472,7 @@ func (d *DB) ChangePassword(bearer string, r proto.ChangePasswordRequest, now in
 			return refuse(proto.ErrNoMatch)
 		}
 		_, err = tx.Exec(`UPDATE accounts SET salt=?, kdf=?, proof_hash=?, wrapped_vault_key=? WHERE id=?`,
-			r.Salt, r.KDF, cryptokit.Hash(r.NewProof), r.WrappedVaultKey, dev.accountID)
+			r.Salt, newKDF, cryptokit.Hash(r.NewProof), r.WrappedVaultKey, dev.accountID)
 		return err
 	})
 }
@@ -500,15 +529,17 @@ func (d *DB) ClaimSeat(bearer, chat, seatID string, sig []byte, now int64) (c Ch
 			return err
 		}
 		touchDevice(tx, dev, now)
-		var state, accountID string
-		if tx.QueryRow(`SELECT state, account_id FROM seats WHERE chat=? AND id=?`, chat, seatID).Scan(&state, &accountID) != nil {
+		// Verify signature before reading seat state so an invalid signature
+		// reveals nothing about whether the seat exists or its status.
+		if !proto.ClaimSigned(sig, chat, seatID, dev.accountID) {
+			return refuse(proto.ErrBadRequest)
+		}
+		var state, accountID, oldHash string
+		if tx.QueryRow(`SELECT state, account_id, cred_hash FROM seats WHERE chat=? AND id=?`, chat, seatID).Scan(&state, &accountID, &oldHash) != nil {
 			return refuse(proto.ErrNotFound)
 		}
 		if state != "in" {
 			return refuse(state)
-		}
-		if !proto.ClaimSigned(sig, chat, seatID, dev.accountID) {
-			return refuse(proto.ErrBadRequest)
 		}
 		if accountID == dev.accountID {
 			c = heads(tx, chat)
@@ -524,6 +555,9 @@ func (d *DB) ClaimSeat(bearer, chat, seatID string, sig []byte, now int64) (c Ch
 			return err
 		}
 		c = heads(tx, chat)
+		c.RotatedCred = oldHash
+		c.RotatedSeat = seatID
+		c.RotatedByDevice = dev.id
 		return nil
 	})
 	return
@@ -835,6 +869,7 @@ func (s *Server) signOutDevice(w http.ResponseWriter, r *http.Request) {
 	accountID, deviceID, devicesRev, chats, err := s.Store.SignOutDevice(credential(r), s.now())
 	if err == nil {
 		s.hub.revokeDevice(accountID, deviceID)
+		s.transfers.abortDevice(deviceID)
 		for _, c := range chats {
 			s.hub.notify(c)
 		}
@@ -867,8 +902,9 @@ func (s *Server) removeDevice(w http.ResponseWriter, r *http.Request) {
 		s.overKey("pw-device "+deviceID, FailedPasswordPerDevicePerTenMinutes, 10*time.Minute, true)
 	}
 	if err == nil {
-		// Cut off the removed device's streams before answering.
+		// Cut off the removed device's streams and in-flight transfers before answering.
 		s.hub.revokeDevice(accountID, targetID)
+		s.transfers.abortDevice(targetID)
 		for _, c := range chats {
 			s.hub.notify(c)
 		}
@@ -925,8 +961,9 @@ func (s *Server) claimSeat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := s.Store.ClaimSeat(credential(r), r.PathValue("chat"), r.PathValue("seat"), req.Sig, s.now())
-	s.reply(w, struct{}{}, err)
+	// Close streams using the old single-device credential before answering.
 	s.hub.notify(c)
+	s.reply(w, struct{}{}, err)
 }
 
 func (s *Server) rotateSeatCredential(w http.ResponseWriter, r *http.Request) {

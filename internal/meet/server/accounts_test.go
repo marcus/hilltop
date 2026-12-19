@@ -396,17 +396,23 @@ func TestSignOutRemoveDeviceLinksAndStreams(t *testing.T) {
 	w.req("POST", "/v1/accounts/login", "", "198.51.100.3", proto.LoginRequest{Username: "robin", Proof: proof, DeviceKind: "linux"}, &acc3)
 
 	// Device 1 creates a chat attached to the account.
-	chatID, seatID, _, _, _ := makeChat(t, w, acc1.DeviceToken)
-	dev1ID, dev1Sec, _, _ := proto.ParseBearer(acc1.DeviceToken)
+	chatID, seatID, createdCred, _, _ := makeChat(t, w, acc1.DeviceToken)
+	_, dev1ID, dev1Sec, _ := proto.ParseBearer(acc1.DeviceToken)
 	_, dev2ID, dev2Sec, _ := proto.ParseBearer(acc2.DeviceToken)
 	_, dev3ID, dev3Sec, _ := proto.ParseBearer(acc3.DeviceToken)
 	seatTok1 := proto.FormatSeatToken(dev1ID, dev1Sec, seatID)
 	seatTok2 := proto.FormatSeatToken(dev2ID, dev2Sec, seatID)
 	seatTok3 := proto.FormatSeatToken(dev3ID, dev3Sec, seatID)
-	if dev1ID != "" {
-		t.Fatal("expected ParseBearer to classify device token as non-seatCred")
+
+	// Single-device cred_hash MUST NOT work on an account-owned seat.
+	if st, code := w.req("GET", "/v1/chats/"+chatID+"/log", createdCred, "", nil, nil); st != http.StatusNotFound || code != proto.ErrNotFound {
+		t.Fatalf("account seat accepted single-device cred: %d %s", st, code)
 	}
-	seatTok1 = proto.FormatSeatToken(acc1.DeviceID, acc1.DeviceToken[len(acc1.DeviceID)+1:], seatID)
+
+	// Self-removal via DELETE /v1/devices/{id} MUST be refused with 400 bad_request.
+	if st, code := w.req("DELETE", "/v1/devices/"+acc1.DeviceID, acc1.DeviceToken, "", proto.RemoveDeviceRequest{Proof: proof}, nil); st != http.StatusBadRequest || code != proto.ErrBadRequest {
+		t.Fatalf("self-removal via /{id} got %d %s, want 400 bad_request", st, code)
+	}
 
 	// Device 2 creates an invite link in that chat.
 	linkSecret := cryptokit.Random(32)
@@ -637,6 +643,14 @@ func TestSeatClaimCredentialRotationOptimisticVerAndBackupRestore(t *testing.T) 
 		t.Fatalf("unclaimed seat access got %d %s, want 404 not_found", st, code)
 	}
 
+	// Open a single-device stream before claiming; claiming MUST close it and
+	// reject future single-device cred_hash requests on the account-owned seat.
+	claimStream, closeClaimStream := w.openStream(proto.StreamRequest{Chats: []proto.StreamChat{{Chat: chatID, Credential: oldCred}}}, "")
+	defer closeClaimStream()
+	if ready := waitEvent(t, claimStream); !ready.Ready || len(ready.Chats) != 1 || ready.Chats[0].Gone != "" {
+		t.Fatalf("pre-claim stream not ready: %+v", ready)
+	}
+
 	// Claim seat signed by seat private key (and verify idempotency).
 	sig, _ := proto.SignClaim(priv, chatID, seatID, acc.AccountID)
 	for i := 0; i < 2; i++ {
@@ -644,6 +658,43 @@ func TestSeatClaimCredentialRotationOptimisticVerAndBackupRestore(t *testing.T) 
 			t.Fatalf("claim seat attempt %d got %d %s", i, st, code)
 		}
 	}
+	if ev := waitEvent(t, claimStream); len(ev.Chats) != 1 || ev.Chats[0].Gone != proto.ErrNotFound {
+		t.Fatalf("claimStream expected gone=not_found, got %+v", ev)
+	}
+	waitClosed(t, claimStream)
+	if st, code := w.req("GET", "/v1/chats/"+chatID+"/log", oldCred, "", nil, nil); st != http.StatusNotFound || code != proto.ErrNotFound {
+		t.Fatalf("oldCred should fail after ClaimSeat, got %d %s", st, code)
+	}
+
+	// Invalid claim signatures return the same 400 bad_request for nonexistent,
+	// left, and active seats (no existence/state leak).
+	badSig := make([]byte, 64)
+	_, ghostPub, _ := cryptokit.SigningKey()
+	ghostSeat := hex.EncodeToString(ghostPub)
+	if st, code := w.req("PUT", "/v1/chats/"+chatID+"/seats/"+ghostSeat+"/claim", acc.DeviceToken, "", proto.ClaimSeatRequest{Sig: badSig}, nil); st != http.StatusBadRequest || code != proto.ErrBadRequest {
+		t.Fatalf("invalid sig on ghost seat got %d %s, want 400 bad_request", st, code)
+	}
+	if st, code := w.req("PUT", "/v1/chats/"+chatID+"/seats/"+seatID+"/claim", acc.DeviceToken, "", proto.ClaimSeatRequest{Sig: badSig}, nil); st != http.StatusBadRequest || code != proto.ErrBadRequest {
+		t.Fatalf("invalid sig on active seat got %d %s, want 400 bad_request", st, code)
+	}
+	leftChat, leftSeat, leftCred, leftPriv, _ := makeChat(t, w, "")
+	otherChat := leftChat
+	// Add a second seat so leaving doesn't delete the chat, then leave with leftSeat.
+	lSec := cryptokit.Random(32)
+	lID, lProof, _, _ := proto.LinkParts(lSec)
+	w.req("POST", "/v1/chats/"+otherChat+"/links", leftCred, "", proto.CreateLink{ID: lID, ProofHash: cryptokit.Hash(lProof), Note: []byte("n"), History: "all"}, nil)
+	jPriv, jPub, _ := cryptokit.SigningKey()
+	jSeat := hex.EncodeToString(jPub)
+	jCard, _ := proto.Seal(cryptokit.Random(32), 1, jPriv, proto.ForCard, otherChat, jSeat, "", []byte(`{"person":"J"}`))
+	w.req("POST", "/v1/links/"+lID+"/join", "", "", proto.JoinRequest{Proof: lProof, Seat: jSeat, CredentialHash: cryptokit.Hash(cryptokit.Token()), Card: jCard}, nil)
+	endSig, _ := proto.SignEnd(leftPriv, otherChat, leftSeat, leftSeat)
+	if st, code := w.req("POST", "/v1/chats/"+otherChat+"/seats/"+leftSeat+"/end", leftCred, "", proto.EndRequest{Sig: endSig}, nil); st != http.StatusOK {
+		t.Fatalf("end leftSeat got %d %s", st, code)
+	}
+	if st, code := w.req("PUT", "/v1/chats/"+otherChat+"/seats/"+leftSeat+"/claim", acc.DeviceToken, "", proto.ClaimSeatRequest{Sig: badSig}, nil); st != http.StatusBadRequest || code != proto.ErrBadRequest {
+		t.Fatalf("invalid sig on left seat got %d %s, want 400 bad_request", st, code)
+	}
+
 	// Another account cannot hijack the already-claimed seat.
 	other, _, _ := makeAccount(t, w, "lee", "other-pass", nil)
 	otherSig, _ := proto.SignClaim(priv, chatID, seatID, other.AccountID)
@@ -669,29 +720,30 @@ func TestSeatClaimCredentialRotationOptimisticVerAndBackupRestore(t *testing.T) 
 		t.Fatalf("stale putSeat got %d %s, want 409 stale", st, code)
 	}
 
-	// Third-party seat credential rotation closes streams using the old credential!
-	oldStream, closeOld := w.openStream(proto.StreamRequest{Chats: []proto.StreamChat{{Chat: chatID, Credential: oldCred}}}, "")
+	// Third-party (unclaimed) seat credential rotation closes streams using the old credential!
+	tpChat, tpSeat, tpOldCred, tpPriv, _ := makeChat(t, w, "")
+	oldStream, closeOld := w.openStream(proto.StreamRequest{Chats: []proto.StreamChat{{Chat: tpChat, Credential: tpOldCred}}}, "")
 	defer closeOld()
 	if ready := waitEvent(t, oldStream); !ready.Ready || len(ready.Chats) != 1 || ready.Chats[0].Gone != "" {
-		t.Fatalf("oldCred stream not ready: %+v", ready)
+		t.Fatalf("tpOldCred stream not ready: %+v", ready)
 	}
 	newCred := cryptokit.Token()
 	newHash := cryptokit.Hash(newCred)
-	rsig, _ := proto.SignRotateCred(priv, chatID, seatID, newHash)
-	if st, code := w.req("PUT", "/v1/chats/"+chatID+"/seat-credential", seatTok, "", proto.RotateCredentialRequest{
+	rsig, _ := proto.SignRotateCred(tpPriv, tpChat, tpSeat, newHash)
+	if st, code := w.req("PUT", "/v1/chats/"+tpChat+"/seat-credential", tpOldCred, "", proto.RotateCredentialRequest{
 		CredentialHash: newHash, Sig: rsig,
 	}, nil); st != http.StatusOK {
 		t.Fatalf("rotateSeatCredential got %d %s", st, code)
 	}
 	ev := waitEvent(t, oldStream)
 	if len(ev.Chats) != 1 || ev.Chats[0].Gone != proto.ErrNotFound {
-		t.Fatalf("oldCred stream expected gone=not_found, got %+v", ev)
+		t.Fatalf("tpOldCred stream expected gone=not_found, got %+v", ev)
 	}
 	waitClosed(t, oldStream)
-	if st, _ := w.req("GET", "/v1/chats/"+chatID+"/log", oldCred, "", nil, nil); st != http.StatusNotFound {
-		t.Fatalf("oldCred should fail after rotation, got %d", st)
+	if st, _ := w.req("GET", "/v1/chats/"+tpChat+"/log", tpOldCred, "", nil, nil); st != http.StatusNotFound {
+		t.Fatalf("tpOldCred should fail after rotation, got %d", st)
 	}
-	if st, code := w.req("GET", "/v1/chats/"+chatID+"/log", newCred, "", nil, nil); st != http.StatusOK {
+	if st, code := w.req("GET", "/v1/chats/"+tpChat+"/log", newCred, "", nil, nil); st != http.StatusOK {
 		t.Fatalf("newCred should work after rotation, got %d %s", st, code)
 	}
 
@@ -731,5 +783,99 @@ func TestSeatClaimCredentialRotationOptimisticVerAndBackupRestore(t *testing.T) 
 	}
 	if _, err := rdb.PairingStatus(acc.DeviceToken, pID, w.now.UnixMilli()); !isCode(err, proto.ErrNotFound) {
 		t.Fatalf("restored DB should drop pairings, got err=%v", err)
+	}
+}
+
+func TestRemoveDeviceAbortsInFlightUpload(t *testing.T) {
+	w := newAccountWorld(t)
+	acc1, _, salt := makeAccount(t, w, "robin", "upload-pass", nil)
+	proof, _ := stretch(t, "upload-pass", salt, fastTestKDF)
+	var acc2 proto.AccountAuthResponse
+	if st, code := w.req("POST", "/v1/accounts/login", "", "198.51.100.2", proto.LoginRequest{Username: "robin", Proof: proof, DeviceKind: "iphone"}, &acc2); st != http.StatusOK {
+		t.Fatalf("login acc2 got %d %s", st, code)
+	}
+
+	chatID, seatID, _, _, _ := makeChat(t, w, acc1.DeviceToken)
+	_, dev2ID, dev2Sec, _ := proto.ParseBearer(acc2.DeviceToken)
+	seatTok2 := proto.FormatSeatToken(dev2ID, dev2Sec, seatID)
+
+	fileID := cryptokit.ID()
+	const fileSize = 64
+	if st, code := w.req("POST", "/v1/chats/"+chatID+"/files", seatTok2, "", proto.BeginFile{ID: fileID, Size: fileSize}, nil); st != http.StatusOK {
+		t.Fatalf("beginFile got %d %s", st, code)
+	}
+
+	// Start uploading piece 0, send a few bytes, then stall the body pipe.
+	pr, pw := io.Pipe()
+	defer pw.Close()
+	uploadDone := make(chan struct {
+		status int
+		code   string
+		err    error
+	}, 1)
+	go func() {
+		req, _ := http.NewRequest("PUT", w.hs.URL+"/v1/chats/"+chatID+"/files/"+fileID+"/0", pr)
+		req.Header.Set("Authorization", "Bearer "+seatTok2)
+		req.ContentLength = proto.PieceSize(fileSize, 0)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			uploadDone <- struct {
+				status int
+				code   string
+				err    error
+			}{err: err}
+			return
+		}
+		defer res.Body.Close()
+		var pe proto.Error
+		_ = json.NewDecoder(res.Body).Decode(&pe)
+		uploadDone <- struct {
+			status int
+			code   string
+			err    error
+		}{status: res.StatusCode, code: pe.Code}
+	}()
+
+	// Write partial bytes so the server is definitely inside Blobs.Put reading.
+	if _, err := pw.Write([]byte("partial-piece-data")); err != nil {
+		t.Fatalf("pipe write: %v", err)
+	}
+	// Wait until the upload is registered in s.transfers.
+	deadline := time.After(3 * time.Second)
+	for {
+		w.srv.transfers.mu.Lock()
+		n := len(w.srv.transfers.byDev[dev2ID])
+		w.srv.transfers.mu.Unlock()
+		if n > 0 {
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatal("in-flight upload was never registered")
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+
+	// Removing device 2 MUST abort the in-flight upload promptly before pw closes.
+	if st, code := w.req("DELETE", "/v1/devices/"+acc2.DeviceID, acc1.DeviceToken, "", proto.RemoveDeviceRequest{Proof: proof}, nil); st != http.StatusOK {
+		t.Fatalf("removeDevice got %d %s", st, code)
+	}
+
+	select {
+	case res := <-uploadDone:
+		if res.err == nil && (res.status != http.StatusForbidden || res.code != proto.ErrDeviceRemoved) {
+			t.Fatalf("aborted upload got %d %s, want error or 403 device_removed", res.status, res.code)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("in-flight upload was not aborted after device removal")
+	}
+
+	// No piece blob committed and files.next remains 0.
+	if _, _, err := w.srv.Blobs.Get(chatID, fileID, 0); !os.IsNotExist(err) {
+		t.Fatalf("aborted upload left a committed blob: err=%v", err)
+	}
+	var next int
+	if err := w.db.db.QueryRow(`SELECT next FROM files WHERE chat=? AND id=?`, chatID, fileID).Scan(&next); err != nil || next != 0 {
+		t.Fatalf("files.next=%d err=%v, want 0", next, err)
 	}
 }

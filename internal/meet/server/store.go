@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	_ "modernc.org/sqlite"
 
@@ -150,9 +151,11 @@ type seat struct {
 }
 
 // member finds the seat a credential proves. It accepts either a single-device
-// seat credential ("<64 hex>") or an account device credential bound to a seat
-// ("<device_id>.<secret>.<seat_id>"). Every refusal for a chat the caller has
-// no seat in is the same not_found, whether or not the chat exists; a valid
+// seat credential ("<64 hex>") for unclaimed seats, or an account device
+// credential bound to a seat ("<device_id>.<secret>.<seat_id>"). Single-device
+// credentials are rejected once a seat belongs to an account so device
+// revocation cannot be bypassed. Every refusal for a chat the caller has no
+// seat in is the same not_found, whether or not the chat exists; a valid
 // revoked device receives device_removed.
 func member(tx *sql.Tx, chat, cred string) (seat, error) {
 	var s seat
@@ -161,8 +164,9 @@ func member(tx *sql.Tx, chat, cred string) (seat, error) {
 	}
 	seatCred, deviceID, _, seatID := proto.ParseBearer(cred)
 	if seatCred != "" {
-		err := tx.QueryRow(`SELECT id, from_pos, state, invited_by, ver FROM seats WHERE chat=? AND cred_hash=?`, chat, cryptokit.Hash(seatCred)).Scan(&s.id, &s.from, &s.state, &s.invited, &s.ver)
-		if err != nil {
+		var accountID string
+		err := tx.QueryRow(`SELECT id, from_pos, state, invited_by, ver, account_id FROM seats WHERE chat=? AND cred_hash=?`, chat, cryptokit.Hash(seatCred)).Scan(&s.id, &s.from, &s.state, &s.invited, &s.ver, &accountID)
+		if err != nil || accountID != "" {
 			return s, refuse(proto.ErrNotFound)
 		}
 		if s.state != "in" {
@@ -185,6 +189,7 @@ func member(tx *sql.Tx, chat, cred string) (seat, error) {
 	if s.state != "in" {
 		return s, refuse(s.state)
 	}
+	touchDevice(tx, dev, time.Now().UnixMilli())
 	s.deviceID = dev.id
 	s.accountID = dev.accountID
 	return s, nil
@@ -956,10 +961,14 @@ func Check(path string) Report {
 			return fail("this is not a Hilltop server snapshot")
 		}
 	}
-	if hasColumn(db, "accounts", "id") {
+	if hasAcc, err := hasColumn(db, "accounts", "id"); err != nil {
+		return fail("cannot inspect snapshot")
+	} else if hasAcc {
 		_ = db.QueryRow(`SELECT COUNT(*) FROM accounts`).Scan(&r.Accounts)
 	}
-	if hasColumn(db, "devices", "account_id") {
+	if hasDev, err := hasColumn(db, "devices", "account_id"); err != nil {
+		return fail("cannot inspect snapshot")
+	} else if hasDev {
 		_ = db.QueryRow(`SELECT COUNT(*) FROM devices WHERE revoked_at=0`).Scan(&r.Devices)
 	}
 	r.OK = true
@@ -1016,8 +1025,11 @@ func Restore(dir string, snapshot io.Reader) (Report, error) {
 				break
 			}
 		}
-		if err == nil && hasColumn(db, "pairings", "id") {
-			_, err = tx.Exec(`DELETE FROM pairings`)
+		if err == nil {
+			var hasPairings bool
+			if hasPairings, err = hasColumn(tx, "pairings", "id"); err == nil && hasPairings {
+				_, err = tx.Exec(`DELETE FROM pairings`)
+			}
 		}
 		if err == nil {
 			err = tx.Commit()

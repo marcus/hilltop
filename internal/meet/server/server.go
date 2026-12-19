@@ -34,11 +34,12 @@ type Server struct {
 	FilesSpace, DiskReserve int64
 	PieceTime               time.Duration
 
-	epoch  string
-	hub    hub
-	pieces gate
-	mu     sync.Mutex
-	rates  map[string]*rate
+	epoch     string
+	hub       hub
+	transfers transfers
+	pieces    gate
+	mu        sync.Mutex
+	rates     map[string]*rate
 }
 
 func New(store Store) (*Server, error) {
@@ -441,6 +442,9 @@ type hub struct {
 // The helpers below are called with the hub locked.
 
 func (h *hub) add(chat string, l *listener, sub chatSub) {
+	if l.closed {
+		return
+	}
 	if h.chats[chat] == nil {
 		h.chats[chat] = map[*listener]chatSub{}
 	}
@@ -461,6 +465,9 @@ func (h *hub) remove(chat string, l *listener) {
 }
 
 func (h *hub) addAccount(accountID string, l *listener, deviceID string) {
+	if l.closed {
+		return
+	}
 	if h.accounts[accountID] == nil {
 		h.accounts[accountID] = map[*listener]string{}
 	}
