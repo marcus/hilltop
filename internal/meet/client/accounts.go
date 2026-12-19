@@ -502,6 +502,14 @@ func accountRefusal(err error) error {
 			return fail(pe.Code, "Not found.")
 		case proto.ErrStale:
 			return fail(pe.Code, "Another device updated this first. Try again.")
+		case proto.ErrEmailUnavailable:
+			return fail(pe.Code, "This server does not have email recovery enabled.")
+		case proto.ErrEmailTaken:
+			return fail(pe.Code, "That email address is already used by another account.")
+		case proto.ErrInvalidCode:
+			return fail(pe.Code, "That code is wrong or has expired.")
+		case proto.ErrEmailFailed:
+			return fail(pe.Code, "The server could not send the email right now. Try again in a moment.")
 		}
 	}
 	return err

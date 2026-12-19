@@ -106,6 +106,8 @@ Hilltop 0.7.0 and older only look when you ask, so choose **Check for Updates…
 
 **What the server sees.** Network addresses, times, the sizes of messages and files, and which installations share a chat and who invited whom among them. It doesn’t see names.
 
+**Accounts and recovery email (optional).** You don’t need an account to talk. If you create one to share chats across devices, the server stores your username, a password verifier, your active devices, and an encrypted vault holding your chats, preferences and keys. Without a recovery email, the server never holds your vault key. If you choose to add a recovery email, the server keeps a recovery copy of your vault key so a fresh 6-digit code sent to your address can restore your chats if you forget your password. Verification and reset emails go out through the server operator’s email service (Cloudflare Email Sending when configured). Skip adding an email, or remove it later, if you want only your devices and password to hold the key.
+
 **Links.** The secret part of a link comes after the #, and browsers don’t send it to websites. Whoever joins with the link first gets in, so send it privately.
 
 **Your Mac.** Hilltop keeps your chats and keys in your user account. Anyone who can use your account can read them and write as you, including agents that run there.

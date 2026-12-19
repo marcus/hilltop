@@ -877,13 +877,16 @@ func (d *DB) Watch(chat, cred string) (id string, c Change, err error) {
 	return
 }
 
-// Sweep deletes the notes of links that have expired unvisited and drops
-// expired QR pairing sessions.
+// Sweep deletes the notes of links that have expired unvisited, drops expired
+// QR pairing sessions, and removes expired email verification/reset records.
 func (d *DB) Sweep(now int64) error {
 	if _, err := d.db.Exec(`UPDATE links SET state='expired', note=NULL WHERE state='open' AND expires<=?`, now); err != nil {
 		return err
 	}
-	_, err := d.db.Exec(`DELETE FROM pairings WHERE expires_at<=?`, now)
+	if _, err := d.db.Exec(`DELETE FROM pairings WHERE expires_at<=?`, now); err != nil {
+		return err
+	}
+	_, err := d.db.Exec(`DELETE FROM email_codes WHERE expires_at<=?`, now)
 	return err
 }
 
@@ -1029,6 +1032,12 @@ func Restore(dir string, snapshot io.Reader) (Report, error) {
 			var hasPairings bool
 			if hasPairings, err = hasColumn(tx, "pairings", "id"); err == nil && hasPairings {
 				_, err = tx.Exec(`DELETE FROM pairings`)
+			}
+		}
+		if err == nil {
+			var hasEmailCodes bool
+			if hasEmailCodes, err = hasColumn(tx, "email_codes", "id"); err == nil && hasEmailCodes {
+				_, err = tx.Exec(`DELETE FROM email_codes`)
 			}
 		}
 		if err == nil {

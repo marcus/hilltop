@@ -399,3 +399,153 @@ func passwordCommand(ctx context.Context, c *client.Client, a *args, stdin io.Re
 		fmt.Fprintln(stdout, "Password changed.")
 	})
 }
+
+func emailCommand(ctx context.Context, c *client.Client, a *args, stdin io.Reader, stdout io.Writer, show func(any, func()) error) error {
+	if len(a.pos) == 1 || a.pos[1] == "status" {
+		v, err := c.EmailStatus(ctx)
+		if err != nil {
+			return err
+		}
+		return show(v, func() {
+			switch {
+			case v.Email != "":
+				fmt.Fprintf(stdout, "Recovery email: %s.\n", one(v.Email))
+			case !v.Enabled:
+				fmt.Fprintln(stdout, "No recovery email set. This server does not have email recovery enabled.")
+			default:
+				fmt.Fprintln(stdout, "No recovery email set.")
+			}
+		})
+	}
+	switch a.pos[1] {
+	case "add":
+		if err := a.need(2, "email add EMAIL"); err != nil {
+			return err
+		}
+		if err := c.StartAddEmail(ctx, a.pos[2]); err != nil {
+			return err
+		}
+		return show(map[string]bool{"sent": true}, func() {
+			fmt.Fprintln(stdout, "Sent a 6-digit verification code. Confirm it with `email confirm EMAIL`.")
+		})
+	case "confirm":
+		var in struct {
+			Email string `json:"email"`
+			Code  string `json:"code"`
+		}
+		if a.flags["from-json"] != "" {
+			if err := readJSONStdin(stdin, &in, `{"email":"…","code":"…"}`); err != nil {
+				return err
+			}
+		} else {
+			code, err := readPasswordStdin(stdin)
+			if err != nil {
+				return err
+			}
+			in.Code = code
+		}
+		if len(a.pos) > 2 {
+			in.Email = a.pos[2]
+		}
+		if in.Email == "" {
+			return usage("Provide an email address as an argument or in --from-json.")
+		}
+		if strings.TrimSpace(in.Code) == "" {
+			return usage("Provide the 6-digit code on standard input (with --from-json or piped line).")
+		}
+		v, err := c.ConfirmAddEmail(ctx, in.Email, in.Code)
+		if err != nil {
+			return err
+		}
+		return show(v, func() {
+			fmt.Fprintf(stdout, "Recovery email verified: %s.\n", one(v.Email))
+		})
+	case "remove":
+		if err := c.RemoveEmail(ctx); err != nil {
+			return err
+		}
+		return show(map[string]bool{"removed": true}, func() {
+			fmt.Fprintln(stdout, "Recovery email removed.")
+		})
+	}
+	return usage("There is no email subcommand called " + a.pos[1] + ".")
+}
+
+func resetPasswordCommand(ctx context.Context, c *client.Client, a *args, stdin io.Reader, stdout io.Writer, show func(any, func()) error) error {
+	if err := a.need(1, "reset-password start --server URL IDENTIFIER | reset-password finish --server URL IDENTIFIER --from-json"); err != nil {
+		return err
+	}
+	switch a.pos[1] {
+	case "start":
+		if err := a.need(2, "reset-password start --server URL IDENTIFIER"); err != nil {
+			return err
+		}
+		if err := c.StartPasswordReset(ctx, a.flags["server"], a.pos[2]); err != nil {
+			return err
+		}
+		return show(map[string]bool{"requested": true}, func() {
+			fmt.Fprintln(stdout, "If that account has a recovery email, a 6-digit code is on its way.")
+		})
+	case "finish":
+		var in struct {
+			Server      string `json:"server"`
+			Identifier  string `json:"identifier"`
+			Code        string `json:"code"`
+			NewPassword string `json:"new_password"`
+			DeviceName  string `json:"device_name"`
+			DeviceKind  string `json:"device_kind"`
+		}
+		if a.flags["from-json"] != "" {
+			if err := readJSONStdin(stdin, &in, `{"code":"…","new_password":"…","server":"…","identifier":"…","device_name":"…","device_kind":"…"}`); err != nil {
+				return err
+			}
+		} else {
+			b, err := io.ReadAll(io.LimitReader(stdin, 4096))
+			if err != nil {
+				return err
+			}
+			lines := strings.SplitN(strings.TrimRight(string(b), "\r\n"), "\n", 2)
+			if len(lines) < 2 {
+				return usage("Provide the 6-digit code on line 1 and the new password on line 2, or use --from-json.")
+			}
+			in.Code = strings.TrimRight(lines[0], "\r")
+			in.NewPassword = strings.TrimRight(lines[1], "\r\n")
+		}
+		if len(a.pos) > 2 {
+			in.Identifier = a.pos[2]
+		}
+		if s := a.flags["server"]; s != "" {
+			in.Server = s
+		}
+		if d := a.flags["device"]; d != "" {
+			in.DeviceName = d
+		}
+		if k := a.flags["kind"]; k != "" {
+			in.DeviceKind = k
+		}
+		if in.Identifier == "" {
+			return usage("Provide your username or email as an argument or in --from-json.")
+		}
+		if strings.TrimSpace(in.Code) == "" || in.NewPassword == "" {
+			return usage("Provide both the 6-digit code and new password on standard input.")
+		}
+		res, err := c.CompletePasswordReset(ctx, client.ResetPasswordOptions{
+			Server:      in.Server,
+			Identifier:  in.Identifier,
+			Code:        in.Code,
+			NewPassword: in.NewPassword,
+			DeviceName:  in.DeviceName,
+			DeviceKind:  in.DeviceKind,
+		})
+		if err != nil {
+			return err
+		}
+		return show(res, func() {
+			fmt.Fprintf(stdout, "Password reset. Signed in as %s on %s.\n", one(res.Account.Username), one(res.Account.HomeServer))
+			if res.AddedChats > 0 || res.ClaimedChats > 0 || res.MergedChats > 0 {
+				fmt.Fprintf(stdout, "Added %d, claimed %d, merged %d chat(s).\n", res.AddedChats, res.ClaimedChats, res.MergedChats)
+			}
+		})
+	}
+	return usage("There is no reset-password subcommand called " + a.pos[1] + ".")
+}

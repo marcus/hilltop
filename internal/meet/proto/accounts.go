@@ -12,13 +12,17 @@ import (
 
 // Refusal codes for accounts, devices, vault and pairing.
 const (
-	ErrDeviceRemoved  = "device_removed"  // this device was signed out or removed
-	ErrNoMatch        = "no_match"        // wrong username or password
-	ErrUsernameTaken  = "username_taken"  // username already belongs to an account
-	ErrStale          = "stale"           // optimistic version check failed
-	ErrPairingExpired = "pairing_expired" // QR pairing session expired
-	ErrPairingUsed    = "pairing_used"    // QR pairing session already claimed or approved
-	ErrDevicesFull    = "devices_full"    // account reached the active device ceiling
+	ErrDeviceRemoved    = "device_removed"    // this device was signed out or removed
+	ErrNoMatch          = "no_match"          // wrong username, password, or reset code/token
+	ErrUsernameTaken    = "username_taken"    // username already belongs to an account
+	ErrStale            = "stale"             // optimistic version check failed
+	ErrPairingExpired   = "pairing_expired"   // QR pairing session expired
+	ErrPairingUsed      = "pairing_used"      // QR pairing session already claimed or approved
+	ErrDevicesFull      = "devices_full"      // account reached the active device ceiling
+	ErrEmailUnavailable = "email_unavailable" // server has no email service configured
+	ErrEmailTaken       = "email_taken"       // email already belongs to another account
+	ErrInvalidCode      = "invalid_code"      // wrong or expired verification code
+	ErrEmailFailed      = "email_failed"      // email service could not send the message
 )
 
 // AccountChange reports account-level changes on /v1/stream.
@@ -215,6 +219,112 @@ type FinishPairingResponse struct {
 	Vault         []byte `json:"vault,omitempty"`
 	VaultVer      int64  `json:"vault_ver"`
 	DevicesRev    int64  `json:"devices_rev"`
+}
+
+// EmailStatusResponse reports the account's verified recovery email (if set)
+// and whether this server has email sending configured.
+type EmailStatusResponse struct {
+	Email   string `json:"email,omitempty"`
+	Enabled bool   `json:"enabled"`
+}
+
+// EmailStartRequest starts verifying a recovery email for the signed-in account.
+type EmailStartRequest struct {
+	Email string `json:"email"`
+}
+
+// EmailConfirmRequest confirms a 6-digit email code and stores a recovery copy
+// of the account's 32-byte vault key on the server.
+type EmailConfirmRequest struct {
+	Email    string `json:"email"`
+	Code     string `json:"code"`
+	VaultKey []byte `json:"vault_key"`
+}
+
+// EmailConfirmResponse returns the normalized verified email address.
+type EmailConfirmResponse struct {
+	Email string `json:"email"`
+}
+
+// ResetStartRequest requests a 6-digit password reset code for a username or
+// verified recovery email.
+type ResetStartRequest struct {
+	Identifier string `json:"identifier"`
+}
+
+// ResetVerifyRequest exchanges a 6-digit reset code for a short-lived one-time
+// reset token and the account's recovery vault key.
+type ResetVerifyRequest struct {
+	Identifier string `json:"identifier"`
+	Code       string `json:"code"`
+}
+
+// ResetVerifyResponse carries the one-time reset token and recovery vault key.
+type ResetVerifyResponse struct {
+	AccountID  string `json:"account_id"`
+	Username   string `json:"username"`
+	ResetToken string `json:"reset_token"`
+	VaultKey   []byte `json:"vault_key"`
+}
+
+// ResetFinishRequest consumes a reset token, installs a new password verifier
+// and wrapped vault key, and registers a new device on the account.
+type ResetFinishRequest struct {
+	ResetToken      string `json:"reset_token"`
+	Salt            []byte `json:"salt"`
+	KDF             string `json:"kdf"`
+	NewProof        string `json:"new_proof"`
+	WrappedVaultKey []byte `json:"wrapped_vault_key"`
+	DeviceName      []byte `json:"device_name,omitempty"`
+	DeviceKind      string `json:"device_kind,omitempty"`
+}
+
+// NormalizeEmail trims surrounding whitespace and lowercases an email address.
+func NormalizeEmail(e string) string {
+	return strings.ToLower(strings.TrimSpace(e))
+}
+
+// ValidEmail reports whether e is a plausible normalized email address without
+// whitespace, control characters, or angle brackets.
+func ValidEmail(e string) bool {
+	if len(e) < 3 || len(e) > 254 {
+		return false
+	}
+	for i := 0; i < len(e); i++ {
+		c := e[i]
+		if c <= 0x20 || c >= 0x7f || c == '<' || c == '>' {
+			return false
+		}
+	}
+	local, domain, ok := strings.Cut(e, "@")
+	if !ok || strings.Contains(domain, "@") {
+		return false
+	}
+	if len(local) == 0 || len(local) > 64 || len(domain) < 3 || len(domain) > 253 {
+		return false
+	}
+	if !strings.Contains(domain, ".") || strings.HasPrefix(domain, ".") || strings.HasSuffix(domain, ".") {
+		return false
+	}
+	for _, label := range strings.Split(domain, ".") {
+		if len(label) == 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// ValidEmailCode reports whether code is exactly 6 ASCII digits.
+func ValidEmailCode(code string) bool {
+	if len(code) != 6 {
+		return false
+	}
+	for i := 0; i < 6; i++ {
+		if code[i] < '0' || code[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // NormalizeUsername trims surrounding space and lowercases a username.

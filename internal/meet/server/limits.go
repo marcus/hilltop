@@ -96,3 +96,22 @@ const (
 	DeviceKindBytes  = 32
 	PairingNoteBytes = 4 << 10
 )
+
+// Email recovery.
+const (
+	// Both 6-digit verification/reset codes and one-time reset tokens expire quickly.
+	EmailCodeLife  = 10 * time.Minute
+	ResetTokenLife = 10 * time.Minute
+	// Failed guesses allowed per code before it is invalidated and deleted.
+	EmailCodeMaxAttempts = 5
+	// Rate limits for starting and verifying email recovery codes.
+	EmailStartsPerHour              = 10
+	EmailStartsPerAccountPerHour    = 5
+	EmailConfirmsPerTenMinutes      = 15
+	EmailConfirmsPerDeviceTenMin    = 10
+	ResetStartsPerTenMinutes        = 10
+	ResetStartsPerIDPerTenMinutes   = 5
+	ResetVerifiesPerTenMinutes      = 15
+	ResetVerifiesPerIDPerTenMinutes = 10
+	ResetFinishesPerTenMinutes      = 10
+)

@@ -51,6 +51,17 @@ CREATE TABLE IF NOT EXISTS pairings(
   expires_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS pairings_expires ON pairings(expires_at);
+CREATE TABLE IF NOT EXISTS email_codes(
+  id TEXT PRIMARY KEY,
+  purpose TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  email TEXT NOT NULL DEFAULT '',
+  code_hash TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS email_codes_expires ON email_codes(expires_at);
+CREATE INDEX IF NOT EXISTS email_codes_account ON email_codes(account_id, purpose);
 `
 
 // AccountStore covers account, device, vault, pairing and seat-ownership
@@ -75,6 +86,7 @@ type AccountStore interface {
 	WatchAccount(bearer string) (accountID, deviceID string, vaultVer, devicesRev int64, err error)
 	CreateChatAs(r proto.CreateChat, bearer string, now int64) (Change, error)
 	JoinAs(link string, r proto.JoinRequest, bearer string, now int64) (proto.JoinResponse, Change, error)
+	EmailStore
 }
 
 type authedDevice struct {
@@ -108,10 +120,15 @@ func migrateAccounts(db *sql.DB) error {
 		`ALTER TABLE seats ADD COLUMN account_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE seats ADD COLUMN ver INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE links ADD COLUMN device_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE accounts ADD COLUMN email TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE accounts ADD COLUMN recovery_vault_key BLOB`,
 	} {
 		if _, err := db.Exec(stmt); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 			return err
 		}
+	}
+	if _, err := db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS accounts_email ON accounts(email) WHERE email<>''`); err != nil {
+		return err
 	}
 	if _, err := db.Exec(`INSERT OR IGNORE INTO meta VALUES('fake_salt_key', ?)`, cryptokit.Token()); err != nil {
 		return err
@@ -447,6 +464,9 @@ func (d *DB) RemoveDevice(bearer, targetID string, r proto.RemoveDeviceRequest, 
 				np.Salt, newKDF, cryptokit.Hash(np.Proof), np.WrappedVaultKey, dev.accountID); err != nil {
 				return err
 			}
+			if _, err := tx.Exec(`DELETE FROM email_codes WHERE account_id=? AND purpose IN ('reset_code','reset_token')`, dev.accountID); err != nil {
+				return err
+			}
 		}
 		return nil
 	})
@@ -471,8 +491,11 @@ func (d *DB) ChangePassword(bearer string, r proto.ChangePasswordRequest, now in
 		if !proto.ValidID(r.Proof, 32) || !cryptokit.EqualHash(proofHash, cryptokit.Hash(r.Proof)) {
 			return refuse(proto.ErrNoMatch)
 		}
-		_, err = tx.Exec(`UPDATE accounts SET salt=?, kdf=?, proof_hash=?, wrapped_vault_key=? WHERE id=?`,
-			r.Salt, newKDF, cryptokit.Hash(r.NewProof), r.WrappedVaultKey, dev.accountID)
+		if _, err = tx.Exec(`UPDATE accounts SET salt=?, kdf=?, proof_hash=?, wrapped_vault_key=? WHERE id=?`,
+			r.Salt, newKDF, cryptokit.Hash(r.NewProof), r.WrappedVaultKey, dev.accountID); err != nil {
+			return err
+		}
+		_, err = tx.Exec(`DELETE FROM email_codes WHERE account_id=? AND purpose IN ('reset_code','reset_token')`, dev.accountID)
 		return err
 	})
 }

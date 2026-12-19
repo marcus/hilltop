@@ -112,7 +112,11 @@ Accounts and devices
   remove-device [ID] --from-json
                                Remove another device (optional password change).
   password --from-json         Change your account password.
-  Passwords and pairing URIs can be read from standard input (- or --from-json).
+  email [status|add|confirm|remove]
+                               Manage an optional recovery email.
+  reset-password start|finish --server URL IDENTIFIER
+                               Reset a forgotten password with an email code.
+  Passwords, codes and pairing URIs can be read from standard input (- or --from-json).
   See PROG COMMAND --help for exact JSON shapes and flags.
 
 Agents
@@ -767,6 +771,10 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		return removeDeviceCommand(ctx, c, a, stdin, stdout, show)
 	case "password":
 		return passwordCommand(ctx, c, a, stdin, stdout, show)
+	case "email":
+		return emailCommand(ctx, c, a, stdin, stdout, show)
+	case "reset-password":
+		return resetPasswordCommand(ctx, c, a, stdin, stdout, show)
 	case "forget":
 		if err := a.need(1, "forget CHAT"); err != nil {
 			return err
@@ -1097,9 +1105,16 @@ func serverCommand(ctx context.Context, a *args, stdin io.Reader, stdout io.Writ
 			return err
 		}
 		defer db.Close()
+		mailer, err := server.CloudflareMailerFromEnv()
+		if err != nil {
+			return &client.Error{Code: "email_config", Message: err.Error()}
+		}
 		s, err := server.New(db)
 		if err != nil {
 			return err
+		}
+		if mailer != nil {
+			s.Mailer = mailer
 		}
 		s.TrustProxy = a.flags["behind-proxy"] != ""
 		if v, given := a.flags["files-space"]; given {
@@ -1115,7 +1130,11 @@ func serverCommand(ctx context.Context, a *args, stdin io.Reader, stdout io.Writ
 		if err != nil {
 			return &client.Error{Code: "listen", Message: "Cannot listen on " + addr + "."}
 		}
-		fmt.Fprintf(stdout, "{\"listening\":%q}\n", "http://"+l.Addr().String())
+		if mailer != nil {
+			fmt.Fprintf(stdout, "{\"listening\":%q,\"email\":%q}\n", "http://"+l.Addr().String(), mailer.Describe())
+		} else {
+			fmt.Fprintf(stdout, "{\"listening\":%q}\n", "http://"+l.Addr().String())
+		}
 		sctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		return s.Serve(sctx, l)

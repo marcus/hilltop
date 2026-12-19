@@ -57,6 +57,7 @@ type Health struct {
 	Protocol int    `json:"protocol"`
 	Files    int64  `json:"files,omitempty"`
 	Accounts int    `json:"accounts,omitempty"`
+	Email    bool   `json:"email,omitempty"`
 }
 
 // Pieces is how many pieces a file of this size is sent in. An empty file is

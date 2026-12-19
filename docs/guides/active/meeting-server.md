@@ -55,7 +55,23 @@ Then open a link from a different network. If that is refused too, the flag is m
 
 ## What it holds
 
-The database holds sealed messages, sealed names, hashed credentials, and optional accounts with their active devices, password verifiers, sealed vaults, and short-lived QR pairing records. It holds no chat keys and no plaintext vault keys or passwords. Whoever has it learns which seats share a chat, which devices belong to an account, sizes and times, and nothing that was said. All account and device state lives in the same single `server.db` snapshot.
+The database holds sealed messages, sealed names, hashed credentials, and optional accounts with their active devices, password verifiers, sealed vaults, and short-lived QR pairing and email verification records. It holds no chat keys and no plaintext passwords. Unless a person opts in to email recovery, it holds no plaintext vault keys either; when they verify a recovery email, it stores a recovery copy of their vault key so a 6-digit email code can restore their chats. Whoever has it learns which seats share a chat, which devices belong to an account, any verified recovery emails, sizes and times, and nothing that was said. All account, device, and recovery state lives in the same single `server.db` snapshot. Restores clear all pending email codes and reset tokens along with pairing sessions.
+
+## Email recovery (optional)
+
+Password reset by email uses Cloudflare Email Sending. Set these environment variables when running `hilltop server run`:
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `CLOUDFLARE_ACCOUNT_ID` | Yes (with the other two) | Cloudflare account ID for the Email Sending API. |
+| `CLOUDFLARE_EMAIL_API_TOKEN` | Yes (with the other two) | API token with Email Sending permission. Never logged. |
+| `CLOUDFLARE_EMAIL_FROM` | Yes (with the other two) | Sender email address on a verified domain. |
+| `HILLTOP_EMAIL_FROM_NAME` | No | Sender display name. Defaults to `Hilltop`. |
+| `HILLTOP_EMAIL_REPLY_TO` | No | Optional reply-to email address (plain string). |
+
+If none of the three required variables are set, the server starts normally with email recovery disabled (`GET /v1/health` omits `email`, and email endpoints return `503 email_unavailable`). If only some of the three are set, `server run` exits at startup naming the missing variables.
+
+Server logs and error responses never include the API token, verification codes, or recipient addresses.
 
 ## Files
 

@@ -33,11 +33,15 @@ type Server struct {
 	Blobs                   Blobs
 	FilesSpace, DiskReserve int64
 	PieceTime               time.Duration
+	// Mailer sends optional verification and password-reset emails. Nil disables
+	// email recovery cleanly.
+	Mailer Mailer
 
 	epoch     string
 	hub       hub
 	transfers transfers
 	pieces    gate
+	mailWG    sync.WaitGroup
 	mu        sync.Mutex
 	rates     map[string]*rate
 }
@@ -58,7 +62,7 @@ func (s *Server) now() int64 { return s.Now().UnixMilli() }
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) {
-		h := proto.Health{Hilltop: "meeting-place", Protocol: 1, Accounts: 1}
+		h := proto.Health{Hilltop: "meeting-place", Protocol: 1, Accounts: 1, Email: s.Mailer != nil}
 		if s.FilesSpace > 0 {
 			h.Files = FileBytes
 		}
@@ -68,6 +72,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/accounts/login-params", s.loginParams)
 	mux.HandleFunc("POST /v1/accounts/login", s.login)
 	mux.HandleFunc("PUT /v1/accounts/password", s.changePassword)
+	mux.HandleFunc("GET /v1/accounts/email", s.getEmail)
+	mux.HandleFunc("POST /v1/accounts/email/start", s.startAddEmail)
+	mux.HandleFunc("POST /v1/accounts/email/confirm", s.confirmAddEmail)
+	mux.HandleFunc("DELETE /v1/accounts/email", s.removeEmail)
+	mux.HandleFunc("POST /v1/accounts/reset/start", s.startPasswordReset)
+	mux.HandleFunc("POST /v1/accounts/reset/verify", s.verifyPasswordReset)
+	mux.HandleFunc("POST /v1/accounts/reset/finish", s.finishPasswordReset)
 	mux.HandleFunc("GET /v1/devices", s.listDevices)
 	mux.HandleFunc("DELETE /v1/devices/current", s.signOutDevice)
 	mux.HandleFunc("DELETE /v1/devices/{id}", s.removeDevice)
@@ -123,6 +134,7 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 				defer cancel()
 				s.hub.closeAll()
 				h.Shutdown(sc)
+				s.mailWG.Wait()
 				return
 			case <-sweep.C:
 				s.Store.Sweep(s.now())
@@ -150,14 +162,18 @@ func status(code string) int {
 		return http.StatusForbidden
 	case proto.ErrLinkUsed, proto.ErrLinkRevoked, proto.ErrLinkExpired, proto.ErrFileGone, proto.ErrPairingExpired, proto.ErrPairingUsed:
 		return http.StatusGone
-	case proto.ErrConflict, proto.ErrRestored, proto.ErrUsernameTaken, proto.ErrStale, proto.ErrDevicesFull:
+	case proto.ErrConflict, proto.ErrRestored, proto.ErrUsernameTaken, proto.ErrStale, proto.ErrDevicesFull, proto.ErrEmailTaken:
 		return http.StatusConflict
 	case proto.ErrTooLarge, proto.ErrFull, proto.ErrFilesFull, proto.ErrChatFilesFull:
 		return http.StatusRequestEntityTooLarge
 	case proto.ErrLimited:
 		return http.StatusTooManyRequests
-	case proto.ErrBadRequest:
+	case proto.ErrBadRequest, proto.ErrInvalidCode:
 		return http.StatusBadRequest
+	case proto.ErrEmailUnavailable:
+		return http.StatusServiceUnavailable
+	case proto.ErrEmailFailed:
+		return http.StatusBadGateway
 	}
 	return http.StatusInternalServerError
 }

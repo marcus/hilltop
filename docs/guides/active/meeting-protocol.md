@@ -62,7 +62,7 @@ The server deletes a file 30 days after its post, and all of a chat's files with
 
 ## Operations
 
-A refusal is a non-200 answer `{"error":"<code>"}`. Codes: `not_found`, `removed`, `left`, `link_used`, `link_revoked`, `link_expired`, `forbidden`, `conflict`, `too_large`, `chat_full`, `rate_limited`, `bad_request`, `restored`, `file_gone`, `files_full`, `chat_files_full`, `device_removed`, `no_match`, `username_taken`, `stale`, `pairing_expired`, `pairing_used`, `devices_full`.
+A refusal is a non-200 answer `{"error":"<code>"}`. Codes: `not_found`, `removed`, `left`, `link_used`, `link_revoked`, `link_expired`, `forbidden`, `conflict`, `too_large`, `chat_full`, `rate_limited`, `bad_request`, `restored`, `file_gone`, `files_full`, `chat_files_full`, `device_removed`, `no_match`, `username_taken`, `stale`, `pairing_expired`, `pairing_used`, `devices_full`, `email_unavailable`, `email_taken`, `invalid_code`, `email_failed`.
 
 Any request about a chat from a caller with no seat in it gets the same `not_found`, whether or not the chat exists. A seat that left or was removed gets `left` or `removed`. A valid bearer token for a revoked device gets `403 device_removed`.
 
@@ -78,7 +78,7 @@ Any request about a chat from a caller with no seat in it gets the same `not_fou
 | `POST /v1/chats/{chat}/files` `{id, size}` | Starts an upload and returns `{next}`, the first piece the server needs. Repeating it finds where to carry on. `files_full` and `chat_files_full` mean there is no room. Messages still go. |
 | `PUT /v1/chats/{chat}/files/{file}/{n}` | Takes sealed piece `n` as raw bytes, in order. Returns `{next}`. |
 | `GET /v1/chats/{chat}/files/{file}/{n}` | Returns sealed piece `n` as raw bytes to a seat that may read the post. |
-| `GET /v1/health` | Returns `{hilltop, protocol, files?, accounts?}`. `files` is the largest file this server takes, in bytes. `accounts: 1` means the server supports accounts, devices, vault and QR pairing. |
+| `GET /v1/health` | Returns `{hilltop, protocol, files?, accounts?, email?}`. `files` is the largest file this server takes, in bytes. `accounts: 1` means the server supports accounts, devices, vault and QR pairing. `email: true` means email recovery is configured. |
 | `GET /v1/chats/{chat}/state` | Returns `{epoch, prev_epoch, base, head, rev, seat, seat_ver?, from, eldest, seats, links}`. |
 | `PUT /v1/chats/{chat}/seat` `{card?, marker?, on?}` | Replaces the caller's card or marker. When `on` is given and does not match the seat's `ver`, fails with `409 stale`. Returns `{ver}`. |
 | `PUT /v1/chats/{chat}/seats/{seat}/claim` `{sig}` | Signed by the seat's Ed25519 key (`hilltop/m1/claim`, chat, seat, account ID), attaches an existing single-device seat to the caller's account. Idempotent for the same account. |
@@ -101,7 +101,14 @@ Usernames are 3 to 30 lowercase ASCII characters from `a-z0-9._-`. Passwords are
 | `GET /v1/devices` | Lists active devices for the caller's account (`{devices, devices_rev}`). |
 | `DELETE /v1/devices/current` | Passwordless self sign-out. Revokes the current device, closes its open links and closes its open streams immediately. |
 | `DELETE /v1/devices/{id}` `{proof, new_password?}` | Removes another device (requiring the current password proof) and optionally updates the password verifier and wrapped `vault_key` in the same transaction. Closes its open links and streams immediately. |
-| `PUT /v1/accounts/password` `{proof, salt, kdf, new_proof, wrapped_vault_key}` | Changes the account password after verifying the current proof. |
+| `PUT /v1/accounts/password` `{proof, salt, kdf, new_proof, wrapped_vault_key}` | Changes the account password after verifying the current proof. Clears any pending reset codes or tokens. |
+| `GET /v1/accounts/email` | Returns `{email?, enabled}`: the account's verified recovery email (if set) and whether email sending is configured on the server. |
+| `POST /v1/accounts/email/start` `{email}` | Emails a fresh 6-digit verification code (10-minute expiry). Returns `409 email_taken` if another account owns the email, `503 email_unavailable` if email is disabled, or `502 email_failed` if delivery fails. |
+| `POST /v1/accounts/email/confirm` `{email, code, vault_key}` | Checks the 6-digit code (SHA-256 hashed, max 5 failed attempts, 10-minute expiry), saves the normalized `email` and 32-byte `recovery_vault_key`, deletes pending codes, and returns `{email}`. Returns `400 invalid_code` on wrong/expired code. |
+| `DELETE /v1/accounts/email` | Removes the account's recovery email, sets `recovery_vault_key` to `NULL`, and deletes all pending email codes and reset tokens for the account. Works even when email sending is disabled. |
+| `POST /v1/accounts/reset/start` `{identifier}` | Unauthenticated. `identifier` is a username or email. If it matches an account with a verified email and `recovery_vault_key`, sends a fresh 6-digit reset code asynchronously. Returns identical `200 OK {}` whether or not the identifier exists or has recovery email (unless rate-limited or `503 email_unavailable`). |
+| `POST /v1/accounts/reset/verify` `{identifier, code}` | Unauthenticated. Checks the 6-digit reset code (constant-time hash, max 5 attempts, 10-minute expiry), consumes it, creates a one-time 10-minute `reset_token`, and returns `{account_id, username, reset_token, vault_key}`. Any mismatch, unknown identifier, or missing recovery email returns `401 no_match`. |
+| `POST /v1/accounts/reset/finish` `{reset_token, salt, kdf, new_proof, wrapped_vault_key, device_name?, device_kind?}` | Unauthenticated. Consumes `reset_token`, validates Argon2id parameters, updates password verifier and wrapped `vault_key`, creates a new device, and returns the same response as login. Invalid or expired tokens return `401 no_match`. |
 | `GET /v1/vault` | Returns `{vault?, vault_ver}`. |
 | `PUT /v1/vault` `{vault, on?}` | Replaces the sealed vault (up to 2 MiB). When `on` is given and does not match `vault_ver`, returns `409 stale`. Returns `{vault_ver}`. |
 | `POST /v1/pairings` `{id, code_hash}` | Opens a 2-minute QR pairing session (`{id, expires_at}`). `id` and `code` are derived from a 32-byte random secret with HKDF-SHA256 (`hilltop/m1/pair/id`, `hilltop/m1/pair/code`, `hilltop/m1/pair/note`). |

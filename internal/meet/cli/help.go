@@ -403,6 +403,66 @@ standard input and rotates credentials on any third-party servers.
 Change your account password. Reads {"password":"…","new_password":"…"} from
 standard input.`,
 	},
+	"email": {
+		help: `Usage:
+  PROG email [status]
+  PROG email add EMAIL
+  PROG email confirm [EMAIL] [--from-json]
+  PROG email remove
+
+Manage the optional recovery email on your account. Adding an email stores a
+recovery copy of your vault key on the server so a 6-digit reset code can
+restore your chats. Remove it at any time. See PROG email SUBCOMMAND --help.`,
+	},
+	"email status": {
+		help: `Usage: PROG email [status] [--json]
+
+Show your account's recovery email and whether this server supports email recovery.`,
+	},
+	"email add": {
+		help: `Usage: PROG email add EMAIL [--json]
+
+Send a 6-digit verification code to EMAIL to turn on password reset recovery.`,
+	},
+	"email confirm": {
+		flags: []string{"from-json"},
+		help: `Usage: PROG email confirm [EMAIL] [--from-json] [--json]
+
+Confirm the 6-digit code sent to EMAIL and enable password reset recovery.
+Codes are read from standard input (never from arguments):
+  --from-json  Read {"email":"…","code":"…"} from standard input.`,
+	},
+	"email remove": {
+		help: `Usage: PROG email remove [--json]
+
+Remove your recovery email and delete the server's recovery copy of your vault
+key and any pending verification or reset codes.`,
+	},
+	"reset-password": {
+		flags: []string{"server", "device", "kind", "from-json"},
+		help: `Usage:
+  PROG reset-password start --server URL IDENTIFIER
+  PROG reset-password finish --server URL [IDENTIFIER] [--device NAME] [--kind KIND] [--from-json]
+
+Reset a forgotten password using a 6-digit email code. IDENTIFIER is your
+username or recovery email. See PROG reset-password SUBCOMMAND --help.`,
+	},
+	"reset-password start": {
+		flags: []string{"server"},
+		help: `Usage: PROG reset-password start --server URL IDENTIFIER [--json]
+
+Ask the server to email a 6-digit password reset code if IDENTIFIER matches an
+account with a recovery email. Returns the same answer either way.`,
+	},
+	"reset-password finish": {
+		flags: []string{"server", "device", "kind", "from-json"},
+		help: `Usage: PROG reset-password finish --server URL [IDENTIFIER] [--device NAME] [--kind KIND] [--from-json] [--json]
+
+Verify the 6-digit reset code, set a new password, sign in this device, and
+merge any existing local chats. Secrets are read from standard input:
+  --from-json  Read {"code":"…","new_password":"…","server":"…","identifier":"…","device_name":"…","device_kind":"…"}.
+  Without --from-json, reads the code on line 1 and the new password on line 2.`,
+	},
 	"listen": {
 		flags: []string{"wake-me", "wakes", "once", "timeout", "wake-delay", "until-eof"},
 		help: `Usage:
@@ -427,7 +487,7 @@ func specFor(pos []string) (key string, spec cmdSpec, ok bool) {
 	if len(pos) == 0 {
 		return "", cmdSpec{}, false
 	}
-	if (pos[0] == "server" || pos[0] == "account" || pos[0] == "pair") && len(pos) > 1 {
+	if (pos[0] == "server" || pos[0] == "account" || pos[0] == "pair" || pos[0] == "email" || pos[0] == "reset-password") && len(pos) > 1 {
 		key = pos[0] + " " + pos[1]
 		spec, ok = commandSpecs[key]
 		return key, spec, ok
