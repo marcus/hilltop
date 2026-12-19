@@ -198,8 +198,9 @@ import XCTest
         store.stopAdding(to: "kart")
         XCTAssertNil(store.files.adding["kart"])
         await wait("the words go with what was there") { store.messages["kart"]?.last?.files?.map(\.name) == ["notes.txt"] && store.waiting(in: "kart").isEmpty }
+        // They show at once, and have gone a moment later.
+        await wait("nothing is on its way any more") { !store.isSending }
         XCTAssertNil(store.problem)
-        XCTAssertFalse(store.isSending)
         store.attach([.file(notes)])
         await wait("the next one doesn't wait for them") { store.waiting(in: "kart").count == 1 }
         await gate.open(); await sending.value

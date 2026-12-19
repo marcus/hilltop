@@ -38,7 +38,7 @@ public final class FileShelf {
     /// One picture can be on screen in the chat and in a thread.
     private struct Spot: Hashable { let file: Attachment.ID; var thread: Message.ID? }
     @ObservationIgnored private var visible: Set<Spot> = []
-    private func isVisible(_ id: Attachment.ID) -> Bool { visible.contains { $0.file == id } }
+    func isVisible(_ id: Attachment.ID) -> Bool { visible.contains { $0.file == id } }
     /// The one being looked at closely.
     @ObservationIgnored private var closeUp: Attachment.ID?
     @ObservationIgnored private var failed: [Attachment.ID: Want] = [:]
