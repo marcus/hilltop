@@ -83,13 +83,22 @@ import XCTest
         clock.now = start.addingTimeInterval(-60)
         try await source.say("Are you there?", as: robin, in: "kart")
         await wait("the line above words that arrive late") { store.newFrom["kart"] == after && read() ?? 0 > after }
+        // The next one was missed as well. The line stays above the first.
+        let one = try XCTUnwrap(read())
+        try await source.say("The corner is fixed.", as: robin, in: "kart")
+        await wait("the second is read") { read() ?? 0 > one }
+        XCTAssertEqual(store.newFrom["kart"], after)
         let late = try XCTUnwrap(read())
         store.stop(); store.isWatching = false
         clock.now = start.addingTimeInterval(60)
         try await source.say("Back yet?", as: robin, in: "kart")
         store.now = { start.addingTimeInterval(120) }; store.isWatching = true
         await store.run()
-        await wait("the line above words from while it was away") { store.newFrom["kart"] == late }
+        await wait("the line above words from while it was away") { store.newFrom["kart"] == late && read() ?? 0 > late }
+        let two = try XCTUnwrap(read())
+        try await source.say("It’s in build 49.", as: robin, in: "kart")
+        await wait("the late one is read") { read() ?? 0 > two }
+        XCTAssertEqual(store.newFrom["kart"], late)
     }
     private final class Clock: @unchecked Sendable { var now = Date(timeIntervalSince1970: 1_800_000_000) }
 

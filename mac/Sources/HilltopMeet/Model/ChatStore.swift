@@ -197,8 +197,9 @@ public final class ChatStore {
 
     /// What was said while nobody was listening starts below a line, also in the chat that was open all along.
     /// It can come with the list or one by one after you're back, so what counts is when it was said.
+    /// The first one puts the line there, and it stays while the rest arrive and are read.
     private func markMissed() {
-        guard let chat = selected, chat.isActive, chat.unread > 0, let me = chat.me,
+        guard let chat = selected, chat.isActive, newFrom[chat.id] == nil, chat.unread > 0, let me = chat.me,
               let first = messages[chat.id]?.first(where: { ($0.pos ?? 0) > me.readTo && $0.isTalk && $0.from?.isMe != true }), first.date < cameBack else { return }
         newFrom[chat.id] = me.readTo
     }
