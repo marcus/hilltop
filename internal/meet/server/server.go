@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -193,14 +194,24 @@ type rate struct {
 	n     int
 }
 
+// address is what limits count by: an IPv4 address, or the /64 network an IPv6
+// address is in, since that is the least one caller is given.
 func (s *Server) address(r *http.Request) string {
+	host, _, _ := net.SplitHostPort(r.RemoteAddr)
 	if s.TrustProxy {
 		if parts := strings.Split(r.Header.Get("X-Forwarded-For"), ","); parts[len(parts)-1] != "" {
-			return strings.TrimSpace(parts[len(parts)-1])
+			host = strings.TrimSpace(parts[len(parts)-1])
 		}
 	}
-	host, _, _ := net.SplitHostPort(r.RemoteAddr)
-	return host
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return host
+	}
+	if ip = ip.Unmap().WithZone(""); ip.Is6() {
+		network, _ := ip.Prefix(64)
+		return network.String()
+	}
+	return ip.String()
 }
 
 // over reports whether this address has used up a limit. With add it also

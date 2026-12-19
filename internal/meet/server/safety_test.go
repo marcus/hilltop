@@ -591,6 +591,37 @@ func TestLimitsCountFailedLinkAttempts(t *testing.T) {
 	}
 }
 
+// One caller has a whole IPv6 network, so it counts as one. An IPv4 address is
+// itself, also when it is written as IPv6.
+func TestLimitsCountANetworkAsOne(t *testing.T) {
+	s := &Server{TrustProxy: true}
+	from := func(x string) string {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Header.Set("X-Forwarded-For", x)
+		return s.address(r)
+	}
+	for _, x := range []struct {
+		a, b string
+		same bool
+	}{
+		{"2001:db8:1:2::9", "2001:db8:1:2:ffff:1:2:3", true},
+		{"2001:db8:1:2::9", "2001:db8:1:3::9", false},
+		{"198.51.100.1", "::ffff:198.51.100.1", true},
+		{"::ffff:198.51.100.1", "::ffff:198.51.100.2", false},
+		{"198.51.100.1", "198.51.100.2", false},
+		{"one", "other", false},
+	} {
+		if got := from(x.a) == from(x.b); got != x.same {
+			t.Errorf("%s and %s count as one: %v", x.a, x.b, got)
+		}
+	}
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "[fe80::1%en0]:4000"
+	if got := (&Server{}).address(r); got != "fe80::/64" {
+		t.Errorf("without a proxy: %q", got)
+	}
+}
+
 // Only seats hold streams open. A stream that names nothing its caller may
 // watch is answered and closed, and one address cannot take every stream.
 func TestStreamsAreForSeats(t *testing.T) {

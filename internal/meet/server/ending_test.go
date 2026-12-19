@@ -214,3 +214,156 @@ func TestRemovingSomeoneAlwaysWorksAfterARestore(t *testing.T) {
 		}
 	}
 }
+
+// Someone who had been removed is back for a moment on a restored server. The
+// removal, once it is given back, also ends whoever they let in meanwhile.
+func TestARestoreLetsNobodyInThroughSomeoneRemoved(t *testing.T) {
+	w := newWorld(t)
+	robin := w.start()
+	sam, lee := w.mustJoin(robin, "all"), w.mustJoin(robin, "all")
+	early := w.mustJoin(lee, "all") // before the snapshot, and welcome
+	restore := w.snapshot(w.dir())
+	if code := w.end(robin, lee.id); code != "" {
+		t.Fatal(code)
+	}
+	removal := w.isOut(robin, lee, proto.Removed)
+	restore()
+
+	guest := w.mustJoin(lee, "all")
+	friend := w.mustJoin(guest, "all")
+	passing := w.mustJoin(lee, "all")
+	stayed := w.mustJoin(passing, "all")
+	if code := w.end(passing, passing.id); code != "" { // gone, and whoever they let in is not
+		t.Fatal(code)
+	}
+	pat := w.mustJoin(sam, "now")
+	links := [][]byte{w.invite(lee, "all"), w.invite(guest, "all"), w.invite(friend, "all")}
+	for range 2 { // once more changes nothing
+		if code := w.replay(sam, removal); code != "" {
+			t.Fatal(code)
+		}
+	}
+	for who, p := range map[string]*who{"Lee": lee, "a guest": guest, "the guest's guest": friend, "the guest of one who left": stayed} {
+		if _, code := w.log(p, 0); code != proto.ErrRemoved {
+			t.Errorf("%s reads the chat: %q", who, code)
+		}
+	}
+	for i, l := range links {
+		if code, _ := w.join(l, w.newSeat(robin.chat, robin.key)); code != proto.ErrLinkRevoked {
+			t.Errorf("link %d answers %q", i, code)
+		}
+	}
+	for who, p := range map[string]*who{"Robin": robin, "Sam": sam, "whoever Lee let in before": early, "Sam's guest": pat} {
+		if _, code := w.log(p, 0); code != "" {
+			t.Errorf("%s is out: %q", who, code)
+		}
+	}
+}
+
+// Whoever was removed can't keep a guest in by leaving before the removal is
+// given back. And nobody can use a removal from after the restore to end guests
+// who were meant to stay.
+func TestARemovalEndsGuestsOnlyAfterARestore(t *testing.T) {
+	w := newWorld(t)
+	robin := w.start()
+	sam, lee := w.mustJoin(robin, "all"), w.mustJoin(robin, "all")
+	restore := w.snapshot(w.dir())
+	if code := w.end(robin, lee.id); code != "" {
+		t.Fatal(code)
+	}
+	removal := w.isOut(robin, lee, proto.Removed)
+	restore()
+	guest := w.mustJoin(lee, "all")
+	if code := w.end(lee, lee.id); code != "" {
+		t.Fatal(code)
+	}
+	if code := w.replay(robin, removal); code != "" {
+		t.Fatal(code)
+	}
+	w.isOut(robin, lee, proto.Left)
+	if _, code := w.log(guest, 0); code != proto.ErrRemoved {
+		t.Errorf("Lee left first, and the guest reads the chat: %q", code)
+	}
+
+	pat := w.mustJoin(sam, "all")
+	if code := w.end(robin, sam.id); code != "" {
+		t.Fatal(code)
+	}
+	if code := w.replay(pat, w.isOut(robin, sam, proto.Removed)); code != "" {
+		t.Fatal(code)
+	}
+	max := w.mustJoin(robin, "all")
+	if code := w.replay(max, w.isOut(robin, sam, proto.Removed)); code != "" {
+		t.Fatal(code)
+	}
+	if _, code := w.log(pat, 0); code != "" {
+		t.Errorf("Sam was removed today, and Sam's guest is out: %q", code)
+	}
+}
+
+// Leaving is nobody's removal. Whoever the one who left let in stays.
+func TestARestoreKeepsTheGuestsOfSomeoneWhoLeft(t *testing.T) {
+	w := newWorld(t)
+	robin := w.start()
+	lee := w.mustJoin(robin, "all")
+	restore := w.snapshot(w.dir())
+	if code := w.end(lee, lee.id); code != "" {
+		t.Fatal(code)
+	}
+	leaving := w.isOut(robin, lee, proto.Left)
+	restore()
+	guest := w.mustJoin(lee, "all")
+	if code := w.replay(robin, leaving); code != "" {
+		t.Fatal(code)
+	}
+	w.isOut(robin, lee, proto.Left)
+	if _, code := w.log(guest, 0); code != "" {
+		t.Errorf("Lee's guest is out: %q", code)
+	}
+}
+
+// Leaving and removing oneself are signed with the same words. Nobody can turn
+// the longest-standing member's leaving into a removal, and their guests out.
+func TestALeavingIsNoRemoval(t *testing.T) {
+	w := newWorld(t)
+	robin := w.start()
+	sam := w.mustJoin(robin, "all")
+	restore := w.snapshot(w.dir())
+	if code := w.end(robin, robin.id); code != "" {
+		t.Fatal(code)
+	}
+	leaving := w.isOut(sam, robin, proto.Left)
+	restore()
+	guest := w.mustJoin(robin, "all")
+	turned := leaving
+	turned.Kind, turned.By = proto.Removed, robin.id
+	for range 2 { // before and after Robin is out
+		if code := w.replay(sam, turned, leaving, turned); code != "" {
+			t.Fatal(code)
+		}
+	}
+	w.isOut(sam, robin, proto.Left)
+	if _, code := w.log(guest, 0); code != "" {
+		t.Errorf("Robin's guest is out: %q", code)
+	}
+}
+
+// A removal can leave a chat with nobody in it. Then the chat is over.
+func TestARemovalGivenBackCanEndTheChat(t *testing.T) {
+	w := newWorld(t)
+	robin := w.start()
+	w.snapshot(w.dir())()
+	guest := w.mustJoin(robin, "all")
+	if code := w.end(robin, robin.id); code != "" {
+		t.Fatal(code)
+	}
+	sig, _ := proto.SignEnd(guest.private, guest.chat, guest.id, robin.id)
+	removal := proto.Entry{ID: cryptokit.ID(), Kind: proto.Removed, Seat: robin.id, By: guest.id, At: 1, Sig: sig}
+	c, err := w.s.Store.Replay(guest.chat, guest.cred, []proto.Entry{removal}, 1)
+	if err != nil || !c.Deleted { // its files go with it
+		t.Errorf("the chat is over: %v %v", c.Deleted, err)
+	}
+	if _, code := w.log(guest, 0); code != proto.ErrNotFound {
+		t.Errorf("the chat answers %q", code)
+	}
+}

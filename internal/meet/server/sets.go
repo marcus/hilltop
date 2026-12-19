@@ -454,8 +454,9 @@ func leftBy(tx *sql.Tx, x proto.Shown, ids []string, query string) (out []left, 
 	return out, rows.Err()
 }
 
-// endGuest ends a seat that was let in since the server was restored, and
-// those it let in. Nobody signs this, because it is the server that learned it.
+// endGuest ends a seat that was let in since the server was restored, if it is
+// still in, and those it let in since. Nobody signs this, because it is the
+// server that learned it.
 func endGuest(tx *sql.Tx, chat, guest, host string, now int64) (c Change, err error) {
 	rows, err := tx.Query(`WITH RECURSIVE g(id, by) AS (
 		SELECT id, invited_by FROM seats WHERE chat=?1 AND id=?2

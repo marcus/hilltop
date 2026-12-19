@@ -113,7 +113,7 @@ A snapshot is older than what people have seen, so a restore goes back in time. 
 
 Know these limits:
 
-- Until the first app that saw a removal reconnects, the restored server does not know about it, and a removed seat that kept its credential could read and post in that chat. The removal is replayed before any later message, so nothing said after the removal is exposed. This window is the price of hourly snapshots. Shorter intervals shrink the chance, and continuous replication of the database would close it.
+- Until the first app that saw a removal reconnects, the restored server does not know about it, and a removed seat that kept its credential could read and post in that chat. The removal is replayed before any later message, so nothing said after the removal is exposed. Anyone the removed person let in meanwhile goes with them. This window is the price of hourly snapshots. Shorter intervals shrink the chance, and continuous replication of the database would close it.
 - A member who left after the snapshot and whose app never runs again is shown as a member until another app that saw them leave reconnects.
 - Messages that no surviving app holds are gone.
 - Files are not in the snapshot. Whoever opened one still has it. Anyone else is told to ask the sender for it again.

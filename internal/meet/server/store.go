@@ -708,7 +708,8 @@ func (d *DB) ended(c Change, err error) {
 // comes with, so nothing else can stand in for it. A leaving needs the leaver's
 // signature, and a removal that of whoever is the longest-standing seat at that
 // point in the replay, so nobody can use a restore to remove someone they could
-// not have removed before. A join cannot be proved again and is skipped.
+// not have removed before. A removal also ends whoever that seat let in since
+// the restore. A join cannot be proved again and is skipped.
 func (d *DB) Replay(chat, cred string, entries []proto.Entry, now int64) (c Change, err error) {
 	err = d.tx(func(tx *sql.Tx) error {
 		if _, err := member(tx, chat, cred); err != nil {
@@ -744,20 +745,34 @@ func (d *DB) Replay(chat, cred string, entries []proto.Entry, now int64) (c Chan
 			case proto.Left, proto.Removed:
 				by := e.Seat
 				if e.Kind == proto.Removed {
-					by = e.By
+					if by = e.By; by == e.Seat {
+						continue // a leaving, signed with the same words
+					}
 				}
 				var state string
-				if tx.QueryRow(`SELECT state FROM seats WHERE chat=? AND id=?`, chat, e.Seat).Scan(&state) != nil || state != "in" {
+				if tx.QueryRow(`SELECT state FROM seats WHERE chat=? AND id=?`, chat, e.Seat).Scan(&state) != nil {
+					continue
+				}
+				// Someone who was removed may have left again since the restore.
+				if state != "in" && (e.Kind != proto.Removed || state != proto.Left) {
 					continue
 				}
 				if !proto.EndSigned(e.Sig, chat, by, e.Seat) || (e.Kind == proto.Removed && eldest(tx, chat) != by) {
 					continue
 				}
-				ch, err := end(tx, chat, e.Seat, by, e.Sig, at)
-				if err != nil {
-					return err
+				var ch Change
+				if state == "in" {
+					if ch, err = end(tx, chat, e.Seat, by, e.Sig, at); err != nil {
+						return err
+					}
+					c.Ended, c.Reason = append(c.Ended, ch.Ended...), ch.Reason
 				}
-				c.Ended, c.Reason = append(c.Ended, ch.Ended...), ch.Reason
+				if e.Kind == proto.Removed && !ch.Deleted {
+					if ch, err = endGuest(tx, chat, e.Seat, by, now); err != nil {
+						return err
+					}
+					c.Ended, c.Reason = append(c.Ended, ch.Ended...), ch.Reason
+				}
 				if ch.Deleted {
 					c.Deleted, c.Chat = true, chat
 					return nil
