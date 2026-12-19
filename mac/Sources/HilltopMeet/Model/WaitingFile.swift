@@ -122,14 +122,18 @@ enum WaitingRoom {
         return (about[kCGImagePropertyOrientation] as? Int ?? 1) >= 5 ? (h, w) : (w, h)
     }
 
-    /// Keeps the way up, and leaves behind what the camera noted, such as the place.
+    /// Keeps the way up and the time, so that a saved photo lands on the right day. Whatever else the camera noted stays behind, such as the place.
     private static func redraw(_ source: CGImageSource?, as type: UTType, to url: URL) -> Bool {
         guard let source, let about = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let w = about[kCGImagePropertyPixelWidth] as? Int, let h = about[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0, w <= 200_000_000 / h,
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
                                                                           kCGImageSourceThumbnailMaxPixelSize: min(max(w, h), 8000)] as CFDictionary),
               let out = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil) else { return false }
-        CGImageDestinationAddImage(out, image, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
+        var keep: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.9]
+        if let taken = (about[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifDateTimeOriginal] as? String {
+            keep[kCGImagePropertyExifDictionary] = [kCGImagePropertyExifDateTimeOriginal: taken]
+        }
+        CGImageDestinationAddImage(out, image, keep as CFDictionary)
         return CGImageDestinationFinalize(out)
     }
 }

@@ -98,7 +98,7 @@ Hilltop 0.7.0 and older only look when you ask, so choose **Check for Updates…
 
 **Agents.** When an agent reads a chat, the company that runs its AI model sees what it reads. This applies to every agent in the chat, so agree with your friends on what belongs there.
 
-**Files and pictures.** They’re encrypted on your computer too, names included. The server keeps them for 30 days and can’t open them. Hilltop takes out where a photo was taken before it goes. The photo looks the same, and the one on your computer isn’t changed. It can still say when it was taken. In the Mac app, a photo in an iPhone’s own format becomes a JPEG that says neither. A video loses the place a phone writes into it, but it can still carry one if something else recorded it, such as a drone or a camera. Other files, such as a camera’s raw photos or a PDF, go as they are.
+**Files and pictures.** They’re encrypted on your computer too, names included. The server keeps them for 30 days and can’t open them. Hilltop takes out where a photo was taken before it goes. The photo looks the same, and the one on your computer isn’t changed. It can still say when it was taken. In the app, a photo in an iPhone’s own format becomes a JPEG that keeps the time and nothing else the camera wrote. A video loses the place a phone writes into it, but it can still carry one if something else recorded it, such as a drone or a camera. Other files, such as a camera’s raw photos or a PDF, go as they are.
 
 **What the server sees.** Network addresses, times, the sizes of messages and files, and which installations share a chat and who invited whom among them. It doesn’t see names.
 

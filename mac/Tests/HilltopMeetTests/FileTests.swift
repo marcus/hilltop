@@ -93,9 +93,11 @@ import XCTest
         XCTAssertEqual(try Data(contentsOf: store.place(file)).prefix(2), Data("PK".utf8))
     }
 
-    /// An iPhone photo becomes one everybody can open, the right way up and without where it was taken.
+    /// An iPhone photo becomes one everybody can open, the right way up. Of what the camera noted, it keeps only the time.
     func testIPhonePhotosAreConverted() async throws {
-        let photo = data(image(120, 80), .heic, [kCGImagePropertyOrientation: 6, kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 12.5, kCGImagePropertyGPSLatitudeRef: "N"]])
+        let photo = data(image(120, 80), .heic, [kCGImagePropertyOrientation: 6, kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 12.5, kCGImagePropertyGPSLatitudeRef: "N"],
+                                                      kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFModel: "Pixelbox 3"],
+                                                      kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: "2026:07:04 10:11:12", kCGImagePropertyExifOffsetTimeOriginal: "+05:45", kCGImagePropertyExifFNumber: 1.8]])
         let store = await ready()
         store.attach([.file(try write("IMG_0042.HEIC", photo)), .picture(data(image(60, 40), .tiff))]); await store.attached()
         let files = store.waiting(in: "kart")
@@ -105,6 +107,10 @@ import XCTest
         XCTAssertEqual(CGImageSourceGetType(made) as String?, UTType.jpeg.identifier)
         let about = CGImageSourceCopyPropertiesAtIndex(made, 0, nil) as? [CFString: Any]
         XCTAssertNil(about?[kCGImagePropertyGPSDictionary])
+        XCTAssertNil((about?[kCGImagePropertyTIFFDictionary] as? [CFString: Any])?[kCGImagePropertyTIFFModel])
+        let noted = about?[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        XCTAssertEqual(noted?[kCGImagePropertyExifDateTimeOriginal] as? String, "2026:07:04 10:11:12")
+        XCTAssertNil(noted?[kCGImagePropertyExifFNumber]); XCTAssertNil(noted?[kCGImagePropertyExifOffsetTimeOriginal])
         XCTAssertEqual(CGImageSourceGetType(CGImageSourceCreateWithURL(store.place(files[1]) as CFURL, nil)!) as String?, UTType.png.identifier)
     }
 
