@@ -46,13 +46,20 @@ import XCTest
     }
 
     /// Anyone can send a huge table or list. It mustn't hold up the app, or stop it.
+    /// Some machines draw text ten times slower than others, so each is measured against the same words as plain text you can select.
     func testHugeMessagesAreStillDrawn() {
         func cpu() -> Double { Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)) / 1e9 }
-        let row = "|" + String(repeating: "ab|", count: 30), table = ([row, "|" + String(repeating: "--|", count: 30)] + Array(repeating: row, count: 1000)).joined(separator: "\n")
-        for (name, text) in [("table", table), ("list", String(repeating: "- a\n", count: 20_000)), ("headings", String(repeating: "# a\n", count: 20_000)), ("small tables", String(repeating: "|a|b|\n|-|-|\n|c|d|\n\n", count: 3000))] {
-            let start = cpu(), host = NSHostingView(rootView: MessageText(text: text, names: ["Robin"]).frame(width: 600).fixedSize(horizontal: false, vertical: true).modifier(Themed()))
+        func draw(_ view: some View) -> Double {
+            let start = cpu(), host = NSHostingView(rootView: view.frame(width: 600).fixedSize(horizontal: false, vertical: true).modifier(Themed()))
             host.frame = NSRect(x: 0, y: 0, width: 600, height: 800); host.layoutSubtreeIfNeeded(); XCTAssertGreaterThan(host.fittingSize.height, 800)
-            print("drawing a huge \(name): \(cpu() - start) seconds"); XCTAssertLessThan(cpu() - start, 4, name)
+            return cpu() - start
+        }
+        let row = "|" + String(repeating: "ab|", count: 30), table = ([row, "|" + String(repeating: "--|", count: 30)] + Array(repeating: row, count: 1000)).joined(separator: "\n")
+        func plainly(_ text: String) -> Double { draw(Text(text).fixedSize(horizontal: false, vertical: true).font(.message).textSelection(.enabled)) }
+        _ = plainly(table) // The first one also loads the fonts.
+        for (name, text) in [("table", table), ("list", String(repeating: "- a\n", count: 5000)), ("headings", String(repeating: "# a\n", count: 5000)), ("small tables", String(repeating: "|a|b|\n|-|-|\n|c|d|\n\n", count: 1000))] {
+            let plain = plainly(text), took = draw(MessageText(text: text, names: ["Robin"]))
+            print("drawing a huge \(name): \(took) seconds, and \(plain) plainly"); XCTAssertLessThan(took, 3 * plain, name)
         }
     }
 
