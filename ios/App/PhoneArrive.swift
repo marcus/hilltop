@@ -149,13 +149,14 @@ private struct Start: View {
             Button("Have a link? Join a chat") { store.joining = .init(link: "") }
                 .font(.button).foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink)).frame(minHeight: 44)
             if store.isNew && !store.isSignedIn {
-                Button("I Already Use Hilltop") {
+                Button {
                     store.accountProblem = nil
                     store.arrivalMode = .menu
+                } label: {
+                    // Inside the button, so all of it takes a tap.
+                    Text("I Already Use Hilltop").font(.secondaryText.weight(.medium)).frame(minHeight: 44).contentShape(Rectangle())
                 }
-                .font(.secondaryText.weight(.medium))
                 .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
-                .frame(minHeight: 44)
             }
         }
         .onAppear {
