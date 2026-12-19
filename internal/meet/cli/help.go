@@ -314,7 +314,6 @@ Modes: everything, people, threads, mentions, nothing.
   --unsnooze                End a snooze now.`,
 	},
 	"account": {
-		flags: []string{"username", "device", "kind", "server", "from-json"},
 		help: `Usage:
   PROG account [status]
   PROG account create [--username NAME] [--device NAME] [--kind KIND] [--server URL] --from-json

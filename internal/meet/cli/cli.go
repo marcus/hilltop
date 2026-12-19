@@ -107,12 +107,12 @@ Accounts and devices
   sign-in --from-json          Sign in and merge existing local chats.
   sign-out                     Sign out this device (no password, offline-safe).
   devices                      List active devices on your account.
-  pair start|status|approve|join
+  pair start|status|approve|join [URI|-]
                                Add another device with a QR pairing code.
   remove-device [ID] --from-json
                                Remove another device (optional password change).
   password --from-json         Change your account password.
-  Passwords and pairing URIs are read from standard input, never arguments.
+  Passwords and pairing URIs can be read from standard input (- or --from-json).
   See PROG COMMAND --help for exact JSON shapes and flags.
 
 Agents

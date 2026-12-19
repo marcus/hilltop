@@ -115,7 +115,10 @@ func (c *Client) Sync(ctx context.Context, chat string) (offline bool) {
 		} else if refusal(err) == proto.ErrDeviceRemoved {
 			return false
 		}
-		c.rotatePendingCredentials(ctx)
+		c.claimUnclaimedChats(ctx)
+		if _, err := c.rotatePendingCredentials(ctx); refusal(err) == proto.ErrDeviceRemoved {
+			return false
+		}
 	}
 	chats, err := c.Store.Chats()
 	if err != nil {
@@ -195,6 +198,9 @@ func (c *Client) syncChat(ctx context.Context, id string, rev int64) (err error)
 			break
 		}
 	}
+	if refusal(err) == proto.ErrDeviceRemoved {
+		return err
+	}
 	if refusal(err) != "" {
 		return errOffline // a refusal nothing here knows how to act on
 	}
@@ -242,6 +248,9 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 	for {
 		var res proto.LogResponse
 		if err := c.in(ctx, ch, "GET", "/log?after="+strconv.FormatInt(ch.Cursor, 10), nil, &res); err != nil {
+			if refusal(err) == proto.ErrDeviceRemoved {
+				return err
+			}
 			if c.refusedThirdPartyRotated(ctx, ch, err) {
 				return errOffline
 			}
@@ -277,6 +286,9 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 	}
 	var st proto.StateResponse
 	if err := c.in(ctx, ch, "GET", "/state", nil, &st); err != nil {
+		if refusal(err) == proto.ErrDeviceRemoved {
+			return err
+		}
 		if c.refusedThirdPartyRotated(ctx, ch, err) {
 			return errOffline
 		}
@@ -357,7 +369,7 @@ func (c *Client) apply(ch *chatRow, entries []proto.Entry) error {
 		}
 		// Whoever joins next cannot see this entry, and the one who made it may
 		// have left by then. So every card passes it on.
-		return enqueue(tx, ch.ID, opSeat, "")
+		return enqueueCardSeat(tx, ch.ID)
 	})
 }
 
@@ -491,6 +503,9 @@ func (c *Client) flush(ctx context.Context, id string) error {
 		if refusal(err) == proto.ErrRestored {
 			return err
 		}
+		if refusal(err) == proto.ErrDeviceRemoved {
+			return err
+		}
 		if err != nil && c.refusedThirdPartyRotated(ctx, ch, err) {
 			return errOffline
 		}
@@ -498,6 +513,11 @@ func (c *Client) flush(ctx context.Context, id string) error {
 			return nil
 		}
 		if op == opLeave && (err == nil || refusal(err) != "") {
+			c.markVaultDirty(func(a *AccountState, ts int64) {
+				m := a.ChatMeta[ch.ID]
+				m.UpdatedAt = ts
+				a.ChatMeta[ch.ID] = m
+			})
 			return c.end(ch.ID, LeftIt)
 		}
 		problem, again := "", false
@@ -615,31 +635,104 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 	return nil
 }
 
-// sendSeat pushes this seat's card and read markers using optimistic concurrency
-// (on: seat_ver) when known. On 409 stale, it reloads state, merges read
-// positions (further read position wins per member and thread), and retries.
+// sendSeat pushes this seat's read markers (and card when changed locally) using
+// optimistic concurrency (on: seat_ver). For signed-in accounts with unknown
+// seat_ver (< 0), it fetches state first so On is always populated instead of
+// overwriting another device's update. On 409 stale, it merges remote markers
+// (further read position wins) and reconciles remote card state without
+// clobbering another device's newer card on marker-only updates.
 func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
+	signedHome := func(row *chatRow) bool {
+		acc := c.loadAccount()
+		return acc != nil && acc.HomeServer == row.Server && !acc.UnclaimedChats[row.ID]
+	}
+	reconcileRemote := func(row *chatRow, st *proto.StateResponse, includeCard bool) error {
+		var remoteMarker map[string]marks
+		var remoteCard *Card
+		for _, s := range st.Seats {
+			if s.ID != row.Seat {
+				continue
+			}
+			if s.Marker != nil {
+				if b, oerr := proto.Open(row.Key, *s.Marker, proto.ForMarker, row.ID, s.ID, ""); oerr == nil {
+					remoteMarker = openedMarks(b)
+				}
+			}
+			if s.Card != nil {
+				if b, oerr := proto.Open(row.Key, *s.Card, proto.ForCard, row.ID, s.ID, ""); oerr == nil {
+					var rc Card
+					if json.Unmarshal(b, &rc) == nil {
+						remoteCard = &rc
+					}
+				}
+			}
+			break
+		}
+		return c.Store.Update(func(tx *sql.Tx) error {
+			if len(remoteMarker) > 0 {
+				mergeOwnMarksTx(tx, row.ID, remoteMarker)
+			}
+			if remoteCard != nil && !includeCard {
+				if remoteCard.Person != "" {
+					tx.Exec(`UPDATE chats SET person=? WHERE id=? AND person<>''`, remoteCard.Person, row.ID)
+				}
+				if icon, ok := remoteCard.Icons[""]; ok {
+					tx.Exec(`UPDATE chats SET icon=? WHERE id=?`, icon, row.ID)
+				}
+				b, _ := json.Marshal(remoteCard)
+				tx.Exec(`INSERT INTO members(chat, seat, card, state) VALUES(?,?,?,'in') ON CONFLICT(chat, seat) DO UPDATE SET card=excluded.card`, row.ID, row.Seat, string(b))
+			}
+			_, e := tx.Exec(`UPDATE chats SET seat_ver=?, changed=changed+1 WHERE id=?`, st.SeatVer, row.ID)
+			return e
+		})
+	}
 	for range 5 {
 		fresh, err := c.Store.Chat(ch.ID)
 		if err != nil {
 			return err
 		}
 		ch = fresh
+		homeAcc := signedHome(ch)
+		sendCard := !homeAcc || ch.CardDirty > 0
+		cardVer := ch.CardDirty
+
+		// When signed in and seat_ver is not yet known, fetch state first so
+		// PUT /seat always carries an optimistic concurrency version.
+		if homeAcc && ch.SeatVer < 0 {
+			var st proto.StateResponse
+			if gerr := c.in(ctx, ch, "GET", "/state", nil, &st); gerr != nil {
+				return gerr
+			}
+			if uerr := reconcileRemote(ch, &st, sendCard); uerr != nil {
+				return uerr
+			}
+			ch, err = c.Store.Chat(ch.ID)
+			if err != nil {
+				return err
+			}
+		}
+
 		var card, marker []byte
 		c.Store.View(func(tx *sql.Tx) error {
-			card, _ = json.Marshal(ownCard(tx, ch))
+			if sendCard {
+				card, _ = json.Marshal(ownCard(tx, ch))
+			}
 			marker = sealedMarks(ownMarks(tx, ch.ID))
 			return nil
 		})
-		sc, err := c.seal(ch, proto.ForCard, "", card)
-		if err != nil {
-			return err
+		req := proto.PutSeat{}
+		if sendCard {
+			sc, err := c.seal(ch, proto.ForCard, "", card)
+			if err != nil {
+				return err
+			}
+			req.Card = &sc
 		}
 		sm, err := c.seal(ch, proto.ForMarker, "", marker)
 		if err != nil {
 			return err
 		}
-		req := proto.PutSeat{Card: &sc, Marker: &sm}
+		req.Marker = &sm
 		if ch.SeatVer >= 0 {
 			on := ch.SeatVer
 			req.On = &on
@@ -648,6 +741,10 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 		err = c.in(ctx, ch, "PUT", "/seat", req, &res)
 		if err == nil {
 			return c.Store.Update(func(tx *sql.Tx) error {
+				if sendCard {
+					_, e := tx.Exec(`UPDATE chats SET seat_ver=?, card_dirty=CASE WHEN card_dirty=? THEN 0 ELSE card_dirty END WHERE id=?`, res.Ver, cardVer, ch.ID)
+					return e
+				}
 				_, e := tx.Exec(`UPDATE chats SET seat_ver=? WHERE id=?`, res.Ver, ch.ID)
 				return e
 			})
@@ -655,27 +752,13 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 		if refusal(err) != proto.ErrStale {
 			return err
 		}
-		// 409 stale: reload state, merge remote markers (max wins), and retry.
+		// 409 stale: reload state, merge remote markers (max wins), keep remote
+		// card intact on marker-only updates, and retry.
 		var st proto.StateResponse
 		if gerr := c.in(ctx, ch, "GET", "/state", nil, &st); gerr != nil {
 			return gerr
 		}
-		var remoteMarker map[string]marks
-		for _, s := range st.Seats {
-			if s.ID == ch.Seat && s.Marker != nil {
-				if b, oerr := proto.Open(ch.Key, *s.Marker, proto.ForMarker, ch.ID, s.ID, ""); oerr == nil {
-					remoteMarker = openedMarks(b)
-				}
-				break
-			}
-		}
-		if uerr := c.Store.Update(func(tx *sql.Tx) error {
-			if len(remoteMarker) > 0 {
-				mergeOwnMarksTx(tx, ch.ID, remoteMarker)
-			}
-			_, e := tx.Exec(`UPDATE chats SET seat_ver=?, changed=changed+1 WHERE id=?`, st.SeatVer, ch.ID)
-			return e
-		}); uerr != nil {
+		if uerr := reconcileRemote(ch, &st, sendCard); uerr != nil {
 			return uerr
 		}
 	}
@@ -705,8 +788,10 @@ func mergeOwnMarksTx(tx *sql.Tx, chatID string, remote map[string]marks) {
 }
 
 // refusedThirdPartyRotated checks whether a not_found on a third-party chat
-// happened because another device rotated the seat's credential. If so, it
-// adopts the rotated credential from the vault and asks the caller to retry.
+// may be caused by another device rotating the seat's credential. It returns
+// true when the caller must NOT mark the chat Gone (either because a rotated
+// credential was adopted, a rotation is pending, or the home server could not
+// be reached to check the vault).
 func (c *Client) refusedThirdPartyRotated(ctx context.Context, ch *chatRow, err error) bool {
 	if refusal(err) != proto.ErrNotFound {
 		return false
@@ -716,13 +801,21 @@ func (c *Client) refusedThirdPartyRotated(ctx context.Context, ch *chatRow, err 
 		return false
 	}
 	if _, perr := c.pullVault(ctx); perr != nil {
-		return false
+		// Home server unreachable or device removed: never mark third-party chat Gone.
+		return true
 	}
 	fresh, ferr := c.Store.Chat(ch.ID)
-	if ferr != nil {
-		return false
+	if ferr == nil && fresh.Credential != ch.Credential {
+		return true
 	}
-	return fresh.Credential != ch.Credential
+	if cur := c.loadAccount(); cur != nil {
+		for _, p := range cur.PendingRotations {
+			if p.Chat == ch.ID {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (c *Client) title(chat string) string {
@@ -756,6 +849,9 @@ func (c *Client) recover(ctx context.Context, ch *chatRow) (base int64, err erro
 		}
 	}
 	if err != nil {
+		if c.refusedThirdPartyRotated(ctx, ch, err) {
+			return 0, errOffline
+		}
 		return 0, err
 	}
 	if st.PrevEpoch == ch.Epoch {
@@ -769,6 +865,9 @@ func (c *Client) recover(ctx context.Context, ch *chatRow) (base int64, err erro
 		}
 		err := c.call(ctx, "POST", ch.Server, "/v1/chats/"+ch.ID+"/replay", bearer, proto.ReplayRequest{Entries: batch}, nil)
 		batch, size = nil, 0
+		if c.refusedThirdPartyRotated(ctx, ch, err) {
+			return errOffline
+		}
 		return err
 	}
 	var wires []string

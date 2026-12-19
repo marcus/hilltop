@@ -535,7 +535,7 @@ func (c *Client) everywhere(key, value string, change func(*sql.Tx, *chatRow) (b
 			if err := saveOwnCard(tx, ch); err != nil {
 				return err
 			}
-			if err := enqueue(tx, ch.ID, opSeat, ""); err != nil {
+			if err := enqueueCardSeat(tx, ch.ID); err != nil {
 				return err
 			}
 		}
@@ -1033,7 +1033,7 @@ func (c *Client) Bring(ctx context.Context, ref, agent, icon string) (*ChatView,
 		if err := saveOwnCard(tx, ch); err != nil {
 			return err
 		}
-		if err := enqueue(tx, ch.ID, opSeat, ""); err != nil {
+		if err := enqueueCardSeat(tx, ch.ID); err != nil {
 			return err
 		}
 		_, err = c.post(tx, ch, Body{Kind: "agent", Name: agent, Action: "brought"})
@@ -1071,7 +1071,7 @@ func (c *Client) SetIcon(ctx context.Context, ref, as, icon string) (*ChatView, 
 		if err := saveOwnCard(tx, ch); err != nil {
 			return err
 		}
-		return enqueue(tx, ch.ID, opSeat, "")
+		return enqueueCardSeat(tx, ch.ID)
 	})
 	if err != nil {
 		return nil, err
@@ -1104,7 +1104,7 @@ func (c *Client) Dismiss(ctx context.Context, ref, agent string) (*ChatView, err
 		if err := saveOwnCard(tx, ch); err != nil {
 			return err
 		}
-		if err := enqueue(tx, ch.ID, opSeat, ""); err != nil {
+		if err := enqueueCardSeat(tx, ch.ID); err != nil {
 			return err
 		}
 		_, err = c.post(tx, ch, Body{Kind: "agent", Name: who, Action: "dismissed"})

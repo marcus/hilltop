@@ -274,13 +274,19 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 	}
 	retry := map[string]again{}
 	var rotRetry again
-	try := func(id string, rev int64) {
-		if err := c.syncChat(ctx, id, rev); err == nil || ctx.Err() != nil {
+	try := func(id string, rev int64) bool {
+		err := c.syncChat(ctx, id, rev)
+		if refusal(err) == proto.ErrDeviceRemoved {
 			delete(retry, id)
-			return
+			return true
+		}
+		if err == nil || ctx.Err() != nil {
+			delete(retry, id)
+			return false
 		}
 		pause := min(max(retry[id].pause*2, time.Second), 30*time.Second)
 		retry[id] = again{time.Now().Add(pause), pause}
+		return false
 	}
 
 	// Files go up beside everything else, a few at a time, so that messages
@@ -297,6 +303,16 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 	uctx, halt := context.WithCancel(ctx)
 	var going sync.WaitGroup
 	defer func() { halt(); going.Wait() }()
+	wipeRemoved := func(server string) error {
+		halt()
+		going.Wait()
+		for sr, r := range streams {
+			r.cancel()
+			delete(streams, sr)
+		}
+		_ = c.wipeLocal(nil)
+		return out(Event{Type: "device_removed", Server: server})
+	}
 	sending := map[[2]string]bool{}
 	resend := map[[2]string]again{}
 	startUploads := func() {
@@ -343,6 +359,13 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 			if streams[m.server] == nil {
 				continue
 			}
+			// Check device revocation FIRST before any reconnect push/rotation.
+			if ac := m.account; ac != nil && ac.Gone == proto.ErrDeviceRemoved {
+				if err := wipeRemoved(m.server); err != nil {
+					return err
+				}
+				continue
+			}
 			// The first result for a server is reported either way, so an
 			// app started with no connection is told so.
 			if m.online != online[m.server] || !told[m.server] {
@@ -355,36 +378,31 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 				if m.online && !wasOnline {
 					c.flushPendingRevocations(ctx)
 					if acc := c.loadAccount(); acc != nil {
-						if acc.HomeServer == m.server && acc.VaultDirty {
-							_, _ = c.pushVault(ctx)
+						if acc.HomeServer == m.server && acc.isDirty() {
+							if _, err := c.pushVault(ctx); refusal(err) == proto.ErrDeviceRemoved {
+								if err := wipeRemoved(m.server); err != nil {
+									return err
+								}
+								continue
+							}
 						}
 						if len(acc.PendingRotations) > 0 {
-							c.rotatePendingCredentials(ctx)
+							if _, err := c.rotatePendingCredentials(ctx); refusal(err) == proto.ErrDeviceRemoved {
+								if err := wipeRemoved(m.server); err != nil {
+									return err
+								}
+								continue
+							}
 						}
 					}
 				}
 			}
 			if ac := m.account; ac != nil {
-				if ac.Gone == proto.ErrDeviceRemoved {
-					_ = c.wipeLocal(nil)
-					for sr, r := range streams {
-						r.cancel()
-						delete(streams, sr)
-					}
-					if err := out(Event{Type: "device_removed", Server: m.server}); err != nil {
-						return err
-					}
-					continue
-				}
 				if acc := c.loadAccount(); acc != nil {
-					if ac.VaultVer > 0 && (ac.VaultVer != acc.VaultVer || acc.VaultDirty) {
+					if ac.VaultVer > 0 && (ac.VaultVer != acc.VaultVer || acc.isDirty()) {
 						chatsChanged, err := c.SyncVault(ctx)
 						if refusal(err) == proto.ErrDeviceRemoved {
-							for sr, r := range streams {
-								r.cancel()
-								delete(streams, sr)
-							}
-							if err := out(Event{Type: "device_removed", Server: m.server}); err != nil {
+							if err := wipeRemoved(m.server); err != nil {
 								return err
 							}
 							continue
@@ -402,7 +420,12 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 								reconcile()
 							}
 							if after != nil && len(after.PendingRotations) > 0 {
-								c.rotatePendingCredentials(ctx)
+								if _, err := c.rotatePendingCredentials(ctx); refusal(err) == proto.ErrDeviceRemoved {
+									if err := wipeRemoved(m.server); err != nil {
+										return err
+									}
+									continue
+								}
 							}
 						}
 					}
@@ -427,12 +450,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 			for _, ch := range m.changes {
 				if ch.Gone == proto.ErrDeviceRemoved {
 					if acc := c.loadAccount(); acc != nil && acc.HomeServer == m.server {
-						_ = c.wipeLocal(nil)
-						for sr, r := range streams {
-							r.cancel()
-							delete(streams, sr)
-						}
-						if err := out(Event{Type: "device_removed", Server: m.server}); err != nil {
+						if err := wipeRemoved(m.server); err != nil {
 							return err
 						}
 						break
@@ -447,7 +465,12 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 					return tx.QueryRow(`SELECT (SELECT COUNT(*) FROM outbox WHERE chat=?1) + (SELECT COUNT(*) FROM uploads WHERE chat=?1 AND state='sent')`, ch.Chat).Scan(&queued)
 				})
 				if ch.Gone != "" || ch.Head > local.Cursor || ch.Rev != local.Rev || queued > 0 || local.Epoch != c.epoch(m.server) {
-					try(ch.Chat, ch.Rev)
+					if try(ch.Chat, ch.Rev) {
+						if err := wipeRemoved(m.server); err != nil {
+							return err
+						}
+						break
+					}
 				}
 			}
 		case u := <-uploads:
@@ -460,12 +483,31 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 			}
 			key := [2]string{u.chat, u.entry}
 			delete(sending, key)
+			if refusal(u.err) == proto.ErrDeviceRemoved {
+				srv := ""
+				if acc := c.loadAccount(); acc != nil {
+					srv = acc.HomeServer
+				}
+				if err := wipeRemoved(srv); err != nil {
+					return err
+				}
+				continue
+			}
 			if u.err != nil {
 				pause := min(max(resend[key].pause*2, time.Second), 30*time.Second)
 				resend[key] = again{time.Now().Add(pause), pause}
 			} else {
 				delete(resend, key)
-				try(u.chat, -1)
+				if try(u.chat, -1) {
+					srv := ""
+					if acc := c.loadAccount(); acc != nil {
+						srv = acc.HomeServer
+					}
+					if err := wipeRemoved(srv); err != nil {
+						return err
+					}
+					continue
+				}
 			}
 		case <-tick.C:
 			startUploads()
@@ -475,12 +517,22 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 				if err != nil || (ch.State != Active && ch.State != Leaving) {
 					delete(retry, id)
 				} else if online[ch.Server] && !time.Now().Before(r.at) {
-					try(id, -1)
+					if try(id, -1) {
+						if err := wipeRemoved(ch.Server); err != nil {
+							return err
+						}
+						break
+					}
 					worked = true
 				}
 			}
 			if acc := c.loadAccount(); acc != nil && len(acc.PendingRotations) > 0 && !time.Now().Before(rotRetry.at) {
-				c.rotatePendingCredentials(ctx)
+				if _, err := c.rotatePendingCredentials(ctx); refusal(err) == proto.ErrDeviceRemoved {
+					if err := wipeRemoved(acc.HomeServer); err != nil {
+						return err
+					}
+					continue
+				}
 				if after := c.loadAccount(); after != nil && len(after.PendingRotations) > 0 {
 					pause := min(max(rotRetry.pause*2, time.Second), 30*time.Second)
 					rotRetry = again{time.Now().Add(pause), pause}
@@ -491,8 +543,13 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 			}
 			if v := c.Store.Version(); v != version {
 				version = v
-				if acc := c.loadAccount(); acc != nil && acc.VaultDirty && online[acc.HomeServer] {
-					if _, err := c.pushVault(ctx); err == nil {
+				if acc := c.loadAccount(); acc != nil && acc.isDirty() && online[acc.HomeServer] {
+					if _, err := c.pushVault(ctx); refusal(err) == proto.ErrDeviceRemoved {
+						if err := wipeRemoved(acc.HomeServer); err != nil {
+							return err
+						}
+						continue
+					} else if err == nil {
 						worked = true
 					}
 				}
@@ -516,7 +573,12 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 						continue // it waits for files another process is sending
 					}
 					if ch, err := c.Store.Chat(id); err == nil && online[ch.Server] {
-						try(id, ch.Rev)
+						if try(id, ch.Rev) {
+							if err := wipeRemoved(ch.Server); err != nil {
+								return err
+							}
+							break
+						}
 					}
 				}
 			} else if !worked {

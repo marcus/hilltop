@@ -456,6 +456,12 @@ func (c *Client) uploadOne(ctx context.Context, ch *chatRow, entry string, a Att
 	}
 	var at proto.FileProgress
 	if err := c.in(ctx, ch, "POST", "/files", proto.BeginFile{ID: a.ID, Size: a.Size}, &at); err != nil {
+		if c.refusedThirdPartyRotated(ctx, ch, err) {
+			return "", errOffline
+		}
+		if refusal(err) == proto.ErrDeviceRemoved {
+			return "", err
+		}
 		if c.refused(ch, err) {
 			return "", context.Canceled // no longer in the chat, so nothing waits
 		}
@@ -480,6 +486,9 @@ func (c *Client) uploadOne(ctx context.Context, ch *chatRow, entry string, a Att
 			tell(Progress{Message: entry, File: a.ref, Done: min(from+part, from+int64(k)), Total: a.Size})
 		}
 		if _, err := c.piece(ctx, ch, "PUT", a.ID, n, sealed, sent); err != nil {
+			if c.refusedThirdPartyRotated(ctx, ch, err) {
+				return "", errOffline
+			}
 			return fileRefusal(err)
 		}
 	}
@@ -497,6 +506,8 @@ func fileRefusal(err error) (problem string, again error) {
 		return "This chat has all the files it can hold. The oldest go after 30 days.", nil
 	case proto.ErrTooLarge:
 		return "This file is too large.", nil
+	case proto.ErrDeviceRemoved:
+		return "", err
 	case proto.ErrBadRequest, proto.ErrConflict, proto.ErrForbidden:
 		return "The server refused this.", nil
 	}
@@ -861,6 +872,8 @@ func (c *Client) fetch(ctx context.Context, f found, tell func(Progress)) (strin
 		return "", err
 	case code == proto.ErrFileGone:
 		return "", again
+	case code == proto.ErrDeviceRemoved:
+		return "", accountRefusal(err)
 	case code == proto.ErrRemoved || code == proto.ErrLeft:
 		return "", fail(code, stateText(code))
 	case errors.Is(err, errDamaged):

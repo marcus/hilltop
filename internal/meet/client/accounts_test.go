@@ -1,10 +1,8 @@
 package client
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -342,9 +340,10 @@ func TestSignInDuplicateChatMergeBothDirections(t *testing.T) {
 	if _, err := d2.Join(ctx, inv.URL, "Robin", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	// Ensure d2's created timestamp is strictly later than d1's.
+	// Ensure d2's created timestamp is strictly earlier than d1's to prove
+	// authoritative server join order wins over skewed local Created clocks!
 	d2.Store.Update(func(tx *sql.Tx) error {
-		tx.Exec(`UPDATE chats SET created=? WHERE id=?`, time.Now().UnixMilli()+5000, ch.ID)
+		tx.Exec(`UPDATE chats SET created=? WHERE id=?`, time.Now().UnixMilli()-60000, ch.ID)
 		return nil
 	})
 	if _, err := d2.Bring(ctx, ch.ID, "Pip", ""); err != nil {
@@ -375,10 +374,15 @@ func TestSignInDuplicateChatMergeBothDirections(t *testing.T) {
 	if d2RowAfter.Seat != d1RowBefore.Seat {
 		t.Fatalf("expected earlier seat %s to stay, got %s", d1RowBefore.Seat, d2RowAfter.Seat)
 	}
-	// Agent Pip moved to kept seat.
+	// Agent Pip moved to kept seat AND a brought log entry was posted.
 	v2, _ := d2.Chat(ch.ID)
 	if !slices.Contains(v2.Agents, "Pip") {
 		t.Fatalf("Pip was not migrated to kept seat: %+v", v2.Agents)
+	}
+	d1.Sync(ctx, ch.ID)
+	msgs1, _ := d1.Messages(ch.ID, 0, 100, "")
+	if !slices.ContainsFunc(msgs1, func(m Message) bool { return m.Kind == "agent" && strings.Contains(m.Text, "Pip") }) {
+		t.Fatalf("expected Pip brought entry after merge (remote kept), got %+v", msgs1)
 	}
 	// Duplicate seat left on server.
 	ms, _ := d1.Members(ch.ID)
@@ -429,6 +433,21 @@ func TestSignInDuplicateChatMergeBothDirections(t *testing.T) {
 	v3, _ := d3.Chat(ch2.ID)
 	if !slices.Contains(v3.Agents, "Nova") {
 		t.Fatalf("remote agent Nova was not moved to kept local seat: %+v", v3.Agents)
+	}
+	d3.Sync(ctx, ch2.ID)
+	msgs3, _ := d3.Messages(ch2.ID, 0, 100, "")
+	if !slices.ContainsFunc(msgs3, func(m Message) bool { return m.Kind == "agent" && strings.Contains(m.Text, "Nova") }) {
+		t.Fatalf("expected Nova brought entry after merge (local kept), got %+v", msgs3)
+	}
+
+	// Leaving local seat never beats an active remote seat in mergeVaultChat.
+	leaving := VaultChat{ID: "x", Seat: "a_early", Created: 1, State: Leaving}
+	active := VaultChat{ID: "x", Seat: "z_late", Created: 999, State: Active}
+	if got := mergeVaultChat(leaving, active); got.Seat != "z_late" {
+		t.Fatalf("Leaving seat beat active seat: %+v", got)
+	}
+	if got := mergeVaultChat(active, leaving); got.Seat != "z_late" {
+		t.Fatalf("Leaving seat beat active seat (reversed): %+v", got)
 	}
 }
 
@@ -867,8 +886,285 @@ func TestConcurrentVaultStaleMerge(t *testing.T) {
 	if v1a.PinnedAt == 0 || v1b.PinnedAt == 0 || v2a.PinnedAt == 0 || v2b.PinnedAt == 0 {
 		t.Fatalf("expected both chats pinned on both devices: d1=(%d,%d) d2=(%d,%d)", v1a.PinnedAt, v1b.PinnedAt, v2a.PinnedAt, v2b.PinnedAt)
 	}
-	_ = bytes.Equal
-	_ = hex.EncodeToString
-	_ = json.Marshal
-	_ = filepath.Join
+}
+
+func TestRemoveDeviceRejectsCurrentAndInvalidIDs(t *testing.T) {
+	home, _ := newAccountServer(t)
+	ctx := context.Background()
+
+	d1 := newClientAt(t, home.URL)
+	d1.SetName("Robin")
+	if _, err := d1.CreateAccount(ctx, CreateAccountOptions{
+		Username: "robin", Password: "pw", Server: home.URL, DeviceName: "Mac", KDF: &fastKDF,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	d2 := newClientAt(t, home.URL)
+	if _, err := d2.SignIn(ctx, SignInOptions{Username: "robin", Password: "pw", Server: home.URL, DeviceName: "iPhone"}); err != nil {
+		t.Fatal(err)
+	}
+
+	var hitCurrent atomic.Bool
+	baseRT := d1.HTTP.Transport
+	d1.HTTP.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method == "DELETE" && r.URL.Path == "/v1/devices/current" {
+			hitCurrent.Store(true)
+		}
+		return baseRT.RoundTrip(r)
+	})
+
+	for _, bad := range []string{"current", "CURRENT", "../current", "zz", "not-an-id", "abc"} {
+		if _, err := d1.RemoveDevice(ctx, RemoveDeviceOptions{DeviceID: bad, Password: "pw"}); err == nil {
+			t.Fatalf("expected RemoveDevice to reject %q", bad)
+		}
+	}
+	if hitCurrent.Load() {
+		t.Fatal("RemoveDevice hit DELETE /v1/devices/current!")
+	}
+	for _, bad := range []string{"current", "../foo", "xyz"} {
+		if _, err := d1.PairingStatus(ctx, bad); err == nil {
+			t.Fatalf("expected PairingStatus to reject %q", bad)
+		}
+		if _, err := d1.ApprovePairing(ctx, bad, ""); err == nil {
+			t.Fatalf("expected ApprovePairing to reject %q", bad)
+		}
+	}
+
+	// Valid unambiguous hex prefix resolves and removes d2.
+	prefix := d2.Account().DeviceID[:8]
+	res, err := d1.RemoveDevice(ctx, RemoveDeviceOptions{DeviceID: prefix, Password: "pw"})
+	if err != nil || res.Removed != d2.Account().DeviceID {
+		t.Fatalf("prefix RemoveDevice failed: %+v, %v", res, err)
+	}
+}
+
+func TestSendSeatNoClobberCardOnStaleOrUnknownVer(t *testing.T) {
+	home, _ := newAccountServer(t)
+	ctx := context.Background()
+
+	d1 := newClientAt(t, home.URL)
+	d1.SetName("Robin")
+	if _, err := d1.CreateAccount(ctx, CreateAccountOptions{
+		Username: "robin", Password: "pw", Server: home.URL, DeviceName: "Mac", KDF: &fastKDF,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ch, err := d1.Start(ctx, "Cards", "", "bird-1", home.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m1, _ := d1.Send(ctx, ch.ID, "", "hello", "")
+	d1.Sync(ctx, "")
+
+	d2 := newClientAt(t, home.URL)
+	if _, err := d2.SignIn(ctx, SignInOptions{Username: "robin", Password: "pw", Server: home.URL, DeviceName: "iPhone"}); err != nil {
+		t.Fatal(err)
+	}
+	d2.Sync(ctx, "")
+
+	// d1 brings agent Scout and sets icon bird-7.
+	if _, err := d1.Bring(ctx, ch.ID, "Scout", "comet-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d1.SetIcon(ctx, ch.ID, "", "bird-7"); err != nil {
+		t.Fatal(err)
+	}
+	d1.Sync(ctx, ch.ID)
+
+	// d2 has unknown seat_ver (-1) and NO local card changes; marks m1 read.
+	d2.Store.Update(func(tx *sql.Tx) error {
+		tx.Exec(`UPDATE chats SET seat_ver=-1, card_dirty=0 WHERE id=?`, ch.ID)
+		mergeOwnMarksTx(tx, ch.ID, map[string]marks{"": {Read: m1.Pos, Seen: m1.Pos}})
+		return nil
+	})
+	d2Row, _ := d2.Store.Chat(ch.ID)
+	if err := d2.sendSeat(ctx, d2Row); err != nil {
+		t.Fatalf("sendSeat failed: %v", err)
+	}
+
+	// Verify d1's card (Scout + bird-7) was NOT clobbered on the server!
+	d1Row, _ := d1.Store.Chat(ch.ID)
+	var st proto.StateResponse
+	if err := d1.call(ctx, "GET", home.URL, "/v1/chats/"+ch.ID+"/state", d1.chatBearer(d1Row), nil, &st); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range st.Seats {
+		if s.ID == d1Row.Seat {
+			plain, err := proto.Open(d1Row.Key, *s.Card, proto.ForCard, ch.ID, s.ID, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var card Card
+			json.Unmarshal(plain, &card)
+			if !slices.Contains(card.Agents, "Scout") || card.Icons[""] != "bird-7" {
+				t.Fatalf("d2 marker update clobbered d1 card: %+v", card)
+			}
+		}
+	}
+}
+
+func TestThirdPartyRotationMaxSinceAndOfflineGuard(t *testing.T) {
+	// mergeVaults keeps max(Since) for PendingRotations.
+	r := newVault()
+	r.Chats["c1"] = VaultChat{ID: "c1", Seat: "s1", State: Active, CredUpdatedAt: 150}
+	r.PendingRotations = []VaultPendingRotation{{Chat: "c1", Server: "https://other", Since: 100}}
+	l := newVault()
+	l.Chats["c1"] = VaultChat{ID: "c1", Seat: "s1", State: Active, CredUpdatedAt: 150}
+	l.PendingRotations = []VaultPendingRotation{{Chat: "c1", Server: "https://other", Since: 200}}
+	m := mergeVaults(r, l)
+	if len(m.PendingRotations) != 1 || m.PendingRotations[0].Since != 200 {
+		t.Fatalf("expected max(Since)=200 to survive merge, got %+v", m.PendingRotations)
+	}
+
+	// Offline home server prevents marking third-party chat Gone, and applyVault
+	// restores Gone -> Active on a newer rotated credential.
+	home, _ := newAccountServer(t)
+	third, _ := newAccountServer(t)
+	ctx := context.Background()
+
+	d1 := newClientAt(t, home.URL)
+	d1.SetName("Robin")
+	if _, err := d1.CreateAccount(ctx, CreateAccountOptions{
+		Username: "robin", Password: "pw", Server: home.URL, DeviceName: "Mac", KDF: &fastKDF,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tc, err := d1.Start(ctx, "Third", "", "", third.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d1.Sync(ctx, "")
+
+	var homeDown atomic.Bool
+	homeDown.Store(true)
+	baseRT := d1.HTTP.Transport
+	d1.HTTP.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if homeDown.Load() && strings.HasPrefix("http://"+r.URL.Host, home.URL) {
+			return nil, errors.New("home offline")
+		}
+		return baseRT.RoundTrip(r)
+	})
+	row, _ := d1.Store.Chat(tc.ID)
+	if hold := d1.refusedThirdPartyRotated(ctx, row, &proto.Error{Code: proto.ErrNotFound}); !hold {
+		t.Fatal("expected refusedThirdPartyRotated to hold off while home server is offline")
+	}
+
+	// Simulate chat marked Gone, then applyVault receives rotated credential -> restored Active.
+	d1.end(tc.ID, Gone)
+	v := newVault()
+	v.Chats[tc.ID] = VaultChat{ID: tc.ID, Server: third.URL, Key: row.Key, KeyNumber: 1, Seat: row.Seat, SeatPrivate: row.SeatPrivate, Credential: cryptokit.Token(), State: Active, Created: row.Created, CredUpdatedAt: time.Now().UnixMilli() + 1000, UpdatedAt: time.Now().UnixMilli() + 1000}
+	acc := d1.loadAccount()
+	if _, err := d1.applyVault(v, acc.VaultVer+1, acc.AccountID, acc.DeviceID); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := d1.Store.Chat(tc.ID)
+	if after.State != Active {
+		t.Fatalf("expected rotated credential in vault to restore Gone -> Active, got %q", after.State)
+	}
+
+	// rotatePendingCredentials must not drop unknown chat (errNoChat).
+	homeDown.Store(false)
+	d1.updateAccount(func(a *AccountState) error {
+		a.PendingRotations = []VaultPendingRotation{{Chat: "deadbeefdeadbeefdeadbeefdeadbeef", Server: third.URL, Since: 123}}
+		return nil
+	})
+	d1.rotatePendingCredentials(ctx)
+	if got := len(d1.loadAccount().PendingRotations); got != 1 {
+		t.Fatalf("expected unknown chat rotation to stay queued, got %d", got)
+	}
+}
+
+func TestVaultGenCounterAccountGuardAndTombstoneClockSkew(t *testing.T) {
+	home, _ := newAccountServer(t)
+	ctx := context.Background()
+
+	d1 := newClientAt(t, home.URL)
+	d1.SetName("Robin")
+	if _, err := d1.CreateAccount(ctx, CreateAccountOptions{
+		Username: "robin", Password: "pw", Server: home.URL, DeviceName: "Mac", KDF: &fastKDF,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ch1, _ := d1.Start(ctx, "One", "", "", home.URL)
+	ch2, _ := d1.Start(ctx, "Two", "", "", home.URL)
+	d1.Sync(ctx, "")
+
+	// Mutate VaultGen mid-pushVault: must remain dirty afterward.
+	d1.Pin(ch1.ID, true)
+	var bumped atomic.Bool
+	baseRT := d1.HTTP.Transport
+	d1.HTTP.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method == "PUT" && r.URL.Path == "/v1/vault" && bumped.CompareAndSwap(false, true) {
+			_, _ = d1.Pin(ch2.ID, true)
+		}
+		return baseRT.RoundTrip(r)
+	})
+	if _, err := d1.pushVault(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !d1.loadAccount().isDirty() {
+		t.Fatal("expected VaultGen > VaultPushedGen after concurrent local mutation during pushVault")
+	}
+
+	// applyVault ignores mismatched account/device.
+	acc := d1.loadAccount()
+	v := newVault()
+	v.Name, v.NameAt = "WrongAccount", time.Now().UnixMilli()+10000
+	if _, err := d1.applyVault(v, acc.VaultVer+9, "other_acc", acc.DeviceID); err != nil {
+		t.Fatal(err)
+	}
+	if d1.Profile().Name == "WrongAccount" {
+		t.Fatal("applyVault applied data for a mismatched account ID")
+	}
+
+	// Forget records tombstone >= ch.Created even under clock skew behind Created.
+	d1.end(ch1.ID, LeftIt)
+	d1.Now = func() time.Time { return time.UnixMilli(1) }
+	if err := d1.Forget(ch1.ID); err != nil {
+		t.Fatal(err)
+	}
+	row1Created := int64(0)
+	if v, _ := d1.loadAccount().LocalRemoved[ch1.ID]; v < ch1.LastAt {
+		row1Created = v
+		if row1Created <= 1 {
+			t.Fatalf("expected LocalRemoved tombstone >= Created under clock skew, got %d", v)
+		}
+	}
+}
+
+func TestSignOutWipesImmediatelyEvenWhenNetworkHangs(t *testing.T) {
+	home, _ := newAccountServer(t)
+	ctx := context.Background()
+
+	d1 := newClientAt(t, home.URL)
+	d1.SetName("Robin")
+	ch, _ := d1.Start(ctx, "Hang Room", "", "", home.URL)
+	if _, err := d1.CreateAccount(ctx, CreateAccountOptions{
+		Username: "robin", Password: "pw", Server: home.URL, DeviceName: "Mac", KDF: &fastKDF,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	d1.HTTP.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method == "DELETE" && r.URL.Path == "/v1/devices/current" {
+			// Verify local state is ALREADY wiped before the network request completes!
+			if d1.Account().SignedIn {
+				t.Error("account not wiped before DELETE /v1/devices/current")
+			}
+			if cs, _ := d1.Chats(); len(cs) != 0 {
+				t.Errorf("chats not wiped before DELETE /v1/devices/current: %+v", cs)
+			}
+			if len(d1.pendingRevocations()) != 1 {
+				t.Errorf("pending revocation not persisted before network call")
+			}
+			return nil, errors.New("hung")
+		}
+		return http.DefaultTransport.RoundTrip(r)
+	})
+
+	res, err := d1.SignOut(ctx)
+	if err != nil || !res.SignedOut || !res.PendingRevocation {
+		t.Fatalf("unexpected SignOut result: %+v, %v", res, err)
+	}
+	_ = ch
 }

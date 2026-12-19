@@ -43,10 +43,14 @@ func TestAccountsCLIHelpAndStrictFlags(t *testing.T) {
 		}
 	}
 
-	// Unknown flags must fail strictly.
+	// Unknown flags must fail strictly, including on top-level `account`.
 	code, out, _ := runCLI(t, profile, "", "account", "--bogus", "--json")
 	if code == 0 || !strings.Contains(out, `"code":"usage"`) {
 		t.Fatalf("expected usage error for unknown flag, got code=%d out=%q", code, out)
+	}
+	code, out, _ = runCLI(t, profile, "", "account", "--username", "robin", "--json")
+	if code == 0 || !strings.Contains(out, `"code":"usage"`) {
+		t.Fatalf("expected usage error for `account --username`, got code=%d out=%q", code, out)
 	}
 	// Password command refuses missing --from-json.
 	code, out, _ = runCLI(t, profile, "", "password", "--json")
@@ -160,6 +164,11 @@ func TestAccountsCLIFlowAndSecretSafety(t *testing.T) {
 	json.Unmarshal([]byte(out), &devs)
 	if len(devs.Devices) != 2 {
 		t.Fatalf("expected 2 devices, got %+v", devs)
+	}
+	// Non-JSON `devices` prints full 32-hex device IDs.
+	code, textOut, errOut := runCLI(t, p2, "", "devices")
+	if code != 0 || !strings.Contains(textOut, devs.Devices[0].ID) {
+		t.Fatalf("devices text output missing full ID: code=%d out=%q err=%q", code, textOut, errOut)
 	}
 
 	// p1 changes password via --from-json.

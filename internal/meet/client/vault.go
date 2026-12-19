@@ -157,8 +157,16 @@ func sealDeviceName(vaultKey []byte, name string) ([]byte, error) {
 	if name == "" {
 		return nil, nil
 	}
+	// Truncate cleanly on UTF-8 rune boundaries to at most 256 bytes.
 	if len(name) > 256 {
-		name = name[:256]
+		n := 0
+		for i, r := range name {
+			if i+len(string(r)) > 256 {
+				break
+			}
+			n = i + len(string(r))
+		}
+		name = name[:n]
 	}
 	return cryptokit.Seal(vaultKey, []byte(name), deviceNameContext)
 }
@@ -178,13 +186,18 @@ func endedState(state string) bool {
 	return state == LeftIt || state == Removed || state == Gone || state == Lost
 }
 
+func inactiveForMerge(state string) bool {
+	return state == Leaving || endedState(state)
+}
+
 func mergeVaultChat(a, b VaultChat) VaultChat {
-	// Different seats in the same chat: prefer an active seat if the other ended
-	// (e.g. rejoined after leaving); otherwise keep the earlier seat deterministically.
+	// Different seats in the same chat: prefer an active seat if the other is
+	// leaving or ended (e.g. rejoined after leaving); otherwise keep the earlier
+	// seat deterministically.
 	if a.Seat != b.Seat {
-		aEnded, bEnded := endedState(a.State), endedState(b.State)
-		if aEnded != bEnded {
-			if bEnded {
+		aInactive, bInactive := inactiveForMerge(a.State), inactiveForMerge(b.State)
+		if aInactive != bInactive {
+			if bInactive {
 				return a
 			}
 			return b
@@ -312,13 +325,15 @@ func mergeVaults(remote, local *Vault) *Vault {
 		}
 	}
 
-	// Merge pending third-party credential rotations by chat ID.
+	// Merge pending third-party credential rotations by chat ID, keeping the
+	// latest Since so an earlier rotation cannot clear a later one required
+	// for a subsequent device removal.
 	rots := map[string]VaultPendingRotation{}
 	for _, p := range append(append([]VaultPendingRotation{}, r.PendingRotations...), l.PendingRotations...) {
 		if p.Chat == "" {
 			continue
 		}
-		if cur, ok := rots[p.Chat]; !ok || (p.Since > 0 && p.Since < cur.Since) {
+		if cur, ok := rots[p.Chat]; !ok || p.Since > cur.Since {
 			rots[p.Chat] = p
 		}
 	}
@@ -371,7 +386,7 @@ func (c *Client) snapshotVault(acc *AccountState) (*Vault, error) {
 			var pinned int64
 			if err := rows.Scan(&ch.ID, &ch.Server, &ch.Key, &ch.KeyNumber, &ch.Seat, &ch.SeatPrivate, &ch.Credential,
 				&ch.Title, &ch.Person, &ch.Owner, &ch.Creator, &ch.Cursor, &ch.From, &ch.Rev, &ch.Epoch,
-				&ch.Eldest, &ch.State, &ch.Created, &ch.Changed, &ch.Icon, &ch.SeatVer, &pinned); err != nil {
+				&ch.Eldest, &ch.State, &ch.Created, &ch.Changed, &ch.Icon, &ch.SeatVer, &ch.CardDirty, &pinned); err != nil {
 				return err
 			}
 			vc := VaultChat{
@@ -381,6 +396,7 @@ func (c *Client) snapshotVault(acc *AccountState) (*Vault, error) {
 				KeyNumber:   ch.KeyNumber,
 				Seat:        ch.Seat,
 				SeatPrivate: ch.SeatPrivate,
+				Credential:  ch.Credential,
 				Title:       ch.Title,
 				State:       ch.State,
 				Created:     ch.Created,
@@ -397,13 +413,6 @@ func (c *Client) snapshotVault(acc *AccountState) (*Vault, error) {
 						vc.UpdatedAt = meta.UpdatedAt
 					}
 				}
-			}
-			// Include credential for third-party servers (and for home-server
-			// chats until claimed).
-			if acc == nil || ch.Server != acc.HomeServer {
-				vc.Credential = ch.Credential
-			} else {
-				vc.Credential = ch.Credential
 			}
 			chats = append(chats, vc)
 		}
@@ -454,14 +463,22 @@ func (c *Client) snapshotVault(acc *AccountState) (*Vault, error) {
 }
 
 // applyVault reconciles a merged Vault into the local SQLite profile and
-// returns whether the set of active chats changed (so Listen can resubscribe).
-func (c *Client) applyVault(v *Vault, vaultVer int64) (chatsChanged bool, err error) {
+// returns whether the active chat set changed (so Listen can resubscribe).
+// expectAccID / expectDevID guard against mixing state across a sign-out and
+// re-sign-in while HTTP requests were in flight.
+func (c *Client) applyVault(v *Vault, vaultVer int64, expectAccID, expectDevID string) (chatsChanged bool, err error) {
 	v = normalizeVault(v)
 	var removeDirs []string
 	err = c.Store.Update(func(tx *sql.Tx) error {
 		acc, err := loadAccountTx(tx)
 		if err != nil || acc == nil {
 			return err
+		}
+		if expectAccID != "" && acc.AccountID != expectAccID {
+			return nil
+		}
+		if expectDevID != "" && acc.DeviceID != expectDevID {
+			return nil
 		}
 		if acc.ChatMeta == nil {
 			acc.ChatMeta = map[string]chatVaultMeta{}
@@ -479,16 +496,35 @@ func (c *Client) applyVault(v *Vault, vaultVer int64) (chatsChanged bool, err er
 			acc.DeviceNames = map[string]string{}
 		}
 
-		// Sync account-level preferences.
+		// Sync account-level preferences and refresh own cards in affected chats.
+		prefChatsChanged := false
+		oldIcon := acc.Icon
 		if v.Name != "" && (v.NameAt > acc.NameAt || acc.Name == "") {
 			acc.Name, acc.NameAt = v.Name, v.NameAt
 			tx.Exec(`INSERT INTO config VALUES('name',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, v.Name)
 			tx.Exec(`UPDATE chats SET person=? WHERE state=? AND person<>'' AND person<>?`, v.Name, Active, v.Name)
+			prefChatsChanged = true
 		}
 		if v.Icon != "" && (v.IconAt > acc.IconAt || acc.Icon == "") {
 			acc.Icon, acc.IconAt = v.Icon, v.IconAt
 			tx.Exec(`INSERT INTO config VALUES('icon',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, v.Icon)
-			tx.Exec(`UPDATE chats SET icon=? WHERE state=? AND person<>'' AND icon=''`, v.Icon, Active)
+			tx.Exec(`UPDATE chats SET icon=? WHERE state=? AND person<>'' AND (icon='' OR icon=?)`, v.Icon, Active, oldIcon)
+			prefChatsChanged = true
+		}
+		if prefChatsChanged {
+			if rows, rerr := tx.Query(`SELECT `+chatCols+` FROM chats WHERE state=? AND person<>''`, Active); rerr == nil {
+				var active []*chatRow
+				for rows.Next() {
+					if ch, serr := scanChat(rows); serr == nil {
+						active = append(active, ch)
+					}
+				}
+				rows.Close()
+				for _, ch := range active {
+					_ = saveOwnCard(tx, ch)
+					touch(tx, ch.ID)
+				}
+			}
 		}
 		if len(v.NotifDefaults) > 0 {
 			acc.NotifDefaults = map[string]string{}
@@ -610,7 +646,13 @@ func (c *Client) applyVault(v *Vault, vaultVer int64) (chatsChanged bool, err er
 			} else {
 				// Same seat: update rotated credential, pin, mode, snooze, state, title.
 				if vc.Credential != "" && vc.Credential != localCred && (vc.CredUpdatedAt > meta.CredUpdatedAt || (vc.CredUpdatedAt == meta.CredUpdatedAt && vc.UpdatedAt > meta.UpdatedAt)) {
-					tx.Exec(`UPDATE chats SET credential=?, changed=changed+1 WHERE id=?`, vc.Credential, id)
+					// If the chat had been marked Gone before we heard about the
+					// rotation, restore it to Active so sync retries with the new credential.
+					if localState == Gone && !endedState(vc.State) {
+						tx.Exec(`UPDATE chats SET credential=?, state=?, changed=changed+1 WHERE id=?`, vc.Credential, Active, id)
+					} else {
+						tx.Exec(`UPDATE chats SET credential=?, changed=changed+1 WHERE id=?`, vc.Credential, id)
+					}
 					if vc.CredUpdatedAt > meta.CredUpdatedAt {
 						meta.CredUpdatedAt = vc.CredUpdatedAt
 					}
@@ -661,12 +703,13 @@ func (c *Client) applyVault(v *Vault, vaultVer int64) (chatsChanged bool, err er
 					tx.Exec(`DELETE FROM thread_markers WHERE chat=? AND member=? COLLATE NOCASE`, va.Chat, va.Name)
 					if ch, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=?`, va.Chat)); err == nil {
 						saveOwnCard(tx, ch)
-						enqueue(tx, ch.ID, opSeat, "")
 					}
 					touch(tx, va.Chat)
 				}
 				continue
 			}
+			// Clear any stale tombstone when an agent is active in the merged vault.
+			delete(acc.AgentTombstones, key)
 			localAt := acc.AgentMeta[key]
 			var exists int
 			tx.QueryRow(`SELECT COUNT(*) FROM agents WHERE chat=? AND name=? COLLATE NOCASE`, va.Chat, va.Name).Scan(&exists)
@@ -684,6 +727,9 @@ func (c *Client) applyVault(v *Vault, vaultVer int64) (chatsChanged bool, err er
 				tx.Exec(`UPDATE agents SET icon=?, mode=?, device_id=?, device_name=? WHERE chat=? AND name=? COLLATE NOCASE`,
 					va.Icon, va.Mode, va.DeviceID, va.DeviceName, va.Chat, va.Name)
 				acc.AgentMeta[key] = va.UpdatedAt
+				if ch, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=?`, va.Chat)); err == nil {
+					saveOwnCard(tx, ch)
+				}
 				touch(tx, va.Chat)
 			}
 		}

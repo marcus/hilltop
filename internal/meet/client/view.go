@@ -671,7 +671,7 @@ func (c *Client) Forget(ref string) error {
 			tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, ch.ID)
 		}
 		c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
-			a.LocalRemoved[ch.ID] = ts
+			a.LocalRemoved[ch.ID] = max(ts, ch.Created)
 		})
 		_, err := tx.Exec(`DELETE FROM chats WHERE id=?`, ch.ID)
 		return err

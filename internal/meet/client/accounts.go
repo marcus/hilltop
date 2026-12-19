@@ -48,7 +48,8 @@ type AccountState struct {
 	VaultKey         []byte                   `json:"vault_key"`
 	VaultVer         int64                    `json:"vault_ver"`
 	DevicesRev       int64                    `json:"devices_rev"`
-	VaultDirty       bool                     `json:"vault_dirty,omitempty"`
+	VaultGen         int64                    `json:"vault_gen,omitempty"`
+	VaultPushedGen   int64                    `json:"vault_pushed_gen,omitempty"`
 	Name             string                   `json:"name,omitempty"`
 	NameAt           int64                    `json:"name_at,omitempty"`
 	Icon             string                   `json:"icon,omitempty"`
@@ -60,6 +61,11 @@ type AccountState struct {
 	LocalRemoved     map[string]int64         `json:"local_removed,omitempty"`
 	DeviceNames      map[string]string        `json:"device_names,omitempty"`
 	PendingRotations []VaultPendingRotation   `json:"pending_rotations,omitempty"`
+	UnclaimedChats   map[string]bool          `json:"unclaimed_chats,omitempty"`
+}
+
+func (acc *AccountState) isDirty() bool {
+	return acc != nil && acc.VaultGen > acc.VaultPushedGen
 }
 
 // PendingRevocation holds only the remote server URL and bearer token of an
@@ -190,7 +196,6 @@ type PairOptions struct {
 	PollInterval time.Duration
 }
 
-// detectDeviceKind returns a short, non-identifying device kind.
 func detectDeviceKind() string {
 	switch runtime.GOOS {
 	case "darwin":
@@ -281,12 +286,6 @@ func (c *Client) requireAccount() (*AccountState, error) {
 	return acc, nil
 }
 
-func (c *Client) saveAccount(acc *AccountState) error {
-	return c.Store.Update(func(tx *sql.Tx) error {
-		return saveAccountTx(tx, acc)
-	})
-}
-
 func (c *Client) updateAccount(fn func(*AccountState) error) error {
 	return c.Store.Update(func(tx *sql.Tx) error {
 		acc, err := loadAccountTx(tx)
@@ -316,11 +315,12 @@ func (c *Client) homeBearer(server string) string {
 }
 
 // chatBearer returns the Authorization bearer token for a chat request:
-// "<device_id>.<secret>.<seat_id>" for signed-in home-server chats, or the
-// per-seat credential for single-device profiles and third-party servers.
+// "<device_id>.<secret>.<seat_id>" for signed-in claimed home-server chats,
+// or the per-seat credential for single-device profiles, third-party servers,
+// and home-server seats still waiting for a transient claim retry.
 func (c *Client) chatBearer(ch *chatRow) string {
 	acc := c.loadAccount()
-	if acc != nil && acc.HomeServer == ch.Server {
+	if acc != nil && acc.HomeServer == ch.Server && !acc.UnclaimedChats[ch.ID] {
 		_, devID, secret, _ := proto.ParseBearer(acc.DeviceToken)
 		if devID != "" && secret != "" && ch.Seat != "" {
 			return proto.FormatSeatToken(devID, secret, ch.Seat)
@@ -342,8 +342,8 @@ func (c *Client) isCurrentDeviceBearer(server, bearer string) bool {
 	return curDev != "" && curDev == dev && curSec == sec
 }
 
-// markVaultDirtyTx flags the vault to be pushed and updates per-entity metadata
-// timestamps when signed in. It is a no-op for single-device profiles.
+// markVaultDirtyTx bumps the monotonic VaultGen counter and updates per-entity
+// metadata timestamps when signed in. It is a no-op for single-device profiles.
 func (c *Client) markVaultDirtyTx(tx *sql.Tx, fn func(*AccountState, int64)) {
 	acc, err := loadAccountTx(tx)
 	if err != nil || acc == nil {
@@ -361,7 +361,7 @@ func (c *Client) markVaultDirtyTx(tx *sql.Tx, fn func(*AccountState, int64)) {
 	if acc.LocalRemoved == nil {
 		acc.LocalRemoved = map[string]int64{}
 	}
-	acc.VaultDirty = true
+	acc.VaultGen++
 	if fn != nil {
 		fn(acc, c.now())
 	}
@@ -396,21 +396,41 @@ func (c *Client) savePendingRevocations(list []PendingRevocation) error {
 	return c.Store.SetConfig(pendingRevocationsConfig, string(b))
 }
 
+func (c *Client) removePendingRevocation(server, token string) {
+	_ = c.Store.Update(func(tx *sql.Tx) error {
+		var raw string
+		if tx.QueryRow(`SELECT value FROM config WHERE key=?`, pendingRevocationsConfig).Scan(&raw) != nil || raw == "" {
+			return nil
+		}
+		var list []PendingRevocation
+		_ = json.Unmarshal([]byte(raw), &list)
+		var keep []PendingRevocation
+		for _, r := range list {
+			if r.Server == server && r.Token == token {
+				continue
+			}
+			keep = append(keep, r)
+		}
+		if len(keep) == 0 {
+			_, err := tx.Exec(`DELETE FROM config WHERE key=?`, pendingRevocationsConfig)
+			return err
+		}
+		b, _ := json.Marshal(keep)
+		_, err := tx.Exec(`INSERT INTO config VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, pendingRevocationsConfig, string(b))
+		return err
+	})
+}
+
 func (c *Client) flushPendingRevocations(ctx context.Context) {
 	list := c.pendingRevocations()
 	if len(list) == 0 {
 		return
 	}
-	var keep []PendingRevocation
 	for _, r := range list {
 		err := c.callRaw(ctx, "", "DELETE", r.Server, "/v1/devices/current", r.Token, nil, nil, false)
-		if err == errOffline {
-			keep = append(keep, r)
+		if err != errOffline {
+			c.removePendingRevocation(r.Server, r.Token)
 		}
-		// Any server answer (200, device_removed, not_found) means the token is done.
-	}
-	if len(keep) != len(list) {
-		_ = c.savePendingRevocations(keep)
 	}
 }
 
@@ -504,7 +524,7 @@ func (c *Client) SyncVault(ctx context.Context) (chatsChanged bool, err error) {
 	if acc == nil {
 		return false, nil
 	}
-	if acc.VaultDirty {
+	if acc.isDirty() {
 		return c.pushVault(ctx)
 	}
 	return c.pullVault(ctx)
@@ -515,31 +535,36 @@ func (c *Client) pullVault(ctx context.Context) (chatsChanged bool, err error) {
 	if acc == nil {
 		return false, nil
 	}
+	startAccID, startDevID := acc.AccountID, acc.DeviceID
 	var res proto.VaultResponse
 	if err := c.call(ctx, "GET", acc.HomeServer, "/v1/vault", acc.DeviceToken, nil, &res); err != nil {
 		return false, err
 	}
 	if len(res.Vault) == 0 && res.VaultVer == 0 {
-		// No vault stored yet; push ours.
 		return c.pushVault(ctx)
 	}
-	if res.VaultVer == acc.VaultVer && !acc.VaultDirty {
+	if res.VaultVer == acc.VaultVer && !acc.isDirty() {
 		return false, nil
 	}
 	remote, err := openVault(acc.VaultKey, acc.AccountID, res.Vault)
 	if err != nil {
 		return false, err
 	}
-	local, err := c.snapshotVault(acc)
+	// Reload latest local account state before snapshotting.
+	cur := c.loadAccount()
+	if cur == nil || cur.AccountID != startAccID || cur.DeviceID != startDevID {
+		return false, nil
+	}
+	local, err := c.snapshotVault(cur)
 	if err != nil {
 		return false, err
 	}
 	merged := mergeVaults(remote, local)
-	changed, err := c.applyVault(merged, res.VaultVer)
+	changed, err := c.applyVault(merged, res.VaultVer, startAccID, startDevID)
 	if err != nil {
 		return false, err
 	}
-	if acc.VaultDirty {
+	if after := c.loadAccount(); after != nil && after.AccountID == startAccID && after.DeviceID == startDevID && after.isDirty() {
 		pchanged, perr := c.pushVault(ctx)
 		return changed || pchanged, perr
 	}
@@ -552,12 +577,12 @@ func (c *Client) pushVault(ctx context.Context) (chatsChanged bool, err error) {
 		if acc == nil {
 			return chatsChanged, nil
 		}
-		var remote *Vault
+		startAccID, startDevID, startGen := acc.AccountID, acc.DeviceID, acc.VaultGen
 		var res proto.VaultResponse
-		err := c.call(ctx, "GET", acc.HomeServer, "/v1/vault", acc.DeviceToken, nil, &res)
-		if err != nil {
+		if err := c.call(ctx, "GET", acc.HomeServer, "/v1/vault", acc.DeviceToken, nil, &res); err != nil {
 			return chatsChanged, err
 		}
+		var remote *Vault
 		if len(res.Vault) > 0 {
 			remote, err = openVault(acc.VaultKey, acc.AccountID, res.Vault)
 			if err != nil {
@@ -566,12 +591,16 @@ func (c *Client) pushVault(ctx context.Context) (chatsChanged bool, err error) {
 		} else {
 			remote = newVault()
 		}
-		local, err := c.snapshotVault(acc)
+		cur := c.loadAccount()
+		if cur == nil || cur.AccountID != startAccID || cur.DeviceID != startDevID {
+			return chatsChanged, nil
+		}
+		local, err := c.snapshotVault(cur)
 		if err != nil {
 			return chatsChanged, err
 		}
 		merged := mergeVaults(remote, local)
-		changed, err := c.applyVault(merged, res.VaultVer)
+		changed, err := c.applyVault(merged, res.VaultVer, startAccID, startDevID)
 		if err != nil {
 			return chatsChanged, err
 		}
@@ -591,8 +620,17 @@ func (c *Client) pushVault(ctx context.Context) (chatsChanged bool, err error) {
 			return chatsChanged, err
 		}
 		_ = c.updateAccount(func(a *AccountState) error {
-			a.VaultVer = putRes.VaultVer
-			a.VaultDirty = false
+			if a.AccountID != startAccID || a.DeviceID != startDevID {
+				return nil
+			}
+			if putRes.VaultVer > a.VaultVer {
+				a.VaultVer = putRes.VaultVer
+			}
+			// Only mark pushed up to the generation we snapshotted; concurrent
+			// local mutations keep VaultGen > VaultPushedGen.
+			if startGen > a.VaultPushedGen {
+				a.VaultPushedGen = startGen
+			}
 			return nil
 		})
 		return chatsChanged, nil
@@ -669,7 +707,7 @@ func (c *Client) CreateAccount(ctx context.Context, opts CreateAccountOptions) (
 		VaultKey:    vaultKey,
 		VaultVer:    auth.VaultVer,
 		DevicesRev:  auth.DevicesRev,
-		VaultDirty:  true,
+		VaultGen:    1,
 		Name:        prof.Name,
 		Icon:        prof.Icon,
 		ChatMeta:    map[string]chatVaultMeta{},
@@ -696,7 +734,9 @@ func (c *Client) CreateAccount(ctx context.Context, opts CreateAccountOptions) (
 		return nil, err
 	}
 
-	// Claim all existing local active chats on homeServer.
+	// Claim all existing local active chats on homeServer. Transient failures
+	// are recorded in UnclaimedChats so chatBearer keeps using per-seat
+	// credentials until Sync retries the claim.
 	chats, _ := c.Store.Chats()
 	for _, ch := range chats {
 		if ch.State != Active || ch.Server != homeServer {
@@ -710,10 +750,11 @@ func (c *Client) CreateAccount(ctx context.Context, opts CreateAccountOptions) (
 			c.Sync(ctx, ch.ID)
 			continue
 		}
-		_ = c.claimSeat(ctx, ch, acc)
+		if cerr := c.claimSeat(ctx, ch, acc); cerr != nil && isTransientClaimErr(cerr) {
+			c.markUnclaimed(ch.ID, true)
+		}
 	}
 
-	// Upload initial vault bound to account_id.
 	if _, err := c.pushVault(ctx); err != nil && err != errOffline {
 		return nil, accountRefusal(err)
 	}
@@ -777,6 +818,30 @@ func (c *Client) SignIn(ctx context.Context, opts SignInOptions) (*SignInResult,
 	return c.completeSignIn(ctx, homeServer, auth.AccountID, auth.Username, auth.DeviceID, auth.DeviceToken, deviceName, deviceKind, vaultKey, auth.VaultVer, auth.DevicesRev, remoteVault)
 }
 
+type seatProbe struct {
+	reached bool
+	alive   bool
+	joined  int64
+}
+
+func (c *Client) probeSeat(ctx context.Context, server, chatID, seatID, bearer string) seatProbe {
+	var st proto.StateResponse
+	err := c.call(ctx, "GET", server, "/v1/chats/"+chatID+"/state", bearer, nil, &st)
+	if err == errOffline || refusal(err) == proto.ErrLimited {
+		return seatProbe{}
+	}
+	if err != nil {
+		// Explicit refusal (left, removed, not_found) means the seat is not active.
+		return seatProbe{reached: true, alive: false}
+	}
+	for _, s := range st.Seats {
+		if s.ID == seatID {
+			return seatProbe{reached: true, alive: s.State == "in", joined: s.Joined}
+		}
+	}
+	return seatProbe{reached: true, alive: false}
+}
+
 func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, username, deviceID, deviceToken, deviceName, deviceKind string, vaultKey []byte, vaultVer, devicesRev int64, remoteVault *Vault) (*SignInResult, error) {
 	remoteVault = normalizeVault(remoteVault)
 	now := c.now()
@@ -793,7 +858,7 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 		VaultKey:    vaultKey,
 		VaultVer:    vaultVer,
 		DevicesRev:  devicesRev,
-		VaultDirty:  true,
+		VaultGen:    1,
 		Name:        prof.Name,
 		Icon:        prof.Icon,
 		ChatMeta:    map[string]chatVaultMeta{},
@@ -816,7 +881,6 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 		return nil, err
 	}
 
-	// Count added chats (remote active chats not present locally).
 	localByID := map[string]*chatRow{}
 	for _, ch := range localChats {
 		localByID[ch.ID] = ch
@@ -831,7 +895,6 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 		}
 	}
 
-	// Save account state first so HTTP calls below can authenticate with the device token.
 	if err := c.Store.Update(func(tx *sql.Tx) error {
 		if err := saveAccountTx(tx, acc); err != nil {
 			return err
@@ -843,17 +906,19 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 		return nil, err
 	}
 
-	// Handle pre-existing local chats: claim unique ones and merge duplicate seats.
 	type agentMove struct {
 		name, icon, mode, deviceID, deviceName string
 	}
+	_, devID, devSec, _ := proto.ParseBearer(deviceToken)
+
 	for _, lc := range localChats {
+		// Only Active local seats participate in claiming or duplicate merging.
+		// Leaving seats must never beat an active remote seat.
 		if lc.State != Active {
 			continue
 		}
 		rc, inRemote := remoteVault.Chats[lc.ID]
-		if !inRemote || endedState(rc.State) {
-			// Unique local chat: claim it on homeServer.
+		if !inRemote || inactiveForMerge(rc.State) {
 			if lc.Server == homeServer {
 				var pendingCreate int
 				_ = c.Store.View(func(tx *sql.Tx) error {
@@ -861,8 +926,10 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 				})
 				if pendingCreate > 0 {
 					c.Sync(ctx, lc.ID)
-				} else if err := c.claimSeat(ctx, lc, acc); err == nil {
+				} else if cerr := c.claimSeat(ctx, lc, acc); cerr == nil {
 					res.ClaimedChats++
+				} else if isTransientClaimErr(cerr) {
+					c.markUnclaimed(lc.ID, true)
 				}
 			} else {
 				res.ClaimedChats++
@@ -873,10 +940,30 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 			continue
 		}
 
-		// Both account and this device already have seats in the same chat!
-		// Keep the earlier seat, move the duplicate seat's agents to it, and leave the duplicate seat.
+		// Both account and this device have active seats in the same chat.
+		// Probe the chat server for seat liveness and authoritative join order.
+		localProbe := c.probeSeat(ctx, lc.Server, lc.ID, lc.Seat, lc.Credential)
+		remoteBearer := rc.Credential
+		if rc.Server == homeServer && devID != "" && devSec != "" {
+			remoteBearer = proto.FormatSeatToken(devID, devSec, rc.Seat)
+		}
+		remoteProbe := c.probeSeat(ctx, rc.Server, rc.ID, rc.Seat, remoteBearer)
+
+		// If neither seat is reachable/alive when server responded, skip ending anything.
+		if localProbe.reached && remoteProbe.reached && !localProbe.alive && !remoteProbe.alive {
+			continue
+		}
+
 		res.MergedChats++
-		localEarlier := lc.Created < rc.Created || (lc.Created == rc.Created && lc.Seat < rc.Seat)
+		var localEarlier bool
+		switch {
+		case localProbe.reached && remoteProbe.reached && localProbe.alive != remoteProbe.alive:
+			localEarlier = localProbe.alive
+		case localProbe.reached && remoteProbe.reached && localProbe.joined > 0 && remoteProbe.joined > 0 && localProbe.joined != remoteProbe.joined:
+			localEarlier = localProbe.joined < remoteProbe.joined
+		default:
+			localEarlier = lc.Created < rc.Created || (lc.Created == rc.Created && lc.Seat < rc.Seat)
+		}
 
 		var localAgentsList []agentMove
 		_ = c.Store.View(func(tx *sql.Tx) error {
@@ -894,80 +981,144 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 		})
 
 		if localEarlier {
-			// Local seat is kept; ensure it's claimed on homeServer, and end the remote duplicate seat.
+			// Verify/claim kept local seat first.
 			if lc.Server == homeServer {
-				_ = c.claimSeat(ctx, lc, acc)
+				if cerr := c.claimSeat(ctx, lc, acc); cerr != nil && isTransientClaimErr(cerr) {
+					c.markUnclaimed(lc.ID, true)
+				}
 			}
-			c.endSeatDirect(ctx, acc, rc.Server, rc.ID, rc.Seat, rc.SeatPrivate, rc.Credential)
-			// Override remote chat entry with local seat so merge keeps local.
-			remoteVault.Chats[lc.ID] = VaultChat{
-				ID: lc.ID, Server: lc.Server, Key: lc.Key, KeyNumber: lc.KeyNumber,
-				Seat: lc.Seat, SeatPrivate: lc.SeatPrivate, Credential: lc.Credential,
-				Title: lc.Title, State: lc.State, Created: lc.Created, UpdatedAt: now,
-			}
-			// Keep any agents from remoteVault on this chat.
-			for k, va := range remoteVault.Agents {
+			// Move remote agents onto kept local seat BEFORE ending duplicate remote seat.
+			migrated := false
+			for _, va := range remoteVault.Agents {
 				if va.Chat == lc.ID && va.RemovedAt == 0 {
 					_ = c.Store.Update(func(tx *sql.Tx) error {
-						res, _ := tx.Exec(`INSERT OR IGNORE INTO agents(chat, name, icon, mode, wake_cursor, join_wake, device_id, device_name) VALUES(?,?,?,?,?,0,?,?)`,
+						ins, _ := tx.Exec(`INSERT OR IGNORE INTO agents(chat, name, icon, mode, wake_cursor, join_wake, device_id, device_name) VALUES(?,?,?,?,?,0,?,?)`,
 							lc.ID, va.Name, va.Icon, va.Mode, lc.Cursor, va.DeviceID, va.DeviceName)
-						if n, _ := res.RowsAffected(); n > 0 {
+						if n, _ := ins.RowsAffected(); n > 0 {
+							migrated = true
 							if ch, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=?`, lc.ID)); err == nil {
+								c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
+									key := vaultAgentKey(lc.ID, va.Name)
+									delete(a.AgentTombstones, key)
+									a.AgentMeta[key] = max(ts, now)
+								})
 								saveOwnCard(tx, ch)
-								enqueue(tx, ch.ID, opSeat, "")
+								enqueueCardSeat(tx, ch.ID)
 								c.post(tx, ch, Body{Kind: "agent", Name: va.Name, Action: "brought"})
 							}
 						}
 						return nil
 					})
-					_ = k
 				}
 			}
+			if migrated {
+				c.Sync(ctx, lc.ID)
+			}
+			// Override remote chat entry with kept local seat so vault keeps it.
+			remoteVault.Chats[lc.ID] = VaultChat{
+				ID: lc.ID, Server: lc.Server, Key: lc.Key, KeyNumber: lc.KeyNumber,
+				Seat: lc.Seat, SeatPrivate: lc.SeatPrivate, Credential: lc.Credential,
+				Title: lc.Title, State: lc.State, Created: lc.Created, UpdatedAt: now,
+			}
+			// Only end duplicate remote seat after kept seat was verified/synced.
+			if !remoteProbe.reached || remoteProbe.alive {
+				c.endSeatDirect(ctx, acc, rc.Server, rc.ID, rc.Seat, rc.SeatPrivate, rc.Credential)
+			}
 		} else {
-			// Remote seat is kept; end the local duplicate seat and move local agents onto the kept seat.
-			c.endSeatDirect(ctx, acc, lc.Server, lc.ID, lc.Seat, lc.SeatPrivate, lc.Credential)
+			// Remote seat is kept: flush any pending local posts on the duplicate seat first.
+			_ = c.flush(ctx, lc.ID)
+			dupCred, dupPriv, dupSeat, dupServer := lc.Credential, lc.SeatPrivate, lc.Seat, lc.Server
 			_ = c.Store.Update(func(tx *sql.Tx) error {
-				for _, t := range []string{"entries", "members", "markers", "thread_markers", "links", "outbox", "uploads"} {
+				for _, t := range []string{"entries", "members", "markers", "thread_markers", "links", "outbox", "uploads", "agents"} {
 					tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, lc.ID)
 				}
 				cred := rc.Credential
 				if cred == "" {
 					cred = cryptokit.Token()
 				}
-				tx.Exec(`UPDATE chats SET server=?, key=?, key_number=?, seat=?, seat_private=?, credential=?, title=?, cursor=0, from_pos=0, rev=-1, epoch='', eldest='', state=?, created=?, seat_ver=-1, changed=changed+1 WHERE id=?`,
+				tx.Exec(`UPDATE chats SET server=?, key=?, key_number=?, seat=?, seat_private=?, credential=?, title=?, cursor=0, from_pos=0, rev=-1, epoch='', eldest='', state=?, created=?, seat_ver=-1, card_dirty=0, changed=changed+1 WHERE id=?`,
 					rc.Server, rc.Key, max(rc.KeyNumber, 1), rc.Seat, rc.SeatPrivate, cred, rc.Title, Active, rc.Created, lc.ID)
 				if ch, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=?`, lc.ID)); err == nil {
 					for _, a := range localAgentsList {
-						res, _ := tx.Exec(`INSERT OR IGNORE INTO agents(chat, name, icon, mode, wake_cursor, join_wake, device_id, device_name) VALUES(?,?,?,?,0,0,?,?)`,
+						ins, _ := tx.Exec(`INSERT OR IGNORE INTO agents(chat, name, icon, mode, wake_cursor, join_wake, device_id, device_name) VALUES(?,?,?,?,0,0,?,?)`,
 							lc.ID, a.name, a.icon, a.mode, a.deviceID, a.deviceName)
-						if n, _ := res.RowsAffected(); n > 0 {
+						if n, _ := ins.RowsAffected(); n > 0 {
+							c.markVaultDirtyTx(tx, func(st *AccountState, ts int64) {
+								key := vaultAgentKey(lc.ID, a.name)
+								delete(st.AgentTombstones, key)
+								st.AgentMeta[key] = max(ts, now)
+							})
 							c.post(tx, ch, Body{Kind: "agent", Name: a.name, Action: "brought"})
 						}
 					}
 					saveOwnCard(tx, ch)
-					enqueue(tx, ch.ID, opSeat, "")
+					if len(localAgentsList) > 0 {
+						enqueueCardSeat(tx, ch.ID)
+					}
 				}
 				return nil
 			})
 			_ = os.RemoveAll(c.fileFolder(lc.ID))
+			// Sync kept seat BEFORE ending the duplicate local seat.
+			c.Sync(ctx, lc.ID)
+			if !localProbe.reached || localProbe.alive {
+				c.endSeatDirect(ctx, acc, dupServer, lc.ID, dupSeat, dupPriv, dupCred)
+			}
 		}
 	}
 
-	// Merge and apply remote vault, then push merged vault.
-	localSnap, err := c.snapshotVault(c.loadAccount())
+	curAcc := c.loadAccount()
+	if curAcc == nil {
+		return nil, fail(proto.ErrDeviceRemoved, "This device was removed from the account.")
+	}
+	localSnap, err := c.snapshotVault(curAcc)
 	if err != nil {
 		return nil, err
 	}
 	merged := mergeVaults(remoteVault, localSnap)
-	if _, err := c.applyVault(merged, vaultVer); err != nil {
+	if _, err := c.applyVault(merged, vaultVer, accountID, deviceID); err != nil {
 		return nil, err
 	}
 	_, _ = c.pushVault(ctx)
 
-	// Sync all chats so history, cards, and read markers arrive right away.
 	c.Sync(ctx, "")
 	res.Account = c.Account()
 	return res, nil
+}
+
+func isTransientClaimErr(err error) bool {
+	return err == errOffline || refusal(err) == proto.ErrLimited
+}
+
+func (c *Client) markUnclaimed(chatID string, unclaimed bool) {
+	_ = c.updateAccount(func(a *AccountState) error {
+		if unclaimed {
+			if a.UnclaimedChats == nil {
+				a.UnclaimedChats = map[string]bool{}
+			}
+			a.UnclaimedChats[chatID] = true
+		} else if a.UnclaimedChats != nil {
+			delete(a.UnclaimedChats, chatID)
+		}
+		return nil
+	})
+}
+
+func (c *Client) claimUnclaimedChats(ctx context.Context) {
+	acc := c.loadAccount()
+	if acc == nil || len(acc.UnclaimedChats) == 0 {
+		return
+	}
+	for id := range acc.UnclaimedChats {
+		ch, err := c.Store.Chat(id)
+		if err != nil || ch.State != Active || ch.Server != acc.HomeServer {
+			c.markUnclaimed(id, false)
+			continue
+		}
+		if cerr := c.claimSeat(ctx, ch, acc); cerr == nil || !isTransientClaimErr(cerr) {
+			c.markUnclaimed(id, false)
+		}
+	}
 }
 
 func (c *Client) claimSeat(ctx context.Context, ch *chatRow, acc *AccountState) error {
@@ -976,7 +1127,11 @@ func (c *Client) claimSeat(ctx context.Context, ch *chatRow, acc *AccountState) 
 		return err
 	}
 	err = c.call(ctx, "PUT", ch.Server, "/v1/chats/"+ch.ID+"/seats/"+ch.Seat+"/claim", acc.DeviceToken, proto.ClaimSeatRequest{Sig: sig}, nil)
-	if err != nil {
+	if err == nil {
+		c.markUnclaimed(ch.ID, false)
+		return nil
+	}
+	if !isTransientClaimErr(err) {
 		c.refused(ch, err)
 	}
 	return err
@@ -987,18 +1142,16 @@ func (c *Client) endSeatDirect(ctx context.Context, acc *AccountState, server, c
 	if err != nil {
 		return
 	}
-	bearer := cred
 	if acc != nil && acc.HomeServer == server {
 		_, devID, sec, _ := proto.ParseBearer(acc.DeviceToken)
 		if devID != "" && sec != "" {
-			// Try device bearer first (for seats already attached to this account).
 			if err := c.call(ctx, "POST", server, "/v1/chats/"+chatID+"/seats/"+seatID+"/end", proto.FormatSeatToken(devID, sec, seatID), proto.EndRequest{Sig: sig}, nil); err == nil {
 				return
 			}
 		}
 	}
-	if bearer != "" {
-		_ = c.call(ctx, "POST", server, "/v1/chats/"+chatID+"/seats/"+seatID+"/end", bearer, proto.EndRequest{Sig: sig}, nil)
+	if cred != "" {
+		_ = c.call(ctx, "POST", server, "/v1/chats/"+chatID+"/seats/"+seatID+"/end", cred, proto.EndRequest{Sig: sig}, nil)
 	}
 }
 
@@ -1030,20 +1183,24 @@ func (c *Client) StartPairing(ctx context.Context) (*PairingSession, error) {
 	}, nil
 }
 
-func (c *Client) resolvePairingID(idOrURI string) (id string, noteKey []byte) {
+func (c *Client) resolvePairingID(idOrURI string) (id string, noteKey []byte, err error) {
 	idOrURI = strings.TrimSpace(idOrURI)
-	if _, secret, err := proto.ParsePairing(idOrURI); err == nil {
-		pid, _, nk, err := proto.PairingParts(secret)
-		if err == nil {
-			return pid, nk
+	if _, secret, perr := proto.ParsePairing(idOrURI); perr == nil {
+		pid, _, nk, derr := proto.PairingParts(secret)
+		if derr == nil && proto.ValidID(pid, 16) {
+			return pid, nk, nil
 		}
+		return "", nil, fail("bad_pairing", "Invalid pairing ID.")
+	}
+	if !proto.ValidID(idOrURI, 16) {
+		return "", nil, fail("bad_pairing", "Invalid pairing ID.")
 	}
 	if saved := c.Store.Config(pairingConfigPrefix + idOrURI); saved != "" {
-		if b, err := base64.RawURLEncoding.DecodeString(saved); err == nil && len(b) == cryptokit.KeySize {
-			return idOrURI, b
+		if b, derr := base64.RawURLEncoding.DecodeString(saved); derr == nil && len(b) == cryptokit.KeySize {
+			return idOrURI, b, nil
 		}
 	}
-	return idOrURI, nil
+	return idOrURI, nil, nil
 }
 
 // PairingStatus returns the current status of a pairing session for the approving device.
@@ -1052,7 +1209,10 @@ func (c *Client) PairingStatus(ctx context.Context, idOrURI string) (*PairingSta
 	if err != nil {
 		return nil, err
 	}
-	id, noteKey := c.resolvePairingID(idOrURI)
+	id, noteKey, err := c.resolvePairingID(idOrURI)
+	if err != nil {
+		return nil, err
+	}
 	var res proto.PairingStatusResponse
 	if err := c.call(ctx, "GET", acc.HomeServer, "/v1/pairings/"+id, acc.DeviceToken, nil, &res); err != nil {
 		return nil, accountRefusal(err)
@@ -1079,7 +1239,10 @@ func (c *Client) ApprovePairing(ctx context.Context, idOrURI, deviceNameOverride
 	if err != nil {
 		return nil, err
 	}
-	id, noteKey := c.resolvePairingID(idOrURI)
+	id, noteKey, err := c.resolvePairingID(idOrURI)
+	if err != nil {
+		return nil, err
+	}
 	var st proto.PairingStatusResponse
 	if err := c.call(ctx, "GET", acc.HomeServer, "/v1/pairings/"+id, acc.DeviceToken, nil, &st); err != nil {
 		return nil, accountRefusal(err)
@@ -1236,6 +1399,21 @@ func (c *Client) Devices(ctx context.Context) (*DevicesView, error) {
 	if err := c.call(ctx, "GET", acc.HomeServer, "/v1/devices", acc.DeviceToken, nil, &res); err != nil {
 		return nil, accountRefusal(err)
 	}
+	needVault := res.DevicesRev > acc.DevicesRev
+	if !needVault {
+		for _, d := range res.Devices {
+			if openDeviceName(acc.VaultKey, d.Name) == "" && acc.DeviceNames[d.ID] == "" {
+				needVault = true
+				break
+			}
+		}
+	}
+	if needVault {
+		_, _ = c.pullVault(ctx)
+		if fresh := c.loadAccount(); fresh != nil {
+			acc = fresh
+		}
+	}
 	out := &DevicesView{
 		Devices:    make([]DeviceView, 0, len(res.Devices)),
 		DevicesRev: res.DevicesRev,
@@ -1264,27 +1442,67 @@ func (c *Client) Devices(ctx context.Context) (*DevicesView, error) {
 }
 
 // SignOut performs a passwordless, offline-safe sign-out of this device.
-// It tries best-effort remote revocation and immediately wipes all local chats,
-// messages, files, outbox, markers, links, agents, and account secrets.
-// If offline, only the minimal remote revocation token is retained for retry.
+// It wipes all local chats, messages, files, outbox, markers, links, agents,
+// and account secrets FIRST (recording only the minimal revocation token), then
+// attempts best-effort remote revocation and clears the pending entry on answer.
 func (c *Client) SignOut(ctx context.Context) (*SignOutResult, error) {
 	acc, err := c.requireAccount()
 	if err != nil {
 		return nil, err
 	}
-	rerr := c.callRaw(ctx, "", "DELETE", acc.HomeServer, "/v1/devices/current", acc.DeviceToken, nil, nil, false)
-	var pending *PendingRevocation
-	res := &SignOutResult{SignedOut: true}
-	if rerr == errOffline {
-		pending = &PendingRevocation{Server: acc.HomeServer, Token: acc.DeviceToken}
-		res.PendingRevocation = true
-	} else {
-		res.RemoteRevoked = true
-	}
+	server, token := acc.HomeServer, acc.DeviceToken
+	pending := &PendingRevocation{Server: server, Token: token}
 	if err := c.wipeLocal(pending); err != nil {
 		return nil, err
 	}
+	rerr := c.callRaw(ctx, "", "DELETE", server, "/v1/devices/current", token, nil, nil, false)
+	res := &SignOutResult{SignedOut: true}
+	if rerr == errOffline {
+		res.PendingRevocation = true
+	} else {
+		c.removePendingRevocation(server, token)
+		res.RemoteRevoked = true
+	}
 	return res, nil
+}
+
+func (c *Client) resolveDeviceID(ctx context.Context, acc *AccountState, raw string) (string, error) {
+	raw = strings.TrimSpace(strings.ToLower(raw))
+	if raw == "" {
+		return "", fail("bad_request", "Specify which device to remove.")
+	}
+	// Never allow path confusion with DELETE /v1/devices/current.
+	if raw == "current" {
+		return "", fail("bad_device", "Invalid device ID.")
+	}
+	if proto.ValidID(raw, 16) {
+		return raw, nil
+	}
+	if len(raw) < 4 {
+		return "", fail("bad_device", "Invalid device ID.")
+	}
+	for _, r := range raw {
+		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f') {
+			return "", fail("bad_device", "Invalid device ID.")
+		}
+	}
+	devs, err := c.Devices(ctx)
+	if err != nil {
+		return "", err
+	}
+	var match string
+	for _, d := range devs.Devices {
+		if strings.HasPrefix(d.ID, raw) {
+			if match != "" {
+				return "", fail("ambiguous", "More than one device matches that prefix. Use the full device ID.")
+			}
+			match = d.ID
+		}
+	}
+	if match == "" || !proto.ValidID(match, 16) {
+		return "", fail("not_found", "No device matches that ID.")
+	}
+	return match, nil
 }
 
 // RemoveDevice removes another device after verifying the current password
@@ -1295,12 +1513,15 @@ func (c *Client) RemoveDevice(ctx context.Context, opts RemoveDeviceOptions) (*R
 	if err != nil {
 		return nil, err
 	}
-	targetID := strings.TrimSpace(opts.DeviceID)
-	if targetID == "" {
-		return nil, fail("bad_request", "Specify which device to remove.")
+	targetID, err := c.resolveDeviceID(ctx, acc, opts.DeviceID)
+	if err != nil {
+		return nil, err
 	}
 	if targetID == acc.DeviceID {
 		return nil, fail("use_sign_out", "That is this device. Use `sign-out` instead.")
+	}
+	if !proto.ValidID(targetID, 16) {
+		return nil, fail("bad_device", "Invalid device ID.")
 	}
 	if opts.Password == "" {
 		return nil, fail("bad_password", "Enter your password to remove another device.")
@@ -1344,7 +1565,6 @@ func (c *Client) RemoveDevice(ctx context.Context, opts RemoveDeviceOptions) (*R
 		return nil, accountRefusal(err)
 	}
 
-	// Queue per-seat credential rotation for every active chat on a third-party server.
 	now := c.now()
 	var queued []VaultPendingRotation
 	seen := map[string]bool{}
@@ -1360,7 +1580,6 @@ func (c *Client) RemoveDevice(ctx context.Context, opts RemoveDeviceOptions) (*R
 			}
 		}
 	}
-	// Also include any third-party chats present in the remote vault.
 	var vres proto.VaultResponse
 	if c.call(ctx, "GET", acc.HomeServer, "/v1/vault", acc.DeviceToken, nil, &vres) == nil && len(vres.Vault) > 0 {
 		if rv, err := openVault(acc.VaultKey, acc.AccountID, vres.Vault); err == nil {
@@ -1387,7 +1606,8 @@ func (c *Client) RemoveDevice(ctx context.Context, opts RemoveDeviceOptions) (*R
 				existing[p.Chat] = p
 			}
 			for _, p := range queued {
-				if _, ok := existing[p.Chat]; !ok {
+				// Keep the latest Since so a newer device removal is never masked by an older entry.
+				if cur, ok := existing[p.Chat]; !ok || p.Since > cur.Since {
 					existing[p.Chat] = p
 				}
 			}
@@ -1395,7 +1615,7 @@ func (c *Client) RemoveDevice(ctx context.Context, opts RemoveDeviceOptions) (*R
 			for _, p := range existing {
 				a.PendingRotations = append(a.PendingRotations, p)
 			}
-			a.VaultDirty = true
+			a.VaultGen++
 		}
 		return nil
 	})
@@ -1403,7 +1623,7 @@ func (c *Client) RemoveDevice(ctx context.Context, opts RemoveDeviceOptions) (*R
 	rotated := 0
 	if len(queued) > 0 {
 		_, _ = c.pushVault(ctx)
-		rotated = c.rotatePendingCredentials(ctx)
+		rotated, _ = c.rotatePendingCredentials(ctx)
 	}
 
 	accAfter := c.loadAccount()
@@ -1423,29 +1643,37 @@ func (c *Client) RemoveDevice(ctx context.Context, opts RemoveDeviceOptions) (*R
 }
 
 // rotatePendingCredentials attempts to rotate per-seat credentials for any
-// third-party chats recorded in PendingRotations. Unreachable servers remain
-// in PendingRotations and are retried automatically during Sync and Listen.
-func (c *Client) rotatePendingCredentials(ctx context.Context) (rotated int) {
+// third-party chats recorded in PendingRotations. Unreachable servers and
+// chats not yet present locally remain queued for retry. Only the specific
+// rotations (by chat and Since) that actually completed are removed.
+func (c *Client) rotatePendingCredentials(ctx context.Context) (rotated int, retErr error) {
 	acc := c.loadAccount()
 	if acc == nil || len(acc.PendingRotations) == 0 {
-		return 0
+		return 0, nil
 	}
 	list := append([]VaultPendingRotation(nil), acc.PendingRotations...)
-	var remaining []VaultPendingRotation
-	changed := false
+	completed := map[string]int64{} // chat_id -> max Since cleared
+	markDone := func(chat string, since int64) {
+		if cur, ok := completed[chat]; !ok || since > cur {
+			completed[chat] = since
+		}
+	}
 	now := c.now()
 
 	for _, p := range list {
 		ch, err := c.Store.Chat(p.Chat)
-		if err != nil || endedState(ch.State) || ch.Server == acc.HomeServer {
-			changed = true
+		if err != nil {
+			// Do not drop if the chat simply hasn't synced locally yet.
+			continue
+		}
+		if endedState(ch.State) || ch.Server == acc.HomeServer {
+			markDone(p.Chat, p.Since)
 			continue
 		}
 		newCred := cryptokit.Token()
 		newHash := cryptokit.Hash(newCred)
 		sig, err := proto.SignRotateCred(ch.SeatPrivate, ch.ID, ch.Seat, newHash)
 		if err != nil {
-			remaining = append(remaining, p)
 			continue
 		}
 		err = c.call(ctx, "PUT", ch.Server, "/v1/chats/"+ch.ID+"/seat-credential", ch.Credential, proto.RotateCredentialRequest{
@@ -1455,7 +1683,7 @@ func (c *Client) rotatePendingCredentials(ctx context.Context) (rotated int) {
 		switch {
 		case err == nil:
 			rotated++
-			changed = true
+			markDone(p.Chat, p.Since)
 			_ = c.Store.Update(func(tx *sql.Tx) error {
 				_, e := tx.Exec(`UPDATE chats SET credential=?, changed=changed+1 WHERE id=?`, newCred, ch.ID)
 				c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
@@ -1467,29 +1695,42 @@ func (c *Client) rotatePendingCredentials(ctx context.Context) (rotated int) {
 				})
 				return e
 			})
+		case refusal(err) == proto.ErrDeviceRemoved:
+			return rotated, err
 		case refusal(err) == proto.ErrNotFound || refusal(err) == proto.ErrLeft || refusal(err) == proto.ErrRemoved:
-			// Pull vault first in case another device already rotated this seat.
-			if _, perr := c.pullVault(ctx); perr == nil {
-				if fresh, ferr := c.Store.Chat(p.Chat); ferr == nil && fresh.Credential != ch.Credential {
-					changed = true
-					continue
+			// Pull vault first; if offline or home server unreachable, keep p queued.
+			_, perr := c.pullVault(ctx)
+			if perr != nil {
+				if refusal(perr) == proto.ErrDeviceRemoved {
+					return rotated, perr
 				}
+				continue
 			}
-			changed = true
+			markDone(p.Chat, p.Since)
 		default:
-			remaining = append(remaining, p)
+			// Offline, rate limited, or 5xx: keep queued.
 		}
 	}
 
-	if changed {
+	if len(completed) > 0 {
 		_ = c.updateAccount(func(a *AccountState) error {
+			var remaining []VaultPendingRotation
+			for _, ep := range a.PendingRotations {
+				if doneSince, ok := completed[ep.Chat]; ok && doneSince >= ep.Since {
+					continue
+				}
+				remaining = append(remaining, ep)
+			}
 			a.PendingRotations = remaining
-			a.VaultDirty = true
+			a.VaultGen++
 			return nil
 		})
-		_, _ = c.pushVault(ctx)
+		_, perr := c.pushVault(ctx)
+		if refusal(perr) == proto.ErrDeviceRemoved {
+			return rotated, perr
+		}
 	}
-	return rotated
+	return rotated, nil
 }
 
 // ChangePassword verifies the current password proof and re-wraps vault_key
@@ -1538,3 +1779,6 @@ func (c *Client) ChangePassword(ctx context.Context, currentPassword, newPasswor
 	}
 	return nil
 }
+
+// Keep filepath import available for wipeLocal.
+var _ = filepath.Join

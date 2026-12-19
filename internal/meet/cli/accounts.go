@@ -192,7 +192,7 @@ func devicesCommand(ctx context.Context, c *client.Client, stdout io.Writer, sho
 			if d.Kind != "" && one(d.Name) != "" {
 				line += " [" + one(d.Kind) + "]"
 			}
-			fmt.Fprintln(stdout, line+"  "+short(d.ID))
+			fmt.Fprintln(stdout, line+"  "+d.ID)
 		}
 	})
 }
@@ -220,7 +220,7 @@ func pairCommand(ctx context.Context, c *client.Client, a *args, stdin io.Reader
 			return err
 		}
 		return show(s, func() {
-			fmt.Fprintf(stdout, "%s\n  Expires at %s. ID: %s\n", s.URL, time.UnixMilli(s.ExpiresAt).Format(time.RFC3339), short(s.ID))
+			fmt.Fprintf(stdout, "%s\n  Expires at %s. ID: %s\n", s.URL, time.UnixMilli(s.ExpiresAt).Format(time.RFC3339), s.ID)
 		})
 	case "status":
 		target, err := readPairingTarget(a, 2, stdin)
@@ -238,7 +238,7 @@ func pairCommand(ctx context.Context, c *client.Client, a *args, stdin io.Reader
 			} else if st.DeviceKind != "" {
 				line += " (" + one(st.DeviceKind) + ")"
 			}
-			fmt.Fprintln(stdout, line+"  "+short(st.ID))
+			fmt.Fprintln(stdout, line+"  "+st.ID)
 		})
 	case "approve":
 		var target string
@@ -274,7 +274,7 @@ func pairCommand(ctx context.Context, c *client.Client, a *args, stdin io.Reader
 			return err
 		}
 		return show(res, func() {
-			fmt.Fprintf(stdout, "Approved device %s.\n", short(res.DeviceID))
+			fmt.Fprintf(stdout, "Approved device %s.\n", res.DeviceID)
 		})
 	case "join":
 		var in struct {
