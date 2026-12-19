@@ -55,7 +55,7 @@ Then open a link from a different network. If that is refused too, the flag is m
 
 ## What it holds
 
-The database holds sealed messages, sealed names and hashed credentials. It holds no chat keys. Whoever has it learns which seats share a chat, sizes and times, and nothing that was said.
+The database holds sealed messages, sealed names, hashed credentials, and optional accounts with their active devices, password verifiers, sealed vaults, and short-lived QR pairing records. It holds no chat keys and no plaintext vault keys or passwords. Whoever has it learns which seats share a chat, which devices belong to an account, sizes and times, and nothing that was said. All account and device state lives in the same single `server.db` snapshot.
 
 ## Files
 

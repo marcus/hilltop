@@ -70,3 +70,29 @@ const (
 	PiecesAtOnce           = 256
 	PiecesAtOncePerAddress = 32
 )
+
+// Accounts, devices, vault and QR pairing.
+const (
+	// One address registering accounts in bulk.
+	NewAccountsPerHour = 30
+	// Guessing account passwords by network address or by username.
+	FailedLoginsPerTenMinutes        = 10
+	FailedLoginsPerUserPerTenMinutes = 10
+	// Separate allowance for an already-signed-in device proving its password
+	// to remove another device or change the password, so a stranger guessing
+	// passwords cannot lock the owner out.
+	FailedPasswordPerDevicePerTenMinutes = 10
+	// Largest sealed vault blob stored on the server.
+	VaultBytes = 2 << 20
+	// Request body limit for vault writes and account creation (base64 expands
+	// a 2 MiB vault to ~2.7 MiB in JSON).
+	AccountRequestBytes = 4 << 20
+	// Active (non-revoked) devices per account.
+	MaxDevicesPerAccount = 64
+	// QR pairing sessions expire quickly.
+	PairingLife = 2 * time.Minute
+	// Device label and kind limits.
+	DeviceNameBytes  = 4 << 10
+	DeviceKindBytes  = 32
+	PairingNoteBytes = 4 << 10
+)

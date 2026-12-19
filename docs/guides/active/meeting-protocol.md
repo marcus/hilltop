@@ -62,28 +62,53 @@ The server deletes a file 30 days after its post, and all of a chat's files with
 
 ## Operations
 
-A refusal is a non-200 answer `{"error":"<code>"}`. Codes: `not_found`, `removed`, `left`, `link_used`, `link_revoked`, `link_expired`, `forbidden`, `conflict`, `too_large`, `chat_full`, `rate_limited`, `bad_request`, `restored`, `file_gone`, `files_full`, `chat_files_full`.
+A refusal is a non-200 answer `{"error":"<code>"}`. Codes: `not_found`, `removed`, `left`, `link_used`, `link_revoked`, `link_expired`, `forbidden`, `conflict`, `too_large`, `chat_full`, `rate_limited`, `bad_request`, `restored`, `file_gone`, `files_full`, `chat_files_full`, `device_removed`, `no_match`, `username_taken`, `stale`, `pairing_expired`, `pairing_used`, `devices_full`.
 
-Any request about a chat from a caller with no seat in it gets the same `not_found`, whether or not the chat exists. A seat that left or was removed gets `left` or `removed`.
+Any request about a chat from a caller with no seat in it gets the same `not_found`, whether or not the chat exists. A seat that left or was removed gets `left` or `removed`. A valid bearer token for a revoked device gets `403 device_removed`.
 
 | Request | Does |
 |---|---|
-| `POST /v1/chats` `{chat, seat, credential_hash, card}` | Starts a chat with one seat. Repeating it is fine. |
-| `POST /v1/chats/{chat}/links` `{id, proof_hash, note, history}` | Makes a link. `history` is `now` or `all`. Lasts 14 days. |
+| `POST /v1/chats` `{chat, seat, credential_hash, card}` | Starts a chat with one seat. Repeating it is fine. With a device bearer token, attaches the seat to that account. |
+| `POST /v1/chats/{chat}/links` `{id, proof_hash, note, history}` | Makes a link. `history` is `now` or `all`. Lasts 14 days. Records the caller's `device_id` when sent by an account device. |
 | `DELETE /v1/chats/{chat}/links/{id}` | Revokes a link. Only its maker may. |
 | `POST /v1/links/{id}/look` `{proof}` | Returns `{chat, note, expires}` for an open link. |
-| `POST /v1/links/{id}/join` `{proof, seat, credential_hash, card}` | Spends the link and creates the seat in one transaction. Returns `{chat, from, invited_by}`. The same seat repeating the same join succeeds again. |
+| `POST /v1/links/{id}/join` `{proof, seat, credential_hash, card}` | Spends the link and creates the seat in one transaction. Returns `{chat, from, invited_by}`. With a device bearer token, attaches the seat to that account. |
 | `GET /v1/chats/{chat}/log?after=N` | Returns `{head, entries}`: up to 500 entries after position N, never earlier than the seat's `from`. |
 | `POST /v1/chats/{chat}/log` `{id, body, files?}` | Appends a post. `id` is 16 random bytes in hex. The same ID from the same seat returns its position again. The IDs of endings are refused with `conflict`. `files` lists the files it carries, up to 30. |
 | `POST /v1/chats/{chat}/files` `{id, size}` | Starts an upload and returns `{next}`, the first piece the server needs. Repeating it finds where to carry on. `files_full` and `chat_files_full` mean there is no room. Messages still go. |
 | `PUT /v1/chats/{chat}/files/{file}/{n}` | Takes sealed piece `n` as raw bytes, in order. Returns `{next}`. |
 | `GET /v1/chats/{chat}/files/{file}/{n}` | Returns sealed piece `n` as raw bytes to a seat that may read the post. |
-| `GET /v1/health` | Returns `{hilltop, protocol, files}`. `files` is the largest file this server takes, in bytes. Without it, the server takes none. |
-| `GET /v1/chats/{chat}/state` | Returns `{epoch, prev_epoch, base, head, rev, seat, from, eldest, seats, links}`. |
-| `PUT /v1/chats/{chat}/seat` `{card?, marker?}` | Replaces the caller's card or marker. |
+| `GET /v1/health` | Returns `{hilltop, protocol, files?, accounts?}`. `files` is the largest file this server takes, in bytes. `accounts: 1` means the server supports accounts, devices, vault and QR pairing. |
+| `GET /v1/chats/{chat}/state` | Returns `{epoch, prev_epoch, base, head, rev, seat, seat_ver?, from, eldest, seats, links}`. |
+| `PUT /v1/chats/{chat}/seat` `{card?, marker?, on?}` | Replaces the caller's card or marker. When `on` is given and does not match the seat's `ver`, fails with `409 stale`. Returns `{ver}`. |
+| `PUT /v1/chats/{chat}/seats/{seat}/claim` `{sig}` | Signed by the seat's Ed25519 key (`hilltop/m1/claim`, chat, seat, account ID), attaches an existing single-device seat to the caller's account. Idempotent for the same account. |
+| `PUT /v1/chats/{chat}/seat-credential` `{credential_hash, sig}` | Signed by the seat's Ed25519 key (`hilltop/m1/rotate-cred`, chat, seat, new credential hash), rotates a seat's per-seat credential hash and closes streams using the old credential. |
 | `POST /v1/chats/{chat}/seats/{seat}/end` `{sig}` | Leaves (own seat) or removes (another's, only by `eldest`). `sig` signs `hilltop/m1/end`, the chat, the actor and the target. The entry's ID is the first 16 bytes of the SHA-256 of `hilltop/m1/end-id`, the chat and the seat, or a random one if something has that. |
 | `POST /v1/chats/{chat}/replay` `{entries}` | After a restore, gives back entries the server forgot. |
-| `POST /v1/stream` `{chats:[{chat, credential}]}` | Streams changes. |
+| `POST /v1/stream` `{chats:[{chat, credential}], account_device?}` | Streams chat and optional account changes (`vault_ver`, `devices_rev`, `pairing`, `gone`). |
+
+## Accounts, devices, vault and QR pairing
+
+Accounts are optional. Single-device seats continue using a 32-byte hex bearer credential. Signed-in devices send `Authorization: Bearer <device_id>.<secret>` on account, device, vault and pairing endpoints, and `Authorization: Bearer <device_id>.<secret>.<seat_id>` on chat endpoints.
+
+Usernames are 3 to 30 lowercase ASCII characters from `a-z0-9._-`. Passwords are Unicode NFC-normalized and stretched client-side with Argon2id (random 16-byte salt and stored parameters) to derive two independent 32-byte keys via HKDF-SHA256: a login `proof` and a wrapping key for `vault_key`. The server stores only `SHA-256(proof)`, the salt, the parameters, and the password-wrapped `vault_key`.
+
+| Request | Does |
+|---|---|
+| `POST /v1/accounts` `{username, salt, kdf, proof, wrapped_vault_key, vault?, device_name?, device_kind?}` | Creates an account and its first device. Returns `{account_id, username, device_id, device_token, wrapped_vault_key, vault?, vault_ver, devices_rev}`. |
+| `GET /v1/accounts/login-params?username=…` | Returns `{salt, kdf}` for stretching the password. Unknown usernames receive deterministic fake values. |
+| `POST /v1/accounts/login` `{username, proof, device_name?, device_kind?}` | Registers a new device on the account and returns the same response as account creation. Unknown usernames and wrong passwords both return `401 no_match`. |
+| `GET /v1/devices` | Lists active devices for the caller's account (`{devices, devices_rev}`). |
+| `DELETE /v1/devices/current` | Passwordless self sign-out. Revokes the current device, closes its open links and closes its open streams immediately. |
+| `DELETE /v1/devices/{id}` `{proof, new_password?}` | Removes another device (requiring the current password proof) and optionally updates the password verifier and wrapped `vault_key` in the same transaction. Closes its open links and streams immediately. |
+| `PUT /v1/accounts/password` `{proof, salt, kdf, new_proof, wrapped_vault_key}` | Changes the account password after verifying the current proof. |
+| `GET /v1/vault` | Returns `{vault?, vault_ver}`. |
+| `PUT /v1/vault` `{vault, on?}` | Replaces the sealed vault (up to 2 MiB). When `on` is given and does not match `vault_ver`, returns `409 stale`. Returns `{vault_ver}`. |
+| `POST /v1/pairings` `{id, code_hash}` | Opens a 2-minute QR pairing session (`{id, expires_at}`). `id` and `code` are derived from a 32-byte random secret with HKDF-SHA256 (`hilltop/m1/pair/id`, `hilltop/m1/pair/code`, `hilltop/m1/pair/note`). |
+| `POST /v1/pairings/{id}/request` `{code, pub, kind?, note?}` | Called by the new device with its ephemeral X25519 public key and optional QR-key-sealed label. Wakes the approving device over `/v1/stream`. |
+| `GET /v1/pairings/{id}` | Polled by the approving device for `{id, state, expires_at, pub?, kind?, note?, device_id?}`. |
+| `POST /v1/pairings/{id}/approve` `{sealed_payload, device_name?, device_kind?}` | Stores the X25519-sealed `vault_key` payload, creates the new device, and returns `{device_id, devices_rev}`. |
+| `POST /v1/pairings/{id}/finish` `{code}` | One-time pickup after approval. Returns `{account_id, username, device_id, device_token, sealed_payload, vault?, vault_ver, devices_rev}` and immediately deletes the pairing row. Returns `403 forbidden` before approval. |
 
 An entry is `{pos, id, kind, seat, by, at, body, sig}`. The server writes `joined` (with `by`, the inviting seat), `left` and `removed` (with `by` and the signature) itself. A `post` carries a sealed `body`.
 

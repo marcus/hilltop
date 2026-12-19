@@ -137,9 +137,17 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ```
 
+## golang.org/x/crypto v0.62.0
+
+Derives account keys with Argon2id. It has the same license as `golang.org/x/sys` below.
+
 ## golang.org/x/image v0.49.0
 
 Decodes WebP pictures. It has the same license as `golang.org/x/sys` below.
+
+## golang.org/x/text v0.45.0
+
+Normalizes passwords with Unicode NFC. It has the same license as `golang.org/x/sys` below.
 
 ## golang.org/x/sys v0.51.0
 

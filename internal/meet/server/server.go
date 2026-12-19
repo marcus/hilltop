@@ -48,7 +48,7 @@ func New(store Store) (*Server, error) {
 	}
 	s := &Server{Store: store, Now: time.Now, epoch: epoch, rates: map[string]*rate{}, StreamsPerAddress: StreamsPerAddress, BodyTime: BodyTime,
 		Blobs: store.Blobs(), FilesSpace: FilesSpace, DiskReserve: DiskReserve, PieceTime: PieceTime}
-	s.hub.chats, s.hub.addresses = map[string]map[*listener]string{}, map[string]int{}
+	s.hub.chats, s.hub.accounts, s.hub.addresses = map[string]map[*listener]chatSub{}, map[string]map[*listener]string{}, map[string]int{}
 	return s, nil
 }
 
@@ -57,12 +57,26 @@ func (s *Server) now() int64 { return s.Now().UnixMilli() }
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) {
-		h := proto.Health{Hilltop: "meeting-place", Protocol: 1}
+		h := proto.Health{Hilltop: "meeting-place", Protocol: 1, Accounts: 1}
 		if s.FilesSpace > 0 {
 			h.Files = FileBytes
 		}
 		s.reply(w, h, nil)
 	})
+	mux.HandleFunc("POST /v1/accounts", s.createAccount)
+	mux.HandleFunc("GET /v1/accounts/login-params", s.loginParams)
+	mux.HandleFunc("POST /v1/accounts/login", s.login)
+	mux.HandleFunc("PUT /v1/accounts/password", s.changePassword)
+	mux.HandleFunc("GET /v1/devices", s.listDevices)
+	mux.HandleFunc("DELETE /v1/devices/current", s.signOutDevice)
+	mux.HandleFunc("DELETE /v1/devices/{id}", s.removeDevice)
+	mux.HandleFunc("GET /v1/vault", s.getVault)
+	mux.HandleFunc("PUT /v1/vault", s.putVault)
+	mux.HandleFunc("POST /v1/pairings", s.createPairing)
+	mux.HandleFunc("POST /v1/pairings/{id}/request", s.requestPairing)
+	mux.HandleFunc("GET /v1/pairings/{id}", s.pairingStatus)
+	mux.HandleFunc("POST /v1/pairings/{id}/approve", s.approvePairing)
+	mux.HandleFunc("POST /v1/pairings/{id}/finish", s.finishPairing)
 	mux.HandleFunc("POST /v1/chats", s.createChat)
 	mux.HandleFunc("POST /v1/links/{link}/look", s.look)
 	mux.HandleFunc("POST /v1/links/{link}/join", s.join)
@@ -70,6 +84,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/chats/{chat}/log", s.log)
 	mux.HandleFunc("POST /v1/chats/{chat}/log", s.post)
 	mux.HandleFunc("PUT /v1/chats/{chat}/seat", s.putSeat)
+	mux.HandleFunc("PUT /v1/chats/{chat}/seats/{seat}/claim", s.claimSeat)
+	mux.HandleFunc("PUT /v1/chats/{chat}/seat-credential", s.rotateSeatCredential)
 	mux.HandleFunc("POST /v1/chats/{chat}/seats/{seat}/end", s.endSeat)
 	mux.HandleFunc("POST /v1/chats/{chat}/links", s.addLink)
 	mux.HandleFunc("DELETE /v1/chats/{chat}/links/{link}", s.revokeLink)
@@ -96,8 +112,9 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 	h := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	go func() {
 		s.sweepFiles()
-		t := time.NewTicker(time.Hour)
-		defer t.Stop()
+		sweep := time.NewTicker(time.Minute)
+		defer sweep.Stop()
+		filesTick := 0
 		for {
 			select {
 			case <-ctx.Done():
@@ -106,9 +123,13 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 				s.hub.closeAll()
 				h.Shutdown(sc)
 				return
-			case <-t.C:
+			case <-sweep.C:
 				s.Store.Sweep(s.now())
-				s.sweepFiles()
+				filesTick++
+				if filesTick >= 60 {
+					filesTick = 0
+					s.sweepFiles()
+				}
 			}
 		}
 	}()
@@ -120,13 +141,15 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 
 func status(code string) int {
 	switch code {
+	case proto.ErrNoMatch:
+		return http.StatusUnauthorized
 	case proto.ErrNotFound:
 		return http.StatusNotFound
-	case proto.ErrRemoved, proto.ErrLeft, proto.ErrForbidden:
+	case proto.ErrRemoved, proto.ErrLeft, proto.ErrForbidden, proto.ErrDeviceRemoved:
 		return http.StatusForbidden
-	case proto.ErrLinkUsed, proto.ErrLinkRevoked, proto.ErrLinkExpired, proto.ErrFileGone:
+	case proto.ErrLinkUsed, proto.ErrLinkRevoked, proto.ErrLinkExpired, proto.ErrFileGone, proto.ErrPairingExpired, proto.ErrPairingUsed:
 		return http.StatusGone
-	case proto.ErrConflict, proto.ErrRestored:
+	case proto.ErrConflict, proto.ErrRestored, proto.ErrUsernameTaken, proto.ErrStale, proto.ErrDevicesFull:
 		return http.StatusConflict
 	case proto.ErrTooLarge, proto.ErrFull, proto.ErrFilesFull, proto.ErrChatFilesFull:
 		return http.StatusRequestEntityTooLarge
@@ -210,14 +233,23 @@ func (s *Server) address(r *http.Request) string {
 // over reports whether this address has used up a limit. With add it also
 // counts one more use.
 func (s *Server) over(r *http.Request, what string, limit int, window time.Duration, add bool) bool {
+	return s.overKey(what+" "+s.address(r), limit, window, add)
+}
+
+func (s *Server) overKey(key string, limit int, window time.Duration, add bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	x := s.rate(what+" "+s.address(r), window)
+	x := s.rate(key, window)
 	if add {
 		x.n++
 		return x.n > limit
 	}
 	return x.n >= limit
+}
+
+func isCode(err error, code string) bool {
+	var pe *proto.Error
+	return errors.As(err, &pe) && pe.Code == code
 }
 
 // rate finds a running count, or starts one when its window is over. Called
@@ -249,7 +281,13 @@ func (s *Server) createChat(w http.ResponseWriter, r *http.Request) {
 		s.reply(w, nil, refuse(proto.ErrLimited))
 		return
 	}
-	c, err := s.Store.CreateChat(req, s.now())
+	var c Change
+	var err error
+	if bearer := credential(r); bearer != "" {
+		c, err = s.Store.CreateChatAs(req, bearer, s.now())
+	} else {
+		c, err = s.Store.CreateChat(req, s.now())
+	}
 	s.reply(w, struct{}{}, err)
 	s.hub.notify(c)
 }
@@ -286,7 +324,14 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request) {
 		s.reply(w, nil, refuse(proto.ErrLimited))
 		return
 	}
-	res, c, err := s.Store.Join(r.PathValue("link"), req, s.now())
+	var res proto.JoinResponse
+	var c Change
+	var err error
+	if bearer := credential(r); bearer != "" {
+		res, c, err = s.Store.JoinAs(r.PathValue("link"), req, bearer, s.now())
+	} else {
+		res, c, err = s.Store.Join(r.PathValue("link"), req, s.now())
+	}
 	s.failedLink(r, err)
 	s.reply(w, res, err)
 	s.hub.notify(c)
@@ -320,8 +365,8 @@ func (s *Server) putSeat(w http.ResponseWriter, r *http.Request) {
 		s.reply(w, nil, err)
 		return
 	}
-	c, err := s.Store.PutSeat(r.PathValue("chat"), credential(r), req)
-	s.reply(w, struct{}{}, err)
+	ver, c, err := s.Store.PutSeat(r.PathValue("chat"), credential(r), req)
+	s.reply(w, proto.PutSeatResponse{Ver: ver}, err)
 	s.hub.notify(c)
 }
 
@@ -365,34 +410,44 @@ func (s *Server) replay(w http.ResponseWriter, r *http.Request) {
 	s.reply(w, struct{}{}, err)
 }
 
-// A stream says which chats moved and never what was said. The client
-// subscribes first and then catches up through the log, so nothing falls
-// between the two. A subscriber too slow to keep up is disconnected and
-// catches up when it reconnects.
+// A stream says which chats or account fields moved and never what was said.
+// The client subscribes first and then catches up through the log or vault, so
+// nothing falls between the two. A subscriber too slow to keep up is
+// disconnected and catches up when it reconnects.
+type chatSub struct {
+	seat     string
+	deviceID string
+	credHash string
+}
+
 type listener struct {
-	events   chan proto.ChatChange
-	closed   bool
-	address  string
-	watching int // chats this stream still reports on
+	events          chan proto.StreamEvent
+	closed          bool
+	address         string
+	watching        int // chats this stream still reports on
+	accountID       string
+	deviceID        string
+	accountWatching bool
 }
 
 type hub struct {
 	mu        sync.Mutex
-	chats     map[string]map[*listener]string // chat -> listener -> seat
-	addresses map[string]int                  // open streams by caller's address
+	chats     map[string]map[*listener]chatSub // chat -> listener -> subscription
+	accounts  map[string]map[*listener]string  // account -> listener -> deviceID
+	addresses map[string]int                   // open streams by caller's address
 	open      int
 }
 
-// The three below are called with the hub locked.
+// The helpers below are called with the hub locked.
 
-func (h *hub) add(chat string, l *listener, seat string) {
+func (h *hub) add(chat string, l *listener, sub chatSub) {
 	if h.chats[chat] == nil {
-		h.chats[chat] = map[*listener]string{}
+		h.chats[chat] = map[*listener]chatSub{}
 	}
 	if _, already := h.chats[chat][l]; !already {
 		l.watching++
 	}
-	h.chats[chat][l] = seat
+	h.chats[chat][l] = sub
 }
 
 func (h *hub) remove(chat string, l *listener) {
@@ -405,10 +460,35 @@ func (h *hub) remove(chat string, l *listener) {
 	}
 }
 
+func (h *hub) addAccount(accountID string, l *listener, deviceID string) {
+	if h.accounts[accountID] == nil {
+		h.accounts[accountID] = map[*listener]string{}
+	}
+	h.accounts[accountID][l] = deviceID
+	l.accountID = accountID
+	l.deviceID = deviceID
+	l.accountWatching = true
+}
+
+func (h *hub) removeAccount(l *listener) {
+	if l.accountID == "" {
+		return
+	}
+	if ls := h.accounts[l.accountID]; ls != nil {
+		delete(ls, l)
+		if len(ls) == 0 {
+			delete(h.accounts, l.accountID)
+		}
+	}
+	l.accountID = ""
+	l.accountWatching = false
+}
+
 func (h *hub) drop(l *listener) {
 	for chat := range h.chats {
 		h.remove(chat, l)
 	}
+	h.removeAccount(l)
 	if !l.closed {
 		l.closed = true
 		close(l.events)
@@ -419,10 +499,26 @@ func (h *hub) drop(l *listener) {
 	}
 }
 
+func (h *hub) push(l *listener, ev proto.StreamEvent) {
+	if l.closed {
+		return
+	}
+	select {
+	case l.events <- ev:
+	default:
+		h.drop(l)
+	}
+}
+
 func (h *hub) closeAll() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for _, ls := range h.chats {
+		for l := range ls {
+			h.drop(l)
+		}
+	}
+	for _, ls := range h.accounts {
 		for l := range ls {
 			h.drop(l)
 		}
@@ -435,20 +531,61 @@ func (h *hub) notify(c Change) {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for l, seat := range h.chats[c.Chat] {
+	for l, sub := range h.chats[c.Chat] {
+		if c.RotatedCred != "" {
+			// Credential rotation cuts off listeners using the old single-device
+			// credential, without dropping a listener on the rotating device.
+			if sub.seat == c.RotatedSeat && sub.credHash == c.RotatedCred && (c.RotatedByDevice == "" || sub.deviceID != c.RotatedByDevice) {
+				h.remove(c.Chat, l)
+				h.push(l, proto.StreamEvent{Chats: []proto.ChatChange{{Chat: c.Chat, Gone: proto.ErrNotFound}}})
+			}
+			continue
+		}
 		ev := proto.ChatChange{Chat: c.Chat, Head: c.Head, Rev: c.Rev}
 		gone := c.Deleted
 		for _, id := range c.Ended {
-			gone = gone || id == seat
+			gone = gone || id == sub.seat
 		}
 		if gone {
 			ev = proto.ChatChange{Chat: c.Chat, Gone: c.Reason}
 			h.remove(c.Chat, l)
 		}
-		select {
-		case l.events <- ev:
-		default:
-			h.drop(l)
+		h.push(l, proto.StreamEvent{Chats: []proto.ChatChange{ev}})
+	}
+}
+
+func (h *hub) notifyAccount(accountID string, ev proto.AccountChange) {
+	if accountID == "" {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for l := range h.accounts[accountID] {
+		copyEv := ev
+		h.push(l, proto.StreamEvent{Account: &copyEv})
+	}
+}
+
+// revokeDevice tells every open stream belonging to deviceID that it has been
+// removed and unsubscribes it from the account and every chat immediately.
+func (h *hub) revokeDevice(accountID, deviceID string) {
+	if deviceID == "" {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for l, dev := range h.accounts[accountID] {
+		if dev == deviceID {
+			h.removeAccount(l)
+			h.push(l, proto.StreamEvent{Account: &proto.AccountChange{Gone: proto.ErrDeviceRemoved}})
+		}
+	}
+	for chat, ls := range h.chats {
+		for l, sub := range ls {
+			if sub.deviceID == deviceID {
+				h.remove(chat, l)
+				h.push(l, proto.StreamEvent{Chats: []proto.ChatChange{{Chat: chat, Gone: proto.ErrDeviceRemoved}}})
+			}
 		}
 	}
 }
@@ -459,11 +596,11 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		s.reply(w, nil, err)
 		return
 	}
-	if len(req.Chats) == 0 || len(req.Chats) > ChatsPerStream {
+	if (len(req.Chats) == 0 && req.AccountDevice == "") || len(req.Chats) > ChatsPerStream {
 		s.reply(w, nil, refuse(proto.ErrBadRequest))
 		return
 	}
-	l := &listener{events: make(chan proto.ChatChange, 256), address: s.address(r)}
+	l := &listener{events: make(chan proto.StreamEvent, 256), address: s.address(r)}
 	s.hub.mu.Lock()
 	if s.hub.open >= Streams || s.hub.addresses[l.address] >= s.StreamsPerAddress {
 		s.hub.mu.Unlock()
@@ -476,6 +613,34 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	defer func() { s.hub.mu.Lock(); s.hub.drop(l); s.hub.mu.Unlock() }()
 
 	ready := proto.StreamEvent{Ready: true, Epoch: s.epoch}
+	if req.AccountDevice != "" {
+		accGone := func(err error) {
+			code := proto.ErrNotFound
+			var pe *proto.Error
+			if errors.As(err, &pe) {
+				code = pe.Code
+			}
+			ready.Account = &proto.AccountChange{Gone: code}
+		}
+		accountID, devID, _, _, err := s.Store.WatchAccount(req.AccountDevice)
+		if err != nil {
+			accGone(err)
+		} else {
+			s.hub.mu.Lock()
+			s.hub.addAccount(accountID, l, devID)
+			s.hub.mu.Unlock()
+			// Check again after subscribing so a concurrent revocation is never missed.
+			_, _, vaultVer, devicesRev, err := s.Store.WatchAccount(req.AccountDevice)
+			if err != nil {
+				s.hub.mu.Lock()
+				s.hub.removeAccount(l)
+				s.hub.mu.Unlock()
+				accGone(err)
+			} else {
+				ready.Account = &proto.AccountChange{VaultVer: vaultVer, DevicesRev: devicesRev}
+			}
+		}
+	}
 	for _, c := range req.Chats {
 		gone := func(err error) {
 			var pe *proto.Error
@@ -490,11 +655,16 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 			gone(err)
 			continue
 		}
+		seatCred, devID, _, _ := proto.ParseBearer(c.Credential)
+		sub := chatSub{seat: seat, deviceID: devID}
+		if seatCred != "" {
+			sub.credHash = cryptokit.Hash(seatCred)
+		}
 		s.hub.mu.Lock()
-		s.hub.add(c.Chat, l, seat)
+		s.hub.add(c.Chat, l, sub)
 		s.hub.mu.Unlock()
-		// Look again now that changes reach this listener. A seat that ended
-		// in between is caught here. One that ends later is told on the stream.
+		// Look again now that changes reach this listener. A seat or device that
+		// ended in between is caught here. One that ends later is told on the stream.
 		_, ch, err := s.Store.Watch(c.Chat, c.Credential)
 		if err != nil {
 			s.hub.mu.Lock()
@@ -521,12 +691,12 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		}
 		return rc.Flush() == nil
 	}
-	// A stream with no chat left to report on has nothing more to say. It is
-	// closed, so that only seats can hold streams open.
+	// A stream with nothing left to report on has nothing more to say. It is
+	// closed, so that only active seats or devices can hold streams open.
 	idle := func() bool {
 		s.hub.mu.Lock()
 		defer s.hub.mu.Unlock()
-		return l.watching == 0 && len(l.events) == 0
+		return l.watching == 0 && !l.accountWatching && len(l.events) == 0
 	}
 	if !send(&ready) || idle() {
 		return
@@ -545,10 +715,30 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				return
 			}
-			out := proto.StreamEvent{Chats: []proto.ChatChange{ev}}
+			out := ev
 			for range len(l.events) {
-				if more, ok := <-l.events; ok {
-					out.Chats = append(out.Chats, more)
+				more, ok := <-l.events
+				if !ok {
+					break
+				}
+				out.Chats = append(out.Chats, more.Chats...)
+				if more.Account != nil {
+					if out.Account == nil {
+						out.Account = more.Account
+					} else if out.Account.Gone == "" {
+						if more.Account.VaultVer > out.Account.VaultVer {
+							out.Account.VaultVer = more.Account.VaultVer
+						}
+						if more.Account.DevicesRev > out.Account.DevicesRev {
+							out.Account.DevicesRev = more.Account.DevicesRev
+						}
+						if more.Account.Pairing != "" {
+							out.Account.Pairing = more.Account.Pairing
+						}
+						if more.Account.Gone != "" {
+							out.Account.Gone = more.Account.Gone
+						}
+					}
 				}
 			}
 			if !send(&out) || idle() {

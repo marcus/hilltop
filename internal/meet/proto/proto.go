@@ -70,6 +70,7 @@ type Seat struct {
 	InvitedBy string  `json:"invited_by,omitempty"`
 	Joined    int64   `json:"joined"`
 	State     string  `json:"state"` // in, left or removed
+	Ver       int64   `json:"ver,omitempty"`
 }
 
 type Link struct {
@@ -139,6 +140,7 @@ type StateResponse struct {
 	Head      int64  `json:"head"`
 	Rev       int64  `json:"rev"`
 	Seat      string `json:"seat"`
+	SeatVer   int64  `json:"seat_ver,omitempty"`
 	From      int64  `json:"from"`
 	Eldest    string `json:"eldest"` // the longest-standing seat, who may remove others
 	Seats     []Seat `json:"seats"`
@@ -148,6 +150,7 @@ type StateResponse struct {
 type PutSeat struct {
 	Card   *Sealed `json:"card,omitempty"`
 	Marker *Sealed `json:"marker,omitempty"`
+	On     *int64  `json:"on,omitempty"`
 }
 
 // EndRequest leaves (the seat itself signs) or removes (the eldest signs).
@@ -161,20 +164,22 @@ type ReplayRequest struct {
 }
 
 type StreamRequest struct {
-	Chats []StreamChat `json:"chats"`
+	Chats         []StreamChat `json:"chats"`
+	AccountDevice string       `json:"account_device,omitempty"`
 }
 type StreamChat struct {
 	Chat       string `json:"chat"`
 	Credential string `json:"credential"`
 }
 
-// StreamEvent says a chat moved, or that this seat's place in it ended. It
-// never carries content. The first event of a stream has Ready set and one
-// entry in Chats for each chat asked about.
+// StreamEvent says a chat moved, an account changed, or that this seat's or
+// device's place ended. It never carries content. The first event of a stream
+// has Ready set and one entry in Chats for each chat asked about.
 type StreamEvent struct {
-	Ready bool         `json:"ready,omitempty"`
-	Epoch string       `json:"epoch,omitempty"`
-	Chats []ChatChange `json:"chats,omitempty"`
+	Ready   bool           `json:"ready,omitempty"`
+	Epoch   string         `json:"epoch,omitempty"`
+	Chats   []ChatChange   `json:"chats,omitempty"`
+	Account *AccountChange `json:"account,omitempty"`
 }
 type ChatChange struct {
 	Chat string `json:"chat"`

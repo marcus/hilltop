@@ -24,28 +24,33 @@ import (
 // 0.14.0 clients automatically fall back to their original credential.
 func TestOpensDatabaseFromSetsServer(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "server")
-	db, err := Open(dir)
+	// Build a genuine 4881e1d-era database file before calling Open(dir), so
+	// reopening exercises the legacy devices table rename and ALTER migrations.
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	rawDB, err := sql.Open("sqlite", dsn(filepath.Join(dir, "server.db"), false))
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Seed a chat and seat using the current schema, then upgrade the file to
-	// match the 4881e1d schema with a tied seat.
+	if _, err := rawDB.Exec(schema + fileSchema); err != nil {
+		rawDB.Close()
+		t.Fatal(err)
+	}
+	if _, err := rawDB.Exec(`INSERT OR IGNORE INTO meta VALUES('epoch', ?)`, cryptokit.ID()); err != nil {
+		rawDB.Close()
+		t.Fatal(err)
+	}
 	chat := cryptokit.ID()
 	priv, pub, _ := cryptokit.SigningKey()
 	seatID := hex.EncodeToString(pub)
 	cred := cryptokit.Token()
 	card, err := proto.Seal(cryptokit.Random(32), 1, priv, proto.ForCard, chat, seatID, "", []byte(`{"person":"Robin"}`))
 	if err != nil {
+		rawDB.Close()
 		t.Fatal(err)
 	}
-	if _, err := db.CreateChat(proto.CreateChat{
-		Chat:           chat,
-		Seat:           seatID,
-		CredentialHash: cryptokit.Hash(cred),
-		Card:           card,
-	}, 1000); err != nil {
-		t.Fatal(err)
-	}
+	cardJSON, _ := json.Marshal(card)
 	oldSQL := `
 CREATE TABLE IF NOT EXISTS sets(id TEXT PRIMARY KEY, n INTEGER NOT NULL, hash TEXT NOT NULL, key TEXT NOT NULL, into_set TEXT NOT NULL, bytes INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS sets_into ON sets(into_set);
@@ -57,17 +62,29 @@ ALTER TABLE seats ADD COLUMN through TEXT NOT NULL DEFAULT '';
 ALTER TABLE links ADD COLUMN device TEXT NOT NULL DEFAULT '';
 INSERT OR IGNORE INTO meta VALUES('word', 'old-secret');
 INSERT INTO sets VALUES('deadbeef', 1, 'hash', 'key', '', 10);
-UPDATE seats SET owner='some-owner-hash', ver=3 WHERE chat=? AND id=?;
 `
-	if _, err := db.db.Exec(oldSQL, chat, seatID); err != nil {
+	if _, err := rawDB.Exec(oldSQL); err != nil {
+		rawDB.Close()
 		t.Fatal(err)
 	}
-	if err := db.Close(); err != nil {
+	if _, err := rawDB.Exec(`INSERT INTO chats(id,head,rev,bytes,created) VALUES(?,1,1,0,1000)`, chat); err != nil {
+		rawDB.Close()
+		t.Fatal(err)
+	}
+	if _, err := rawDB.Exec(`INSERT INTO log(chat,pos,id,kind,seat,by,at) VALUES(?,1,?,'joined',?,'',1000)`, chat, cryptokit.ID(), seatID); err != nil {
+		rawDB.Close()
+		t.Fatal(err)
+	}
+	if _, err := rawDB.Exec(`INSERT INTO seats(chat,id,cred_hash,from_pos,invited_by,joined,card,state,owner,ver) VALUES(?,?,?,1,'',1,?,'in','some-owner-hash',3)`, chat, seatID, cryptokit.Hash(cred), cardJSON); err != nil {
+		rawDB.Close()
+		t.Fatal(err)
+	}
+	if err := rawDB.Close(); err != nil {
 		t.Fatal(err)
 	}
 
 	// Reopen with the current server implementation.
-	db, err = Open(dir)
+	db, err := Open(dir)
 	if err != nil {
 		t.Fatalf("reopening 4881e1d database: %v", err)
 	}
@@ -91,6 +108,30 @@ UPDATE seats SET owner='some-owner-hash', ver=3 WHERE chat=? AND id=?;
 	}
 	if _, has := health["sets"]; has {
 		t.Fatalf("/v1/health still includes sets: %v", health)
+	}
+	if acc, _ := health["accounts"].(float64); acc != 1 {
+		t.Fatalf("/v1/health accounts=%v, want 1", health["accounts"])
+	}
+	// Legacy 4881e1d devices table must be migrated aside so accounts work.
+	salt := cryptokit.Random(cryptokit.PasswordSaltSize)
+	kdf := cryptokit.KDFParams{Alg: "argon2id", Time: 1, Memory: 8 * 1024, Threads: 1}
+	accProof, wrapKey, err := cryptokit.StretchPassword("passphrase", salt, kdf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrapped, err := cryptokit.Seal(wrapKey, cryptokit.Random(32), "hilltop/v1/vault-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.CreateAccount(proto.CreateAccountRequest{
+		Username:        "robin",
+		Salt:            salt,
+		KDF:             kdf.Encode(),
+		Proof:           hex.EncodeToString(accProof),
+		WrappedVaultKey: wrapped,
+		DeviceKind:      "mac",
+	}, 1500); err != nil {
+		t.Fatalf("creating account on migrated 4881e1d DB: %v", err)
 	}
 
 	// A 0.14.0 <set>... bearer credential must be rejected with not_found.

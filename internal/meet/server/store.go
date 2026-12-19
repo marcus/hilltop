@@ -32,23 +32,27 @@ type Store interface {
 	Log(chat, cred string, after int64) (proto.LogResponse, error)
 	Post(chat, cred string, r proto.PostRequest, now int64) (int64, Change, error)
 	State(chat, cred string, now int64) (proto.StateResponse, error)
-	PutSeat(chat, cred string, r proto.PutSeat) (Change, error)
+	PutSeat(chat, cred string, r proto.PutSeat) (ver int64, c Change, err error)
 	EndSeat(chat, cred, target string, sig []byte, now int64) (Change, error)
 	Replay(chat, cred string, entries []proto.Entry, now int64) (Change, error)
 	Watch(chat, cred string) (seat string, c Change, err error)
 	Sweep(now int64) error
+	AccountStore
 	FileStore
 	Close() error
 }
 
 // Change is what a committed write tells open streams.
 type Change struct {
-	Chat    string
-	Head    int64
-	Rev     int64
-	Ended   []string // seats whose place just ended
-	Reason  string   // why, for Ended: left or removed
-	Deleted bool     // the last seat left and the chat is gone
+	Chat            string
+	Head            int64
+	Rev             int64
+	Ended           []string // seats whose place just ended
+	Reason          string   // why, for Ended: left or removed
+	Deleted         bool     // the last seat left and the chat is gone
+	RotatedCred     string   // old single-device cred_hash invalidated by rotation
+	RotatedSeat     string   // seat whose credential was rotated
+	RotatedByDevice string   // device ID that performed the rotation (kept open)
 }
 
 type DB struct {
@@ -89,6 +93,10 @@ func Open(dir string) (*DB, error) {
 	if _, err := db.Exec(schema + fileSchema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("cannot prepare the server database: %w", err)
+	}
+	if err := migrateAccounts(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("cannot migrate accounts schema: %w", err)
 	}
 	if _, err := db.Exec(`INSERT OR IGNORE INTO meta VALUES('epoch', ?)`, cryptokit.ID()); err != nil {
 		db.Close()
@@ -132,26 +140,53 @@ func epochs(tx *sql.Tx) (epoch, prev string) {
 }
 
 type seat struct {
-	id      string
-	from    int64
-	state   string
-	invited string
+	id        string
+	from      int64
+	state     string
+	invited   string
+	ver       int64
+	deviceID  string
+	accountID string
 }
 
-// member finds the seat a credential proves. Every refusal for a chat the
-// caller has no seat in is the same not_found, whether or not the chat exists.
+// member finds the seat a credential proves. It accepts either a single-device
+// seat credential ("<64 hex>") or an account device credential bound to a seat
+// ("<device_id>.<secret>.<seat_id>"). Every refusal for a chat the caller has
+// no seat in is the same not_found, whether or not the chat exists; a valid
+// revoked device receives device_removed.
 func member(tx *sql.Tx, chat, cred string) (seat, error) {
 	var s seat
-	if !proto.ValidID(chat, 16) || !proto.ValidID(cred, 32) {
+	if !proto.ValidID(chat, 16) {
 		return s, refuse(proto.ErrNotFound)
 	}
-	err := tx.QueryRow(`SELECT id, from_pos, state, invited_by FROM seats WHERE chat=? AND cred_hash=?`, chat, cryptokit.Hash(cred)).Scan(&s.id, &s.from, &s.state, &s.invited)
+	seatCred, deviceID, _, seatID := proto.ParseBearer(cred)
+	if seatCred != "" {
+		err := tx.QueryRow(`SELECT id, from_pos, state, invited_by, ver FROM seats WHERE chat=? AND cred_hash=?`, chat, cryptokit.Hash(seatCred)).Scan(&s.id, &s.from, &s.state, &s.invited, &s.ver)
+		if err != nil {
+			return s, refuse(proto.ErrNotFound)
+		}
+		if s.state != "in" {
+			return s, refuse(s.state)
+		}
+		return s, nil
+	}
+	if deviceID == "" || seatID == "" {
+		return s, refuse(proto.ErrNotFound)
+	}
+	dev, err := authDevice(tx, cred)
 	if err != nil {
+		return s, err
+	}
+	var seatAccount string
+	err = tx.QueryRow(`SELECT id, from_pos, state, invited_by, ver, account_id FROM seats WHERE chat=? AND id=?`, chat, seatID).Scan(&s.id, &s.from, &s.state, &s.invited, &s.ver, &seatAccount)
+	if err != nil || seatAccount == "" || seatAccount != dev.accountID {
 		return s, refuse(proto.ErrNotFound)
 	}
 	if s.state != "in" {
 		return s, refuse(s.state)
 	}
+	s.deviceID = dev.id
+	s.accountID = dev.accountID
 	return s, nil
 }
 
@@ -185,10 +220,23 @@ func validSealed(s proto.Sealed, max int) bool {
 }
 
 func (d *DB) CreateChat(r proto.CreateChat, now int64) (c Change, err error) {
+	return d.createChat(r, "", now)
+}
+
+func (d *DB) createChat(r proto.CreateChat, bearer string, now int64) (c Change, err error) {
 	if !proto.ValidID(r.Chat, 16) || !proto.ValidID(r.Seat, 32) || !proto.ValidID(r.CredentialHash, 32) || !validSealed(r.Card, CardBytes) || !proto.Signed(r.Card, proto.ForCard, r.Chat, r.Seat, "") {
 		return c, refuse(proto.ErrBadRequest)
 	}
 	err = d.tx(func(tx *sql.Tx) error {
+		var accountID string
+		if bearer != "" {
+			dev, err := authDevice(tx, bearer)
+			if err != nil {
+				return err
+			}
+			touchDevice(tx, dev, now)
+			accountID = dev.accountID
+		}
 		var hash string
 		switch e := tx.QueryRow(`SELECT cred_hash FROM seats WHERE chat=? AND id=?`, r.Chat, r.Seat).Scan(&hash); {
 		case e == nil && hash == r.CredentialHash:
@@ -209,7 +257,7 @@ func (d *DB) CreateChat(r proto.CreateChat, now int64) (c Change, err error) {
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(`INSERT INTO seats(chat,id,cred_hash,from_pos,invited_by,joined,card,state) VALUES(?,?,?,?,'',?,?,'in')`, r.Chat, r.Seat, r.CredentialHash, pos, pos, card)
+		_, err = tx.Exec(`INSERT INTO seats(chat,id,cred_hash,from_pos,invited_by,joined,card,state,account_id) VALUES(?,?,?,?,'',?,?,'in',?)`, r.Chat, r.Seat, r.CredentialHash, pos, pos, card, accountID)
 		c = heads(tx, r.Chat)
 		return err
 	})
@@ -237,7 +285,7 @@ func (d *DB) AddLink(chat, cred string, l proto.CreateLink, now int64) (c Change
 		if tx.QueryRow(`SELECT bytes FROM chats WHERE id=?`, chat).Scan(&used); used+int64(len(l.Note)) > ChatBytes {
 			return refuse(proto.ErrFull)
 		}
-		if _, err := tx.Exec(`INSERT INTO links(id,chat,proof_hash,note,made_by,history,expires,state) VALUES(?,?,?,?,?,?,?,'open')`, l.ID, chat, l.ProofHash, l.Note, s.id, l.History, now+LinkLife.Milliseconds()); err != nil {
+		if _, err := tx.Exec(`INSERT INTO links(id,chat,proof_hash,note,made_by,history,expires,state,device_id) VALUES(?,?,?,?,?,?,?,'open',?)`, l.ID, chat, l.ProofHash, l.Note, s.id, l.History, now+LinkLife.Milliseconds(), s.deviceID); err != nil {
 			return err
 		}
 		_, err = tx.Exec(`UPDATE chats SET rev=rev+1, bytes=bytes+? WHERE id=?`, len(l.Note), chat)
@@ -318,6 +366,10 @@ func (d *DB) Look(id, proofHash string, now int64) (r proto.LookResponse, err er
 }
 
 func (d *DB) Join(id string, r proto.JoinRequest, now int64) (res proto.JoinResponse, c Change, err error) {
+	return d.join(id, r, "", now)
+}
+
+func (d *DB) join(id string, r proto.JoinRequest, bearer string, now int64) (res proto.JoinResponse, c Change, err error) {
 	if !proto.ValidID(r.Seat, 32) || !proto.ValidID(r.CredentialHash, 32) || !validSealed(r.Card, CardBytes) {
 		return res, c, refuse(proto.ErrBadRequest)
 	}
@@ -331,6 +383,15 @@ func (d *DB) Join(id string, r proto.JoinRequest, now int64) (res proto.JoinResp
 	}
 	// Spending the link and taking the seat happen together or not at all.
 	err = d.tx(func(tx *sql.Tx) error {
+		var accountID string
+		if bearer != "" {
+			dev, err := authDevice(tx, bearer)
+			if err != nil {
+				return err
+			}
+			touchDevice(tx, dev, now)
+			accountID = dev.accountID
+		}
 		l, err := openLink(tx, id, cryptokit.Hash(r.Proof), now)
 		if err != nil {
 			return err
@@ -361,7 +422,7 @@ func (d *DB) Join(id string, r proto.JoinRequest, now int64) (res proto.JoinResp
 			}
 		}
 		card, _ := json.Marshal(r.Card)
-		if _, err := tx.Exec(`INSERT INTO seats(chat,id,cred_hash,from_pos,invited_by,joined,card,state) VALUES(?,?,?,?,?,?,?,'in')`, l.chat, r.Seat, r.CredentialHash, from, l.madeBy, pos, card); err != nil {
+		if _, err := tx.Exec(`INSERT INTO seats(chat,id,cred_hash,from_pos,invited_by,joined,card,state,account_id) VALUES(?,?,?,?,?,?,?,'in',?)`, l.chat, r.Seat, r.CredentialHash, from, l.madeBy, pos, card, accountID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE links SET state='used', used_by=?, note=NULL WHERE id=?`, r.Seat, id); err != nil {
@@ -483,9 +544,9 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 		if err := tx.QueryRow(`SELECT head, rev, base FROM chats WHERE id=?`, chat).Scan(&r.Head, &r.Rev, &r.Base); err != nil {
 			return err
 		}
-		r.Seat, r.From, r.Eldest = s.id, s.from, eldest(tx, chat)
+		r.Seat, r.SeatVer, r.From, r.Eldest = s.id, s.ver, s.from, eldest(tx, chat)
 		// Seats that ended before this one could see are none of its business.
-		rows, err := tx.Query(`SELECT id, card, marker, invited_by, joined, state FROM seats WHERE chat=? AND (state='in' OR ended>=?) ORDER BY joined`, chat, s.from)
+		rows, err := tx.Query(`SELECT id, card, marker, invited_by, joined, state, ver FROM seats WHERE chat=? AND (state='in' OR ended>=?) ORDER BY joined`, chat, s.from)
 		if err != nil {
 			return err
 		}
@@ -493,7 +554,7 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 		for rows.Next() {
 			var x proto.Seat
 			var card, marker []byte
-			if err := rows.Scan(&x.ID, &card, &marker, &x.InvitedBy, &x.Joined, &x.State); err != nil {
+			if err := rows.Scan(&x.ID, &card, &marker, &x.InvitedBy, &x.Joined, &x.State, &x.Ver); err != nil {
 				return err
 			}
 			if len(card) > 0 {
@@ -527,11 +588,14 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 	return
 }
 
-func (d *DB) PutSeat(chat, cred string, r proto.PutSeat) (c Change, err error) {
+func (d *DB) PutSeat(chat, cred string, r proto.PutSeat) (ver int64, c Change, err error) {
 	err = d.tx(func(tx *sql.Tx) error {
 		s, err := member(tx, chat, cred)
 		if err != nil {
 			return err
+		}
+		if r.On != nil && s.ver != *r.On {
+			return refuse(proto.ErrStale)
 		}
 		if r.Card != nil {
 			if !validSealed(*r.Card, CardBytes) || !proto.Signed(*r.Card, proto.ForCard, chat, s.id, "") {
@@ -550,6 +614,9 @@ func (d *DB) PutSeat(chat, cred string, r proto.PutSeat) (c Change, err error) {
 			if _, err := tx.Exec(`UPDATE seats SET marker=? WHERE chat=? AND id=?`, b, chat, s.id); err != nil {
 				return err
 			}
+		}
+		if err := tx.QueryRow(`UPDATE seats SET ver=ver+1 WHERE chat=? AND id=? RETURNING ver`, chat, s.id).Scan(&ver); err != nil {
+			return err
 		}
 		_, err = tx.Exec(`UPDATE chats SET rev=rev+1 WHERE id=?`, chat)
 		c = heads(tx, chat)
@@ -805,9 +872,13 @@ func (d *DB) Watch(chat, cred string) (id string, c Change, err error) {
 	return
 }
 
-// Sweep deletes the notes of links that have expired unvisited.
+// Sweep deletes the notes of links that have expired unvisited and drops
+// expired QR pairing sessions.
 func (d *DB) Sweep(now int64) error {
-	_, err := d.db.Exec(`UPDATE links SET state='expired', note=NULL WHERE state='open' AND expires<=?`, now)
+	if _, err := d.db.Exec(`UPDATE links SET state='expired', note=NULL WHERE state='open' AND expires<=?`, now); err != nil {
+		return err
+	}
+	_, err := d.db.Exec(`DELETE FROM pairings WHERE expires_at<=?`, now)
 	return err
 }
 
@@ -839,16 +910,18 @@ func Snapshot(dir string, w io.Writer) error {
 
 // Report is what Check says about a snapshot or a live database.
 type Report struct {
-	OK      bool   `json:"ok"`
-	Problem string `json:"problem,omitempty"`
-	Epoch   string `json:"epoch,omitempty"`
-	Chats   int64  `json:"chats"`
-	Seats   int64  `json:"seats"`
-	Entries int64  `json:"entries"`
-	Links   int64  `json:"links"`
-	Bytes   int64  `json:"bytes"`
-	Newest  int64  `json:"newest_entry_at"` // Unix milliseconds, 0 when empty
-	SHA256  string `json:"sha256"`
+	OK       bool   `json:"ok"`
+	Problem  string `json:"problem,omitempty"`
+	Epoch    string `json:"epoch,omitempty"`
+	Chats    int64  `json:"chats"`
+	Seats    int64  `json:"seats"`
+	Entries  int64  `json:"entries"`
+	Links    int64  `json:"links"`
+	Accounts int64  `json:"accounts,omitempty"`
+	Devices  int64  `json:"devices,omitempty"`
+	Bytes    int64  `json:"bytes"`
+	Newest   int64  `json:"newest_entry_at"` // Unix milliseconds, 0 when empty
+	SHA256   string `json:"sha256"`
 }
 
 // Check proves a snapshot file opens, is whole and has the expected tables.
@@ -882,6 +955,12 @@ func Check(path string) Report {
 		if db.QueryRow(q).Scan(dst) != nil {
 			return fail("this is not a Hilltop server snapshot")
 		}
+	}
+	if hasColumn(db, "accounts", "id") {
+		_ = db.QueryRow(`SELECT COUNT(*) FROM accounts`).Scan(&r.Accounts)
+	}
+	if hasColumn(db, "devices", "account_id") {
+		_ = db.QueryRow(`SELECT COUNT(*) FROM devices WHERE revoked_at=0`).Scan(&r.Devices)
 	}
 	r.OK = true
 	return r
@@ -936,6 +1015,9 @@ func Restore(dir string, snapshot io.Reader) (Report, error) {
 			if _, err = tx.Exec(q); err != nil {
 				break
 			}
+		}
+		if err == nil && hasColumn(db, "pairings", "id") {
+			_, err = tx.Exec(`DELETE FROM pairings`)
 		}
 		if err == nil {
 			err = tx.Commit()
