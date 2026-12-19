@@ -120,7 +120,9 @@ final class WritingView: UITextView, UITextViewDelegate {
     }
     func apply(_ format: Format) {
         if !isFirstResponder { becomeFirstResponder() }
-        if format == .link { if !isComposing { onLink() } } else { edit { $0.apply(format) } }
+        // Keeps the word an input method was still deciding, as tapping anywhere else does.
+        if isComposing { unmarkText() }
+        if format == .link { onLink() } else { edit { $0.apply(format) } }
     }
     func setLink(_ address: String?) { edit { $0.setLink(address) }; becomeFirstResponder() }
     func insert(_ words: String, over range: NSRange) { edit { $0.insert(words, over: range) } }
