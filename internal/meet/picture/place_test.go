@@ -13,6 +13,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -516,6 +517,50 @@ func TestAFilmLosesThePlaceAPhoneWrote(t *testing.T) {
 		if !bytes.Contains(out, []byte(stays)) {
 			t.Errorf("%s is gone", stays)
 		}
+	}
+}
+
+// Nor do such files take much more memory than they are long.
+func TestNoFileNeedsMuchMemory(t *testing.T) {
+	photo, size := asJPEG(corners(8, 8)), 8<<20
+	open := func(tag string) []byte { return bytes.Repeat([]byte(tag), size/len(tag)) }
+	var news [][]byte
+	for range size / 65_000 {
+		news = append(news, photoshop(irb(0x0404, bytes.Repeat([]byte{0x1c, 2, 5, 0, 0}, 12_900))))
+	}
+	for name, b := range map[string][]byte{
+		"elements in elements": webpWith(chunk4("XMP ", packet(string(open("<a>"))+string(open("</a>"))))),
+		"many attributes":      webpWith(chunk4("XMP ", packet("<a "+string(open("b='' "))+"/>"))),
+		"many places":          webpWith(chunk4("XMP ", packet(string(open("<GPS>1</GPS>"))))),
+		"packed and nested":    pngWith(chunk("iTXt", append([]byte("XML:com.adobe.xmp\x00\x01\x00\x00\x00"), squeeze(packet(string(open("<a>")[:size/2])+string(open("</a>")[:size/2])))...))),
+		"many lines of news":   withNotes(photo, news...),
+	} {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		_, _, err := withoutPlace(b)
+		runtime.ReadMemStats(&after)
+		if used := int(after.TotalAlloc-before.TotalAlloc) >> 20; err != nil || used > 100 {
+			t.Errorf("%s: %d MB for %d MB, %v", name, used, len(b)>>20, err)
+		}
+	}
+}
+
+// Pictures that unpack to a lot are drawn one after the other.
+func TestCostlyPicturesTakeTurns(t *testing.T) {
+	large, small := Info{Type: "image/png", Width: 8064, Height: 6048}, Info{Type: "image/png", Width: 1200, Height: 900}
+	done, also := takeRoom(nil, large), takeRoom(nil, small)
+	next := make(chan func())
+	go func() { next <- takeRoom(nil, large) }()
+	select {
+	case <-next:
+		t.Fatal("two large ones at once")
+	case <-time.After(50 * time.Millisecond):
+	}
+	also()
+	done()
+	(<-next)()
+	if room.free != allRoom {
+		t.Errorf("%d of %d left", room.free, allRoom)
 	}
 }
 

@@ -89,8 +89,10 @@ public final class ChatStore {
     private var saving: Task<Void, Never>?
     private var reloading: Set<Chat.ID> = []
     private var reloadAgain: Set<Chat.ID> = []
-    private(set) var atBottom = true
-    private(set) var threadAtBottom = true
+    /// The conversations that are scrolled up, by `place`. Only the view knows: when you come straight back, it can be the one you left, where you left it.
+    @ObservationIgnored private var scrolledUp: Set<String> = []
+    var atBottom: Bool { selection.map { !scrolledUp.contains($0) } ?? true }
+    var threadAtBottom: Bool { openPlace.map { !scrolledUp.contains($0) } ?? true }
     /// A thread on its way to the screen. Nothing in it has been read yet.
     @ObservationIgnored private var entering: String?
     /// How far each thread has been marked read from here.
@@ -148,6 +150,14 @@ public final class ChatStore {
                 pause = min(pause * 2, 30)
             }
         }
+    }
+
+    /// You're back, and it kept listening because something of yours was still going out. What was said in the meantime you missed all the same.
+    /// Call this before you can see it, because seeing it reads it.
+    public func returned() {
+        cameBack = now()
+        for place in [selection, openPlace].compactMap({ $0 }) { newFrom[place] = nil }
+        markMissed(); markMissedReplies()
     }
 
     /// When listening was last asked for. What was said before then was missed.
@@ -361,7 +371,8 @@ public final class ChatStore {
     }
 
     private func opened() {
-        problem = nil; adding = nil; viewing = nil; atBottom = true
+        problem = nil; adding = nil; viewing = nil
+        if let late = selection.flatMap({ files.untold.removeValue(forKey: $0) }) { problem = late.why; problemThread = late.thread }
         arrival = nil; lastDelivery = nil
         guard let id = selection else { if restsOnList { keep.selection = nil }; return }
         starting = false
@@ -395,7 +406,7 @@ public final class ChatStore {
 
     private func enter() {
         guard let place = openPlace, let chat = selection else { return }
-        threadAtBottom = true; newFrom[place] = nil; entering = place
+        newFrom[place] = nil; entering = place
         // The message you point at is there at once.
         if messages[place] == nil, let first = messages[chat]?.first(where: { $0.id == thread }) { messages[place] = [first] }
         Task { await reload(place) }
@@ -422,8 +433,10 @@ public final class ChatStore {
     // MARK: Reading
 
     /// Reading something is enough to mark it read: the window is in front and scrolled to the newest message.
-    func scrolled(toBottom: Bool, inThread: Bool = false) {
-        if inThread { threadAtBottom = toBottom; if toBottom { markThreadRead() } } else { atBottom = toBottom; if toBottom { markRead() } }
+    func scrolled(toBottom: Bool, in place: String) {
+        guard toBottom else { scrolledUp.insert(place); return }
+        scrolledUp.remove(place)
+        if place == selection { markRead() } else if place == openPlace { markThreadRead() }
     }
 
     public func isLooking(at id: Chat.ID) -> Bool { isWatching && selection == id && joining == nil && !starting }
@@ -484,8 +497,10 @@ public final class ChatStore {
     public func send(in thread: Message.ID? = nil) async {
         guard let chat = selected, chat.isActive, let me = chat.me else { return }
         let place = Self.place(chat.id, thread)
-        // A picture pasted a moment ago goes with the words.
+        // A picture pasted a moment ago goes with the words. If it turns out that it can't, they wait too, and you decide.
+        let refused = files.refused[place]
         await files.copying[place]?.value
+        guard files.refused[place] == refused else { return }
         let text = keep.drafts[place] ?? "", carried = waiting(in: place), also = thread != nil && keep.alsoToChat.contains(place)
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !carried.isEmpty else { return }
         problem = nil

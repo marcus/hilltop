@@ -76,9 +76,12 @@ private struct PictureTile: View {
             let frame = g.frame(in: .global)
             return Place(frame: frame, within: g.bounds(of: .scrollView)?.offsetBy(dx: frame.minX, dy: frame.minY))
         } action: { place = $0 }
-        .onAppear { store.files.show(file, of: message, in: thread) }
-        .onDisappear { store.files.hide(file, in: thread) }
+        #if os(iOS)
+        .modifier(GrowsInto(message: message.id, file: file.id))
+        #endif
         .modifier(Handling(store: store, file: file, message: message))
+        // Outside everything that changes when the picture arrives. Further in, the old view would say it left as it fades out.
+        .modifier(OnScreen { if $0 { store.files.show(file, of: message, in: thread) } else { store.files.hide(file, in: thread) } })
         .help(file.name)
         .opacity(store.viewing?.file == file.id && store.viewing?.thread == thread && store.viewing?.from != nil ? 0 : 1)
     }
@@ -86,6 +89,9 @@ private struct PictureTile: View {
     private var outgoing: Double? { message.isOnItsWay ? store.files.sending[file.id] : nil }
 
     private func press() {
+        #if os(iOS)
+        if image != nil { return store.view(file, of: message, in: thread) }
+        #endif
         if image != nil { store.view(file, of: message, in: thread, from: place.frame, within: place.within ?? edges?.frame()) } else { store.files.show(file, of: message, in: thread, asked: true) }
     }
 
@@ -110,6 +116,18 @@ private struct PictureTile: View {
     }
 }
 
+/// Loads what is on screen. An iPhone's chat makes all its rows at once, so there a picture has to say when it can be seen.
+private struct OnScreen: ViewModifier {
+    let change: (Bool) -> Void
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content.onScrollVisibilityChange(threshold: 0.01, change).onDisappear { change(false) }
+        #else
+        content.onAppear { change(true) }.onDisappear { change(false) }
+        #endif
+    }
+}
+
 /// Any other file: a name and a size. Click to open it.
 private struct FileRow: View {
     @Environment(\.theme) private var theme
@@ -117,6 +135,10 @@ private struct FileRow: View {
     let store: ChatStore, file: Attachment, message: Message
     @State private var hovering = false
     @Environment(\.previewPointer) private var preview
+    @Environment(\.dynamicTypeSize) private var type
+    // Text grows on an iPhone, and the row with it.
+    @ScaledMetric(relativeTo: .body) private var height = 52.0
+    @ScaledMetric(relativeTo: .body) private var widest = 320.0
 
     private var state: FileShelf.State? { store.files.states[file.id] }
     private var gone: String? {
@@ -128,15 +150,16 @@ private struct FileRow: View {
         Button { Task { await store.files.open(file, of: message) } } label: {
             HStack(spacing: 12) {
                 Image(systemName: file.symbol).font(.toolSymbol).imageScale(.large).foregroundStyle(Color(gone == nil ? theme.accent : theme.secondary)).frame(width: 24)
+                    .dynamicTypeSize(...DynamicTypeSize.large)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(file.name).font(.button).foregroundStyle(Color(theme.ink)).truncationMode(.middle)
-                    Text(detail).font(.secondaryText).foregroundStyle(Color(failed == nil ? theme.secondary : theme.alert)).contentTransition(.identity)
-                }.lineLimit(1)
+                    Text(name).font(.button).foregroundStyle(Color(theme.ink)).truncationMode(.middle).lineLimit(type.isAccessibilitySize ? 3 : 1)
+                    Text(detail).font(.secondaryText).foregroundStyle(Color(failed == nil ? theme.secondary : theme.alert)).contentTransition(.identity).lineLimit(Self.detailLines)
+                }.multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 // Its place is always there, so the name never moves.
                 Color.clear.frame(width: 28, height: 28)
             }
-            .padding(.leading, 12).padding(.trailing, 8).frame(height: 52)
+            .padding(.leading, 12).padding(.trailing, 8).padding(.vertical, 6).frame(minHeight: height)
             .background(Color(theme.code), in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle())
         }
         .buttonStyle(.plain).allowsHitTesting(gone == nil)
@@ -144,16 +167,27 @@ private struct FileRow: View {
             Group {
                 if case .loading(let done) = state { Wait(fraction: done, show: true) }
                 else if message.isOnItsWay { if let sent = store.files.sending[file.id] { Wait(fraction: sent, show: true) } }
-                else if hovering || preview || store.files.saved.contains(file.id), gone == nil, !message.isPlaceholder { SaveButton(store: store, file: file, message: message) }
+                #if os(macOS)
+                if hovering || preview || store.files.saved.contains(file.id), gone == nil, !message.isPlaceholder, !message.isOnItsWay, !isLoading { SaveButton(store: store, file: file, message: message) }
+                #endif
             }
             .frame(width: 28, height: 28).padding(.trailing, 8)
         }
-        .frame(maxWidth: 320)
+        .frame(maxWidth: widest)
         .onHover { hovering = $0 }
         .modifier(Handling(store: store, file: file, message: message))
         .help(file.name)
     }
 
+    // An iPhone has no pointer to read the rest with, so what went wrong shows whole.
+    #if os(iOS)
+    private static let detailLines: Int? = nil
+    #else
+    private static let detailLines: Int? = 1
+    #endif
+    /// A name too long for its line breaks before its ending, rather than with a hyphen that isn't part of it.
+    private var name: String { type.isAccessibilitySize ? file.name.replacingOccurrences(of: ".", with: "\u{200B}.") : file.name }
+    private var isLoading: Bool { if case .loading = state { return true }; return false }
     private var failed: String? { if case .failed(let why) = state { return why }; return nil }
     private var detail: String { gone ?? failed ?? (store.files.saved.contains(file.id) ? "Saved to Downloads" : file.sizeText) }
 }
@@ -199,6 +233,7 @@ struct Wait: View {
     }
 }
 
+#if os(macOS)
 struct SaveButton: View {
     let store: ChatStore, file: Attachment, message: Message
     var body: some View {
@@ -206,6 +241,7 @@ struct SaveButton: View {
         ToolButton(done ? "Saved to Downloads" : "Save to Downloads", symbol: done ? "checkmark" : "arrow.down.to.line") { store.saveToDownloads(file, of: message) }
     }
 }
+#endif
 
 /// What can be done with a file: the same for a picture and a row.
 private struct Handling: ViewModifier {
@@ -221,6 +257,7 @@ private struct Handling: ViewModifier {
     }
 }
 
+#if os(macOS)
 struct FileChoices: View {
     @Environment(\.inThread) private var thread
     let store: ChatStore, file: Attachment, message: Message
@@ -230,6 +267,7 @@ struct FileChoices: View {
         Button("Copy") { store.copy(file, of: message) }
     }
 }
+#endif
 
 /// What became of a message you sent, when there is something to say.
 struct Outcome: View {
@@ -237,19 +275,30 @@ struct Outcome: View {
     @Environment(\.theme) private var theme
     @Environment(\.offscreen) private var offscreen
     @Environment(\.inThread) private var thread
+    @Environment(\.dynamicTypeSize) private var type
     let message: Message
     @State private var slow = false
+    #if os(iOS)
+    private static let narrow = true, target: CGFloat? = 44
+    #else
+    private static let narrow = false, target: CGFloat? = nil
+    #endif
+    private func choice(_ title: String, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) { Text(title).frame(minWidth: Self.target, minHeight: Self.target, alignment: .leading).contentShape(Rectangle()) }
+            .buttonStyle(.plain).foregroundStyle(Color(theme.accent))
+    }
 
     var body: some View {
         if let failed = message.failed, !failed.isEmpty {
-            // A thread is narrow, so what to do goes under what went wrong.
-            let layout = thread == nil ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            // A thread or an iPhone is narrow, so what to do goes under what went wrong.
+            let layout = thread == nil && !Self.narrow ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: Self.narrow ? 0 : 4))
             layout {
                 Text("Not sent. \(failed)").foregroundStyle(Color(theme.alert)).fixedSize(horizontal: false, vertical: true)
                 if let store {
-                    HStack(spacing: 12) {
-                        Button("Try Again") { store.sendAgain(message) }.buttonStyle(.plain).foregroundStyle(Color(theme.accent))
-                        Button("Delete") { store.delete(unsent: message) }.buttonStyle(.plain).foregroundStyle(Color(theme.accent))
+                    // In very large text, two choices side by side read as one.
+                    (type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))) {
+                        choice("Try Again") { store.sendAgain(message) }
+                        choice("Delete") { store.delete(unsent: message) }
                     }
                 }
             }.font(.secondaryText)

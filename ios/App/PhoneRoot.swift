@@ -1,3 +1,4 @@
+import QuickLook
 import SwiftUI
 
 /// The whole app: the list of chats, with one open on top of it.
@@ -23,6 +24,8 @@ struct PhoneRoot: View {
         }
         .animation(motion.quick, value: store.isNew)
         .background(Dressed(appearance: store.keep.appearance))
+        .environment(store)
+        .quickLookPreview(Bindable(store.files).looking)
     }
 }
 

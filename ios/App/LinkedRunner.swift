@@ -28,7 +28,9 @@ struct LinkedRunner: CommandRunner {
         return AsyncStream { stream in
             let listener = Listener(stream)
             stream.onTermination = { _ in listener.stop() }
-            listener.start(all)
+            // The store stops listening by itself when you leave. Anything else, such as a download, is stopped at the door.
+            if arguments.contains("listen") { return listener.start(all) }
+            Task { await Door.shared.pass(listener, all) }
         }
     }
 }
@@ -39,12 +41,22 @@ struct LinkedRunner: CommandRunner {
     static let shared = Door()
     private var inside = 0, moves = 0, open = true, closing = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
+    private var downloads: [ObjectIdentifier: Listener] = [:]
 
     func enter() async {
         while !open { await withCheckedContinuation { waiting.append($0) } }
         inside += 1; moves += 1
     }
     func leave() { inside -= 1; moves += 1 }
+
+    /// A download can take long, so none begins once you've left. One that was going is told there is no connection. A picture on screen then starts again when you're back.
+    fileprivate func pass(_ download: Listener, _ arguments: [String]) async {
+        while !open || closing { await withCheckedContinuation { waiting.append($0) } }
+        inside += 1; moves += 1; downloads[ObjectIdentifier(download)] = download
+        download.start(arguments)
+        await download.end()
+        downloads[ObjectIdentifier(download)] = nil; leave()
+    }
 
     /// The app is on screen. Anything asked for in the meantime goes ahead.
     func reopen() {
@@ -54,12 +66,13 @@ struct LinkedRunner: CommandRunner {
 
     /// Out of time. Nothing new starts, and what is still waiting on the network ends.
     /// A message that didn't get through stays in the profile and goes when you return.
-    func giveUp() { open = false; hilltop_give_up() }
+    func giveUp() { open = false; downloads.values.forEach { $0.stop() }; hilltop_give_up() }
 
     /// Lets what you started finish, such as a message on its way, then holds back anything new until the app returns.
     /// One thing can lead to the next, so it waits for a moment with nothing going on.
     func close() async {
         closing = true
+        downloads.values.forEach { $0.stop() }
         await withCheckedContinuation { done in Listener.queue.async { done.resume() } }
         while closing {
             let before = moves
@@ -75,12 +88,13 @@ private final class Listener: @unchecked Sendable {
     private let stream: AsyncStream<Data>.Continuation
     private var running: UInt?
     private var stopped = false
+    private var ended: CheckedContinuation<Void, Never>?
 
     init(_ stream: AsyncStream<Data>.Continuation) { self.stream = stream }
 
     func start(_ arguments: [String]) {
         Self.queue.async { [self] in
-            guard !stopped else { return }
+            guard !stopped else { return stream.finish() }
             let context = Unmanaged.passRetained(self).toOpaque()
             running = withArguments(arguments) { argv, argc in
                 hilltop_listen(argv, argc, { context, bytes, length in
@@ -102,7 +116,13 @@ private final class Listener: @unchecked Sendable {
             stopped = true
             if let running { hilltop_stop(running) }
             running = nil
+            ended?.resume(); ended = nil
         }
+    }
+
+    /// Returns once it has let go of the profile, whether it finished or was stopped.
+    func end() async {
+        await withCheckedContinuation { done in Self.queue.async { [self] in if stopped { done.resume() } else { ended = done } } }
     }
 }
 

@@ -279,7 +279,7 @@ func (c *Client) keepOne(chat, path string) (a Attachment, err error) {
 	return a, nil
 }
 
-var errNoRoomHere = fail("no_room_here", "Hilltop couldn’t make a copy of the file. Check that your disk isn’t full and try again.")
+var errNoRoomHere = fail("no_room_here", "Hilltop couldn’t make a copy of the file. Check that there’s room for it and try again.")
 
 func tooLarge(name string, size int64) error {
 	return fail("too_large", fmt.Sprintf("%s is %s. Hilltop sends files up to %d MB.", name, SizeText(size), proto.FileBytes>>20))
@@ -451,7 +451,7 @@ func (c *Client) uploadOne(ctx context.Context, ch *chatRow, entry string, a Att
 	path := c.kept(ch.ID, a)
 	f, err := os.Open(path)
 	if err != nil {
-		return "The file is no longer on this computer.", nil
+		return "The file is no longer here.", nil
 	}
 	defer f.Close()
 	limit, err := c.takesFiles(ctx, ch.Server)

@@ -21,6 +21,11 @@ public enum Incoming: Sendable {
     case file(URL)
     /// A picture with no file behind it, such as a screenshot on the clipboard.
     case picture(Data)
+    /// One that takes a moment to get here, such as a photo that is still in iCloud. It comes in a folder of its own, which is ours to clear away.
+    case later(@Sendable () async throws -> URL)
+    /// The same for something that is a picture to whoever chose it: from a photo library, a camera or a copied image.
+    /// It goes as one everybody can open, and the command then takes its place out. A file that was chosen as a file goes as it is.
+    case photo(@Sendable () async throws -> URL)
 }
 
 /// Takes copies of what someone adds. Slow disks and large folders happen here, away from the main thread.
@@ -33,13 +38,40 @@ enum WaitingRoom {
 
     static func place(_ file: WaitingFile, in room: URL) -> URL { room.appendingPathComponent(file.id).appendingPathComponent(file.name) }
 
-    static func take(_ item: Incoming, into room: URL) throws -> WaitingFile {
+    /// Gives up at once when it is called off. Copying can't always stop halfway, so what it still makes is cleared away.
+    static func take(_ item: Incoming, into room: URL) async throws -> WaitingFile {
+        let (answers, answer) = AsyncStream<Result<WaitingFile, Error>>.makeStream()
+        let work = Task.detached(priority: .userInitiated) {
+            let made: Result<WaitingFile, Error>
+            do { made = .success(try await copy(item, into: room)) } catch { made = .failure(error) }
+            if case .terminated = answer.yield(made), case .success(let file) = made { try? FileManager.default.removeItem(at: place(file, in: room).deletingLastPathComponent()) }
+            answer.finish()
+        }
+        return try await withTaskCancellationHandler {
+            for await made in answers { return try made.get() }
+            throw CancellationError()
+        } onCancel: { work.cancel() }
+    }
+
+    /// Something that won't be taken after all. It may still be on its way.
+    static func turnAway(_ item: Incoming) {
+        switch item {
+        case .later(let arrive), .photo(let arrive): Task.detached { if let url = try? await arrive() { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) } }.cancel()
+        case .file, .picture: break
+        }
+    }
+
+    private static func copy(_ item: Incoming, into room: URL) async throws -> WaitingFile {
         var file = WaitingFile(name: "Picture.png", size: 0)
         let folder = room.appendingPathComponent(file.id)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             switch item {
             case .file(let url): file.name = try copy(url, into: folder)
+            case .later(let arrive), .photo(let arrive):
+                let url = try await arrive()
+                defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+                file.name = try copy(url, into: folder)
             case .picture(let data):
                 if kind(of: CGImageSourceCreateWithData(data as CFData, nil)) == .png { try data.write(to: folder.appendingPathComponent(file.name)) }
                 else if !redraw(CGImageSourceCreateWithData(data as CFData, nil), as: .png, to: folder.appendingPathComponent(file.name)) { throw unreadable("that picture") }
@@ -50,14 +82,15 @@ enum WaitingRoom {
                 file.size = Int64(try here.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
                 return file
             }
-            // An iPhone's own format, which few other things can open.
-            if [.heic, .heif, UTType("public.avif")].contains(kind(of: CGImageSourceCreateWithURL(here as CFURL, nil))) {
+            // An iPhone's own format, which few other things can open. A raw photo is another, and the command can't take the place out of that.
+            let found = kind(of: CGImageSourceCreateWithURL(here as CFURL, nil)), own = [.heic, .heif, UTType("public.avif")].contains(found)
+            if own || isStrange(item, found, here) {
                 let name = (file.name as NSString).deletingPathExtension + ".jpg", made = folder.appendingPathComponent(name + ".new")
                 if redraw(CGImageSourceCreateWithURL(here as CFURL, nil), as: .jpeg, to: made) {
                     try FileManager.default.removeItem(at: here)
                     here = folder.appendingPathComponent(name); file.name = name
                     try FileManager.default.moveItem(at: made, to: here)
-                }
+                } else if !own { throw unreadable(file.name) }
             }
             file.size = Int64(try here.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
             guard file.size <= largest else { throw tooLarge(file.name, file.size) }
@@ -101,7 +134,7 @@ enum WaitingRoom {
         ChatProblem(code: "too_large", message: "\(name.printable()) is \(Attachment.sizeText(size)). Hilltop sends files up to 100 MB.")
     }
 
-    // MARK: Pictures. These are your own files, the way the Finder shows them. What others send never comes through here.
+    // MARK: Pictures. These are files you chose, opened by the system as anywhere else. What others send isn't opened here as it came.
 
     /// The command marks what it fetches as downloaded, by Hilltop. Copies keep the mark.
     static func cameWithHilltop(_ url: URL) -> Bool {
@@ -110,6 +143,12 @@ enum WaitingRoom {
         guard length > 0 else { return false }
         let parts = String(decoding: mark[..<length], as: UTF8.self).split(separator: ";", omittingEmptySubsequences: false)
         return parts.count > 2 && parts[2] == "Hilltop"
+    }
+
+    /// A photo in a format that doesn't show in a chat. What isn't known by its contents goes by its ending.
+    private static func isStrange(_ item: Incoming, _ found: UTType?, _ url: URL) -> Bool {
+        guard case .photo = item else { return false }
+        return found.map { ![.png, .jpeg, .gif, .webP].contains($0) } ?? (UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true)
     }
 
     private static func kind(of source: CGImageSource?) -> UTType? { source.flatMap(CGImageSourceGetType).flatMap { UTType($0 as String) } }
@@ -122,14 +161,18 @@ enum WaitingRoom {
         return (about[kCGImagePropertyOrientation] as? Int ?? 1) >= 5 ? (h, w) : (w, h)
     }
 
-    /// Keeps the way up, and leaves behind what the camera noted, such as the place.
+    /// Keeps the way up and the time, so that a saved photo lands on the right day. Whatever else the camera noted stays behind, such as the place.
     private static func redraw(_ source: CGImageSource?, as type: UTType, to url: URL) -> Bool {
         guard let source, let about = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let w = about[kCGImagePropertyPixelWidth] as? Int, let h = about[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0, w <= 200_000_000 / h,
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
                                                                           kCGImageSourceThumbnailMaxPixelSize: min(max(w, h), 8000)] as CFDictionary),
               let out = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil) else { return false }
-        CGImageDestinationAddImage(out, image, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
+        var keep: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.9]
+        if let taken = (about[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifDateTimeOriginal] as? String {
+            keep[kCGImagePropertyExifDictionary] = [kCGImagePropertyExifDateTimeOriginal: taken]
+        }
+        CGImageDestinationAddImage(out, image, keep as CFDictionary)
         return CGImageDestinationFinalize(out)
     }
 }

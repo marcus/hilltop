@@ -1,13 +1,20 @@
-import AppKit
+import CoreGraphics
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+#if canImport(HilltopMeet)
 import HilltopMeet
+#endif
 
-/// Pictures for the renders, drawn here so that nothing is borrowed.
+/// Pictures for the Mac’s renders and the iPhone’s made-up chats, drawn here so that nothing is borrowed.
 @MainActor enum Drawings {
     static func make(_ name: String, _ w: Int, _ h: Int, in folder: URL, _ draw: (CGContext, CGRect) -> Void) throws -> Sample.Drawing {
         let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         draw(c, CGRect(x: 0, y: 0, width: w, height: h))
         let url = folder.appendingPathComponent(name)
-        try NSBitmapImageRep(cgImage: c.makeImage()!).representation(using: .png, properties: [:])!.write(to: url)
+        let out = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(out, c.makeImage()!, nil)
+        guard CGImageDestinationFinalize(out) else { throw CocoaError(.fileWriteUnknown) }
         return .init(name: name, url: url, width: w, height: h)
     }
     static func color(_ hex: Int) -> CGColor { CGColor(srgbRed: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255, alpha: 1) }
@@ -77,55 +84,4 @@ import HilltopMeet
             for x in 0..<8 { for y in 0..<8 { c.setFillColor((x + y) % 2 == 0 ? color(0x20252B) : color(0xFFFFFF)); c.fill(CGRect(x: x * 8, y: y * 8, width: 8, height: 8)) } }
         }
     }
-}
-
-@MainActor func renderFiles(to out: URL) async throws {
-    let art = FileManager.default.temporaryDirectory.appendingPathComponent("hilltop-proof-art-\(ProcessInfo.processInfo.processIdentifier)")
-    try FileManager.default.createDirectory(at: art, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: art) }
-    let corner = try Drawings.track("corner.png", 1600, 1000, in: art)
-    let three = [try Drawings.track("wider.png", 1200, 900, in: art, bend: 0.75, radius: 0.5), try Drawings.track("sand.png", 1200, 900, in: art, grass: 0xD9B979, bend: 0.35, radius: 0.42),
-                 try Drawings.track("night.png", 900, 1200, in: art, grass: 0x2F5A55, road: 0x3A434E, bend: 0.6, radius: 0.3)]
-    let wide = try Drawings.track("whole-track.png", 3200, 600, in: art, bend: 0.8), tall = try Drawings.menu("menu.png", in: art)
-    let white = try Drawings.sketch("sketch.png", in: art), small = try Drawings.flag("flag.png", in: art)
-    let smallest = NSSize(width: 760, height: 520), usual = NSSize(width: 980, height: 680), full = NSSize(width: 1728, height: 1080)
-    func shot(_ s: ChatStore, _ name: String, _ size: NSSize) async throws {
-        try await Task.sleep(for: .milliseconds(200))
-        try await shoot(MainWindow(store: s), name, to: out, size: size)
-    }
-
-    let sharing = await store(await Sample.sharing(corner: corner, three: three))
-    try await shot(sharing, "1-sharing", usual)
-    try await shot(sharing, "1-sharing-tall", NSSize(width: 980, height: 1180))
-    try await shot(sharing, "1-sharing-smallest", smallest)
-    try await shot(sharing, "1-sharing-full", full)
-    let notes = art.appendingPathComponent("drift notes.txt")
-    try Data("Raise the grip to 0.7\n".utf8).write(to: notes)
-    sharing.attach([.file(corner.url), .file(tall.url), .file(notes)])
-    await sharing.attached()
-    try await shot(sharing, "2-waiting", usual)
-    sharing.keep.drafts["kart"] = "The corner from above, the menu, and what I changed."
-    try await shot(sharing, "2-waiting-words", usual)
-    sharing.attach(three.map { .file($0.url) } + [.file(white.url), .file(small.url)])
-    await sharing.attached()
-    try await shot(sharing, "2-waiting-many-smallest", smallest)
-    try await shoot(MainWindow(store: sharing).environment(\.previewPointer, true), "2-dropping", to: out, size: usual)
-    sharing.viewPicture(0)
-    try await shot(sharing, "3-viewer", usual)
-    try await shot(sharing, "3-viewer-smallest", smallest)
-    try await shot(sharing, "3-viewer-full", full)
-
-    let shapes = await store(await Sample.shapes(wide: wide, tall: tall, small: small, white: white, many: [corner] + three))
-    try await shot(shapes, "4-shapes", NSSize(width: 980, height: 1560))
-    let long = await store(await Sample.tall(tall))
-    try await shot(long, "5-tall", usual)
-    long.viewPicture(0)
-    try await shot(long, "5-tall-viewer", usual)
-
-    let torn = art.appendingPathComponent("torn.png")
-    try Data("torn".utf8).write(to: torn)
-    let troubles = await store(await Sample.troubles(corner: corner, other: three[0], damaged: Sample.Drawing(name: "torn.png", url: torn, width: 1200, height: 900)))
-    troubles.openRow("stuckfile")
-    try await shot(troubles, "6-troubles", NSSize(width: 980, height: 1180))
-    try await shot(troubles, "6-troubles-smallest", smallest)
 }

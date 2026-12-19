@@ -10,7 +10,11 @@ enum Scenes {
         case "welcome", "join", "link": source = SampleSource()
         case "long", "long-info", "crowded-replies": source = long()
         case "many": source = many()
-        case "files": source = files()
+        case "sharing", "picture", "waiting", "adding": source = Sample.sharing(corner: art.corner, three: art.three)
+        case "sharing-thread", "waiting-thread": source = Sample.sharingInAThread(corner: art.corner, three: art.three)
+        case "shapes": source = Sample.shapes(wide: art.wide, tall: art.tall, small: art.small, white: art.white, many: [art.corner] + art.three)
+        case "picture-tall": source = Sample.tall(art.tall)
+        case "troubles": source = Sample.troubles(corner: art.corner, other: art.three[0], damaged: art.torn)
         case "formatted": source = formatted()
         case "full-list": source = SampleSource(name: "Sam", chats: [Sample.kart] + (0..<4).flatMap { n in Sample.others.map { var c = $0; c.id += "-\(n)"; return c } })
         case "failed": source = SampleSource(shut: ChatProblem(code: "failed", message: "Your chats couldn’t be opened."))
@@ -44,7 +48,21 @@ enum Scenes {
             case "paused-draft": store.show("kart"); store.setPaused("kart", true); store.keep.drafts["kart"] = "Nobody wake Finch, but what if the last corner had a windmill you could drift through?\nI can sketch it tonight."
             case "paused-info": store.show("kart"); store.setPaused("kart", true); store.showsInfo = true
             case "left": store.show("kart"); await store.leave()
-            case "long", "many", "files", "formatted": store.show("kart")
+            case "long", "many", "formatted", "sharing", "shapes": store.show("kart")
+            case "picture", "picture-tall": store.show("kart"); while store.gallery(in: nil).isEmpty { try? await Task.sleep(for: .milliseconds(20)) }; store.viewPicture(0)
+            case "troubles": 
+                store.show("kart"); while store.messages["kart"]?.isEmpty != false { try? await Task.sleep(for: .milliseconds(20)) }; store.openRow("stuckfile")
+                if let going = store.messages["kart"]?.last { await store.apply(.progress(FileProgress(message: going.id, file: "going", done: 40_000_000, total: 64_000_000))) }
+            case "sharing-thread": store.show("kart"); store.openThread("p1")
+            case "waiting":
+                store.show("kart"); store.attach([art.corner.url, art.tall.url, art.notes].map(Incoming.file)); await store.attached()
+                store.keep.drafts["kart"] = "The corner from above, the menu, and what I changed."
+            case "adding":
+                store.show("kart"); store.attach([.file(art.corner.url)]); await store.attached()
+                store.attach([.photo { try await Task.sleep(for: .seconds(3600)); throw CancellationError() }])
+                store.keep.drafts["kart"] = "The corner from above, and one from this morning."
+            case "waiting-thread":
+                store.show("kart"); store.openThread("p1"); store.attach([art.corner, art.white, art.three[1], art.small].map { .file($0.url) }, in: "p1"); await store.attached()
             case "new-replies", "crowded-replies": await answered(source); store.show("kart")
             case "thread": store.show("kart"); store.openThread("k1")
             case "thread-formatted":
@@ -98,14 +116,23 @@ enum Scenes {
         return SampleSource(name: "Sam", chats: [Sample.kart] + Sample.others, messages: ["kart": talk])
     }
 
-    /// What a friend on a Mac can send.
-    private static func files() -> SampleSource {
-        var talk = Sample.kartTalk
-        let last = talk.count - 1
-        talk[last].text = ""; talk[last].files = [Attachment(id: "corner", name: "corner.png", type: "image/png", size: 482_113, picture: true, width: 1200, height: 800)]
-        talk[talk.lastIndex { $0.id == "k5" }!].files = [Attachment(id: "laps", name: "laps-build-48.csv", size: 48_200)]
-        return SampleSource(name: "Sam", chats: [Sample.kart] + Sample.others, messages: ["kart": talk])
+    /// Drawn the first time a scene needs them.
+    @MainActor private struct Art {
+        let corner, wide, tall, white, small, torn: Sample.Drawing, three: [Sample.Drawing], notes: URL
+        init() throws {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Hilltop drawings")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            corner = try Drawings.track("corner.png", 1600, 1000, in: folder)
+            three = [try Drawings.track("wider.png", 1200, 900, in: folder, bend: 0.75, radius: 0.5), try Drawings.track("sand.png", 1200, 900, in: folder, grass: 0xD9B979, bend: 0.35, radius: 0.42),
+                     try Drawings.track("night.png", 900, 1200, in: folder, grass: 0x2F5A55, road: 0x3A434E, bend: 0.6, radius: 0.3)]
+            wide = try Drawings.track("whole-track.png", 3200, 600, in: folder, bend: 0.8); tall = try Drawings.menu("menu.png", in: folder)
+            white = try Drawings.sketch("sketch.png", in: folder); small = try Drawings.flag("flag.png", in: folder)
+            notes = folder.appendingPathComponent("drift notes.txt"); try Data("Raise the grip to 0.7\n".utf8).write(to: notes)
+            let broken = folder.appendingPathComponent("torn.png"); try Data("torn".utf8).write(to: broken)
+            torn = Sample.Drawing(name: "torn.png", url: broken, width: 1200, height: 900)
+        }
     }
+    @MainActor private static let art = try! Art()
 
     /// Everything someone can write: a heading, a link, a quote, code, a table and a list.
     private static func formatted() -> SampleSource {

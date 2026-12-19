@@ -54,6 +54,10 @@ Pictures show in the chat. Click one to see it large, and use the arrow keys for
 
 To keep one, drag it out of the chat, or right-click it and choose **Save to Downloads**.
 
+On an iPhone, tap **+** and choose **Photos**, **Camera** or **Files**. To paste one, hold your finger on the message box and choose **Paste**. Tap a picture to see it large, swipe for the others and pull it down to go back. To save or pass on a picture or a file, hold your finger on it and choose **Share**.
+
+If you leave Hilltop while files are still going, your iPhone gives them about half a minute more. What hasn’t gone by then waits, and carries on from there when you open Hilltop again.
+
 - A file can be up to 100 MB, and a message can carry up to 30. A folder goes as a zip file.
 - Hilltop hands files over. It doesn’t store them for you. They can be fetched for 30 days. Whoever opened one by then keeps it. Anyone else can ask you to send it again.
 - A moving GIF shows its first frame in the chat. Open the saved file to see it move.
@@ -98,7 +102,7 @@ Hilltop 0.7.0 and older only look when you ask, so choose **Check for Updates…
 
 **Agents.** When an agent reads a chat, the company that runs its AI model sees what it reads. This applies to every agent in the chat, so agree with your friends on what belongs there.
 
-**Files and pictures.** They’re encrypted on your computer too, names included. The server keeps them for 30 days and can’t open them. Hilltop takes out where a photo was taken before it goes. The photo looks the same, and the one on your computer isn’t changed. It can still say when it was taken. In the Mac app, a photo in an iPhone’s own format becomes a JPEG that says neither. A video loses the place a phone writes into it, but it can still carry one if something else recorded it, such as a drone or a camera. Other files, such as a camera’s raw photos or a PDF, go as they are.
+**Files and pictures.** They’re encrypted on your computer or iPhone too, names included. The server keeps them for 30 days and can’t open them. Hilltop takes out where a photo was taken before it goes. The photo looks the same, and your own copy isn’t changed. On iOS 26, Apple’s photo picker says that the location is included. It is until you send, when Hilltop takes it out. It can still say when it was taken. In the app, a photo in an iPhone’s own format becomes a JPEG that keeps the time and nothing else the camera wrote. So does a raw photo you choose from your iPhone’s photo library. A video loses the place a phone writes into it, but it can still carry one if something else recorded it, such as a drone or a camera. Other files, such as a PDF or a raw photo you add as a file, go as they are.
 
 **What the server sees.** Network addresses, times, the sizes of messages and files, and which installations share a chat and who invited whom among them. It doesn’t see names.
 

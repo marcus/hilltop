@@ -64,7 +64,7 @@ import SwiftUI
     let corner = try Drawings.track("corner.png", 1600, 1000, in: art)
     let three = [try Drawings.track("wider.png", 1200, 900, in: art, bend: 0.75, radius: 0.5), try Drawings.track("sand.png", 1200, 900, in: art, grass: 0xD9B979, bend: 0.35, radius: 0.42),
                  try Drawings.track("night.png", 900, 1200, in: art, grass: 0x2F5A55, road: 0x3A434E, bend: 0.6, radius: 0.3)]
-    let s = await store(await Sample.sharingInAThread(corner: corner, three: three)), small = NSSize(width: 760, height: 520)
+    let s = await store(Sample.sharingInAThread(corner: corner, three: three)), small = NSSize(width: 760, height: 520)
     func shoot(_ name: String, _ size: NSSize = NSSize(width: 980, height: 680)) async throws {
         try await Task.sleep(for: .milliseconds(200))
         try await HilltopProofs.shoot(MainWindow(store: s), name, to: out, size: size)

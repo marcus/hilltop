@@ -16,8 +16,8 @@ public actor SampleSource: ChatSource {
     /// Why the chats can't be opened at all.
     private let shut: ChatProblem?
 
-    public init(name: String = "", chats: [Chat] = [], messages: [Chat.ID: [Message]] = [:], shut: ChatProblem? = nil, now: @escaping @Sendable () -> Date = { Date() }) {
-        self.shut = shut; self.now = now; me = Profile(name: name, server: "https://chat.example.org"); list = chats; talk = messages
+    public init(name: String = "", chats: [Chat] = [], messages: [Chat.ID: [Message]] = [:], shut: ChatProblem? = nil, files: [Attachment.ID: URL] = [:], stalled: [Attachment.ID] = [], now: @escaping @Sendable () -> Date = { Date() }) {
+        self.shut = shut; self.now = now; shelf = files; never = Set(stalled); me = Profile(name: name, server: "https://chat.example.org"); list = chats; talk = messages
         for m in messages.values.joined() { threadRead[m.threadID] = max(threadRead[m.threadID] ?? 0, m.pos ?? 0) }
     }
     /// How far each thread has been read.
@@ -148,7 +148,7 @@ public actor SampleSource: ChatSource {
         var carried: [Attachment] = []
         for url in files {
             // Keeps its own copy, like the command.
-            let file = try WaitingRoom.take(.file(url), into: FileManager.default.temporaryDirectory.appendingPathComponent("Hilltop sample"))
+            let file = try await WaitingRoom.take(.file(url), into: FileManager.default.temporaryDirectory.appendingPathComponent("Hilltop sample"))
             var a = file.attachment; a.id = id("f")
             let kept = WaitingRoom.place(file, in: FileManager.default.temporaryDirectory.appendingPathComponent("Hilltop sample"))
             a.path = kept.path; shelf[a.id] = kept; carried.append(a)

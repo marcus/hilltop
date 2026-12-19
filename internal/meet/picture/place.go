@@ -51,8 +51,12 @@ func RemovePlace(path string) (changed bool, err error) {
 	if Type(start) == "" && !isHEIC(start) {
 		return filmWithoutPlace(f, start)
 	}
-	b, err := io.ReadAll(io.NewSectionReader(f, 0, 1<<62))
+	info, err := f.Stat()
 	if err != nil {
+		return false, err
+	}
+	b := make([]byte, info.Size())
+	if _, err := f.ReadAt(b, 0); err != nil {
 		return false, err
 	}
 	b, changed, err = withoutPlace(b)
@@ -534,6 +538,18 @@ func (s *sweep) xmp(x []byte) {
 // placesInXMP finds whole elements and single attributes. Spaces in their stead
 // leave the rest as it was.
 func placesInXMP(x []byte) (out []piece, ok bool) {
+	// The reader holds on to a tag's attributes and to every open element.
+	const most, deepest = 5000, 500
+	equals := 0
+	for _, c := range x {
+		if c == '<' {
+			equals = 0
+		} else if c == '=' {
+			if equals++; equals > most {
+				return nil, false
+			}
+		}
+	}
 	d := xml.NewDecoder(bytes.NewReader(x))
 	deep, in, from, says := 0, 0, 0, false
 	for {
@@ -548,7 +564,9 @@ func placesInXMP(x []byte) (out []piece, ok bool) {
 		end := int(d.InputOffset())
 		switch token := token.(type) {
 		case xml.StartElement:
-			deep++
+			if deep++; deep > deepest || len(out) > most {
+				return nil, false
+			}
 			if in == 0 && saysPlace(token.Name) {
 				in, from, says = deep, at, false
 			}
@@ -642,8 +660,7 @@ func (s *sweep) photoshop(d []byte) {
 }
 
 func (s *sweep) iptc(d []byte) {
-	var keep [][]byte
-	n := 0
+	to, gone := 0, false // what stays moves up to here
 	for i, end := 0, len(bytes.TrimRight(d, "\x00 \t\r\n")); i < end; {
 		if d[i] != 0x1c || i+5 > len(d) {
 			s.giveUp(d)
@@ -665,14 +682,16 @@ func (s *sweep) iptc(d []byte) {
 			return
 		}
 		if d[i+1] == 2 && slices.Contains(iptcPlace, d[i+2]) && !isBlank(d[from:from+size]) {
-			n++
+			gone = true
+		} else if gone {
+			to += copy(d[to:], d[i:from+size])
 		} else {
-			keep = append(keep, d[i:from+size])
+			to = from + size
 		}
 		i = from + size
 	}
-	if n > 0 {
+	if gone {
 		s.found, s.changed = true, true
-		clear(d[copy(d, bytes.Join(keep, nil)):])
+		clear(d[to:])
 	}
 }

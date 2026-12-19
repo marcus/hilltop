@@ -25,12 +25,9 @@ struct HilltopApp: App {
                 }
         }
         .onChange(of: phase, initial: true) { _, now in
+            if now == .active { Awake.begin(store) }
             store.isWatching = now == .active
-            switch now {
-            case .active: Awake.begin(store)
-            case .background: Awake.end(store)
-            default: break
-            }
+            if now == .background { Awake.end(store) }
         }
     }
 }
@@ -52,9 +49,17 @@ enum Place {
 /// Listens while Hilltop is on screen. iOS suspends it soon after it leaves.
 @MainActor enum Awake {
     private static var listening = false
+    /// Off screen, with files still on their way.
+    private static var leaving: Task<Void, Never>?
+    private static var outOfTime = false
 
     static func begin(_ store: ChatStore) {
         Door.shared.reopen()
+        // Back before they had all gone. It never stopped listening, unless iOS called time just now.
+        if let leaving {
+            leaving.cancel(); self.leaving = nil; listening = !outOfTime
+            if listening { store.returned() }
+        }
         guard !listening else { return }
         listening = true
         Task {
@@ -69,12 +74,20 @@ enum Place {
     }
 
     /// Words still typed are saved, and the profile is let go of, before iOS stops the app.
+    /// Your files keep going for as long as iOS allows. What hasn't gone by then goes on from there when you return.
     static func end(_ store: ChatStore) {
         guard listening else { return }
         listening = false
-        let time = BackgroundTime { Door.shared.giveUp() }
-        store.stop()
-        Task { await Door.shared.close(); time.end() }
+        outOfTime = false
+        let time = BackgroundTime { outOfTime = true; store.stop(); Door.shared.giveUp() }
+        store.saveNow()
+        leaving = Task {
+            while !outOfTime, !Task.isCancelled, store.isSending { try? await Task.sleep(for: .milliseconds(250)) }
+            guard !Task.isCancelled else { return time.end() }
+            leaving = nil
+            store.stop()
+            await Door.shared.close(); time.end()
+        }
     }
 }
 
@@ -89,6 +102,8 @@ enum Place {
                 Task { try? await Task.sleep(for: .seconds(2)); self.end() }
             }
         }
+        // iOS gives none when there is none left.
+        if id == .invalid { outOfTime() }
     }
     func end() { if id != .invalid { UIApplication.shared.endBackgroundTask(id); id = .invalid } }
 }

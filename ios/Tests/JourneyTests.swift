@@ -87,6 +87,39 @@ import XCTest
         hears("Sam resumed agents")
         XCTAssertFalse(app.buttons["Resume Agents"].exists)
 
+        // Robin sends a picture and a file. The picture opens large, and the file in iOS's own preview.
+        say("Show me the corner", in: box)
+        let corner = element("Picture, corner.png")
+        appears(corner, "Robin’s picture")
+        corner.tap()
+        appears(app.buttons["Close"], "the picture, large")
+        let large = app.images["Picture, corner.png"]
+        appears(large, "the picture, large"); keep("picture")
+        large.doubleTap()
+        XCTAssertTrue(app.buttons["Close"].waitForNonExistence(timeout: 5), "up close there is only the picture"); keep("picture-close")
+        large.doubleTap()
+        tap(app.buttons["Share"].firstMatch)
+        appears(app.otherElements["ActivityListView"], "the share sheet"); keep("picture-share")
+        // Only now does iOS ask whether Hilltop may add to the library.
+        tap(app.descendants(matching: .any)["Save Image"].firstMatch)
+        let asks = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        appears(asks, "iOS’s question"); keep("picture-save", of: XCUIScreen.main.screenshot())
+        XCTAssertTrue(asks.staticTexts["Save pictures from your chats to your library."].exists)
+        asks.buttons["Allow"].firstMatch.tap()
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForNonExistence(timeout: 10), "the share sheet closes")
+        tap(app.buttons["Close"].firstMatch)
+        XCTAssertTrue(large.waitForNonExistence(timeout: 5)); appears(box, "the chat")
+        corner.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.97)).tap()
+        let preview = app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH 'laps'")).firstMatch
+        appears(preview, "the preview"); keep("file")
+        app.buttons["QLOverlayDoneButtonAccessibilityIdentifier"].firstMatch.tap()
+        XCTAssertTrue(preview.waitForNonExistence(timeout: 5)); appears(box, "the chat")
+
+        // A photo from the library goes whole, with its time and without its place. Robin looks inside.
+        choosePhoto(taken: "July 04"); app.buttons["Send"].tap()
+        hears("without the place, with the time")
+        keep("photo-sent")
+
         // Put away the moment a message is sent. It still goes, and what was said meanwhile is here on the way back.
         box.tap(); box.typeText("Back in a minute")
         app.buttons["Send"].tap()
@@ -128,11 +161,48 @@ import XCTest
         keep("left")
     }
 
+    /// What you add waits in the message box and can be taken out again. Nothing here needs iOS's permission.
+    func testAddingPhotosAndFiles() throws {
+        app.launchEnvironment["HILLTOP_SCENE"] = "thread"; app.launch()
+        let box = app.textViews["reply"], remove = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Remove '"))
+        appears(box, "the thread")
+        XCTAssertFalse(app.buttons["Send"].isEnabled)
+        choosePhoto(); keep("photo-waiting")
+        XCTAssertTrue(app.buttons["Send"].isEnabled, "a photo needs no words")
+        remove.firstMatch.tap()
+        XCTAssertTrue(remove.firstMatch.waitForNonExistence(timeout: 5)); XCTAssertFalse(app.buttons["Send"].isEnabled)
+
+        tap(app.buttons["Attach Files"]); keep("add"); tap(app.buttons["Files"])
+        let cancel = app.buttons["Cancel"].firstMatch
+        appears(cancel, "iOS’s files"); keep("files")
+        cancel.tap()
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 5)); appears(box, "the thread")
+
+        // An open Simulator shares its clipboard with the Mac, so this only runs without one.
+        guard ProcessInfo.processInfo.environment["HILLTOP_PASTE"] != nil else { return }
+        UIPasteboard.general.image = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 400)).image { UIColor.systemTeal.setFill(); $0.fill(CGRect(x: 0, y: 0, width: 600, height: 400)) }
+        box.tap(); box.press(forDuration: 1.2)
+        tap(app.menuItems["Paste"].firstMatch)
+        appears(remove.firstMatch, "the pasted picture"); keep("pasted")
+        XCTAssertEqual(box.value as? String, "", "only the picture is pasted")
+    }
+
+    /// In the system's own picker. Its photos belong to another app, so they are tapped by their place on the screen.
+    private func choosePhoto(taken day: String = "") {
+        tap(app.buttons["Attach Files"]); tap(app.buttons["Photos"])
+        let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH %@", "Photo, " + day)).firstMatch, done = app.buttons["Done"].firstMatch
+        appears(photo, "the photos"); keep("picker")
+        photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(done.wait(for: \.isEnabled, toEqual: true, timeout: 10), "the photo was never chosen")
+        done.tap()
+        appears(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Remove '")).firstMatch, "the photo in the message box")
+    }
+
     /// Apple's own check that everything has a name, a kind and room for a finger, on made-up chats.
     /// Colors are tested with the palette, and large text with pictures. Apple's versions of those also stop at words passing under a bar.
     func testEveryoneCanUseIt() throws {
         var found: [String] = []
-        for scene in ["welcome", "join", "list", "chat", "new-replies", "thread", "info", "new", "left", "settings"] {
+        for scene in ["welcome", "join", "list", "chat", "new-replies", "thread", "info", "new", "left", "settings", "sharing", "troubles", "waiting", "picture"] {
             app.launchEnvironment["HILLTOP_SCENE"] = scene
             app.launch()
             _ = app.staticTexts["never there"].waitForExistence(timeout: 1.5)

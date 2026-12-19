@@ -120,6 +120,7 @@ func Render(b []byte, large bool) (out Copy, err error) {
 	if err != nil {
 		return out, err
 	}
+	defer takeRoom(b, info)()
 	var src image.Image
 	switch info.Type {
 	case "image/png":

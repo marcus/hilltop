@@ -93,9 +93,11 @@ import XCTest
         XCTAssertEqual(try Data(contentsOf: store.place(file)).prefix(2), Data("PK".utf8))
     }
 
-    /// An iPhone photo becomes one everybody can open, the right way up and without where it was taken.
+    /// An iPhone photo becomes one everybody can open, the right way up. Of what the camera noted, it keeps only the time.
     func testIPhonePhotosAreConverted() async throws {
-        let photo = data(image(120, 80), .heic, [kCGImagePropertyOrientation: 6, kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 12.5, kCGImagePropertyGPSLatitudeRef: "N"]])
+        let photo = data(image(120, 80), .heic, [kCGImagePropertyOrientation: 6, kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 12.5, kCGImagePropertyGPSLatitudeRef: "N"],
+                                                      kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFModel: "Pixelbox 3"],
+                                                      kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: "2026:07:04 10:11:12", kCGImagePropertyExifOffsetTimeOriginal: "+05:45", kCGImagePropertyExifFNumber: 1.8]])
         let store = await ready()
         store.attach([.file(try write("IMG_0042.HEIC", photo)), .picture(data(image(60, 40), .tiff))]); await store.attached()
         let files = store.waiting(in: "kart")
@@ -105,7 +107,128 @@ import XCTest
         XCTAssertEqual(CGImageSourceGetType(made) as String?, UTType.jpeg.identifier)
         let about = CGImageSourceCopyPropertiesAtIndex(made, 0, nil) as? [CFString: Any]
         XCTAssertNil(about?[kCGImagePropertyGPSDictionary])
+        XCTAssertNil((about?[kCGImagePropertyTIFFDictionary] as? [CFString: Any])?[kCGImagePropertyTIFFModel])
+        let noted = about?[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        XCTAssertEqual(noted?[kCGImagePropertyExifDateTimeOriginal] as? String, "2026:07:04 10:11:12")
+        XCTAssertNil(noted?[kCGImagePropertyExifFNumber]); XCTAssertNil(noted?[kCGImagePropertyExifOffsetTimeOriginal])
         XCTAssertEqual(CGImageSourceGetType(CGImageSourceCreateWithURL(store.place(files[1]) as CFURL, nil)!) as String?, UTType.png.identifier)
+    }
+
+    /// The command can't take the place out of a raw photo or a scan. Chosen as a photo it becomes a JPEG without one, and chosen as a file it goes as it is.
+    func testOtherPhotosAreConvertedToo() async throws {
+        let scan = data(image(120, 80), .tiff, [kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 12.5, kCGImagePropertyGPSLatitudeRef: "N"],
+                                                kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: "2026:07:04 10:11:12"]])
+        func comes(_ name: String, _ data: Data) throws -> URL {
+            let own = folder.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
+            try data.write(to: own.appendingPathComponent(name))
+            return own.appendingPathComponent(name)
+        }
+        func about(_ url: URL) -> [CFString: Any] { CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) as? [CFString: Any] } ?? [:] }
+        let photo = try comes("IMG_0043.tiff", scan), film = try comes("lap.mov", Data("film".utf8)), file = try write("scan.tiff", scan)
+        XCTAssertNotNil(about(file)[kCGImagePropertyGPSDictionary])
+        let store = await ready()
+        store.attach([.photo { photo }, .photo { film }, .file(file)]); await store.attached()
+        XCTAssertNil(store.problem)
+        let files = store.waiting(in: "kart")
+        XCTAssertEqual(files.map(\.name), ["IMG_0043.jpg", "lap.mov", "scan.tiff"])
+        let made = about(store.place(files[0]))
+        XCTAssertNil(made[kCGImagePropertyGPSDictionary])
+        XCTAssertEqual((made[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifDateTimeOriginal] as? String, "2026:07:04 10:11:12")
+        XCTAssertEqual(try Data(contentsOf: store.place(files[2])), scan)
+        // One that can't be opened doesn't go at all, because nobody knows what it says.
+        let broken = try comes("IMG_0044.dng", Data("no photo".utf8))
+        store.attach([.photo { broken }]); await store.attached()
+        XCTAssertEqual(store.problem, "Hilltop can’t read IMG_0044.dng.")
+        XCTAssertEqual(store.waiting(in: "kart").count, 3)
+    }
+
+    /// Words that were to go with a photo don't go without it.
+    func testAMessageWaitsWhenItsPhotoCannotBeAdded() async throws {
+        let source = Sample.source(), store = await ready(source), before = store.messages["kart"]?.count
+        store.keep.drafts["kart"] = "Look at this"
+        store.attach([.photo { try await Task.sleep(for: .milliseconds(50)); throw ChatProblem(code: "no_file", message: "No connection.") }])
+        await store.send()
+        XCTAssertEqual(store.problem, "No connection.")
+        XCTAssertEqual(store.keep.drafts["kart"], "Look at this")
+        XCTAssertEqual(store.messages["kart"]?.count, before)
+        // Now you know. Sending again sends the words.
+        await store.send()
+        XCTAssertEqual(store.messages["kart"]?.last?.text, "Look at this")
+        // What went wrong in a chat you have left doesn't show in the next one.
+        store.attach([.photo { try await Task.sleep(for: .milliseconds(50)); throw ChatProblem(code: "no_file", message: "No connection.") }])
+        store.selection = "Mika"
+        await store.files.copying["kart"]?.value
+        XCTAssertNil(store.problem)
+        // It shows when you're back, once.
+        store.selection = "kart"
+        XCTAssertEqual(store.problem, "No connection.")
+        store.selection = "Mika"; store.selection = "kart"
+        XCTAssertNil(store.problem)
+    }
+
+    /// A file you asked for without a connection says so until there is one. Then it can be asked for again, and doesn't open by itself.
+    func testAFileForgetsAProblemWithTheConnection() async throws {
+        let source = Sample.source(), store = await ready(source)
+        let message = Message(id: "m", chat: "kart", pos: 9, at: 0, kind: "message", text: "", files: [Attachment(id: "laps", name: "laps.csv", size: 4)]), file = message.files![0]
+        await source.fail(with: ChatProblem(code: "offline", message: "No connection."))
+        await store.files.open(file, of: message)
+        XCTAssertEqual(store.files.states["laps"], .failed("No connection."))
+        await store.apply(.connection(server: "https://chat.example.org", online: true))
+        XCTAssertNil(store.files.states["laps"])
+        XCTAssertNil(store.files.looking)
+    }
+
+    /// Some things take long to get here. You can leave them out without waiting, and nothing of them stays.
+    func testWhatIsStillBeingAddedCanBeLeftOut() async throws {
+        let store = await ready(), notes = try write("notes.txt", Data("drift".utf8)), late = folder.appendingPathComponent("late"), gate = Gate()
+        store.attach([.file(notes)]); await store.attached()
+        func slow(_ n: Int) throws -> Incoming {
+            let own = late.appendingPathComponent("\(n)"), url = own.appendingPathComponent("IMG_\(n).png")
+            try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true); try data(image(20, 10), .png).write(to: url)
+            // It doesn't notice being called off, like a copy from a slow disk.
+            return .photo { await gate.pass(); return url }
+        }
+        store.attach([try slow(1), try slow(2)]); store.attach([try slow(3)])
+        XCTAssertEqual(store.files.adding["kart"], 3)
+        XCTAssertTrue(store.isSending, "it has to be here before it can go")
+        store.keep.drafts["kart"] = "Here are my notes"
+        let sending = Task { await store.send() }
+        await Task.yield()
+        store.stopAdding(to: "kart")
+        XCTAssertNil(store.files.adding["kart"])
+        await wait("the words go with what was there") { store.messages["kart"]?.last?.files?.map(\.name) == ["notes.txt"] && store.waiting(in: "kart").isEmpty }
+        // They show at once, and have gone a moment later.
+        await wait("nothing is on its way any more") { !store.isSending }
+        XCTAssertNil(store.problem)
+        store.attach([.file(notes)])
+        await wait("the next one doesn't wait for them") { store.waiting(in: "kart").count == 1 }
+        await gate.open(); await sending.value
+        await wait("what came late is cleared") { (try? FileManager.default.contentsOfDirectory(atPath: late.path)) == [] }
+        await wait("and its copies") { self.left(in: store).count == 1 }
+        XCTAssertEqual(store.waiting(in: "kart").map(\.name), ["notes.txt"])
+        XCTAssertEqual(store.files.adding["kart"], 0)
+    }
+    private actor Gate {
+        private var isOpen = false, waiting: [CheckedContinuation<Void, Never>] = []
+        func pass() async { if !isOpen { await withCheckedContinuation { waiting.append($0) } } }
+        func open() { isOpen = true; waiting.forEach { $0.resume() }; waiting = [] }
+    }
+
+    /// An iPhone asks for more time while something is on its way, also in a chat that isn't open.
+    func testItKnowsWhatIsOnItsWayInEveryChat() async throws {
+        let store = await ready()
+        XCTAssertFalse(store.isSending)
+        var other = try XCTUnwrap(store.chats.first { $0.id != "kart" })
+        other.pending = 1; other.server = "https://chat.example.org"; other.changed = (other.changed ?? 0) + 1
+        await store.apply(.changed(other))
+        XCTAssertTrue(store.isSending)
+        await store.apply(.connection(server: "https://chat.example.org", online: false))
+        XCTAssertFalse(store.isSending, "nothing goes without a connection")
+        await store.apply(.connection(server: "https://chat.example.org", online: true))
+        other.pending = 0; other.changed = (other.changed ?? 0) + 1
+        await store.apply(.changed(other))
+        XCTAssertFalse(store.isSending)
     }
 
     /// Passing on someone else's picture is the one time their file comes back through the app. It isn't decoded here.
