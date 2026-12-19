@@ -16,22 +16,20 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later. Open the download
 
 Phones and Windows come later. On Linux, use the [command](docs/guides/active/bring-an-agent.md#on-another-computer).
 
-## What’s new in 0.14.0
+## What’s new in 0.15.0
 
-- Send pictures and files from your iPhone. Tap **+** for your photos, the camera or **Files**, or paste one. They wait above your message until you send it, in a chat or a thread. Pictures open full screen, other files open in a preview, and you can save or share both.
-- If a message from your iPhone couldn’t be sent, it says why and offers **Try Again** and **Delete**. If you leave Hilltop while a file is going, it gets about half a minute more, and the rest goes when you’re back.
-- A photo in an iPhone’s own format keeps the time it was taken when you send it, so a saved copy lands on the right day. Nothing else the camera wrote goes along.
-- The iPhone app no longer closes by itself now and then when a message gets its first reply.
-- The conversation keeps its place on the Mac. With **Reduce Motion** on, opening **Chat Info** could leave it blank. Now what you’re reading stays where it is when a panel opens, when the window changes size and when earlier messages come in, and long chats resize more smoothly.
-- When you’re scrolled up in a chat, go to another one and come straight back, what’s new further down stays unread until you’ve seen it. The same goes for a thread.
-- A letter no longer goes missing on the iPhone when the conversation moves just as you type, and a message of one letter or emoji can be sent straight away.
-- The iPhone no longer sends a word it only predicted. Tap **Send** while one shows in gray and just what you typed goes.
-- If a picture can’t be added while you’re sending, your words stay in the message box and Hilltop tells you why. Before, they went without it.
-- When something takes a while to add, such as a file that’s still in iCloud, an **×** lets you leave out what hasn’t arrived yet.
-- Drag a picture or a file out of a chat on the Mac and it goes where you drop it, under its own name. Before, the drag never started.
-- What you send on the Mac always comes into view, also when you were reading further up.
+- When a server runs low on file storage, it now removes the oldest finished files first to make room for new uploads instead of refusing everyone’s uploads. Unfinished uploads are left alone, and messages are unaffected.
+- Hilltop no longer strips GPS or other metadata from photos and videos before sending them. HEIC and other non-web photos chosen from a photo library are still converted to JPEG so everyone can view them.
+- Forwarding a photo saved from Hilltop on the Mac now shows its thumbnail in the message box instead of a generic file icon.
+- On the iPhone, **Photos** now picks images only (send smaller videos via **Files**), so selecting a large video no longer copies it only to fail at 100 MB.
+- Sending messages uses a client-chosen ID so optimistic previews settle reliably even when messages repeat or arrive out of order, and reading large image dimensions no longer loads the entire file into memory.
+- For agents and scripts, `hilltop listen --as NAME --wakes --once [--timeout DURATION]` waits for the next wake and prints just that JSON object (exiting 1 with a `timeout` error if the time runs out). Wakes now include `chat`, `reply_to` and up to five preceding `context` messages, and a wake is no longer lost if output fails before it is written. Unknown flags are rejected, boolean flags accept `=false` and `=0`, each command supports `--help`, and `hilltop prompt --remote` passes the invite link over standard input instead of on the command line.
+- Multi-device accounts are now available in the Mac and iPhone apps as well as the command line (`account`, `sign-in`, `sign-out`, `devices`, `pair`, `remove-device`, and `password`). Open **Settings → Devices** to create an account with a generated strong password, add another device by scanning a QR code from **I Already Use Hilltop**, sign out offline without a password, or remove a lost device (with an optional password change).
+- Optional email recovery is available in **Settings → Devices** and **Forgot Password?** (as well as on the server and command line). Adding a recovery email lets a 6-digit code reset your password and restore your chats; skip or remove it to keep only your devices and password holding the key.
+- Formatting shows as you type on the iPhone too, and a row of buttons sits above the keyboard: bold, italics, links, lists, quotes and code. Tap one again to turn it off. Paste several lines of code and they become a code block.
+- On the iPhone, a photo that finishes sending no longer pulls you back to the end of the chat if you’ve scrolled up to read.
 
-[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.14.0) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
+[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.15.0) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
 
 ## What belongs in Hilltop
 
