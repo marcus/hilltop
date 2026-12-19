@@ -135,6 +135,8 @@ struct Transcript: View {
             .onChange(of: atBottom, initial: true) { _, now in store.scrolled(toBottom: now, inThread: thread != nil) }
             .onChange(of: talk.last?.id) { before, _ in
                 guard before != nil else { return }
+                // A thread opens with the message that started it, and its replies follow at once. They are just there, at the newest.
+                if thread != nil, before == talk.first?.id, talk.count > 2 { return proxy.scrollTo(Self.end, anchor: .bottom) }
                 // Your own words always come into view. Someone else's don't pull you away from what you're reading.
                 if follows || talk.last?.from?.isMe == true { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
             }

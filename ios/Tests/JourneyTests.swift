@@ -265,7 +265,8 @@ import XCTest
         open("chat"); app.navigationBars.buttons["Chat Info"].firstMatch.tap(); write(in: app.textFields.firstMatch)
         tap(app.buttons["Close Chat Info"]); appears(box, "the chat"); back(); stillOpens("after Chat Info")
 
-        open("reopened-thread"); write(in: reply); back(); appears(box, "the chat"); back(); stillOpens("going back from a thread")
+        open("reopened-thread"); write(in: reply); back(); appears(box, "the chat")
+        element("Second one it is").tap(); appears(reply, "the thread of a message, after reopening in another one"); back(); appears(box, "the chat"); back(); stillOpens("going back from a thread")
         // The first chat of all, which brings the list with it.
         app.launchEnvironment["HILLTOP_SCENE"] = "welcome"; app.launch()
         write(in: app.textFields["Your name"]); app.typeText("Sam"); app.buttons["Start Chat"].tap(); write(in: box); back()
