@@ -188,7 +188,7 @@ import XCTest
         for _ in 0..<200 { if await source.holding == 2 { break }; try await Task.sleep(for: .milliseconds(5)) }
         await store.reload("kart")
         XCTAssertEqual(store.messages["kart"]?.filter { $0.text == "ok" }.count, 2)
-        XCTAssertFalse(store.messages["kart"]!.contains { $0.id.hasPrefix("sending-") })
+        XCTAssertFalse(store.messages["kart"]!.contains { $0.id.hasPrefix("sending-") || $0.isPlaceholder })
         await source.hold(false)
         await first.value; await second.value
         XCTAssertEqual(store.messages["kart"]?.filter { $0.text == "ok" }.count, 2)
@@ -380,9 +380,9 @@ private actor SlowList: ChatSource {
     func setUsualIcon(_ icon: String) async throws { await real.setUsualIcon(icon) }
     func messages(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, limit: Int) async throws -> [Message] { try await real.messages(chat, thread: thread, before: before, limit: limit) }
     func threads(in chat: Chat.ID) async throws -> [Message] { await real.threads(in: chat) }
-    func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool) async throws -> Message { try await real.send(text, to: chat, replyingTo: replyingTo, alsoToChat: alsoToChat) }
+    func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?) async throws -> Message { try await real.send(text, to: chat, replyingTo: replyingTo, alsoToChat: alsoToChat, id: id) }
     func read(thread: Message.ID, in chat: Chat.ID, to position: Int64) async throws -> Chat { try await real.read(thread: thread, in: chat, to: position) }
-    func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool) async throws -> Message { try await real.send(text, files: files, to: chat, replyingTo: replyingTo, alsoToChat: alsoToChat) }
+    func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?) async throws -> Message { try await real.send(text, files: files, to: chat, replyingTo: replyingTo, alsoToChat: alsoToChat, id: id) }
     func retry(_ message: Message.ID, in chat: Chat.ID) async throws -> Message { try await real.retry(message, in: chat) }
     func takeBack(_ message: Message.ID, in chat: Chat.ID) async throws { await real.takeBack(message, in: chat) }
     func picture(_ file: Attachment.ID, of message: Message.ID, in chat: Chat.ID, large: Bool, progress: @escaping @Sendable (Double) -> Void) async throws -> FreshPicture { try await real.picture(file, of: message, in: chat, large: large, progress: progress) }

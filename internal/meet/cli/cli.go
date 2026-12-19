@@ -145,8 +145,10 @@ Agents
                                it stops when its standard input closes.
 
 For apps
-  send CHAT --from-json        Read {"text":"…","files":["PATH"]} from standard
-                               input, which keeps both out of the process list.
+  send CHAT --from-json        Read {"id":"…","text":"…","files":["PATH"]} from
+                               standard input, which keeps them out of the
+                               process list. id is optional (32 hex digits).
+                               Text-only sends may pass --id instead.
   fetch CHAT MESSAGE FILE --preview small|large
                                Make a fresh copy of a picture, safe to draw.
                                --progress prints {"progress":{…}} lines first.
@@ -508,11 +510,17 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			printMessages(stdout, ms)
 		})
 	case "send":
-		text, files, err := what(a, stdin)
+		text, files, id, err := what(a, stdin)
 		if err != nil {
 			return err
 		}
-		x := client.Extra{Reply: a.flags["reply"], AlsoToChat: a.flags["also-to-chat"] != "", Files: files}
+		if flagID := a.flags["id"]; flagID != "" {
+			if id != "" && id != flagID {
+				return usage("Pass a message ID with --id or in --from-json, not two different ones.")
+			}
+			id = flagID
+		}
+		x := client.Extra{ID: id, Reply: a.flags["reply"], AlsoToChat: a.flags["also-to-chat"] != "", Files: files}
 		if x.AlsoToChat && x.Reply == "" {
 			return usage("--also-to-chat goes with --reply. Without --reply a message is in the chat already.")
 		}

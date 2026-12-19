@@ -102,8 +102,6 @@ public final class ChatStore {
     /// Counts changes to `chats`, to notice one made while waiting for the list.
     @ObservationIgnored private var edits = 0
     private var iconsAsked: Set<String> = []
-    /// For each message on its way out, the messages that were already here.
-    private var known: [Message.ID: Set<Message.ID>] = [:]
     // Only live arrivals get a timestamp. Keep it across the handoff from
     // a local placeholder to the command's answer, never across chat switches.
     @ObservationIgnored private(set) var arrival: (id: Message.ID, at: ContinuousClock.Instant)?
@@ -279,8 +277,11 @@ public final class ChatStore {
     private func insert(_ m: Message, in place: String) {
         // What isn't loaded is read whole when it is opened.
         guard var list = messages[place] else { return }
+        var carriedPlaceholder: Message?
         if let i = list.firstIndex(where: { $0.id == m.id }) {
-            let replies = m.replies ?? list[i].replies // an event leaves them out
+            let existing = list[i]
+            if existing.isPlaceholder { carriedPlaceholder = existing }
+            let replies = m.replies ?? existing.replies // an event leaves them out
             list[i] = m; list[i].replies = replies
         } else {
             if m.from?.isMe != true { received(m, in: place) }
@@ -293,24 +294,10 @@ public final class ChatStore {
             list.append(m)
         }
         messages[place] = Self.ordered(list)
-        settle(place)
-    }
-
-    /// Takes away each placeholder whose message has arrived, whichever way it came.
-    private func settle(_ place: String) {
-        guard !known.isEmpty else { return }
-        for words in messages[place] ?? [] where words.isPlaceholder {
-            guard let before = known[words.id], let real = messages[place]?.first(where: {
-                !$0.isPlaceholder && !before.contains($0.id) && $0.from?.isMe == true && $0.text == words.text && $0.files?.map(\.size) == words.files?.map(\.size)
-            }) else { continue }
-            messages[place]?.removeAll { $0.id == words.id }
-            if arrival?.id == words.id { arrival?.id = real.id }
-            // A reply also sent to the chat has one in each.
-            let last = !messages.values.contains { $0.contains { $0.id == words.id } }
-            files.carry(words, to: real, last: last)
-            if last { known[words.id] = nil }
-            // One message answers for one placeholder, so saying the same thing twice shows twice.
-            for other in known.keys where other != words.id { known[other]?.insert(real.id) }
+        if let old = carriedPlaceholder, !m.isPlaceholder {
+            // A reply also sent to the chat has a placeholder in each place.
+            let last = !messages.values.contains { $0.contains { $0.id == old.id && $0.isPlaceholder } }
+            files.carry(old, to: m, last: last)
         }
     }
 
@@ -343,11 +330,17 @@ public final class ChatStore {
                 // Earlier pages stay, as long as they still meet the newest one.
                 let meets = now.contains { ($0.pos ?? -1) >= first }
                 let earlier = fresh.count >= Self.page && meets ? now.filter { ($0.pos ?? .max) < first } : []
-                // Words on their way out stay until the command knows about them.
-                messages[place] = lead + earlier + page + now.filter(\.isPlaceholder)
+                // Words on their way out stay until the command returns them.
+                let freshIDs = Set(lead.map(\.id) + page.map(\.id))
+                messages[place] = lead + earlier + page + now.filter { $0.isPlaceholder && !freshIDs.contains($0.id) }
                 if earlier.isEmpty { hasEarlier[place] = fresh.count >= Self.page }
                 if thread != nil { told[place] = fresh.compactMap(\.pos).max() }
-                settle(place)
+                for old in now where old.isPlaceholder && freshIDs.contains(old.id) {
+                    if let real = messages[place]?.first(where: { $0.id == old.id }) {
+                        let last = !messages.values.contains { $0.contains { $0.id == old.id && $0.isPlaceholder } }
+                        files.carry(old, to: real, last: last)
+                    }
+                }
                 if entering == place, let replies = lead.first?.replies {
                     newFrom[place] = replies.isUnread ? replies.readTo : nil
                 }
@@ -508,11 +501,11 @@ public final class ChatStore {
         problem = nil
         // On screen at once. The command may be waiting on a slow connection.
         let quoted = thread == nil ? nil : messages[place]?.first, places = also ? [place, chat.id] : [place]
-        let placeholder = Message(id: Message.placeholder + UUID().uuidString, chat: chat.id, at: now().milliseconds, kind: "message",
+        let id = Message.makeID()
+        let placeholder = Message(id: id, chat: chat.id, at: now().milliseconds, kind: "message",
                                   from: Author(seat: me.seat, name: me.name, label: me.label, icon: me.icon, mine: true), text: text.printable(lines: true),
                                   replyTo: quoted.map { .init(id: $0.id, from: $0.from?.label, excerpt: $0.gist) }, thread: thread, inChat: thread == nil || also, pending: true,
-                                  files: carried.isEmpty ? nil : carried.map(\.attachment), summary: Message.summary(carried.map(\.attachment)))
-        known[placeholder.id] = Set(places.flatMap { messages[$0] ?? [] }.map(\.id))
+                                  files: carried.isEmpty ? nil : carried.map(\.attachment), summary: Message.summary(carried.map(\.attachment)), local: true)
         for place in places {
             received(placeholder, in: place)
             messages[place, default: []].append(placeholder)
@@ -521,19 +514,15 @@ public final class ChatStore {
         sends[place, default: 0] += 1
         keep.drafts[place] = nil; keep.files[place] = nil; keep.alsoToChat.remove(place)
         do {
-            let sent = carried.isEmpty ? try await source.send(text, to: chat.id, replyingTo: thread, alsoToChat: also)
-                : try await source.send(text, files: carried.map(self.place), to: chat.id, replyingTo: thread, alsoToChat: also)
+            let sent = carried.isEmpty ? try await source.send(text, to: chat.id, replyingTo: thread, alsoToChat: also, id: id)
+                : try await source.send(text, files: carried.map(self.place), to: chat.id, replyingTo: thread, alsoToChat: also, id: id)
             files.carry(placeholder, to: sent); drop(carried)
-            for place in places { messages[place]?.removeAll { $0.id == placeholder.id } }
-            if known.removeValue(forKey: placeholder.id) != nil { for other in known.keys { known[other]?.insert(sent.id) } }
-            if arrival?.id == placeholder.id { arrival?.id = sent.id }
             insert(sent)
             // You're now waiting for an answer, so this is when being told about one makes sense. macOS asks only once.
             if !chat.isJustYou { notifier?.ask() }
         } catch {
-            // Give the words and files back, before anything added since.
-            for place in places { messages[place]?.removeAll { $0.id == placeholder.id } }
-            known[placeholder.id] = nil
+            // Give the words and files back only if the command never accepted it.
+            for place in places { messages[place]?.removeAll { $0.id == placeholder.id && $0.isPlaceholder } }
             keep.drafts[place] = [text, keep.drafts[place] ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
             if !carried.isEmpty { keep.files[place] = carried + waiting(in: place) }
             if also { keep.alsoToChat.insert(place) }

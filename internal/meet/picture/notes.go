@@ -1,6 +1,7 @@
 package picture
 
 import (
+	"bufio"
 	"bytes"
 	"compress/zlib"
 	"encoding/binary"
@@ -17,8 +18,11 @@ const (
 	colorNote
 )
 
-// The most a color profile may hold. Real ones are a few kilobytes.
-const maxProfile = 4 << 20
+// The most a color profile or streamed EXIF block may hold.
+const (
+	maxProfile = 4 << 20
+	maxExif    = 1 << 20
+)
 
 // notes finds one kind of note, or nothing.
 func notes(b []byte, kind string, want note) []byte {
@@ -194,4 +198,155 @@ func passes(b []byte) (n int) {
 		i += max(int(binary.BigEndian.Uint16(b[i:])), 2)
 	}
 	return
+}
+
+// exifReader reads only the EXIF block needed for orientation from a seekable
+// stream, skipping pixel data and oversized metadata.
+func exifReader(rs io.ReadSeeker, kind string) []byte {
+	switch kind {
+	case "image/jpeg":
+		return jpegExifReader(rs)
+	case "image/png":
+		return pngExifReader(rs)
+	case "image/webp":
+		return webpExifReader(rs)
+	}
+	return nil
+}
+
+func jpegExifReader(rs io.ReadSeeker) []byte {
+	if _, err := rs.Seek(2, io.SeekStart); err != nil {
+		return nil
+	}
+	var hdr [4]byte
+	for {
+		if _, err := io.ReadFull(rs, hdr[:2]); err != nil || hdr[0] != 0xff {
+			return nil
+		}
+		mark := hdr[1]
+		for mark == 0xff {
+			if _, err := io.ReadFull(rs, hdr[1:2]); err != nil {
+				return nil
+			}
+			mark = hdr[1]
+		}
+		if mark == 0xda || mark == 0xd9 {
+			return nil
+		}
+		if _, err := io.ReadFull(rs, hdr[2:4]); err != nil {
+			return nil
+		}
+		n := int64(binary.BigEndian.Uint16(hdr[2:4]))
+		if n < 2 {
+			return nil
+		}
+		payload := n - 2
+		if mark == 0xe1 && payload <= maxExif {
+			seg := make([]byte, payload)
+			if _, err := io.ReadFull(rs, seg); err != nil {
+				return nil
+			}
+			if tiff, ok := bytes.CutPrefix(seg, []byte("Exif\x00\x00")); ok {
+				return tiff
+			}
+			continue
+		}
+		if _, err := rs.Seek(payload, io.SeekCurrent); err != nil {
+			return nil
+		}
+	}
+}
+
+func pngExifReader(rs io.ReadSeeker) []byte {
+	if _, err := rs.Seek(8, io.SeekStart); err != nil {
+		return nil
+	}
+	var hdr [8]byte
+	for {
+		if _, err := io.ReadFull(rs, hdr[:]); err != nil {
+			return nil
+		}
+		n := int64(binary.BigEndian.Uint32(hdr[:4]))
+		switch string(hdr[4:8]) {
+		case "eXIf":
+			if n <= maxExif {
+				data := make([]byte, n)
+				if _, err := io.ReadFull(rs, data); err != nil {
+					return nil
+				}
+				return data
+			}
+		case "IEND":
+			return nil
+		}
+		if _, err := rs.Seek(n+4, io.SeekCurrent); err != nil {
+			return nil
+		}
+	}
+}
+
+func webpExifReader(rs io.ReadSeeker) []byte {
+	if _, err := rs.Seek(12, io.SeekStart); err != nil {
+		return nil
+	}
+	var hdr [8]byte
+	for {
+		if _, err := io.ReadFull(rs, hdr[:]); err != nil {
+			return nil
+		}
+		n := int64(binary.LittleEndian.Uint32(hdr[4:8]))
+		if string(hdr[:4]) == "EXIF" && n <= maxExif {
+			data := make([]byte, n)
+			if _, err := io.ReadFull(rs, data); err != nil {
+				return nil
+			}
+			return bytes.TrimPrefix(data, []byte("Exif\x00\x00"))
+		}
+		if _, err := rs.Seek(n+n%2, io.SeekCurrent); err != nil {
+			return nil
+		}
+	}
+}
+
+// passesReader counts how often a JPEG is drawn over, up to one more than is
+// allowed, using a small fixed buffer.
+func passesReader(r io.Reader) (n int) {
+	br := bufio.NewReaderSize(r, 32<<10)
+	if _, err := br.Discard(2); err != nil {
+		return 0
+	}
+	var lenBuf [2]byte
+	for n <= maxPasses {
+		b, err := br.ReadByte()
+		if err != nil {
+			return n
+		}
+		if b != 0xff {
+			continue
+		}
+		for b == 0xff {
+			b, err = br.ReadByte()
+			if err != nil {
+				return n
+			}
+		}
+		if b == 0 || b >= 0xd0 && b <= 0xd7 {
+			continue
+		}
+		if b == 0xd9 {
+			return n
+		}
+		if b == 0xda {
+			n++
+		}
+		if _, err := io.ReadFull(br, lenBuf[:]); err != nil {
+			return n
+		}
+		if segLen := max(int(binary.BigEndian.Uint16(lenBuf[:])), 2) - 2; segLen > 0 {
+			if _, err := br.Discard(segLen); err != nil {
+				return n
+			}
+		}
+	}
+	return n
 }

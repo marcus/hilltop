@@ -114,7 +114,7 @@ import XCTest
         XCTAssertEqual(CGImageSourceGetType(CGImageSourceCreateWithURL(store.place(files[1]) as CFURL, nil)!) as String?, UTType.png.identifier)
     }
 
-    /// The command can't take the place out of a raw photo or a scan. Chosen as a photo it becomes a JPEG without one, and chosen as a file it goes as it is.
+    /// A raw photo or a scan chosen as a photo becomes a JPEG so everyone can view it; chosen as a file it goes as it is.
     func testOtherPhotosAreConvertedToo() async throws {
         let scan = data(image(120, 80), .tiff, [kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 12.5, kCGImagePropertyGPSLatitudeRef: "N"],
                                                 kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: "2026:07:04 10:11:12"]])
@@ -231,7 +231,7 @@ import XCTest
         XCTAssertFalse(store.isSending)
     }
 
-    /// Passing on someone else's picture is the one time their file comes back through the app. It isn't decoded here.
+    /// Passing on someone else's picture keeps it as it came (no re-encoding) while still showing its thumbnail in the composer.
     func testSomeoneElsesFileIsNotOpened() async throws {
         let store = await ready()
         func marked(_ name: String, by app: String, _ type: UTType) throws -> Incoming {
@@ -245,8 +245,8 @@ import XCTest
         await store.attached()
         let files = store.waiting(in: "kart")
         XCTAssertEqual(files.map(\.name), ["corner.png", "photo.heic", "sky.png"])
-        XCTAssertEqual(files.map { $0.width != nil }, [false, false, true])
-        XCTAssertEqual(files.map { store.files.images[$0.id] != nil }, [false, false, true])
+        XCTAssertEqual(files.map { $0.width != nil }, [true, false, true])
+        XCTAssertEqual(files.map { store.files.images[$0.id] != nil }, [true, false, true])
         XCTAssertEqual(files[0].attachment.symbol, "photo")
         XCTAssertEqual(files[0].size, Int64(try Data(contentsOf: kept).count))
     }
@@ -515,7 +515,7 @@ private actor Pictures: FileSource {
         return try ready[file]!.get()
     }
     func fetch(_ file: Attachment.ID, of message: Message.ID, in chat: Chat.ID, to folder: URL?, progress: @escaping @Sendable (Double) -> Void) async throws -> URL { throw ChatProblem(code: "unused", message: "") }
-    func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool) async throws -> Message { throw ChatProblem(code: "unused", message: "") }
+    func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?) async throws -> Message { throw ChatProblem(code: "unused", message: "") }
     func retry(_ message: Message.ID, in chat: Chat.ID) async throws -> Message { throw ChatProblem(code: "unused", message: "") }
     func takeBack(_ message: Message.ID, in chat: Chat.ID) async throws {}
 }

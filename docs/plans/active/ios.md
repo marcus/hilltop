@@ -23,7 +23,7 @@ The profile holds the keys to your chats, so it stays out of iCloud and computer
 [The plan for files](files.md) holds here too. These parts are the iPhone's own:
 
 - **iOS asks only when it has to.** The system's photo picker and file browser hand over what you choose and nothing else, so they need no permission. iOS asks about the camera when you first tap **Camera**, and about adding to your library when you first save a picture.
-- **The place is gone before a photo leaves the phone.** From iOS 27 the picker leaves it out already. On iOS 26 it can't, and says the location is included. The shared command takes it out either way. It can’t do that in a raw photo or a scan, so one chosen as a photo becomes a JPEG, like an iPhone’s own format. Chosen in Files, it goes as it is.
+- **Photos picker chooses images only.** Videos can still be sent from **Files**. A raw photo or iPhone format chosen as a photo becomes a JPEG so everyone can view it. Chosen in **Files**, it goes as it is.
 - **Leaving during an upload.** The app goes on sending for as long as iOS allows, which is about half a minute. Then it stops between two pieces, and goes on after the last one that arrived when you open it again. A download stops when you leave, unless something of yours is still going out. Pictures on screen start again when you’re back, and a file waits for another tap. iOS 26 has a way to ask for longer, with its own progress on the lock screen. It needs a real iPhone to build and judge.
 - **Memory.** iOS ends an app that takes too much. Pictures are opened one after another when they're large, and only the one you look at is held in full.
 

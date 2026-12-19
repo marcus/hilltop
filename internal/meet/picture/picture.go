@@ -15,6 +15,7 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"image/png"
+	"io"
 	"math"
 
 	"golang.org/x/image/webp"
@@ -88,6 +89,54 @@ func Look(b []byte) (info Info, err error) {
 		return Info{}, errNot
 	}
 	info.Width, info.Height, info.turn = c.Width, c.Height, orientation(notes(b, info.Type, exifNote))
+	if info.turn >= 5 {
+		info.Width, info.Height = info.Height, info.Width
+	}
+	return info, nil
+}
+
+// LookReader reads a picture's size and orientation from a seekable stream
+// without loading the whole file into memory.
+func LookReader(rs io.ReadSeeker) (info Info, err error) {
+	defer func() {
+		if recover() != nil {
+			info, err = Info{}, errNot
+		}
+	}()
+	if _, err = rs.Seek(0, io.SeekStart); err != nil {
+		return Info{}, errNot
+	}
+	var start [16]byte
+	n, _ := io.ReadFull(rs, start[:])
+	info.Type = Type(start[:n])
+	if info.Type == "" {
+		return Info{}, errNot
+	}
+	if _, err = rs.Seek(0, io.SeekStart); err != nil {
+		return Info{}, errNot
+	}
+	var c image.Config
+	switch info.Type {
+	case "image/png":
+		c, err = png.DecodeConfig(rs)
+	case "image/jpeg":
+		c, err = jpeg.DecodeConfig(rs)
+	case "image/gif":
+		c, err = gif.DecodeConfig(rs)
+	case "image/webp":
+		c, err = webp.DecodeConfig(rs)
+	default:
+		err = errNot
+	}
+	if err != nil || !Fits(c.Width, c.Height) {
+		return Info{}, errNot
+	}
+	if info.Type == "image/jpeg" {
+		if _, err = rs.Seek(0, io.SeekStart); err != nil || passesReader(rs) > maxPasses {
+			return Info{}, errNot
+		}
+	}
+	info.Width, info.Height, info.turn = c.Width, c.Height, orientation(exifReader(rs, info.Type))
 	if info.turn >= 5 {
 		info.Width, info.Height = info.Height, info.Width
 	}

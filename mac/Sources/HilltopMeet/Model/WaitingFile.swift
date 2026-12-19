@@ -24,7 +24,7 @@ public enum Incoming: Sendable {
     /// One that takes a moment to get here, such as a photo that is still in iCloud. It comes in a folder of its own, which is ours to clear away.
     case later(@Sendable () async throws -> URL)
     /// The same for something that is a picture to whoever chose it: from a photo library, a camera or a copied image.
-    /// It goes as one everybody can open, and the command then takes its place out. A file that was chosen as a file goes as it is.
+    /// It goes as one everybody can open. A file that was chosen as a file goes as it is.
     case photo(@Sendable () async throws -> URL)
 }
 
@@ -77,12 +77,14 @@ enum WaitingRoom {
                 else if !redraw(CGImageSourceCreateWithData(data as CFData, nil), as: .png, to: folder.appendingPathComponent(file.name)) { throw unreadable("that picture") }
             }
             var here = folder.appendingPathComponent(file.name)
-            // Someone else's file, passed on. It waits under its name, and once sent the command draws it like any other.
+            // Someone else's file, passed on. Keep it as it came (no re-encoding),
+            // while still reading its shape so the composer shows a preview thumbnail.
             if cameWithHilltop(here) {
                 file.size = Int64(try here.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+                if let shape = shape(of: here) { file.width = shape.width; file.height = shape.height }
                 return file
             }
-            // An iPhone's own format, which few other things can open. A raw photo is another, and the command can't take the place out of that.
+            // An iPhone's own format, which few other things can open, or another format chosen as a photo.
             let found = kind(of: CGImageSourceCreateWithURL(here as CFURL, nil)), own = [.heic, .heif, UTType("public.avif")].contains(found)
             if own || isStrange(item, found, here) {
                 let name = (file.name as NSString).deletingPathExtension + ".jpg", made = folder.appendingPathComponent(name + ".new")
@@ -161,7 +163,7 @@ enum WaitingRoom {
         return (about[kCGImagePropertyOrientation] as? Int ?? 1) >= 5 ? (h, w) : (w, h)
     }
 
-    /// Keeps the way up and the time, so that a saved photo lands on the right day. Whatever else the camera noted stays behind, such as the place.
+    /// Keeps the way up and the time, so that a saved photo lands on the right day. Whatever else the camera noted stays behind.
     private static func redraw(_ source: CGImageSource?, as type: UTType, to url: URL) -> Bool {
         guard let source, let about = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let w = about[kCGImagePropertyPixelWidth] as? Int, let h = about[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0, w <= 200_000_000 / h,

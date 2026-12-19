@@ -69,12 +69,23 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     public var files: [Attachment]?
     /// What it carries, in words, such as “3 pictures”.
     public var summary: String?
+    /// True only for an optimistic placeholder shown before the command accepts it. Never decoded from or encoded to JSON.
+    var local: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case id, chat, pos, at, kind, from, text, mentions, replyTo, thread, inChat, replies, pending, failed, seenBy, files, summary
+    }
 
     public var date: Date { Date(milliseconds: at) }
     public var isTalk: Bool { kind == "message" }
-    /// On screen while the command takes it, before it has an ID of its own.
-    var isPlaceholder: Bool { id.hasPrefix(Self.placeholder) }
+    /// On screen while the command takes it.
+    var isPlaceholder: Bool { local == true || id.hasPrefix(Self.placeholder) }
     static let placeholder = "sending-"
+
+    /// A 16-byte lowercase hex message ID matching the Go client's format.
+    static func makeID() -> String {
+        (0..<16).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
+    }
 }
 
 public struct Invitation: Codable, Equatable, Sendable {

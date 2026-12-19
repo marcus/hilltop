@@ -25,8 +25,8 @@ public struct CommandSource: ChatSource {
     }
     public func threads(in chat: Chat.ID) async throws -> [Message] { let found: [Message] = try await run(["threads", chat, "--local"]); return found.map(\.printable) }
     // Message text and links travel on standard input, where other processes can't see them.
-    public func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool) async throws -> Message {
-        let sent: Message = try await run(["send", chat, "-"] + (replyingTo.map { ["--reply", $0] } ?? []) + (alsoToChat ? ["--also-to-chat"] : []), input: text)
+    public func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?) async throws -> Message {
+        let sent: Message = try await run(["send", chat, "-"] + (id.map { ["--id", $0] } ?? []) + (replyingTo.map { ["--reply", $0] } ?? []) + (alsoToChat ? ["--also-to-chat"] : []), input: text)
         return sent.printable
     }
     public func read(_ chat: Chat.ID, to position: Int64?) async throws -> Chat { try await chatAfter(["read", chat] + (position.map { ["--to", "\($0)"] } ?? [])) }

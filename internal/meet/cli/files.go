@@ -18,33 +18,34 @@ import (
 // limit of its own, so this only ends one that would never finish.
 const moving = time.Hour
 
-// what reads the message to send: its text and the paths of its files.
-func what(a *args, stdin io.Reader) (text string, files []string, err error) {
+// what reads the message to send: its text, the paths of its files, and an optional ID.
+func what(a *args, stdin io.Reader) (text string, files []string, id string, err error) {
 	const howto = "send CHAT TEXT [--file PATH] [--reply ID]"
 	if err := a.need(1, howto); err != nil {
-		return "", nil, err
+		return "", nil, "", err
 	}
 	if a.flags["from-json"] != "" {
 		var in struct {
+			ID    string   `json:"id"`
 			Text  string   `json:"text"`
 			Files []string `json:"files"`
 		}
 		if json.NewDecoder(io.LimitReader(stdin, 8<<20)).Decode(&in) != nil {
-			return "", nil, usage(`--from-json reads {"text":"…","files":["PATH"]} from standard input.`)
+			return "", nil, "", usage(`--from-json reads {"text":"…","files":["PATH"]} from standard input.`)
 		}
-		return in.Text, in.Files, nil
+		return in.Text, in.Files, in.ID, nil
 	}
 	if len(a.files) == 0 {
 		if err := a.need(2, howto); err != nil {
-			return "", nil, err
+			return "", nil, "", err
 		}
 	}
 	text = strings.Join(a.pos[2:], " ")
 	if text == "-" {
 		b, err := io.ReadAll(io.LimitReader(stdin, 1<<20))
-		return string(b), a.files, err
+		return string(b), a.files, "", err
 	}
-	return text, a.files, nil
+	return text, a.files, "", nil
 }
 
 func fetch(ctx context.Context, c *client.Client, a *args, stdout io.Writer, show func(any, func()) error) error {

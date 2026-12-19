@@ -4,6 +4,12 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- When a server runs low on file storage, it now removes the oldest finished files first to make room for new uploads instead of refusing everyone’s uploads. Unfinished uploads are left alone, and messages are unaffected.
+- Hilltop no longer strips GPS or other metadata from photos and videos before sending them. HEIC and other non-web photos chosen from a photo library are still converted to JPEG so everyone can view them.
+- Forwarding a photo saved from Hilltop on the Mac now shows its thumbnail in the message box instead of a generic file icon.
+- On the iPhone, **Photos** now picks images only (send smaller videos via **Files**), so selecting a large video no longer copies it only to fail at 100 MB.
+- Sending messages uses a client-chosen ID so optimistic previews settle reliably even when messages repeat or arrive out of order, and reading large image dimensions no longer loads the entire file into memory.
+
 ## 0.14.0 · December 19, 2026
 
 - Send pictures and files from your iPhone. Tap **+** for your photos, the camera or **Files**, or paste one. They wait above your message until you send it, in a chat or a thread. Pictures open full screen, other files open in a preview, and you can save or share both.

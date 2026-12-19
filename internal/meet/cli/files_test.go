@@ -85,10 +85,35 @@ func TestFilesFromTheCommand(t *testing.T) {
 	}
 
 	// As an app does it: nothing in the process list, and lines of progress.
-	in, _ := json.Marshal(map[string]any{"files": []string{two}})
+	chosenID := "0123456789abcdef0123456789abcdef"
+	in, _ := json.Marshal(map[string]any{"id": chosenID, "files": []string{two}})
 	into(run("sam", string(in), "send", chat.ID, "--from-json", "--json"), &m)
-	if m.Text != "" || m.Summary != "two.txt" {
+	if m.ID != chosenID || m.Text != "" || m.Summary != "two.txt" {
 		t.Errorf("from JSON: %+v", m)
+	}
+	textID := "fedcba9876543210fedcba9876543210"
+	into(run("sam", "", "send", chat.ID, "Hello by ID", "--id", textID, "--json"), &m)
+	if m.ID != textID || m.Text != "Hello by ID" {
+		t.Errorf("--id: %+v", m)
+	}
+	if code, out, _ := try("sam", "", "send", chat.ID, "Bad ID", "--id", "not-hex", "--json"); code != 1 || !strings.Contains(out, `"bad_id"`) {
+		t.Errorf("bad --id: %d %s", code, out)
+	}
+	if code, out, _ := try("sam", `{"id":"`+textID+`","text":"hi"}`, "send", chat.ID, "--from-json", "--id", chosenID, "--json"); code != 1 || !strings.Contains(out, `"usage"`) {
+		t.Errorf("mismatched ids: %d %s", code, out)
+	}
+	in, _ = json.Marshal(map[string]any{"text": "no id"})
+	into(run("sam", string(in), "send", chat.ID, "--from-json", "--json"), &m)
+	if m.Text != "no id" || m.ID == "" {
+		t.Errorf("from JSON without id: %+v", m)
+	}
+	// Re-assign m to the file message before the fetch check below.
+	var ms0 []client.Message
+	into(run("sam", "", "messages", chat.ID, "--json"), &ms0)
+	for _, x := range ms0 {
+		if x.ID == chosenID {
+			m = x
+		}
 	}
 	lines := strings.Split(strings.TrimSpace(run("robin", "", "sync")+run("robin", "", "fetch", chat.ID, m.ID, m.Files[0].ID, "--progress", "--json")), "\n")
 	var p struct{ Progress client.Progress }

@@ -23,8 +23,10 @@ import (
 type FileStore interface {
 	// BeginFile reserves room within the limits, or finds the same upload
 	// again. space is for all files together. room says how much the disk can
-	// still take. fresh reports a new reservation.
-	BeginFile(chat, cred string, r proto.BeginFile, space int64, room func() int64, now int64) (next int, fresh bool, err error)
+	// still take. fresh reports a new reservation. When space or room is low,
+	// it evicts the oldest finished files first and returns them so the
+	// caller deletes their blobs.
+	BeginFile(chat, cred string, r proto.BeginFile, space int64, room func() int64, now int64) (next int, fresh bool, evicted []fileRef, err error)
 	// WantsPiece reports how long piece n must be, and whether it is needed.
 	WantsPiece(chat, cred, id string, n int) (size int64, wanted bool, err error)
 	// GotPiece records that piece n is safely held.
@@ -72,7 +74,7 @@ func findFile(tx *sql.Tx, chat, id string) (f fileRow, ok bool) {
 	return f, err == nil
 }
 
-func (d *DB) BeginFile(chat, cred string, r proto.BeginFile, space int64, room func() int64, now int64) (next int, fresh bool, err error) {
+func (d *DB) BeginFile(chat, cred string, r proto.BeginFile, space int64, room func() int64, now int64) (next int, fresh bool, evicted []fileRef, err error) {
 	err = d.tx(func(tx *sql.Tx) error {
 		s, err := member(tx, chat, cred)
 		if err != nil {
@@ -99,15 +101,61 @@ func (d *DB) BeginFile(chat, cred string, r proto.BeginFile, space int64, room f
 		if here+need > ChatFileBytes {
 			return refuse(proto.ErrChatFilesFull)
 		}
-		// Room already promised is not room. The disk is asked last, so that a
-		// piece landing meanwhile counts twice rather than not at all.
-		if all+need > space || owed+need > room() {
+		if need > space {
 			return refuse(proto.ErrFilesFull)
 		}
+		// Room already promised is not room. The disk is asked last, so that a
+		// piece landing meanwhile counts twice rather than not at all.
+		free := room()
+		var victim []fileRef
+		if all+need > space || owed+need > free {
+			rows, err := tx.Query(`SELECT chat, id, size FROM files WHERE pos > 0 ORDER BY expires ASC, rowid ASC`)
+			if err != nil {
+				return err
+			}
+			type candidate struct {
+				ref  fileRef
+				size int64
+			}
+			var cands []candidate
+			for rows.Next() {
+				var c candidate
+				if err := rows.Scan(&c.ref.chat, &c.ref.id, &c.size); err != nil {
+					rows.Close()
+					return err
+				}
+				cands = append(cands, c)
+			}
+			rows.Close()
+			if err := rows.Err(); err != nil {
+				return err
+			}
+			var reclaimedCharge, reclaimedDisk int64
+			for _, c := range cands {
+				if all-reclaimedCharge+need <= space && owed+need-reclaimedDisk <= free {
+					break
+				}
+				victim = append(victim, c.ref)
+				reclaimedCharge += charge(c.size)
+				reclaimedDisk += proto.SealedSize(c.size)
+			}
+			if all-reclaimedCharge+need > space || owed+need-reclaimedDisk > free {
+				return refuse(proto.ErrFilesFull)
+			}
+			for _, v := range victim {
+				if _, err := tx.Exec(`DELETE FROM files WHERE chat=? AND id=?`, v.chat, v.id); err != nil {
+					return err
+				}
+			}
+		}
 		fresh = true
+		evicted = victim
 		_, err = tx.Exec(`INSERT INTO files(chat, id, seat, size, expires) VALUES(?,?,?,?,?)`, chat, r.ID, s.id, r.Size, now+UnsentFileLife.Milliseconds())
 		return err
 	})
+	if err != nil {
+		evicted = nil
+	}
 	return
 }
 
@@ -284,7 +332,10 @@ func (s *Server) beginFile(w http.ResponseWriter, r *http.Request) {
 		}
 		return math.MaxInt64
 	}
-	next, fresh, err := s.Store.BeginFile(chat, cred, req, s.FilesSpace, room, s.now())
+	next, fresh, evicted, err := s.Store.BeginFile(chat, cred, req, s.FilesSpace, room, s.now())
+	for _, f := range evicted {
+		s.Blobs.Delete(f.chat, f.id)
+	}
 	if fresh {
 		s.spent(r, "file bytes", charge(req.Size), FileBytesPerHour, time.Hour)
 	}

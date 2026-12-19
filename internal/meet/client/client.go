@@ -830,8 +830,14 @@ func (c *Client) forgetJoin(id string) {
 
 // post queues one sealed entry. It appears locally at once, marked pending.
 func (c *Client) post(tx *sql.Tx, ch *chatRow, b Body) (string, error) {
+	return c.postWithID(tx, ch, b, "")
+}
+
+func (c *Client) postWithID(tx *sql.Tx, ch *chatRow, b Body, id string) (string, error) {
 	now := c.now()
-	id := cryptokit.ID()
+	if id == "" {
+		id = cryptokit.ID()
+	}
 	b.Sent = now
 	if b.Kind == "message" && b.Thread == "" {
 		b.Thread = id
@@ -861,6 +867,7 @@ func (c *Client) SendFiles(ctx context.Context, ref, as, text, reply string, pat
 
 // Extra is what a message can have besides its words.
 type Extra struct {
+	ID         string   // optional 16-byte hex message ID chosen by the caller
 	Reply      string   // the ID of the message it answers, in that one's thread
 	AlsoToChat bool     // shows a reply in the chat too
 	Files      []string // the paths of files to send with it
@@ -869,6 +876,9 @@ type Extra struct {
 // SendWith is Send with everything a message can have.
 func (c *Client) SendWith(ctx context.Context, ref, as, text string, x Extra) (*Message, error) {
 	reply, paths := x.Reply, x.Files
+	if x.ID != "" && !proto.ValidID(x.ID, 16) {
+		return nil, fail("bad_id", "A message ID must be 32 lowercase hex digits.")
+	}
 	ch, err := c.active(ref)
 	if err != nil {
 		return nil, err
@@ -925,7 +935,7 @@ func (c *Client) SendWith(ctx context.Context, ref, as, text string, x Extra) (*
 		}
 		clearMark(tx, ch.ID, who)
 		b.Mentions, _ = c.mentions(tx, ch, text)
-		id, err = c.post(tx, ch, b)
+		id, err = c.postWithID(tx, ch, b, x.ID)
 		return err
 	})
 	if err != nil {

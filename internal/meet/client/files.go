@@ -264,9 +264,6 @@ func (c *Client) keepOne(chat, path string) (a Attachment, err error) {
 		return a, tooLarge(name, a.Size)
 	}
 	a.SHA256 = h.Sum(nil)
-	if err := a.leavePlace(draft); err != nil {
-		return a, noFile
-	}
 	a.Type, a.Width, a.Height = describe(draft, name)
 	a.Name = FileName(name, a.Type)
 	a = a.refer()
@@ -293,14 +290,8 @@ func describe(path, name string) (kind string, w, h int) {
 		return "", 0, 0
 	}
 	defer f.Close()
-	start := make([]byte, 16)
-	n, _ := io.ReadFull(f, start)
-	if picture.Type(start[:n]) != "" {
-		if b, err := os.ReadFile(path); err == nil {
-			if info, err := picture.Look(b); err == nil {
-				return info.Type, info.Width, info.Height
-			}
-		}
+	if info, err := picture.LookReader(f); err == nil {
+		return info.Type, info.Width, info.Height
 	}
 	kind, _, _ = strings.Cut(mime.TypeByExtension(strings.ToLower(filepath.Ext(name))), ";")
 	if pictureTypes[kind] != nil || !kindOfFile.MatchString(kind) {

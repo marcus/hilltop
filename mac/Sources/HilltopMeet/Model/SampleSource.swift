@@ -65,9 +65,9 @@ public actor SampleSource: ChatSource {
     private func emit(_ event: ChatEvent) { listeners.values.forEach { $0.yield(event) } }
     private func changed(_ i: Int) -> Chat { emit(.changed(list[i])); return list[i] }
 
-    private func post(_ i: Int, kind: String, from: Author?, text: String, replyTo: Message? = nil, alsoToChat: Bool = false, files: [Attachment]? = nil) -> Message {
+    private func post(_ i: Int, kind: String, from: Author?, text: String, replyTo: Message? = nil, alsoToChat: Bool = false, files: [Attachment]? = nil, chosenID: Message.ID? = nil) -> Message {
         list[i].head += 1; list[i].lastAt = now().milliseconds
-        let m = Message(id: id("m"), chat: list[i].id, pos: list[i].head, at: list[i].lastAt!, kind: kind, from: from, text: text,
+        let m = Message(id: chosenID ?? id("m"), chat: list[i].id, pos: list[i].head, at: list[i].lastAt!, kind: kind, from: from, text: text,
                         replyTo: replyTo.map { .init(id: $0.id, from: $0.from?.label, excerpt: $0.gist) }, thread: replyTo?.threadID, inChat: replyTo == nil || alsoToChat,
                         files: files, summary: files.flatMap(Message.summary))
         talk[list[i].id, default: []].append(m)
@@ -133,16 +133,16 @@ public actor SampleSource: ChatSource {
         if thread != nil, before == nil, page.first?.id != place.first?.id { page[0] = place[0] }
         return page.map(summed)
     }
-    public func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool) async throws -> Message {
+    public func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id chosenID: Message.ID?) async throws -> Message {
         try check()
         let i = try index(chat), m = list[i].me!
         let answered = talk[chat]?.first { $0.id == replyingTo }
-        let sent = post(i, kind: "message", from: Author(seat: m.seat, name: m.name, label: m.label, icon: m.icon, mine: true), text: text, replyTo: answered, alsoToChat: alsoToChat)
+        let sent = post(i, kind: "message", from: Author(seat: m.seat, name: m.name, label: m.label, icon: m.icon, mine: true), text: text, replyTo: answered, alsoToChat: alsoToChat, chosenID: chosenID)
         _ = changed(i)
         if held != nil { await withCheckedContinuation { held?.append($0) } }
         return sent
     }
-    public func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool) async throws -> Message {
+    public func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id chosenID: Message.ID?) async throws -> Message {
         try check()
         let i = try index(chat), m = list[i].me!
         var carried: [Attachment] = []
@@ -154,7 +154,7 @@ public actor SampleSource: ChatSource {
             a.path = kept.path; shelf[a.id] = kept; carried.append(a)
         }
         let sent = post(i, kind: "message", from: Author(seat: m.seat, name: m.name, label: m.label, icon: m.icon, mine: true), text: text,
-                        replyTo: talk[chat]?.first { $0.id == replyingTo }, alsoToChat: alsoToChat, files: carried)
+                        replyTo: talk[chat]?.first { $0.id == replyingTo }, alsoToChat: alsoToChat, files: carried, chosenID: chosenID)
         _ = changed(i)
         if held != nil { await withCheckedContinuation { held?.append($0) } }
         return sent

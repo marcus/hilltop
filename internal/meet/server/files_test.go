@@ -291,12 +291,8 @@ func TestAFileCannotLeaveItsFolder(t *testing.T) {
 func TestAFullStoreStopsFilesAndNotMessages(t *testing.T) {
 	w := newWorld(t)
 	robin := w.start()
-	w.s.FilesSpace = 3 * proto.PieceBytes
-	kept, _ := w.share(robin, make([]byte, 2*proto.PieceBytes))
-	if _, code := w.begin(robin, cryptokit.ID(), proto.PieceBytes); code != proto.ErrFilesFull {
-		t.Errorf("no room left: %q", code)
-	}
-	// Reserved room counts before anything is written.
+	// Reserved room for unfinished uploads counts before anything is written
+	// and is not evicted by another upload.
 	w.s.FilesSpace = 100 * proto.PieceBytes
 	if _, code := w.begin(robin, cryptokit.ID(), 60*proto.PieceBytes); code != "" {
 		t.Fatal(code)
@@ -304,7 +300,9 @@ func TestAFullStoreStopsFilesAndNotMessages(t *testing.T) {
 	if _, code := w.begin(robin, cryptokit.ID(), 60*proto.PieceBytes); code != proto.ErrFilesFull {
 		t.Errorf("room was promised twice: %q", code)
 	}
+	kept, _ := w.share(robin, make([]byte, 2*proto.PieceBytes))
 	// However much the flag allows, files never take the room messages need.
+	// When evicting finished files still cannot free enough, nothing is evicted.
 	w.s.FilesSpace, w.s.DiskReserve = 1<<60, 1<<60
 	if _, code := w.begin(robin, cryptokit.ID(), 1); code != proto.ErrFilesFull {
 		t.Errorf("the disk is nearly full: %q", code)
@@ -317,6 +315,62 @@ func TestAFullStoreStopsFilesAndNotMessages(t *testing.T) {
 	}
 	if _, code := w.begin(robin, cryptokit.ID(), FileBytes+1); code != proto.ErrTooLarge {
 		t.Errorf("too large: %q", code)
+	}
+}
+
+func TestFullStoreEvictsOldestFinishedFiles(t *testing.T) {
+	w := newWorld(t)
+	robin := w.start()
+	// Enough room for 3 single-piece files (plus a bit for piece overhead).
+	w.s.FilesSpace = 3 * proto.SealedSize(proto.PieceBytes)
+	w.s.DiskReserve = 0
+
+	first, _ := w.share(robin, make([]byte, proto.PieceBytes))
+	w.later(time.Minute)
+	second, _ := w.share(robin, make([]byte, proto.PieceBytes))
+	w.later(time.Minute)
+	// Leave a third upload in progress; eviction must not touch unfinished uploads.
+	pending := cryptokit.ID()
+	if _, code := w.begin(robin, pending, proto.PieceBytes); code != "" {
+		t.Fatal(code)
+	}
+	// A fourth upload evicts the oldest finished file (first), keeping second and pending.
+	fourth, _ := w.share(robin, make([]byte, proto.PieceBytes))
+	if _, code := w.get(robin, first, 0); code != proto.ErrFileGone {
+		t.Errorf("oldest file stayed: %q", code)
+	}
+	if _, code := w.get(robin, second, 0); code != "" {
+		t.Errorf("newer file was evicted: %q", code)
+	}
+	if _, code := w.get(robin, fourth, 0); code != "" {
+		t.Errorf("new file missing: %q", code)
+	}
+	if n := w.onDisk(); n != 2 {
+		t.Errorf("%d files on disk, want 2", n)
+	}
+	// A file larger than FilesSpace fails immediately without evicting anything.
+	if _, code := w.begin(robin, cryptokit.ID(), 4*proto.PieceBytes); code != proto.ErrFilesFull {
+		t.Errorf("oversized for store: %q", code)
+	}
+	if _, code := w.get(robin, second, 0); code != "" {
+		t.Errorf("second was evicted on impossible upload: %q", code)
+	}
+	// Reserve pressure also evicts oldest finished files to keep messages safe.
+	const piece = proto.PieceBytes + proto.PieceExtra
+	disk := &almostFull{w.s.Blobs, 11 * piece}
+	w.s.Blobs = disk
+	w.s.FilesSpace = 1 << 60
+	w.s.DiskReserve = 10 * piece
+	// Only 1 piece above reserve, and 1 piece already owed to pending.
+	// Uploading a new 1-piece file must evict second (the oldest finished file).
+	if _, code := w.begin(robin, cryptokit.ID(), proto.PieceBytes); code != "" {
+		t.Fatalf("eviction for disk reserve failed: %q", code)
+	}
+	if _, code := w.get(robin, second, 0); code != proto.ErrFileGone {
+		t.Errorf("second should have been evicted for disk reserve: %q", code)
+	}
+	if _, code := w.get(robin, fourth, 0); code != "" {
+		t.Errorf("fourth should remain after reserve eviction: %q", code)
 	}
 }
 

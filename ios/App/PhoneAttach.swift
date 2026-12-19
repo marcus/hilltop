@@ -27,8 +27,7 @@ struct AddFiles: View {
         }
         .accessibilityLabel("Attach Files")
         // The system's own picker. Hilltop gets what you choose and can't see the rest, so iOS has nothing to ask.
-        .photosPicker(isPresented: $picking, selection: $picked, maxSelectionCount: room, selectionBehavior: .ordered, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current)
-        .modifier(WithoutPlaces())
+        .photosPicker(isPresented: $picking, selection: $picked, maxSelectionCount: room, selectionBehavior: .ordered, matching: .images, preferredItemEncoding: .current)
         .onChange(of: picked) {
             guard !picked.isEmpty else { return }
             add(picked.map(PickedFiles.photo)); picked = []
@@ -55,13 +54,6 @@ struct AddFiles: View {
     }
 }
 
-/// Hilltop takes the place out of every photo it sends. From iOS 27 the picker can leave it out already, and then doesn't say it is included.
-private struct WithoutPlaces: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 27, *) { content.photosPickerMetadataOptions(.removeLocation) } else { content }
-    }
-}
-
 /// Things that take a moment to get here. Each starts on its way at once, and they are added in the order they were chosen.
 enum PickedFiles {
     /// A folder of its own, so a file keeps its name.
@@ -79,7 +71,7 @@ enum PickedFiles {
         return .photo { try await withTaskCancellationHandler { try await coming.value } onCancel: { coming.cancel() } }
     }
 
-    /// A photo or video from the library, as it was taken. One that is only in iCloud comes from there first.
+    /// A photo from the library, as it was taken. One that is only in iCloud comes from there first.
     static func photo(_ item: PhotosPickerItem) -> Incoming {
         coming(orElse: "Hilltop couldn’t get that from Photos. Check your connection and try again.") { try await item.loadTransferable(type: Chosen.self)?.url }
     }
@@ -88,7 +80,6 @@ enum PickedFiles {
         let url: URL
         static var transferRepresentation: some TransferRepresentation {
             FileRepresentation(importedContentType: .image) { try take($0) }
-            FileRepresentation(importedContentType: .movie) { try take($0) }
         }
         private static func take(_ received: ReceivedTransferredFile) throws -> Chosen { Chosen(url: try keep(received.file, as: received.file.lastPathComponent)) }
     }

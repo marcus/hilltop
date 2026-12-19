@@ -386,3 +386,57 @@ func TestAJPEGIsNotDrawnForever(t *testing.T) {
 		t.Errorf("a picture with a strange note: %v", err)
 	}
 }
+
+func TestLookReaderMatchesLook(t *testing.T) {
+	exif := func(turn uint16) []byte {
+		tiff := make([]byte, 8+2+12+4)
+		copy(tiff, "II*\x00")
+		binary.LittleEndian.PutUint32(tiff[4:], 8)
+		binary.LittleEndian.PutUint16(tiff[8:], 1)
+		binary.LittleEndian.PutUint16(tiff[10:], 0x0112)
+		binary.LittleEndian.PutUint16(tiff[12:], 3)
+		binary.LittleEndian.PutUint32(tiff[14:], 1)
+		binary.LittleEndian.PutUint16(tiff[18:], turn)
+		return tiff
+	}
+	pngChunk := func(kind string, data []byte) []byte {
+		b := make([]byte, 8+len(data)+4)
+		binary.BigEndian.PutUint32(b, uint32(len(data)))
+		copy(b[4:], kind)
+		copy(b[8:], data)
+		return b
+	}
+	basePNG := asPNG(corners(60, 40))
+	exifPNG := slices.Concat(basePNG[:33], pngChunk("eXIf", exif(6)), basePNG[33:])
+	cases := []struct {
+		name string
+		data []byte
+		ok   bool
+	}{
+		{"png", basePNG, true},
+		{"png rotated", exifPNG, true},
+		{"jpeg", asJPEG(corners(60, 40)), true},
+		{"jpeg rotated", withNotes(asJPEG(corners(60, 40)), segment(0xe1, append([]byte("Exif\x00\x00"), exif(8)...))), true},
+		{"jpeg with trailing junk", append(asJPEG(corners(16, 16)), bytes.Repeat([]byte("\xff\xda\x00\x02"), 500)...), true},
+		{"jpeg too many passes", drawnOver(maxPasses+1, 7000), false},
+		{"not a picture", []byte("plain text file"), false},
+		{"empty", nil, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			want, wantErr := Look(tc.data)
+			got, gotErr := LookReader(bytes.NewReader(tc.data))
+			if (wantErr == nil) != tc.ok || (gotErr == nil) != tc.ok {
+				t.Fatalf("Look err=%v LookReader err=%v wantOk=%v", wantErr, gotErr, tc.ok)
+			}
+			if tc.ok && got != want {
+				t.Fatalf("LookReader=%+v, Look=%+v", got, want)
+			}
+		})
+	}
+	// A huge trailing payload after a JPEG still measures cleanly with LookReader.
+	big := append(asJPEG(corners(40, 20)), make([]byte, 2<<20)...)
+	if info, err := LookReader(bytes.NewReader(big)); err != nil || info.Width != 40 || info.Height != 20 {
+		t.Fatalf("big jpeg: %+v %v", info, err)
+	}
+}

@@ -14,7 +14,7 @@ public protocol ChatSource: FileSource {
     /// The first message of each thread, those with something new for you first.
     func threads(in chat: Chat.ID) async throws -> [Message]
     /// A reply shows in its thread, and in the chat too if you say so.
-    func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool) async throws -> Message
+    func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?) async throws -> Message
     /// Up to a position, as messages are seen in the chat. Nil is everything, threads included, and takes an unread mark away too.
     func read(_ chat: Chat.ID, to position: Int64?) async throws -> Chat
     func read(thread: Message.ID, in chat: Chat.ID, to position: Int64) async throws -> Chat
@@ -44,6 +44,12 @@ public protocol ChatSource: FileSource {
 
     /// What changes, for as long as the stream is held. It ends if the connection to the command is lost.
     func events() -> AsyncStream<ChatEvent>
+}
+
+public extension ChatSource {
+    func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool) async throws -> Message {
+        try await send(text, to: chat, replyingTo: replyingTo, alsoToChat: alsoToChat, id: nil)
+    }
 }
 
 public enum AttentionChange: Sendable, Equatable { case mode(String), snooze(until: Date), unsnooze }
