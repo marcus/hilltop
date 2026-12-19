@@ -19,6 +19,12 @@ const source = path => read(join(root, 'site', path))
 const projectText = path => read(join(root, path), 'utf8')
 const settings = projectText('packaging/macos/version.env')
 const version = settings.match(/^HILLTOP_VERSION=(\d+\.\d+\.\d+)$/m)[1]
+const build = settings.match(/^HILLTOP_BUILD=(\d+)$/m)[1]
+const testflight = settings.match(/^HILLTOP_TESTFLIGHT_URL=(.*)$/m)?.[1] ?? ''
+if (testflight && !/^https:\/\/testflight\.apple\.com\/join\/[A-Za-z0-9_-]+$/.test(testflight)) {
+  console.error('HILLTOP_TESTFLIGHT_URL must be blank or a public https://testflight.apple.com/join/ link')
+  process.exit(1)
+}
 const tag = `https://github.com/marcus/hilltop/releases/tag/v${version}`
 const files = `https://github.com/marcus/hilltop/releases/download/v${version}`
 const download = `${files}/Hilltop-${version}-macos-arm64.zip`
@@ -27,7 +33,8 @@ const download = `${files}/Hilltop-${version}-macos-arm64.zip`
 const readme = projectText('README.md')
 assert(readme.includes(`## What’s new in ${version}\n`) && readme.includes(`(${tag})`), 'Review README.md and update the release summary and notes link for ' + version)
 const news = projectText('CHANGES.md').split(/^## /m).find(part => part.startsWith(version + ' '))?.replace(/^.*\n/, '').trim()
-assert(news && readme.includes(news), `README.md and CHANGES.md should say the same about ${version}`)
+const summary = readme.split(`## What’s new in ${version}\n`)[1].split('\n[Release notes]')[0].trim()
+assert(news && summary === news, `README.md and CHANGES.md should say the same about ${version}`)
 // Every link from the README and the guides to a file here leads somewhere.
 const guides = readdirSync(join(root, 'docs/guides/active')).map(name => 'docs/guides/active/' + name)
 for (const page of ['README.md', 'CONTRIBUTING.md', ...guides]) {
@@ -42,9 +49,10 @@ function add(name, bytes, file = name) {
 const shared = ['icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'favicon.ico', 'valley.webp', 'site.css', 'home.js', 'join.js', 'preview.png', 'join-light.webp', 'join-dark.webp']
 for (const name of shared) add(name, source(name))
 assert(!/border-(left|inline-start)\s*:/.test(String(source('site.css'))), 'Use spacing instead of accent stripes')
+const sections = new Set([mode, testflight ? 'testflight' : 'no-testflight'])
 const render = (text, prefix = '') => String(text).replace(
-  /<!-- (release|preview) -->([\s\S]*?)<!-- \/\1 -->/g,
-  (_, section, body) => section === mode ? body : ''
+  /<!-- (release|preview|testflight|no-testflight) -->([\s\S]*?)<!-- \/\1 -->/g,
+  (_, section, body) => sections.has(section) ? body : ''
 ).replace(/\{\{([^}]+)\}\}/g, (_, key) => {
   if (/^icon:[a-z-]+$/.test(key)) {
     return String(source('icons/' + key.slice(5) + '.svg')).replace('<svg ', '<svg aria-hidden="true" ')
@@ -59,6 +67,7 @@ const render = (text, prefix = '') => String(text).replace(
   if (key === 'notes') return tag
   if (key === 'news') return html(news)
   if (key === 'version') return version
+  if (key === 'testflight') return testflight
   if (key === 'download') return download
   if (key === 'files') return files
   assert(assets.has(key), 'Unknown asset ' + key)
@@ -66,14 +75,16 @@ const render = (text, prefix = '') => String(text).replace(
 })
 add('manifest.json', render(source('manifest.json')))
 JSON.parse(assets.get('manifest.json').bytes)
-for (const [name, output, prefix] of [['index.html', 'index.html', ''], ['join.html', 'join/index.html', '../'], ['invite.html', 'invite/index.html', '../'], ['agents.txt', 'agents.txt', '']]) {
+for (const [name, output, prefix] of [['index.html', 'index.html', ''], ['join.html', 'join/index.html', '../'], ['agents.txt', 'agents.txt', '']]) {
   const text = render(source(name), prefix).replace(/\n{4,}/g, '\n\n\n')
-  assert(!text.includes('{{') && !/<!-- \/?(release|preview) -->/.test(text), 'Unfinished template in ' + name)
+  assert(!text.includes('{{') && !/<!-- \/?(release|preview|testflight|no-testflight) -->/.test(text), 'Unfinished template in ' + name)
   assert(!text.includes('\u2014'), 'No em dashes in ' + name)
-  assert.equal(text.includes(download), released && ['index.html', 'join.html'].includes(name))
+  assert.equal(text.includes(download), released)
   assert.equal(text.includes(files + '/$file.sha256'), released && name === 'agents.txt')
   if (!released) assert(!text.includes('github.com/'))
   if (name.endsWith('.html')) {
+    assert.equal(text.includes('https://testflight.apple.com/'), Boolean(testflight))
+    if (testflight) assert(text.includes(`href="${testflight}"`) && text.includes('Get Hilltop on TestFlight'))
     for (const [, id] of text.matchAll(/(?:href="#|data-copy=")([^"]+)"/g)) assert(text.includes('id="' + id + '"'), id)
     // Nothing loads from anywhere else, and inline code or styles would be refused by the policy.
     assert(text.includes("content=\"default-src 'none'; script-src 'self';") && !text.includes('connect-src'), 'Keep the content security policy in ' + name)
@@ -87,7 +98,10 @@ checkJoin(String(source('join.js')), String(assets.get('join/index.html').bytes)
 if (released) {
   assert(feed, 'Provide the verified appcast.xml from mac-appcast.sh')
   const xml = read(feed)
-  assert(String(xml).includes('url="' + download + '"') && String(xml).includes('sparkle:edSignature='), 'Wrong enclosure')
+  const text = String(xml)
+  assert(text.includes(`<sparkle:shortVersionString>${version}</sparkle:shortVersionString>`) &&
+    text.includes(`<sparkle:version>${build}</sparkle:version>`), 'Wrong appcast version or build')
+  assert(text.includes(`url="${download}"`) && /sparkle:edSignature="[^"]+"/.test(text) && text.includes('<!-- sparkle-signatures:'), 'Expected a signed feed and enclosure')
   add('appcast.xml', xml)
 }
 const dir = join(output, '..')
@@ -116,8 +130,13 @@ function html(text) {
 
 // The join page holds a link that lets someone into a chat.
 function checkJoin(script, html) {
-  assert(!/fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource|import\(|Storage|cookie|indexedDB|console|innerHTML/.test(script), 'join.js must not send or store anything')
+  assert(!/fetch|XMLHttpRequest|sendBeacon|navigator\.share|WebSocket|EventSource|import\(|Storage|cookie|indexedDB|console|innerHTML/.test(script), 'join.js must not send or store anything')
   assert.equal(html.match(/<script/g).length, 1)
+  const phone = html.split('data-for="iphone"')[1].split('data-for=')[0]
+  assert(phone.includes('id="open-iphone"') && phone.includes('data-copy-link'))
+  assert.equal(phone.includes('<ol class="two">'), Boolean(testflight))
+  assert.equal(phone.includes('Get Hilltop on TestFlight'), Boolean(testflight))
+  assert.equal(phone.includes('in TestFlight'), !testflight)
   const place = runInNewContext(script.slice(script.indexOf('function place'), script.indexOf('// Built again')) + ';place')
   const link = '#' + 'aB3_-'.repeat(8) + 'xyz', mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'
   for (const [hash, agent, touch, want] of [

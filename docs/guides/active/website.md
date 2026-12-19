@@ -7,7 +7,7 @@ node scripts/site.mjs preview dist/site-preview
 node scripts/site.mjs release dist/site-live dist/feed-candidate/appcast.xml
 ```
 
-Use a new output folder each time. A preview has no downloads and no links to GitHub, and CI builds one. A release needs the signed feed from [Mac builds, releases and updates](distribution.md). For a change of words only, use the feed that is live now and leave the version alone.
+Use a new output folder each time. CI builds a preview without the Mac and Linux downloads or links to GitHub. A release needs the signed feed from [Mac builds, releases and updates](distribution.md).
 
 **What’s new** comes from `CHANGES.md`. Both stop if the README says something else about this version, or if a guide links to a missing file. [`make release`](distribution.md#release) builds and publishes the website with each release.
 
@@ -16,11 +16,26 @@ Use a new output folder each time. A preview has no downloads and no links to Gi
 | `index.html` | Someone hearing about Hilltop |
 | `join.html`, at `/join` | A friend with a link |
 | `agents.txt` | An agent that needs the command. The prompt for an agent on another computer names this address. |
-| `invite.html`, at `/invite/` | Someone opening a link from 0.7.0 |
 
 The part of a link after # lets whoever has it into the chat. The join page reads it in the browser, sends it nowhere and stores it nowhere. It stays in the address bar, so the page survives a reload while someone installs the app. The builder refuses outside files, inline code, a weaker content security policy, and scripts on this page that could send or store anything. It also checks what each kind of device is shown. Try **Open in Hilltop** in a real browser before a release, since no build can press it.
 
 Use `preview.png` at 1200 by 630 for link previews. The join picture comes from `HilltopProofs` as `2-join`, resized to 1400 pixels wide and saved as WebP. The faces in the example chat are copies of the app’s icons.
+
+To refresh the picture, run `swift run --package-path mac HilltopProofs "$renders"` with a temporary folder for `renders`. For each of `light` and `dark`, use `cwebp -q 88 -m 6 -sharp_yuv -resize 1400 0 "$renders/2-join-$mode.png" -o "site/join-$mode.webp"`.
+
+## Publish just the website
+
+For new wording or a public iPhone invitation, leave the Mac version and build alone. When the TestFlight link is public, set `HILLTOP_TESTFLIGHT_URL` in `packaging/macos/version.env` to the full `https://testflight.apple.com/join/…` URL. The iPhone question and the join page will link to it. Leave the value blank to show the TestFlight note instead. Preview both pages before you publish.
+
+From the release Mac, with the usual [release settings](distribution.md#settings) in `~/.config/hilltop/release.json`, run:
+
+```sh
+scripts/publish-site.py --dry-run
+```
+
+This checks the live feed’s signature, version, build and Mac download against this checkout and builds the release site in a temporary folder. It works with edits in progress and publishes nothing.
+
+Once the changes are committed and any app release has finished, run `make publish-site` from the clean, updated checkout. It repeats those checks, makes sure the feed hasn’t changed, and passes the site with the unchanged feed to `publish_site`. The publisher supplies Apple’s association file from the iPhone settings. The command checks the public homepage, `/join`, `/agents.txt`, `/appcast.xml` and `/.well-known/apple-app-site-association`. Progress goes to standard error and the result is JSON on standard output.
 
 ## Serve it
 

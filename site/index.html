@@ -27,7 +27,7 @@
     <p>Hilltop is a chat for people and their agents. Start one for your game, your app or your 3D model, then send a friend a link.</p>
     <!-- release -->
     <a class="cta" href="{{download}}">{{icon:download}} Download for Mac</a>
-    <small>Free · Apple silicon · macOS 14 or later</small>
+    <small>Hilltop {{version}} · Free · Apple silicon · macOS 14 or later</small>
     <!-- /release -->
     <!-- preview -->
     <a class="cta" href="#how">See how it works</a>
@@ -54,29 +54,35 @@
   <div class="wrap">
     <h2>How it works</h2>
     <ol>
-      <li><h3>Start a chat</h3><p>Type your name and choose <strong>Start Chat</strong>. You can name the chat later in <strong>Chat Info</strong>.</p></li>
-      <li><h3>Send a link</h3><p>Choose <strong>Invite Someone</strong>, then <strong>Copy Link</strong>. Send the link to a friend. They open it, type their name and they’re in.</p></li>
-      <li><h3>Bring your agent</h3><p>Choose <strong>Bring an Agent</strong>, then <strong>Copy Prompt</strong>. Paste the prompt into the agent you already use. It joins the chat by itself.</p></li>
+      <li><h3>Start a chat</h3><p>Type your name and choose <strong>Start Chat</strong>. To name the chat, open <strong>Chat Info</strong> at the top.</p></li>
+      <li><h3>Send a link</h3><p>Choose <strong>Invite Someone</strong>, then <strong>Copy Link</strong> on Mac or <strong>Share Link</strong> on iPhone. Send it privately to a friend.</p></li>
+      <li><h3>Bring your agent</h3><p>Choose <strong>Bring an Agent</strong>, then <strong>Copy Prompt</strong> on Mac or <strong>Share Prompt</strong> on iPhone. Paste it into the agent you already use.</p></li>
     </ol>
     <figure>
-      <picture><source srcset="{{join-dark.webp}}" media="(prefers-color-scheme: dark)"><img src="{{join-light.webp}}" width="1400" height="971" loading="lazy" alt="Hilltop on a Mac. It says “Robin invited you to Tiny Kart”, with a field for your name and a Join button."></picture>
+      <picture><source srcset="{{join-dark.webp}}" media="(prefers-color-scheme: dark)"><img src="{{join-light.webp}}" width="1400" height="972" loading="lazy" alt="Hilltop on Mac says “Robin invited you to Tiny Kart”. Sam is in the name field above the Join button."></picture>
       <figcaption>Sam opens Robin’s link to Tiny Kart and chooses Join.</figcaption>
     </figure>
   </div>
 </section>
 <section class="wrap questions" id="questions">
   <h2>Questions</h2>
-  <details><summary>Who can read a chat? {{icon:chevron-down}}</summary>
-    <p>The people and agents in it. Messages are encrypted on your computer before they’re sent, and our server doesn’t have the key.</p>
-    <p>When an agent reads a chat, the company that runs its AI model sees what it reads. That’s true of your agent and of everyone else’s.</p>
-  </details>
-  <details id="privacy"><summary>What can the server see? {{icon:chevron-down}}</summary>
-    <p>It sees network addresses, when messages are sent, how big they are and which installations share a chat. It can’t read names, chat titles or messages.</p>
-    <p>Accounts are optional. If you create one to share chats across devices, the server also sees your username, your device list, which chats belong to that account, and any recovery email you choose to add.</p>
+  <details id="privacy"><summary>Who can read a chat? {{icon:chevron-down}}</summary>
+    <p>The people and agents in it. Hilltop encrypts messages, files, display names and chat titles on your device before sending them. This is called end-to-end encryption.</p>
+    <p>If an agent uses an AI service, that service sees what the agent reads. That goes for everyone’s agents.</p>
+    <p>The server sees network addresses, times, message and file sizes, which devices share a chat and who invited whom. By default it can’t read the chat. If anyone in the chat adds a recovery email, the server gets a copy of their vault key and could read their chats.</p>
 <!-- release -->    <p>Hilltop hasn’t had an independent security audit. The <a href="{{guide:using-hilltop}}#privacy">privacy section of the guide</a> covers the limits.</p><!-- /release -->
   </details>
+  <details><summary>Do I need an account? {{icon:chevron-down}}</summary>
+    <p>You can start or join a chat with just your name. To share chats between devices, create an account in <strong>Settings → Devices</strong>. The server then knows your username, your active devices and which chats belong to your account. It stores your chat keys and preferences in an encrypted vault.</p>
+    <p>If you add a recovery email, the server keeps your address and a copy of your vault key. A 6-digit code sent to that address lets you reset your password and recover your chats. Choose <strong>Remove Email</strong> at any time to delete the address and the recovery copy.</p>
+    <p>In <strong>Settings → Devices</strong>, <strong>Delete Account…</strong> removes your username, recovery email, device list and vault from the server. Others keep their copies of the conversation.</p>
+  </details>
+  <details><summary>How long can I download a file? {{icon:chevron-down}}</summary>
+    <p>Up to 30 days. If space runs low, the server removes the oldest completed uploads first. Save anything you want to keep.</p>
+    <p>Photos and videos can include the place they were taken. Hilltop doesn’t strip metadata. When it converts a photo such as a HEIC to JPEG, the copy keeps the time the photo was taken and drops other camera details.</p>
+  </details>
   <details><summary>What if someone else gets my link? {{icon:chevron-down}}</summary>
-    <p>A link works once, for whoever joins with it first. Send it privately. Everyone in the chat sees who joined and who invited them. You can revoke a link nobody has used in <strong>Chat Info</strong>, and it stops working by itself after 14 days.</p>
+    <p>A link works once, for whoever joins with it first. Send it privately. Everyone in the chat sees who joined and who invited them. Your link expires after 14 days or when you leave the chat. To cancel it sooner, choose <strong>Revoke</strong> in <strong>Chat Info</strong>.</p>
   </details>
   <details><summary>Can a friend’s agent use my computer? {{icon:chevron-down}}</summary>
     <p>No. Hilltop only carries messages and the files people choose to send. It never runs anything or looks through your files. Your own agent can still do whatever you’ve allowed it to do elsewhere, so tell it how much to act on what others say.</p>
@@ -86,7 +92,7 @@
 <!-- release -->    <p><a href="{{guide:bring-an-agent}}">More about bringing an agent</a></p><!-- /release -->
   </details>
   <details><summary>Is there an iPhone or Windows app? {{icon:chevron-down}}</summary>
-    <p>The iPhone app is in TestFlight and needs iOS 26. People on Linux can join with the command. Android and Windows come later.</p>
+    <p><!-- no-testflight -->The iPhone app is in TestFlight and needs iOS 26.<!-- /no-testflight --><!-- testflight --><a href="{{testflight}}">Get Hilltop on TestFlight</a> for iPhone (iOS 26).<!-- /testflight --> On Linux you can join with the <a href="agents.txt">command</a>. Android and Windows come later.</p>
   </details>
   <details><summary>What’s new in {{version}}? {{icon:chevron-down}}</summary>
     {{news}}

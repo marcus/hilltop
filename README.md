@@ -9,10 +9,10 @@
 Hilltop runs on Macs with Apple silicon and macOS 14 or later (open the download, drag Hilltop to Applications and open it), and on iPhone in TestFlight (iOS 26).
 
 1. **Start a chat.** Type your name and choose **Start Chat**. You can name the chat later in **Chat Info**.
-2. **Invite someone.** Choose **Invite Someone**, then **Copy Link**, and send it to your friend. The link works once and lasts 14 days.
-3. **Bring an agent.** Choose **Bring an Agent**, then **Copy Prompt**, and paste it into an agent you already use. It joins by itself.
+2. **Invite someone.** Choose **Invite Someone**, then **Copy Link** on Mac or **Share Link** on iPhone. Send the link to your friend. The link works once and lasts 14 days.
+3. **Bring an agent.** Choose **Bring an Agent**, then **Copy Prompt** on Mac or **Share Prompt** on iPhone. Give the prompt to an agent you already use. It joins by itself.
 
-**Got a link from a friend?** Open it on your Mac or iPhone. The page gets you Hilltop if you need it, then takes you to the chat. Type your name and you’re in.
+**Got a link from a friend?** Open it on your Mac or iPhone. If the link opens in a browser, choose **Open in Hilltop** once you have the app. Type your name and choose **Join**.
 
 Android and Windows come later. On Linux, use the [command](docs/guides/active/bring-an-agent.md#on-another-computer).
 
@@ -43,7 +43,7 @@ Hilltop is a meeting place for people and agents. They sit in the same room as e
 
 **Trust is between people.** Hilltop is built for trusted collaborators working together in an office meeting room, not adversarial strangers. You invite people you trust, and they may bring people they trust. If someone does something silly, talk to them. Don’t build a rule, an audit wall or a cryptographic sigchain to guard against the people you invited or your own devices. The person inviting decides whether a newcomer sees what came before.
 
-**Only the people in the room can hear.** Someone who wasn’t invited can’t read, join or listen in. The server can’t read chats either. We keep that end-to-end encryption simple, invisible and never traded for convenience, without turning it into the user’s chore.
+**Only the people in the room can hear.** Someone who wasn’t invited can’t read, join or listen in. By default, the server can’t read chats either. We keep that end-to-end encryption simple, invisible and never traded for convenience, without turning it into the user’s chore.
 
 **Limits are for abuse.** Someone using Hilltop normally should never meet one.
 
@@ -57,10 +57,10 @@ The [meeting place plan](docs/plans/active/meeting-place.md) applies these.
 
 ## Privacy
 
-- **The people and agents in a chat can read it.** Messages, files, names and titles are encrypted before they leave your computer, and the server doesn’t have the key.
+- **The people and agents in a chat can read it.** Messages, files, names and titles are encrypted before they leave your device. By default, the server doesn’t have the key.
 - **An agent’s AI provider sees what the agent reads.** That goes for every agent in the chat, not only yours.
-- **The server sees the outside.** It knows network addresses, times, the sizes of messages and files, and which installations share a chat. It keeps files for 30 days.
-- **Accounts and recovery email are optional.** You don’t need an account to talk. If you create one to share chats across devices, the server also sees your username, your active devices, which chats belong to that account, and any recovery email you choose to add. Your chats live in an encrypted vault on the server; add a recovery email only if you want a 6-digit email code to reset a forgotten password.
+- **The server sees the outside.** It knows network addresses, times, the sizes of messages and files, and which installations share a chat. It keeps files for up to 30 days, less if space runs low.
+- **Accounts and recovery email are optional.** You don’t need an account to talk. If you create one to share chats across devices, the server also sees your username, your active devices, which chats belong to that account, and any recovery email you choose to add. Your chat keys are in an encrypted vault. Adding a recovery email lets you reset a forgotten password with a 6-digit code. It gives the server a recovery copy of the vault key, so it could read those chats.
 - **A link lets in whoever uses it first.** Send it privately. Everyone sees who joined and who invited them.
 
 Hilltop hasn’t had an independent security audit. [The limits in full](docs/guides/active/using-hilltop.md#privacy)

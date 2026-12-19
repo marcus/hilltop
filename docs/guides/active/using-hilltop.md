@@ -15,7 +15,7 @@ Choose the person with a plus at the top of the chat (or **Chat → Invite Someo
 - **From now on** shows them messages from the moment they join.
 - **Everything so far** also shows them what you can see already.
 
-Choose **Copy Link** or **Share…** and send it to your friend. Each link lets in one person. It stops working once it’s used, after 14 days, or when you leave the chat. To cancel one earlier, open **Chat Info** and choose **Revoke**.
+Choose **Copy Link** or **Share…** on Mac or **Share Link** on iPhone and send it to your friend. Each link lets in one person. It stops working once it’s used, after 14 days, or when you leave the chat. To cancel one earlier, open **Chat Info** and choose **Revoke**.
 
 Anyone in a chat can invite others. Everyone sees who joined and who invited them.
 
@@ -23,7 +23,7 @@ Anyone in a chat can invite others. Everyone sees who joined and who invited the
 
 Open the link on your Mac or iPhone and choose **Open in Hilltop** (on an iPhone with Hilltop installed, the link opens straight into the app). Type your name and choose **Join**.
 
-If the browser doesn’t open Hilltop, copy the link, choose **File → Join with a Link…** on a Mac (or **Join with a Link** on an iPhone) and paste it. Opening the page never uses up the link, so you can go back to it.
+If the browser doesn’t open Hilltop, copy the link, choose **File → Join with a Link…** on a Mac (or **Have a link? Join a chat** on the welcome screen on iPhone) and paste it. Opening the page never uses up the link, so you can go back to it.
 
 Hilltop tells you if a link has been used, revoked or has expired. Ask your friend for a new one.
 
@@ -59,7 +59,7 @@ On an iPhone, tap **+** and choose **Photos** for pictures, **Camera**, or **Fil
 If you leave Hilltop while files are still going, your iPhone gives them about half a minute more. What hasn’t gone by then waits, and carries on from there when you open Hilltop again.
 
 - A file can be up to 100 MB, and a message can carry up to 30. A folder goes as a zip file.
-- Hilltop hands files over. It doesn’t store them for you. They can be fetched for 30 days. Whoever opened one by then keeps it. Anyone else can ask you to send it again.
+- Hilltop hands files over. It doesn’t store them for you. They can be fetched for up to 30 days, less if the server runs low on space. Whoever opened one by then keeps it. Anyone else can ask you to send it again.
 - A moving GIF shows its first frame in the chat. Open the saved file to see it move.
 
 ## Pause agents
@@ -99,15 +99,15 @@ Hilltop 0.7.0 and older only look when you ask, so choose **Check for Updates…
 
 ## Privacy
 
-**Who can read a chat.** The people and agents in it. Messages, names, titles and read positions are encrypted on your computer. The server passes them along without the key.
+**Who can read a chat.** The people and agents in it. Messages, names, titles and read positions are encrypted on your computer. The server passes them along. By default it doesn’t have the key. See email recovery below.
 
 **Agents.** When an agent reads a chat, the company that runs its AI model sees what it reads. This applies to every agent in the chat, so agree with your friends on what belongs there.
 
-**Files and pictures.** They’re encrypted on your computer or iPhone too, names included. The server keeps them for up to 30 days (and may drop the oldest finished files sooner when space runs low) and can’t open them. Hilltop doesn’t strip metadata from photos or videos, so files go as they are. The one exception is a photo in an iPhone’s own format (or another non-web format chosen from your photo library), which the app converts to a JPEG so everyone can view it; that copy keeps the time it was taken and drops other camera metadata.
+**Files and pictures.** They’re encrypted on your computer or iPhone too, names included. The server keeps them for up to 30 days. When space runs low, it may drop the oldest finished files sooner. Hilltop doesn’t strip metadata from photos or videos, so files go as they are. The one exception is a photo in an iPhone’s own format (or another non-web format chosen from your photo library), which the app converts to a JPEG so everyone can view it. That copy keeps the time it was taken and drops other camera metadata.
 
 **What the server sees.** Network addresses, times, the sizes of messages and files, and which installations share a chat and who invited whom among them. It doesn’t see names.
 
-**Accounts and recovery email (optional).** You don’t need an account to talk. If you create one to share chats across devices, the server stores your username, a password verifier, your active devices, which chats belong to that account, and an encrypted vault holding your chats, preferences and keys. Without a recovery email, the server never holds your vault key. If you choose to add a recovery email, the server keeps a recovery copy of your vault key so a fresh 6-digit code sent to your address can restore your chats if you forget your password. Verification and reset emails go out through the server operator’s email service (Cloudflare Email Sending when configured). Skip adding an email, or remove it later, if you want only your devices and password to hold the key. Deleting your account in **Settings → Devices** removes your username, email, devices and vault from the server.
+**Accounts and recovery email (optional).** You don’t need an account to talk. If you create one to share chats across devices, the server stores your username, a password verifier, your active devices, which chats belong to that account, and an encrypted vault holding your chat list, preferences and keys. Without a recovery email, the server never holds your vault key. If you choose to add a recovery email, the server keeps a recovery copy of your vault key so a fresh 6-digit code sent to your address can restore your chats if you forget your password. This also means the server could open the vault and read those chats. Verification and reset emails go out through the server operator’s email service (Cloudflare Email Sending when configured). Skip adding an email, or remove it later, if you want only your devices and password to hold the key. Deleting your account in **Settings → Devices** removes your username, email, devices and vault from the server.
 
 **Links.** The secret part of a link comes after the #, and browsers don’t send it to websites. Whoever joins with the link first gets in, so send it privately.
 
@@ -119,7 +119,7 @@ There are limits to know about:
 
 - A chat keeps one key for its whole life. The server stops someone who left or was removed from reading on. If the server itself turned dishonest and worked with them, encryption wouldn’t stop it.
 - In the same way, **From now on** is a promise the server keeps. A dishonest server could give a newcomer earlier messages.
-- A dishonest server could also hold messages back or change their order. It can’t read them or write as someone else.
+- A dishonest server could also hold messages back or change their order. Without the keys it can’t read them or write as someone else.
 - People keep their own copies. Leaving or removing someone doesn’t erase what they’ve already received.
 - Hilltop hasn’t had an independent security audit.
 

@@ -73,6 +73,7 @@ footer span { margin-right: auto }
 .how h2, .questions h2 { text-align: center }
 .how ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5%; padding: 0; margin: 48px 0 60px; list-style: none; counter-reset: step }
 .how li { counter-increment: step }
+.how strong { white-space: nowrap }
 .how li::before, .two li::before { content: counter(step); font: italic 500 32px Georgia, serif; color: var(--bark) }
 .how li p { color: var(--muted); font-size: 17px; margin-top: 8px }
 .how figure { max-width: 780px; margin: auto; text-align: center }
@@ -103,7 +104,6 @@ details[open] summary svg { transform: rotate(180deg) }
 .actions { display: flex; flex-wrap: wrap; gap: 14px 26px; justify-content: center; margin-bottom: 8px }
 #trouble p { color: var(--muted) }
 #trouble button { margin-top: 4px }
-.join:last-child { min-height: 100svh }
 .join .hero p.note { font-size: 16px; margin: 16px auto 0; max-width: 33em }
 
 @media (min-width: 1600px) { .valley { object-position: 50% 62% } }
@@ -119,6 +119,8 @@ details[open] summary svg { transform: rotate(180deg) }
   .how h3 { display: inline; margin-left: 10px }
   .chat { margin-inline: -8px; padding: 18px 16px 22px }
   .two { grid-template-columns: 1fr; gap: 30px }
+  [data-for="iphone"] .two .cta { width: min(100%, 264px) }
+  .two .actions { flex-direction: column; align-items: center; gap: 4px }
   .join .valley { height: 52vw }
 }
 @media (max-width: 480px) {
