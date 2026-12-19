@@ -126,7 +126,7 @@ if [[ "$mode" == release ]]; then plutil -replace HilltopUpdatesEnabled -bool tr
 plutil -lint "$contents/Info.plist" >&2
 "$root/scripts/mac-icon.sh" "$work/icon" >/dev/null
 cp "$work/icon/Hilltop.icns" "$root/mac/Sources/HilltopMeet/Art/"{valley,sky}-{day,night}.webp "$contents/Resources/"
-app_sign_extra=()
+entitlements_plist=
 if [[ "$mode" == release && -n ${PROVISIONING_PROFILE:-} ]]; then
     cp "$PROVISIONING_PROFILE" "$contents/embedded.provisionprofile"
     chmod 644 "$contents/embedded.provisionprofile"
@@ -153,7 +153,7 @@ out = {
 with open(sys.argv[2], 'wb') as f:
     plistlib.dump(out, f)
 PY
-    app_sign_extra=(--entitlements "$work/entitlements.plist")
+    entitlements_plist="$work/entitlements.plist"
 fi
 find "$app" -type d -exec chmod 755 {} +
 find "$contents/Resources" -type f -exec chmod 644 {} +
@@ -170,7 +170,11 @@ done < <(find "$contents/Frameworks" -type f -print0)
 while IFS= read -r -d '' nested; do codesign "${sign[@]}" "$nested" >&2; done < <(find "$contents/Frameworks" -depth -type d \( -name '*.xpc' -o -name '*.app' -o -name '*.framework' \) -print0)
 codesign "${sign[@]}" "$contents/MacOS/HilltopUpdate" >&2
 codesign "${sign[@]}" --identifier com.opentangle.Hilltop.helper "$contents/Helpers/hilltop" >&2
-codesign "${sign[@]}" "${app_sign_extra[@]}" "$app" >&2
+if [[ -n "$entitlements_plist" ]]; then
+    codesign "${sign[@]}" --entitlements "$entitlements_plist" "$app" >&2
+else
+    codesign "${sign[@]}" "$app" >&2
+fi
 codesign --verify --deep --strict "$app" >&2
 if [[ "$mode" == release ]]; then
     # Verify the Developer ID Application requirement directly (Apple TN3127).
