@@ -161,6 +161,8 @@ public final class FileShelf {
         }
     }
     func sent(_ progress: FileProgress) { sending[progress.file] = progress.fraction }
+    /// Whether the files of a message are all there. It then goes at once, or after the ones you sent before it.
+    func areSent(_ message: Message) -> Bool { message.files?.allSatisfy { sending[$0.id] ?? 0 >= 1 } ?? false }
     func arrived(_ message: Message) {
         guard message.pos != nil, !sending.isEmpty else { return }
         for file in message.files ?? [] { sending[file.id] = nil }

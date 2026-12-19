@@ -296,6 +296,99 @@ func TestOneProcessSendsAFile(t *testing.T) {
 	}
 }
 
+// Messages with files arrive in the order they were written, whichever files
+// are up first. One waits for those its author wrote before it, and only as
+// long as they are on their way. Words and other authors never wait.
+func TestFilesKeepTheirOrder(t *testing.T) {
+	p := newPlace(t)
+	robin, sam, chat := p.two()
+	must(robin.Bring(ctx, chat, "Finch", ""))
+	robin.Local = true
+	write := func(as, name string, size int) string {
+		return must(robin.SendFiles(ctx, chat, as, name, "", []string{p.file(name, make([]byte, size))})).ID
+	}
+	up := func(id string) {
+		t.Helper()
+		if err := robin.upload(ctx, chat, id, nil); err != nil {
+			t.Fatal(err)
+		}
+		robin.syncChat(ctx, chat, -1)
+	}
+	sees := func(want string) {
+		t.Helper()
+		sam.Sync(ctx, "")
+		if got := texts(must(sam.Messages(chat, 0, 0, ""))); got != want {
+			t.Fatalf("Sam sees %q, not %q", got, want)
+		}
+	}
+	a, b, c, d, f := write("", "a", 1), write("", "b", 1), write("", "c", 1), write("", "d", 1), write("Finch", "f", 1)
+	for _, id := range []string{d, c, b} {
+		up(id)
+	}
+	sees("")
+	if m := must(robin.message(chat, b)); !m.Pending {
+		t.Errorf("held back without saying so: %+v", m)
+	}
+	must(robin.Send(ctx, chat, "", "words", ""))
+	up(f)
+	sees("words | f")
+	up(a)
+	sees("words | f | a | b | c | d")
+
+	// What can't be sent, or is taken back, holds up nothing.
+	e, g, h := write("", "e", 1), write("", "g", 1), write("", "h", 1)
+	up(h)
+	p.s.FilesSpace = 1
+	up(g)
+	p.s.FilesSpace = 1 << 30
+	if m := must(robin.message(chat, g)); m.Failed == "" {
+		t.Fatalf("there was no room: %+v", m)
+	}
+	sees("words | f | a | b | c | d")
+	robin.Local = false
+	must(0, robin.TakeBack(ctx, chat, e))
+	robin.Local = true
+	sees("words | f | a | b | c | d | h")
+
+	// The listener sends several at once, and the first is the slowest.
+	robin.HTTP.Transport = &flaky{RoundTripper: http.DefaultTransport, slow: 30 * time.Millisecond}
+	write("", "i", 6*proto.PieceBytes)
+	for _, name := range []string{"j", "k", "l", "m"} {
+		write("", name, 1)
+	}
+	robin.Local = false
+	p.watch(robin)
+	eventually(t, "the rest", func() bool { return last(sam, chat).Text == "m" })
+	sees("words | f | a | b | c | d | h | i | j | k | l | m")
+}
+
+// A listener that stops, or whose app is gone, leaves a half sent file to
+// whoever comes next.
+func TestAStoppedListenerLetsGo(t *testing.T) {
+	for _, gone := range []bool{false, true} {
+		p := newPlace(t)
+		robin, _, chat := p.two()
+		robin.Local = true
+		must(robin.SendFiles(ctx, chat, "", "", "", []string{p.file("a.bin", make([]byte, 8*proto.PieceBytes))}))
+		robin.HTTP.Transport = &flaky{RoundTripper: http.DefaultTransport, slow: 150 * time.Millisecond}
+		lctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		robin.Listen(lctx, ListenOptions{}, func(e Event) error {
+			if e.Progress == nil {
+				return nil
+			}
+			if gone {
+				return errors.New("nobody reads this")
+			}
+			cancel()
+			return nil
+		})
+		if left := robin.waitingUploads(); len(left) != 1 {
+			t.Errorf("gone %v: the file is still taken", gone)
+		}
+	}
+}
+
 // With no listener running, whatever Hilltop does next sends a file that was
 // left waiting. A process that died sending one doesn't keep it.
 func TestAFileLeftWaitingGoes(t *testing.T) {
@@ -426,13 +519,13 @@ func TestWhenThereIsNoRoom(t *testing.T) {
 	if _, err := robin.Retry(ctx, chat, m.ID); code(err) != "already_sent" {
 		t.Errorf("trying again what was sent: %v", err)
 	}
-	if err := robin.TakeBack(chat, m.ID); code(err) != "already_sent" {
+	if err := robin.TakeBack(ctx, chat, m.ID); code(err) != "already_sent" {
 		t.Errorf("taking back what was sent: %v", err)
 	}
 
 	p.s.FilesSpace = 10
 	n := must(robin.SendFiles(ctx, chat, "", "Never mind", "", []string{path}))
-	if err := robin.TakeBack(chat, n.ID); err != nil {
+	if err := robin.TakeBack(ctx, chat, n.ID); err != nil {
 		t.Fatal(err)
 	}
 	if got := texts(must(robin.Messages(chat, 0, 0, ""))); strings.Contains(got, "Never mind") {

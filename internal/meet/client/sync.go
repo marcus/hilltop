@@ -409,15 +409,18 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 }
 
 // nextToSend finds what goes next: the outbox in order, then messages whose
-// files are up. Leaving comes last, once no file is still on its way, because
-// nothing can be sent after it. n is 0 for a message with files.
+// files are up, as they were written. One whose author has files from before it
+// still on their way waits for those. Leaving comes last, once no file is still
+// on its way, because nothing can be sent after it. n is 0 for a message with
+// files.
 func (c *Client) nextToSend(chat string) (n int64, op, ref string, ok bool) {
 	ok = c.Store.View(func(tx *sql.Tx) error {
 		return tx.QueryRow(`SELECT n, op, ref FROM (
-			SELECT 1 AS turn, n, op, ref FROM outbox WHERE chat=?1 AND op<>'leave'
-			UNION ALL SELECT 2, 0, 'post', entry FROM uploads WHERE chat=?1 AND state='sent'
-			UNION ALL SELECT 3, n, op, ref FROM outbox WHERE chat=?1 AND op='leave' AND NOT EXISTS(SELECT 1 FROM uploads WHERE chat=?1 AND state='waiting')
-		) ORDER BY turn, n LIMIT 1`, chat).Scan(&n, &op, &ref)
+			SELECT 1 AS turn, n AS place, n, op, ref FROM outbox WHERE chat=?1 AND op<>'leave'
+			UNION ALL SELECT 2, u.rowid, 0, 'post', u.entry FROM uploads u JOIN entries e ON e.chat=u.chat AND e.id=u.entry WHERE u.chat=?1 AND u.state='sent'
+				AND NOT EXISTS(SELECT 1 FROM uploads w JOIN entries b ON b.chat=w.chat AND b.id=w.entry WHERE w.chat=?1 AND w.state='waiting' AND w.rowid<u.rowid AND b.agent=e.agent)
+			UNION ALL SELECT 3, n, n, op, ref FROM outbox WHERE chat=?1 AND op='leave' AND NOT EXISTS(SELECT 1 FROM uploads WHERE chat=?1 AND state='waiting')
+		) ORDER BY turn, place LIMIT 1`, chat).Scan(&n, &op, &ref)
 	}) == nil
 	return
 }

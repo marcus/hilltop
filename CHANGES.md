@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- Messages with pictures or files now arrive in the order you sent them, also after you’ve been offline. When one is ready before an earlier one, it says **Waiting to send** until its turn.
+
 ## 0.12.0 · December 18, 2026
 
 - Replies now go in threads. Reply to a message and the thread opens beside the chat, with its own message box. The chat shows how many replies a message has, and a line at the end tells you when someone answers in a thread you’re part of. Tick **Also send to chat** when everyone should see your reply.

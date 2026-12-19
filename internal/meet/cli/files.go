@@ -93,6 +93,8 @@ func said(w io.Writer, m *client.Message) {
 	case m.Failed != "":
 		fmt.Fprintln(w, "Not sent. "+one(m.Failed))
 		fmt.Fprintln(w, "Try again with `retry`, or drop it with `take-back`. The message is "+short(m.ID)+".")
+	case m.Pending && len(m.Files) > 0:
+		fmt.Fprintln(w, "Waiting to send. It will go when the server can be reached, after any files you sent before it.")
 	case m.Pending:
 		fmt.Fprintln(w, "Waiting to send. It will go when the server can be reached.")
 	case !m.InChat:

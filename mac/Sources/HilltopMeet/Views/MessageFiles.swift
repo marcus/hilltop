@@ -247,16 +247,18 @@ struct Outcome: View {
                 }
             }.font(.secondaryText)
         } else if message.isOnItsWay, !message.isPlaceholder {
-            // A file takes a moment, and shows how far it is. This is for when nothing is moving.
-            let moving = message.files?.contains { store?.files.sending[$0.id] != nil } ?? false
+            // A file takes a moment, and shows how far it is. This is for when nothing is moving, as when it waits for one you sent before it.
+            let sent = store?.files.areSent(message) ?? false
+            let moving = !sent && message.files?.contains { store?.files.sending[$0.id] != nil } ?? false
             ZStack {
                 if message.files == nil || (slow || offscreen) && !moving {
                     Text("Waiting to send").font(.secondaryText).foregroundStyle(Color(theme.secondary)).transition(.opacity)
                 }
             }
-            .task {
-                try? await Task.sleep(for: .seconds(max(0, 3 + message.date.timeIntervalSinceNow)))
-                slow = true
+            .task(id: sent) {
+                slow = false
+                try? await Task.sleep(for: .seconds(sent ? 3 : max(0, 3 + message.date.timeIntervalSinceNow)))
+                if !Task.isCancelled { slow = true }
             }
         }
     }

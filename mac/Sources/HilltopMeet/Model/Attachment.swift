@@ -108,7 +108,7 @@ extension CommandSource {
     }
     public func takeBack(_ message: Message.ID, in chat: Chat.ID) async throws {
         struct Done: Decodable { var takenBack: Bool }
-        let _: Done = try await run(["take-back", chat, message])
+        let _: Done = try await run(["take-back", chat, message, "--local"])
     }
     public func picture(_ file: Attachment.ID, of message: Message.ID, in chat: Chat.ID, large: Bool, progress: @escaping @Sendable (Double) -> Void) async throws -> FreshPicture {
         try await follow(["fetch", chat, message, file, "--preview", large ? "large" : "small"], progress)

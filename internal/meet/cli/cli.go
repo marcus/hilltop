@@ -516,6 +516,8 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		if x.AlsoToChat && x.Reply == "" {
 			return usage("--also-to-chat goes with --reply. Without --reply a message is in the chat already.")
 		}
+		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM) // cut short, it lets go of its files
+		defer stop()
 		m, err := c.SendWith(ctx, a.pos[1], as, text, x)
 		if err != nil {
 			return err
@@ -527,6 +529,8 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		if err := a.need(2, "retry CHAT MESSAGE"); err != nil {
 			return err
 		}
+		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
 		m, err := c.Retry(ctx, a.pos[1], a.pos[2])
 		if err != nil {
 			return err
@@ -536,7 +540,7 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		if err := a.need(2, "take-back CHAT MESSAGE"); err != nil {
 			return err
 		}
-		if err := c.TakeBack(a.pos[1], a.pos[2]); err != nil {
+		if err := c.TakeBack(ctx, a.pos[1], a.pos[2]); err != nil {
 			return err
 		}
 		return show(map[string]bool{"taken_back": true}, func() { fmt.Fprintln(stdout, "Dropped. Nobody saw it.") })

@@ -101,7 +101,7 @@ hilltop fetch "Tiny Kart" 3fa9c2d1            # every file in that message
 hilltop fetch "Tiny Kart" 3fa9c2d1 2 --to ~/Downloads
 ```
 
-`send` copies each file into the profile first, so what goes is the file as it was at that moment. If the connection drops, a running `listen` or the next command that reaches the server sends the rest from where it stopped. Messages sent meanwhile go ahead of it, and `leave` waits for it. With `--local`, the running `listen` sends it.
+`send` copies each file into the profile first, so what goes is the file as it was at that moment. If the connection drops, a running `listen` or the next command that reaches the server sends the rest from where it stopped. Words sent meanwhile go ahead of it. Another message with files from the same member goes after it, and is `pending` until then. `leave` waits for it too. With `--local`, the running `listen` sends it.
 
 If the server won’t take a file, `send` and `retry` exit 1 and still print the message. `failed` says why.
 

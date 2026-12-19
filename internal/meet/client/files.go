@@ -715,8 +715,8 @@ func (c *Client) Retry(ctx context.Context, ref, message string) (*Message, erro
 }
 
 // TakeBack deletes a message that has not gone, and its files. Once a message
-// is sent it is everybody's.
-func (c *Client) TakeBack(ref, message string) error {
+// is sent it is everybody's. What was waiting for its files goes now.
+func (c *Client) TakeBack(ctx context.Context, ref, message string) error {
 	ch, id, err := c.waitingMessage(ref, message)
 	if err != nil {
 		return err
@@ -734,6 +734,7 @@ func (c *Client) TakeBack(ref, message string) error {
 		return err
 	}
 	c.dropFiles(ch.ID, files)
+	c.Sync(ctx, ch.ID)
 	return nil
 }
 

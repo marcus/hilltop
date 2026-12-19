@@ -190,6 +190,19 @@ import XCTest
         XCTAssertEqual(store.selected?.preview, "You: Picture")
     }
 
+    /// All of it can be there while the message still waits for one sent before it. Then nothing is moving any more.
+    func testAMessageKnowsWhenItsFilesAreThere() async throws {
+        let store = await ready(Sample.source())
+        let message = Message(id: "m", chat: "kart", at: 0, kind: "message", text: "", pending: true, files: [Attachment(id: "a", name: "a", size: 4), Attachment(id: "b", name: "b", size: 0)])
+        func went(_ file: String, _ done: Int64, _ total: Int64) async { await store.apply(.progress(.init(message: "m", file: file, done: done, total: total))) }
+        XCTAssertFalse(store.files.areSent(message), "not begun")
+        await went("a", 4, 4); XCTAssertFalse(store.files.areSent(message), "one of two")
+        await went("b", 0, 0); XCTAssertTrue(store.files.areSent(message))
+        await went("a", 2, 4); XCTAssertFalse(store.files.areSent(message), "it has to go again")
+        var words = message; words.files = nil
+        XCTAssertFalse(store.files.areSent(words))
+    }
+
     func testAFailedSendGivesTheFilesBack() async throws {
         let source = Sample.source(), store = await ready(source)
         store.attach([.file(try write("notes.txt", Data("drift".utf8)))]); await store.attached()

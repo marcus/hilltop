@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/marcus/hilltop/internal/meet/proto"
@@ -236,6 +237,11 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		err         error
 	}
 	uploads := make(chan upload, 16)
+	// Stopping lets go of what is half sent. Whoever goes on with it, or sends
+	// something after it, would otherwise wait until the claim runs out.
+	uctx, halt := context.WithCancel(ctx)
+	var going sync.WaitGroup
+	defer func() { halt(); going.Wait() }()
 	sending := map[[2]string]bool{}
 	resend := map[[2]string]again{}
 	startUploads := func() {
@@ -245,14 +251,16 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 				continue
 			}
 			sending[u] = true
+			going.Add(1)
 			go func() {
+				defer going.Done()
 				pass := func(up upload) {
 					select {
 					case uploads <- up:
-					case <-ctx.Done():
+					case <-uctx.Done():
 					}
 				}
-				err := c.upload(ctx, u[0], u[1], func(p Progress) { pass(upload{chat: u[0], entry: u[1], progress: &p}) })
+				err := c.upload(uctx, u[0], u[1], func(p Progress) { pass(upload{chat: u[0], entry: u[1], progress: &p}) })
 				pass(upload{chat: u[0], entry: u[1], err: err})
 			}()
 		}
@@ -346,6 +354,9 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 					return nil
 				})
 				for _, id := range ids {
+					if _, _, _, ok := c.nextToSend(id); !ok {
+						continue // it waits for files another process is sending
+					}
 					if ch, err := c.Store.Chat(id); err == nil && online[ch.Server] {
 						try(id, ch.Rev)
 					}
