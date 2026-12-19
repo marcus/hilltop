@@ -211,7 +211,9 @@ public actor SampleSource: ChatSource {
         for k in list[i].members.indices where list[i].members[k].mine == true && list[i].members[k].agent == agent { list[i].members[k].icon = icon }
         return changed(i)
     }
+    private(set) var renames = 0
     public func rename(_ chat: Chat.ID, to title: String) throws -> Chat {
+        renames += 1
         let i = try index(chat)
         list[i].title = title; list[i].automaticTitle = false
         return changed(i)

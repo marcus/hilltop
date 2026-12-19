@@ -10,6 +10,7 @@ enum Scenes {
         case "welcome", "join", "link": source = SampleSource()
         case "long", "long-info": source = long()
         case "many": source = many()
+        case "files": source = files()
         case "failed": source = SampleSource(shut: ChatProblem(code: "failed", message: "Your chats couldn’t be opened."))
         default: source = Sample.source(fresh: scene == "empty")
         }
@@ -35,7 +36,7 @@ enum Scenes {
             case "info-link": store.show("kart"); store.showsInfo = true; try? await Task.sleep(for: .seconds(1)); await store.open(link: Sample.link)
             case "settings-link": try? await Task.sleep(for: .seconds(1)); await store.open(link: Sample.link)
             case "left": store.show("kart"); await store.leave()
-            case "long", "many": store.show("kart")
+            case "long", "many", "files": store.show("kart")
             case "long-info": store.show("kart"); store.showsInfo = true
             default: break
             }
@@ -52,6 +53,15 @@ enum Scenes {
                 return m
             }
         }
+        return SampleSource(name: "Sam", chats: [Sample.kart] + Sample.others, messages: ["kart": talk])
+    }
+
+    /// What a friend on a Mac can send.
+    private static func files() -> SampleSource {
+        var talk = Sample.kartTalk
+        let last = talk.count - 1
+        talk[last].text = ""; talk[last].files = [Attachment(id: "corner", name: "corner.png", type: "image/png", size: 482_113, picture: true, width: 1200, height: 800)]
+        talk[last - 1].files = [Attachment(id: "laps", name: "laps-build-48.csv", size: 48_200)]
         return SampleSource(name: "Sam", chats: [Sample.kart] + Sample.others, messages: ["kart": talk])
     }
 

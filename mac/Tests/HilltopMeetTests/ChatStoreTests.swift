@@ -97,13 +97,13 @@ import XCTest
     func testRenamingIsForTheChatItWasTypedIn() async throws {
         let source = Sample.source(), store = await ready(source)
         let other = try XCTUnwrap(store.chats.first { $0.id != "kart" })
-        let head = try XCTUnwrap(store.chats.first { $0.id == "kart" }?.head)
         store.show(other.id)
         async let first: Void = store.rename("kart", to: "Kart Club"), second: Void = store.rename("kart", to: "Kart Club")
         _ = await (first, second)
         XCTAssertEqual(store.chats.first { $0.id == "kart" }?.savedTitle, "Kart Club")
         XCTAssertEqual(store.chats.first { $0.id == other.id }?.savedTitle, other.savedTitle)
-        XCTAssertEqual(store.chats.first { $0.id == "kart" }?.head, head + 1)
+        let sent = await source.renames
+        XCTAssertEqual(sent, 1)
     }
 
     func testATypedLinkWaitsUntilItIsWhole() {

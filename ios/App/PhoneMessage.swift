@@ -58,7 +58,11 @@ struct PhoneMessage: View {
 
     private var words: some View {
         VStack(alignment: .leading, spacing: 4) {
-            PhoneText(text: message.text, names: Array(Set((message.mentions ?? []).map(\.name) + chat.members.map(\.name))))
+            if !message.text.isEmpty { PhoneText(text: message.text, names: Array(Set((message.mentions ?? []).map(\.name) + chat.members.map(\.name)))) }
+            // Opening them here comes next. Until then you can at least see that something was sent.
+            ForEach(message.files ?? []) { file in
+                Label(file.name, systemImage: file.symbol).font(.secondaryText).foregroundStyle(Color(theme.secondary))
+            }
             if let failed = message.failed, !failed.isEmpty {
                 Text("Not sent. \(failed)").font(.secondaryText).foregroundStyle(Color(theme.alert))
             } else if message.pending == true, !message.id.hasPrefix("sending-") {
@@ -68,7 +72,7 @@ struct PhoneMessage: View {
     }
 
     private var spoken: String {
-        var parts = [isMe ? "You" : message.from?.label ?? "", ChatTime.clock(message.date), MessageBlock.spoken(message.text)]
+        var parts = [isMe ? "You" : message.from?.label ?? "", ChatTime.clock(message.date), MessageBlock.spoken(message.text)] + (message.files ?? []).map { $0.isPicture ? "Picture, \($0.name)" : $0.name }
         if message.pending == true { parts.append("Waiting to send") }
         if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
