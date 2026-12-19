@@ -30,12 +30,7 @@ type world struct {
 	url string
 	now time.Time
 	mu  sync.Mutex
-	// Every seat made belongs to a set of its own, as with today's apps.
-	// Otherwise it has a credential, as with those before.
-	sets bool
 }
-
-var withSets bool // what newWorld starts with
 
 func newWorld(t *testing.T) *world {
 	db, err := Open(filepath.Join(t.TempDir(), "server"))
@@ -47,7 +42,7 @@ func newWorld(t *testing.T) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := &world{t: t, s: s, now: time.Now(), sets: withSets}
+	w := &world{t: t, s: s, now: time.Now()}
 	s.Now = func() time.Time { w.mu.Lock(); defer w.mu.Unlock(); return w.now }
 	h := httptest.NewServer(s.Handler())
 	t.Cleanup(h.Close)
@@ -87,36 +82,11 @@ func (w *world) do(method, path, cred string, in, out any) (int, string, []byte)
 type who struct {
 	chat, id, cred string
 	private, key   []byte
-	me             *person // when the seat belongs to a set
-}
-
-// hash is what a seat with a credential sends to be made.
-func (p *who) hash() string {
-	if p.me != nil {
-		return ""
-	}
-	return cryptokit.Hash(p.cred)
-}
-
-// shown is what a seat that belongs to a set sends to be made.
-func (p *who) shown() string {
-	if p.me != nil {
-		return p.cred
-	}
-	return ""
 }
 
 func (w *world) newSeat(chat string, key []byte) *who {
 	priv, pub, _ := cryptokit.SigningKey()
-	p := &who{chat: chat, id: hex.EncodeToString(pub), cred: cryptokit.Token(), private: priv, key: key}
-	if w.sets {
-		p.me = newPerson(w.t, "mac")
-		if code := w.tell(p.me); code != "" {
-			w.t.Fatalf("a set of one: %s", code)
-		}
-		p.cred = p.me.shows("mac") + "." + p.id
-	}
-	return p
+	return &who{chat: chat, id: hex.EncodeToString(pub), cred: cryptokit.Token(), private: priv, key: key}
 }
 
 func (p *who) seal(purpose, id, text string) proto.Sealed {
@@ -127,7 +97,7 @@ func (p *who) seal(purpose, id, text string) proto.Sealed {
 func (w *world) start() *who {
 	w.t.Helper()
 	p := w.newSeat(cryptokit.ID(), cryptokit.Random(32))
-	if code, _, b := w.do("POST", "/v1/chats", p.shown(), proto.CreateChat{Chat: p.chat, Seat: p.id, CredentialHash: p.hash(), Card: p.seal(proto.ForCard, "", `{"person":"Robin"}`)}, nil); code != 200 {
+	if code, _, b := w.do("POST", "/v1/chats", "", proto.CreateChat{Chat: p.chat, Seat: p.id, CredentialHash: cryptokit.Hash(p.cred), Card: p.seal(proto.ForCard, "", `{"person":"Robin"}`)}, nil); code != 200 {
 		w.t.Fatalf("start: %d %s", code, b)
 	}
 	return p
@@ -149,7 +119,7 @@ func (w *world) invite(p *who, history string) []byte {
 func (w *world) join(secret []byte, p *who) (string, proto.JoinResponse) {
 	id, proof, _, _ := proto.LinkParts(secret)
 	var res proto.JoinResponse
-	_, code, _ := w.do("POST", "/v1/links/"+id+"/join", p.shown(), proto.JoinRequest{Proof: proof, Seat: p.id, CredentialHash: p.hash(), Card: p.seal(proto.ForCard, "", `{"person":"Guest"}`)}, &res)
+	_, code, _ := w.do("POST", "/v1/links/"+id+"/join", "", proto.JoinRequest{Proof: proof, Seat: p.id, CredentialHash: cryptokit.Hash(p.cred), Card: p.seal(proto.ForCard, "", `{"person":"Guest"}`)}, &res)
 	return code, res
 }
 

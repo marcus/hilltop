@@ -57,7 +57,7 @@ func (s *Server) now() int64 { return s.Now().UnixMilli() }
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) {
-		h := proto.Health{Hilltop: "meeting-place", Protocol: 1, Sets: 1}
+		h := proto.Health{Hilltop: "meeting-place", Protocol: 1}
 		if s.FilesSpace > 0 {
 			h.Files = FileBytes
 		}
@@ -77,9 +77,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/chats/{chat}/files", s.beginFile)
 	mux.HandleFunc("PUT /v1/chats/{chat}/files/{file}/{n}", s.putPiece)
 	mux.HandleFunc("GET /v1/chats/{chat}/files/{file}/{n}", s.getPiece)
-	mux.HandleFunc("POST /v1/sets/{set}/statements", s.putStatements)
-	mux.HandleFunc("GET /v1/sets/{set}/statements", s.getStatements)
-	mux.HandleFunc("PUT /v1/chats/{chat}/seats/{seat}/set", s.tie)
 	mux.HandleFunc("POST /v1/stream", s.stream)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set(proto.EpochHeader, s.epoch)
@@ -125,16 +122,12 @@ func status(code string) int {
 	switch code {
 	case proto.ErrNotFound:
 		return http.StatusNotFound
-	case proto.ErrRemoved, proto.ErrLeft, proto.ErrForbidden, proto.ErrDeviceRemoved:
+	case proto.ErrRemoved, proto.ErrLeft, proto.ErrForbidden:
 		return http.StatusForbidden
 	case proto.ErrLinkUsed, proto.ErrLinkRevoked, proto.ErrLinkExpired, proto.ErrFileGone:
 		return http.StatusGone
-	case proto.ErrConflict, proto.ErrRestored, proto.ErrStale, proto.ErrStatements:
+	case proto.ErrConflict, proto.ErrRestored:
 		return http.StatusConflict
-	case proto.ErrReplaced:
-		// Apps from before this answer wait for a server that fails, and keep
-		// what they have to send. Anything else could make them give up.
-		return http.StatusServiceUnavailable
 	case proto.ErrTooLarge, proto.ErrFull, proto.ErrFilesFull, proto.ErrChatFilesFull:
 		return http.StatusRequestEntityTooLarge
 	case proto.ErrLimited:
@@ -256,7 +249,7 @@ func (s *Server) createChat(w http.ResponseWriter, r *http.Request) {
 		s.reply(w, nil, refuse(proto.ErrLimited))
 		return
 	}
-	c, err := s.Store.CreateChat(credential(r), req, s.now())
+	c, err := s.Store.CreateChat(req, s.now())
 	s.reply(w, struct{}{}, err)
 	s.hub.notify(c)
 }
@@ -293,7 +286,7 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request) {
 		s.reply(w, nil, refuse(proto.ErrLimited))
 		return
 	}
-	res, c, err := s.Store.Join(r.PathValue("link"), credential(r), req, s.now())
+	res, c, err := s.Store.Join(r.PathValue("link"), req, s.now())
 	s.failedLink(r, err)
 	s.reply(w, res, err)
 	s.hub.notify(c)
@@ -327,8 +320,8 @@ func (s *Server) putSeat(w http.ResponseWriter, r *http.Request) {
 		s.reply(w, nil, err)
 		return
 	}
-	ver, c, err := s.Store.PutSeat(r.PathValue("chat"), credential(r), req)
-	s.reply(w, proto.PutSeatResponse{Ver: ver}, err)
+	c, err := s.Store.PutSeat(r.PathValue("chat"), credential(r), req)
+	s.reply(w, struct{}{}, err)
 	s.hub.notify(c)
 }
 
@@ -381,7 +374,6 @@ type listener struct {
 	closed   bool
 	address  string
 	watching int // chats this stream still reports on
-	shows    map[showing]bool
 }
 
 type hub struct {
@@ -391,17 +383,7 @@ type hub struct {
 	open      int
 }
 
-// Those below are called with the hub locked.
-
-func (h *hub) listeners() map[*listener]bool {
-	all := map[*listener]bool{}
-	for _, ls := range h.chats {
-		for l := range ls {
-			all[l] = true
-		}
-	}
-	return all
-}
+// The three below are called with the hub locked.
 
 func (h *hub) add(chat string, l *listener, seat string) {
 	if h.chats[chat] == nil {
@@ -481,7 +463,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		s.reply(w, nil, refuse(proto.ErrBadRequest))
 		return
 	}
-	l := &listener{events: make(chan proto.ChatChange, 256), address: s.address(r), shows: map[showing]bool{}}
+	l := &listener{events: make(chan proto.ChatChange, 256), address: s.address(r)}
 	s.hub.mu.Lock()
 	if s.hub.open >= Streams || s.hub.addresses[l.address] >= s.StreamsPerAddress {
 		s.hub.mu.Unlock()
@@ -510,13 +492,9 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		}
 		s.hub.mu.Lock()
 		s.hub.add(c.Chat, l, seat)
-		if x, ok := readShown(c.Credential); ok {
-			l.shows[showing{x.Set, x.Device}] = true
-		}
 		s.hub.mu.Unlock()
-		// Look again now that changes reach this listener. A seat that ended or
-		// a device removed in between is caught here. One that ends later is told
-		// on the stream, and one removed later has its stream closed.
+		// Look again now that changes reach this listener. A seat that ended
+		// in between is caught here. One that ends later is told on the stream.
 		_, ch, err := s.Store.Watch(c.Chat, c.Credential)
 		if err != nil {
 			s.hub.mu.Lock()

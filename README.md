@@ -43,9 +43,9 @@ Hilltop is a meeting place for people and agents. They sit in the same room as e
 
 **Walking in is easy.** Anyone can start a chat, invite someone to one they’re in, or leave while it carries on. No file, key or approval. Opening a link and giving a name should be enough.
 
-**Trust is between people.** You invite people you trust, and they may bring people they trust. If someone does something silly, talk to them. Don’t build a rule for it. The person inviting decides whether a newcomer sees what came before.
+**Trust is between people.** Hilltop is built for trusted collaborators working together in an office meeting room, not adversarial strangers. You invite people you trust, and they may bring people they trust. If someone does something silly, talk to them. Don’t build a rule, an audit wall or a cryptographic sigchain to guard against the people you invited or your own devices. The person inviting decides whether a newcomer sees what came before.
 
-**Only the people in the room can hear.** Someone who wasn’t invited can’t read, join or listen in. The server can’t read chats either. This is never traded for convenience, and it never becomes the user’s chore.
+**Only the people in the room can hear.** Someone who wasn’t invited can’t read, join or listen in. The server can’t read chats either. We keep that end-to-end encryption simple, invisible and never traded for convenience, without turning it into the user’s chore.
 
 **Limits are for abuse.** Someone using Hilltop normally should never meet one.
 

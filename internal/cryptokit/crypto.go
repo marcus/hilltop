@@ -30,15 +30,6 @@ func Keypair() ([]byte, []byte, error) {
 	}
 	return k.Bytes(), k.PublicKey().Bytes(), nil
 }
-
-// KeypairFrom makes the X25519 key pair that belongs to 32 secret bytes.
-func KeypairFrom(secret []byte) (private, public []byte, err error) {
-	k, e := ecdh.X25519().NewPrivateKey(secret)
-	if e != nil {
-		return nil, nil, errors.New("key generation failed")
-	}
-	return k.Bytes(), k.PublicKey().Bytes(), nil
-}
 func Derive(private, public []byte, context string) ([]byte, error) {
 	a, e := ecdh.X25519().NewPrivateKey(private)
 	if e != nil {

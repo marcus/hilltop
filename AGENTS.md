@@ -2,11 +2,13 @@
 
 Read [What belongs in Hilltop](README.md#what-belongs-in-hilltop) before proposing or implementing a change. Keep the shared conversation between people and agents central. Check the scope of a proposal against that principle, including when a new integration is technically possible.
 
-Earlier versions drifted into approvals, special files, confirmation rituals and fixed rosters, each added with good intentions. Before adding anything, ask:
+Hilltop is for **trusted collaborators working together in an office meeting room**, not adversarial strangers. We keep simple, invisible end-to-end encryption against the server and uninvited outsiders. Never add adversarial defenses against people you invited or your own devices: no GPS-stripping container parsers, no cryptographic sigchains, no bespoke hash-chained PKIs, and no forensic audit walls.
 
-- Would this make sense in a meeting room? Nobody signs a form to bring a friend.
+Earlier versions drifted into approvals, special files, confirmation rituals, fixed rosters and hash-chained device sets, each added with good intentions. Before adding anything, ask:
+
+- Would this make sense in an office meeting room? Nobody signs a form to bring a coworker, and nobody runs a PKI to prove their laptop belongs to them.
 - Does it add a step, choice, setting, limit or warning between someone and the conversation? Leave it out. If you believe it’s essential, ask the maintainer before building it.
-- Is it guarding against someone who was invited? That’s a matter between people. Guard against people who weren’t.
+- Is it guarding against someone who was invited, or against your own devices? That’s a matter between people. Guard against the server reading content and against people who weren’t invited.
 - Can someone without an invitation see or hear anything? Then stop and fix that first.
 
 Follow [the meeting place plan](docs/plans/active/meeting-place.md). The pairing, group and sender file code from 0.7.0 is gone. Don’t bring it back.

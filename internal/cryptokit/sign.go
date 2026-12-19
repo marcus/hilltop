@@ -15,12 +15,6 @@ func SigningKey() (private, public []byte, err error) {
 	return priv, pub, nil
 }
 
-// SigningKeyFrom makes the Ed25519 key that belongs to 32 secret bytes.
-func SigningKeyFrom(secret []byte) (private, public []byte) {
-	priv := ed25519.NewKeyFromSeed(secret)
-	return priv, priv.Public().(ed25519.PublicKey)
-}
-
 func Sign(private, message []byte) ([]byte, error) {
 	if len(private) != ed25519.PrivateKeySize {
 		return nil, errors.New("invalid signing key")

@@ -12,21 +12,6 @@ import (
 const (
 	// One address starting chats in bulk to fill the disk.
 	NewChatsPerHour = 120
-	// One address making up people in bulk to fill the disk. Every installation
-	// is one, and a whole office may update its apps in the same hour.
-	NewSetsPerHour = 600
-	// One set doing so with statements, or making each request about it slow with
-	// devices it has had. Either would take a person a lifetime. Past them, a
-	// statement that takes a device off the list still fits.
-	SetBytes       = 8 << 20
-	SetDevicesEver = 1000
-	// What a restored server is brought at once, which is usually all of them.
-	StatementsBytes = 16 << 20
-	// One request keeping everyone else waiting while its signatures are checked.
-	// A person never comes near it, and more can come in another request.
-	StatementsPerRequest = 1000
-	// A person's set and those that became part of it, named in one request.
-	ShowsPerRequest = 16
 	// Guessing link IDs or proofs. A real guest with a mistyped link fails once.
 	FailedLinksPerTenMinutes = 30
 	// One chat used as free storage. Counts log entries and link notes.

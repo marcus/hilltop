@@ -24,21 +24,20 @@ import (
 // removed is refused by the very next call.
 type Store interface {
 	Epoch() (epoch, prev string, err error)
-	CreateChat(cred string, r proto.CreateChat, now int64) (Change, error)
+	CreateChat(r proto.CreateChat, now int64) (Change, error)
 	AddLink(chat, cred string, l proto.CreateLink, now int64) (Change, error)
 	RevokeLink(chat, cred, link string) (Change, error)
 	Look(link, proofHash string, now int64) (proto.LookResponse, error)
-	Join(link, cred string, r proto.JoinRequest, now int64) (proto.JoinResponse, Change, error)
+	Join(link string, r proto.JoinRequest, now int64) (proto.JoinResponse, Change, error)
 	Log(chat, cred string, after int64) (proto.LogResponse, error)
 	Post(chat, cred string, r proto.PostRequest, now int64) (int64, Change, error)
 	State(chat, cred string, now int64) (proto.StateResponse, error)
-	PutSeat(chat, cred string, r proto.PutSeat) (ver int64, c Change, err error)
+	PutSeat(chat, cred string, r proto.PutSeat) (Change, error)
 	EndSeat(chat, cred, target string, sig []byte, now int64) (Change, error)
 	Replay(chat, cred string, entries []proto.Entry, now int64) (Change, error)
 	Watch(chat, cred string) (seat string, c Change, err error)
 	Sweep(now int64) error
 	FileStore
-	SetStore
 	Close() error
 }
 
@@ -87,9 +86,13 @@ func Open(dir string) (*DB, error) {
 		return nil, errors.New("cannot open the server database")
 	}
 	db.SetMaxOpenConns(1)
-	if err := prepare(db); err != nil {
+	if _, err := db.Exec(schema + fileSchema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("cannot prepare the server database: %w", err)
+	}
+	if _, err := db.Exec(`INSERT OR IGNORE INTO meta VALUES('epoch', ?)`, cryptokit.ID()); err != nil {
+		db.Close()
+		return nil, err
 	}
 	_ = os.Chmod(path, 0600)
 	// Files live beside the database. A snapshot copies only the database.
@@ -133,37 +136,21 @@ type seat struct {
 	from    int64
 	state   string
 	invited string
-	device  string // marks the calling device, when the seat belongs to a set
 }
 
-// member finds the seat a caller may use: one that belongs to the set the
-// caller shows, if that lists the calling device, or one whose credential it
-// has. Every request about a chat comes through here. Every refusal for a chat
-// the caller has no seat in is the same not_found, whether or not the chat
-// exists. What is wrong with a set is said before the chat is looked at.
+// member finds the seat a credential proves. Every refusal for a chat the
+// caller has no seat in is the same not_found, whether or not the chat exists.
 func member(tx *sql.Tx, chat, cred string) (seat, error) {
 	var s seat
-	if !proto.ValidID(chat, 16) {
+	if !proto.ValidID(chat, 16) || !proto.ValidID(cred, 32) {
 		return s, refuse(proto.ErrNotFound)
 	}
-	const find = `SELECT id, from_pos, state, invited_by, owner FROM seats WHERE chat=? AND `
-	var owner string
-	if x, ok := readShown(cred); ok {
-		if _, err := listed(tx, x.Set, x.Device); err != nil {
-			return s, err
-		}
-		if tx.QueryRow(find+`id=?`, chat, x.Seat).Scan(&s.id, &s.from, &s.state, &s.invited, &owner) != nil || owner != x.Owner(chat) {
-			return seat{}, refuse(proto.ErrNotFound)
-		}
-		s.device = x.Mark(x.Device, chat)
-	} else if !proto.ValidID(cred, 32) || tx.QueryRow(find+`cred_hash=?`, chat, cryptokit.Hash(cred)).Scan(&s.id, &s.from, &s.state, &s.invited, &owner) != nil {
+	err := tx.QueryRow(`SELECT id, from_pos, state, invited_by FROM seats WHERE chat=? AND cred_hash=?`, chat, cryptokit.Hash(cred)).Scan(&s.id, &s.from, &s.state, &s.invited)
+	if err != nil {
 		return s, refuse(proto.ErrNotFound)
 	}
 	if s.state != "in" {
 		return s, refuse(s.state)
-	}
-	if owner != "" && s.device == "" {
-		return s, refuse(proto.ErrReplaced)
 	}
 	return s, nil
 }
@@ -197,18 +184,14 @@ func validSealed(s proto.Sealed, max int) bool {
 	return s.K > 0 && len(s.C) > 0 && len(s.C) <= max && len(s.S) == 64
 }
 
-func (d *DB) CreateChat(cred string, r proto.CreateChat, now int64) (c Change, err error) {
-	if !proto.ValidID(r.Chat, 16) || !proto.ValidID(r.Seat, 32) || !validSealed(r.Card, CardBytes) || !proto.Signed(r.Card, proto.ForCard, r.Chat, r.Seat, "") {
+func (d *DB) CreateChat(r proto.CreateChat, now int64) (c Change, err error) {
+	if !proto.ValidID(r.Chat, 16) || !proto.ValidID(r.Seat, 32) || !proto.ValidID(r.CredentialHash, 32) || !validSealed(r.Card, CardBytes) || !proto.Signed(r.Card, proto.ForCard, r.Chat, r.Seat, "") {
 		return c, refuse(proto.ErrBadRequest)
 	}
 	err = d.tx(func(tx *sql.Tx) error {
-		newHash, owner, err := newcomer(tx, r.Chat, r.Seat, cred, r.CredentialHash)
-		if err != nil {
-			return err
-		}
-		var hash, oldOwner string
-		switch e := tx.QueryRow(`SELECT cred_hash, owner FROM seats WHERE chat=? AND id=?`, r.Chat, r.Seat).Scan(&hash, &oldOwner); {
-		case e == nil && hash == newHash && oldOwner == owner:
+		var hash string
+		switch e := tx.QueryRow(`SELECT cred_hash FROM seats WHERE chat=? AND id=?`, r.Chat, r.Seat).Scan(&hash); {
+		case e == nil && hash == r.CredentialHash:
 			c = heads(tx, r.Chat) // the same request again
 			return nil
 		case e == nil:
@@ -226,7 +209,7 @@ func (d *DB) CreateChat(cred string, r proto.CreateChat, now int64) (c Change, e
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(`INSERT INTO seats(chat,id,cred_hash,owner,from_pos,invited_by,joined,card,state) VALUES(?,?,?,?,?,'',?,?,'in')`, r.Chat, r.Seat, newHash, owner, pos, pos, card)
+		_, err = tx.Exec(`INSERT INTO seats(chat,id,cred_hash,from_pos,invited_by,joined,card,state) VALUES(?,?,?,?,'',?,?,'in')`, r.Chat, r.Seat, r.CredentialHash, pos, pos, card)
 		c = heads(tx, r.Chat)
 		return err
 	})
@@ -254,7 +237,7 @@ func (d *DB) AddLink(chat, cred string, l proto.CreateLink, now int64) (c Change
 		if tx.QueryRow(`SELECT bytes FROM chats WHERE id=?`, chat).Scan(&used); used+int64(len(l.Note)) > ChatBytes {
 			return refuse(proto.ErrFull)
 		}
-		if _, err := tx.Exec(`INSERT INTO links(id,chat,proof_hash,note,made_by,history,expires,state,device) VALUES(?,?,?,?,?,?,?,'open',?)`, l.ID, chat, l.ProofHash, l.Note, s.id, l.History, now+LinkLife.Milliseconds(), s.device); err != nil {
+		if _, err := tx.Exec(`INSERT INTO links(id,chat,proof_hash,note,made_by,history,expires,state) VALUES(?,?,?,?,?,?,?,'open')`, l.ID, chat, l.ProofHash, l.Note, s.id, l.History, now+LinkLife.Milliseconds()); err != nil {
 			return err
 		}
 		_, err = tx.Exec(`UPDATE chats SET rev=rev+1, bytes=bytes+? WHERE id=?`, len(l.Note), chat)
@@ -289,16 +272,16 @@ func (d *DB) RevokeLink(chat, cred, link string) (c Change, err error) {
 }
 
 type link struct {
-	chat, proof, madeBy, history, state, usedBy, device string
-	note                                                []byte
-	expires                                             int64
+	chat, proof, madeBy, history, state, usedBy string
+	note                                        []byte
+	expires                                     int64
 }
 
 // openLink finds a link and settles whether it has expired. A wrong proof
 // looks exactly like a link that never existed.
 func openLink(tx *sql.Tx, id, proofHash string, now int64) (link, error) {
 	var l link
-	if !proto.ValidID(id, 16) || tx.QueryRow(`SELECT chat, proof_hash, note, made_by, history, expires, state, used_by, device FROM links WHERE id=?`, id).Scan(&l.chat, &l.proof, &l.note, &l.madeBy, &l.history, &l.expires, &l.state, &l.usedBy, &l.device) != nil || l.proof != proofHash {
+	if !proto.ValidID(id, 16) || tx.QueryRow(`SELECT chat, proof_hash, note, made_by, history, expires, state, used_by FROM links WHERE id=?`, id).Scan(&l.chat, &l.proof, &l.note, &l.madeBy, &l.history, &l.expires, &l.state, &l.usedBy) != nil || l.proof != proofHash {
 		return l, refuse(proto.ErrNotFound)
 	}
 	if l.state == "open" && now >= l.expires {
@@ -334,8 +317,8 @@ func (d *DB) Look(id, proofHash string, now int64) (r proto.LookResponse, err er
 	return proto.LookResponse{Chat: l.chat, Note: l.note, Expires: l.expires}, nil
 }
 
-func (d *DB) Join(id, cred string, r proto.JoinRequest, now int64) (res proto.JoinResponse, c Change, err error) {
-	if !proto.ValidID(r.Seat, 32) || !validSealed(r.Card, CardBytes) {
+func (d *DB) Join(id string, r proto.JoinRequest, now int64) (res proto.JoinResponse, c Change, err error) {
+	if !proto.ValidID(r.Seat, 32) || !proto.ValidID(r.CredentialHash, 32) || !validSealed(r.Card, CardBytes) {
 		return res, c, refuse(proto.ErrBadRequest)
 	}
 	var l link
@@ -352,13 +335,9 @@ func (d *DB) Join(id, cred string, r proto.JoinRequest, now int64) (res proto.Jo
 		if err != nil {
 			return err
 		}
-		newHash, owner, err := newcomer(tx, l.chat, r.Seat, cred, r.CredentialHash)
-		if err != nil {
-			return err
-		}
 		if l.state == "used" && l.usedBy == r.Seat {
-			var hash, was, state string
-			if tx.QueryRow(`SELECT cred_hash, owner, from_pos, state FROM seats WHERE chat=? AND id=?`, l.chat, r.Seat).Scan(&hash, &was, &res.From, &state) == nil && hash == newHash && was == owner && state == "in" {
+			var hash, state string
+			if tx.QueryRow(`SELECT cred_hash, from_pos, state FROM seats WHERE chat=? AND id=?`, l.chat, r.Seat).Scan(&hash, &res.From, &state) == nil && hash == r.CredentialHash && state == "in" {
 				res.Chat, res.InvitedBy = l.chat, l.madeBy
 				return nil // the same join again, after a lost response
 			}
@@ -367,7 +346,7 @@ func (d *DB) Join(id, cred string, r proto.JoinRequest, now int64) (res proto.Jo
 			return linkRefusal(l.state)
 		}
 		var n int
-		if tx.QueryRow(`SELECT COUNT(*) FROM seats WHERE chat=? AND (id=? OR cred_hash=?)`, l.chat, r.Seat, newHash).Scan(&n); n > 0 {
+		if tx.QueryRow(`SELECT COUNT(*) FROM seats WHERE chat=? AND (id=? OR cred_hash=?)`, l.chat, r.Seat, r.CredentialHash).Scan(&n); n > 0 {
 			return refuse(proto.ErrConflict)
 		}
 		pos, err := appendLog(tx, l.chat, proto.Entry{ID: cryptokit.ID(), Kind: proto.Joined, Seat: r.Seat, By: l.madeBy, At: now}, true)
@@ -382,7 +361,7 @@ func (d *DB) Join(id, cred string, r proto.JoinRequest, now int64) (res proto.Jo
 			}
 		}
 		card, _ := json.Marshal(r.Card)
-		if _, err := tx.Exec(`INSERT INTO seats(chat,id,cred_hash,owner,from_pos,invited_by,joined,card,state,through) VALUES(?,?,?,?,?,?,?,?,'in',?)`, l.chat, r.Seat, newHash, owner, from, l.madeBy, pos, card, l.device); err != nil {
+		if _, err := tx.Exec(`INSERT INTO seats(chat,id,cred_hash,from_pos,invited_by,joined,card,state) VALUES(?,?,?,?,?,?,?,'in')`, l.chat, r.Seat, r.CredentialHash, from, l.madeBy, pos, card); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE links SET state='used', used_by=?, note=NULL WHERE id=?`, r.Seat, id); err != nil {
@@ -504,12 +483,9 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 		if err := tx.QueryRow(`SELECT head, rev, base FROM chats WHERE id=?`, chat).Scan(&r.Head, &r.Rev, &r.Base); err != nil {
 			return err
 		}
-		if err := tx.QueryRow(`SELECT ver FROM seats WHERE chat=? AND id=?`, chat, s.id).Scan(&r.Ver); err != nil {
-			return err
-		}
 		r.Seat, r.From, r.Eldest = s.id, s.from, eldest(tx, chat)
 		// Seats that ended before this one could see are none of its business.
-		rows, err := tx.Query(`SELECT id, card, marker, invited_by, joined, state, CASE WHEN invited_by=?1 THEN through ELSE '' END FROM seats WHERE chat=?2 AND (state='in' OR ended>=?3) ORDER BY joined`, s.id, chat, s.from)
+		rows, err := tx.Query(`SELECT id, card, marker, invited_by, joined, state FROM seats WHERE chat=? AND (state='in' OR ended>=?) ORDER BY joined`, chat, s.from)
 		if err != nil {
 			return err
 		}
@@ -517,7 +493,7 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 		for rows.Next() {
 			var x proto.Seat
 			var card, marker []byte
-			if err := rows.Scan(&x.ID, &card, &marker, &x.InvitedBy, &x.Joined, &x.State, &x.Through); err != nil {
+			if err := rows.Scan(&x.ID, &card, &marker, &x.InvitedBy, &x.Joined, &x.State); err != nil {
 				return err
 			}
 			if len(card) > 0 {
@@ -534,14 +510,14 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 			return err
 		}
 		// Open links belong to the chat's details. Finished ones matter only to their maker.
-		lr, err := tx.Query(`SELECT id, made_by, history, expires, state, used_by, CASE WHEN made_by=?2 THEN device ELSE '' END FROM links WHERE chat=?1 AND (state='open' OR made_by=?2) ORDER BY expires`, chat, s.id)
+		lr, err := tx.Query(`SELECT id, made_by, history, expires, state, used_by FROM links WHERE chat=? AND (state='open' OR made_by=?) ORDER BY expires`, chat, s.id)
 		if err != nil {
 			return err
 		}
 		defer lr.Close()
 		for lr.Next() {
 			var l proto.Link
-			if err := lr.Scan(&l.ID, &l.MadeBy, &l.History, &l.Expires, &l.State, &l.UsedBy, &l.Device); err != nil {
+			if err := lr.Scan(&l.ID, &l.MadeBy, &l.History, &l.Expires, &l.State, &l.UsedBy); err != nil {
 				return err
 			}
 			r.Links = append(r.Links, l)
@@ -551,17 +527,11 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 	return
 }
 
-func (d *DB) PutSeat(chat, cred string, r proto.PutSeat) (ver int64, c Change, err error) {
+func (d *DB) PutSeat(chat, cred string, r proto.PutSeat) (c Change, err error) {
 	err = d.tx(func(tx *sql.Tx) error {
 		s, err := member(tx, chat, cred)
 		if err != nil {
 			return err
-		}
-		if err := tx.QueryRow(`UPDATE seats SET ver=ver+1 WHERE chat=? AND id=? RETURNING ver`, chat, s.id).Scan(&ver); err != nil {
-			return err
-		}
-		if r.On != nil && *r.On != ver-1 {
-			return refuse(proto.ErrStale) // another of this person's devices was first
 		}
 		if r.Card != nil {
 			if !validSealed(*r.Card, CardBytes) || !proto.Signed(*r.Card, proto.ForCard, chat, s.id, "") {
@@ -786,6 +756,44 @@ func (d *DB) Replay(chat, cred string, entries []proto.Entry, now int64) (c Chan
 	})
 	d.ended(c, err)
 	return
+}
+
+// endGuest ends a seat that was let in since the server was restored, if it is
+// still in, and those it let in since. Nobody signs this, because it is the
+// server that learned it.
+func endGuest(tx *sql.Tx, chat, guest, host string, now int64) (c Change, err error) {
+	rows, err := tx.Query(`WITH RECURSIVE g(id, by) AS (
+		SELECT id, invited_by FROM seats WHERE chat=?1 AND id=?2
+		UNION SELECT s.id, s.invited_by FROM seats s JOIN g ON s.invited_by=g.id WHERE s.chat=?1 AND s.joined>(SELECT base FROM chats WHERE id=?1)
+	) SELECT g.id, g.by FROM g JOIN seats s ON s.chat=?1 AND s.id=g.id WHERE s.state='in'`, chat, guest)
+	if err != nil {
+		return c, err
+	}
+	var all [][2]string
+	for rows.Next() {
+		var x [2]string
+		if err := rows.Scan(&x[0], &x[1]); err != nil {
+			rows.Close()
+			return c, err
+		}
+		all = append(all, x)
+	}
+	if err := rows.Close(); err != nil {
+		return c, err
+	}
+	var ended []string
+	for _, x := range all {
+		if c, err = end(tx, chat, x[0], x[1], nil, now); err != nil {
+			return c, err
+		}
+		if c.Deleted {
+			return c, nil
+		}
+		ended = append(ended, x[0])
+	}
+	c = heads(tx, chat)
+	c.Ended, c.Reason = ended, proto.Removed
+	return c, nil
 }
 
 func (d *DB) Watch(chat, cred string) (id string, c Change, err error) {
