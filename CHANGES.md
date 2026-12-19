@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+## 0.14.0 · December 19, 2026
+
 - Send pictures and files from your iPhone. Tap **+** for your photos, the camera or **Files**, or paste one. They wait above your message until you send it, in a chat or a thread. Pictures open full screen, other files open in a preview, and you can save or share both.
 - If a message from your iPhone couldn’t be sent, it says why and offers **Try Again** and **Delete**. If you leave Hilltop while a file is going, it gets about half a minute more, and the rest goes when you’re back.
 - A photo in an iPhone’s own format keeps the time it was taken when you send it, so a saved copy lands on the right day. Nothing else the camera wrote goes along.
