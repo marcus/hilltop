@@ -67,6 +67,8 @@ public struct ChatCommands: Commands {
             Button("Bring an Agent…") { add(.agent) }.keyboardShortcut("b", modifiers: [.command, .shift]).disabled(!active)
             Button(store.showsInfo ? "Hide Chat Info" : "Show Chat Info") { openWindow(id: "main"); store.showsInfo.toggle() }.keyboardShortcut("i").disabled(chat == nil)
             Divider()
+            Button(chat?.agentsPaused == true ? "Resume Agents" : "Pause Agents") { if let chat { store.setPaused(chat.id, chat.agentsPaused != true) } }
+                .keyboardShortcut("p", modifiers: [.command, .shift]).disabled(chat?.canPauseAgents != true)
             Button(chat?.isPinned == true ? "Unpin Chat" : "Pin Chat") { if let chat { store.setPinned(chat.id, !chat.isPinned) } }.disabled(chat == nil)
             Button(chat?.isUnread == true ? "Mark as Read" : "Mark as Unread") { if let chat { store.setRead(chat.id, chat.isUnread) } }
                 .keyboardShortcut("u", modifiers: [.command, .shift]).disabled(!active)

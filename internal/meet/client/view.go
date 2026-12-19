@@ -33,6 +33,7 @@ type ChatView struct {
 	LastAt         int64    `json:"last_at,omitempty"`
 	Changed        int64    `json:"changed"`           // goes up whenever the chat changes, so an older summary can be told from a newer one
 	Offline        bool     `json:"offline,omitempty"` // the server could not be reached just now
+	AgentsPaused   bool     `json:"agents_paused,omitempty"`
 }
 
 type Member struct {
@@ -70,7 +71,7 @@ type Message struct {
 	Chat     string   `json:"chat"`
 	Pos      int64    `json:"pos,omitempty"`
 	At       int64    `json:"at"`
-	Kind     string   `json:"kind"` // message, joined, left, removed, title, agent, unknown, unverified
+	Kind     string   `json:"kind"` // message, joined, left, removed, title, agent, pause, unknown, unverified
 	From     *Author  `json:"from,omitempty"`
 	Text     string   `json:"text"`
 	Mentions []Author `json:"mentions,omitempty"`
@@ -388,6 +389,13 @@ func (r *roster) message(tx *sql.Tx, e entryRow) Message {
 		} else {
 			m.Text = label + " joined"
 		}
+	case "pause":
+		did := " resumed agents"
+		if b.Action == paused {
+			did = " paused agents"
+		}
+		m.From = r.author(e.seat, e.agent)
+		m.Text = m.From.Label + did
 	case "unknown":
 		m.Text = "Update Hilltop to see this"
 	default:
@@ -480,6 +488,8 @@ type CatchUp struct {
 	More     bool      `json:"more"` // there is more unread: run it again
 	ReadTo   int64     `json:"read_to"`
 	Offline  bool      `json:"offline,omitempty"`
+	// While agents are paused in the chat, only a mention wakes one.
+	AgentsPaused bool `json:"agents_paused,omitempty"`
 }
 
 // CatchUp returns what is unread and, unless peek, moves the marker past it.
@@ -497,12 +507,13 @@ func (c *Client) CatchUp(ctx context.Context, ref, as string, peek bool, limit i
 	}
 	var who, title string
 	var pos, old int64
+	var pausedNow bool
 	if err := c.Store.View(func(tx *sql.Tx) error {
 		r, err := loadRoster(tx, ch)
 		if err != nil {
 			return err
 		}
-		title = r.displayTitle()
+		title, pausedNow = r.displayTitle(), agentsPaused(tx, ch.ID)
 		who, err = actor(tx, ch, as)
 		pos, old = markerOf(tx, ch.ID, who)
 		return err
@@ -514,7 +525,7 @@ func (c *Client) CatchUp(ctx context.Context, ref, as string, peek bool, limit i
 	if err != nil {
 		return nil, err
 	}
-	out := &CatchUp{Chat: ch.ID, Title: title, As: who, Offline: offline, ReadTo: pos}
+	out := &CatchUp{Chat: ch.ID, Title: title, As: who, Offline: offline, ReadTo: pos, AgentsPaused: pausedNow}
 	if out.As == "" {
 		out.As = ch.Person
 	}
@@ -551,7 +562,7 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 		if err != nil {
 			return err
 		}
-		v.Title = r.displayTitle()
+		v.Title, v.AgentsPaused = r.displayTitle(), agentsPaused(tx, ch.ID)
 		for _, m := range r.members() {
 			if m.State == "in" {
 				v.Members = append(v.Members, m)

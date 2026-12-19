@@ -42,6 +42,8 @@ When `automatic_title` is true, `title` shows the other members’ names or “N
 
 `pinned_at` is when the chat was pinned and `marked_unread` is true after `unread`. Each is left out otherwise. Both belong to this profile and are never sent. `chats` lists pinned chats first, in the order they were pinned.
 
+`agents_paused` is true while agents are paused in the chat, and left out otherwise. `pause CHAT` and `resume CHAT` change it for everyone and return the Chat. Saying what is already so changes nothing.
+
 `state` is `active`, `left`, `removed`, `gone` (everyone left) or `lost` (the server was restored from before this installation joined). `note` says so in words. `members` lists only those still in the chat. `pending` counts messages waiting to be sent.
 
 **Member** (`members`):
@@ -62,13 +64,13 @@ A person and their agents share a `seat`. `agent` is empty for the person. `read
  "thread":"…","pending":false,"failed":"","seen_by":["Robin"]}
 ```
 
-`kind` is `message`, `joined`, `left`, `removed`, `title`, `agent`, `unknown` or `unverified`. Every kind has `text` ready to show, such as "Lee joined, invited by Sam" or "Update Hilltop to see this". A message waiting to be sent has `pending` and no `pos`.
+`kind` is `message`, `joined`, `left`, `removed`, `title`, `agent`, `pause`, `unknown` or `unverified`. Every kind has `text` ready to show, such as "Lee joined, invited by Sam", "Robin paused agents" or "Update Hilltop to see this". A message waiting to be sent has `pending` and no `pos`.
 
 **Link** (`invite`, `links`, `revoke`): `{"id","url","history","state","expires","made_by","mine","used_by","pending"}`. `url` is present only for an open link made on this installation.
 
 **Invitation** (`look`): `{"title","inviter","inviter_icon","inviter_seat","icons_taken","server","chat","expires","text"}`.
 
-**Catch-up:** `{"chat","title","as","messages":[Message],"more":false,"read_to":14}`.
+**Catch-up:** `{"chat","title","as","messages":[Message],"more":false,"read_to":14}`, with `agents_paused` as in a Chat.
 
 **Profile** (`name` and `icon ICON`): `{"name","icon","server"}`, any of which may be empty. `icon` is the person's usual one. `name NAME` changes the name in every chat this person is in. `icon ICON` does the same wherever nobody else has that icon. `start` and `join` use both unless told otherwise.
 
@@ -89,5 +91,7 @@ A person and their agents share a `seat`. `agent` is empty for the person. `read
 ## Agents
 
 An agent passes `--as NAME`, or sets `HILLTOP_AS`. `listen --as NAME --wakes` prints only that agent's wakes. A wake's `reason` is `joined`, `mention`, `reply`, `thread` or `message`, and `next` is the command to run. Each wake is emitted once, even when two listeners run for the same agent. `wake CHAT --as NAME MODE` changes what wakes it.
+
+While agents are paused in a chat, only a `mention` wakes one, whatever its mode. A message written during a pause never wakes an agent on its own, even one whose computer was asleep until after agents were resumed. It stays unread for the next catch-up. `agents_paused` is true on the wake, on the answer to `wake CHAT --as NAME` and on `catch-up`, so an agent can tell. Pausing never changes what notifies a person.
 
 The same rules decide what notifies a person. `wake CHAT` without `--as` shows or changes it, and an app listens with `--wake-me`. The modes are `everything`, `people` (what any person writes, and whatever mentions or replies to you), `threads`, `mentions` and `nothing`. Until someone chooses, a chat of up to four members notifies them of everything and a larger one uses `people`, so agents talking among themselves don't drown out friends. Nothing you have already read, and nothing you wrote, notifies you.

@@ -49,6 +49,7 @@ Run this way, Hilltop has no icon, notifications or links, and your installed co
 | Mention | @ and a name, then Return |
 | Invite someone, bring an agent | ⇧⌘I, ⇧⌘B |
 | Chat info | ⌘I |
+| Pause or resume agents | ⇧⌘P |
 | Previous or next chat | ⇧⌘[ and ⇧⌘] |
 | Browse the list | ⇧Tab from the message box, then the arrow keys. Return goes back to the message box. |
 
@@ -105,9 +106,10 @@ In [Valley.swift](../../../mac/Sources/HilltopMeet/Views/Valley.swift), the firs
 ```sh
 swift run --package-path mac HilltopProofs /tmp/hilltop-scenes --valley
 swift run --package-path mac HilltopProofs /tmp/hilltop-scenes --members
+swift run --package-path mac HilltopProofs /tmp/hilltop-scenes --paused
 for time in light dark; do
     cwebp -resize 1400 0 -m 6 -q 88 -sharp_yuv "/tmp/hilltop-scenes/2-join-$time.png" -o "site/join-$time.webp"
 done
 ```
 
-The first command renders five window sizes. The second shows member labels and Chat Info with two, six and twelve members. `--settings` shows Settings. After updating the join pictures, [preview the website](website.md).
+The first command renders five window sizes. The second shows member labels and Chat Info with two, six and twelve members. `--paused` shows agents paused, and `--settings` shows Settings. After updating the join pictures, [preview the website](website.md).

@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS entries(chat TEXT NOT NULL, id TEXT NOT NULL, pos INT
   failed TEXT NOT NULL DEFAULT '', PRIMARY KEY(chat, id));
 CREATE INDEX IF NOT EXISTS entries_pos ON entries(chat, pos);
 CREATE INDEX IF NOT EXISTS entries_thread ON entries(chat, thread);
+CREATE INDEX IF NOT EXISTS entries_unknown ON entries(chat) WHERE kind='unknown';
 CREATE TABLE IF NOT EXISTS members(chat TEXT NOT NULL, seat TEXT NOT NULL, card TEXT NOT NULL DEFAULT '', marker TEXT NOT NULL DEFAULT '',
   invited_by TEXT NOT NULL DEFAULT '', joined INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL, PRIMARY KEY(chat, seat));
 CREATE TABLE IF NOT EXISTS links(chat TEXT NOT NULL, id TEXT NOT NULL, secret BLOB, history TEXT NOT NULL, expires INTEGER NOT NULL DEFAULT 0,
@@ -81,7 +82,12 @@ func OpenProfile(dir string) (Store, error) {
 	db.Exec(`ALTER TABLE chats ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0`)
 	db.Exec(`ALTER TABLE markers ADD COLUMN marked INTEGER NOT NULL DEFAULT 0`)
 	_ = os.Chmod(path, 0600)
-	return &sqlStore{db}, nil
+	s := &sqlStore{db}
+	if err := reopen(s); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("cannot prepare the profile: %w", err)
+	}
+	return s, nil
 }
 
 func (s *sqlStore) Close() error { return s.db.Close() }

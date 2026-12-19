@@ -25,6 +25,7 @@ struct Composer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if chat.agentsPaused == true { PausedAgents(store: store, chat: chat).padding(.bottom, 2).transition(motion.rise) }
             if !names.isEmpty { suggestions.transition(motion.rise) }
             if let answering { reply(answering).transition(.asymmetric(insertion: motion.rise, removal: .identity)) }
             if let problem = store.problem {
@@ -52,6 +53,7 @@ struct Composer: View {
         }
         .padding(.horizontal, Metrics.side).padding(.top, 8).padding(.bottom, 14)
         .animation(motion.quick, value: answering?.id)
+        .animation(motion.quick, value: chat.agentsPaused)
         .animation(motion.quick, value: names.isEmpty)
         .onChange(of: mention) { _, now in choice = 0; if now == nil { dismissed = nil } }
     }

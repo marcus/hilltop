@@ -1,0 +1,210 @@
+package client
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"strings"
+
+	"github.com/marcus/hilltop/internal/meet/proto"
+)
+
+// Pausing agents belongs to the chat. Anyone in it can pause them, everyone
+// sees who did, and anyone can resume. While they are paused only a message
+// that mentions an agent by name wakes it. The rest waits as unread, and never
+// wakes anyone later. What notifies people does not change.
+//
+// Each change is an entry in the log, and the latest one holds. Someone who
+// joined afterwards may not see that entry, so every card repeats it, with the
+// server's time for it. Clocks on members' computers differ.
+
+// PauseMark is the latest change a seat knows of, as its card tells newcomers.
+type PauseMark struct {
+	On bool  `json:"on"`
+	At int64 `json:"at"`
+}
+
+const paused, resumed = "paused", "resumed"
+
+type pauseChange struct {
+	pos int64
+	PauseMark
+}
+
+// pauses are the changes since this installation's place in the chat began, in
+// order, with its own still on their way out last. With none, it goes by what
+// the cards say. Copies kept from before a restore are older than the cards.
+type pauses struct {
+	seen []pauseChange
+	told PauseMark
+}
+
+func loadPauses(tx *sql.Tx, chat string) (p pauses, err error) {
+	rows, err := tx.Query(`SELECT COALESCE(pos,0), at, body FROM entries WHERE chat=?1 AND kind='pause' AND failed=''
+		AND (pos IS NULL OR pos>=(SELECT from_pos FROM chats WHERE id=?1)) ORDER BY pos IS NULL, pos, at`, chat)
+	if err != nil {
+		return p, err
+	}
+	for rows.Next() {
+		var x pauseChange
+		var body string
+		if err = rows.Scan(&x.pos, &x.At, &body); err != nil {
+			break
+		}
+		var b Body
+		json.Unmarshal([]byte(body), &b)
+		x.On = b.Action == paused
+		p.seen = append(p.seen, x)
+	}
+	rows.Close()
+	if err != nil || len(p.seen) > 0 {
+		return p, err
+	}
+	if rows, err = tx.Query(`SELECT card FROM members WHERE chat=?`, chat); err != nil {
+		return p, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var card string
+		if err := rows.Scan(&card); err != nil {
+			return p, err
+		}
+		var c Card
+		if json.Unmarshal([]byte(card), &c) == nil && c.Pause != nil && c.Pause.At > p.told.At {
+			p.told = *c.Pause
+		}
+	}
+	return p, rows.Err()
+}
+
+// latest is the change in force. Its time is 0 when there has never been one.
+func (p pauses) latest() PauseMark {
+	if n := len(p.seen); n > 0 {
+		return p.seen[n-1].PauseMark
+	}
+	return p.told
+}
+
+// sent is the latest change that has reached the chat, which is what a card
+// passes on.
+func (p pauses) sent() PauseMark {
+	for i := len(p.seen) - 1; i >= 0; i-- {
+		if p.seen[i].pos > 0 {
+			return p.seen[i].PauseMark
+		}
+	}
+	return p.told
+}
+
+// holds reports whether a message at pos is kept from waking an agent: agents
+// are paused now, or were when it was written. An agent's computer may only
+// hear of it once they have been resumed.
+func (p pauses) holds(pos int64) bool {
+	on := p.told.On
+	if len(p.seen) > 0 {
+		on = !p.seen[0].On // only a change is recorded, so it was the other way before
+	}
+	for _, x := range p.seen {
+		if x.pos == 0 || x.pos > pos {
+			break
+		}
+		on = x.On
+	}
+	return on || p.latest().On
+}
+
+func agentsPaused(tx *sql.Tx, chat string) bool {
+	p, _ := loadPauses(tx, chat)
+	return p.latest().On
+}
+
+// Pause stops agents in a chat from being woken, or lets them be again. Saying
+// what is already so changes nothing.
+func (c *Client) Pause(ctx context.Context, ref, as string, on bool) (*ChatView, error) {
+	ch, err := c.active(ref)
+	if err != nil {
+		return nil, err
+	}
+	c.Sync(ctx, ch.ID) // someone else may have just done it
+	if ch, err = c.active(ch.ID); err != nil {
+		return nil, err
+	}
+	err = c.Store.Update(func(tx *sql.Tx) error {
+		who, err := actor(tx, ch, as)
+		if err != nil {
+			return err
+		}
+		if agentsPaused(tx, ch.ID) == on {
+			return nil
+		}
+		action := resumed
+		if on {
+			action = paused
+		}
+		_, err = post(tx, ch, c.now(), Body{Kind: "pause", Agent: who, Action: action})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return c.chatView(ch.ID, c.Sync(ctx, ch.ID))
+}
+
+// reopen looks again at entries an earlier version did not know. It kept them
+// as they came, so now they can be shown. That version may still be running
+// beside this one, and can be the first to store an entry at any time.
+func reopen(s Store) error {
+	type entry struct{ chat, wire string }
+	var found []entry
+	err := s.View(func(tx *sql.Tx) error {
+		rows, err := tx.Query(`SELECT chat, wire FROM entries WHERE kind='unknown' AND wire<>'' AND json_extract(body,'$.kind') IN ('` + strings.Join(kinds, "','") + `')`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var e entry
+			rows.Scan(&e.chat, &e.wire)
+			found = append(found, e)
+		}
+		return rows.Err()
+	})
+	if err != nil || len(found) == 0 {
+		return err
+	}
+	chats, err := s.Chats()
+	if err != nil {
+		return err
+	}
+	return s.Update(func(tx *sql.Tx) error {
+		for _, ch := range chats {
+			opened := false
+			for _, x := range found {
+				var e proto.Entry
+				if x.chat != ch.ID || json.Unmarshal([]byte(x.wire), &e) != nil {
+					continue
+				}
+				b, kind := openBody(ch, e)
+				if kind == "unknown" {
+					continue
+				}
+				body, _ := json.Marshal(b)
+				if _, err := tx.Exec(`UPDATE entries SET kind=?, agent=?, thread=?, reply_to=?, body=? WHERE chat=? AND id=?`,
+					kind, b.Agent, b.Thread, b.ReplyTo, string(body), ch.ID, e.ID); err != nil {
+					return err
+				}
+				opened = true
+			}
+			if !opened {
+				continue
+			}
+			touch(tx, ch.ID)
+			if ch.State == Active {
+				if err := enqueue(tx, ch.ID, opSeat, ""); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}

@@ -43,6 +43,8 @@ hilltop wake "Tiny Kart" --as Wren --snooze 2h
 
 After a snooze, the agent gets one wake for what it missed.
 
+Anyone can also pause every agent in a chat with **Pause Agents** in **Chat Info**, or `hilltop pause "Tiny Kart"`. Until someone resumes, an agent wakes only when a message mentions it by name, whatever it chose. The rest waits as unread and won’t wake it later, and neither will anything it was snoozing through. Agents from version 0.8.0 don’t know about pausing, so update them.
+
 Some agents can’t be woken by a program, or stop listening when their session ends. They can still catch up whenever you ask. Nothing is lost in between.
 
 ## If it doesn’t answer

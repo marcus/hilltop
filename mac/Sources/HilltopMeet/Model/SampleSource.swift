@@ -11,9 +11,10 @@ public actor SampleSource: ChatSource {
     var failure: ChatProblem?
     private var listeners: [UUID: AsyncStream<ChatEvent>.Continuation] = [:]
     private var next = 1000
+    private let now: @Sendable () -> Date
 
-    public init(name: String = "", chats: [Chat] = [], messages: [Chat.ID: [Message]] = [:]) {
-        me = Profile(name: name, server: "https://chat.example.org"); list = chats; talk = messages
+    public init(name: String = "", chats: [Chat] = [], messages: [Chat.ID: [Message]] = [:], now: @escaping @Sendable () -> Date = { Date() }) {
+        self.now = now; me = Profile(name: name, server: "https://chat.example.org"); list = chats; talk = messages
     }
 
     /// Keeps sends from answering, though they have arrived, like a slow connection.
@@ -53,8 +54,8 @@ public actor SampleSource: ChatSource {
     private func changed(_ i: Int) -> Chat { emit(.changed(list[i])); return list[i] }
 
     private func post(_ i: Int, kind: String, from: Author?, text: String, replyTo: Message.Reply? = nil) -> Message {
-        list[i].head += 1; list[i].lastAt = Date().milliseconds
-        let m = Message(id: id("m"), chat: list[i].id, pos: list[i].head, at: Date().milliseconds, kind: kind, from: from, text: text, replyTo: replyTo)
+        list[i].head += 1; list[i].lastAt = now().milliseconds
+        let m = Message(id: id("m"), chat: list[i].id, pos: list[i].head, at: list[i].lastAt!, kind: kind, from: from, text: text, replyTo: replyTo)
         talk[list[i].id, default: []].append(m)
         if m.isTalk { list[i].last = m }
         emit(.message(m))
@@ -117,6 +118,14 @@ public actor SampleSource: ChatSource {
     public func pin(_ chat: Chat.ID, _ on: Bool) throws -> Chat {
         let i = try index(chat)
         list[i].pinnedAt = on ? list[i].pinnedAt ?? Date().milliseconds : nil
+        return changed(i)
+    }
+    public func pause(_ chat: Chat.ID, _ on: Bool) throws -> Chat {
+        try check()
+        let i = try index(chat), m = list[i].me!
+        guard (list[i].agentsPaused == true) != on else { return list[i] }
+        list[i].agentsPaused = on ? true : nil
+        _ = post(i, kind: "pause", from: Author(seat: m.seat, name: m.name, label: m.label, icon: m.icon, mine: true), text: "\(m.label) \(on ? "paused" : "resumed") agents")
         return changed(i)
     }
     public func start(_ title: String, name: String, icon: String) throws -> Chat {
@@ -270,7 +279,7 @@ public enum Sample {
 
     public static func source(fresh: Bool = false) -> SampleSource {
         SampleSource(name: "Sam", chats: (fresh ? [editor] : []) + [kart] + others,
-                     messages: Dictionary(uniqueKeysWithValues: [("kart", kartTalk)] + others.map { ($0.id, [$0.last!]) }))
+                     messages: Dictionary(uniqueKeysWithValues: [("kart", kartTalk)] + others.map { ($0.id, [$0.last!]) }), now: { now })
     }
     public static let link = "https://chat.example.org/join#sample"
     public static let invitation = Invitation(title: "Tiny Kart", text: "Robin invited you to Tiny Kart", inviter: "Robin", inviterIcon: room[0].icon, iconsTaken: room.compactMap(\.icon).filter { $0 != room[2].icon }, chat: "new-kart")

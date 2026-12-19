@@ -25,8 +25,8 @@ Everything a seat writes is sealed with the chat key (AES-256-GCM) and signed by
 
 Opened, a seat's writings are:
 
-- **Entry body:** `{"kind":"message","agent":"Scout","text":"…","mentions":[{"seat":"…","agent":"…"}],"reply_to":"<entry id>","thread":"<entry id>","sent":<ms>}`. `agent` is empty when the seat's person wrote it. Other kinds are `title` (`title`) and `agent` (`name`, `action` of `brought` or `dismissed`). `attachments` is reserved. A reader skips kinds it does not know.
-- **Card:** `{"person":"Sam","owner":"","agents":["Scout"],"icons":{"":"bird-2","Scout":"comet-1"}}`. `owner` names whose agents these are when no person sits at the seat. Icon names are opaque.
+- **Entry body:** `{"kind":"message","agent":"Scout","text":"…","mentions":[{"seat":"…","agent":"…"}],"reply_to":"<entry id>","thread":"<entry id>","sent":<ms>}`. `agent` is empty when the seat's person wrote it. Other kinds are `title` (`title`), `agent` (`name`, `action` of `brought` or `dismissed`) and `pause` (`action` of `paused` or `resumed`). The latest `pause` says whether agents are paused. `attachments` is reserved. A reader skips kinds it does not know.
+- **Card:** `{"person":"Sam","owner":"","agents":["Scout"],"icons":{"":"bird-2","Scout":"comet-1"},"pause":{"on":true,"at":<ms>}}`. `owner` names whose agents these are when no person sits at the seat. Icon names are opaque. `pause` repeats the latest `pause` entry the seat knows of, with its time. Someone who can see no such entry, because they joined later, goes by the newest one on any card.
 - **Marker:** `{"":12,"Scout":15}`, the position each member of the seat has read to.
 
 ## Links

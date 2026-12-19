@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/marcus/hilltop/internal/cryptokit"
@@ -195,7 +196,7 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 			return err
 		}
 	}
-	if err := c.flush(ctx, ch); err != nil {
+	if err := c.flush(ctx, id); err != nil {
 		return err
 	}
 	if ch, err = c.Store.Chat(id); err != nil || ch.State != Active {
@@ -224,6 +225,13 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 	if recovering {
 		c.settle(ch, base)
 	}
+	// What arrived can call for an answer, such as passing on a pause.
+	if err := c.flush(ctx, id); err != nil {
+		return err
+	}
+	if ch, err = c.Store.Chat(id); err != nil || ch.State != Active {
+		return err
+	}
 	if rev >= 0 && rev == ch.Rev {
 		return nil
 	}
@@ -248,8 +256,7 @@ func openBody(ch *chatRow, e proto.Entry) (Body, string) {
 	if err != nil || json.Unmarshal(plain, &b) != nil {
 		return Body{}, "unverified"
 	}
-	switch b.Kind {
-	case "message", "title", "agent":
+	if slices.Contains(kinds, b.Kind) {
 		return b, b.Kind
 	}
 	return Body{Kind: b.Kind}, "unknown"
@@ -281,6 +288,7 @@ func (c *Client) apply(ch *chatRow, entries []proto.Entry) error {
 		if err := tx.QueryRow(`SELECT cursor FROM chats WHERE id=?`, ch.ID).Scan(&cursor); err != nil {
 			return err
 		}
+		pause := false
 		for _, r := range rows {
 			if r.e.Pos <= cursor {
 				continue // another process got here first
@@ -293,10 +301,15 @@ func (c *Client) apply(ch *chatRow, entries []proto.Entry) error {
 			if r.kind == "title" && r.b.Title != "" {
 				tx.Exec(`UPDATE chats SET title=? WHERE id=?`, r.b.Title, ch.ID)
 			}
+			pause = pause || r.kind == "pause"
 			cursor = r.e.Pos
 		}
-		_, err := tx.Exec(`UPDATE chats SET cursor=?, changed=changed+1 WHERE id=?`, cursor, ch.ID)
-		return err
+		if _, err := tx.Exec(`UPDATE chats SET cursor=?, changed=changed+1 WHERE id=?`, cursor, ch.ID); err != nil || !pause {
+			return err
+		}
+		// Whoever joins next cannot see this entry, and the one who made it may
+		// have left by then. So every card passes it on.
+		return enqueue(tx, ch.ID, opSeat, "")
 	})
 }
 
@@ -388,12 +401,17 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 }
 
 // flush sends what is waiting for one chat, oldest first, and stops at the
-// first thing the server cannot be reached for.
-func (c *Client) flush(ctx context.Context, ch *chatRow) error {
+// first thing the server cannot be reached for. Another process can change the
+// chat at any moment, so it is read again for each.
+func (c *Client) flush(ctx context.Context, id string) error {
 	for {
+		ch, err := c.Store.Chat(id)
+		if err != nil {
+			return err
+		}
 		var n int64
 		var op, ref string
-		err := c.Store.View(func(tx *sql.Tx) error {
+		err = c.Store.View(func(tx *sql.Tx) error {
 			return tx.QueryRow(`SELECT n, op, ref FROM outbox WHERE chat=? ORDER BY n LIMIT 1`, ch.ID).Scan(&n, &op, &ref)
 		})
 		if err != nil {
@@ -644,7 +662,7 @@ func (c *Client) recover(ctx context.Context, ch *chatRow) (base int64, err erro
 // there, so there is room.
 func (c *Client) settle(ch *chatRow, base int64) {
 	c.Store.Update(func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT id FROM entries WHERE chat=? AND pos IS NULL AND was_pos>0 AND kind IN ('message','title','agent')
+		rows, err := tx.Query(`SELECT id FROM entries WHERE chat=? AND pos IS NULL AND was_pos>0 AND kind IN ('message','title','agent','pause')
 			AND id NOT IN (SELECT ref FROM outbox WHERE chat=?) ORDER BY was_pos`, ch.ID, ch.ID)
 		if err != nil {
 			return err

@@ -217,6 +217,19 @@ import XCTest
         XCTAssertEqual(store.selection, "kart", "without opening it")
     }
 
+    func testPausingAgents() async {
+        let source = Sample.source(), store = await ready(source)
+        store.setPaused("kart", true)
+        await wait("agents are paused") { store.selected?.agentsPaused == true }
+        await store.reload("kart")
+        XCTAssertEqual(store.messages["kart"]?.last?.text, "Sam paused agents")
+        await source.fail(with: ChatProblem(code: "failed", message: "Try again."))
+        store.setPaused("kart", false)
+        await wait("it says what went wrong") { store.problem == "Try again." }
+        XCTAssertEqual(store.selected?.agentsPaused, true)
+        XCTAssertFalse(store.chats.first { $0.title == "Mika" }!.canPauseAgents, "there is nobody to pause")
+    }
+
     func testLeavingKeepsTheChatUntilDeleted() async {
         let store = await ready(Sample.source())
         await store.leave()
@@ -308,6 +321,7 @@ private actor SlowList: ChatSource {
     func read(_ chat: Chat.ID, to position: Int64?) async throws -> Chat { try await real.read(chat, to: position) }
     func markUnread(_ chat: Chat.ID) async throws -> Chat { try await real.markUnread(chat) }
     func pin(_ chat: Chat.ID, _ on: Bool) async throws -> Chat { try await real.pin(chat, on) }
+    func pause(_ chat: Chat.ID, _ on: Bool) async throws -> Chat { try await real.pause(chat, on) }
     func start(_ title: String, name: String, icon: String) async throws -> Chat { try await real.start(title, name: name, icon: icon) }
     func look(at link: String) async throws -> Invitation { try await real.look(at: link) }
     func join(_ link: String, name: String, icon: String) async throws -> Chat { try await real.join(link, name: name, icon: icon) }

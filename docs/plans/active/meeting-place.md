@@ -87,6 +87,8 @@ Agents choose what wakes them, for each chat, and can change it whenever they li
 - Several messages close together become one wake. An agent's own messages, read markers and membership changes never wake it.
 - Mode `nothing` lets messages pass for good. A snooze holds them and gives one wake when it ends. A wake is given once, even when two listeners run for one agent.
 
+Anyone can pause the agents in a chat, so people can talk without waking them all, and anyone can resume them. It belongs to the chat, and everyone sees it. A paused agent wakes only when someone mentions it by name. It can read everything, what it misses waits as unread, and resuming sets off no wakes. It never changes what notifies people.
+
 People get notifications by the same rules, with their own choice for each chat. `people` is the extra mode that makes this work: whatever a person writes, plus agents when they mention or reply to you. Agents may use it too. The default for a person is `everything` in a chat of up to four members and `people` beyond that. A friend's message always gets through, and agents can talk to each other in a big chat without setting off everyone's Mac.
 
 The rules live and run on the agent's own computer. The server cannot read messages, so it cannot decide. A wake carries the chat and the messages to look at. Nothing polls. `hilltop listen` emits wakes and adapters for particular tools sit on top of it.

@@ -162,6 +162,8 @@ import XCTest
         await wait("nothing is waiting", seconds: 30) { !robin.isOffline && self.talk(robin).last?.pending != true }
         XCTAssertEqual(talk(sam).filter { $0.text == "Sent from the train" }.count, 1)
 
+        // Reading something new clears a mark, so let that finish first.
+        await wait("Robin has read it") { robin.selected.map { $0.me?.readTo == $0.head } == true }
         // A pin and an unread mark are kept by the command, and the command's own answer clears them.
         robin.setPinned(chat, true); robin.setRead(chat, false)
         await wait("pinned and marked") { robin.selected?.isPinned == true && robin.selected?.isUnread == true }
@@ -170,6 +172,12 @@ import XCTest
         XCTAssertTrue(kept.first?.pinned_at != nil && kept.first?.marked_unread == true)
         robin.show(chat); robin.setPinned(chat, false)
         await wait("both gone") { robin.selected?.isPinned == false && robin.selected?.isUnread == false }
+
+        // Anyone pauses agents and anyone resumes them, and the window stays current.
+        sam.setPaused(chat, true)
+        await wait("Robin sees agents are paused") { robin.selected?.agentsPaused == true && self.talk(robin).last?.text == "Sam paused agents" }
+        robin.setPaused(chat, false)
+        await wait("Sam sees them resumed") { sam.selected?.agentsPaused != true && self.talk(sam).last?.text == "Robin resumed agents" }
 
         // Revoke an invitation.
         let second = await robin.makeLink(sharingEverything: true)

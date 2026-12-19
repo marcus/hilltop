@@ -321,6 +321,9 @@ public final class ChatStore {
 
     func setPinned(_ id: Chat.ID, _ on: Bool) { change { [source] in try await source.pin(id, on) } }
 
+    /// For everyone in the chat.
+    public func setPaused(_ id: Chat.ID, _ on: Bool) { change { [source] in try await source.pause(id, on) } }
+
     private func change(_ work: @escaping @Sendable () async throws -> Chat) {
         problem = nil
         Task { do { merge(try await work()) } catch { problem = ChatProblem.of(error).message } }

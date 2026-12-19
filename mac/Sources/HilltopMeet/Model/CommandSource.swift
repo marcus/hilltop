@@ -31,6 +31,8 @@ public struct CommandSource: ChatSource {
     public func read(_ chat: Chat.ID, to position: Int64?) async throws -> Chat { try await chatAfter(["read", chat] + (position.map { ["--to", "\($0)"] } ?? [])) }
     public func markUnread(_ chat: Chat.ID) async throws -> Chat { try await chatAfter(["unread", chat]) }
     public func pin(_ chat: Chat.ID, _ on: Bool) async throws -> Chat { try await chatAfter([on ? "pin" : "unpin", chat]) }
+    // Written here at once. The running listener sends it, now or when there is a connection.
+    public func pause(_ chat: Chat.ID, _ on: Bool) async throws -> Chat { try await chatAfter([on ? "pause" : "resume", chat, "--local"]) }
 
     public func start(_ title: String, name: String, icon: String) async throws -> Chat {
         try await chatAfter(["start", "--name=" + name, "--icon", icon] + (title.isEmpty ? [] : ["--", title]))

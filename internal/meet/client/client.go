@@ -76,7 +76,7 @@ const (
 
 // Body is what a post says once opened. Clients skip kinds they do not know.
 type Body struct {
-	Kind        string            `json:"kind"` // message, title or agent
+	Kind        string            `json:"kind"` // one of kinds
 	Agent       string            `json:"agent,omitempty"`
 	Text        string            `json:"text,omitempty"`
 	Mentions    []Ref             `json:"mentions,omitempty"`
@@ -85,9 +85,12 @@ type Body struct {
 	Sent        int64             `json:"sent,omitempty"`
 	Title       string            `json:"title,omitempty"`
 	Name        string            `json:"name,omitempty"`
-	Action      string            `json:"action,omitempty"` // brought or dismissed
+	Action      string            `json:"action,omitempty"` // brought or dismissed, paused or resumed
 	Attachments []json.RawMessage `json:"attachments,omitempty"`
 }
+
+// kinds are the posts this version knows.
+var kinds = []string{"message", "title", "agent", "pause"}
 
 // Ref names a member: a seat's person, or one of its agents.
 type Ref struct {
@@ -103,6 +106,8 @@ type Card struct {
 	// Icons maps a member to a short icon name an app draws, such as
 	// "bird-3". The key is an agent's name, or empty for the person.
 	Icons map[string]string `json:"icons,omitempty"`
+	// Pause is whether agents are paused, for those who joined since.
+	Pause *PauseMark `json:"pause,omitempty"`
 }
 
 func cleanIcon(s string) (string, error) {
@@ -289,6 +294,10 @@ func ownCard(tx *sql.Tx, ch *chatRow) Card {
 			rows.Scan(&n, &i)
 			card.Icons[n] = i
 		}
+	}
+	if p, err := loadPauses(tx, ch.ID); err == nil && p.sent().At > 0 {
+		mark := p.sent()
+		card.Pause = &mark
 	}
 	return card
 }
@@ -1205,6 +1214,8 @@ type WakeView struct {
 	Agent       string `json:"agent,omitempty"`
 	Mode        string `json:"mode"`
 	SnoozeUntil int64  `json:"snooze_until,omitempty"`
+	// While agents are paused in the chat, only a mention wakes one.
+	AgentsPaused bool `json:"agents_paused,omitempty"`
 }
 
 // Wake reads or changes what wakes an agent, or what notifies the person when
@@ -1244,7 +1255,7 @@ func (c *Client) Wake(ref, as, mode string, snoozeUntil int64) (*WakeView, error
 		if err != nil {
 			return err
 		}
-		v.Mode = r.wakeMode(v.Mode)
+		v.Mode, v.AgentsPaused = r.wakeMode(v.Mode), agentsPaused(tx, ch.ID)
 		return nil
 	})
 	return v, err

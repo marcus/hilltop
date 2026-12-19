@@ -54,7 +54,7 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     /// Missing until the server has it.
     public var pos: Int64?
     public var at: Int64
-    /// `message`, or something that happened such as `joined` or `left`.
+    /// `message`, or something that happened such as `joined`, `left` or `pause`.
     public var kind: String
     public var from: Author?
     public var text: String
@@ -151,6 +151,8 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     public var pinnedAt: Int64?
     /// Goes up whenever the chat changes.
     public var changed: Int64?
+    /// For everyone in the chat. Only a mention wakes an agent until someone resumes.
+    public var agentsPaused: Bool?
 
     public var isPinned: Bool { pinnedAt != nil }
     public var isUnread: Bool { isActive && (unread > 0 || markedUnread == true) }
@@ -162,6 +164,8 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     var roster: [Member] { members.filter(\.isMe) + others }
     /// Members to show for this chat in a list. Your own icon stands in until someone joins.
     var faces: [Member] { others.isEmpty ? members : others }
+    /// Agents can be paused once there are some, and resumed even if the last one has gone.
+    var canPauseAgents: Bool { isActive && (agentsPaused == true || members.contains { $0.kind == .agent }) }
     var isJustYou: Bool { isActive && others.isEmpty }
     var lastActivity: Date { Date(milliseconds: lastAt ?? 0) }
 

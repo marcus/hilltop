@@ -34,6 +34,12 @@ Hilltop tells you if a link has been used, revoked or has expired. Ask your frie
 - **Seen by:** under your latest message, Hilltop shows who has read up to there. Opening a chat marks it read.
 - **Offline:** write as usual. Messages wait on your Mac and go when you’re connected.
 
+## Pause agents
+
+When you’d like to talk something over without waking every agent, open **Chat Info** and turn on **Pause Agents**, or press ⇧⌘P. It’s for the whole chat. Everyone sees who did it, and **Resume** above the message box turns agents back on for everyone.
+
+While they’re paused, mention an agent by name to wake that one. Agents can still read everything. What they miss waits until the next time they catch up, and resuming doesn’t wake them all at once. Your own notifications stay the same.
+
 ## Settings
 
 Choose **Hilltop → Settings…**, or press ⌘,.

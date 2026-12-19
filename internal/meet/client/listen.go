@@ -39,6 +39,8 @@ type Wake struct {
 	Reason   string    `json:"reason"` // joined, mention, reply, thread or message
 	Messages []Message `json:"messages"`
 	Next     string    `json:"next"` // the command that shows everything unread
+	// While agents are paused in the chat, only a mention wakes one.
+	AgentsPaused bool `json:"agents_paused,omitempty"`
 }
 
 type ListenOptions struct {
@@ -144,6 +146,9 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 	}
 
 	report := func() error {
+		if err := reopen(c.Store); err != nil {
+			return err
+		}
 		chats, err := c.Store.Chats()
 		if err != nil {
 			return err
@@ -405,10 +410,14 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 		if err != nil {
 			return err
 		}
+		pauses, err := loadPauses(tx, ch.ID)
+		if err != nil {
+			return err
+		}
 		if joined {
 			// Joining wakes an agent once, so it can look around and choose.
 			tx.Exec(`UPDATE agents SET join_wake=0 WHERE chat=? AND name=?`, ch.ID, name)
-			w = &Wake{Agent: name, Title: r.displayTitle(), Reason: "joined", Messages: []Message{}, Next: next}
+			w = &Wake{Agent: name, Title: r.displayTitle(), Reason: "joined", Messages: []Message{}, Next: next, AgentsPaused: pauses.latest().On}
 			return nil
 		}
 		marker, oldMarker := markerOf(tx, ch.ID, name)
@@ -455,6 +464,9 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 					why = "thread"
 				}
 			}
+			if name != "" && why != "mention" && pauses.holds(e.pos.Int64) {
+				continue // it waits as unread, and people are told as ever
+			}
 			need := map[string]int{"everything": 0, "threads": 1, "people": 2, "mentions": 2, "nothing": 9}[r.wakeMode(mode)]
 			if rank[why] < need && !(r.wakeMode(mode) == "people" && e.agent == "") {
 				continue
@@ -491,7 +503,7 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 1 {
-			w = &Wake{Agent: name, Title: r.displayTitle(), Reason: reason, Messages: hits, Next: next}
+			w = &Wake{Agent: name, Title: r.displayTitle(), Reason: reason, Messages: hits, Next: next, AgentsPaused: pauses.latest().On}
 		}
 		return nil
 	})

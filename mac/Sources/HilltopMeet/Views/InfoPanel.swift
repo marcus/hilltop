@@ -31,6 +31,7 @@ struct InfoPanel: View {
             }
             if chat.isActive {
                 VStack(alignment: .leading, spacing: 16) {
+                    if chat.canPauseAgents { PauseAgents(store: store, chat: chat) }
                     notifications
                     Button(role: .destructive) { Task { await store.leave() } } label: {
                         Label("Leave Chat", systemImage: "rectangle.portrait.and.arrow.right")

@@ -242,6 +242,55 @@ func (d *dropOnce) RoundTrip(r *http.Request) (*http.Response, error) {
 	return res, err
 }
 
+// meanwhile does something once, between the server's answer to a fetch of the
+// log and its arrival.
+type meanwhile struct {
+	do   func()
+	done atomic.Bool
+}
+
+func (m *meanwhile) RoundTrip(r *http.Request) (*http.Response, error) {
+	res, err := http.DefaultTransport.RoundTrip(r)
+	if err == nil && r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/log") && m.done.CompareAndSwap(false, true) {
+		m.do()
+	}
+	return res, err
+}
+
+// An app writes to the profile while its listener is fetching. What the
+// listener sends next is what the app wrote.
+func TestWhatChangesDuringAFetchIsKept(t *testing.T) {
+	p := newPlace(t)
+	robin, sam := p.person("Robin"), p.person("Sam")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
+	app := p.process(p.dirs[sam], "")
+	app.Local = true
+	icon := func(c *Client) string {
+		for _, m := range must(c.Members(chat)) {
+			if m.Name == "Sam" {
+				return m.Icon
+			}
+		}
+		return "nobody"
+	}
+
+	must(robin.Pause(ctx, chat, "", true)) // which Sam's card passes on
+	sam.HTTP = &http.Client{Transport: &meanwhile{do: func() { must(app.SetIcon(ctx, chat, "", "bird-2")) }}}
+	sam.Sync(ctx, chat)
+	robin.Sync(ctx, chat)
+	if icon(app) != "bird-2" || icon(robin) != "bird-2" {
+		t.Fatalf("Sam has %q and Robin sees %q", icon(app), icon(robin))
+	}
+
+	must(robin.Leave(ctx, chat))
+	sam.HTTP = &http.Client{Transport: &meanwhile{do: func() { must(app.Leave(ctx, chat)) }}}
+	sam.Sync(ctx, chat)
+	if v := must(app.Chat(chat)); v.State != LeftIt {
+		t.Fatalf("Sam left, and is told %q", v.Note)
+	}
+}
+
 // A guest whose join got no answer is never left half in. Joining again with
 // the same link finishes the same seat.
 func TestJoinSurvivesALostAnswer(t *testing.T) {
