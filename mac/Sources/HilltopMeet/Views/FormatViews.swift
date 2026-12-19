@@ -7,12 +7,22 @@ struct FormatBar: View {
     let writing: Writing
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
-                group([.bold, .italic, .strikethrough, .link]); group([.bullets, .numbers, .quote]); group([.code, .codeBlock])
+        // Every button is 24 wide, so their number says what fits. ViewThatFits made all four rows anew each time it was asked.
+        GeometryReader { g in
+            Group {
+                switch g.size.width {
+                case 244...: HStack(spacing: 8) { group([.bold, .italic, .strikethrough, .link]); group([.bullets, .numbers, .quote]); group([.code, .codeBlock]) }
+                case 154...: some([.bold, .italic, .strikethrough, .link, .code])
+                case 102...: some([.bold, .italic, .link])
+                default: some([.bold])
+                }
             }
-            some([.bold, .italic, .strikethrough, .link, .code]); some([.bold, .italic, .link]); some([.bold])
+            // One row takes the place of another at once. Fading, they were both dim while a panel slid.
+            .transition(.identity)
         }
+        .frame(minWidth: 50, maxWidth: 244).frame(height: 24)
+        // The buttons are chosen before a closing panel has made room for them, and ran through Send. A little over, for the focus ring.
+        .clipShape(Rectangle().inset(by: -3))
         .accessibilityElement(children: .contain).accessibilityLabel("Formatting")
     }
     private func group(_ formats: [Format]) -> some View { HStack(spacing: 2) { ForEach(formats) { FormatButton(format: $0, writing: writing) } } }

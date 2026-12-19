@@ -86,6 +86,8 @@ struct ComposerText: NSViewRepresentable {
         override func resize(withOldSuperviewSize old: NSSize) {
             super.resize(withOldSuperviewSize: old)
             guard let clip = superview as? NSClipView else { return }
+            // With less room it is first made no taller than that, which leaves nowhere to scroll to.
+            if clip.frame.height < old.height { sizeToFit() }
             let origin = clip.constrainBoundsRect(clip.bounds).origin
             if origin != clip.bounds.origin { clip.scroll(to: origin); enclosingScrollView?.reflectScrolledClipView(clip) }
             // Files, a thread or Chat Info can take some of its room.

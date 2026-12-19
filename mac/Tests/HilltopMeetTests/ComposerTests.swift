@@ -95,6 +95,70 @@ import XCTest
         XCTAssertEqual(clip.bounds.minY, 0, accuracy: 0.5, "with code too"); XCTAssertEqual(box.frame.height, clip.frame.height, accuracy: 0.5)
     }
 
+    @Observable final class Room { var size = CGSize(width: 300, height: 220) }
+    private struct Squeezed: View {
+        var room: Room
+        @State private var text = (1...9).map { "Lap \($0) slides wide on the last corner" }.joined(separator: "\n")
+        @State private var height: CGFloat = 220
+        var body: some View {
+            ComposerText(text: $text, height: $height, label: "Message", theme: .light, writing: Writing(), mention: .constant(nil),
+                         completion: .constant(nil), focusToken: nil, onSend: {}, onMenuKey: { _ in false }, onCancel: {}).frame(width: room.size.width, height: room.size.height)
+        }
+    }
+    /// Files and panels take some of the box's room. The words are at the insertion point in that same layout, not a moment later.
+    func testALongDraftStaysAtTheInsertionPointWhenItsRoomShrinks() throws {
+        let room = Room(), window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false; window.contentView = NSHostingView(rootView: Squeezed(room: room)); window.layoutIfNeeded()
+        func find(_ v: NSView) -> RichTextView? { v as? RichTextView ?? v.subviews.lazy.compactMap(find).first }
+        let box = try XCTUnwrap(find(window.contentView!)), manager = try XCTUnwrap(box.layoutManager)
+        window.makeFirstResponder(box); box.setSelectedRange(NSRange(location: (box.string as NSString).length, length: 0)); RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        for size in [CGSize(width: 300, height: 78), CGSize(width: 300, height: 220), CGSize(width: 150, height: 78), CGSize(width: 300, height: 108)] {
+            room.size = size; window.layoutIfNeeded()
+            XCTAssertEqual(box.enclosingScrollView?.frame.height, size.height)
+            XCTAssertTrue(box.visibleRect.contains(manager.lastLine(in: box).insetBy(dx: 1, dy: 2)), "\(size): the last line is at \(manager.lastLine(in: box)), and \(box.visibleRect) shows")
+        }
+    }
+
+    @Observable final class Width { var now: CGFloat = 200 }
+    private struct Widening: View {
+        let store: ChatStore, chat: Chat, width: Width
+        var body: some View { Composer(store: store, chat: chat).frame(width: width.now).animation(.linear(duration: 0.4), value: width.now).frame(width: 480, height: 140, alignment: .bottomLeading) }
+    }
+    /// A closing panel gives the message box its room little by little. The buttons once took all of it at the start.
+    func testTheButtonsStayClearOfSendWhileTheBoxWidens() async throws {
+        let store = ChatStore(source: Sample.source()), width = Width(); await store.load()
+        let host = NSHostingView(rootView: Widening(store: store, chat: Sample.kart, width: width)); host.appearance = NSAppearance(named: .aqua)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 140), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false; window.contentView = host; window.layoutIfNeeded()
+        let box = try XCTUnwrap(boxes(in: window).first?.enclosingScrollView)
+        /// How strongly anything stands out between these places, in the row of buttons.
+        func shows(from x: CGFloat, to end: CGFloat) throws -> CGFloat {
+            let area = NSRect(x: x, y: box.convert(box.bounds, to: host).maxY + 2, width: end - x, height: 20)
+            let picture = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: area)); host.cacheDisplay(in: area, to: picture)
+            let tones = (0..<picture.pixelsWide).flatMap { x in (0..<picture.pixelsHigh).map { picture.colorAt(x: x, y: $0)?.brightnessComponent ?? 0 } }
+            return try XCTUnwrap(tones.max()) - XCTUnwrap(tones.min())
+        }
+        var between = 0, bold: CGFloat?
+        for turn in 0..<2000 where turn == 0 || box.frame.width < 400 {
+            if turn == 1 { width.now = 480 }
+            window.layoutIfNeeded(); try await Task.sleep(for: .milliseconds(5))
+            // Bold comes after the button for files, and is in every row. Send is 26 wide and 5 from the edge, with 8 free before it.
+            let words = box.convert(box.bounds, to: host), start = words.minX - 14, edge = words.maxX + 14, at = "when the box is \(box.frame.width) wide"
+            let now = try shows(from: start + 40, to: start + 64); bold = bold ?? now
+            XCTAssertGreaterThan(now, 0.3, "Bold is there \(at)"); XCTAssertEqual(now, try XCTUnwrap(bold), accuracy: 0.05, "Bold is as strong as before \(at)")
+            XCTAssertLessThan(try shows(from: edge - 35, to: edge - 32), 0.05, "a button is before Send \(at)")
+            if edge < 470 { XCTAssertLessThan(try shows(from: edge + 2, to: 478), 0.05, "a button is past the box \(at)") }
+            if box.frame.width > 150, box.frame.width < 400 { between += 1 }
+        }
+        XCTAssertGreaterThan(between, 0, "seen on the way")
+    }
+
+    /// The message boxes, left to right.
+    private func boxes(in window: NSWindow) -> [RichTextView] {
+        func all(_ v: NSView) -> [RichTextView] { (v as? RichTextView).map { [$0] } ?? v.subviews.flatMap(all) }
+        return window.contentView.map(all)?.sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX } ?? []
+    }
+
     /// Files waiting, agents paused and long drafts in the smallest window, alone, beside Chat Info and beside a thread with as much in its own box.
     func testTheSmallestWindowHoldsEverything() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("hilltop-room-\(UUID().uuidString)")

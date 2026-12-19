@@ -19,7 +19,8 @@ struct PausedAgents: View {
             }
             .font(.button).foregroundStyle(Color(theme.ink))
             .accessibilityHint("Mention an agent to wake it")
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // The longer words are chosen before a closing panel has made room for them.
+            .frame(maxWidth: .infinity, alignment: .leading).clipped()
             Button("Resume") { store.setPaused(chat.id, false) }
                 .buttonStyle(.plain).font(.button).foregroundStyle(Color(theme.accent)).fixedSize().frame(minHeight: Self.height).contentShape(Rectangle())
                 .accessibilityLabel("Resume Agents").help("Resume Agents")
