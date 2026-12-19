@@ -13,3 +13,4 @@ coverage.out
 # SwiftPM and generated local macOS packaging artifacts
 mac/.build/
 mac/.swiftpm/
+__pycache__/
