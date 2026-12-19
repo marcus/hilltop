@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 
 // Writes in the iPhone's message box the way the system does: keys, autocorrect, an input method, dictation, pasting and undo.
@@ -30,6 +31,18 @@ var failed = 0
         same(v.typingAttributes[.richStyle] as? Int ?? 0, v.written.next.style.rawValue, "what comes next after \(what)")
     }
 }
+/// The message box in SwiftUI, with a store that has it drawn again just before it takes the words, as happens while something scrolls.
+@MainActor final class Box {
+    var text = "", told = 0, host: UIHostingController<GrowingText>!
+    let reach = GrowingText.Box()
+    init() { host = UIHostingController(rootView: view()); draw() }
+    /// Without a window, SwiftUI draws when it's asked how large it would be.
+    func draw() { host.rootView = view(); _ = host.sizeThatFits(in: CGSize(width: 300, height: 200)) }
+    func view() -> GrowingText {
+        GrowingText(text: Binding { self.text } set: { self.told += 1; self.draw(); self.text = $0 }, now: { self.text }, mention: .constant(nil), completion: .constant(nil),
+                    label: "Message \(told)", theme: .light, writing: Writing(), box: reach, onSend: {}, onPaste: { _, _ in false }, onFocus: { _ in }, onLink: { _ in })
+    }
+}
 MainActor.assumeIsolated {
     // UIKit wants an application. This one never shows in the Dock or comes to the front.
     let app = (NSClassFromString("NSApplication") as! NSObject.Type).perform(NSSelectorFromString("sharedApplication")).takeUnretainedValue() as! NSObject
@@ -44,6 +57,14 @@ MainActor.assumeIsolated {
     undo.redo(); undo.redo(); turn(); h.ok("redo"); same(h.v.markdown, "a **b**", "it's back")
     // Autocorrect in bold words.
     h = Hand("**a recieve b**"); h.correct("recieve", "receive"); same(h.v.markdown, "**a receive b**", "autocorrect keeps bold"); h.type(" c"); same(h.v.markdown, "**a receive b c**", "and so does what follows")
+    // A letter typed while the conversation scrolls stays, and the store is told again so that Send is drawn with it.
+    let box = Box()
+    if let view = box.reach.view {
+        view.insertText("Q"); same(view.text, "Q", "a letter typed while something scrolls"); same(box.text, "Q", "the store has it"); same(box.told, 1, "told")
+        for _ in 0..<5 { turn() }; same(view.text, "Q", "it stays"); same(box.told, 2, "told again, once")
+        box.text = ""; box.draw(); same(view.text, "", "sent, and the box is empty")
+        same(view.inlinePredictionType, .no, "a word that is only predicted isn't written")
+    } else { failed += 1; print("FAILED there is no message box") }
     // Japanese. Nothing is touched until it is done.
     h = Hand("**速い** - "); h.v.selectedRange = NSRange(location: 2, length: 0); turn()
     for s in ["に", "にほ", "にほん", "日本"] { h.v.setMarkedText(s, selectedRange: NSRange(location: (s as NSString).length, length: 0)); turn(); same(h.v.isComposing, true, "still composing"); same(h.shown, "**速い\(s)** - ", "what would go now") }

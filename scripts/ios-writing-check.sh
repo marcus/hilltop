@@ -9,5 +9,5 @@ trap 'rm -rf "$work"' EXIT
 find mac/Sources/HilltopMeet -name '*.swift' -print0 |
     xargs -0 swiftc -swift-version 6 -module-name Writing -target "$(uname -m)-apple-ios26.0-macabi" -sdk "$sdk" \
         -Fsystem "$twin/System/Library/Frameworks" -I "$twin/usr/lib/swift" -L "$twin/usr/lib/swift" \
-        ios/App/PhoneWriting.swift ios/Checks/Writing/main.swift -o "$work/writing"
+        ios/App/{PhoneWriting,GrowingText,PhoneFormatting}.swift ios/Checks/Writing/main.swift -o "$work/writing"
 "$work/writing"
