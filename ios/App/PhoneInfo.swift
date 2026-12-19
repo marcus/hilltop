@@ -48,7 +48,7 @@ struct PhoneInfo: View {
         .onDisappear { if store.keep.nameDrafts[chat.id] != nil { rename() } }
     }
 
-    private func rename() { let draft = title.wrappedValue; Task { await store.rename(to: draft) } }
+    private func rename() { let draft = title.wrappedValue; Task { await store.rename(chat.id, to: draft) } }
     private func heading(_ t: String) -> some View { Text(t).font(.secondaryText.weight(.semibold)).foregroundStyle(Color(theme.secondary)).accessibilityAddTraits(.isHeader) }
 
     private var name: some View {

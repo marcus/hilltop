@@ -92,6 +92,12 @@ import XCTest
             app.launchEnvironment["HILLTOP_SCENE"] = scene
             app.launch()
             _ = app.staticTexts["never there"].waitForExistence(timeout: 1.5)
+            // The keyboard is Apple's, and covers part of ours.
+            if app.keyboards.firstMatch.exists {
+                let top = app.keyboards.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.3))
+                top.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99)))
+                XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "\(scene): the keyboard goes away")
+            }
             try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
                 // “Seen by” is only read, never tapped.
                 if issue.element?.label.hasPrefix("Seen by") == true { return true }

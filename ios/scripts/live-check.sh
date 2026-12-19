@@ -29,6 +29,13 @@ TEST_RUNNER_HILLTOP_LINK=$(cat "$work/link") TEST_RUNNER_HILLTOP_USE_SERVER=$ser
     xcodebuild test -project Hilltop.xcodeproj -scheme Journey -destination "platform=iOS Simulator,id=$id" \
     -derivedDataPath "$made" -resultBundlePath "$work/result.xcresult" -jobs "${JOBS:-6}" -quiet || status=$?
 cat "$work/robin.out"
+[ $status = 0 ] || xcrun xcresulttool get test-results tests --path "$work/result.xcresult" 2>/dev/null | python3 -c '
+import json, sys
+def walk(n, test=""):
+    if n.get("nodeType") == "Test Case": test = n["name"]
+    if n.get("nodeType") == "Failure Message": print("live check:", test, n["name"])
+    for c in n.get("children", []): walk(c, test)
+for n in json.load(sys.stdin)["testNodes"]: walk(n)' || true
 if [ -n "${1:-}" ] && [ -d "$work/result.xcresult" ]; then
     mkdir -p "$1"
     xcrun xcresulttool export attachments --path "$work/result.xcresult" --output-path "$work/pictures" > /dev/null

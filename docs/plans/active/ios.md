@@ -51,17 +51,19 @@ The server keeps a push address for each device that asked for one, under the se
 ### The server's part
 
 - One person can have several devices on one seat. Each device makes up a random number for itself in each chat and sets, changes or removes its own push address under that number, with the seat's credential. Adding a phone never replaces another device's address. The address comes with the random number for the push and whether it belongs to a development build.
-- After a message is stored, the server tells every device with an address on every other seat in that chat. The sender's own devices get none. It never waits for Apple before answering the sender.
+- After a message is stored, the server tells every device with an address on every other seat in that chat. It never waits for Apple before answering the sender.
 - Messages close together make one push. The extension fetches everything new, so a second push a moment later would say nothing more.
 - Sending needs a key that belongs to the app's publisher. A server that someone runs on their own has none, so phones using it get messages when Hilltop is open and no notifications. Say so in the server guide.
 
 Prove with tests: a push holds no chat ID, name or text. Someone without the seat can't set its addresses. Two devices on one seat both get a push, and turning one off leaves the other. No push goes to a seat after it has left. A slow or broken push service never delays a message.
 
+**Your own agent's answers.** An agent on your Mac shares your seat, and its answer should reach your phone. The server can't tell you from your agent, so it can't skip everything your seat says. The plan is to skip only the device that sent the message and to tell the seat's others. The extension sees who wrote it. An agent's words are shown like anyone's, and your own words from another device are marked passive and removed the next time anything clears. Decide this with the design for one person on several devices.
+
 ### Read on one device, gone on the others
 
 A seat's devices share one read marker. It is sealed, so the server knows that it moved and not how far. A device that is listening hears that right away, reads the marker and removes its notifications up to there.
 
-A phone that is asleep needs a push for it. When a seat's marker moves, the server sends the seat's other devices a background push, which shows nothing and carries only the random number. The app wakes for a moment, reads the marker and clears what you have read. It goes only to a device that has an address for that chat and has been sent a notification since its last clearing. iOS delivers these when it likes and not at all once someone has closed the app by hand, so the extension and the app also clear what is already read each time they run. A notification can stay a little too long, and never comes back once it is gone.
+A phone that is asleep needs a push for it. When a seat's marker moves, the server sends the seat's other devices a background push, which shows nothing and carries only the random number. The app wakes for a moment, reads the marker and clears what you have read. It goes only to a device that has an address for that chat and has been sent a notification since its last clearing. iOS delivers these when it likes and not at all once someone has closed the app by hand, so nothing may depend on one. The extension and the app also clear what is already read each time they run. A notification can stay a little too long, and never comes back once it is gone.
 
 An agent's reading moves the same sealed marker, and the server can't tell it from yours. Settle that together with the design for one person on several devices, so that an agent's reading doesn't use up the pushes meant for yours.
 
@@ -71,6 +73,7 @@ An agent's reading moves the same sealed marker, and the server can't tell it fr
 - An extension gets about 30 seconds and 24 MB of memory. On a Mac, fetching one chat with 40 new messages takes about 12 MB for the whole program. Measure it inside the extension on a real phone before building on it.
 - Check on a real phone that a passive notification makes no sound and doesn't light the screen.
 - With Hilltop open on the chat a message belongs to, nothing appears. In another chat, a banner does.
+- The app holds back every command while it is off the screen (`Door` in `ios/App/LinkedRunner.swift`). A background push has to open it for the one reading it came for, and close it again before iOS suspends the app.
 - The badge counts unread messages.
 - Permission is asked for after you join or start a chat with someone in it, when the reason is plain.
 

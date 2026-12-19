@@ -28,7 +28,7 @@ struct PhoneRoot: View {
 
 private struct ChatList: View {
     #if DEBUG
-    private static let startsInSettings = ProcessInfo.processInfo.environment["HILLTOP_SCENE"] == "settings"
+    private static let startsInSettings = ProcessInfo.processInfo.environment["HILLTOP_SCENE"]?.hasPrefix("settings") == true
     #else
     private static let startsInSettings = false
     #endif
@@ -83,6 +83,8 @@ private struct ChatList: View {
             .navigationDestination(for: Chat.ID.self) { PhoneChat(store: store, id: $0) }
         }
         .sheet(isPresented: $settings) { PhoneSettings(store: store) }
+        // iOS shows one sheet at a time. A link you tapped matters more than what was left open.
+        .onChange(of: store.joining != nil) { _, joining in if joining { settings = false; store.showsInfo = false; store.adding = nil } }
         .sheet(isPresented: arriving) { Arrive(store: store).interactiveDismissDisabled(store.isStarting || store.joining?.busy == true) }
     }
 }

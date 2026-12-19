@@ -136,7 +136,7 @@ private struct Join: View {
                         Proceed(title: "Try Again", ready: true) { Task { await store.open(link: joining.link) } }
                     } else if pasted.isEmpty {
                         // The system's own, so iOS doesn't ask whether Hilltop may look at what was copied.
-                        PasteButton(supportedContentTypes: [.url, .plainText]) { found in Task { @MainActor in if let words = await Self.words(in: found) { pasted = words; open() } } }
+                        PasteButton(supportedContentTypes: [.url, .plainText]) { found in Task { @MainActor in if let words = await Self.words(in: found) { pasted = words; if !ChatStore.isWhole(words) { open() } } } }
                             .buttonBorderShape(.capsule).controlSize(.large)
                     } else { Proceed(title: "Open", ready: true, action: open) }
                 }

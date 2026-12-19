@@ -32,6 +32,8 @@ enum Scenes {
             case "draft": store.show("kart"); store.keep.drafts["kart"] = "I can draw the skid marks tonight.\nThen we can try it on Friday."
             case "info": store.show("kart"); _ = await store.makeLink(sharingEverything: false); store.showsInfo = true
             case "add": store.show("kart"); try? await Task.sleep(for: .milliseconds(300)); store.adding = .both
+            case "info-link": store.show("kart"); store.showsInfo = true; try? await Task.sleep(for: .seconds(1)); await store.open(link: Sample.link)
+            case "settings-link": try? await Task.sleep(for: .seconds(1)); await store.open(link: Sample.link)
             case "left": store.show("kart"); await store.leave()
             case "long", "many": store.show("kart")
             case "long-info": store.show("kart"); store.showsInfo = true
