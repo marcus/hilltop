@@ -104,7 +104,9 @@ public final class ChatStore {
     // MARK: Loading and listening
 
     public func run() async {
-        wanted = true
+        wanted = true; cameBack = now()
+        // You've seen what was below the line from last time.
+        if let id = selection { newFrom[id] = nil }
         await load()
         // You can leave the app while the list is on its way.
         guard wanted else { return }
@@ -123,6 +125,8 @@ public final class ChatStore {
         }
     }
 
+    /// When listening was last asked for. What was said before then was missed.
+    @ObservationIgnored private var cameBack = Date.distantPast
     /// Listening was asked for and not called off since.
     @ObservationIgnored private var wanted = false
     public func stop() { wanted = false; listening?.cancel(); listening = nil; saveNow() }
@@ -135,8 +139,6 @@ public final class ChatStore {
             repeat { before = edits; list = try await source.chats() } while edits != before
             chats = sorted(list)
             phase = .ready
-            // What came while nobody was listening starts below a line, also in the chat that was open all along.
-            if let chat = selected, chat.isActive, chat.unread > 0, let me = chat.me { newFrom[chat.id] = me.readTo }
             if selected == nil { selection = chats.contains { $0.id == keep.selection } ? keep.selection : restsOnList ? nil : chats.first?.id }
             giveIcons()
             if let id = selection { await reload(id) }
@@ -190,7 +192,15 @@ public final class ChatStore {
         if selection == nil, !restsOnList { selection = chat.id }
         giveIcons()
         if showsInfo, chat.id == selection { refreshLinks(); refreshAttention() }
-        if chat.id == selection { markRead() }
+        if chat.id == selection { markMissed(); markRead() }
+    }
+
+    /// What was said while nobody was listening starts below a line, also in the chat that was open all along.
+    /// It can come with the list or one by one after you're back, so what counts is when it was said.
+    private func markMissed() {
+        guard let chat = selected, chat.isActive, chat.unread > 0, let me = chat.me,
+              let first = messages[chat.id]?.first(where: { ($0.pos ?? 0) > me.readTo && $0.isTalk && $0.from?.isMe != true }), first.date < cameBack else { return }
+        newFrom[chat.id] = me.readTo
     }
 
     private func received(_ m: Message) {
@@ -265,7 +275,7 @@ public final class ChatStore {
             }
         } while reloadAgain.contains(id)
         reloading.remove(id)
-        if id == selection { markRead() }
+        if id == selection { markMissed(); markRead() }
     }
 
     /// When following a reply, gather the intervening pages before changing
@@ -570,8 +580,13 @@ public final class ChatStore {
         keep.icon = icon
         await change { try await self.source.setIcon(icon, in: chat.id, agent: nil) }
     }
-    public func rename(to title: String) async {
-        guard let chat = selected, title != chat.savedTitle, !title.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+    /// The names on their way. Leaving the field and closing Chat Info can both ask for the same one.
+    @ObservationIgnored private var renaming: [Chat.ID: String] = [:]
+    public func rename(_ id: Chat.ID? = nil, to title: String) async {
+        guard let chat = id.map({ id in chats.first { $0.id == id } }) ?? selected, title != chat.savedTitle, renaming[chat.id] != title,
+              !title.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        renaming[chat.id] = title
+        defer { if renaming[chat.id] == title { renaming[chat.id] = nil } }
         await change {
             let renamed = try await self.source.rename(chat.id, to: title)
             if self.keep.nameDrafts[chat.id] == title { self.keep.nameDrafts[chat.id] = nil }

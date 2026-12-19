@@ -65,16 +65,45 @@ import XCTest
         for text in ["", "hello", "file:///join#a", "https://chat.example.org/join", "https://chat.example.org/#a", "hilltop:rm"] { XCTAssertNil(ChatStore.link(in: text), text) }
     }
 
-    /// An iPhone stops listening when it is put away. The chat left open then starts its new words below a line.
-    func testComingBackShowsWhereTheNewWordsStart() async throws {
+    /// An iPhone stops listening when it is put away. What was said meanwhile starts below a line, also when it arrives after you're back.
+    func testMissedWordsGetALineAndNewOnesDoNot() async throws {
+        let clock = Clock(), source = SampleSource(name: "Sam", chats: [Sample.kart], messages: ["kart": Sample.kartTalk], now: { clock.now }), store = await ready(source)
+        let start = clock.now, robin = Sample.kart.others[0]
+        store.now = { start }; store.show("kart"); store.isWatching = true
+        await store.run()
+        defer { store.stop() }
+        func read() -> Int64? { store.chats.first { $0.id == "kart" }.flatMap { $0.unread == 0 ? $0.me?.readTo : nil } }
+        await wait("the chat is read") { read() != nil }
+        let before = try XCTUnwrap(read())
+        clock.now = start.addingTimeInterval(1)
+        try await source.say("Good to see you", as: robin, in: "kart")
+        await wait("it is read") { read() ?? 0 > before }
+        XCTAssertNil(store.newFrom["kart"])
+        let after = try XCTUnwrap(read())
+        clock.now = start.addingTimeInterval(-60)
+        try await source.say("Are you there?", as: robin, in: "kart")
+        await wait("the line above words that arrive late") { store.newFrom["kart"] == after && read() ?? 0 > after }
+        let late = try XCTUnwrap(read())
+        store.stop(); store.isWatching = false
+        clock.now = start.addingTimeInterval(60)
+        try await source.say("Back yet?", as: robin, in: "kart")
+        store.now = { start.addingTimeInterval(120) }; store.isWatching = true
+        await store.run()
+        await wait("the line above words from while it was away") { store.newFrom["kart"] == late }
+    }
+    private final class Clock: @unchecked Sendable { var now = Date(timeIntervalSince1970: 1_800_000_000) }
+
+    /// A name typed in one chat's info stays with that chat, and is sent once.
+    func testRenamingIsForTheChatItWasTypedIn() async throws {
         let source = Sample.source(), store = await ready(source)
-        store.show("kart"); store.isWatching = true
-        await wait("the chat is read") { store.messages["kart"] != nil && store.chats.first { $0.id == "kart" }?.unread == 0 }
-        let read = try XCTUnwrap(store.chats.first { $0.id == "kart" }?.me?.readTo)
-        store.isWatching = false
-        try await source.say("Are you there?", as: Sample.kart.others[0], in: "kart")
-        await store.load()
-        XCTAssertEqual(store.newFrom["kart"], read)
+        let other = try XCTUnwrap(store.chats.first { $0.id != "kart" })
+        let head = try XCTUnwrap(store.chats.first { $0.id == "kart" }?.head)
+        store.show(other.id)
+        async let first: Void = store.rename("kart", to: "Kart Club"), second: Void = store.rename("kart", to: "Kart Club")
+        _ = await (first, second)
+        XCTAssertEqual(store.chats.first { $0.id == "kart" }?.savedTitle, "Kart Club")
+        XCTAssertEqual(store.chats.first { $0.id == other.id }?.savedTitle, other.savedTitle)
+        XCTAssertEqual(store.chats.first { $0.id == "kart" }?.head, head + 1)
     }
 
     func testATypedLinkWaitsUntilItIsWhole() {
