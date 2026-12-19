@@ -50,7 +50,7 @@ struct GrowingText: UIViewRepresentable {
         writing.apply = { [weak view] in view?.apply($0) }
         // Words still being composed, as in Japanese, are left alone until they have been sent.
         let words = now()
-        if !c.isTelling, c.shown != words, !view.isComposing || words.isEmpty { c.shown = words; view.show(words) }
+        if !c.isTelling, c.shown != words, !view.isComposing || words.isEmpty { c.shown = words; view.show(words); c.report(view) }
         if let name = completion { DispatchQueue.main.async { c.complete(name, in: view) } }
     }
 
@@ -80,11 +80,14 @@ struct GrowingText: UIViewRepresentable {
         func changed(_ view: WritingView) {
             let words = view.markdown
             if words != shown { shown = words; tell(words) }
-            let formats = view.written.formats
-            // This can come while SwiftUI is updating the view.
-            if formats != parent.writing.on { DispatchQueue.main.async { if self.parent.writing.on != view.written.formats { self.parent.writing.on = view.written.formats } } }
+            report(view)
             let found = range(view).map { String((view.text as NSString).substring(with: $0).dropFirst()) }
             if found != parent.mention { DispatchQueue.main.async { self.parent.mention = found } }
+        }
+        /// Tells the buttons what is on where you're writing. This can come while SwiftUI is updating the view.
+        func report(_ view: WritingView) {
+            guard view.written.formats != parent.writing.on else { return }
+            DispatchQueue.main.async { if self.parent.writing.on != view.written.formats { self.parent.writing.on = view.written.formats } }
         }
         /// The range of an unfinished @name ending at the insertion point.
         private func range(_ view: WritingView) -> NSRange? {
