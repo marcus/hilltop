@@ -6,12 +6,14 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/marcus/hilltop/internal/cryptokit"
 	"github.com/marcus/hilltop/internal/meet/proto"
 )
 
@@ -38,15 +40,20 @@ type Event struct {
 
 // Wake tells an agent why to look and at what, or a person when Agent is empty.
 type Wake struct {
+	Chat     string    `json:"chat,omitempty"`
 	Agent    string    `json:"agent,omitempty"`
 	Title    string    `json:"title"`
 	Reason   string    `json:"reason"` // joined, mention, reply, thread or message
 	Messages []Message `json:"messages"`
-	Next     string    `json:"next"` // the command that shows everything unread
+	// Context carries a few preceding messages from the same chat or thread.
+	Context []Message `json:"context,omitempty"`
+	Next    string    `json:"next"` // the command that shows everything unread
 	// Thread is where the reason is, when that is a thread and not the chat.
+	// ReplyTo is the message ID to pass to --reply when answering in that thread.
 	// Answer is the command that answers an agent's reason in the same place.
-	Thread string `json:"thread,omitempty"`
-	Answer string `json:"answer,omitempty"`
+	Thread  string `json:"thread,omitempty"`
+	ReplyTo string `json:"reply_to,omitempty"`
+	Answer  string `json:"answer,omitempty"`
 	// While agents are paused in the chat, only a mention wakes one.
 	AgentsPaused bool `json:"agents_paused,omitempty"`
 }
@@ -55,7 +62,25 @@ type ListenOptions struct {
 	As        string        // emit wakes for this agent
 	Me        bool          // emit wakes for the person, which an app shows as notifications
 	WakesOnly bool          // emit nothing but wakes
+	Once      bool          // stop and return nil after emitting the first wake (and omit ready when WakesOnly)
 	WakeDelay time.Duration // messages arriving this close together make one wake
+}
+
+const (
+	wakeContextLimit = 5
+	wakeClaimLease   = 10 * time.Second
+)
+
+var errOnceDone = errors.New("wake emitted")
+
+type wakeClaim struct {
+	chat       string
+	name       string
+	token      string
+	joined     bool
+	oldCursor  int64
+	nextCursor int64
+	wake       *Wake
 }
 
 type streamMsg struct {
@@ -95,7 +120,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		}
 	}
 	out := func(e Event) error {
-		if opt.WakesOnly && e.Type != "wake" && e.Type != "ready" {
+		if opt.WakesOnly && e.Type != "wake" && (e.Type != "ready" || opt.Once) {
 			return nil
 		}
 		return emit(e)
@@ -197,14 +222,24 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 				if ch.State != Active {
 					break
 				}
-				w, pending, err := c.wake(ch, as, opt.WakeDelay, deadlines)
+				claim, pending, err := c.wake(ch, as, opt.WakeDelay, deadlines)
 				if err != nil {
 					return err
 				}
 				waiting = waiting || pending
-				if w != nil {
-					if err := emit(Event{Type: "wake", Chat: ch.ID, Wake: w}); err != nil {
+				if claim != nil {
+					if err := emit(Event{Type: "wake", Chat: ch.ID, Wake: claim.wake}); err != nil {
+						c.releaseWake(claim)
 						return err
+					}
+					if err := c.commitWake(claim); err != nil {
+						return err
+					}
+					if claim.joined {
+						waiting = true
+					}
+					if opt.Once {
+						return errOnceDone
 					}
 				}
 			}
@@ -274,6 +309,9 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		if dirty {
 			reconcile()
 			if err := report(); err != nil {
+				if errors.Is(err, errOnceDone) {
+					return nil
+				}
 				return err
 			}
 		}
@@ -456,17 +494,20 @@ func (c *Client) stream(ctx context.Context, server string, chats []proto.Stream
 
 // wake decides whether an agent should be woken in a chat, or its person
 // notified when as is empty. The rules run here, on their own computer, because the server cannot read messages.
-// It returns a wake to emit now, or whether one is gathering or snoozed.
-func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map[string]time.Time) (w *Wake, pending bool, err error) {
+// It claims the wake with a short lease without advancing wake_cursor or clearing join_wake;
+// the caller emits the wake first and then calls commitWake (or releaseWake on emit error).
+func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map[string]time.Time) (claim *wakeClaim, pending bool, err error) {
 	now := c.Now()
+	nowMS := now.UnixMilli()
+	claimUntil := now.Add(wakeClaimLease).UnixMilli()
 	err = c.Store.Update(func(tx *sql.Tx) error {
-		var name, mode string
-		var snooze, cursor, oldWake int64
+		var name, mode, activeClaim string
+		var snooze, cursor, oldWake, activeClaimUntil int64
 		var joined bool
 		if err := wakeRow(tx, ch, as); err != nil {
 			return err
 		}
-		if tx.QueryRow(`SELECT name, mode, snooze_until, wake_cursor, old_wake, join_wake FROM agents WHERE chat=? AND name=? COLLATE NOCASE`, ch.ID, as).Scan(&name, &mode, &snooze, &cursor, &oldWake, &joined) != nil {
+		if tx.QueryRow(`SELECT name, mode, snooze_until, wake_cursor, old_wake, join_wake, wake_claim, wake_claim_until FROM agents WHERE chat=? AND name=? COLLATE NOCASE`, ch.ID, as).Scan(&name, &mode, &snooze, &cursor, &oldWake, &joined, &activeClaim, &activeClaimUntil) != nil {
 			return nil
 		}
 		next, key := "catch-up "+ch.ID, ch.ID+" "+name
@@ -482,9 +523,30 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 			return err
 		}
 		if joined {
-			// Joining wakes an agent once, so it can look around and choose.
-			tx.Exec(`UPDATE agents SET join_wake=0 WHERE chat=? AND name=?`, ch.ID, name)
-			w = &Wake{Agent: name, Title: r.displayTitle(), Reason: "joined", Messages: []Message{}, Next: next, AgentsPaused: pauses.latest().On}
+			if activeClaim != "" && activeClaimUntil > nowMS {
+				pending = true
+				return nil
+			}
+			// Claim the joining wake so two listeners emit it once, while leaving
+			// join_wake=1 until emit succeeds.
+			token := cryptokit.ID()
+			res, err := tx.Exec(`UPDATE agents SET wake_claim=?, wake_claim_until=? WHERE chat=? AND name=? AND join_wake=1 AND (wake_claim='' OR wake_claim_until<=?)`, token, claimUntil, ch.ID, name, nowMS)
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n == 1 {
+				ctxMsgs, err := loadWakeContext(tx, r, ch.ID, "", ch.Cursor+1, nil)
+				if err != nil {
+					return err
+				}
+				claim = &wakeClaim{
+					chat:   ch.ID,
+					name:   name,
+					token:  token,
+					joined: true,
+					wake:   &Wake{Chat: ch.ID, Agent: name, Title: r.displayTitle(), Reason: "joined", Messages: []Message{}, Context: ctxMsgs, Next: next, AgentsPaused: pauses.latest().On},
+				}
+			}
 			return nil
 		}
 		if ch.Cursor <= cursor {
@@ -552,8 +614,12 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 			delete(deadlines, key)
 			return err
 		}
-		if snooze > now.UnixMilli() {
+		if snooze > nowMS {
 			pending = true // held until the snooze ends, then one wake
+			return nil
+		}
+		if activeClaim != "" && activeClaimUntil > nowMS {
+			pending = true // another listener is emitting this wake right now
 			return nil
 		}
 		due, gathering := deadlines[key]
@@ -567,32 +633,120 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 			return nil
 		}
 		delete(deadlines, key)
-		// Claim the wake, so two listeners for one agent emit it once.
-		res, err := tx.Exec(`UPDATE agents SET wake_cursor=? WHERE chat=? AND name=? AND wake_cursor=?`, ch.Cursor, ch.ID, name, cursor)
+		// Lease the wake so two listeners for one agent emit it once, without
+		// advancing wake_cursor until emit succeeds.
+		token := cryptokit.ID()
+		res, err := tx.Exec(`UPDATE agents SET wake_claim=?, wake_claim_until=? WHERE chat=? AND name=? AND wake_cursor=? AND (wake_claim='' OR wake_claim_until<=?)`, token, claimUntil, ch.ID, name, cursor, nowMS)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 1 {
-			w = &Wake{Agent: name, Title: r.displayTitle(), Reason: reason, Messages: hits, Next: next, AgentsPaused: pauses.latest().On}
+			w := &Wake{Chat: ch.ID, Agent: name, Title: r.displayTitle(), Reason: reason, Messages: hits, Next: next, AgentsPaused: pauses.latest().On}
 			if where.thread != where.id {
 				w.Thread = where.thread
 			}
-			if name != "" {
-				w.Answer = "send " + ch.ID + " --as " + quote(name)
+			if w.Thread != "" {
 				to := where.id
-				if where.agent != "" && reason != "mention" {
+				if name != "" && where.agent != "" && reason != "mention" {
 					// Answering its message would wake that agent, whose answer
 					// would wake this one, and so on. This goes to the thread.
 					to = where.thread
 				}
-				if w.Thread != "" {
-					w.Answer += " --reply " + to
+				w.ReplyTo = to
+				if name != "" {
+					w.Answer = "send " + ch.ID + " --as " + quote(name) + " --reply " + to
 				}
+			} else if name != "" {
+				w.Answer = "send " + ch.ID + " --as " + quote(name)
+			}
+			before := where.pos.Int64
+			skip := make(map[string]bool, len(hits))
+			for _, h := range hits {
+				skip[h.ID] = true
+				samePlace := (w.Thread != "" && h.Thread == w.Thread) || (w.Thread == "" && h.InChat)
+				if samePlace && h.Pos > 0 && (before == 0 || h.Pos < before) {
+					before = h.Pos
+				}
+			}
+			if before > 0 {
+				w.Context, err = loadWakeContext(tx, r, ch.ID, w.Thread, before, skip)
+				if err != nil {
+					return err
+				}
+			}
+			claim = &wakeClaim{
+				chat:       ch.ID,
+				name:       name,
+				token:      token,
+				oldCursor:  cursor,
+				nextCursor: ch.Cursor,
+				wake:       w,
 			}
 		}
 		return nil
 	})
 	return
+}
+
+func (c *Client) commitWake(claim *wakeClaim) error {
+	return c.Store.Update(func(tx *sql.Tx) error {
+		if claim.joined {
+			_, err := tx.Exec(`UPDATE agents SET join_wake=0, wake_claim='', wake_claim_until=0 WHERE chat=? AND name=? AND wake_claim=?`,
+				claim.chat, claim.name, claim.token)
+			return err
+		}
+		_, err := tx.Exec(`UPDATE agents SET wake_cursor=CASE WHEN wake_cursor=? THEN ? ELSE wake_cursor END, wake_claim='', wake_claim_until=0 WHERE chat=? AND name=? AND wake_claim=?`,
+			claim.oldCursor, claim.nextCursor, claim.chat, claim.name, claim.token)
+		return err
+	})
+}
+
+func (c *Client) releaseWake(claim *wakeClaim) {
+	_ = c.Store.Update(func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE agents SET wake_claim='', wake_claim_until=0 WHERE chat=? AND name=? AND wake_claim=?`,
+			claim.chat, claim.name, claim.token)
+		return err
+	})
+}
+
+func loadWakeContext(tx *sql.Tx, r *roster, chatID, thread string, before int64, skip map[string]bool) ([]Message, error) {
+	var rows *sql.Rows
+	var err error
+	limit := wakeContextLimit + len(skip)
+	if thread != "" {
+		rows, err = tx.Query(`SELECT `+entryCols+` FROM entries WHERE chat=? AND thread=? AND kind='message' AND pos>0 AND pos<? ORDER BY pos DESC LIMIT ?`,
+			chatID, thread, before, limit)
+	} else {
+		rows, err = tx.Query(`SELECT `+entryCols+` FROM entries WHERE chat=? AND `+inChatSQL+` AND kind='message' AND pos>0 AND pos<? ORDER BY pos DESC LIMIT ?`,
+			chatID, before, limit)
+	}
+	if err != nil {
+		return nil, err
+	}
+	var es []entryRow
+	for rows.Next() {
+		e, err := scanEntry(rows)
+		if err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if skip[e.id] {
+			continue
+		}
+		es = append(es, e)
+		if len(es) >= wakeContextLimit {
+			break
+		}
+	}
+	rows.Close()
+	if len(es) == 0 {
+		return nil, nil
+	}
+	out := make([]Message, len(es))
+	for i := range es {
+		out[len(es)-1-i] = r.message(tx, es[i])
+	}
+	return out, nil
 }
 
 func quote(s string) string {

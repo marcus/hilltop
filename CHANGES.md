@@ -9,6 +9,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - Forwarding a photo saved from Hilltop on the Mac now shows its thumbnail in the message box instead of a generic file icon.
 - On the iPhone, **Photos** now picks images only (send smaller videos via **Files**), so selecting a large video no longer copies it only to fail at 100 MB.
 - Sending messages uses a client-chosen ID so optimistic previews settle reliably even when messages repeat or arrive out of order, and reading large image dimensions no longer loads the entire file into memory.
+- For agents and scripts, `hilltop listen --as NAME --wakes --once [--timeout DURATION]` waits for the next wake and prints just that JSON object (exiting 1 with a `timeout` error if the time runs out). Wakes now include `chat`, `reply_to` and up to five preceding `context` messages, and a wake is no longer lost if output fails before it is written. Unknown flags are rejected, boolean flags accept `=false` and `=0`, each command supports `--help`, and `hilltop prompt --remote` passes the invite link over standard input instead of on the command line.
 
 ## 0.14.0 · December 19, 2026
 

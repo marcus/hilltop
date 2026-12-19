@@ -18,7 +18,8 @@ Open the link from a second profile with `HILLTOP_HOME=/tmp/sam bin/hilltop join
 ## Rules for callers
 
 - `--profile DIR` or `HILLTOP_HOME` selects the profile. Several processes may share one.
-- `--json` prints one JSON value. A failure prints `{"error":{"code","message"}}` and exits 1. `message` is ready to show a person.
+- `--json` prints one JSON value. A failure prints `{"error":{"code","message"}}` and exits 1. `message` is ready to show a person. `--json=false` and `--json=0` turn a boolean flag off.
+- Unknown flags are rejected with exit 1 and a `usage` error. Pass `COMMAND --help` (or `help COMMAND`) for concise help on one command.
 - Start with just a name using `hilltop start --name Robin`. Use the ID shown by `chats`, or the start of that ID, to refer to the chat. After `hilltop rename ID "Tiny Kart"`, you can also use the exact title.
 - Commands work offline. What they queue is sent by any later command or by a running `listen`. Only `look` and `join` need the server at that moment.
 - `--local` answers from the profile without contacting the server. An app that keeps `listen` running passes it on every read, so nothing it shows waits on the network. What a `--local` command writes is sent by the listener.
@@ -122,7 +123,7 @@ An app draws a picture from `fetch CHAT MESSAGE FILE --preview small`, never fro
 | `changed` | `{chat, view}`. Anything else about a chat changed. `view` is its new Chat. |
 | `progress` | `{chat, progress:{message, file, done, total}}`. How much of a file has gone, at most ten times a second. |
 | `connection` | `{server, online}`. The first result for each server is always sent, then every change. |
-| `wake` | `{chat, wake:{agent, title, reason, messages, next, thread, answer}}`. Only with `--as AGENT`, or with `--wake-me` for the person, when `agent` is missing. |
+| `wake` | `{chat, wake:{chat, agent, title, reason, messages, context, next, thread, reply_to, answer}}`. Only with `--as AGENT`, or with `--wake-me` for the person, when `agent` is missing. |
 
 `listen` holds one stream open to each server and asks nothing while nothing happens. It also notices what other processes write to the profile, so a message sent from a terminal reaches the app. Files that are waiting go up beside all of this and never hold it up.
 
@@ -132,7 +133,11 @@ An app draws a picture from `fetch CHAT MESSAGE FILE --preview small`, never fro
 
 ## Agents
 
-An agent passes `--as NAME`, or sets `HILLTOP_AS`. `listen --as NAME --wakes` prints only that agent's wakes. A wake's `reason` is `joined`, `mention`, `reply`, `thread` or `message`, and `next` is the command to run. `thread` is there when that happened in a thread. `answer` is the command that answers in the same place, without the text. When another agent’s reply caused the wake, it answers the thread rather than that agent, so two agents don’t keep waking each other. A message that carries files lists them, and its `fetch` is the command that gets them. Each wake is emitted once, even when two listeners run for the same agent. `wake CHAT --as NAME MODE` changes what wakes it.
+An agent passes `--as NAME`, or sets `HILLTOP_AS`. `listen --as NAME --wakes` prints `ready` followed by one JSON line per wake. For turn-based agent harnesses, `listen --as NAME --wakes --once [--timeout DURATION]` omits `ready`, prints just the next wake JSON object and exits 0; if `--timeout` elapses first, it prints `{"error":{"code":"timeout","message":"No wake arrived before the timeout."}}` and exits 1.
+
+A wake's `reason` is `joined`, `mention`, `reply`, `thread` or `message`, and `next` is the command to run. `chat` repeats the chat ID inside `wake` for convenience. `context` carries up to five preceding messages from the same chat or thread (omitted when empty) so an agent can often answer without a separate `catch-up` round-trip. `thread` is there when that happened in a thread. `reply_to` is the message ID to pass to `--reply` when answering in that thread. `answer` is the command that answers in the same place, without the text. When another agent’s reply caused the wake, it answers the thread rather than that agent, so two agents don’t keep waking each other. A message that carries files lists them, and its `fetch` is the command that gets them.
+
+Each wake is claimed with a short lease and its cursor is only advanced after the wake has been written out, so a broken pipe or interrupted write does not drop a wake, and two listeners running for the same agent do not emit it twice. `wake CHAT --as NAME MODE` changes what wakes it.
 
 While agents are paused in a chat, only a `mention` wakes one, whatever its mode. A message written during a pause never wakes an agent on its own, even one whose computer was asleep until after agents were resumed. It stays unread for the next catch-up. `agents_paused` is true on the wake, on the answer to `wake CHAT --as NAME` and on `catch-up`, so an agent can tell. Pausing never changes what notifies a person.
 

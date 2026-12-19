@@ -176,3 +176,193 @@ func TestWhoseNameAndIconChange(t *testing.T) {
 		t.Errorf("%+v", p)
 	}
 }
+
+func TestFlagParserAndSubcommandHelp(t *testing.T) {
+	profile := filepath.Join(t.TempDir(), "sam")
+	run := func(args ...string) (int, string, string) {
+		var out, errs bytes.Buffer
+		code := Run(context.Background(), "hilltop", append([]string{"--profile", profile}, args...), strings.NewReader(""), &out, &errs)
+		return code, out.String(), errs.String()
+	}
+	run("server", "use", "http://127.0.0.1:1")
+	run("start", "Maps", "--name", "Sam", "--local")
+
+	// Unknown flags are rejected, including when --json follows them or when
+	// a boolean flag for another command is passed as =false.
+	for _, args := range [][]string{
+		{"send", "Maps", "hi", "--thread-id", "abc"},
+		{"send", "Maps", "hi", "--message", "abc"},
+		{"send", "Maps", "hi", "--limit", "5"},
+		{"send", "Maps", "hi", "--wakes=false"},
+		{"chats", "--bogus"},
+		{"send", "Maps", "hi", "--thread-id", "abc", "--json"},
+		{"chats", "--json=maybe"},
+		{"help", "server", "bogus"},
+		{"server", "bogus", "--help"},
+	} {
+		code, out, errs := run(args...)
+		if code != 1 {
+			t.Errorf("%q exited %d, want 1 (out=%q err=%q)", args, code, out, errs)
+		}
+		if strings.Contains(strings.Join(args, " "), "--json") && !strings.Contains(args[len(args)-1], "maybe") {
+			if !strings.Contains(out, `"code":"usage"`) {
+				t.Errorf("%q want JSON usage error, got out=%q err=%q", args, out, errs)
+			}
+		} else if !strings.Contains(out+errs, "Unknown flag") && !strings.Contains(out+errs, "takes true or false") && !strings.Contains(out+errs, "no command called") {
+			t.Errorf("%q want clear usage error, got out=%q err=%q", args, out, errs)
+		}
+	}
+
+	// send accepts --id (from main).
+	if code, out, errs := run("send", "Maps", "with id", "--id", "0123456789abcdef0123456789abcdef", "--local"); code != 0 {
+		t.Errorf("send --id failed: code=%d out=%q err=%q", code, out, errs)
+	}
+
+	// Boolean flags accept =false and =0 to turn them off, and =true/=1 to turn them on.
+	for _, flag := range []string{"--json=false", "--json=0"} {
+		code, out, errs := run("chats", "--local", flag)
+		if code != 0 || strings.HasPrefix(strings.TrimSpace(out), "[") || !strings.Contains(out, "Maps") {
+			t.Errorf("%s failed: code=%d out=%q err=%q", flag, code, out, errs)
+		}
+	}
+	for _, flag := range []string{"--json=true", "--json=1"} {
+		code, out, errs := run("chats", "--local", flag)
+		var views []client.ChatView
+		if code != 0 || json.Unmarshal([]byte(out), &views) != nil || len(views) != 1 {
+			t.Errorf("%s failed: code=%d out=%q err=%q", flag, code, out, errs)
+		}
+	}
+	// Turning --json off after turning it on works too.
+	if code, out, _ := run("--json", "chats", "--local", "--json=false"); code != 0 || strings.HasPrefix(strings.TrimSpace(out), "[") {
+		t.Errorf("--json followed by --json=false still printed JSON: %q", out)
+	}
+
+	// Per-subcommand --help prints concise help instead of full global help,
+	// and preserves NAME placeholders instead of replacing them with hilltop.
+	_, fullHelp, _ := run("--help")
+	if !strings.Contains(fullHelp, "start [TITLE] [--name NAME]") || !strings.Contains(fullHelp, "name [NAME]") || strings.Contains(fullHelp, "--name hilltop") {
+		t.Errorf("global --help corrupted NAME placeholder:\n%s", fullHelp)
+	}
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"send", "--help"}, "--id ID"},
+		{[]string{"send", "--help"}, "--reply ID"},
+		{[]string{"start", "--help"}, "--name NAME"},
+		{[]string{"name", "--help"}, "name [NEW_NAME]"},
+		{[]string{"listen", "--help"}, "--once"},
+		{[]string{"wake", "--help"}, "--snooze"},
+		{[]string{"help", "listen"}, "--timeout"},
+		{[]string{"server", "run", "--help"}, "--files-space"},
+	} {
+		code, out, errs := run(tc.args...)
+		if code != 0 || !strings.Contains(out, tc.want) || len(out) >= len(fullHelp)/2 || strings.Contains(out, "--name hilltop") || strings.Contains(out, "--agent hilltop") {
+			t.Errorf("%v: code=%d len=%d (full=%d) want=%q out=%q err=%q", tc.args, code, len(out), len(fullHelp), tc.want, out, errs)
+		}
+	}
+}
+
+func TestPromptRemoteUsesStdin(t *testing.T) {
+	db, err := server.Open(filepath.Join(t.TempDir(), "server"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s, _ := server.New(db)
+	h := httptest.NewServer(s.Handler())
+	defer h.Close()
+
+	profile := filepath.Join(t.TempDir(), "sam")
+	run := func(args ...string) (int, string, string) {
+		var out, errs bytes.Buffer
+		code := Run(context.Background(), "hilltop", append([]string{"--profile", profile}, args...), strings.NewReader(""), &out, &errs)
+		return code, out.String(), errs.String()
+	}
+	run("server", "use", h.URL)
+	run("start", "Maps", "--name", "Sam")
+	code, out, errs := run("prompt", "Maps", "--remote")
+	if code != 0 {
+		t.Fatalf("prompt --remote failed: %s %s", out, errs)
+	}
+	if !strings.Contains(out, "join - --agent NAME") {
+		t.Fatalf("prompt --remote should pass invite link via stdin (join -): %s", out)
+	}
+	if !strings.Contains(out, "listen --as NAME --wakes --once") {
+		t.Fatalf("prompt --remote should document --once: %s", out)
+	}
+	if strings.Contains(out, "join 'http") || strings.Contains(out, "join http") {
+		t.Fatalf("prompt --remote leaked invite URL directly into join argv:\n%s", out)
+	}
+}
+
+func TestListenOnceAndTimeout(t *testing.T) {
+	db, err := server.Open(filepath.Join(t.TempDir(), "server"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s, _ := server.New(db)
+	h := httptest.NewServer(s.Handler())
+	defer h.Close()
+
+	profile := filepath.Join(t.TempDir(), "sam")
+	run := func(args ...string) (int, string, string) {
+		var out, errs bytes.Buffer
+		code := Run(context.Background(), "hilltop", append([]string{"--profile", profile}, args...), strings.NewReader(""), &out, &errs)
+		return code, out.String(), errs.String()
+	}
+	run("server", "use", h.URL)
+	var chat client.ChatView
+	_, out, errs := run("start", "Maps", "--name", "Sam", "--json")
+	if err := json.Unmarshal([]byte(out), &chat); err != nil {
+		t.Fatalf("start failed: %s %s", out, errs)
+	}
+	run("bring", chat.ID, "--agent", "Wren")
+
+	// Usage validation for --once and --timeout.
+	for _, args := range [][]string{
+		{"listen", "--as", "Wren", "--once", "--json"},
+		{"listen", "--wakes", "--once", "--json"},
+		{"listen", "--as", "Wren", "--wakes", "--once", "--timeout", "bad", "--json"},
+		{"listen", "--as", "Wren", "--wakes", "--wake-delay", "bad", "--json"},
+	} {
+		code, out, _ := run(args...)
+		if code != 1 || !strings.Contains(out, `"code":"usage"`) {
+			t.Errorf("%v: code=%d out=%q, want usage error", args, code, out)
+		}
+	}
+
+	// --once with --wakes prints ONLY the single wake JSON object (no ready line).
+	code, out, errs := run("listen", "--as", "Wren", "--wakes", "--once", "--wake-delay", "50ms", "--timeout", "2s")
+	if code != 0 {
+		t.Fatalf("listen --once failed: code=%d out=%q err=%q", code, out, errs)
+	}
+	var ev client.Event
+	if err := json.Unmarshal([]byte(strings.TrimSpace(out)), &ev); err != nil || ev.Type != "wake" || ev.Wake == nil || ev.Wake.Reason != "joined" || ev.Wake.Chat != chat.ID {
+		t.Fatalf("listen --once output should be a single wake JSON object, got %q (err=%v)", out, err)
+	}
+
+	// --timeout without a new wake prints JSON timeout error and exits 1 (even without --json).
+	code, out, errs = run("listen", "--as", "Wren", "--wakes", "--once", "--timeout", "200ms", "--wake-delay", "50ms")
+	if code != 1 {
+		t.Fatalf("listen --once --timeout exited %d, want 1 (out=%q err=%q)", code, out, errs)
+	}
+	var errResp struct {
+		Error client.Error `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(strings.TrimSpace(out)), &errResp); err != nil || errResp.Error.Code != "timeout" {
+		t.Fatalf("want timeout JSON error, got out=%q err=%q (parse=%v)", out, errs, err)
+	}
+
+	// Streaming --wakes with --timeout (without --once) still prints ready first
+	// and exits 0 cleanly without emitting a timeout error.
+	code, out, errs = run("listen", "--as", "Wren", "--wakes", "--timeout", "200ms", "--wake-delay", "50ms")
+	if code != 0 {
+		t.Fatalf("streaming listen --wakes --timeout exited %d, want 0 (out=%q err=%q)", code, out, errs)
+	}
+	firstLine, _, _ := strings.Cut(out, "\n")
+	if firstLine != `{"type":"ready"}` || strings.Contains(out, `"timeout"`) {
+		t.Fatalf("streaming listen --wakes --timeout output unexpected: %q", out)
+	}
+}

@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS chats(
   created INTEGER NOT NULL, changed INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS agents(chat TEXT NOT NULL, name TEXT NOT NULL, icon TEXT NOT NULL DEFAULT '', mode TEXT NOT NULL DEFAULT 'mentions',
   snooze_until INTEGER NOT NULL DEFAULT 0, wake_cursor INTEGER NOT NULL DEFAULT 0, old_wake INTEGER NOT NULL DEFAULT 0,
-  join_wake INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(chat, name));
+  join_wake INTEGER NOT NULL DEFAULT 1, wake_claim TEXT NOT NULL DEFAULT '', wake_claim_until INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat, name));
 CREATE TABLE IF NOT EXISTS markers(chat TEXT NOT NULL, member TEXT NOT NULL, pos INTEGER NOT NULL, old_pos INTEGER NOT NULL DEFAULT 0,
   marked INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, old_seen INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat, member));
 CREATE TABLE IF NOT EXISTS thread_markers(chat TEXT NOT NULL, member TEXT NOT NULL, thread TEXT NOT NULL, pos INTEGER NOT NULL,
@@ -98,6 +98,9 @@ func OpenProfile(dir string) (Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("cannot prepare the profile: %w", err)
 	}
+	// Profiles made before wake claims were leased until emit succeeded.
+	db.Exec(`ALTER TABLE agents ADD COLUMN wake_claim TEXT NOT NULL DEFAULT ''`)
+	db.Exec(`ALTER TABLE agents ADD COLUMN wake_claim_until INTEGER NOT NULL DEFAULT 0`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_unthreaded ON entries(chat) WHERE also<0 AND reply_to<>''`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_by ON entries(chat, seat, agent, thread) WHERE kind='message'`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_mentions ON entries(chat) WHERE kind='message' AND instr(body, '"mentions":')>0`)
