@@ -271,7 +271,11 @@ private struct ChatHeader: View {
     let underHeader: Bool
     @Binding var hovering: Bool
 
-    private var bordered: Bool { hovering || (underHeader && (offscreen || solid)) }
+    private var usesGlass: Bool {
+        if #available(macOS 26, *) { return !offscreen && !solid }
+        return false
+    }
+    private var bordered: Bool { hovering || (underHeader && !usesGlass) }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -309,7 +313,7 @@ private struct ChatHeader: View {
             Color(theme.outline).opacity(bordered ? (colorScheme == .dark ? 0.55 : 0.35) : 0),
             lineWidth: 1
         )
-        if #available(macOS 26, *), !offscreen, !solid {
+        if #available(macOS 26, *), usesGlass {
             pill
                 .glassEffect(underHeader || hovering ? .regular.interactive() : .identity, in: Capsule())
                 .overlay { rim }
@@ -317,7 +321,7 @@ private struct ChatHeader: View {
                 .animation(motion.quick, value: underHeader)
         } else {
             pill
-                .background(Color(theme.page).opacity(underHeader || hovering ? 0.92 : 0), in: Capsule())
+                .background(Color(theme.page).opacity(underHeader || hovering ? 1 : 0), in: Capsule())
                 .overlay { rim }
                 .animation(motion.quick, value: hovering)
                 .animation(motion.quick, value: underHeader)

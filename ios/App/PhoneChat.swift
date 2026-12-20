@@ -35,7 +35,7 @@ struct PhoneChat: View {
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(.isHeader).accessibilityHint("Opens Chat Info")
                 if solid {
-                    pill.background(Color(theme.page).opacity(overContent ? 0.94 : 0), in: Capsule())
+                    pill.background(Color(theme.page).opacity(overContent ? 1 : 0), in: Capsule())
                         .animation(motion.quick, value: overContent)
                 } else {
                     pill.glassEffect(overContent ? .regular.interactive() : .identity, in: Capsule())
