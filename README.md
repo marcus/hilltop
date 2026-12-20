@@ -16,13 +16,13 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later (open the download
 
 Android and Windows come later. On Linux, use the [command](docs/guides/active/bring-an-agent.md#on-another-computer).
 
-## What’s new in 0.15.2
+## What’s new in 0.15.3
 
-- On iPhone, drafts and account settings are easier to read in Dark Mode, even when you switch appearance while typing.
-- On Mac, scrolling past the last message no longer leaves a gap above the message box.
-- The invite and Chat Info icons now line up on Mac and iPhone.
+- Pause agents beside Send on Mac and iPhone. Choose the same button to resume. You can still wake an agent by mentioning it.
+- Hilltop on Mac follows the text size you choose in Accessibility. Drag the left edge of a thread to resize it, and Hilltop remembers the width.
+- The message box has more room for writing, formatting tools are grouped together, and buttons are easier to read in Dark Mode.
 
-[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.15.2) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
+[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.15.3) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
 
 ## What belongs in Hilltop
 

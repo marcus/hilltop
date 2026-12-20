@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+## 0.15.3 · December 19, 2026
+
 - Pause agents beside Send on Mac and iPhone. Choose the same button to resume. You can still wake an agent by mentioning it.
 - Hilltop on Mac follows the text size you choose in Accessibility. Drag the left edge of a thread to resize it, and Hilltop remembers the width.
 - The message box has more room for writing, formatting tools are grouped together, and buttons are easier to read in Dark Mode.
