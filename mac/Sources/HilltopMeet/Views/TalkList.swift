@@ -125,7 +125,15 @@ final class TalkScroll: NSScrollView {
         drawsBackground = false; borderType = .noBorder; automaticallyAdjustsContentInsets = false
         hasVerticalScroller = true; autohidesScrollers = true; horizontalScrollElasticity = .none
         documentView = page
-        edges.frame = { [weak self] in self.flatMap { $0.window?.contentView?.convert($0.bounds, from: $0) } }
+        edges.frame = { [weak self] in
+            guard let self, let content = window?.contentView else { return nil }
+            var frame = content.convert(bounds, from: self)
+            if topInset > 0 {
+                if content.isFlipped { frame.origin.y += topInset }
+                frame.size.height = max(0, frame.size.height - topInset)
+            }
+            return frame
+        }
         contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(moved), name: NSView.boundsDidChangeNotification, object: contentView)
     }
@@ -288,7 +296,7 @@ final class TalkScroll: NSScrollView {
         reflectScrolledClipView(contentView)
 
         if glide == nil { atEnd = end - size.height - top <= 2 }
-        underHeader = topInset > 0 && ids.indices.contains { !loose.contains(ids[$0]) && tops[$0] < top + topInset - 1 }
+        underHeader = topInset > 0 && ids.indices.contains { ids[$0] != "top" && ids[$0] != "end" && tops[$0] < top + topInset - 1 }
         if scrolled || reading == nil { read() }
         if others { others = false; NSAccessibility.post(element: page, notification: .layoutChanged) }
         lookAhead()

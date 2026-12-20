@@ -56,17 +56,19 @@ On the iPhone use the system text styles, `body` for messages, so text follows t
 
 ## Glass
 
-Liquid Glass belongs to what floats over content: a toolbar, the composer, a button over a picture, a menu. Keep text fields and labeled actions on a stable fill, especially over the welcome painting. Content itself sits on the page.
+Liquid Glass belongs to what floats over content: the chat header, circular toolbar buttons, the composer, a button over a picture, a menu. Keep text fields and labeled actions on a stable fill, especially over the welcome painting. Content itself sits on the page.
 
 - Never glass on glass, and never several glass cards beside each other. One cohesive surface is better.
 - Text on glass has to pass the same contrast as text on the page, with a bright picture scrolling underneath.
-- Where Liquid Glass isn't available, use the plain shape in the same place at the same size.
+- Messages scroll smoothly up behind the chat header with a soft frosted edge blur. Invite, Chat Info and New Chat sit in circular Liquid Glass buttons. The chat title stands on one line without a redundant participant subtitle; on Mac the member icons remain on the right, and a Liquid Glass capsule with a crisp border appears around the title when content scrolls behind it or the pointer rests in the header.
+- Where Liquid Glass isn't available, or with Reduce Transparency, use a plain opaque shape in the same place at the same size.
 
 ## Motion
 
 Motion shows where something came from or where it went. It's short and can be interrupted.
 
 - Use `Motion`: `quick` for something appearing (0.16 s), `slide` for a panel (0.24 s). Move position and opacity. Don't animate type size or text wrapping.
+- Switching between Light and Dark mode crossfades the window smoothly (0.28 s) instead of snapping, and stays instant with Reduce Motion.
 - A message you send rises from the composer into its place. A new message fades in. History is already there.
 - Something that becomes something else changes in place. Something you drag stays under your finger and keeps its speed when you let go.
 - Progress shows only when the wait is long enough to notice. The only other repeating motion is in an empty chat. While you’re there alone, your bird hops and tilts every five to seven seconds. Three short marks rise from its beak and fade. It makes no sound. Once someone joins or you write a message, the bird makes way for the conversation.

@@ -4,8 +4,10 @@ import SwiftUI
 struct PhoneChat: View {
     @Environment(\.theme) private var theme
     @Environment(\.motion) private var motion
+    @Environment(\.accessibilityReduceTransparency) private var solid
     @Bindable var store: ChatStore
     let id: Chat.ID
+    @State private var underHeader = false
 
     var body: some View {
         if let chat = store.chats.first(where: { $0.id == id }) { content(chat) } else { Color(theme.page).ignoresSafeArea() }
@@ -16,7 +18,7 @@ struct PhoneChat: View {
         let empty = chat.isJustYou && !talk.contains(where: \.isTalk)
         return ZStack {
             Color(theme.page).ignoresSafeArea()
-            if empty { JustYou(store: store, chat: chat) } else { Transcript(store: store, chat: chat) }
+            if empty { JustYou(store: store, chat: chat) } else { Transcript(store: store, chat: chat, underHeader: $underHeader) }
         }
         .animation(motion.quick, value: empty)
         .safeAreaBar(edge: .bottom) {
@@ -26,13 +28,27 @@ struct PhoneChat: View {
         .navigationTitle(chat.title).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Button { store.showsInfo = true } label: {
+                let overContent = !empty && underHeader
+                let pill = Button { store.showsInfo = true } label: {
                     Text(chat.title).font(.heading).foregroundStyle(Color(theme.ink)).lineLimit(1)
+                        .padding(.horizontal, 12).padding(.vertical, 6)
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(.isHeader).accessibilityHint("Opens Chat Info")
+                if solid {
+                    pill.background(Color(theme.page).opacity(overContent ? 0.94 : 0), in: Capsule())
+                        .animation(motion.quick, value: overContent)
+                } else {
+                    pill.glassEffect(overContent ? .regular.interactive() : .identity, in: Capsule())
+                        .animation(motion.quick, value: overContent)
+                }
             }
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if chat.isActive { Button { store.adding = .both } label: { ChatSymbol.invite }.accessibilityLabel("Invite or Bring an Agent").tint(Color(theme.ink)) }
+            if chat.isActive {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { store.adding = .both } label: { ChatSymbol.invite }.accessibilityLabel("Invite or Bring an Agent").tint(Color(theme.ink))
+                }
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Button { store.showsInfo = true } label: { ChatSymbol.info }.accessibilityLabel("Chat Info").tint(Color(theme.ink))
             }
         }
@@ -51,6 +67,7 @@ struct Transcript: View {
     @Bindable var store: ChatStore
     let chat: Chat
     var thread: Message.ID?
+    var underHeader: Binding<Bool>? = nil
     @State private var atBottom = true
     /// Stays at the end while words arrive, the keyboard opens or the box grows, until you scroll away yourself.
     @State private var follows = true
@@ -106,6 +123,7 @@ struct Transcript: View {
             .defaultScrollAnchor(follows ? .bottom : nil, for: .sizeChanges)
             .scrollDismissesKeyboard(.interactively)
             .onScrollGeometryChange(for: Bool.self, of: Self.isAtEnd) { _, now in atBottom = now }
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { _, now in underHeader?.wrappedValue = now }
             .onScrollGeometryChange(for: [CGFloat].self) { [$0.contentSize.height, $0.containerSize.height, $0.contentInsets.bottom] } action: { _, _ in
                 if follows { proxy.scrollTo(Self.end, anchor: .bottom) }
             }

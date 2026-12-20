@@ -351,7 +351,10 @@ import XCTest
         for _ in 0..<80 where !shown(list).contains(where: { $0.id == "k43" }) { try wheel(list, 120); await settle(window, still: .milliseconds(20)) }
         for _ in 0..<400 where store.files.images["a43"] == nil { try await Task.sleep(for: .milliseconds(5)) }
         XCTAssertNotNil(store.files.images["a43"])
-        XCTAssertEqual(list.edges.frame(), content.convert(list.bounds, from: list))
+        var visible = content.convert(list.bounds, from: list)
+        if content.isFlipped { visible.origin.y += Metrics.header }
+        visible.size.height -= Metrics.header
+        XCTAssertEqual(list.edges.frame(), visible)
         // It stays while it can be seen, also once it has faded in. Far away again, it may be let go of when others need the memory.
         var stayed = true
         await settle(window, still: .milliseconds(400)) { stayed = stayed && store.files.isVisible("a43") }
