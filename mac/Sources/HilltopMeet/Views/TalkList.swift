@@ -195,6 +195,7 @@ final class TalkScroll: NSScrollView {
         heights[i] = whole(one.host.sizeThatFits(in: NSSize(width: width, height: 0)).height)
     }
     private func whole(_ height: CGFloat) -> CGFloat { let scale = window?.backingScaleFactor ?? 2; return (height * scale).rounded(.up) / scale }
+    private func snap(_ offset: CGFloat) -> CGFloat { let scale = window?.backingScaleFactor ?? 2; return (offset * scale).rounded() / scale }
 
     // MARK: Where it is
 
@@ -213,7 +214,7 @@ final class TalkScroll: NSScrollView {
     }
     /// The row that stays where it is, and where that is.
     private func held() -> (row: Int, y: CGFloat) {
-        if !atEnd, let r = reading, let i = index[r.id] { return (i, top + whole(r.down)) }
+        if !atEnd, let r = reading, let i = index[r.id] { return (i, top + snap(r.down)) }
         return (ids.count - 1, top + room.height - heights[ids.count - 1])
     }
     /// The rows that are made, for tests.
