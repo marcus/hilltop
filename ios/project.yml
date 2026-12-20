@@ -15,12 +15,26 @@ settings:
     DEVELOPMENT_TEAM: ${HILLTOP_TEAM}
     # Where new chats start. Empty in a build from source, as on the Mac.
     HILLTOP_SERVER: ""
+settingGroups:
+  LinkedCommand:
+    SWIFT_OBJC_BRIDGING_HEADER: Command/Command.h
+    LIBRARY_SEARCH_PATHS: $(CONFIGURATION_BUILD_DIR)
+    OTHER_LDFLAGS: -lhilltop -lresolv -framework CoreFoundation -framework Security
+aggregateTargets:
+  Command:
+    buildScripts:
+      - name: Build the hilltop command
+        # Go decides what needs building again.
+        basedOnDependencyAnalysis: false
+        script: '"$SRCROOT/scripts/build-command.sh" "$PLATFORM_NAME" "$CONFIGURATION_BUILD_DIR/libhilltop.a" "$HILLTOP_SERVER"'
+        outputFiles: [$(CONFIGURATION_BUILD_DIR)/libhilltop.a]
 targets:
   Hilltop:
     type: application
     platform: iOS
     sources:
       - path: App
+      - path: Shared
       # One module with the Mac's shared code, so neither needs to make its parts public for the other.
       - path: ../mac/Sources/HilltopMeet
         name: Shared
@@ -32,29 +46,27 @@ targets:
       # Only for the made-up chats in App/Scenes.swift. A release leaves it out.
       - path: ../mac/Sources/HilltopProofs/Drawings.swift
         group: App
-    preBuildScripts:
-      - name: Build the hilltop command
-        # Go decides what needs building again.
-        basedOnDependencyAnalysis: false
-        script: '"$SRCROOT/scripts/build-command.sh" "$PLATFORM_NAME" "$CONFIGURATION_BUILD_DIR/libhilltop.a" "$HILLTOP_SERVER"'
-        outputFiles: [$(CONFIGURATION_BUILD_DIR)/libhilltop.a]
+    dependencies:
+      - target: Command
+      - target: HilltopNotifications
+        embed: true
     settings:
+      groups: [LinkedCommand]
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.opentangle.Hilltop
         # Only iPhone. It has to be here, because XcodeGen gives each app iPad too and that wins over the settings above.
         TARGETED_DEVICE_FAMILY: "1"
-        SWIFT_OBJC_BRIDGING_HEADER: Command/Command.h
         CODE_SIGN_ENTITLEMENTS: App/Hilltop.entitlements
-        LIBRARY_SEARCH_PATHS: $(CONFIGURATION_BUILD_DIR)
-        OTHER_LDFLAGS: -lhilltop -lresolv -framework CoreFoundation -framework Security
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       configs:
+        Debug: { HILLTOP_APS_ENVIRONMENT: development }
         # Signed by name with profiles that scripts/testflight.py fetches, so a release never changes the account.
-        Release: { CODE_SIGN_STYLE: Manual, PROVISIONING_PROFILE_SPECIFIER: Hilltop App Store, EXCLUDED_SOURCE_FILE_NAMES: Drawings.swift }
+        Release: { HILLTOP_APS_ENVIRONMENT: production, CODE_SIGN_STYLE: Manual, PROVISIONING_PROFILE_SPECIFIER: Hilltop App Store, EXCLUDED_SOURCE_FILE_NAMES: Drawings.swift }
     info:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Hilltop
+        UIBackgroundModes: [remote-notification]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # The maintainer's answer to Apple, 18 December 2026: the encryption is exempt. docs/plans/active/ios.md has the reasons and what depends on it.
@@ -69,6 +81,36 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.opentangle.Hilltop
             CFBundleURLSchemes: [hilltop]
+  HilltopNotifications:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Notifications
+      - path: Shared
+      - path: App/PrivacyInfo.xcprivacy
+      - path: ../mac/Sources/HilltopMeet/Model
+        includes: [PushWakeView.swift, NotificationSound.swift, MessageBlock.swift, RichText.swift, PrintableString.swift]
+    dependencies: [{ target: Command }]
+    settings:
+      groups: [LinkedCommand]
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.opentangle.Hilltop.notifications
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_ENTITLEMENTS: Notifications/HilltopNotifications.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+      configs:
+        Release: { CODE_SIGN_STYLE: Manual, PROVISIONING_PROFILE_SPECIFIER: Hilltop Notifications App Store }
+    info:
+      path: Notifications/Info.plist
+      properties:
+        CFBundleDisplayName: Hilltop Notifications
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
   # Uses the app the way a person does. `scripts/live-check.sh` gives it a server and a friend.
   Journey:
     type: bundle.ui-testing

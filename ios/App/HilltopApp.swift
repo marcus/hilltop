@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct HilltopApp: App {
+    @UIApplicationDelegateAdaptor(PushDelegate.self) private var push
     @State private var store: ChatStore
     private let notifications: PhoneNotifications?
     @Environment(\.scenePhase) private var phase
@@ -49,16 +50,23 @@ struct HilltopApp: App {
                     }
                 }
         }
-        .onChange(of: store.unreadTotal) { _, count in notifications?.badge(count) }
-        .onChange(of: store.permission) { _, permission in
-            if permission == .on { notifications?.badge(store.unreadTotal) }
+        // A background launch to sync read marks has no chat list yet.
+        .onChange(of: store.phase == .ready && store.permission == .on ? store.unreadTotal : nil) { _, count in
+            if let count { notifications?.badge(count) }
         }
         // A new shared chat, including someone joining a chat you started. Skip the initial list.
         .onChange(of: sharedChats) { before, after in
             if let before, let after, !after.isSubset(of: before) { notifications?.ask() }
         }
         .onChange(of: phase, initial: true) { _, now in
-            if now == .active { notifications?.refresh(); Awake.begin(store) }
+            if now == .active {
+                Awake.begin(store)
+                notifications?.permissionUpdated = push.update
+                notifications?.refresh()
+                notifications?.removePassive()
+            } else {
+                notifications?.permissionUpdated = nil
+            }
             store.isWatching = now == .active
             if now == .background { Awake.end(store) }
         }
@@ -72,9 +80,8 @@ struct HilltopApp: App {
 
 /// Where everything is kept. The app and its notification extension share it.
 enum Place {
-    static let group = "group.com.opentangle.Hilltop"
     static let folder: URL = {
-        let shared = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) ?? .applicationSupportDirectory
+        let shared = sharedContainer ?? .applicationSupportDirectory
         var folder = shared.appendingPathComponent("Hilltop", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // The keys to your chats stay on this iPhone. A copy in iCloud could be read by others than you.

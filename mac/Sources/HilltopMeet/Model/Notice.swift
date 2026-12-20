@@ -19,16 +19,9 @@ public struct Notice: Equatable, Sendable {
     public var title: String
     public var text: String
 
-    static let lines = 3
-
     init?(_ chat: Chat.ID, _ wake: Wake) {
         guard !wake.messages.isEmpty else { return nil }
         self.chat = chat; thread = wake.thread; title = wake.title
-        let shown = wake.messages.suffix(Self.lines).map { m in
-            let words = m.gist
-            return m.from.map { "\($0.name): \(words)" } ?? words
-        }
-        let more = wake.messages.count - shown.count
-        text = ((more > 0 ? ["\(more) earlier"] : []) + shown).joined(separator: "\n")
+        text = noticeText(wake.messages) { ($0.from?.name, $0.gist) }
     }
 }

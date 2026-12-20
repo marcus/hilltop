@@ -15,7 +15,8 @@ from release import CONFIG, REPO, ROOT, Stop, entry, github_tests, run, say, sto
 
 API = 'https://api.appstoreconnect.apple.com'
 # Each part of the app, with the name of its App Store profile. Nothing else on the account is touched.
-PARTS = {'com.opentangle.Hilltop': 'Hilltop App Store'}
+APP = 'com.opentangle.Hilltop'
+PARTS = {APP: 'Hilltop App Store', 'com.opentangle.Hilltop.notifications': 'Hilltop Notifications App Store'}
 GROUP = 'group.com.opentangle.Hilltop'
 SIGNING = 'hilltop-signing.'  # what the folder with a build's own keychain is called
 
@@ -64,7 +65,7 @@ class Apple:
     def get(self, path, **query): return self.ask('GET', path + ('?' + urllib.parse.urlencode(query) if query else ''))
 
     def app(self):
-        bundle = next(iter(PARTS))
+        bundle = APP
         found = [a for a in self.get('/v1/apps', **{'filter[bundleId]': bundle})['data'] if a['attributes']['bundleId'] == bundle]
         if not found: raise Stop(f'There is no app record for {bundle}.')
         return found[0]['id']
@@ -89,8 +90,10 @@ class Apple:
         for p in self.get('/v1/profiles', **{'filter[name]': name, 'limit': 200})['data']:
             if p['attributes']['name'] != name: continue
             if p['attributes']['profileState'] == 'ACTIVE' and self.get(f'/v1/profiles/{p["id"]}/bundleId')['data']['id'] == owner:
-                inside = read_profile(base64.b64decode(p['attributes']['profileContent']))
-                if GROUP in inside['Entitlements'].get('com.apple.security.application-groups', []) and 'com.apple.developer.associated-domains' in inside['Entitlements']: return p['attributes']
+                rights = read_profile(base64.b64decode(p['attributes']['profileContent']))['Entitlements']
+                if GROUP in rights.get('com.apple.security.application-groups', []) and (
+                        bundle != APP or ('com.apple.developer.associated-domains' in rights and rights.get('aps-environment') == 'production')):
+                    return p['attributes']
             self.ask('DELETE', f'/v1/profiles/{p["id"]}')
         say(f'making the profile “{name}”')
         made = self.ask('POST', '/v1/profiles', {'data': {'type': 'profiles', 'attributes': {'name': name, 'profileType': 'IOS_APP_STORE'}, 'relationships': {
@@ -236,7 +239,13 @@ def check(ipa, folder, version, number, server, team):
         same(f'{name} version', (info['CFBundleShortVersionString'], info['CFBundleVersion']), (version, number))
         signed = subprocess.run(['codesign', '-d', '--entitlements', '-', '--xml', str(bundle)], capture_output=True).stdout
         rights = plistlib.loads(signed) if signed else {}
-        same(f'{name} identity', rights.get('application-identifier'), f'{team}.{name}')
+        if rights.get('application-identifier') != f'{team}.{name}': wrong.append(f'{name} has the wrong identity')
+        if name == APP:
+            same('push environment', rights.get('aps-environment'), 'production')
+            if 'remote-notification' not in info.get('UIBackgroundModes', []): wrong.append('background push is missing')
+        same(f'{name} devices', info.get('UIDeviceFamily'), [1])
+        same(f'{name} encryption answer', info.get('ITSAppUsesNonExemptEncryption'), False)
+        if not (bundle / 'PrivacyInfo.xcprivacy').exists(): wrong.append(f'{name} privacy file is missing')
         same(f'{name} app group', rights.get('com.apple.security.application-groups'), [GROUP])
         same(f'{name} debugging', rights.get('get-task-allow', False), False)
         who = subprocess.run(['codesign', '-dvv', str(bundle)], capture_output=True, text=True).stderr
@@ -244,11 +253,8 @@ def check(ipa, folder, version, number, server, team):
         same(f'{name} profile', read_profile((bundle / 'embedded.mobileprovision').read_bytes())['Name'], PARTS.get(name))
     same('the parts', sorted(names), sorted(PARTS))
     if subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app)], capture_output=True).returncode: wrong.append('the signature is broken')
-    # Apple refuses an app that says it is for iPad and can't be held every way up.
-    same('the devices', plistlib.loads((app / 'Info.plist').read_bytes()).get('UIDeviceFamily'), [1])
-    # The maintainer's answer, in docs/plans/active/ios.md. Without it nobody can install the build.
-    same('the encryption answer', plistlib.loads((app / 'Info.plist').read_bytes()).get('ITSAppUsesNonExemptEncryption'), False)
-    if not (app / 'PrivacyInfo.xcprivacy').exists(): wrong.append('the privacy file is missing')
+    for sound in ('chirp', 'marimba', 'glass', 'pebble', 'bell'):
+        if not (app / f'hilltop-{sound}.caf').is_file(): wrong.append(f'the {sound} sound is missing')
     program = (app / 'Hilltop').read_bytes()
     if server.encode() not in program: wrong.append(f'the command doesn’t know {server}')
     if str(Path.home()).encode() in program: wrong.append('the program contains a path from this Mac')

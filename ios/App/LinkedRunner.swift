@@ -6,17 +6,23 @@ struct LinkedRunner: CommandRunner {
     let profileFolder: URL
 
     func run(_ arguments: [String], input: String?) async throws -> Data {
-        let all = ["--profile", profileFolder.path] + arguments
         await Door.shared.enter()
+        return await execute(arguments, input: input)
+    }
+
+    /// Even on a cold launch in the background, admit this command alone.
+    /// The normal door stays closed unless the phone comes back on screen.
+    func readMarks() async throws -> ReadMarksView {
+        await Door.shared.enter(forReadMarks: true)
+        return try CommandSource.read(await execute(["--json", "push", "read-marks"], input: nil))
+    }
+
+    private func execute(_ arguments: [String], input: String?) async -> Data {
+        let all = ["--profile", profileFolder.path] + arguments
         let answer = await withCheckedContinuation { done in
             // It can wait on the network, so never on one of Swift's own threads.
             DispatchQueue.global(qos: .userInitiated).async {
-                var text = Data((input ?? "").utf8), length = 0
-                let count = text.count
-                let out = withArguments(all) { argv, argc in
-                    text.withUnsafeMutableBytes { hilltop_run(argv, argc, $0.baseAddress, count, &length) }
-                }
-                done.resume(returning: out.map { Data(bytesNoCopy: $0, count: length, deallocator: .free) } ?? Data())
+                done.resume(returning: runCommand(all, input: input))
             }
         }
         await Door.shared.leave()
@@ -39,20 +45,21 @@ struct LinkedRunner: CommandRunner {
 /// iOS ends an app that is suspended while it holds a lock on a shared file.
 @MainActor final class Door {
     static let shared = Door()
-    private var inside = 0, moves = 0, open = true, closing = false
+    private var inside = 0, moves = 0, open = false, closing = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
     private var downloads: [ObjectIdentifier: Listener] = [:]
 
-    func enter() async {
-        while !open { await withCheckedContinuation { waiting.append($0) } }
-        inside += 1; moves += 1
+    func enter(forReadMarks: Bool = false) async {
+        while !open && !forReadMarks { await withCheckedContinuation { waiting.append($0) } }
+        admit()
     }
+    private func admit() { inside += 1; moves += 1 }
     func leave() { inside -= 1; moves += 1 }
 
     /// A download can take long, so none begins once you've left. One that was going is told there is no connection. A picture on screen then starts again when you're back.
     fileprivate func pass(_ download: Listener, _ arguments: [String]) async {
         while !open || closing { await withCheckedContinuation { waiting.append($0) } }
-        inside += 1; moves += 1; downloads[ObjectIdentifier(download)] = download
+        admit(); downloads[ObjectIdentifier(download)] = download
         download.start(arguments)
         await download.end()
         downloads[ObjectIdentifier(download)] = nil; leave()
@@ -124,10 +131,4 @@ private final class Listener: @unchecked Sendable {
     func end() async {
         await withCheckedContinuation { done in Self.queue.async { [self] in if stopped { done.resume() } else { ended = done } } }
     }
-}
-
-private func withArguments<T>(_ arguments: [String], _ body: (UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>, Int32) -> T) -> T {
-    var argv = arguments.map { strdup($0) }
-    defer { argv.forEach { free($0) } }
-    return argv.withUnsafeMutableBufferPointer { body($0.baseAddress!, Int32($0.count)) }
 }

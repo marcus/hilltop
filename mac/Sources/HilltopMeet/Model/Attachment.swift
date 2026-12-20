@@ -51,8 +51,7 @@ extension Message {
 
     /// What it says in one line, or what it carries when it says nothing.
     var gist: String {
-        let words = MessageBlock.plainText(text)
-        return words.isEmpty ? summary ?? "" : words
+        MessageBlock.gist(text, summary: summary)
     }
 
     /// The same words the command uses, for a message it hasn't seen yet.

@@ -72,6 +72,11 @@ enum MessageBlock: Equatable {
         return out
     }
 
+    static func gist(_ text: String, summary: String?) -> String {
+        let words = plainText(text)
+        return words.isEmpty ? summary ?? "" : words
+    }
+
     /// The first words of a message, without its formatting.
     static func plainText(_ text: String) -> String { firstWords(text).printable() }
     private static func firstWords(_ text: String) -> String {

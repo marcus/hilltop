@@ -74,7 +74,7 @@ Clearing what you have read gives something away as well. The server can't read 
 - A removed phone gets no more pushes. Its addresses go in the transaction that takes it off the list. Phones that are asleep keep their notifications.
 - The server records which device owns each push address, just as it tracks devices on an account ([several devices](devices.md)).
 - Messages close together make one push. The extension fetches everything new, so a second push a moment later would say nothing more.
-- Sending needs a key that belongs to the app's publisher. A server that someone runs on their own has none, so phones using it get messages when Hilltop is open and no notifications. Say so in the server guide.
+- Sending needs a key that belongs to the app's publisher. A server that someone runs on their own has none, so phones using it get messages and notifications only while Hilltop is open.
 
 Prove with tests: a push holds no chat ID, name or text. Someone without the seat can't set its addresses. Two devices on one seat both get a push for someone else's message, and turning one off leaves the other. The device that sent a message gets none, and the seat's others do. An agent's answer reaches its own person's phone. A removed phone gets no more pushes, and the remaining ones still do. No push goes to a seat after it has left. A slow or broken push service never delays a message.
 
@@ -92,18 +92,19 @@ Beside its encrypted vault ([several devices](devices.md)), each device keeps a 
 
 The app wakes for a moment, asks once for the markers of the other devices and clears what you have read in every chat. iOS delivers these pushes when it likes, and not at all once someone has closed the app by hand. Nothing may depend on one. The marker covers every chat read lately, so the next push makes up for one that was lost, and the extension and the app also clear what is already read each time they run. A notification can stay a little too long, and never comes back once it is gone.
 
-The markers and the push are part of this work. It starts after part 3 of [several devices](devices.md#order-of-work), which brings the documents and the secret kept apart.
+The markers use the device documents and separate secret from part 3 of [several devices](devices.md#order-of-work).
 
 ### On the phone
 
-- The command gains one thing to run: fetch one chat and say whether it should notify you, with the same answer that `listen --wake-me` gives on a Mac. The extension runs that and draws the result. Only one thing may claim a message to notify about, so on an iPhone the open app listens without `--wake-me` and leaves notifications to the extension.
+- The extension runs [`push wake`](../../guides/active/meeting-cli.md#push-notifications) for one chat. The open app keeps `listen --wake-me` for the simulator and servers without push. The two share a profile, so the command lets only one claim each message. The open app skips passive banners.
+- The extension reads the sound from `app/window.json`. A chat already in Notification Center with an active alert gets no more sound until you look. Taps and reads use the chat and thread the phone added to the notification, since Apple assigns each push a new ID.
 - An extension gets about 30 seconds and 24 MB of memory. On a Mac, fetching one chat with 40 new messages takes about 12 MB for the whole program. Measure it inside the extension on a real phone before building on it.
 - On a phone that has been removed, the server refuses the extension like any other request (`device_removed`). The app deletes the local chats and account state the next time it runs (see [several devices](devices.md)).
 - Check on a real phone that a passive notification makes no sound and doesn't light the screen.
 - With Hilltop open on the chat a message belongs to, nothing appears. In another chat, a banner does.
-- The app holds back every command while it is off the screen (`Door` in `ios/App/LinkedRunner.swift`). A background push has to open it for the one reading it came for, and close it again before iOS suspends the app.
+- A background push admits just `push read-marks` through `Door` in `ios/App/LinkedRunner.swift`, even on a cold launch. Waiting commands stay put. After the command releases the profile, the app clears notifications for chats with nothing unread and updates the badge before telling iOS it finished.
 - The badge counts unread messages.
-- Permission is asked for after you join or start a chat with someone in it, when the reason is plain.
+- After you join or start a chat with someone in it, the app asks for permission. With permission, it registers for push each time it becomes active. Turning notifications off withdraws this phone’s address on the next visit.
 
 ## Opening a link
 
@@ -131,7 +132,7 @@ Apple asks every app about encryption before anyone can install a build, testers
 3. TestFlight for the team. Done on 18 December 2026.
 4. Pausing agents and threads. Done on 18 December 2026.
 5. Files and pictures from the photo picker, the camera, Files and paste. Done on 19 December 2026.
-6. Notifications, after part 3 of [several devices](devices.md#order-of-work).
+6. Notifications. The app and extension are built. Check live delivery, passive alerts, memory use and background clearing on a real iPhone.
 7. Links that open the app, and the join page's way to TestFlight.
 8. Formatting as you type, with a row of buttons above the keyboard. Done on 19 December 2026.
 9. Each thing the Mac app gains, as it lands.

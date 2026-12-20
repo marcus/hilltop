@@ -4,7 +4,9 @@ import UserNotifications
 @MainActor open class SystemNotifications: NSObject, Notifying, UNUserNotificationCenterDelegate {
     private let center = UNUserNotificationCenter.current()
     private weak var store: ChatStore?
+    var permissionUpdated: ((NoticePermission) -> Void)?
     private let options: UNAuthorizationOptions
+    private var clearing: Set<Chat.ID> = []
     private var posting: [Chat.ID: Task<Void, Never>] = [:]
 
     public init(store: ChatStore, options: UNAuthorizationOptions) {
@@ -18,17 +20,19 @@ import UserNotifications
     public func refresh() {
         Task {
             let status = await center.notificationSettings().authorizationStatus
-            store?.permission = switch status {
+            let permission: NoticePermission = switch status {
             case .denied: .off
             case .notDetermined: .unasked
             default: .on
             }
+            store?.permission = permission
+            permissionUpdated?(permission)
         }
     }
 
     private func authorize() async -> Bool {
         let allowed = (try? await center.requestAuthorization(options: options)) == true
-        refresh()
+        if store?.permission != (allowed ? .on : .off) { refresh() }
         return allowed
     }
 
@@ -40,14 +44,15 @@ import UserNotifications
         posting[id] = Task {
             defer { if !Task.isCancelled { posting[id] = nil } }
             guard await authorize() else { return }
-            let waiting = await center.deliveredNotifications().contains { $0.request.identifier == id }
+            let waiting = await center.deliveredNotifications().contains { !$0.request.passive && $0.request.belongs(to: id) }
             // Permission and delivery checks take time. A read on either device cancels this task.
             guard !Task.isCancelled, let store, store.shouldNotify(id) else { return }
             let content = UNMutableNotificationContent()
             content.title = notice.title
             content.body = notice.text
             content.threadIdentifier = id
-            if let thread = notice.thread { content.userInfo = ["thread": thread] }
+            content.userInfo["chat"] = id
+            if let thread = notice.thread { content.userInfo["thread"] = thread }
             if !waiting { content.sound = store.keep.notificationSound.sound }
             try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
             // If the read crossed add(), remove the late delivery without clearing a newer message.
@@ -57,22 +62,55 @@ import UserNotifications
 
     public func clear(_ chat: Chat.ID) {
         posting.removeValue(forKey: chat)?.cancel()
-        center.removeDeliveredNotifications(withIdentifiers: [chat])
+        // A reload may clear many chats. Ask the system for the list just once.
+        let first = clearing.isEmpty
+        clearing.insert(chat)
+        guard first else { return }
+        Task {
+            let chats = clearing
+            clearing.removeAll()
+            await Self.removeDelivered(in: chats)
+        }
+    }
+
+    static func removeDelivered(in chats: Set<String>) async {
+        guard !chats.isEmpty else { return }
+        let center = UNUserNotificationCenter.current()
+        let before = Date()
+        center.removeDeliveredNotifications(withIdentifiers: Array(chats))
+        let delivered = await center.deliveredNotifications()
+        let ids = delivered.filter { item in
+            item.date <= before && chats.contains { item.request.belongs(to: $0) }
+        }.map(\.request.identifier)
+        if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
     }
 
     nonisolated public func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         let request = notification.request
-        guard await store?.shouldNotify(request.identifier) == true else { return [] }
-        return request.content.sound == nil ? [.banner, .list] : [.banner, .list, .sound]
+        return await request.presentation { chat in
+            // The extension may have claimed the wake before the listener refreshed the chat.
+            if request.trigger is UNPushNotificationTrigger {
+                guard request.content.userInfo["chat"] is String else { return false }
+                return await store?.isLooking(at: chat) == false
+            }
+            return await store?.shouldNotify(chat) == true
+        }
     }
 
     nonisolated public func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
         let request = response.notification.request
-        await open(request.identifier, thread: request.content.userInfo["thread"] as? String)
+        await open(request.chat, thread: request.content.userInfo["thread"] as? String)
     }
 
     open func open(_ chat: Chat.ID, thread: Message.ID?) {
         store?.open(notified: chat, thread: thread)
     }
+}
+
+struct ReadMarksView: Decodable {
+    struct Reading: Decodable { let chat: String, unread: Int }
+    let chatsRead: [Reading]
+    let unreadTotal: Int
+    var cleared: Set<String> { Set(chatsRead.filter { $0.unread == 0 }.map(\.chat)) }
 }

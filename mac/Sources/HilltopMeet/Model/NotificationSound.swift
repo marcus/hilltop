@@ -26,3 +26,13 @@ public enum NotificationSound: String, Codable, CaseIterable, Sendable {
         return Bundle.main.url(forResource: filename, withExtension: nil)
     }
 }
+
+extension NotificationSound {
+    /// Read only the sound from Keepsake, without loading any drafts into the extension.
+    static func saved(in file: URL) -> Self {
+        struct Preference: Decodable { let notificationSound: NotificationSound }
+        guard let data = try? Data(contentsOf: file, options: .mappedIfSafe),
+              let keep = try? JSONDecoder().decode(Preference.self, from: data) else { return .system }
+        return keep.notificationSound
+    }
+}

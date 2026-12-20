@@ -26,7 +26,11 @@ No window opens and the clipboard is left alone. `SIMULATOR` names another simul
 
 The app asks for permission when you join a chat with others or someone joins yours. You can also tap **Turn On** in Settings. Choose **Sound** to preview a sound on this iPhone. The five Hilltop sounds respect Silent Mode and let music keep playing.
 
-While Hilltop is open, a notification from another chat opens that chat or thread. The badge counts unread messages. Reading on another device clears the notification when this iPhone catches up. Notifications while the app is suspended still need [push delivery](../../plans/active/ios.md).
+Tap a notification to open its chat or thread. You hear one sound per chat until you look. The badge counts unread messages. When you read a chat on another device, iOS can wake Hilltop to clear its notifications and update the badge. If iOS skips that update, Hilltop catches up when you open it.
+
+On a server with [push delivery](../../plans/active/ios.md#notifications), the iPhone can notify you while Hilltop is in the background. Apple gets “New message” and a random tag. The phone fetches the words and applies your choices from Chat Info. If it can’t connect in time, you may see “New message”. A message you chose to skip can leave a single entry in Notification Center for that chat, without a banner or sound. Opening Hilltop clears those entries.
+
+The simulator and servers without push still show notifications while the app is open. For a device build, enable Push Notifications on the app and give both the app and its notification extension access to the same app group. Debug uses the APNs sandbox. TestFlight uses production.
 
 Use `HILLTOP_SCENE=settings` for the form, `empty` to watch the bird or `tweet` for a still picture mid-hop.
 
@@ -59,4 +63,4 @@ These stay out of the repository, under `iphone` in `~/.config/hilltop/release.j
 | `credentials` | Optional. A command that runs another with `APP_STORE_CONNECT_KEY_ID` and `APP_STORE_CONNECT_ISSUER_ID` set. |
 | `lock` | A file that keeps two releases on one Mac from running at once. |
 
-It makes the App Store profiles it needs, named **Hilltop App Store**, and makes one again when Apple has marked it invalid. `--dry-run` does that too, because it signs the same way. It never touches a certificate, a key or another app's profile.
+It uses **Hilltop App Store** for the app and **Hilltop Notifications App Store** for the extension. It creates missing profiles and replaces invalid ones. `--dry-run` does that too, because it signs the same way. It never touches a certificate, a key or another app's profile.
