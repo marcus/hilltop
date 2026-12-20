@@ -274,6 +274,10 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 	}
 	retry := map[string]again{}
 	var rotRetry again
+	var lastDevicesRev int64
+	if acc := c.loadAccount(); acc != nil {
+		lastDevicesRev = acc.DevicesRev
+	}
 	try := func(id string, rev int64) bool {
 		err := c.syncChat(ctx, id, rev)
 		if refusal(err) == proto.ErrDeviceRemoved {
@@ -325,6 +329,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		clear(retry)
 		clear(emitted)
 		rotRetry = again{}
+		lastDevicesRev = 0
 		uctx, halt = context.WithCancel(ctx)
 		_ = c.wipeLocal(nil)
 		return out(Event{Type: "device_removed", Server: server})
@@ -449,13 +454,16 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 							return err
 						}
 					}
-					if ac.DevicesRev > 0 && ac.DevicesRev > acc.DevicesRev {
-						_ = c.updateAccount(func(a *AccountState) error {
-							if ac.DevicesRev > a.DevicesRev {
-								a.DevicesRev = ac.DevicesRev
-							}
-							return nil
-						})
+					if ac.DevicesRev > 0 && (ac.DevicesRev > acc.DevicesRev || ac.DevicesRev > lastDevicesRev) {
+						if ac.DevicesRev > acc.DevicesRev {
+							_ = c.updateAccount(func(a *AccountState) error {
+								if ac.DevicesRev > a.DevicesRev {
+									a.DevicesRev = ac.DevicesRev
+								}
+								return nil
+							})
+						}
+						lastDevicesRev = ac.DevicesRev
 						if err := out(Event{Type: "devices_changed", Server: m.server, DevicesRev: ac.DevicesRev}); err != nil {
 							return err
 						}
