@@ -84,7 +84,7 @@ struct LinkRow: View {
             if exists { choice("Remove") { done(nil) } }
             choice(exists ? "Change" : "Add Link", act: finish).disabled(Links.address(address) == nil)
         }
-        .lineLimit(1).frame(minHeight: 44).buttonStyle(.plain)
+        .lineLimit(1).frame(minHeight: 44).buttonStyle(PressFeedback())
         // Two buttons leave less for the address.
         .dynamicTypeSize(...(exists ? DynamicTypeSize.xLarge : .accessibility1))
         .onAppear { focused = true }

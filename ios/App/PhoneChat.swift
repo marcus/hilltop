@@ -36,8 +36,8 @@ struct PhoneChat: View {
                 .buttonStyle(.plain).accessibilityAddTraits(.isHeader).accessibilityHint("Opens Chat Info")
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if chat.isActive { Button("Invite or Bring an Agent", systemImage: "person.badge.plus") { store.adding = .both }.tint(Color(theme.ink)) }
-                Button("Chat Info", systemImage: "info.circle") { store.showsInfo = true }.tint(Color(theme.ink))
+                if chat.isActive { Button { store.adding = .both } label: { ChatSymbol.invite }.accessibilityLabel("Invite or Bring an Agent").tint(Color(theme.ink)) }
+                Button { store.showsInfo = true } label: { ChatSymbol.info }.accessibilityLabel("Chat Info").tint(Color(theme.ink))
             }
         }
         .sheet(isPresented: $store.showsInfo) { PhoneInfo(store: store, chat: chat) }

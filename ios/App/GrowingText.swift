@@ -41,7 +41,7 @@ struct GrowingText: UIViewRepresentable {
         view.takesPaste = { c.parent.onPaste(Clipboard.board, false) }
         view.onPaste = { c.parent.onPaste(Clipboard.board, true) }
         view.onSend = { c.parent.onSend() }
-        view.show(text); c.shown = text
+        view.theme = theme; view.show(text); c.shown = text
         return view
     }
 

@@ -69,6 +69,25 @@ MainActor.assumeIsolated {
         view.apply(.bullets); turn(); same(box.text, "", "nothing to send"); same(box.writing.inBlock, true, "a bullet"); box.writing.clear(); turn(); same(view.text, "", "gone with the picture"); same(box.writing.on, [], "and off")
         same(view.inlinePredictionType, .no, "a word that is only predicted isn't written")
     } else { failed += 1; print("FAILED there is no message box") }
+    // Changing appearance recolors the whole draft, even when the keyboard has a word in progress.
+    h = Hand("> A quote\nA `lap`\nOne\nTwo\nThree")
+    h.v.selectedRange = NSRange(location: h.v.textStorage.length, length: 0)
+    h.v.setMarkedText("に", selectedRange: NSRange(location: 1, length: 0)); turn()
+    h.v.theme = .dark; turn()
+    same(h.v.isComposing, true, "the keyboard keeps the marked word")
+    h.v.unmarkText(); turn()
+    for theme in [Theme.dark, .light] {
+        h.v.theme = theme; turn()
+        let t = h.v.textStorage
+        func color(_ key: NSAttributedString.Key, _ word: String) -> UIColor? {
+            t.attribute(key, at: (t.string as NSString).range(of: word).location, effectiveRange: nil) as? UIColor
+        }
+        same(color(.foregroundColor, "quote"), UIColor(Color(theme.secondary)), "quote")
+        same(color(.backgroundColor, "lap"), UIColor(Color(theme.code)), "inline code")
+        same(color(.foregroundColor, "One"), UIColor(Color(theme.ink)), "draft")
+        same(h.v.tintColor, UIColor(Color(theme.accent)), "cursor")
+        same(h.v.typingAttributes[.foregroundColor] as? UIColor, UIColor(Color(theme.ink)), "next letter")
+    }
     // Japanese. Nothing is touched until it is done.
     h = Hand("**速い** - "); h.v.selectedRange = NSRange(location: 2, length: 0); turn()
     for s in ["に", "にほ", "にほん", "日本"] { h.v.setMarkedText(s, selectedRange: NSRange(location: (s as NSString).length, length: 0)); turn(); same(h.v.isComposing, true, "still composing"); same(h.shown, "**速い\(s)** - ", "what would go now") }

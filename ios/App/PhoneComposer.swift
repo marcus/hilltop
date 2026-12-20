@@ -100,7 +100,7 @@ struct PhoneComposer: View {
                 .frame(width: 34, height: 34).background(Color(isEmpty ? theme.control : theme.button), in: Circle())
                 .frame(width: 46, height: 46).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).disabled(isEmpty).accessibilityLabel("Send")
+        .buttonStyle(PressFeedback()).disabled(isEmpty).accessibilityLabel("Send")
     }
 
     private func answer(_ address: String?, keep: Bool = false) {

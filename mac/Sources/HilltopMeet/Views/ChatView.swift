@@ -211,12 +211,12 @@ private struct ChatHeader: View {
             }.layoutPriority(2)
             HStack(spacing: 4) {
                 if chat.isActive {
-                    ToolButton("Invite or Bring an Agent", symbol: "person.badge.plus") { store.adding = .both }
+                    ToolButton("Invite or Bring an Agent", icon: ChatSymbol.invite) { store.adding = .both }
                         .popover(isPresented: Binding { store.adding == .both } set: { if !$0, store.adding == .both { store.adding = nil } }, arrowEdge: .bottom) {
                             AddPopover(store: store, chat: chat, showing: .both).modifier(Themed())
                         }
                 }
-                ToolButton("Chat Info", symbol: "info.circle") { store.showsInfo.toggle() }.accessibilityAddTraits(store.showsInfo ? .isSelected : [])
+                ToolButton("Chat Info", icon: ChatSymbol.info) { store.showsInfo.toggle() }.accessibilityAddTraits(store.showsInfo ? .isSelected : [])
             }
         }
         .padding(.leading, Metrics.side).padding(.trailing, 16).frame(height: Metrics.header)

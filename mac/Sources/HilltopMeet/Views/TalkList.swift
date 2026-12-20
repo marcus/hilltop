@@ -225,7 +225,7 @@ final class TalkScroll: NSScrollView {
         pulled = false
         if tops.count != count { room = size; spread() }
         if scrolled {
-            let from = start, to = end
+            let from = page.frame.minY, to = page.frame.maxY
             top = contentView.bounds.minY
             pulled = top < from - 0.01 || top + size.height > to + 0.01
             let shown = (0..<count).filter { tops[$0] < top + size.height && tops[$0] + heights[$0] > top }
@@ -264,7 +264,10 @@ final class TalkScroll: NSScrollView {
             let i = index[id]!, frame = NSRect(x: 0, y: tops[i], width: one.width ?? size.width, height: heights[i])
             if frame.intersects(edge) { if one.host.view.frame != frame { one.host.view.frame = frame } } else { unmake(id) }
         }
-        let from = pulled ? start : min(start, top), all = NSRect(x: 0, y: from, width: size.width, height: (pulled ? end : max(end, top + size.height)) - from)
+        // AppKit springs back to the document bounds. Keep a short chat’s spare space above
+        // its messages (below for a thread), even while the clip is pulled past either edge.
+        let from = fromTop ? start : min(start, end - size.height)
+        let all = NSRect(x: 0, y: from, width: size.width, height: max(size.height, end - start))
         if page.frame != all { page.frame = all; page.setBoundsOrigin(all.origin) }
         if contentView.bounds.minY != top { contentView.setBoundsOrigin(NSPoint(x: 0, y: top)) }
         reflectScrolledClipView(contentView)

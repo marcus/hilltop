@@ -7,10 +7,13 @@ final class WritingView: UITextView, UITextViewDelegate {
     private(set) var written = Written()
     private(set) var look = WritingLook(theme: .light, fonts: .init(for: .current))
     var theme = Theme.light { didSet { if theme.page != oldValue.page { dressAgain() } } }
+    private var needsDressing = false
     private func dressAgain() {
         look = WritingLook(theme: theme, fonts: .init(for: traitCollection))
-        tintColor = UIColor(Color(theme.accent)); font = look.fonts.message
-        if isComposing { return }
+        tintColor = UIColor(Color(theme.accent))
+        // Don't replace marked text attributes. Recolor the whole draft when the IME commits.
+        if isComposing { needsDressing = true; return }
+        font = look.fonts.message
         render(all: true)
     }
     /// The words changed, or the insertion point moved.
@@ -95,7 +98,11 @@ final class WritingView: UITextView, UITextViewDelegate {
             }
         }
         let edited = written.shown()
-        if text == want { look.dress(textStorage, as: written.text, written.rows, in: all ? NSRange(location: 0, length: textStorage.length) : edited ?? NSRange(location: 0, length: 0)) }
+        if text == want {
+            let range = all || needsDressing ? NSRange(location: 0, length: textStorage.length) : edited ?? NSRange(location: 0, length: 0)
+            look.dress(textStorage, as: written.text, written.rows, in: range)
+            needsDressing = false
+        }
         if selectedRange != written.selection { selectedRange = written.selection }
         settle()
         invalidateIntrinsicContentSize()

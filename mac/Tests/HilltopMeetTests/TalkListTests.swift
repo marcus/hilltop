@@ -96,6 +96,29 @@ import XCTest
     ]
     private let words = "Let’s raise the grip to 0.7 tonight and see how the kart takes the last corner at full speed before Friday."
 
+    func testPullingPastTheEndSettlesAtTheLastRow() async throws {
+        for count in [2, 40] {
+            let (store, window, _) = try await open(Self.talk(count), NSSize(width: 900, height: 600))
+            let list = try list(window), clip = list.contentView
+            let page = try XCTUnwrap(list.documentView), resting = clip.bounds
+            XCTAssertEqual(try XCTUnwrap(list.rowFrames["end"]).maxY, resting.maxY, accuracy: 0.5)
+
+            // AppKit allows the clip past the end, then springs back to the nearest document edge.
+            clip.setBoundsOrigin(resting.offsetBy(dx: 0, dy: 64).origin)
+            XCTAssertEqual(page.frame.maxY, resting.maxY, accuracy: 0.5)
+            XCTAssertGreaterThanOrEqual(page.frame.height, resting.height)
+            let target = clip.constrainBoundsRect(clip.bounds)
+            clip.setBoundsOrigin(target.origin)
+            XCTAssertEqual(try XCTUnwrap(list.rowFrames["end"]).maxY, clip.bounds.maxY, accuracy: 0.5)
+            await settle(window)
+            let last = try XCTUnwrap(list.rowFrames["k\(count)"]), footer = try XCTUnwrap(list.rowFrames["end"])
+            XCTAssertEqual(last.maxY, footer.minY, accuracy: 0.5)
+            XCTAssertEqual(footer.maxY, clip.bounds.maxY, accuracy: 0.5)
+            XCTAssertTrue(store.atBottom)
+            window.contentView = nil
+        }
+    }
+
     func testTheEndStaysAtTheEnd() async throws {
         for sliding in [false, true] {
             for (count, draft) in sliding ? [(60, words)] : [(20, nil), (60, words)] as [(Int, String?)] {

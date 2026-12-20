@@ -4,6 +4,10 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- On iPhone, drafts and account settings are easier to read in Dark Mode, even when you switch appearance while typing.
+- On Mac, scrolling past the last message no longer leaves a gap above the message box.
+- The invite and Chat Info icons now line up on Mac and iPhone.
+
 ## 0.15.1 · December 19, 2026
 - The website now shows how to join on an iPhone and explains what happens to your files and how email recovery works.
 

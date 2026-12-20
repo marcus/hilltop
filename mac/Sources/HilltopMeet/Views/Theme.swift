@@ -87,20 +87,33 @@ extension WritingLook.Fonts {
 }
 #endif
 
-private struct ThemeKey: EnvironmentKey { static let defaultValue = Theme.light }
+private struct ThemeKey: EnvironmentKey { static let defaultValue: Theme? = nil }
 extension EnvironmentValues {
-    var theme: Theme { get { self[ThemeKey.self] } set { self[ThemeKey.self] = newValue } }
+    // Resolve at the point of use, including presentations with their own environment.
+    // The Mac thread panel can still supply its own code background.
+    var theme: Theme {
+        get { self[ThemeKey.self] ?? (colorScheme == .dark ? .dark : .light) }
+        set { self[ThemeKey.self] = newValue }
+    }
 }
 
 /// Follows the window's appearance. Apply once at the top of a window.
 public struct Themed: ViewModifier {
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.theme) private var theme
     public init() {}
     public func body(content: Content) -> some View {
-        let theme = scheme == .dark ? Theme.dark : .light
-        content.environment(\.theme, theme).tint(Color(theme.accent))
+        content.tint(Color(theme.accent))
     }
 }
+
+#if os(iOS)
+/// These labels already use the secondary color when disabled. PlainButtonStyle dims them again.
+struct PressFeedback: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.8 : 1)
+    }
+}
+#endif
 
 /// The main action and its neighbours.
 struct ActionButton: ButtonStyle {
@@ -138,14 +151,54 @@ struct PlainField: View {
     }
 }
 
-struct ToolButton: View {
+/// Roc outline user-plus and info (@marcusv/roc, MIT, same notice as LICENSE).
+/// Match the cap heights and give the plus room to read at toolbar size.
+enum ChatSymbol: View {
+    case invite, info
+
+    var body: some View {
+        #if os(macOS)
+        let size: CGFloat = 18
+        #else
+        let size: CGFloat = 24
+        #endif
+        Path { path in
+            switch self {
+            case .invite:
+                path.addEllipse(in: CGRect(x: 5, y: 2.5, width: 9, height: 9))
+                path.move(to: CGPoint(x: 2, y: 21.5))
+                path.addLine(to: CGPoint(x: 2, y: 20.5))
+                path.addRelativeArc(center: CGPoint(x: 8, y: 20.5), radius: 6, startAngle: .degrees(180), delta: .degrees(90))
+                path.addRelativeArc(center: CGPoint(x: 11, y: 20.5), radius: 6, startAngle: .degrees(270), delta: .degrees(90))
+                path.addLine(to: CGPoint(x: 17, y: 21.5))
+                path.move(to: CGPoint(x: 19.5, y: 8))
+                path.addLine(to: CGPoint(x: 19.5, y: 13))
+                path.move(to: CGPoint(x: 17, y: 10.5))
+                path.addLine(to: CGPoint(x: 22, y: 10.5))
+            case .info:
+                path.addEllipse(in: CGRect(x: 2.5, y: 2.5, width: 19, height: 19))
+                path.move(to: CGPoint(x: 12, y: 11.5))
+                path.addLine(to: CGPoint(x: 12, y: 16.5))
+                path.move(to: CGPoint(x: 12, y: 7.5))
+                path.addLine(to: CGPoint(x: 12, y: 7.75))
+            }
+        }
+        .stroke(style: StrokeStyle(lineWidth: 2, lineCap: .round))
+        .frame(width: 24, height: 24).scaleEffect(size / 24).frame(width: size, height: size)
+    }
+}
+
+struct ToolButton<Icon: View>: View {
     @Environment(\.theme) private var theme
-    let label: String, symbol: String, action: () -> Void
-    init(_ label: String, symbol: String, action: @escaping () -> Void) { self.label = label; self.symbol = symbol; self.action = action }
+    let label: String, icon: Icon, action: () -> Void
+    init(_ label: String, icon: Icon, action: @escaping () -> Void) { self.label = label; self.icon = icon; self.action = action }
+    init(_ label: String, symbol: String, action: @escaping () -> Void) where Icon == Image {
+        self.init(label, icon: Image(systemName: symbol), action: action)
+    }
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.toolSymbol).foregroundStyle(Color(theme.secondary)).frame(width: 28, height: 28).contentShape(Rectangle())
+            icon.font(.toolSymbol).foregroundStyle(Color(theme.secondary)).frame(width: 28, height: 28).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(label).accessibilityLabel(label)
     }

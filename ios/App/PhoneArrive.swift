@@ -117,7 +117,7 @@ private struct Proceed: View {
         Button(action: action) {
             Text(title).fontWeight(.semibold).foregroundStyle(Color(ready ? theme.onButton : theme.secondary)).frame(maxWidth: .infinity, minHeight: 50)
                 .background(Color(ready ? theme.button : theme.control), in: Capsule()).contentShape(Capsule())
-        }.buttonStyle(.plain).disabled(!ready)
+        }.buttonStyle(PressFeedback()).disabled(!ready)
     }
 }
 
@@ -313,7 +313,7 @@ private struct PhoneAlreadyUse: View {
                                     }
                                 }
                             }
-                            .buttonBorderShape(.capsule).controlSize(.large)
+                            .buttonBorderShape(.capsule).controlSize(.large).tint(Color(theme.button))
                         }
                     }
                     Button {
@@ -404,6 +404,7 @@ private struct PhoneAlreadyUse: View {
 }
 
 private struct Join: View {
+    @Environment(\.theme) private var theme
     @Bindable var store: ChatStore
     let joining: ChatStore.Joining
     @State private var pasted = ""
@@ -431,7 +432,7 @@ private struct Join: View {
                     } else if pasted.isEmpty {
                         // The system's own, so iOS doesn't ask whether Hilltop may look at what was copied.
                         PasteButton(supportedContentTypes: [.url, .plainText]) { found in Task { @MainActor in if let words = await Self.words(in: found) { pasted = words; if !ChatStore.isWhole(words) { open() } } } }
-                            .buttonBorderShape(.capsule).controlSize(.large)
+                            .buttonBorderShape(.capsule).controlSize(.large).tint(Color(theme.button))
                     } else { Proceed(title: "Open", ready: true, action: open) }
                 }
             }

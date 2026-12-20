@@ -233,6 +233,19 @@ struct PhonePasswordField: View {
     }
 }
 
+/// Form dims disabled buttons a second time, making their labels hard to read.
+private struct AccountAction: ButtonStyle {
+    @Environment(\.theme) private var theme
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.fontWeight(.semibold)
+            .foregroundStyle(Color(enabled ? (configuration.role == .destructive ? theme.alert : theme.accent) : theme.secondary))
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.8 : 1)
+    }
+}
+
 // MARK: - Create Account Sheet
 
 struct PhoneCreateAccountSheet: View {
@@ -281,10 +294,7 @@ struct PhoneCreateAccountSheet: View {
                             Button(store.accountBusy ? "Checking…" : "Confirm Email") {
                                 Task { if await store.confirmEmail(pending, code: code) { dismiss() } }
                             }
-                            .fontWeight(.semibold)
-                            .foregroundStyle(Color(canConfirm ? theme.accent : theme.secondary))
-                            .disabled(!canConfirm)
-                            .frame(minHeight: 44)
+                            .buttonStyle(AccountAction()).disabled(!canConfirm)
                             Button("Skip for Now") { dismiss() }
                                 .foregroundStyle(Color(theme.secondary))
                                 .frame(minHeight: 44)
@@ -314,10 +324,7 @@ struct PhoneCreateAccountSheet: View {
                                     }
                                 }
                             }
-                            .fontWeight(.semibold)
-                            .foregroundStyle(Color(canSend ? theme.accent : theme.secondary))
-                            .disabled(!canSend)
-                            .frame(minHeight: 44)
+                            .buttonStyle(AccountAction()).disabled(!canSend)
                             Button("Skip for Now") { dismiss() }
                                 .foregroundStyle(Color(theme.secondary))
                                 .frame(minHeight: 44)
@@ -360,18 +367,16 @@ struct PhoneCreateAccountSheet: View {
                                     }
                                 }
                             }
-                            .fontWeight(.semibold)
-                            .foregroundStyle(Color(canCreate ? theme.accent : theme.secondary))
-                            .disabled(!canCreate)
-                            .frame(minHeight: 44)
+                            .buttonStyle(AccountAction()).disabled(!canCreate)
                         }
                     }
                 }
+                .foregroundStyle(Color(theme.ink))
                 .listRowBackground(Color(theme.field))
                 .listRowSeparatorTint(Color(theme.outline).opacity(0.5))
             }
             .scrollContentBackground(.hidden)
-            .background(Color(theme.sidebar))
+            .background(Color(theme.sidebar)).modifier(SolidEdges(page: Color(theme.sidebar)))
             .navigationTitle(verificationEmail != nil ? "Confirm Email" : emailNeedsRetry ? "Recovery Email" : "Create Account")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -435,10 +440,7 @@ struct PhoneSignInSheet: View {
                                 Button(store.accountBusy ? "Signing In…" : store.signInButtonTitle) {
                                     Task { if await store.signIn(username: username, password: password) { dismiss() } }
                                 }
-                                .fontWeight(.semibold)
-                                .foregroundStyle(Color(canSignIn ? theme.accent : theme.secondary))
-                                .disabled(!canSignIn)
-                                .frame(minHeight: 44)
+                                .buttonStyle(AccountAction()).disabled(!canSignIn)
                                 Button("Forgot Password?") { store.accountProblem = nil; mode = .forgot }
                                     .foregroundStyle(Color(theme.secondary))
                                     .frame(minHeight: 44)
@@ -461,6 +463,7 @@ struct PhoneSignInSheet: View {
                             } else {
                                 Section {
                                     PhoneQRScanner { scanned in pair(with: scanned) }
+                                        .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
                                 }
                                 let canConnect = !store.accountBusy && !pairingURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                 Section {
@@ -471,10 +474,7 @@ struct PhoneSignInSheet: View {
                                         .keyboardType(.URL)
                                         .foregroundStyle(Color(theme.ink))
                                     Button(store.signInButtonTitle) { pair(with: pairingURL) }
-                                        .fontWeight(.semibold)
-                                        .foregroundStyle(Color(canConnect ? theme.accent : theme.secondary))
-                                        .disabled(!canConnect)
-                                        .frame(minHeight: 44)
+                                        .buttonStyle(AccountAction()).disabled(!canConnect)
                                 }
                             }
                             if let problem = store.accountProblem {
@@ -483,11 +483,12 @@ struct PhoneSignInSheet: View {
                         }
                     }
                 }
+                .foregroundStyle(Color(theme.ink))
                 .listRowBackground(Color(theme.field))
                 .listRowSeparatorTint(Color(theme.outline).opacity(0.5))
             }
             .scrollContentBackground(.hidden)
-            .background(Color(theme.sidebar))
+            .background(Color(theme.sidebar)).modifier(SolidEdges(page: Color(theme.sidebar)))
             .navigationTitle(mode == .forgot ? "Forgot Password" : "Sign In")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -558,7 +559,7 @@ struct PhoneAddDeviceSheet: View {
                                 .frame(maxWidth: .infinity, minHeight: 50)
                                 .background(Color(store.accountBusy ? theme.control : theme.button), in: Capsule())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressFeedback())
                         .disabled(store.accountBusy)
                     } else if let session = store.activePairing {
                         QRCodeView(text: session.url, size: 220)
@@ -677,17 +678,15 @@ struct PhoneRemoveDeviceSheet: View {
                                 }
                             }
                         }
-                        .fontWeight(.semibold)
-                        .foregroundStyle(Color(canRemove ? theme.alert : theme.secondary))
-                        .disabled(!canRemove)
-                        .frame(minHeight: 44)
+                        .buttonStyle(AccountAction()).disabled(!canRemove)
                     }
                 }
+                .foregroundStyle(Color(theme.ink))
                 .listRowBackground(Color(theme.field))
                 .listRowSeparatorTint(Color(theme.outline).opacity(0.5))
             }
             .scrollContentBackground(.hidden)
-            .background(Color(theme.sidebar))
+            .background(Color(theme.sidebar)).modifier(SolidEdges(page: Color(theme.sidebar)))
             .navigationTitle("Remove \(device.displayName)?")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -729,17 +728,15 @@ struct PhoneChangePasswordSheet: View {
                         Button(store.accountBusy ? "Saving…" : "Change Password") {
                             Task { if await store.changePassword(current: current, new: next) { dismiss() } }
                         }
-                        .fontWeight(.semibold)
-                        .foregroundStyle(Color(canChange ? theme.accent : theme.secondary))
-                        .disabled(!canChange)
-                        .frame(minHeight: 44)
+                        .buttonStyle(AccountAction()).disabled(!canChange)
                     }
                 }
+                .foregroundStyle(Color(theme.ink))
                 .listRowBackground(Color(theme.field))
                 .listRowSeparatorTint(Color(theme.outline).opacity(0.5))
             }
             .scrollContentBackground(.hidden)
-            .background(Color(theme.sidebar))
+            .background(Color(theme.sidebar)).modifier(SolidEdges(page: Color(theme.sidebar)))
             .navigationTitle("Change Password")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -785,17 +782,15 @@ struct PhoneDeleteAccountSheet: View {
                                 }
                             }
                         }
-                        .fontWeight(.semibold)
-                        .foregroundStyle(Color(canDelete ? theme.alert : theme.secondary))
-                        .disabled(!canDelete)
-                        .frame(minHeight: 44)
+                        .buttonStyle(AccountAction()).disabled(!canDelete)
                     }
                 }
+                .foregroundStyle(Color(theme.ink))
                 .listRowBackground(Color(theme.field))
                 .listRowSeparatorTint(Color(theme.outline).opacity(0.5))
             }
             .scrollContentBackground(.hidden)
-            .background(Color(theme.sidebar))
+            .background(Color(theme.sidebar)).modifier(SolidEdges(page: Color(theme.sidebar)))
             .navigationTitle("Delete Account?")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -840,10 +835,7 @@ struct PhoneRecoveryEmailSheet: View {
                             Button(store.accountBusy ? "Checking…" : "Confirm Email") {
                                 Task { if await store.confirmEmail(email, code: code) { dismiss() } }
                             }
-                            .fontWeight(.semibold)
-                            .foregroundStyle(Color(canConfirm ? theme.accent : theme.secondary))
-                            .disabled(!canConfirm)
-                            .frame(minHeight: 44)
+                            .buttonStyle(AccountAction()).disabled(!canConfirm)
                             Button("Back") { awaitingCode = false; store.accountProblem = nil }
                                 .foregroundStyle(Color(theme.secondary))
                                 .frame(minHeight: 44)
@@ -868,10 +860,7 @@ struct PhoneRecoveryEmailSheet: View {
                             Button(store.accountBusy ? "Sending…" : "Send Code") {
                                 Task { if await store.startAddEmail(email) { awaitingCode = true } }
                             }
-                            .fontWeight(.semibold)
-                            .foregroundStyle(Color(canSend ? theme.accent : theme.secondary))
-                            .disabled(!canSend)
-                            .frame(minHeight: 44)
+                            .buttonStyle(AccountAction()).disabled(!canSend)
                             if let current = store.emailStatus?.email, !current.isEmpty {
                                 Button("Remove Email", role: .destructive) {
                                     Task { if await store.removeEmail() { dismiss() } }
@@ -883,11 +872,12 @@ struct PhoneRecoveryEmailSheet: View {
                         }
                     }
                 }
+                .foregroundStyle(Color(theme.ink))
                 .listRowBackground(Color(theme.field))
                 .listRowSeparatorTint(Color(theme.outline).opacity(0.5))
             }
             .scrollContentBackground(.hidden)
-            .background(Color(theme.sidebar))
+            .background(Color(theme.sidebar)).modifier(SolidEdges(page: Color(theme.sidebar)))
             .navigationTitle(awaitingCode ? "Confirm Email" : "Recovery Email")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -952,19 +942,13 @@ struct PhoneForgotPasswordSections: View {
                         }
                     }
                 }
-                .fontWeight(.semibold)
-                .foregroundStyle(Color(canReset ? theme.accent : theme.secondary))
-                .disabled(!canReset)
-                .frame(minHeight: 44)
+                .buttonStyle(AccountAction()).disabled(!canReset)
             } else {
                 let canSend = !store.accountBusy && !identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 Button(store.accountBusy ? "Sending…" : "Send Code") {
                     Task { if await store.startPasswordReset(identifier: identifier) { codeSent = true } }
                 }
-                .fontWeight(.semibold)
-                .foregroundStyle(Color(canSend ? theme.accent : theme.secondary))
-                .disabled(!canSend)
-                .frame(minHeight: 44)
+                .buttonStyle(AccountAction()).disabled(!canSend)
             }
             Button("Back") {
                 if codeSent { codeSent = false } else { onBack() }
