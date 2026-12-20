@@ -107,7 +107,10 @@ private struct ChatList: View {
                 }
             }
         }
-        .onChange(of: open) { if placed, steps != open { steps = open } }
+        .onChange(of: open) {
+            if !open.isEmpty { settings = false }
+            if placed, steps != open { steps = open }
+        }
         // Going back, with the button or a swipe.
         .onChange(of: steps) {
             guard steps != open else { return }

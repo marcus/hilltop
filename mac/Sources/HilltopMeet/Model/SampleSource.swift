@@ -189,14 +189,17 @@ public actor SampleSource: ChatSource {
         return url
     }
     public func read(_ chat: Chat.ID, to position: Int64?) throws -> Chat {
-        let i = try index(chat), to = position ?? list[i].head
+        let i = try index(chat), to = max(position ?? list[i].head, list[i].me?.readTo ?? 0)
         for k in list[i].members.indices where list[i].members[k].isMe {
             if position == nil || list[i].members[k].readTo < to { list[i].markedUnread = nil }
             list[i].members[k].readTo = to
         }
         if position == nil { for m in talk[chat] ?? [] { threadRead[m.threadID] = list[i].head } }
-        // Replies that show only in a thread are still waiting there.
-        list[i].unread = (talk[chat] ?? []).filter { !$0.showsInChat && $0.from?.isMe != true && ($0.pos ?? 0) > threadRead[$0.threadID] ?? 0 }.count
+        // A read can arrive behind a newer message. Replies shown only in a thread have their own marker.
+        list[i].unread = (talk[chat] ?? []).filter { message in
+            let readTo = message.showsInChat ? to : threadRead[message.threadID] ?? 0
+            return message.isTalk && message.from?.isMe != true && (message.pos ?? 0) > readTo
+        }.count
         list[i].unreadThreads = unreadThreads(chat)
         return changed(i)
     }

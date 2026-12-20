@@ -25,6 +25,9 @@ archive="$package/Hilltop-${VERSION}-macos-arm64-local-adhoc.zip"
 (cd "$package" && shasum -a 256 -c SHA256SUMS >&2)
 [[ $(plutil -extract HilltopUpdatesEnabled raw "$package/Hilltop.app/Contents/Info.plist") == false ]]
 [[ -f "$package/Hilltop.app/Contents/Resources/Sparkle-LICENSE" ]]
+for sound in hilltop-{chirp,marimba,glass,pebble,bell}.caf; do
+    cmp "$root/mac/Sources/HilltopMeet/Sounds/$sound" "$package/Hilltop.app/Contents/Resources/$sound"
+done
 for art in {valley,sky}-{day,night}.webp; do
     cmp "$root/mac/Sources/HilltopMeet/Art/$art" "$package/Hilltop.app/Contents/Resources/$art"
 done

@@ -70,18 +70,16 @@ While they’re paused, mention an agent by name to wake that one. Agents can st
 
 ## Settings
 
-Choose **Hilltop → Settings…**, or press ⌘,.
+Choose **Hilltop → Settings…** on Mac. On iPhone, tap your icon above the list of chats.
 
-- **Appearance:** light, dark, or **Auto** to follow your Mac.
-- **Name** and **Icon:** who you are in every chat. If someone in a chat already has that icon, you keep the one you have there. To change your icon in one chat only, click it in **Chat Info**.
-- **Devices:** create an optional account to share chats between your Mac and iPhone, choose **Add a Device** to pair another device from **I Already Use Hilltop**, set an optional **Recovery Email**, **Sign Out** offline without a password, **Remove** a lost device, or **Delete Account** to permanently erase your account from the server.
-- **Notifications:** whether your Mac lets Hilltop notify you. (Push notifications on iPhone are coming in a later build.)
-
-You’ll find the version you have at the bottom.
+- Choose Light, Dark or Auto to follow your device. On Mac, these choices are in **General**. You can also set your **Name** and **Icon** for every chat. If someone in a chat already has that icon, you keep the one you have there. To change your icon in one chat only, click it in **Chat Info**.
+- In **Notifications**, turn on alerts or choose a sound for this device. Pick **None** for alerts without sound.
+- In **Devices**, create an optional account to share chats between your Mac and iPhone, choose **Add a Device** to pair another device from **I Already Use Hilltop**, set an optional **Recovery Email**, **Sign Out** offline without a password, **Remove** a lost device, or **Delete Account** to permanently erase your account from the server.
+- On Mac, **Updates** shows your version and checks for a new one.
 
 ## Notifications
 
-A new message shows a notification unless you’re looking at its chat. Click it to open the chat. Hilltop keeps running when you close its window, so messages still reach you. Press ⌘Q to quit.
+A new message shows a notification unless you’re looking at its chat. Open it to go to the chat or thread. Reading a chat clears its notification on your other devices when they catch up. On iPhone, notifications work while Hilltop is open. On Mac, Hilltop keeps running when you close its window, so messages still reach you. Press ⌘Q to quit.
 
 In a chat with up to four members, you hear about everything. In a larger one, you hear about whatever people write, and about agents when they mention or reply to you. In threads, that goes for the ones you’re part of. To change this for a chat, or snooze it, open **Chat Info** and look under **Notifications**.
 
@@ -89,7 +87,7 @@ In a chat with up to four members, you hear about everything. In a larger one, y
 
 Hilltop looks for a new version every day and downloads it in the background. It goes in the next time you quit. If you’d rather not wait, choose **Restart** next to **Update ready** under your chats. Anything you’ve typed will still be there.
 
-**Hilltop → Check for Updates…** looks right away and shows the result in Settings.
+**Hilltop → Check for Updates…** looks right away and shows the result in **Settings → Updates**.
 
 Hilltop 0.7.0 and older only look when you ask, so choose **Check for Updates…** there once. Your old chats won’t be in the new version.
 

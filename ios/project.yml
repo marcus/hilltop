@@ -24,7 +24,9 @@ targets:
       # One module with the Mac's shared code, so neither needs to make its parts public for the other.
       - path: ../mac/Sources/HilltopMeet
         name: Shared
-        excludes: [Art]
+        excludes: [Art, Sounds]
+      - path: ../mac/Sources/HilltopMeet/Sounds
+        buildPhase: resources
       - path: ../mac/Sources/HilltopMeet/Art
         buildPhase: resources
       # Only for the made-up chats in App/Scenes.swift. A release leaves it out.

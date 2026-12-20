@@ -125,6 +125,7 @@ fi
 if [[ "$mode" == release ]]; then plutil -replace HilltopUpdatesEnabled -bool true "$contents/Info.plist"; fi
 plutil -lint "$contents/Info.plist" >&2
 "$root/scripts/mac-icon.sh" "$work/icon" >/dev/null
+cp "$root/mac/Sources/HilltopMeet/Sounds/"hilltop-*.caf "$contents/Resources/"
 cp "$work/icon/Hilltop.icns" "$root/mac/Sources/HilltopMeet/Art/"{valley,sky}-{day,night}.webp "$contents/Resources/"
 entitlements_plist=
 if [[ "$mode" == release && -n ${PROVISIONING_PROFILE:-} ]]; then

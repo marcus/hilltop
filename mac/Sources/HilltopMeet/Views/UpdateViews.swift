@@ -26,7 +26,7 @@ public struct UpdateCommands: Commands {
     public var body: some Commands {
         CommandGroup(after: .appInfo) {
             if store.update.isReady { Button("Restart to Update") { openWindow(id: "main"); store.restartToUpdate() } } else {
-                Button("Check for Updates…") { openSettings(); store.updater?.check() }
+                Button("Check for Updates…") { store.settingsTab = .updates; openSettings(); store.updater?.check() }
             }
         }
     }

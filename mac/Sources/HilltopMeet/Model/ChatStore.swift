@@ -106,8 +106,13 @@ public final class ChatStore {
 
     /// Shows notifications. Nil in tests and renders.
     @ObservationIgnored public var notifier: (any Notifying)?
+    @ObservationIgnored private var pendingNotice: (chat: Chat.ID, thread: Message.ID?)?
     @ObservationIgnored public weak var updater: (any Updating)?
     public var update = AppUpdate.off
+    #if os(macOS)
+    public enum SettingsTab { case general, notifications, devices, updates }
+    public var settingsTab = SettingsTab.general
+    #endif
 
     let source: ChatSource
     private let file: URL?
@@ -199,6 +204,7 @@ public final class ChatStore {
             var before: Int, list: [Chat]
             repeat { before = edits; list = try await source.chats() } while edits != before
             chats = sorted(list)
+            for chat in chats where !chat.isUnread { notifier?.clear(chat.id) }
             if let acc = try? await source.account() {
                 account = acc
                 if acc.signedIn {
@@ -213,6 +219,10 @@ public final class ChatStore {
                 }
             }
             phase = .ready
+            if let pendingNotice {
+                self.pendingNotice = nil
+                open(notified: pendingNotice.chat, thread: pendingNotice.thread)
+            }
             if selected == nil { selection = chats.contains { $0.id == keep.selection } ? keep.selection : restsOnList ? nil : chats.first?.id }
             giveIcons()
             await moveOldReplies()
@@ -237,7 +247,7 @@ public final class ChatStore {
                 if let place = openPlace { await reload(place) }
             } else { drop(chat.id) }
         case .wake(let id, let wake):
-            if isLooking(at: id) { return }
+            guard shouldNotify(id) else { return }
             if let notice = Notice(id, wake) { notifier?.show(notice) }
         case .connection(let server, let online):
             if online { offlineServers.remove(server); files.tryAgain() } else { offlineServers.insert(server) }
@@ -329,6 +339,7 @@ public final class ChatStore {
 
     private func update(_ chat: Chat) {
         if isOlder(chat) { return }
+        if !chat.isUnread { notifier?.clear(chat.id) }
         // Your own name or icon changed, perhaps from a command line.
         if let me = chat.me, let was = chats.first(where: { $0.id == chat.id })?.me, (me.name, me.icon) != (was.name, was.icon) { Task { await refreshProfile() } }
         chats = sorted(chats.filter { $0.id != chat.id } + [chat])
@@ -513,9 +524,14 @@ public final class ChatStore {
 
     /// Opens a chat from its notification, with the thread it was about.
     public func open(notified id: Chat.ID, thread: Message.ID? = nil) {
+        // A tap can launch the app before the first list has arrived.
+        if phase == .loading { pendingNotice = (id, thread); return }
         guard chats.contains(where: { $0.id == id }) else { return }
+        showsInfo = false
+        adding = nil
+        viewing = nil
         show(id)
-        if let thread { openThread(thread) }
+        if let thread { openThread(thread) } else { closeThread() }
     }
     func show(_ id: Chat.ID) { joining = nil; starting = false; browsing = false; selection = id; unmark(id) }
 
@@ -539,6 +555,10 @@ public final class ChatStore {
     }
 
     public func isLooking(at id: Chat.ID) -> Bool { isWatching && selection == id && joining == nil && !starting }
+    /// Check again at delivery. A read may arrive while the system asks for permission.
+    func shouldNotify(_ id: Chat.ID) -> Bool {
+        !isLooking(at: id) && chats.contains { $0.id == id && $0.isUnread }
+    }
     /// Seeing the chat answers its notification.
     private func looked() { if let id = selection, isLooking(at: id) { notifier?.clear(id) } }
 
@@ -547,6 +567,7 @@ public final class ChatStore {
     private func markRead() {
         guard isWatching, atBottom, !isCovered, joining == nil, !starting, let chat = selected, chat.isActive, let me = chat.me, messages[chat.id] != nil,
               chat.head > me.readTo else { return }
+        notifier?.clear(chat.id)
         reading = Task { if let after = try? await source.read(chat.id, to: chat.head) { merge(after) } }
     }
 
@@ -556,6 +577,7 @@ public final class ChatStore {
     private func markThreadRead() {
         guard isWatching, threadAtBottom, joining == nil, !starting, let chat = selected, chat.isActive, let thread, let place = openPlace, entering != place,
               let told = told[place], let last = messages[place]?.dropFirst().last(where: { ($0.pos ?? .max) <= told && $0.from?.isMe != true })?.pos, last > threadRead[place] ?? 0 else { return }
+        notifier?.clear(chat.id)
         threadRead[place] = last
         Task { if let after = try? await source.read(thread: thread, in: chat.id, to: last) { merge(after); await refreshThreads(chat.id) } }
     }

@@ -4,6 +4,19 @@ import XCTest
 @MainActor final class JourneyTests: XCTestCase {
     private lazy var app = XCUIApplication()
 
+    func testChoosingANotificationSound() {
+        continueAfterFailure = false
+        app.launchEnvironment["HILLTOP_SCENE"] = "settings"
+        app.launch()
+        tap(app.buttons["Sound, System Default"])
+        tap(app.buttons["Glass"])
+        tap(app.buttons["Close Settings"])
+        tap(app.buttons["Settings"])
+        tap(app.buttons["Sound, Glass"])
+        tap(app.buttons["None"])
+        appears(app.buttons["Sound, None"], "notifications without sound")
+    }
+
     func testJoinTalkLeaveAndComeBack() throws {
         continueAfterFailure = false
         let given = ProcessInfo.processInfo.environment
@@ -29,6 +42,9 @@ import XCTest
         appears(app.staticTexts["Robin invited you to Tiny Kart"], "the invitation")
         keep("join")
         app.buttons["Join"].tap()
+        let permission = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        appears(permission, "notification permission once a friend can answer")
+        permission.buttons["Allow"].tap()
 
         // Talking, and hearing back.
         let box = app.textViews["message"]

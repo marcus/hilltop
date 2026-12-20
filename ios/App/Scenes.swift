@@ -18,7 +18,7 @@ enum Scenes {
         case "formatted": source = formatted()
         case "full-list": source = SampleSource(name: "Sam", chats: [Sample.kart] + (0..<4).flatMap { n in Sample.others.map { var c = $0; c.id += "-\(n)"; return c } })
         case "failed": source = SampleSource(shut: ChatProblem(code: "failed", message: "Your chats couldn’t be opened."))
-        default: source = Sample.source(fresh: scene == "empty")
+        default: source = Sample.source(fresh: scene == "empty" || scene == "tweet")
         }
         let store = ChatStore(source: source)
         store.now = { Sample.now }
@@ -54,7 +54,7 @@ enum Scenes {
             case "join": store.keep.name = "Sam"; await store.open(link: Sample.link)
             case "link": store.joining = .init(link: "")
             case "new": store.beginStarting()
-            case "empty": store.show("editor")
+            case "empty", "tweet": store.show("editor")
             case "offline": await store.apply(.connection(server: "https://chat.example.org", online: false))
             case "badlink": store.joining = .init(link: ""); await store.open(link: "hello")
             case "chat": store.show("kart")

@@ -12,20 +12,47 @@ public struct SettingsView: View {
         @Bindable var store: ChatStore
         let version: String?
 
+        private var height: CGFloat {
+            let growth = max(0, theme.type.chrome - 1)
+            return switch store.settingsTab {
+            case .general: 276 + 48 * growth
+            case .notifications: 164 + 96 * growth
+            case .devices: store.isSignedIn ? min(600, 452 + 208 * growth) : 156 + 112 * growth
+            case .updates: (store.update == .misplaced || store.update.isReady ? 136 : 108) + 104 * growth
+            }
+        }
+
         var body: some View {
-            Form {
-                Section { LabeledContent("Appearance") { AppearanceChoice(choice: $store.keep.appearance) }.padding(.top, 8).padding(.bottom, 4) }
-                You(store: store)
-                DevicesSection(store: store)
-                if let permission = store.permission {
-                    Section { Notices(store: store, permission: permission) }
+            TabView(selection: $store.settingsTab) {
+                Form {
+                    Section {
+                        LabeledContent("Appearance") { AppearanceChoice(choice: $store.keep.appearance) }
+                            .padding(.top, 8).padding(.bottom, 4)
+                    }
+                    You(store: store)
                 }
-                Section { Version(store: store, version: version) }
+                .tabItem { Label("General", systemImage: "gearshape") }.tag(ChatStore.SettingsTab.general)
+
+                Form {
+                    Section {
+                        if let permission = store.permission { Notices(store: store, permission: permission).buttonStyle(ActionButton()) }
+                        SoundPicker(title: "Notification Sound", selection: $store.keep.notificationSound)
+                    } footer: {
+                        Text("Set notifications for each chat in Chat Info.")
+                            .font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
+                    }
+                }
+                .tabItem { Label("Notifications", systemImage: "bell") }.tag(ChatStore.SettingsTab.notifications)
+
+                Form { DevicesSection(store: store) }
+                    .tabItem { Label("Devices", systemImage: "laptopcomputer.and.iphone") }.tag(ChatStore.SettingsTab.devices)
+
+                Form { Section { Version(store: store, version: version).buttonStyle(ActionButton()) } }
+                    .tabItem { Label("Updates", systemImage: "arrow.down.circle") }.tag(ChatStore.SettingsTab.updates)
             }
             .formStyle(.grouped).scrollContentBackground(.hidden).background(Color(theme.sidebar))
             .font(theme.type.control).foregroundStyle(Color(theme.ink))
-            .frame(width: min(680, 480 * max(1, theme.type.chrome)))
-            .frame(idealHeight: 600, maxHeight: 760)
+            .frame(width: min(720, 540 * max(1, theme.type.chrome)), height: height)
         }
     }
 }
@@ -204,7 +231,7 @@ private struct Notices: View {
     }
 }
 
-/// Sounds, banners and the switch itself belong to the Mac.
+/// The switch for all banners and sounds belongs to the Mac.
 struct SystemNotices: View {
     var body: some View {
         Button("Open System Settings") {
@@ -222,7 +249,7 @@ private struct Version: View {
         Row(title: ["Hilltop", version].compactMap { $0 }.joined(separator: " "), detail: store.update.message) {
             switch store.update {
             case .checking, .downloading: ProgressView().controlSize(.small)
-            case .ready: Button("Restart") { openWindow(id: "main"); store.restartToUpdate() }
+            case .ready: Button("Restart to Update") { openWindow(id: "main"); store.restartToUpdate() }
             case .idle, .current, .failed: Button("Check for Updates") { store.updater?.check() }
             case .off, .misplaced: EmptyView()
             }

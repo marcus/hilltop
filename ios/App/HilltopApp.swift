@@ -3,14 +3,23 @@ import SwiftUI
 @main
 struct HilltopApp: App {
     @State private var store: ChatStore
+    private let notifications: PhoneNotifications?
     @Environment(\.scenePhase) private var phase
 
     init() {
         #if DEBUG
-        if let scene = ProcessInfo.processInfo.environment["HILLTOP_SCENE"], !scene.isEmpty { _store = State(initialValue: Scenes.store(scene)); return }
+        if let scene = ProcessInfo.processInfo.environment["HILLTOP_SCENE"], !scene.isEmpty {
+            let store = Scenes.store(scene)
+            store.permission = .unasked
+            notifications = nil
+            _store = State(initialValue: store)
+            return
+        }
         #endif
         let folder = Place.folder
         let store = ChatStore(source: CommandSource(runner: LinkedRunner(profileFolder: folder.appendingPathComponent("profile"))), file: folder.appendingPathComponent("app/window.json"))
+        notifications = PhoneNotifications(store: store)
+        store.notifier = notifications
         store.restsOnList = true
         store.savesPasswordsToKeychain = true
         _store = State(initialValue: store)
@@ -40,11 +49,24 @@ struct HilltopApp: App {
                     }
                 }
         }
+        .onChange(of: store.unreadTotal) { _, count in notifications?.badge(count) }
+        .onChange(of: store.permission) { _, permission in
+            if permission == .on { notifications?.badge(store.unreadTotal) }
+        }
+        // A new shared chat, including someone joining a chat you started. Skip the initial list.
+        .onChange(of: sharedChats) { before, after in
+            if let before, let after, !after.isSubset(of: before) { notifications?.ask() }
+        }
         .onChange(of: phase, initial: true) { _, now in
-            if now == .active { Awake.begin(store) }
+            if now == .active { notifications?.refresh(); Awake.begin(store) }
             store.isWatching = now == .active
             if now == .background { Awake.end(store) }
         }
+    }
+
+    private var sharedChats: Set<Chat.ID>? {
+        guard store.phase == .ready else { return nil }
+        return Set(store.chats.filter { $0.isActive && !$0.isJustYou }.map(\.id))
     }
 }
 

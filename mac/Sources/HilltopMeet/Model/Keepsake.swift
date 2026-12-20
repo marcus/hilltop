@@ -20,6 +20,7 @@ public struct Keepsake: Codable, Equatable, Sendable {
     public var name = ""
     public var newTitle = ""
     public var appearance = Appearance.auto
+    public var notificationSound = NotificationSound.system
     /// A new name for yourself, while you're still typing it in Settings.
     public var myName: String?
     var nameDrafts: [Chat.ID: String] = [:]
@@ -34,6 +35,7 @@ public struct Keepsake: Codable, Equatable, Sendable {
         drafts = read(.drafts) ?? [:]; replies = read(.replies) ?? [:]; files = read(.files) ?? [:]
         threadWidth = read(.threadWidth)
         threads = read(.threads) ?? [:]; alsoToChat = read(.alsoToChat) ?? []
+        notificationSound = read(.notificationSound) ?? .system
         appearance = read(.appearance) ?? .auto; myName = read(.myName)
         name = read(.name) ?? ""; newTitle = read(.newTitle) ?? ""
     }

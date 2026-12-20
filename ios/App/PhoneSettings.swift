@@ -40,15 +40,21 @@ struct PhoneSettings: View {
                         // The segments never grow, so very large text gets a list.
                         if type.isAccessibilitySize { choice.pickerStyle(.inline) } else { choice.pickerStyle(.segmented) }
                     }
-                    PhoneDevicesSection(store: store, sheet: $deviceSheet, confirmingSignOut: $confirmingSignOut)
-                    if let permission = store.permission {
-                        Section {
-                            LabeledContent("Notifications", value: permission == .on ? "On" : "Off")
+                    Section {
+                        if let permission = store.permission {
+                            LabeledContent("Notifications") {
+                                Text(permission == .on ? "On" : "Off").foregroundStyle(Color(theme.secondary))
+                            }
                             if permission == .unasked { Button("Turn On") { store.notifier?.ask() } } else {
                                 Button("Open Settings") { if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) } }
                             }
                         }
+                        SoundPicker(title: "Sound", selection: $store.keep.notificationSound)
+                    } footer: {
+                        Text("Set notifications for each chat in Chat Info.")
+                            .font(.secondaryText).foregroundStyle(Color(theme.secondary))
                     }
+                    PhoneDevicesSection(store: store, sheet: $deviceSheet, confirmingSignOut: $confirmingSignOut)
                     Section { LabeledContent("Hilltop", value: Self.version) }
                 }.listRowBackground(Color(theme.field)).listRowSeparatorTint(Color(theme.outline).opacity(0.5))
             }

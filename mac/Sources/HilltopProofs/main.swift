@@ -62,18 +62,23 @@ import SwiftUI
 @MainActor private func preferences(to out: URL) async throws {
     let store = await store(Sample.source())
     store.permission = .on; store.update = .current
-    let size = NSSize(width: 480, height: 460)
+    let size = NSSize(width: 540, height: 380)
     for choice in Appearance.allCases {
         store.keep.appearance = choice
         try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-" + choice.rawValue, to: out, size: size)
     }
+    store.settingsTab = .notifications
+    try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-notifications", to: out, size: size)
+    store.settingsTab = .updates
     store.keep.appearance = .auto; store.permission = .unasked; store.update = .ready("0.9.1")
     try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-update-ready", to: out, size: size)
+    store.settingsTab = .general
     store.draftMyName("Sam @ Tiny Kart"); await store.useMyName()
     try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-name-refused", to: out, size: size)
     store.draftMyName("Maximiliana Alexandrina Montgomery-Rodriguez of Tiny Kart Cup"); await store.useMyName()
     try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-name-long", to: out, size: size)
     store.draftMyName("Sam"); await store.useMyName()
+    store.settingsTab = .updates
     store.permission = .off; store.update = .misplaced
     try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-misplaced", to: out, size: size)
 }
@@ -81,17 +86,19 @@ import SwiftUI
 @MainActor private func devices(to out: URL) async throws {
     // 1. Settings -> Devices (signed out)
     let signedOut = await store(Sample.source())
+    signedOut.settingsTab = .devices
     signedOut.permission = .on; signedOut.update = .current
-    try await shoot(SettingsView(store: signedOut, version: "0.15.0"), "devices-settings-out", to: out, size: NSSize(width: 480, height: 610))
+    try await shoot(SettingsView(store: signedOut, version: "0.15.0"), "devices-settings-out", to: out, size: NSSize(width: 540, height: 268))
 
     // 2. Settings -> Devices (signed in)
     let signedInSource = Sample.source()
     await signedInSource.configureAccount(username: "sam", email: "sam@example.org", emailEnabled: true)
     let signedIn = await store(signedInSource)
+    signedIn.settingsTab = .devices
     signedIn.permission = .on; signedIn.update = .current
     await signedIn.refreshDevices()
     await signedIn.refreshEmailStatus()
-    try await shoot(SettingsView(store: signedIn, version: "0.15.0"), "devices-settings-in", to: out, size: NSSize(width: 480, height: 820))
+    try await shoot(SettingsView(store: signedIn, version: "0.15.0"), "devices-settings-in", to: out, size: NSSize(width: 540, height: 564))
 
     // 3. Create Account sheet
     try await shoot(CreateAccountSheet(store: signedOut, close: {}).modifier(Themed()), "devices-create-account", to: out, size: NSSize(width: 420, height: 470))

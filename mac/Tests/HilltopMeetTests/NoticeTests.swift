@@ -1,3 +1,4 @@
+import AVFAudio
 import XCTest
 @testable import HilltopMeet
 
@@ -59,6 +60,88 @@ import XCTest
         XCTAssertEqual(seen.cleared.last, kart)
         store.open(notified: "gone")
         XCTAssertEqual(store.selection, kart)
+    }
+
+    func testReadOnAnotherDeviceClearsOnChangeAndReload() async throws {
+        let source = Sample.source(), store = ChatStore(source: source), seen = Recorder()
+        store.restsOnList = true
+        await store.load()
+        store.notifier = seen
+        try await source.say("The corner is in.", as: robin, in: "kart")
+        let earlier = try await source.read("kart", to: Sample.kart.head)
+        await store.apply(.changed(earlier))
+        XCTAssertTrue(store.shouldNotify("kart"), "an earlier read must leave the new arrival unread")
+        await store.load()
+        XCTAssertFalse(seen.cleared.contains("kart"))
+        let messages = try await source.messages("kart", thread: nil, before: nil, limit: 1)
+        let wake = ChatEvent.wake("kart", Wake(title: "Tiny Kart", reason: "message", messages: messages))
+        await store.apply(wake)
+        XCTAssertEqual(seen.shown.count, 1)
+        let read = try await source.read("kart", to: nil)
+        await store.apply(.changed(read))
+        XCTAssertEqual(seen.cleared.last, "kart")
+        await store.apply(wake)
+        XCTAssertEqual(seen.shown.count, 1, "a late wake must not bring the notification back")
+
+        seen.cleared.removeAll()
+        await store.load()
+        XCTAssertTrue(seen.cleared.contains("kart"), "a read while disconnected")
+        XCTAssertFalse(seen.cleared.contains("Sketchpad app"), "another chat is still unread")
+    }
+
+    func testLocalReadsClearFromTheListChatAndThread() async throws {
+        let source = Sample.source(), store = ChatStore(source: source), seen = Recorder()
+        await store.load()
+        store.isWatching = true
+        store.notifier = seen
+        store.setRead("Sketchpad app", true)
+        XCTAssertEqual(seen.cleared, ["Sketchpad app"])
+
+        store.scrolled(toBottom: false, in: "kart")
+        try await source.say("Play a round?", as: robin, in: "kart")
+        await store.load()
+        XCTAssertFalse(seen.cleared.contains("kart"))
+        store.scrolled(toBottom: true, in: "kart")
+        XCTAssertEqual(seen.cleared.last, "kart")
+        await wait("the chat is read") { store.selected?.isUnread == false }
+
+        seen.cleared.removeAll()
+        try await source.say("One more lap", as: robin, in: "kart", replyingTo: "k1")
+        store.openThread("k1")
+        await wait("reading replies clears the chat notification") { seen.cleared.contains("kart") }
+    }
+
+    func testTapBeforeLaunchOpensTheThreadAndAChatTapLeavesIt() async {
+        let store = ChatStore(source: Sample.source())
+        store.restsOnList = true
+        store.open(notified: "kart", thread: "k1")
+        await store.load()
+        XCTAssertEqual(store.selection, "kart")
+        XCTAssertEqual(store.thread, "k1")
+        store.open(notified: "kart")
+        XCTAssertNil(store.thread)
+    }
+
+    func testSavedSoundsAndOlderPreferences() throws {
+        var keep = Keepsake()
+        XCTAssertEqual(keep.notificationSound, .system)
+        for json in [#"{"drafts":{"kart":"Half"}}"#, #"{"notificationSound":"future","drafts":{"kart":"Half"}}"#] {
+            let decoded = try JSONDecoder().decode(Keepsake.self, from: Data(json.utf8))
+            XCTAssertEqual(decoded.notificationSound, .system)
+            XCTAssertEqual(decoded.drafts["kart"], "Half")
+        }
+        for sound in NotificationSound.allCases {
+            keep.notificationSound = sound
+            let saved = try JSONEncoder().encode(keep)
+            XCTAssertEqual(try JSONDecoder().decode(Keepsake.self, from: saved).notificationSound, sound)
+            XCTAssertEqual(sound.sound == nil, sound == .none)
+            #if DEBUG
+            if sound != .system && sound != .none {
+                let player = try AVAudioPlayer(contentsOf: XCTUnwrap(sound.previewURL))
+                XCTAssertGreaterThan(player.duration, 0)
+            }
+            #endif
+        }
     }
 
     func testPermissionIsAskedForOnceSomeoneCouldAnswer() async throws {

@@ -254,7 +254,7 @@ private struct JustYou: View {
     let chat: Chat
     var body: some View {
         VStack(spacing: 20) {
-            if let me = chat.me { MemberIcon(me, in: chat, size: 72) }
+            if let me = chat.me { TweetingBird(me, in: chat, size: 72) }
             Text("It’s just you here").font(theme.type.panelTitle).multilineTextAlignment(.center)
                 .foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader)
             ViewThatFits(in: .horizontal) {

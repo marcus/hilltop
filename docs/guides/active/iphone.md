@@ -22,6 +22,14 @@ ios/scripts/sim.sh off
 
 No window opens and the clipboard is left alone. `SIMULATOR` names another simulator. `sim.sh pictures FOLDER SCENE…` takes made-up chats in light and dark, and `TEXT=accessibility-extra-extra-extra-large` takes them with the largest text. The scenes are in `ios/App/Scenes.swift`.
 
+## Notifications
+
+The app asks for permission when you join a chat with others or someone joins yours. You can also tap **Turn On** in Settings. Choose **Sound** to preview a sound on this iPhone. The five Hilltop sounds respect Silent Mode and let music keep playing.
+
+While Hilltop is open, a notification from another chat opens that chat or thread. The badge counts unread messages. Reading on another device clears the notification when this iPhone catches up. Notifications while the app is suspended still need [push delivery](../../plans/active/ios.md).
+
+Use `HILLTOP_SCENE=settings` for the form, `empty` to watch the bird or `tweet` for a still picture mid-hop.
+
 ## Check it
 
 - `make ios-check` builds the Mac app's shared code for iPhone, then writes in the iPhone's message box on this Mac, in the system's own text view and without a simulator or a window. CI runs it. Run it when you change `mac/Sources/HilltopMeet` or the message box in `ios/App` (`GrowingText.swift`, `PhoneWriting.swift`).

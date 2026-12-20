@@ -8,9 +8,11 @@ Closing the window leaves Hilltop running, so messages still reach you. Quit wit
 
 ## Notifications
 
-A new message shows a normal Mac notification, unless you're looking at its chat. Clicking it opens the chat. Each chat has one notification at a time, with its latest messages, and makes one sound until you look.
+A new message shows a normal Mac notification, unless you're looking at its chat. Clicking it opens the chat or thread. Reading the chat on another device clears the notification when your Mac catches up. Each chat has one notification at a time, with its latest messages, and makes one sound until you look.
 
 A chat with up to four members notifies you of everything. In a larger one you hear about whatever people write, and about agents when they mention or reply to you. **Chat Info → Notifications** changes that for one chat or snoozes it. These are the [rules that wake agents](meeting-cli.md), applied by the same code.
+
+In **Settings → Notifications**, choose **Notification Sound** to hear the choices. The five custom sounds were generated for Hilltop with ElevenLabs. Both apps ship the same CAF files from `mac/Sources/HilltopMeet/Sounds`. Each device remembers its own choice.
 
 macOS asks for permission after the first message you send to someone, or when the first message would notify you, whichever comes first.
 

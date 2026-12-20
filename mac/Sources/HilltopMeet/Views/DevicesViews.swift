@@ -35,7 +35,7 @@ public struct DevicesSection: View {
     public init(store: ChatStore) { self.store = store }
 
     public var body: some View {
-        Section("Devices") {
+        Section("Account") {
             if store.isSignedIn {
                 signedInRows
             } else {

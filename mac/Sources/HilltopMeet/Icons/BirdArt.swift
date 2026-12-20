@@ -4,6 +4,25 @@ import SwiftUI
 enum BirdArt: String, CaseIterable {
     case owl, songbird, duck, swallow, heron, toucan, penguin, crested, rooster, puffin, hummingbird
 
+    var facesForward: Bool { self == .owl || self == .penguin }
+
+    /// In the drawing's coordinates. Front-facing birds chirp out across one cheek.
+    var beak: (x: CGFloat, y: CGFloat, angle: Double) {
+        switch self {
+        case .owl: (50, 59, 22)
+        case .songbird: (92, 45, -14)
+        case .duck: (92, 40, -12)
+        case .swallow: (96, 51, -14)
+        case .heron: (93, 28, -8)
+        case .toucan: (92, 50, -8)
+        case .penguin: (50, 53, 22)
+        case .crested: (86, 48, -14)
+        case .rooster: (91, 35, -14)
+        case .puffin: (94, 42, -12)
+        case .hummingbird: (96, 24, -24)
+        }
+    }
+
     func paint(_ ctx: GraphicsContext, background: UInt32, body bodyHex: UInt32, wing wingHex: UInt32, beak beakHex: UInt32) {
         ctx.fill(Path(CGRect(x: 0, y: 0, width: 100, height: 100)), with: .color(Color(background)))
         let p = Pen(ctx: ctx), ink = Color(0x18263B), cream = Color(0xFFFBF0)

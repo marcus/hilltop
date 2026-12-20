@@ -69,7 +69,7 @@ Motion shows where something came from or where it went. It's short and can be i
 - Use `Motion`: `quick` for something appearing (0.16 s), `slide` for a panel (0.24 s). Move position and opacity. Don't animate type size or text wrapping.
 - A message you send rises from the composer into its place. A new message fades in. History is already there.
 - Something that becomes something else changes in place. Something you drag stays under your finger and keeps its speed when you let go.
-- Nothing loops except progress, and progress shows only when the wait is long enough to notice.
+- Progress shows only when the wait is long enough to notice. The only other repeating motion is in an empty chat. While you’re there alone, your bird hops and tilts every five to seven seconds. Three short marks rise from its beak and fade. It makes no sound. Once someone joins or you write a message, the bird makes way for the conversation.
 - With Reduce Motion, every change is instant and still makes sense.
 
 ## The main pieces
@@ -86,7 +86,7 @@ Motion shows where something came from or where it went. It's short and can be i
 
 **Chat Info and other panels.** A title, then people, then choices, then leaving. Rows are plain until you point at them.
 
-**Settings.** Grouped the way the system groups them. A choice applies at once, with no Save button. Add one only when the right answer differs between people.
+**Settings.** On Mac, four native toolbar tabs group the choices. General holds appearance, name and icon. Notifications shows permission and plays a preview when you choose a sound. Devices holds your account and the devices that share it. Updates shows the version and opens when you choose Check for Updates. On iPhone, the same personal choices share one form. Each device remembers its own sound. Choose which messages to hear about in Chat Info. A choice applies at once, with no Save button. Add one only when the right answer differs between people.
 
 **Empty.** One sentence at most, and the thing to do next. The painting appears when you arrive and when you start something new. It stays out of working screens.
 

@@ -239,7 +239,7 @@ private struct JustYou: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
-                if let me = chat.me { MemberIcon(me, in: chat, size: 80) }
+                if let me = chat.me { TweetingBird(me, in: chat, size: 80) }
                 Text("It’s just you here").font(.panelTitle).foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
                 VStack(spacing: 12) {
                     choice("Invite Someone", .invite, primary: true)

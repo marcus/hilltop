@@ -4,6 +4,11 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- Mac Settings has four tabs. Check for Updates opens the Updates tab.
+- Pick a notification sound on each device. Try Chirp, Marimba, Glass, Pebble or Bell, keep the system sound, or choose None.
+- While Hilltop is open on iPhone, a notification can take you straight to another chat or thread. Reading a chat clears its notification on your other devices when they catch up.
+- When you’re alone in a new chat, your bird gives a little hop. It makes no sound and stays still with Reduce Motion.
+
 ## 0.15.3 · December 19, 2026
 
 - Pause agents beside Send on Mac and iPhone. Choose the same button to resume. You can still wake an agent by mentioning it.
