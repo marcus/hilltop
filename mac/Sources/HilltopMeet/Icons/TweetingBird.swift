@@ -49,22 +49,19 @@ struct TweetingBird: View {
         let beak = bird.beak, scale = icon.size / 100
         return icon.overlay {
             if t > 0.1 && t < 1 {
-                let rays = Path { path in
-                    // Keep the fan below the eyes while it passes the cheek.
-                    let drift = bird.facesForward ? 20 * t : 0
+                Path { path in
                     let start = 6 + t * 24
                     for i in -1...1 {
-                        let angle = (beak.angle + Double(i) * (bird.facesForward ? 20 : 30)) * .pi / 180
+                        let angle = (beak.angle + Double(i) * 30) * .pi / 180
                         func point(_ r: Double) -> CGPoint {
-                            CGPoint(x: scale * (beak.x + drift + cos(angle) * r), y: scale * (beak.y + sin(angle) * r - t * t * 22))
+                            CGPoint(x: scale * (beak.x + cos(angle) * r), y: scale * (beak.y + sin(angle) * r - t * t * 22))
                         }
                         path.move(to: point(start))
                         path.addLine(to: point(start + (i == 0 ? 10 : 7)))
                     }
                 }
-                rays.stroke(Color(theme.ink), style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                    .background { rays.stroke(Color(theme.page), style: StrokeStyle(lineWidth: 4, lineCap: .round)) }
-                    .opacity(min(1, (t - 0.1) * 5, (1 - t) * 2))
+                .stroke(Color(theme.ink), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .opacity(min(1, (t - 0.1) * 5, (1 - t) * 2))
             }
         }
         .rotationEffect(.degrees(-7 * hop))

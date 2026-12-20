@@ -27,10 +27,9 @@ import UserNotifications
     }
 
     private func authorize() async -> Bool {
-        if let permission = store?.permission, permission != .unasked { return permission == .on }
-        let allowed = try? await center.requestAuthorization(options: options)
+        let allowed = (try? await center.requestAuthorization(options: options)) == true
         refresh()
-        return allowed == true
+        return allowed
     }
 
     public func ask() { Task { _ = await authorize() } }

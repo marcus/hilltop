@@ -4,18 +4,16 @@ import SwiftUI
 enum BirdArt: String, CaseIterable {
     case owl, songbird, duck, swallow, heron, toucan, penguin, crested, rooster, puffin, hummingbird
 
-    var facesForward: Bool { self == .owl || self == .penguin }
-
-    /// In the drawing's coordinates. Front-facing birds chirp out across one cheek.
+    /// In the drawing's coordinates. Front-facing birds chirp from just outside the circle.
     var beak: (x: CGFloat, y: CGFloat, angle: Double) {
         switch self {
-        case .owl: (50, 59, 22)
+        case .owl: (88, 30, -22)
         case .songbird: (92, 45, -14)
         case .duck: (92, 40, -12)
         case .swallow: (96, 51, -14)
         case .heron: (93, 28, -8)
         case .toucan: (92, 50, -8)
-        case .penguin: (50, 53, 22)
+        case .penguin: (88, 30, -22)
         case .crested: (86, 48, -14)
         case .rooster: (91, 35, -14)
         case .puffin: (94, 42, -12)

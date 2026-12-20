@@ -45,8 +45,11 @@ struct PhoneSettings: View {
                             LabeledContent("Notifications") {
                                 Text(permission == .on ? "On" : "Off").foregroundStyle(Color(theme.secondary))
                             }
-                            if permission == .unasked { Button("Turn On") { store.notifier?.ask() } } else {
+                            if permission == .unasked {
+                                Button("Turn On") { store.notifier?.ask() }.foregroundStyle(Color(theme.accent))
+                            } else {
                                 Button("Open Settings") { if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) } }
+                                    .foregroundStyle(Color(theme.accent))
                             }
                         }
                         SoundPicker(title: "Sound", selection: $store.keep.notificationSound)
