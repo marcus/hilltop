@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+## 0.15.5 · December 19, 2026
+
 - Switching between Light and Dark mode now fades smoothly on Mac and iPhone, and stays instant with Reduce Motion.
 - Messages scroll smoothly behind a Liquid Glass header on Mac and iPhone. The chat title stands on its own without the extra member line, and Invite, Chat Info and New Chat sit in circular glass buttons.
 

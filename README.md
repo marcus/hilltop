@@ -16,14 +16,12 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later (open the download
 
 Android and Windows come later. On Linux, use the [command](docs/guides/active/bring-an-agent.md#on-another-computer).
 
-## What’s new in 0.15.4
+## What’s new in 0.15.5
 
-- Mac Settings has four tabs. Check for Updates opens the Updates tab.
-- Pick a notification sound on each device. Try Chirp, Marimba, Glass, Pebble or Bell, keep the system sound, or choose None.
-- On iPhone, you can get notifications even with Hilltop in the background. Tap one to open its chat or thread. Reading on another device clears the notification when your iPhone catches up.
-- When you’re alone in a new chat, your bird gives a little hop. It makes no sound and stays still with Reduce Motion.
+- Switching between Light and Dark mode now fades smoothly on Mac and iPhone, and stays instant with Reduce Motion.
+- Messages scroll smoothly behind a Liquid Glass header on Mac and iPhone. The chat title stands on its own without the extra member line, and Invite, Chat Info and New Chat sit in circular glass buttons.
 
-[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.15.4) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
+[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.15.5) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
 
 ## What belongs in Hilltop
 
