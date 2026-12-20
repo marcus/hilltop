@@ -45,6 +45,7 @@ struct ThreadPanel: View {
             .frame(width: 12).frame(maxHeight: .infinity)
             .contentShape(Rectangle())
             .onHover { inside in
+                guard inside != hovering else { return }
                 hovering = inside
                 if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
             }

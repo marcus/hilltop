@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 /// Clear Day. Plain hex values, so the palette can be quoted and its contrast tested.
 public struct Theme: Sendable {
@@ -157,7 +160,16 @@ public struct Themed: ViewModifier {
             .font(type.control)
             .environment(\.macType, type)
             .onReceive(Self.accessibility.publisher(for: \.FontSizeCategory).receive(on: RunLoop.main)) { values in
-                systemType = MacType(category: values?["global"])
+                let next = MacType(category: values?["global"])
+                if next != systemType { systemType = next }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                let next = MacType(category: Self.accessibility.FontSizeCategory?["global"])
+                if next != systemType { systemType = next }
+            }
+            .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification)) { _ in
+                let next = MacType(category: Self.accessibility.FontSizeCategory?["global"])
+                if next != systemType { systemType = next }
             }
             #endif
     }
