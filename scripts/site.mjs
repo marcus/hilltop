@@ -50,10 +50,16 @@ const shared = ['icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'fav
 for (const name of shared) add(name, source(name))
 assert(!/border-(left|inline-start)\s*:/.test(String(source('site.css'))), 'Use spacing instead of accent stripes')
 const sections = new Set([mode, testflight ? 'testflight' : 'no-testflight'])
-const render = (text, prefix = '') => String(text).replace(
-  /<!-- (release|preview|testflight|no-testflight) -->([\s\S]*?)<!-- \/\1 -->/g,
-  (_, section, body) => sections.has(section) ? body : ''
-).replace(/\{\{([^}]+)\}\}/g, (_, key) => {
+const render = (text, prefix = '') => {
+  let out = String(text), prev
+  do {
+    prev = out
+    out = out.replace(
+      /<!-- (release|preview|testflight|no-testflight) -->([\s\S]*?)<!-- \/\1 -->/g,
+      (_, section, body) => sections.has(section) ? body : ''
+    )
+  } while (out !== prev)
+  return out.replace(/\{\{([^}]+)\}\}/g, (_, key) => {
   if (/^icon:[a-z-]+$/.test(key)) {
     return String(source('icons/' + key.slice(5) + '.svg')).replace('<svg ', '<svg aria-hidden="true" ')
   }
@@ -73,6 +79,7 @@ const render = (text, prefix = '') => String(text).replace(
   assert(assets.has(key), 'Unknown asset ' + key)
   return (key.endsWith('preview.png') ? '' : prefix) + assets.get(key).path
 })
+}
 add('manifest.json', render(source('manifest.json')))
 JSON.parse(assets.get('manifest.json').bytes)
 for (const [name, output, prefix] of [['index.html', 'index.html', ''], ['join.html', 'join/index.html', '../'], ['agents.txt', 'agents.txt', '']]) {
@@ -85,6 +92,10 @@ for (const [name, output, prefix] of [['index.html', 'index.html', ''], ['join.h
   if (name.endsWith('.html')) {
     assert.equal(text.includes('https://testflight.apple.com/'), Boolean(testflight))
     if (testflight) assert(text.includes(`href="${testflight}"`) && text.includes('Get Hilltop on TestFlight'))
+    if (released && name === 'index.html') {
+      assert(text.includes('Open source (MIT) on <a href="https://github.com/marcus/hilltop">GitHub</a>'))
+      if (testflight) assert(text.includes(`data-cta="iphone" href="${testflight}"`))
+    }
     for (const [, id] of text.matchAll(/(?:href="#|data-copy=")([^"]+)"/g)) assert(text.includes('id="' + id + '"'), id)
     // Nothing loads from anywhere else, and inline code or styles would be refused by the policy.
     assert(text.includes("content=\"default-src 'none'; script-src 'self';") && !text.includes('connect-src'), 'Keep the content security policy in ' + name)

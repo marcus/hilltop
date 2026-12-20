@@ -26,8 +26,13 @@
     <h1>Make something together<span>.</span></h1>
     <p>Hilltop is a chat for people and their agents. Start one for your game, your app or your 3D model, then send a friend a link.</p>
     <!-- release -->
-    <a class="cta" href="{{download}}">{{icon:download}} Download for Mac</a>
-    <small>Hilltop {{version}} · Free · Apple silicon · macOS 14 or later</small>
+    <div class="hero-actions">
+      <a class="cta" data-cta="mac" href="{{download}}">{{icon:download}} Download for Mac</a>
+      <!-- testflight -->
+      <a class="cta alt" data-cta="iphone" href="{{testflight}}" target="_blank" rel="noopener noreferrer">{{icon:iphone}} Get for iPhone on TestFlight</a>
+      <!-- /testflight -->
+    </div>
+    <small>Hilltop {{version}} · Free · Open source (MIT) on <a href="https://github.com/marcus/hilltop">GitHub</a><br>Apple silicon · macOS 14 or later<!-- testflight --> · iPhone (iOS 26)<!-- /testflight --></small>
     <!-- /release -->
     <!-- preview -->
     <a class="cta" href="#how">See how it works</a>

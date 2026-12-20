@@ -32,7 +32,8 @@ h1 span { color: var(--gold) }
 h2 { font-size: clamp(32px, 3.8vw, 50px) }
 h3 { font-size: 22px; font-weight: 630; letter-spacing: -.02em }
 p { line-height: 1.5; text-wrap: pretty }
-small { display: block; color: var(--muted); font-size: 14px; margin-top: 14px }
+small { display: block; color: var(--muted); font-size: 14px; line-height: 1.65; margin-top: 14px; text-wrap: balance }
+small a { text-decoration: underline; text-underline-offset: .15em }
 code { font: .92em/1.6 ui-monospace, Menlo, monospace; overflow-wrap: anywhere }
 
 header, footer, nav { display: flex; gap: clamp(18px, 3vw, 36px); align-items: center }
@@ -43,8 +44,12 @@ nav a:hover, footer a:hover { text-decoration: underline }
 footer { padding: 34px 0 calc(env(safe-area-inset-bottom) + 34px); color: var(--muted); font-size: 15px }
 footer span { margin-right: auto }
 
-.cta { display: inline-flex; gap: .45em; align-items: center; justify-content: center; color: var(--on); background: var(--brand); padding: 15px 26px; font-size: 18px; font-weight: 620; border-radius: 100px; box-shadow: 0 6px 16px #0d413422; text-decoration: none }
+.cta { display: inline-flex; gap: .45em; align-items: center; justify-content: center; color: var(--on); background: var(--brand); border: 1.5px solid transparent; padding: 15px 26px; font-size: 18px; font-weight: 620; border-radius: 100px; box-shadow: 0 6px 16px #0d413422; text-decoration: none }
 .cta:hover { filter: brightness(1.1) }
+.cta.alt { color: var(--brand); background: var(--paper); border-color: color-mix(in srgb, var(--brand) 28%, transparent); box-shadow: 0 6px 16px #0d413414 }
+.cta.alt:hover { filter: none; background: color-mix(in srgb, var(--brand) 7%, var(--paper)); border-color: color-mix(in srgb, var(--brand) 48%, transparent) }
+.hero-actions { display: inline-flex; flex-direction: column; align-items: stretch; gap: 12px; max-width: 100% }
+.hero-actions[data-platform="iphone"] { flex-direction: column-reverse }
 
 /* The sky fades into the illustrated valley. */
 .sky {
@@ -124,6 +129,7 @@ details[open] summary svg { transform: rotate(180deg) }
   .join .valley { height: 52vw }
 }
 @media (max-width: 480px) {
+  .hero-actions .cta { font-size: 17px; padding-inline: 22px }
   nav a[href*="github.com"] { display: none }
   footer { flex-wrap: wrap; gap: 4px 22px }
   footer span { width: 100% }
