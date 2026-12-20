@@ -16,16 +16,13 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later (open the download
 
 Android and Windows come later. On Linux, use the [command](docs/guides/active/bring-an-agent.md#on-another-computer).
 
-## What’s new in 0.15.1
+## What’s new in 0.15.2
 
-- The website now shows how to join on an iPhone and explains what happens to your files and how email recovery works.
+- On iPhone, drafts and account settings are easier to read in Dark Mode, even when you switch appearance while typing.
+- On Mac, scrolling past the last message no longer leaves a gap above the message box.
+- The invite and Chat Info icons now line up on Mac and iPhone.
 
-- Creating an account, changing your password or resetting it on Mac or iPhone now saves your Hilltop password to Apple Passwords (iCloud Keychain) and enables AutoFill when signing in.
-- You can permanently delete your account from **Settings → Devices** on Mac and iPhone (or with `hilltop account delete`), removing your username, recovery email, synced device list and vault from the server.
-- Invite links opened on an iPhone now open directly in Hilltop (and offer **Open in Hilltop** on the join page) instead of asking for a Mac.
-- On the iPhone, start a chat, send a friend the link, or sign in under **Settings → Devices** to sync chats with your Mac. Push notifications for iPhone are coming in a later build.
-
-[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.15.1) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
+[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.15.2) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
 
 ## What belongs in Hilltop
 
