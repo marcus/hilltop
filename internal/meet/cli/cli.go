@@ -172,6 +172,9 @@ For apps
   fetch CHAT MESSAGE FILE --preview small|large
                                Make a fresh copy of a picture, safe to draw.
                                --progress prints {"progress":{…}} lines first.
+  push register|unregister|sync|wake|read-marks
+                               What the iPhone app uses for notifications. See
+                               PROG push --help.
 
 Offline
   --local makes a command answer from the profile without contacting the
@@ -195,6 +198,9 @@ Running a server
                                empty directory, ready for server run.
   server delete-files CHAT --data DIR
                                Delete the files sent in one chat. CHAT is its ID.
+  server push-test --token HEX --env production|sandbox [--data DIR]
+                               Send one push notification to one iPhone and
+                               print what Apple answered.
 
 Output
   --json prints one JSON value on standard output. Errors are
@@ -435,6 +441,8 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			limit = moving
 		} else if cmd == "pair" && len(a.pos) > 1 && a.pos[1] == "join" {
 			limit = 150 * time.Second
+		} else if cmd == "push" && len(a.pos) > 1 && a.pos[1] == "wake" {
+			limit = 20 * time.Second // a notification has 30 in all
 		}
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, limit)
@@ -771,6 +779,8 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		return removeDeviceCommand(ctx, c, a, stdin, stdout, show)
 	case "password":
 		return passwordCommand(ctx, c, a, stdin, stdout, show)
+	case "push":
+		return pushCommand(ctx, c, a, stdout, show)
 	case "email":
 		return emailCommand(ctx, c, a, stdin, stdout, show)
 	case "reset-password":
@@ -827,6 +837,9 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		v, err := c.Wake(a.pos[1], as, mode, until)
 		if err != nil {
 			return err
+		}
+		if v.Agent == "" && (mode != "" || until != 0) {
+			c.PushChanged(ctx, v.Chat)
 		}
 		return show(v, func() {
 			line := one(v.Agent) + " wakes on " + one(v.Mode)
@@ -1109,12 +1122,19 @@ func serverCommand(ctx context.Context, a *args, stdin io.Reader, stdout io.Writ
 		if err != nil {
 			return &client.Error{Code: "email_config", Message: err.Error()}
 		}
+		apns, err := server.APNsFromEnv()
+		if err != nil {
+			return &client.Error{Code: "push_config", Message: err.Error()}
+		}
 		s, err := server.New(db)
 		if err != nil {
 			return err
 		}
 		if mailer != nil {
 			s.Mailer = mailer
+		}
+		if apns != nil {
+			s.EnablePush(apns)
 		}
 		s.TrustProxy = a.flags["behind-proxy"] != ""
 		if v, given := a.flags["files-space"]; given {
@@ -1133,6 +1153,9 @@ func serverCommand(ctx context.Context, a *args, stdin io.Reader, stdout io.Writ
 		startup := map[string]string{"listening": "http://" + l.Addr().String()}
 		if mailer != nil {
 			startup["email"] = mailer.Describe()
+		}
+		if apns != nil {
+			startup["push"] = apns.Describe()
 		}
 		_ = json.NewEncoder(stdout).Encode(startup)
 		sctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
@@ -1158,6 +1181,8 @@ func serverCommand(ctx context.Context, a *args, stdin io.Reader, stdout io.Writ
 			return err
 		}
 		return deleteFiles(a, stdout, show)
+	case "push-test":
+		return pushTest(ctx, a, stdout)
 	case "restore":
 		if err := needDir(); err != nil {
 			return err

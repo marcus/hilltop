@@ -174,6 +174,9 @@ func (r reader) with(args ...any) []any { return append(args, r.args...) }
 
 // markRead moves how far a member has read everything, the chat or one thread.
 func (c *Client) markRead(tx *sql.Tx, ch *chatRow, who string, everything, chat int64, thread string, pos int64) (moved bool) {
+	if who == "" {
+		defer c.notePersonRead(tx, ch)()
+	}
 	do := func(q string, args ...any) {
 		if res, err := tx.Exec(q, args...); err == nil {
 			n, _ := res.RowsAffected()

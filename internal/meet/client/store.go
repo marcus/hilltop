@@ -40,7 +40,8 @@ CREATE TABLE IF NOT EXISTS chats(
   title TEXT NOT NULL, person TEXT NOT NULL, icon TEXT NOT NULL DEFAULT '', owner TEXT NOT NULL DEFAULT '', creator INTEGER NOT NULL DEFAULT 0,
   cursor INTEGER NOT NULL DEFAULT 0, from_pos INTEGER NOT NULL DEFAULT 0, rev INTEGER NOT NULL DEFAULT -1,
   epoch TEXT NOT NULL DEFAULT '', eldest TEXT NOT NULL DEFAULT '', state TEXT NOT NULL,
-  created INTEGER NOT NULL, changed INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0, seat_ver INTEGER NOT NULL DEFAULT -1, card_dirty INTEGER NOT NULL DEFAULT 0);
+  created INTEGER NOT NULL, changed INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0, seat_ver INTEGER NOT NULL DEFAULT -1, card_dirty INTEGER NOT NULL DEFAULT 0,
+  push_tag TEXT NOT NULL DEFAULT '', push_sent TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS agents(chat TEXT NOT NULL, name TEXT NOT NULL, icon TEXT NOT NULL DEFAULT '', mode TEXT NOT NULL DEFAULT 'mentions',
   snooze_until INTEGER NOT NULL DEFAULT 0, wake_cursor INTEGER NOT NULL DEFAULT 0, old_wake INTEGER NOT NULL DEFAULT 0,
   join_wake INTEGER NOT NULL DEFAULT 1, wake_claim TEXT NOT NULL DEFAULT '', wake_claim_until INTEGER NOT NULL DEFAULT 0,
@@ -107,6 +108,9 @@ func OpenProfile(dir string) (Store, error) {
 	db.Exec(`ALTER TABLE chats ADD COLUMN card_dirty INTEGER NOT NULL DEFAULT 0`)
 	db.Exec(`ALTER TABLE agents ADD COLUMN device_id TEXT NOT NULL DEFAULT ''`)
 	db.Exec(`ALTER TABLE agents ADD COLUMN device_name TEXT NOT NULL DEFAULT ''`)
+	// Profiles made before push notifications.
+	db.Exec(`ALTER TABLE chats ADD COLUMN push_tag TEXT NOT NULL DEFAULT ''`)
+	db.Exec(`ALTER TABLE chats ADD COLUMN push_sent TEXT NOT NULL DEFAULT ''`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_unthreaded ON entries(chat) WHERE also<0 AND reply_to<>''`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_by ON entries(chat, seat, agent, thread) WHERE kind='message'`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_mentions ON entries(chat) WHERE kind='message' AND instr(body, '"mentions":')>0`)

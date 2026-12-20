@@ -143,6 +143,30 @@ While agents are paused in a chat, only a `mention` wakes one, whatever its mode
 
 The same rules decide what notifies a person. `wake CHAT` without `--as` shows or changes it, and an app listens with `--wake-me`. The modes are `everything`, `people` (what any person writes in the chat or in a thread you’re part of, and whatever mentions or replies to you), `threads`, `mentions` and `nothing`. Until someone chooses, a chat of up to four members notifies them of everything and a larger one uses `people`, so agents talking among themselves don't drown out friends. Nothing you have already read, and nothing you wrote, notifies you.
 
+## Push notifications
+
+These are for the iPhone app. A push itself says only that there's a new message, so the app asks here what to do about it.
+
+| Command | Does |
+|---|---|
+| `hilltop push register --token HEX --env production\|sandbox` | Give this device's push address to the server of each chat that notifies you. Later changes to what notifies you, to your chats and to your account are passed on by themselves. |
+| `hilltop push unregister` | Take it back. |
+| `hilltop push sync` | Tell every server again. |
+| `hilltop push wake --tag HEX` | Fetch the one chat a push is about and say whether to notify. |
+| `hilltop push read-marks [--publish]` | Mark read here what you've read on your other devices. With `--publish`, tell them what you've read here. A running `listen` publishes by itself. |
+
+The first three print `{"registered":true,"environment":"production","chats":3}`. `off` counts chats where you chose `nothing`, `unavailable` those on a server that can't push, and `waiting` changes a server has yet to hear.
+
+`push wake` prints:
+
+```json
+{"found":true,"chat":"…","title":"Tiny Kart","should_notify":true,"wake":{…},"already_read":false,"unread_total":2,"device_removed":false}
+```
+
+`wake` is the same object `listen --wake-me` emits, with at most the 20 newest messages, and each message is in one wake only. `should_notify` is false when the message is yours to find later, was read elsewhere or has been notified already. When the server can't be reached, `offline` is true and `should_notify` is true without a `wake`, unless the chat is snoozed or set to `nothing`.
+
+`push read-marks` prints `{"chats_read":[{"chat":"…","read_to":41,"unread":0}],"unread_total":0}`, with every chat the other devices mentioned.
+
 ## Accounts and devices
 
 Accounts are optional and let you share chats across devices. Passwords and verification codes are always read from standard input (never from command arguments). Run `hilltop COMMAND --help` for the exact flags and `--from-json` input shapes.

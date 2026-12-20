@@ -28,6 +28,8 @@ var boolFlags = map[string]bool{
 	"password-stdin": true,
 	"progress":     true,
 	"also-to-chat": true,
+	"publish":      true,
+	"background":   true,
 }
 
 var valueFlags = map[string]bool{
@@ -56,6 +58,9 @@ var valueFlags = map[string]bool{
 	"username":    true,
 	"device":      true,
 	"kind":        true,
+	"token":       true,
+	"env":         true,
+	"tag":         true,
 }
 
 var commandSpecs = map[string]cmdSpec{
@@ -67,7 +72,7 @@ you are in and any you start or join later. An agent's name is the one it
 joined or was brought with.`,
 	},
 	"server": {
-		flags: []string{"data", "listen", "behind-proxy", "files-space"},
+		flags: []string{"data", "listen", "behind-proxy", "files-space", "token", "env", "tag", "background"},
 		help: `Usage:
   PROG server use URL
   PROG server run --data DIR [--listen 127.0.0.1:7460] [--behind-proxy] [--files-space 5GB]
@@ -75,6 +80,7 @@ joined or was brought with.`,
   PROG server check FILE
   PROG server restore --data DIR
   PROG server delete-files CHAT --data DIR
+  PROG server push-test --token HEX --env production|sandbox [--data DIR]
 
 Choose the server for new chats, or run and maintain a server.
 See PROG server SUBCOMMAND --help for one subcommand.`,
@@ -89,7 +95,71 @@ Choose the server where your new chats start.`,
 		help: `Usage: PROG server run --data DIR [--listen 127.0.0.1:7460] [--behind-proxy] [--files-space 5GB]
 
 Run a Hilltop server storing encrypted data in DIR. --files-space limits total
-file storage (0 disables files). Files are kept for 30 days.`,
+file storage (0 disables files). Files are kept for 30 days.
+
+Push notifications for the iPhone app are on when the environment names a key
+from Apple. Without one everything else works as usual:
+  HILLTOP_APNS_PRODUCTION_KEY, HILLTOP_APNS_SANDBOX_KEY  Path to AuthKey_<KEYID>.p8.
+  HILLTOP_APNS_PRODUCTION_KEY_ID, HILLTOP_APNS_SANDBOX_KEY_ID
+                         Needed only when the file has another name.
+  HILLTOP_APPLE_TEAM_ID  The Apple team the keys belong to.
+  HILLTOP_APNS_TOPIC     The app's bundle ID (default com.opentangle.Hilltop).`,
+	},
+	"server push-test": {
+		flags: []string{"data", "token", "env", "tag", "background"},
+		help: `Usage: PROG server push-test --token HEX --env production|sandbox [--data DIR] [--tag HEX] [--background]
+
+Send one push notification to one device, with the keys server run would use,
+and print what Apple answered as JSON. Exits 1 when it was not sent.
+  --token HEX   The device's push address.
+  --tag HEX     The chat tag to send (32 hex digits). Random by default.
+  --background  Send the kind that asks a device what was read elsewhere.
+  --data DIR    If Apple says the address is dead, delete it from this server.`,
+	},
+	"push": {
+		flags: []string{"token", "env", "tag", "publish"},
+		help: `Usage:
+  PROG push register --token HEX --env production|sandbox
+  PROG push unregister
+  PROG push sync
+  PROG push wake --tag HEX
+  PROG push read-marks [--publish]
+
+What the iPhone app uses for notifications. Apple is told only that there is a
+new message. See PROG push SUBCOMMAND --help.`,
+	},
+	"push register": {
+		flags: []string{"token", "env"},
+		help: `Usage: PROG push register --token HEX --env production|sandbox [--json]
+
+Give this device's push address to the server of each chat that notifies you.
+What you choose with wake, and chats you start, join or leave, are followed
+from then on.`,
+	},
+	"push unregister": {
+		help: `Usage: PROG push unregister [--json]
+
+Take this device's push address back from every server.`,
+	},
+	"push sync": {
+		help: `Usage: PROG push sync [--json]
+
+Tell every server again where this device is and which chats notify you.`,
+	},
+	"push wake": {
+		flags: []string{"tag"},
+		help: `Usage: PROG push wake --tag HEX [--json]
+
+Fetch the one chat a push is about and say whether to notify you, and of what.
+Each message notifies once. Offline, should_notify is true without a wake.`,
+	},
+	"push read-marks": {
+		flags: []string{"publish"},
+		help: `Usage: PROG push read-marks [--publish] [--json]
+
+Mark read here what you have read on your other devices, and list those chats.
+With --publish, tell the others what you have read on this one instead.
+A running listen publishes by itself.`,
 	},
 	"server snapshot": {
 		flags: []string{"data"},
@@ -498,7 +568,7 @@ func specFor(pos []string) (key string, spec cmdSpec, ok bool) {
 	if len(pos) == 0 {
 		return "", cmdSpec{}, false
 	}
-	if (pos[0] == "server" || pos[0] == "account" || pos[0] == "pair" || pos[0] == "email" || pos[0] == "reset-password") && len(pos) > 1 {
+	if (pos[0] == "server" || pos[0] == "account" || pos[0] == "pair" || pos[0] == "push" || pos[0] == "email" || pos[0] == "reset-password") && len(pos) > 1 {
 		key = pos[0] + " " + pos[1]
 		spec, ok = commandSpecs[key]
 		return key, spec, ok

@@ -78,7 +78,7 @@ Any request about a chat from a caller with no seat in it gets the same `not_fou
 | `POST /v1/chats/{chat}/files` `{id, size}` | Starts an upload and returns `{next}`, the first piece the server needs. Repeating it finds where to carry on. `files_full` and `chat_files_full` mean there is no room. Messages still go. |
 | `PUT /v1/chats/{chat}/files/{file}/{n}` | Takes sealed piece `n` as raw bytes, in order. Returns `{next}`. |
 | `GET /v1/chats/{chat}/files/{file}/{n}` | Returns sealed piece `n` as raw bytes to a seat that may read the post. |
-| `GET /v1/health` | Returns `{hilltop, protocol, files?, accounts?, email?}`. `files` is the largest file this server takes, in bytes. `accounts: 1` means the server supports accounts, devices, vault and QR pairing. `email: true` means email recovery is configured. |
+| `GET /v1/health` | Returns `{hilltop, protocol, files?, accounts?, email?, push?}`. `files` is the largest file this server takes, in bytes. `accounts: 1` means the server supports accounts, devices, vault and QR pairing. `email: true` means email recovery is configured. `push` lists the [push](#push-notifications) environments this server can send to, such as `["production"]`. |
 | `GET /v1/chats/{chat}/state` | Returns `{epoch, prev_epoch, base, head, rev, seat, seat_ver?, from, eldest, seats, links}`. |
 | `PUT /v1/chats/{chat}/seat` `{card?, marker?, on?}` | Replaces the caller's card or marker. When `on` is given and does not match the seat's `ver`, fails with `409 stale`. Returns `{ver}`. |
 | `PUT /v1/chats/{chat}/seats/{seat}/claim` `{sig}` | Signed by the seat's Ed25519 key (`hilltop/m1/claim`, chat, seat, account ID), attaches an existing single-device seat to the caller's account. Idempotent for the same account. |
@@ -133,6 +133,37 @@ The answer to `POST /v1/stream` is newline-delimited JSON that stays open. The f
 A client subscribes first and then reads the log, so nothing falls between the two. A subscriber too slow to keep up is disconnected and catches up when it reconnects.
 
 Only seats hold a stream open. When no chat on a stream is left to report on, at the start or later, the server sends what it has to say and closes it. A client treats that as an answer, not an outage, and waits longer each time before asking again. Each network address may hold 256 streams at once. More are refused with `rate_limited`.
+
+## Push notifications
+
+A phone can't hold a stream open, so a server with a key from Apple sends it a push. The push carries no chat, title, name or words:
+
+```json
+{"aps": {"alert": {"body": "New message"}, "mutable-content": 1}, "t": "<tag>"}
+```
+
+The tag is 16 random bytes in hex. The phone chooses one for each chat and finds the chat by it. It then fetches that chat and decides by its own rules whether to notify.
+
+| Request | Does |
+|---|---|
+| `PUT /v1/chats/{chat}/push` `{token, environment, tag, snooze_until?}` | Sets the calling device's push address for this chat. `environment` is `production` or `sandbox`. Nothing is sent before `snooze_until`, in Unix milliseconds. Returns `{push}`, which is whether this server can send there. |
+| `DELETE /v1/chats/{chat}/push` | Takes it back. |
+| `PUT /v1/devices/current/push` `{token, environment}` | Sets where an account's device is told that its person read something on another one. Returns `{push}`. |
+| `DELETE /v1/devices/current/push` | Takes it back. |
+| `PUT /v1/devices/current/read-mark` `{marker, epoch}` | Replaces the calling device's sealed read mark, up to 64 KiB, and sends a background push to the account's other devices. Refused with `restored` unless `epoch` is the server's. |
+| `GET /v1/accounts/read-marks` | Returns `{epoch, marks: [{device_id, marker, updated_at}]}` from the account's other devices. |
+
+A client gives its address only to a server whose `push` lists its environment. It sends it again when the address, the snooze, the seat's credential or the epoch changes, and takes it back when its person chooses to be notified of nothing.
+
+A post or a join is pushed to every address in the chat but that of the device it came from. Seats without an account have one address each. Signing out or removing a device, ending a seat, deleting the account or the chat, and an answer from Apple that an address is dead all delete it in the same step.
+
+**Read marks.** A person's markers in a chat travel with their seat, but a phone that's asleep doesn't see them. So a device also seals what its person has read lately with the `vault_key`, bound to `hilltop/m1/read-mark/<account_id>/<device_id>`:
+
+```json
+{"chats": {"<chat>": {"epoch": "<the chat server's epoch>", "marker": {"": 12, "@": {"": {"threads": {"<entry id>": 13}}}}}}}
+```
+
+`marker` has the form of a seat's [marker](#sealing-and-signing) with only the person's part. The background push is `{"aps": {"content-available": 1}, "sync": "read"}`. A device that gets it asks for the marks once, moves its person's markers forward where the epochs agree, and clears those notifications. It never moves an agent's markers, and it doesn't publish what it was told.
 
 ## Restores
 

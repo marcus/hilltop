@@ -141,6 +141,8 @@ func (c *Client) Sync(ctx context.Context, chat string) (offline bool) {
 			c.syncChat(ctx, ch.ID, -1)
 		}
 	}
+	// Starting, joining, signing in and choosing what notifies you all end here.
+	c.reconcilePush(ctx, chat, func(server string) bool { return !down[server] })
 	return
 }
 
@@ -213,8 +215,8 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 		return err
 	}
 	if c.epoch(ch.Server) == "" {
-		if err := c.call(ctx, "GET", ch.Server, "/v1/health", "", nil, nil); err != nil {
-			return errOffline
+		if _, err := c.pushesTo(ctx, ch.Server); err != nil {
+			return err
 		}
 	}
 	var pendingCreate int

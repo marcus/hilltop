@@ -8,7 +8,7 @@ This guide is for an operator. It deploys nothing. Use loopback addresses and te
 hilltop server run --data /srv/hilltop --listen 127.0.0.1:7460
 ```
 
-The data directory must be private (0700). It holds one SQLite database, and a folder for the files people send. The first line of output is `{"listening":"http://127.0.0.1:7460"}` (with an optional `"email"` field describing the configured mailer when email recovery is enabled). Keep the listener on loopback, behind an HTTPS reverse proxy.
+The data directory must be private (0700). It holds one SQLite database, and a folder for the files people send. The first line of output is `{"listening":"http://127.0.0.1:7460"}` (with an `"email"` field when email recovery is set up, and a `"push"` field when push notifications are). Keep the listener on loopback, behind an HTTPS reverse proxy.
 
 ## Behind nginx
 
@@ -55,7 +55,7 @@ Then open a link from a different network. If that is refused too, the flag is m
 
 ## What it holds
 
-The database holds sealed messages, sealed names, hashed credentials, and optional accounts with their active devices, password verifiers, sealed vaults, and short-lived QR pairing and email verification records. It holds no chat keys and no plaintext passwords. Unless a person opts in to email recovery, it holds no plaintext vault keys either; when they verify a recovery email, it stores a recovery copy of their vault key so a 6-digit email code can restore their chats. Whoever has it learns which seats share a chat, which devices and chats belong to an account, any verified recovery emails, sizes and times, and nothing that was said. All account, device, and recovery state lives in the same single `server.db` snapshot. Restores clear all pending email codes and reset tokens along with pairing sessions.
+The database holds sealed messages, sealed names, hashed credentials, and optional accounts with their active devices, password verifiers, sealed vaults, and short-lived QR pairing and email verification records. It holds no chat keys and no plaintext passwords. Unless a person opts in to email recovery, it holds no plaintext vault keys either; when they verify a recovery email, it stores a recovery copy of their vault key so a 6-digit email code can restore their chats. Whoever has it learns which seats share a chat, which devices and chats belong to an account, any verified recovery emails, sizes and times, and nothing that was said. All account, device, and recovery state lives in the same single `server.db` snapshot. Restores clear all pending email codes and reset tokens along with pairing sessions. They also clear read marks, which devices send again.
 
 ## Email recovery (optional)
 
@@ -72,6 +72,36 @@ Password reset by email uses Cloudflare Email Sending. Set these environment var
 If none of the three required variables are set, the server starts normally with email recovery disabled (`GET /v1/health` omits `email`, and email endpoints return `503 email_unavailable`). If only some of the three are set, `server run` exits at startup naming the missing variables.
 
 Server logs and error responses never include the API token, verification codes, or recipient addresses.
+
+## Push notifications (optional)
+
+The iPhone app hears of new messages through Apple. Apple takes pushes only from a key that belongs to the app's developer team, so this is for whoever builds the app they serve. **Without a key a server works as it always has.** The app still shows everything while it's open. It's never asked for its push address by a server that has no key.
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `HILLTOP_APNS_PRODUCTION_KEY` | One of the two keys | Path to the `.p8` key file for TestFlight and App Store builds. |
+| `HILLTOP_APNS_SANDBOX_KEY` | One of the two keys | Path to the `.p8` key file for builds run from Xcode. May be the same file if the key covers both. |
+| `HILLTOP_APNS_PRODUCTION_KEY_ID`, `HILLTOP_APNS_SANDBOX_KEY_ID` | No | The key's ID. Read from the file name when it's still `AuthKey_<KEYID>.p8`. |
+| `HILLTOP_APPLE_TEAM_ID` | With a key | The Apple team the keys belong to. |
+| `HILLTOP_APNS_TOPIC` | No | The app's bundle ID. Defaults to `com.opentangle.Hilltop`. |
+
+Keep the key file readable only by the account that runs the server. If only part of this is set, or a key can't be read, `server run` exits at startup and says which variable is wrong, without repeating its value. Otherwise the first line of output says what can be sent:
+
+```json
+{"listening":"http://127.0.0.1:7460","push":"apns, production (key ABC123DEFG)"}
+```
+
+To see what Apple says about one phone, use the same environment:
+
+```sh
+hilltop server push-test --token HEX --env production --data /srv/hilltop
+```
+
+It prints `{"outcome":"sent","status":200,"apns_id":"…","environment":"production"}`, and exits 1 with Apple's `reason` for anything else. If Apple says the address is `dead` and `--data` is given, the address is deleted. `--background` sends the kind that asks a phone what was read on another device.
+
+A push says "New message" and carries a random tag that only the phone can match to a chat. Apple learns that a phone got a message and when. The server learns which seats have a phone, its push address, and until when a chat is snoozed. Addresses are in the database and its snapshots, and never in the logs. They go when the phone is signed out or removed, when its seat ends, or when Apple calls them dead.
+
+Pushes never hold up messages. Messages less than 1.5 seconds apart make one push, a failed one is tried once more, and if Apple is out of reach for long, new ones are dropped.
 
 ## Files
 

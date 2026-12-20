@@ -385,6 +385,11 @@ func revokeDeviceTx(tx *sql.Tx, accountID, targetID string, now int64) (devicesR
 	if err := tx.QueryRow(`UPDATE accounts SET devices_rev=devices_rev+1 WHERE id=? RETURNING devices_rev`, accountID).Scan(&devicesRev); err != nil {
 		return 0, nil, err
 	}
+	for _, t := range []string{"chat_push", "device_push", "read_marks"} {
+		if _, err := tx.Exec(`DELETE FROM `+t+` WHERE device_id=?`, targetID); err != nil {
+			return 0, nil, err
+		}
+	}
 	rows, err := tx.Query(`SELECT DISTINCT chat FROM links WHERE device_id=? AND state='open'`, targetID)
 	if err != nil {
 		return 0, nil, err
@@ -567,6 +572,9 @@ func (d *DB) DeleteAccount(bearer string, r proto.DeleteAccountRequest, now int6
 		for _, q := range []string{
 			`DELETE FROM email_codes WHERE account_id=?`,
 			`DELETE FROM pairings WHERE account_id=?`,
+			`DELETE FROM chat_push WHERE device_id IN (SELECT id FROM devices WHERE account_id=?)`,
+			`DELETE FROM device_push WHERE account_id=?`,
+			`DELETE FROM read_marks WHERE account_id=?`,
 			`DELETE FROM devices WHERE account_id=?`,
 			`DELETE FROM accounts WHERE id=?`,
 		} {
@@ -654,6 +662,10 @@ func (d *DB) ClaimSeat(bearer, chat, seatID string, sig []byte, now int64) (c Ch
 		if _, err := tx.Exec(`UPDATE seats SET account_id=?, ver=ver+1 WHERE chat=? AND id=?`, dev.accountID, chat, seatID); err != nil {
 			return err
 		}
+		// Its devices each set their own address from now on.
+		if _, err := tx.Exec(`DELETE FROM chat_push WHERE chat=? AND seat=? AND device_id=''`, chat, seatID); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(`UPDATE chats SET rev=rev+1 WHERE id=?`, chat); err != nil {
 			return err
 		}
@@ -690,6 +702,11 @@ func (d *DB) RotateSeatCredential(chat, cred string, r proto.RotateCredentialReq
 			return refuse(proto.ErrConflict)
 		}
 		if _, err := tx.Exec(`UPDATE seats SET cred_hash=? WHERE chat=? AND id=?`, r.CredentialHash, chat, s.id); err != nil {
+			return err
+		}
+		// The address under the old credential may be a removed device's.
+		// Whoever has the new one sets theirs again.
+		if _, err := tx.Exec(`DELETE FROM chat_push WHERE chat=? AND seat=? AND device_id=''`, chat, s.id); err != nil {
 			return err
 		}
 		c = heads(tx, chat)

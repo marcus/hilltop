@@ -274,6 +274,11 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 	}
 	retry := map[string]again{}
 	var rotRetry again
+	// Where phones are told, and what the person has read for their other
+	// devices, go out beside everything else.
+	pushDue, pushRetry := true, again{}
+	reading := readWatch{}
+	reading.look(c)
 	var lastDevicesRev int64
 	if acc := c.loadAccount(); acc != nil {
 		lastDevicesRev = acc.DevicesRev
@@ -329,6 +334,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		clear(retry)
 		clear(emitted)
 		rotRetry = again{}
+		pushRetry, reading = again{}, readWatch{}
 		lastDevicesRev = 0
 		uctx, halt = context.WithCancel(ctx)
 		_ = c.wipeLocal(nil)
@@ -379,6 +385,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 			if streams[m.server] == nil {
 				continue
 			}
+			pushDue = true
 			// Check device revocation FIRST before any reconnect push/rotation.
 			if ac := m.account; ac != nil && ac.Gone == proto.ErrDeviceRemoved {
 				if err := wipeRemoved(m.server); err != nil {
@@ -391,6 +398,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 			if m.online != online[m.server] || !told[m.server] {
 				wasOnline := online[m.server]
 				online[m.server], told[m.server] = m.online, true
+				c.forgetPushesTo(m.server) // it may have been updated meanwhile
 				on := m.online
 				if err := out(Event{Type: "connection", Server: m.server, Online: &on}); err != nil {
 					return err
@@ -564,8 +572,40 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 				}
 				worked = true
 			}
+			if pushDue && !time.Now().Before(pushRetry.at) {
+				acc := c.loadAccount()
+				err := c.reconcilePush(ctx, "", func(server string) bool { return online[server] })
+				if refusal(err) == proto.ErrDeviceRemoved && acc != nil {
+					if err := wipeRemoved(acc.HomeServer); err != nil {
+						return err
+					}
+					continue
+				}
+				if pushDue = err != nil; pushDue {
+					pause := min(max(pushRetry.pause*2, time.Second), 5*time.Minute)
+					pushRetry = again{time.Now().Add(pause), pause}
+				} else {
+					pushRetry = again{}
+				}
+			}
+			if reading.due() {
+				if acc := c.loadAccount(); acc == nil {
+					reading = readWatch{}
+				} else if online[acc.HomeServer] {
+					_, err := c.PublishReadMark(ctx)
+					var told *Error
+					if errors.As(err, &told) && told.Code == proto.ErrDeviceRemoved {
+						if err := wipeRemoved(acc.HomeServer); err != nil {
+							return err
+						}
+						continue
+					}
+					reading.done(err)
+				}
+			}
 			if v := c.Store.Version(); v != version {
-				version = v
+				version, pushDue = v, true
+				reading.look(c)
 				if acc := c.loadAccount(); acc != nil && acc.isDirty() && online[acc.HomeServer] {
 					if _, err := c.pushVault(ctx); refusal(err) == proto.ErrDeviceRemoved {
 						if err := wipeRemoved(acc.HomeServer); err != nil {

@@ -117,3 +117,18 @@ const (
 	// Concurrent asynchronous password-reset email sends allowed in flight.
 	MaxConcurrentResetEmails = 16
 )
+
+// Push notifications.
+const (
+	// A sealed read mark holds positions in the chats read lately.
+	ReadMarkBytes = 64 << 10
+	// Pushes waiting or on their way. Past this, when Apple is out of reach
+	// for long, new ones are dropped. Messages are never affected.
+	PushesWaiting = 4096
+	// Requests to Apple at once.
+	PushesAtOnce = 8
+	// Messages this close together make one push.
+	PushCoalesce = 1500 * time.Millisecond
+	// The wait before the one retry after a network failure or a 5xx.
+	PushRetry = 5 * time.Second
+)

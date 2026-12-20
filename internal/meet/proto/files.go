@@ -58,6 +58,8 @@ type Health struct {
 	Files    int64  `json:"files,omitempty"`
 	Accounts int    `json:"accounts,omitempty"`
 	Email    bool   `json:"email,omitempty"`
+	// Push lists the push environments it can send to: production or sandbox.
+	Push []string `json:"push,omitempty"`
 }
 
 // Pieces is how many pieces a file of this size is sent in. An empty file is

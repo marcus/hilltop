@@ -40,6 +40,7 @@ type Store interface {
 	Sweep(now int64) error
 	AccountStore
 	FileStore
+	PushStore
 	Close() error
 }
 
@@ -48,12 +49,13 @@ type Change struct {
 	Chat            string
 	Head            int64
 	Rev             int64
-	Ended           []string // seats whose place just ended
-	Reason          string   // why, for Ended: left or removed
-	Deleted         bool     // the last seat left and the chat is gone
-	RotatedCred     string   // old single-device cred_hash invalidated by rotation
-	RotatedSeat     string   // seat whose credential was rotated
-	RotatedByDevice string   // device ID that performed the rotation (kept open)
+	Ended           []string     // seats whose place just ended
+	Reason          string       // why, for Ended: left or removed
+	Deleted         bool         // the last seat left and the chat is gone
+	RotatedCred     string       // old single-device cred_hash invalidated by rotation
+	RotatedSeat     string       // seat whose credential was rotated
+	RotatedByDevice string       // device ID that performed the rotation (kept open)
+	Push            []PushTarget // phones to tell, once this is committed
 }
 
 type DB struct {
@@ -91,7 +93,7 @@ func Open(dir string) (*DB, error) {
 		return nil, errors.New("cannot open the server database")
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema + fileSchema); err != nil {
+	if _, err := db.Exec(schema + fileSchema + pushSchema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("cannot prepare the server database: %w", err)
 	}
@@ -435,7 +437,8 @@ func (d *DB) join(id string, r proto.JoinRequest, bearer string, now int64) (res
 		}
 		res = proto.JoinResponse{Chat: l.chat, From: from, InvitedBy: l.madeBy}
 		c = heads(tx, l.chat)
-		return nil
+		c.Push, err = chatTargets(tx, l.chat, seat{id: r.Seat}, now)
+		return err
 	})
 	return
 }
@@ -520,6 +523,9 @@ func (d *DB) Post(chat, cred string, r proto.PostRequest, now int64) (pos int64,
 			err = attach(tx, chat, s.id, pos, now, r.Files)
 		}
 		c = heads(tx, chat)
+		if err == nil {
+			c.Push, err = chatTargets(tx, chat, s, now)
+		}
 		return err
 	})
 	return
@@ -682,6 +688,9 @@ func end(tx *sql.Tx, chat, target, by string, sig []byte, now int64) (c Change, 
 	if _, err = tx.Exec(`UPDATE links SET state='revoked', note=NULL WHERE chat=? AND made_by=? AND state='open'`, chat, target); err != nil {
 		return c, err
 	}
+	if _, err = tx.Exec(`DELETE FROM chat_push WHERE chat=? AND seat=?`, chat, target); err != nil {
+		return c, err
+	}
 	c = heads(tx, chat)
 	c.Ended, c.Reason = []string{target}, e.Kind
 	var n int
@@ -697,7 +706,7 @@ func end(tx *sql.Tx, chat, target, by string, sig []byte, now int64) (c Change, 
 			c.Ended = append(c.Ended, id)
 		}
 		rows.Close()
-		for _, q := range []string{`DELETE FROM log WHERE chat=?`, `DELETE FROM seats WHERE chat=?`, `DELETE FROM links WHERE chat=?`, `DELETE FROM files WHERE chat=?`, `DELETE FROM chats WHERE id=?`} {
+		for _, q := range []string{`DELETE FROM log WHERE chat=?`, `DELETE FROM seats WHERE chat=?`, `DELETE FROM links WHERE chat=?`, `DELETE FROM files WHERE chat=?`, `DELETE FROM chat_push WHERE chat=?`, `DELETE FROM chats WHERE id=?`} {
 			if _, err := tx.Exec(q, chat); err != nil {
 				return c, err
 			}
@@ -1038,6 +1047,13 @@ func Restore(dir string, snapshot io.Reader) (Report, error) {
 			var hasEmailCodes bool
 			if hasEmailCodes, err = hasColumn(tx, "email_codes", "id"); err == nil && hasEmailCodes {
 				_, err = tx.Exec(`DELETE FROM email_codes`)
+			}
+		}
+		if err == nil {
+			// Positions may mean something else from here on.
+			var hasReadMarks bool
+			if hasReadMarks, err = hasColumn(tx, "read_marks", "device_id"); err == nil && hasReadMarks {
+				_, err = tx.Exec(`DELETE FROM read_marks`)
 			}
 		}
 		if err == nil {

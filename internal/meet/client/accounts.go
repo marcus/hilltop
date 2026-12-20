@@ -318,8 +318,9 @@ func (c *Client) homeBearer(server string) string {
 // "<device_id>.<secret>.<seat_id>" for signed-in claimed home-server chats,
 // or the per-seat credential for single-device profiles, third-party servers,
 // and home-server seats still waiting for a transient claim retry.
-func (c *Client) chatBearer(ch *chatRow) string {
-	acc := c.loadAccount()
+func (c *Client) chatBearer(ch *chatRow) string { return bearerFor(c.loadAccount(), ch) }
+
+func bearerFor(acc *AccountState, ch *chatRow) string {
 	if acc != nil && acc.HomeServer == ch.Server && !acc.UnclaimedChats[ch.ID] {
 		_, devID, secret, _ := proto.ParseBearer(acc.DeviceToken)
 		if devID != "" && secret != "" && ch.Seat != "" {
@@ -448,7 +449,8 @@ func (c *Client) wipeLocal(pendingRev *PendingRevocation) error {
 			}
 		}
 		for _, q := range []string{
-			`DELETE FROM config WHERE key IN ('account','name','icon')`,
+			// The phone's push address stays, for whoever starts or signs in next.
+			`DELETE FROM config WHERE key IN ('account','name','icon','` + pushDeviceConfig + `','` + readGenConfig + `','` + readSentConfig + `')`,
 			`DELETE FROM config WHERE key LIKE 'join:%'`,
 			`DELETE FROM config WHERE key LIKE 'pairing:%'`,
 		} {
@@ -766,6 +768,7 @@ func (c *Client) CreateAccount(ctx context.Context, opts CreateAccountOptions) (
 	if _, err := c.pushVault(ctx); err != nil && err != errOffline {
 		return nil, accountRefusal(err)
 	}
+	c.reconcilePush(ctx, "", nil)
 	v := c.Account()
 	return &v, nil
 }
@@ -1477,6 +1480,7 @@ func (c *Client) SignOut(ctx context.Context) (*SignOutResult, error) {
 	}
 	server, token := acc.HomeServer, acc.DeviceToken
 	pending := &PendingRevocation{Server: server, Token: token}
+	elsewhere := c.pushedElsewhere(acc)
 	if err := c.wipeLocal(pending); err != nil {
 		return nil, err
 	}
@@ -1488,6 +1492,7 @@ func (c *Client) SignOut(ctx context.Context) (*SignOutResult, error) {
 		c.removePendingRevocation(server, token)
 		res.RemoteRevoked = true
 	}
+	c.stopPushes(ctx, elsewhere)
 	return res, nil
 }
 
@@ -1649,6 +1654,7 @@ func (c *Client) RemoveDevice(ctx context.Context, opts RemoveDeviceOptions) (*R
 	if len(queued) > 0 {
 		_, _ = c.pushVault(ctx)
 		rotated, _ = c.rotatePendingCredentials(ctx)
+		c.reconcilePush(ctx, "", nil)
 	}
 
 	accAfter := c.loadAccount()
@@ -1833,5 +1839,10 @@ func (c *Client) DeleteAccount(ctx context.Context, password string) error {
 	}, nil); err != nil {
 		return accountRefusal(err)
 	}
-	return c.wipeLocal(nil)
+	elsewhere := c.pushedElsewhere(acc)
+	if err := c.wipeLocal(nil); err != nil {
+		return err
+	}
+	c.stopPushes(ctx, elsewhere)
+	return nil
 }

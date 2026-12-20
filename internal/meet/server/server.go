@@ -36,6 +36,9 @@ type Server struct {
 	// Mailer sends optional verification and password-reset emails. Nil disables
 	// email recovery cleanly.
 	Mailer Mailer
+	// Push tells phones that something happened. Nil, which is what a server
+	// without Apple keys has, sends nothing. EnablePush sets it.
+	Push *PushDispatcher
 
 	epoch      string
 	hub        hub
@@ -69,7 +72,7 @@ func (s *Server) now() int64 { return s.Now().UnixMilli() }
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) {
-		h := proto.Health{Hilltop: "meeting-place", Protocol: 1, Accounts: 1, Email: s.Mailer != nil}
+		h := proto.Health{Hilltop: "meeting-place", Protocol: 1, Accounts: 1, Email: s.Mailer != nil, Push: s.Push.Environments()}
 		if s.FilesSpace > 0 {
 			h.Files = FileBytes
 		}
@@ -89,6 +92,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/accounts/reset/finish", s.finishPasswordReset)
 	mux.HandleFunc("GET /v1/devices", s.listDevices)
 	mux.HandleFunc("DELETE /v1/devices/current", s.signOutDevice)
+	mux.HandleFunc("PUT /v1/devices/current/push", s.putDevicePush)
+	mux.HandleFunc("DELETE /v1/devices/current/push", s.deleteDevicePush)
+	mux.HandleFunc("PUT /v1/devices/current/read-mark", s.putReadMark)
+	mux.HandleFunc("GET /v1/accounts/read-marks", s.readMarks)
 	mux.HandleFunc("DELETE /v1/devices/{id}", s.removeDevice)
 	mux.HandleFunc("GET /v1/vault", s.getVault)
 	mux.HandleFunc("PUT /v1/vault", s.putVault)
@@ -104,6 +111,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/chats/{chat}/log", s.log)
 	mux.HandleFunc("POST /v1/chats/{chat}/log", s.post)
 	mux.HandleFunc("PUT /v1/chats/{chat}/seat", s.putSeat)
+	mux.HandleFunc("PUT /v1/chats/{chat}/push", s.putChatPush)
+	mux.HandleFunc("DELETE /v1/chats/{chat}/push", s.deleteChatPush)
 	mux.HandleFunc("PUT /v1/chats/{chat}/seats/{seat}/claim", s.claimSeat)
 	mux.HandleFunc("PUT /v1/chats/{chat}/seat-credential", s.rotateSeatCredential)
 	mux.HandleFunc("POST /v1/chats/{chat}/seats/{seat}/end", s.endSeat)
@@ -160,6 +169,7 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 	stopServe()
 	<-done
 	s.stopMail(2 * time.Second)
+	s.Push.Stop(3 * time.Second)
 	if !errors.Is(serveErr, http.ErrServerClosed) {
 		return serveErr
 	}
@@ -366,6 +376,9 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request) {
 	s.failedLink(r, err)
 	s.reply(w, res, err)
 	s.hub.notify(c)
+	if err == nil {
+		s.Push.Send(c.Push)
+	}
 }
 
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
@@ -388,6 +401,9 @@ func (s *Server) post(w http.ResponseWriter, r *http.Request) {
 	pos, c, err := s.Store.Post(r.PathValue("chat"), credential(r), req, s.now())
 	s.reply(w, proto.PostResponse{Pos: pos}, err)
 	s.hub.notify(c)
+	if err == nil {
+		s.Push.Send(c.Push)
+	}
 }
 
 func (s *Server) putSeat(w http.ResponseWriter, r *http.Request) {
