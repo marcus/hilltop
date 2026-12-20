@@ -1,6 +1,7 @@
 import AppKit
 import HilltopMeet
 import HilltopUpdating
+import QuartzCore
 import SwiftUI
 
 /// Hilltop for Mac.
@@ -58,16 +59,43 @@ struct HilltopApp: App {
     var store: ChatStore?
     var openWindow: () -> Void = {}
     private var notifications: Notifications?, updater: Updater?
+    private var dressed = false
 
     /// Before any window, so none opens in the wrong colors first.
     func applicationWillFinishLaunching(_ notification: Notification) { dress() }
     private func dress() {
         guard let store else { return }
         let appearance = withObservationTracking { store.keep.appearance } onChange: { [weak self] in Task { @MainActor in self?.dress() } }
-        NSApp.appearance = switch appearance {
+        let next: NSAppearance? = switch appearance {
         case .auto: nil
         case .light: NSAppearance(named: .aqua)
         case .dark: NSAppearance(named: .darkAqua)
+        }
+        let animate = dressed && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        dressed = true
+        let transition = animate && {
+            let wasDark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            let willBeDark: Bool = switch appearance {
+            case .light: false
+            case .dark: true
+            case .auto: UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
+            }
+            return wasDark != willBeDark
+        }()
+        let windows = transition ? NSApp.windows.filter(\.isVisible) : []
+        for window in windows {
+            guard let host = window.contentView?.superview ?? window.contentView else { continue }
+            host.wantsLayer = true
+            let fade = CATransition()
+            fade.type = .fade
+            fade.duration = 0.28
+            fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            host.layer?.add(fade, forKey: "appearance")
+        }
+        NSApp.appearance = next
+        for window in windows {
+            window.layoutIfNeeded()
+            window.displayIfNeeded()
         }
     }
 

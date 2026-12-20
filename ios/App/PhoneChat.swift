@@ -27,11 +27,7 @@ struct PhoneChat: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Button { store.showsInfo = true } label: {
-                    VStack(spacing: 0) {
-                        Text(chat.title).font(.heading).foregroundStyle(Color(theme.ink))
-                        // Once you've left, the words at the bottom say so.
-                        if chat.automaticTitle != true, chat.isActive { Roster(chat: chat).font(.detail).foregroundStyle(Color(theme.secondary)) }
-                    }.lineLimit(1)
+                    Text(chat.title).font(.heading).foregroundStyle(Color(theme.ink)).lineLimit(1)
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(.isHeader).accessibilityHint("Opens Chat Info")
             }
@@ -44,22 +40,6 @@ struct PhoneChat: View {
         .sheet(isPresented: Binding { store.adding != nil } set: { if !$0 { store.adding = nil } }) {
             AddSheetPhone(store: store, chat: chat, showing: store.adding ?? .both)
         }
-    }
-}
-
-/// Who is here, with as many names as fit: “You, Robin, and 4 more”.
-private struct Roster: View {
-    let chat: Chat
-    var body: some View {
-        let names = chat.roster.map { $0.isMe ? "You" : $0.name }
-        if chat.isActive, names.count > 3 {
-            ViewThatFits(in: .horizontal) {
-                Text(chat.memberNames)
-                ForEach(atOnce: (1...min(5, names.count - 2)).reversed()) { shown in
-                    Text((names.prefix(shown) + ["\(names.count - shown) more"]).formatted(.list(type: .and)))
-                }
-            }.accessibilityElement(children: .ignore).accessibilityLabel(chat.memberNames)
-        } else { Text(chat.memberNames) }
     }
 }
 
@@ -141,7 +121,7 @@ struct Transcript: View {
             }
             // Your own words always come into view, once. Someone else's don't pull you away from what you're reading, and neither do yours when they have gone.
             .onChange(of: store.sends[place]) { follows = true; withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
-            .modifier(SolidEdges(page: Color(theme.page)))
+            .modifier(SolidEdges(page: Color(theme.page), top: false))
             .modifier(OpensPictures(store: store, thread: thread))
             .overlay(alignment: .bottomTrailing) {
                 ZStack {

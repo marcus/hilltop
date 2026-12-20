@@ -183,10 +183,36 @@ struct Dressed: UIViewRepresentable {
     let appearance: Appearance
     func makeUIView(context: Context) -> Look { Look() }
     func updateUIView(_ view: Look, context: Context) {
-        view.style = switch appearance { case .auto: .unspecified; case .light: .light; case .dark: .dark }
+        let next: UIUserInterfaceStyle = switch appearance { case .auto: .unspecified; case .light: .light; case .dark: .dark }
+        view.set(next)
     }
     final class Look: UIView {
-        var style = UIUserInterfaceStyle.unspecified { didSet { window?.overrideUserInterfaceStyle = style } }
-        override func didMoveToWindow() { super.didMoveToWindow(); window?.overrideUserInterfaceStyle = style }
+        private var style = UIUserInterfaceStyle.unspecified
+        private var mounted = false
+
+        func set(_ next: UIUserInterfaceStyle) {
+            let changed = mounted && next != style
+            style = next
+            apply(animated: changed)
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            mounted = window != nil
+            apply(animated: false)
+        }
+
+        private func apply(animated: Bool) {
+            guard let window else { return }
+            let target = style == .unspecified ? (window.windowScene?.traitCollection.userInterfaceStyle ?? .light) : style
+            let changed = window.traitCollection.userInterfaceStyle != target
+            guard animated, changed, !UIAccessibility.isReduceMotionEnabled else {
+                window.overrideUserInterfaceStyle = style
+                return
+            }
+            UIView.transition(with: window, duration: 0.28, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+                window.overrideUserInterfaceStyle = self.style
+            }
+        }
     }
 }

@@ -1,4 +1,5 @@
 #if os(macOS)
+import AppKit
 import SwiftUI
 
 struct ChatView: View {
@@ -7,26 +8,33 @@ struct ChatView: View {
     let chat: Chat
 
     @Environment(\.motion) private var motion
+    @State private var underHeader = false
+    @State private var hoveringHeader = false
     private var empty: Bool { chat.isJustYou && !talk.contains(where: \.isTalk) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ChatHeader(store: store, chat: chat).zIndex(1)
+        ZStack(alignment: .top) {
             GeometryReader { space in
                 let bounds = ThreadWidth(available: space.size.width)
                 HStack(spacing: 0) {
                     VStack(spacing: 0) {
                         ZStack {
                             if empty {
-                                JustYou(store: store, chat: chat).frame(maxWidth: .infinity, maxHeight: .infinity)
+                                JustYou(store: store, chat: chat)
+                                    .padding(.top, Metrics.header)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                             } else {
-                                Transcript(store: store, chat: chat).transition(motion.rise)
+                                Transcript(store: store, chat: chat, topInset: Metrics.header, underHeader: $underHeader)
+                                    .transition(motion.rise)
                             }
                         }
                         .animation(motion.quick, value: empty)
                         if chat.isActive { Composer(store: store, chat: chat) } else { Ended(store: store, chat: chat) }
                     }
                     .frame(maxWidth: .infinity)
+                    .overlay(alignment: .top) {
+                        if !empty { HeaderScrim(scrolled: underHeader, hovered: hoveringHeader) }
+                    }
                     // Beside a thread, each takes what is dropped on it.
                     .overlay { if chat.isActive, store.thread != nil { DropArea(store: store) } }
                     .clipped()
@@ -34,9 +42,12 @@ struct ChatView: View {
                     ZStack(alignment: .trailing) {
                         if let thread = store.thread {
                             ThreadPanel(store: store, chat: chat, thread: thread, bounds: bounds)
+                                .padding(.top, Metrics.header)
                                 .geometryGroup().transition(.move(edge: .trailing))
                         } else if store.showsInfo {
-                            InfoPanel(store: store, chat: chat).geometryGroup().transition(.move(edge: .trailing))
+                            InfoPanel(store: store, chat: chat)
+                                .padding(.top, Metrics.header)
+                                .geometryGroup().transition(.move(edge: .trailing))
                         }
                     }
                 }
@@ -44,6 +55,7 @@ struct ChatView: View {
                 .animation(motion.slide, value: store.thread == nil)
                 .clipped()
             }
+            ChatHeader(store: store, chat: chat, underHeader: !empty && underHeader, hovering: $hoveringHeader).zIndex(1)
         }
         .frame(maxWidth: .infinity).background(Color(theme.page))
         .overlay { if chat.isActive, store.thread == nil { DropArea(store: store) } }
@@ -57,6 +69,8 @@ struct Transcript: View {
     @Bindable var store: ChatStore
     let chat: Chat
     var thread: Message.ID?
+    var topInset: CGFloat = 0
+    var underHeader: Binding<Bool>? = nil
     @Environment(\.motion) private var motion
     @State private var list = TalkPlace()
     private var place: String { ChatStore.place(chat.id, thread) }
@@ -68,16 +82,23 @@ struct Transcript: View {
     }
 
     var body: some View {
-        let talk = talk, atBottom = list.atEnd, lead = thread == nil && store.hasEarlier[place] == true ? 1 : 0
-        TalkList(rows: (lead == 1 ? ["earlier"] : []) + talk.map(\.id) + ["end"], loose: ["earlier", "end"], fromTop: thread != nil,
-                 glides: (seenBy ?? []).map(\.id) + newReplies.map(\.id), place: list) { row in
-            let i = row - lead
-            Group {
-                if i < 0 { earlier } else if i == talk.count { finish } else { line(talk[i], i > 0 ? talk[i - 1] : nil, i) }
+        let talk = talk, atBottom = list.atEnd
+        let topRow = topInset > 0 ? 1 : 0, earlierRow = thread == nil && store.hasEarlier[place] == true ? 1 : 0, lead = topRow + earlierRow
+        TalkList(rows: (topRow == 1 ? ["top"] : []) + (earlierRow == 1 ? ["earlier"] : []) + talk.map(\.id) + ["end"],
+                 loose: ["top", "earlier", "end"], fromTop: thread != nil,
+                 glides: (seenBy ?? []).map(\.id) + newReplies.map(\.id), topInset: topInset, place: list) { row in
+            if topRow == 1, row == 0 {
+                Color.clear.frame(height: topInset)
+            } else {
+                let i = row - lead
+                Group {
+                    if i < 0 { earlier } else if i == talk.count { finish } else { line(talk[i], i > 0 ? talk[i - 1] : nil, i) }
+                }
+                .padding(.horizontal, thread == nil ? Metrics.side : Metrics.threadSide)
             }
-            .padding(.horizontal, thread == nil ? Metrics.side : Metrics.threadSide)
         }
         .onChange(of: atBottom, initial: true) { _, value in store.scrolled(toBottom: value, in: place) }
+        .onChange(of: list.underHeader, initial: true) { _, value in underHeader?.wrappedValue = value }
         // Your own words always come into view. Someone else's don't pull you away from what you're reading.
         .onChange(of: store.sends[place]) { list.toEnd() }
         .overlay(alignment: .bottomTrailing) {
@@ -187,43 +208,137 @@ private struct Arrival: ViewModifier {
     }
 }
 
+/// Soft frosted edge behind the floating chat header as messages scroll underneath.
+private struct HeaderScrim: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.motion) private var motion
+    @Environment(\.offscreen) private var offscreen
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    let scrolled: Bool
+    let hovered: Bool
+
+    var body: some View {
+        ZStack {
+            if !offscreen && !solid {
+                WindowBlur()
+                    .mask {
+                        LinearGradient(stops: [
+                            .init(color: .black, location: 0),
+                            .init(color: .black.opacity(0.9), location: 0.68),
+                            .init(color: .clear, location: 1),
+                        ], startPoint: .top, endPoint: .bottom)
+                    }
+            }
+            LinearGradient(stops: solid ? [
+                .init(color: Color(theme.page), location: 0),
+                .init(color: Color(theme.page), location: 0.8),
+                .init(color: Color(theme.page).opacity(0), location: 1),
+            ] : [
+                .init(color: Color(theme.page).opacity(hovered ? 0.56 : 0.36), location: 0),
+                .init(color: Color(theme.page).opacity(hovered ? 0.3 : 0.16), location: 0.68),
+                .init(color: Color(theme.page).opacity(0), location: 1),
+            ], startPoint: .top, endPoint: .bottom)
+        }
+        .frame(height: Metrics.header + 10)
+        .opacity(scrolled || hovered ? 1 : 0)
+        .animation(motion.quick, value: scrolled)
+        .animation(motion.quick, value: hovered)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct WindowBlur: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.blendingMode = .withinWindow
+        view.material = .headerView
+        view.state = .active
+        return view
+    }
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+}
+
 private struct ChatHeader: View {
     @Environment(\.theme) private var theme
+    @Environment(\.motion) private var motion
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.offscreen) private var offscreen
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.controlActiveState) private var activity
     @Bindable var store: ChatStore
     let chat: Chat
+    let underHeader: Bool
+    @Binding var hovering: Bool
+
+    private var bordered: Bool { hovering || (underHeader && (offscreen || solid)) }
 
     var body: some View {
         HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 1) {
-                Button { store.showsInfo.toggle() } label: {
-                    HStack(spacing: 5) {
-                        Text(chat.title).font(theme.type.heading).foregroundStyle(Color(theme.ink))
-                        if chat.isActive && chat.automaticTitle == true {
-                            Image(systemName: "pencil").font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
-                        }
-                    }
-                }
-                .buttonStyle(.plain).accessibilityAddTraits(.isHeader)
-                .help(chat.isActive ? "Name this chat in Chat Info" : "Chat Info")
-                if chat.automaticTitle != true { Text(chat.memberNames).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)) }
-            }.lineLimit(1).layoutPriority(1)
+            titleButton.lineLimit(1).layoutPriority(1)
             Spacer(minLength: 0)
-            // Keep the icons available when a long list of names needs truncation.
+            // Keep the icons available when a long title needs truncation.
             ViewThatFits(in: .horizontal) {
                 HeaderMembers(chat: chat)
                 Color.clear.frame(width: 0, height: 24)
             }.layoutPriority(2)
-            HStack(spacing: 4) {
-                if chat.isActive {
-                    ToolButton("Invite or Bring an Agent", icon: ChatSymbol.invite) { store.adding = .both }
-                        .popover(isPresented: Binding { store.adding == .both } set: { if !$0, store.adding == .both { store.adding = nil } }, arrowEdge: .bottom) {
-                            AddPopover(store: store, chat: chat, showing: .both).modifier(Themed())
-                        }
-                }
-                ToolButton("Chat Info", icon: ChatSymbol.info) { store.showsInfo.toggle() }.accessibilityAddTraits(store.showsInfo ? .isSelected : [])
-            }
+            actions
         }
-        .padding(.leading, Metrics.side).padding(.trailing, 16).padding(.vertical, 8).frame(minHeight: Metrics.header)
+        .padding(.horizontal, 16).frame(height: Metrics.header)
+        .onHover { hovering = $0 }
+        .onChange(of: activity) { _, state in if state == .inactive { hovering = false } }
+    }
+
+    @ViewBuilder private var titleButton: some View {
+        let pill = Button { store.showsInfo.toggle() } label: {
+            HStack(spacing: 5) {
+                Text(chat.title).font(theme.type.heading).foregroundStyle(Color(theme.ink))
+                if chat.isActive && chat.automaticTitle == true {
+                    Image(systemName: "pencil").font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressFeedback())
+        .accessibilityAddTraits(.isHeader)
+        .help(chat.isActive ? "Name this chat in Chat Info" : "Chat Info")
+
+        let rim = Capsule().strokeBorder(
+            Color(theme.outline).opacity(bordered ? (colorScheme == .dark ? 0.55 : 0.35) : 0),
+            lineWidth: 1
+        )
+        if #available(macOS 26, *), !offscreen, !solid {
+            pill
+                .glassEffect(underHeader || hovering ? .regular.interactive() : .identity, in: Capsule())
+                .overlay { rim }
+                .animation(motion.quick, value: hovering)
+                .animation(motion.quick, value: underHeader)
+        } else {
+            pill
+                .background(Color(theme.page).opacity(underHeader || hovering ? 0.92 : 0), in: Capsule())
+                .overlay { rim }
+                .animation(motion.quick, value: hovering)
+                .animation(motion.quick, value: underHeader)
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        let row = HStack(spacing: 8) {
+            if chat.isActive {
+                HeaderButton("Invite or Bring an Agent", icon: ChatSymbol.invite) { store.adding = .both }
+                    .popover(isPresented: Binding { store.adding == .both } set: { if !$0, store.adding == .both { store.adding = nil } }, arrowEdge: .bottom) {
+                        AddPopover(store: store, chat: chat, showing: .both).modifier(Themed())
+                    }
+            }
+            HeaderButton("Chat Info", icon: ChatSymbol.info, active: store.showsInfo) { store.showsInfo.toggle() }
+        }
+        if #available(macOS 26, *), !offscreen, !solid {
+            GlassEffectContainer(spacing: 8) { row }
+        } else {
+            row
+        }
     }
 }
 

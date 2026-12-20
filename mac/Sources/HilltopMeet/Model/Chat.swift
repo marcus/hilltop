@@ -206,12 +206,6 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
         return out
     }
 
-    /// “You, Robin and Finch”
-    var memberNames: String {
-        if !isActive { return note ?? "" }
-        return others.isEmpty ? "Just you" : roster.map { $0.isMe ? "You" : $0.name }.formatted(.list(type: .and))
-    }
-
     /// One line for the sidebar.
     var preview: String {
         if !isActive { return note ?? "" }

@@ -21,7 +21,7 @@ struct Sidebar: View {
     var body: some View {
         VStack(spacing: 0) {
             // The window's own buttons sit at the left of this row.
-            HStack { Spacer(); ToolButton("New Chat", symbol: "square.and.pencil") { store.beginStarting() } }
+            HStack { Spacer(); HeaderButton("New Chat", symbol: "square.and.pencil") { store.beginStarting() } }
                 .padding(.trailing, 16).frame(height: Metrics.header)
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Color(theme.secondary)).accessibilityHidden(true)

@@ -249,7 +249,7 @@ enum ChatSymbol: View {
 
     var body: some View {
         #if os(macOS)
-        let size: CGFloat = 18
+        let size: CGFloat = 17
         #else
         let size: CGFloat = 24
         #endif
@@ -294,6 +294,48 @@ struct ToolButton<Icon: View>: View {
         .buttonStyle(.plain).help(label).accessibilityLabel(label)
     }
 }
+
+#if os(macOS)
+/// Circular Liquid Glass toolbar button for the top row of the sidebar and chat.
+struct HeaderButton<Icon: View>: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.offscreen) private var offscreen
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    let label: String, icon: Icon, active: Bool, action: () -> Void
+    init(_ label: String, icon: Icon, active: Bool = false, action: @escaping () -> Void) {
+        self.label = label; self.icon = icon; self.active = active; self.action = action
+    }
+    init(_ label: String, symbol: String, active: Bool = false, action: @escaping () -> Void) where Icon == Image {
+        self.init(label, icon: Image(systemName: symbol), active: active, action: action)
+    }
+
+    var body: some View {
+        let button = Button(action: action) {
+            icon.font(theme.type.toolSymbol.weight(.medium))
+                .foregroundStyle(Color(active ? theme.accent : theme.ink))
+                .frame(width: 36, height: 36)
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressFeedback())
+        .help(label)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(active ? .isSelected : [])
+
+        if #available(macOS 26, *), !offscreen, !solid {
+            button.glassEffect(
+                active ? .regular.tint(Color(theme.accent).opacity(0.18)).interactive() : .regular.interactive(),
+                in: Circle()
+            )
+        } else {
+            button
+                .background(Color(active ? theme.selection : theme.control), in: Circle())
+                .overlay {
+                    Circle().strokeBorder(Color(active ? theme.accent : theme.outline).opacity(active ? 0.55 : 0.35), lineWidth: 0.75)
+                }
+        }
+    }
+}
+#endif
 
 // Offscreen views have no window compositor to draw Liquid Glass.
 private struct Offscreen: EnvironmentKey { static let defaultValue = false }
