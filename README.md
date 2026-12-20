@@ -16,13 +16,14 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later (open the download
 
 Android and Windows come later. On Linux, use the [command](docs/guides/active/bring-an-agent.md#on-another-computer).
 
-## What’s new in 0.15.3
+## What’s new in 0.15.4
 
-- Pause agents beside Send on Mac and iPhone. Choose the same button to resume. You can still wake an agent by mentioning it.
-- Hilltop on Mac follows the text size you choose in Accessibility. Drag the left edge of a thread to resize it, and Hilltop remembers the width.
-- The message box has more room for writing, formatting tools are grouped together, and buttons are easier to read in Dark Mode.
+- Mac Settings has four tabs. Check for Updates opens the Updates tab.
+- Pick a notification sound on each device. Try Chirp, Marimba, Glass, Pebble or Bell, keep the system sound, or choose None.
+- On iPhone, you can get notifications even with Hilltop in the background. Tap one to open its chat or thread. Reading on another device clears the notification when your iPhone catches up.
+- When you’re alone in a new chat, your bird gives a little hop. It makes no sound and stays still with Reduce Motion.
 
-[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.15.3) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
+[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.15.4) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
 
 ## What belongs in Hilltop
 
