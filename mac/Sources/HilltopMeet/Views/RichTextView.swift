@@ -11,7 +11,16 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
     private typealias Row = Typing.Row
     private typealias Place = Typing.Place
 
-    var theme = Theme.light { didSet { if theme.page != oldValue.page { insertionPointColor = NSColor(Color(theme.ink)); dress(all: true); settle(again: true); needsDisplay = true } } }
+    var theme = Theme.light {
+        didSet {
+            guard theme.page != oldValue.page || theme.type != oldValue.type else { return }
+            insertionPointColor = NSColor(Color(theme.ink))
+            look = WritingLook(theme: theme, fonts: theme.type.writing)
+            dress(all: true)
+            settle(again: true)
+            needsDisplay = true
+        }
+    }
     /// Called when the formatting at the insertion point may have changed.
     var onFormats: () -> Void = {}
     /// Asks for an address, starting from the one already there.
@@ -66,8 +75,7 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
 
     // MARK: How it looks
 
-    private var look: WritingLook { WritingLook(theme: theme, fonts: Self.fonts) }
-    private static let fonts = WritingLook.Fonts(message: .message, name: .name, heading: .heading, code: .code, codeBold: .codeBold, quoteMark: .quoteMark)
+    private var look = WritingLook(theme: .light, fonts: MacType().writing)
 
     private func dress(all: Bool = false) {
         guard let t = textStorage else { return }
@@ -114,7 +122,7 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
                 let rect = NSRect(x: 0, y: start.minY + top - 6, width: container.size.width, height: end.maxY - start.minY + 10)
                 NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10).fill()
             } else {
-                NSAttributedString(string: "“", attributes: [.font: NSFont.quoteMark, .foregroundColor: NSColor(Color(theme.secondary))]).draw(at: NSPoint(x: 2, y: start.minY + top - 1))
+                NSAttributedString(string: "“", attributes: [.font: look.fonts.quoteMark, .foregroundColor: NSColor(Color(theme.secondary))]).draw(at: NSPoint(x: 2, y: start.minY + top - 1))
             }
             i += 1
         }

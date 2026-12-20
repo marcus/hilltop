@@ -57,7 +57,11 @@ typealias WritingColor = UIColor
         if let made = Self.paragraphs[key] { return made }
         let p = NSMutableParagraphStyle()
         defer { Self.paragraphs[key] = p }
+        #if os(macOS)
+        p.lineSpacing = theme.type.lineSpacing
+        #else
         p.lineSpacing = 3
+        #endif
         switch row.block {
         case .bullet(let depth), .number(_, let depth):
             // As wide as in the message, so nothing moves when it's sent.

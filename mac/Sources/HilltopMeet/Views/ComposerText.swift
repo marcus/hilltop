@@ -27,7 +27,6 @@ struct ComposerText: NSViewRepresentable {
     var onPaste: (NSPasteboard, _ doIt: Bool) -> Bool = { _, _ in false }
 
     enum MenuKey { case up, down, accept, cancel }
-    static let font = NSFont.message
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -35,12 +34,15 @@ struct ComposerText: NSViewRepresentable {
         let scroll = FocusingTextView.scrollableTextView(), view = scroll.documentView as! FocusingTextView
         scroll.drawsBackground = false; scroll.hasVerticalScroller = false; scroll.borderType = .noBorder
         view.delegate = context.coordinator
-        view.drawsBackground = false; view.isRichText = true; view.importsGraphics = false; view.usesFontPanel = false; view.allowsUndo = true; view.font = Self.font
-        view.textContainerInset = NSSize(width: 0, height: 7.5); view.textContainer?.lineFragmentPadding = 0
+        view.drawsBackground = false; view.isRichText = true; view.importsGraphics = false; view.usesFontPanel = false; view.allowsUndo = true; view.font = theme.type.writing.message
+        view.textContainerInset = NSSize(width: 0, height: 10); view.textContainer?.lineFragmentPadding = 0
         view.isAutomaticQuoteSubstitutionEnabled = false; view.isAutomaticDashSubstitutionEnabled = false; view.isAutomaticLinkDetectionEnabled = false
         if #available(macOS 15, *) { view.allowedWritingToolsResultOptions = .plainText }
         view.theme = theme; view.insertionPointColor = NSColor(Color(theme.ink))
         let c = context.coordinator
+        view.onResize = { [weak view] in
+            DispatchQueue.main.async { if let view { c.measure(view) } }
+        }
         view.onFormats = { [weak view] in if let view { c.report(view) } }
         view.onLink = { [weak view] in if let view { c.askForLink(view) } }
         view.onSend = { c.parent.onSend() }
@@ -71,7 +73,7 @@ struct ComposerText: NSViewRepresentable {
 
     /// A new chat brings a new text area, which isn't in the window yet when it is first asked to take the keyboard.
     final class FocusingTextView: RichTextView {
-        var onSend: () -> Void = {}, onFocus: (Bool) -> Void = { _ in }
+        var onResize: () -> Void = {}, onSend: () -> Void = {}, onFocus: (Bool) -> Void = { _ in }
         override func becomeFirstResponder() -> Bool { let took = super.becomeFirstResponder(); if took { onFocus(true) }; return took }
         override func resignFirstResponder() -> Bool { let gave = super.resignFirstResponder(); if gave { onFocus(false) }; return gave }
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -80,11 +82,12 @@ struct ComposerText: NSViewRepresentable {
             return true
         }
         /// A little more room above the words than below, where the buttons are.
-        override var textContainerOrigin: NSPoint { NSPoint(x: 0, y: 9) }
+        override var textContainerOrigin: NSPoint { NSPoint(x: 0, y: 12) }
         /// The box grows just after the words do. What scrolled away to show the last line comes back.
         override func resize(withOldSuperviewSize old: NSSize) {
             super.resize(withOldSuperviewSize: old)
             guard let clip = superview as? NSClipView else { return }
+            if clip.frame.width != old.width { onResize() }
             // With less room it is first made no taller than that, which leaves nowhere to scroll to.
             if clip.frame.height < old.height { sizeToFit() }
             let origin = clip.constrainBoundsRect(clip.bounds).origin
@@ -162,7 +165,8 @@ struct ComposerText: NSViewRepresentable {
         func measure(_ view: NSTextView) {
             guard let manager = view.layoutManager, let container = view.textContainer else { return }
             manager.ensureLayout(for: container)
-            let h = min(max(manager.usedRect(for: container).height + 15, 34), 220)
+            let line = manager.defaultLineHeight(for: parent.theme.type.writing.message)
+            let h = min(ceil(max(manager.usedRect(for: container).height, line) + 2 * view.textContainerInset.height), 220)
             if abs(parent.height - h) > 0.5 { parent.height = h }
         }
 

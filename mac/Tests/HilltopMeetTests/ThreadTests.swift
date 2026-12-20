@@ -14,6 +14,20 @@ import XCTest
     private func member(_ name: String) -> Member { Sample.room.first { $0.name == name }! }
     private func texts(_ store: ChatStore, _ place: String) -> [String] { store.messages[place]?.map(\.text) ?? [] }
 
+    func testPreferredThreadWidthSurvivesNarrowWindowsAndRelaunch() throws {
+        let wide = ThreadWidth(available: 1200), narrow = ThreadWidth(available: 496)
+        XCTAssertEqual(wide.fit(nil), 420)
+        XCTAssertEqual(wide.fit(100), 288)
+        XCTAssertEqual(wide.fit(900), 640)
+        XCTAssertEqual(ThreadWidth(available: 800).fit(640), 480, "room for the chat")
+        var keep = Keepsake()
+        keep.threadWidth = wide.fit(520)
+        XCTAssertEqual(narrow.fit(keep.threadWidth), 248, "share the smallest window")
+        let saved = try JSONEncoder().encode(keep)
+        let reopened = try JSONDecoder().decode(Keepsake.self, from: saved)
+        XCTAssertEqual(wide.fit(reopened.threadWidth), 520)
+    }
+
     func testAReplyOpensAThreadBesideTheChat() async {
         let store = await ready(Sample.source())
         XCTAssertEqual(store.messages["kart"]?.map(\.id), ["k1", "k2", "k4", "k5", "k6"], "replies are not in the chat")

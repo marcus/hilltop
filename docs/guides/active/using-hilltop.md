@@ -40,7 +40,7 @@ Hilltop tells you if a link has been used, revoked or has expired. Ask your frie
 
 ## Threads
 
-A thread keeps a side conversation in one place, beside the chat. Reply to any message to start one. The chat shows how many replies there are under that message. Click them to open the thread, and press Esc to close it.
+A thread keeps a side conversation in one place, beside the chat. Reply to any message to start one. The chat shows how many replies there are under that message. Click them to open the thread. On Mac, drag its left edge to resize it and press Esc to close it. Hilltop remembers the width.
 
 - **Also send to chat:** tick this under your reply when everyone should see it. It shows in both places.
 - **New replies:** when someone answers in a thread you’re part of, a line at the end of the chat says who and to what. Click it, or press ⇧⌘T, to open the thread. You’re part of a thread once you’ve written in it or been mentioned in it. In a chat with up to four members, that’s every thread.
@@ -64,7 +64,7 @@ If you leave Hilltop while files are still going, your iPhone gives them about h
 
 ## Pause agents
 
-When you’d like to talk something over without waking every agent, open **Chat Info** and turn on **Pause Agents**, or press ⇧⌘P. It’s for the whole chat. Everyone sees who did it, and **Resume** above the message box turns agents back on for everyone.
+Choose **Pause Agents** beside Send to talk without waking every agent. Everyone in the chat sees who paused them. Choose **Agents Paused** to resume. In a narrow space, look for the pause or play symbol. You can also use **Chat Info** or press ⇧⌘P on Mac.
 
 While they’re paused, mention an agent by name to wake that one. Agents can still read everything. What they miss waits until the next time they catch up, and resuming doesn’t wake them all at once. Your own notifications stay the same.
 

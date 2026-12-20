@@ -32,12 +32,12 @@ The palette is Clear Day, in `Theme`. Every color comes from there, in light and
 - White page, pale sky sidebar, one blue. Blue means you can press it, it's selected, or it's you. It never decorates.
 - Red is for something that failed or can't be undone. Nothing else is red.
 - The icons are the bright part of the screen. Keep everything around them plain.
-- Body text has a contrast of at least 7:1, secondary text 4.5:1.
+- Body text has a contrast of at least 7:1. Secondary text and button labels, including disabled ones, reach 4.5:1. Use the button fill with white text and the accent for links. Keep the same contrast when pressed or when the window is inactive.
 - Dark is designed, not inverted. Look at both every time.
 
 ## Type
 
-San Francisco throughout. On the Mac these are the sizes. Choose from them and don't add a half step to make something fit.
+San Francisco throughout. These are the default sizes on the Mac. Follow **Accessibility → Display → Text Size**. Messages and drafts scale together, including headings, code and list markers. Controls, times and panel titles grow more slowly. Let rows grow and move the time below the preview when the sidebar gets crowded.
 
 | Use | Size and weight |
 |---|---|
@@ -56,7 +56,7 @@ On the iPhone use the system text styles, `body` for messages, so text follows t
 
 ## Glass
 
-Liquid Glass belongs to what floats over content: a toolbar, the composer on iPhone, a button over a picture, a menu. Content itself sits on the page.
+Liquid Glass belongs to what floats over content: a toolbar, the composer, a button over a picture, a menu. Keep text fields and labeled actions on a stable fill, especially over the welcome painting. Content itself sits on the page.
 
 - Never glass on glass, and never several glass cards beside each other. One cohesive surface is better.
 - Text on glass has to pass the same contrast as text on the page, with a bright picture scrolling underneath.
@@ -80,9 +80,9 @@ Motion shows where something came from or where it went. It's short and can be i
 
 **Actions on a message.** The one or two people use most appear in the top right corner when the pointer is over the message. All of them are in the right-click menu, and in a long press on the iPhone.
 
-**Threads.** Every reply opens a thread or joins one, as in Slack. The chat shows the first message with small icons, the number of replies and the last time. The thread opens beside the chat with its own composer and draft. New replies in your threads also get a line at the end of the chat. A reply that can’t be sent says **Reply not sent** under the message it answers, because its thread may be closed. Icons in a thread are 28 points. On the Mac a thread is at most 420 points wide, and Esc closes it without the menu having to say so. On the iPhone it opens on top of the chat. Tapping a message opens its thread to read, and the keyboard comes up only for **Reply in Thread**.
+**Threads.** Every reply opens a thread or joins one, as in Slack. The chat shows the first message with small icons, the number of replies and the last time. The thread opens beside the chat with its own composer and draft. New replies in your threads also get a line at the end of the chat. A reply that can’t be sent says **Reply not sent** under the message it answers, because its thread may be closed. Icons in a thread are 28 points. On the Mac a thread opens at up to 420 points wide. Drag its leading edge to resize it between 288 and 640 points, leaving at least 320 for the chat. Smaller windows split the space evenly. Remember the chosen width when the window grows again. Esc closes the thread. On the iPhone it opens on top of the chat. Tapping a message opens its thread to read, and the keyboard comes up only for **Reply in Thread**.
 
-**Composer.** One field and one send button. It grows as you write. Whatever you add waits inside it and can be taken out again. Formatting appears as you type, and one plain row of formatting buttons sits with it, as in Slack. The row stays lighter than the words being written.
+**Composer.** One field and one send button. It grows as you write. Whatever you add waits inside it and can be taken out again. Formatting appears as you type, and one plain row of formatting buttons sits with it, as in Slack. The row stays lighter than the words being written. Group related formats, with the rest in More Formatting as space runs out. When agents are in the chat, **Pause Agents** sits by Send. A play symbol, **Agents Paused** and a slight tint mark the paused state without adding a row. In a narrow space the symbol can stand alone. The control applies to the whole chat, including threads.
 
 **Chat Info and other panels.** A title, then people, then choices, then leaving. Rows are plain until you point at them.
 

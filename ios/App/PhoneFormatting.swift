@@ -3,6 +3,7 @@ import SwiftUI
 /// One plain row of formatting buttons between your words and the keyboard. Each shows when it's on where you're writing.
 /// What doesn't fit goes into a menu at the end, as in a narrow window on the Mac. Each takes its share of the width, up to the next.
 struct FormatRow: View {
+    @Environment(\.theme) private var theme
     let writing: Writing
     private static let target: CGFloat = 44
 
@@ -14,11 +15,17 @@ struct FormatRow: View {
                     Button { writing.apply(format) } label: { FormatSymbol(name: format.symbol, on: writing.on.contains(format)).frame(maxWidth: .infinity).contentShape(Rectangle()) }
                         .buttonStyle(.plain).accessibilityLabel(format.name).accessibilityAddTraits(writing.on.contains(format) ? .isSelected : [])
                         .accessibilityShowsLargeContentViewer { Label(format.name, systemImage: format.symbol) }
+                        .overlay(alignment: .leading) {
+                            if format == .bullets || format == .code {
+                                Color(theme.outline).opacity(0.45).frame(width: 1, height: 20).allowsHitTesting(false)
+                            }
+                        }
                 }
                 if shown.count < all.count { FormatMenu(writing: writing, formats: Array(all.dropFirst(shown.count))) }
             }
         }
         .frame(height: Self.target).padding(.horizontal, 4)
+        .overlay(alignment: .top) { Color(theme.divider).frame(height: 1).padding(.horizontal, 16) }
         .accessibilityElement(children: .contain).accessibilityLabel("Formatting")
     }
 }

@@ -27,7 +27,7 @@ struct PhoneComposer: View {
     private var place: String { ChatStore.place(chat.id, thread) }
     private var label: String { thread == nil ? "Message" : "Reply" }
     /// A phone on its side has the width for one row, and no height to spare.
-    private var inOneRow: Bool { thread == nil || tall == .compact }
+    private var inOneRow: Bool { tall == .compact || (thread == nil && !chat.canPauseAgents) }
     private var hasRow: Bool { link != nil || isWriting && (tall != .compact || showsFormats && !onlyMenu) }
     /// On its side with very large text, there is only room for the words.
     private var onlyMenu: Bool { tall == .compact && size.isAccessibilitySize }
@@ -42,8 +42,6 @@ struct PhoneComposer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            // Also in a thread, which covers the chat that says so. Both words have to stay on one line, so the largest sizes stop here.
-            if chat.agentsPaused == true { PausedAgents(store: store, chat: chat).dynamicTypeSize(...DynamicTypeSize.accessibility2).transition(motion.rise) }
             if let problem = store.problem(in: thread) {
                 Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)).padding(.horizontal, 16).fixedSize(horizontal: false, vertical: true)
             }
@@ -58,12 +56,13 @@ struct PhoneComposer: View {
                         .overlay(alignment: .topLeading) {
                             if text.wrappedValue.isEmpty, !writing.inBlock { Text(label).foregroundStyle(Color(theme.secondary)).padding(.top, GrowingText.inset).allowsHitTesting(false).accessibilityHidden(true) }
                         }
-                        .padding(.leading, inOneRow ? 0 : 18).padding(.trailing, inOneRow ? 4 : 18)
+                        .padding(.leading, inOneRow ? 0 : 16).padding(.trailing, inOneRow ? 4 : 16)
                     if inOneRow {
                         if isWriting, tall == .compact {
                             Group { if onlyMenu { FormatMenu(writing: writing) } else { FormatButton(shows: $showsFormats) } }.frame(height: 46)
                         }
                         if thread != nil { AlsoSend(store: store, place: place).fixedSize() }
+                        if chat.canPauseAgents { AgentButton(store: store, chat: chat) }
                         sendButton
                     }
                 }
@@ -71,16 +70,16 @@ struct PhoneComposer: View {
                     LinkRow(address: link.address, exists: link.exists) { answer($0) } cancel: { answer(link.address, keep: true) }.transition(.opacity)
                 } else if hasRow { FormatRow(writing: writing).transition(.opacity) }
                 if !inOneRow {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 0) {
                         AddFiles(store: store, place: place)
-                        AlsoSend(store: store, place: place)
+                        if thread != nil { AlsoSend(store: store, place: place).layoutPriority(1) }
                         Spacer(minLength: 0)
+                        if chat.canPauseAgents { AgentButton(store: store, chat: chat) }
                         sendButton
                     }
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+            .modifier(ComposerSurface(paused: chat.agentsPaused == true))
         }
         .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 8)
         .animation(motion.quick, value: names.map(\.id))

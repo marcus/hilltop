@@ -51,17 +51,37 @@ final class LookTests: XCTestCase {
         }
     }
 
+    @MainActor func testScaledTypeMatchesTheEditor() {
+        let normal = MacType()
+        XCTAssertEqual(MacType(category: "DEFAULT"), normal)
+        XCTAssertEqual(MacType(category: "unknown"), normal)
+        let sizes = ["XXXS", "XXS", "XS", "S", "M", "L", "XL", "XXL", "XXXL", "AX1", "AX2", "AX3", "AX4", "AX5"]
+        var previous: CGFloat = 0
+        for size in sizes {
+            let type = MacType(category: size), fonts = type.writing
+            XCTAssertGreaterThan(type.textSize, previous)
+            XCTAssertEqual(fonts.message.pointSize, type.textSize)
+            XCTAssertEqual(fonts.name.pointSize, type.textSize)
+            XCTAssertEqual(fonts.code.pointSize / normal.writing.code.pointSize, type.scale, accuracy: 0.001)
+            XCTAssertEqual(fonts.codeBold.pointSize, fonts.code.pointSize)
+            XCTAssertGreaterThan(fonts.heading.pointSize, fonts.message.pointSize)
+            previous = type.textSize
+        }
+    }
+
     func testTextMeetsAA() {
         for (name, t) in [("light", Theme.light), ("dark", Theme.dark)] {
             let pairs: [(String, UInt32, UInt32)] = [
                 ("ink/page", t.ink, t.page), ("ink/sidebar", t.ink, t.sidebar), ("ink/selection", t.ink, t.selection), ("ink/code", t.ink, t.code), ("ink/control", t.ink, t.control),
                 ("secondary/page", t.secondary, t.page), ("secondary/sidebar", t.secondary, t.sidebar), ("secondary/selection", t.secondary, t.selection),
                 ("secondary/field", t.secondary, t.field), ("secondary/control", t.secondary, t.control), ("accent/page", t.accent, t.page), ("onButton/button", t.onButton, t.button),
+                ("onButton/destructive", t.onButton, t.destructiveButton), ("accent/field", t.accent, t.field), ("alert/field", t.alert, t.field),
                 ("alert/page", t.alert, t.page), ("alert/sidebar", t.alert, t.sidebar), ("accent/sidebar", t.accent, t.sidebar),
                 ("secondary/code", t.secondary, t.code), ("string/code", t.codeString, t.code), ("number/code", t.codeNumber, t.code), ("word/code", t.codeWord, t.code)]
             for (pair, a, b) in pairs { XCTAssertGreaterThanOrEqual(contrast(a, b), 4.5, "\(name) \(pair)") }
+            XCTAssertGreaterThanOrEqual(contrast(t.ink, t.page), 7, "\(name) message")
             XCTAssertGreaterThanOrEqual(contrast(t.outline, t.page), 3, "\(name) field outline")
-            XCTAssertGreaterThanOrEqual(contrast(t.accent, t.selection), 3, "\(name) formatting button that is on")
+            XCTAssertGreaterThanOrEqual(contrast(t.accent, t.selection), 4.5, "\(name) formatting button that is on")
         }
     }
 

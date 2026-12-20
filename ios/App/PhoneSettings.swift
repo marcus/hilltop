@@ -52,7 +52,7 @@ struct PhoneSettings: View {
                     Section { LabeledContent("Hilltop", value: Self.version) }
                 }.listRowBackground(Color(theme.field)).listRowSeparatorTint(Color(theme.outline).opacity(0.5))
             }
-            .font(.control).foregroundStyle(Color(theme.ink))
+            .font(.control).foregroundStyle(Color(theme.ink)).tint(Color(theme.accent))
             .scrollContentBackground(.hidden).background(Color(theme.sidebar)).scrollDismissesKeyboard(.interactively).modifier(SolidEdges(page: Color(theme.sidebar)))
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close Settings", systemImage: "xmark", role: .close) { dismiss() }.tint(Color(theme.ink)) } }

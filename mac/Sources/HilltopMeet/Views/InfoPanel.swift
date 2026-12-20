@@ -21,7 +21,7 @@ struct InfoPanel: View {
                 Spacer(minLength: 0)
                 ToolButton("Close Chat Info", symbol: "xmark") { store.showsInfo = false }
             }
-            .padding(.leading, 20).padding(.trailing, 12).padding(.top, 14).padding(.bottom, 16)
+            .padding(.leading, 20).padding(.trailing, 12).padding(.top, 16).padding(.bottom, 16)
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     members
@@ -35,24 +35,24 @@ struct InfoPanel: View {
                     notifications
                     Button(role: .destructive) { Task { await store.leave() } } label: {
                         Label("Leave Chat", systemImage: "rectangle.portrait.and.arrow.right")
-                            .font(.button).foregroundStyle(Color(theme.alert))
+                            .font(theme.type.button).foregroundStyle(Color(theme.alert))
                             .frame(maxWidth: .infinity, minHeight: 34)
                             .background(Color(theme.page), in: Capsule())
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 18).padding(.vertical, 16)
+                .padding(.horizontal, 20).padding(.vertical, 16)
             }
         }
         .background(Color(theme.sidebar), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .padding(.trailing, 10).padding(.bottom, 10).frame(width: Metrics.panel)
+        .padding(.trailing, 12).padding(.bottom, 12).frame(width: Metrics.panel)
         .accessibilityElement(children: .contain).accessibilityLabel("Chat Info")
     }
 
     private var links: [InviteLink] { chat.isActive ? store.links[chat.id] ?? [] : [] }
     private func heading(_ t: String) -> some View {
-        Text(t).font(.secondaryText.weight(.semibold)).foregroundStyle(Color(theme.secondary)).accessibilityAddTraits(.isHeader)
+        Text(t).font(theme.type.secondaryText.weight(.semibold)).foregroundStyle(Color(theme.secondary)).accessibilityAddTraits(.isHeader)
     }
 
     private var name: some View {
@@ -69,9 +69,9 @@ struct InfoPanel: View {
                 .overlay(alignment: .topLeading) {
                     PlainField(label: "Chat name", text: title)
                         .focused($editing).onSubmit(saveTitle)
-                        .frame(height: 28).opacity(editing ? 1 : 0).accessibilityHidden(!editing)
+                        .frame(minHeight: 28).opacity(editing ? 1 : 0).accessibilityHidden(!editing)
                 }
-                .font(.panelTitle)
+                .font(theme.type.panelTitle)
                 .contentShape(Rectangle()).onTapGesture { editing = true }
                 .help(title.wrappedValue)
             ToolButton(editing ? "Save Chat Name" : "Rename Chat", symbol: editing ? "checkmark" : "pencil") {
@@ -99,9 +99,9 @@ struct InfoPanel: View {
                             }
                     } else { MemberIcon(m, in: chat, size: 36) }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(m.name).font(.button).foregroundStyle(Color(theme.ink))
+                        Text(m.name).font(theme.type.button).foregroundStyle(Color(theme.ink))
                         if let detail = detail(m) {
-                            Text(detail).font(.secondaryText).foregroundStyle(Color(theme.secondary))
+                            Text(detail).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
                         }
                     }
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -138,8 +138,8 @@ struct InfoPanel: View {
         VStack(alignment: .leading, spacing: 6) {
             if store.permission == .off {
                 heading("Notifications")
-                Text("Off for Hilltop on this Mac").font(.secondaryText).foregroundStyle(Color(theme.secondary))
-                SystemNotices().buttonStyle(.plain).font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.accent))
+                Text("Off for Hilltop on this Mac").font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
+                SystemNotices().buttonStyle(.plain).font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(theme.accent))
             } else if let now = store.attention[chat.id] {
                 let snoozed = now.snoozed(at: store.now())
                 Menu {
@@ -154,14 +154,14 @@ struct InfoPanel: View {
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: snoozed != nil || now.mode == "nothing" ? "bell.slash" : "bell")
-                            .font(.toolSymbol).frame(width: 22)
+                            .font(theme.type.toolSymbol).frame(width: 22)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Notifications").font(.button)
+                            Text("Notifications").font(theme.type.button)
                             Text(snoozed.map { "Snoozed until \(ChatTime.until($0, now: store.now()))" } ?? Attention.name(now.mode))
-                                .font(.secondaryText).foregroundStyle(Color(theme.secondary))
+                                .font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
                         }
                         Spacer()
-                        Image(systemName: "chevron.up.chevron.down").font(.smallSymbol.weight(.medium))
+                        Image(systemName: "chevron.up.chevron.down").font(theme.type.smallSymbol.weight(.medium))
                             .foregroundStyle(Color(theme.secondary)).frame(width: 24)
                     }
                     .foregroundStyle(Color(theme.ink)).contentShape(Rectangle())
@@ -184,12 +184,12 @@ struct InfoPanel: View {
             ForEach(links) { link in
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text((link.forAgent ?? "").isEmpty ? "For a friend" : "For an agent").font(.button).foregroundStyle(Color(theme.ink))
-                        Text(detail(link)).font(.secondaryText).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true)
+                        Text((link.forAgent ?? "").isEmpty ? "For a friend" : "For an agent").font(theme.type.button).foregroundStyle(Color(theme.ink))
+                        Text(detail(link)).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
                     if link.mine == true {
-                        Button("Revoke") { Task { await store.revoke(link) } }.buttonStyle(.plain).font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.accent))
+                        Button("Revoke") { Task { await store.revoke(link) } }.buttonStyle(.plain).font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(theme.accent))
                             .accessibilityLabel("Revoke Invitation")
                     }
                 }

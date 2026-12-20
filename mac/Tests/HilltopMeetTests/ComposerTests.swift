@@ -87,7 +87,7 @@ import XCTest
             return cpu() - start
         }
         let row = "|" + String(repeating: "ab|", count: 30), table = ([row, "|" + String(repeating: "--|", count: 30)] + Array(repeating: row, count: 1000)).joined(separator: "\n")
-        func plainly(_ text: String) -> Double { draw(Text(text).fixedSize(horizontal: false, vertical: true).font(.message).textSelection(.enabled)) }
+        func plainly(_ text: String) -> Double { draw(Text(text).fixedSize(horizontal: false, vertical: true).font(MacType().message).textSelection(.enabled)) }
         _ = plainly(table) // The first one also loads the fonts.
         for (name, text) in [("table", table), ("list", String(repeating: "- a\n", count: 5000)), ("headings", String(repeating: "# a\n", count: 5000)), ("small tables", String(repeating: "|a|b|\n|-|-|\n|c|d|\n\n", count: 1000))] {
             let plain = plainly(text), took = draw(MessageText(text: text, names: ["Robin"]))
@@ -151,7 +151,7 @@ import XCTest
         }
     }
 
-    @Observable final class Width { var now: CGFloat = 200 }
+    @Observable final class Width { var now: CGFloat = 224 }
     private struct Widening: View {
         let store: ChatStore, chat: Chat, width: Width
         var body: some View { Composer(store: store, chat: chat).frame(width: width.now).animation(.linear(duration: 0.4), value: width.now).frame(width: 480, height: 140, alignment: .bottomLeading) }
@@ -159,7 +159,7 @@ import XCTest
     /// A closing panel gives the message box its room little by little. The buttons once took all of it at the start.
     func testTheButtonsStayClearOfSendWhileTheBoxWidens() async throws {
         let store = ChatStore(source: Sample.source()), width = Width(); await store.load()
-        let host = NSHostingView(rootView: Widening(store: store, chat: Sample.kart, width: width)); host.appearance = NSAppearance(named: .aqua)
+        let host = NSHostingView(rootView: Widening(store: store, chat: Sample.kart, width: width).environment(\.offscreen, true)); host.appearance = NSAppearance(named: .aqua)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 140), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.contentView = host; window.layoutIfNeeded()
         let box = try XCTUnwrap(boxes(in: window).first?.enclosingScrollView)
@@ -174,11 +174,11 @@ import XCTest
         for turn in 0..<2000 where turn == 0 || box.frame.width < 400 {
             if turn == 1 { width.now = 480 }
             window.layoutIfNeeded(); try await Task.sleep(for: .milliseconds(5))
-            // Bold comes after the button for files, and is in every row. Send is 26 wide and 5 from the edge, with 8 free before it.
-            let words = box.convert(box.bounds, to: host), start = words.minX - 14, edge = words.maxX + 14, at = "when the box is \(box.frame.width) wide"
+            // The row starts with Attach and Bold. Send is 28 wide with an 8 point inset and an 8 point gap.
+            let words = box.convert(box.bounds, to: host), start = words.minX - 16, edge = words.maxX + 16, at = "when the box is \(box.frame.width) wide"
             let now = try shows(from: start + 40, to: start + 64); bold = bold ?? now
             XCTAssertGreaterThan(now, 0.3, "Bold is there \(at)"); XCTAssertEqual(now, try XCTUnwrap(bold), accuracy: 0.05, "Bold is as strong as before \(at)")
-            XCTAssertLessThan(try shows(from: edge - 35, to: edge - 32), 0.05, "a button is before Send \(at)")
+            XCTAssertLessThan(try shows(from: edge - 42, to: edge - 39), 0.05, "a button is before Send \(at)")
             if edge < 470 { XCTAssertLessThan(try shows(from: edge + 2, to: 478), 0.05, "a button is past the box \(at)") }
             if box.frame.width > 150, box.frame.width < 400 { between += 1 }
         }

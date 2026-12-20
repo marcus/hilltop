@@ -7,7 +7,7 @@ struct UpdateNote: View {
 
     var body: some View {
         HStack {
-            Text("Update ready").font(.secondaryText).foregroundStyle(Color(theme.ink))
+            Text("Update ready").font(theme.type.secondaryText).foregroundStyle(Color(theme.ink))
             Spacer()
             Button("Restart") { store.restartToUpdate() }.buttonStyle(ActionButton(primary: false))
                 .help(store.update.message).accessibilityLabel("Restart to update Hilltop")

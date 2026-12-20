@@ -26,7 +26,7 @@ struct TalkList<Row: View>: NSViewRepresentable {
         var environment = context.environment
         environment.listEdges = list.edges
         let row = row, surroundings = environment
-        list.update(rows, loose: loose, fromTop: fromTop, glides: glides, motion: environment.motion) { i in TalkRow(content: { AnyView(row(i)) }, environment: surroundings) }
+        list.update(rows, loose: loose, fromTop: fromTop, glides: glides, motion: environment.motion, type: environment.macType) { i in TalkRow(content: { AnyView(row(i)) }, environment: surroundings) }
     }
     static func dismantleNSView(_ list: TalkScroll, coordinator: ()) { list.empty() }
 }
@@ -113,6 +113,7 @@ final class TalkScroll: NSScrollView {
     /// The way to the end, from this far above it.
     private var glide: (from: CGFloat, since: CFTimeInterval, spring: Spring)?
     private var link: CADisplayLink?
+    private var type = MacType(), reflow = false
     private var resized = ContinuousClock.now
 
     init() {
@@ -128,8 +129,13 @@ final class TalkScroll: NSScrollView {
 
     // MARK: What is in it
 
-    func update(_ new: [String], loose: Set<String>, fromTop: Bool, glides: [String], motion: Motion, content: @escaping (Int) -> TalkRow) {
+    func update(_ new: [String], loose: Set<String>, fromTop: Bool, glides: [String], motion: Motion, type: MacType, content: @escaping (Int) -> TalkRow) {
         self.loose = loose; self.fromTop = fromTop; self.motion = motion; self.content = content
+        if self.type != type {
+            self.type = type
+            measured.removeAll()
+            reflow = true
+        }
         let was = ids, last = was.dropLast().last
         if new != was {
             let known = Dictionary(zip(was, heights)) { a, _ in a }
@@ -219,7 +225,8 @@ final class TalkScroll: NSScrollView {
         guard !arranging, !ids.isEmpty, contentView.bounds.width > 0, contentView.bounds.height > 0 else { return }
         arranging = true; defer { arranging = false }
         let size = contentView.bounds.size, count = ids.count
-        if size.width != room.width { resized = .now }
+        if reflow || size.width != room.width { resized = .now }
+        defer { reflow = false }
 
         var base: Int, y: CGFloat
         pulled = false
@@ -236,8 +243,8 @@ final class TalkScroll: NSScrollView {
             let before = heights[base]
             measure(base, size.width)
             if !atEnd, let r = reading {
-                // In a new width the same part of a long message is at the top. In the same width, the same words are.
-                if r.down < 0, size.width != room.width || -r.down >= heights[base] { reading!.down *= heights[base] / max(before, 1) }
+                // When a message wraps differently, hold the same fraction of it at the top.
+                if r.down < 0, reflow || size.width != room.width || -r.down >= heights[base] { reading!.down *= heights[base] / max(before, 1) }
                 else if byFoot { reading!.down += before - heights[base] }
             }
             y = held().y

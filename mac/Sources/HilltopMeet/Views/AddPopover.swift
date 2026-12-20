@@ -20,9 +20,9 @@ struct AddPopover: View {
             if showing != .agent { invite }
             if showing == .both { Divider() }
             if showing != .invite { agent }
-            if let problem = store.problem { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)).fixedSize(horizontal: false, vertical: true) }
+            if let problem = store.problem { Text(problem).font(theme.type.secondaryText).foregroundStyle(Color(theme.alert)).fixedSize(horizontal: false, vertical: true) }
         }
-        .frame(width: 256).padding(16)
+        .frame(width: 256 * theme.type.chrome).padding(16)
         .disabled(working)
         .onChange(of: everything) { _, _ in copied = nil; waiting = false }
         .onChange(of: elsewhere) { _, _ in copied = nil; waiting = false }
@@ -77,22 +77,22 @@ struct AddPopover: View {
             } label: {
                 HStack(spacing: 5) {
                     Text(selection.wrappedValue ? second : first).fontWeight(.medium)
-                    Image(systemName: "chevron.down").font(.smallSymbol.weight(.semibold))
-                }.foregroundStyle(Color(theme.ink)).frame(height: 22).contentShape(Rectangle())
+                    Image(systemName: "chevron.down").font(theme.type.smallSymbol.weight(.semibold))
+                }.foregroundStyle(Color(theme.ink)).frame(minHeight: 22).contentShape(Rectangle())
             }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
             .accessibilityLabel(label).accessibilityValue(selection.wrappedValue ? second : first)
-        }.font(.control).padding(.horizontal, 4)
+        }.font(theme.type.control).padding(.horizontal, 4)
     }
 
     private func hint(_ text: String) -> some View {
-        Text(text).font(.secondaryText).foregroundStyle(Color(theme.secondary))
+        Text(text).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
     }
 
     private func copyButton(_ title: String, kind: String, work: @escaping () async -> Void) -> some View {
         Button { act(work) } label: {
-            Text(copied == kind ? "Copied" : title).font(.button).frame(maxWidth: .infinity)
+            Text(copied == kind ? "Copied" : title).font(theme.type.button).frame(maxWidth: .infinity)
         }
         .controlSize(.large).modifier(FloatingButton(primary: showing != .both || kind == "link"))
     }
@@ -114,7 +114,7 @@ private struct ShareButton: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeNSView(context: Context) -> NSButton {
         let b = NSButton(image: NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: "Share Link")!, target: context.coordinator, action: #selector(Coordinator.share(_:)))
-        b.bezelStyle = .accessoryBarAction; b.isBordered = false; b.font = .button
+        b.bezelStyle = .accessoryBarAction; b.isBordered = false
         return b
     }
     func updateNSView(_ b: NSButton, context: Context) { context.coordinator.make = make; b.isEnabled = context.environment.isEnabled }

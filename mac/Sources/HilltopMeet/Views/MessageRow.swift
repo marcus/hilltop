@@ -92,15 +92,15 @@ struct MessageRow: View {
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
-    private var time: some View { Text(ChatTime.clock(message.date)).font(.detail) }
+    private var time: some View { Text(ChatTime.clock(message.date)).font(theme.type.detail) }
     private var byline: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             // Your own name is blue. Same size and weight as everyone's, and easy to find while scrolling.
-            Text(message.from?.isMe == true ? "You" : message.from?.name ?? "Former member").font(.name)
+            Text(message.from?.isMe == true ? "You" : message.from?.name ?? "Former member").font(theme.type.name)
                 .foregroundStyle(Color(message.from?.isMe == true ? theme.accent : theme.ink)).layoutPriority(2)
             // Beside a panel in a small window there may be room for the name alone.
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) { if let ownership { Text(ownership).font(.secondaryText) }; time }
+                HStack(alignment: .firstTextBaseline, spacing: 6) { if let ownership { Text(ownership).font(theme.type.secondaryText) }; time }
                 time
                 Color.clear.frame(width: 0, height: 1)
             }.foregroundStyle(Color(theme.secondary)).layoutPriority(1)
@@ -118,19 +118,19 @@ struct MessageRow: View {
         if let from = quoted.from {
             Button(action: open) {
                 HStack(spacing: 4) {
-                    Image(systemName: "arrowshape.turn.up.left").font(.smallSymbol)
+                    Image(systemName: "arrowshape.turn.up.left").font(theme.type.smallSymbol)
                     Text(name(from)).fontWeight(.medium)
                     if !repliesToPrevious, let excerpt = quoted.excerpt {
                         Text(MessageBlock.plainText(excerpt)).foregroundStyle(Color(theme.secondary))
                             .frame(maxWidth: 220, alignment: .leading).layoutPriority(-1)
                     }
                 }
-                .font(.secondaryText).foregroundStyle(Color(theme.accent)).contentShape(Rectangle())
+                .font(theme.type.secondaryText).foregroundStyle(Color(theme.accent)).contentShape(Rectangle())
             }
             .buttonStyle(.plain).help("Open Thread")
         } else {
             Label("Earlier message", systemImage: "arrowshape.turn.up.left")
-                .font(.secondaryText).foregroundStyle(Color(theme.secondary))
+                .font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
         }
     }
 }
@@ -140,7 +140,7 @@ struct EventRow: View {
     @Environment(\.theme) private var theme
     let message: Message
     var body: some View {
-        Text(message.text).font(.secondaryText).foregroundStyle(Color(theme.secondary))
+        Text(message.text).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
             .padding(.leading, Metrics.icon + Metrics.gutter).frame(maxWidth: .infinity, alignment: .leading)
     }
 }

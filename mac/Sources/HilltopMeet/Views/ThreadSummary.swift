@@ -17,9 +17,9 @@ struct ThreadSummary: View {
     private func row(faces: Bool, time: Bool, count: Bool = true) -> some View {
         HStack(spacing: 6) {
             if faces, replies.count > 0 { ThreadFaces(authors: replies.from, chat: chat) }
-            if count, replies.count > 0 { Text(replies.label).font(.secondaryText.weight(replies.isUnread ? .semibold : .medium)).foregroundStyle(Color(theme.accent)) }
-            if replies.hasFailed { Text(replies.notSent).font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.alert)) }
-            if time { Text(ChatTime.brief(Date(milliseconds: replies.lastAt), now: now)).font(.detail).foregroundStyle(Color(theme.secondary)) }
+            if count, replies.count > 0 { Text(replies.label).font(theme.type.secondaryText.weight(replies.isUnread ? .semibold : .medium)).foregroundStyle(Color(theme.accent)) }
+            if replies.hasFailed { Text(replies.notSent).font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(theme.alert)) }
+            if time { Text(ChatTime.brief(Date(milliseconds: replies.lastAt), now: now)).font(theme.type.detail).foregroundStyle(Color(theme.secondary)) }
             if replies.isUnread { Circle().fill(Color(theme.accent)).frame(width: 8, height: 8) }
         }
         .lineLimit(1).fixedSize()
@@ -51,10 +51,10 @@ struct NewReplies: View {
     private func row(_ text: String, rest: Bool = false) -> some View {
         HStack(spacing: 6) {
             if text == words { ThreadFaces(authors: others, chat: chat) }
-            Text(text).font(.secondaryText.weight(.semibold)).foregroundStyle(Color(theme.accent)).layoutPriority(1)
+            Text(text).font(theme.type.secondaryText.weight(.semibold)).foregroundStyle(Color(theme.accent)).layoutPriority(1)
             if rest {
-                Text(first.gist).font(.secondaryText).foregroundStyle(Color(theme.secondary)).frame(minWidth: 60, idealWidth: 60, alignment: .leading)
-                Text(ChatTime.brief(Date(milliseconds: first.replies?.lastAt ?? first.at), now: now)).font(.detail).foregroundStyle(Color(theme.secondary)).fixedSize()
+                Text(first.gist).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)).frame(minWidth: 60, idealWidth: 60, alignment: .leading)
+                Text(ChatTime.brief(Date(milliseconds: first.replies?.lastAt ?? first.at), now: now)).font(theme.type.detail).foregroundStyle(Color(theme.secondary)).fixedSize()
             }
             Circle().fill(Color(theme.accent)).frame(width: 8, height: 8)
         }

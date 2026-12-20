@@ -8,7 +8,7 @@ struct Composer: View {
     let chat: Chat
     /// Writes in a thread. Nil writes in the chat.
     var thread: Message.ID?
-    @State private var height: CGFloat = 34
+    @State private var height: CGFloat = 40
     @State private var mention: String?
     @State private var completion: String?
     @State private var choice = 0
@@ -31,10 +31,9 @@ struct Composer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if chat.agentsPaused == true, thread == nil { PausedAgents(store: store, chat: chat).padding(.bottom, 2).transition(motion.rise) }
             if !names.isEmpty { suggestions.transition(motion.rise) }
             if let problem = store.problem(in: thread) {
-                Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)).padding(.horizontal, 4).fixedSize(horizontal: false, vertical: true)
+                Text(problem).font(theme.type.secondaryText).foregroundStyle(Color(theme.alert)).padding(.horizontal, 4).fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: 0) {
                 ComposerTray(store: store, place: place)
@@ -43,25 +42,24 @@ struct Composer: View {
                              onMenuKey: key, onCancel: store.closePanel,
                              onFocus: { if $0 { store.writing = place; store.formatting = writing } else if store.formatting === writing { store.formatting = nil } }, onPaste: paste)
                     // In a small window it scrolls sooner, so the conversation keeps its half.
-                    .frame(minHeight: min(height, names.isEmpty ? 78 : 34), maxHeight: height)
+                    .frame(minHeight: min(height, names.isEmpty ? 80 : max(40, theme.type.textSize * 1.3 + 20)), maxHeight: height)
                     .background(alignment: .topLeading) {
-                        if text.wrappedValue.isEmpty, !writing.inBlock { Text(label).font(.message).foregroundStyle(Color(theme.secondary)).padding(.top, 9).accessibilityHidden(true) }
+                        if text.wrappedValue.isEmpty, !writing.inBlock { Text(label).font(theme.type.message).foregroundStyle(Color(theme.secondary)).padding(.top, 12).accessibilityHidden(true) }
                     }
-                    .padding(.horizontal, 14).padding(.top, 1)
-                HStack(spacing: 0) {
+                    .padding(.horizontal, 16)
+                HStack(spacing: 4) {
                     AttachButton(store: store, place: place)
-                    FormatBar(writing: writing).padding(.leading, 8)
-                    Spacer(minLength: 8)
-                    send
+                    FormatBar(writing: writing)
+                    Spacer(minLength: 0)
+                    if chat.canPauseAgents, thread == nil { AgentButton(store: store, chat: chat) }
+                    send.padding(.leading, 4)
                 }
-                .padding(.leading, 6).padding(.trailing, 5).padding(.bottom, 5)
+                .padding(.horizontal, 8).padding(.bottom, 8)
             }
-            .background(Color(theme.page), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            // Over the words, so long code scrolls under it.
-            .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color(theme.outline)).allowsHitTesting(false) }
+            .modifier(ComposerSurface(paused: chat.agentsPaused == true))
             if thread != nil { AlsoToChat(store: store, place: place) }
         }
-        .padding(.horizontal, thread == nil ? Metrics.side : Metrics.threadSide).padding(.top, 8).padding(.bottom, 14)
+        .padding(.horizontal, thread == nil ? Metrics.side : Metrics.threadSide).padding(.top, 8).padding(.bottom, thread == nil ? 16 : 12)
         .animation(motion.quick, value: chat.agentsPaused)
         .animation(motion.quick, value: names.isEmpty)
         .onChange(of: store.sends[place]) { if text.wrappedValue.isEmpty { writing.clear() } }
@@ -79,10 +77,10 @@ struct Composer: View {
 
     private var send: some View {
         Button { Task { await store.send(in: thread) } } label: {
-            Image(systemName: "arrow.up").font(.secondaryText.weight(.bold)).foregroundStyle(Color(isEmpty ? theme.secondary : theme.onButton))
-                .frame(width: 26, height: 26).background(Color(isEmpty ? theme.control : theme.button), in: Circle())
+            Image(systemName: "arrow.up").font(theme.type.secondaryText.weight(.bold)).foregroundStyle(Color(isEmpty ? theme.secondary : theme.onButton))
+                .frame(width: 28, height: 28).background(Color(isEmpty ? theme.control : theme.button), in: Circle())
         }
-        .buttonStyle(.plain).disabled(isEmpty).accessibilityLabel("Send")
+        .buttonStyle(PressFeedback()).disabled(isEmpty).help("Send").accessibilityLabel("Send")
     }
 
     private func key(_ key: ComposerText.MenuKey) -> Bool {
@@ -103,17 +101,17 @@ struct Composer: View {
                 Button { completion = m.name } label: {
                     HStack(spacing: 8) {
                         MemberIcon(m, in: chat, size: 22)
-                        Text(m.name).font(.button).foregroundStyle(Color(theme.ink))
-                        if let whose = m.ownership { Text(whose).font(.secondaryText).foregroundStyle(Color(theme.secondary)) }
+                        Text(m.name).font(theme.type.button).foregroundStyle(Color(theme.ink))
+                        if let whose = m.ownership { Text(whose).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)) }
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 8).frame(height: 30)
+                    .padding(.horizontal, 8).lineLimit(1).frame(minHeight: 32)
                     .background(i == choice ? Color(theme.selection) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous)).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityLabel("Mention \(m.label)")
             }
         }
-        .frame(maxWidth: 280)
+        .frame(maxWidth: 320)
     }
 }
 #endif

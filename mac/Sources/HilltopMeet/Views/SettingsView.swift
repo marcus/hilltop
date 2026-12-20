@@ -23,8 +23,9 @@ public struct SettingsView: View {
                 Section { Version(store: store, version: version) }
             }
             .formStyle(.grouped).scrollContentBackground(.hidden).background(Color(theme.sidebar))
-            .font(.control).foregroundStyle(Color(theme.ink))
-            .frame(width: 480).fixedSize(horizontal: false, vertical: true)
+            .font(theme.type.control).foregroundStyle(Color(theme.ink))
+            .frame(width: min(680, 480 * max(1, theme.type.chrome)))
+            .frame(idealHeight: 600, maxHeight: 760)
         }
     }
 }
@@ -42,14 +43,14 @@ private struct Row<Control: View>: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).fixedSize()
-                    if let detail { Text(detail).font(.secondaryText).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true) }
+                    if let detail { Text(detail).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true) }
                 }
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
                 control
             }
             .frame(minHeight: 32)
-            if let problem { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)).fixedSize(horizontal: false, vertical: true) }
+            if let problem { Text(problem).font(theme.type.secondaryText).foregroundStyle(Color(theme.alert)).fixedSize(horizontal: false, vertical: true) }
         }
     }
 }
@@ -69,7 +70,7 @@ private struct AppearanceChoice: View {
                 VStack(spacing: 8) {
                     AppearancePicture(appearance: each)
                         .overlay { RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Color(theme.accent), lineWidth: 2).padding(-4).opacity(chosen ? 1 : 0) }
-                    Text(each.name).font(.secondaryText.weight(chosen ? .semibold : .regular)).foregroundStyle(Color(chosen && focused ? theme.onButton : chosen ? theme.ink : theme.secondary))
+                    Text(each.name).font(theme.type.secondaryText.weight(chosen ? .semibold : .regular)).foregroundStyle(Color(chosen && focused ? theme.onButton : chosen ? theme.ink : theme.secondary))
                         .padding(.horizontal, 8).padding(.vertical, 2)
                         .background(Color(theme.button).opacity(chosen && focused ? 1 : 0), in: Capsule())
                 }
@@ -165,7 +166,7 @@ private struct You: View {
                 Button { choosing = true } label: {
                     HStack(spacing: 8) {
                         MemberIcon(name: icon, kind: .person, size: 32)
-                        Image(systemName: "chevron.up.chevron.down").font(.smallSymbol.weight(.medium)).foregroundStyle(Color(theme.secondary))
+                        Image(systemName: "chevron.up.chevron.down").font(theme.type.smallSymbol.weight(.medium)).foregroundStyle(Color(theme.secondary))
                     }.contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).help("Change Your Icon").accessibilityLabel("Change Your Icon")

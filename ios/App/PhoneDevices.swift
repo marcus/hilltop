@@ -138,7 +138,7 @@ struct PhoneDevicesSection: View {
                         store.accountProblem = nil
                         sheet = .removeDevice(device)
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(PressFeedback())
                     .font(.button)
                     .foregroundStyle(Color(theme.alert))
                     .frame(minHeight: 44)
@@ -172,14 +172,14 @@ struct PhoneDevicesSection: View {
         Button("Sign Out", role: .destructive) {
             confirmingSignOut = true
         }
-        .foregroundStyle(Color(theme.alert))
+        .tint(Color(theme.alert))
         .frame(minHeight: 44)
 
         Button("Delete Account…", role: .destructive) {
             store.accountProblem = nil
             sheet = .deleteAccount
         }
-        .foregroundStyle(Color(theme.alert))
+        .tint(Color(theme.alert))
         .frame(minHeight: 44)
     }
 }
@@ -240,9 +240,8 @@ private struct AccountAction: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.fontWeight(.semibold)
-            .foregroundStyle(Color(enabled ? (configuration.role == .destructive ? theme.alert : theme.accent) : theme.secondary))
+            .foregroundStyle(Color(enabled ? (configuration.role == .destructive ? theme.alert : configuration.isPressed ? theme.ink : theme.accent) : theme.secondary))
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
-            .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
 

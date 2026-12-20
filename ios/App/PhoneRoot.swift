@@ -16,7 +16,7 @@ struct PhoneRoot: View {
                 VStack(spacing: 20) {
                     Text(why).foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center)
                     Button { Task { await store.load() } } label: { Text("Try Again").fontWeight(.semibold).padding(.horizontal, 12) }
-                        .buttonStyle(.glassProminent).tint(Color(theme.button)).controlSize(.large)
+                        .modifier(FloatingButton(primary: true))
                 }.padding(32)
             case .ready:
                 if store.isNew { Arrive(store: store).transition(.opacity) } else { ChatList(store: store).transition(.opacity) }

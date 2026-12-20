@@ -38,7 +38,7 @@ struct Arrive: View {
                         store.arrivalMode = .menu
                     }
                 }
-                .labelStyle(.iconOnly).font(.button).buttonBorderShape(.circle).controlSize(.large).modifier(FloatingButton()).padding(16)
+                .labelStyle(.iconOnly).font(.button).buttonBorderShape(.circle).controlSize(.large).modifier(FloatingButton(round: true)).padding(16)
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -51,12 +51,12 @@ struct Arrive: View {
                     store.starting = false
                     resetCodeSent = false
                 }
-                .labelStyle(.iconOnly).font(.button).buttonBorderShape(.circle).controlSize(.large).modifier(FloatingButton()).padding(16)
+                .labelStyle(.iconOnly).font(.button).buttonBorderShape(.circle).controlSize(.large).modifier(FloatingButton(round: true)).padding(16)
             } else if store.isSignedIn && store.isNew {
                 Button("Settings", systemImage: "gearshape") {
                     showingSettings = true
                 }
-                .labelStyle(.iconOnly).font(.button).buttonBorderShape(.circle).controlSize(.large).modifier(FloatingButton()).padding(16)
+                .labelStyle(.iconOnly).font(.button).buttonBorderShape(.circle).controlSize(.large).modifier(FloatingButton(round: true)).padding(16)
             }
         }
         .sheet(isPresented: $showingSettings) {
@@ -101,11 +101,7 @@ private struct Entry: View {
             TextField(label, text: $text, prompt: Text(label).foregroundStyle(Color(theme.secondary))).foregroundStyle(Color(theme.ink)).focused($focused)
         }
         .padding(.leading, icon == nil ? 20 : 7).padding(.trailing, 16).frame(minHeight: 50)
-        .background {
-            Capsule().fill(Color(focused ? theme.accent : theme.outline))
-            Capsule().fill(Color(theme.field)).padding(focused ? 2 : 1)
-        }
-        .contentShape(Capsule()).onTapGesture { focused = true }
+        .modifier(FieldSurface(focused: focused)).onTapGesture { focused = true }
     }
 }
 
@@ -206,11 +202,7 @@ private struct PasswordEntry: View {
             .accessibilityLabel(revealed ? "Hide Password" : "Show Password")
         }
         .padding(.leading, 20).padding(.trailing, 4).frame(minHeight: 50)
-        .background {
-            Capsule().fill(Color(focused ? theme.accent : theme.outline))
-            Capsule().fill(Color(theme.field)).padding(focused ? 2 : 1)
-        }
-        .contentShape(Capsule()).onTapGesture { focused = true }
+        .modifier(FieldSurface(focused: focused)).onTapGesture { focused = true }
     }
 }
 

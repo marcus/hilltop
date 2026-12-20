@@ -118,7 +118,17 @@ struct HilltopApp: App {
 private struct WindowSetup: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
-        DispatchQueue.main.async { view.window?.isMovableByWindowBackground = true }
+        DispatchQueue.main.async {
+            guard let window = view.window else { return }
+            window.isMovableByWindowBackground = true
+            // AppKit places the traffic lights at the center of the unified toolbar.
+            // The chat and sidebar draw their own controls on the same row.
+            let toolbar = NSToolbar()
+            toolbar.showsBaselineSeparator = false
+            window.toolbarStyle = .unified
+            window.toolbar = toolbar
+            window.titlebarAppearsTransparent = true
+        }
         return view
     }
     func updateNSView(_ view: NSView, context: Context) {}

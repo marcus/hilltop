@@ -12,6 +12,8 @@ public struct Keepsake: Codable, Equatable, Sendable {
     var replies: [Chat.ID: Message.ID] = [:]
     /// The thread open in each chat.
     public var threads: [Chat.ID: Message.ID] = [:]
+    /// The preferred width on Mac, before fitting it to the window.
+    public var threadWidth: CGFloat?
     /// Threads where your next reply goes to the chat too.
     public var alsoToChat: Set<String> = []
     public var icon: String?
@@ -30,6 +32,7 @@ public struct Keepsake: Codable, Equatable, Sendable {
         selection = read(.selection); icon = read(.icon)
         nameDrafts = read(.nameDrafts) ?? [:]
         drafts = read(.drafts) ?? [:]; replies = read(.replies) ?? [:]; files = read(.files) ?? [:]
+        threadWidth = read(.threadWidth)
         threads = read(.threads) ?? [:]; alsoToChat = read(.alsoToChat) ?? []
         appearance = read(.appearance) ?? .auto; myName = read(.myName)
         name = read(.name) ?? ""; newTitle = read(.newTitle) ?? ""

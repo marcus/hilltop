@@ -107,10 +107,10 @@ private struct PictureTile: View {
     private func words(_ symbol: String, _ text: String) -> some View {
         ViewThatFits {
             VStack(spacing: 8) {
-                Image(systemName: symbol).font(.toolSymbol)
-                Text(text).font(.secondaryText).multilineTextAlignment(.center).frame(maxWidth: 220).fixedSize(horizontal: false, vertical: true)
+                Image(systemName: symbol).font(theme.type.toolSymbol)
+                Text(text).font(theme.type.secondaryText).multilineTextAlignment(.center).frame(maxWidth: 220).fixedSize(horizontal: false, vertical: true)
             }.padding(12)
-            Image(systemName: symbol).font(.toolSymbol).help(text)
+            Image(systemName: symbol).font(theme.type.toolSymbol).help(text)
         }
         .foregroundStyle(Color(theme.secondary))
     }
@@ -149,11 +149,11 @@ private struct FileRow: View {
     var body: some View {
         Button { Task { await store.files.open(file, of: message) } } label: {
             HStack(spacing: 12) {
-                Image(systemName: file.symbol).font(.toolSymbol).imageScale(.large).foregroundStyle(Color(gone == nil ? theme.accent : theme.secondary)).frame(width: 24)
+                Image(systemName: file.symbol).font(theme.type.toolSymbol).imageScale(.large).foregroundStyle(Color(gone == nil ? theme.accent : theme.secondary)).frame(width: 24)
                     .dynamicTypeSize(...DynamicTypeSize.large)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(name).font(.button).foregroundStyle(Color(theme.ink)).truncationMode(.middle).lineLimit(type.isAccessibilitySize ? 3 : 1)
-                    Text(detail).font(.secondaryText).foregroundStyle(Color(failed == nil ? theme.secondary : theme.alert)).contentTransition(.identity).lineLimit(Self.detailLines)
+                    Text(name).font(theme.type.button).foregroundStyle(Color(theme.ink)).truncationMode(.middle).lineLimit(type.isAccessibilitySize ? 3 : 1)
+                    Text(detail).font(theme.type.secondaryText).foregroundStyle(Color(failed == nil ? theme.secondary : theme.alert)).contentTransition(.identity).lineLimit(Self.detailLines)
                 }.multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 // Its place is always there, so the name never moves.
@@ -319,14 +319,14 @@ struct Outcome: View {
                         choice("Delete") { store.delete(unsent: message) }
                     }
                 }
-            }.font(.secondaryText)
+            }.font(theme.type.secondaryText)
         } else if message.isOnItsWay, !message.isPlaceholder {
             // A file takes a moment, and shows how far it is. This is for when nothing is moving, as when it waits for one you sent before it.
             let sent = store?.files.areSent(message) ?? false
             let moving = !sent && message.files?.contains { store?.files.sending[$0.id] != nil } ?? false
             ZStack {
                 if message.files == nil || (slow || offscreen) && !moving {
-                    Text("Waiting to send").font(.secondaryText).foregroundStyle(Color(theme.secondary)).transition(.opacity)
+                    Text("Waiting to send").font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)).transition(.opacity)
                 }
             }
             .task(id: sent) {

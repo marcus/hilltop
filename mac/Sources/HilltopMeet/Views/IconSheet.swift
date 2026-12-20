@@ -12,13 +12,13 @@ public struct IconSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 ForEach([Member.Kind.person, .agent], id: \.self) { kind in
                     let entries = IconCatalog.all.filter { $0.kind == kind }
-                    Text(kind == .person ? "People" : "Agents").font(.panelTitle).foregroundStyle(Color(theme.ink))
+                    Text(kind == .person ? "People" : "Agents").font(theme.type.panelTitle).foregroundStyle(Color(theme.ink))
                     HStack { ForEach(entries.prefix(11)) { MemberIcon(name: $0.name, kind: kind, size: 72).frame(maxWidth: .infinity) } }
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 25), spacing: 8) { ForEach(entries) { MemberIcon(name: $0.name, kind: kind, size: 28) } }
                     Spacer(minLength: 0)
                 }
                 HStack(spacing: 12) {
-                    Text("Unknown name").font(.control.weight(.semibold)).foregroundStyle(Color(theme.ink))
+                    Text("Unknown name").font(theme.type.control.weight(.semibold)).foregroundStyle(Color(theme.ink))
                     MemberIcon(name: "future-1", kind: .person, size: 40); MemberIcon(name: "future-1", kind: .agent, size: 40)
                 }
             }

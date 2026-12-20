@@ -1,40 +1,74 @@
 import SwiftUI
 
-/// Above the message box while agents are paused. It sits where you are about to write, and turns them back on.
-struct PausedAgents: View {
+/// A chat-wide control, even when the phone is showing a thread.
+struct AgentButton: View {
     @Environment(\.theme) private var theme
     let store: ChatStore, chat: Chat
+    private var paused: Bool { chat.agentsPaused == true }
+    private var action: String { paused ? "Resume Agents" : "Pause Agents" }
     #if os(macOS)
-    private static let height: CGFloat = 32
+    private static let target: CGFloat = 28
     #else
-    private static let height: CGFloat = 44
+    private static let target: CGFloat = 44
     #endif
 
     var body: some View {
-        HStack(spacing: 8) {
-            // The smallest window with Chat Info open has room for one word.
+        Button { store.setPaused(chat.id, !paused) } label: {
             ViewThatFits(in: .horizontal) {
-                state("Agents are paused", gap: 8)
-                state("Paused", gap: 5)
+                HStack(spacing: 6) {
+                    symbol
+                    Text(paused ? "Agents Paused" : "Pause Agents").font(theme.type.secondaryText.weight(.medium))
+                }.padding(.horizontal, 4).fixedSize()
+                symbol
             }
-            .font(.button).foregroundStyle(Color(theme.ink))
-            .accessibilityHint("Mention an agent to wake it")
-            // The longer words are chosen before a closing panel has made room for them.
-            .frame(maxWidth: .infinity, alignment: .leading).clipped()
-            Button("Resume") { store.setPaused(chat.id, false) }
-                .buttonStyle(.plain).font(.button).foregroundStyle(Color(theme.accent)).fixedSize().frame(minHeight: Self.height).contentShape(Rectangle())
-                .accessibilityLabel("Resume Agents").help("Resume Agents")
+            .foregroundStyle(Color(paused ? theme.accent : theme.secondary))
+            .frame(minWidth: Self.target, minHeight: Self.target).clipped()
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, Self.height * 3 / 8).frame(minHeight: Self.height)
-        .background(Color(theme.sidebar), in: Capsule())
-        .help("Mention an agent to wake it")
+        .buttonStyle(PressFeedback())
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .help(action).accessibilityLabel(action)
+        .accessibilityValue(paused ? "Agents paused" : "Agents active")
+        .accessibilityHint("When paused, agents can still read the chat. Mention an agent to wake it.")
     }
 
-    private func state(_ text: String, gap: CGFloat) -> some View {
-        HStack(spacing: gap) {
-            Image(systemName: "pause.circle.fill").font(.toolSymbol).foregroundStyle(Color(theme.secondary)).accessibilityHidden(true)
-            Text(text).fixedSize().accessibilityLabel("Agents are paused")
-        }
+    private var symbol: some View {
+        Image(systemName: paused ? "play.circle.fill" : "pause.circle")
+            .font(theme.type.toolSymbol).dynamicTypeSize(...DynamicTypeSize.large)
+    }
+}
+
+/// The field and its controls share one surface. A slight tint travels with the
+/// pause state, including to the thread beside the chat.
+struct ComposerSurface: ViewModifier {
+    @Environment(\.theme) private var theme
+    @Environment(\.offscreen) private var offscreen
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorSchemeContrast) private var contrast
+    let paused: Bool
+
+    private var needsOutline: Bool {
+        if #available(macOS 26, *) { return paused || opaque || offscreen || contrast == .increased }
+        return true
+    }
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let wash = Color(theme.selection).opacity(paused ? 0.5 : 0)
+        content.clipShape(shape)
+            .background {
+                if #available(macOS 26, *), !offscreen && !opaque {
+                    shape.fill(wash).glassEffect(.regular, in: shape)
+                } else {
+                    shape.fill(Color(theme.page))
+                    shape.fill(wash)
+                }
+            }
+            .overlay {
+                if needsOutline {
+                    shape.strokeBorder(Color(paused ? theme.accent : theme.outline)).allowsHitTesting(false)
+                }
+            }
     }
 }
 
@@ -48,8 +82,8 @@ struct PauseAgents: View {
     var body: some View {
         Toggle(isOn: paused) {
             HStack(spacing: 10) {
-                Image(systemName: "pause.circle").font(.toolSymbol).frame(width: 22)
-                Text("Pause Agents").font(.button)
+                Image(systemName: "pause.circle").font(theme.type.toolSymbol).frame(width: 22)
+                Text("Pause Agents").font(theme.type.button)
                 Spacer(minLength: 0)
             }
             .foregroundStyle(Color(theme.ink))

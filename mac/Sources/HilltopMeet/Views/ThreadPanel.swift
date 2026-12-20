@@ -6,16 +6,20 @@ struct ThreadPanel: View {
     @Environment(\.theme) private var theme
     @Bindable var store: ChatStore
     let chat: Chat, thread: Message.ID
+    let bounds: ThreadWidth
+    @GestureState private var dragging: CGFloat?
+    @State private var hovering = false
+    @FocusState private var resizing: Bool
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                Text("Thread").font(.panelTitle).foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader)
+                Text("Thread").font(theme.type.panelTitle).foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 // With no message box to take Esc, the button does.
                 ToolButton("Close Thread", symbol: "xmark") { store.closeThread() }.keyboardShortcut(chat.isActive || store.viewing != nil ? nil : .cancelAction)
             }
-            .padding(.leading, Metrics.threadSide).padding(.trailing, 12).padding(.top, 14).padding(.bottom, 2)
+            .padding(.leading, Metrics.threadSide).padding(.trailing, 12).padding(.top, 12).padding(.bottom, 4)
             VStack(spacing: 0) {
                 // Code in the box lies on the box, so it keeps its usual color.
                 Transcript(store: store, chat: chat, thread: thread).padding(.bottom, chat.isActive ? 0 : 12).environment(\.theme, theme.onPanel)
@@ -26,8 +30,55 @@ struct ThreadPanel: View {
         .frame(maxHeight: .infinity)
         .background(Color(theme.sidebar), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay { if chat.isActive { DropArea(store: store, thread: thread) } }
-        .padding(.trailing, 10).padding(.bottom, 10).frame(minWidth: Metrics.panel, maxWidth: Metrics.threadPanel)
+        .padding(.trailing, 12).padding(.bottom, 12)
+        .frame(width: bounds.fit(dragging ?? store.keep.threadWidth))
+        .overlay(alignment: .leading) {
+            if bounds.range.lowerBound < bounds.range.upperBound { divider }
+        }
         .accessibilityElement(children: .contain).accessibilityLabel("Thread")
+    }
+    private var divider: some View {
+        let width = bounds.fit(store.keep.threadWidth)
+        return Capsule()
+            .fill(Color(resizing ? theme.accent : hovering || dragging != nil ? theme.secondary : theme.outline))
+            .frame(width: resizing ? 4 : 3, height: 32)
+            .frame(width: 12).frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onHover { inside in
+                hovering = inside
+                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+            }
+            .onDisappear {
+                if hovering { NSCursor.pop(); hovering = false }
+            }
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .updating($dragging) { value, live, _ in live = bounds.fit(width - value.translation.width) }
+                .onEnded { value in
+                    store.keep.threadWidth = bounds.fit(width - value.translation.width)
+                })
+            .focusable(interactions: .activate).focused($resizing).focusEffectDisabled()
+            .onMoveCommand { direction in
+                if direction == .left { store.keep.threadWidth = bounds.fit(width + 24) }
+                if direction == .right { store.keep.threadWidth = bounds.fit(width - 24) }
+            }
+            .accessibilityElement().accessibilityLabel("Thread width").help("Resize Thread")
+            .accessibilityValue("\(Int(dragging ?? width)) points")
+            .accessibilityAdjustableAction { direction in
+                store.keep.threadWidth = bounds.fit(width + (direction == .increment ? 24 : -24))
+            }
+    }
+}
+
+/// On small windows the two conversations share what's left after the sidebar.
+/// Fitting a window never overwrites a deliberate choice in a wider one.
+struct ThreadWidth {
+    let available: CGFloat
+    var range: ClosedRange<CGFloat> {
+        let half = available / 2
+        return min(288, half)...min(640, available - min(320, half))
+    }
+    func fit(_ proposed: CGFloat?) -> CGFloat {
+        min(range.upperBound, max(range.lowerBound, proposed ?? min(420, available / 2)))
     }
 }
 
@@ -41,13 +92,11 @@ struct AlsoToChat: View {
         Toggle("Also send to chat", isOn: Binding { store.keep.alsoToChat.contains(place) } set: { on in
             if on { store.keep.alsoToChat.insert(place) } else { store.keep.alsoToChat.remove(place) }
         })
-        .toggleStyle(.checkbox).font(.secondaryText).foregroundStyle(Color(theme.ink))
+        .toggleStyle(.checkbox).font(theme.type.secondaryText).foregroundStyle(Color(theme.ink))
     }
 }
 
 extension Metrics {
-    /// The widest a thread gets. It shares a smaller window evenly with the chat.
-    static let threadPanel: CGFloat = 420
     /// Where everything in a thread starts and ends.
     static let threadSide: CGFloat = 16
 }

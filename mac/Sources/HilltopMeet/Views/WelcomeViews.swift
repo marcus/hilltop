@@ -9,6 +9,14 @@ private struct Welcome<Content: View>: View {
     var problem: String?
     @ViewBuilder var content: Content
 
+    private var fieldWidth: CGFloat {
+        #if os(macOS)
+        288 * max(1, theme.type.chrome)
+        #else
+        288
+        #endif
+    }
+
     var body: some View {
         GeometryReader { frame in
             let compact = frame.size.height < 600
@@ -16,19 +24,22 @@ private struct Welcome<Content: View>: View {
             let openSky = max(frame.size.height * (compact ? 0.62 : 0.58), frame.size.height - frame.size.width * 0.35)
             ZStack(alignment: .top) {
                 Valley(dark: scheme == .dark)
-                VStack(spacing: compact ? 14 : 20) {
-                    if let face { MemberIcon(name: face, kind: .person, size: compact ? 52 : 68) }
-                    Text(title).font(.screenTitle).foregroundStyle(Color(theme.ink))
-                        .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
-                        .accessibilityAddTraits(.isHeader)
-                    VStack(spacing: 12) { content }.frame(width: 288)
-                    if let problem {
-                        Text(problem).font(.control).foregroundStyle(Color(theme.alert))
-                            .multilineTextAlignment(.center).frame(maxWidth: 420)
+                ScrollView {
+                    VStack(spacing: compact ? 12 : 20) {
+                        if let face { MemberIcon(name: face, kind: .person, size: compact ? 52 : 68) }
+                        Text(title).font(theme.type.screenTitle).foregroundStyle(Color(theme.ink))
+                            .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+                            .accessibilityAddTraits(.isHeader)
+                        VStack(spacing: 12) { content }.frame(maxWidth: fieldWidth)
+                        if let problem {
+                            Text(problem).font(theme.type.control).foregroundStyle(Color(theme.alert))
+                                .multilineTextAlignment(.center).frame(maxWidth: 420)
+                        }
                     }
+                    .padding(.horizontal, 36)
+                    .frame(maxWidth: .infinity, minHeight: openSky)
                 }
-                .padding(.horizontal, 36)
-                .frame(maxWidth: .infinity).frame(height: openSky)
+                .scrollBounceBehavior(.basedOnSize)
             }
         }
     }
@@ -47,27 +58,24 @@ private struct EntryField: View {
         HStack(spacing: 10) {
             if let icon { MemberIcon(name: icon, kind: .person, size: 32) }
             #if os(macOS)
-            PlainField(label: label, text: $text).font(.screenControl).textContentType(contentType).focused($focused)
+            PlainField(label: label, text: $text).font(theme.type.screenControl).textContentType(contentType).focused($focused)
             #else
-            PlainField(label: label, text: $text).font(.screenControl).focused($focused)
+            PlainField(label: label, text: $text).font(theme.type.screenControl).focused($focused)
             #endif
         }
-        .padding(.leading, icon == nil ? 18 : 6).padding(.trailing, 16).frame(height: 44)
-        .background {
-            Capsule().fill(Color(focused ? theme.accent : theme.outline))
-            Capsule().fill(Color(theme.field)).padding(focused ? 2 : 1)
-        }
-        .contentShape(Capsule()).onTapGesture { focused = true }
+        .padding(.leading, icon == nil ? 18 : 6).padding(.trailing, 16).frame(minHeight: 44)
+        .modifier(FieldSurface(focused: focused)).onTapGesture { focused = true }
     }
 }
 
 private struct Proceed: View {
+    @Environment(\.theme) private var theme
     let title: String
     var ready: Bool
     var action: () -> Void
     var body: some View {
         Button(action: action) {
-            Text(title).font(.screenControl.weight(.semibold)).frame(maxWidth: .infinity)
+            Text(title).font(theme.type.screenControl.weight(.semibold)).frame(maxWidth: .infinity)
         }
         .controlSize(.extraLarge).modifier(FloatingButton(primary: true, large: true))
         .keyboardShortcut(.defaultAction).disabled(!ready)
@@ -124,7 +132,7 @@ struct StartView: View {
         Welcome(title: store.isNew ? "Welcome to Hilltop" : "New Chat", problem: store.problem) {
             if store.isNew, let notice = store.removalNotice {
                 Text(notice)
-                    .font(.secondaryText)
+                    .font(theme.type.secondaryText)
                     .foregroundStyle(Color(theme.secondary))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -140,13 +148,13 @@ struct StartView: View {
             }
             Proceed(title: "Start Chat", ready: !store.isStarting && !store.keep.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, action: start)
             Button("Have a link? Join a chat") { store.joining = .init(link: "") }
-                .buttonStyle(.plain).font(.button).foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink)).padding(.top, 6)
+                .buttonStyle(.plain).font(theme.type.button).foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink)).padding(.top, 6)
             if store.isNew && !store.isSignedIn {
                 Button("I Already Use Hilltop") {
                     store.accountProblem = nil
                     store.arrivalMode = .menu
                 }
-                .buttonStyle(.plain).font(.secondaryText.weight(.medium)).foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
+                .buttonStyle(.plain).font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -173,35 +181,23 @@ private struct PasswordEntryField: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Group {
-                if revealed {
-                    PlainField(label: label, text: $text).font(.screenControl)
-                } else {
-                    SecureField(label, text: $text, prompt: Text(label).foregroundStyle(Color(theme.secondary)))
-                        .textFieldStyle(.plain)
-                        .font(.screenControl)
-                        .foregroundStyle(Color(theme.ink))
-                }
-            }
-            .textContentType(contentType)
-            .focused($focused)
+            PlainField(label: label, text: $text, secure: !revealed)
+                .font(theme.type.screenControl)
+                .textContentType(contentType)
+                .focused($focused)
             Button {
                 revealed.toggle()
             } label: {
                 Image(systemName: revealed ? "eye.slash" : "eye")
-                    .font(.control)
+                    .font(theme.type.control)
                     .foregroundStyle(Color(theme.secondary))
             }
             .buttonStyle(.plain)
             .help(revealed ? "Hide Password" : "Show Password")
             .accessibilityLabel(revealed ? "Hide Password" : "Show Password")
         }
-        .padding(.leading, 18).padding(.trailing, 12).frame(height: 44)
-        .background {
-            Capsule().fill(Color(focused ? theme.accent : theme.outline))
-            Capsule().fill(Color(theme.field)).padding(focused ? 2 : 1)
-        }
-        .contentShape(Capsule()).onTapGesture { focused = true }
+        .padding(.leading, 18).padding(.trailing, 12).frame(minHeight: 44)
+        .modifier(FieldSurface(focused: focused)).onTapGesture { focused = true }
     }
 }
 
@@ -235,7 +231,7 @@ struct AlreadyUseView: View {
                         store.arrivalMode = .signIn
                     } label: {
                         Text("Sign In with Password")
-                            .font(.screenControl.weight(.medium))
+                            .font(theme.type.screenControl.weight(.medium))
                             .foregroundStyle(Color(theme.ink))
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .background(Color(theme.control), in: Capsule())
@@ -246,7 +242,7 @@ struct AlreadyUseView: View {
                         store.arrivalMode = .forgotPassword
                     }
                     .buttonStyle(.plain)
-                    .font(.button)
+                    .font(theme.type.button)
                     .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
                     .padding(.top, 4)
                 }
@@ -256,7 +252,7 @@ struct AlreadyUseView: View {
                         VStack(spacing: 12) {
                             ProgressView().controlSize(.regular)
                             Text("Waiting for approval on your other device…")
-                                .font(.control)
+                                .font(theme.type.control)
                                 .foregroundStyle(Color(theme.secondary))
                                 .multilineTextAlignment(.center)
                             Button("Cancel") {
@@ -268,7 +264,7 @@ struct AlreadyUseView: View {
                         .padding(.vertical, 8)
                     } else {
                         Text("Open Settings → Devices → Add a Device on your other device, then paste the pairing link here.")
-                            .font(.secondaryText)
+                            .font(theme.type.secondaryText)
                             .foregroundStyle(Color(theme.secondary))
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
@@ -285,7 +281,7 @@ struct AlreadyUseView: View {
                         store.arrivalMode = .signIn
                     }
                     .buttonStyle(.plain)
-                    .font(.secondaryText.weight(.medium))
+                    .font(theme.type.secondaryText.weight(.medium))
                     .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
                     .padding(.top, 4)
                 }
@@ -302,7 +298,7 @@ struct AlreadyUseView: View {
                         store.arrivalMode = .forgotPassword
                     }
                     .buttonStyle(.plain)
-                    .font(.secondaryText.weight(.medium))
+                    .font(theme.type.secondaryText.weight(.medium))
                     .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
                     .padding(.top, 4)
                 }
@@ -310,7 +306,7 @@ struct AlreadyUseView: View {
                 Welcome(title: "Forgot Password", problem: store.accountProblem) {
                     if resetCodeSent {
                         Text("If that account has a recovery email, a 6\u{2011}digit code is on its way.")
-                            .font(.secondaryText)
+                            .font(theme.type.secondaryText)
                             .foregroundStyle(Color(theme.secondary))
                             .multilineTextAlignment(.center)
                         EntryField(label: "6\u{2011}digit code", text: $resetCode, contentType: .oneTimeCode)
@@ -320,14 +316,14 @@ struct AlreadyUseView: View {
                             revealResetPassword = true
                         }
                         .buttonStyle(.plain)
-                        .font(.secondaryText.weight(.medium))
+                        .font(theme.type.secondaryText.weight(.medium))
                         .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
                         Proceed(title: store.accountBusy ? "Resetting…" : "Reset Password",
                                 ready: !store.accountBusy && resetCode.trimmingCharacters(in: .whitespacesAndNewlines).count == 6 && !resetPassword.isEmpty,
                                 action: finishReset)
                     } else {
                         Text("Enter your username or email to get a 6\u{2011}digit reset code.")
-                            .font(.secondaryText)
+                            .font(theme.type.secondaryText)
                             .foregroundStyle(Color(theme.secondary))
                             .multilineTextAlignment(.center)
                         EntryField(label: "Username or email", text: $resetIdentifier)

@@ -78,7 +78,7 @@ import XCTest
     }
     /// Over the middle of the list, or over something in it. Whatever is under the pointer gets it first, as in a real window.
     private func wheel(_ l: TalkScroll, _ by: Int32, sideways: Int32 = 0, over: NSView? = nil) throws {
-        let over = over ?? l, all = try XCTUnwrap(l.window?.contentView), seen = over.convert(over.visibleRect, to: all.superview)
+        let over = over ?? l, all = try XCTUnwrap(l.window?.contentView), seen = over.convert(over.visibleRect.intersection(over.bounds), to: all.superview)
         let under = try XCTUnwrap(all.hitTest(NSPoint(x: seen.midX, y: seen.midY)))
         XCTAssert(under.isDescendant(of: over), "\(type(of: under)) is in the way")
         under.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: by, wheel2: sideways, wheel3: 0)))))
@@ -132,6 +132,33 @@ import XCTest
                 window.contentView = nil
             }
         }
+    }
+
+    func testTextSizeReflowsTheConversationWithoutLosingTheDraftOrReadingPlace() async throws {
+        let draft = "I’ll try **both** corners."
+        let (store, window, _) = try await open(Self.talk(60), NSSize(width: 980, height: 680), draft: draft)
+        func view(_ size: DynamicTypeSize) -> some View { MainWindow(store: store).dynamicTypeSize(size) }
+        let host = NSHostingView(rootView: view(.medium))
+        window.contentView = host
+        defer { window.contentView = nil }
+        await settle(window)
+        let list = try list(window)
+        for _ in 0..<18 { try wheel(list, 100); window.layoutIfNeeded() }
+        await settle(window)
+        let reading = try place(list)
+        XCTAssertFalse(store.atBottom)
+        host.rootView = view(.accessibility2)
+        await settle(window)
+        XCTAssertNil(wrong(list))
+        XCTAssertNil(moved(reading, list))
+        XCTAssertGreaterThan(try XCTUnwrap(list.rowFrames[reading.id]).height, reading.at.height)
+        XCTAssertEqual(store.keep.drafts["kart"], draft)
+        list.toEnd()
+        await settle(window, still: .milliseconds(300))
+        host.rootView = view(.small)
+        await settle(window)
+        XCTAssertNil(wrong(list))
+        XCTAssertEqual(below(list), 0, accuracy: 0.5)
     }
 
     func testTheMessageBeingReadStaysWhereItWas() async throws {

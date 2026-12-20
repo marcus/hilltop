@@ -26,6 +26,18 @@ import XCTest
     private func undo() { host.undo.undo(); turn() }
     private func redo() { host.undo.redo(); turn() }
 
+    func testResizingRestylesTheExistingDraftAndInsertionPoint() throws {
+        start("Try **both** corners.")
+        select("both")
+        let range = v.selectedRange(), draft = v.markdown
+        v.theme.type = MacType(category: "AX1")
+        XCTAssertEqual(v.selectedRange(), range)
+        XCTAssertEqual(v.markdown, draft)
+        let font = try XCTUnwrap(v.textStorage?.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont)
+        XCTAssertEqual(font, v.theme.type.writing.name)
+        XCTAssertEqual((v.typingAttributes[.font] as? NSFont)?.pointSize, font.pointSize)
+    }
+
     func testSymbolsStepAside() {
         XCTAssertEqual(typed("The **kart** slides"), "The **kart** slides"); XCTAssertEqual(v.string, "The kart slides")
         XCTAssertEqual(typed("a *b* `c` ~~d~~ _e_ f"), "a *b* `c` ~~d~~ *e* f"); XCTAssertEqual(v.string, "a b c d e f")
@@ -226,7 +238,7 @@ import XCTest
         let rich = NSMutableAttributedString(string: "Slow the kart down", attributes: [.font: NSFont.systemFont(ofSize: 20)])
         rich.addAttribute(.font, value: NSFont.boldSystemFont(ofSize: 20), range: NSRange(location: 9, length: 4)); rich.addAttribute(.link, value: URL(string: "https://example.org/")!, range: NSRange(location: 14, length: 4))
         start(); paste(rich.string, rtf: rich); XCTAssertEqual(v.markdown, "Slow the **kart** [down](https://example.org/)")
-        let font = v.textStorage!.attribute(.font, at: 0, effectiveRange: nil) as? NSFont; XCTAssertEqual(font?.pointSize, 13.5, "at the size of everything else")
+        let font = v.textStorage!.attribute(.font, at: 0, effectiveRange: nil) as? NSFont; XCTAssertEqual(font?.pointSize, v.theme.type.textSize, "at the size of everything else")
         let editor = NSAttributedString(string: "grip 0.7\nspeed 28", attributes: [.font: NSFont.userFixedPitchFont(ofSize: 11)!])
         start(); paste(editor.string, rtf: editor); XCTAssertEqual(v.markdown, "```\ngrip 0.7\nspeed 28\n```\n", "an editor's font means code")
     }

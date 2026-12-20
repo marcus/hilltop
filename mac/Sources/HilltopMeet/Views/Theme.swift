@@ -7,53 +7,88 @@ public struct Theme: Sendable {
     public let codeString, codeNumber, codeWord: UInt32
 
     public static let light = Theme(page: 0xFFFFFF, sidebar: 0xEFF6FD, field: 0xFFFFFF, selection: 0xCFE4FA, ink: 0x15202C, secondary: 0x526173,
-                                    accent: 0x1565CC, button: 0x1A6CD6, code: 0xEFF5FC, divider: 0xDCE4EC, outline: 0x8494A5, control: 0xE6EDF5, alert: 0xB3261E,
+                                    accent: 0x0F58B3, button: 0x165DC3, code: 0xEFF5FC, divider: 0xDCE4EC, outline: 0x8494A5, control: 0xE6EDF5, alert: 0xB3261E,
                                     codeString: 0x1C6B45, codeNumber: 0x8A4B00, codeWord: 0x7A3391)
     public static let dark = Theme(page: 0x15191F, sidebar: 0x1C232C, field: 0x2A333E, selection: 0x2B4766, ink: 0xEFF3F7, secondary: 0xA9B5C2,
-                                   accent: 0x79B8FF, button: 0x1F6CCF, code: 0x1C2632, divider: 0x2D3540, outline: 0x6B7887, control: 0x303A46, alert: 0xFF9B90,
+                                   accent: 0x79B8FF, button: 0x1962C4, code: 0x1C2632, divider: 0x2D3540, outline: 0x6B7887, control: 0x303A46, alert: 0xFF9B90,
                                    codeString: 0x93D6AE, codeNumber: 0xF0BF80, codeWord: 0xD9AEEC)
+
+    #if os(macOS)
+    var type = MacType()
+    #else
+    var type: Font.Type { Font.self }
+    #endif
 
     /// Words and symbols on a blue button, in both.
     let onButton: UInt32 = 0xFFFFFF
+    let destructiveButton: UInt32 = 0xB3261E
     /// Scannable QR codes always use black on white, even in dark mode.
     public let qrDark: UInt32 = 0x000000
     public let qrLight: UInt32 = 0xFFFFFF
 }
 
 #if os(macOS)
-/// The type in DESIGN.md. Choose by what the words are for. `LookTests` keeps other sizes out of the views.
-extension Font {
-    static let message = Font.system(size: 13.5)
-    static let name = Font.system(size: 13.5, weight: .semibold)
-    /// A chat's title, and a heading inside a message.
-    static let heading = Font.system(size: 15, weight: .semibold)
-    static let panelTitle = Font.system(size: 18, weight: .semibold)
-    static let screenTitle = Font.system(size: 26, weight: .semibold)
-    /// The large field and button on a full screen.
-    static let screenControl = Font.system(size: 15)
-    static let control = Font.system(size: 13)
-    static let button = Font.system(size: 13, weight: .medium)
-    static let secondaryText = Font.system(size: 12)
-    /// Times, counts and the line between days.
-    static let detail = Font.system(size: 11)
-    static let code = Font.system(size: 12, design: .monospaced)
-
-    /// A symbol that is a button of its own.
-    static let toolSymbol = Font.system(size: 15)
-    /// A symbol beside words, or inside another control.
-    static let smallSymbol = Font.system(size: 10)
+/// SwiftUI doesn't connect Dynamic Type to Accessibility > Display > Text Size on Mac.
+/// Keep the system preference in one place and leave it untouched. A missing or
+/// unrecognized preference gives Hilltop its usual type.
+private extension UserDefaults {
+    @objc dynamic var FontSizeCategory: [String: String]? { dictionary(forKey: "FontSizeCategory") as? [String: String] }
 }
 
-extension NSFont {
-    /// The same as `Font.message`, for the box you write in.
-    static let message = NSFont.systemFont(ofSize: 13.5)
-    static let button = NSFont.systemFont(ofSize: 13, weight: .medium)
-    static let name = NSFont.systemFont(ofSize: 13.5, weight: .semibold)
-    static let heading = NSFont.systemFont(ofSize: 15, weight: .semibold)
-    static let code = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-    static let codeBold = NSFont.monospacedSystemFont(ofSize: 12, weight: .semibold)
-    /// The mark that opens a quote, beside its first line.
-    static let quoteMark = NSFont.systemFont(ofSize: 18, weight: .semibold)
+struct MacType: Equatable, Sendable {
+    let scale: CGFloat
+    init(category: String? = nil) {
+        let points: [String: CGFloat] = ["XXXS": 9, "XXS": 10, "XS": 11, "S": 12, "M": 13, "L": 14, "XL": 15,
+                                         "XXL": 16, "XXXL": 17, "AX1": 20, "AX2": 24, "AX3": 29, "AX4": 35, "AX5": 42]
+        scale = (points[category ?? ""] ?? 13) / 13
+    }
+
+    // SwiftUI can also supply an explicit size, for example in previews.
+    init(size: DynamicTypeSize, system: MacType) {
+        switch size {
+        case .xSmall: self.init(category: "XXS")
+        case .small: self.init(category: "XS")
+        case .medium: self.init(category: "S")
+        case .large: self = system
+        case .xLarge: self.init(category: "XL")
+        case .xxLarge: self.init(category: "XXL")
+        case .xxxLarge: self.init(category: "XXXL")
+        case .accessibility1: self.init(category: "AX1")
+        case .accessibility2: self.init(category: "AX2")
+        case .accessibility3: self.init(category: "AX3")
+        case .accessibility4: self.init(category: "AX4")
+        case .accessibility5: self.init(category: "AX5")
+        @unknown default: self = system
+        }
+    }
+
+    // Reading and writing use the full scale. Chrome grows more slowly at the extremes.
+    var chrome: CGFloat { scale.squareRoot() }
+    var sheetWidth: CGFloat { min(600, 420 * max(1, chrome)) }
+    var textSize: CGFloat { 13.5 * scale }
+    var lineSpacing: CGFloat { 3 * chrome }
+    var message: Font { .system(size: textSize) }
+    var name: Font { .system(size: textSize, weight: .semibold) }
+    var heading: Font { .system(size: 15 * scale, weight: .semibold) }
+    var panelTitle: Font { .system(size: 18 * chrome, weight: .semibold) }
+    var screenTitle: Font { .system(size: 26 * chrome, weight: .semibold) }
+    var screenControl: Font { .system(size: 15 * chrome) }
+    var control: Font { .system(size: 13 * chrome) }
+    var button: Font { .system(size: 13 * chrome, weight: .medium) }
+    var secondaryText: Font { .system(size: 12 * chrome) }
+    var detail: Font { .system(size: 11 * chrome) }
+    var code: Font { .system(size: 12 * scale, design: .monospaced) }
+    var formatSymbol: Font { .system(size: 13 * min(chrome, 1.2), weight: .medium) }
+    var toolSymbol: Font { .system(size: 15 * min(chrome, 1.35)) }
+    var smallSymbol: Font { .system(size: 10 * chrome) }
+
+    var writing: WritingLook.Fonts {
+        .init(message: .systemFont(ofSize: textSize), name: .systemFont(ofSize: textSize, weight: .semibold),
+              heading: .systemFont(ofSize: 15 * scale, weight: .semibold),
+              code: .monospacedSystemFont(ofSize: 12 * scale, weight: .regular),
+              codeBold: .monospacedSystemFont(ofSize: 12 * scale, weight: .semibold),
+              quoteMark: .systemFont(ofSize: 18 * scale, weight: .semibold), scale: scale, digit: 8)
+    }
 }
 #else
 /// The same names on the iPhone, as the system's text styles, so words follow the size someone chose.
@@ -89,10 +124,19 @@ extension WritingLook.Fonts {
 
 private struct ThemeKey: EnvironmentKey { static let defaultValue: Theme? = nil }
 extension EnvironmentValues {
+    #if os(macOS)
+    @Entry var macType = MacType()
+    #endif
     // Resolve at the point of use, including presentations with their own environment.
     // The Mac thread panel can still supply its own code background.
     var theme: Theme {
-        get { self[ThemeKey.self] ?? (colorScheme == .dark ? .dark : .light) }
+        get {
+            var palette = self[ThemeKey.self] ?? (colorScheme == .dark ? Theme.dark : .light)
+            #if os(macOS)
+            palette.type = macType
+            #endif
+            return palette
+        }
         set { self[ThemeKey.self] = newValue }
     }
 }
@@ -100,34 +144,65 @@ extension EnvironmentValues {
 /// Follows the window's appearance. Apply once at the top of a window.
 public struct Themed: ViewModifier {
     @Environment(\.theme) private var theme
+    #if os(macOS)
+    private static let accessibility = UserDefaults(suiteName: "com.apple.universalaccess") ?? .standard
+    @Environment(\.dynamicTypeSize) private var size
+    private var type: MacType { MacType(size: size, system: systemType) }
+    @State private var systemType = MacType(category: Self.accessibility.FontSizeCategory?["global"])
+    #endif
     public init() {}
     public func body(content: Content) -> some View {
         content.tint(Color(theme.accent))
+            #if os(macOS)
+            .font(type.control)
+            .environment(\.macType, type)
+            .onReceive(Self.accessibility.publisher(for: \.FontSizeCategory).receive(on: RunLoop.main)) { values in
+                systemType = MacType(category: values?["global"])
+            }
+            #endif
     }
 }
 
-#if os(iOS)
 /// These labels already use the secondary color when disabled. PlainButtonStyle dims them again.
 struct PressFeedback: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.8 : 1)
+        configuration.label.scaleEffect(configuration.isPressed ? 0.96 : 1)
     }
 }
-#endif
 
 /// The main action and its neighbours.
 struct ActionButton: ButtonStyle {
     @Environment(\.theme) private var theme
     @Environment(\.isEnabled) private var enabled
     var primary = true
+    var height: CGFloat = 32
+    var round = false
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.button)
+        let fill = configuration.role == .destructive ? theme.destructiveButton : theme.button
+        return configuration.label
+            .font(theme.type.button)
             .foregroundStyle(Color(primary && enabled ? theme.onButton : enabled ? theme.ink : theme.secondary))
-            .padding(.horizontal, 16).frame(height: 32)
-            .background(Color(primary && enabled ? theme.button : theme.control), in: Capsule())
-            .opacity(configuration.isPressed ? 0.8 : 1)
+            .padding(.horizontal, round ? 0 : 16).padding(.vertical, 6)
+            .frame(minWidth: round ? height : nil, minHeight: height)
+            .background(Color(primary && enabled ? fill : theme.control), in: Capsule())
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+    }
+}
+
+/// Keep the surface behind typed words stable, even over the welcome painting.
+struct FieldSurface: ViewModifier {
+    @Environment(\.theme) private var theme
+    @Environment(\.colorSchemeContrast) private var contrast
+    let focused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                Capsule().fill(Color(focused ? theme.accent : theme.outline))
+                Capsule().fill(Color(theme.field)).padding(focused || contrast == .increased ? 2 : 1)
+            }
+            .contentShape(Capsule())
     }
 }
 
@@ -136,18 +211,22 @@ struct PlainField: View {
     @Environment(\.theme) private var theme
     let label: String
     @Binding var text: String
+    var secure = false
     var axis: Axis = .horizontal
     var edge: HorizontalAlignment = .leading
     /// Nobody is typing, so a long line ends in an ellipsis.
     var resting = false
 
     var body: some View {
-        TextField("", text: $text, prompt: Text(""), axis: axis)
-            .textFieldStyle(.plain).multilineTextAlignment(edge == .trailing ? .trailing : .leading)
-            .accessibilityLabel(label).foregroundStyle(resting ? .clear : Color(theme.ink))
-            .background(alignment: Alignment(horizontal: edge, vertical: .top)) {
-                if text.isEmpty || resting { Text(text.isEmpty ? label : text).foregroundStyle(Color(text.isEmpty ? theme.secondary : theme.ink)).lineLimit(1).allowsHitTesting(false).accessibilityHidden(true) }
-            }
+        Group {
+            if secure { SecureField("", text: $text, prompt: Text("")) }
+            else { TextField("", text: $text, prompt: Text(""), axis: axis) }
+        }
+        .textFieldStyle(.plain).multilineTextAlignment(edge == .trailing ? .trailing : .leading)
+        .accessibilityLabel(label).foregroundStyle(resting ? .clear : Color(theme.ink))
+        .background(alignment: Alignment(horizontal: edge, vertical: .top)) {
+            if text.isEmpty || resting { Text(text.isEmpty ? label : text).foregroundStyle(Color(text.isEmpty ? theme.secondary : theme.ink)).lineLimit(1).allowsHitTesting(false).accessibilityHidden(true) }
+        }
     }
 }
 
@@ -198,7 +277,7 @@ struct ToolButton<Icon: View>: View {
 
     var body: some View {
         Button(action: action) {
-            icon.font(.toolSymbol).foregroundStyle(Color(theme.secondary)).frame(width: 28, height: 28).contentShape(Rectangle())
+            icon.font(theme.type.toolSymbol).foregroundStyle(Color(theme.secondary)).frame(width: 28, height: 28).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(label).accessibilityLabel(label)
     }
@@ -210,38 +289,26 @@ extension EnvironmentValues {
     public var offscreen: Bool { get { self[Offscreen.self] } set { self[Offscreen.self] = newValue } }
 }
 
+/// Glass can lighten a tint and dim a label in an inactive window. Keep the
+/// foreground and its fill together on primary and disabled buttons.
 struct FloatingButton: ViewModifier {
     @Environment(\.theme) private var theme
     @Environment(\.offscreen) private var offscreen
+    @Environment(\.isEnabled) private var enabled
     var primary = false
     var large = false
     var round = false
 
     @ViewBuilder func body(content: Content) -> some View {
-        styled(content).buttonBorderShape(round ? .circle : .automatic)
-    }
-    @ViewBuilder private func styled(_ content: Content) -> some View {
-        if #available(macOS 26, *), !offscreen {
-            if primary {
-                content.buttonStyle(.glassProminent).tint(Color(theme.button))
-            } else {
-                content.buttonStyle(.glass).foregroundStyle(Color(theme.ink))
-            }
+        #if os(macOS)
+        let height: CGFloat = large ? 44 : 36
+        #else
+        let height: CGFloat = round ? 44 : 50
+        #endif
+        if #available(macOS 26, *), !offscreen, enabled, !primary, round {
+            content.buttonStyle(.glass).buttonBorderShape(.circle).foregroundStyle(Color(theme.ink))
         } else {
-            content.buttonStyle(PlainCapsule(primary: primary, large: large, round: round))
-        }
-    }
-
-    private struct PlainCapsule: ButtonStyle {
-        @Environment(\.theme) private var theme
-        @Environment(\.isEnabled) private var enabled
-        let primary, large, round: Bool
-        func makeBody(configuration: Configuration) -> some View {
-            configuration.label
-                .foregroundStyle(Color(primary && enabled ? theme.onButton : enabled ? theme.ink : theme.secondary))
-                .padding(.horizontal, round ? 0 : 16).frame(width: round ? 36 : nil, height: large ? 44 : 36)
-                .background(Color(primary && enabled ? theme.button : theme.control), in: Capsule())
-                .opacity(configuration.isPressed ? 0.8 : 1)
+            content.buttonStyle(ActionButton(primary: primary, height: height, round: round))
         }
     }
 }

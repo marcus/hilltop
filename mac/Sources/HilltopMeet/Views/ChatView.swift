@@ -12,34 +12,38 @@ struct ChatView: View {
     var body: some View {
         VStack(spacing: 0) {
             ChatHeader(store: store, chat: chat).zIndex(1)
-            HStack(spacing: 0) {
-                VStack(spacing: 0) {
-                    ZStack {
-                        if empty {
-                            JustYou(store: store, chat: chat).frame(maxWidth: .infinity, maxHeight: .infinity)
-                        } else {
-                            Transcript(store: store, chat: chat).transition(motion.rise)
+            GeometryReader { space in
+                let bounds = ThreadWidth(available: space.size.width)
+                HStack(spacing: 0) {
+                    VStack(spacing: 0) {
+                        ZStack {
+                            if empty {
+                                JustYou(store: store, chat: chat).frame(maxWidth: .infinity, maxHeight: .infinity)
+                            } else {
+                                Transcript(store: store, chat: chat).transition(motion.rise)
+                            }
+                        }
+                        .animation(motion.quick, value: empty)
+                        if chat.isActive { Composer(store: store, chat: chat) } else { Ended(store: store, chat: chat) }
+                    }
+                    .frame(maxWidth: .infinity)
+                    // Beside a thread, each takes what is dropped on it.
+                    .overlay { if chat.isActive, store.thread != nil { DropArea(store: store) } }
+                    .clipped()
+                    // Each slides in whole. Without the groups, menus and the formatting buttons get there first.
+                    ZStack(alignment: .trailing) {
+                        if let thread = store.thread {
+                            ThreadPanel(store: store, chat: chat, thread: thread, bounds: bounds)
+                                .geometryGroup().transition(.move(edge: .trailing))
+                        } else if store.showsInfo {
+                            InfoPanel(store: store, chat: chat).geometryGroup().transition(.move(edge: .trailing))
                         }
                     }
-                    .animation(motion.quick, value: empty)
-                    if chat.isActive { Composer(store: store, chat: chat) } else { Ended(store: store, chat: chat) }
                 }
-                .frame(maxWidth: .infinity)
-                // Beside a thread, each takes what is dropped on it.
-                .overlay { if chat.isActive, store.thread != nil { DropArea(store: store) } }
+                .animation(motion.slide, value: store.showsInfo)
+                .animation(motion.slide, value: store.thread == nil)
                 .clipped()
-                // Each slides in whole. Without the groups, menus and the formatting buttons get there first.
-                ZStack(alignment: .trailing) {
-                    if let thread = store.thread {
-                        ThreadPanel(store: store, chat: chat, thread: thread).geometryGroup().transition(.move(edge: .trailing))
-                    } else if store.showsInfo {
-                        InfoPanel(store: store, chat: chat).geometryGroup().transition(.move(edge: .trailing))
-                    }
-                }
             }
-            .animation(motion.slide, value: store.showsInfo)
-            .animation(motion.slide, value: store.thread == nil)
-            .clipped()
         }
         .frame(maxWidth: .infinity).background(Color(theme.page))
         .overlay { if chat.isActive, store.thread == nil { DropArea(store: store) } }
@@ -81,7 +85,7 @@ struct Transcript: View {
                 if !atBottom {
                     let new = thread == nil ? chat.unread > 0 : talk.first?.replies?.isUnread == true, label = new ? "New Messages" : "Latest"
                     Button { list.toEnd() } label: {
-                        Image(systemName: "arrow.down").font(.toolSymbol.weight(.semibold))
+                        Image(systemName: "arrow.down").font(theme.type.toolSymbol.weight(.semibold))
                     }
                     .controlSize(.large).modifier(FloatingButton(primary: new, round: true))
                     .accessibilityLabel(label).help(label).padding(.trailing, Metrics.side).padding(.bottom, 8)
@@ -130,7 +134,7 @@ struct Transcript: View {
             if let top = talk.dropFirst(thread == nil ? 0 : 1).first?.id { list.hold(top) }
             Task { await store.loadEarlier(place) }
         }
-        .buttonStyle(.plain).font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.accent)).frame(maxWidth: .infinity).padding(.top, 10)
+        .buttonStyle(.plain).font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(theme.accent)).frame(maxWidth: .infinity).padding(.top, 10)
     }
 
     @ViewBuilder private func row(_ message: Message, _ before: Message?) -> some View {
@@ -152,7 +156,7 @@ struct Transcript: View {
     private func divider(_ text: String, accent: Bool = false) -> some View {
         HStack(spacing: 10) {
             Color(theme.divider).frame(height: 1)
-            Text(text).font(.detail.weight(.medium)).foregroundStyle(Color(accent ? theme.accent : theme.secondary))
+            Text(text).font(theme.type.detail.weight(.medium)).foregroundStyle(Color(accent ? theme.accent : theme.secondary))
             Color(theme.divider).frame(height: 1)
         }.padding(.top, 16)
     }
@@ -193,15 +197,15 @@ private struct ChatHeader: View {
             VStack(alignment: .leading, spacing: 1) {
                 Button { store.showsInfo.toggle() } label: {
                     HStack(spacing: 5) {
-                        Text(chat.title).font(.heading).foregroundStyle(Color(theme.ink))
+                        Text(chat.title).font(theme.type.heading).foregroundStyle(Color(theme.ink))
                         if chat.isActive && chat.automaticTitle == true {
-                            Image(systemName: "pencil").font(.secondaryText).foregroundStyle(Color(theme.secondary))
+                            Image(systemName: "pencil").font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
                         }
                     }
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(.isHeader)
                 .help(chat.isActive ? "Name this chat in Chat Info" : "Chat Info")
-                if chat.automaticTitle != true { Text(chat.memberNames).font(.secondaryText).foregroundStyle(Color(theme.secondary)) }
+                if chat.automaticTitle != true { Text(chat.memberNames).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)) }
             }.lineLimit(1).layoutPriority(1)
             Spacer(minLength: 0)
             // Keep the icons available when a long list of names needs truncation.
@@ -219,7 +223,7 @@ private struct ChatHeader: View {
                 ToolButton("Chat Info", icon: ChatSymbol.info) { store.showsInfo.toggle() }.accessibilityAddTraits(store.showsInfo ? .isSelected : [])
             }
         }
-        .padding(.leading, Metrics.side).padding(.trailing, 16).frame(height: Metrics.header)
+        .padding(.leading, Metrics.side).padding(.trailing, 16).padding(.vertical, 8).frame(minHeight: Metrics.header)
     }
 }
 
@@ -235,7 +239,7 @@ private struct SeenBy: View {
                     ForEach(atOnce: members.prefix(most)) { MemberIcon($0, in: chat, size: 16) }
                     if members.count > most { Text(most == 0 ? "\(members.count)" : "+\(members.count - most)") }
                 }
-                .font(.detail).foregroundStyle(Color(theme.secondary)).lineLimit(1).fixedSize()
+                .font(theme.type.detail).foregroundStyle(Color(theme.secondary)).lineLimit(1).fixedSize()
             }
         }
         .accessibilityElement(children: .ignore).accessibilityLabel("Seen by \(members.map(\.name).formatted(.list(type: .and)))")
@@ -249,13 +253,13 @@ private struct JustYou: View {
     @Bindable var store: ChatStore
     let chat: Chat
     var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 20) {
             if let me = chat.me { MemberIcon(me, in: chat, size: 72) }
-            Text("It’s just you here").font(.panelTitle)
+            Text("It’s just you here").font(theme.type.panelTitle).multilineTextAlignment(.center)
                 .foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) { actions }
-                VStack(spacing: 10) { actions }
+                VStack(spacing: 12) { actions }
             }
         }.padding(.bottom, 20)
     }
@@ -267,9 +271,9 @@ private struct JustYou: View {
 
     private func button(_ title: String, _ kind: ChatStore.AddPopover) -> some View {
         Button { store.adding = kind } label: {
-            Text(title).font(.button).frame(width: 110)
+            Text(title).font(theme.type.button).frame(minWidth: 112)
         }
-        .controlSize(.large).modifier(FloatingButton())
+        .controlSize(.large).modifier(FloatingButton(primary: kind == .invite))
             .popover(isPresented: Binding { store.adding == kind } set: { if !$0, store.adding == kind { store.adding = nil } }, arrowEdge: .bottom) {
                 AddPopover(store: store, chat: chat, showing: kind).modifier(Themed())
             }
@@ -291,7 +295,7 @@ private struct Ended: View {
     }
 
     private var note: some View {
-        Text(chat.note ?? "You’re no longer in this chat.").font(.control).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true)
+        Text(chat.note ?? "You’re no longer in this chat.").font(theme.type.control).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true)
     }
     private var delete: some View { Button("Delete Chat") { Task { await store.forget() } }.buttonStyle(ActionButton(primary: false)).fixedSize() }
 }

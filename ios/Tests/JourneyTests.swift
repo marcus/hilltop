@@ -78,10 +78,15 @@ import XCTest
         row.tap()
         appears(box, "the chat, not the thread")
 
-        // Agents can be paused in Chat Info and resumed above the message box.
+        // Pause at the keyboard. Chat Info follows, and either control can resume.
+        tap(app.buttons["Pause Agents"])
+        appears(app.buttons["Resume Agents"], "paused beside Send")
         app.navigationBars.buttons["Chat Info"].firstMatch.tap()
         let pause = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Pause Agents'")).firstMatch
         appears(pause, "the pause switch")
+        XCTAssertEqual(pause.value as? String, "1")
+        pause.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertEqual(pause.value as? String, "0")
         pause.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         app.buttons["Close Chat Info"].tap()
         hears("Sam paused agents")

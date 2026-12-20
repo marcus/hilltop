@@ -30,7 +30,7 @@ struct PictureViewer: View {
                 } else {
                     Color(theme.code).overlay {
                         if let image { Image(decorative: image, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill) }
-                        else if let problem { Text(problem).font(.control).foregroundStyle(Color(theme.secondary)).padding() }
+                        else if let problem { Text(problem).font(theme.type.control).foregroundStyle(Color(theme.secondary)).padding() }
                         else { Wait(fraction: nil, show: true) }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: open ? 0 : 12, style: .continuous))
@@ -89,9 +89,9 @@ struct PictureViewer: View {
     private var controls: some View {
         ZStack {
             VStack(spacing: 1) {
-                Text(file.name).font(.button).foregroundStyle(Color(theme.ink)).truncationMode(.middle)
+                Text(file.name).font(theme.type.button).foregroundStyle(Color(theme.ink)).truncationMode(.middle)
                 Text([message.from?.isMe == true ? "You" : message.from?.name, ChatTime.brief(message.date, now: store.now())].compactMap { $0 }.joined(separator: ", "))
-                    .font(.detail).foregroundStyle(Color(theme.secondary))
+                    .font(theme.type.detail).foregroundStyle(Color(theme.secondary))
             }
             .lineLimit(1).padding(.horizontal, 150).frame(height: 56).frame(maxHeight: .infinity, alignment: .top)
             HStack(spacing: 4) {
@@ -111,7 +111,7 @@ struct PictureViewer: View {
     @ViewBuilder private func step(_ by: Int, _ label: String, _ symbol: String) -> some View {
         let all = store.gallery
         if let i = all.firstIndex(where: { $0.file.id == file.id && $0.message.id == message.id }), all.indices.contains(i + by) {
-            Button { store.viewNext(by) } label: { Image(systemName: symbol).font(.toolSymbol.weight(.semibold)).frame(width: 16, height: 16) }
+            Button { store.viewNext(by) } label: { Image(systemName: symbol).font(theme.type.toolSymbol.weight(.semibold)).frame(width: 16, height: 16) }
                 .controlSize(.large).modifier(FloatingButton(round: true)).help(label).accessibilityLabel(label)
         }
     }

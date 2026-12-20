@@ -7,6 +7,11 @@ struct MessageText: View {
     let names: [String]
 
     @Environment(\.inThread) private var thread
+    #if os(macOS)
+    private var scale: CGFloat { theme.type.scale }
+    #else
+    @ScaledMetric private var scale: CGFloat = 1
+    #endif
     /// A thread has no reply arrow to stand clear of.
     private var beside: CGFloat { thread == nil ? Metrics.beside : 0 }
 
@@ -16,7 +21,7 @@ struct MessageText: View {
             // As it was written, when drawing all of it would hold up the app.
             if blocks.reduce(0, { $0 + $1.pieces }) > MessageBlock.mostPieces { Text(text).fixedSize(horizontal: false, vertical: true) } else { drawn(blocks) }
         }
-        .font(.message).foregroundStyle(Color(theme.ink)).textSelection(.enabled)
+        .font(theme.type.message).foregroundStyle(Color(theme.ink)).textSelection(.enabled)
         .environment(\.openURL, OpenURLAction { Links.opens($0) ? .systemAction : .discarded })
     }
 
@@ -24,11 +29,11 @@ struct MessageText: View {
         VStack(alignment: .leading, spacing: 7) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 switch block {
-                case .heading(let t): Words(text: t, names: names).font(.heading)
+                case .heading(let t): Words(text: t, names: names).font(theme.type.heading)
                 case .paragraph(let t): Words(text: t, names: names)
                 case .quote(let t):
                     HStack(alignment: .firstTextBaseline, spacing: 0) {
-                        Text("“").font(.panelTitle).frame(width: 16, height: 14, alignment: .leading).accessibilityHidden(true)
+                        Text("“").font(theme.type.panelTitle).frame(minWidth: 16 * scale, alignment: .leading).accessibilityHidden(true)
                         Words(text: t, names: names)
                     }.foregroundStyle(Color(theme.secondary))
                 case .list(let items):
@@ -36,9 +41,9 @@ struct MessageText: View {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text(item.marker).monospacedDigit().foregroundStyle(Color(theme.secondary)).frame(width: CGFloat(widest) * 8, alignment: .trailing)
+                                Text(item.marker).monospacedDigit().foregroundStyle(Color(theme.secondary)).frame(width: CGFloat(widest) * 9 * scale, alignment: .trailing)
                                 Words(text: item.text, names: names)
-                            }.padding(.leading, CGFloat(item.depth) * 16)
+                            }.padding(.leading, CGFloat(item.depth) * 16 * scale)
                         }
                     }
                 case .code(let code, let language): CodeBlock(code: code, language: language).padding(.trailing, beside)
@@ -61,7 +66,12 @@ struct Words: View {
         let links = words.runs[\.link].compactMap { link, range in link.map { (String(words[range].characters), Links.shown($0)) } }
         // Where each link goes, unless the words already say so.
         let places = links.filter { $0.0 != $0.1 }.map { links.count == 1 ? $0.1 : "\($0.0): \($0.1)" }.joined(separator: "\n")
-        Text(words).lineSpacing(3).fixedSize(horizontal: false, vertical: true).modifier(Tip(text: places))
+        #if os(macOS)
+        let spacing = theme.type.lineSpacing
+        #else
+        let spacing: CGFloat = 3
+        #endif
+        Text(words).lineSpacing(spacing).fixedSize(horizontal: false, vertical: true).modifier(Tip(text: places))
     }
 
     private var shown: AttributedString {
@@ -72,7 +82,7 @@ struct Words: View {
             let opens = link.map(Links.opens) ?? false
             for run in source[range].runs {
                 var part = AttributedString(source[run.range])
-                if run.inlinePresentationIntent?.contains(.code) == true { part.font = .code; part.backgroundColor = Color(theme.code) }
+                if run.inlinePresentationIntent?.contains(.code) == true { part.font = theme.type.code; part.backgroundColor = Color(theme.code) }
                 if opens { part.foregroundColor = Color(theme.accent) } else { part.link = nil }
                 s += part
             }
@@ -82,7 +92,7 @@ struct Words: View {
         for name in names where !name.isEmpty {
             var from = s.startIndex
             while let r = s[from...].range(of: "@\(name)", options: .caseInsensitive) {
-                s[r].foregroundColor = Color(theme.accent); s[r].font = .name
+                s[r].foregroundColor = Color(theme.accent); s[r].font = theme.type.name
                 from = r.upperBound
             }
         }
@@ -105,7 +115,7 @@ struct CodeBlock: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            Coloring(code: code, language: language).font(.code).lineSpacing(2).fixedSize().padding(.horizontal, 14).padding(.vertical, 9)
+            Coloring(code: code, language: language).font(theme.type.code).lineSpacing(2).fixedSize().padding(.horizontal, 14).padding(.vertical, 9)
         }
         .background(Color(theme.code), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(alignment: .topTrailing) {
@@ -161,7 +171,7 @@ struct MessageTable: View {
 
     private func grid(_ widest: CGFloat?) -> some View {
         Grid(alignment: .topLeading, horizontalSpacing: 20, verticalSpacing: 6) {
-            row(table.header, widest).font(.name)
+            row(table.header, widest).font(theme.type.name)
             ForEach(atOnce: table.rows) { cells in
                 Rectangle().fill(Color(theme.divider)).frame(height: 1).gridCellUnsizedAxes(.horizontal)
                 row(cells, widest)

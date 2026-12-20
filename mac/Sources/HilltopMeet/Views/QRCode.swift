@@ -35,7 +35,7 @@ public struct QRCodeView: View {
                 #endif
             } else {
                 Image(systemName: "qrcode")
-                    .font(.screenTitle)
+                    .font(theme.type.screenTitle)
                     .foregroundStyle(Color(theme.qrDark))
             }
         }

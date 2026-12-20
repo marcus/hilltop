@@ -76,9 +76,9 @@ private struct MemberTip: View {
 
     private var label: some View {
         VStack(spacing: 2) {
-            Text(member.name).font(.control.weight(.semibold)).foregroundStyle(Color(theme.ink))
+            Text(member.name).font(theme.type.control.weight(.semibold)).foregroundStyle(Color(theme.ink))
             if let detail = member.isMe ? "You" : member.isMyAgent ? "Your agent" : member.ownership {
-                Text(detail).font(.secondaryText).foregroundStyle(Color(theme.secondary))
+                Text(detail).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
             }
         }
         .multilineTextAlignment(.center)

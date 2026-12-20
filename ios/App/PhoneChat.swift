@@ -149,7 +149,7 @@ struct Transcript: View {
                         let new = thread == nil ? chat.unread > 0 : talk.first?.replies?.isUnread == true
                         Button(new ? "New Messages" : "Latest", systemImage: "arrow.down") { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
                             .labelStyle(.iconOnly).font(.toolSymbol).buttonBorderShape(.circle).controlSize(.large)
-                            .modifier(FloatingButton(primary: new))
+                            .modifier(FloatingButton(primary: new, round: true))
                             .padding(.trailing, 12).padding(.bottom, 8).transition(motion.rise)
                     }
                 }.animation(motion.quick, value: atBottom)
