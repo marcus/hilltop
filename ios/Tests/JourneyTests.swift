@@ -19,6 +19,7 @@ import XCTest
 
     func testJoinTalkLeaveAndComeBack() throws {
         continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
         let given = ProcessInfo.processInfo.environment
         guard let link = given["HILLTOP_LINK"], let server = given["HILLTOP_USE_SERVER"] else { throw XCTSkip("Run this with scripts/live-check.sh") }
         app.launchEnvironment["HILLTOP_USE_SERVER"] = server

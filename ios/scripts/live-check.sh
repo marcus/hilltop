@@ -33,7 +33,7 @@ pgrep -xq Simulator || export TEST_RUNNER_HILLTOP_PASTE=1
 status=0
 TEST_RUNNER_HILLTOP_LINK=$(cat "$work/link") TEST_RUNNER_HILLTOP_USE_SERVER=$server \
     xcodebuild test -project Hilltop.xcodeproj -scheme Journey -destination "platform=iOS Simulator,id=$id" \
-    -derivedDataPath "$made" -resultBundlePath "$work/result.xcresult" -jobs "${JOBS:-6}" -quiet || status=$?
+    -derivedDataPath "$made" -resultBundlePath "$work/result.xcresult" -jobs "${JOBS:-6}" ${ONLY:+-only-testing:Journey/JourneyTests/$ONLY} -quiet || status=$?
 cat "$work/robin.out"
 [ $status = 0 ] || xcrun xcresulttool get test-results tests --path "$work/result.xcresult" 2>/dev/null | python3 -c '
 import json, sys
