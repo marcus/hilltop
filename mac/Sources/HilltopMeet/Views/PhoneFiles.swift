@@ -52,7 +52,13 @@ extension ChatStore {
             let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }?.keyWindow
             var top = window?.rootViewController
             while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
-            top?.present(UIActivityViewController(activityItems: [url], applicationActivities: nil), animated: true)
+            let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            // An iPad shows it as a popover, and that needs a place to point at. Without one it stops the app.
+            if let view = top?.view {
+                sheet.popoverPresentationController?.sourceView = view
+                sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.minX + 40, y: view.safeAreaInsets.top + 40, width: 1, height: 1)
+            }
+            top?.present(sheet, animated: true)
         }
     }
     /// The fresh copy that is on screen, not the file someone else made. That one is for sharing.
