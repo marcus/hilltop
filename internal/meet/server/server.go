@@ -82,6 +82,8 @@ func (s *Server) Handler() http.Handler {
 		}
 		s.reply(w, h, nil)
 	})
+	mux.HandleFunc("GET /join", joinPage)
+	mux.HandleFunc("GET /join/{$}", joinPage)
 	mux.HandleFunc("POST /v1/accounts", s.createAccount)
 	mux.HandleFunc("GET /v1/accounts/login-params", s.loginParams)
 	mux.HandleFunc("POST /v1/accounts/login", s.login)

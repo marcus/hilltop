@@ -53,6 +53,14 @@ done
 
 Then open a link from a different network. If that is refused too, the flag is missing.
 
+## The join page
+
+A link to your server looks like `https://chat.example.com/join#…`. When someone opens one in a browser, the server answers `/join` with a small page of its own. It offers **Open in Hilltop**, a button that copies the link, and a way to get the app. There is nothing to set up, and it is the same on a closed server.
+
+The part after `#` lets whoever has it into the chat. The browser never sends it to the server. The page works on it only in the browser, loads nothing from anywhere and stores nothing.
+
+If your proxy sends only `/v1/` to the server, send `/join` and `/join/` too. To show a page of your own, have the proxy answer both itself. The server then never sees the request.
+
 ## A server for people you know
 
 Anyone who has a server's address can start a chat or an account on it. Limits against abuse are all that hold a stranger back. To keep a server for your own people, add `--closed`:
