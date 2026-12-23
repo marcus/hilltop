@@ -386,9 +386,10 @@ public final class ChatStore {
         }
     }
     /// A message takes the place of the sign that it was coming, in one step. The command says the same a moment later.
-    private func answered(by m: Message) {
-        guard let i = chats.firstIndex(where: { $0.id == m.chat }), let after = chats[i].dropping({ $0.id == m.from?.id && $1.isAnswered(by: m) }) else { return }
+    private func answered(by m: Message) -> Bool {
+        guard let i = chats.firstIndex(where: { $0.id == m.chat }), let after = chats[i].dropping({ $0.id == m.from?.id && $1.isAnswered(by: m) }) else { return false }
         chats[i] = after
+        return true
     }
 
     private func received(_ m: Message, in place: String) {
@@ -405,9 +406,11 @@ public final class ChatStore {
     }
     func insert(_ m: Message) {
         files.arrived(m)
-        if m.isTalk, !messages.values.contains(where: { $0.contains { $0.id == m.id } }) { answered(by: m) }
+        let expected = m.isTalk && !messages.values.contains(where: { $0.contains { $0.id == m.id } }) && answered(by: m)
         if m.showsInChat { insert(m, in: m.chat) }
         if m.isTalk { insert(m, in: Self.place(m.chat, m.threadID)) }
+        // The icon and name are on screen already, so they don’t fade in once more.
+        if expected, arrival?.id == m.id { arrival = nil }
     }
     private func insert(_ m: Message, in place: String) {
         // What isn't loaded is read whole when it is opened.

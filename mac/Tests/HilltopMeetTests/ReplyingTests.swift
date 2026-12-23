@@ -97,7 +97,7 @@ import XCTest
         await arrives("a4", "k1", inChat: false, from: finch)
         XCTAssertEqual(names(store, "k1"), []); XCTAssertEqual(names(store), ["Finch", "Juniper"])
         await arrives("a5", nil, inChat: true, from: finch)
-        XCTAssertEqual(names(store), ["Juniper"])
+        XCTAssertEqual(names(store), ["Juniper"]); XCTAssertNotEqual(store.arrival?.id, "a5", "it is there at once, in the same place")
         // One that is here already, and is only now sent or seen, says nothing about the next.
         try await source.expect(replyFrom: finch, in: "kart")
         await wait("again") { self.names(store) == ["Finch", "Juniper"] }
