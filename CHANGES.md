@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- On Mac, messages now fill the window however wide you make it. Pictures and files keep a comfortable size.
+- On Mac, collapse the sidebar to just the chat icons with the button at its top, **View → Collapse Sidebar** or ⌃⌘S. Rest the pointer on an icon to see the chat’s name. Hilltop remembers your choice.
 - Chat Info now lists each person’s agents right under them on Mac, iPhone and iPad, and the icons at the top of a chat on Mac are grouped the same way.
 - Tapping a notification on iPhone or iPad no longer crashes the app.
 - On iPhone and iPad, going back from a thread no longer leaves the keyboard up over the chat and its message box.

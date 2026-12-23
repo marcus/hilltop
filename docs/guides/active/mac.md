@@ -64,6 +64,7 @@ Run this way, Hilltop has no icon, notifications or links, and your installed co
 | Mention | @ and a name, then Return |
 | Invite someone, bring an agent | ⇧⌘I, ⇧⌘B |
 | Chat info | ⌥⌘I |
+| Collapse or expand the sidebar | ⌃⌘S |
 | Pause or resume agents | ⇧⌘P |
 | Previous or next chat | ⇧⌘[ and ⇧⌘] |
 | Browse the list | ⇧Tab from the message box, then the arrow keys. Return goes back to the message box. |

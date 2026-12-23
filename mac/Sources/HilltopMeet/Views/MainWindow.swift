@@ -63,6 +63,7 @@ public struct MainWindow: View {
                 } else { Color(theme.page) }
             }
             .animation(motion.quick, value: store.selection)
+            .animation(motion.slide, value: store.keep.sidebarCollapsed)
         }
     }
 }
@@ -84,6 +85,14 @@ public struct ChatCommands: Commands {
             // It replaces Close too, so that comes back with it.
             Button("Close") { NSApp.keyWindow?.performClose(nil) }.keyboardShortcut("w")
             Button("Save to Downloads") { if let (message, file) = store.viewed { store.saveToDownloads(file, of: message) } }.keyboardShortcut("s").disabled(store.viewed == nil)
+        }
+        CommandGroup(before: .sidebar) {
+            Button(store.keep.sidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar") {
+                openWindow(id: "main")
+                store.keep.sidebarCollapsed.toggle()
+            }
+            .keyboardShortcut("s", modifiers: [.command, .control])
+            .disabled(store.phase != .ready || store.isNew || store.joining != nil)
         }
         CommandMenu("Chat") {
             Button("Attach Files…") { openWindow(id: "main"); store.chooseFiles() }.keyboardShortcut("a", modifiers: [.command, .shift]).disabled(!active)

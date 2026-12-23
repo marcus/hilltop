@@ -19,7 +19,7 @@ This applies to everything someone sees: the Mac app, the iPhone app, the websit
 - Everything sits on a 4 point grid. Use 4, 8, 12, 16, 20 and 24. Text, icons and columns align exactly.
 - Use space first, then type, then color. A divider or a border comes last. **Never put a box inside a box.** Take the inner one away, and if the order still reads, leave it out.
 - **No colored stripe or rounded border along the left edge** of anything, including quotes, threads and alerts.
-- Everyone speaks from the same column, with no bubbles. Icon 38, gutter 12, text at most 600 wide. On the iPhone the icon is 36 and the text fills the width.
+- Everyone speaks from the same column, with no bubbles. Icon 38, gutter 12, and the text fills the width. Pictures stop at 600 wide. On the iPhone the icon is 36.
 - Messages from one person in a row share an icon and a name.
 - A panel beside the chat, such as Chat Info or a thread, makes room by moving the chat. Only one is open at a time.
 - Nothing jumps. Reserve the size of an image before it arrives. Hover controls never move text. A button that opens a menu stays where it was, so the same spot closes it.
@@ -76,7 +76,7 @@ Motion shows where something came from or where it went. It's short and can be i
 
 ## The main pieces
 
-**Sidebar.** Two icons, the chat's name, the time and the last thing said. Unread is a heavier line and a blue dot. Pinned chats come first.
+**Sidebar.** Two icons, the chat's name, the time and the last thing said. Unread is a heavier line and a blue dot. Pinned chats come first. On the Mac it collapses to the icons alone, 96 wide so the window’s own buttons fit above them. The name shows when the pointer rests on a chat, the dot sits at the icon’s corner, and a short line follows the pinned chats.
 
 **Message.** Name, whose agent, time, then the words. Formatting is drawn, so nobody sees Markdown symbols or a file path in a finished message. Code has its own background, its own sideways scroll and a Copy button when you point at it. Pictures show as pictures, at their own shape.
 

@@ -155,6 +155,7 @@ public final class ChatStore {
     public var unreadTotal: Int { chats.filter(\.isActive).reduce(0) { $0 + max($1.unread, $1.markedUnread == true ? 1 : 0) } }
     public var isOffline: Bool { !offlineServers.isEmpty }
     var visibleChats: [Chat] {
+        if keep.sidebarCollapsed { return chats }
         let q = search.trimmingCharacters(in: .whitespaces)
         return q.isEmpty ? chats : chats.filter { c in
             c.title.localizedCaseInsensitiveContains(q) || c.members.contains { $0.name.localizedCaseInsensitiveContains(q) }

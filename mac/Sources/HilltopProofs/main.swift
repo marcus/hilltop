@@ -200,7 +200,8 @@ import SwiftUI
     let devs = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--devices"
     let devLink = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--device-link"
     let groupFlag = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--grouping"
-    guard CommandLine.arguments.count == 2 || valley || people || settings || pausing || files || threading || words || coming || devs || devLink || groupFlag else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --paused | --files | --threads | --writing | --replying | --devices | --device-link]"); exit(2) }
+    let layoutProof = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--layout"
+    guard CommandLine.arguments.count == 2 || valley || people || settings || pausing || files || threading || words || coming || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --paused | --files | --threads | --writing | --replying | --devices | --device-link | --layout]"); exit(2) }
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
@@ -214,6 +215,7 @@ import SwiftUI
     if coming { try await replying(to: out); exit(0) }
     if devs { try await devices(to: out); exit(0) }
     if devLink { try await deviceLink(to: out); exit(0) }
+    if layoutProof { try await layout(to: out); exit(0) }
 
     let first = await store(SampleSource())
     first.keep.icon = "bird-3"

@@ -33,7 +33,7 @@ struct ReplyingRow: View {
                     VStack(alignment: .leading, spacing: Self.spacing) {
                         ViewThatFits(in: .horizontal) { byline(names, ownership); byline(names); byline(members[0].name, members.count > 1 ? "+\(members.count - 1)" : nil) }.lineLimit(1)
                         dots
-                    }.frame(maxWidth: Metrics.measure, alignment: .leading)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
