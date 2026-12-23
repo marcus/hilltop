@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -247,7 +248,10 @@ func TestReactionsAreQuiet(t *testing.T) {
 		}
 	}
 	reply := must(robin.Send(ctx, chat, "Juniper", "Moss Hill", first.ID))
-	for person.next(700*time.Millisecond) != nil {
+	for w := (*Wake)(nil); w == nil || !strings.Contains(texts(w.Messages), "Moss Hill"); {
+		if w = person.next(10 * time.Second); w == nil {
+			t.Fatal("Robin is not told of Juniper's answer")
+		}
 	}
 	must(robin.CatchUp(ctx, chat, "", false, 0))
 	must(robin.CatchUp(ctx, chat, "Juniper", false, 0))
@@ -656,16 +660,18 @@ func TestAChatEndsUnderAReaction(t *testing.T) {
 	}
 }
 
-// blind is a profile that cannot be read once told so.
+// blind is a profile where the one look React takes by itself fails, which is
+// for what became of the reaction. Everything else reads as ever.
 type blind struct {
 	Store
-	on *bool
+	looks *int
 }
 
 var errBlind = fail("failed", "The profile cannot be read.")
 
 func (b blind) View(fn func(*sql.Tx) error) error {
-	if *b.on {
+	if pc, _, _, _ := runtime.Caller(1); strings.HasSuffix(runtime.FuncForPC(pc).Name(), "(*Client).React") {
+		*b.looks++
 		return errBlind
 	}
 	return b.Store.View(fn)
@@ -676,11 +682,10 @@ func TestAReactionThatCannotBeLookedUp(t *testing.T) {
 	_, robin, sam, chat := kart(t)
 	m := must(robin.Send(ctx, chat, "", "Laps?", ""))
 	sam.Sync(ctx, chat)
-	on := false
-	sam.Store = blind{sam.Store, &on}
-	sam.HTTP = &http.Client{Transport: &onPost{do: func() { on = true }}}
-	if got, err := sam.React(ctx, chat, "", m.ID, "👍", false); err != errBlind {
-		t.Fatalf("%+v, %v", got, err)
+	looks := 0
+	sam.Store = blind{sam.Store, &looks}
+	if got, err := sam.React(ctx, chat, "", m.ID, "👍", false); err != errBlind || looks != 1 {
+		t.Fatalf("%+v, %v, after %d looks", got, err, looks)
 	}
 }
 
