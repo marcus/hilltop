@@ -80,6 +80,15 @@ class Apple:
         return {'id': b['id'], 'version': more.get('preReleaseVersions', {}).get('version'), 'build': a['version'], 'state': a['processingState'],
                 'inside': beta.get('internalBuildState'), 'outside': beta.get('externalBuildState'), 'expires': a.get('expirationDate')}
 
+    def crashes(self, app, limit=10):
+        rows = self.get(f'/v1/apps/{app}/betaFeedbackCrashSubmissions', limit=limit).get('data', [])
+        out = []
+        for r in rows:
+            a = r.get('attributes', {})
+            log = self.get(f'/v1/betaFeedbackCrashSubmissions/{r["id"]}/crashLog').get('data', {}).get('attributes', {}).get('logText', '')
+            out.append({'id': r['id'], 'at': a.get('createdDate'), 'device': a.get('deviceModel'), 'os': a.get('osVersion'), 'comment': a.get('comment'), 'log': log})
+        return out
+
     # Signing
 
     def profile(self, bundle, name, certificate):
@@ -322,7 +331,7 @@ def release(config, dry):
 
 def main():
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ask.add_argument('--dry-run', action='store_true'); ask.add_argument('--status', action='store_true')
+    ask.add_argument('--dry-run', action='store_true'); ask.add_argument('--status', action='store_true'); ask.add_argument('--crashes', action='store_true', help='Print recent TestFlight crash reports as JSON')
     ask.add_argument('--mac-profile', metavar='PATH', help='Write the Developer ID provisioning profile for Mac builds')
     a = ask.parse_args()
     signal.signal(signal.SIGTERM, signal.default_int_handler)  # being stopped puts everything back too
@@ -341,6 +350,9 @@ def main():
         elif a.status:
             apple = Apple(settings); b = apple.build(apple.app())
             print(json.dumps({'ok': True, 'newest': b and {k: v for k, v in b.items() if k != 'id'}}))
+        elif a.crashes:
+            apple = Apple(settings)
+            print(json.dumps({'ok': True, 'crashes': apple.crashes(apple.app())}, ensure_ascii=False))
         else: print(json.dumps(release(config, a.dry_run), ensure_ascii=False))
     except (Stop, KeyboardInterrupt) as e:
         stop_children()

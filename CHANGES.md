@@ -4,6 +4,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- Tapping a notification on iPhone or iPad no longer crashes the app.
 - On iPhone and iPad, going back from a thread no longer leaves the keyboard up over the chat and its message box.
 
 ## 0.15.7 · December 23, 2026
