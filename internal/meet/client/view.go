@@ -93,6 +93,10 @@ type Message struct {
 	Pending bool     `json:"pending,omitempty"`
 	Failed  string   `json:"failed,omitempty"`
 	SeenBy  []string `json:"seen_by,omitempty"`
+	// Reactions are the emoji on it, the first put there first. ReactionsPending
+	// is true while a change made here has still to be sent.
+	Reactions        []Reaction `json:"reactions,omitempty"`
+	ReactionsPending bool       `json:"reactions_pending,omitempty"`
 	// Files it carries. Summary says so in words, such as "3 pictures", and
 	// Fetch is the command that brings them here, while any is still missing.
 	Files   []File `json:"files,omitempty"`
@@ -120,6 +124,8 @@ type roster struct {
 	rows         []memberRow
 	agentDevices map[string][2]string // lower agent name -> [device_id, device_name]
 	replying     map[Ref][]Replying
+	asking       string // the member of this seat who looks, empty for the person
+	err          error  // why the reactions to a message could not be read
 }
 
 type memberRow struct {
@@ -130,6 +136,7 @@ type memberRow struct {
 
 func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
 	r := &roster{c: c, ch: ch, cards: map[string]Card{}, agentDevices: map[string][2]string{}}
+	r.asking, _ = actor(tx, ch, "") // unless someone else is named
 	if arows, err := tx.Query(`SELECT name, device_id, device_name FROM agents WHERE chat=? AND name<>'' AND (device_id<>'' OR device_name<>'')`, ch.ID); err == nil {
 		for arows.Next() {
 			var name, devID, devName string
@@ -424,6 +431,7 @@ func (r *roster) message(tx *sql.Tx, e entryRow) Message {
 	case "message":
 		m.From, m.Text, m.Thread = r.author(e.seat, e.agent), b.shown(), b.Thread
 		r.carry(&m, b)
+		r.react(tx, &m)
 		for _, x := range b.Mentions {
 			m.Mentions = append(m.Mentions, *r.author(x.Seat, x.Agent))
 		}
@@ -481,12 +489,22 @@ func (r *roster) message(tx *sql.Tx, e entryRow) Message {
 	return m
 }
 
-func (c *Client) query(ch *chatRow, where string, args ...any) (out []Message, err error) {
+func (c *Client) query(ch *chatRow, where string, args ...any) ([]Message, error) {
+	return c.queryAs(ch, "", where, args...)
+}
+
+// queryAs is query as one member of this seat sees it.
+func (c *Client) queryAs(ch *chatRow, as, where string, args ...any) (out []Message, err error) {
 	out = []Message{}
 	err = c.Store.View(func(tx *sql.Tx) error {
 		r, err := c.loadRoster(tx, ch)
 		if err != nil {
 			return err
+		}
+		if as != "" {
+			if who, err := actor(tx, ch, as); err == nil {
+				r.asking = who
+			}
 		}
 		rows, err := tx.Query(`SELECT `+entryCols+` FROM entries WHERE chat=? `+where, append([]any{ch.ID}, args...)...)
 		if err != nil {
@@ -505,18 +523,26 @@ func (c *Client) query(ch *chatRow, where string, args ...any) (out []Message, e
 		for _, e := range es {
 			out = append(out, r.message(tx, e))
 		}
+		if r.err != nil {
+			return r.err
+		}
 		return rows.Err()
 	})
 	return
 }
 
-func (c *Client) message(chat, id string) (*Message, error) {
+func (c *Client) message(chat, id string) (*Message, error) { return c.messageAs(chat, "", id) }
+
+func (c *Client) messageAs(chat, as, id string) (*Message, error) {
 	ch, err := c.Store.Chat(chat)
 	if err != nil {
 		return nil, err
 	}
-	ms, err := c.query(ch, `AND id=?`, id)
-	if err != nil || len(ms) == 0 {
+	ms, err := c.queryAs(ch, as, `AND id=?`, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(ms) == 0 {
 		return nil, fail("no_message", "No message here has that ID.")
 	}
 	return &ms[0], nil
@@ -565,7 +591,7 @@ func (c *Client) CatchUp(ctx context.Context, ref, as string, peek bool, limit i
 		return nil, err
 	}
 	// What the member wrote themselves is not news to them.
-	ms, err := c.query(ch, unreadSQL+`AND NOT (seat=@seat AND agent=@who AND kind='message') ORDER BY pos LIMIT @limit`, reader.with(sql.Named("limit", limit+1))...)
+	ms, err := c.queryAs(ch, who, unreadSQL+`AND NOT (seat=@seat AND agent=@who AND kind='message') ORDER BY pos LIMIT @limit`, reader.with(sql.Named("limit", limit+1))...)
 	if err != nil {
 		return nil, err
 	}
@@ -630,13 +656,18 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 			m := r.message(tx, e)
 			v.Last = &m
 		}
-		if e, ok := newest(``); ok {
+		if e, ok := newest(quietSQL); ok {
 			v.LastAt = e.at
+		}
+		// An app reads on when the chat has gone further than its person has read.
+		// Reactions are nothing to read, so those at the end don't count.
+		if err := tx.QueryRow(`SELECT MAX(pos) FROM entries WHERE chat=?1 `+quietSQL+`HAVING MAX(pos)>0 AND EXISTS (SELECT 1 FROM entries WHERE chat=?1 AND pos=?2 AND kind='react')`, ch.ID, ch.Cursor).Scan(&v.Head); err != nil && err != sql.ErrNoRows {
+			return err
 		}
 		tx.QueryRow(`SELECT pinned FROM chats WHERE id=?`, ch.ID).Scan(&v.PinnedAt)
 		tx.QueryRow(`SELECT marked FROM markers WHERE chat=? AND member=?`, ch.ID, who).Scan(&v.MarkedUnread)
 		tx.QueryRow(`SELECT COUNT(*), COUNT(DISTINCT CASE WHEN NOT `+inChatSQL+` THEN thread END) FROM entries WHERE chat=? `+othersSQL+unreadSQL+theirsSQL, reader.with(ch.ID)...).Scan(&v.Unread, &v.UnreadThreads)
-		tx.QueryRow(`SELECT (SELECT COUNT(*) FROM outbox WHERE chat=?1 AND op='post') + (SELECT COUNT(*) FROM uploads WHERE chat=?1 AND state<>'failed')`, ch.ID).Scan(&v.Pending)
+		tx.QueryRow(`SELECT (SELECT COUNT(*) FROM outbox x WHERE chat=?1 AND op='post' AND NOT `+heldSQL+`) + (SELECT COUNT(*) FROM uploads WHERE chat=?1 AND state<>'failed')`, ch.ID).Scan(&v.Pending)
 		return nil
 	})
 	return v, err

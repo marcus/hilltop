@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"strings"
 
 	"github.com/marcus/hilltop/internal/meet/proto"
 )
@@ -157,7 +156,7 @@ func reopen(s Store) error {
 	type entry struct{ chat, wire string }
 	var found []entry
 	err := s.View(func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT chat, wire FROM entries WHERE kind='unknown' AND wire<>'' AND json_extract(body,'$.kind') IN ('` + strings.Join(kinds, "','") + `')
+		rows, err := tx.Query(`SELECT chat, wire FROM entries WHERE kind='unknown' AND wire<>'' AND json_extract(body,'$.kind') IN ` + kindsSQL + `
 			UNION ALL SELECT chat, wire FROM entries WHERE also<0 AND reply_to<>'' AND wire<>''`)
 		if err != nil {
 			return err

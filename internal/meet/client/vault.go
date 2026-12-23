@@ -681,6 +681,9 @@ func (c *Client) applyVault(v *Vault, vaultVer int64, expectAccID, expectDevID s
 				if endedState(vc.State) && !endedState(localState) {
 					tx.Exec(`DELETE FROM outbox WHERE chat=?`, id)
 					tx.Exec(`DELETE FROM uploads WHERE chat=?`, id)
+					if _, err := tx.Exec(dropReactions, id); err != nil {
+						return err
+					}
 					tx.Exec(`UPDATE chats SET state=?, changed=changed+1 WHERE id=?`, vc.State, id)
 					chatsChanged = true
 				}

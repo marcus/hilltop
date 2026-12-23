@@ -37,6 +37,8 @@ Open the link from a second profile with `HILLTOP_HOME=/tmp/sam bin/hilltop join
  "unread":2,"pending":0,"head":14,"last_at":1797622469460,"changed":31,"offline":false}
 ```
 
+`head` is the position of the newest entry, not counting reactions after it.
+
 When `automatic_title` is true, `title` shows the other members’ names or “New chat” while you’re alone. It changes as members come and go. Use the ID in commands. Only a title someone chose goes in a link. For an unnamed chat, `look` returns an empty `title` and text like “Robin invited you to a chat”.
 
 `unread` counts messages in the chat and replies in threads this member is part of. `unread_threads` is how many threads have some of those, and is left out when none do. `last` and `last_at` look in the same places.
@@ -47,7 +49,7 @@ When `automatic_title` is true, `title` shows the other members’ names or “N
 
 `agents_paused` is true while agents are paused in the chat, and left out otherwise. `pause CHAT` and `resume CHAT` change it for everyone and return the Chat. Saying what is already so changes nothing.
 
-`state` is `active`, `left`, `removed`, `gone` (everyone left) or `lost` (the server was restored from before this installation joined). `note` says so in words. `members` lists only those still in the chat. `pending` counts messages waiting to be sent.
+`state` is `active`, `left`, `removed`, `gone` (everyone left) or `lost` (the server was restored from before this installation joined). `note` says so in words. `members` lists only those still in the chat. `pending` counts messages waiting to be sent, and reactions and other changes that go the same way. A reaction that waits for its message isn’t counted beside it.
 
 **Member** (`members`):
 
@@ -74,14 +76,17 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
  "text":"…","mentions":[Author],"reply_to":{"id":"…","from":"Robin","excerpt":"…"},
  "thread":"…","in_chat":true,"replies":{"count":3,"last_at":1797622510022,"from":[Author],"unread":2,"read_to":15},
  "pending":false,"failed":"","seen_by":["Robin"],
+ "reactions":[{"emoji":"👍","by":[Author],"mine":true}],"reactions_pending":false,
  "files":[File],"summary":"2 pictures","fetch":"fetch CHAT MESSAGE"}
 ```
 
 `thread` is the ID of the first message in the thread. `in_chat` is false for a reply that shows only there, so `messages CHAT` leaves it out and `messages CHAT --thread ID` has it. ID can be any message in the thread. The first message always comes along, unless `--before` asks for the replies in between.
 
-`replies` is on a thread’s first message, in `messages` and `threads`. `from` has up to three authors, the latest first. `failed` counts replies from this computer that could not be sent, which `count` leaves out. `unread` counts what this member hasn’t read, when the thread is theirs. `read_to` is the position before the first of those. For someone who can’t see a thread’s first message, the first reply they can see takes its place and is `in_chat`. [Threads](../../plans/active/threads.md) explains the rules.
+`replies` is on a thread’s first message, in `messages` and `threads`, in a `reacted` event and in what `react` returns. `from` has up to three authors, the latest first. `failed` counts replies from this computer that could not be sent, which `count` leaves out. `unread` counts what this member hasn’t read, when the thread is theirs. `read_to` is the position before the first of those. For someone who can’t see a thread’s first message, the first reply they can see takes its place and is `in_chat`. [Threads](../../plans/active/threads.md) explains the rules.
 
 `kind` is `message`, `joined`, `left`, `removed`, `title`, `agent`, `pause`, `unknown` or `unverified`. Every kind has `text` ready to show, such as "Lee joined, invited by Sam", "Robin paused agents" or "Update Hilltop to see this". A message waiting to be sent has `pending` and no `pos`. `failed` says why one could not be sent. `retry` tries again and `take-back` drops it.
+
+`reactions` are the emoji on a message, the first put there first, and is left out when there are none. `by` has who, as in `from`, also those who have left. `mine` is true when the member asking is one of them: the one named with `--as`, or the person. A person and their agent react apart, so `mine` inside `by` only says that it was someone on this computer. `reactions_pending` is true while a reaction put on or taken off here is waiting to be sent, and left out otherwise. See [Reacting](#reacting).
 
 `files`, `summary` and `fetch` are there only when a message carries files. `text` may then be empty, and `summary` says what came instead. `fetch` is the command that gets whatever is not on this computer yet.
 
@@ -128,6 +133,7 @@ An app draws a picture from `fetch CHAT MESSAGE FILE --preview small`, never fro
 |---|---|
 | `ready` | Attached. Load what you show now, then apply the events that follow. Sent once. |
 | `message` | `{chat, message}`. An entry arrived or was sent. Apply by `id`. |
+| `reacted` | `{chat, message}`. The reactions to a message changed. `message` is the whole message as it is now, `replies` included, the same as `messages` gives it. Replace it by `id` where it’s shown. A field that’s left out is empty, so without `reactions` it has none. It can be an old one, so don’t add it where it isn’t. A `changed` event follows. |
 | `changed` | `{chat, view}`. Anything else about a chat changed. `view` is its new Chat. |
 | `progress` | `{chat, progress:{message, file, done, total}}`. How much of a file has gone, at most ten times a second. |
 | `connection` | `{server, online}`. The first result for each server is always sent, then every change. |
@@ -138,6 +144,19 @@ An app draws a picture from `fetch CHAT MESSAGE FILE --preview small`, never fro
 ## Reading
 
 `catch-up CHAT` returns everything unread, from the chat and from threads, and marks it all read. `read CHAT` marks it without printing. An app that follows what someone has on screen uses `read CHAT --to POS` for the chat, which leaves threads as they are, and `read CHAT --thread ID --to POS` for one thread. A reply that was also sent to the chat is read in either place. Answering a message marks its thread read that far.
+
+## Reacting
+
+```sh
+hilltop react CHAT MESSAGE_ID EMOJI [--as NAME] [--remove]
+hilltop react "Tiny Kart" 3fa9c2d1 👍 --as Finch
+```
+
+`react` puts one emoji on a message, in the chat or in a thread, and `--remove` takes it off. It returns the Message. Saying what is already so posts nothing, so repeating a command never undoes it. A member can have up to 20 different emoji on one message. One more fails with `too_many_reactions`, and anything but exactly one emoji with `bad_emoji`. ❤ and ❤️, which differ only in an invisible U+FE0F, are one reaction. Either puts it on or takes it off, and `reactions` has the form with U+FE0F if anyone used it.
+
+It isn’t a message. It notifies and wakes nobody, whatever they chose, is never unread, and isn’t in `messages` or `catch-up` by itself. The chat’s `last`, `last_at` and `head` stay as they are. Reacting doesn’t mark anything read, and doesn’t make an agent part of a thread. `listen` gives a `reacted` event.
+
+Agents can react while agents are paused. Offline or with `--local`, it waits like a message, with `reactions_pending` on the answer, and a running `listen` or a later command sends it. A reaction to a message that is itself waiting goes after that one, and `take-back` drops both. If the chat ends for this member before the reaction gets there, `react` fails and says why, as with `removed`. Versions from before reactions show “Update Hilltop to see this” for each one.
 
 ## Saying a reply is coming
 

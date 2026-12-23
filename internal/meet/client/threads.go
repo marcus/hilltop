@@ -33,7 +33,7 @@ const partSQL = `(thread<>'' AND thread IN (SELECT p.thread FROM entries p WHERE
 
 // unreadSQL selects what a member has not read. After a restore, messages that
 // came back are not unread again if they were read before.
-const unreadSQL = `AND kind<>'unverified' AND pos>@read AND NOT (was_pos>0 AND was_pos<=@old_read)
+const unreadSQL = quietSQL + `AND kind<>'unverified' AND pos>@read AND NOT (was_pos>0 AND was_pos<=@old_read)
 	AND NOT ((pos<=@seen OR (was_pos>0 AND was_pos<=@old_seen)) AND ` + inChatSQL + `)
 	AND NOT EXISTS (SELECT 1 FROM thread_markers k WHERE k.chat=entries.chat AND k.member=@who AND k.thread=entries.thread
 		AND (entries.pos<=k.pos OR (entries.was_pos>0 AND entries.was_pos<=k.old_pos))) `
@@ -226,6 +226,8 @@ func (c *Client) catchUpMarks(tx *sql.Tx, ch *chatRow, who string) {
 		AND old_pos<=(SELECT old_pos FROM markers WHERE chat=?1 AND member=?2)`, ch.ID, who)
 }
 
+var errNoMessage = fail("no_message", "No message here has that ID. Use an ID from `messages` or `catch-up`.")
+
 // findMessage finds a message by its ID or the start of it. The ID of a thread
 // whose first message is not here finds the reply that stands in for it.
 func findMessage(tx *sql.Tx, chat, ref string) (id, thread string, pos int64, err error) {
@@ -245,7 +247,7 @@ func findMessage(tx *sql.Tx, chat, ref string) (id, thread string, pos int64, er
 		}
 	}
 	if n != 1 || len(ref) < 4 {
-		return "", "", 0, fail("no_message", "No message here has that ID. Use an ID from `messages` or `catch-up`.")
+		return "", "", 0, errNoMessage
 	}
 	if thread == "" {
 		thread = id
@@ -400,7 +402,7 @@ func (c *Client) MessagesAs(ref, as string, before int64, limit int, thread stri
 		}
 		return shows, nil
 	}
-	where, args := place(`AND ` + inChatSQL + ` `)
+	where, args := place(quietSQL + `AND ` + inChatSQL + ` `)
 	// Those still waiting to go come after the ones sent, in order.
 	var ms []Message
 	if before == math.MaxInt64 {
@@ -436,7 +438,7 @@ func (c *Client) list(ref, as, where string, args ...any) ([]Message, error) {
 	if err != nil {
 		return nil, err
 	}
-	ms, err := c.query(ch, where, args...)
+	ms, err := c.queryAs(ch, strings.TrimSpace(as), where, args...)
 	if err != nil || len(ms) == 0 {
 		return ms, err
 	}

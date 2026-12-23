@@ -98,12 +98,16 @@ type Body struct {
 	Sent        int64             `json:"sent,omitempty"`
 	Title       string            `json:"title,omitempty"`
 	Name        string            `json:"name,omitempty"`
-	Action      string            `json:"action,omitempty"` // brought or dismissed, paused or resumed
+	Action      string            `json:"action,omitempty"` // brought or dismissed, paused or resumed, added or removed
+	Emoji       string            `json:"emoji,omitempty"`  // what is put on the message in ReplyTo, or taken off
 	Attachments []json.RawMessage `json:"attachments,omitempty"`
 }
 
 // kinds are the posts this version knows.
-var kinds = []string{"message", "title", "agent", "pause"}
+var kinds = []string{"message", "title", "agent", "pause", "react"}
+
+// kindsSQL lists them for a statement.
+var kindsSQL = `('` + strings.Join(kinds, `','`) + `')`
 
 // Ref names a member: a seat's person, or one of its agents.
 type Ref struct {
