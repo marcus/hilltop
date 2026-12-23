@@ -572,7 +572,7 @@ func (c *Client) ownReadMark() ([]byte, error) {
 				continue
 			}
 			r := read{id: ch.ID, mark: readMarkChat{ch.Epoch, sealedMarks(map[string]marks{"": m})}}
-			tx.QueryRow(`SELECT at FROM entries WHERE chat=? AND pos<=? ORDER BY pos DESC LIMIT 1`, ch.ID, last).Scan(&r.at)
+			tx.QueryRow(`SELECT at FROM entries WHERE chat=? AND pos<=? `+quietSQL+`ORDER BY pos DESC LIMIT 1`, ch.ID, last).Scan(&r.at)
 			all = append(all, r)
 		}
 		return nil

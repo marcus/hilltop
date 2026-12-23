@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS entries(chat TEXT NOT NULL, id TEXT NOT NULL, pos INT
 CREATE INDEX IF NOT EXISTS entries_pos ON entries(chat, pos);
 CREATE INDEX IF NOT EXISTS entries_thread ON entries(chat, thread);
 CREATE INDEX IF NOT EXISTS entries_unknown ON entries(chat) WHERE kind='unknown';
+CREATE INDEX IF NOT EXISTS entries_react ON entries(chat, reply_to) WHERE kind='react';
 CREATE TABLE IF NOT EXISTS members(chat TEXT NOT NULL, seat TEXT NOT NULL, card TEXT NOT NULL DEFAULT '', marker TEXT NOT NULL DEFAULT '',
   invited_by TEXT NOT NULL DEFAULT '', joined INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL, PRIMARY KEY(chat, seat));
 CREATE TABLE IF NOT EXISTS links(chat TEXT NOT NULL, id TEXT NOT NULL, secret BLOB, history TEXT NOT NULL, expires INTEGER NOT NULL DEFAULT 0,

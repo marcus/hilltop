@@ -732,7 +732,10 @@ func (c *Client) TakeBack(ctx context.Context, ref, message string) error {
 	}
 	files := c.carried(ch.ID, id)
 	if err := c.Store.Update(func(tx *sql.Tx) error {
-		for _, q := range []string{`DELETE FROM uploads WHERE chat=? AND entry=?`, `DELETE FROM outbox WHERE chat=? AND ref=? AND op='post'`, `DELETE FROM entries WHERE chat=? AND id=? AND pos IS NULL`} {
+		for _, q := range []string{
+			// Reactions to it have been waiting for it.
+			`DELETE FROM outbox WHERE chat=? AND ref IN (SELECT id FROM entries WHERE reply_to=? AND kind='react')`, `DELETE FROM entries WHERE chat=? AND reply_to=? AND kind='react' AND pos IS NULL`,
+			`DELETE FROM uploads WHERE chat=? AND entry=?`, `DELETE FROM outbox WHERE chat=? AND ref=? AND op='post'`, `DELETE FROM entries WHERE chat=? AND id=? AND pos IS NULL`} {
 			if _, err := tx.Exec(q, ch.ID, id); err != nil {
 				return err
 			}
@@ -763,7 +766,7 @@ func (c *Client) messageID(chat, ref string) (id string, err error) {
 		return rows.Err()
 	})
 	if n != 1 || len(ref) < 4 {
-		return "", fail("no_message", "No message here has that ID. Use an ID from `messages` or `catch-up`.")
+		return "", errNoMessage
 	}
 	return id, nil
 }

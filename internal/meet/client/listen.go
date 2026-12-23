@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -21,6 +22,7 @@ import (
 //
 //	ready           the stream is attached; load what you show, then apply events
 //	message         an entry arrived or was sent
+//	reacted         the reactions to a message changed; Message has them as they are now
 //	changed         something else about a chat changed; View is its new summary
 //	connection      a server became reachable or unreachable
 //	wake            an agent or the person should look at a chat (only with
@@ -97,7 +99,10 @@ type streamMsg struct {
 	account *proto.AccountChange
 }
 
-type seen struct{ pos, changed int64 }
+type seen struct {
+	pos, changed int64
+	reactions    map[string]string // those waiting to be sent, and to which message
+}
 
 // Listen keeps the profile in step with its servers and reports what
 // changes, until ctx ends. It asks a server nothing while nothing happens:
@@ -113,7 +118,11 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 	}
 	emitted := map[string]seen{}
 	for _, ch := range chats {
-		emitted[ch.ID] = seen{ch.Cursor, ch.Changed}
+		_, waiting, err := c.reactedSince(ch.ID, ch.Cursor, nil)
+		if err != nil {
+			return err
+		}
+		emitted[ch.ID] = seen{ch.Cursor, ch.Changed, waiting}
 	}
 	if opt.As != "" {
 		found := false
@@ -209,15 +218,31 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		for _, ch := range chats {
 			was, known := emitted[ch.ID]
 			if !known {
-				was = seen{ch.Cursor, -1}
+				was = seen{ch.Cursor, -1, nil}
 			}
 			if ch.Changed != was.changed {
-				ms, err := c.query(ch, `AND pos>? ORDER BY pos`, was.pos)
+				ms, err := c.queryAs(ch, opt.As, `AND pos>? `+quietSQL+`ORDER BY pos`, was.pos)
 				if err != nil {
 					return err
 				}
 				for i := range ms {
 					if err := out(Event{Type: "message", Chat: ch.ID, Message: &ms[i]}); err != nil {
+						return err
+					}
+				}
+				reacted, waiting, err := c.reactedSince(ch.ID, was.pos, was.reactions)
+				if err != nil {
+					return err
+				}
+				for _, id := range reacted {
+					if slices.ContainsFunc(ms, func(m Message) bool { return m.ID == id }) {
+						continue // it has just gone out with them
+					}
+					m, err := c.messageAs(ch.ID, opt.As, id)
+					if err != nil || m.Kind != "message" {
+						continue // from before this seat joined, or lost in a restore
+					}
+					if err := out(Event{Type: "reacted", Chat: ch.ID, Message: m}); err != nil {
 						return err
 					}
 				}
@@ -228,7 +253,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 				if err := out(Event{Type: "changed", Chat: ch.ID, View: v}); err != nil {
 					return err
 				}
-				emitted[ch.ID] = seen{ch.Cursor, ch.Changed}
+				emitted[ch.ID] = seen{ch.Cursor, ch.Changed, waiting}
 			}
 			var who []string
 			if opt.As != "" {
@@ -809,6 +834,7 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 			delete(deadlines, key)
 			return nil
 		}
+		r.asking = name
 		reader := readerOf(tx, r, name)
 		rows, err := tx.Query(`SELECT `+entryCols+`, `+partSQL+` FROM entries WHERE chat=@chat AND pos>@from AND pos<=@to AND NOT (was_pos>0 AND was_pos<=@old_wake) `+othersSQL+unreadSQL+`ORDER BY pos`,
 			reader.with(sql.Named("from", cursor), sql.Named("to", ch.Cursor), sql.Named("old_wake", oldWake))...)
