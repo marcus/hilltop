@@ -152,7 +152,7 @@ hilltop react CHAT MESSAGE_ID EMOJI [--as NAME] [--remove]
 hilltop react "Tiny Kart" 3fa9c2d1 👍 --as Finch
 ```
 
-`react` puts one emoji on a message, in the chat or in a thread, and `--remove` takes it off. It returns the Message. Saying what is already so posts nothing, so repeating a command never undoes it. A member can have up to 20 different emoji on one message. One more fails with `too_many_reactions`, and anything but exactly one emoji with `bad_emoji`.
+`react` puts one emoji on a message, in the chat or in a thread, and `--remove` takes it off. It returns the Message. Saying what is already so posts nothing, so repeating a command never undoes it. A member can have up to 20 different emoji on one message. One more fails with `too_many_reactions`, and anything but exactly one emoji with `bad_emoji`. ❤ and ❤️, which differ only in an invisible U+FE0F, are one reaction. Either puts it on or takes it off, and `reactions` has the form with U+FE0F if anyone used it.
 
 It isn’t a message. It notifies and wakes nobody, whatever they chose, is never unread, and isn’t in `messages` or `catch-up` by itself. The chat’s `last`, `last_at` and `head` stay as they are. Reacting doesn’t mark anything read, and doesn’t make an agent part of a thread. `listen` gives a `reacted` event.
 

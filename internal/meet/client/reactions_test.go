@@ -132,6 +132,79 @@ func TestTooManyReactions(t *testing.T) {
 	must(robin.React(ctx, chat, "", m.ID, "👍", false))
 }
 
+// Keyboards and command lines write one emoji with or without U+FE0F. It is one
+// reaction, whoever wrote it which way, and shows in color if anyone's asked to.
+func TestAnEmojiWrittenTwoWays(t *testing.T) {
+	p, robin, sam, chat := kart(t)
+	for _, x := range []struct{ what, bare, full string }{
+		{"heart", "\u2764", "\u2764\ufe0f"},
+		{"sun", "\u2600", "\u2600\ufe0f"},
+		{"victory hand", "\u270c", "\u270c\ufe0f"},
+		{"keycap, in the middle", "1\u20e3", "1\ufe0f\u20e3"},
+		{"heart on fire, inside", "\u2764\u200d\U0001f525", "\u2764\ufe0f\u200d\U0001f525"},
+		{"pirate flag, at the end", "\U0001f3f4\u200d\u2620", "\U0001f3f4\u200d\u2620\ufe0f"},
+	} {
+		if !oneEmoji(x.bare) || !oneEmoji(x.full) {
+			t.Fatalf("%s: a form is refused", x.what)
+		}
+		for _, first := range []string{x.bare, x.full} {
+			second := map[string]string{x.bare: x.full, x.full: x.bare}[first]
+			m := must(robin.Send(ctx, chat, "", x.what, ""))
+			see := func(want, why string) {
+				t.Helper()
+				for _, c := range []*Client{robin, sam} {
+					c.Sync(ctx, chat)
+					if got := strings.ReplaceAll(reacted(c, chat, "", m.ID), "*", ""); got != want {
+						t.Fatalf("%s, %+q first, %s: %+q, want %+q", x.what, first, why, got, want)
+					}
+				}
+			}
+			n := p.reacts(robin, chat)
+			must(robin.React(ctx, chat, "", m.ID, first, false))
+			must(robin.React(ctx, chat, "", m.ID, second, false))
+			if is := p.reacts(robin, chat); is != n+1 {
+				t.Fatalf("%s: the other form posted %d entries", x.what, is-n-1)
+			}
+			see(first+" Robin", "one member")
+			must(sam.React(ctx, chat, "", m.ID, second, false))
+			see(x.full+" Robin,Sam", "two members")
+
+			// Whoever wrote it in color takes it off with the form they didn't use.
+			// It doesn't change how it shows to the other.
+			color, form, other, left := robin, second, sam, "Sam"
+			if first == x.bare {
+				color, form, other, left = sam, first, robin, "Robin"
+			}
+			must(color.React(ctx, chat, "", m.ID, form, true))
+			see(x.full+" "+left, "after the one in color took it off")
+			must(sam.React(ctx, chat, "Finch", m.ID, x.bare, false))
+			see(x.full+" "+left+",Finch", "after a bare one came later")
+			must(sam.React(ctx, chat, "Finch", m.ID, x.full, true))
+			must(other.React(ctx, chat, "", m.ID, x.full, true))
+			see("", "after both took it off")
+			must(sam.React(ctx, chat, "Finch", m.ID, x.bare, false))
+			see(x.bare+" Finch", "put on again")
+		}
+	}
+
+	// The forms of one emoji take one of the twenty places.
+	m := must(robin.Send(ctx, chat, "", "Pick a map", ""))
+	for i := range maxReactions - 1 {
+		must(robin.React(ctx, chat, "", m.ID, string(rune('🍇'+i)), false))
+	}
+	must(robin.React(ctx, chat, "", m.ID, "\u2764", false))
+	must(robin.React(ctx, chat, "", m.ID, "\u2764\ufe0f", false)) // the same one
+	if _, err := robin.React(ctx, chat, "", m.ID, "👍", false); code(err) != "too_many_reactions" {
+		t.Fatalf("one more: %v", err)
+	}
+	// Taking out the selector never makes one of two different emoji.
+	for _, x := range [][2]string{{"1\ufe0f\u20e3", "2\ufe0f\u20e3"}, {"\u2764\ufe0f", "\u2764\ufe0f\u200d\U0001f525"}, {"👍", "👍🏽"}, {"🏴", "\U0001f3f4\u200d\u2620\ufe0f"}, {"🇳🇴", "🇸🇪"}} {
+		if sameEmoji(x[0]) == sameEmoji(x[1]) {
+			t.Errorf("%+q and %+q are taken for one", x[0], x[1])
+		}
+	}
+}
+
 func TestOneEmoji(t *testing.T) {
 	for what, s := range map[string]string{
 		"plain": "👍", "skin tone": "👍🏽", "family": "👨‍👩‍👧‍👦", "flag": "🇳🇴", "keycap": "1️⃣", "star keycap": "*️⃣", "keycap without a selector": "1⃣", "heart": "❤️", "heart as text": "❤",
@@ -766,5 +839,76 @@ func TestAVersionBeforeReactions(t *testing.T) {
 	shows(t, updated, chat, "", m.ID, "👍 Sam", "after the update")
 	if ms := must(updated.Messages(chat, 0, 0, "")); ms[len(ms)-2].ID != m.ID {
 		t.Fatalf("after the update: %+v", ms)
+	}
+}
+
+// Opening a profile turns the reactions an older version stored, without knowing
+// what they were, into reactions on their messages. That is no news to anyone.
+func TestAnUpdateOpensStoredReactions(t *testing.T) {
+	p, robin, sam, chat := kart(t)
+	must(robin.Bring(ctx, chat, "Juniper", ""))
+	first := must(robin.Send(ctx, chat, "", "Which map first?", ""))
+	reply := must(robin.Send(ctx, chat, "", "Moss Hill?", first.ID))
+	other := must(robin.Send(ctx, chat, "", "Laps?", ""))
+	members := []string{"", "Juniper"}
+	now := map[string]time.Time{}
+	for _, as := range members {
+		must(robin.Wake(chat, as, "everything", 0))
+		now[chat+" "+as] = time.Time{} // nothing is left to gather
+		must(robin.CatchUp(ctx, chat, as, false, 0))
+	}
+	joined, _, err := robin.wake(must(robin.Store.Chat(chat)), "Juniper", 0, now)
+	if err != nil || joined == nil || robin.commitWake(joined) != nil {
+		t.Fatalf("joining: %+v, %v", joined, err)
+	}
+	was := must(robin.Chat(chat))
+
+	must(sam.React(ctx, chat, "", first.ID, "👍", false))
+	must(sam.React(ctx, chat, "Finch", first.ID, "👍", false))
+	must(sam.React(ctx, chat, "", first.ID, "👍", true))
+	must(sam.React(ctx, chat, "Finch", reply.ID, "👀", false))
+	must(sam.React(ctx, chat, "", other.ID, "🏁", false))
+	func() { // fetched and stored by a version that knows only these
+		all := kinds
+		defer func() { kinds = all }()
+		kinds = []string{"message", "title", "agent", "pause"}
+		robin.Sync(ctx, chat)
+	}()
+	stored := func(c *Client, kind, body string) (n int) {
+		c.Store.View(func(tx *sql.Tx) error {
+			return tx.QueryRow(`SELECT COUNT(*) FROM entries WHERE kind=? AND body LIKE ? AND wire<>''`, kind, body).Scan(&n)
+		})
+		return
+	}
+	if n := stored(robin, "unknown", `{"kind":"react"}`); n != 5 || stored(robin, "react", "%") != 0 {
+		t.Fatalf("%d of 5 are stored as an older version does", n)
+	}
+	if got := reacted(robin, chat, "", first.ID) + reacted(robin, chat, "", other.ID); got != "" {
+		t.Fatalf("shown before the update: %q", got)
+	}
+
+	updated := p.process(p.dirs[robin], "") // without asking the server
+	if n := stored(updated, "react", "%"); n != 5 || stored(updated, "unknown", "%") != 0 {
+		t.Fatalf("%d of 5 were opened", n)
+	}
+	shows(t, updated, chat, "", first.ID, "👍 Finch", "the first message")
+	shows(t, updated, chat, "", reply.ID, "👀 Finch", "the reply in its thread")
+	shows(t, updated, chat, "", other.ID, "🏁 Sam", "the other message")
+	is := must(updated.Chat(chat))
+	if is.Unread != 0 || is.UnreadThreads != 0 || is.Head != was.Head || is.LastAt != was.LastAt || is.Last.ID != other.ID {
+		t.Fatalf("the chat was %+v and is %+v", was, is)
+	}
+	for _, m := range must(updated.Messages(chat, 0, 0, "")) {
+		if m.Kind == "react" || m.Kind == "unknown" || m.Kind == "unverified" {
+			t.Fatalf("listed: %+v", m)
+		}
+	}
+	for _, as := range members {
+		if claim, pending, err := updated.wake(must(updated.Store.Chat(chat)), as, 0, now); claim != nil || pending || err != nil {
+			t.Fatalf("%q wakes: %+v, %v", as, claim, err)
+		}
+		if up := must(updated.CatchUp(ctx, chat, as, true, 0)); len(up.Messages) != 0 {
+			t.Fatalf("%q has unread: %+v", as, up.Messages)
+		}
 	}
 }

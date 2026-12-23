@@ -53,13 +53,22 @@ func oneEmoji(s string) bool {
 	case first >= 0x1f1e6 && first <= 0x1f1ff: // a flag is two letters of its own kind
 		return len(rs) == 2
 	case strings.ContainsRune("0123456789#*", first): // a keycap
-		return strings.TrimPrefix(string(rs[1:]), "\ufe0f") == "\u20e3"
+		return strings.TrimPrefix(string(rs[1:]), colored) == "\u20e3"
 	default:
 		return uniseg.GraphemeClusterCount(string(first)+"\u200d\u2764") == 1
 	}
 }
 
-// onMessage is one emoji on a message and who has it there.
+// colored is a character that only asks for an emoji in color. Keyboards leave
+// it out or put it in, at the end or in the middle, and it is the same emoji.
+const colored = "\ufe0f"
+
+// sameEmoji is what two ways of writing one emoji have in common.
+func sameEmoji(s string) string { return strings.ReplaceAll(s, colored, "") }
+
+// onMessage is one emoji on a message and who has it there. It shows as the
+// first way it was written that asks for color, or else the first way of all,
+// for as long as anyone has it there.
 type onMessage struct {
 	emoji string
 	by    []Ref
@@ -89,12 +98,14 @@ func reactionsOn(tx *sql.Tx, chat, id string) (on []onMessage, waiting bool, err
 			continue
 		}
 		waiting = waiting || unsent
-		i := slices.IndexFunc(on, func(x onMessage) bool { return x.emoji == b.Emoji })
+		i := slices.IndexFunc(on, func(x onMessage) bool { return sameEmoji(x.emoji) == sameEmoji(b.Emoji) })
 		switch b.Action {
 		case reactAdded:
 			if i < 0 {
 				on = append(on, onMessage{emoji: b.Emoji})
 				i = len(on) - 1
+			} else if !strings.Contains(on[i].emoji, colored) && strings.Contains(b.Emoji, colored) {
+				on[i].emoji = b.Emoji
 			}
 			if !slices.Contains(on[i].by, who) {
 				on[i].by = append(on[i].by, who)
@@ -166,7 +177,7 @@ func (c *Client) React(ctx context.Context, ref, as, message, emoji string, remo
 		has, n := false, 0
 		for _, x := range on {
 			if slices.Contains(x.by, Ref{Seat: ch.Seat, Agent: who}) {
-				has, n = has || x.emoji == emoji, n+1
+				has, n = has || sameEmoji(x.emoji) == sameEmoji(emoji), n+1
 			}
 		}
 		if has != remove {
