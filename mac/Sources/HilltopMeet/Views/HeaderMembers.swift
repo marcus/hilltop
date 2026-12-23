@@ -11,48 +11,32 @@ struct HeaderMembers: View {
     @State private var visible: Member.ID?
     let chat: Chat
 
-    private var clusters: [MemberGroup] {
-        var remaining = 8
-        var out: [MemberGroup] = []
-        for group in chat.groupedRoster {
-            guard remaining > 0 else { break }
-            if let person = group.person {
-                remaining -= 1
-                let agents = Array(group.agents.prefix(remaining))
-                remaining -= agents.count
-                out.append(MemberGroup(person: person, agents: agents))
-            } else {
-                let orphans = Array(group.agents.prefix(remaining))
-                remaining -= orphans.count
-                for orphan in orphans {
-                    out.append(MemberGroup(person: nil, agents: [orphan]))
-                }
-            }
+    /// The first eight, counting people and agents alike.
+    private var groups: [MemberGroup] {
+        var room = 8
+        return chat.groupedRoster.compactMap { group in
+            guard room > 0 else { return nil }
+            let shown = MemberGroup(lead: group.lead, agents: Array(group.agents.prefix(room - 1)))
+            room -= 1 + shown.agents.count
+            return shown
         }
-        return out
-    }
-
-    private var visibleIDs: [Member.ID] {
-        clusters.flatMap { ($0.person.map { [$0] } ?? []) + $0.agents }.map(\.id)
     }
 
     var body: some View {
+        let groups = groups
         HStack(spacing: 10) {
-            ForEach(clusters) { group in
+            ForEach(groups) { group in
                 HStack(spacing: 2) {
-                    if let person = group.person {
-                        face(person, size: 24)
-                    }
-                    ForEach(group.agents) { agent in
-                        face(agent, size: group.person != nil ? 20 : 24)
-                    }
+                    face(group.lead, size: 24)
+                    ForEach(group.agents) { face($0, size: 20) }
                 }
             }
         }
         .animation(motion.quick, value: visible != nil)
-        .animation(motion.quick, value: visibleIDs)
+        .animation(motion.quick, value: groups)
         .task(id: hovered) {
-            if visible == nil, hovered != nil {
+            // The label stays while the pointer crosses the space between two groups.
+            if visible == nil || hovered == nil {
                 try? await Task.sleep(for: .milliseconds(140))
             }
             if !Task.isCancelled { visible = hovered }
@@ -65,7 +49,6 @@ struct HeaderMembers: View {
         return ZStack { MemberIcon(member, in: chat, size: size) }
             .frame(width: size, height: 30).contentShape(Rectangle())
             .scaleEffect(showing && !motion.reduced ? 1.12 : 1)
-            .zIndex(showing ? 1 : 0)
             .onHover { inside in
                 if inside { hovered = member.id }
                 else if hovered == member.id { hovered = nil }

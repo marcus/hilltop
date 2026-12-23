@@ -75,10 +75,10 @@ import SwiftUI
         return icon
     }
     let sam = Member(seat: "s-sam", name: "Sam", icon: existing("Sam"), kind: .person, mine: true, readTo: 8)
-    let wren = Member(seat: "s-sam", agent: "Wren", name: "Wren", icon: existing("Wren"), kind: .agent, owner: "Sam", mine: true, readTo: 8, deviceName: "aerie")
+    let wren = Member(seat: "s-sam", agent: "Wren", name: "Wren", icon: existing("Wren"), kind: .agent, owner: "Sam", mine: true, readTo: 8, deviceName: "studio")
     let pixel = Member(seat: "s-sam", agent: "Pixel", name: "Pixel", icon: pick(.agent, "Pixel"), kind: .agent, owner: "Sam", mine: true, readTo: 8)
     let robin = Member(seat: "s-robin", name: "Robin", icon: existing("Robin"), kind: .person, invitedBy: "Sam", readTo: 8, canRemove: true)
-    let finch = Member(seat: "s-remote-finch", agent: "Finch", name: "Finch", icon: existing("Finch"), kind: .agent, owner: "Robin", invitedBy: "Robin", readTo: 8, canRemove: true, deviceName: "studio-mac")
+    let finch = Member(seat: "s-remote-finch", agent: "Finch", name: "Finch", icon: existing("Finch"), kind: .agent, owner: "Robin", invitedBy: "Robin", readTo: 8, canRemove: true)
     let lee = Member(seat: "s-lee", name: "Lee", icon: existing("Lee"), kind: .person, invitedBy: "Robin", readTo: 8, canRemove: true)
     let comet = Member(seat: "s-mika", agent: "Comet", name: "Comet", icon: pick(.agent, "Comet"), kind: .agent, owner: "Mika", readTo: 8, canRemove: true)
 
@@ -86,6 +86,15 @@ import SwiftUI
     let mixed = await store(SampleSource(name: "Sam", chats: [chat], messages: busy.messages))
     mixed.showsInfo = true
     try await shoot(MainWindow(store: mixed), "mac-chat-info-mixed", to: out, size: NSSize(width: 980, height: 760))
+    try await shoot(MainWindow(store: mixed).environment(\.dynamicTypeSize, .accessibility3), "mac-chat-info-large-text", to: out, size: NSSize(width: 980, height: 960))
+
+    // Far too many, in the smallest window, beside a thread.
+    chat.title = "Tiny Kart track design and playtesting"
+    chat.members += ["Avery Montgomery-Rodriguez", "Cleo", "Marin"].map { Member(seat: $0, name: $0, icon: pick(.person, $0), kind: .person, invitedBy: "Lee", readTo: 8, canRemove: true) }
+    let full = await store(SampleSource(name: "Sam", chats: [chat], messages: busy.messages))
+    try await shoot(MainWindow(store: full), "mac-header-smallest", to: out, size: NSSize(width: 760, height: 520))
+    if let first = full.messages[chat.id]?.first { full.openThread(first.id) }
+    try await shoot(MainWindow(store: full), "mac-header-smallest-thread", to: out, size: NSSize(width: 760, height: 520))
 }
 
 @MainActor private func preferences(to out: URL) async throws {

@@ -220,13 +220,15 @@ enum Scenes {
             return icon
         }
         let sam = Member(seat: "s-sam", name: "Sam", icon: pick(.person, "Sam"), kind: .person, mine: true, readTo: 8)
-        let wren = Member(seat: "s-sam", agent: "Wren", name: "Wren", icon: pick(.agent, "Wren"), kind: .agent, owner: "Sam", mine: true, readTo: 8, deviceName: "aerie")
+        let wren = Member(seat: "s-sam", agent: "Wren", name: "Wren", icon: pick(.agent, "Wren"), kind: .agent, owner: "Sam", mine: true, readTo: 8, deviceName: "studio")
+        let pixel = Member(seat: "s-pixel", agent: "Pixel", name: "Pixel", icon: pick(.agent, "Pixel"), kind: .agent, owner: "Sam", readTo: 8, canRemove: true)
         let robin = Member(seat: "s-robin", name: "Robin", icon: pick(.person, "Robin"), kind: .person, invitedBy: "Sam", readTo: 8, canRemove: true)
-        let finch = Member(seat: "s-remote-finch", agent: "Finch", name: "Finch", icon: pick(.agent, "Finch"), kind: .agent, owner: "Robin", invitedBy: "Robin", readTo: 8, canRemove: true, deviceName: "studio-mac")
+        let finch = Member(seat: "s-remote-finch", agent: "Finch", name: "Finch", icon: pick(.agent, "Finch"), kind: .agent, owner: "Robin", invitedBy: "Robin", readTo: 8, canRemove: true)
         let lee = Member(seat: "s-lee", name: "Lee", icon: pick(.person, "Lee"), kind: .person, invitedBy: "Robin", readTo: 8, canRemove: true)
+        let comet = Member(seat: "s-comet", agent: "Comet", name: "Comet", icon: pick(.agent, "Comet"), kind: .agent, owner: "Mika", readTo: 8, canRemove: true)
 
         var chat = Sample.kart
-        chat.members = [sam, wren, robin, finch, lee]
+        chat.members = [sam, wren, pixel, robin, finch, lee, comet]
         return SampleSource(name: "Sam", chats: [chat] + Sample.others, messages: ["kart": Sample.kartTalk], now: { Sample.now })
     }
 

@@ -86,30 +86,17 @@ struct PhoneInfo: View {
             heading(chat.members.count == 1 ? "1 member" : "\(chat.members.count) members")
             VStack(alignment: .leading, spacing: 20) {
                 ForEach(chat.groupedRoster) { group in
-                    if let person = group.person {
-                        VStack(alignment: .leading, spacing: 6) {
-                            memberRow(person, nested: false)
-                            if !group.agents.isEmpty {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    ForEach(group.agents) { agent in
-                                        memberRow(agent, nested: true)
-                                            .padding(.leading, 36)
-                                    }
-                                }
-                                .background(alignment: .leading) {
-                                    Capsule()
-                                        .fill(Color(theme.secondary).opacity(0.24))
-                                        .frame(width: 1.5)
-                                        .padding(.leading, 19.25)
-                                        .padding(.vertical, 4)
-                                        .accessibilityHidden(true)
-                                }
+                    VStack(alignment: .leading, spacing: 6) {
+                        memberRow(group.lead)
+                        if !group.agents.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(group.agents) { memberRow($0, nested: true) }
                             }
-                        }
-                    } else {
-                        VStack(alignment: .leading, spacing: 20) {
-                            ForEach(group.agents) { orphan in
-                                memberRow(orphan, nested: false)
+                            .padding(.leading, 36)
+                            // Centered under the person's icon.
+                            .background(alignment: .leading) {
+                                Capsule().fill(Color(theme.secondary).opacity(0.24)).frame(width: 1.5)
+                                    .padding(.leading, 19.25).padding(.vertical, 4)
                             }
                         }
                     }
@@ -118,7 +105,7 @@ struct PhoneInfo: View {
         }
     }
 
-    private func memberRow(_ m: Member, nested: Bool) -> some View {
+    private func memberRow(_ m: Member, nested: Bool = false) -> some View {
         HStack(spacing: 12) {
             if m.isMe && chat.isActive {
                 NavigationLink(value: Page.icons) { person(m, nested: nested) }.buttonStyle(.plain).accessibilityHint("Changes your icon")
@@ -137,49 +124,15 @@ struct PhoneInfo: View {
     }
 
     private func person(_ m: Member, nested: Bool) -> some View {
-        let row = HStack(spacing: nested ? 10 : 12) {
+        HStack(spacing: nested ? 10 : 12) {
             MemberIcon(m, in: chat, size: nested ? 30 : 40)
             VStack(alignment: .leading, spacing: 1) {
                 Text(m.name).font(.button).foregroundStyle(Color(theme.ink))
-                if let detail = detail(m, nested: nested) { Text(detail).font(.secondaryText).foregroundStyle(Color(theme.secondary)) }
+                if let detail = m.detail(nested: nested) { Text(detail).font(.secondaryText).foregroundStyle(Color(theme.secondary)) }
             }
             .lineLimit(type.isAccessibilitySize ? nil : 2).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .contentShape(Rectangle()).accessibilityElement(children: .combine)
-        return Group {
-            if nested {
-                row.accessibilityLabel(accessibilityLabel(for: m))
-            } else {
-                row
-            }
-        }
-    }
-
-    private func detail(_ m: Member, nested: Bool = false) -> String? {
-        if nested, m.kind == .agent {
-            if let device = m.deviceName, !device.isEmpty { return "Agent · \(device)" }
-            return "Agent"
-        }
-        if m.isMe { return m.invitedBy.map { "You · Invited by \($0)" } ?? "You" }
-        if m.isMyAgent {
-            if let device = m.deviceName, !device.isEmpty { return "Your agent · \(device)" }
-            return "Your agent"
-        }
-        if m.kind == .agent, let device = m.deviceName, !device.isEmpty {
-            return "\(m.ownership ?? "Agent") · \(device)"
-        }
-        return m.ownership ?? m.invitedBy.map { "Invited by \($0)" }
-    }
-
-    private func accessibilityLabel(for member: Member) -> String {
-        var parts = [member.name]
-        if let role = member.isMyAgent ? "your agent" : member.ownership {
-            parts.append(role)
-        }
-        if let device = member.deviceName, !device.isEmpty {
-            parts.append(device)
-        }
-        return parts.joined(separator: ", ")
+        .contentShape(Rectangle()).accessibilityElement(children: .ignore).accessibilityLabel(m.spoken)
     }
 
     /// What removing this member would do, naming anyone who shares their place.
