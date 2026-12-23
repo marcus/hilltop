@@ -239,6 +239,8 @@ import XCTest
         let answer = element("The new skid marks are in.")
         appears(answer, "the answer"); XCTAssertFalse(finch.exists, "it takes the place of the sign"); keep("replied")
         XCTAssertEqual(answer.frame.minY, place.minY, accuracy: 1, "in the same place")
+        // On an iPad the whole chat fits, so there is nowhere to scroll.
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
         let reading = element("Agreed. Build 48 passed")
         app.swipeDown(); appears(latest, "the way back to the end")
         _ = app.staticTexts["never there"].waitForExistence(timeout: 1)
