@@ -45,6 +45,8 @@ extension String {
         if first.isASCII { return first.properties.isEmoji && rest.filter { $0 != "\u{fe0f}" }.map(\.value) == [0x20e3] }
         return first.properties.isEmoji
     }
+    /// What arrives where an emoji was asked for: that emoji, or nothing chosen. A letter, a word and a key that takes one away are nothing chosen.
+    var chosenEmoji: String? { isOneEmoji ? self : nil }
 }
 
 extension ChatStore {

@@ -252,4 +252,35 @@ private actor Recorder: CommandRunner {
         let left = try await lend { $0.keyDown(with: try key("\u{1b}", 53)) }
         XCTAssertEqual(left, [nil]); XCTAssertEqual(box.string, "a")
     }
+
+    /// A message box that remembers being asked to paste, so that no test touches what you copied.
+    private final class Box: NSTextView {
+        var pasted = 0
+        override func paste(_ sender: Any?) { pasted += 1 }
+    }
+
+    /// Something pasted while the system's emoji wait is nothing chosen, and it is pasted where the keyboard was.
+    func testAPasteGoesToTheMessageBox() async throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let box = Box(frame: NSRect(x: 0, y: 0, width: 300, height: 100)); window.contentView?.addSubview(box)
+        window.makeFirstResponder(box)
+        var chosen: [String?] = []
+        let view = SystemEmoji.Catcher(frame: NSRect(x: 0, y: 100, width: 28, height: 28))
+        view.open = { _ in }; view.chose = { chosen.append($0) }
+        window.contentView?.addSubview(view)
+        await wait("it takes the keyboard") { window.firstResponder === view }
+        view.paste(nil)
+        await wait("it is done") { !chosen.isEmpty }
+        XCTAssertEqual(chosen, [nil]); XCTAssertTrue(window.firstResponder === box)
+        XCTAssertEqual(box.pasted, 1, "the message box is asked to paste"); XCTAssertEqual(view.string, "", "and none of it stays here")
+        view.removeFromSuperview()
+    }
+
+    /// What arrives where an emoji was asked for is that emoji, or nothing chosen. The Mac and the iPhone decide it in one place.
+    func testWhatArrivesIsAnEmojiOrNothingChosen() {
+        for emoji in ["👍", "👨‍👩‍👧", "🇳🇱", "1️⃣", "❤️"] { XCTAssertEqual(emoji.chosenEmoji, emoji) }
+        // A letter from a keyboard of its own, a word, a key that takes one away, and more than one.
+        for words in ["a", "dummy words", "", " ", "\n", "1", "👍👍"] { XCTAssertNil(words.chosenEmoji, words) }
+    }
 }

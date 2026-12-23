@@ -47,8 +47,16 @@ struct SystemEmoji: NSViewRepresentable {
             DispatchQueue.main.async { [chose] in chose(emoji) }
         }
 
-        // Words can arrive here too, dictated or pasted. Those are nothing chosen.
-        override func insertText(_ string: Any, replacementRange: NSRange) { end((string as? String ?? (string as? NSAttributedString)?.string).flatMap { $0.isOneEmoji ? $0 : nil }) }
+        // Words can arrive here too, dictated. Those are nothing chosen.
+        override func insertText(_ string: Any, replacementRange: NSRange) { end((string as? String ?? (string as? NSAttributedString)?.string)?.chosenEmoji) }
+        // Something pasted is nothing chosen too, and it is pasted where the keyboard was. That reads what was copied itself, and none of it is read here.
+        override func paste(_ sender: Any?) { handBack(#selector(NSText.paste(_:)), sender) }
+        override func pasteAsPlainText(_ sender: Any?) { handBack(#selector(NSTextView.pasteAsPlainText(_:)), sender) }
+        private func handBack(_ action: Selector, _ sender: Any?) {
+            let window = window
+            end(nil)
+            if let next = window?.firstResponder, next !== self { next.tryToPerform(action, with: sender) }
+        }
         override func keyDown(with event: NSEvent) {
             let window = window
             end(nil)
