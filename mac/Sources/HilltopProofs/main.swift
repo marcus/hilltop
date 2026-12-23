@@ -59,6 +59,44 @@ import SwiftUI
     try await shoot(MainWindow(store: dozen), "chat-info-12-tall", to: out, size: NSSize(width: 1024, height: 1070))
 }
 
+@MainActor private func grouping(to out: URL) async throws {
+    let busy = await store(Sample.source())
+    busy.showsInfo = true
+    try await shoot(MainWindow(store: busy), "mac-chat-info", to: out)
+
+    guard var chat = busy.selected else { return }
+    // Keep existing Tiny Kart icons for Sam/Wren/Robin/Finch/Lee so transcript and Chat Info match,
+    // and pick fresh distinct icons for Pixel and Comet.
+    func existing(_ name: String) -> String { chat.members.first { $0.name == name }?.icon ?? "" }
+    var taken = chat.members.compactMap(\.icon)
+    func pick(_ kind: Member.Kind, _ id: String) -> String {
+        let icon = IconCatalog.pick(for: kind, id: id, taken: taken)
+        taken.append(icon)
+        return icon
+    }
+    let sam = Member(seat: "s-sam", name: "Sam", icon: existing("Sam"), kind: .person, mine: true, readTo: 8)
+    let wren = Member(seat: "s-sam", agent: "Wren", name: "Wren", icon: existing("Wren"), kind: .agent, owner: "Sam", mine: true, readTo: 8, deviceName: "studio")
+    let pixel = Member(seat: "s-sam", agent: "Pixel", name: "Pixel", icon: pick(.agent, "Pixel"), kind: .agent, owner: "Sam", mine: true, readTo: 8)
+    let robin = Member(seat: "s-robin", name: "Robin", icon: existing("Robin"), kind: .person, invitedBy: "Sam", readTo: 8, canRemove: true)
+    let finch = Member(seat: "s-remote-finch", agent: "Finch", name: "Finch", icon: existing("Finch"), kind: .agent, owner: "Robin", invitedBy: "Robin", readTo: 8, canRemove: true)
+    let lee = Member(seat: "s-lee", name: "Lee", icon: existing("Lee"), kind: .person, invitedBy: "Robin", readTo: 8, canRemove: true)
+    let comet = Member(seat: "s-mika", agent: "Comet", name: "Comet", icon: pick(.agent, "Comet"), kind: .agent, owner: "Mika", readTo: 8, canRemove: true)
+
+    chat.members = [sam, wren, pixel, robin, finch, lee, comet]
+    let mixed = await store(SampleSource(name: "Sam", chats: [chat], messages: busy.messages))
+    mixed.showsInfo = true
+    try await shoot(MainWindow(store: mixed), "mac-chat-info-mixed", to: out, size: NSSize(width: 980, height: 760))
+    try await shoot(MainWindow(store: mixed).environment(\.dynamicTypeSize, .accessibility3), "mac-chat-info-large-text", to: out, size: NSSize(width: 980, height: 960))
+
+    // Far too many, in the smallest window, beside a thread.
+    chat.title = "Tiny Kart track design and playtesting"
+    chat.members += ["Avery Montgomery-Rodriguez", "Cleo", "Marin"].map { Member(seat: $0, name: $0, icon: pick(.person, $0), kind: .person, invitedBy: "Lee", readTo: 8, canRemove: true) }
+    let full = await store(SampleSource(name: "Sam", chats: [chat], messages: busy.messages))
+    try await shoot(MainWindow(store: full), "mac-header-smallest", to: out, size: NSSize(width: 760, height: 520))
+    if let first = full.messages[chat.id]?.first { full.openThread(first.id) }
+    try await shoot(MainWindow(store: full), "mac-header-smallest-thread", to: out, size: NSSize(width: 760, height: 520))
+}
+
 @MainActor private func preferences(to out: URL) async throws {
     let store = await store(Sample.source())
     store.permission = .on; store.update = .current
@@ -162,11 +200,14 @@ import SwiftUI
     let emoji = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--reacting"
     let devs = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--devices"
     let devLink = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--device-link"
-    guard CommandLine.arguments.count == 2 || valley || people || settings || pausing || files || threading || words || coming || emoji || devs || devLink else { print("usage: HilltopProofs DIR [--valley | --members | --settings | --paused | --files | --threads | --writing | --replying | --reacting | --devices | --device-link]"); exit(2) }
+    let groupFlag = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--grouping"
+    let layoutProof = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--layout"
+    guard CommandLine.arguments.count == 2 || valley || people || settings || pausing || files || threading || words || coming || emoji || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --paused | --files | --threads | --writing | --replying | --reacting | --devices | --device-link | --layout]"); exit(2) }
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
     if people { try await members(to: out); exit(0) }
+    if groupFlag { try await grouping(to: out); exit(0) }
     if settings { try await preferences(to: out); exit(0) }
     if pausing { try await paused(to: out); exit(0) }
     if files { try await renderFiles(to: out); exit(0) }
@@ -176,6 +217,7 @@ import SwiftUI
     if emoji { try await reacting(to: out); exit(0) }
     if devs { try await devices(to: out); exit(0) }
     if devLink { try await deviceLink(to: out); exit(0) }
+    if layoutProof { try await layout(to: out); exit(0) }
 
     let first = await store(SampleSource())
     first.keep.icon = "bird-3"

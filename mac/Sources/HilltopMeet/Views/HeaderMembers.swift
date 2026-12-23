@@ -11,39 +11,59 @@ struct HeaderMembers: View {
     @State private var visible: Member.ID?
     let chat: Chat
 
+    /// The first eight, counting people and agents alike.
+    private var groups: [MemberGroup] {
+        var room = 8
+        return chat.groupedRoster.compactMap { group in
+            guard room > 0 else { return nil }
+            let shown = MemberGroup(lead: group.lead, agents: Array(group.agents.prefix(room - 1)))
+            room -= 1 + shown.agents.count
+            return shown
+        }
+    }
+
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(chat.roster.prefix(8)) { member in
-                let showing = member.id == (offscreen ? preview : visible)
-                ZStack { MemberIcon(member, in: chat, size: 24) }
-                    .frame(width: 28, height: 30).contentShape(Rectangle())
-                    .scaleEffect(showing && !motion.reduced ? 1.12 : 1)
-                    .onHover { inside in
-                        if inside { hovered = member.id }
-                        else if hovered == member.id { hovered = nil }
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(member.isMe ? "\(member.name), you" : member.label)
-                    .accessibilityAddTraits(.isImage)
-                    .overlay(alignment: .top) {
-                        if showing {
-                            MemberTip(member: member)
-                                .offset(y: 36)
-                                .transition(.opacity)
-                        }
-                    }
-                    .transition(motion.rise)
+        let groups = groups
+        HStack(spacing: 10) {
+            ForEach(groups) { group in
+                HStack(spacing: 2) {
+                    face(group.lead, size: 24)
+                    ForEach(group.agents) { face($0, size: 20) }
+                }
             }
         }
         .animation(motion.quick, value: visible != nil)
-        .animation(motion.quick, value: chat.roster.map(\.id))
+        .animation(motion.quick, value: groups)
         .task(id: hovered) {
-            if visible == nil, hovered != nil {
+            // The label stays while the pointer crosses the space between two groups.
+            if visible == nil || hovered == nil {
                 try? await Task.sleep(for: .milliseconds(140))
             }
             if !Task.isCancelled { visible = hovered }
         }
         .onChange(of: activity) { _, state in if state == .inactive { hovered = nil } }
+    }
+
+    private func face(_ member: Member, size: CGFloat) -> some View {
+        let showing = member.id == (offscreen ? preview : visible)
+        return ZStack { MemberIcon(member, in: chat, size: size) }
+            .frame(width: size, height: 30).contentShape(Rectangle())
+            .scaleEffect(showing && !motion.reduced ? 1.12 : 1)
+            .onHover { inside in
+                if inside { hovered = member.id }
+                else if hovered == member.id { hovered = nil }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(member.isMe ? "\(member.name), you" : member.label)
+            .accessibilityAddTraits(.isImage)
+            .overlay(alignment: .top) {
+                if showing {
+                    MemberTip(member: member)
+                        .offset(y: 36)
+                        .transition(.opacity)
+                }
+            }
+            .transition(motion.rise)
     }
 }
 

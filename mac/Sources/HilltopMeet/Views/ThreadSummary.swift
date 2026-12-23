@@ -45,7 +45,7 @@ struct NewReplies: View {
                 .lineLimit(1).frame(minHeight: Self.height).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help("Open Thread").accessibilityLabel("\(words), \(first.text.isEmpty ? first.gist : MessageBlock.spoken(first.text))").accessibilityHint("Opens the thread")
-        .frame(maxWidth: Metrics.measure, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func row(_ text: String, rest: Bool = false) -> some View {

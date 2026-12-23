@@ -37,6 +37,13 @@ public struct Member: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
+/// A person and their agents, or an agent whose person isn't here.
+struct MemberGroup: Identifiable, Equatable {
+    let lead: Member
+    var agents: [Member] = []
+    var id: String { lead.id }
+}
+
 public struct Author: Codable, Equatable, Sendable {
     public var seat: String
     public var agent: String?
@@ -231,6 +238,19 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     var others: [Member] { members.filter { !$0.isMe } }
     /// You first, then everyone in the order they joined.
     var roster: [Member] { members.filter(\.isMe) + others }
+    /// Each person with their agents, then any agents whose person isn't here.
+    var groupedRoster: [MemberGroup] {
+        let people = roster.filter { $0.kind == .person }
+        var agents: [Member.ID: [Member]] = [:], alone: [MemberGroup] = []
+        for agent in roster where agent.kind == .agent {
+            // An agent on its own computer has its own seat and only names its person. When two people share that name, don't guess.
+            let named = people.filter { $0.name == agent.owner }
+            if let person = people.first(where: { $0.seat == agent.seat }) ?? (named.count == 1 ? named[0] : nil) {
+                agents[person.id, default: []].append(agent)
+            } else { alone.append(MemberGroup(lead: agent)) }
+        }
+        return people.map { MemberGroup(lead: $0, agents: agents[$0.id] ?? []) } + alone
+    }
     /// Members to show for this chat in a list. Your own icon stands in until someone joins.
     var faces: [Member] { others.isEmpty ? members : others }
     /// Agents can be paused once there are some, and resumed even if the last one has gone.
@@ -302,6 +322,18 @@ extension Member {
         guard kind == .agent else { return nil }
         return isMyAgent ? "your agent" : owner.map { "\($0)’s agent" } ?? "agent"
     }
+
+    /// The line under a name in Chat Info. An agent listed under its person doesn't repeat whose it is.
+    func detail(nested: Bool = false) -> String? {
+        let parts = kind == .person
+            ? [isMe ? "You" : nil, invitedBy.map { "Invited by \($0)" }]
+            : [nested ? "Agent" : isMyAgent ? "Your agent" : owner.map { "\($0)’s agent" } ?? "Agent", deviceName]
+        let shown = parts.compactMap { $0 }.filter { !$0.isEmpty }
+        return shown.isEmpty ? nil : shown.joined(separator: " · ")
+    }
+
+    /// Spoken on its own, so it always says whose agent it is.
+    var spoken: String { [name, detail()].compactMap { $0 }.joined(separator: ", ") }
 }
 
 extension Date {

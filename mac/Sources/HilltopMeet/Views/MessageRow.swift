@@ -31,8 +31,7 @@ struct MessageRow: View {
                 ReactionPills(chat: chat, message: message, thread: thread)
                 if let replies = message.replies, let onReply { ThreadSummary(chat: chat, replies: replies, now: now, open: onReply) }
             }
-            .frame(maxWidth: Metrics.measure, alignment: .leading)
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .animation(motion.quick, value: message.pending == true)
         .overlay(alignment: .topTrailing) {

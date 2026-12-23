@@ -17,6 +17,7 @@ enum Scenes {
         case "troubles": source = Sample.troubles(corner: art.corner, other: art.three[0], damaged: art.torn)
         case "formatted": source = formatted()
         case "duplicate-names": source = Sample.duplicateNames()
+        case "grouping-info": source = groupingInfo()
         case "full-list": source = SampleSource(name: "Sam", chats: [Sample.kart] + (0..<4).flatMap { n in Sample.others.map { var c = $0; c.id += "-\(n)"; return c } })
         case "failed": source = SampleSource(shut: ChatProblem(code: "failed", message: "Your chats couldn’t be opened."))
         default: source = Sample.source(fresh: scene == "empty" || scene == "tweet")
@@ -78,6 +79,7 @@ enum Scenes {
                     try? await Task.sleep(for: .seconds(1)); try? await source.say(words, as: Sample.room.first { $0.name == name }!, in: "kart")
                 }
             case "info": store.show("kart"); _ = await store.makeLink(sharingEverything: false); store.showsInfo = true
+            case "grouping-info": store.show("kart"); store.showsInfo = true
             case "add": store.show("kart"); try? await Task.sleep(for: .milliseconds(300)); store.adding = .both
             case "info-link": store.show("kart"); store.showsInfo = true; try? await Task.sleep(for: .seconds(1)); await store.open(link: Sample.link)
             case "settings-link": try? await Task.sleep(for: .seconds(1)); await store.open(link: Sample.link)
@@ -228,6 +230,26 @@ enum Scenes {
         1. Play it ten times
         """
         return SampleSource(name: "Sam", chats: [Sample.kart] + Sample.others, messages: ["kart": talk])
+    }
+
+    private static func groupingInfo() -> SampleSource {
+        var taken: [String] = []
+        func pick(_ kind: Member.Kind, _ id: String) -> String {
+            let icon = IconCatalog.pick(for: kind, id: id, taken: taken)
+            taken.append(icon)
+            return icon
+        }
+        let sam = Member(seat: "s-sam", name: "Sam", icon: pick(.person, "Sam"), kind: .person, mine: true, readTo: 8)
+        let wren = Member(seat: "s-sam", agent: "Wren", name: "Wren", icon: pick(.agent, "Wren"), kind: .agent, owner: "Sam", mine: true, readTo: 8, deviceName: "studio")
+        let pixel = Member(seat: "s-pixel", agent: "Pixel", name: "Pixel", icon: pick(.agent, "Pixel"), kind: .agent, owner: "Sam", readTo: 8, canRemove: true)
+        let robin = Member(seat: "s-robin", name: "Robin", icon: pick(.person, "Robin"), kind: .person, invitedBy: "Sam", readTo: 8, canRemove: true)
+        let finch = Member(seat: "s-remote-finch", agent: "Finch", name: "Finch", icon: pick(.agent, "Finch"), kind: .agent, owner: "Robin", invitedBy: "Robin", readTo: 8, canRemove: true)
+        let lee = Member(seat: "s-lee", name: "Lee", icon: pick(.person, "Lee"), kind: .person, invitedBy: "Robin", readTo: 8, canRemove: true)
+        let comet = Member(seat: "s-comet", agent: "Comet", name: "Comet", icon: pick(.agent, "Comet"), kind: .agent, owner: "Mika", readTo: 8, canRemove: true)
+
+        var chat = Sample.kart
+        chat.members = [sam, wren, pixel, robin, finch, lee, comet]
+        return SampleSource(name: "Sam", chats: [chat] + Sample.others, messages: ["kart": Sample.kartTalk], now: { Sample.now })
     }
 
     private static func long() -> SampleSource {

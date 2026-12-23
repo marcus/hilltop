@@ -85,22 +85,49 @@ import UserNotifications
         if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
     }
 
-    nonisolated public func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+    // Use completion-handler delegates and finish on the main actor. A nonisolated async
+    // delegate runs Swift's synthesized completion handler on a background thread, which
+    // trips UIKit's main-thread assertion when tapping a notification on iOS.
+    nonisolated public func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping @Sendable (UNNotificationPresentationOptions) -> Void
+    ) {
         let request = notification.request
-        return await request.presentation { chat in
-            // The extension may have claimed the wake before the listener refreshed the chat.
-            if request.trigger is UNPushNotificationTrigger {
-                guard request.content.userInfo["chat"] is String else { return false }
-                return await store?.isLooking(at: chat) == false
+        let chat = request.chat
+        let isPush = request.trigger is UNPushNotificationTrigger
+        let hasChat = request.content.userInfo["chat"] is String
+        let passive = request.passive
+        let hasSound = request.content.sound != nil
+        Task { @MainActor in
+            let show: Bool = if passive {
+                false
+            } else if isPush {
+                // The extension may have claimed the wake before the listener refreshed the chat.
+                hasChat && self.store?.isLooking(at: chat) == false
+            } else {
+                self.store?.shouldNotify(chat) == true
             }
-            return await store?.shouldNotify(chat) == true
+            let options: UNNotificationPresentationOptions = show ? (hasSound ? [.banner, .list, .sound] : [.banner, .list]) : []
+            completionHandler(options)
         }
     }
 
-    nonisolated public func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
+    nonisolated public func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping @Sendable () -> Void
+    ) {
+        let isDefault = response.actionIdentifier == UNNotificationDefaultActionIdentifier
         let request = response.notification.request
-        await open(request.chat, thread: request.content.userInfo["thread"] as? String)
+        let chat = request.chat
+        let thread = request.content.userInfo["thread"] as? String
+        Task { @MainActor in
+            if isDefault {
+                self.open(chat, thread: thread)
+            }
+            completionHandler()
+        }
     }
 
     open func open(_ chat: Chat.ID, thread: Message.ID?) {
