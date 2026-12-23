@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 import UIKit
 
@@ -58,3 +59,4 @@ struct ReactRow: View {
         return UIGraphicsImageRenderer(size: words.size()).image { _ in words.draw(at: .zero) }.withRenderingMode(.alwaysOriginal)
     }
 }
+#endif
