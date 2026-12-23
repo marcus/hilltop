@@ -55,7 +55,7 @@ A link is `<server>/join#<secret>`, where the secret is 32 random bytes in URL-s
 | `hilltop/m1/link/proof` | the proof shown to look or join. The server stores its SHA-256 |
 | `hilltop/m1/link/note` | the key that opens the note |
 
-The note is `{"key":"<chat key>","key_number":1,"title":"…","inviter":"…","inviter_icon":"…","inviter_seat":"…","icons":["…"]}`, sealed with the note key. The server deletes it when the link is used, revoked or expired.
+The note is `{"key":"<chat key>","key_number":1,"title":"…","inviter":"…","inviter_icon":"…","inviter_seat":"…","icons":["…"]}`, sealed with the note key. For a seat-copy link (`history: "seat"`), the note also carries `{"device":true,"seat_private":"<Ed25519 private key>","credential":"<64 hex>","person":"…"}`. The server deletes the note when the link is used, revoked or expired.
 
 ## Files
 
@@ -85,10 +85,10 @@ Any request about a chat from a caller with no seat in it gets the same `not_fou
 | Request | Does |
 |---|---|
 | `POST /v1/chats` `{chat, seat, credential_hash, card}` | Starts a chat with one seat. Repeating it is fine. With a device bearer token, attaches the seat to that account. |
-| `POST /v1/chats/{chat}/links` `{id, proof_hash, note, history}` | Makes a link. `history` is `now` or `all`. Lasts 14 days. Records the caller's `device_id` when sent by an account device. |
+| `POST /v1/chats/{chat}/links` `{id, proof_hash, note, history}` | Makes a link. `history` is `now`, `all` (14 days) or `seat` (10 minutes, unclaimed seats only; hidden from other members in `state`). Records the caller's `device_id` when sent by an account device. |
 | `DELETE /v1/chats/{chat}/links/{id}` | Revokes a link. Only its maker may. |
 | `POST /v1/links/{id}/look` `{proof}` | Returns `{chat, note, expires}` for an open link. |
-| `POST /v1/links/{id}/join` `{proof, seat, credential_hash, card}` | Spends the link and creates the seat in one transaction. Returns `{chat, from, invited_by}`. With a device bearer token, attaches the seat to that account. |
+| `POST /v1/links/{id}/join` `{proof, seat, credential_hash, card}` | Spends the link and creates the seat in one transaction, returning `{chat, from, invited_by}`. With a device bearer token, attaches the seat to that account. For `history: "seat"`, verifies `seat` and `credential_hash` match the maker's active unclaimed seat, marks the link used without creating a new seat or join entry, and returns `{chat, from, invited_by}`. |
 | `GET /v1/chats/{chat}/log?after=N` | Returns `{head, entries}`: up to 500 entries after position N, never earlier than the seat's `from`. |
 | `POST /v1/chats/{chat}/log` `{id, body, files?, silent?}` | Appends a post. `id` is 16 random bytes in hex. The same ID from the same seat returns its position again. The IDs of endings are refused with `conflict`. `files` lists the files it carries, up to 30. With `silent: true` it is sent no [push](#push-notifications). Streams hear of it as ever. |
 | `POST /v1/chats/{chat}/files` `{id, size}` | Starts an upload and returns `{next}`, the first piece the server needs. Repeating it finds where to carry on. `files_full` and `chat_files_full` mean there is no room. Messages still go. |

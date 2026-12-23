@@ -272,13 +272,16 @@ func (d *DB) createChat(r proto.CreateChat, bearer string, now int64) (c Change,
 }
 
 func (d *DB) AddLink(chat, cred string, l proto.CreateLink, now int64) (c Change, err error) {
-	if !proto.ValidID(l.ID, 16) || !proto.ValidID(l.ProofHash, 32) || len(l.Note) == 0 || len(l.Note) > NoteBytes || (l.History != "now" && l.History != "all") {
+	if !proto.ValidID(l.ID, 16) || !proto.ValidID(l.ProofHash, 32) || len(l.Note) == 0 || len(l.Note) > NoteBytes || (l.History != "now" && l.History != "all" && l.History != "seat") {
 		return c, refuse(proto.ErrBadRequest)
 	}
 	err = d.tx(func(tx *sql.Tx) error {
 		s, err := member(tx, chat, cred)
 		if err != nil {
 			return err
+		}
+		if l.History == "seat" && s.accountID != "" {
+			return refuse(proto.ErrForbidden)
 		}
 		var by, in, proof string
 		if tx.QueryRow(`SELECT made_by, chat, proof_hash FROM links WHERE id=?`, l.ID).Scan(&by, &in, &proof) == nil {
@@ -292,7 +295,11 @@ func (d *DB) AddLink(chat, cred string, l proto.CreateLink, now int64) (c Change
 		if tx.QueryRow(`SELECT bytes FROM chats WHERE id=?`, chat).Scan(&used); used+int64(len(l.Note)) > ChatBytes {
 			return refuse(proto.ErrFull)
 		}
-		if _, err := tx.Exec(`INSERT INTO links(id,chat,proof_hash,note,made_by,history,expires,state,device_id) VALUES(?,?,?,?,?,?,?,'open',?)`, l.ID, chat, l.ProofHash, l.Note, s.id, l.History, now+LinkLife.Milliseconds(), s.deviceID); err != nil {
+		life := LinkLife
+		if l.History == "seat" {
+			life = DeviceLinkLife
+		}
+		if _, err := tx.Exec(`INSERT INTO links(id,chat,proof_hash,note,made_by,history,expires,state,device_id) VALUES(?,?,?,?,?,?,?,'open',?)`, l.ID, chat, l.ProofHash, l.Note, s.id, l.History, now+life.Milliseconds(), s.deviceID); err != nil {
 			return err
 		}
 		_, err = tx.Exec(`UPDATE chats SET rev=rev+1, bytes=bytes+? WHERE id=?`, len(l.Note), chat)
@@ -327,16 +334,16 @@ func (d *DB) RevokeLink(chat, cred, link string) (c Change, err error) {
 }
 
 type link struct {
-	chat, proof, madeBy, history, state, usedBy string
-	note                                        []byte
-	expires                                     int64
+	chat, proof, madeBy, history, state, usedBy, retryHash string
+	note                                                   []byte
+	expires                                                int64
 }
 
 // openLink finds a link and settles whether it has expired. A wrong proof
 // looks exactly like a link that never existed.
 func openLink(tx *sql.Tx, id, proofHash string, now int64) (link, error) {
 	var l link
-	if !proto.ValidID(id, 16) || tx.QueryRow(`SELECT chat, proof_hash, note, made_by, history, expires, state, used_by FROM links WHERE id=?`, id).Scan(&l.chat, &l.proof, &l.note, &l.madeBy, &l.history, &l.expires, &l.state, &l.usedBy) != nil || l.proof != proofHash {
+	if !proto.ValidID(id, 16) || tx.QueryRow(`SELECT chat, proof_hash, note, made_by, history, expires, state, used_by, retry_hash FROM links WHERE id=?`, id).Scan(&l.chat, &l.proof, &l.note, &l.madeBy, &l.history, &l.expires, &l.state, &l.usedBy, &l.retryHash) != nil || l.proof != proofHash {
 		return l, refuse(proto.ErrNotFound)
 	}
 	if l.state == "open" && now >= l.expires {
@@ -402,6 +409,53 @@ func (d *DB) join(id string, r proto.JoinRequest, bearer string, now int64) (res
 		l, err := openLink(tx, id, cryptokit.Hash(r.Proof), now)
 		if err != nil {
 			return err
+		}
+		if l.history == "seat" {
+			if accountID != "" {
+				return refuse(proto.ErrForbidden)
+			}
+			retryHash := cryptokit.Hash(string(r.Card.S))
+			if l.state == "used" {
+				if l.usedBy == r.Seat && l.retryHash != "" && cryptokit.EqualHash(l.retryHash, retryHash) {
+					var hash, state, seatAccount, invitedBy string
+					var from int64
+					if tx.QueryRow(`SELECT cred_hash, from_pos, invited_by, state, account_id FROM seats WHERE chat=? AND id=?`, l.chat, l.madeBy).Scan(&hash, &from, &invitedBy, &state, &seatAccount) == nil &&
+						state == "in" && seatAccount == "" && cryptokit.EqualHash(hash, r.CredentialHash) {
+						res = proto.JoinResponse{Chat: l.chat, From: from, InvitedBy: invitedBy}
+						return nil // the same join again, after a lost response
+					}
+				}
+				return linkRefusal(l.state)
+			}
+			if l.state != "open" {
+				return linkRefusal(l.state)
+			}
+			if r.Seat != l.madeBy {
+				return refuse(proto.ErrBadRequest)
+			}
+			var hash, state, seatAccount, invitedBy string
+			var from int64
+			if tx.QueryRow(`SELECT cred_hash, from_pos, invited_by, state, account_id FROM seats WHERE chat=? AND id=?`, l.chat, l.madeBy).Scan(&hash, &from, &invitedBy, &state, &seatAccount) != nil {
+				return refuse(proto.ErrNotFound)
+			}
+			if seatAccount != "" {
+				return refuse(proto.ErrForbidden)
+			}
+			if state != "in" {
+				return refuse(state)
+			}
+			if !cryptokit.EqualHash(hash, r.CredentialHash) {
+				return refuse(proto.ErrForbidden)
+			}
+			if _, err := tx.Exec(`UPDATE links SET state='used', used_by=?, retry_hash=?, note=NULL WHERE id=?`, l.madeBy, retryHash, id); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`UPDATE chats SET rev=rev+1 WHERE id=?`, l.chat); err != nil {
+				return err
+			}
+			res = proto.JoinResponse{Chat: l.chat, From: from, InvitedBy: invitedBy}
+			c = heads(tx, l.chat)
+			return nil
 		}
 		if l.state == "used" && l.usedBy == r.Seat {
 			var hash, state string
@@ -581,8 +635,9 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 		if err := rows.Err(); err != nil {
 			return err
 		}
-		// Open links belong to the chat's details. Finished ones matter only to their maker.
-		lr, err := tx.Query(`SELECT id, made_by, history, expires, state, used_by FROM links WHERE chat=? AND (state='open' OR made_by=?) ORDER BY expires`, chat, s.id)
+		// Open links belong to the chat's details. Finished links and seat-copy
+		// links belong only to their maker.
+		lr, err := tx.Query(`SELECT id, made_by, history, expires, state, used_by FROM links WHERE chat=? AND ((state='open' AND history<>'seat') OR made_by=?) ORDER BY expires`, chat, s.id)
 		if err != nil {
 			return err
 		}

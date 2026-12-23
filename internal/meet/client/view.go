@@ -70,6 +70,8 @@ type Author struct {
 type Reply struct {
 	ID      string `json:"id"`
 	From    string `json:"from,omitempty"`
+	Seat    string `json:"seat,omitempty"`
+	Agent   string `json:"agent,omitempty"`
 	Excerpt string `json:"excerpt,omitempty"` // empty when this installation cannot see the original
 }
 
@@ -90,9 +92,10 @@ type Message struct {
 	InChat  bool     `json:"in_chat"`
 	Replies *Replies `json:"replies,omitempty"`
 	opens   bool
-	Pending bool     `json:"pending,omitempty"`
-	Failed  string   `json:"failed,omitempty"`
-	SeenBy  []string `json:"seen_by,omitempty"`
+	Pending    bool     `json:"pending,omitempty"`
+	Failed     string   `json:"failed,omitempty"`
+	SeenBy     []string `json:"seen_by,omitempty"`
+	SeenByRefs []Ref    `json:"seen_by_refs,omitempty"`
 	// Reactions are the emoji on it, the first put there first. ReactionsPending
 	// is true while a change made here has still to be sent.
 	Reactions        []Reaction `json:"reactions,omitempty"`
@@ -441,7 +444,7 @@ func (r *roster) message(tx *sql.Tx, e entryRow) Message {
 			if tx.QueryRow(`SELECT seat, agent, body FROM entries WHERE chat=? AND id=?`, r.ch.ID, b.ReplyTo).Scan(&seat, &agent, &body) == nil {
 				var t Body
 				json.Unmarshal([]byte(body), &t)
-				m.ReplyTo.From, m.ReplyTo.Excerpt = r.author(seat, agent).Label, t.quoted()
+				m.ReplyTo.From, m.ReplyTo.Seat, m.ReplyTo.Agent, m.ReplyTo.Excerpt = r.author(seat, agent).Label, seat, agent, t.quoted()
 			}
 		}
 		if e.pos.Valid && e.pos.Int64 > 0 {
@@ -450,6 +453,7 @@ func (r *roster) message(tx *sql.Tx, e entryRow) Message {
 			for _, x := range r.members() {
 				if x.State == "in" && x.marks.has(e) && !(x.Seat == e.seat && x.Agent == e.agent) {
 					m.SeenBy = append(m.SeenBy, x.Label)
+					m.SeenByRefs = append(m.SeenByRefs, Ref{Seat: x.Seat, Agent: x.Agent})
 				}
 			}
 		}

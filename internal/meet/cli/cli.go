@@ -39,7 +39,8 @@ Getting in
   look LINK                    See who is inviting you, and to what. A LINK of -
                                is read from standard input, here and in join,
                                which keeps it out of the process list.
-  join LINK [--name NAME]      Join as a person.
+  join LINK [--name NAME]      Join as a person. --name is optional on a device
+                               link from device-link.
   join LINK --agent NAME       Join as an agent on its own computer.
   icon ICON                    Choose the small picture shown beside you, in
                                every chat where nobody else has it and in those
@@ -107,6 +108,9 @@ People
                                computer. It works once and lasts 14 days.
                                now: they see messages from when they join.
                                all: they also see what you can see so far.
+  device-link CHAT             Make a one-time link (valid 10 minutes) to open
+                               this chat on another device as the same seat,
+                               without an account.
   links CHAT                   Open links, and yours that are finished.
   revoke CHAT LINK             Cancel a link you made.
   rename CHAT TITLE
@@ -795,6 +799,15 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			return err
 		}
 		return show(l, func() { printLink(stdout, *l) })
+	case "device-link":
+		if err := a.need(1, "device-link CHAT"); err != nil {
+			return err
+		}
+		l, err := c.DeviceLink(ctx, a.pos[1])
+		if err != nil {
+			return err
+		}
+		return show(l, func() { printLink(stdout, *l) })
 	case "links":
 		if err := a.need(1, "links CHAT"); err != nil {
 			return err
@@ -1168,6 +1181,8 @@ func printLink(w io.Writer, l client.LinkView) {
 	switch {
 	case l.URL != "" && l.Pending:
 		fmt.Fprintln(w, l.URL+"\n  This link will work once the server has been reached.")
+	case l.URL != "" && l.History == "seat":
+		fmt.Fprintf(w, "%s\n  Works once for 10 minutes, until %s. Opens your seat on another device. Private: keep it to yourself.\n", l.URL, time.UnixMilli(l.Expires).Format("15:04"))
 	case l.URL != "":
 		what := "from now on"
 		if l.History == "all" {
