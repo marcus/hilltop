@@ -217,7 +217,7 @@ func TestOneEmoji(t *testing.T) {
 	}
 	for what, s := range map[string]string{
 		"nothing": "", "a space": " ", "a new line": "\n", "a letter": "a", "a letter with an accent": "e\u0301", "a word": "yes", "another script": "字", "a digit": "1", "a hash": "#", "a digit with a selector": "1\ufe0f",
-		"two": "👍👍", "two different": "👍🎉", "a space after": "👍 ", "a letter after": "👍a", "text before": "+👍", "half a flag": "🇳", "two flags": "🇳🇴🇸🇪", "a joiner alone": "\u200d", "a skin tone alone": "🏽",
+		"two": "👍👍", "two different": "👍🎉", "a space after": "👍 ", "a letter after": "👍a", "text before": "+👍", "half a flag": "🇳", "half a flag with an accent": "🇳\u0301", "two flags": "🇳🇴🇸🇪", "a joiner alone": "\u200d", "a skin tone alone": "🏽",
 		"punctuation": "!", "a smiley": ":)", "not text": "\xff", "a direction override": "\u202e", "one after an emoji": "👍\u202e", "far too long": "👍" + strings.Repeat("\u200d👍", 20),
 	} {
 		if oneEmoji(s) {

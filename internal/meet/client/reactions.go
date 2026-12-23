@@ -51,7 +51,7 @@ func oneEmoji(s string) bool {
 	rs := []rune(s)
 	switch first := rs[0]; {
 	case first >= 0x1f1e6 && first <= 0x1f1ff: // a flag is two letters of its own kind
-		return len(rs) == 2
+		return len(rs) == 2 && rs[1] >= 0x1f1e6 && rs[1] <= 0x1f1ff
 	case strings.ContainsRune("0123456789#*", first): // a keycap
 		return strings.TrimPrefix(string(rs[1:]), colored) == "\u20e3"
 	default:
