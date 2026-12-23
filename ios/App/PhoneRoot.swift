@@ -38,12 +38,16 @@ private struct ChatList: View {
     @Environment(\.theme) private var theme
     @Environment(\.motion) private var motion
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.horizontalSizeClass) private var width
     @Bindable var store: ChatStore
 
     @State private var settings = Self.startsInSettings
 
-    /// The list has its place on the screen. One that is first built behind a chat gets a wrong one on iOS 26, and once you go back, taps miss its rows.
-    @State private var placed = false
+    /// The width the list has its place on the screen at. One that is first built behind a chat gets a wrong one on iOS 26, and once you go back, taps miss its rows.
+    @State private var placed: UserInterfaceSizeClass?
+    private var isPlaced: Bool { placed == width }
+    /// There is room for the list and a chat beside each other. It follows the window, which can change size on an iPad.
+    private var isWide: Bool { width == .regular }
     private enum Step: Hashable { case chat(Chat.ID), thread(Message.ID, in: Chat.ID) }
     /// What is on top of the list. The stack has its own copy. When it was worked out from the store each time, iOS sometimes missed what opened just as the list appeared.
     @State private var steps: [Step] = []
@@ -54,69 +58,39 @@ private struct ChatList: View {
     private var arriving: Binding<Bool> {
         Binding { store.starting || store.joining != nil } set: { if !$0 { store.starting = false; store.joining = nil } }
     }
+    /// On a narrow screen everything is on top of the list, once that has its place.
+    private var onList: Binding<[Step]> { Binding { isPlaced ? steps : [] } set: { if isPlaced { steps = $0 } } }
+    /// On a wide one the chat is beside the list, and only a thread is on top of the chat.
+    private var onChat: Binding<[Step]> { Binding { Array(steps.dropFirst()) } set: { steps = steps.prefix(1) + $0 } }
 
     var body: some View {
-        NavigationStack(path: $steps) {
-            List {
-                if store.isOffline {
-                    Label("Not connected. Trying again…", systemImage: "wifi.slash").font(.secondaryText).foregroundStyle(Color(theme.secondary))
-                        .listRowSeparator(.hidden).listRowBackground(Color(theme.page))
-                }
-                ForEach(store.visibleChats) { chat in
-                    Button { store.show(chat.id) } label: { ChatRow(chat: chat, now: store.now()) }
-                        .contextMenu { ChatChoices(store: store, chat: chat) }
-                        .swipeActions(edge: .leading) {
-                            if chat.isActive {
-                                Button(chat.isUnread ? "Mark as Read" : "Mark as Unread", systemImage: chat.isUnread ? "message" : "message.badge") { store.setRead(chat.id, chat.isUnread) }
-                                    .tint(Color(theme.button))
+        Group {
+            if isWide {
+                NavigationSplitView(columnVisibility: .constant(.all)) { list.toolbar(removing: .sidebarToggle) } detail: {
+                    NavigationStack(path: onChat) {
+                        Group {
+                            if let chat = steps.first { screen(chat).id(chat) } else {
+                                ContentUnavailableView("Choose a Chat", systemImage: "message").background(Color(theme.page).ignoresSafeArea())
                             }
                         }
-                        .swipeActions(edge: .trailing) {
-                            Button(chat.isPinned ? "Unpin" : "Pin", systemImage: chat.isPinned ? "pin.slash" : "pin") { store.setPinned(chat.id, !chat.isPinned) }
-                                .tint(Color(theme.button))
-                        }
-                        .listRowSeparator(.hidden).listRowBackground(Color(theme.page))
-                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                        .navigationDestination(for: Step.self, destination: screen)
+                    }
                 }
-            }
-            .onGeometryChange(for: Bool.self) { $0.size.height > 0 } action: { shown in
-                guard shown, !placed else { return }
-                // Hilltop opens where you left it, so the chat is there without sliding in.
-                var still = Transaction(); still.disablesAnimations = true
-                withTransaction(still) { placed = true; steps = open }
-            }
-            .listStyle(.plain).scrollContentBackground(.hidden).background(Color(theme.page))
-            // With very large text the search field grows past the room iOS keeps for it.
-            .modifier(SolidEdges(page: Color(theme.page), lift: type.isAccessibilitySize ? 16 : 0))
-            .animation(motion.slide, value: store.chats.map(\.id))
-            .overlay { if store.visibleChats.isEmpty { ContentUnavailableView.search(text: store.search) } }
-            .navigationTitle("Chats").toolbarTitleDisplayMode(.inlineLarge)
-            .searchable(text: $store.search)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { settings = true } label: { MemberIcon(name: store.knownIcon ?? "", kind: .person, size: 36) }.buttonStyle(.plain).accessibilityLabel("Settings")
-                }.sharedBackgroundVisibility(.hidden)
-                DefaultToolbarItem(kind: .search, placement: .bottomBar)
-                ToolbarSpacer(.fixed, placement: .bottomBar)
-                ToolbarItem(placement: .bottomBar) { Button("New Chat", systemImage: "square.and.pencil") { store.beginStarting() }.tint(Color(theme.ink)) }
-            }
-            .navigationDestination(for: Step.self) { step in
-                switch step {
-                case .chat(let id): PhoneChat(store: store, id: id)
-                case .thread(let thread, let id): PhoneThread(store: store, id: id, thread: thread)
-                }
+                .navigationSplitViewStyle(.balanced)
+            } else {
+                NavigationStack(path: onList) { list.navigationDestination(for: Step.self, destination: screen) }
             }
         }
         .onChange(of: open) {
             if !open.isEmpty { settings = false }
-            if placed, steps != open { steps = open }
+            if isPlaced, steps != open { steps = open }
         }
         // Going back, with the button or a swipe.
         .onChange(of: steps) {
             guard steps != open else { return }
             if steps.isEmpty { store.selection = nil } else if steps.count == 1 { store.closeThread() }
         }
-        .overlay { if !placed, store.selection != nil { Color(theme.page).ignoresSafeArea() } }
+        .overlay { if !isPlaced, store.selection != nil { Color(theme.page).ignoresSafeArea() } }
         .sheet(isPresented: $settings) { PhoneSettings(store: store) }
         // iOS shows one sheet at a time. A link you tapped matters more than what was left open.
         .onChange(of: store.joining != nil) { _, joining in if joining { settings = false; store.showsInfo = false; store.adding = nil } }
@@ -126,17 +100,82 @@ private struct ChatList: View {
             PhoneSignInSheet(store: store, startsWithPairing: true)
         }
     }
+
+    @ViewBuilder private func screen(_ step: Step) -> some View {
+        switch step {
+        case .chat(let id): PhoneChat(store: store, id: id)
+        case .thread(let thread, let id): PhoneThread(store: store, id: id, thread: thread)
+        }
+    }
+
+    private var list: some View {
+        List {
+            if store.isOffline {
+                Label("Not connected. Trying again…", systemImage: "wifi.slash").font(.secondaryText).foregroundStyle(Color(theme.secondary))
+                    .listRowSeparator(.hidden).listRowBackground(Color(theme.page))
+            }
+            ForEach(store.visibleChats) { chat in
+                let selected = isWide && chat.id == store.selection
+                Button { store.show(chat.id) } label: { ChatRow(chat: chat, selected: selected, now: store.now()) }
+                    .contextMenu { ChatChoices(store: store, chat: chat) }
+                    .swipeActions(edge: .leading) {
+                        if chat.isActive {
+                            Button(chat.isUnread ? "Mark as Read" : "Mark as Unread", systemImage: chat.isUnread ? "message" : "message.badge") { store.setRead(chat.id, chat.isUnread) }
+                                .tint(Color(theme.button))
+                        }
+                    }
+                    .swipeActions(edge: .trailing) {
+                        Button(chat.isPinned ? "Unpin" : "Pin", systemImage: chat.isPinned ? "pin.slash" : "pin") { store.setPinned(chat.id, !chat.isPinned) }
+                            .tint(Color(theme.button))
+                    }
+                    .listRowSeparator(.hidden).listRowBackground(RowBackground(selected: selected))
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+            }
+        }
+        .onGeometryChange(for: Bool.self) { $0.size.height > 0 } action: { shown in
+            guard shown, !isPlaced else { return }
+            // Hilltop opens where you left it, so the chat is there without sliding in.
+            var still = Transaction(); still.disablesAnimations = true
+            withTransaction(still) { placed = width; steps = open }
+        }
+        .listStyle(.plain).scrollContentBackground(.hidden).background(Color(theme.page))
+        // The fade under the title would cover the top of a marked chat.
+        .contentMargins(.top, isWide ? 8 : nil, for: .scrollContent)
+        // With very large text the search field grows past the room iOS keeps for it.
+        .modifier(SolidEdges(page: Color(theme.page), lift: type.isAccessibilitySize ? 16 : 0))
+        .animation(motion.slide, value: store.chats.map(\.id))
+        .overlay { if store.visibleChats.isEmpty { ContentUnavailableView.search(text: store.search) } }
+        .navigationTitle("Chats").toolbarTitleDisplayMode(.inlineLarge)
+        .searchable(text: $store.search)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { settings = true } label: { MemberIcon(name: store.knownIcon ?? "", kind: .person, size: 36) }.buttonStyle(.plain).accessibilityLabel("Settings")
+            }.sharedBackgroundVisibility(.hidden)
+            DefaultToolbarItem(kind: .search, placement: .bottomBar)
+            ToolbarSpacer(.fixed, placement: .bottomBar)
+            ToolbarItem(placement: .bottomBar) { Button("New Chat", systemImage: "square.and.pencil") { store.beginStarting() }.tint(Color(theme.ink)) }
+        }
+    }
+}
+
+/// The chat you see beside the list is marked in it.
+private struct RowBackground: View {
+    @Environment(\.theme) private var theme
+    let selected: Bool
+    var body: some View {
+        Color(theme.page).overlay { if selected { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(theme.selection)).padding(.horizontal, 8) } }
+    }
 }
 
 private struct ChatRow: View {
     @Environment(\.theme) private var theme
     @Environment(\.dynamicTypeSize) private var type
-    let chat: Chat, now: Date
+    let chat: Chat, selected: Bool, now: Date
 
     var body: some View {
         let unread = chat.isUnread
         HStack(alignment: type.isAccessibilitySize ? .top : .center, spacing: 12) {
-            ChatIcon(chat: chat, behind: Color(theme.page), size: 52).opacity(chat.isActive ? 1 : 0.55)
+            ChatIcon(chat: chat, behind: Color(selected ? theme.selection : theme.page), size: 52).opacity(chat.isActive ? 1 : 0.55)
             VStack(alignment: .leading, spacing: 2) {
                 if type.isAccessibilitySize { title; time } else {
                     HStack(alignment: .firstTextBaseline, spacing: 6) { title; Spacer(minLength: 4); time }
@@ -152,6 +191,7 @@ private struct ChatRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(chat.title). \(chat.preview)")
         .accessibilityValue([chat.unread > 0 ? "\(chat.unread) unread" : unread ? "Marked unread" : nil, chat.isPinned ? "Pinned" : nil].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var title: some View {
