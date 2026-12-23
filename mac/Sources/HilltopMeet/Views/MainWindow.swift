@@ -89,7 +89,7 @@ public struct ChatCommands: Commands {
             Button("Attach Files…") { openWindow(id: "main"); store.chooseFiles() }.keyboardShortcut("a", modifiers: [.command, .shift]).disabled(!active)
             Button("Reply in Thread") { openWindow(id: "main"); store.replyToPrevious() }.keyboardShortcut("r").disabled(!active)
             Menu("React to Newest Message") {
-                ForEach(Message.quickEmoji, id: \.self) { emoji in Button(emoji) { if let newest = store.newest { store.react(emoji, to: newest, in: store.thread) } } }
+                ForEach(Message.quickEmoji, id: \.self) { emoji in Button(emoji) { openWindow(id: "main"); if let newest = store.newest { store.react(emoji, to: newest, in: store.thread) } } }
             }.disabled(!active || store.newest == nil)
             Button("Go to New Replies") { openWindow(id: "main"); Task { await store.openNewReplies() } }
                 .keyboardShortcut("t", modifiers: [.command, .shift]).disabled(!store.hasNewReplies)
