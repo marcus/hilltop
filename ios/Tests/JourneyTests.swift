@@ -217,6 +217,7 @@ import XCTest
 
     /// What you send comes into view. If you scroll up while it's still going, you stay there when it has gone and when someone answers.
     func testYouStayWhereYouReadWhileSomethingGoes() throws {
+        XCUIDevice.shared.orientation = .portrait
         app.launchEnvironment["HILLTOP_SCENE"] = "sending"; app.launch()
         let box = app.textViews["message"], latest = app.buttons["Latest"], reading = element("Agreed. Build 48 passed")
         appears(box, "the chat"); app.swipeDown(); appears(latest, "the way back to the end")
@@ -327,6 +328,7 @@ import XCTest
 
     /// Words that scroll away must not show behind a title or a box you type in. Those look the same wherever the page is.
     func testNothingShowsBehindTitles() throws {
+        XCUIDevice.shared.orientation = .portrait
         defer { XCUIDevice.shared.appearance = .light }
         var wrong: [String] = []
         for (look, size) in [(XCUIDevice.Appearance.light, "L"), (.dark, "AccessibilityXXXL")] {
