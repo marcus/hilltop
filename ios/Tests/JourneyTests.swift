@@ -338,20 +338,25 @@ import XCTest
                 _ = app.staticTexts["never there"].waitForExistence(timeout: 1.5)
                 XCTAssertTrue(turns(look), "\(scene): the page never turned \(look == .dark ? "dark" : "light")")
                 // A chat opens at its end, and everything else at its top.
-                let talk = scene == "many" || scene == "thread-long"
-                if talk { app.swipeDown() } else { app.swipeUp() }
-                let bar = app.navigationBars.allElementsBoundByIndex.last!, box = talk ? app.textViews[scene == "many" ? "message" : "reply"] : app.searchFields.firstMatch
-                var parts = [("title", bar.frame)]
+                let talk = scene == "many" || scene == "thread-long", list = scene == "full-list", name = "scrolled-\(scene)-\(look == .light ? "light" : "dark")"
+                if talk { app.swipeDown() } else if list, isWide { app.collectionViews.firstMatch.swipeUp() } else { app.swipeUp() }
+                // An iPad has the list beside a chat, and a sheet in the middle. The bar is as wide as what it belongs to.
+                let bar = app.navigationBars[["full-list": "Chats", "long-info": "Chat Info", "settings": "Settings"][scene] ?? (scene == "many" ? "Tiny Kart" : "Thread")], box = talk ? app.textViews[scene == "many" ? "message" : "reply"] : app.searchFields.firstMatch
+                let place = bar.frame, words = CGRect(x: place.minX, y: app.frame.height * 0.45, width: place.width, height: app.frame.height * 0.15)
+                var parts = [("title", place)]
                 // The very edge of the glass catches some light from words beside it.
-                if talk || scene == "full-list" { parts.append(("box", box.frame.insetBy(dx: 2, dy: 2))) }
-                let name = "scrolled-\(scene)-\(look == .light ? "light" : "dark")"
+                if talk || list { parts.append(("box", box.frame.insetBy(dx: 2, dy: 2))) }
                 let one = app.screenshot()
                 keep(name, of: one)
+                // Back the way it came, where there is always more.
                 for distance in [23.0, 41] {
-                    let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.6))
-                    from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: talk ? distance : -distance)), withVelocity: .slow, thenHoldForDuration: 0.3)
+                    let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.maxX - place.width * 0.03, dy: app.frame.height * 0.6))
+                    from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: talk ? -distance : distance)), withVelocity: .slow, thenHoldForDuration: 0.3)
                     _ = app.staticTexts["never there"].waitForExistence(timeout: 0.8)
                     let two = app.screenshot()
+                    // Without these, a page that went away or stood still would look fine.
+                    if !bar.exists || bar.frame != place { wrong.append("\(name): the page went away"); keep("\(name)-gone-\(Int(distance))", of: two); break }
+                    if Self.changed(one.image, two.image, in: words) < 0.005 { wrong.append("\(name): nothing moved"); keep("\(name)-still-\(Int(distance))", of: two) }
                     for (what, frame) in parts {
                         let share = Self.changed(one.image, two.image, in: frame)
                         if share > 0.001 { wrong.append("\(name) \(what): \(Int((share * 1000).rounded()))‰"); keep("\(name)-moved-\(Int(distance))", of: two) }
@@ -458,12 +463,12 @@ import XCTest
             XCTAssertEqual(app.navigationBars["Chats"].exists, wide, "\(name): the list is beside the chat only where there is room")
         }
         app.launchEnvironment["HILLTOP_SCENE"] = "chat"; app.launch()
-        appears(box, "the chat"); box.tap(); box.typeText("Half a thought")
-        let pad = isWide
+        appears(box, "the chat"); if isPad { fillScreen() }
+        box.tap(); box.typeText("Half a thought")
         XCUIDevice.shared.orientation = .landscapeLeft
         XCTAssertTrue(app.windows.firstMatch.wait(for: \.frame.isLandscape, toEqual: true, timeout: 10))
-        shows(box, "Half a thought", wide: pad, "on-its-side")
-        guard pad else { return }
+        shows(box, "Half a thought", wide: isPad, "on-its-side")
+        guard isPad else { return }
 
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Mika. '")).firstMatch.tap(); appears(app.navigationBars["Mika"], "another chat beside the list")
         row.tap(); appears(app.navigationBars["Tiny Kart"], "the first chat again")
@@ -474,11 +479,48 @@ import XCTest
         try XCTSkipUnless(resize(to: small), "this iPad shows every app in full"); shows(box, "Half a thought", wide: false, "narrow")
         XCTAssertTrue(resize(to: large)); shows(box, "Half a thought", wide: true, "wide-again")
         element("Second one it is").tap(); appears(reply, "the thread"); reply.tap(); reply.typeText("And the rest")
-        XCTAssertTrue(resize(to: small)); shows(reply, "And the rest", wide: false, "narrow-thread")
+        XCTAssertTrue(resize(to: small)); XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard stays"); shows(reply, "And the rest", wide: false, "narrow-thread")
         back(); shows(box, "Half a thought", wide: false, "narrow-after-thread"); back(); appears(row, "the list"); row.tap(); appears(box, "the chat again")
-        XCTAssertTrue(resize(to: CGPoint(x: full.maxX - 10, y: full.maxY - 10))); shows(box, "Half a thought", wide: true, "wide-at-the-end")
+        fillScreen(); shows(box, "Half a thought", wide: true, "wide-at-the-end")
     }
 
+    /// Scrolled up, you keep your place when the window gets another layout, and what came in further down stays unread. At the end, you stay at the end.
+    func testYouKeepYourPlaceAtEveryWidth() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        app.launchEnvironment["HILLTOP_SCENE"] = "sending"; app.launch()
+        let box = app.textViews["message"], latest = app.buttons["Latest"], new = app.buttons["New Messages"], reading = element("I replayed 200 laps"), newest = element("I can see both")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tiny Kart. '")).firstMatch
+        appears(box, "the chat"); try XCTSkipUnless(isPad, "an iPhone has one layout"); fillScreen()
+        let full = app.windows.firstMatch.frame, small = CGPoint(x: 400, y: 780), large = CGPoint(x: full.maxX - 10, y: 780)
+        defer { fillScreen() }
+        try XCTSkipUnless(resize(to: small), "this iPad shows every app in full"); XCTAssertTrue(resize(to: large))
+        /// Drags the messages, not the list beside them.
+        func scrollUp() {
+            let window = app.windows.firstMatch, x = isWide ? 0.7 : 0.6
+            window.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.35)).press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.65)))
+        }
+        func reads(_ way: XCUIElement, _ name: String) {
+            appears(way, "\(name): the way back to the end"); XCTAssertTrue(reading.wait(for: \.isHittable, toEqual: true, timeout: 5), "\(name): the message you were reading"); keep(name, of: XCUIScreen.main.screenshot())
+        }
+        // The scene waits for something to be on its way, and for you to scroll up.
+        say("On its way", in: box); scrollUp(); reads(latest, "place-before")
+        appears(new, "an answer further down")
+        XCTAssertEqual(row.value as? String, "1 unread")
+        XCTAssertTrue(resize(to: small)); reads(new, "place-narrow")
+        XCTAssertTrue(resize(to: large)); reads(new, "place-wide"); XCTAssertEqual(row.value as? String, "1 unread", "nobody has seen it")
+        XCTAssertTrue(resize(to: small)); reads(new, "place-narrow-again")
+        new.tap(); XCTAssertTrue(newest.wait(for: \.isHittable, toEqual: true, timeout: 5)); XCTAssertTrue(new.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(resize(to: large)); XCTAssertTrue(newest.isHittable, "at the end you stay there"); XCTAssertFalse(latest.exists || new.exists); XCTAssertEqual(row.value as? String, "", "it has been read"); keep("place-end", of: XCUIScreen.main.screenshot())
+    }
+
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+    /// iPadOS remembers a window's size, also the one it had when a test stopped halfway.
+    private func fillScreen() {
+        let screen = XCUIApplication(bundleIdentifier: "com.apple.springboard").frame
+        if app.windows.firstMatch.frame.size != screen.size { _ = resize(to: CGPoint(x: screen.maxX - 1, y: screen.maxY - 1)) }
+        XCTAssertTrue(isWide, "the window fills the screen")
+    }
     /// Drags the corner of an iPad window, and says whether that changed its size.
     private func resize(to end: CGPoint) -> Bool {
         let window = app.windows.firstMatch.frame, screen = XCUIApplication(bundleIdentifier: "com.apple.springboard").coordinate(withNormalizedOffset: .zero)
