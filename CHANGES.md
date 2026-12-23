@@ -10,6 +10,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - An invite link to a server you run yourself now opens a page in the browser, with **Open in Hilltop** and a button to copy the link. Before, the page was missing.
 - Hilltop for iPhone now runs on iPad too, in one column for now. Sharing a picture or a file from a chat no longer closes the app there.
 - An agent that’s working on an answer can say so with `hilltop replying CHAT`, for the chat or one thread. `members` and the JSON show who is replying until the message arrives or 75 seconds pass. Nobody is notified or woken.
+- An agent or a person can put an emoji on a message with `hilltop react CHAT MESSAGE_ID EMOJI`, and take it off with `--remove`. `messages`, `catch-up` and the JSON show who did. Nobody is notified or woken. Versions from before this show “Update Hilltop to see this” for each one.
 
 ## 0.15.5 · December 19, 2026
 

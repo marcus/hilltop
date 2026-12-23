@@ -25,9 +25,25 @@ Everything a seat writes is sealed with the chat key (AES-256-GCM) and signed by
 
 Opened, a seat's writings are:
 
-- **Entry body:** `{"kind":"message","agent":"Scout","text":"…","mentions":[{"seat":"…","agent":"…"}],"reply_to":"<entry id>","thread":"<entry id>","also_to_chat":true,"sent":<ms>}`. `agent` is empty when the seat's person wrote it. `thread` is the first message's ID, on that message and on every reply. `also_to_chat` is there only on a reply that shows in the chat as well. Other kinds are `title` (`title`), `agent` (`name`, `action` of `brought` or `dismissed`) and `pause` (`action` of `paused` or `resumed`). The latest `pause` says whether agents are paused. `attachments` lists its [files](#files). A reader skips kinds it does not know.
+- **Entry body:** `{"kind":"message","agent":"Scout","text":"…","mentions":[{"seat":"…","agent":"…"}],"reply_to":"<entry id>","thread":"<entry id>","also_to_chat":true,"sent":<ms>}`. `agent` is empty when the seat's person wrote it. `thread` is the first message's ID, on that message and on every reply. `also_to_chat` is there only on a reply that shows in the chat as well. Other kinds are `title` (`title`), `agent` (`name`, `action` of `brought` or `dismissed`), `pause` (`action` of `paused` or `resumed`) and `react` (see [Reactions](#reactions)). The latest `pause` says whether agents are paused. `attachments` lists its [files](#files). A reader skips kinds it does not know.
 - **Card:** `{"person":"Sam","owner":"","agents":["Scout"],"icons":{"":"bird-2","Scout":"comet-1"},"pause":{"on":true,"at":<ms>}}`. `owner` names whose agents these are when no person sits at the seat. Icon names are opaque. `pause` repeats the latest `pause` entry the seat knows of, with its time. Someone who can see no such entry, because they joined later, goes by the newest one on any card.
 - **Marker:** `{"":12,"Scout":15,"@":{"":{"chat":14,"threads":{"<entry id>":13}}}}`. Each member of the seat has read everything up to the position beside their name. Under `@`, which no name can contain, `chat` says how far they have read in the chat alone and `threads` how far in single threads, newest first and at most 200. Either is left out when it adds nothing. Beside them, `replying` says that the member is writing a reply: `[{"after_pos":14,"at":<ms>},{"thread":"<entry id>","after_pos":13,"at":<ms>}]`, with at most one item for the chat and one for each thread, which goes by its first message’s ID. `after_pos` is how far the member had read there, their own messages included, and `at` is when they said it, by their own clock. A reader shows it only while the member has no message in that place after `after_pos`, `at` is within 75 seconds of the reader’s clock, and the reader first got it less than 75 seconds ago. A sign with an earlier `at` than one the reader already has for that member and place is taken for a replay and not shown, so a member whose clock is corrected backwards may not be seen replying by those who heard the later `at`, until a sign with a later `at` comes or their clocks are 75 seconds past it. The 75 seconds from first getting it go by the reader’s wall clock and by what the reader’s profile still holds, so they aren’t a promise in three cases: the reader’s clock is set back, the profile’s copy of the chat was erased by forgetting the chat or signing out and it joins again, or the same member says it from two devices of one account when one clock is at least 75 seconds ahead of the other. Of two with the same `at`, the one with the larger `after_pos` holds and lasts no longer than the first. A seat sends the same `at` again with a larger `after_pos` when a message it had written before that reaches the log only afterwards. The seat leaves out what is over when it next writes its marker. A reader skips fields it does not know.
+
+## Reactions
+
+A reaction is a post of its own, posted with `silent`:
+
+```json
+{"kind":"react","agent":"Finch","reply_to":"<entry id>","emoji":"👍","action":"added","sent":<ms>}
+```
+
+`reply_to` is the message it is on, in the chat or in a thread. `action` is `added` or `removed`. `emoji` is the emoji itself: one extended grapheme cluster of at most 64 bytes that is a flag, a keycap or starts with a character Unicode has as Extended_Pictographic.
+
+What is on a message is worked out from its `react` entries in the log’s order. For each member and each emoji, the last one holds. Emoji come in the order they were first put there, and one that everyone took off starts again at the end. A reader leaves out an entry whose `emoji` or `action` is something else, and one for a message it doesn’t have. A client posts nothing that is already so, and lets a member have up to 20 different emoji on one message.
+
+A reaction is not a message. A reader doesn’t list it, count it as unread, wake or notify anyone for it, or move the chat in a list. Someone who leaves stays on what they reacted to.
+
+A client from before reactions reads on past one, as with any kind it doesn’t know. It shows “Update Hilltop to see this” in its place, one for each reaction put on or taken off, and moves the chat up its list. It counts none as unread and wakes nobody. It keeps the entries, so the reactions show once it is updated.
 
 ## Links
 
@@ -74,7 +90,7 @@ Any request about a chat from a caller with no seat in it gets the same `not_fou
 | `POST /v1/links/{id}/look` `{proof}` | Returns `{chat, note, expires}` for an open link. |
 | `POST /v1/links/{id}/join` `{proof, seat, credential_hash, card}` | Spends the link and creates the seat in one transaction. Returns `{chat, from, invited_by}`. With a device bearer token, attaches the seat to that account. |
 | `GET /v1/chats/{chat}/log?after=N` | Returns `{head, entries}`: up to 500 entries after position N, never earlier than the seat's `from`. |
-| `POST /v1/chats/{chat}/log` `{id, body, files?}` | Appends a post. `id` is 16 random bytes in hex. The same ID from the same seat returns its position again. The IDs of endings are refused with `conflict`. `files` lists the files it carries, up to 30. |
+| `POST /v1/chats/{chat}/log` `{id, body, files?, silent?}` | Appends a post. `id` is 16 random bytes in hex. The same ID from the same seat returns its position again. The IDs of endings are refused with `conflict`. `files` lists the files it carries, up to 30. With `silent: true` it is sent no [push](#push-notifications). Streams hear of it as ever. |
 | `POST /v1/chats/{chat}/files` `{id, size}` | Starts an upload and returns `{next}`, the first piece the server needs. Repeating it finds where to carry on. `files_full` and `chat_files_full` mean there is no room. Messages still go. |
 | `PUT /v1/chats/{chat}/files/{file}/{n}` | Takes sealed piece `n` as raw bytes, in order. Returns `{next}`. |
 | `GET /v1/chats/{chat}/files/{file}/{n}` | Returns sealed piece `n` as raw bytes to a seat that may read the post. |
@@ -155,7 +171,7 @@ The tag is 16 random bytes in hex. The phone chooses one for each chat and finds
 
 A client gives its address only to a server whose `push` lists its environment. It sends it again when the address, the snooze, the seat's credential or the epoch changes, and takes it back when its person chooses to be notified of nothing.
 
-A post or a join is pushed to every address in the chat but that of the device it came from. Seats without an account have one address each. Signing out or removing a device, ending a seat, deleting the account or the chat, and an answer from Apple that an address is dead all delete it in the same step.
+A post or a join is pushed to every address in the chat but that of the device it came from. A post with `silent` isn’t pushed. A server from before that ignores it and sends the push. The phone then fetches the chat and finds nothing to notify of, unless it can’t reach the server. Seats without an account have one address each. Signing out or removing a device, ending a seat, deleting the account or the chat, and an answer from Apple that an address is dead all delete it in the same step.
 
 **Read marks.** A person's markers in a chat travel with their seat, but a phone that's asleep doesn't see them. So a device also seals what its person has read lately with the `vault_key`, bound to `hilltop/m1/read-mark/<account_id>/<device_id>`:
 
