@@ -1532,3 +1532,114 @@ func TestAnAgentOnItsOwnStaysOne(t *testing.T) {
 		t.Fatalf("Marcus sees it from %+v", last.From)
 	}
 }
+
+func TestSignedInDevicesSyncChatIconChanges(t *testing.T) {
+	home, _ := newAccountServer(t)
+	ctx := context.Background()
+
+	marcus := newClientAt(t, home.URL)
+	chat := must(marcus.Start(ctx, "Screenr Dev", "Marcus", "bird-2", home.URL)).ID
+
+	// Justin joins on iPhone with a join icon before ever setting a usual icon,
+	// creates an account, and signs in on Mac.
+	phone := newClientAt(t, home.URL)
+	must(phone.Join(ctx, must(marcus.Invite(ctx, chat, "all", "")).URL, "Justin", "", "bird-3"))
+	signUp(t, phone, home.URL)
+
+	mac := newClientAt(t, home.URL)
+	signIn(t, mac, home.URL)
+	mac.Sync(ctx, "")
+	seat := must(phone.Store.Chat(chat)).Seat
+
+	personIcon := func(c *Client) string {
+		t.Helper()
+		for _, m := range must(c.Members(chat)) {
+			if m.Seat == seat && m.Agent == "" {
+				return m.Icon
+			}
+		}
+		t.Fatalf("person missing on %+v", must(c.Members(chat)))
+		return ""
+	}
+
+	// 1. Per-chat icon change (Chat Info) on iPhone must reach signed-in Mac,
+	// and a later card update on Mac must not revert it.
+	must(phone.SetIcon(ctx, chat, "", "bird-1"))
+	mac.Sync(ctx, "")
+	marcus.Sync(ctx, "")
+	if got := personIcon(mac); got != "bird-1" {
+		t.Fatalf("mac missed per-chat icon change: got %q, want bird-1", got)
+	}
+	if ch := must(mac.Store.Chat(chat)); ch.Icon != "bird-1" {
+		t.Fatalf("mac chats.icon = %q, want bird-1", ch.Icon)
+	}
+	must(mac.Bring(ctx, chat, "Sorrel", "sky-1"))
+	phone.Sync(ctx, "")
+	marcus.Sync(ctx, "")
+	if got := personIcon(marcus); got != "bird-1" {
+		t.Fatalf("mac Bring reverted server icon: Marcus sees %q, want bird-1", got)
+	}
+
+	// 2. First-ever usual icon change (Settings) when acc.Icon was empty must
+	// update the chat on both devices even though the chat already had bird-1.
+	must(phone.SetUsualIcon("bird-12"))
+	phone.Sync(ctx, "")
+	mac.Sync(ctx, "")
+	marcus.Sync(ctx, "")
+	for name, c := range map[string]*Client{"phone": phone, "mac": mac, "marcus": marcus} {
+		if got := personIcon(c); got != "bird-12" {
+			t.Fatalf("%s sees %q after SetUsualIcon, want bird-12", name, got)
+		}
+	}
+
+	// 3. A usual icon already taken by Marcus must not overwrite Justin's icon
+	// in this chat on either device.
+	must(phone.SetUsualIcon("bird-2"))
+	phone.Sync(ctx, "")
+	mac.Sync(ctx, "")
+	if got := personIcon(phone); got != "bird-12" {
+		t.Fatalf("phone took Marcus's icon: got %q, want bird-12", got)
+	}
+	if got := personIcon(mac); got != "bird-12" {
+		t.Fatalf("mac took Marcus's icon via vault: got %q, want bird-12", got)
+	}
+
+	// 4. A third device signing in adopts the chat's server icon (bird-12), not
+	// the vault's usual icon (bird-2, which Marcus holds in this chat).
+	ipad := newClientAt(t, home.URL)
+	signIn(t, ipad, home.URL)
+	ipad.Sync(ctx, "")
+	if got := personIcon(ipad); got != "bird-12" {
+		t.Fatalf("ipad got %q on sign-in, want bird-12", got)
+	}
+
+	// 5. A device that already recorded st.Rev on 0.15.7 without adopting the
+	// server's own-seat card catches up once without bumping changed again.
+	must(phone.SetIcon(ctx, chat, "", "bird-23"))
+	mac.Sync(ctx, "")
+	if got := personIcon(mac); got != "bird-23" {
+		t.Fatalf("mac got %q, want bird-23", got)
+	}
+	// Simulate 0.15.7 having recorded the latest rev while keeping the stale icon.
+	staleCard, _ := json.Marshal(Card{Person: "Justin", Agents: []string{"Sorrel"}, Icons: map[string]string{"": "bird-12", "Sorrel": "sky-1"}})
+	if err := mac.Store.Update(func(tx *sql.Tx) error {
+		tx.Exec(`UPDATE chats SET icon='bird-12', card_dirty=0 WHERE id=?`, chat)
+		tx.Exec(`UPDATE members SET card=? WHERE chat=? AND seat=?`, string(staleCard), chat, seat)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	changedBefore := must(mac.Store.Chat(chat)).Changed
+	mac.Sync(ctx, "")
+	if got := personIcon(mac); got != "bird-23" {
+		t.Fatalf("mac failed same-rev catch-up: got %q, want bird-23", got)
+	}
+	changedAfter := must(mac.Store.Chat(chat)).Changed
+	if changedAfter <= changedBefore {
+		t.Fatalf("same-rev catch-up did not bump changed (%d -> %d)", changedBefore, changedAfter)
+	}
+	mac.Sync(ctx, "")
+	if again := must(mac.Store.Chat(chat)).Changed; again != changedAfter {
+		t.Fatalf("steady-state sync bumped changed (%d -> %d)", changedAfter, again)
+	}
+}

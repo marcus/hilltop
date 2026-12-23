@@ -425,7 +425,6 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 		}
 		seats = append(seats, x)
 	}
-	signedIn := c.loadAccount() != nil
 	return c.Store.Update(func(tx *sql.Tx) error {
 		// Several processes fetch state and may apply their answers in any
 		// order. An answer older than one already applied would undo what
@@ -448,10 +447,18 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 					own = &rc
 				}
 			}
+			tx.QueryRow(`SELECT card_dirty FROM chats WHERE id=?`, ch.ID).Scan(&cardDirty)
 		}
 		// One that says nothing new is dropped too, so that a chat where
 		// nothing happens writes nothing and tells no app to look again.
+		// If an earlier version already recorded this rev without adopting our
+		// own seat's card from another device, catch up once.
 		if st.Rev <= rev || (epoch != "" && st.Epoch != epoch) {
+			if st.Rev == rev && (epoch == "" || st.Epoch == epoch) && cardDirty == 0 && own != nil {
+				if syncRemoteOwnCardTx(tx, ch.ID, ch.Seat, own) {
+					touch(tx, ch.ID)
+				}
+			}
 			return nil
 		}
 		tx.Exec(`UPDATE members SET state='lost' WHERE chat=? AND state='in' AND seat<>?`, ch.ID, ch.Seat)
@@ -459,9 +466,9 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 			if s.ID == ch.Seat {
 				// Multiple devices can share a seat (via an account or a
 				// seat-copy link). Always merge read and replying marks
-				// (further read position wins per member and thread). When not
-				// signed in and this device has no pending card edits, also
-				// adopt the remote card (person, icon and remote agents).
+				// (further read position wins per member and thread), and
+				// adopt the remote card (person, icon and remote agents) when
+				// this device has no pending card edits.
 				tx.Exec(`UPDATE members SET invited_by=?, joined=?, state=? WHERE chat=? AND seat=?`, s.InvitedBy, s.Joined, s.State, ch.ID, s.ID)
 				if s.marker != "" {
 					own := openedMarks([]byte(s.marker))
@@ -470,7 +477,7 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 						return err
 					}
 				}
-				if !signedIn && cardDirty == 0 && own != nil {
+				if cardDirty == 0 && own != nil {
 					syncRemoteOwnCardTx(tx, ch.ID, ch.Seat, own)
 				}
 				continue
@@ -882,14 +889,37 @@ func settlePersonTx(tx *sql.Tx, chatID, seatID string, rc *Card) error {
 }
 
 // syncRemoteOwnCardTx adopts a shared seat's card from another device when
-// this device has no local card edits waiting to be sent.
-func syncRemoteOwnCardTx(tx *sql.Tx, chatID, seatID string, rc *Card) {
-	if rc.Person != "" {
+// this device has no local card edits waiting to be sent. It reports whether
+// anything stored here changed.
+func syncRemoteOwnCardTx(tx *sql.Tx, chatID, seatID string, rc *Card) bool {
+	var curPerson, curIcon, curCard string
+	tx.QueryRow(`SELECT person, icon FROM chats WHERE id=?`, chatID).Scan(&curPerson, &curIcon)
+	tx.QueryRow(`SELECT card FROM members WHERE chat=? AND seat=?`, chatID, seatID).Scan(&curCard)
+	changed := false
+	if rc.Person != "" && curPerson != "" && curPerson != rc.Person {
 		tx.Exec(`UPDATE chats SET person=? WHERE id=? AND person<>''`, rc.Person, chatID)
+		changed = true
 	}
-	tx.Exec(`UPDATE chats SET icon=? WHERE id=? AND person<>''`, rc.Icons[""], chatID)
+	if curPerson != "" && curIcon != rc.Icons[""] {
+		tx.Exec(`UPDATE chats SET icon=? WHERE id=? AND person<>''`, rc.Icons[""], chatID)
+		changed = true
+	}
+	for _, a := range rc.Agents {
+		if a == "" {
+			continue
+		}
+		if res, err := tx.Exec(`UPDATE agents SET icon=? WHERE chat=? AND name=? COLLATE NOCASE AND icon<>?`, rc.Icons[a], chatID, a, rc.Icons[a]); err == nil {
+			if n, _ := res.RowsAffected(); n > 0 {
+				changed = true
+			}
+		}
+	}
 	b, _ := json.Marshal(rc)
-	tx.Exec(`INSERT INTO members(chat, seat, card, state) VALUES(?,?,?,'in') ON CONFLICT(chat, seat) DO UPDATE SET card=excluded.card`, chatID, seatID, string(b))
+	if curCard != string(b) {
+		tx.Exec(`INSERT INTO members(chat, seat, card, state) VALUES(?,?,?,'in') ON CONFLICT(chat, seat) DO UPDATE SET card=excluded.card`, chatID, seatID, string(b))
+		changed = true
+	}
+	return changed
 }
 
 // mergeRemoteCardAgentsTx reconciles remote agents from another device's seat

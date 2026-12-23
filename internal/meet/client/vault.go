@@ -476,6 +476,9 @@ func seatPersonTx(tx *sql.Tx) error {
 	if name == "" {
 		tx.QueryRow(`SELECT value FROM config WHERE key='name'`).Scan(&name)
 	}
+	if icon == "" {
+		tx.QueryRow(`SELECT value FROM config WHERE key='icon'`).Scan(&icon)
+	}
 	rows, err := tx.Query(`SELECT `+chatCols+` FROM chats WHERE state=? AND ((person='' AND ?<>'') OR (person<>'' AND EXISTS(
 		SELECT 1 FROM members m WHERE m.chat=chats.id AND m.seat=chats.seat AND m.card<>'' AND COALESCE(json_extract(m.card,'$.person'),'')='')))`, Active, name)
 	if err != nil {
@@ -495,7 +498,14 @@ func seatPersonTx(tx *sql.Tx) error {
 		return err
 	}
 	for _, ch := range chats {
-		sitDownTx(tx, ch.ID, name, icon)
+		useIcon := icon
+		if useIcon != "" && iconTakenTx(tx, ch.ID, ch.Seat, useIcon) {
+			useIcon = ""
+		}
+		if useIcon == "" {
+			useIcon = ownCardPersonIconTx(tx, ch.ID, ch.Seat)
+		}
+		sitDownTx(tx, ch.ID, name, useIcon)
 		if err := saveOwnCard(tx, ch); err != nil {
 			return err
 		}
@@ -504,6 +514,46 @@ func seatPersonTx(tx *sql.Tx) error {
 		}
 	}
 	return nil
+}
+
+// iconTakenTx reports whether another active member of chat already uses icon.
+func iconTakenTx(tx *sql.Tx, chatID, ownSeat, icon string) bool {
+	if icon == "" {
+		return false
+	}
+	rows, err := tx.Query(`SELECT seat, card FROM members WHERE chat=? AND state='in'`, chatID)
+	if err != nil {
+		return false
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var seat, raw string
+		if rows.Scan(&seat, &raw) != nil || raw == "" {
+			continue
+		}
+		var card Card
+		if json.Unmarshal([]byte(raw), &card) != nil {
+			continue
+		}
+		for k, v := range card.Icons {
+			if seat == ownSeat && k == "" {
+				continue
+			}
+			if v == icon {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func ownCardPersonIconTx(tx *sql.Tx, chatID, seatID string) string {
+	var raw string
+	var card Card
+	if tx.QueryRow(`SELECT card FROM members WHERE chat=? AND seat=?`, chatID, seatID).Scan(&raw) == nil && json.Unmarshal([]byte(raw), &card) == nil {
+		return card.Icons[""]
+	}
+	return ""
 }
 
 // sitDownTx puts a person at this installation's seat in a chat, if only agents
@@ -570,7 +620,22 @@ func (c *Client) applyVault(v *Vault, vaultVer int64, expectAccID, expectDevID s
 		if v.Icon != "" && (v.IconAt > acc.IconAt || acc.Icon == "") {
 			acc.Icon, acc.IconAt = v.Icon, v.IconAt
 			tx.Exec(`INSERT INTO config VALUES('icon',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, v.Icon)
-			tx.Exec(`UPDATE chats SET icon=? WHERE state=? AND person<>'' AND (icon='' OR icon=?)`, v.Icon, Active, oldIcon)
+			if rows, rerr := tx.Query(`SELECT id, seat FROM chats WHERE state=? AND person<>'' AND (icon='' OR icon=?)`, Active, oldIcon); rerr == nil {
+				type target struct{ id, seat string }
+				var targets []target
+				for rows.Next() {
+					var t target
+					if rows.Scan(&t.id, &t.seat) == nil {
+						targets = append(targets, t)
+					}
+				}
+				rows.Close()
+				for _, t := range targets {
+					if !iconTakenTx(tx, t.id, t.seat, v.Icon) {
+						tx.Exec(`UPDATE chats SET icon=? WHERE id=?`, v.Icon, t.id)
+					}
+				}
+			}
 			prefChatsChanged = true
 		}
 		if prefChatsChanged {
