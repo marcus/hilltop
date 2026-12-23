@@ -109,7 +109,10 @@ struct Transcript: View {
                         .transition(.identity)
                         .modifier(Arriving(at: store.arrival?.id == message.id ? store.arrival?.at : nil))
                     }
-                    if let seen = seenBy, !seen.isEmpty { SeenBy(chat: chat, members: seen).padding(.leading, indent).padding(.top, 8) }
+                    if let seen = seenBy, !seen.isEmpty {
+                        SeenBy(chat: chat, members: seen).padding(.leading, indent).padding(.top, 8)
+                            .transition(.asymmetric(insertion: .opacity, removal: .identity))
+                    }
                     if !replying.isEmpty {
                         ReplyingRow(chat: chat, members: replying, iconSize: icon, behind: Color(theme.page)).padding(.top, 16)
                             .transition(.asymmetric(insertion: .opacity, removal: .identity))
