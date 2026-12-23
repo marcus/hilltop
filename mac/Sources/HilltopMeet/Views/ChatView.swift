@@ -81,18 +81,22 @@ struct Transcript: View {
         thread == nil && chat.isActive ? Array(store.newReplies.filter { $0.id != talk.last(where: \.isTalk)?.id }.prefix(3)) : []
     }
 
+    private var replying: [Member] { chat.replying(in: thread, at: store.now()) }
+
     var body: some View {
         let talk = talk, atBottom = list.atEnd
+        // Read once. A sign can run out between two looks at the clock, and the row needs someone in it.
+        let replying = replying
         let topRow = topInset > 0 ? 1 : 0, earlierRow = thread == nil && store.hasEarlier[place] == true ? 1 : 0, lead = topRow + earlierRow
         TalkList(rows: (topRow == 1 ? ["top"] : []) + (earlierRow == 1 ? ["earlier"] : []) + talk.map(\.id) + ["end"],
                  loose: ["top", "earlier", "end"], fromTop: thread != nil,
-                 glides: (seenBy ?? []).map(\.id) + newReplies.map(\.id), topInset: topInset, place: list) { row in
+                 glides: (seenBy ?? []).map(\.id) + replying.map(\.id) + newReplies.map(\.id), topInset: topInset, place: list) { row in
             if topRow == 1, row == 0 {
                 Color.clear.frame(height: topInset)
             } else {
                 let i = row - lead
                 Group {
-                    if i < 0 { earlier } else if i == talk.count { finish } else { line(talk[i], i > 0 ? talk[i - 1] : nil, i) }
+                    if i < 0 { earlier } else if i == talk.count { finish(replying) } else { line(talk[i], i > 0 ? talk[i - 1] : nil, i) }
                 }
                 .padding(.horizontal, thread == nil ? Metrics.side : Metrics.threadSide)
             }
@@ -132,11 +136,15 @@ struct Transcript: View {
         .modifier(Arrival(at: store.arrival?.id == message.id ? store.arrival?.at : nil))
     }
 
-    /// Who has seen the last message, new replies in threads, and the end of the list.
-    private var finish: some View {
+    /// Who has seen the last message, who is replying, new replies in threads, and the end of the list.
+    private func finish(_ replying: [Member]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let seen = seenBy, !seen.isEmpty {
                 SeenBy(chat: chat, members: seen).padding(.leading, icon + Metrics.gutter).padding(.top, 7)
+                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
+            }
+            if !replying.isEmpty {
+                ReplyingRow(chat: chat, members: replying, iconSize: icon, behind: Color(thread == nil ? theme.page : theme.sidebar)).padding(.top, 15)
                     .transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
             if !newReplies.isEmpty {
@@ -147,7 +155,7 @@ struct Transcript: View {
             }
             Color.clear.frame(height: 6)
         }
-        .animation(motion.quick, value: (seenBy ?? []).map(\.id) + newReplies.map(\.id))
+        .animation(motion.quick, value: (seenBy ?? []).map(\.id) + replying.map(\.id) + newReplies.map(\.id))
     }
 
     private var earlier: some View {

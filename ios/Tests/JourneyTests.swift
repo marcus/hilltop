@@ -229,6 +229,27 @@ import XCTest
         XCTAssertEqual(reading.frame.minY, place.minY, accuracy: 1, "the chat moved"); keep("stayed")
     }
 
+    /// Someone says that a reply is coming. It goes when the time is up or the message takes its place, and it never moves what you’re reading.
+    func testAReplyOnItsWay() throws {
+        app.launchEnvironment["HILLTOP_SCENE"] = "replying-live"; app.launch()
+        let finch = app.staticTexts["Finch (Robin's agent) is replying"], juniper = app.staticTexts["Juniper (Lee's agent) is replying"], latest = app.buttons["Latest"]
+        appears(finch, "Finch"); XCTAssertTrue(finch.isHittable, "it comes into view"); XCTAssertFalse(latest.exists); keep("replying")
+        XCTAssertTrue(finch.waitForNonExistence(timeout: 10), "the time is up")
+        appears(finch, "Finch again"); let place = finch.frame
+        let answer = element("The new skid marks are in.")
+        appears(answer, "the answer"); XCTAssertFalse(finch.exists, "it takes the place of the sign"); keep("replied")
+        XCTAssertEqual(answer.frame.minY, place.minY, accuracy: 1, "in the same place")
+        // On an iPad the whole chat fits, so there is nowhere to scroll.
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        let reading = element("Agreed. Build 48 passed")
+        app.swipeDown(); appears(latest, "the way back to the end")
+        _ = app.staticTexts["never there"].waitForExistence(timeout: 1)
+        let before = reading.frame
+        appears(juniper, "Juniper"); XCTAssertEqual(reading.frame.minY, before.minY, accuracy: 1, "the chat moved")
+        XCTAssertTrue(latest.exists, "nothing is new"); keep("replying-further-down")
+        XCTAssertTrue(juniper.waitForNonExistence(timeout: 12), "the time is up"); XCTAssertEqual(reading.frame.minY, before.minY, accuracy: 1, "the chat moved")
+    }
+
     /// What you add waits in the message box and can be taken out again. Nothing here needs iOS's permission.
     func testAddingPhotosAndFiles() throws {
         app.launchEnvironment["HILLTOP_SCENE"] = "thread"; app.launch()
@@ -270,7 +291,7 @@ import XCTest
     /// Colors are tested with the palette, and large text with pictures. Apple's versions of those also stop at words passing under a bar.
     func testEveryoneCanUseIt() throws {
         var found: [String] = []
-        for scene in ["welcome", "join", "list", "chat", "new-replies", "thread", "info", "new", "left", "settings", "sharing", "troubles", "waiting", "picture", "writing"] {
+        for scene in ["welcome", "join", "list", "chat", "new-replies", "replying", "replying-thread-two", "thread", "info", "new", "left", "settings", "sharing", "troubles", "waiting", "picture", "writing"] {
             app.launchEnvironment["HILLTOP_SCENE"] = scene
             app.launch()
             _ = app.staticTexts["never there"].waitForExistence(timeout: 1.5)

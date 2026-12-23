@@ -44,9 +44,11 @@ struct ChatIcon: View {
     /// The color behind it, used to keep a gap between the two shapes.
     let behind: Color
     var size: CGFloat = 42
+    /// Only these, instead of the first in the chat.
+    var faces: [Member]?
 
     var body: some View {
-        let faces = chat.faces, k = size / 42
+        let faces = faces ?? chat.faces, k = size / 42
         ZStack {
             if faces.count > 1 {
                 MemberIcon(faces[1], in: chat, size: 27 * k).offset(x: 7.5 * k, y: 7.5 * k)

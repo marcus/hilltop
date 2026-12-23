@@ -208,11 +208,16 @@ import XCTest
         await wait("the thread opens") { robin.messages[place]?.last?.mentions?.map(\.name) == ["Finch"] }
         await wait("and is read") { robin.selected?.unread == 0 && robin.newReplies.isEmpty }
         await wait("which Sam can see") { sam.messages[place]?.last?.seenBy?.contains("Robin") == true }
+        // Finch says first that an answer is coming, there and nowhere else.
+        func replying(_ store: ChatStore, _ thread: Message.ID? = nil) -> [String] { store.selected?.replying(in: thread, at: Date()).map(\.name) ?? [] }
+        try run("Robin", ["replying", chat, "--as", "Finch", "--reply", question])
+        await wait("both see it in the thread") { [robin, sam].allSatisfy { replying($0, question) == ["Finch"] && replying($0).isEmpty } }
         // Finch answers where it was asked, as its wake says, and then tells everyone.
         try run("Robin", ["send", chat, "--as", "Finch", "--reply", question, "--also-to-chat", "It holds at full speed."])
         await wait("it is in both places, once in each") {
             self.talk(sam).filter { $0.text == "It holds at full speed." }.count == 1 && sam.messages[place]?.filter { $0.text == "It holds at full speed." }.count == 1
         }
+        await wait("and no longer on its way") { [robin, sam].allSatisfy { replying($0, question).isEmpty } }
         robin.keep.drafts[chat] = "Friday it is."
         await robin.send()
         robin.closeThread(); sam.closeThread()
@@ -247,6 +252,9 @@ import XCTest
         await robin.send()
         XCTAssertNil(robin.problem)
         XCTAssertEqual(talk(robin).last?.pending, true)
+        try run("Robin", ["replying", chat, "--as", "Finch", "--local"])
+        await wait("nobody else can see this one yet") { robin.selected?.members.first { $0.name == "Finch" }?.replying?.first?.pending == true }
+        XCTAssertEqual(replying(robin), [])
         let early = await robin.makeLink(sharingEverything: false)
         XCTAssertNotNil(early?.url); XCTAssertEqual(early?.pending, true, "the window says it will work once you're back online")
         // Opening the app without a connection shows what is already here, and says so.

@@ -242,6 +242,68 @@ import XCTest
         }
     }
 
+    /// Someone says that a reply is coming, and it comes or it doesn’t. At the end there is room for it, and further up nothing moves.
+    func testAReplyOnItsWayMovesNobody() async throws {
+        let finch = Sample.room[1], day = Sample.now
+        for up in [false, true] {
+            let (store, window, source) = try await open(Self.talk(40), NSSize(width: 900, height: 560)), list = try list(window)
+            if up { for _ in 0..<14 { try wheel(list, 50); window.layoutIfNeeded() }; await settle(window) }
+            let reading = try place(list), end = try XCTUnwrap(list.rowFrames["end"] ?? .zero).height
+            var seen = Set<String>()
+            func look() {
+                if let wrong = wrong(list) { seen.insert(wrong) }
+                if up { if let moved = moved(reading, list) { seen.insert(moved) } } else if abs(below(list)) > 0.5 { seen.insert("\(below(list)) from the end") }
+            }
+            func until(_ what: String, _ done: () -> Bool) async throws {
+                for _ in 0..<400 where !done() { window.layoutIfNeeded(); look(); try await Task.sleep(for: .milliseconds(5)) }
+                XCTAssertTrue(done(), what); await settle(window, look)
+            }
+            func coming() -> Bool { store.selected?.replying(at: store.now()).isEmpty == false }
+            try await source.expect(replyFrom: finch, in: "kart", until: day.addingTimeInterval(0.3))
+            try await until("it shows") { coming() }
+            if !up { XCTAssertGreaterThan(try XCTUnwrap(list.rowFrames["end"]).height, end + 38, "room for the icon") }
+            XCTAssertEqual(store.atBottom, !up); XCTAssertEqual(store.selected?.unread, 0)
+            store.now = { day.addingTimeInterval(1) }
+            try await until("it goes") { store.selected?.members[1].replying == nil }
+            if !up { XCTAssertEqual(try XCTUnwrap(list.rowFrames["end"]).height, end, accuracy: 0.5) }
+            try await source.expect(replyFrom: finch, in: "kart", until: day.addingTimeInterval(60))
+            try await until("it shows again") { coming() }
+            try await source.say("It holds the line now.", as: finch, in: "kart")
+            try await until("the message comes instead") { !coming() && store.messages["kart"]?.count == 41 }
+            XCTAssertEqual(seen, [], up ? "further up" : "at the end"); XCTAssertEqual(store.atBottom, !up)
+            window.contentView = nil
+        }
+    }
+
+    /// The last sign can run out at any look at the clock, also halfway through drawing the chat. Then its row is there with someone in it, or it isn’t there.
+    func testTheLastSignRunsOutWhileTheChatIsDrawn() async throws {
+        let start = Sample.now, source = SampleSource(name: "Sam", chats: [Sample.kart], messages: ["kart": Self.talk(3)], now: { start })
+        try await source.expect(replyFrom: Sample.room[1], in: "kart")
+        let store = ChatStore(source: source); store.now = { start }; await store.load()
+        await store.reload("kart")
+        let chat = try XCTUnwrap(store.selected)
+        XCTAssertEqual(chat.replying(at: start).map(\.name), ["Finch"])
+        /// How high the end of the chat is at each layout when the time is up after so many looks, and how many looks there were.
+        func draw(over after: Int) async throws -> (heights: Set<CGFloat>, looks: Int) {
+            var looks = 0, heights = Set<CGFloat>()
+            store.now = { looks += 1; return looks > after ? start.addingTimeInterval(3600) : start }
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 500), styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: Transcript(store: store, chat: chat))
+            await settle(window) { if let end = lists(window.contentView!).first?.rowFrames["end"] { heights.insert(end.height) } }
+            window.contentView = nil
+            return (heights, looks)
+        }
+        let there = try await draw(over: .max), gone = try await draw(over: 0)
+        let with = try XCTUnwrap(there.heights.first), without = try XCTUnwrap(gone.heights.first)
+        XCTAssertEqual(there.heights, [with]); XCTAssertEqual(gone.heights, [without])
+        XCTAssertGreaterThan(with, without + 38, "room for the icon"); XCTAssertGreaterThan(there.looks, 1)
+        for after in 1...there.looks {
+            let heights = try await draw(over: after).heights
+            XCTAssertFalse(heights.isEmpty); XCTAssertTrue(heights.isSubset(of: [with, without]), "\(heights) when it is over after \(after) looks")
+        }
+    }
+
     /// Wherever you were reading, what you send is there to see. The chat stays put when you only write in a thread.
     func testWhatYouSendComesIntoView() async throws {
         let (store, window, _) = try await open(Self.talk(60, thread: "k1").map { var m = $0; m.inChat = true; return m }, NSSize(width: 1100, height: 560)), chat = try list(window)

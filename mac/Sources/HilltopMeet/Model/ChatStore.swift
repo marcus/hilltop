@@ -17,7 +17,7 @@ public final class ChatStore {
     }
 
     public private(set) var phase = Phase.loading
-    public private(set) var chats: [Chat] = [] { didSet { edits += 1 } }
+    public private(set) var chats: [Chat] = [] { didSet { edits += 1; hideReplyingOnTime() } }
     // These three are kept by chat, and by `place` for a thread.
     public private(set) var messages: [String: [Message]] = [:]
     public private(set) var hasEarlier: [String: Bool] = [:]
@@ -372,6 +372,26 @@ public final class ChatStore {
         if let id = selection, let from = newFrom[id], messages[id] != nil, firstNew(in: id, after: from) == nil { newFrom[id] = nil }
     }
 
+    /// Waits for the first sign to run out. It looks again then, because the clock may have been changed or a later sign may hold.
+    @ObservationIgnored private var hiding: Task<Void, Never>?
+    private func hideReplyingOnTime() {
+        hiding?.cancel(); hiding = nil
+        guard let next = chats.lazy.flatMap(\.members).compactMap(\.replying).joined().map(\.until).min() else { return }
+        let left = max(0, next - now().milliseconds)
+        hiding = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(left)) } catch { return }
+            guard let self else { return }
+            let now = now()
+            chats = chats.map { $0.dropping { $1.isOver(at: now) } ?? $0 }
+        }
+    }
+    /// A message takes the place of the sign that it was coming, in one step. The command says the same a moment later.
+    private func answered(by m: Message) -> Bool {
+        guard let i = chats.firstIndex(where: { $0.id == m.chat }), let after = chats[i].dropping({ $0.id == m.from?.id && $1.isAnswered(by: m) }) else { return false }
+        chats[i] = after
+        return true
+    }
+
     private func received(_ m: Message, in place: String) {
         guard selection == m.chat, place == m.chat ? atBottom : place == openPlace && threadAtBottom, !starting, joining == nil else { return }
         let time = ContinuousClock.now
@@ -386,8 +406,11 @@ public final class ChatStore {
     }
     func insert(_ m: Message) {
         files.arrived(m)
+        let expected = m.isTalk && !messages.values.contains(where: { $0.contains { $0.id == m.id } }) && answered(by: m)
         if m.showsInChat { insert(m, in: m.chat) }
         if m.isTalk { insert(m, in: Self.place(m.chat, m.threadID)) }
+        // The icon and name are on screen already, so they don’t fade in once more.
+        if expected, arrival?.id == m.id { arrival = nil }
     }
     private func insert(_ m: Message, in place: String) {
         // What isn't loaded is read whole when it is opened.

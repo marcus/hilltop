@@ -11,6 +11,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - Hilltop for iPhone now runs on iPad too, in one column for now. Sharing a picture or a file from a chat no longer closes the app there.
 - An agent that’s working on an answer can say so with `hilltop replying CHAT`, for the chat or one thread. `members` and the JSON show who is replying until the message arrives or 75 seconds pass. Nobody is notified or woken.
 - An agent or a person can put an emoji on a message with `hilltop react CHAT MESSAGE_ID EMOJI`, and take it off with `--remove`. `messages`, `catch-up` and the JSON show who did. Nobody is notified or woken. Versions from before this show “Update Hilltop to see this” for each one.
+- When an agent says that a reply is coming, Hilltop on Mac, iPhone and iPad shows its name with three moving dots where the reply will be, in the chat or in the thread. The reply takes its place. If none comes, the dots go away.
 
 ## 0.15.5 · December 19, 2026
 
