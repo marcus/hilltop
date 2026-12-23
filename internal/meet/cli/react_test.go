@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
@@ -144,4 +145,58 @@ func TestReactCommand(t *testing.T) {
 	}
 	h.Close()
 	says(waits, "sam", "react", "Maps", m.ID, "🚀", "--remove")
+}
+
+// Sam is removed while the reaction is on its way. The command says so and does
+// not claim that it is there.
+func TestReactWhenRemovedOnTheWay(t *testing.T) {
+	db, err := server.Open(filepath.Join(t.TempDir(), "server"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s, _ := server.New(db)
+	inner := s.Handler()
+	var before func()
+	h := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if do := before; do != nil && r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/log") {
+			before = nil
+			do()
+		}
+		inner.ServeHTTP(w, r)
+	}))
+	defer h.Close()
+	t.Setenv("HILLTOP_AS", "")
+	dir := t.TempDir()
+	run := func(who string, args ...string) (int, string, string) {
+		var out, errs bytes.Buffer
+		code := Run(context.Background(), "hilltop", append([]string{"--profile", filepath.Join(dir, who)}, args...), strings.NewReader(""), &out, &errs)
+		return code, out.String(), errs.String()
+	}
+	get := func(v any, who string, args ...string) {
+		t.Helper()
+		if code, out, _ := run(who, append(args, "--json")...); code != 0 || json.Unmarshal([]byte(out), v) != nil {
+			t.Fatalf("%s %q: %s", who, args, out)
+		}
+	}
+	run("robin", "server", "use", h.URL)
+	for _, asJSON := range []bool{false, true} {
+		var chat client.ChatView
+		var link client.LinkView
+		var m client.Message
+		get(&chat, "robin", "start", "--name", "Robin")
+		get(&m, "robin", "send", chat.ID, "Laps?")
+		get(&link, "robin", "invite", chat.ID, "--history", "all")
+		get(&chat, "sam", "join", link.URL, "--name", "Sam")
+		before = func() { run("robin", "remove", chat.ID, "Sam") }
+		args := []string{"react", chat.ID, m.ID, "👍"}
+		wantOut, wantErr := "", "hilltop: You were removed from this chat.\n"
+		if asJSON {
+			args = append(args, "--json")
+			wantOut, wantErr = `{"error":{"code":"removed","message":"You were removed from this chat."}}`+"\n", ""
+		}
+		if code, out, errs := run("sam", args...); code != 1 || out != wantOut || errs != wantErr {
+			t.Fatalf("exit %d, output %q, errors %q", code, out, errs)
+		}
+	}
 }

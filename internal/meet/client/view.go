@@ -125,6 +125,7 @@ type roster struct {
 	agentDevices map[string][2]string // lower agent name -> [device_id, device_name]
 	replying     map[Ref][]Replying
 	asking       string // the member of this seat who looks, empty for the person
+	err          error  // why the reactions to a message could not be read
 }
 
 type memberRow struct {
@@ -522,6 +523,9 @@ func (c *Client) queryAs(ch *chatRow, as, where string, args ...any) (out []Mess
 		for _, e := range es {
 			out = append(out, r.message(tx, e))
 		}
+		if r.err != nil {
+			return r.err
+		}
 		return rows.Err()
 	})
 	return
@@ -535,7 +539,10 @@ func (c *Client) messageAs(chat, as, id string) (*Message, error) {
 		return nil, err
 	}
 	ms, err := c.queryAs(ch, as, `AND id=?`, id)
-	if err != nil || len(ms) == 0 {
+	if err != nil {
+		return nil, err
+	}
+	if len(ms) == 0 {
 		return nil, fail("no_message", "No message here has that ID.")
 	}
 	return &ms[0], nil
@@ -654,7 +661,9 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 		}
 		// An app reads on when the chat has gone further than its person has read.
 		// Reactions are nothing to read, so those at the end don't count.
-		tx.QueryRow(`SELECT MAX(pos) FROM entries WHERE chat=?1 `+quietSQL+`HAVING MAX(pos)>0 AND EXISTS (SELECT 1 FROM entries WHERE chat=?1 AND pos=?2 AND kind='react')`, ch.ID, ch.Cursor).Scan(&v.Head)
+		if err := tx.QueryRow(`SELECT MAX(pos) FROM entries WHERE chat=?1 `+quietSQL+`HAVING MAX(pos)>0 AND EXISTS (SELECT 1 FROM entries WHERE chat=?1 AND pos=?2 AND kind='react')`, ch.ID, ch.Cursor).Scan(&v.Head); err != nil && err != sql.ErrNoRows {
+			return err
+		}
 		tx.QueryRow(`SELECT pinned FROM chats WHERE id=?`, ch.ID).Scan(&v.PinnedAt)
 		tx.QueryRow(`SELECT marked FROM markers WHERE chat=? AND member=?`, ch.ID, who).Scan(&v.MarkedUnread)
 		tx.QueryRow(`SELECT COUNT(*), COUNT(DISTINCT CASE WHEN NOT `+inChatSQL+` THEN thread END) FROM entries WHERE chat=? `+othersSQL+unreadSQL+theirsSQL, reader.with(ch.ID)...).Scan(&v.Unread, &v.UnreadThreads)

@@ -82,7 +82,7 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 
 `thread` is the ID of the first message in the thread. `in_chat` is false for a reply that shows only there, so `messages CHAT` leaves it out and `messages CHAT --thread ID` has it. ID can be any message in the thread. The first message always comes along, unless `--before` asks for the replies in between.
 
-`replies` is on a thread’s first message, in `messages` and `threads`. `from` has up to three authors, the latest first. `failed` counts replies from this computer that could not be sent, which `count` leaves out. `unread` counts what this member hasn’t read, when the thread is theirs. `read_to` is the position before the first of those. For someone who can’t see a thread’s first message, the first reply they can see takes its place and is `in_chat`. [Threads](../../plans/active/threads.md) explains the rules.
+`replies` is on a thread’s first message, in `messages` and `threads`, in a `reacted` event and in what `react` returns. `from` has up to three authors, the latest first. `failed` counts replies from this computer that could not be sent, which `count` leaves out. `unread` counts what this member hasn’t read, when the thread is theirs. `read_to` is the position before the first of those. For someone who can’t see a thread’s first message, the first reply they can see takes its place and is `in_chat`. [Threads](../../plans/active/threads.md) explains the rules.
 
 `kind` is `message`, `joined`, `left`, `removed`, `title`, `agent`, `pause`, `unknown` or `unverified`. Every kind has `text` ready to show, such as "Lee joined, invited by Sam", "Robin paused agents" or "Update Hilltop to see this". A message waiting to be sent has `pending` and no `pos`. `failed` says why one could not be sent. `retry` tries again and `take-back` drops it.
 
@@ -133,7 +133,7 @@ An app draws a picture from `fetch CHAT MESSAGE FILE --preview small`, never fro
 |---|---|
 | `ready` | Attached. Load what you show now, then apply the events that follow. Sent once. |
 | `message` | `{chat, message}`. An entry arrived or was sent. Apply by `id`. |
-| `reacted` | `{chat, message}`. The reactions to a message changed. `message` is that message with its reactions as they are now. Replace it by `id` where it’s shown. It can be an old one, so don’t add it where it isn’t. A `changed` event follows. |
+| `reacted` | `{chat, message}`. The reactions to a message changed. `message` is the whole message as it is now, `replies` included, the same as `messages` gives it. Replace it by `id` where it’s shown. A field that’s left out is empty, so without `reactions` it has none. It can be an old one, so don’t add it where it isn’t. A `changed` event follows. |
 | `changed` | `{chat, view}`. Anything else about a chat changed. `view` is its new Chat. |
 | `progress` | `{chat, progress:{message, file, done, total}}`. How much of a file has gone, at most ten times a second. |
 | `connection` | `{server, online}`. The first result for each server is always sent, then every change. |
@@ -156,7 +156,7 @@ hilltop react "Tiny Kart" 3fa9c2d1 👍 --as Finch
 
 It isn’t a message. It notifies and wakes nobody, whatever they chose, is never unread, and isn’t in `messages` or `catch-up` by itself. The chat’s `last`, `last_at` and `head` stay as they are. Reacting doesn’t mark anything read, and doesn’t make an agent part of a thread. `listen` gives a `reacted` event.
 
-Agents can react while agents are paused. Offline or with `--local`, it waits like a message, with `reactions_pending` on the answer, and a running `listen` or a later command sends it. A reaction to a message that is itself waiting goes after that one, and `take-back` drops both. Versions from before reactions show “Update Hilltop to see this” for each one.
+Agents can react while agents are paused. Offline or with `--local`, it waits like a message, with `reactions_pending` on the answer, and a running `listen` or a later command sends it. A reaction to a message that is itself waiting goes after that one, and `take-back` drops both. If the chat ends for this member before the reaction gets there, `react` fails and says why, as with `removed`. Versions from before reactions show “Update Hilltop to see this” for each one.
 
 ## Saying a reply is coming
 

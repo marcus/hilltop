@@ -128,6 +128,7 @@ func reactionsOn(tx *sql.Tx, chat, id string) (on []onMessage, waiting bool, err
 func (r *roster) react(tx *sql.Tx, m *Message) {
 	on, waiting, err := reactionsOn(tx, r.ch.ID, m.ID)
 	if err != nil {
+		r.err = err
 		return
 	}
 	m.ReactionsPending = waiting
@@ -154,11 +155,16 @@ func (c *Client) React(ctx context.Context, ref, as, message, emoji string, remo
 	// The message may not be here yet, and the same member may have reacted on
 	// another device.
 	c.Sync(ctx, ch.ID)
-	if ch, err = c.active(ch.ID); err != nil {
-		return nil, err
-	}
 	var who, id, posted string
 	err = c.Store.Update(func(tx *sql.Tx) error {
+		// Checked here, so that nothing is left waiting in a chat that has ended.
+		if ch, err = scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=?`, ch.ID)); err == sql.ErrNoRows {
+			return errNoChat
+		} else if err != nil {
+			return err
+		} else if ch.State != Active {
+			return fail(ch.State, stateText(ch.State))
+		}
 		if who, err = actor(tx, ch, as); err != nil {
 			return err
 		}
@@ -198,14 +204,48 @@ func (c *Client) React(ctx context.Context, ref, as, message, emoji string, remo
 	if posted != "" {
 		c.Sync(ctx, ch.ID)
 		var problem string
-		c.Store.View(func(tx *sql.Tx) error {
+		err := c.Store.View(func(tx *sql.Tx) error {
 			return tx.QueryRow(`SELECT failed FROM entries WHERE chat=? AND id=?`, ch.ID, posted).Scan(&problem)
 		})
+		if err == sql.ErrNoRows {
+			// It went with the chat, which ended on the way. Say how.
+			if _, err := c.active(ch.ID); err != nil {
+				return nil, err
+			}
+			return nil, fail("not_sent", "Not sent. Something else changed this chat at the same moment. Look at the message and try again.")
+		} else if err != nil {
+			return nil, err
+		}
 		if problem != "" {
 			return nil, fail("not_sent", "Not sent. "+problem)
 		}
 	}
-	return c.messageAs(ch.ID, who, id)
+	return c.wholeMessage(ch.ID, who, id)
+}
+
+// wholeMessage is a message as `messages` has it, with the replies under it, for
+// whoever puts it in the place of the one they show.
+func (c *Client) wholeMessage(chat, as, id string) (*Message, error) {
+	m, err := c.messageAs(chat, as, id)
+	if err != nil {
+		return nil, err
+	}
+	ch, err := c.Store.Chat(chat)
+	if err != nil {
+		return nil, err
+	}
+	ms := []Message{*m}
+	err = c.Store.View(func(tx *sql.Tx) error {
+		r, err := c.loadRoster(tx, ch)
+		if err != nil {
+			return err
+		}
+		if who, err := actor(tx, ch, as); err == nil {
+			r.asking = who
+		}
+		return r.replies(tx, r.asking, ms)
+	})
+	return &ms[0], err
 }
 
 // heldSQL is true for a reaction in the outbox x whose message has not gone

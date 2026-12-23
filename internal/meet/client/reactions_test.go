@@ -572,6 +572,183 @@ func TestAListenerHearsOfReactions(t *testing.T) {
 	}
 }
 
+// onPost does something once, just before a post goes out.
+type onPost struct {
+	do   func()
+	done bool
+}
+
+func (b *onPost) RoundTrip(r *http.Request) (*http.Response, error) {
+	if !b.done && r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/log") {
+		b.done = true
+		b.do()
+	}
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+// A chat can end while a reaction is on its way. Then nobody got it, and
+// whoever reacted is told, as they are when it had ended before.
+func TestAChatEndsUnderAReaction(t *testing.T) {
+	for _, state := range []string{Removed, LeftIt} {
+		for _, remove := range []bool{false, true} {
+			p, robin, sam, chat := kart(t)
+			m := must(robin.Send(ctx, chat, "", "Laps?", ""))
+			want := ""
+			if remove {
+				must(sam.React(ctx, chat, "", m.ID, "👍", false))
+				want = "👍 Sam"
+			}
+			app := p.process(p.dirs[sam], "")
+			sam.HTTP = &http.Client{Transport: &onPost{do: func() {
+				if state == Removed {
+					must(robin.Remove(ctx, chat, "Sam"))
+				} else {
+					must(app.Leave(ctx, chat))
+				}
+			}}}
+			got, err := sam.React(ctx, chat, "", m.ID, "👍", remove)
+			if got != nil || code(err) != state || err.Error() != stateText(state) {
+				t.Fatalf("%s, remove %v: %+v, %v", state, remove, got, err)
+			}
+			robin.Sync(ctx, chat)
+			if state == Removed {
+				shows(t, robin, chat, "", m.ID, want, "Robin, who removed Sam")
+			}
+			// Trying again says the same.
+			if _, again := sam.React(ctx, chat, "", m.ID, "👍", remove); code(again) != code(err) || again.Error() != err.Error() {
+				t.Fatalf("%s: %v, then %v", state, err, again)
+			}
+		}
+	}
+
+	// Another process ends it after the last look at the server, before the
+	// reaction is written. Nothing is left waiting.
+	p, robin, sam, chat := kart(t)
+	m := must(robin.Send(ctx, chat, "", "Laps?", ""))
+	sam.Sync(ctx, chat)
+	app := p.process(p.dirs[sam], "")
+	sam.HTTP = &http.Client{Transport: &meanwhile{do: func() { must(app.Leave(ctx, chat)) }}}
+	if _, err := sam.React(ctx, chat, "", m.ID, "👍", false); code(err) != LeftIt {
+		t.Fatalf("left meanwhile: %v", err)
+	}
+	if must(sam.message(chat, m.ID)).ReactionsPending || p.reacts(robin, chat) != 0 {
+		t.Fatal("a reaction was written in a chat that is over")
+	}
+
+	// The chat goes on, and the message itself is taken back by another process.
+	p, _, sam, chat = kart(t)
+	path := filepath.Join(t.TempDir(), "laps.csv")
+	must(1, os.WriteFile(path, []byte("1,2,3"), 0600))
+	sam.Local = true
+	m = must(sam.SendFiles(ctx, chat, "", "The laps so far", "", []string{path}))
+	sam.Local = false
+	os.RemoveAll(filepath.Join(sam.fileFolder(chat), sam.carried(chat, m.ID)[0].ref)) // so it can't go
+	app = p.process(p.dirs[sam], "")
+	app.Local = true
+	sam.HTTP = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if x, err := app.message(chat, m.ID); err == nil && x.ReactionsPending {
+			must(1, app.TakeBack(ctx, chat, m.ID))
+		}
+		return http.DefaultTransport.RoundTrip(r)
+	})}
+	if got, err := sam.React(ctx, chat, "", m.ID, "👍", false); code(err) != "not_sent" {
+		t.Fatalf("taken back meanwhile: %+v, %v", got, err)
+	}
+}
+
+// blind is a profile that cannot be read once told so.
+type blind struct {
+	Store
+	on *bool
+}
+
+var errBlind = fail("failed", "The profile cannot be read.")
+
+func (b blind) View(fn func(*sql.Tx) error) error {
+	if *b.on {
+		return errBlind
+	}
+	return b.Store.View(fn)
+}
+
+// Not being able to tell what became of a reaction is no success.
+func TestAReactionThatCannotBeLookedUp(t *testing.T) {
+	_, robin, sam, chat := kart(t)
+	m := must(robin.Send(ctx, chat, "", "Laps?", ""))
+	sam.Sync(ctx, chat)
+	on := false
+	sam.Store = blind{sam.Store, &on}
+	sam.HTTP = &http.Client{Transport: &onPost{do: func() { on = true }}}
+	if got, err := sam.React(ctx, chat, "", m.ID, "👍", false); err != errBlind {
+		t.Fatalf("%+v, %v", got, err)
+	}
+}
+
+// A listener's message can take the place of the one an app shows. For the
+// first message of a thread that includes how many replies are under it.
+func TestAReactionKeepsTheThreadSummary(t *testing.T) {
+	p, robin, sam, chat := kart(t)
+	first := must(robin.Send(ctx, chat, "", "Which map first?", ""))
+	one := must(robin.Send(ctx, chat, "", "Moss Hill?", first.ID))
+	must(sam.React(ctx, chat, "", one.ID, "👀", false))
+	must(robin.Send(ctx, chat, "", "Or Tide Pool?", first.ID))
+	sam.Sync(ctx, chat)
+	// What an app shows, by ID, for the person and for an agent.
+	for _, as := range []string{"", "Finch"} {
+		shown := func() map[string]string {
+			out := map[string]string{}
+			for _, thread := range []string{"", first.ID} {
+				for _, m := range must(sam.MessagesAs(chat, as, 0, 0, thread)) {
+					out[m.ID] = string(must(json.Marshal(m)))
+				}
+			}
+			return out
+		}
+		app := shown()
+		var had Message
+		json.Unmarshal([]byte(app[first.ID]), &had)
+		if had.Replies == nil || had.Replies.Count != 2 || as == "" && had.Replies.Unread != 2 {
+			t.Fatalf("%q starts with %+v", as, had.Replies)
+		}
+		lctx, stop := context.WithTimeout(ctx, 10*time.Second)
+		over := make(chan error, 1)
+		online, heard := make(chan bool, 1), make(chan Message, 8)
+		go func() {
+			over <- p.process(p.dirs[sam], "").Listen(lctx, ListenOptions{As: as}, func(e Event) error {
+				if e.Type == "connection" && *e.Online {
+					online <- true
+				}
+				if e.Type == "reacted" {
+					heard <- *e.Message
+				}
+				return nil
+			})
+		}()
+		<-online
+		for _, remove := range []bool{false, true} {
+			must(robin.React(ctx, chat, "", first.ID, "👍", remove))
+			select {
+			case m := <-heard:
+				app[m.ID] = string(must(json.Marshal(m))) // as documented
+			case <-lctx.Done():
+				t.Fatal("never told")
+			}
+			if want := shown(); app[first.ID] != want[first.ID] || !strings.Contains(app[first.ID], `"replies":{"count":2`) || strings.Contains(app[first.ID], "👍") == remove {
+				t.Fatalf("%q, remove %v: the app shows\n%s, want\n%s", as, remove, app[first.ID], want[first.ID])
+			}
+		}
+		stop()
+		if err := <-over; err != nil {
+			t.Fatal(err)
+		}
+		// The command answers with the same.
+		got := must(sam.React(ctx, chat, as, first.ID, "🎉", false))
+		if b := string(must(json.Marshal(got))); b != shown()[first.ID] {
+			t.Fatalf("%q: react returns\n%s, want\n%s", as, b, shown()[first.ID])
+		}
+	}
+}
+
 // It fails as sending does.
 func TestReactingIsOnlyForOnesOwn(t *testing.T) {
 	p, robin, sam, chat := kart(t)

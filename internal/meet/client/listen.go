@@ -22,7 +22,7 @@ import (
 //
 //	ready           the stream is attached; load what you show, then apply events
 //	message         an entry arrived or was sent
-//	reacted         the reactions to a message changed; Message has them as they are now
+//	reacted         the reactions to a message changed; Message is all of it as it is now
 //	changed         something else about a chat changed; View is its new summary
 //	connection      a server became reachable or unreachable
 //	wake            an agent or the person should look at a chat (only with
@@ -238,9 +238,15 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 					if slices.ContainsFunc(ms, func(m Message) bool { return m.ID == id }) {
 						continue // it has just gone out with them
 					}
-					m, err := c.messageAs(ch.ID, opt.As, id)
-					if err != nil || m.Kind != "message" {
+					m, err := c.wholeMessage(ch.ID, opt.As, id)
+					var none *Error
+					if errors.As(err, &none) && none.Code == "no_message" {
 						continue // from before this seat joined, or lost in a restore
+					} else if err != nil {
+						return err
+					}
+					if m.Kind != "message" {
+						continue
 					}
 					if err := out(Event{Type: "reacted", Chat: ch.ID, Message: m}); err != nil {
 						return err
