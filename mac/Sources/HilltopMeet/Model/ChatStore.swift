@@ -678,7 +678,12 @@ public final class ChatStore {
 
     /// Sends what is written in the chat, or in one of its threads.
     public func send(in thread: Message.ID? = nil) async {
-        guard let chat = selected, chat.isActive, let me = chat.me else { return }
+        guard let chat = selected, chat.isActive else { return }
+        guard let me = chat.me else {
+            problem = "Your name isn’t set in this chat yet. Add your name in Settings and try again."
+            problemThread = thread
+            return
+        }
         let place = Self.place(chat.id, thread)
         // A picture pasted a moment ago goes with the words. If it turns out that it can't, they wait too, and you decide.
         let refused = files.refused[place]

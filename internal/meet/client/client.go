@@ -478,6 +478,9 @@ func (c *Client) Start(ctx context.Context, title, name, icon, server string) (*
 			return err
 		}
 		c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
+			if a.Name == "" && ch.Person != "" {
+				a.Name = ch.Person
+			}
 			delete(a.LocalRemoved, ch.ID)
 			a.ChatMeta[ch.ID] = chatVaultMeta{UpdatedAt: ts}
 		})
@@ -623,6 +626,9 @@ func (c *Client) everywhere(key, value string, change func(*sql.Tx, *chatRow) (b
 			if err := enqueueCardSeat(tx, ch.ID); err != nil {
 				return err
 			}
+		}
+		if key == "name" {
+			return seatPersonTx(tx)
 		}
 		return nil
 	})
@@ -1019,6 +1025,9 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 			}
 		}
 		c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
+			if agent == "" && a.Name == "" && ch.Person != "" {
+				a.Name = ch.Person
+			}
 			delete(a.LocalRemoved, ch.ID)
 			a.ChatMeta[ch.ID] = chatVaultMeta{UpdatedAt: ts}
 		})

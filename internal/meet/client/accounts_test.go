@@ -1643,3 +1643,96 @@ func TestSignedInDevicesSyncChatIconChanges(t *testing.T) {
 		t.Fatalf("steady-state sync bumped changed (%d -> %d)", changedAfter, again)
 	}
 }
+
+func TestNamelessVaultHealsPairedDeviceNameAndSend(t *testing.T) {
+	home, _ := newAccountServer(t)
+	ctx := context.Background()
+
+	marcus := newClientAt(t, home.URL)
+	chat := must(marcus.Start(ctx, "Hilltop Dev", "Marcus", "bird-2", home.URL)).ID
+
+	// 1. Device 1 creates an account before setting a name, then joins a chat
+	// with a per-chat name. The vault must carry that name to a paired device.
+	mac := newClientAt(t, home.URL)
+	signUp(t, mac, home.URL)
+	must(mac.Join(ctx, must(marcus.Invite(ctx, chat, "all", "")).URL, "Roy", "", "bird-3"))
+	mac.Sync(ctx, "")
+
+	phone := newClientAt(t, home.URL)
+	signIn(t, phone, home.URL)
+	phone.Sync(ctx, "")
+	if got := phone.Profile().Name; got != "Roy" {
+		t.Fatalf("paired phone Profile().Name = %q, want Roy", got)
+	}
+	if v := must(phone.Chat(chat)); v.Me != "Roy" {
+		t.Fatalf("paired phone Chat.Me = %q, want Roy", v.Me)
+	}
+	if m := must(phone.Send(ctx, chat, "", "Hello from phone", "")); m.From.Name != "Roy" {
+		t.Fatalf("paired phone Send from = %+v, want Roy", m.From)
+	}
+
+	// 2. Simulate a device paired on an earlier build from a nameless vault:
+	// acc.Name, config.name, chats.person, and members.card are blank while
+	// chats.rev already equals the server's rev. Listen (same-rev hello) and
+	// syncChat(rev == ch.Rev) must still fetch state and heal both the chat
+	// and the account profile name.
+	seat := must(phone.Store.Chat(chat)).Seat
+	if err := phone.Store.Update(func(tx *sql.Tx) error {
+		tx.Exec(`DELETE FROM config WHERE key='name'`)
+		tx.Exec(`UPDATE chats SET person='', card_dirty=0 WHERE id=?`, chat)
+		tx.Exec(`UPDATE members SET card='{}' WHERE chat=? AND seat=?`, chat, seat)
+		acc, err := loadAccountTx(tx)
+		if err != nil {
+			return err
+		}
+		acc.Name, acc.NameAt = "", 0
+		return saveAccountTx(tx, acc)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sameRev := must(phone.Store.Chat(chat)).Rev
+	if err := phone.syncChat(ctx, chat, sameRev); err != nil {
+		t.Fatalf("same-rev syncChat failed: %v", err)
+	}
+	if got := phone.Profile().Name; got != "Roy" {
+		t.Fatalf("healed phone Profile().Name = %q, want Roy", got)
+	}
+	if acc := phone.loadAccount(); acc == nil || acc.Name != "Roy" {
+		t.Fatalf("healed phone acc.Name = %v, want Roy", acc)
+	}
+	if v := must(phone.Chat(chat)); v.Me != "Roy" {
+		t.Fatalf("healed phone Chat.Me = %q, want Roy", v.Me)
+	}
+	if m := must(phone.Send(ctx, chat, "", "After same-rev heal", "")); m.From.Name != "Roy" {
+		t.Fatalf("after heal Send from = %+v, want Roy", m.From)
+	}
+
+	// 3. Setting a name on a signed-in device whose chat has person='' must
+	// seat the person immediately without needing a restart.
+	if err := phone.Store.Update(func(tx *sql.Tx) error {
+		tx.Exec(`DELETE FROM config WHERE key='name'`)
+		tx.Exec(`UPDATE chats SET person='', card_dirty=0 WHERE id=?`, chat)
+		tx.Exec(`UPDATE members SET card='{}' WHERE chat=? AND seat=?`, chat, seat)
+		acc, err := loadAccountTx(tx)
+		if err != nil {
+			return err
+		}
+		acc.Name, acc.NameAt = "", 0
+		return saveAccountTx(tx, acc)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	must(phone.SetName("roy"))
+	if v := must(phone.Chat(chat)); v.Me != "roy" {
+		t.Fatalf("after SetName Chat.Me = %q, want roy", v.Me)
+	}
+	var sawMe bool
+	for _, m := range must(phone.Members(chat)) {
+		if m.Mine && m.Kind == "person" && m.Name == "roy" {
+			sawMe = true
+		}
+	}
+	if !sawMe {
+		t.Fatalf("after SetName person missing from members: %+v", must(phone.Members(chat)))
+	}
+}

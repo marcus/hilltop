@@ -538,7 +538,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 				c.Store.View(func(tx *sql.Tx) error {
 					return tx.QueryRow(`SELECT (SELECT COUNT(*) FROM outbox WHERE chat=?1) + (SELECT COUNT(*) FROM uploads WHERE chat=?1 AND state='sent')`, ch.Chat).Scan(&queued)
 				})
-				if ch.Gone != "" || ch.Head > local.Cursor || ch.Rev != local.Rev || queued > 0 || local.Epoch != c.epoch(m.server) {
+				if ch.Gone != "" || ch.Head > local.Cursor || ch.Rev != local.Rev || queued > 0 || local.Epoch != c.epoch(m.server) || (local.Person == "" && c.loadAccount() != nil) {
 					if try(ch.Chat, ch.Rev) {
 						if err := wipeRemoved(m.server); err != nil {
 							return err

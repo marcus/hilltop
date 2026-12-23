@@ -13,6 +13,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - See and add reactions in the app. Emoji show under a message, with how many put each one there, and yours are marked. Press one to add yours or take it off. To put a new one on a message, point at it on the Mac or hold it on iPhone and iPad. Point at an emoji, or hold it, to see who reacted. Nobody is notified.
 - Signing in on a computer where only your agent was in a chat no longer sends your messages as the agent or shows it as someone else’s. A device this already happened to puts itself right when you update. On a signed-in computer an agent should always pass `--as NAME`, because a message without it is from you.
 - Changing your icon in a chat or in Settings now updates on your other signed-in devices too.
+- Pairing a second device now always carries your name over so you can send right away, and a device that paired without one heals itself when it catches up.
 
 ## 0.15.7 · December 23, 2026
 

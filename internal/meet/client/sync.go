@@ -287,7 +287,7 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 	if ch, err = c.Store.Chat(id); err != nil || ch.State != Active {
 		return err
 	}
-	if rev < 0 || rev != ch.Rev {
+	if rev < 0 || rev != ch.Rev || (ch.Person == "" && c.loadAccount() != nil) {
 		var st proto.StateResponse
 		if err := c.in(ctx, ch, "GET", "/state", nil, &st); err != nil {
 			if refusal(err) == proto.ErrDeviceRemoved {
@@ -441,7 +441,7 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 			for _, s := range seats {
 				var rc Card
 				if s.ID == ch.Seat && s.card != "" && json.Unmarshal([]byte(s.card), &rc) == nil {
-					if err := settlePersonTx(tx, ch.ID, ch.Seat, &rc); err != nil {
+					if err := c.settlePersonTx(tx, ch.ID, ch.Seat, &rc); err != nil {
 						return err
 					}
 					own = &rc
@@ -753,7 +753,7 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 				}
 			}
 			if remoteCard != nil {
-				if err := settlePersonTx(tx, row.ID, row.Seat, remoteCard); err != nil {
+				if err := c.settlePersonTx(tx, row.ID, row.Seat, remoteCard); err != nil {
 					return err
 				}
 				if !includeCard {
@@ -860,7 +860,7 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 // agree that a person sits there when either says so. Someone who sits down
 // stays, so a card without them comes from a version that lost track, and is
 // put right on the server too. A seat where both name only agents is left alone.
-func settlePersonTx(tx *sql.Tx, chatID, seatID string, rc *Card) error {
+func (c *Client) settlePersonTx(tx *sql.Tx, chatID, seatID string, rc *Card) error {
 	ch, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=? AND seat=?`, chatID, seatID))
 	if err == sql.ErrNoRows {
 		return nil // this chat has another seat here by now
@@ -871,6 +871,18 @@ func settlePersonTx(tx *sql.Tx, chatID, seatID string, rc *Card) error {
 	switch {
 	case ch.Person == "" && rc.Person != "":
 		sitDownTx(tx, chatID, rc.Person, rc.Icons[""])
+		if acc, err := loadAccountTx(tx); err == nil && acc != nil && acc.Name == "" {
+			var cfgName string
+			tx.QueryRow(`SELECT value FROM config WHERE key='name'`).Scan(&cfgName)
+			if cfgName == "" {
+				tx.Exec(`INSERT INTO config VALUES('name',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, rc.Person)
+			}
+			c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
+				if a.Name == "" {
+					a.Name = rc.Person
+				}
+			})
+		}
 		touch(tx, chatID)
 		return saveOwnCard(tx, ch)
 	case ch.Person != "" && rc.Person == "":

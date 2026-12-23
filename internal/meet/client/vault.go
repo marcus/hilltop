@@ -372,6 +372,9 @@ func (c *Client) snapshotVault(acc *AccountState) (*Vault, error) {
 		if v.Name == "" {
 			tx.QueryRow(`SELECT value FROM config WHERE key='name'`).Scan(&v.Name)
 		}
+		if v.Name == "" {
+			tx.QueryRow(`SELECT person FROM chats WHERE state=? AND person<>'' ORDER BY created, rowid LIMIT 1`, Active).Scan(&v.Name)
+		}
 		if v.Icon == "" {
 			tx.QueryRow(`SELECT value FROM config WHERE key='icon'`).Scan(&v.Icon)
 		}
@@ -476,6 +479,9 @@ func seatPersonTx(tx *sql.Tx) error {
 	if name == "" {
 		tx.QueryRow(`SELECT value FROM config WHERE key='name'`).Scan(&name)
 	}
+	if name == "" {
+		tx.QueryRow(`SELECT person FROM chats WHERE state=? AND person<>'' ORDER BY created, rowid LIMIT 1`, Active).Scan(&name)
+	}
 	if icon == "" {
 		tx.QueryRow(`SELECT value FROM config WHERE key='icon'`).Scan(&icon)
 	}
@@ -506,6 +512,7 @@ func seatPersonTx(tx *sql.Tx) error {
 			useIcon = ownCardPersonIconTx(tx, ch.ID, ch.Seat)
 		}
 		sitDownTx(tx, ch.ID, name, useIcon)
+		touch(tx, ch.ID)
 		if err := saveOwnCard(tx, ch); err != nil {
 			return err
 		}

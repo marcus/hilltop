@@ -366,6 +366,19 @@ import XCTest
         XCTAssertNotNil(store.problem)
         XCTAssertEqual(store.keep.drafts["kart"], "Half a thought")
     }
+
+    func testSendWithoutMeShowsProblemInsteadOfIgnoringTap() async throws {
+        let list = try await Sample.source().chats()
+        var chat = try XCTUnwrap(list.first(where: { $0.id == "kart" }))
+        chat.members.removeAll(where: \.isMe)
+        let store = await ready(SampleSource(chats: [chat]))
+        store.keep.drafts["kart"] = "From duo"
+
+        await store.send()
+
+        XCTAssertNotNil(store.problem(in: nil))
+        XCTAssertEqual(store.keep.drafts["kart"], "From duo")
+    }
 }
 
 /// Reads the list at once, then keeps the answer back while held.
