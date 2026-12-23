@@ -129,4 +129,23 @@ class Stopping(unittest.TestCase):
         self.assertFalse(release.children)
 
 
+class GitHubTests(unittest.TestCase):
+    def test_duplicate_workflow_run_does_not_block_passing_commit(self):
+        runs = [
+            {'databaseId': 2, 'workflowName': 'Hilltop', 'status': 'completed', 'conclusion': 'failure', 'url': 'https://example/2'},
+            {'databaseId': 1, 'workflowName': 'Hilltop', 'status': 'completed', 'conclusion': 'success', 'url': 'https://example/1'},
+        ]
+        with patch.object(release, 'run', return_value=json.dumps(runs)):
+            release.github_tests('abc123')
+
+    def test_distinct_failing_workflow_still_fails(self):
+        runs = [
+            {'databaseId': 1, 'workflowName': 'Hilltop', 'status': 'completed', 'conclusion': 'success', 'url': 'https://example/1'},
+            {'databaseId': 2, 'workflowName': 'Other', 'status': 'completed', 'conclusion': 'failure', 'url': 'https://example/2'},
+        ]
+        with patch.object(release, 'run', return_value=json.dumps(runs)):
+            with self.assertRaisesRegex(release.Stop, 'https://example/2'):
+                release.github_tests('abc123')
+
+
 if __name__ == '__main__': unittest.main()

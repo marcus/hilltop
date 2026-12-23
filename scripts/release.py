@@ -123,11 +123,17 @@ def fetch(url, tries=8):
 def github_tests(commit):
     until = time.monotonic() + 1800
     while time.monotonic() < until:
-        runs = json.loads(run('gh', 'run', 'list', '-R', REPO, '--commit', commit, '--json', 'databaseId,status,conclusion,url') or '[]')
-        if runs and all(r['status'] == 'completed' for r in runs):
-            bad = [r['url'] for r in runs if r['conclusion'] != 'success']
-            if bad: raise Stop('The tests on GitHub failed: ' + ', '.join(bad))
-            return say('tests passed on GitHub')
+        runs = json.loads(run('gh', 'run', 'list', '-R', REPO, '--commit', commit, '--json', 'databaseId,workflowName,status,conclusion,url') or '[]')
+        by_flow = {}
+        for r in runs:
+            by_flow.setdefault(r.get('workflowName') or '', []).append(r)
+        if by_flow:
+            passed = {w for w, rs in by_flow.items() if any(r['status'] == 'completed' and r['conclusion'] == 'success' for r in rs)}
+            if len(passed) == len(by_flow):
+                return say('tests passed on GitHub')
+            if all(all(r['status'] == 'completed' for r in rs) for w, rs in by_flow.items() if w not in passed):
+                bad = [r['url'] for w, rs in by_flow.items() if w not in passed for r in rs if r['conclusion'] != 'success']
+                raise Stop('The tests on GitHub failed: ' + ', '.join(bad))
         if stopping.wait(10): raise Stop('Stopped.')
     raise Stop('The tests on GitHub took more than half an hour.')
 
