@@ -40,6 +40,18 @@ Use `HILLTOP_SCENE=settings` for the form, `empty` to watch the bird or `tweet` 
 - `ios/scripts/live-check.sh [PICTURES]` uses the real app: start, join by link, talk, send a photo and save one, put it away right after sending, come back, invite, leave the chat. It makes its own server and a friend who answers. Then it runs Apple's accessibility check on made-up chats and turns the phone on its side. It takes about three minutes.
 - `go test ./internal/meet/embed` covers the command as a library.
 
+## A build under another name
+
+A build for your own team and server passes its own values to `xcodebuild`. Without them everything is as before.
+
+| Setting | |
+|---|---|
+| `HILLTOP_BUNDLE_ID` | The app's identifier. The notification extension adds `.notifications`. |
+| `HILLTOP_APP_GROUP` | The app group both share. It has to belong to your team. |
+| `HILLTOP_LINK_HOST` | The host whose links open the app. |
+| `HILLTOP_NAME` | The name under the icon. |
+| `HILLTOP_SERVER` | Where new chats start. |
+
 ## TestFlight
 
 ```sh
