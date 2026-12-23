@@ -34,7 +34,7 @@ import XCTest
         appears(app.staticTexts["It’s just you here"], "a new chat")
 
         // A friend's link, typed into the app.
-        back()
+        backToList()
         tap(app.buttons["New Chat"])
         tap(app.buttons["Have a link? Join a chat"])
         let field = app.textFields["Paste your link"]
@@ -63,8 +63,8 @@ import XCTest
         // An answer that is only in a thread. The chat says so, and stays unread until the thread has been opened.
         say("Where does the windmill go?", in: box)
         hears("1 reply, 1 new")
-        back()
-        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tiny Kart'")).firstMatch
+        backToList()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tiny Kart. '")).firstMatch
         appears(row, "the list"); XCTAssertEqual(row.value as? String, "1 unread")
         row.tap()
         hears("1 reply, 1 new")
@@ -90,7 +90,7 @@ import XCTest
         tap(app.buttons["Reply in Thread"])
         appears(reply, "the thread"); appears(app.keyboards.firstMatch, "the keyboard")
         reply.typeText("Thank you")
-        back(); back()
+        back(); backToList()
         appears(row, "the list"); XCTAssertEqual(row.value as? String, "", "everything has been read")
         row.tap()
         appears(box, "the chat, not the thread")
@@ -419,6 +419,7 @@ import XCTest
             appears(row, "the list, \(how)"); row.tap()
             XCTAssertTrue(box.waitForExistence(timeout: 5), "the list no longer opens a chat, \(how)")
         }
+        open("chat"); try XCTSkipIf(isWide, "the list never goes away")
         // Hilltop opens where you left it, so the chat can be there before the list has ever been seen.
         for scene in ["reopened", "chat"] {
             open(scene); write(in: box); back(); stillOpens("\(scene), going back with the keyboard up")
@@ -443,19 +444,53 @@ import XCTest
         open("list"); write(in: app.searchFields.firstMatch); app.typeText("Tiny"); stillOpens("searching"); back(); stillOpens("after a search")
     }
 
+    /// A large iPhone is narrow upright and wide on its side, as an iPad is in a small window and a large one.
+    func testTheSameChatStaysOpenAtEveryWidth() throws {
+        continueAfterFailure = false
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .portrait
+        let box = app.textViews["message"], reply = app.textViews["reply"], list = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tiny Kart. '")).firstMatch
+        func turn(_ way: UIDeviceOrientation, _ shows: XCUIElement) {
+            XCUIDevice.shared.orientation = way
+            _ = app.staticTexts["never there"].waitForExistence(timeout: 2)
+            appears(shows, "the same place after turning"); XCTAssertTrue(shows.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            XCTAssertEqual(app.navigationBars["Chats"].exists, isWide, "the list is beside the chat only where there is room")
+        }
+        // On a large iPhone on its side, a test says these rows are out of reach. A finger on them works.
+        func touch(_ row: XCUIElement) { row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        app.launchEnvironment["HILLTOP_SCENE"] = "chat"; app.launch()
+        appears(box, "the chat"); keep("upright", of: XCUIScreen.main.screenshot())
+        turn(.landscapeLeft, box); keep("on-its-side", of: XCUIScreen.main.screenshot())
+        if isWide {
+            touch(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Mika. '")).firstMatch); appears(app.navigationBars["Mika"], "another chat beside the list")
+            touch(list); appears(app.navigationBars["Tiny Kart"], "the first chat again")
+        }
+        element("Second one it is").tap()
+        appears(reply, "the thread"); keep("thread-on-its-side", of: XCUIScreen.main.screenshot())
+        turn(.portrait, reply); keep("thread-upright", of: XCUIScreen.main.screenshot())
+        turn(.landscapeLeft, reply)
+        back(); appears(box, "the chat")
+        turn(.portrait, box)
+        backToList(); appears(list, "the list"); list.tap(); appears(box, "the chat again")
+    }
+
     private func putAway() {
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)
     }
     private func say(_ words: String, in box: XCUIElement) { box.tap(); box.typeText(words); app.buttons["Send"].tap(); hears(words) }
-    private func back() { app.navigationBars.buttons.element(boundBy: 0).tap() }
+    /// On a wide screen the list stays beside the chat.
+    private var isWide: Bool { app.windows.firstMatch.horizontalSizeClass == .regular }
+    private func back() { (isWide ? app.navigationBars.buttons["BackButton"].firstMatch : app.navigationBars.buttons.element(boundBy: 0)).tap() }
+    private func backToList() { if !isWide { back() } }
     private func tap(_ it: XCUIElement) { appears(it, it.description); it.tap() }
     private func appears(_ it: XCUIElement, _ what: String) { XCTAssertTrue(it.waitForExistence(timeout: 15), "\(what) never came") }
     /// A message is one element that reads who, what and when.
     private func hears(_ words: String) {
         XCTAssertTrue(element(words).waitForExistence(timeout: 20), "“\(words)” never came")
     }
-    private func element(_ words: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch }
+    /// The list can be beside the chat, and shows the last thing said there too.
+    private func element(_ words: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND NOT label BEGINSWITH 'Tiny Kart. '", words)).firstMatch }
     private func keep(_ name: String, of shot: XCUIScreenshot? = nil) {
         let picture = XCTAttachment(screenshot: shot ?? app.screenshot()); picture.name = name; picture.lifetime = .keepAlways; add(picture)
     }
