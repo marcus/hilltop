@@ -94,6 +94,10 @@ public final class ChatStore {
     @ObservationIgnored var replying: Message.ID?
     /// The window is in front, so what is on screen is being read.
     public var isWatching = false { didSet { if isWatching { markRead(); markThreadRead(); looked() } } }
+    /// The message an emoji is being chosen for.
+    var choosing: Choosing?
+    /// The latest reaction on its way to the command.
+    @ObservationIgnored var reacting: Task<Void, Never>?
     /// The message box files are being chosen for, by its `place`.
     var attaching: String?
     /// The message box that last had the keyboard.
@@ -244,6 +248,7 @@ public final class ChatStore {
         case .ready: await load()
         case .message(let m):
             insert(m)
+        case .reacted(let m): replace(m)
         case .changed(let chat):
             update(chat)
             if chat.id == selection {
@@ -292,6 +297,7 @@ public final class ChatStore {
         joining = nil
         starting = false
         viewing = nil
+        choosing = nil
         problem = nil
         accountProblem = nil
         account = AccountView(signedIn: false)
@@ -443,6 +449,14 @@ public final class ChatStore {
         }
     }
 
+    /// Takes the whole message as it is now, wherever it shows. One that isn’t loaded is read when it is.
+    func replace(_ m: Message) {
+        for place in messages.keys where Self.parts(place).chat == m.chat {
+            // One still on its way to the command brings its files along when it arrives.
+            if let i = messages[place]?.firstIndex(where: { $0.id == m.id && !$0.isPlaceholder }) { messages[place]?[i] = m }
+        }
+    }
+
     /// Forgets what was loaded of a chat, to read it whole when it is opened again.
     private func drop(_ id: Chat.ID) {
         for place in messages.keys where Self.parts(place).chat == id { messages[place] = nil }
@@ -509,7 +523,7 @@ public final class ChatStore {
 
     private func opened() {
         readingAt = [:]; if restsOnList { writing = nil }
-        problem = nil; adding = nil; viewing = nil
+        problem = nil; adding = nil; viewing = nil; choosing = nil
         if let late = selection.flatMap({ files.untold.removeValue(forKey: $0) }) { problem = late.why; problemThread = late.thread }
         arrival = nil; lastDelivery = nil
         guard let id = selection else { if restsOnList { keep.selection = nil }; return }
@@ -532,6 +546,7 @@ public final class ChatStore {
     public func closeThread() {
         guard let chat = selection, keep.threads[chat] != nil else { return }
         keep.threads[chat] = nil
+        choosing = nil
         if restsOnList { uncovered() }
     }
     /// What was said in the chat while a thread covered it is new to you when you're back.
@@ -544,7 +559,7 @@ public final class ChatStore {
 
     private func enter() {
         guard let place = openPlace, let chat = selection else { return }
-        newFrom[place] = nil; readingAt[place] = nil; entering = place
+        newFrom[place] = nil; readingAt[place] = nil; entering = place; choosing = nil
         // The message you point at is there at once.
         if messages[place] == nil, let first = messages[chat]?.first(where: { $0.id == thread }) { messages[place] = [first] }
         Task { await reload(place) }

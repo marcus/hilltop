@@ -227,6 +227,33 @@ import XCTest
         sam.isWatching = true
         await wait("Sam learns Robin has seen it") { self.talk(sam).last { $0.isTalk }?.seenBy?.contains("Robin") == true }
 
+        // Emoji reach the other side, with who put them there, and are never news.
+        let friday = try XCTUnwrap(talk(robin).last { $0.isTalk }), order = robin.selected?.lastAt, heard = told.shown.count
+        func on(_ store: ChatStore) -> [String] { talk(store).first { $0.id == friday.id }?.reactions?.map { "\($0.emoji) \($0.names)\($0.isMine ? ", mine" : "")" } ?? [] }
+        sam.react("👍", to: try XCTUnwrap(talk(sam).first { $0.id == friday.id }))
+        await wait("Robin sees Sam's") { on(robin) == ["👍 Sam"] }
+        await wait("and it has gone") { on(sam) == ["👍 You, mine"] && self.talk(sam).first { $0.id == friday.id }?.reactionsPending != true }
+        try run("Robin", ["react", chat, friday.id, "🎉", "--as", "Finch"])
+        await wait("an agent's says whose it is") { [robin, sam].allSatisfy { on($0).last == "🎉 Finch (Robin's agent)" } }
+        // The heart is one emoji, with or without the sign that asks for color.
+        try run("Robin", ["react", chat, friday.id, "❤"])
+        await wait("a heart") { on(sam).last == "❤ Robin" }
+        sam.react("❤️", to: friday)
+        await wait("one heart with two people") { on(robin).last == "❤️ You and Sam, mine" && on(robin).count == 3 }
+        func press(_ store: ChatStore, _ i: Int) { let m = talk(store).first { $0.id == friday.id }!; store.toggle(m.reactions![i], on: m) }
+        press(sam, 0); await wait("Sam's is off again") { [robin, sam].allSatisfy { on($0).count == 2 } }
+        press(robin, 1); await wait("and Robin's heart") { on(sam) == ["🎉 Finch (Robin's agent)", "❤️ You, mine"] }
+        sam.react("ab", to: friday)
+        await wait("the command says what isn't one") { sam.problem == "A reaction is exactly one emoji, such as 👍." }
+        XCTAssertEqual(robin.selected?.lastAt, order); XCTAssertEqual(told.shown.count, heard); XCTAssertEqual(robin.selected?.unread, 0)
+        // In a thread, on the thread's first message, whose replies stay.
+        robin.openThread(question)
+        await wait("the thread is there") { robin.messages[place]?.count == 3 }
+        robin.react("👀", to: try XCTUnwrap(robin.messages[place]?.first), in: question)
+        await wait("in both places") { robin.messages[place]?.first?.reactions?.count == 1 && self.talk(robin).first { $0.id == question }?.reactions?.count == 1 }
+        XCTAssertEqual(talk(robin).first { $0.id == question }?.replies?.count, 2)
+        robin.closeThread()
+
         // A new name and icon reach the others, and the messages already there.
         let another = try XCTUnwrap(IconCatalog.all.first { e in e.kind == .person && sam.selected?.members.contains { $0.icon == e.name } == false }).name
         sam.draftMyName("Samantha")
@@ -255,6 +282,10 @@ import XCTest
         try run("Robin", ["replying", chat, "--as", "Finch", "--local"])
         await wait("nobody else can see this one yet") { robin.selected?.members.first { $0.name == "Finch" }?.replying?.first?.pending == true }
         XCTAssertEqual(replying(robin), [])
+        // So does an emoji. It shows at once.
+        robin.react("👍", to: friday)
+        await wait("it waits") { on(robin).last == "👍 You, mine" && self.talk(robin).first { $0.id == friday.id }?.reactionsPending == true }
+        XCTAssertNil(robin.problem)
         let early = await robin.makeLink(sharingEverything: false)
         XCTAssertNotNil(early?.url); XCTAssertEqual(early?.pending, true, "the window says it will work once you're back online")
         // Opening the app without a connection shows what is already here, and says so.
@@ -267,6 +298,7 @@ import XCTest
         try startServer(port: port)
         await wait("the words arrive", seconds: 60) { self.talk(sam).last?.text == "Sent from the train" }
         await wait("nothing is waiting", seconds: 30) { !robin.isOffline && self.talk(robin).last?.pending != true }
+        await wait("the emoji too") { on(sam).last == "👍 Robin" && self.talk(robin).first { $0.id == friday.id }?.reactionsPending != true }
         XCTAssertEqual(talk(sam).filter { $0.text == "Sent from the train" }.count, 1)
 
         // Reading something new clears a mark, so let that finish first. A message shows as sent a moment before the chat counts it.

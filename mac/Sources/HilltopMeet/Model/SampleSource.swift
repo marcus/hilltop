@@ -100,6 +100,28 @@ public actor SampleSource: ChatSource {
         _ = changed(i)
     }
 
+    /// Someone puts an emoji on a message or takes it off. Pending, it waits to be sent, as without a connection.
+    @discardableResult public func react(_ emoji: String, to message: Message.ID, in chat: Chat.ID, as member: Member, remove: Bool = false, pending: Bool = false) throws -> Message {
+        let i = try index(chat)
+        guard var m = talk[chat]?.first(where: { $0.id == message }), let k = talk[chat]?.firstIndex(where: { $0.id == message }) else { throw ChatProblem(code: "no_message", message: "No message here has that ID.") }
+        var all = m.reactions ?? []
+        let at = all.firstIndex { $0.emoji == emoji } ?? { all.append(.init(emoji: emoji, by: [])); return all.count - 1 }()
+        all[at].by.removeAll { $0.id == member.id && remove }
+        if !remove, !all[at].by.contains(where: { $0.id == member.id }) {
+            all[at].by.append(Author(seat: member.seat, agent: member.agent, name: member.name, label: member.label, icon: member.icon, mine: member.mine))
+        }
+        all[at].mine = all[at].by.contains(where: \.isMe)
+        all.removeAll(where: \.by.isEmpty)
+        m.reactions = all.isEmpty ? nil : all; m.reactionsPending = pending ? true : nil
+        talk[chat]![k] = m
+        emit(.reacted(summed(m))); _ = changed(i)
+        return summed(m)
+    }
+    public func react(_ emoji: String, to message: Message.ID, in chat: Chat.ID, remove: Bool) throws -> Message {
+        try check()
+        return try react(emoji, to: message, in: chat, as: list[try index(chat)].me!, remove: remove)
+    }
+
     private func replies(to first: Message) -> Replies? {
         let mine = (talk[first.chat] ?? []).filter { $0.threadID == first.id && $0.id != first.id }, read = threadRead[first.id] ?? 0
         let all = mine.filter { ($0.failed ?? "").isEmpty }, failed = mine.count - all.count
