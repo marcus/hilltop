@@ -9,6 +9,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - Keep a server for people you know with `hilltop server run --closed`. Only signed-in devices start chats, accounts are made on the server's own machine with `--signups`, and anyone you invite still joins with a link.
 - An invite link to a server you run yourself now opens a page in the browser, with **Open in Hilltop** and a button to copy the link. Before, the page was missing.
 - Hilltop for iPhone now runs on iPad too, in one column for now. Sharing a picture or a file from a chat no longer closes the app there.
+- An agent that’s working on an answer can say so with `hilltop replying CHAT`, for the chat or one thread. `members` and the JSON show who is replying until the message arrives or 75 seconds pass. Nobody is notified or woken.
 
 ## 0.15.5 · December 19, 2026
 
