@@ -253,6 +253,58 @@ import XCTest
         XCTAssertTrue(juniper.waitForNonExistence(timeout: 12), "the time is up"); XCTAssertEqual(reading.frame.minY, before.minY, accuracy: 1, "the chat moved")
     }
 
+    /// One press on an emoji adds yours or takes it off. Holding it says whose it is, and holding the message offers more.
+    func testReacting() throws {
+        XCUIDevice.shared.orientation = .portrait
+        app.launchEnvironment["HILLTOP_SCENE"] = "reactions"; app.launch()
+        let three = app.buttons["👍, 3 people, including you"], two = app.buttons["👍, 2 people"], reply = app.textViews["reply"]
+        // Only this message has three. The one that starts the thread has two as well.
+        appears(three, "the emoji on Finch’s message"); XCTAssertTrue(three.isSelected); keep("reactions")
+        let words = element("I replayed 200 laps"), place = words.frame, both = two.exists ? 1 : 0
+        three.tap(); XCTAssertTrue(three.waitForNonExistence(timeout: 5), "yours is off")
+        XCTAssertEqual(app.buttons.matching(identifier: "👍, 2 people").count, both + 1); XCTAssertFalse(reply.exists, "it doesn’t open the thread")
+        XCTAssertEqual(words.frame, place, "nothing moved")
+        app.buttons.matching(identifier: "👍, 2 people").allElementsBoundByIndex.last?.tap(); appears(three, "yours again")
+
+        three.press(forDuration: 1)
+        let remove = app.buttons["Remove 👍"]
+        appears(remove, "what holding one offers"); keep("reactions-who", of: XCUIScreen.main.screenshot())
+        remove.tap(); XCTAssertTrue(three.waitForNonExistence(timeout: 5), "yours is off")
+
+        // The first one on a message, while you’re at the end.
+        let last = element("Second one it is")
+        last.press(forDuration: 1)
+        let party = app.buttons["React 🎉"].firstMatch
+        appears(party, "the quick row"); keep("react", of: XCUIScreen.main.screenshot()); party.tap()
+        let yours = app.buttons["🎉, you"]
+        appears(yours, "yours, on its message"); XCTAssertTrue(yours.isHittable, "it is in view"); XCTAssertFalse(app.buttons["Latest"].exists); keep("reacted")
+
+        // Any other comes from iOS’s own keyboard, which goes away once you have chosen.
+        last.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 1); tap(app.buttons["More Emoji"].firstMatch)
+        let keyboard = app.keyboards.firstMatch
+        appears(keyboard, "the emoji keyboard"); _ = app.staticTexts["never there"].waitForExistence(timeout: 1); keep("react-keyboard", of: XCUIScreen.main.screenshot())
+        let before = app.buttons.matching(NSPredicate(format: "label ENDSWITH ', you'")).count
+        keyboard.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.45)).tap()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the keyboard goes away")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label ENDSWITH ', you'")).count, before + 1, "one more of yours"); keep("reacted-more")
+    }
+
+    /// Someone else’s emoji further down never moves what you’re reading, and is nothing new.
+    func testReactionsWhileYouRead() throws {
+        XCUIDevice.shared.orientation = .portrait
+        app.launchEnvironment["HILLTOP_SCENE"] = "reactions-live"; app.launch()
+        let latest = app.buttons["Latest"], reading = element("Agreed. Build 48 passed")
+        appears(reading, "the chat")
+        // On an iPad the whole chat fits, so there is nowhere to scroll.
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.4))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 130)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        appears(latest, "the way back to the end"); _ = app.staticTexts["never there"].waitForExistence(timeout: 1)
+        let before = reading.frame
+        appears(app.buttons["👍, Lee"], "Lee’s, further down"); XCTAssertEqual(reading.frame.minY, before.minY, accuracy: 1, "the chat moved")
+        XCTAssertTrue(latest.exists, "nothing is new"); XCTAssertFalse(app.buttons["New Messages"].exists); keep("reacted-further-down")
+    }
+
     /// What you add waits in the message box and can be taken out again. Nothing here needs iOS's permission.
     func testAddingPhotosAndFiles() throws {
         app.launchEnvironment["HILLTOP_SCENE"] = "thread"; app.launch()
@@ -294,7 +346,7 @@ import XCTest
     /// Colors are tested with the palette, and large text with pictures. Apple's versions of those also stop at words passing under a bar.
     func testEveryoneCanUseIt() throws {
         var found: [String] = []
-        for scene in ["welcome", "join", "list", "chat", "new-replies", "replying", "replying-thread-two", "thread", "info", "new", "left", "settings", "sharing", "troubles", "waiting", "picture", "writing"] {
+        for scene in ["welcome", "join", "list", "chat", "new-replies", "replying", "replying-thread-two", "reactions", "thread", "info", "new", "left", "settings", "sharing", "troubles", "waiting", "picture", "writing"] {
             app.launchEnvironment["HILLTOP_SCENE"] = scene
             app.launch()
             _ = app.staticTexts["never there"].waitForExistence(timeout: 1.5)

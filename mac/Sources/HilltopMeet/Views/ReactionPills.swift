@@ -34,7 +34,7 @@ struct ReactionPills: View {
             .animation(motion.quick, value: reactions)
             .animation(motion.quick, value: waits && slow)
             // The room a finger needs is more than what shows.
-            .padding(.vertical, (Self.height - Self.target) / 4)
+            .padding(.vertical, (Self.height - Self.target) / 3)
             .task(id: waits) {
                 slow = false
                 guard waits else { return }
@@ -70,12 +70,12 @@ struct ReactionPills: View {
                     .foregroundStyle(Color(one.isMine ? theme.accent : theme.secondary)).contentTransition(.identity)
             }
         }
-        .lineLimit(1).fixedSize().padding(.horizontal, 8).padding(.vertical, 2).frame(minHeight: Self.height)
+        .lineLimit(1).fixedSize().padding(.horizontal, 8).padding(.vertical, 2).frame(minWidth: Self.target, minHeight: Self.height)
         .background {
             Capsule().fill(Color(one.isMine ? theme.accent : theme.code))
             if one.isMine { Capsule().fill(Color(theme.selection)).padding(1) }
         }
-        .frame(minWidth: Self.target, minHeight: Self.target).contentShape(Rectangle())
+        .frame(minHeight: Self.target).contentShape(Rectangle())
     }
 }
 

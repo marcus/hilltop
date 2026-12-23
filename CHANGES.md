@@ -10,6 +10,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 - Open any chat on another Mac, iPhone or iPad without creating an account: choose **Use on Another Device** in Chat Info for a one-time QR code and link (valid for 10 minutes), or run `hilltop device-link CHAT`. Replies and read receipts also keep people with the same name distinct.
 - On an iPad, your chats now stay in a list beside the one you have open. In a narrow window there is one column, as on iPhone. When the window changes size the same chat stays open where you were reading, with the keyboard up if it was.
+- See and add reactions in the app. Emoji show under a message, with how many put each one there, and yours are marked. Press one to add yours or take it off. To put a new one on a message, point at it on the Mac or hold it on iPhone and iPad. Point at an emoji, or hold it, to see who reacted. Nobody is notified.
 
 ## 0.15.6 · December 23, 2026
 

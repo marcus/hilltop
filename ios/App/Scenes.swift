@@ -116,6 +116,13 @@ enum Scenes {
                 try? await Task.sleep(for: .seconds(6)); try? await source.say("The new skid marks are in.", as: finch, in: "kart")
                 while store.atBottom { try? await Task.sleep(for: .milliseconds(50)) }
                 try? await Task.sleep(for: .seconds(4)); try? await source.expect(replyFrom: juniper, in: "kart", until: after(6))
+            case "reactions", "reactions-many", "reactions-waiting", "reactions-thread":
+                await reacted(source, many: scene == "reactions-many", waiting: scene == "reactions-waiting")
+                await store.load(); store.show("kart"); if scene == "reactions-thread" { store.openThread("k1") }
+            case "reactions-live":
+                // Once you’ve scrolled up, Lee reacts further down.
+                store.show("kart"); while store.atBottom { try? await Task.sleep(for: .milliseconds(50)) }
+                try? await Task.sleep(for: .seconds(4)); _ = try? await source.react("👍", to: "k6", in: "kart", as: Sample.room.first { $0.name == "Lee" }!)
             case "thread-formatted":
                 for m in (try? await formatted().messages("kart", thread: nil, before: nil, limit: 50)) ?? [] where m.isTalk {
                     try? await source.say(m.text, as: Sample.room.first { $0.name == "Lee" }!, in: "kart", replyingTo: "k1")
@@ -145,6 +152,19 @@ enum Scenes {
             }
         }
         return store
+    }
+
+    /// One emoji, several with counts, yours among them, some in a thread. Many of them, or one that waits for a connection.
+    private static func reacted(_ source: SampleSource, many: Bool, waiting: Bool) async {
+        func react(_ emoji: String, _ message: String, _ names: String..., pending: Bool = false) async {
+            for name in names { _ = try? await source.react(emoji, to: message, in: "kart", as: Sample.room.first { $0.name == name }!, pending: pending) }
+        }
+        await react("👍", "k4", "Robin", "Sam", "Lee"); await react("🎉", "k4", "Juniper"); await react("👀", "k4", "Sam"); await react("❤️", "k4", "Lee", "Wren")
+        await react("👍", "k5", "Robin"); await react("👍", "k1", "Lee", "Finch"); await react("😂", "k7", "Sam"); await react("👀", "k7", "Robin", "Juniper")
+        if waiting { await react("👍", "k6", "Robin"); await react("🎉", "k6", "Sam", pending: true) }
+        guard many else { return }
+        for emoji in ["❤️", "😂", "👀", "🎉", "🏁", "🛞", "🔥", "🚀", "🙌", "👏", "🤔", "😮", "💯", "✅", "🎯", "🌵", "🏎️", "🛠️", "🎨", "🧪", "☕️", "👩‍💻", "👋🏽", "🇳🇱"] { await react(emoji, "k5", "Finch", "Lee") }
+        await react("🏁", "k5", "Sam", "Robin")
     }
 
     /// Answers that came while you were away, in two threads whose messages are further up and in one under the last message.
