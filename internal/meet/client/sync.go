@@ -366,7 +366,10 @@ func (c *Client) apply(ch *chatRow, entries []proto.Entry) error {
 			pause = pause || r.kind == "pause"
 			cursor = r.e.Pos
 		}
-		if _, err := tx.Exec(`UPDATE chats SET cursor=?, changed=changed+1 WHERE id=?`, cursor, ch.ID); err != nil || !pause {
+		if _, err := tx.Exec(`UPDATE chats SET cursor=?, changed=changed+1 WHERE id=?`, cursor, ch.ID); err != nil {
+			return err
+		}
+		if err := c.passBehind(tx, ch); err != nil || !pause {
 			return err
 		}
 		// Whoever joins next cannot see this entry, and the one who made it may
@@ -418,9 +421,16 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 				// positions (further read position wins per member and thread).
 				tx.Exec(`UPDATE members SET invited_by=?, joined=?, state=? WHERE chat=? AND seat=?`, s.InvitedBy, s.Joined, s.State, ch.ID, s.ID)
 				if mergeMarks && s.marker != "" {
-					mergeOwnMarksTx(tx, ch.ID, openedMarks([]byte(s.marker)))
+					own := openedMarks([]byte(s.marker))
+					mergeOwnMarksTx(tx, ch.ID, own)
+					if err := mergeOwnReplyingTx(tx, ch, own, c.now()); err != nil {
+						return err
+					}
 				}
 				continue
+			}
+			if err := hearReplying(tx, ch.ID, s.ID, openedMarks([]byte(s.marker)), c.now()); err != nil {
+				return err
 			}
 			if _, err := tx.Exec(`INSERT INTO members(chat, seat, card, marker, invited_by, joined, state) VALUES(?,?,?,?,?,?,?)
 				ON CONFLICT(chat, seat) DO UPDATE SET card=CASE WHEN excluded.card='' THEN members.card ELSE excluded.card END,
@@ -428,6 +438,9 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 				ch.ID, s.ID, s.card, s.marker, s.InvitedBy, s.Joined, s.State); err != nil {
 				return err
 			}
+		}
+		if err := c.forgetReplying(tx, ch.ID); err != nil {
+			return err
 		}
 		// A link the server once listed as open and no longer lists is
 		// finished, whatever this installation last heard. After a restore
@@ -677,6 +690,9 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 		return c.Store.Update(func(tx *sql.Tx) error {
 			if len(remoteMarker) > 0 {
 				mergeOwnMarksTx(tx, row.ID, remoteMarker)
+				if err := mergeOwnReplyingTx(tx, row, remoteMarker, c.now()); err != nil {
+					return err
+				}
 			}
 			if remoteCard != nil && !includeCard {
 				if remoteCard.Person != "" {
@@ -719,13 +735,18 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 		}
 
 		var card, marker []byte
-		c.Store.View(func(tx *sql.Tx) error {
+		var sealed map[string]marks
+		if err := c.Store.View(func(tx *sql.Tx) error {
 			if sendCard {
 				card, _ = json.Marshal(ownCard(tx, ch))
 			}
-			marker = sealedMarks(ownMarks(tx, ch.ID))
-			return nil
-		})
+			sealed = ownMarks(tx, ch.ID)
+			err := c.addReplying(tx, ch, sealed)
+			marker = sealedMarks(sealed)
+			return err
+		}); err != nil {
+			return err
+		}
 		req := proto.PutSeat{}
 		if sendCard {
 			sc, err := c.seal(ch, proto.ForCard, "", card)
@@ -747,6 +768,12 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 		err = c.in(ctx, ch, "PUT", "/seat", req, &res)
 		if err == nil {
 			return c.Store.Update(func(tx *sql.Tx) error {
+				if err := markReplyingSent(tx, ch, sealed); err != nil {
+					return err
+				}
+				if err := c.forgetReplying(tx, ch.ID); err != nil {
+					return err
+				}
 				if sendCard {
 					_, e := tx.Exec(`UPDATE chats SET seat_ver=?, card_dirty=CASE WHEN card_dirty=? THEN 0 ELSE card_dirty END WHERE id=?`, res.Ver, cardVer, ch.ID)
 					return e
@@ -913,6 +940,10 @@ func (c *Client) recover(ctx context.Context, ch *chatRow) (base int64, err erro
 			`UPDATE entries SET was_pos=pos, pos=NULL WHERE chat=?1 AND pos>?2`,
 			`UPDATE markers SET old_pos=pos, pos=MIN(pos, ?2), old_seen=seen, seen=MIN(seen, ?2) WHERE chat=?1`,
 			`UPDATE thread_markers SET old_pos=pos, pos=MIN(pos, ?2) WHERE chat=?1`,
+			// Positions after the snapshot mean something else now, whoever's they
+			// are. Below 0 a sign shows nowhere until it is heard again, and it
+			// still knows when it was first heard.
+			`UPDATE replying SET after_pos=-1 WHERE chat=?1 AND ?2>=0`,
 			`UPDATE agents SET old_wake=wake_cursor, wake_cursor=MIN(wake_cursor, ?2) WHERE chat=?1`,
 			// Whatever links were posted before the restore are gone unless
 			// the restored server lists them, which it will not.

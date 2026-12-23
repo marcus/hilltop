@@ -443,7 +443,7 @@ func (c *Client) wipeLocal(pendingRev *PendingRevocation) error {
 	c.epochs = map[string]string{}
 	c.mu.Unlock()
 	err := c.Store.Update(func(tx *sql.Tx) error {
-		for _, t := range []string{"entries", "members", "markers", "thread_markers", "agents", "links", "outbox", "uploads", "chats"} {
+		for _, t := range []string{"entries", "members", "markers", "thread_markers", "replying", "agents", "links", "outbox", "uploads", "chats"} {
 			if _, err := tx.Exec(`DELETE FROM ` + t); err != nil {
 				return err
 			}
@@ -1064,6 +1064,7 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 				for _, t := range []string{"entries", "members", "markers", "thread_markers", "links", "outbox", "uploads", "agents"} {
 					tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, lc.ID)
 				}
+				tx.Exec(unplaceReplying, lc.ID)
 				cred := rc.Credential
 				if cred == "" {
 					cred = cryptokit.Token()

@@ -263,6 +263,18 @@ Send Markdown to a chat or thread. TEXT of - reads standard input.
   --also-to-chat  With --reply, show the reply in the chat too.
   --from-json     Read {"id":"…","text":"…","files":["PATH"]} from standard input.`,
 	},
+	"replying": {
+		flags: []string{"thread", "reply"},
+		help: `Usage: PROG replying CHAT [--as NAME] [--thread ID | --reply MESSAGE_ID]
+
+Show the others that you have read the chat and a reply is coming. It is not a
+message: it wakes and notifies nobody and leaves nothing to read. It ends with
+your next message in the same place, or after 75 seconds. Run it again if you
+need longer. Offline or with --local it waits in the profile to be sent, and
+is dropped if that takes longer than 75 seconds.
+  --reply ID   The reply will answer this message, in its thread.
+  --thread ID  The same, with the ID of any message in the thread.`,
+	},
 	"fetch": {
 		flags: []string{"to", "preview", "progress"},
 		help: `Usage: PROG fetch CHAT MESSAGE [FILE] [--to DIR] [--preview small|large] [--progress]
