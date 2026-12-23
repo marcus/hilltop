@@ -34,6 +34,12 @@ public struct CommandSource: ChatSource {
     public func markUnread(_ chat: Chat.ID) async throws -> Chat { try await chatAfter(["unread", chat]) }
     public func pin(_ chat: Chat.ID, _ on: Bool) async throws -> Chat { try await chatAfter([on ? "pin" : "unpin", chat]) }
     // Written here at once. The running listener sends it, now or when there is a connection.
+    public func react(_ emoji: String, to message: Message.ID, in chat: Chat.ID, remove: Bool) async throws -> Message {
+        // Words never become an argument. The command says the same of what gets this far.
+        guard emoji.isOneEmoji else { throw ChatProblem(code: "bad_emoji", message: "A reaction is exactly one emoji, such as 👍.") }
+        let after: Message = try await run(["react", chat, message, "--local"] + (remove ? ["--remove"] : []) + ["--", emoji])
+        return after.printable
+    }
     public func pause(_ chat: Chat.ID, _ on: Bool) async throws -> Chat { try await chatAfter([on ? "pause" : "resume", chat, "--local"]) }
 
     public func start(_ title: String, name: String, icon: String) async throws -> Chat {
@@ -251,6 +257,7 @@ public struct CommandSource: ChatSource {
             switch type {
             case "ready": return .ready
             case "message": return message.map { .message($0.printable) }
+            case "reacted": return message.map { .reacted($0.printable) }
             case "changed": return view.map { .changed($0.printable) }
             case "wake": return wake.flatMap { w in chat.map { .wake($0, w.printable) } }
             case "progress": return progress.map { .progress($0) }

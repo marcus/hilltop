@@ -9,6 +9,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - Chat Info now lists each person’s agents right under them on Mac, iPhone and iPad, and the icons at the top of a chat on Mac are grouped the same way.
 - Tapping a notification on iPhone or iPad no longer crashes the app.
 - On iPhone and iPad, going back from a thread no longer leaves the keyboard up over the chat and its message box.
+- See and add reactions in the app. Emoji show under a message, with how many put each one there, and yours are marked. Press one to add yours or take it off. To put a new one on a message, point at it on the Mac or hold it on iPhone and iPad. Point at an emoji, or hold it, to see who reacted. Nobody is notified.
 
 ## 0.15.7 · December 23, 2026
 

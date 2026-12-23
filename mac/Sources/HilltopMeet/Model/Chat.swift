@@ -92,6 +92,10 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     public var thread: String?
     public var inChat: Bool?
     public var replies: Replies?
+    /// The emoji on it, the first put there first.
+    public var reactions: [Reaction]?
+    /// One of those from here, put on or taken off, is still waiting to be sent.
+    public var reactionsPending: Bool?
     public var pending: Bool?
     public var failed: String?
     public var seenBy: [String]?
@@ -103,7 +107,7 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     var local: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case id, chat, pos, at, kind, from, text, mentions, replyTo, thread, inChat, replies, pending, failed, seenBy, seenByRefs, files, summary
+        case id, chat, pos, at, kind, from, text, mentions, replyTo, thread, inChat, replies, reactions, reactionsPending, pending, failed, seenBy, seenByRefs, files, summary
     }
 
     public var date: Date { Date(milliseconds: at) }

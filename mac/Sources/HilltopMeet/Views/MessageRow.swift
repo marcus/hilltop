@@ -16,6 +16,9 @@ struct MessageRow: View {
     /// Opens the message's thread. Nil in a thread, where you're there already.
     var onReply: (() -> Void)?
     @State private var hovering = false
+    /// The few emoji are open beside the message.
+    @State private var reacting = false
+    @Environment(\.previewControls) private var preview
 
     var body: some View {
         HStack(alignment: .top, spacing: Metrics.gutter) {
@@ -25,19 +28,20 @@ struct MessageRow: View {
                 if !message.text.isEmpty { MessageText(text: message.text, names: names) }
                 if message.files != nil { MessageFiles(message: message) }
                 Outcome(message: message)
+                ReactionPills(chat: chat, message: message, thread: thread)
                 if let replies = message.replies, let onReply { ThreadSummary(chat: chat, replies: replies, now: now, open: onReply) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .animation(motion.quick, value: message.pending == true)
         .overlay(alignment: .topTrailing) {
-            if hovering, canReply, let onReply {
-                // Level with Copy Code, when the two are side by side.
-                ToolButton("Reply in Thread", symbol: "arrowshape.turn.up.left", action: onReply).background(Color(theme.page), in: Circle()).padding(.top, continues && message.text.hasPrefix("```") ? 3 : 0)
-            }
+            if hovering || reacting || choosing != nil || preview == message.id { controls }
         }
         .contentShape(Rectangle()).onHover { hovering = $0 }
         .contextMenu {
+            #if os(macOS)
+            if canReact, let store { ReactMenu(store: store, message: message, thread: thread) }
+            #endif
             if canReply, let onReply { Button("Reply in Thread", action: onReply) }
             if !message.text.isEmpty { Button("Copy") { Clipboard.copy(markdown: message.text) } }
             copyCode
@@ -47,6 +51,7 @@ struct MessageRow: View {
         .accessibilityAddTraits(.isStaticText)
         .accessibilityActions {
             if let onReply, canReply || message.replies != nil { Button(message.replies == nil ? "Reply in Thread" : "Open Thread", action: onReply) }
+            if canReact, let store { SpokenReact(store: store, message: message, thread: thread) }
             copyCode
             if let store, !message.isPlaceholder {
                 ForEach((message.files ?? []).filter { $0.gone != true }) { file in
@@ -61,6 +66,7 @@ struct MessageRow: View {
                 }
             }
         }
+        .modifier(SpokenReactions(chat: chat, message: message, thread: thread))
     }
 
     private var codes: [String] {
@@ -74,6 +80,30 @@ struct MessageRow: View {
             Button(codes.count == 1 ? "Copy Code" : "Copy Code \(i + 1)") { Clipboard.copy(codes[i]) }
         }
     }
+    /// What people do most, while the pointer is over the message. Level with Copy Code, when they are side by side.
+    private var controls: some View {
+        HStack(spacing: 4) {
+            #if os(macOS)
+            if canReact, let store {
+                ToolButton("React", symbol: "face.smiling") { reacting = true }
+                    .popover(isPresented: $reacting, arrowEdge: .bottom) {
+                        QuickReactions { emoji in
+                            reacting = false
+                            if let emoji { store.react(emoji, to: message, in: thread) } else { store.choose(for: message, in: thread) }
+                        }.modifier(Themed())
+                    }
+                    // Each time of asking has its own, and gets only its own answer.
+                    .background { if let choosing { SystemEmoji { store.chose($0, for: choosing) }.id(choosing.id) } }
+            }
+            #endif
+            if canReply, let onReply { ToolButton("Reply in Thread", symbol: "arrowshape.turn.up.left", action: onReply) }
+        }
+        // Under a name it is as high as the name, and the words below stay whole.
+        .background(alignment: .top) { Capsule().fill(Color(thread == nil ? theme.page : theme.sidebar)).frame(height: continues ? 28 : 20) }
+        .padding(.top, continues && message.text.hasPrefix("```") ? 3 : 0)
+    }
+    private var choosing: Choosing? { store?.choosing.flatMap { $0.isFor(message, in: thread) ? $0 : nil } }
+    private var canReact: Bool { message.canReact(in: chat) }
     private var canReply: Bool { chat.isActive && message.pos != nil }
     private var names: [String] { Array(Set((message.mentions ?? []).map(\.name) + chat.members.map(\.name))) }
     private var ownership: String? { chat.members.first { $0.id == message.from?.id }?.ownership ?? (message.from?.agent == nil ? nil : "agent") }
@@ -127,6 +157,12 @@ struct MessageRow: View {
                 .font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
         }
     }
+}
+
+/// Offscreen proofs have no pointer. This is the message it would be over.
+private struct PreviewControls: EnvironmentKey { static let defaultValue: Message.ID? = nil }
+extension EnvironmentValues {
+    public var previewControls: Message.ID? { get { self[PreviewControls.self] } set { self[PreviewControls.self] = newValue } }
 }
 
 /// Something that happened, such as someone joining.

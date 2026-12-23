@@ -26,6 +26,7 @@ struct FileChoices: View {
     @Environment(\.inThread) private var thread
     let store: ChatStore, file: Attachment, message: Message
     var body: some View {
+        if let chat = store.selected, message.canReact(in: chat) { ReactRow(store: store, message: message, thread: thread) }
         if thread == nil, message.pos != nil, store.selected?.isActive == true {
             Button("Reply in Thread", systemImage: "arrowshape.turn.up.left") { store.reply(to: message.id) }
         }

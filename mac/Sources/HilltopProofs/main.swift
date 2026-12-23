@@ -197,11 +197,12 @@ import SwiftUI
     let threading = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--threads"
     let words = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--writing"
     let coming = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--replying"
+    let emoji = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--reacting"
     let devs = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--devices"
     let devLink = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--device-link"
     let groupFlag = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--grouping"
     let layoutProof = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--layout"
-    guard CommandLine.arguments.count == 2 || valley || people || settings || pausing || files || threading || words || coming || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --paused | --files | --threads | --writing | --replying | --devices | --device-link | --layout]"); exit(2) }
+    guard CommandLine.arguments.count == 2 || valley || people || settings || pausing || files || threading || words || coming || emoji || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --paused | --files | --threads | --writing | --replying | --reacting | --devices | --device-link | --layout]"); exit(2) }
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
@@ -213,6 +214,7 @@ import SwiftUI
     if threading { try await threads(to: out); exit(0) }
     if words { try await writing(to: out); exit(0) }
     if coming { try await replying(to: out); exit(0) }
+    if emoji { try await reacting(to: out); exit(0) }
     if devs { try await devices(to: out); exit(0) }
     if devLink { try await deviceLink(to: out); exit(0) }
     if layoutProof { try await layout(to: out); exit(0) }

@@ -1,0 +1,80 @@
+import Foundation
+
+extension Message {
+    /// One emoji on a message, and who put it there, the first of them first.
+    public struct Reaction: Codable, Identifiable, Equatable, Sendable {
+        public var emoji: String
+        public var by: [Author]
+        /// You are one of them. The command says so, because one emoji can be written in more than one way.
+        public var mine: Bool?
+        public init(emoji: String, by: [Author], mine: Bool? = nil) { self.emoji = emoji; self.by = by; self.mine = mine }
+
+        public var id: String { emoji }
+        var isMine: Bool { mine == true }
+        /// Agents with whose they are.
+        var names: String { by.map { $0.isMe ? "You" : $0.label }.formatted(.list(type: .and)) }
+        var spoken: String {
+            if by.count == 1 { return "\(emoji), \(isMine ? "you" : names)" }
+            return "\(emoji), \(by.count) people" + (isMine ? ", including you" : "")
+        }
+    }
+
+    /// One press away. Every other emoji comes from the system.
+    static let quickEmoji = ["👍", "❤️", "😂", "👀", "🎉"]
+
+    func canReact(in chat: Chat) -> Bool { chat.isActive && isTalk && pos != nil }
+}
+
+/// One time of asking the system's own emoji for a message, in the chat or in the open thread. Asking again for the same message is another time,
+/// so what comes back late is known from what is asked for now.
+struct Choosing: Equatable, Identifiable {
+    let id = UUID()
+    let chat: Chat.ID, message: Message.ID, thread: Message.ID?
+    func isFor(_ message: Message, in thread: Message.ID?) -> Bool { chat == message.chat && self.message == message.id && self.thread == thread }
+}
+
+extension String {
+    /// It can be one emoji as people see it, which can be many characters long: a family, a flag, a key, a color of skin. The command knows for certain.
+    /// Words that arrive where an emoji was asked for, dictated or pasted, are not, and never go to it.
+    var isOneEmoji: Bool {
+        guard count == 1, let first = unicodeScalars.first else { return false }
+        let rest = unicodeScalars.dropFirst(), flags: ClosedRange<UInt32> = 0x1f1e6...0x1f1ff
+        // A flag is two letters of its own kind.
+        if flags.contains(first.value) { return rest.count == 1 && flags.contains(rest.first!.value) }
+        // A digit is an emoji only as a key.
+        if first.isASCII { return first.properties.isEmoji && rest.filter { $0 != "\u{fe0f}" }.map(\.value) == [0x20e3] }
+        return first.properties.isEmoji
+    }
+    /// What arrives where an emoji was asked for: that emoji, or nothing chosen. A letter, a word and a key that takes one away are nothing chosen.
+    var chosenEmoji: String? { isOneEmoji ? self : nil }
+}
+
+extension ChatStore {
+    /// Puts an emoji on a message as you, or takes yours off. What goes wrong shows where you did it.
+    func react(_ emoji: String, to message: Message, in thread: Message.ID? = nil, remove: Bool = false) {
+        guard let chat = chats.first(where: { $0.id == message.chat }), message.canReact(in: chat) else { return }
+        problem = nil
+        // One after another, so that the last answer is the latest.
+        let before = reacting
+        reacting = Task {
+            await before?.value
+            do { replace(try await source.react(emoji, to: message.id, in: chat.id, remove: remove)) } catch {
+                if selection == chat.id { problem = ChatProblem.of(error).message; problemThread = thread }
+            }
+        }
+    }
+    func toggle(_ reaction: Message.Reaction, on message: Message, in thread: Message.ID? = nil) { react(reaction.emoji, to: message, in: thread, remove: reaction.isMine) }
+
+    /// The system's own emoji are asked for.
+    func choose(for message: Message, in thread: Message.ID? = nil) { choosing = Choosing(chat: message.chat, message: message.id, thread: thread) }
+    /// What comes back, or nothing, for one time of asking. It can come late, when that is over or another has begun, and then it changes nothing.
+    func chose(_ emoji: String?, for asked: Choosing) {
+        guard choosing == asked else { return }
+        choosing = nil
+        guard selection == asked.chat, let emoji, let message = messages[Self.place(asked.chat, asked.thread)]?.first(where: { $0.id == asked.message }) else { return }
+        react(emoji, to: message, in: asked.thread)
+    }
+
+    /// For the menu bar: the newest message in the open thread, or in the chat.
+    var newest: Message? { (openPlace ?? selection).flatMap { messages[$0] }?.last { $0.isTalk && $0.pos != nil } }
+}

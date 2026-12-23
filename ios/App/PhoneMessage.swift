@@ -43,6 +43,7 @@ struct PhoneMessage: View {
         .contentShape(Rectangle()).contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12, style: .continuous))
         .gesture(TapGesture().onEnded { onOpen?() }, isEnabled: onOpen != nil)
         .contextMenu {
+            if canReact, let store { ReactRow(store: store, message: message, thread: thread) }
             if let onReply { Button("Reply in Thread", systemImage: "arrowshape.turn.up.left", action: onReply) }
             if let store, isUnsent { Unsent(store: store, message: message) }
             if !message.text.isEmpty {
@@ -57,6 +58,7 @@ struct PhoneMessage: View {
         .accessibilityActions {
             if message.replies != nil, let onOpen { Button("Open Thread", action: onOpen) }
             if let onReply { Button("Reply in Thread", action: onReply) }
+            if canReact, let store { SpokenReact(store: store, message: message, thread: thread) }
             if let store, isUnsent {
                 Button("Try Again") { store.sendAgain(message) }
                 Button("Delete") { store.delete(unsent: message) }
@@ -69,14 +71,18 @@ struct PhoneMessage: View {
                 }
             }
         }
+        .modifier(SpokenReactions(chat: chat, message: message, thread: thread))
     }
 
     private var isMe: Bool { message.from?.isMe == true }
+    private var canReact: Bool { message.canReact(in: chat) }
+    /// The open thread it shows in. Nil in the chat.
+    private var thread: Message.ID? { inThread ? message.threadID : nil }
     private var isUnsent: Bool { message.failed?.isEmpty == false }
     /// One picture or file without words, which is then what a tap is for.
     private var opensItsFile: Bool { message.text.isEmpty && message.files?.count == 1 && message.files?.first?.gone != true && !message.isPlaceholder && message.replies == nil }
     private func open(_ file: Attachment) {
-        if file.isPicture { store?.view(file, of: message, in: inThread ? message.threadID : nil) } else { Task { await store?.files.open(file, of: message) } }
+        if file.isPicture { store?.view(file, of: message, in: thread) } else { Task { await store?.files.open(file, of: message) } }
     }
     private var face: some View {
         // The icon someone has now, or the one they left with.
@@ -98,6 +104,7 @@ struct PhoneMessage: View {
             if !message.text.isEmpty { PhoneText(text: message.text, names: Array(Set((message.mentions ?? []).map(\.name) + chat.members.map(\.name)))) }
             if message.files != nil { MessageFiles(message: message) }
             Outcome(message: message)
+            ReactionPills(chat: chat, message: message, thread: thread)
             if !inThread, let replies = message.replies { ThreadSummary(chat: chat, replies: replies, now: now) { onOpen?() } }
         }
     }
