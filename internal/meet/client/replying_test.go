@@ -569,6 +569,153 @@ func TestReplyingIsNotRenewedWhenHeardAgain(t *testing.T) {
 	}
 }
 
+// A restored server can have an older sign than the last one heard. With Sam's
+// clock ahead it still looks recent, and is not taken for a new one.
+func TestReplyingIsNotRolledBackByARestore(t *testing.T) {
+	p, robin, sam, chat := kart(t)
+	now := time.Now()
+	say := func(when time.Duration) {
+		t.Helper()
+		at(sam, now.Add(when+time.Minute))
+		at(robin, now.Add(when))
+		must(sam.Replying(ctx, chat, "Finch", ""))
+		robin.Sync(ctx, chat)
+		sees(t, robin, chat, "Finch", "said after "+when.String())
+	}
+	say(0)
+	var snap bytes.Buffer
+	if err := server.Snapshot(p.dir, &snap); err != nil {
+		t.Fatal(err)
+	}
+	say(10 * time.Second)
+	dir := filepath.Join(t.TempDir(), "restored")
+	if _, err := server.Restore(dir, &snap); err != nil {
+		t.Fatal(err)
+	}
+	at(robin, now.Add(90*time.Second))
+	sees(t, robin, chat, "", "both run out")
+	old := must(robin.Store.Chat(chat)).Epoch
+	p.open(dir)
+	if robin.Sync(ctx, chat) || must(robin.Store.Chat(chat)).Epoch == old {
+		t.Fatal("Robin did not recover")
+	}
+	for _, when := range []time.Duration{90 * time.Second, 134 * time.Second} {
+		at(robin, now.Add(when))
+		sees(t, robin, chat, "", "the older one, after "+when.String())
+	}
+	say(140 * time.Second)
+}
+
+// An earlier time alone does not tell a new sign by a corrected clock from a
+// replay. So it is not shown to those who heard the later time, until that is
+// passed. Someone who never heard it sees the new one.
+func TestReplyingAfterAClockIsSetBack(t *testing.T) {
+	p, robin, sam, chat := kart(t)
+	lee := p.person("Lee")
+	now := time.Now()
+	say := func(when, ahead time.Duration) {
+		t.Helper()
+		at(sam, now.Add(when+ahead))
+		at(robin, now.Add(when))
+		must(sam.Replying(ctx, chat, "Finch", ""))
+		robin.Sync(ctx, chat)
+	}
+	// A small correction is made up for by the one who says it.
+	say(0, 30*time.Second)
+	say(5*time.Second, 0)
+	sees(t, robin, chat, "Finch", "set back 30 seconds")
+	at(robin, now.Add(79*time.Second))
+	sees(t, robin, chat, "Finch", "it starts over")
+	at(robin, now.Add(80*time.Second))
+	sees(t, robin, chat, "", "and runs out")
+
+	// From 70 seconds ahead to 10 behind.
+	now = now.Add(10 * time.Minute)
+	say(0, 70*time.Second)
+	sees(t, robin, chat, "Finch", "70 seconds ahead")
+	say(5*time.Second, -10*time.Second)
+	sees(t, robin, chat, "", "set back 80 seconds")
+	at(lee, now.Add(6*time.Second))
+	must(lee.Join(ctx, p.invite(sam, chat, "all"), "", "", ""))
+	sees(t, lee, chat, "Finch", "Lee, who never heard the later one")
+	say(79*time.Second, -10*time.Second)
+	sees(t, robin, chat, "", "still not past it")
+	say(81*time.Second, -10*time.Second)
+	sees(t, robin, chat, "Finch", "past it")
+	now = now.Add(10 * time.Minute)
+	say(0, 70*time.Second)
+	say(145*time.Second, -74*time.Second)
+	sees(t, robin, chat, "Finch", "once the later one is forgotten")
+}
+
+// Leaving a chat and joining it again reads it from the start, and does not
+// make a sign heard before that new.
+func TestReplyingIsNotRenewedByJoiningAgain(t *testing.T) {
+	p, robin, sam, chat := kart(t)
+	now := time.Now()
+	at(sam, now.Add(time.Minute))
+	at(robin, now)
+	must(sam.Replying(ctx, chat, "Finch", ""))
+	robin.Sync(ctx, chat)
+	sees(t, robin, chat, "Finch", "first heard")
+	must(robin.Leave(ctx, chat))
+	at(robin, now.Add(50*time.Second))
+	must(robin.Join(ctx, p.invite(sam, chat, "all"), "", "", ""))
+	sees(t, robin, chat, "Finch", "joined again in time")
+	at(robin, now.Add(75*time.Second))
+	sees(t, robin, chat, "", "known for too long")
+}
+
+// Nor does signing in, where the account already has a seat in the chat.
+func TestReplyingIsNotRenewedBySigningIn(t *testing.T) {
+	home, _ := newAccountServer(t)
+	sam, mac, phone := newClientAt(t, home.URL), newClientAt(t, home.URL), newClientAt(t, home.URL)
+	sam.SetName("Sam")
+	chat := must(sam.Start(ctx, "Tiny Kart", "", "", home.URL)).ID
+	must(sam.Bring(ctx, chat, "Finch", ""))
+	for _, c := range []*Client{mac, phone} {
+		must(c.Join(ctx, must(sam.Invite(ctx, chat, "all", "")).URL, "Robin", "", ""))
+	}
+	must(mac.CreateAccount(ctx, CreateAccountOptions{Username: "robin", Password: "pw", Server: home.URL, DeviceName: "Mac", KDF: &fastKDF}))
+	now := time.Now()
+	at(sam, now.Add(time.Minute))
+	at(phone, now)
+	must(sam.Replying(ctx, chat, "Finch", ""))
+	phone.Sync(ctx, chat)
+	sees(t, phone, chat, "Finch", "first heard")
+	at(phone, now.Add(50*time.Second))
+	was := must(phone.Store.Chat(chat)).Seat
+	must(phone.SignIn(ctx, SignInOptions{Username: "robin", Password: "pw", Server: home.URL, DeviceName: "iPhone"}))
+	phone.Sync(ctx, "")
+	if must(phone.Store.Chat(chat)).Seat == was {
+		t.Fatal("the phone kept its own seat")
+	}
+	sees(t, phone, chat, "Finch", "signed in in time")
+	at(phone, now.Add(75*time.Second))
+	sees(t, phone, chat, "", "known for too long")
+	at(phone, now.Add(50*time.Second))
+
+	// Nor does being told of an earlier seat by the account later.
+	lee := newClientAt(t, home.URL)
+	must(lee.Join(ctx, must(sam.Invite(ctx, chat, "all", "")).URL, "Robin", "", ""))
+	other, v, acc := must(lee.Store.Chat(chat)), newVault(), phone.loadAccount()
+	v.Chats[chat] = VaultChat{ID: chat, Server: home.URL, Key: other.Key, KeyNumber: 1, Seat: other.Seat, SeatPrivate: other.SeatPrivate, State: Active, Created: 1, UpdatedAt: now.Add(time.Hour).UnixMilli()}
+	must(phone.applyVault(v, acc.VaultVer+1, acc.AccountID, acc.DeviceID))
+	if must(phone.Store.Chat(chat)).Seat != other.Seat {
+		t.Fatal("the phone did not take the other seat")
+	}
+	at(phone, now.Add(60*time.Second))
+	var got int64
+	if err := phone.Store.Update(func(tx *sql.Tx) error {
+		if err := hearReplying(tx, chat, must(sam.Store.Chat(chat)).Seat, sealedMarker(t, sam, chat), phone.now()); err != nil {
+			return err
+		}
+		return tx.QueryRow(`SELECT got FROM replying WHERE after_pos>=0`).Scan(&got)
+	}); err != nil || got != now.UnixMilli() {
+		t.Fatalf("first heard %d ms late, %v", got-now.UnixMilli(), err)
+	}
+}
+
 // Two devices of one account share a seat. When one writes the marker, it keeps
 // what an agent on the other has said.
 func TestReplyingSurvivesAnotherDevice(t *testing.T) {
@@ -618,6 +765,48 @@ func TestReplyingSurvivesAnotherDevice(t *testing.T) {
 	}
 	phone.Sync(ctx, "")
 	sees(t, phone, chat, "", "the phone, hearing it again")
+
+	// Said on both, with the Mac a minute ahead. The phone's is the newer one,
+	// and the Mac's does not come back on the phone when it is heard again.
+	now = now.Add(10 * time.Minute)
+	at(mac, now.Add(time.Minute))
+	at(phone, now)
+	must(mac.Replying(ctx, chat, "", ""))
+	phone.Sync(ctx, "")
+	seat := must(phone.Store.Chat(chat))
+	first := sealedMarker(t, phone, chat)
+	at(phone, now.Add(10*time.Second))
+	must(phone.Replying(ctx, chat, "", ""))
+	at(phone, now.Add(70*time.Second))
+	phone.Store.Update(func(tx *sql.Tx) error { return mergeOwnReplyingTx(tx, seat, first, phone.now()) })
+	sees(t, phone, chat, "Robin", "the phone, until its own runs out")
+	at(phone, now.Add(85*time.Second))
+	sees(t, phone, chat, "", "the phone, once its own has run out")
+
+	// Dismissing an agent, here or there, does not lose when its sign was first
+	// heard either.
+	for _, c := range []*Client{phone, mac} {
+		now = now.Add(10 * time.Minute)
+		at(mac, now.Add(time.Minute))
+		at(phone, now)
+		must(mac.Replying(ctx, chat, "Finch", ""))
+		phone.Sync(ctx, "")
+		first = sealedMarker(t, phone, chat)
+		must(c.Dismiss(ctx, chat, "Finch"))
+		phone.Sync(ctx, "")
+		sees(t, phone, chat, "", "the phone, after Finch was dismissed")
+		at(c, c.Now().Add(time.Second))
+		must(c.Bring(ctx, chat, "Finch", ""))
+		phone.Sync(ctx, "")
+		hear := func(when time.Duration) {
+			at(phone, now.Add(when))
+			phone.Store.Update(func(tx *sql.Tx) error { return mergeOwnReplyingTx(tx, seat, first, phone.now()) })
+		}
+		hear(74 * time.Second)
+		sees(t, phone, chat, "Finch", "the phone, hearing of it again in time")
+		hear(75 * time.Second)
+		sees(t, phone, chat, "", "the phone, once Finch's has run out")
+	}
 }
 
 // Versions before this read what they know of a marker, and theirs is read here.

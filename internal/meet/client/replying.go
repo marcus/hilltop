@@ -102,11 +102,20 @@ func (c *Client) Replying(ctx context.Context, ref, as, message string) (*ChatVi
 			sql.Named("chat", ch.ID), sql.Named("seat", ch.Seat), sql.Named("who", who), sql.Named("thread", thread)).Scan(&wrote, &behind); err != nil {
 			return err
 		}
-		// Said again, it starts over, also when this computer's clock was set back.
+		// Said again, it starts over. One from here or another of the account's
+		// devices can be stamped later than this computer's clock says now. The
+		// new one goes just after it, or that one would come back in its place.
+		// One too far ahead for anyone to believe is not followed.
+		at := c.now()
+		var last int64
+		tx.QueryRow(`SELECT at FROM replying WHERE chat=? AND seat=? AND member=? AND thread=?`, ch.ID, ch.Seat, who, thread).Scan(&last)
+		if last > at && last < at+replyingFor.Milliseconds() {
+			at = last + 1
+		}
 		if _, err := tx.Exec(`DELETE FROM replying WHERE chat=? AND seat=? AND member=? AND thread=?`, ch.ID, ch.Seat, who, thread); err != nil {
 			return err
 		}
-		if err := keepReplying(tx, ch.ID, ch.Seat, who, replyingMark{thread, max(after, wrote), c.now()}, c.now()); err != nil {
+		if err := keepReplying(tx, ch.ID, ch.Seat, who, replyingMark{thread, max(after, wrote), at}, c.now()); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE replying SET behind=?, sent=0 WHERE chat=? AND seat=? AND member=? AND thread=?`, behind, ch.ID, ch.Seat, who, thread); err != nil {
@@ -150,6 +159,13 @@ func markReplyingSent(tx *sql.Tx, ch *chatRow, sealed map[string]marks) error {
 
 // keepReplying stores one sign, with when it was first heard of here. Hearing
 // the same one again changes nothing, and an older one never replaces a newer.
+//
+// An older one can come back from a restored server, and its time alone does
+// not tell that from a new one by a clock that was set back. So a member whose
+// clock is corrected backwards may not be seen replying by those who heard the
+// later time, until a still later one comes or their clocks have passed it by as
+// long as a sign may last.
+//
 // Of two from the same moment, the one further along holds, and it lasts no
 // longer for that.
 func keepReplying(tx *sql.Tx, chat, seat, who string, m replyingMark, now int64) error {
@@ -163,8 +179,9 @@ func keepReplying(tx *sql.Tx, chat, seat, who string, m replyingMark, now int64)
 }
 
 // hearReplying takes over what another seat's marker says now. What the marker
-// no longer has is over. It is kept without a position, so that if the same sign
-// comes back, it lasts no longer than from when it was first heard.
+// no longer has is over, also where it has an older one instead. It is kept
+// without a position, so that if the same sign comes back, it lasts no longer
+// than from when it was first heard.
 func hearReplying(tx *sql.Tx, chat, seat string, all map[string]marks, now int64) error {
 	rows, err := tx.Query(`SELECT member, thread, at FROM replying WHERE chat=? AND seat=?`, chat, seat)
 	if err != nil {
@@ -194,12 +211,6 @@ func hearReplying(tx *sql.Tx, chat, seat string, all map[string]marks, now int64
 	}
 	for who, m := range all {
 		for _, x := range m.Replying {
-			if at, had := old[key{who, x.Thread}]; had && at > x.At {
-				// Said again after their clock was set back.
-				if _, err := tx.Exec(`DELETE FROM replying WHERE chat=? AND seat=? AND member=? AND thread=?`, chat, seat, who, x.Thread); err != nil {
-					return err
-				}
-			}
 			if err := keepReplying(tx, chat, seat, who, x, now); err != nil {
 				return err
 			}
@@ -207,6 +218,10 @@ func hearReplying(tx *sql.Tx, chat, seat string, all map[string]marks, now int64
 	}
 	return nil
 }
+
+// unplaceReplying hides every sign in a chat whose messages are about to be read
+// from the start, until it is heard again. When each was first heard stays.
+const unplaceReplying = `UPDATE replying SET after_pos=-1, behind='[]', sent=1 WHERE chat=?`
 
 // forgetReplying drops the signs in a chat that were said too long ago to show
 // again, whoever they are from. Dropping one sooner, also one that is spent,

@@ -831,7 +831,7 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 			} else {
 				// A new seat in a chat this profile was in before starts clean.
 				defer os.RemoveAll(c.fileFolder(ch.ID))
-				for _, q := range []string{`DELETE FROM entries WHERE chat=?`, `DELETE FROM uploads WHERE chat=?`, `DELETE FROM members WHERE chat=?`, `DELETE FROM markers WHERE chat=?`, `DELETE FROM thread_markers WHERE chat=?`, `DELETE FROM replying WHERE chat=?`, `DELETE FROM agents WHERE chat=?`, `DELETE FROM links WHERE chat=?`} {
+				for _, q := range []string{`DELETE FROM entries WHERE chat=?`, `DELETE FROM uploads WHERE chat=?`, `DELETE FROM members WHERE chat=?`, `DELETE FROM markers WHERE chat=?`, `DELETE FROM thread_markers WHERE chat=?`, unplaceReplying, `DELETE FROM agents WHERE chat=?`, `DELETE FROM links WHERE chat=?`} {
 					tx.Exec(q, ch.ID)
 				}
 			}
@@ -1121,7 +1121,7 @@ func (c *Client) Dismiss(ctx context.Context, ref, agent string) (*ChatView, err
 		tx.Exec(`DELETE FROM agents WHERE chat=? AND name=?`, ch.ID, who)
 		tx.Exec(`DELETE FROM markers WHERE chat=? AND member=?`, ch.ID, who)
 		tx.Exec(`DELETE FROM thread_markers WHERE chat=? AND member=?`, ch.ID, who)
-		tx.Exec(`DELETE FROM replying WHERE chat=? AND seat=? AND member=?`, ch.ID, ch.Seat, who)
+		tx.Exec(`UPDATE replying SET after_pos=-1 WHERE chat=? AND seat=? AND member=?`, ch.ID, ch.Seat, who)
 		c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
 			key := vaultAgentKey(ch.ID, who)
 			a.AgentTombstones[key] = VaultAgent{Chat: ch.ID, Name: who, RemovedAt: ts}

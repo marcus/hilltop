@@ -1061,9 +1061,10 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 			}
 			dupCred, dupPriv, dupSeat, dupServer := lc.Credential, lc.SeatPrivate, lc.Seat, lc.Server
 			_ = c.Store.Update(func(tx *sql.Tx) error {
-				for _, t := range []string{"entries", "members", "markers", "thread_markers", "replying", "links", "outbox", "uploads", "agents"} {
+				for _, t := range []string{"entries", "members", "markers", "thread_markers", "links", "outbox", "uploads", "agents"} {
 					tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, lc.ID)
 				}
+				tx.Exec(unplaceReplying, lc.ID)
 				cred := rc.Credential
 				if cred == "" {
 					cred = cryptokit.Token()
