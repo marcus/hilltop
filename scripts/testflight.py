@@ -243,7 +243,7 @@ def check(ipa, folder, version, number, server, team):
         if name == APP:
             same('push environment', rights.get('aps-environment'), 'production')
             if 'remote-notification' not in info.get('UIBackgroundModes', []): wrong.append('background push is missing')
-        same(f'{name} devices', info.get('UIDeviceFamily'), [1])
+        same(f'{name} devices', info.get('UIDeviceFamily'), [1, 2])
         same(f'{name} encryption answer', info.get('ITSAppUsesNonExemptEncryption'), False)
         if not (bundle / 'PrivacyInfo.xcprivacy').exists(): wrong.append(f'{name} privacy file is missing')
         same(f'{name} app group', rights.get('com.apple.security.application-groups'), [GROUP])
