@@ -3,7 +3,7 @@ import SwiftUI
 enum Metrics {
     static let sidebar: CGFloat = 264, header: CGFloat = 56, side: CGFloat = 20
     static let icon: CGFloat = 38, gutter: CGFloat = 12, measure: CGFloat = 600, panel: CGFloat = 300
-    /// Room beside a block of code for the reply arrow, which needs a pointer.
+    /// Room beside a block of code for each button that shows with a pointer: one for reacting, one for replying.
     #if os(macOS)
     static let beside: CGFloat = 32
     #else

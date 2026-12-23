@@ -275,6 +275,65 @@ import XCTest
         }
     }
 
+    /// Emoji come and go on messages above, on and below what is on screen. Only what is under the message makes room.
+    func testReactionsMoveNobody() async throws {
+        for thread in [nil, "k1"] as [String?] {
+            for up in [false, true] {
+                let (store, window, source) = try await open(Self.talk(60, thread: thread), NSSize(width: 900, height: 560)), place = ChatStore.place("kart", thread)
+                if let thread { store.openThread(thread); while store.messages[place]?.count ?? 0 < 60 { await settle(window) }; await settle(window) }
+                let list = try list(window, thread: thread != nil)
+                if up { for _ in 0..<16 { try wheel(list, 100); window.layoutIfNeeded() }; await settle(window) }
+                let reading = try self.place(list), at = try XCTUnwrap(Int(reading.id.dropFirst())), name = "\(thread ?? "chat"), \(up ? "further up" : "at the end")"
+                XCTAssertEqual(up ? store.newFrom[place] : nil, nil)
+                var seen = Set<String>()
+                func look() {
+                    if let wrong = wrong(list) { seen.insert(wrong) }
+                    if up { if let moved = moved(reading, list) { seen.insert(moved) } } else if abs(below(list)) > 0.5 { seen.insert("\(below(list)) from the end") }
+                }
+                func until(_ what: String, _ done: () -> Bool) async throws {
+                    for _ in 0..<400 where !done() { window.layoutIfNeeded(); look(); try await Task.sleep(for: .milliseconds(5)) }
+                    XCTAssertTrue(done(), "\(name): \(what)"); await settle(window, look)
+                }
+                // Just above what is being read, the message itself, and one further down.
+                for i in [at - 1, at, min(at + 1, 60)] {
+                    let id = "k\(i)", before = list.rowFrames[id]?.height
+                    func on() -> [Message.Reaction] { store.messages[place]?.first { $0.id == id }?.reactions ?? [] }
+                    try await source.react("👍", to: id, in: "kart", as: Sample.room[0]); try await until("one on \(id)") { on().count == 1 }
+                    if let before, let now = list.rowFrames[id]?.height { XCTAssertEqual(now, before + 28, accuracy: 0.5, "\(name): room for one line under \(id)") }
+                    let one = list.rowFrames[id]?.height
+                    try await source.react("👍", to: id, in: "kart", as: Sample.room[1]); try await source.react("🎉", to: id, in: "kart", as: Sample.room[2])
+                    try await until("two on \(id)") { on().count == 2 }
+                    XCTAssertEqual(list.rowFrames[id]?.height, one, "\(name): a second one takes no more room")
+                    for (emoji, who) in [("👍", 0), ("👍", 1), ("🎉", 2)] { try await source.react(emoji, to: id, in: "kart", as: Sample.room[who], remove: true) }
+                    try await until("none on \(id)") { on().isEmpty }
+                    if let before, let now = list.rowFrames[id]?.height { XCTAssertEqual(now, before, accuracy: 0.5) }
+                }
+                XCTAssertEqual(seen, [], name)
+                window.contentView = nil
+            }
+        }
+    }
+
+    /// The message is one thing to VoiceOver, and each emoji on it is a button after that.
+    func testVoiceOverMeetsEachReaction() async throws {
+        // SwiftUI says nothing until someone listens.
+        let app = NSApplication.shared, set = NSSelectorFromString("accessibilitySetValue:forAttribute:"), listens = "AXEnhancedUserInterface"
+        app.perform(set, with: true, with: listens); defer { app.perform(set, with: false, with: listens) }
+        let (store, window, source) = try await open(Self.talk(3), NSSize(width: 900, height: 900)), list = try list(window)
+        for (emoji, who) in [("👍", 0), ("👍", 2), ("🎉", 1)] { try await source.react(emoji, to: "k2", in: "kart", as: Sample.room[who]) }
+        for _ in 0..<400 where store.messages["kart"]?[1].reactions?.count != 2 { try await Task.sleep(for: .milliseconds(5)) }
+        await settle(window)
+        let all = (list.documentView?.accessibilityChildren() as? [NSAccessibilityElement] ?? []), labels = all.map { $0.accessibilityLabel() ?? $0.accessibilityValue() as? String ?? "" }
+        let message = try XCTUnwrap(labels.firstIndex { $0.contains("Lap 2 slides") }, "\(labels)")
+        XCTAssertEqual(Array(labels.dropFirst(message + 1).prefix(2)), ["👍, 2 people, including you", "🎉, Finch (Robin's agent)"], "\(labels)")
+        let thumb = try XCTUnwrap(all.first { $0.accessibilityLabel()?.hasPrefix("👍") == true })
+        XCTAssertEqual(thumb.accessibilityRole(), .button); XCTAssertEqual(thumb.accessibilityHelp(), "Robin and You")
+        XCTAssertTrue(thumb.accessibilityPerformPress())
+        for _ in 0..<400 where store.messages["kart"]?[1].reactions?.first?.isMine != false { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(store.messages["kart"]?[1].reactions?.first?.names, "Robin", "pressing it took yours off")
+        window.contentView = nil
+    }
+
     /// The last sign can run out at any look at the clock, also halfway through drawing the chat. Then its row is there with someone in it, or it isn’t there.
     func testTheLastSignRunsOutWhileTheChatIsDrawn() async throws {
         let start = Sample.now, source = SampleSource(name: "Sam", chats: [Sample.kart], messages: ["kart": Self.talk(3)], now: { start })

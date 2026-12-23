@@ -12,8 +12,8 @@ struct MessageText: View {
     #else
     @ScaledMetric private var scale: CGFloat = 1
     #endif
-    /// A thread has no reply arrow to stand clear of.
-    private var beside: CGFloat { thread == nil ? Metrics.beside : 0 }
+    /// In a thread there is no reply arrow, only the button for reacting.
+    private var beside: CGFloat { thread == nil ? Metrics.beside * 2 : Metrics.beside }
 
     var body: some View {
         let blocks = MessageBlock.parse(text)
