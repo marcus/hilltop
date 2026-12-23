@@ -137,7 +137,9 @@ import XCTest
         corner.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.97)).tap()
         let preview = app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH 'laps'")).firstMatch
         appears(preview, "the preview"); keep("file")
-        app.buttons["QLOverlayDoneButtonAccessibilityIdentifier"].firstMatch.tap()
+        let done = app.buttons["QLOverlayDoneButtonAccessibilityIdentifier"].firstMatch
+        // iOS misses the first tap when it comes while the preview is still opening.
+        done.tap(); if !preview.waitForNonExistence(timeout: 5) { done.tap() }
         XCTAssertTrue(preview.waitForNonExistence(timeout: 5)); appears(box, "the chat")
 
         // A JPEG photo from the library goes whole, with its metadata intact. Robin looks inside.
