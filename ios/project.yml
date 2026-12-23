@@ -15,6 +15,11 @@ settings:
     DEVELOPMENT_TEAM: ${HILLTOP_TEAM}
     # Where new chats start. Empty in a build from source, as on the Mac.
     HILLTOP_SERVER: ""
+    # A build under another name passes its own. The app group has to belong to the same team.
+    HILLTOP_BUNDLE_ID: com.opentangle.Hilltop
+    HILLTOP_APP_GROUP: group.com.opentangle.Hilltop
+    HILLTOP_LINK_HOST: hilltop.opentangle.com
+    HILLTOP_NAME: Hilltop
 settingGroups:
   LinkedCommand:
     SWIFT_OBJC_BRIDGING_HEADER: Command/Command.h
@@ -53,7 +58,7 @@ targets:
     settings:
       groups: [LinkedCommand]
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.opentangle.Hilltop
+        PRODUCT_BUNDLE_IDENTIFIER: $(HILLTOP_BUNDLE_ID)
         # iPhone and iPad. It has to be here, because XcodeGen's own default wins over the settings above.
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_ENTITLEMENTS: App/Hilltop.entitlements
@@ -65,7 +70,8 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: Hilltop
+        CFBundleDisplayName: $(HILLTOP_NAME)
+        HilltopAppGroup: $(HILLTOP_APP_GROUP)
         UIBackgroundModes: [remote-notification]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -81,7 +87,7 @@ targets:
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         # The join page hands a link to the app with this.
         CFBundleURLTypes:
-          - CFBundleURLName: com.opentangle.Hilltop
+          - CFBundleURLName: $(HILLTOP_BUNDLE_ID)
             CFBundleURLSchemes: [hilltop]
   HilltopNotifications:
     type: app-extension
@@ -96,7 +102,7 @@ targets:
     settings:
       groups: [LinkedCommand]
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.opentangle.Hilltop.notifications
+        PRODUCT_BUNDLE_IDENTIFIER: $(HILLTOP_BUNDLE_ID).notifications
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_ENTITLEMENTS: Notifications/HilltopNotifications.entitlements
         APPLICATION_EXTENSION_API_ONLY: YES
@@ -107,6 +113,7 @@ targets:
       path: Notifications/Info.plist
       properties:
         CFBundleDisplayName: Hilltop Notifications
+        HilltopAppGroup: $(HILLTOP_APP_GROUP)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
