@@ -33,6 +33,8 @@ type replyingMark struct {
 type Replying struct {
 	Thread string `json:"thread,omitempty"`
 	Until  int64  `json:"until"`
+	// Pending is true for one from here that is still waiting to be sent.
+	Pending bool `json:"pending,omitempty"`
 }
 
 // placeSQL is true for an entry in one place, a thread or the chat. It goes by
@@ -44,18 +46,19 @@ func placeSQL(in string) string {
 // comingSQL is true for a sign that still holds, where answered says which of
 // that member's messages come after it. Clocks on members' computers differ, so
 // one also ends when it has been known here for as long as it may last, and one
-// from further ahead than that is not believed.
+// from further ahead than that is not believed. Messages that were already
+// waiting to go when it was said, which it stands behind, are not the answer.
 func comingSQL(answered string) string {
 	return `chat=@chat AND at>@now-@for AND at<=@now+@for AND got>@now-@for
 		AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.chat=replying.chat AND e.seat=replying.seat AND e.agent=replying.member AND e.kind='message'
-			AND (` + answered + `) AND ` + placeSQL(`replying.thread`) + `)`
+			AND (` + answered + `) AND e.id NOT IN (SELECT value FROM json_each(replying.behind)) AND ` + placeSQL(`replying.thread`) + `)`
 }
 
 // A message still waiting to go has answered it for whoever looks here. The
 // others go on seeing the sign until that message reaches them.
 const (
 	sentSQL    = `e.pos>replying.after_pos`
-	writtenSQL = sentSQL + ` OR (e.pos IS NULL AND e.failed='' AND e.at>=replying.at)`
+	writtenSQL = sentSQL + ` OR (e.pos IS NULL AND e.failed='')`
 )
 
 func (c *Client) comingArgs(chat string) []any {
@@ -69,8 +72,7 @@ func (c *Client) Replying(ctx context.Context, ref, as, message string) (*ChatVi
 	if err != nil {
 		return nil, err
 	}
-	// What this member has already written goes first. Arriving afterwards, it
-	// would be taken for the reply.
+	// What this member has already written goes first, if it can.
 	c.Sync(ctx, ch.ID)
 	if ch, err = c.active(ch.ID); err != nil {
 		return nil, err
@@ -92,10 +94,12 @@ func (c *Client) Replying(ctx context.Context, ref, as, message string) (*ChatVi
 			after = max(m.Read, m.Threads[thread])
 		}
 		// They know what they wrote themselves, also where they have not read
-		// what is around it.
+		// what is around it. What still waits to go has no position yet, and
+		// passBehind moves the sign past it once it has.
 		var wrote int64
-		if err := tx.QueryRow(`SELECT COALESCE(MAX(pos), 0) FROM entries WHERE chat=@chat AND seat=@seat AND agent=@who AND kind='message' AND `+placeSQL(`@thread`),
-			sql.Named("chat", ch.ID), sql.Named("seat", ch.Seat), sql.Named("who", who), sql.Named("thread", thread)).Scan(&wrote); err != nil {
+		var behind string
+		if err := tx.QueryRow(`SELECT COALESCE(MAX(pos), 0), json_group_array(id) FILTER (WHERE pos IS NULL) FROM entries WHERE chat=@chat AND seat=@seat AND agent=@who AND kind='message' AND `+placeSQL(`@thread`),
+			sql.Named("chat", ch.ID), sql.Named("seat", ch.Seat), sql.Named("who", who), sql.Named("thread", thread)).Scan(&wrote, &behind); err != nil {
 			return err
 		}
 		// Said again, it starts over, also when this computer's clock was set back.
@@ -103,6 +107,9 @@ func (c *Client) Replying(ctx context.Context, ref, as, message string) (*ChatVi
 			return err
 		}
 		if err := keepReplying(tx, ch.ID, ch.Seat, who, replyingMark{thread, max(after, wrote), c.now()}, c.now()); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE replying SET behind=?, sent=0 WHERE chat=? AND seat=? AND member=? AND thread=?`, behind, ch.ID, ch.Seat, who, thread); err != nil {
 			return err
 		}
 		return enqueue(tx, ch.ID, opSeat, "")
@@ -113,11 +120,44 @@ func (c *Client) Replying(ctx context.Context, ref, as, message string) (*ChatVi
 	return c.chatView(ch.ID, c.Sync(ctx, ch.ID))
 }
 
+// passBehind moves this seat's signs past the messages they stand behind that
+// have now reached the chat, and sends the marker again so that the others don't
+// take one of those for the reply. One already answered stays as it is.
+func (c *Client) passBehind(tx *sql.Tx, ch *chatRow) error {
+	const last = `(SELECT MAX(b.pos) FROM entries b WHERE b.chat=replying.chat AND b.id IN (SELECT value FROM json_each(replying.behind)))`
+	res, err := tx.Exec(`UPDATE replying SET after_pos=`+last+` WHERE seat=@seat AND behind<>'[]' AND `+last+`>after_pos AND `+comingSQL(sentSQL),
+		append(c.comingArgs(ch.ID), sql.Named("seat", ch.Seat))...)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil
+	}
+	return enqueue(tx, ch.ID, opSeat, "")
+}
+
+// markReplyingSent notes which signs the marker that just went carried.
+func markReplyingSent(tx *sql.Tx, ch *chatRow, sealed map[string]marks) error {
+	for who, m := range sealed {
+		for _, x := range m.Replying {
+			if _, err := tx.Exec(`UPDATE replying SET sent=1 WHERE chat=? AND seat=? AND member=? AND thread=? AND at=?`, ch.ID, ch.Seat, who, x.Thread, x.At); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // keepReplying stores one sign, with when it was first heard of here. Hearing
 // the same one again changes nothing, and an older one never replaces a newer.
+// Of two from the same moment, the one further along holds, and it lasts no
+// longer for that.
 func keepReplying(tx *sql.Tx, chat, seat, who string, m replyingMark, now int64) error {
 	_, err := tx.Exec(`INSERT INTO replying(chat, seat, member, thread, after_pos, at, got) VALUES(?,?,?,?,?,?,?)
-		ON CONFLICT(chat, seat, member, thread) DO UPDATE SET after_pos=excluded.after_pos, at=excluded.at, got=excluded.got WHERE excluded.at>at`,
+		ON CONFLICT(chat, seat, member, thread) DO UPDATE SET after_pos=excluded.after_pos, at=excluded.at,
+			got=CASE WHEN excluded.at>at THEN excluded.got ELSE got END, behind=CASE WHEN excluded.at>at THEN '[]' ELSE behind END,
+			sent=CASE WHEN excluded.at>at THEN 1 ELSE sent END
+		WHERE excluded.at>at OR (excluded.at=at AND excluded.after_pos>after_pos)`,
 		chat, seat, who, m.Thread, m.AfterPos, m.At, now)
 	return err
 }
@@ -188,7 +228,7 @@ func (c *Client) addReplying(tx *sql.Tx, ch *chatRow, all map[string]marks) erro
 
 // coming is who is replying in a chat now, and where.
 func (c *Client) coming(tx *sql.Tx, chat string) (map[Ref][]Replying, error) {
-	rows, err := tx.Query(`SELECT seat, member, thread, MIN(at, got)+@for FROM replying WHERE `+comingSQL(writtenSQL)+` ORDER BY at, thread`, c.comingArgs(chat)...)
+	rows, err := tx.Query(`SELECT seat, member, thread, MIN(at, got)+@for, sent=0 FROM replying WHERE `+comingSQL(writtenSQL)+` ORDER BY at, thread`, c.comingArgs(chat)...)
 	if err != nil {
 		return nil, err
 	}
@@ -197,7 +237,7 @@ func (c *Client) coming(tx *sql.Tx, chat string) (map[Ref][]Replying, error) {
 	for rows.Next() {
 		var who Ref
 		var x Replying
-		if err := rows.Scan(&who.Seat, &who.Agent, &x.Thread, &x.Until); err != nil {
+		if err := rows.Scan(&who.Seat, &who.Agent, &x.Thread, &x.Until, &x.Pending); err != nil {
 			return nil, err
 		}
 		out[who] = append(out[who], x)

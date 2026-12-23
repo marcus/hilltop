@@ -125,8 +125,32 @@ func TestReplyingCommand(t *testing.T) {
 	if code, out := run("sam", "replying", "--help"); code != 0 || !strings.Contains(out, "Usage: hilltop replying CHAT [--as NAME] [--thread ID | --reply MESSAGE_ID]") {
 		t.Errorf("help: %s", out)
 	}
-	h.Close()
-	if code, out := run("sam", "replying", "Maps"); code != 0 || !strings.Contains(out, "could not be reached") {
-		t.Errorf("offline: %d %s", code, out)
+
+	run("rover", "send", "Maps", "Agreed")
+	run("sam", "sync")
+	// With --local or without a server it waits, and says so.
+	queued := func(how string, args ...string) {
+		t.Helper()
+		const says = "Waiting to send. The others will see that a reply is coming if this reaches the server within 75 seconds.\n"
+		if code, out := run("sam", append([]string{"replying", "Maps", "--as", "Finch"}, args...)...); code != 0 || out != says {
+			t.Errorf("%s: %d %s", how, code, out)
+		}
+		if _, out := run("sam", "members", "Maps", "--local"); !strings.Contains(out, ", replying (waiting to send)  seat") {
+			t.Errorf("%s: members prints %s", how, out)
+		}
+		_, out := run("sam", append([]string{"--json", "replying", "Maps", "--as", "Finch"}, args...)...)
+		var v client.ChatView
+		if json.Unmarshal([]byte(out), &v) != nil || where(v.Members) != "Finch:chat" || !strings.Contains(out, `,"pending":true}]`) {
+			t.Errorf("%s: %s", how, out)
+		}
 	}
+	queued("--local", "--local")
+	see("")
+	run("sam", "sync")
+	see("Finch:chat")
+	if _, out := run("sam", "chat", "Maps", "--json"); strings.Contains(out, `"pending":true`) {
+		t.Errorf("still waiting once sent: %s", out)
+	}
+	h.Close()
+	queued("offline")
 }

@@ -69,7 +69,8 @@ Talking
                                chat or in the thread of the message ID names. It
                                sends no message and wakes nobody. It ends with
                                your next message there, or after 75 seconds. Run
-                               it again if you need longer.
+                               it again if you need longer. Offline or with
+                               --local it waits to be sent, for that long.
   threads CHAT [--limit N]     The threads, those with unread replies first.
   fetch CHAT MESSAGE [FILE] [--to DIR]
                                Get the files a message carries and print where
@@ -651,8 +652,10 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			return err
 		}
 		return show(v, func() {
-			if v.Offline {
-				fmt.Fprintln(stdout, "The server could not be reached, so the others can't see this yet.")
+			if slices.ContainsFunc(v.Members, func(m client.Member) bool {
+				return m.Mine && slices.ContainsFunc(m.Replying, func(r client.Replying) bool { return r.Pending })
+			}) {
+				fmt.Fprintln(stdout, "Waiting to send. The others will see that a reply is coming if this reaches the server within 75 seconds.")
 			} else {
 				fmt.Fprintln(stdout, "The others can see that a reply is coming, for 75 seconds or until you send it.")
 			}
@@ -749,6 +752,9 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 						line += ", replying"
 						if r.Thread != "" {
 							line += " in thread " + short(r.Thread)
+						}
+						if r.Pending {
+							line += " (waiting to send)"
 						}
 					}
 				}

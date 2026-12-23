@@ -64,7 +64,7 @@ A person and their agents share a `seat`. `agent` is empty for the person. `read
 "replying":[{"until":1797622544460},{"thread":"…","until":1797622551022}]
 ```
 
-Without `thread` the reply will be in the chat. With it, it will be in the thread whose first message has that ID, and doesn’t show in the chat. `until` is when to stop showing it, in Unix milliseconds by this computer’s clock. Signs that are over are already left out, but no event comes when time runs out, so an app hides each one itself at `until`. See [Saying a reply is coming](#saying-a-reply-is-coming).
+Without `thread` the reply will be in the chat. With it, it will be in the thread whose first message has that ID, and doesn’t show in the chat. `until` is when to stop showing it, in Unix milliseconds by this computer’s clock. Signs that are over are already left out, but no event comes when time runs out, so an app hides each one itself at `until`. `pending` is true on one from this computer that is still waiting to be sent, and left out otherwise. The others can’t see it yet. See [Saying a reply is coming](#saying-a-reply-is-coming).
 
 **Message** (`messages`, `threads`, `send`, `catch-up`, `listen`):
 
@@ -149,7 +149,7 @@ hilltop replying CHAT [--as NAME] [--thread ID | --reply MESSAGE_ID]
 
 It isn’t a message. It adds nothing to the log, notifies and wakes nobody, and changes nothing about what is unread. `listen` gives a `changed` event when it’s heard, with `replying` on the member in `view`. It ends when the member’s next message in the same place arrives, which is a `message` and a `changed` event, or after 75 seconds. Run it again to go on for longer. Nothing takes it back early.
 
-A person can use it too. Agents can use it while agents are paused, since they can write then as well. Offline, it goes out later only if it still holds. Versions that don’t know it show nothing.
+A person can use it too. Agents can use it while agents are paused, since they can write then as well. Offline or with `--local`, it waits like a message and the answer has `"pending":true` on it, as in `"replying":[{"until":1797622544460,"pending":true}]`. A running `listen` or a later command sends it, unless its 75 seconds are over by then. A message that was already waiting goes out before it and isn’t taken for the reply. Versions that don’t know it show nothing.
 
 ## Agents
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -465,5 +466,198 @@ func TestAMarkerWithReplyingStaysReadable(t *testing.T) {
 		if m := openedMarks([]byte(old)); m[""].Read != 12 || m["Finch"].Read != 9 || len(m["Finch"].Replying) != 0 {
 			t.Errorf("%s reads as %+v", old, m)
 		}
+	}
+}
+
+// waiting is how many of what c sees replying is still waiting to be sent.
+func waiting(c *Client, chat string) (n int) {
+	for _, m := range must(c.Chat(chat)).Members {
+		for _, r := range m.Replying {
+			if r.Pending {
+				n++
+			}
+		}
+	}
+	return
+}
+
+// A message written before the sign is not the reply, also when both had to
+// wait and it only gets its position later. One written after it is.
+func TestReplyingBehindAMessageThatWaits(t *testing.T) {
+	for _, mode := range []string{"online", "outage", "local"} {
+		for _, gap := range []time.Duration{0, time.Second} {
+			for _, inThread := range []bool{false, true} {
+				p, robin, sam, chat := kart(t)
+				first := must(robin.Send(ctx, chat, "", "Any laps left?", ""))
+				sam.Sync(ctx, chat)
+				reply, want := "", "Finch"
+				if inThread {
+					reply, want = first.ID, "Finch:"+first.ID
+				}
+				now := time.Now()
+				at(sam, now)
+				at(robin, now.Add(2*time.Second))
+				p.down.Store(mode == "outage")
+				sam.Local = mode == "local"
+				must(sam.Send(ctx, chat, "Finch", "Still looking", reply))
+				at(sam, now.Add(gap))
+				must(sam.Replying(ctx, chat, "Finch", reply))
+				sees(t, sam, chat, want, mode+", before syncing")
+				if n := waiting(sam, chat); (n == 1) != (mode != "online") {
+					t.Fatalf("%s: %d waiting", mode, n)
+				}
+				p.down.Store(false)
+				sam.Local = false
+				if sam.Sync(ctx, chat) || robin.Sync(ctx, chat) {
+					t.Fatal("offline")
+				}
+				sees(t, sam, chat, want, mode+", Finch's computer")
+				sees(t, robin, chat, want, mode+", Robin")
+				if waiting(sam, chat) != 0 {
+					t.Fatalf("%s: still waiting once sent", mode)
+				}
+				must(sam.Send(ctx, chat, "Finch", "Two left", reply))
+				robin.Sync(ctx, chat)
+				sees(t, sam, chat, "", mode+", Finch's computer after the reply")
+				sees(t, robin, chat, "", mode+", Robin after the reply")
+			}
+		}
+	}
+}
+
+// With the reply waiting too, nothing shows once all of it has gone.
+func TestReplyingBetweenTwoMessagesThatWait(t *testing.T) {
+	_, robin, sam, chat := kart(t)
+	at(sam, time.Now())
+	sam.Local = true
+	must(sam.Send(ctx, chat, "Finch", "Still looking", ""))
+	must(sam.Replying(ctx, chat, "Finch", ""))
+	must(sam.Send(ctx, chat, "Finch", "Two left", ""))
+	sees(t, sam, chat, "", "with the reply waiting")
+	sam.Local = false
+	sam.Sync(ctx, chat)
+	robin.Sync(ctx, chat)
+	sees(t, sam, chat, "", "Finch's computer")
+	sees(t, robin, chat, "", "Robin")
+}
+
+// Files hold a message up while words go ahead of it, so it can arrive after
+// the sign, and even after the reply.
+func TestReplyingBehindAMessageWithFiles(t *testing.T) {
+	for _, answered := range []bool{false, true} {
+		_, robin, sam, chat := kart(t)
+		path := filepath.Join(t.TempDir(), "laps.csv")
+		if err := os.WriteFile(path, []byte("1,2,3"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		sam.Local = true
+		file := must(sam.SendFiles(ctx, chat, "Finch", "The laps so far", "", []string{path}))
+		must(sam.Replying(ctx, chat, "Finch", ""))
+		want := "Finch"
+		if answered {
+			must(sam.Send(ctx, chat, "Finch", "Two left", ""))
+			want = ""
+		}
+		sam.Local = false
+		// Words and the marker first, as a listener does.
+		if err := sam.syncChat(ctx, chat, -1); err != nil {
+			t.Fatal(err)
+		}
+		robin.Sync(ctx, chat)
+		sees(t, robin, chat, want, "before the file")
+		sam.Sync(ctx, chat)
+		robin.Sync(ctx, chat)
+		if must(sam.message(chat, file.ID)).Pending {
+			t.Fatal("the file did not go")
+		}
+		sees(t, sam, chat, want, "after the file, Finch's computer")
+		sees(t, robin, chat, want, "after the file, Robin")
+	}
+}
+
+// Two signs can fall in one millisecond, with a message between them. The
+// later one holds. Hearing the same marker again, or an earlier one, changes
+// nothing.
+func TestReplyingTwiceInOneMoment(t *testing.T) {
+	_, robin, sam, chat := kart(t)
+	now := time.Now()
+	at(sam, now)
+	at(robin, now)
+	must(sam.Replying(ctx, chat, "Finch", ""))
+	robin.Sync(ctx, chat)
+	must(sam.Send(ctx, chat, "Finch", "First answer", ""))
+	must(sam.Replying(ctx, chat, "Finch", ""))
+	at(robin, now.Add(10*time.Second))
+	robin.Sync(ctx, chat)
+	sees(t, robin, chat, "Finch", "the second")
+
+	row := func() (s string) {
+		robin.Store.View(func(tx *sql.Tx) error {
+			return tx.QueryRow(`SELECT json_array(after_pos, at, got) FROM replying WHERE chat=?`, chat).Scan(&s)
+		})
+		return
+	}
+	was, seat := row(), must(sam.Store.Chat(chat)).Seat
+	x := sealedMarker(t, sam, chat)["Finch"].Replying[0]
+	if want := string(must(json.Marshal([]int64{x.AfterPos, x.At, now.UnixMilli()}))); was != want {
+		t.Fatalf("kept %s, want %s: it lasts from when the first was heard", was, want)
+	}
+	for _, after := range []int64{x.AfterPos, 0} {
+		x.AfterPos = after
+		robin.Store.Update(func(tx *sql.Tx) error {
+			return hearReplying(tx, chat, seat, map[string]marks{"Finch": {Replying: []replyingMark{x}}}, now.Add(time.Minute).UnixMilli())
+		})
+		if row() != was {
+			t.Fatalf("hearing after_pos %d again changed %s to %s", after, was, row())
+		}
+	}
+	at(robin, now.Add(75*time.Second))
+	sees(t, robin, chat, "", "when the first runs out")
+}
+
+// An app beside a listener is told when a sign that waited has gone.
+func TestAListenerSendsReplyingThatWaits(t *testing.T) {
+	p, robin, sam, chat := kart(t)
+	lctx, stop := context.WithTimeout(ctx, 10*time.Second)
+	defer stop()
+	online, gone, over := make(chan bool, 1), make(chan bool, 1), make(chan error, 1)
+	go func() {
+		over <- p.process(p.dirs[sam], "").Listen(lctx, ListenOptions{}, func(e Event) error {
+			if e.Type == "connection" && *e.Online {
+				online <- true
+			}
+			if e.Type == "changed" {
+				for _, m := range e.View.Members {
+					if len(m.Replying) == 1 && !m.Replying[0].Pending {
+						select {
+						case gone <- true:
+						default:
+						}
+					}
+				}
+			}
+			return nil
+		})
+	}()
+	<-online
+	sam.Local = true
+	must(sam.Send(ctx, chat, "Finch", "Still looking", ""))
+	must(sam.Replying(ctx, chat, "Finch", ""))
+	select {
+	case <-gone:
+	case <-lctx.Done():
+		t.Fatal("the app is never told that it went")
+	}
+	// The marker may go a second time, past the message that waited.
+	for range 100 {
+		if robin.Sync(ctx, chat); coming(robin, chat) == "Finch" {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	sees(t, robin, chat, "Finch", "Robin")
+	stop()
+	if err := <-over; err != nil {
+		t.Fatal(err)
 	}
 }

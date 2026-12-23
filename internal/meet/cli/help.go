@@ -270,7 +270,8 @@ Send Markdown to a chat or thread. TEXT of - reads standard input.
 Show the others that you have read the chat and a reply is coming. It is not a
 message: it wakes and notifies nobody and leaves nothing to read. It ends with
 your next message in the same place, or after 75 seconds. Run it again if you
-need longer.
+need longer. Offline or with --local it waits in the profile to be sent, and
+is dropped if that takes longer than 75 seconds.
   --reply ID   The reply will answer this message, in its thread.
   --thread ID  The same, with the ID of any message in the thread.`,
 	},

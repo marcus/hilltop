@@ -366,7 +366,10 @@ func (c *Client) apply(ch *chatRow, entries []proto.Entry) error {
 			pause = pause || r.kind == "pause"
 			cursor = r.e.Pos
 		}
-		if _, err := tx.Exec(`UPDATE chats SET cursor=?, changed=changed+1 WHERE id=?`, cursor, ch.ID); err != nil || !pause {
+		if _, err := tx.Exec(`UPDATE chats SET cursor=?, changed=changed+1 WHERE id=?`, cursor, ch.ID); err != nil {
+			return err
+		}
+		if err := c.passBehind(tx, ch); err != nil || !pause {
 			return err
 		}
 		// Whoever joins next cannot see this entry, and the one who made it may
@@ -729,13 +732,14 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 		}
 
 		var card, marker []byte
+		var sealed map[string]marks
 		if err := c.Store.View(func(tx *sql.Tx) error {
 			if sendCard {
 				card, _ = json.Marshal(ownCard(tx, ch))
 			}
-			all := ownMarks(tx, ch.ID)
-			err := c.addReplying(tx, ch, all)
-			marker = sealedMarks(all)
+			sealed = ownMarks(tx, ch.ID)
+			err := c.addReplying(tx, ch, sealed)
+			marker = sealedMarks(sealed)
 			return err
 		}); err != nil {
 			return err
@@ -761,6 +765,9 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 		err = c.in(ctx, ch, "PUT", "/seat", req, &res)
 		if err == nil {
 			return c.Store.Update(func(tx *sql.Tx) error {
+				if err := markReplyingSent(tx, ch, sealed); err != nil {
+					return err
+				}
 				if sendCard {
 					_, e := tx.Exec(`UPDATE chats SET seat_ver=?, card_dirty=CASE WHEN card_dirty=? THEN 0 ELSE card_dirty END WHERE id=?`, res.Ver, cardVer, ch.ID)
 					return e
