@@ -97,6 +97,20 @@ enum Scenes {
                 store.show("kart"); store.openThread("p1"); store.attach([art.corner, art.white, art.three[1], art.small].map { .file($0.url) }, in: "p1"); await store.attached()
             case "new-replies", "crowded-replies": await answered(source); store.show("kart")
             case "thread": store.show("kart"); store.openThread("k1")
+            case "replying", "replying-two", "replying-thread", "replying-thread-two":
+                let thread = scene.hasPrefix("replying-thread") ? "k1" : nil
+                for name in ["Finch", "Juniper"].prefix(scene.hasSuffix("two") ? 2 : 1) { try? await source.expect(replyFrom: Sample.room.first { $0.name == name }!, in: "kart", thread: thread) }
+                await store.load(); store.show("kart"); if let thread { store.openThread(thread) }
+            case "replying-live":
+                // Finch says so and doesn’t answer, which nothing tells the app. Then Finch does. Once you’ve scrolled up, Juniper says so too.
+                let opened = Date(), finch = Sample.room.first { $0.name == "Finch" }!, juniper = Sample.room.first { $0.name == "Juniper" }!
+                func after(_ seconds: Double) -> Date { Sample.now.addingTimeInterval(Date().timeIntervalSince(opened) + seconds) }
+                store.now = { after(0) }; store.show("kart")
+                try? await Task.sleep(for: .seconds(3)); try? await source.expect(replyFrom: finch, in: "kart", until: after(5))
+                try? await Task.sleep(for: .seconds(8)); try? await source.expect(replyFrom: finch, in: "kart", until: after(60))
+                try? await Task.sleep(for: .seconds(6)); try? await source.say("The new skid marks are in.", as: finch, in: "kart")
+                while store.atBottom { try? await Task.sleep(for: .milliseconds(50)) }
+                try? await Task.sleep(for: .seconds(4)); try? await source.expect(replyFrom: juniper, in: "kart", until: after(6))
             case "thread-formatted":
                 for m in (try? await formatted().messages("kart", thread: nil, before: nil, limit: 50)) ?? [] where m.isTalk {
                     try? await source.say(m.text, as: Sample.room.first { $0.name == "Lee" }!, in: "kart", replyingTo: "k1")

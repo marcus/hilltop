@@ -82,6 +82,8 @@ struct Transcript: View {
         thread == nil && chat.isActive ? Array(store.newReplies.filter { $0.id != talk.last(where: \.isTalk)?.id }.prefix(3)) : []
     }
 
+    private var replying: [Member] { chat.replying(in: thread, at: store.now()) }
+
     var body: some View {
         let talk = talk
         ScrollViewReader { proxy in
@@ -103,9 +105,15 @@ struct Transcript: View {
                             row(message, before)
                         }
                         .id(message.id)
+                        // It comes in by itself, below, also while something after it moves.
+                        .transition(.identity)
                         .modifier(Arriving(at: store.arrival?.id == message.id ? store.arrival?.at : nil))
                     }
                     if let seen = seenBy, !seen.isEmpty { SeenBy(chat: chat, members: seen).padding(.leading, indent).padding(.top, 8) }
+                    if !replying.isEmpty {
+                        ReplyingRow(chat: chat, members: replying, iconSize: icon, behind: Color(theme.page)).padding(.top, 16)
+                            .transition(.asymmetric(insertion: .opacity, removal: .identity))
+                    }
                     if !newReplies.isEmpty {
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(newReplies) { first in NewReplies(first: first, chat: chat, now: store.now()) { store.openThread(first.threadID) } }
@@ -115,7 +123,7 @@ struct Transcript: View {
                     Color.clear.frame(height: 12).id(Self.end)
                 }
                 .padding(.horizontal, 16)
-                .animation(motion.quick, value: newReplies.map(\.id))
+                .animation(motion.quick, value: replying.map(\.id) + newReplies.map(\.id))
             }
             .defaultScrollAnchor(.bottom)
             // A short thread starts under its title.
