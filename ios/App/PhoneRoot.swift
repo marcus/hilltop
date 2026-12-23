@@ -39,15 +39,18 @@ private struct ChatList: View {
     @Environment(\.motion) private var motion
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.verticalSizeClass) private var height
     @Bindable var store: ChatStore
 
     @State private var settings = Self.startsInSettings
 
-    /// The width the list has its place on the screen at. One that is first built behind a chat gets a wrong one on iOS 26, and once you go back, taps miss its rows.
-    @State private var placed: UserInterfaceSizeClass?
-    private var isPlaced: Bool { placed == width }
-    /// There is room for the list and a chat beside each other. It follows the window, which can change size on an iPad.
-    private var isWide: Bool { width == .regular }
+    /// Whether the layout the list last got its place on the screen in was wide. A list first built behind a chat gets a wrong one on iOS 26, and once you go back, taps miss its rows.
+    @State private var placed: Bool?
+    private var isPlaced: Bool { placed == isWide }
+    /// There is room for the list and a chat beside each other. It follows the window, which can change size on an iPad. An iPhone on its side is too low for it.
+    private var isWide: Bool { width == .regular && height == .regular }
+    /// What the list sits on. Beside a chat it has a color of its own, as on the Mac.
+    private var ground: Color { Color(isWide ? theme.sidebar : theme.page) }
     private enum Step: Hashable { case chat(Chat.ID), thread(Message.ID, in: Chat.ID) }
     /// What is on top of the list. The stack has its own copy. When it was worked out from the store each time, iOS sometimes missed what opened just as the list appeared.
     @State private var steps: [Step] = []
@@ -70,7 +73,7 @@ private struct ChatList: View {
                     NavigationStack(path: onChat) {
                         Group {
                             if let chat = steps.first { screen(chat).id(chat) } else {
-                                ContentUnavailableView("Choose a Chat", systemImage: "message").background(Color(theme.page).ignoresSafeArea())
+                                ContentUnavailableView { Label { Text("Choose a Chat") } icon: { Image(systemName: "message").foregroundStyle(Color(theme.secondary)) }.foregroundStyle(Color(theme.secondary)) }.background(Color(theme.page).ignoresSafeArea())
                             }
                         }
                         .navigationDestination(for: Step.self, destination: screen)
@@ -112,11 +115,11 @@ private struct ChatList: View {
         List {
             if store.isOffline {
                 Label("Not connected. Trying again…", systemImage: "wifi.slash").font(.secondaryText).foregroundStyle(Color(theme.secondary))
-                    .listRowSeparator(.hidden).listRowBackground(Color(theme.page))
+                    .listRowSeparator(.hidden).listRowBackground(ground)
             }
             ForEach(store.visibleChats) { chat in
                 let selected = isWide && chat.id == store.selection
-                Button { store.show(chat.id) } label: { ChatRow(chat: chat, selected: selected, now: store.now()) }
+                Button { store.show(chat.id) } label: { ChatRow(chat: chat, selected: selected, behind: selected ? Color(theme.selection) : ground, now: store.now()) }
                     .contextMenu { ChatChoices(store: store, chat: chat) }
                     .swipeActions(edge: .leading) {
                         if chat.isActive {
@@ -128,7 +131,7 @@ private struct ChatList: View {
                         Button(chat.isPinned ? "Unpin" : "Pin", systemImage: chat.isPinned ? "pin.slash" : "pin") { store.setPinned(chat.id, !chat.isPinned) }
                             .tint(Color(theme.button))
                     }
-                    .listRowSeparator(.hidden).listRowBackground(RowBackground(selected: selected))
+                    .listRowSeparator(.hidden).listRowBackground(RowBackground(selected: selected, ground: ground))
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
             }
         }
@@ -136,13 +139,13 @@ private struct ChatList: View {
             guard shown, !isPlaced else { return }
             // Hilltop opens where you left it, so the chat is there without sliding in.
             var still = Transaction(); still.disablesAnimations = true
-            withTransaction(still) { placed = width; steps = open }
+            withTransaction(still) { placed = isWide; steps = open }
         }
-        .listStyle(.plain).scrollContentBackground(.hidden).background(Color(theme.page))
+        .listStyle(.plain).scrollContentBackground(.hidden).background(ground)
         // The fade under the title would cover the top of a marked chat.
         .contentMargins(.top, isWide ? 8 : nil, for: .scrollContent)
         // With very large text the search field grows past the room iOS keeps for it.
-        .modifier(SolidEdges(page: Color(theme.page), lift: type.isAccessibilitySize ? 16 : 0))
+        .modifier(SolidEdges(page: ground, lift: type.isAccessibilitySize ? 16 : 0))
         .animation(motion.slide, value: store.chats.map(\.id))
         .overlay { if store.visibleChats.isEmpty { ContentUnavailableView.search(text: store.search) } }
         .navigationTitle("Chats").toolbarTitleDisplayMode(.inlineLarge)
@@ -161,21 +164,21 @@ private struct ChatList: View {
 /// The chat you see beside the list is marked in it.
 private struct RowBackground: View {
     @Environment(\.theme) private var theme
-    let selected: Bool
+    let selected: Bool, ground: Color
     var body: some View {
-        Color(theme.page).overlay { if selected { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(theme.selection)).padding(.horizontal, 8) } }
+        ground.overlay { if selected { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(theme.selection)).padding(.horizontal, 8) } }
     }
 }
 
 private struct ChatRow: View {
     @Environment(\.theme) private var theme
     @Environment(\.dynamicTypeSize) private var type
-    let chat: Chat, selected: Bool, now: Date
+    let chat: Chat, selected: Bool, behind: Color, now: Date
 
     var body: some View {
         let unread = chat.isUnread
         HStack(alignment: type.isAccessibilitySize ? .top : .center, spacing: 12) {
-            ChatIcon(chat: chat, behind: Color(selected ? theme.selection : theme.page), size: 52).opacity(chat.isActive ? 1 : 0.55)
+            ChatIcon(chat: chat, behind: behind, size: 52).opacity(chat.isActive ? 1 : 0.55)
             VStack(alignment: .leading, spacing: 2) {
                 if type.isAccessibilitySize { title; time } else {
                     HStack(alignment: .firstTextBaseline, spacing: 6) { title; Spacer(minLength: 4); time }
