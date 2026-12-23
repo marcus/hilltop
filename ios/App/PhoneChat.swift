@@ -68,9 +68,12 @@ struct Transcript: View {
     let chat: Chat
     var thread: Message.ID?
     var underHeader: Binding<Bool>? = nil
-    @State private var atBottom = true
+    @State private var atBottom: Bool
     /// Stays at the end while words arrive, the keyboard opens or the box grows, until you scroll away yourself.
-    @State private var follows = true
+    @State private var follows: Bool
+    /// Where you were reading when the window got another layout. It stays there until you scroll.
+    @State private var goesOn: ChatStore.Reading?
+    @State private var rows = Rows()
     private static let end = "end"
     private var place: String { ChatStore.place(chat.id, thread) }
     private var talk: [Message] { store.messages[place] ?? [] }
@@ -83,6 +86,13 @@ struct Transcript: View {
     }
 
     private var replying: [Member] { chat.replying(in: thread, at: store.now()) }
+
+    init(store: ChatStore, chat: Chat, thread: Message.ID? = nil, underHeader: Binding<Bool>? = nil) {
+        self.store = store; self.chat = chat; self.thread = thread; self.underHeader = underHeader
+        // Said from the start. Otherwise the store hears that you are at the end, and marks as read what you haven't seen.
+        let reading = store.readingAt[ChatStore.place(chat.id, thread)]
+        _goesOn = State(initialValue: reading); _atBottom = State(initialValue: reading == nil); _follows = State(initialValue: reading == nil)
+    }
 
     var body: some View {
         let talk = talk
@@ -109,6 +119,7 @@ struct Transcript: View {
                         .id(message.id)
                         // It comes in by itself, below, also while something after it moves.
                         .transition(.identity)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.page)) } action: { rows.frames[message.id] = $0 }
                         .modifier(Arriving(at: store.arrival?.id == message.id ? store.arrival?.at : nil))
                     }
                     if let seen = seenBy, !seen.isEmpty {
@@ -127,21 +138,30 @@ struct Transcript: View {
                     }
                     Color.clear.frame(height: 12).id(Self.end)
                 }
+                .coordinateSpace(.named(Self.page))
                 .padding(.horizontal, 16)
                 .animation(motion.quick, value: replying.map(\.id) + newReplies.map(\.id))
             }
-            .defaultScrollAnchor(.bottom)
+            .defaultScrollAnchor(goesOn == nil ? .bottom : .top)
             // A short thread starts under its title.
             .defaultScrollAnchor(thread == nil ? .bottom : .top, for: .alignment)
             .defaultScrollAnchor(follows ? .bottom : nil, for: .sizeChanges)
             .scrollDismissesKeyboard(.interactively)
-            .onScrollGeometryChange(for: Bool.self, of: Self.isAtEnd) { _, now in atBottom = now }
+            // Before the messages are there, nothing is at the end.
+            .onScrollGeometryChange(for: Bool?.self) { $0.contentSize.height > 0 ? Self.isAtEnd($0) : nil } action: { _, now in if let now { atBottom = now } }
             .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { _, now in underHeader?.wrappedValue = now }
             .onScrollGeometryChange(for: [CGFloat].self) { [$0.contentSize.height, $0.containerSize.height, $0.contentInsets.bottom] } action: { _, _ in
-                if follows { proxy.scrollTo(Self.end, anchor: .bottom) }
+                if follows { proxy.scrollTo(Self.end, anchor: .bottom) } else if let goesOn { proxy.scrollTo(goesOn.message, anchor: UnitPoint(x: 0, y: goesOn.at)) }
             }
             .onScrollPhaseChange { _, now, scroll in
-                if now == .idle { follows = Self.isAtEnd(scroll.geometry) } else if now == .interacting { follows = false }
+                if now == .idle {
+                    // A new screen says this once before you have touched it.
+                    guard goesOn == nil else { return }
+                    follows = Self.isAtEnd(scroll.geometry); store.readingAt[place] = follows ? nil : reading(scroll.geometry)
+                } else {
+                    goesOn = nil
+                    if now == .interacting { follows = false }
+                }
             }
             .onChange(of: atBottom, initial: true) { _, now in store.scrolled(toBottom: now, in: place) }
             .onChange(of: talk.last?.id) { before, _ in
@@ -166,6 +186,19 @@ struct Transcript: View {
                 }.animation(motion.quick, value: atBottom)
             }
         }
+    }
+
+    /// Where the messages are on the page. It changes when they are laid out, not while you scroll.
+    @MainActor private final class Rows { var frames: [Message.ID: CGRect] = [:] }
+    private static let page = "page"
+    /// The first message that shows whole, or else the one that shows most. The same point of it goes to the same point of the screen, however its lines break.
+    private func reading(_ g: ScrollGeometry) -> ChatStore.Reading? {
+        let top = g.contentOffset.y + g.contentInsets.top, screen = g.containerSize.height
+        func shows(_ row: CGRect) -> CGFloat { min(row.maxY, screen) - max(row.minY, 0) }
+        let shown = talk.compactMap { m in rows.frames[m.id].map { (id: m.id, row: $0.offsetBy(dx: 0, dy: -top)) } }.filter { shows($0.row) > 0 }
+        guard let it = shown.first(where: { $0.row.minY >= 0 && $0.row.maxY <= screen }) ?? shown.max(by: { shows($0.row) < shows($1.row) }) else { return nil }
+        let room = screen - it.row.height
+        return .init(message: it.id, at: abs(room) < 1 ? 0 : min(max(it.row.minY / room, 0), 1))
     }
 
     private static func isAtEnd(_ g: ScrollGeometry) -> Bool { g.contentOffset.y + g.contentInsets.top + g.containerSize.height >= g.contentSize.height - 12 }
