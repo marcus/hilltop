@@ -245,7 +245,12 @@ func FormatLink(server string, secret []byte) string {
 func ParseLink(link string) (server string, secret []byte, err error) {
 	bad := errors.New("this is not a Hilltop link")
 	u, e := url.Parse(strings.TrimSpace(link))
-	if e != nil || !strings.HasSuffix(u.Path, "/join") || u.RawQuery != "" || u.User != nil {
+	if e != nil {
+		return "", nil, bad
+	}
+	// A link copied from a browser's address bar can come back as /join/#… once the page has loaded.
+	u.Path = strings.TrimSuffix(u.Path, "/")
+	if !strings.HasSuffix(u.Path, "/join") || u.RawQuery != "" || u.User != nil {
 		return "", nil, bad
 	}
 	secret, e = base64.RawURLEncoding.DecodeString(u.Fragment)

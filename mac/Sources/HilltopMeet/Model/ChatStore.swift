@@ -691,8 +691,9 @@ public final class ChatStore {
     }
 
     /// Finds the link in what was sent, which may have words around it. The web page can also wrap one in the app's own scheme. Anything else is ignored.
+    /// A link copied from a browser's address bar can have a slash before the #.
     public nonisolated static func link(in text: String) -> String? {
-        guard let found = text.range(of: ##"https?://[^\s<>"#?]*/join#[A-Za-z0-9_-]+"##, options: .regularExpression) else { return nil }
+        guard let found = text.range(of: ##"https?://[^\s<>"#?]*/join/?#[A-Za-z0-9_-]+"##, options: .regularExpression) else { return nil }
         return String(text[found])
     }
 
