@@ -124,6 +124,10 @@ public final class ChatStore {
     private var reloadAgain: Set<Chat.ID> = []
     /// The conversations that are scrolled up, by `place`. Only the view knows: when you come straight back, it can be the one you left, where you left it.
     @ObservationIgnored private var scrolledUp: Set<String> = []
+    /// A message you were reading further up, and the point of the screen it was at, from 0 at the top to 1 at the bottom.
+    struct Reading: Equatable { let message: Message.ID, at: CGFloat }
+    /// Where you were reading in the open chat and its thread, by `place`. An iPad draws both again when its window gets another layout, and they go on from here.
+    @ObservationIgnored var readingAt: [String: Reading] = [:]
     var atBottom: Bool { selection.map { !scrolledUp.contains($0) } ?? true }
     var threadAtBottom: Bool { openPlace.map { !scrolledUp.contains($0) } ?? true }
     /// A thread on its way to the screen. Nothing in it has been read yet.
@@ -504,6 +508,7 @@ public final class ChatStore {
     }
 
     private func opened() {
+        readingAt = [:]; if restsOnList { writing = nil }
         problem = nil; adding = nil; viewing = nil
         if let late = selection.flatMap({ files.untold.removeValue(forKey: $0) }) { problem = late.why; problemThread = late.thread }
         arrival = nil; lastDelivery = nil
@@ -539,7 +544,7 @@ public final class ChatStore {
 
     private func enter() {
         guard let place = openPlace, let chat = selection else { return }
-        newFrom[place] = nil; entering = place
+        newFrom[place] = nil; readingAt[place] = nil; entering = place
         // The message you point at is there at once.
         if messages[place] == nil, let first = messages[chat]?.first(where: { $0.id == thread }) { messages[place] = [first] }
         Task { await reload(place) }

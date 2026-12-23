@@ -50,9 +50,9 @@ struct PhoneComposer: View {
                 ComposerTray(store: store, place: place).dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 HStack(alignment: .bottom, spacing: 0) {
                     if inOneRow { AddFiles(store: store, place: place) }
-                    GrowingText(text: text, now: { text.wrappedValue }, mention: $mention, completion: $completion, label: label, takesKeyboard: thread != nil && store.replying == thread, hasRow: hasRow,
+                    GrowingText(text: text, now: { text.wrappedValue }, mention: $mention, completion: $completion, label: label, takesKeyboard: store.writing == place || thread != nil && store.replying == thread, hasRow: hasRow,
                                 theme: theme, writing: writing, box: box, onSend: send, onPaste: paste,
-                                onFocus: { isWriting = $0 }, onLink: { link = $0 })
+                                onFocus: focused, onLink: { link = $0 })
                         .overlay(alignment: .topLeading) {
                             if text.wrappedValue.isEmpty, !writing.inBlock { Text(label).foregroundStyle(Color(theme.secondary)).padding(.top, GrowingText.inset).allowsHitTesting(false).accessibilityHidden(true) }
                         }
@@ -100,6 +100,12 @@ struct PhoneComposer: View {
                 .frame(width: 46, height: 46).contentShape(Rectangle())
         }
         .buttonStyle(PressFeedback()).disabled(isEmpty).accessibilityLabel("Send")
+    }
+
+    /// An iPad draws the box again when its window gets another layout. The new one takes the keyboard if this one had it.
+    private func focused(_ now: Bool) {
+        isWriting = now
+        if now { store.writing = place } else if store.writing == place { store.writing = nil }
     }
 
     private func answer(_ address: String?, keep: Bool = false) {
