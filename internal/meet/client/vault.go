@@ -462,6 +462,68 @@ func (c *Client) snapshotVault(acc *AccountState) (*Vault, error) {
 	return v, err
 }
 
+// seatPersonTx puts the person at each seat of their account. Every signed-in
+// device shares those seats and speaks from them as the person, so none stays
+// only an agent's. A seat can come here as one, from an agent that joined on its
+// own before signing in, and 0.15.7 and earlier left some that way after moving
+// the agent to the person's seat. Without an account it changes nothing.
+func seatPersonTx(tx *sql.Tx) error {
+	acc, err := loadAccountTx(tx)
+	if err != nil || acc == nil {
+		return err
+	}
+	name, icon := acc.Name, acc.Icon
+	if name == "" {
+		tx.QueryRow(`SELECT value FROM config WHERE key='name'`).Scan(&name)
+	}
+	rows, err := tx.Query(`SELECT `+chatCols+` FROM chats WHERE state=? AND ((person='' AND ?<>'') OR (person<>'' AND EXISTS(
+		SELECT 1 FROM members m WHERE m.chat=chats.id AND m.seat=chats.seat AND m.card<>'' AND COALESCE(json_extract(m.card,'$.person'),'')='')))`, Active, name)
+	if err != nil {
+		return err
+	}
+	var chats []*chatRow
+	for rows.Next() {
+		ch, err := scanChat(rows)
+		if err != nil {
+			rows.Close()
+			return err
+		}
+		chats = append(chats, ch)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, ch := range chats {
+		sitDownTx(tx, ch.ID, name, icon)
+		if err := saveOwnCard(tx, ch); err != nil {
+			return err
+		}
+		if err := enqueueCardSeat(tx, ch.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// sitDownTx puts a person at this installation's seat in a chat, if only agents
+// sat there.
+func sitDownTx(tx *sql.Tx, chat, person, icon string) {
+	if person != "" {
+		tx.Exec(`UPDATE chats SET person=?, owner='', icon=? WHERE id=? AND person=''`, person, icon, chat)
+	}
+}
+
+// onlyAgentsAt reports whether a seat's card, as last heard, names agents and
+// no person.
+func (c *Client) onlyAgentsAt(chat, seat string) bool {
+	var raw string
+	var card Card
+	return c.Store.View(func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT card FROM members WHERE chat=? AND seat=?`, chat, seat).Scan(&raw)
+	}) == nil && json.Unmarshal([]byte(raw), &card) == nil && card.Person == "" && len(card.Agents) > 0
+}
+
 // applyVault reconciles a merged Vault into the local SQLite profile and
 // returns whether the active chat set changed (so Listen can resubscribe).
 // expectAccID / expectDevID guard against mixing state across a sign-out and
@@ -749,7 +811,10 @@ func (c *Client) applyVault(v *Vault, vaultVer int64, expectAccID, expectDevID s
 		if vaultVer > acc.VaultVer {
 			acc.VaultVer = vaultVer
 		}
-		return saveAccountTx(tx, acc)
+		if err := saveAccountTx(tx, acc); err != nil {
+			return err
+		}
+		return seatPersonTx(tx)
 	})
 	for _, d := range removeDirs {
 		os.RemoveAll(d)

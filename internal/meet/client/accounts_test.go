@@ -1237,3 +1237,298 @@ func TestDeleteAccountWipesOnlyAfterServerSuccess(t *testing.T) {
 		t.Fatalf("recreating username robin failed: %v", err)
 	}
 }
+
+// justins is a chat Marcus started, with Justin in it on one computer and
+// Justin's agent Sorrel, which joined with its own link, on another.
+func justins(t *testing.T) (home string, marcus, mac, studio *Client, chat string) {
+	t.Helper()
+	srv, _ := newAccountServer(t)
+	marcus, mac, studio = newClientAt(t, srv.URL), newClientAt(t, srv.URL), newClientAt(t, srv.URL)
+	chat = must(marcus.Start(ctx, "Tiny Kart", "Marcus", "", "")).ID
+	must(mac.Join(ctx, must(marcus.Invite(ctx, chat, "all", "")).URL, "Justin", "", "bird-3"))
+	must(studio.Join(ctx, must(mac.Invite(ctx, chat, "all", "")).URL, "", "Sorrel", ""))
+	must(mac.Send(ctx, chat, "", "From the Mac", ""))
+	return srv.URL, marcus, mac, studio, chat
+}
+
+func signUp(t *testing.T, c *Client, server string) {
+	t.Helper()
+	must(c.CreateAccount(ctx, CreateAccountOptions{Username: "justin", Password: "pw", Server: server, DeviceName: "First", KDF: &fastKDF}))
+}
+
+func signIn(t *testing.T, c *Client, server string) *SignInResult {
+	t.Helper()
+	return must(c.SignIn(ctx, SignInOptions{Username: "justin", Password: "pw", Server: server, DeviceName: "Second"}))
+}
+
+// justinSits checks that c holds the seat as Justin's, and says so to others.
+func justinSits(t *testing.T, c *Client, chat, seat string) {
+	t.Helper()
+	ch := must(c.Store.Chat(chat))
+	if ch.Seat != seat || ch.Person != "Justin" || ch.Owner != "" {
+		t.Fatalf("seat %.8s (want %.8s), person %q, owner %q", ch.Seat, seat, ch.Person, ch.Owner)
+	}
+	var raw string
+	var card Card
+	c.Store.View(func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT card FROM members WHERE chat=? AND seat=?`, chat, seat).Scan(&raw)
+	})
+	if json.Unmarshal([]byte(raw), &card); card.Person != "Justin" || card.Owner != "" {
+		t.Fatalf("own card: %s", raw)
+	}
+}
+
+// everyoneSeesJustin syncs each client and checks how the seat reads there.
+func everyoneSeesJustin(t *testing.T, chat, seat string, cs ...*Client) {
+	t.Helper()
+	for i, c := range cs {
+		c.Sync(ctx, "")
+		person, agent := false, false
+		for _, m := range must(c.Members(chat)) {
+			if strings.Contains(m.Label, "Marcus's agent") {
+				t.Errorf("client %d: member %q", i, m.Label)
+			}
+			if m.Seat == seat && m.State == "in" {
+				person = person || (m.Kind == "person" && m.Label == "Justin")
+				agent = agent || (m.Agent == "Sorrel" && m.Label == "Sorrel (Justin's agent)")
+			}
+		}
+		if !person || !agent {
+			t.Errorf("client %d: Justin %v, Sorrel %v in %+v", i, person, agent, must(c.Members(chat)))
+		}
+		joined := false
+		for _, m := range must(c.Messages(chat, 0, 100, "")) {
+			if strings.Contains(m.Text, "Marcus's agent") || (m.From != nil && strings.Contains(m.From.Label, "Marcus's agent")) {
+				t.Errorf("client %d: line %q from %+v", i, m.Text, m.From)
+			}
+			joined = joined || (m.Kind == "joined" && strings.HasPrefix(m.Text, "Justin joined"))
+		}
+		if !joined {
+			t.Errorf("client %d: no line says Justin joined", i)
+		}
+	}
+}
+
+// bothSpeak checks who a message is from by default and with the agent named.
+func bothSpeak(t *testing.T, c *Client, chat string) {
+	t.Helper()
+	if m := must(c.Send(ctx, chat, "", "It's me", "")); m.From.Agent != "" || m.From.Label != "Justin" {
+		t.Fatalf("Justin's message is from %+v", m.From)
+	}
+	if m := must(c.Send(ctx, chat, "Sorrel", "And me", "")); m.From.Label != "Sorrel (Justin's agent)" {
+		t.Fatalf("Sorrel's message is from %+v", m.From)
+	}
+}
+
+func TestSigningInWhereOnlyAnAgentSat(t *testing.T) {
+	for name, earlier := range map[string]bool{"agent joined later": false, "agent's clock is behind": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			home, marcus, mac, studio, chat := justins(t)
+			seat, agentSeat := must(mac.Store.Chat(chat)).Seat, must(studio.Store.Chat(chat)).Seat
+			if earlier {
+				studio.Store.Update(func(tx *sql.Tx) error {
+					_, err := tx.Exec(`UPDATE chats SET created=created-3600000`)
+					return err
+				})
+			}
+			signUp(t, mac, home)
+			if res := signIn(t, studio, home); res.MergedChats != 1 {
+				t.Fatalf("%+v", res)
+			}
+			justinSits(t, studio, chat, seat)
+			bothSpeak(t, studio, chat)
+			everyoneSeesJustin(t, chat, seat, studio, mac, marcus)
+			justinSits(t, mac, chat, seat)
+			for _, m := range must(marcus.Members(chat)) {
+				if m.Seat == agentSeat && m.State == "in" {
+					t.Error("the agent's old seat is still in the chat")
+				}
+			}
+		})
+	}
+}
+
+// The agent's seat joined first, by the server's own order.
+func TestAPersonsSeatIsKeptOverAnEarlierAgents(t *testing.T) {
+	for name, agentFirst := range map[string]bool{"person has the account": false, "agent has the account": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			srv, _ := newAccountServer(t)
+			marcus, mac, studio := newClientAt(t, srv.URL), newClientAt(t, srv.URL), newClientAt(t, srv.URL)
+			chat := must(marcus.Start(ctx, "Tiny Kart", "Marcus", "", "")).ID
+			must(studio.Join(ctx, must(marcus.Invite(ctx, chat, "all", "")).URL, "", "Sorrel", ""))
+			must(mac.Join(ctx, must(marcus.Invite(ctx, chat, "all", "")).URL, "Justin", "", ""))
+			seat := must(mac.Store.Chat(chat)).Seat
+			first, second := mac, studio
+			if agentFirst {
+				first, second = studio, mac
+			}
+			signUp(t, first, srv.URL)
+			signIn(t, second, srv.URL)
+			first.Sync(ctx, "")
+			justinSits(t, mac, chat, seat)
+			justinSits(t, studio, chat, seat)
+			bothSpeak(t, studio, chat)
+		})
+	}
+}
+
+// The device with only an agent has the account, and hears from the vault that
+// another seat is kept.
+func TestTheVaultMovesAnAgentToItsPersonsSeat(t *testing.T) {
+	t.Parallel()
+	home, marcus, mac, studio, chat := justins(t)
+	seat := must(mac.Store.Chat(chat)).Seat
+	signUp(t, studio, home)
+	if ch := must(studio.Store.Chat(chat)); ch.Person != "" {
+		t.Fatalf("nobody has said who they are, yet the seat is %q's", ch.Person)
+	}
+	signIn(t, mac, home)
+	if ch := must(studio.Store.Chat(chat)); ch.Seat == seat {
+		t.Fatal("moved before hearing of it")
+	}
+	must(studio.SyncVault(ctx)) // applies the vault and nothing else
+	justinSits(t, studio, chat, seat)
+	bothSpeak(t, studio, chat)
+	everyoneSeesJustin(t, chat, seat, studio, mac, marcus)
+}
+
+// An agent's seat in a chat the person isn't in anywhere else becomes theirs too.
+func TestAnAgentsOwnChatIsThePersonsOnceSignedIn(t *testing.T) {
+	t.Parallel()
+	home, marcus, _, studio, chat := justins(t)
+	phone := newClientAt(t, home)
+	must(phone.SetName("Justin"))
+	signUp(t, phone, home)
+	seat := must(studio.Store.Chat(chat)).Seat
+	signIn(t, studio, home)
+	phone.Sync(ctx, "")
+	justinSits(t, studio, chat, seat)
+	justinSits(t, phone, chat, seat)
+	must(phone.Send(ctx, chat, "", "From the phone", ""))
+	marcus.Sync(ctx, "")
+	if last := must(marcus.Chat(chat)).Last; last.From.Label != "Justin" {
+		t.Fatalf("Marcus sees it from %+v", last.From)
+	}
+}
+
+// damaged leaves studio, and the seat's card on the server, as 0.15.7 did after
+// signing in where only an agent sat.
+func damaged(t *testing.T) (marcus, mac, studio *Client, chat, seat string) {
+	t.Helper()
+	home, marcus, mac, studio, chat := justins(t)
+	seat = must(mac.Store.Chat(chat)).Seat
+	signUp(t, mac, home)
+	signIn(t, studio, home)
+	mac.Sync(ctx, "")
+	studio.Sync(ctx, "")
+	bad, _ := json.Marshal(Card{Owner: "Justin", Agents: []string{"Sorrel"}})
+	ch := must(studio.Store.Chat(chat))
+	sealed := must(studio.seal(ch, proto.ForCard, "", bad))
+	var put proto.PutSeatResponse
+	if err := studio.in(ctx, ch, "PUT", "/seat", proto.PutSeat{Card: &sealed, On: &ch.SeatVer}, &put); err != nil {
+		t.Fatal(err)
+	}
+	var st proto.StateResponse
+	if err := studio.in(ctx, ch, "GET", "/state", nil, &st); err != nil {
+		t.Fatal(err)
+	}
+	if err := studio.Store.Update(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`UPDATE members SET card=? WHERE chat=? AND seat=?`, string(bad), chat, seat); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`UPDATE chats SET person='', owner='Justin', icon='', rev=?, seat_ver=?, card_dirty=0`, st.Rev, put.Ver)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	marcus.Sync(ctx, "")
+	if !slices.ContainsFunc(must(marcus.Members(chat)), func(m Member) bool { return m.Label == "Sorrel (Marcus's agent)" }) {
+		t.Fatalf("not damaged as it was: %+v", must(marcus.Members(chat)))
+	}
+	return
+}
+
+func TestASeatThatLostItsPersonIsPutRight(t *testing.T) {
+	t.Run("by syncing", func(t *testing.T) {
+		t.Parallel()
+		marcus, mac, studio, chat, seat := damaged(t)
+		studio.Sync(ctx, "")
+		justinSits(t, studio, chat, seat)
+		bothSpeak(t, studio, chat)
+		everyoneSeesJustin(t, chat, seat, studio, mac, marcus)
+	})
+	// Each command opens the profile, so the first message after an update is
+	// already the person's, even without a connection.
+	t.Run("by opening the profile", func(t *testing.T) {
+		t.Parallel()
+		_, _, studio, chat, seat := damaged(t)
+		dir := studio.Store.Dir()
+		studio.Store.Close()
+		store := must(OpenProfile(dir))
+		t.Cleanup(func() { store.Close() })
+		again := New(store)
+		again.Local = true
+		justinSits(t, again, chat, seat)
+		bothSpeak(t, again, chat)
+	})
+	// The other device never lost the person, and may be the first to update.
+	t.Run("by the person's other device", func(t *testing.T) {
+		t.Parallel()
+		marcus, mac, _, chat, seat := damaged(t)
+		mac.Sync(ctx, "")
+		justinSits(t, mac, chat, seat)
+		everyoneSeesJustin(t, chat, seat, mac, marcus)
+	})
+	// A change waiting to be sent must not carry the damage along.
+	t.Run("with a change waiting", func(t *testing.T) {
+		t.Parallel()
+		marcus, mac, studio, chat, seat := damaged(t)
+		studio.Store.Update(func(tx *sql.Tx) error { return enqueueCardSeat(tx, chat) })
+		studio.Sync(ctx, "")
+		justinSits(t, studio, chat, seat)
+		everyoneSeesJustin(t, chat, seat, studio, mac, marcus)
+	})
+}
+
+// A card waiting to go out from a seat that lost its person takes the one the
+// server has, with no name known here.
+func TestAWaitingCardKeepsTheServersPerson(t *testing.T) {
+	t.Parallel()
+	_, marcus, mac, _, chat := justins(t)
+	seat := must(mac.Store.Chat(chat)).Seat
+	mac.Store.Update(func(tx *sql.Tx) error {
+		tx.Exec(`UPDATE chats SET person='', owner='Justin', seat_ver=-1`)
+		return enqueueCardSeat(tx, chat)
+	})
+	mac.Sync(ctx, chat)
+	justinSits(t, mac, chat, seat)
+	marcus.Sync(ctx, chat)
+	if !slices.ContainsFunc(must(marcus.Members(chat)), func(m Member) bool { return m.Seat == seat && m.Label == "Justin" && m.Icon == "bird-3" }) {
+		t.Fatalf("%+v", must(marcus.Members(chat)))
+	}
+}
+
+func TestAnAgentOnItsOwnStaysOne(t *testing.T) {
+	t.Parallel()
+	_, marcus, _, studio, chat := justins(t)
+	seat := must(studio.Store.Chat(chat)).Seat
+	must(studio.Send(ctx, chat, "", "Hello", ""))
+	dir := studio.Store.Dir()
+	studio.Store.Close()
+	store := must(OpenProfile(dir))
+	t.Cleanup(func() { store.Close() })
+	studio = New(store)
+	studio.Sync(ctx, "")
+	if m := must(studio.Send(ctx, chat, "", "Hello again", "")); m.From.Agent != "Sorrel" || m.From.Label != "Sorrel (Justin's agent)" {
+		t.Fatalf("from %+v", m.From)
+	}
+	if ch := must(studio.Store.Chat(chat)); ch.Seat != seat || ch.Person != "" || ch.Owner != "Justin" || ch.CardDirty != 0 {
+		t.Fatalf("person %q, owner %q, card changes %d", ch.Person, ch.Owner, ch.CardDirty)
+	}
+	marcus.Sync(ctx, "")
+	if last := must(marcus.Chat(chat)).Last; last.From.Label != "Sorrel (Justin's agent)" {
+		t.Fatalf("Marcus sees it from %+v", last.From)
+	}
+}

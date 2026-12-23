@@ -116,6 +116,7 @@ func (c *Client) Sync(ctx context.Context, chat string) (offline bool) {
 		} else if refusal(err) == proto.ErrDeviceRemoved {
 			return false
 		}
+		c.Store.Update(seatPersonTx)
 		c.claimUnclaimedChats(ctx)
 		if _, err := c.rotatePendingCredentials(ctx); refusal(err) == proto.ErrDeviceRemoved {
 			return false
@@ -434,6 +435,20 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 		if err := tx.QueryRow(`SELECT rev, epoch, card_dirty FROM chats WHERE id=?`, ch.ID).Scan(&rev, &epoch, &cardDirty); err != nil {
 			return err
 		}
+		// Whether a person sits at this seat is settled even by an answer that
+		// says nothing new, since this version may be the first to look.
+		var own *Card
+		if st.Rev >= rev && (epoch == "" || st.Epoch == epoch) {
+			for _, s := range seats {
+				var rc Card
+				if s.ID == ch.Seat && s.card != "" && json.Unmarshal([]byte(s.card), &rc) == nil {
+					if err := settlePersonTx(tx, ch.ID, ch.Seat, &rc); err != nil {
+						return err
+					}
+					own = &rc
+				}
+			}
+		}
 		// One that says nothing new is dropped too, so that a chat where
 		// nothing happens writes nothing and tells no app to look again.
 		if st.Rev <= rev || (epoch != "" && st.Epoch != epoch) {
@@ -455,11 +470,8 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 						return err
 					}
 				}
-				if !signedIn && cardDirty == 0 && s.card != "" {
-					var rc Card
-					if json.Unmarshal([]byte(s.card), &rc) == nil {
-						syncRemoteOwnCardTx(tx, ch.ID, ch.Seat, &rc)
-					}
+				if !signedIn && cardDirty == 0 && own != nil {
+					syncRemoteOwnCardTx(tx, ch.ID, ch.Seat, own)
 				}
 				continue
 			}
@@ -734,6 +746,9 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 				}
 			}
 			if remoteCard != nil {
+				if err := settlePersonTx(tx, row.ID, row.Seat, remoteCard); err != nil {
+					return err
+				}
 				if !includeCard {
 					syncRemoteOwnCardTx(tx, row.ID, row.Seat, remoteCard)
 				} else {
@@ -767,6 +782,7 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 			if err != nil {
 				return err
 			}
+			sendCard, cardVer = ch.CardDirty > 0, ch.CardDirty // the server's card may need putting right
 		}
 
 		var card, marker []byte
@@ -831,6 +847,38 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 		}
 	}
 	return fail(proto.ErrStale, "Could not update seat state after several concurrent edits.")
+}
+
+// settlePersonTx makes this seat's card here and the one from the server, rc,
+// agree that a person sits there when either says so. Someone who sits down
+// stays, so a card without them comes from a version that lost track, and is
+// put right on the server too. A seat where both name only agents is left alone.
+func settlePersonTx(tx *sql.Tx, chatID, seatID string, rc *Card) error {
+	ch, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=? AND seat=?`, chatID, seatID))
+	if err == sql.ErrNoRows {
+		return nil // this chat has another seat here by now
+	}
+	if err != nil {
+		return err
+	}
+	switch {
+	case ch.Person == "" && rc.Person != "":
+		sitDownTx(tx, chatID, rc.Person, rc.Icons[""])
+		touch(tx, chatID)
+		return saveOwnCard(tx, ch)
+	case ch.Person != "" && rc.Person == "":
+		rc.Person, rc.Owner = ch.Person, ""
+		if ch.Icon != "" {
+			if rc.Icons == nil {
+				rc.Icons = map[string]string{}
+			}
+			rc.Icons[""] = ch.Icon
+		}
+		if ch.CardDirty == 0 {
+			return enqueueCardSeat(tx, chatID)
+		}
+	}
+	return nil
 }
 
 // syncRemoteOwnCardTx adopts a shared seat's card from another device when

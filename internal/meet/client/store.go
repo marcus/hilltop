@@ -123,6 +123,12 @@ func OpenProfile(dir string) (Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("cannot prepare the profile: %w", err)
 	}
+	// Before anything is sent from a seat that an earlier version left without
+	// its person.
+	if err := s.Update(seatPersonTx); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("cannot prepare the profile: %w", err)
+	}
 	return s, nil
 }
 

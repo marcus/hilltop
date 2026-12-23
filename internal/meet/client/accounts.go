@@ -1,6 +1,7 @@
 package client
 
 import (
+	"cmp"
 	"context"
 	"crypto/ecdh"
 	"crypto/rand"
@@ -974,6 +975,10 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 		switch {
 		case localProbe.reached && remoteProbe.reached && localProbe.alive != remoteProbe.alive:
 			localEarlier = localProbe.alive
+		case (lc.Person == "") != c.onlyAgentsAt(lc.ID, rc.Seat):
+			// Whoever joined first, the seat the person sits at is the one to
+			// keep. Agents move to it.
+			localEarlier = lc.Person != ""
 		case localProbe.reached && remoteProbe.reached && localProbe.joined > 0 && remoteProbe.joined > 0 && localProbe.joined != remoteProbe.joined:
 			localEarlier = localProbe.joined < remoteProbe.joined
 		default:
@@ -1071,6 +1076,9 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 				}
 				tx.Exec(`UPDATE chats SET server=?, key=?, key_number=?, seat=?, seat_private=?, credential=?, title=?, cursor=0, from_pos=0, rev=-1, epoch='', eldest='', state=?, created=?, seat_ver=-1, card_dirty=0, changed=changed+1 WHERE id=?`,
 					rc.Server, rc.Key, max(rc.KeyNumber, 1), rc.Seat, rc.SeatPrivate, cred, rc.Title, Active, rc.Created, lc.ID)
+				// Only agents may have sat at the seat given up here. The person
+				// sits at this one. The card goes out before the vault is applied.
+				sitDownTx(tx, lc.ID, cmp.Or(remoteVault.Name, acc.Name), cmp.Or(remoteVault.Icon, acc.Icon))
 				if ch, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=?`, lc.ID)); err == nil {
 					for _, a := range localAgentsList {
 						ins, _ := tx.Exec(`INSERT OR IGNORE INTO agents(chat, name, icon, mode, wake_cursor, join_wake, device_id, device_name) VALUES(?,?,?,?,0,0,?,?)`,
