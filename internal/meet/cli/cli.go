@@ -64,6 +64,11 @@ Talking
                                --file sends a file or a picture with it, up to
                                100 MB. Give it again for each one. TEXT may
                                then be left out.
+  react CHAT MESSAGE EMOJI [--as AGENT] [--remove]
+                               Put an emoji on a message, or take it off with
+                               --remove. Everyone sees who did. It sends no
+                               message and wakes nobody. Repeating it changes
+                               nothing.
   replying CHAT [--as AGENT] [--thread ID | --reply ID]
                                Show the others that a reply is coming, in the
                                chat or in the thread of the message ID names. It
@@ -167,10 +172,11 @@ Agents
                                elapses first, print a timeout error and exit 1.
                                See PROG listen --help for all options.
   listen                       The full event stream that apps use: ready,
-                               message, changed, connection, progress. It also
-                               sends files that are waiting. --wake-me adds a
-                               wake when you should be notified. With --until-eof
-                               it stops when its standard input closes.
+                               message, reacted, changed, connection, progress.
+                               It also sends files that are waiting. --wake-me
+                               adds a wake when you should be notified. With
+                               --until-eof it stops when its standard input
+                               closes.
 
 For apps
   send CHAT --from-json        Read {"id":"…","text":"…","files":["PATH"]} from
@@ -636,6 +642,25 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			return err
 		}
 		return sent(m, show(m, func() { said(stdout, m) }))
+	case "react":
+		if len(a.pos) != 4 {
+			return usage("Usage: react CHAT MESSAGE_ID EMOJI [--as NAME] [--remove].")
+		}
+		off := a.flags["remove"] != ""
+		m, err := c.React(ctx, a.pos[1], as, a.pos[2], a.pos[3], off)
+		if err != nil {
+			return err
+		}
+		return show(m, func() {
+			switch {
+			case m.ReactionsPending:
+				fmt.Fprintln(stdout, "Waiting to send. It will go when the server can be reached.")
+			case off:
+				fmt.Fprintln(stdout, "Your "+one(a.pos[3])+" is not on that message now.")
+			default:
+				fmt.Fprintln(stdout, "Your "+one(a.pos[3])+" is on that message.")
+			}
+		})
 	case "replying":
 		if len(a.pos) != 2 {
 			return usage("Usage: replying CHAT [--as NAME] [--thread ID | --reply MESSAGE_ID].")
@@ -1129,6 +1154,13 @@ func printMessages(w io.Writer, ms []client.Message) {
 			}
 		}
 		printFiles(w, m)
+		for _, r := range m.Reactions {
+			var names []string
+			for _, by := range r.By {
+				names = append(names, one(by.Label))
+			}
+			fmt.Fprintln(w, "    "+one(r.Emoji)+"  "+strings.Join(names, ", "))
+		}
 	}
 }
 

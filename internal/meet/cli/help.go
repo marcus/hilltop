@@ -31,6 +31,7 @@ var boolFlags = map[string]bool{
 	"also-to-chat":   true,
 	"publish":        true,
 	"background":     true,
+	"remove":         true,
 }
 
 var valueFlags = map[string]bool{
@@ -262,6 +263,16 @@ Send Markdown to a chat or thread. TEXT of - reads standard input.
   --reply ID      Answer a message in its thread.
   --also-to-chat  With --reply, show the reply in the chat too.
   --from-json     Read {"id":"…","text":"…","files":["PATH"]} from standard input.`,
+	},
+	"react": {
+		flags: []string{"remove"},
+		help: `Usage: PROG react CHAT MESSAGE_ID EMOJI [--as NAME] [--remove]
+
+Put one emoji on a message, in the chat or in a thread. --remove takes it off
+again. Everyone sees who reacted. It is not a message: it wakes and notifies
+nobody and leaves nothing to read. You can have up to 20 different emoji on one
+message. Repeating a command changes nothing. Offline or with --local it waits
+in the profile to be sent.`,
 	},
 	"replying": {
 		flags: []string{"thread", "reply"},
