@@ -538,7 +538,7 @@ func (c *Client) applyVault(v *Vault, vaultVer int64, expectAccID, expectDevID s
 		for id, remAt := range v.Removed {
 			var created int64
 			if tx.QueryRow(`SELECT created FROM chats WHERE id=?`, id).Scan(&created) == nil && remAt >= created {
-				for _, t := range []string{"entries", "members", "markers", "thread_markers", "agents", "links", "outbox", "uploads"} {
+				for _, t := range []string{"entries", "members", "markers", "thread_markers", "replying", "agents", "links", "outbox", "uploads"} {
 					tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, id)
 				}
 				tx.Exec(`DELETE FROM chats WHERE id=?`, id)
@@ -624,7 +624,7 @@ func (c *Client) applyVault(v *Vault, vaultVer int64, expectAccID, expectDevID s
 					continue
 				}
 				if endedState(localState) || vc.Created < localCreated || (vc.Created == localCreated && vc.Seat < localSeat) {
-					for _, t := range []string{"entries", "members", "markers", "thread_markers", "links", "outbox", "uploads"} {
+					for _, t := range []string{"entries", "members", "markers", "thread_markers", "replying", "links", "outbox", "uploads"} {
 						tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, id)
 					}
 					cred := vc.Credential
@@ -701,6 +701,7 @@ func (c *Client) applyVault(v *Vault, vaultVer int64, expectAccID, expectDevID s
 				if n, _ := res.RowsAffected(); n > 0 {
 					tx.Exec(`DELETE FROM markers WHERE chat=? AND member=? COLLATE NOCASE`, va.Chat, va.Name)
 					tx.Exec(`DELETE FROM thread_markers WHERE chat=? AND member=? COLLATE NOCASE`, va.Chat, va.Name)
+					tx.Exec(`DELETE FROM replying WHERE chat=?1 AND seat=(SELECT seat FROM chats WHERE id=?1) AND member=?2 COLLATE NOCASE`, va.Chat, va.Name)
 					if ch, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=?`, va.Chat)); err == nil {
 						saveOwnCard(tx, ch)
 					}

@@ -53,7 +53,9 @@ type Member struct {
 	CanRemove  bool   `json:"can_remove,omitempty"` // this installation may remove them
 	DeviceID   string `json:"device_id,omitempty"`  // which device runs this agent (when signed in)
 	DeviceName string `json:"device_name,omitempty"`
-	marks      marks
+	// Replying is where they have said a reply is coming, while it still is.
+	Replying []Replying `json:"replying,omitempty"`
+	marks    marks
 }
 
 type Author struct {
@@ -117,6 +119,7 @@ type roster struct {
 	cards        map[string]Card
 	rows         []memberRow
 	agentDevices map[string][2]string // lower agent name -> [device_id, device_name]
+	replying     map[Ref][]Replying
 }
 
 type memberRow struct {
@@ -152,6 +155,9 @@ func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
 		r.rows = append(r.rows, m)
 	}
 	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if r.replying, err = c.coming(tx, ch.ID); err != nil {
 		return nil, err
 	}
 	invitedBy := map[string]string{}
@@ -279,6 +285,11 @@ func (r *roster) members() []Member {
 				}
 			}
 			out = append(out, mem)
+		}
+	}
+	for i := range out {
+		if m := &out[i]; m.State == "in" {
+			m.Replying = r.replying[Ref{Seat: m.Seat, Agent: m.Agent}]
 		}
 	}
 	return out
@@ -667,7 +678,7 @@ func (c *Client) Forget(ref string) error {
 	}
 	defer os.RemoveAll(c.fileFolder(ch.ID))
 	return c.Store.Update(func(tx *sql.Tx) error {
-		for _, t := range []string{"entries", "members", "markers", "thread_markers", "agents", "links", "outbox", "uploads"} {
+		for _, t := range []string{"entries", "members", "markers", "thread_markers", "replying", "agents", "links", "outbox", "uploads"} {
 			tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, ch.ID)
 		}
 		c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {

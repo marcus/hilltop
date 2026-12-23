@@ -27,7 +27,7 @@ Opened, a seat's writings are:
 
 - **Entry body:** `{"kind":"message","agent":"Scout","text":"…","mentions":[{"seat":"…","agent":"…"}],"reply_to":"<entry id>","thread":"<entry id>","also_to_chat":true,"sent":<ms>}`. `agent` is empty when the seat's person wrote it. `thread` is the first message's ID, on that message and on every reply. `also_to_chat` is there only on a reply that shows in the chat as well. Other kinds are `title` (`title`), `agent` (`name`, `action` of `brought` or `dismissed`) and `pause` (`action` of `paused` or `resumed`). The latest `pause` says whether agents are paused. `attachments` lists its [files](#files). A reader skips kinds it does not know.
 - **Card:** `{"person":"Sam","owner":"","agents":["Scout"],"icons":{"":"bird-2","Scout":"comet-1"},"pause":{"on":true,"at":<ms>}}`. `owner` names whose agents these are when no person sits at the seat. Icon names are opaque. `pause` repeats the latest `pause` entry the seat knows of, with its time. Someone who can see no such entry, because they joined later, goes by the newest one on any card.
-- **Marker:** `{"":12,"Scout":15,"@":{"":{"chat":14,"threads":{"<entry id>":13}}}}`. Each member of the seat has read everything up to the position beside their name. Under `@`, which no name can contain, `chat` says how far they have read in the chat alone and `threads` how far in single threads, newest first and at most 200. Either is left out when it adds nothing.
+- **Marker:** `{"":12,"Scout":15,"@":{"":{"chat":14,"threads":{"<entry id>":13}}}}`. Each member of the seat has read everything up to the position beside their name. Under `@`, which no name can contain, `chat` says how far they have read in the chat alone and `threads` how far in single threads, newest first and at most 200. Either is left out when it adds nothing. Beside them, `replying` says that the member is writing a reply: `[{"after_pos":14,"at":<ms>},{"thread":"<entry id>","after_pos":13,"at":<ms>}]`, with at most one item for the chat and one for each thread, which goes by its first message’s ID. `after_pos` is how far the member had read there, their own messages included, and `at` is when they said it, by their own clock. A reader shows it only while the member has no message in that place after `after_pos`, `at` is within 75 seconds of the reader’s clock, and the reader first got it less than 75 seconds ago. The seat leaves out what is over when it next writes its marker. A reader skips fields it does not know.
 
 ## Links
 
@@ -163,7 +163,7 @@ A post or a join is pushed to every address in the chat but that of the device i
 {"chats": {"<chat>": {"epoch": "<the chat server's epoch>", "marker": {"": 12, "@": {"": {"threads": {"<entry id>": 13}}}}}}}
 ```
 
-`marker` has the form of a seat's [marker](#sealing-and-signing) with only the person's part. The background push is `{"aps": {"content-available": 1}, "sync": "read"}`. A device that gets it asks for the marks once, moves its person's markers forward where the epochs agree, and clears those notifications. It never moves an agent's markers, and it doesn't publish what it was told.
+`marker` has the form of a seat's [marker](#sealing-and-signing) with only the person's part, and never has `replying`. The background push is `{"aps": {"content-available": 1}, "sync": "read"}`. A device that gets it asks for the marks once, moves its person's markers forward where the epochs agree, and clears those notifications. It never moves an agent's markers, and it doesn't publish what it was told.
 
 ## Restores
 

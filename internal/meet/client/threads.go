@@ -48,11 +48,13 @@ const othersSQL = `AND kind='message' AND NOT (seat=@seat AND agent=@who) `
 
 // marks is how far one member has read. Read is everything up to a position.
 // Seen is the chat up to a position, which says nothing about replies that show
-// only in a thread. Threads is each thread up to a position.
+// only in a thread. Threads is each thread up to a position. Replying is where
+// they have said a reply is coming, only in a seat's marker on its way.
 type marks struct {
-	Read    int64            `json:"-"`
-	Seen    int64            `json:"chat,omitempty"`
-	Threads map[string]int64 `json:"threads,omitempty"`
+	Read     int64            `json:"-"`
+	Seen     int64            `json:"chat,omitempty"`
+	Threads  map[string]int64 `json:"threads,omitempty"`
+	Replying []replyingMark   `json:"replying,omitempty"`
 }
 
 // chat is how far a member has read the chat itself.
@@ -91,7 +93,7 @@ func sealedMarks(all map[string]marks) []byte {
 			}
 			m.Threads = kept
 		}
-		if m.Seen > 0 || len(m.Threads) > 0 {
+		if m.Seen > 0 || len(m.Threads) > 0 || len(m.Replying) > 0 {
 			more[who] = m
 		}
 	}
