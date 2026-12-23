@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// iOS's own emoji keyboard. No app can ask for it by itself, so a field nobody sees takes the keyboard and says that it wants emoji.
-/// Someone can still switch to letters there. The command says that those aren't emoji.
+/// Someone can still switch to letters there, or dictate. Those go nowhere, and the keyboard stays for an emoji.
 struct SystemEmoji: UIViewRepresentable {
     private static var mode: UITextInputMode? { UITextInputMode.activeInputModes.first { $0.primaryLanguage == "emoji" } }
     /// Not when the emoji keyboard has been taken off this iPhone in Settings.
@@ -29,7 +29,7 @@ struct SystemEmoji: UIViewRepresentable {
         var chose: ((String?) -> Void)?
         private func end(_ emoji: String?) { let chose = chose; self.chose = nil; chose?(emoji) }
         func textField(_ field: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
-            if !string.isEmpty { end(string); field.resignFirstResponder() }
+            if string.isOneEmoji { end(string); field.resignFirstResponder() }
             return false
         }
         func textFieldShouldReturn(_ field: UITextField) -> Bool { field.resignFirstResponder(); return false }
@@ -48,7 +48,7 @@ struct ReactRow: View {
         }
         // Left alone, a row like this stays open for another choice.
         .controlGroupStyle(.palette).menuActionDismissBehavior(.enabled)
-        if SystemEmoji.isThere { Button("More Emoji", systemImage: "face.smiling") { store.choosing = Choosing(message: message.id, thread: thread) } }
+        if SystemEmoji.isThere { Button("More Emoji", systemImage: "face.smiling") { store.choose(for: message, in: thread) } }
         Divider()
     }
 

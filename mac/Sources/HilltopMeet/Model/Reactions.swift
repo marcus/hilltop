@@ -25,8 +25,27 @@ extension Message {
     func canReact(in chat: Chat) -> Bool { chat.isActive && isTalk && pos != nil }
 }
 
-/// A message that gets the next emoji chosen from the system's own, in the chat or in the open thread.
-struct Choosing: Equatable { let message: Message.ID, thread: Message.ID? }
+/// One time of asking the system's own emoji for a message, in the chat or in the open thread. Asking again for the same message is another time,
+/// so what comes back late is known from what is asked for now.
+struct Choosing: Equatable, Identifiable {
+    let id = UUID()
+    let chat: Chat.ID, message: Message.ID, thread: Message.ID?
+    func isFor(_ message: Message, in thread: Message.ID?) -> Bool { chat == message.chat && self.message == message.id && self.thread == thread }
+}
+
+extension String {
+    /// It can be one emoji as people see it, which can be many characters long: a family, a flag, a key, a color of skin. The command knows for certain.
+    /// Words that arrive where an emoji was asked for, dictated or pasted, are not, and never go to it.
+    var isOneEmoji: Bool {
+        guard count == 1, let first = unicodeScalars.first else { return false }
+        let rest = unicodeScalars.dropFirst(), flags: ClosedRange<UInt32> = 0x1f1e6...0x1f1ff
+        // A flag is two letters of its own kind.
+        if flags.contains(first.value) { return rest.count == 1 && flags.contains(rest.first!.value) }
+        // A digit is an emoji only as a key.
+        if first.isASCII { return first.properties.isEmoji && rest.filter { $0 != "\u{fe0f}" }.map(\.value) == [0x20e3] }
+        return first.properties.isEmoji
+    }
+}
 
 extension ChatStore {
     /// Puts an emoji on a message as you, or takes yours off. What goes wrong shows where you did it.
@@ -44,11 +63,14 @@ extension ChatStore {
     }
     func toggle(_ reaction: Message.Reaction, on message: Message, in thread: Message.ID? = nil) { react(reaction.emoji, to: message, in: thread, remove: reaction.isMine) }
 
-    /// The system's own emoji are asked for. What comes back goes to the command, which knows whether it is one.
-    func chose(_ emoji: String?) {
-        guard let choosing, let chat = selection else { return }
-        self.choosing = nil
-        if let emoji, let message = messages[Self.place(chat, choosing.thread)]?.first(where: { $0.id == choosing.message }) { react(emoji, to: message, in: choosing.thread) }
+    /// The system's own emoji are asked for.
+    func choose(for message: Message, in thread: Message.ID? = nil) { choosing = Choosing(chat: message.chat, message: message.id, thread: thread) }
+    /// What comes back, or nothing, for one time of asking. It can come late, when that is over or another has begun, and then it changes nothing.
+    func chose(_ emoji: String?, for asked: Choosing) {
+        guard choosing == asked else { return }
+        choosing = nil
+        guard selection == asked.chat, let emoji, let message = messages[Self.place(asked.chat, asked.thread)]?.first(where: { $0.id == asked.message }) else { return }
+        react(emoji, to: message, in: asked.thread)
     }
 
     /// For the menu bar: the newest message in the open thread, or in the chat.

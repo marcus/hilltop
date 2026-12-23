@@ -174,7 +174,8 @@ struct Transcript: View {
             .onChange(of: store.sends[place]) { goesOn = nil; store.readingAt[place] = nil; follows = true; withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
             .modifier(SolidEdges(page: Color(theme.page), top: false))
             .modifier(OpensPictures(store: store, thread: thread))
-            .background { if let choosing = store.choosing, choosing.thread == thread { SystemEmoji { store.chose($0) }.id(choosing.message).frame(width: 1, height: 1) } }
+            // Each time of asking has its own, and gets only its own answer.
+            .background { if let choosing = store.choosing, choosing.chat == chat.id, choosing.thread == thread { SystemEmoji { store.chose($0, for: choosing) }.id(choosing.id).frame(width: 1, height: 1) } }
             .overlay(alignment: .bottomTrailing) {
                 ZStack {
                     if !atBottom, !follows {

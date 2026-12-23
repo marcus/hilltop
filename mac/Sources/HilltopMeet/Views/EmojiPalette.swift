@@ -47,7 +47,8 @@ struct SystemEmoji: NSViewRepresentable {
             DispatchQueue.main.async { [chose] in chose(emoji) }
         }
 
-        override func insertText(_ string: Any, replacementRange: NSRange) { end(string as? String ?? (string as? NSAttributedString)?.string) }
+        // Words can arrive here too, dictated or pasted. Those are nothing chosen.
+        override func insertText(_ string: Any, replacementRange: NSRange) { end((string as? String ?? (string as? NSAttributedString)?.string).flatMap { $0.isOneEmoji ? $0 : nil }) }
         override func keyDown(with event: NSEvent) {
             let window = window
             end(nil)

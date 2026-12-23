@@ -18,9 +18,10 @@ struct ReactionPills: View {
     #endif
 
     var body: some View {
-        if let reactions = message.reactions, !reactions.isEmpty {
-            // A message that waits itself says so already.
-            let waits = message.reactionsPending == true && chat.isActive && !message.isOnItsWay
+        // A message that waits itself says so already.
+        let reactions = message.reactions ?? [], waits = message.reactionsPending == true && chat.isActive && !message.isOnItsWay
+        // Your last one taken off can still be waiting, with none left to show.
+        if !reactions.isEmpty || waits {
             Wrapping(gap: Self.gap, between: Self.between) {
                 ForEach(reactions) { one in
                     pill(one).anchorPreference(key: ReactionPlaces.self, value: .bounds) { [one.emoji: $0] }
@@ -143,7 +144,7 @@ struct SpokenReact: View {
     let store: ChatStore, message: Message, thread: Message.ID?
     var body: some View {
         ForEach(Message.quickEmoji, id: \.self) { emoji in Button("React \(emoji)") { store.react(emoji, to: message, in: thread) } }
-        if SystemEmoji.isThere { Button("More Emoji") { store.choosing = Choosing(message: message.id, thread: thread) } }
+        if SystemEmoji.isThere { Button("More Emoji") { store.choose(for: message, in: thread) } }
     }
 }
 
@@ -155,7 +156,7 @@ struct ReactMenu: View {
         Menu("React") {
             ForEach(Message.quickEmoji, id: \.self) { emoji in Button(emoji) { store.react(emoji, to: message, in: thread) } }
             Divider()
-            Button("More Emoji…") { store.choosing = Choosing(message: message.id, thread: thread) }
+            Button("More Emoji…") { store.choose(for: message, in: thread) }
         }
     }
 }

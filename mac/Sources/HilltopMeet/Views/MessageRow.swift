@@ -36,7 +36,7 @@ struct MessageRow: View {
         }
         .animation(motion.quick, value: message.pending == true)
         .overlay(alignment: .topTrailing) {
-            if hovering || reacting || choosing || preview == message.id { controls }
+            if hovering || reacting || choosing != nil || preview == message.id { controls }
         }
         .contentShape(Rectangle()).onHover { hovering = $0 }
         .contextMenu {
@@ -90,10 +90,11 @@ struct MessageRow: View {
                     .popover(isPresented: $reacting, arrowEdge: .bottom) {
                         QuickReactions { emoji in
                             reacting = false
-                            if let emoji { store.react(emoji, to: message, in: thread) } else { store.choosing = Choosing(message: message.id, thread: thread) }
+                            if let emoji { store.react(emoji, to: message, in: thread) } else { store.choose(for: message, in: thread) }
                         }.modifier(Themed())
                     }
-                    .background { if choosing { SystemEmoji { store.chose($0) } } }
+                    // Each time of asking has its own, and gets only its own answer.
+                    .background { if let choosing { SystemEmoji { store.chose($0, for: choosing) }.id(choosing.id) } }
             }
             #endif
             if canReply, let onReply { ToolButton("Reply in Thread", symbol: "arrowshape.turn.up.left", action: onReply) }
@@ -102,7 +103,7 @@ struct MessageRow: View {
         .background(alignment: .top) { Capsule().fill(Color(thread == nil ? theme.page : theme.sidebar)).frame(height: continues ? 28 : 20) }
         .padding(.top, continues && message.text.hasPrefix("```") ? 3 : 0)
     }
-    private var choosing: Bool { store?.choosing == Choosing(message: message.id, thread: thread) }
+    private var choosing: Choosing? { store?.choosing.flatMap { $0.isFor(message, in: thread) ? $0 : nil } }
     private var canReact: Bool { message.canReact(in: chat) }
     private var canReply: Bool { chat.isActive && message.pos != nil }
     private var names: [String] { Array(Set((message.mentions ?? []).map(\.name) + chat.members.map(\.name))) }
