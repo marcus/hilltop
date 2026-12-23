@@ -171,14 +171,14 @@ struct Transcript: View {
                 if follows { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
             }
             // Your own words always come into view, once. Someone else's don't pull you away from what you're reading, and neither do yours when they have gone.
-            .onChange(of: store.sends[place]) { follows = true; withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
+            .onChange(of: store.sends[place]) { goesOn = nil; store.readingAt[place] = nil; follows = true; withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
             .modifier(SolidEdges(page: Color(theme.page), top: false))
             .modifier(OpensPictures(store: store, thread: thread))
             .overlay(alignment: .bottomTrailing) {
                 ZStack {
                     if !atBottom, !follows {
                         let new = thread == nil ? chat.unread > 0 : talk.first?.replies?.isUnread == true
-                        Button(new ? "New Messages" : "Latest", systemImage: "arrow.down") { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
+                        Button(new ? "New Messages" : "Latest", systemImage: "arrow.down") { goesOn = nil; store.readingAt[place] = nil; follows = true; withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
                             .labelStyle(.iconOnly).font(.toolSymbol).buttonBorderShape(.circle).controlSize(.large)
                             .modifier(FloatingButton(primary: new, round: true))
                             .padding(.trailing, 12).padding(.bottom, 8).transition(motion.rise)
