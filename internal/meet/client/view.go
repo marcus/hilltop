@@ -157,8 +157,10 @@ func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if r.replying, err = c.coming(tx, ch.ID); err != nil {
-		return nil, err
+	if ch.State == Active { // nothing more is heard from a chat that is over here
+		if r.replying, err = c.coming(tx, ch.ID); err != nil {
+			return nil, err
+		}
 	}
 	invitedBy := map[string]string{}
 	for _, m := range r.rows {

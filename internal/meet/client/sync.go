@@ -768,6 +768,9 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 				if err := markReplyingSent(tx, ch, sealed); err != nil {
 					return err
 				}
+				if err := c.dropSpentReplying(tx, ch); err != nil {
+					return err
+				}
 				if sendCard {
 					_, e := tx.Exec(`UPDATE chats SET seat_ver=?, card_dirty=CASE WHEN card_dirty=? THEN 0 ELSE card_dirty END WHERE id=?`, res.Ver, cardVer, ch.ID)
 					return e
@@ -934,8 +937,8 @@ func (c *Client) recover(ctx context.Context, ch *chatRow) (base int64, err erro
 			`UPDATE entries SET was_pos=pos, pos=NULL WHERE chat=?1 AND pos>?2`,
 			`UPDATE markers SET old_pos=pos, pos=MIN(pos, ?2), old_seen=seen, seen=MIN(seen, ?2) WHERE chat=?1`,
 			`UPDATE thread_markers SET old_pos=pos, pos=MIN(pos, ?2) WHERE chat=?1`,
-			// Positions after the snapshot mean something else now.
-			`DELETE FROM replying WHERE chat=?1 AND seat=(SELECT seat FROM chats WHERE id=?1) AND ?2>=0`,
+			// Positions after the snapshot mean something else now, whoever's they are.
+			`DELETE FROM replying WHERE chat=?1 AND ?2>=0`,
 			`UPDATE agents SET old_wake=wake_cursor, wake_cursor=MIN(wake_cursor, ?2) WHERE chat=?1`,
 			// Whatever links were posted before the restore are gone unless
 			// the restored server lists them, which it will not.

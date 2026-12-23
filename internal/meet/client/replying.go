@@ -201,14 +201,17 @@ func hearReplying(tx *sql.Tx, chat, seat string, all map[string]marks, now int64
 	return nil
 }
 
-// addReplying puts this seat's own signs into the marks about to be sealed, and
-// forgets those that are over, so that a marker never carries a spent one on.
+// dropSpentReplying forgets this seat's own signs that are over.
+func (c *Client) dropSpentReplying(tx *sql.Tx, ch *chatRow) error {
+	_, err := tx.Exec(`DELETE FROM replying WHERE chat=@chat AND seat=@seat AND NOT (`+comingSQL(sentSQL)+`)`, append(c.comingArgs(ch.ID), sql.Named("seat", ch.Seat))...)
+	return err
+}
+
+// addReplying puts this seat's own signs that still hold into the marks about to
+// be sealed, so that a marker never carries a spent one on. It only reads.
 func (c *Client) addReplying(tx *sql.Tx, ch *chatRow, all map[string]marks) error {
-	args := append(c.comingArgs(ch.ID), sql.Named("seat", ch.Seat))
-	if _, err := tx.Exec(`DELETE FROM replying WHERE chat=@chat AND seat=@seat AND NOT (`+comingSQL(sentSQL)+`)`, args...); err != nil {
-		return err
-	}
-	rows, err := tx.Query(`SELECT member, thread, after_pos, at FROM replying WHERE chat=? AND seat=? ORDER BY at, thread`, ch.ID, ch.Seat)
+	rows, err := tx.Query(`SELECT member, thread, after_pos, at FROM replying WHERE seat=@seat AND `+comingSQL(sentSQL)+` ORDER BY at, thread`,
+		append(c.comingArgs(ch.ID), sql.Named("seat", ch.Seat))...)
 	if err != nil {
 		return err
 	}

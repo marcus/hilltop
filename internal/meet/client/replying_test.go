@@ -106,6 +106,11 @@ func TestReplyingShowsUntilTheReplyComes(t *testing.T) {
 	if x := sealedMarker(t, sam, chat)["Finch"].Replying; len(x) != 0 {
 		t.Fatalf("a spent sign went out again: %+v", x)
 	}
+	var kept int
+	sam.Store.View(func(tx *sql.Tx) error { return tx.QueryRow(`SELECT COUNT(*) FROM replying`).Scan(&kept) })
+	if kept != 0 {
+		t.Fatalf("%d spent signs are kept", kept)
+	}
 }
 
 // Finch may say something without having read what came before it. That does
@@ -360,6 +365,41 @@ func TestReplyingIsOnlyForOnesOwn(t *testing.T) {
 	sees(t, robin, chat, "Robin", "after Finch was dismissed and brought back")
 }
 
+// Nobody is replying in a chat that is over for whoever looks.
+func TestReplyingEndsWithTheChat(t *testing.T) {
+	gone := func(c *Client, chat, state, why string) {
+		t.Helper()
+		if v := must(c.Chat(chat)); v.State != state {
+			t.Fatalf("%s: the chat is %s", why, v.State)
+		}
+		sees(t, c, chat, "", why)
+		for _, m := range must(c.Members(chat)) {
+			if len(m.Replying) > 0 {
+				t.Fatalf("%s: members has %s replying", why, m.Name)
+			}
+		}
+	}
+	p, robin, sam, chat := kart(t)
+	must(sam.Replying(ctx, chat, "Finch", ""))
+	robin.Sync(ctx, chat)
+	sees(t, robin, chat, "Finch", "while Robin is there")
+	p.down.Store(true)
+	must(robin.Leave(ctx, chat))
+	gone(robin, chat, LeftIt, "leaving, the server not yet told")
+	p.down.Store(false)
+	robin.Sync(ctx, chat)
+	gone(robin, chat, LeftIt, "left")
+	sees(t, sam, chat, "Finch", "for Sam, who stays")
+
+	_, robin, sam, chat = kart(t)
+	must(robin.Replying(ctx, chat, "", ""))
+	sam.Sync(ctx, chat)
+	sees(t, sam, chat, "Robin", "while Sam is there")
+	must(robin.Remove(ctx, chat, "Sam"))
+	sam.Sync(ctx, chat)
+	gone(sam, chat, Removed, "removed")
+}
+
 // Agents can write while they are paused, so they can say they are about to.
 func TestReplyingWhileAgentsArePaused(t *testing.T) {
 	_, robin, sam, chat := kart(t)
@@ -399,11 +439,27 @@ func TestReplyingFromBeforeARestore(t *testing.T) {
 	must(robin.Send(ctx, chat, "", "Forgotten", ""))
 	must(sam.CatchUp(ctx, chat, "Finch", false, 0))
 	must(sam.Replying(ctx, chat, "Finch", ""))
+	robin.Sync(ctx, chat)
+	sees(t, robin, chat, "Finch", "before the restore")
 	restored := filepath.Join(t.TempDir(), "restored")
 	if _, err := server.Restore(restored, &snap); err != nil {
 		t.Fatal(err)
 	}
 	p.open(restored)
+	// Robin's computer recovers, and then loses the server before it hears where
+	// everyone stands now.
+	if err := robin.call(ctx, "GET", p.url, "/v1/health", "", nil, nil); err != nil { // it learns of the restore
+		t.Fatal(err)
+	}
+	p.failFor.Store("Bearer " + must(robin.Store.Chat(chat)).Credential)
+	p.failLog.Store(1)
+	if !robin.Sync(ctx, chat) || p.failLog.Load() > 0 {
+		t.Fatal("Robin's sync was not cut short")
+	}
+	if a, b := must(robin.Store.Chat(chat)), robin.epoch(p.url); a.Epoch != b || a.Rev != -1 {
+		t.Fatalf("cut short at the wrong moment: epoch %q of %q, rev %d", a.Epoch, b, a.Rev)
+	}
+	sees(t, robin, chat, "", "another seat's positions from before")
 	sam.Sync(ctx, chat)
 	sees(t, sam, chat, "", "positions from before")
 	must(sam.Replying(ctx, chat, "Finch", ""))
