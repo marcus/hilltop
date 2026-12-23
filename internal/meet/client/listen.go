@@ -136,6 +136,18 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 			return fail("no_agent", "No agent called "+opt.As+" is in any chat from this computer. Join or `bring` it first.")
 		}
 	}
+	if opt.Me && len(chats) > 0 {
+		if err := c.Store.Update(func(tx *sql.Tx) error {
+			for _, ch := range chats {
+				if err := wakeRow(tx, ch, ""); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+	}
 	out := func(e Event) error {
 		if opt.WakesOnly && e.Type != "wake" && (e.Type != "ready" || opt.Once) {
 			return nil
