@@ -85,6 +85,8 @@ struct Transcript: View {
 
     var body: some View {
         let talk = talk, atBottom = list.atEnd
+        // Read once. A sign can run out between two looks at the clock, and the row needs someone in it.
+        let replying = replying
         let topRow = topInset > 0 ? 1 : 0, earlierRow = thread == nil && store.hasEarlier[place] == true ? 1 : 0, lead = topRow + earlierRow
         TalkList(rows: (topRow == 1 ? ["top"] : []) + (earlierRow == 1 ? ["earlier"] : []) + talk.map(\.id) + ["end"],
                  loose: ["top", "earlier", "end"], fromTop: thread != nil,
@@ -94,7 +96,7 @@ struct Transcript: View {
             } else {
                 let i = row - lead
                 Group {
-                    if i < 0 { earlier } else if i == talk.count { finish } else { line(talk[i], i > 0 ? talk[i - 1] : nil, i) }
+                    if i < 0 { earlier } else if i == talk.count { finish(replying) } else { line(talk[i], i > 0 ? talk[i - 1] : nil, i) }
                 }
                 .padding(.horizontal, thread == nil ? Metrics.side : Metrics.threadSide)
             }
@@ -135,7 +137,7 @@ struct Transcript: View {
     }
 
     /// Who has seen the last message, who is replying, new replies in threads, and the end of the list.
-    private var finish: some View {
+    private func finish(_ replying: [Member]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let seen = seenBy, !seen.isEmpty {
                 SeenBy(chat: chat, members: seen).padding(.leading, icon + Metrics.gutter).padding(.top, 7)

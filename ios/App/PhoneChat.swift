@@ -86,6 +86,8 @@ struct Transcript: View {
 
     var body: some View {
         let talk = talk
+        // Read once. A sign can run out between two looks at the clock, and the row needs someone in it.
+        let replying = replying
         ScrollViewReader { proxy in
             ScrollView {
                 // Not lazy. A lazy stack guesses the height of rows it hasn't made, and with large text a chat could open past its end, on nothing.
