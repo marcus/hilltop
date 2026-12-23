@@ -406,6 +406,7 @@ private actor SlowList: ChatSource {
     func remove(seat: String, from chat: Chat.ID) async throws -> Chat { try await real.remove(seat: seat, from: chat) }
     func dismiss(agent: String, from chat: Chat.ID) async throws -> Chat { try await real.dismiss(agent: agent, from: chat) }
     func invite(to chat: Chat.ID, sharingEverything: Bool) async throws -> InviteLink { try await real.invite(to: chat, sharingEverything: sharingEverything) }
+    func deviceLink(for chat: Chat.ID) async throws -> InviteLink { try await real.deviceLink(for: chat) }
     func links(in chat: Chat.ID) async throws -> [InviteLink] { await real.links(in: chat) }
     func revoke(_ link: InviteLink.ID, in chat: Chat.ID) async throws { await real.revoke(link, in: chat) }
     func agentPrompt(for chat: Chat.ID, onAnotherComputer: Bool) async throws -> String { try await real.agentPrompt(for: chat, onAnotherComputer: onAnotherComputer) }

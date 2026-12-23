@@ -31,11 +31,11 @@ final class PrintableTests: XCTestCase {
     func testEverythingTheCommandReturnsIsMadeSafe() async throws {
         let bad = #"\u202egnp.\u2066\u0007"#
         let author = #"{"seat":"s1","agent":"F\#(bad)","name":"F\#(bad)","label":"F\#(bad)","icon":"i\#(bad)"}"#
-        let message = #"{"id":"m1","chat":"c1","pos":1,"at":1,"kind":"message","from":\#(author),"text":"one\n\ttwo\#(bad)","mentions":[\#(author)],"reply_to":{"id":"m0","from":"F\#(bad)","excerpt":"e\#(bad)"},"replies":{"count":1,"last_at":1,"from":[\#(author)]},"failed":"f\#(bad)","seen_by":["F\#(bad)"]}"#
+        let message = #"{"id":"m1","chat":"c1","pos":1,"at":1,"kind":"message","from":\#(author),"text":"one\n\ttwo\#(bad)","mentions":[\#(author)],"reply_to":{"id":"m0","from":"F\#(bad)","seat":"s1","agent":"F\#(bad)","excerpt":"e\#(bad)"},"replies":{"count":1,"last_at":1,"from":[\#(author)]},"failed":"f\#(bad)","seen_by":["F\#(bad)"],"seen_by_refs":[{"seat":"s1","agent":"F\#(bad)"}]}"#
         let member = #"{"seat":"s1","agent":"F\#(bad)","name":"F\#(bad)","label":"F\#(bad)","icon":"i\#(bad)","kind":"agent","owner":"o\#(bad)","mine":true,"state":"in","invited_by":"v\#(bad)","read_to":0}"#
         let chat = #"{"id":"c1","title":"t\#(bad)","state":"active","note":"n\#(bad)","members":[\#(member)],"last":\#(message),"unread":0,"pending":0,"head":1}"#
         let link = #"{"id":"l1","history":"now","state":"open","made_by":"b\#(bad)","for_agent":"a\#(bad)"}"#
-        let invitation = #"{"title":"t\#(bad)","inviter":"r\#(bad)","inviter_icon":"i\#(bad)","icons_taken":["i\#(bad)"],"chat":"c1"}"#
+        let invitation = #"{"title":"t\#(bad)","inviter":"r\#(bad)","inviter_icon":"i\#(bad)","icons_taken":["i\#(bad)"],"chat":"c1","own_device":true,"person":"p\#(bad)"}"#
 
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("hilltop-printable-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -76,8 +76,11 @@ final class PrintableTests: XCTestCase {
         check(try await one.read(thread: "m0", in: "c1", to: 1), "read a thread")
         check(try await source(message).send("x", to: "c1", replyingTo: "m0", alsoToChat: true), "send")
         check(try await source(link).invite(to: "c1", sharingEverything: false), "invite")
+        check(try await source(link).deviceLink(for: "c1"), "deviceLink")
         check(try await source("[\(link)]").links(in: "c1"), "links")
-        check(try await source(invitation).look(at: "x"), "look")
+        let looked = try await source(invitation).look(at: "x")
+        check(looked, "look")
+        XCTAssertEqual(looked.person, "p\u{FFFD}gnp.\u{FFFD}\u{FFFD}")
         check(try await source(#"{"name":"p\#(bad)","server":"https://chat.example.org"}"#).profile(), "profile")
         let prompt = try await source(#"{"prompt":"Join t\#(bad)\nThen say hello."}"#).agentPrompt(for: "c1", onAnotherComputer: false)
         XCTAssertEqual(prompt, "Join t\u{FFFD}gnp.\u{FFFD}\u{FFFD}\nThen say hello.")

@@ -28,7 +28,7 @@ private struct Welcome<Content: View>: View {
                     VStack(spacing: compact ? 12 : 20) {
                         if let face { MemberIcon(name: face, kind: .person, size: compact ? 52 : 68) }
                         Text(title).font(theme.type.screenTitle).foregroundStyle(Color(theme.ink))
-                            .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+                            .multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.8)
                             .accessibilityAddTraits(.isHeader)
                         VStack(spacing: 12) { content }.frame(maxWidth: fieldWidth)
                         if let problem {
@@ -91,10 +91,17 @@ struct JoinView: View {
     var body: some View {
         Group {
             if let invitation = joining.invitation {
-                Welcome(title: invitation.text ?? "\(invitation.inviter) invited you to a chat", face: invitation.face, problem: joining.problem) {
-                    EntryField(label: "Your name", text: $store.keep.name, icon: joining.icon)
-                        .focused($focused).onSubmit(join)
-                    Proceed(title: joining.busy ? "Joining…" : "Join", ready: !joining.busy && !store.keep.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, action: join)
+                let ownDevice = invitation.ownDevice == true
+                Welcome(title: invitation.text ?? (ownDevice ? "Open this chat on this device" : "\(invitation.inviter) invited you to a chat"), face: invitation.face, problem: joining.problem) {
+                    if !ownDevice {
+                        EntryField(label: "Your name", text: $store.keep.name, icon: joining.icon)
+                            .focused($focused).onSubmit(join)
+                    }
+                    Proceed(
+                        title: ownDevice ? (joining.busy ? "Opening…" : "Open Chat") : (joining.busy ? "Joining…" : "Join"),
+                        ready: !joining.busy && (ownDevice || !store.keep.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty),
+                        action: join
+                    )
                 }
             } else {
                 Welcome(title: "Join with a Link", problem: joining.problem) {
@@ -271,7 +278,7 @@ struct AlreadyUseView: View {
                         EntryField(label: "Paste pairing link", text: $pairingInput, contentType: .URL)
                             .onSubmit(pair)
                             .onChange(of: pairingInput) { _, text in
-                                if PairingLink.isWhole(text) { pair() }
+                                if PairingLink.isWhole(text) || ChatStore.isWhole(text) { pair() }
                             }
                         Proceed(title: "Connect", ready: !pairingInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, action: pair)
                     }
@@ -371,6 +378,13 @@ struct AlreadyUseView: View {
     private func pair() {
         let link = pairingInput
         guard !link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        if PairingLink.extract(from: link) == nil, let joinLink = ChatStore.link(in: link) {
+            pairingInput = ""
+            store.arrivalMode = nil
+            store.accountProblem = nil
+            Task { await store.open(link: joinLink) }
+            return
+        }
         Task {
             if await store.joinWithPairing(url: link) {
                 pairingInput = ""

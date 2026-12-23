@@ -12,7 +12,10 @@ struct InfoPanel: View {
         }
     }
     @State private var choosingIcon = false
+    @State private var showingDeviceLink = false
     @FocusState private var editing: Bool
+
+    private var canUseOnAnotherDevice: Bool { chat.isActive && !store.isSignedIn && chat.me != nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -33,6 +36,7 @@ struct InfoPanel: View {
                 VStack(alignment: .leading, spacing: 16) {
                     if chat.canPauseAgents { PauseAgents(store: store, chat: chat) }
                     notifications
+                    if canUseOnAnotherDevice { useOnAnotherDevice }
                     Button(role: .destructive) { Task { await store.leave() } } label: {
                         Label("Leave Chat", systemImage: "rectangle.portrait.and.arrow.right")
                             .font(theme.type.button).foregroundStyle(Color(theme.alert))
@@ -48,6 +52,10 @@ struct InfoPanel: View {
         .background(Color(theme.sidebar), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .padding(.trailing, 12).padding(.bottom, 12).frame(width: Metrics.panel)
         .accessibilityElement(children: .contain).accessibilityLabel("Chat Info")
+        .sheet(isPresented: $showingDeviceLink) {
+            DeviceLinkSheet(store: store, chat: chat) { showingDeviceLink = false }
+                .modifier(Themed())
+        }
     }
 
     private var links: [InviteLink] { chat.isActive ? store.links[chat.id] ?? [] : [] }
@@ -178,14 +186,31 @@ struct InfoPanel: View {
         calendar.date(bySettingHour: 9, minute: 0, second: 0, of: calendar.date(byAdding: .day, value: 1, to: now)!)!
     }
 
+    private var useOnAnotherDevice: some View {
+        Button { showingDeviceLink = true } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "laptopcomputer.and.iphone")
+                    .font(theme.type.toolSymbol).frame(width: 22)
+                Text("Use on Another Device").font(theme.type.button)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(theme.type.smallSymbol.weight(.medium))
+                    .foregroundStyle(Color(theme.secondary)).frame(width: 24)
+            }
+            .foregroundStyle(Color(theme.ink)).frame(minHeight: 28).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Use on Another Device")
+        .accessibilityHint("Makes a one-time link and QR code to open this chat on another device")
+    }
+
     private var invitations: some View {
         VStack(alignment: .leading, spacing: 12) {
             heading("Open invitations")
             ForEach(links) { link in
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text((link.forAgent ?? "").isEmpty ? "For a friend" : "For an agent").font(theme.type.button).foregroundStyle(Color(theme.ink))
-                        Text(detail(link)).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true)
+                        Text(link.audienceLabel).font(theme.type.button).foregroundStyle(Color(theme.ink))
+                        Text(link.detail(now: store.now())).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
                     if link.mine == true {
@@ -195,11 +220,6 @@ struct InfoPanel: View {
                 }
             }
         }
-    }
-    private func detail(_ link: InviteLink) -> String {
-        let from = link.mine == true ? "From you" : "From \(link.madeBy ?? "someone")"
-        guard let expires = link.expires, expires > 0 else { return from }
-        return "\(from), until \(Date(milliseconds: expires).formatted(.dateTime.month(.abbreviated).day()))"
     }
 }
 

@@ -41,7 +41,10 @@ public struct CommandSource: ChatSource {
     }
     public func look(at link: String) async throws -> Invitation { let found: Invitation = try await run(["look", "-"], input: link); return found.printable }
     public func join(_ link: String, name: String, icon: String) async throws -> Chat {
-        try await chatAfter(["join", "-", "--name=" + name, "--icon", icon], input: link)
+        var args = ["join", "-"]
+        if !name.isEmpty { args.append("--name=" + name) }
+        if !icon.isEmpty { args += ["--icon", icon] }
+        return try await chatAfter(args, input: link)
     }
     public func setIcon(_ icon: String, in chat: Chat.ID, agent: String?) async throws -> Chat {
         try await chatAfter(["icon", chat, icon] + (agent.map { ["--as=" + $0] } ?? []))
@@ -65,6 +68,10 @@ public struct CommandSource: ChatSource {
 
     public func invite(to chat: Chat.ID, sharingEverything: Bool) async throws -> InviteLink {
         let made: InviteLink = try await run(["invite", chat, "--history", sharingEverything ? "all" : "now"])
+        return made.printable
+    }
+    public func deviceLink(for chat: Chat.ID) async throws -> InviteLink {
+        let made: InviteLink = try await run(["device-link", chat])
         return made.printable
     }
     public func links(in chat: Chat.ID) async throws -> [InviteLink] { let found: [InviteLink] = try await run(["links", chat, "--local"]); return found.map(\.printable) }

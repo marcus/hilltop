@@ -334,4 +334,97 @@ import XCTest
         XCTAssertNil(again.problem)
         XCTAssertTrue(again.isNew)
     }
+
+    /// Use on Another Device without an account, plus duplicate-name seen_by_refs and reply_to.seat disambiguation.
+    func testDeviceLinkAndDuplicateNamesEndToEnd() async throws {
+        let robin = try await person("Robin"), sam1 = try await person("Sam")
+        defer { robin.stop(); sam1.stop() }
+        robin.keep.newTitle = "Tiny Kart"
+        await robin.start()
+        let chat = try XCTUnwrap(robin.selection)
+
+        // Invite first Sam.
+        let invite1 = await robin.makeLink(sharingEverything: true)
+        await sam1.open(link: try XCTUnwrap(invite1?.url))
+        await sam1.join()
+        await wait("Robin sees Sam") { robin.selected?.members.count == 2 }
+        let sam1Seat = try XCTUnwrap(sam1.selected?.me?.seat)
+
+        // Sam makes a one-time device link for a second device (no account).
+        sam1.showsInfo = true
+        let deviceLink = await sam1.makeDeviceLink(for: chat)
+        let deviceURL = try XCTUnwrap(deviceLink?.url, sam1.problem ?? "no device link")
+        XCTAssertTrue(deviceLink?.isDeviceLink == true)
+        await wait("device link appears in open invitations") {
+            sam1.links[chat]?.contains { $0.id == deviceLink?.id && $0.isDeviceLink } == true
+        }
+
+        // Second device has NO name set; look + join opens the same seat without touching keep.name.
+        try run("SamPhone", ["server", "use", address])
+        let samPhone = ChatStore(source: CommandSource(executable: helper, profile: folder.appendingPathComponent("SamPhone")))
+        await samPhone.run()
+        defer { samPhone.stop() }
+        XCTAssertEqual(samPhone.phase, .ready)
+        XCTAssertTrue(samPhone.keep.name.isEmpty)
+
+        await samPhone.open(link: deviceURL)
+        XCTAssertEqual(samPhone.joining?.invitation?.ownDevice, true)
+        XCTAssertEqual(samPhone.joining?.invitation?.person, "Sam")
+        XCTAssertEqual(samPhone.joining?.invitation?.text, #"Open "Tiny Kart" on this device as Sam"#)
+        await samPhone.join()
+        XCTAssertNil(samPhone.joining)
+        XCTAssertEqual(samPhone.selected?.id, chat)
+        XCTAssertEqual(samPhone.selected?.me?.seat, sam1Seat)
+        XCTAssertTrue(samPhone.keep.name.isEmpty)
+
+        // Second device can talk as the same person.
+        samPhone.keep.drafts[chat] = "Checking in from my phone"
+        await samPhone.send()
+        await wait("Robin receives message from Sam's second device") {
+            self.talk(robin).last?.text == "Checking in from my phone" && self.talk(robin).last?.from?.seat == sam1Seat
+        }
+
+        // Now invite a second person ALSO named Sam to verify seen_by_refs and reply_to.seat disambiguation.
+        try run("SamTwo", ["server", "use", address])
+        let sam2 = ChatStore(source: CommandSource(executable: helper, profile: folder.appendingPathComponent("SamTwo")))
+        sam2.keep.name = "Sam"
+        await sam2.run()
+        defer { sam2.stop() }
+        let invite2 = await robin.makeLink(sharingEverything: true)
+        await sam2.open(link: try XCTUnwrap(invite2?.url))
+        await sam2.join()
+        await wait("Sam1 sees second Sam") { sam1.selected?.members.filter { $0.name == "Sam" }.count == 2 }
+        let sam2Seat = try XCTUnwrap(sam2.selected?.me?.seat)
+        XCTAssertNotEqual(sam1Seat, sam2Seat)
+
+        // Second Sam posts, then Robin replies to second Sam (also to chat) and replies to first Sam (also to chat).
+        sam2.keep.drafts[chat] = "Other Sam here"
+        await sam2.send()
+        await wait("Robin gets other Sam's message") { self.talk(robin).last?.text == "Other Sam here" }
+        let otherSamMsg = try XCTUnwrap(talk(robin).last?.id)
+        let mySamMsg = try XCTUnwrap(talk(robin).first { $0.text == "Checking in from my phone" }?.id)
+
+        try run("Robin", ["send", chat, "--reply", otherSamMsg, "--also-to-chat", "Thanks other Sam"])
+        try run("Robin", ["send", chat, "--reply", mySamMsg, "--also-to-chat", "Thanks first Sam"])
+        await wait("Sam1 gets both replies") {
+            self.talk(sam1).contains { $0.text == "Thanks other Sam" } && self.talk(sam1).contains { $0.text == "Thanks first Sam" }
+        }
+        let sam1Chat = try XCTUnwrap(sam1.selected)
+        let toOther = try XCTUnwrap(talk(sam1).first { $0.text == "Thanks other Sam" }?.replyTo)
+        let toMe = try XCTUnwrap(talk(sam1).first { $0.text == "Thanks first Sam" }?.replyTo)
+        XCTAssertEqual(toOther.seat, sam2Seat)
+        XCTAssertEqual(toMe.seat, sam1Seat)
+        XCTAssertEqual(sam1Chat.replyAuthorName(for: toOther), "Sam")
+        XCTAssertEqual(sam1Chat.replyAuthorName(for: toMe), "You")
+
+        // First Sam sends a message; only second Sam reads it. seenByRefs must identify second Sam (not Robin, not first Sam).
+        sam1.keep.drafts[chat] = "Can you see this?"
+        await sam1.send()
+        await wait("Sam2 receives it") { self.talk(sam2).last?.text == "Can you see this?" }
+        sam2.isWatching = true
+        await wait("Sam1 sees seenByRefs for Sam2") {
+            guard let msg = self.talk(sam1).last(where: \.isTalk), let chatNow = sam1.selected else { return false }
+            return chatNow.seenBy(for: msg)?.map(\.seat) == [sam2Seat]
+        }
+    }
 }

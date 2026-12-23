@@ -38,6 +38,7 @@ public protocol ChatSource: FileSource {
     func dismiss(agent: String, from chat: Chat.ID) async throws -> Chat
 
     func invite(to chat: Chat.ID, sharingEverything: Bool) async throws -> InviteLink
+    func deviceLink(for chat: Chat.ID) async throws -> InviteLink
     func links(in chat: Chat.ID) async throws -> [InviteLink]
     func revoke(_ link: InviteLink.ID, in chat: Chat.ID) async throws
     func agentPrompt(for chat: Chat.ID, onAnotherComputer: Bool) async throws -> String

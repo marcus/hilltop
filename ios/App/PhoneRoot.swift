@@ -41,6 +41,7 @@ private struct ChatList: View {
     @Bindable var store: ChatStore
 
     @State private var settings = Self.startsInSettings
+    @State private var pendingJoinLink: String?
 
     /// The list has its place on the screen. One that is first built behind a chat gets a wrong one on iOS 26, and once you go back, taps miss its rows.
     @State private var placed = false
@@ -117,14 +118,31 @@ private struct ChatList: View {
             if steps.isEmpty { store.selection = nil } else if steps.count == 1 { store.closeThread() }
         }
         .overlay { if !placed, store.selection != nil { Color(theme.page).ignoresSafeArea() } }
-        .sheet(isPresented: $settings) { PhoneSettings(store: store) }
+        .sheet(isPresented: $settings, onDismiss: openPendingJoinLink) {
+            PhoneSettings(store: store) { link in
+                pendingJoinLink = link
+                settings = false
+            }
+        }
         // iOS shows one sheet at a time. A link you tapped matters more than what was left open.
         .onChange(of: store.joining != nil) { _, joining in if joining { settings = false; store.showsInfo = false; store.adding = nil } }
         .onChange(of: store.pendingPairingSheet) { _, pending in if pending { settings = false; store.showsInfo = false; store.adding = nil } }
         .sheet(isPresented: arriving) { Arrive(store: store).interactiveDismissDisabled(store.isStarting || store.joining?.busy == true) }
-        .sheet(isPresented: $store.pendingPairingSheet, onDismiss: { store.cancelPairingJoin() }) {
-            PhoneSignInSheet(store: store, startsWithPairing: true)
+        .sheet(isPresented: $store.pendingPairingSheet, onDismiss: {
+            store.cancelPairingJoin()
+            openPendingJoinLink()
+        }) {
+            PhoneSignInSheet(store: store, startsWithPairing: true) { link in
+                pendingJoinLink = link
+                store.pendingPairingSheet = false
+            }
         }
+    }
+
+    private func openPendingJoinLink() {
+        guard let link = pendingJoinLink else { return }
+        pendingJoinLink = nil
+        Task { await store.open(link: link) }
     }
 }
 

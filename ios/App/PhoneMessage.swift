@@ -102,21 +102,17 @@ struct PhoneMessage: View {
         }
     }
 
-    private func name(_ label: String) -> String {
-        let who = chat.members.first { $0.label == label }
-        return who?.isMe == true ? "You" : who?.name ?? label
-    }
-
     /// A reply that was also sent to the chat says what it answers.
     @ViewBuilder private func quote(_ quoted: Message.Reply) -> some View {
+        let author = chat.replyAuthorName(for: quoted)
         HStack(spacing: 4) {
             Image(systemName: "arrowshape.turn.up.left").font(.smallSymbol)
-            if let from = quoted.from {
-                Text(name(from)).fontWeight(.medium).layoutPriority(1)
+            if let author {
+                Text(author).fontWeight(.medium).layoutPriority(1)
                 if !repliesToPrevious, let excerpt = quoted.excerpt { Text(MessageBlock.plainText(excerpt)).foregroundStyle(Color(theme.secondary)) }
             } else { Text("Earlier message") }
         }
-        .font(.secondaryText).foregroundStyle(Color(quoted.from == nil ? theme.secondary : theme.accent)).lineLimit(1)
+        .font(.secondaryText).foregroundStyle(Color(author == nil ? theme.secondary : theme.accent)).lineLimit(1)
     }
 
     /// With what shows in place of a file that isn't there.
@@ -129,7 +125,7 @@ struct PhoneMessage: View {
     }
     private var spoken: String {
         var parts = [isMe ? "You" : message.from?.label ?? "", ChatTime.clock(message.date)]
-        if !inThread, let quoted = message.replyTo { parts += ["replying to " + (quoted.from.map(name) ?? "an earlier message"), quoted.excerpt.map(MessageBlock.spoken) ?? ""] }
+        if !inThread, let quoted = message.replyTo { parts += ["replying to " + (chat.replyAuthorName(for: quoted) ?? "an earlier message"), quoted.excerpt.map(MessageBlock.spoken) ?? ""] }
         parts += [MessageBlock.spoken(message.text)] + (message.files ?? []).map(spoken)
         if message.pending == true { parts.append("Waiting to send") }
         if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") }

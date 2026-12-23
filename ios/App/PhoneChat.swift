@@ -210,8 +210,8 @@ struct Transcript: View {
     }
 
     private var seenBy: [Member]? {
-        guard let last = talk.last(where: \.isTalk), last.from?.mine == true, let seen = last.seenBy else { return nil }
-        return chat.others.filter { seen.contains($0.label) }
+        guard let last = talk.last(where: \.isTalk), last.from?.mine == true else { return nil }
+        return chat.seenBy(for: last)
     }
 }
 
@@ -237,7 +237,7 @@ private struct SeenBy: View {
             Text("Seen by").font(.detail).foregroundStyle(Color(theme.secondary)).padding(.trailing, 2)
             ForEach(members.prefix(10)) { MemberIcon($0, in: chat, size: 18) }
         }
-        .accessibilityElement(children: .ignore).accessibilityLabel("Seen by \(members.map(\.name).formatted(.list(type: .and)))")
+        .accessibilityElement(children: .ignore).accessibilityLabel("Seen by \(chat.seenByList(for: members))")
     }
 }
 
