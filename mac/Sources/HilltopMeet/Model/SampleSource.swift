@@ -234,6 +234,7 @@ public actor SampleSource: ChatSource {
         return changed(i)
     }
     public func read(thread: Message.ID, in chat: Chat.ID, to position: Int64) throws -> Chat {
+        try check()
         let i = try index(chat), was = threadRead[thread] ?? 0
         list[i].unread -= (talk[chat] ?? []).filter { !$0.showsInChat && $0.threadID == thread && $0.from?.isMe != true && ($0.pos ?? 0) > was && ($0.pos ?? 0) <= position }.count
         threadRead[thread] = max(was, position)

@@ -631,8 +631,17 @@ public final class ChatStore {
         guard isWatching, threadAtBottom, joining == nil, !starting, let chat = selected, chat.isActive, let thread, let place = openPlace, entering != place,
               let told = told[place], let last = messages[place]?.dropFirst().last(where: { ($0.pos ?? .max) <= told && $0.from?.isMe != true })?.pos, last > threadRead[place] ?? 0 else { return }
         notifier?.clear(chat.id)
+        let previous = threadRead[place]
         threadRead[place] = last
-        Task { if let after = try? await source.read(thread: thread, in: chat.id, to: last) { merge(after); await refreshThreads(chat.id) } }
+        Task {
+            do {
+                let after = try await source.read(thread: thread, in: chat.id, to: last)
+                merge(after)
+                await refreshThreads(chat.id)
+            } catch {
+                if threadRead[place] == last { threadRead[place] = previous }
+            }
+        }
     }
 
     /// Going to a chat answers the reminder to come back to it. A chat marked while it is open keeps its mark until then.

@@ -321,4 +321,25 @@ import XCTest
         store.open(notified: notice.chat, thread: notice.thread)
         XCTAssertEqual(store.selection, "kart"); XCTAssertEqual(store.thread, "k4")
     }
+
+    func testFailedThreadReadRetriesOnNextView() async throws {
+        let source = Sample.source(), store = await ready(source)
+        let running = Task { await store.run() }
+        defer { running.cancel(); store.stop() }
+        try await Task.sleep(for: .milliseconds(50))
+        store.isWatching = true
+        try await source.say("Check this.", as: member("Wren"), in: "kart", replyingTo: "k6")
+        await wait("the reply is unread") { store.newReplies.map(\.id) == ["k6"] }
+
+        await source.fail(with: ChatProblem(code: "offline", message: "No connection."))
+        store.openThread("k6")
+        await wait("the thread loads") { self.texts(store, "kart/k6").last == "Check this." }
+        try await Task.sleep(for: .milliseconds(50))
+        store.closeThread()
+        XCTAssertEqual(store.newReplies.map(\.id), ["k6"], "a failed read leaves it unread")
+
+        await source.fail(with: nil)
+        store.openThread("k6")
+        await wait("reopening retries and clears it") { store.selected?.unread == 0 && !store.hasNewReplies }
+    }
 }
