@@ -146,6 +146,41 @@ func TestAnsweringInAThread(t *testing.T) {
 	if !strings.Contains(out, "--as NAME --reply MESSAGE_ID 'TEXT'") {
 		t.Errorf("the prompt does not say how to answer in a thread:\n%s", out)
 	}
+	if !strings.Contains(out, "messages ") || !strings.Contains(out, "HILLTOP_AS=NAME") {
+		t.Errorf("the prompt should show messages and warn about --as / HILLTOP_AS:\n%s", out)
+	}
+}
+
+// Bringing an agent into an existing chat lets its first catch-up see what was said so far.
+func TestBringCatchUpShowsEarlierMessages(t *testing.T) {
+	db, err := server.Open(filepath.Join(t.TempDir(), "server"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s, _ := server.New(db)
+	h := httptest.NewServer(s.Handler())
+	defer h.Close()
+
+	profile := filepath.Join(t.TempDir(), "sam")
+	run := func(args ...string) (int, string) {
+		var out bytes.Buffer
+		code := Run(context.Background(), "hilltop", append([]string{"--profile", profile}, args...), strings.NewReader(""), &out, &out)
+		return code, out.String()
+	}
+	run("server", "use", h.URL)
+	run("start", "Maps", "--name", "Sam")
+	run("send", "Maps", "Earlier note before the agent joined.")
+	run("bring", "Maps", "--agent", "Wren")
+	code, out := run("catch-up", "Maps", "--as", "Wren")
+	if code != 0 || !strings.Contains(out, "Earlier note before the agent joined.") {
+		t.Fatalf("first catch-up missed earlier messages (code %d):\n%s", code, out)
+	}
+	// Second catch-up has nothing new.
+	code, out = run("catch-up", "Maps", "--as", "Wren")
+	if code != 0 || !strings.Contains(out, "Nothing new") {
+		t.Fatalf("second catch-up should be caught up (code %d):\n%s", code, out)
+	}
 }
 
 // An agent can't rename its person, and a word that names chats isn't an icon.

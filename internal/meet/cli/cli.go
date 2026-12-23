@@ -992,8 +992,11 @@ func prompt(ctx context.Context, c *client.Client, name, profile, ref string, re
 		fmt.Fprintf(&b, "  %s bring %s --agent NAME\n", name, v.ID)
 	}
 	fmt.Fprintf(&b, "  %s catch-up %s --as NAME\n", name, v.ID)
+	fmt.Fprintf(&b, "  %s messages %s --limit 50\n", name, v.ID)
 	if remote {
 		b.WriteString("\nThe link is private and works once; pipe it via stdin (`join -`) so it stays out of the process list, and don't repeat it.\n")
+	} else {
+		fmt.Fprintf(&b, "\nAlways pass --as NAME (or set HILLTOP_AS=NAME) so you never post or mark messages read as %s.\n", person)
 	}
 	fmt.Fprintf(&b, "\nReply where you were asked (chat, or thread with --reply; add --also-to-chat when everyone should see it):\n\n  %[1]s send %[2]s --as NAME 'TEXT'\n  %[1]s send %[2]s --as NAME --reply MESSAGE_ID 'TEXT'\n", name, v.ID)
 	fmt.Fprintf(&b, "\nAdd --file PATH to send files. Fetch received files with:\n\n  %s fetch %s MESSAGE\n", name, v.ID)

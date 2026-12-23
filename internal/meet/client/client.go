@@ -1025,7 +1025,8 @@ func (c *Client) Bring(ctx context.Context, ref, agent, icon string) (*ChatView,
 		if n, _ := res.RowsAffected(); n == 0 {
 			return nil // already here
 		}
-		c.markRead(tx, ch, agent, ch.Cursor, ch.Cursor, "", 0)
+		// Leave the read mark at 0 so the agent's first catch-up shows what was said so far;
+		// wake_cursor stays at ch.Cursor so earlier messages don't wake it.
 		c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
 			key := vaultAgentKey(ch.ID, agent)
 			delete(a.AgentTombstones, key)
