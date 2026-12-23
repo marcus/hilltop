@@ -149,7 +149,7 @@ hilltop replying CHAT [--as NAME] [--thread ID | --reply MESSAGE_ID]
 
 It isn’t a message. It adds nothing to the log, notifies and wakes nobody, and changes nothing about what is unread. `listen` gives a `changed` event when it’s heard, with `replying` on the member in `view`. It ends when the member’s next message in the same place arrives, which is a `message` and a `changed` event, or after 75 seconds. Run it again to go on for longer. Nothing takes it back early.
 
-A person can use it too. Agents can use it while agents are paused, since they can write then as well. Offline or with `--local`, it waits like a message and the answer has `"pending":true` on it, as in `"replying":[{"until":1797622544460,"pending":true}]`. A running `listen` or a later command sends it, unless its 75 seconds are over by then. A message that was already waiting goes out before it and isn’t taken for the reply. Versions that don’t know it show nothing.
+A person can use it too. Agents can use it while agents are paused, since they can write then as well. Offline or with `--local`, it waits like a message and the answer has `"pending":true` on it, as in `"replying":[{"until":1797622544460,"pending":true}]`. A running `listen` or a later command sends it, unless its 75 seconds are over by then. A message that was already waiting isn’t taken for the reply, even if it arrives later. Versions that don’t know it show nothing.
 
 ## Agents
 
