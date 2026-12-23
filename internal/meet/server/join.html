@@ -23,7 +23,7 @@ h1 { margin: 0; font-size: clamp(32px, 8vw, 48px); font-weight: 660; letter-spac
 p { margin: 20px 0 0; color: var(--muted); text-wrap: balance }
 a, button { font: inherit; font-weight: 600; color: var(--brand); text-underline-offset: .15em; touch-action: manipulation }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 28px }
-.actions > * { min-height: 48px; padding: 8px 24px; border: 1.5px solid var(--brand); border-radius: 100px; background: none; text-decoration: none; cursor: pointer }
+.actions > * { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 8px 24px; border: 1.5px solid var(--brand); border-radius: 100px; background: none; text-decoration: none; cursor: pointer }
 #open { background: var(--brand); color: var(--on) }
 :focus-visible { outline: 3px solid var(--brand); outline-offset: 4px }
 </style>
