@@ -8,10 +8,12 @@ struct PhoneSettings: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var type
     @Bindable var store: ChatStore
+    var onJoinLink: ((String) -> Void)?
     @State private var iconProblem: String?
     /// Shown while it's being saved.
     @State private var chosen: String?
     @State private var deviceSheet: PhoneDevicesSection.SheetKind?
+    @State private var pendingJoinLink: String?
     @State private var confirmingSignOut = false
     @FocusState private var naming: Bool
     private enum Page: Hashable { case icons }
@@ -73,12 +75,24 @@ struct PhoneSettings: View {
             }
         }
         .task { await store.refreshProfile(); _ = store.usualIcon() }
-        .sheet(item: $deviceSheet) { kind in
+        .sheet(item: $deviceSheet, onDismiss: {
+            guard let link = pendingJoinLink else { return }
+            pendingJoinLink = nil
+            if let onJoinLink {
+                onJoinLink(link)
+            } else {
+                dismiss()
+                Task { await store.open(link: link) }
+            }
+        }) { kind in
             switch kind {
             case .createAccount:
                 PhoneCreateAccountSheet(store: store)
             case .signIn:
-                PhoneSignInSheet(store: store)
+                PhoneSignInSheet(store: store) { link in
+                    pendingJoinLink = link
+                    deviceSheet = nil
+                }
             case .addDevice:
                 PhoneAddDeviceSheet(store: store)
             case .removeDevice(let device):

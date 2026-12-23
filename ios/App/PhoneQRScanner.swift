@@ -163,7 +163,7 @@ private struct QRCameraPreview: UIViewRepresentable {
                   let obj = metadataObjects.first as? AVMetadataMachineReadableCodeObject,
                   obj.type == .qr,
                   let value = obj.stringValue,
-                  PairingLink.extract(from: value) != nil else { return }
+                  PairingLink.extract(from: value) != nil || ChatStore.link(in: value) != nil else { return }
             finished = true
             stop()
             onScan(value)

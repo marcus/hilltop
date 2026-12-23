@@ -49,10 +49,26 @@ public struct Author: Codable, Equatable, Sendable {
 }
 
 public struct Message: Codable, Identifiable, Equatable, Sendable {
+    public struct Ref: Codable, Equatable, Hashable, Sendable {
+        public var seat: String
+        public var agent: String?
+        public var id: String { seat + "/" + (agent ?? "") }
+        public init(seat: String, agent: String? = nil) {
+            self.seat = seat
+            self.agent = agent
+        }
+    }
+
     public struct Reply: Codable, Equatable, Sendable {
         public var id: String
         public var from: String?
+        public var seat: String?
+        public var agent: String?
         public var excerpt: String?
+        public var authorID: String? { seat.flatMap { $0.isEmpty ? nil : $0 + "/" + (agent ?? "") } }
+        public init(id: String, from: String? = nil, seat: String? = nil, agent: String? = nil, excerpt: String? = nil) {
+            self.id = id; self.from = from; self.seat = seat; self.agent = agent; self.excerpt = excerpt
+        }
     }
 
     public var id: String
@@ -72,6 +88,7 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     public var pending: Bool?
     public var failed: String?
     public var seenBy: [String]?
+    public var seenByRefs: [Ref]?
     public var files: [Attachment]?
     /// What it carries, in words, such as “3 pictures”.
     public var summary: String?
@@ -79,7 +96,7 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     var local: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case id, chat, pos, at, kind, from, text, mentions, replyTo, thread, inChat, replies, pending, failed, seenBy, files, summary
+        case id, chat, pos, at, kind, from, text, mentions, replyTo, thread, inChat, replies, pending, failed, seenBy, seenByRefs, files, summary
     }
 
     public var date: Date { Date(milliseconds: at) }
@@ -102,6 +119,8 @@ public struct Invitation: Codable, Equatable, Sendable {
     public var iconsTaken: [String]?
     public var inviterSeat: String?
     public var chat: String
+    public var ownDevice: Bool?
+    public var person: String?
 
     /// The inviter's icon. Someone who started from a command line may have none yet, and gets the one the chat will show.
     var face: String {
@@ -148,6 +167,21 @@ public struct InviteLink: Codable, Identifiable, Equatable, Sendable {
     public var mine: Bool?
     public var pending: Bool?
     public var forAgent: String?
+
+    public var isDeviceLink: Bool { history == "seat" }
+
+    public var audienceLabel: String {
+        if isDeviceLink { return "For another device" }
+        return (forAgent ?? "").isEmpty ? "For a friend" : "For an agent"
+    }
+
+    public func detail(now: Date) -> String {
+        let from = mine == true ? "From you" : "From \(madeBy ?? "someone")"
+        guard let expires, expires > 0 else { return from }
+        let date = Date(milliseconds: expires)
+        let when = isDeviceLink ? ChatTime.until(date, now: now) : date.formatted(.dateTime.month(.abbreviated).day())
+        return "\(from), until \(when)"
+    }
 }
 
 public struct Profile: Codable, Equatable, Sendable {
@@ -220,6 +254,42 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
 
     /// Everyone who would go if this member were removed. A person and their agents on one computer share a place.
     func leavingWith(_ member: Member) -> [Member] { members.filter { $0.seat == member.seat } }
+
+    /// Who else has seen this message, matching by seat/agent ref when present and falling back to labels for older helpers.
+    public func seenBy(for message: Message) -> [Member]? {
+        if let refs = message.seenByRefs {
+            let ids = Set(refs.map(\.id))
+            return others.filter { ids.contains($0.id) }
+        }
+        if let seen = message.seenBy {
+            return others.filter { seen.contains($0.label) }
+        }
+        return nil
+    }
+
+    /// Names for the Seen by tooltip and VoiceOver label, qualifying agents when two members share a name.
+    public func seenByList(for readers: [Member]) -> String {
+        let counts = Dictionary(grouping: members, by: \.name).mapValues(\.count)
+        return readers.map { m in
+            if m.kind == .agent, (counts[m.name] ?? 0) > 1 { return m.label }
+            return m.name
+        }.formatted(.list(type: .and))
+    }
+
+    /// Display name for the author of a quoted reply, preferring seat/agent ID so two people with the same name are never confused.
+    public func replyAuthorName(for quoted: Message.Reply) -> String? {
+        if let id = quoted.authorID {
+            if let who = members.first(where: { $0.id == id }) {
+                return who.isMe ? "You" : who.name
+            }
+            return quoted.from
+        }
+        guard let label = quoted.from else { return nil }
+        if let who = members.first(where: { $0.label == label }) {
+            return who.isMe ? "You" : who.name
+        }
+        return label
+    }
 }
 
 extension Member {

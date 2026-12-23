@@ -13,10 +13,12 @@ public struct QRCodeView: View {
     @Environment(\.theme) private var theme
     public let text: String
     public var size: CGFloat = 188
+    public var label: String = "QR pairing code"
 
-    public init(text: String, size: CGFloat = 188) {
+    public init(text: String, size: CGFloat = 188, label: String = "QR pairing code") {
         self.text = text
         self.size = size
+        self.label = label
     }
 
     public var body: some View {
@@ -47,7 +49,7 @@ public struct QRCodeView: View {
                 .strokeBorder(Color(theme.outline).opacity(0.25), lineWidth: 1)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("QR pairing code")
+        .accessibilityLabel(label)
     }
 
     #if os(macOS)

@@ -4,10 +4,10 @@ import Foundation
 /// Made-up chats for pictures and checks. `HILLTOP_SCENE` picks one when the app opens.
 enum Scenes {
     @MainActor static func store(_ scene: String) -> ChatStore {
-        let newcomer = ["welcome", "welcome-removed", "already-use", "already-use-qr", "already-use-signin", "already-use-forgot", "join", "link"].contains(scene)
+        let newcomer = ["welcome", "welcome-removed", "already-use", "already-use-qr", "already-use-signin", "already-use-forgot", "join", "device-link-join", "link"].contains(scene)
         let source: SampleSource
         switch scene {
-        case "welcome", "welcome-removed", "already-use", "already-use-qr", "already-use-signin", "already-use-forgot", "join", "link": source = SampleSource()
+        case "welcome", "welcome-removed", "already-use", "already-use-qr", "already-use-signin", "already-use-forgot", "join", "device-link-join", "link": source = SampleSource()
         case "long", "long-info", "crowded-replies": source = long()
         case "many": source = many()
         case "sharing", "picture", "waiting", "adding": source = Sample.sharing(corner: art.corner, three: art.three)
@@ -16,6 +16,7 @@ enum Scenes {
         case "picture-tall": source = Sample.tall(art.tall)
         case "troubles": source = Sample.troubles(corner: art.corner, other: art.three[0], damaged: art.torn)
         case "formatted": source = formatted()
+        case "duplicate-names": source = Sample.duplicateNames()
         case "full-list": source = SampleSource(name: "Sam", chats: [Sample.kart] + (0..<4).flatMap { n in Sample.others.map { var c = $0; c.id += "-\(n)"; return c } })
         case "failed": source = SampleSource(shut: ChatProblem(code: "failed", message: "Your chats couldn’t be opened."))
         default: source = Sample.source(fresh: scene == "empty" || scene == "tweet")
@@ -30,6 +31,7 @@ enum Scenes {
         if scene == "reopened-thread" { store.keep.threads["kart"] = "k1" }
         Task {
             await source.offer(Sample.invitation, link: Sample.link)
+            await source.offer(Sample.deviceInvitation, link: Sample.deviceLink)
             while store.phase == .loading { try? await Task.sleep(for: .milliseconds(20)) }
             switch scene {
             case "welcome-removed": store.removalNotice = "This device was removed from your account, and its chats were cleared."
@@ -52,6 +54,9 @@ enum Scenes {
                     await store.pollPairingStatus(id: session.id)
                 }
             case "join": store.keep.name = "Sam"; await store.open(link: Sample.link)
+            case "device-link-join": await store.open(link: Sample.deviceLink)
+            case "device-link": store.show("kart"); _ = await store.makeDeviceLink(for: "kart"); store.showsInfo = true
+            case "duplicate-names": store.show("dup")
             case "link": store.joining = .init(link: "")
             case "new": store.beginStarting()
             case "empty", "tweet": store.show("editor")

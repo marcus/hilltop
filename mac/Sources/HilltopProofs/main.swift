@@ -160,7 +160,8 @@ import SwiftUI
     let words = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--writing"
     let coming = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--replying"
     let devs = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--devices"
-    guard CommandLine.arguments.count == 2 || valley || people || settings || pausing || files || threading || words || coming || devs else { print("usage: HilltopProofs DIR [--valley | --members | --settings | --paused | --files | --threads | --writing | --replying | --devices]"); exit(2) }
+    let devLink = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--device-link"
+    guard CommandLine.arguments.count == 2 || valley || people || settings || pausing || files || threading || words || coming || devs || devLink else { print("usage: HilltopProofs DIR [--valley | --members | --settings | --paused | --files | --threads | --writing | --replying | --devices | --device-link]"); exit(2) }
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
@@ -172,6 +173,7 @@ import SwiftUI
     if words { try await writing(to: out); exit(0) }
     if coming { try await replying(to: out); exit(0) }
     if devs { try await devices(to: out); exit(0) }
+    if devLink { try await deviceLink(to: out); exit(0) }
 
     let first = await store(SampleSource())
     first.keep.icon = "bird-3"

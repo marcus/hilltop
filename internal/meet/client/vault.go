@@ -702,13 +702,20 @@ func (c *Client) applyVault(v *Vault, vaultVer int64, expectAccID, expectDevID s
 			if va.RemovedAt > 0 && va.RemovedAt >= va.UpdatedAt {
 				acc.AgentTombstones[key] = va
 				res, _ := tx.Exec(`DELETE FROM agents WHERE chat=? AND name=? COLLATE NOCASE`, va.Chat, va.Name)
-				if n, _ := res.RowsAffected(); n > 0 {
+				removed, _ := res.RowsAffected()
+				if removed > 0 {
 					tx.Exec(`DELETE FROM markers WHERE chat=? AND member=? COLLATE NOCASE`, va.Chat, va.Name)
 					tx.Exec(`DELETE FROM thread_markers WHERE chat=? AND member=? COLLATE NOCASE`, va.Chat, va.Name)
 					tx.Exec(`UPDATE replying SET after_pos=-1 WHERE chat=?1 AND seat=(SELECT seat FROM chats WHERE id=?1) AND member=?2 COLLATE NOCASE`, va.Chat, va.Name)
-					if ch, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=?`, va.Chat)); err == nil {
+				}
+				var cardChanged bool
+				if ch, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=?`, va.Chat)); err == nil {
+					cardChanged = dropCardAgentTx(tx, ch.ID, ch.Seat, va.Name)
+					if removed > 0 || cardChanged {
 						saveOwnCard(tx, ch)
 					}
+				}
+				if removed > 0 || cardChanged {
 					touch(tx, va.Chat)
 				}
 				continue

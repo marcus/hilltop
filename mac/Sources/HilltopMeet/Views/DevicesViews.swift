@@ -453,6 +453,7 @@ public struct CreateAccountSheet: View {
 
 public struct SignInSheet: View {
     @Environment(\.theme) private var theme
+    @Environment(\.openWindow) private var openWindow
     @Bindable var store: ChatStore
     let close: () -> Void
 
@@ -542,6 +543,10 @@ public struct SignInSheet: View {
                                 .foregroundStyle(Color(theme.secondary))
                                 .fixedSize(horizontal: false, vertical: true)
                             MacRoundedInput(label: "Paste pairing link", text: $pairingURL, contentType: .URL)
+                                .onSubmit(connect)
+                                .onChange(of: pairingURL) { _, text in
+                                    if ChatStore.isWhole(text) { connect() }
+                                }
                         }
                         if let problem = store.accountProblem {
                             Text(problem).font(theme.type.secondaryText).foregroundStyle(Color(theme.alert))
@@ -555,9 +560,7 @@ public struct SignInSheet: View {
                         .buttonStyle(ActionButton(primary: false))
                         Spacer()
                         Button(store.pairingJoinInFlight ? "Waiting…" : store.signInButtonTitle) {
-                            Task {
-                                if await store.joinWithPairing(url: pairingURL) { close() }
-                            }
+                            connect()
                         }
                         .buttonStyle(ActionButton(primary: true))
                         .keyboardShortcut(.defaultAction)
@@ -577,6 +580,23 @@ public struct SignInSheet: View {
         }
         .onDisappear {
             store.cancelPairingJoin()
+        }
+    }
+
+    private func connect() {
+        let link = pairingURL
+        guard !link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        if PairingLink.extract(from: link) == nil, let joinLink = ChatStore.link(in: link) {
+            pairingURL = ""
+            store.cancelPairingJoin()
+            store.accountProblem = nil
+            close()
+            openWindow(id: "main")
+            Task { await store.open(link: joinLink) }
+            return
+        }
+        Task {
+            if await store.joinWithPairing(url: link) { close() }
         }
     }
 }

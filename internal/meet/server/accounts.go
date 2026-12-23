@@ -122,6 +122,7 @@ func migrateAccounts(db *sql.DB) error {
 		`ALTER TABLE seats ADD COLUMN account_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE seats ADD COLUMN ver INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE links ADD COLUMN device_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE links ADD COLUMN retry_hash TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE accounts ADD COLUMN email TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE accounts ADD COLUMN recovery_vault_key BLOB`,
 	} {
@@ -665,6 +666,10 @@ func (d *DB) ClaimSeat(bearer, chat, seatID string, sig []byte, now int64) (c Ch
 		}
 		// Its devices each set their own address from now on.
 		if _, err := tx.Exec(`DELETE FROM chat_push WHERE chat=? AND seat=? AND device_id=''`, chat, seatID); err != nil {
+			return err
+		}
+		// Any open single-device seat-copy link is no longer valid once claimed.
+		if _, err := tx.Exec(`UPDATE links SET state='revoked', note=NULL WHERE chat=? AND made_by=? AND history='seat' AND state='open'`, chat, seatID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE chats SET rev=rev+1 WHERE id=?`, chat); err != nil {

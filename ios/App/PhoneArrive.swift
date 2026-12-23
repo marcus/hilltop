@@ -7,6 +7,7 @@ struct Arrive: View {
     @Environment(\.motion) private var motion
     @Bindable var store: ChatStore
     @State private var showingSettings = false
+    @State private var pendingJoinLink: String?
     @State private var resetCodeSent = false
 
     var body: some View {
@@ -59,8 +60,15 @@ struct Arrive: View {
                 .labelStyle(.iconOnly).font(.button).buttonBorderShape(.circle).controlSize(.large).modifier(FloatingButton(round: true)).padding(16)
             }
         }
-        .sheet(isPresented: $showingSettings) {
-            PhoneSettings(store: store)
+        .sheet(isPresented: $showingSettings, onDismiss: {
+            guard let link = pendingJoinLink else { return }
+            pendingJoinLink = nil
+            Task { await store.open(link: link) }
+        }) {
+            PhoneSettings(store: store) { link in
+                pendingJoinLink = link
+                showingSettings = false
+            }
         }
         .onChange(of: store.arrivalMode) { _, mode in
             if mode != .forgotPassword { resetCodeSent = false }
@@ -283,7 +291,7 @@ private struct PhoneAlreadyUse: View {
                             .submitLabel(.go)
                             .onSubmit { pair(with: pairingInput) }
                             .onChange(of: pairingInput) { _, text in
-                                if PairingLink.isWhole(text) { pair(with: text) }
+                                if PairingLink.isWhole(text) || ChatStore.isWhole(text) { pair(with: text) }
                             }
                         if !pairingInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             Proceed(title: "Connect", ready: true) { pair(with: pairingInput) }
@@ -294,12 +302,12 @@ private struct PhoneAlreadyUse: View {
                                         if one.canLoadObject(ofClass: URL.self), let url = await withCheckedContinuation({ done in _ = one.loadObject(ofClass: URL.self) { u, _ in done.resume(returning: u) } }) {
                                             let s = url.absoluteString
                                             pairingInput = s
-                                            if !PairingLink.isWhole(s) { pair(with: s) }
+                                            if !PairingLink.isWhole(s) && !ChatStore.isWhole(s) { pair(with: s) }
                                             return
                                         }
                                         if one.canLoadObject(ofClass: String.self), let s = await withCheckedContinuation({ done in _ = one.loadObject(ofClass: String.self) { s, _ in done.resume(returning: s) } }) {
                                             pairingInput = s
-                                            if !PairingLink.isWhole(s) { pair(with: s) }
+                                            if !PairingLink.isWhole(s) && !ChatStore.isWhole(s) { pair(with: s) }
                                             return
                                         }
                                     }
@@ -387,6 +395,13 @@ private struct PhoneAlreadyUse: View {
 
     private func pair(with raw: String) {
         guard !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        if PairingLink.extract(from: raw) == nil, let joinLink = ChatStore.link(in: raw) {
+            pairingInput = ""
+            store.arrivalMode = nil
+            store.accountProblem = nil
+            Task { await store.open(link: joinLink) }
+            return
+        }
         Task {
             if await store.joinWithPairing(url: raw) {
                 pairingInput = ""
@@ -405,12 +420,19 @@ private struct Join: View {
 
     var body: some View {
         if let invitation = joining.invitation {
-            Welcome(title: invitation.text ?? "\(invitation.inviter) invited you to a chat", face: invitation.face, problem: joining.problem) {
-                Entry(label: "Your name", text: $store.keep.name, icon: joining.icon)
-                    .textContentType(.givenName).textInputAutocapitalization(.words).submitLabel(.join).focused($focused).onSubmit(join)
-                Proceed(title: joining.busy ? "Joining…" : "Join", ready: named && !joining.busy, action: join)
+            let ownDevice = invitation.ownDevice == true
+            Welcome(title: invitation.text ?? (ownDevice ? "Open this chat on this device" : "\(invitation.inviter) invited you to a chat"), face: invitation.face, problem: joining.problem) {
+                if !ownDevice {
+                    Entry(label: "Your name", text: $store.keep.name, icon: joining.icon)
+                        .textContentType(.givenName).textInputAutocapitalization(.words).submitLabel(.join).focused($focused).onSubmit(join)
+                }
+                Proceed(
+                    title: ownDevice ? (joining.busy ? "Opening…" : "Open Chat") : (joining.busy ? "Joining…" : "Join"),
+                    ready: (ownDevice || named) && !joining.busy,
+                    action: join
+                )
             }
-            .task { if !named { focused = true } }
+            .task { if !ownDevice && !named { focused = true } }
         } else {
             Welcome(title: "Join with a Link", problem: joining.problem) {
                 if joining.busy {
@@ -430,7 +452,12 @@ private struct Join: View {
             }
         }
     }
-    private func join() { if named { focused = false; Task { await store.join() } } }
+    private func join() {
+        if joining.invitation?.ownDevice == true || named {
+            focused = false
+            Task { await store.join() }
+        }
+    }
     private func open() { let link = pasted; Task { await store.open(link: link) } }
 
     /// A copied link can come as an address, as words or as both.

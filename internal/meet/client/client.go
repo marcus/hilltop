@@ -296,13 +296,18 @@ func actor(tx *sql.Tx, ch *chatRow, as string) (string, error) {
 }
 
 // ownCard is this seat's card as the profile has it now. ch may have been
-// loaded before another process changed the name or icon.
+// loaded before another process changed the name or icon. Remote agents on
+// other devices sharing this seat are preserved from the stored member card.
 func ownCard(tx *sql.Tx, ch *chatRow) Card {
 	card := Card{Person: ch.Person, Owner: ch.Owner, Agents: localAgents(tx, ch.ID), Icons: map[string]string{}}
 	icon := ch.Icon
 	tx.QueryRow(`SELECT person, owner, icon FROM chats WHERE id=?`, ch.ID).Scan(&card.Person, &card.Owner, &icon)
 	if icon != "" {
 		card.Icons[""] = icon
+	}
+	have := map[string]bool{}
+	for _, a := range card.Agents {
+		have[strings.ToLower(a)] = true
 	}
 	if rows, err := tx.Query(`SELECT name, icon FROM agents WHERE chat=? AND name<>'' AND icon<>''`, ch.ID); err == nil {
 		defer rows.Close()
@@ -312,11 +317,63 @@ func ownCard(tx *sql.Tx, ch *chatRow) Card {
 			card.Icons[n] = i
 		}
 	}
+	var raw string
+	if tx.QueryRow(`SELECT card FROM members WHERE chat=? AND seat=?`, ch.ID, ch.Seat).Scan(&raw) == nil && raw != "" {
+		var prev Card
+		if json.Unmarshal([]byte(raw), &prev) == nil {
+			for _, a := range prev.Agents {
+				if a == "" || have[strings.ToLower(a)] {
+					continue
+				}
+				have[strings.ToLower(a)] = true
+				card.Agents = append(card.Agents, a)
+				if ic := prev.Icons[a]; ic != "" {
+					card.Icons[a] = ic
+				}
+			}
+		}
+	}
 	if p, err := loadPauses(tx, ch.ID); err == nil && p.sent().At > 0 {
 		mark := p.sent()
 		card.Pause = &mark
 	}
 	return card
+}
+
+// dropCardAgentTx removes an agent from this seat's stored member card so
+// ownCard does not keep a dismissed agent as if it ran on another device.
+// It reports whether the stored card changed.
+func dropCardAgentTx(tx *sql.Tx, chatID, seatID, agent string) bool {
+	var raw string
+	if tx.QueryRow(`SELECT card FROM members WHERE chat=? AND seat=?`, chatID, seatID).Scan(&raw) != nil || raw == "" {
+		return false
+	}
+	var card Card
+	if json.Unmarshal([]byte(raw), &card) != nil {
+		return false
+	}
+	changed := false
+	kept := card.Agents[:0]
+	for _, a := range card.Agents {
+		if strings.EqualFold(a, agent) {
+			changed = true
+		} else {
+			kept = append(kept, a)
+		}
+	}
+	card.Agents = kept
+	for k := range card.Icons {
+		if k != "" && strings.EqualFold(k, agent) {
+			delete(card.Icons, k)
+			changed = true
+		}
+	}
+	if !changed {
+		return false
+	}
+	b, _ := json.Marshal(card)
+	tx.Exec(`UPDATE members SET card=? WHERE chat=? AND seat=?`, string(b), chatID, seatID)
+	return true
 }
 
 // saveOwnCard keeps this seat's row in the local member list current.
@@ -608,6 +665,49 @@ func (c *Client) Invite(ctx context.Context, ref, history, forAgent string) (*Li
 	return nil, fail("link_failed", "The link could not be made.")
 }
 
+const deviceLinkLife = 10 * time.Minute
+
+// DeviceLink makes a one-time link (valid for 10 minutes) that opens this
+// unclaimed seat on another device without an account.
+func (c *Client) DeviceLink(ctx context.Context, ref string) (*LinkView, error) {
+	if c.loadAccount() != nil {
+		return nil, fail("signed_in", "You are signed in to an account. Add another device with `pair start` or Settings -> Devices.")
+	}
+	ch, err := c.active(ref)
+	if err != nil {
+		return nil, err
+	}
+	if ch.Person == "" {
+		return nil, fail("agent_seat", "This seat belongs only to an agent and cannot be opened on another device.")
+	}
+	secret := cryptokit.Random(proto.SecretSize)
+	id, _, _, _ := proto.LinkParts(secret)
+	err = c.Store.Update(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`INSERT INTO links(chat, id, secret, history, expires, state, made_by, for_agent) VALUES(?,?,?,?,?,'open',?,'')`,
+			ch.ID, id, secret, "seat", c.now()+deviceLinkLife.Milliseconds(), ch.Seat); err != nil {
+			return err
+		}
+		return enqueue(tx, ch.ID, opLink, id)
+	})
+	if err != nil {
+		return nil, err
+	}
+	c.Sync(ctx, ch.ID)
+	links, err := c.Links(ch.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range links {
+		if l.ID == id {
+			if l.State != "open" {
+				return nil, fail("link_failed", "The server could not make a device link for this seat.")
+			}
+			return &l, nil
+		}
+	}
+	return nil, fail("link_failed", "The link could not be made.")
+}
+
 // Revoke cancels a link this installation made.
 func (c *Client) Revoke(ctx context.Context, ref, link string) (*LinkView, error) {
 	ch, err := c.active(ref)
@@ -660,6 +760,8 @@ type Invitation struct {
 	InviterIcon string   `json:"inviter_icon,omitempty"`
 	InviterSeat string   `json:"inviter_seat,omitempty"`
 	IconsTaken  []string `json:"icons_taken,omitempty"`
+	OwnDevice   bool     `json:"own_device,omitempty"`
+	Person      string   `json:"person,omitempty"`
 	Server      string   `json:"server"`
 	Chat        string   `json:"chat"`
 	Expires     int64    `json:"expires"`
@@ -707,7 +809,8 @@ func (c *Client) open(ctx context.Context, link string) (*opened, error) {
 	}
 	plain, err := proto.OpenNote(noteKey, id, res.Note)
 	o := &opened{id: id, proof: proof, server: server}
-	if err != nil || json.Unmarshal(plain, &o.note) != nil || len(o.note.Key) != 32 {
+	if err != nil || json.Unmarshal(plain, &o.note) != nil || len(o.note.Key) != 32 ||
+		(o.note.Device && (len(o.note.SeatPrivate) != 64 || !proto.ValidID(o.note.Credential, 32) || o.note.Person == "")) {
 		return nil, fail("bad_link", "This link's invitation could not be opened.")
 	}
 	o.Invitation = invitation(o.note, server, res.Chat)
@@ -716,6 +819,27 @@ func (c *Client) open(ctx context.Context, link string) (*opened, error) {
 }
 
 func invitation(n proto.Note, server, chat string) Invitation {
+	if n.Device {
+		person := n.Person
+		if person == "" {
+			person = n.Inviter
+		}
+		text := "Open this chat on this device as " + person
+		if n.Title != "" {
+			text = `Open "` + n.Title + `" on this device as ` + person
+		}
+		return Invitation{
+			Title:       n.Title,
+			Inviter:     n.Inviter,
+			InviterIcon: n.InviterIcon,
+			InviterSeat: n.InviterSeat,
+			OwnDevice:   true,
+			Person:      person,
+			Server:      server,
+			Chat:        chat,
+			Text:        text,
+		}
+	}
 	destination := n.Title
 	if destination == "" {
 		destination = "a chat"
@@ -744,14 +868,16 @@ func (c *Client) Look(ctx context.Context, link string) (*Invitation, error) {
 }
 
 type pendingJoin struct {
-	Private    []byte     `json:"private"`
-	Credential string     `json:"credential"`
-	Note       proto.Note `json:"note"`
-	Chat       string     `json:"chat"`
+	Private    []byte        `json:"private"`
+	Credential string        `json:"credential"`
+	Note       proto.Note    `json:"note"`
+	Chat       string        `json:"chat"`
+	Card       *proto.Sealed `json:"card,omitempty"`
 }
 
 // Join takes a seat with a link. Give name for a person, or agent for an
-// agent joining from its own computer. Repeating a join that got no answer
+// agent joining from its own computer. On a device link (from DeviceLink),
+// name is optional and --agent is refused. Repeating a join that got no answer
 // finishes it.
 func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*ChatView, error) {
 	icon, err := cleanIcon(icon)
@@ -763,8 +889,6 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 			return nil, err
 		}
 		name = ""
-	} else if name, err = c.personName(name); err != nil {
-		return nil, err
 	}
 	server, secret, err := proto.ParseLink(link)
 	if err != nil {
@@ -777,23 +901,51 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 		if err != nil {
 			return nil, err
 		}
-		old, _ := c.Store.Chat(o.Chat)
-		if old != nil && (old.State == Active || old.State == Leaving) {
-			return nil, fail("already_here", "You are already in this chat.")
+		if o.note.Device {
+			if agent != "" {
+				return nil, fail("bad_link", "This link opens your own seat on another device and cannot be used with --agent.")
+			}
+			if c.loadAccount() != nil {
+				return nil, fail("signed_in", "This device is signed in to an account. Sign in or pair your other device with the same account instead.")
+			}
+			old, _ := c.Store.Chat(o.Chat)
+			if old != nil && (old.State == Active || old.State == Leaving) {
+				return nil, fail("already_here", "This chat is already on this device.")
+			}
+			p = pendingJoin{Private: o.note.SeatPrivate, Credential: o.note.Credential, Note: o.note, Chat: o.Chat}
+		} else {
+			if agent == "" {
+				if name, err = c.personName(name); err != nil {
+					return nil, err
+				}
+			}
+			old, _ := c.Store.Chat(o.Chat)
+			if old != nil && (old.State == Active || old.State == Leaving) {
+				return nil, fail("already_here", "You are already in this chat.")
+			}
+			p = pendingJoin{Credential: cryptokit.Token(), Note: o.note, Chat: o.Chat}
+			if old != nil && old.State == Lost {
+				p.Private = old.SeatPrivate // the same seat, so its earlier messages are still its own
+			} else if p.Private, _, err = newSeat(); err != nil {
+				return nil, err
+			}
 		}
-		p = pendingJoin{Credential: cryptokit.Token(), Note: o.note, Chat: o.Chat}
-		if old != nil && old.State == Lost {
-			p.Private = old.SeatPrivate // the same seat, so its earlier messages are still its own
-		} else if p.Private, _, err = newSeat(); err != nil {
-			return nil, err
+	} else if p.Note.Device {
+		if agent != "" {
+			return nil, fail("bad_link", "This link opens your own seat on another device and cannot be used with --agent.")
 		}
-		// Keep the new seat's key before asking, so a lost answer can be retried.
-		b, _ := json.Marshal(p)
-		if err := c.Store.SetConfig("join:"+id, string(b)); err != nil {
+		if c.loadAccount() != nil {
+			return nil, fail("signed_in", "This device is signed in to an account. Sign in or pair your other device with the same account instead.")
+		}
+	} else if agent == "" {
+		if name, err = c.personName(name); err != nil {
 			return nil, err
 		}
 	}
-	if agent == "" && icon == "" {
+	if p.Note.Device {
+		name = p.Note.Person
+		icon = p.Note.InviterIcon
+	} else if agent == "" && icon == "" {
 		icon = c.usualIcon(append([]string{p.Note.InviterIcon}, p.Note.Icons...))
 	}
 	seat := hex.EncodeToString(p.Private[32:])
@@ -804,13 +956,29 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 	if icon != "" {
 		card.Icons = map[string]string{agent: icon}
 	}
-	cb, _ := json.Marshal(card)
-	sealed, err := proto.Seal(p.Note.Key, p.Note.KeyNumber, p.Private, proto.ForCard, p.Chat, seat, "", cb)
-	if err != nil {
-		return nil, err
+	var sealed proto.Sealed
+	if p.Card != nil {
+		sealed = *p.Card
+	} else {
+		cb, _ := json.Marshal(card)
+		sealed, err = proto.Seal(p.Note.Key, p.Note.KeyNumber, p.Private, proto.ForCard, p.Chat, seat, "", cb)
+		if err != nil {
+			return nil, err
+		}
+		p.Card = &sealed
+		// Keep the seat's key and sealed card before asking, so a lost answer
+		// retries with the exact same signature while a second device cannot reuse it.
+		b, _ := json.Marshal(p)
+		if err := c.Store.SetConfig("join:"+id, string(b)); err != nil {
+			return nil, err
+		}
+	}
+	bearer := c.homeBearer(server)
+	if p.Note.Device {
+		bearer = ""
 	}
 	var res proto.JoinResponse
-	err = c.call(ctx, "POST", server, "/v1/links/"+id+"/join", c.homeBearer(server), proto.JoinRequest{Proof: proof, Seat: seat, CredentialHash: cryptokit.Hash(p.Credential), Card: sealed}, &res)
+	err = c.call(ctx, "POST", server, "/v1/links/"+id+"/join", bearer, proto.JoinRequest{Proof: proof, Seat: seat, CredentialHash: cryptokit.Hash(p.Credential), Card: sealed}, &res)
 	if err != nil {
 		if _, refused := err.(*proto.Error); refused {
 			c.forgetJoin(id)
@@ -1126,6 +1294,7 @@ func (c *Client) Dismiss(ctx context.Context, ref, agent string) (*ChatView, err
 		tx.Exec(`DELETE FROM markers WHERE chat=? AND member=?`, ch.ID, who)
 		tx.Exec(`DELETE FROM thread_markers WHERE chat=? AND member=?`, ch.ID, who)
 		tx.Exec(`UPDATE replying SET after_pos=-1 WHERE chat=? AND seat=? AND member=?`, ch.ID, ch.Seat, who)
+		dropCardAgentTx(tx, ch.ID, ch.Seat, who)
 		c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
 			key := vaultAgentKey(ch.ID, who)
 			a.AgentTombstones[key] = VaultAgent{Chat: ch.ID, Name: who, RemovedAt: ts}

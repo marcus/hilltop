@@ -658,7 +658,7 @@ public final class ChatStore {
         let id = Message.makeID()
         let placeholder = Message(id: id, chat: chat.id, at: now().milliseconds, kind: "message",
                                   from: Author(seat: me.seat, name: me.name, label: me.label, icon: me.icon, mine: true), text: text.printable(lines: true),
-                                  replyTo: quoted.map { .init(id: $0.id, from: $0.from?.label, excerpt: $0.gist) }, thread: thread, inChat: thread == nil || also, pending: true,
+                                  replyTo: quoted.map { .init(id: $0.id, from: $0.from?.label, seat: $0.from?.seat, agent: $0.from?.agent, excerpt: $0.gist) }, thread: thread, inChat: thread == nil || also, pending: true,
                                   files: carried.isEmpty ? nil : carried.map(\.attachment), summary: Message.summary(carried.map(\.attachment)), local: true)
         for place in places {
             received(placeholder, in: place)
@@ -751,7 +751,17 @@ public final class ChatStore {
     }
 
     public func join() async {
-        guard var j = joining, j.invitation != nil, !j.busy else { return }
+        guard var j = joining, let invitation = j.invitation, !j.busy else { return }
+        if invitation.ownDevice == true {
+            j.busy = true; j.problem = nil; joining = j
+            do {
+                let chat = try await source.join(j.link, name: "", icon: "")
+                enter(chat)
+            } catch {
+                j.busy = false; j.problem = ChatProblem.of(error).message; joining = j
+            }
+            return
+        }
         let name = keep.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
         j.busy = true; j.problem = nil; joining = j
@@ -900,6 +910,31 @@ public final class ChatStore {
             return link
         } catch { problem = ChatProblem.of(error).message; return nil }
     }
+    /// Makes a one-time link (10 minutes) to open this chat on another device without an account,
+    /// keeping any failure local to the caller instead of setting `store.problem`.
+    public func createDeviceLink(for chat: Chat.ID? = nil) async throws -> InviteLink {
+        guard let id = chat ?? selection else {
+            throw ChatProblem(code: "no_chat", message: "Could not make a link. Try again.")
+        }
+        let link = try await source.deviceLink(for: id)
+        guard let url = link.url, !url.isEmpty else {
+            throw ChatProblem(code: "link_failed", message: "Could not make a link. Try again.")
+        }
+        refreshLinks(for: id)
+        return link
+    }
+    /// Makes a one-time link (10 minutes) to open this chat on another device without an account.
+    public func makeDeviceLink(for chat: Chat.ID? = nil) async -> InviteLink? {
+        problem = nil
+        do {
+            return try await createDeviceLink(for: chat)
+        } catch is CancellationError {
+            return nil
+        } catch {
+            problem = ChatProblem.of(error).message
+            return nil
+        }
+    }
     public func agentPrompt(onAnotherComputer: Bool) async -> String? {
         guard let chat = selected else { return nil }
         problem = nil
@@ -914,8 +949,8 @@ public final class ChatStore {
         do { try await source.revoke(link.id, in: chat.id); links[chat.id]?.removeAll { $0.id == link.id } } catch { problem = ChatProblem.of(error).message }
         refreshLinks()
     }
-    private func refreshLinks() {
-        guard let id = selection, selected?.isActive == true else { return }
+    private func refreshLinks(for chat: Chat.ID? = nil) {
+        guard let id = chat ?? selection, chats.first(where: { $0.id == id })?.isActive == true else { return }
         Task { if let all = try? await source.links(in: id) { links[id] = all.filter { $0.state == "open" } } }
     }
 

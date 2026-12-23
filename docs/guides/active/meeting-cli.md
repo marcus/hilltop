@@ -73,12 +73,14 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 ```json
 {"id":"…","chat":"…","pos":12,"at":1797622469460,"kind":"message",
  "from":{"seat":"…","agent":"","name":"Sam","label":"Sam","icon":"bird-2","mine":false},
- "text":"…","mentions":[Author],"reply_to":{"id":"…","from":"Robin","excerpt":"…"},
+ "text":"…","mentions":[Author],"reply_to":{"id":"…","from":"Robin","seat":"…","agent":"","excerpt":"…"},
  "thread":"…","in_chat":true,"replies":{"count":3,"last_at":1797622510022,"from":[Author],"unread":2,"read_to":15},
- "pending":false,"failed":"","seen_by":["Robin"],
+ "pending":false,"failed":"","seen_by":["Robin"],"seen_by_refs":[{"seat":"…"}],
  "reactions":[{"emoji":"👍","by":[Author],"mine":true}],"reactions_pending":false,
  "files":[File],"summary":"2 pictures","fetch":"fetch CHAT MESSAGE"}
 ```
+
+`seen_by_refs` matches `seen_by` one for one with `{seat, agent?}` so apps can tell two members with the same name apart. `reply_to.seat` and `reply_to.agent` do the same for the quoted author.
 
 `thread` is the ID of the first message in the thread. `in_chat` is false for a reply that shows only there, so `messages CHAT` leaves it out and `messages CHAT --thread ID` has it. ID can be any message in the thread. The first message always comes along, unless `--before` asks for the replies in between.
 
@@ -99,9 +101,9 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 
 `path` is the copy on this computer, once there is one. `expires` is when the server lets go of the file. `gone` means it has, and there is no copy here. `name` has been cleaned and is safe to show and to write.
 
-**Link** (`invite`, `links`, `revoke`): `{"id","url","history","state","expires","made_by","mine","used_by","pending"}`. `url` is present only for an open link made on this installation.
+**Link** (`invite`, `device-link`, `links`, `revoke`): `{"id","url","history","state","expires","made_by","mine","used_by","pending"}`. `url` is present only for an open link made on this installation. `history` is `now`, `all`, or `seat` (a 10-minute one-time link from `device-link` that opens your unclaimed seat on another device).
 
-**Invitation** (`look`): `{"title","inviter","inviter_icon","inviter_seat","icons_taken","server","chat","expires","text"}`.
+**Invitation** (`look`): `{"title","inviter","inviter_icon","inviter_seat","icons_taken","own_device","person","server","chat","expires","text"}`. On a `device-link`, `own_device` is true, `person` is your seat's name, and `text` reads `Open "Title" on this device as Roy` (or `Open this chat on this device as Roy` when untitled). `join LINK` does not require `--name` for a device link.
 
 **Catch-up:** `{"chat","title","as","messages":[Message],"more":false,"read_to":14}`, with `agents_paused` as in a Chat.
 
@@ -212,6 +214,7 @@ Accounts are optional and let you share chats across devices. Passwords and veri
 
 | Command | Does |
 |---|---|
+| `hilltop device-link CHAT` | Create a 10-minute one-time link to open an unclaimed seat on another device without an account. |
 | `hilltop account [status]` | Show whether this profile is signed in to an account. |
 | `hilltop account create` | Create an account on your server and attach your existing chats on that server. |
 | `hilltop account delete` | Permanently delete your account from the server (requires your current password on standard input) and clear this profile. |

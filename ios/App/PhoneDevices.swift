@@ -393,6 +393,7 @@ struct PhoneSignInSheet: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     @Bindable var store: ChatStore
+    var onJoinLink: ((String) -> Void)?
 
     private enum Mode { case password, qr, forgot }
     @State private var mode: Mode
@@ -401,8 +402,9 @@ struct PhoneSignInSheet: View {
     @State private var revealPassword = false
     @State private var pairingURL = ""
 
-    init(store: ChatStore, startsWithPairing: Bool = false) {
+    init(store: ChatStore, startsWithPairing: Bool = false, onJoinLink: ((String) -> Void)? = nil) {
         self.store = store
+        self.onJoinLink = onJoinLink
         _mode = State(initialValue: startsWithPairing ? .qr : .password)
     }
 
@@ -512,6 +514,15 @@ struct PhoneSignInSheet: View {
 
     private func pair(with url: String) {
         guard !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        if PairingLink.extract(from: url) == nil, let joinLink = ChatStore.link(in: url) {
+            if let onJoinLink {
+                onJoinLink(joinLink)
+            } else {
+                dismiss()
+                Task { await store.open(link: joinLink) }
+            }
+            return
+        }
         Task {
             if await store.joinWithPairing(url: url) { dismiss() }
         }

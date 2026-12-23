@@ -213,8 +213,9 @@ which keeps it out of the process list.`,
   PROG join LINK [--name NAME] [--icon ICON]
   PROG join LINK --agent NAME [--icon ICON]
 
-Join a chat as a person, or as an agent on its own computer. A LINK of - reads
-from standard input, which keeps it out of the process list.`,
+Join a chat as a person, or as an agent on its own computer. On a device link
+from device-link, --name is optional and --agent is not allowed. A LINK of -
+reads from standard input, which keeps it out of the process list.`,
 	},
 	"icon": {
 		help: `Usage:
@@ -355,6 +356,13 @@ List members, whose agent each agent is, and how far each has read.`,
 
 Create a one-use link (valid for 14 days) for one person or one agent on its
 own computer. now shares messages from when they join; all shares history.`,
+	},
+	"device-link": {
+		help: `Usage: PROG device-link CHAT [--json]
+
+Create a one-time link (valid for 10 minutes) to open this chat on another
+device as the same seat, without an account. Refused when signed in to an
+account (use pair start instead) or on an agent-only seat.`,
 	},
 	"links": {
 		help: `Usage: PROG links CHAT

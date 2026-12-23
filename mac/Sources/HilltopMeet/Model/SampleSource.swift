@@ -68,7 +68,7 @@ public actor SampleSource: ChatSource {
     private func post(_ i: Int, kind: String, from: Author?, text: String, replyTo: Message? = nil, alsoToChat: Bool = false, files: [Attachment]? = nil, chosenID: Message.ID? = nil) -> Message {
         list[i].head += 1; list[i].lastAt = now().milliseconds
         let m = Message(id: chosenID ?? id("m"), chat: list[i].id, pos: list[i].head, at: list[i].lastAt!, kind: kind, from: from, text: text,
-                        replyTo: replyTo.map { .init(id: $0.id, from: $0.from?.label, excerpt: $0.gist) }, thread: replyTo?.threadID, inChat: replyTo == nil || alsoToChat,
+                        replyTo: replyTo.map { .init(id: $0.id, from: $0.from?.label, seat: $0.from?.seat, agent: $0.from?.agent, excerpt: $0.gist) }, thread: replyTo?.threadID, inChat: replyTo == nil || alsoToChat,
                         files: files, summary: files.flatMap(Message.summary))
         talk[list[i].id, default: []].append(m)
         if m.isTalk { list[i].last = m ; list[i] = list[i].dropping { $0.id == from?.id && $1.isAnswered(by: m) } ?? list[i] }
@@ -247,6 +247,24 @@ public actor SampleSource: ChatSource {
     }
     public func join(_ link: String, name: String, icon: String) throws -> Chat {
         let invitation = try look(at: link)
+        if invitation.ownDevice == true {
+            if accountState.signedIn {
+                throw ChatProblem(code: "signed_in", message: "This device is signed in to an account. Sign in or pair your other device with the same account instead.")
+            }
+            let person = (invitation.person?.isEmpty == false ? invitation.person! : invitation.inviter)
+            let seat = invitation.inviterSeat ?? id("s")
+            let face = invitation.inviterIcon ?? invitation.face
+            if !list.contains(where: { $0.id == invitation.chat }) {
+                list.append(Chat(id: invitation.chat, title: invitation.title.isEmpty ? person : invitation.title, automaticTitle: invitation.title.isEmpty, state: "active",
+                                 members: [Member(seat: seat, name: person, icon: face, kind: .person, mine: true)], unread: 0, pending: 0, head: 1, lastAt: now().milliseconds))
+            }
+            let i = try index(invitation.chat)
+            if list[i].me == nil {
+                list[i].members.append(Member(seat: seat, name: person, icon: face, kind: .person, mine: true))
+            }
+            invitations[link] = nil
+            return changed(i)
+        }
         if !list.contains(where: { $0.id == invitation.chat }) {
             list.append(Chat(id: invitation.chat, title: invitation.title.isEmpty ? invitation.inviter : invitation.title, automaticTitle: invitation.title.isEmpty, state: "active",
                              members: [Member(seat: "host", name: invitation.inviter, icon: invitation.inviterIcon, kind: .person)], unread: 0, pending: 0, head: 1))
@@ -291,6 +309,26 @@ public actor SampleSource: ChatSource {
         let link = InviteLink(id: key, url: "https://chat.example.org/join#\(key)", history: sharingEverything ? "all" : "now", state: "open",
                               expires: Date().milliseconds + 14 * 86_400_000, madeBy: me.name, mine: true)
         open[chat, default: []].append(link)
+        return link
+    }
+    public func deviceLink(for chat: Chat.ID) throws -> InviteLink {
+        try check()
+        if accountState.signedIn {
+            throw ChatProblem(code: "signed_in", message: "You are signed in to an account. Add another device in Settings → Devices.")
+        }
+        let i = try index(chat)
+        guard let person = list[i].me else {
+            throw ChatProblem(code: "agent_seat", message: "This chat can’t be opened on another device.")
+        }
+        let key = id("d")
+        let pad = String(repeating: "x", count: max(0, 43 - key.count))
+        let url = "https://hilltop.example/join#\(key)\(pad)"
+        let link = InviteLink(id: key, url: url, history: "seat", state: "open",
+                              expires: now().milliseconds + 10 * 60_000, madeBy: person.name, mine: true)
+        open[chat, default: []].append(link)
+        let title = list[i].savedTitle
+        let text = title.isEmpty ? "Open this chat on this device as \(person.name)" : "Open \"\(title)\" on this device as \(person.name)"
+        invitations[url] = Invitation(title: title, text: text, inviter: person.name, inviterIcon: person.icon, inviterSeat: person.seat, chat: chat, ownDevice: true, person: person.name)
         return link
     }
     public func links(in chat: Chat.ID) -> [InviteLink] { open[chat] ?? [] }
@@ -598,8 +636,9 @@ public enum Sample {
     }
 
     private static func message(_ n: Int, _ pos: Int64, _ from: String, _ time: Date, _ text: String, inThread: Bool = false, seen: [String]? = nil) -> Message {
-        Message(id: "k\(n)", chat: "kart", pos: pos, at: time.milliseconds, kind: "message", from: author(from, room), text: text,
-                replyTo: inThread ? .init(id: "k1", from: "Robin", excerpt: question) : nil, thread: inThread ? "k1" : "k\(n)", inChat: !inThread, seenBy: seen)
+        let refs = seen?.compactMap { label in room.first { $0.label == label }.map { Message.Ref(seat: $0.seat, agent: $0.agent) } }
+        return Message(id: "k\(n)", chat: "kart", pos: pos, at: time.milliseconds, kind: "message", from: author(from, room), text: text,
+                       replyTo: inThread ? .init(id: "k1", from: "Robin", seat: "Robin", excerpt: question) : nil, thread: inThread ? "k1" : "k\(n)", inChat: !inThread, seenBy: seen, seenByRefs: refs)
     }
 
     private static let question = "The kart slides wide on the last corner. Can we fix that before Friday’s build?"
@@ -653,4 +692,27 @@ public enum Sample {
     }
     public static let link = "https://chat.example.org/join#sample"
     public static let invitation = Invitation(title: "Tiny Kart", text: "Robin invited you to Tiny Kart", inviter: "Robin", inviterIcon: room[0].icon, iconsTaken: room.compactMap(\.icon).filter { $0 != room[2].icon }, chat: "new-kart")
+    public static let deviceLink = "https://hilltop.example/join#device0000000000000000000000000000000000000"
+    public static let deviceInvitation = Invitation(title: "Tiny Kart", text: "Open \"Tiny Kart\" on this device as Sam", inviter: "Sam", inviterIcon: room[2].icon, inviterSeat: room[2].seat, chat: "new-kart", ownDevice: true, person: "Sam")
+
+    /// Two people named Sam (you + another Sam) so proofs and scenes verify Seen by and reply quotes stay distinct.
+    public static func duplicateNames() -> SampleSource {
+        let mySam = Member(seat: "seat-me", name: "Sam", icon: "bird-3", kind: .person, mine: true, readTo: 5)
+        let otherSam = Member(seat: "seat-other", name: "Sam", icon: "bird-7", kind: .person, mine: false, invitedBy: "Robin", readTo: 5)
+        let robin = Member(seat: "seat-robin", name: "Robin", icon: "bird-1", kind: .person, mine: false, readTo: 5)
+        let members = [robin, mySam, otherSam]
+        let meAuthor = Author(seat: mySam.seat, name: mySam.name, label: mySam.label, icon: mySam.icon, mine: true)
+        let otherAuthor = Author(seat: otherSam.seat, name: otherSam.name, label: otherSam.label, icon: otherSam.icon, mine: false)
+        let robinAuthor = Author(seat: robin.seat, name: robin.name, label: robin.label, icon: robin.icon, mine: false)
+        let t0 = now.addingTimeInterval(-360).milliseconds
+        let talk: [Message] = [
+            Message(id: "d1", chat: "dup", pos: 1, at: t0, kind: "message", from: otherAuthor, text: "I uploaded the new track layout for Friday.", thread: "d1", inChat: true),
+            Message(id: "d2", chat: "dup", pos: 2, at: t0 + 60_000, kind: "message", from: meAuthor, text: "I’ll test the grip values after lunch.", thread: "d2", inChat: true),
+            Message(id: "d3", chat: "dup", pos: 3, at: t0 + 120_000, kind: "message", from: robinAuthor, text: "Looks great! The banking feels much smoother.", replyTo: .init(id: "d1", from: "Sam", seat: otherSam.seat, excerpt: "I uploaded the new track layout for Friday."), thread: "d1", inChat: true),
+            Message(id: "d4", chat: "dup", pos: 4, at: t0 + 180_000, kind: "message", from: robinAuthor, text: "Send the build when you’re done.", replyTo: .init(id: "d2", from: "Sam", seat: mySam.seat, excerpt: "I’ll test the grip values after lunch."), thread: "d2", inChat: true),
+            Message(id: "d5", chat: "dup", pos: 5, at: t0 + 240_000, kind: "message", from: meAuthor, text: "Will do, uploading build 50 now.", thread: "d5", inChat: true, seenBy: ["Sam"], seenByRefs: [.init(seat: otherSam.seat)]),
+        ]
+        let chat = Chat(id: "dup", title: "Tiny Kart Playtest", state: "active", members: members, last: talk.last, unread: 0, pending: 0, head: 5, lastAt: talk.last?.at)
+        return SampleSource(name: "Sam", chats: [chat], messages: ["dup": talk], now: { now })
+    }
 }

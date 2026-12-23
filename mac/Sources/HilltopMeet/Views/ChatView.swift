@@ -191,8 +191,8 @@ struct Transcript: View {
     }
 
     private var seenBy: [Member]? {
-        guard let last = talk.last(where: \.isTalk), last.from?.mine == true, let seen = last.seenBy else { return nil }
-        return chat.others.filter { seen.contains($0.label) }
+        guard let last = talk.last(where: \.isTalk), last.from?.mine == true else { return nil }
+        return chat.seenBy(for: last)
     }
 }
 
@@ -358,8 +358,8 @@ private struct SeenBy: View {
     @Environment(\.theme) private var theme
     let chat: Chat, members: [Member]
     var body: some View {
-        // As many icons as there is room for, on one line.
-        ViewThatFits(in: .horizontal) {
+        let names = chat.seenByList(for: members)
+        return ViewThatFits(in: .horizontal) {
             ForEach(atOnce: [12, 8, 5, 3, 2, 1, 0]) { most in
                 HStack(spacing: 4) {
                     Text("Seen by").padding(.trailing, 2)
@@ -369,8 +369,8 @@ private struct SeenBy: View {
                 .font(theme.type.detail).foregroundStyle(Color(theme.secondary)).lineLimit(1).fixedSize()
             }
         }
-        .accessibilityElement(children: .ignore).accessibilityLabel("Seen by \(members.map(\.name).formatted(.list(type: .and)))")
-        .help(members.map(\.name).formatted(.list(type: .and)))
+        .accessibilityElement(children: .ignore).accessibilityLabel("Seen by \(names)")
+        .help(names)
     }
 }
 

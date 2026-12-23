@@ -267,8 +267,15 @@ func touch(tx *sql.Tx, chat string) {
 func enqueue(tx *sql.Tx, chat, op, ref string) error {
 	if op == opSeat {
 		// The newest card and markers are read when it is sent, so one is enough.
-		if _, err := tx.Exec(`DELETE FROM outbox WHERE chat=? AND op=?`, chat, op); err != nil {
+		// Keep any existing opSeat in place so it never jumps behind a queued
+		// post (such as an agent dismissal).
+		var exists int
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM outbox WHERE chat=? AND op=?`, chat, op).Scan(&exists); err != nil {
 			return err
+		}
+		if exists > 0 {
+			touch(tx, chat)
+			return nil
 		}
 	}
 	_, err := tx.Exec(`INSERT INTO outbox(chat, op, ref) VALUES(?,?,?)`, chat, op, ref)

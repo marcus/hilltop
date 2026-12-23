@@ -76,7 +76,7 @@ type Seat struct {
 type Link struct {
 	ID      string `json:"id"`
 	MadeBy  string `json:"made_by"`
-	History string `json:"history"` // now or all
+	History string `json:"history"` // now, all or seat
 	Expires int64  `json:"expires"`
 	State   string `json:"state"` // open, used, revoked or expired
 	UsedBy  string `json:"used_by,omitempty"`
@@ -204,6 +204,8 @@ func (e *Error) Error() string {
 }
 
 // Note is what an inviter leaves for a guest, sealed with a key from the link.
+// When Device is true, the link opens the maker's own unclaimed seat on another
+// device instead of creating a new member.
 type Note struct {
 	Key       []byte `json:"key"`
 	KeyNumber int    `json:"key_number"`
@@ -216,6 +218,12 @@ type Note struct {
 	// icon as it will inside the chat.
 	InviterSeat string   `json:"inviter_seat,omitempty"`
 	Icons       []string `json:"icons,omitempty"`
+	// Device, SeatPrivate, Credential and Person are set on a one-time
+	// seat-copy link that opens the maker's seat on another device.
+	Device      bool   `json:"device,omitempty"`
+	SeatPrivate []byte `json:"seat_private,omitempty"`
+	Credential  string `json:"credential,omitempty"`
+	Person      string `json:"person,omitempty"`
 }
 
 const SecretSize = 32

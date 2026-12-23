@@ -40,6 +40,7 @@ const (
 	LogPageEntries  = 500
 	LogPageBytes    = 8 << 20
 	LinkLife        = 14 * 24 * time.Hour
+	DeviceLinkLife  = 10 * time.Minute
 	streamKeepAlive = 25 * time.Second
 )
 

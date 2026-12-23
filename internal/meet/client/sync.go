@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/marcus/hilltop/internal/cryptokit"
 	"github.com/marcus/hilltop/internal/meet/proto"
@@ -250,6 +251,7 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 	if ch, err = c.Store.Chat(id); err != nil || ch.State != Active {
 		return err
 	}
+	sawPause := false
 	for {
 		var res proto.LogResponse
 		if err := c.in(ctx, ch, "GET", "/log?after="+strconv.FormatInt(ch.Cursor, 10), nil, &res); err != nil {
@@ -267,9 +269,11 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 		if len(res.Entries) == 0 {
 			break
 		}
-		if err := c.apply(ch, res.Entries); err != nil {
+		paused, err := c.apply(ch, res.Entries)
+		if err != nil {
 			return err
 		}
+		sawPause = sawPause || paused
 		ch.Cursor = res.Entries[len(res.Entries)-1].Pos
 		rev = -1 // entries may be joins or leavings
 		if ch.Cursor >= res.Head {
@@ -279,30 +283,52 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 	if recovering {
 		c.settle(ch, base)
 	}
-	// What arrived can call for an answer, such as passing on a pause.
-	if err := c.flush(ctx, id); err != nil {
-		return err
-	}
 	if ch, err = c.Store.Chat(id); err != nil || ch.State != Active {
 		return err
 	}
-	if rev >= 0 && rev == ch.Rev {
-		return nil
-	}
-	var st proto.StateResponse
-	if err := c.in(ctx, ch, "GET", "/state", nil, &st); err != nil {
-		if refusal(err) == proto.ErrDeviceRemoved {
+	if rev < 0 || rev != ch.Rev {
+		var st proto.StateResponse
+		if err := c.in(ctx, ch, "GET", "/state", nil, &st); err != nil {
+			if refusal(err) == proto.ErrDeviceRemoved {
+				return err
+			}
+			if c.refusedThirdPartyRotated(ctx, ch, err) {
+				return errOffline
+			}
+			if c.refused(ch, err) {
+				return nil
+			}
 			return err
 		}
-		if c.refusedThirdPartyRotated(ctx, ch, err) {
-			return errOffline
+		if err := c.applyState(ch, &st); err != nil {
+			return err
 		}
-		if c.refused(ch, err) {
-			return nil
-		}
-		return err
 	}
-	return c.applyState(ch, &st)
+	if sawPause {
+		// Whoever joins next cannot see this entry, and the one who made it may
+		// have left by then. Pass it on only after adopting the latest remote
+		// seat card, and only if that card does not already carry it.
+		if err := c.Store.Update(func(tx *sql.Tx) error {
+			p, err := loadPauses(tx, ch.ID)
+			if err != nil || p.sent().At <= 0 {
+				return err
+			}
+			want := p.sent()
+			var raw string
+			if tx.QueryRow(`SELECT card FROM members WHERE chat=? AND seat=?`, ch.ID, ch.Seat).Scan(&raw) == nil && raw != "" {
+				var cur Card
+				if json.Unmarshal([]byte(raw), &cur) == nil && cur.Pause != nil && *cur.Pause == want {
+					return nil
+				}
+			}
+			return enqueueCardSeat(tx, ch.ID)
+		}); err != nil {
+			return err
+		}
+	}
+	// What arrived can call for an answer, such as passing on a pause or
+	// moving a replying sign past a message that just landed.
+	return c.flush(ctx, id)
 }
 
 // open decrypts one post. An entry that fails is kept as "unverified" so
@@ -323,7 +349,8 @@ func openBody(ch *chatRow, e proto.Entry) (Body, string) {
 }
 
 // apply stores a page of the log and moves the cursor, in one transaction.
-func (c *Client) apply(ch *chatRow, entries []proto.Entry) error {
+// It reports whether any newly applied entry was a pause change.
+func (c *Client) apply(ch *chatRow, entries []proto.Entry) (bool, error) {
 	type row struct {
 		e          proto.Entry
 		kind, body string
@@ -343,12 +370,12 @@ func (c *Client) apply(ch *chatRow, entries []proto.Entry) error {
 		r.wire, _ = json.Marshal(e)
 		rows = append(rows, r)
 	}
-	return c.Store.Update(func(tx *sql.Tx) error {
+	pause := false
+	err := c.Store.Update(func(tx *sql.Tx) error {
 		var cursor int64
 		if err := tx.QueryRow(`SELECT cursor FROM chats WHERE id=?`, ch.ID).Scan(&cursor); err != nil {
 			return err
 		}
-		pause := false
 		for _, r := range rows {
 			if r.e.Pos <= cursor {
 				continue // another process got here first
@@ -372,13 +399,9 @@ func (c *Client) apply(ch *chatRow, entries []proto.Entry) error {
 		if _, err := tx.Exec(`UPDATE chats SET cursor=?, changed=changed+1 WHERE id=?`, cursor, ch.ID); err != nil {
 			return err
 		}
-		if err := c.passBehind(tx, ch); err != nil || !pause {
-			return err
-		}
-		// Whoever joins next cannot see this entry, and the one who made it may
-		// have left by then. So every card passes it on.
-		return enqueueCardSeat(tx, ch.ID)
+		return c.passBehind(tx, ch)
 	})
+	return pause, err
 }
 
 func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
@@ -401,14 +424,14 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 		}
 		seats = append(seats, x)
 	}
-	mergeMarks := c.loadAccount() != nil
+	signedIn := c.loadAccount() != nil
 	return c.Store.Update(func(tx *sql.Tx) error {
 		// Several processes fetch state and may apply their answers in any
 		// order. An answer older than one already applied would undo what
 		// the newer one said, so it is dropped.
-		var rev int64
+		var rev, cardDirty int64
 		var epoch string
-		if err := tx.QueryRow(`SELECT rev, epoch FROM chats WHERE id=?`, ch.ID).Scan(&rev, &epoch); err != nil {
+		if err := tx.QueryRow(`SELECT rev, epoch, card_dirty FROM chats WHERE id=?`, ch.ID).Scan(&rev, &epoch, &cardDirty); err != nil {
 			return err
 		}
 		// One that says nothing new is dropped too, so that a chat where
@@ -419,15 +442,23 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 		tx.Exec(`UPDATE members SET state='lost' WHERE chat=? AND state='in' AND seat<>?`, ch.ID, ch.Seat)
 		for _, s := range seats {
 			if s.ID == ch.Seat {
-				// On single-device profiles this installation is the sole authority
-				// on its own card and markers. On multi-device accounts, merge read
-				// positions (further read position wins per member and thread).
+				// Multiple devices can share a seat (via an account or a
+				// seat-copy link). Always merge read and replying marks
+				// (further read position wins per member and thread). When not
+				// signed in and this device has no pending card edits, also
+				// adopt the remote card (person, icon and remote agents).
 				tx.Exec(`UPDATE members SET invited_by=?, joined=?, state=? WHERE chat=? AND seat=?`, s.InvitedBy, s.Joined, s.State, ch.ID, s.ID)
-				if mergeMarks && s.marker != "" {
+				if s.marker != "" {
 					own := openedMarks([]byte(s.marker))
 					mergeOwnMarksTx(tx, ch.ID, own)
 					if err := mergeOwnReplyingTx(tx, ch, own, c.now()); err != nil {
 						return err
+					}
+				}
+				if !signedIn && cardDirty == 0 && s.card != "" {
+					var rc Card
+					if json.Unmarshal([]byte(s.card), &rc) == nil {
+						syncRemoteOwnCardTx(tx, ch.ID, ch.Seat, &rc)
 					}
 				}
 				continue
@@ -632,7 +663,12 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 			return nil
 		}
 		n := proto.Note{Key: ch.Key, KeyNumber: ch.KeyNumber, Title: c.title(ch.ID), Inviter: inviterName(c, ch), InviterIcon: ch.Icon, InviterSeat: ch.Seat}
-		if ms, err := c.Members(ch.ID); err == nil {
+		if history == "seat" {
+			n.Device = true
+			n.SeatPrivate = ch.SeatPrivate
+			n.Credential = ch.Credential
+			n.Person = ch.Person
+		} else if ms, err := c.Members(ch.ID); err == nil {
 			for _, m := range ms {
 				if m.Icon != "" && m.State == "in" {
 					n.Icons = append(n.Icons, m.Icon)
@@ -662,11 +698,11 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 }
 
 // sendSeat pushes this seat's read markers (and card when changed locally) using
-// optimistic concurrency (on: seat_ver). For signed-in accounts with unknown
-// seat_ver (< 0), it fetches state first so On is always populated instead of
-// overwriting another device's update. On 409 stale, it merges remote markers
-// (further read position wins) and reconciles remote card state without
-// clobbering another device's newer card on marker-only updates.
+// optimistic concurrency (on: seat_ver). When seat_ver is unknown (< 0), it
+// fetches state first so On is always populated instead of overwriting another
+// device's update. On 409 stale, it merges remote markers (further read
+// position wins) and reconciles remote card state and agents without clobbering
+// another device's newer card on marker-only updates.
 func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 	reconcileRemote := func(row *chatRow, st *proto.StateResponse, includeCard bool) error {
 		var remoteMarker map[string]marks
@@ -697,15 +733,12 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 					return err
 				}
 			}
-			if remoteCard != nil && !includeCard {
-				if remoteCard.Person != "" {
-					tx.Exec(`UPDATE chats SET person=? WHERE id=? AND person<>''`, remoteCard.Person, row.ID)
+			if remoteCard != nil {
+				if !includeCard {
+					syncRemoteOwnCardTx(tx, row.ID, row.Seat, remoteCard)
+				} else {
+					mergeRemoteCardAgentsTx(tx, row.ID, row.Seat, remoteCard)
 				}
-				if icon, ok := remoteCard.Icons[""]; ok {
-					tx.Exec(`UPDATE chats SET icon=? WHERE id=?`, icon, row.ID)
-				}
-				b, _ := json.Marshal(remoteCard)
-				tx.Exec(`INSERT INTO members(chat, seat, card, state) VALUES(?,?,?,'in') ON CONFLICT(chat, seat) DO UPDATE SET card=excluded.card`, row.ID, row.Seat, string(b))
 			}
 			_, e := tx.Exec(`UPDATE chats SET seat_ver=?, changed=changed+1 WHERE id=?`, st.SeatVer, row.ID)
 			return e
@@ -717,13 +750,12 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 			return err
 		}
 		ch = fresh
-		signedIn := c.loadAccount() != nil
-		sendCard := !signedIn || ch.CardDirty > 0
+		sendCard := ch.CardDirty > 0
 		cardVer := ch.CardDirty
 
-		// When signed in and seat_ver is not yet known, fetch state first so
-		// PUT /seat always carries an optimistic concurrency version.
-		if signedIn && ch.SeatVer < 0 {
+		// When seat_ver is not yet known, fetch state first so PUT /seat always
+		// carries an optimistic concurrency version and learns any remote agents.
+		if ch.SeatVer < 0 {
 			var st proto.StateResponse
 			if gerr := c.in(ctx, ch, "GET", "/state", nil, &st); gerr != nil {
 				return gerr
@@ -799,6 +831,98 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 		}
 	}
 	return fail(proto.ErrStale, "Could not update seat state after several concurrent edits.")
+}
+
+// syncRemoteOwnCardTx adopts a shared seat's card from another device when
+// this device has no local card edits waiting to be sent.
+func syncRemoteOwnCardTx(tx *sql.Tx, chatID, seatID string, rc *Card) {
+	if rc.Person != "" {
+		tx.Exec(`UPDATE chats SET person=? WHERE id=? AND person<>''`, rc.Person, chatID)
+	}
+	tx.Exec(`UPDATE chats SET icon=? WHERE id=? AND person<>''`, rc.Icons[""], chatID)
+	b, _ := json.Marshal(rc)
+	tx.Exec(`INSERT INTO members(chat, seat, card, state) VALUES(?,?,?,'in') ON CONFLICT(chat, seat) DO UPDATE SET card=excluded.card`, chatID, seatID, string(b))
+}
+
+// mergeRemoteCardAgentsTx reconciles remote agents from another device's seat
+// card into the local member card so a concurrent card edit here (such as
+// changing an icon or name) does not drop agents running on another device or
+// resurrect ones just dismissed.
+func mergeRemoteCardAgentsTx(tx *sql.Tx, chatID, seatID string, rc *Card) {
+	latestAction := map[string]string{}
+	if rows, err := tx.Query(`SELECT body FROM entries WHERE chat=? AND seat=? AND kind='agent' AND pos IS NULL AND failed='' ORDER BY rowid`, chatID, seatID); err == nil {
+		for rows.Next() {
+			var raw string
+			rows.Scan(&raw)
+			var b Body
+			if json.Unmarshal([]byte(raw), &b) == nil && b.Name != "" && (b.Action == "brought" || b.Action == "dismissed") {
+				latestAction[strings.ToLower(b.Name)] = b.Action
+			}
+		}
+		rows.Close()
+	}
+	dismissed := map[string]bool{}
+	for low, act := range latestAction {
+		if act == "dismissed" {
+			dismissed[low] = true
+		}
+	}
+	if acc, _ := loadAccountTx(tx); acc != nil {
+		for _, va := range acc.AgentTombstones {
+			if va.Chat == chatID && va.Name != "" && va.RemovedAt > 0 && va.RemovedAt >= va.UpdatedAt {
+				dismissed[strings.ToLower(va.Name)] = true
+			}
+		}
+	}
+	localSet := map[string]bool{}
+	for _, a := range localAgents(tx, chatID) {
+		localSet[strings.ToLower(a)] = true
+	}
+	var cur Card
+	var raw string
+	if tx.QueryRow(`SELECT card FROM members WHERE chat=? AND seat=?`, chatID, seatID).Scan(&raw) == nil && raw != "" {
+		json.Unmarshal([]byte(raw), &cur)
+	}
+	if cur.Icons == nil {
+		cur.Icons = map[string]string{}
+	}
+	remoteSet := map[string]bool{}
+	for _, a := range rc.Agents {
+		if a != "" {
+			remoteSet[strings.ToLower(a)] = true
+		}
+	}
+	kept := make([]string, 0, len(cur.Agents)+len(rc.Agents))
+	have := map[string]bool{}
+	for _, a := range cur.Agents {
+		low := strings.ToLower(a)
+		if localSet[low] || (remoteSet[low] && !dismissed[low]) {
+			kept = append(kept, a)
+			have[low] = true
+		} else {
+			delete(cur.Icons, a)
+		}
+	}
+	for _, a := range rc.Agents {
+		low := strings.ToLower(a)
+		if a == "" || dismissed[low] {
+			continue
+		}
+		if !have[low] {
+			have[low] = true
+			kept = append(kept, a)
+		}
+		if !localSet[low] {
+			if ic := rc.Icons[a]; ic != "" {
+				cur.Icons[a] = ic
+			} else {
+				delete(cur.Icons, a)
+			}
+		}
+	}
+	cur.Agents = kept
+	b, _ := json.Marshal(cur)
+	tx.Exec(`INSERT INTO members(chat, seat, card, state) VALUES(?,?,?,'in') ON CONFLICT(chat, seat) DO UPDATE SET card=excluded.card`, chatID, seatID, string(b))
 }
 
 // mergeOwnMarksTx merges remote read markers into the local markers and
