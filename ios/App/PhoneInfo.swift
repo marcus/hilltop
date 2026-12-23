@@ -82,47 +82,104 @@ struct PhoneInfo: View {
     }
 
     private var members: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            heading(chat.members.count == 1 ? "1 member" : "\(chat.members.count) members").padding(.bottom, 4)
-            ForEach(chat.roster) { m in
-                HStack(spacing: 12) {
-                    if m.isMe && chat.isActive {
-                        NavigationLink(value: Page.icons) { person(m) }.buttonStyle(.plain).accessibilityHint("Changes your icon")
-                        // Very large text needs the room. Your own row does the same.
-                        NavigationLink(value: Page.icons) {
-                            Group { if type.isAccessibilitySize { Image(systemName: "chevron.forward") } else { Text("Change Icon") } }
-                                .font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.accent)).frame(minHeight: 44)
-                        }.buttonStyle(.plain).accessibilityHidden(true)
-                    } else { person(m) }
-                    if let remove = removal(m) {
-                        Menu { Button(remove, systemImage: "person.badge.minus", role: .destructive) { Task { await store.remove(m) } } } label: {
-                            Image(systemName: "ellipsis").foregroundStyle(Color(theme.secondary)).frame(width: 44, height: 44, alignment: .trailing).contentShape(Rectangle())
-                        }.accessibilityLabel("Options for \(m.name)")
+        VStack(alignment: .leading, spacing: 14) {
+            heading(chat.members.count == 1 ? "1 member" : "\(chat.members.count) members")
+            VStack(alignment: .leading, spacing: 20) {
+                ForEach(chat.groupedRoster) { group in
+                    if let person = group.person {
+                        VStack(alignment: .leading, spacing: 6) {
+                            memberRow(person, nested: false)
+                            if !group.agents.isEmpty {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    ForEach(group.agents) { agent in
+                                        memberRow(agent, nested: true)
+                                            .padding(.leading, 36)
+                                    }
+                                }
+                                .background(alignment: .leading) {
+                                    Capsule()
+                                        .fill(Color(theme.secondary).opacity(0.24))
+                                        .frame(width: 1.5)
+                                        .padding(.leading, 19.25)
+                                        .padding(.vertical, 4)
+                                        .accessibilityHidden(true)
+                                }
+                            }
+                        }
+                    } else {
+                        VStack(alignment: .leading, spacing: 20) {
+                            ForEach(group.agents) { orphan in
+                                memberRow(orphan, nested: false)
+                            }
+                        }
                     }
-                }.frame(minHeight: 52)
+                }
             }
         }
     }
 
-    private func person(_ m: Member) -> some View {
+    private func memberRow(_ m: Member, nested: Bool) -> some View {
         HStack(spacing: 12) {
-            MemberIcon(m, in: chat, size: 40)
+            if m.isMe && chat.isActive {
+                NavigationLink(value: Page.icons) { person(m, nested: nested) }.buttonStyle(.plain).accessibilityHint("Changes your icon")
+                // Very large text needs the room. Your own row does the same.
+                NavigationLink(value: Page.icons) {
+                    Group { if type.isAccessibilitySize { Image(systemName: "chevron.forward") } else { Text("Change Icon") } }
+                        .font(.secondaryText.weight(.medium)).foregroundStyle(Color(theme.accent)).frame(minHeight: 44)
+                }.buttonStyle(.plain).accessibilityHidden(true)
+            } else { person(m, nested: nested) }
+            if let remove = removal(m) {
+                Menu { Button(remove, systemImage: "person.badge.minus", role: .destructive) { Task { await store.remove(m) } } } label: {
+                    Image(systemName: "ellipsis").foregroundStyle(Color(theme.secondary)).frame(width: 44, height: 44, alignment: .trailing).contentShape(Rectangle())
+                }.accessibilityLabel("Options for \(m.name)")
+            }
+        }.frame(minHeight: 44)
+    }
+
+    private func person(_ m: Member, nested: Bool) -> some View {
+        let row = HStack(spacing: nested ? 10 : 12) {
+            MemberIcon(m, in: chat, size: nested ? 30 : 40)
             VStack(alignment: .leading, spacing: 1) {
                 Text(m.name).font(.button).foregroundStyle(Color(theme.ink))
-                if let detail = detail(m) { Text(detail).font(.secondaryText).foregroundStyle(Color(theme.secondary)) }
+                if let detail = detail(m, nested: nested) { Text(detail).font(.secondaryText).foregroundStyle(Color(theme.secondary)) }
             }
             .lineLimit(type.isAccessibilitySize ? nil : 2).frame(maxWidth: .infinity, alignment: .leading)
         }
         .contentShape(Rectangle()).accessibilityElement(children: .combine)
+        return Group {
+            if nested {
+                row.accessibilityLabel(accessibilityLabel(for: m))
+            } else {
+                row
+            }
+        }
     }
 
-    private func detail(_ m: Member) -> String? {
+    private func detail(_ m: Member, nested: Bool = false) -> String? {
+        if nested, m.kind == .agent {
+            if let device = m.deviceName, !device.isEmpty { return "Agent · \(device)" }
+            return "Agent"
+        }
         if m.isMe { return m.invitedBy.map { "You · Invited by \($0)" } ?? "You" }
         if m.isMyAgent {
             if let device = m.deviceName, !device.isEmpty { return "Your agent · \(device)" }
             return "Your agent"
         }
+        if m.kind == .agent, let device = m.deviceName, !device.isEmpty {
+            return "\(m.ownership ?? "Agent") · \(device)"
+        }
         return m.ownership ?? m.invitedBy.map { "Invited by \($0)" }
+    }
+
+    private func accessibilityLabel(for member: Member) -> String {
+        var parts = [member.name]
+        if let role = member.isMyAgent ? "your agent" : member.ownership {
+            parts.append(role)
+        }
+        if let device = member.deviceName, !device.isEmpty {
+            parts.append(device)
+        }
+        return parts.joined(separator: ", ")
     }
 
     /// What removing this member would do, naming anyone who shares their place.

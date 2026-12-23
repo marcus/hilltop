@@ -37,6 +37,17 @@ public struct Member: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
+public struct MemberGroup: Identifiable, Equatable, Sendable {
+    public let person: Member?
+    public let agents: [Member]
+    public var id: String { person?.id ?? agents.first?.id ?? "" }
+
+    public init(person: Member?, agents: [Member]) {
+        self.person = person
+        self.agents = agents
+    }
+}
+
 public struct Author: Codable, Equatable, Sendable {
     public var seat: String
     public var agent: String?
@@ -227,6 +238,56 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     var others: [Member] { members.filter { !$0.isMe } }
     /// You first, then everyone in the order they joined.
     var roster: [Member] { members.filter(\.isMe) + others }
+    /// People paired with their agents (same seat first, then remote agents by owner/inviter), with orphaned agents at the end.
+    public var groupedRoster: [MemberGroup] {
+        let ordered = roster
+        let people = ordered.filter { $0.kind == .person }
+        let allAgents = ordered.filter { $0.kind == .agent }
+
+        // Reserve same-seat agents first so a duplicate name on another seat never steals a local agent.
+        let peopleBySeat = Dictionary(people.map { ($0.seat, $0.id) }, uniquingKeysWith: { first, _ in first })
+        var localByPerson: [Member.ID: [Member]] = [:]
+        var remoteByPerson: [Member.ID: [Member]] = [:]
+        var claimed = Set<Member.ID>()
+
+        for agent in allAgents {
+            if let personID = peopleBySeat[agent.seat] {
+                localByPerson[personID, default: []].append(agent)
+                claimed.insert(agent.id)
+            }
+        }
+
+        for agent in allAgents where !claimed.contains(agent.id) {
+            if agent.isMyAgent, let me = people.first(where: \.isMe) {
+                remoteByPerson[me.id, default: []].append(agent)
+                claimed.insert(agent.id)
+                continue
+            }
+            let ownerName: String? = {
+                if let owner = agent.owner, !owner.isEmpty { return owner }
+                if let inviter = agent.invitedBy, !inviter.isEmpty { return inviter }
+                return nil
+            }()
+            guard let ownerName else { continue }
+            if let person = people.first(where: { $0.name == ownerName }) {
+                remoteByPerson[person.id, default: []].append(agent)
+                claimed.insert(agent.id)
+            }
+        }
+
+        var groups = people.map { person in
+            MemberGroup(
+                person: person,
+                agents: (localByPerson[person.id] ?? []) + (remoteByPerson[person.id] ?? [])
+            )
+        }
+
+        let orphans = allAgents.filter { !claimed.contains($0.id) }
+        if !orphans.isEmpty {
+            groups.append(MemberGroup(person: nil, agents: orphans))
+        }
+        return groups
+    }
     /// Members to show for this chat in a list. Your own icon stands in until someone joins.
     var faces: [Member] { others.isEmpty ? members : others }
     /// Agents can be paused once there are some, and resumed even if the last one has gone.

@@ -97,42 +97,99 @@ struct InfoPanel: View {
     private var members: some View {
         VStack(alignment: .leading, spacing: 14) {
             heading(chat.members.count == 1 ? "1 member" : "\(chat.members.count) members")
-            ForEach(chat.roster) { m in
-                HStack(spacing: 11) {
-                    if m.isMe && chat.isActive {
-                        Button { choosingIcon = true } label: { MemberIcon(m, in: chat, size: 36) }
-                            .buttonStyle(.plain).help("Change Your Icon").accessibilityLabel("Change Your Icon")
-                            .popover(isPresented: $choosingIcon, arrowEdge: .leading) {
-                                IconPicker(taken: Set(chat.others.compactMap(\.icon)), current: m.icon) { icon in choosingIcon = false; Task { await store.setIcon(icon) } }.modifier(Themed())
+            VStack(alignment: .leading, spacing: 18) {
+                ForEach(chat.groupedRoster) { group in
+                    if let person = group.person {
+                        VStack(alignment: .leading, spacing: 6) {
+                            memberRow(person, nested: false)
+                            if !group.agents.isEmpty {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    ForEach(group.agents) { agent in
+                                        memberRow(agent, nested: true)
+                                            .padding(.leading, 32)
+                                    }
+                                }
+                                .background(alignment: .leading) {
+                                    Capsule()
+                                        .fill(Color(theme.secondary).opacity(0.24))
+                                        .frame(width: 1.5)
+                                        .padding(.leading, 17.25)
+                                        .padding(.vertical, 3)
+                                        .accessibilityHidden(true)
+                                }
                             }
-                    } else { MemberIcon(m, in: chat, size: 36) }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(m.name).font(theme.type.button).foregroundStyle(Color(theme.ink))
-                        if let detail = detail(m) {
-                            Text(detail).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
                         }
-                    }
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                    .accessibilityElement(children: .combine)
-                    Spacer(minLength: 0)
-                    if let remove = removal(m) {
-                        Menu { Button(remove) { Task { await store.remove(m) } } } label: {
-                            Image(systemName: "ellipsis").foregroundStyle(Color(theme.secondary)).frame(width: 24, height: 24).contentShape(Rectangle())
+                    } else {
+                        VStack(alignment: .leading, spacing: 18) {
+                            ForEach(group.agents) { orphan in
+                                memberRow(orphan, nested: false)
+                            }
                         }
-                        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel("Options for \(m.name)")
                     }
                 }
             }
         }
     }
 
-    private func detail(_ member: Member) -> String? {
+    private func memberRow(_ m: Member, nested: Bool) -> some View {
+        let iconSize: CGFloat = nested ? 28 : 36
+        let rowSpacing: CGFloat = nested ? 10 : 11
+        return HStack(spacing: rowSpacing) {
+            if m.isMe && chat.isActive {
+                Button { choosingIcon = true } label: { MemberIcon(m, in: chat, size: iconSize) }
+                    .buttonStyle(.plain).help("Change Your Icon").accessibilityLabel("Change Your Icon")
+                    .popover(isPresented: $choosingIcon, arrowEdge: .leading) {
+                        IconPicker(taken: Set(chat.others.compactMap(\.icon)), current: m.icon) { icon in choosingIcon = false; Task { await store.setIcon(icon) } }.modifier(Themed())
+                    }
+            } else { MemberIcon(m, in: chat, size: iconSize) }
+            let textBlock = VStack(alignment: .leading, spacing: 2) {
+                Text(m.name).font(theme.type.button).foregroundStyle(Color(theme.ink))
+                if let detail = detail(m, nested: nested) {
+                    Text(detail).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
+                }
+            }
+            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            if nested {
+                textBlock.accessibilityLabel(accessibilityLabel(for: m))
+            } else {
+                textBlock
+            }
+            Spacer(minLength: 0)
+            if let remove = removal(m) {
+                Menu { Button(remove) { Task { await store.remove(m) } } } label: {
+                    Image(systemName: "ellipsis").foregroundStyle(Color(theme.secondary)).frame(width: 24, height: 24).contentShape(Rectangle())
+                }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel("Options for \(m.name)")
+            }
+        }
+    }
+
+    private func detail(_ member: Member, nested: Bool = false) -> String? {
+        if nested, member.kind == .agent {
+            if let device = member.deviceName, !device.isEmpty { return "Agent · \(device)" }
+            return "Agent"
+        }
         if member.isMe { return member.invitedBy.map { "You · Invited by \($0)" } ?? "You" }
         if member.isMyAgent {
             if let device = member.deviceName, !device.isEmpty { return "Your agent · \(device)" }
             return "Your agent"
         }
+        if member.kind == .agent, let device = member.deviceName, !device.isEmpty {
+            return "\(member.ownership ?? "Agent") · \(device)"
+        }
         return member.ownership ?? member.invitedBy.map { "Invited by \($0)" }
+    }
+
+    private func accessibilityLabel(for member: Member) -> String {
+        var parts = [member.name]
+        if let role = member.isMyAgent ? "your agent" : member.ownership {
+            parts.append(role)
+        }
+        if let device = member.deviceName, !device.isEmpty {
+            parts.append(device)
+        }
+        return parts.joined(separator: ", ")
     }
 
     /// What removing this member would do, naming anyone who shares their place.

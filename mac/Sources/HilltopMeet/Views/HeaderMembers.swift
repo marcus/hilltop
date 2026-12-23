@@ -11,32 +11,46 @@ struct HeaderMembers: View {
     @State private var visible: Member.ID?
     let chat: Chat
 
+    private var clusters: [MemberGroup] {
+        var remaining = 8
+        var out: [MemberGroup] = []
+        for group in chat.groupedRoster {
+            guard remaining > 0 else { break }
+            if let person = group.person {
+                remaining -= 1
+                let agents = Array(group.agents.prefix(remaining))
+                remaining -= agents.count
+                out.append(MemberGroup(person: person, agents: agents))
+            } else {
+                let orphans = Array(group.agents.prefix(remaining))
+                remaining -= orphans.count
+                for orphan in orphans {
+                    out.append(MemberGroup(person: nil, agents: [orphan]))
+                }
+            }
+        }
+        return out
+    }
+
+    private var visibleIDs: [Member.ID] {
+        clusters.flatMap { ($0.person.map { [$0] } ?? []) + $0.agents }.map(\.id)
+    }
+
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(chat.roster.prefix(8)) { member in
-                let showing = member.id == (offscreen ? preview : visible)
-                ZStack { MemberIcon(member, in: chat, size: 24) }
-                    .frame(width: 28, height: 30).contentShape(Rectangle())
-                    .scaleEffect(showing && !motion.reduced ? 1.12 : 1)
-                    .onHover { inside in
-                        if inside { hovered = member.id }
-                        else if hovered == member.id { hovered = nil }
+        HStack(spacing: 10) {
+            ForEach(clusters) { group in
+                HStack(spacing: 2) {
+                    if let person = group.person {
+                        face(person, size: 24)
                     }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(member.isMe ? "\(member.name), you" : member.label)
-                    .accessibilityAddTraits(.isImage)
-                    .overlay(alignment: .top) {
-                        if showing {
-                            MemberTip(member: member)
-                                .offset(y: 36)
-                                .transition(.opacity)
-                        }
+                    ForEach(group.agents) { agent in
+                        face(agent, size: group.person != nil ? 20 : 24)
                     }
-                    .transition(motion.rise)
+                }
             }
         }
         .animation(motion.quick, value: visible != nil)
-        .animation(motion.quick, value: chat.roster.map(\.id))
+        .animation(motion.quick, value: visibleIDs)
         .task(id: hovered) {
             if visible == nil, hovered != nil {
                 try? await Task.sleep(for: .milliseconds(140))
@@ -44,6 +58,29 @@ struct HeaderMembers: View {
             if !Task.isCancelled { visible = hovered }
         }
         .onChange(of: activity) { _, state in if state == .inactive { hovered = nil } }
+    }
+
+    private func face(_ member: Member, size: CGFloat) -> some View {
+        let showing = member.id == (offscreen ? preview : visible)
+        return ZStack { MemberIcon(member, in: chat, size: size) }
+            .frame(width: size, height: 30).contentShape(Rectangle())
+            .scaleEffect(showing && !motion.reduced ? 1.12 : 1)
+            .zIndex(showing ? 1 : 0)
+            .onHover { inside in
+                if inside { hovered = member.id }
+                else if hovered == member.id { hovered = nil }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(member.isMe ? "\(member.name), you" : member.label)
+            .accessibilityAddTraits(.isImage)
+            .overlay(alignment: .top) {
+                if showing {
+                    MemberTip(member: member)
+                        .offset(y: 36)
+                        .transition(.opacity)
+                }
+            }
+            .transition(motion.rise)
     }
 }
 
