@@ -63,6 +63,10 @@ import XCTest
         let link = "https://chat.example.org/join#abc"
         for text in [link, " \(link)\n", "hilltop:\(link)", "Come build with us \(link)", "Robin: <\(link)>. See you there!", "\(link)\nIt works once"] { XCTAssertEqual(ChatStore.link(in: text), link) }
         for text in ["", "hello", "file:///join#a", "https://chat.example.org/join", "https://chat.example.org/#a", "hilltop:rm"] { XCTAssertNil(ChatStore.link(in: text), text) }
+        // Copied from a browser's address bar after the join page loaded.
+        let fromBrowser = "https://chat.example.org/join/#abc"
+        XCTAssertEqual(ChatStore.link(in: "Try this \(fromBrowser)"), fromBrowser)
+        XCTAssertNil(ChatStore.link(in: "https://chat.example.org/join//#abc"))
     }
 
     /// An iPhone stops listening when it is put away. What was said meanwhile starts below a line, also when it arrives after you're back.

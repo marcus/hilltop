@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- A link copied from your browser’s address bar after the join page opened now works when you paste it.
+
 ## 0.15.5 · December 19, 2026
 
 - Switching between Light and Dark mode now fades smoothly on Mac and iPhone, and stays instant with Reduce Motion.
