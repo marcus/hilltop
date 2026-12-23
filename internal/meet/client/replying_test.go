@@ -106,11 +106,6 @@ func TestReplyingShowsUntilTheReplyComes(t *testing.T) {
 	if x := sealedMarker(t, sam, chat)["Finch"].Replying; len(x) != 0 {
 		t.Fatalf("a spent sign went out again: %+v", x)
 	}
-	var kept int
-	sam.Store.View(func(tx *sql.Tx) error { return tx.QueryRow(`SELECT COUNT(*) FROM replying`).Scan(&kept) })
-	if kept != 0 {
-		t.Fatalf("%d spent signs are kept", kept)
-	}
 }
 
 // Finch may say something without having read what came before it. That does
@@ -186,6 +181,11 @@ func TestReplyingRunsOut(t *testing.T) {
 	must(sam.CatchUp(ctx, chat, "", false, 0))
 	if x := sealedMarker(t, sam, chat)["Finch"].Replying; len(x) != 0 {
 		t.Fatalf("one that ran out went out again: %+v", x)
+	}
+	var kept int
+	sam.Store.View(func(tx *sql.Tx) error { return tx.QueryRow(`SELECT COUNT(*) FROM replying`).Scan(&kept) })
+	if kept != 0 {
+		t.Fatalf("%d of Finch's old signs are kept", kept)
 	}
 }
 
@@ -472,6 +472,103 @@ func TestReplyingFromBeforeARestore(t *testing.T) {
 	sees(t, robin, chat, "", "after the reply")
 }
 
+// Sam's clock is ahead, so what Finch said still looks recent when Robin has
+// known it for as long as it may last. Hearing it again from a restored server,
+// or in a marker that had left it out, does not start it over.
+func TestReplyingIsNotRenewedWhenHeardAgain(t *testing.T) {
+	p, robin, sam, chat := kart(t)
+	now := time.Now()
+	at(sam, now.Add(75*time.Second))
+	at(robin, now)
+	must(sam.Replying(ctx, chat, "Finch", ""))
+	robin.Sync(ctx, chat)
+	sees(t, robin, chat, "Finch", "first heard")
+	seat, sign := must(sam.Store.Chat(chat)).Seat, sealedMarker(t, sam, chat)["Finch"]
+	hear := func(m marks, when time.Duration) {
+		t.Helper()
+		if err := robin.Store.Update(func(tx *sql.Tx) error {
+			return hearReplying(tx, chat, seat, map[string]marks{"Finch": m}, now.Add(when).UnixMilli())
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hear(marks{}, 10*time.Second)
+	sees(t, robin, chat, "", "left out")
+	hear(sign, 20*time.Second)
+	sees(t, robin, chat, "Finch", "back again")
+
+	restore := func() {
+		t.Helper()
+		var snap bytes.Buffer
+		if err := server.Snapshot(p.dir, &snap); err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(t.TempDir(), "restored")
+		if _, err := server.Restore(dir, &snap); err != nil {
+			t.Fatal(err)
+		}
+		old := must(robin.Store.Chat(chat)).Epoch
+		p.open(dir)
+		if robin.Sync(ctx, chat) || must(robin.Store.Chat(chat)).Epoch == old {
+			t.Fatal("Robin did not recover")
+		}
+	}
+	at(robin, now.Add(30*time.Second))
+	restore()
+	sees(t, robin, chat, "Finch", "heard again in time")
+	for _, m := range must(robin.Members(chat)) {
+		for _, r := range m.Replying {
+			if r.Until != now.Add(75*time.Second).UnixMilli() {
+				t.Fatalf("it lasts %d ms from when it was first heard", r.Until-now.UnixMilli())
+			}
+		}
+	}
+	at(robin, now.Add(75*time.Second))
+	sees(t, robin, chat, "", "known for too long")
+	restore()
+	var after int64
+	robin.Store.View(func(tx *sql.Tx) error { return tx.QueryRow(`SELECT after_pos FROM replying`).Scan(&after) })
+	if after != sign.Replying[0].AfterPos {
+		t.Fatalf("after_pos is %d, so it was not heard again from the restored server", after)
+	}
+	for _, d := range []time.Duration{75 * time.Second, 149 * time.Second} {
+		at(robin, now.Add(d))
+		sees(t, robin, chat, "", "heard again after "+d.String())
+	}
+
+	// A new one starts afresh.
+	at(sam, now.Add(170*time.Second))
+	must(sam.Replying(ctx, chat, "Finch", ""))
+	at(robin, now.Add(100*time.Second))
+	robin.Sync(ctx, chat)
+	at(robin, now.Add(174*time.Second))
+	sees(t, robin, chat, "Finch", "a new one")
+	at(robin, now.Add(175*time.Second))
+	sees(t, robin, chat, "", "a new one, known for too long")
+
+	// So does one said after Sam's clock was set back.
+	at(sam, now.Add(160*time.Second))
+	must(sam.Replying(ctx, chat, "Finch", ""))
+	at(robin, now.Add(176*time.Second))
+	robin.Sync(ctx, chat)
+	sees(t, robin, chat, "Finch", "after the clock was set back")
+
+	// None is kept for good, also from a seat the restored server never knew.
+	robin.Store.Update(func(tx *sql.Tx) error {
+		return keepReplying(tx, chat, "forgotten", "Rover", replyingMark{At: now.UnixMilli()}, now.UnixMilli())
+	})
+	at(robin, now.Add(5*time.Minute))
+	must(sam.CatchUp(ctx, chat, "", false, 0))
+	must(sam.Send(ctx, chat, "", "Hello", ""))
+	must(sam.SetIcon(ctx, chat, "", "bird-3"))
+	robin.Sync(ctx, chat)
+	var kept int
+	robin.Store.View(func(tx *sql.Tx) error { return tx.QueryRow(`SELECT COUNT(*) FROM replying`).Scan(&kept) })
+	if kept != 0 {
+		t.Fatalf("%d old signs are kept", kept)
+	}
+}
+
 // Two devices of one account share a seat. When one writes the marker, it keeps
 // what an agent on the other has said.
 func TestReplyingSurvivesAnotherDevice(t *testing.T) {
@@ -497,6 +594,30 @@ func TestReplyingSurvivesAnotherDevice(t *testing.T) {
 	must(mac.Send(ctx, chat, "Finch", "Done", ""))
 	phone.Sync(ctx, "")
 	sees(t, phone, chat, "", "the phone, after the reply")
+
+	// The Mac's clock is a minute ahead. The phone stops showing the sign and
+	// passing it on first, and does not start over when the Mac sends it again.
+	again := func(c *Client) {
+		c.Store.Update(func(tx *sql.Tx) error { return enqueue(tx, chat, opSeat, "") })
+		c.Sync(ctx, "")
+	}
+	now := time.Now()
+	at(mac, now.Add(time.Minute))
+	at(phone, now)
+	must(mac.Replying(ctx, chat, "Finch", ""))
+	phone.Sync(ctx, "")
+	sees(t, phone, chat, "Finch", "the phone, from a minute ahead")
+	at(phone, now.Add(76*time.Second))
+	again(phone)
+	if x := sealedMarker(t, phone, chat)["Finch"].Replying; len(x) != 0 {
+		t.Fatalf("the phone still passes it on: %+v", x)
+	}
+	again(mac)
+	if x := sealedMarker(t, mac, chat)["Finch"].Replying; len(x) != 1 {
+		t.Fatalf("the Mac did not send it again: %+v", x)
+	}
+	phone.Sync(ctx, "")
+	sees(t, phone, chat, "", "the phone, hearing it again")
 }
 
 // Versions before this read what they know of a marker, and theirs is read here.

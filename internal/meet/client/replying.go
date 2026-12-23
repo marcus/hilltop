@@ -49,7 +49,7 @@ func placeSQL(in string) string {
 // from further ahead than that is not believed. Messages that were already
 // waiting to go when it was said, which it stands behind, are not the answer.
 func comingSQL(answered string) string {
-	return `chat=@chat AND at>@now-@for AND at<=@now+@for AND got>@now-@for
+	return `chat=@chat AND after_pos>=0 AND at>@now-@for AND at<=@now+@for AND got>@now-@for
 		AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.chat=replying.chat AND e.seat=replying.seat AND e.agent=replying.member AND e.kind='message'
 			AND (` + answered + `) AND e.id NOT IN (SELECT value FROM json_each(replying.behind)) AND ` + placeSQL(`replying.thread`) + `)`
 }
@@ -163,7 +163,8 @@ func keepReplying(tx *sql.Tx, chat, seat, who string, m replyingMark, now int64)
 }
 
 // hearReplying takes over what another seat's marker says now. What the marker
-// no longer has is over.
+// no longer has is over. It is kept without a position, so that if the same sign
+// comes back, it lasts no longer than from when it was first heard.
 func hearReplying(tx *sql.Tx, chat, seat string, all map[string]marks, now int64) error {
 	rows, err := tx.Query(`SELECT member, thread, at FROM replying WHERE chat=? AND seat=?`, chat, seat)
 	if err != nil {
@@ -187,12 +188,18 @@ func hearReplying(tx *sql.Tx, chat, seat string, all map[string]marks, now int64
 		}
 	}
 	for k := range old {
-		if _, err := tx.Exec(`DELETE FROM replying WHERE chat=? AND seat=? AND member=? AND thread=?`, chat, seat, k.who, k.thread); err != nil {
+		if _, err := tx.Exec(`UPDATE replying SET after_pos=-1 WHERE chat=? AND seat=? AND member=? AND thread=?`, chat, seat, k.who, k.thread); err != nil {
 			return err
 		}
 	}
 	for who, m := range all {
 		for _, x := range m.Replying {
+			if at, had := old[key{who, x.Thread}]; had && at > x.At {
+				// Said again after their clock was set back.
+				if _, err := tx.Exec(`DELETE FROM replying WHERE chat=? AND seat=? AND member=? AND thread=?`, chat, seat, who, x.Thread); err != nil {
+					return err
+				}
+			}
 			if err := keepReplying(tx, chat, seat, who, x, now); err != nil {
 				return err
 			}
@@ -201,9 +208,11 @@ func hearReplying(tx *sql.Tx, chat, seat string, all map[string]marks, now int64
 	return nil
 }
 
-// dropSpentReplying forgets this seat's own signs that are over.
-func (c *Client) dropSpentReplying(tx *sql.Tx, ch *chatRow) error {
-	_, err := tx.Exec(`DELETE FROM replying WHERE chat=@chat AND seat=@seat AND NOT (`+comingSQL(sentSQL)+`)`, append(c.comingArgs(ch.ID), sql.Named("seat", ch.Seat))...)
+// forgetReplying drops the signs in a chat that were said too long ago to show
+// again, whoever they are from. Dropping one sooner, also one that is spent,
+// would lose when it was first heard.
+func (c *Client) forgetReplying(tx *sql.Tx, chat string) error {
+	_, err := tx.Exec(`DELETE FROM replying WHERE chat=? AND at<=?`, chat, c.now()-replyingFor.Milliseconds())
 	return err
 }
 
