@@ -68,10 +68,10 @@ type onMessage struct {
 // reactionsOn works out what is on a message from its entries in the log's
 // order, with this installation's own still on their way out last. For each
 // member and emoji the last one holds. waiting is true while one of those has
-// still to be sent, which nothing is in a chat that is over.
-func reactionsOn(tx *sql.Tx, ch *chatRow, id string) (on []onMessage, waiting bool, err error) {
+// still to be sent.
+func reactionsOn(tx *sql.Tx, chat, id string) (on []onMessage, waiting bool, err error) {
 	rows, err := tx.Query(`SELECT seat, agent, body, pos IS NULL AND was_pos=0 FROM entries WHERE chat=? AND reply_to=? AND kind='react' AND failed=''
-		AND (pos IS NOT NULL OR ?) ORDER BY pos IS NULL, pos, was_pos=0, was_pos, rowid`, ch.ID, id, ch.State == Active || ch.State == Leaving)
+		ORDER BY pos IS NULL, pos, was_pos=0, was_pos, rowid`, chat, id)
 	if err != nil {
 		return nil, false, err
 	}
@@ -115,7 +115,7 @@ func reactionsOn(tx *sql.Tx, ch *chatRow, id string) (on []onMessage, waiting bo
 // react adds what is on a message to it. Someone who has left stays on it, by
 // the name their messages have.
 func (r *roster) react(tx *sql.Tx, m *Message) {
-	on, waiting, err := reactionsOn(tx, r.ch, m.ID)
+	on, waiting, err := reactionsOn(tx, r.ch.ID, m.ID)
 	if err != nil {
 		return
 	}
@@ -159,7 +159,7 @@ func (c *Client) React(ctx context.Context, ref, as, message, emoji string, remo
 			// it. That one was not meant.
 			return errNoMessage
 		}
-		on, _, err := reactionsOn(tx, ch, id)
+		on, _, err := reactionsOn(tx, ch.ID, id)
 		if err != nil {
 			return err
 		}
@@ -204,6 +204,10 @@ const heldSQL = `(x.op='post' AND EXISTS (SELECT 1 FROM entries r JOIN entries m
 	WHERE r.chat=x.chat AND r.id=x.ref AND r.kind='react' AND m.pos IS NULL AND (m.failed<>''
 		OR EXISTS (SELECT 1 FROM uploads u WHERE u.chat=m.chat AND u.entry=m.id)
 		OR EXISTS (SELECT 1 FROM outbox w WHERE w.chat=m.chat AND w.op='post' AND w.ref=m.id))))`
+
+// dropReactions takes away those still waiting in a chat that has ended. They
+// will never go, so nobody should see them here.
+const dropReactions = `DELETE FROM entries WHERE chat=? AND kind='react' AND pos IS NULL`
 
 // reactedSince lists the messages whose reactions a listener has not told of:
 // those in entries after a position, those now waiting to be sent, and those that

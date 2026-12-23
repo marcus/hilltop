@@ -49,7 +49,7 @@ When `automatic_title` is true, `title` shows the other members’ names or “N
 
 `agents_paused` is true while agents are paused in the chat, and left out otherwise. `pause CHAT` and `resume CHAT` change it for everyone and return the Chat. Saying what is already so changes nothing.
 
-`state` is `active`, `left`, `removed`, `gone` (everyone left) or `lost` (the server was restored from before this installation joined). `note` says so in words. `members` lists only those still in the chat. `pending` counts messages waiting to be sent, and reactions and other changes that go the same way. A reaction to a message that couldn’t be sent isn’t counted.
+`state` is `active`, `left`, `removed`, `gone` (everyone left) or `lost` (the server was restored from before this installation joined). `note` says so in words. `members` lists only those still in the chat. `pending` counts messages waiting to be sent, and reactions and other changes that go the same way. A reaction that waits for its message isn’t counted beside it.
 
 **Member** (`members`):
 

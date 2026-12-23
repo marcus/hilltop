@@ -151,7 +151,7 @@ func (c *Client) end(chat, state string) error {
 	return c.Store.Update(func(tx *sql.Tx) error {
 		tx.Exec(`DELETE FROM outbox WHERE chat=?`, chat)
 		tx.Exec(`DELETE FROM uploads WHERE chat=?`, chat)
-		tx.Exec(`DELETE FROM entries WHERE chat=? AND kind='react' AND pos IS NULL`, chat)
+		tx.Exec(dropReactions, chat)
 		tx.Exec(`UPDATE links SET state='revoked', secret=NULL WHERE chat=? AND state='open'`, chat)
 		_, err := tx.Exec(`UPDATE chats SET state=?, changed=changed+1 WHERE id=?`, state, chat)
 		return err

@@ -580,6 +580,27 @@ func TestAReactionThatWaitsEndsWithTheChat(t *testing.T) {
 	if must(sam.message(chat, m.ID)).ReactionsPending {
 		t.Fatal("something still waits in a chat that is over")
 	}
+
+	// Another of the account's devices can end it too.
+	p, robin, sam, chat := kart(t)
+	m = must(robin.Send(ctx, chat, "", "Laps?", ""))
+	p.account(robin, "robin")
+	mac := p.signIn("robin")
+	mac.Sync(ctx, chat)
+	mac.Local = true
+	must(mac.React(ctx, chat, "", m.ID, "👍", false))
+	mac.Local = false
+	must(robin.Leave(ctx, chat))
+	robin.Sync(ctx, "")
+	if _, err := mac.SyncVault(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if v := must(mac.Chat(chat)); v.State != LeftIt {
+		t.Fatalf("the chat on the Mac is %s", v.State)
+	}
+	shows(t, mac, chat, "", m.ID, "", "after leaving on another device")
+	sam.Sync(ctx, chat)
+	shows(t, sam, chat, "", m.ID, "", "Sam, who stays")
 }
 
 // restore takes the server back to an earlier snapshot.
