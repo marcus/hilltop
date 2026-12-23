@@ -158,8 +158,9 @@ import SwiftUI
     let files = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--files"
     let threading = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--threads"
     let words = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--writing"
+    let coming = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--replying"
     let devs = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--devices"
-    guard CommandLine.arguments.count == 2 || valley || people || settings || pausing || files || threading || words || devs else { print("usage: HilltopProofs DIR [--valley | --members | --settings | --paused | --files | --threads | --writing | --devices]"); exit(2) }
+    guard CommandLine.arguments.count == 2 || valley || people || settings || pausing || files || threading || words || coming || devs else { print("usage: HilltopProofs DIR [--valley | --members | --settings | --paused | --files | --threads | --writing | --replying | --devices]"); exit(2) }
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
@@ -169,6 +170,7 @@ import SwiftUI
     if files { try await renderFiles(to: out); exit(0) }
     if threading { try await threads(to: out); exit(0) }
     if words { try await writing(to: out); exit(0) }
+    if coming { try await replying(to: out); exit(0) }
     if devs { try await devices(to: out); exit(0) }
 
     let first = await store(SampleSource())
