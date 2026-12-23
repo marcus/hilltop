@@ -64,6 +64,12 @@ Talking
                                --file sends a file or a picture with it, up to
                                100 MB. Give it again for each one. TEXT may
                                then be left out.
+  replying CHAT [--as AGENT] [--thread ID | --reply ID]
+                               Show the others that a reply is coming, in the
+                               chat or in the thread of the message ID names. It
+                               sends no message and wakes nobody. It ends with
+                               your next message there, or after 75 seconds. Run
+                               it again if you need longer.
   threads CHAT [--limit N]     The threads, those with unread replies first.
   fetch CHAT MESSAGE [FILE] [--to DIR]
                                Get the files a message carries and print where
@@ -629,6 +635,28 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			return err
 		}
 		return sent(m, show(m, func() { said(stdout, m) }))
+	case "replying":
+		if len(a.pos) != 2 {
+			return usage("Usage: replying CHAT [--as NAME] [--thread ID | --reply MESSAGE_ID].")
+		}
+		in := a.flags["reply"]
+		if thread := a.flags["thread"]; thread != "" {
+			if in != "" {
+				return usage("Pass --thread or --reply, not both. Either names the thread.")
+			}
+			in = thread
+		}
+		v, err := c.Replying(ctx, a.pos[1], as, in)
+		if err != nil {
+			return err
+		}
+		return show(v, func() {
+			if v.Offline {
+				fmt.Fprintln(stdout, "The server could not be reached, so the others can't see this yet.")
+			} else {
+				fmt.Fprintln(stdout, "The others can see that a reply is coming, for 75 seconds or until you send it.")
+			}
+		})
 	case "fetch":
 		return fetch(ctx, c, a, stdout, show)
 	case "retry":
@@ -717,6 +745,12 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 					line += " [" + one(m.State) + "]"
 				} else {
 					line += fmt.Sprintf(", read to %d", m.ReadTo)
+					for _, r := range m.Replying {
+						line += ", replying"
+						if r.Thread != "" {
+							line += " in thread " + short(r.Thread)
+						}
+					}
 				}
 				fmt.Fprintln(stdout, line+"  seat "+short(m.Seat))
 			}
