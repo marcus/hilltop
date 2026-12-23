@@ -123,6 +123,9 @@ type PostRequest struct {
 	// Files are the IDs of the files this post carries, all of them uploaded
 	// by this seat. They can be fetched by whoever can read the post.
 	Files []string `json:"files,omitempty"`
+	// Silent sends no push for this post. Open streams still hear of it. A server
+	// from before this ignores it.
+	Silent bool `json:"silent,omitempty"`
 }
 type PostResponse struct {
 	Pos int64 `json:"pos"`

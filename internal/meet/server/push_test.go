@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"net"
 	"net/http"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -380,6 +382,55 @@ func TestCloseMessagesMakeOnePush(t *testing.T) {
 	w.srv.Push.Coalesce = time.Millisecond
 	w.say(w.sam, "later")
 	w.expect("a later one", phone)
+}
+
+// A reaction moves the chat on and tells no phone.
+func TestASilentPostSendsNoPush(t *testing.T) {
+	w := newHouse(t)
+	phone, _ := w.register(w.phone)
+	post := func(silent bool) proto.PostRequest {
+		id := cryptokit.ID()
+		body, _ := proto.Seal(w.sam.key, 1, w.sam.private, proto.ForEntry, w.sam.chat, w.sam.seat, id, []byte("sealed"))
+		return proto.PostRequest{ID: id, Body: body, Silent: silent}
+	}
+	send := func(r any) (pos int64) {
+		t.Helper()
+		var res proto.PostResponse
+		if st, code := w.req("POST", "/v1/chats/"+w.sam.chat+"/log", w.sam.bearer, "", r, &res); st != 200 {
+			t.Fatal(st, code)
+		}
+		return res.Pos
+	}
+	first := send(post(false))
+	w.expect("a post", phone)
+	quiet := post(true)
+	if pos := send(quiet); pos != first+1 {
+		t.Fatalf("a silent post is at %d, after %d", pos, first)
+	}
+	send(quiet) // the answer was lost, so it comes again
+	w.expect("a silent post")
+	var log proto.LogResponse
+	if st, code := w.req("GET", "/v1/chats/"+w.phone.chat+"/log?after="+strconv.FormatInt(first, 10), w.phone.bearer, "", nil, &log); st != 200 || log.Head != first+1 || len(log.Entries) != 1 || log.Entries[0].ID != quiet.ID {
+		t.Fatalf("the phone reads %+v, %d %s", log, st, code)
+	}
+	// One close to a message does not hold back the message's push.
+	send(post(false))
+	send(post(true))
+	w.expect("a post and a silent one", phone)
+
+	// What a server from before this makes of it: a post like any other.
+	var older struct {
+		ID    string       `json:"id"`
+		Body  proto.Sealed `json:"body"`
+		Files []string     `json:"files,omitempty"`
+	}
+	b, _ := json.Marshal(quiet)
+	if err := json.Unmarshal(b, &older); err != nil || older.ID != quiet.ID || !proto.Signed(older.Body, proto.ForEntry, w.sam.chat, w.sam.seat, older.ID) {
+		t.Fatalf("an older server reads %+v, %v", older, err)
+	}
+	if b, _ := json.Marshal(post(false)); strings.Contains(string(b), "silent") {
+		t.Fatalf("a message says %s", b)
+	}
 }
 
 func TestABrokenPushServiceNeverDelaysAMessage(t *testing.T) {

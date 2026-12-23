@@ -523,7 +523,7 @@ func (d *DB) Post(chat, cred string, r proto.PostRequest, now int64) (pos int64,
 			err = attach(tx, chat, s.id, pos, now, r.Files)
 		}
 		c = heads(tx, chat)
-		if err == nil {
+		if err == nil && !r.Silent {
 			c.Push, err = chatTargets(tx, chat, s, now)
 		}
 		return err
