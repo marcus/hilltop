@@ -1,5 +1,6 @@
 import QuickLook
 import SwiftUI
+import UIKit
 
 /// The whole app: the list of chats, with one open on top of it.
 struct PhoneRoot: View {
@@ -87,7 +88,13 @@ private struct ChatList: View {
         }
         .onChange(of: open) {
             if !open.isEmpty { settings = false }
-            if isPlaced, steps != open { steps = open }
+            if isPlaced, steps != open {
+                // Close the chat's keyboard before pushing a thread, so iOS does not bring it back over the message box on the way back.
+                if open.count > steps.count, !steps.isEmpty {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                }
+                steps = open
+            }
         }
         // Going back, with the button or a swipe.
         .onChange(of: steps) {

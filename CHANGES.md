@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- On iPhone and iPad, going back from a thread no longer leaves the keyboard up over the chat and its message box.
+
 ## 0.15.7 · December 23, 2026
 
 - Open any chat on another Mac, iPhone or iPad without creating an account: choose **Use on Another Device** in Chat Info for a one-time QR code and link (valid for 10 minutes), or run `hilltop device-link CHAT`. Replies and read receipts also keep people with the same name distinct.

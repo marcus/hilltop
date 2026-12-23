@@ -550,6 +550,73 @@ import XCTest
     }
     /// The list can be beside the chat, and shows the last thing said there too.
     private func element(_ words: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND NOT label BEGINSWITH 'Tiny Kart. '", words)).firstMatch }
+    /// Going back from a thread never leaves the keyboard over the chat or its message box.
+    func testGoingBackFromAThreadClearsTheKeyboard() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let box = app.textViews["message"], reply = app.textViews["reply"], keyboard = app.keyboards.firstMatch
+        func swipeBack() {
+            let edge = isWide ? app.navigationBars["Thread"].frame.minX + 4 : 4
+            let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: edge, dy: app.frame.height * 0.35))
+            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.35)))
+        }
+        func settled(_ what: String, lastMessage: String = "Second one it is", save: String? = nil) {
+            appears(box, "\(what): the chat")
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "\(what): the keyboard stayed over the chat")
+            XCTAssertTrue(box.wait(for: \.isHittable, toEqual: true, timeout: 5), "\(what): the message box is covered")
+            let last = element(lastMessage)
+            appears(last, "\(what): the last message")
+            XCTAssertLessThanOrEqual(last.frame.maxY, box.frame.minY, "\(what): the last message is under the box")
+            if let save { keep(save) }
+        }
+
+        app.launchEnvironment["HILLTOP_SCENE"] = "chat"; app.launch()
+        appears(box, "chat")
+
+        // Scenario A1: keyboard up in chat -> tap message -> swipe back -> tap box again.
+        box.tap(); appears(keyboard, "the keyboard")
+        element("Second one it is").tap(); appears(reply, "the thread")
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "opening a thread to read closes the chat keyboard")
+        swipeBack()
+        settled("swipe back after typing in chat", save: "swipe-back-after")
+        // Tapping the message box afterward still raises the keyboard cleanly under the box.
+        box.tap(); appears(keyboard, "the keyboard again")
+        XCTAssertTrue(box.wait(for: \.isHittable, toEqual: true, timeout: 5), "the message box stays in reach above the keyboard")
+        XCTAssertLessThanOrEqual(box.frame.maxY, keyboard.frame.minY, "the message box sits above the keyboard")
+        XCTAssertLessThanOrEqual(element("Second one it is").frame.maxY, box.frame.minY, "the last message sits above the box")
+
+        // Scenario C: keyboard up in chat -> tap message -> Back button.
+        element("Second one it is").tap(); appears(reply, "the thread")
+        back()
+        settled("Back button after typing in chat")
+
+        // Scenario B: keyboard down in chat -> tap message -> focus reply keyboard -> swipe back.
+        element("Second one it is").tap(); appears(reply, "the thread")
+        reply.tap(); appears(keyboard, "the thread keyboard")
+        swipeBack()
+        settled("swipe back from thread keyboard")
+
+        // Scenario A3: keyboard up in chat -> tap message -> focus reply keyboard -> swipe back.
+        box.tap(); appears(keyboard, "the keyboard")
+        element("Second one it is").tap(); appears(reply, "the thread")
+        reply.tap(); appears(keyboard, "the thread keyboard")
+        swipeBack()
+        settled("swipe back after typing in both chat and thread")
+
+        // Scenario A4: keyboard up in chat -> long-press Reply in Thread -> keyboard up -> swipe back.
+        box.tap(); appears(keyboard, "the keyboard")
+        element("Second one it is").press(forDuration: 1); tap(app.buttons["Reply in Thread"])
+        appears(reply, "the thread"); appears(keyboard, "the reply keyboard")
+        swipeBack()
+        settled("swipe back after Reply in Thread while chat keyboard was up")
+
+        // Scenario A2: send a message (keyboard stays up) -> tap a message -> swipe back.
+        say("Testing swipe back", in: box)
+        element("Second one it is").tap(); appears(reply, "the thread")
+        swipeBack()
+        settled("swipe back after sending in chat", lastMessage: "Testing swipe back")
+    }
+
     private func keep(_ name: String, of shot: XCUIScreenshot? = nil) {
         let picture = XCTAttachment(screenshot: shot ?? app.screenshot()); picture.name = name; picture.lifetime = .keepAlways; add(picture)
     }
