@@ -505,6 +505,50 @@ import XCTest
         open("list"); write(in: app.searchFields.firstMatch); app.typeText("Tiny"); stillOpens("searching"); back(); stillOpens("after a search")
     }
 
+    /// A long press in the list goes to the chat for Chat Info and Invite. Leaving asks first, and like deleting it stays in the list.
+    func testTheMenuOfAChatInTheList() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        func row(_ title: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title + ". ")).firstMatch }
+        func choose(_ choice: String, for title: String) {
+            appears(row(title), title); row(title).press(forDuration: 1)
+            if choice == "Invite" { keep("menu") }
+            // On an iPad the open chat has buttons of the same name.
+            tap(app.collectionViews.buttons[choice].firstMatch)
+        }
+        func closeInvite() { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap(); XCTAssertTrue(app.buttons["Share Link"].waitForNonExistence(timeout: 5)) }
+        app.launchEnvironment["HILLTOP_SCENE"] = "list"; app.launch()
+        for title in ["Mika", "Robot arm model", "Tiny Kart"] {
+            choose("Chat Info", for: title)
+            appears(app.buttons["Close Chat Info"], "Chat Info of \(title)")
+            XCTAssertEqual(app.textFields.firstMatch.value as? String, title); keep("menu-info")
+            app.buttons["Close Chat Info"].tap()
+            appears(app.navigationBars[title], title); backToList()
+            choose("Invite", for: title == "Mika" ? "Maps API" : title)
+            appears(app.buttons["Share Link"], "Invite, from \(title)"); keep("menu-invite"); closeInvite()
+            appears(app.navigationBars[title == "Mika" ? "Maps API" : title], title); backToList()
+        }
+        // Beside the list, a thread can cover the chat you choose.
+        if isWide {
+            for (choice, shown) in [("Invite", "Share Link"), ("Chat Info", "Close Chat Info")] {
+                element("Second one it is").tap(); appears(app.textViews["reply"], "the thread")
+                choose(choice, for: "Tiny Kart"); appears(app.buttons[shown], "\(choice) over a thread"); keep("menu-thread-\(choice)")
+                if choice == "Invite" { closeInvite() } else { app.buttons[shown].tap() }
+                if app.navigationBars["Thread"].exists { back() }
+            }
+        }
+        choose("Leave Chat", for: "Mika")
+        appears(app.alerts.firstMatch, "the question"); keep("menu-leave")
+        app.alerts.buttons["Cancel"].tap()
+        XCTAssertFalse(row("Mika").label.contains("You left"))
+        choose("Leave Chat", for: "Mika"); tap(app.alerts.buttons["Leave Chat"])
+        let left = app.buttons["Mika. You left this chat."]
+        appears(left, "the chat you left"); XCTAssertFalse(app.navigationBars["Mika"].exists, "without going to it")
+        left.press(forDuration: 1); appears(app.buttons["Delete Chat"], "deleting"); XCTAssertFalse(app.buttons["Invite"].exists); keep("menu-left")
+        app.buttons["Delete Chat"].tap()
+        XCTAssertTrue(left.waitForNonExistence(timeout: 5)); appears(row("Tiny Kart"), "the rest of the list"); keep("menu-deleted")
+    }
+
     /// A wide iPad window shows the list beside the chat, and a narrow one shows one thing at a time. An iPhone does that on its side too.
     func testTheSameChatStaysOpenAtEveryWidth() throws {
         continueAfterFailure = false

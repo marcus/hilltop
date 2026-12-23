@@ -578,6 +578,15 @@ public final class ChatStore {
         if let thread { openThread(thread) } else { closeThread() }
     }
     func show(_ id: Chat.ID) { joining = nil; starting = false; browsing = false; selection = id; unmark(id) }
+    /// Opens a chat from the list with its Chat Info, or with the ways to add someone.
+    func showInfo(of id: Chat.ID) {
+        guard chats.contains(where: { $0.id == id }) else { return }
+        show(id); adding = nil; showsInfo = true
+    }
+    func invite(to id: Chat.ID) {
+        guard chats.contains(where: { $0.id == id && $0.isActive }) else { return }
+        show(id); adding = .both
+    }
 
     /// Opens the chat above or below in the list.
     public func step(_ by: Int, browsing: Bool = false) {
@@ -888,9 +897,10 @@ public final class ChatStore {
             return renamed
         }
     }
-    public func leave() async {
-        guard let chat = selected, chat.isActive else { return }
-        showsInfo = false
+    /// Leaves the open chat, or another one in the list without going to it.
+    public func leave(_ id: Chat.ID? = nil) async {
+        guard let id = id ?? selection, let chat = chats.first(where: { $0.id == id }), chat.isActive else { return }
+        if id == selection { showsInfo = false }
         await change { try await self.source.leave(chat.id) }
     }
     public func remove(_ member: Member) async {
@@ -899,15 +909,17 @@ public final class ChatStore {
             member.isMyAgent ? try await source.dismiss(agent: member.agent ?? member.name, from: chat.id) : try await source.remove(seat: member.seat, from: chat.id)
         }
     }
-    public func forget() async {
-        guard let chat = selected, !chat.isActive else { return }
+    /// Deletes the open chat, or another one in the list without going to it.
+    public func forget(_ id: Chat.ID? = nil) async {
+        guard let id = id ?? selection, let chat = chats.first(where: { $0.id == id }), !chat.isActive else { return }
         do {
             try await source.forget(chat.id)
             chats.removeAll { $0.id == chat.id }; drop(chat.id)
             for place in keep.drafts.keys where Self.parts(place).chat == chat.id { keep.drafts[place] = nil; keep.alsoToChat.remove(place) }
             for place in keep.files.keys where Self.parts(place).chat == chat.id { drop(waiting(in: place)); keep.files[place] = nil }
             keep.threads[chat.id] = nil; keep.replies[chat.id] = nil; keep.nameDrafts[chat.id] = nil
-            selection = restsOnList ? nil : chats.first?.id
+            // You may have gone to another chat meanwhile.
+            if selection == chat.id { selection = restsOnList ? nil : chats.first?.id }
         } catch { problem = ChatProblem.of(error).message }
     }
 

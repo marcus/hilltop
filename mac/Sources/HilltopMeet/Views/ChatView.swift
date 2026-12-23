@@ -340,7 +340,8 @@ private struct ChatHeader: View {
         let row = HStack(spacing: 8) {
             if chat.isActive {
                 HeaderButton("Invite or Bring an Agent", icon: ChatSymbol.invite) { store.adding = .both }
-                    .popover(isPresented: Binding { store.adding == .both } set: { if !$0, store.adding == .both { store.adding = nil } }, arrowEdge: .bottom) {
+                    // The chat you came from closes its own, not the one here.
+                    .popover(isPresented: Binding { store.adding == .both && store.selection == chat.id } set: { if !$0, store.adding == .both, store.selection == chat.id { store.adding = nil } }, arrowEdge: .bottom) {
                         AddPopover(store: store, chat: chat, showing: .both).modifier(Themed())
                     }
             }

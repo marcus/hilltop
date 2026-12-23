@@ -4,6 +4,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- Right-click a chat in the list on Mac, or touch and hold it on iPhone and iPad, to open its Chat Info, invite someone, leave it, or delete it once you’ve left.
 - On Mac, messages now fill the window however wide you make it. Pictures and files keep a comfortable size.
 - On Mac, collapse the sidebar to just the chat icons with the button at its top, **View → Collapse Sidebar** or ⌃⌘S. Rest the pointer on an icon to see the chat’s name. Hilltop remembers your choice.
 - Chat Info now lists each person’s agents right under them on Mac, iPhone and iPad, and the icons at the top of a chat on Mac are grouped the same way.

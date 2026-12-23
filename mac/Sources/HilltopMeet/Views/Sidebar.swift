@@ -129,15 +129,33 @@ private struct ChatTile: View {
 }
 #endif
 
-/// What you can do to a chat from the list. The Chat menu has the same.
+/// What you can do to a chat from the list. Only Chat Info and Invite go to it.
 struct ChatChoices: View {
+    @Environment(\.theme) private var theme
     let store: ChatStore, chat: Chat
+    /// Asks first, where leaving does. Without it you leave at once.
+    var askToLeave: (() -> Void)?
 
     var body: some View {
         Button(chat.isPinned ? "Unpin" : "Pin", systemImage: chat.isPinned ? "pin.slash" : "pin") { store.setPinned(chat.id, !chat.isPinned) }
         if chat.isActive {
             Button(chat.isUnread ? "Mark as Read" : "Mark as Unread", systemImage: chat.isUnread ? "message" : "message.badge") { store.setRead(chat.id, chat.isUnread) }
         }
+        Button("Chat Info", systemImage: "info.circle") { store.showInfo(of: chat.id) }
+        if chat.isActive {
+            Button("Invite", systemImage: "person.badge.plus") { store.invite(to: chat.id) }
+        }
+        Divider()
+        // The symbol is as red as the words. It would have the app's blue.
+        Group {
+            if chat.isActive {
+                Button("Leave Chat", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                    if let askToLeave { askToLeave() } else { Task { await store.leave(chat.id) } }
+                }
+            } else {
+                Button("Delete Chat", systemImage: "trash", role: .destructive) { Task { await store.forget(chat.id) } }
+            }
+        }.tint(Color(theme.alert))
     }
 }
 

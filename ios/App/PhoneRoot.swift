@@ -45,6 +45,8 @@ private struct ChatList: View {
 
     @State private var settings = Self.startsInSettings
     @State private var pendingJoinLink: String?
+    /// The chat you're asked about before you leave it from its menu.
+    @State private var leaving: Chat?
 
     /// Whether the layout the list last got its place on the screen in was wide. A list first built behind a chat gets a wrong one on iOS 26, and once you go back, taps miss its rows.
     @State private var placed: Bool?
@@ -108,6 +110,11 @@ private struct ChatList: View {
                 settings = false
             }
         }
+        // Asked here, because a row can move or go while the question is up.
+        .alert("Leave \(leaving?.title ?? "")?", isPresented: Binding { leaving != nil } set: { if !$0 { leaving = nil } }, presenting: leaving) { chat in
+            Button("Leave Chat", role: .destructive) { Task { await store.leave(chat.id) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in Text("You’ll need a new link to come back.") }
         // iOS shows one sheet at a time. A link you tapped matters more than what was left open.
         .onChange(of: store.joining != nil) { _, joining in if joining { settings = false; store.showsInfo = false; store.adding = nil } }
         .onChange(of: store.pendingPairingSheet) { _, pending in if pending { settings = false; store.showsInfo = false; store.adding = nil } }
@@ -145,7 +152,7 @@ private struct ChatList: View {
             ForEach(store.visibleChats) { chat in
                 let selected = isWide && chat.id == store.selection
                 Button { store.show(chat.id) } label: { ChatRow(chat: chat, selected: selected, behind: selected ? Color(theme.selection) : ground, now: store.now()) }
-                    .contextMenu { ChatChoices(store: store, chat: chat) }
+                    .contextMenu { ChatChoices(store: store, chat: chat) { leaving = chat } }
                     .swipeActions(edge: .leading) {
                         if chat.isActive {
                             Button(chat.isUnread ? "Mark as Read" : "Mark as Unread", systemImage: chat.isUnread ? "message" : "message.badge") { store.setRead(chat.id, chat.isUnread) }
