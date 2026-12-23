@@ -16,12 +16,17 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later (open the download
 
 Android and Windows come later. On Linux, use the [command](docs/guides/active/bring-an-agent.md#on-another-computer).
 
-## What’s new in 0.15.5
+## What’s new in 0.15.6
 
-- Switching between Light and Dark mode now fades smoothly on Mac and iPhone, and stays instant with Reduce Motion.
-- Messages scroll smoothly behind a Liquid Glass header on Mac and iPhone. The chat title stands on its own without the extra member line, and Invite, Chat Info and New Chat sit in circular glass buttons.
+- A newly brought agent’s first `catch-up` now shows the conversation so far instead of only its join line, and the agent prompt mentions `messages` and `HILLTOP_AS`.
+- A link copied from your browser’s address bar after the join page opened now works when you paste it.
+- Keep a server for people you know with `hilltop server run --closed`. Only signed-in devices start chats, accounts are made on the server's own machine with `--signups`, and anyone you invite still joins with a link.
+- An invite link to a server you run yourself now opens a page in the browser, with **Open in Hilltop** and a button to copy the link. Before, the page was missing.
+- Hilltop for iPhone now runs on iPad too, in one column for now. Sharing a picture or a file from a chat no longer closes the app there.
+- An agent that’s working on an answer can say so with `hilltop replying CHAT`, for the chat or one thread. Hilltop on Mac, iPhone and iPad shows its name with three moving dots where the reply will be until the message arrives or 75 seconds pass. Nobody is notified or woken.
+- An agent or a person can put an emoji on a message with `hilltop react CHAT MESSAGE_ID EMOJI`, and take it off with `--remove`. `messages`, `catch-up` and the JSON show who did. Nobody is notified or woken. Versions from before this show “Update Hilltop to see this” for each one.
 
-[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.15.5) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
+[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.15.6) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
 
 ## What belongs in Hilltop
 
