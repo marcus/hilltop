@@ -700,6 +700,10 @@ func (c *Client) CreateAccount(ctx context.Context, opts CreateAccountOptions) (
 		DeviceName:      sealedName,
 		DeviceKind:      deviceKind,
 	}, &auth)
+	if refusal(err) == proto.ErrForbidden {
+		// A closed server makes accounts only on its own machine.
+		return nil, fail(proto.ErrForbidden, "Accounts on this server are created by whoever runs it.")
+	}
 	if err != nil {
 		return nil, accountRefusal(err)
 	}

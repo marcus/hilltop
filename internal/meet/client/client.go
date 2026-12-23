@@ -34,6 +34,7 @@ type Client struct {
 	epochs map[string]string   // server -> epoch last seen by this process
 	takes  map[string]int64    // server -> the largest file it takes
 	pushes map[string][]string // server -> the push environments it can send to
+	closed map[string]bool     // chat -> the server would not let this profile create it
 }
 
 func New(store Store) *Client {
@@ -424,7 +425,29 @@ func (c *Client) Start(ctx context.Context, title, name, icon, server string) (*
 	if err != nil {
 		return nil, err
 	}
+	// A closed server takes a new chat only from someone who is signed in. Sending notes that
+	// refusal for a chat that is being started, and only for those.
+	c.mu.Lock()
+	if c.closed == nil {
+		c.closed = map[string]bool{}
+	}
+	c.closed[ch.ID] = false
+	c.mu.Unlock()
 	offline := c.Sync(ctx, ch.ID)
+	// The chat never existed there, so say why and keep no copy of it here.
+	c.mu.Lock()
+	refused := c.closed[ch.ID]
+	delete(c.closed, ch.ID)
+	c.mu.Unlock()
+	if refused {
+		if err := c.end(ch.ID, Gone); err != nil {
+			return nil, err
+		}
+		if err := c.Forget(ch.ID); err != nil {
+			return nil, err
+		}
+		return nil, fail(proto.ErrForbidden, "This server only lets signed-in people start chats. Sign in, or ask whoever runs it.")
+	}
 	return c.chatView(ch.ID, offline)
 }
 

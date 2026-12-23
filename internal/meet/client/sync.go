@@ -508,6 +508,14 @@ func (c *Client) flush(ctx context.Context, id string) error {
 		if refusal(err) == proto.ErrDeviceRemoved {
 			return err
 		}
+		if op == opCreate && refusal(err) == proto.ErrForbidden {
+			// Start asks about this right after, while the reason is still known.
+			c.mu.Lock()
+			if _, starting := c.closed[ch.ID]; starting {
+				c.closed[ch.ID] = true
+			}
+			c.mu.Unlock()
+		}
 		if err != nil && c.refusedThirdPartyRotated(ctx, ch, err) {
 			return errOffline
 		}

@@ -6,6 +6,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 - A newly brought agent’s first `catch-up` now shows the conversation so far instead of only its join line, and the agent prompt mentions `messages` and `HILLTOP_AS`.
 - A link copied from your browser’s address bar after the join page opened now works when you paste it.
+- Keep a server for people you know with `hilltop server run --closed`. Only signed-in devices start chats, accounts are made on the server's own machine with `--signups`, and anyone you invite still joins with a link.
 
 ## 0.15.5 · December 19, 2026
 
