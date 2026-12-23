@@ -444,34 +444,47 @@ import XCTest
         open("list"); write(in: app.searchFields.firstMatch); app.typeText("Tiny"); stillOpens("searching"); back(); stillOpens("after a search")
     }
 
-    /// A large iPhone is narrow upright and wide on its side, as an iPad is in a small window and a large one.
+    /// A wide iPad window shows the list beside the chat, and a narrow one shows one thing at a time. An iPhone does that on its side too.
     func testTheSameChatStaysOpenAtEveryWidth() throws {
         continueAfterFailure = false
         defer { XCUIDevice.shared.orientation = .portrait }
         XCUIDevice.shared.orientation = .portrait
-        let box = app.textViews["message"], reply = app.textViews["reply"], list = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tiny Kart. '")).firstMatch
-        func turn(_ way: UIDeviceOrientation, _ shows: XCUIElement) {
-            XCUIDevice.shared.orientation = way
-            _ = app.staticTexts["never there"].waitForExistence(timeout: 2)
-            appears(shows, "the same place after turning"); XCTAssertTrue(shows.wait(for: \.isHittable, toEqual: true, timeout: 5))
-            XCTAssertEqual(app.navigationBars["Chats"].exists, isWide, "the list is beside the chat only where there is room")
+        let box = app.textViews["message"], reply = app.textViews["reply"], row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tiny Kart. '")).firstMatch
+        func shows(_ field: XCUIElement, _ words: String, wide: Bool, _ name: String) {
+            appears(field, name); keep(name, of: XCUIScreen.main.screenshot())
+            XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 5), name)
+            XCTAssertEqual(field.value as? String, words, "\(name): the words are still in the box")
+            XCTAssertEqual(isWide, wide, name)
+            XCTAssertEqual(app.navigationBars["Chats"].exists, wide, "\(name): the list is beside the chat only where there is room")
         }
-        // On a large iPhone on its side, a test says these rows are out of reach. A finger on them works.
-        func touch(_ row: XCUIElement) { row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
         app.launchEnvironment["HILLTOP_SCENE"] = "chat"; app.launch()
-        appears(box, "the chat"); keep("upright", of: XCUIScreen.main.screenshot())
-        turn(.landscapeLeft, box); keep("on-its-side", of: XCUIScreen.main.screenshot())
-        if isWide {
-            touch(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Mika. '")).firstMatch); appears(app.navigationBars["Mika"], "another chat beside the list")
-            touch(list); appears(app.navigationBars["Tiny Kart"], "the first chat again")
-        }
-        element("Second one it is").tap()
-        appears(reply, "the thread"); keep("thread-on-its-side", of: XCUIScreen.main.screenshot())
-        turn(.portrait, reply); keep("thread-upright", of: XCUIScreen.main.screenshot())
-        turn(.landscapeLeft, reply)
-        back(); appears(box, "the chat")
-        turn(.portrait, box)
-        backToList(); appears(list, "the list"); list.tap(); appears(box, "the chat again")
+        appears(box, "the chat"); box.tap(); box.typeText("Half a thought")
+        let pad = isWide
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(app.windows.firstMatch.wait(for: \.frame.isLandscape, toEqual: true, timeout: 10))
+        shows(box, "Half a thought", wide: pad, "on-its-side")
+        guard pad else { return }
+
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Mika. '")).firstMatch.tap(); appears(app.navigationBars["Mika"], "another chat beside the list")
+        row.tap(); appears(app.navigationBars["Tiny Kart"], "the first chat again")
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(app.windows.firstMatch.wait(for: \.frame.isLandscape, toEqual: false, timeout: 10))
+        // Both windows end above the keyboard, which would cover the corner to drag.
+        let full = app.windows.firstMatch.frame, small = CGPoint(x: 400, y: 780), large = CGPoint(x: full.maxX - 10, y: 780)
+        try XCTSkipUnless(resize(to: small), "this iPad shows every app in full"); shows(box, "Half a thought", wide: false, "narrow")
+        XCTAssertTrue(resize(to: large)); shows(box, "Half a thought", wide: true, "wide-again")
+        element("Second one it is").tap(); appears(reply, "the thread"); reply.tap(); reply.typeText("And the rest")
+        XCTAssertTrue(resize(to: small)); shows(reply, "And the rest", wide: false, "narrow-thread")
+        back(); shows(box, "Half a thought", wide: false, "narrow-after-thread"); back(); appears(row, "the list"); row.tap(); appears(box, "the chat again")
+        XCTAssertTrue(resize(to: CGPoint(x: full.maxX - 10, y: full.maxY - 10))); shows(box, "Half a thought", wide: true, "wide-at-the-end")
+    }
+
+    /// Drags the corner of an iPad window, and says whether that changed its size.
+    private func resize(to end: CGPoint) -> Bool {
+        let window = app.windows.firstMatch.frame, screen = XCUIApplication(bundleIdentifier: "com.apple.springboard").coordinate(withNormalizedOffset: .zero)
+        screen.withOffset(CGVector(dx: window.maxX - 12, dy: window.maxY - 12)).press(forDuration: 0.3, thenDragTo: screen.withOffset(CGVector(dx: end.x, dy: end.y)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        _ = app.staticTexts["never there"].waitForExistence(timeout: 2)
+        return app.windows.firstMatch.frame.size != window.size
     }
 
     private func putAway() {
@@ -480,7 +493,7 @@ import XCTest
     }
     private func say(_ words: String, in box: XCUIElement) { box.tap(); box.typeText(words); app.buttons["Send"].tap(); hears(words) }
     /// On a wide screen the list stays beside the chat.
-    private var isWide: Bool { app.windows.firstMatch.horizontalSizeClass == .regular }
+    private var isWide: Bool { let window = app.windows.firstMatch; return window.horizontalSizeClass == .regular && window.verticalSizeClass == .regular }
     private func back() { (isWide ? app.navigationBars.buttons["BackButton"].firstMatch : app.navigationBars.buttons.element(boundBy: 0)).tap() }
     private func backToList() { if !isWide { back() } }
     private func tap(_ it: XCUIElement) { appears(it, it.description); it.tap() }
@@ -495,3 +508,5 @@ import XCTest
         let picture = XCTAttachment(screenshot: shot ?? app.screenshot()); picture.name = name; picture.lifetime = .keepAlways; add(picture)
     }
 }
+
+private extension CGRect { var isLandscape: Bool { width > height } }
