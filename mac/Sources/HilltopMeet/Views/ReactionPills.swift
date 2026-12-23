@@ -12,16 +12,16 @@ struct ReactionPills: View {
     /// It has waited long enough to wonder. With a connection it is gone in a moment.
     @State private var slow = false
     #if os(macOS)
-    private static let height: CGFloat = 24, target: CGFloat = 24, gap: CGFloat = 4
+    private static let height: CGFloat = 24, target: CGFloat = 24, gap: CGFloat = 4, between: CGFloat = 4
     #else
-    private static let height: CGFloat = 32, target: CGFloat = 44, gap: CGFloat = 4
+    private static let height: CGFloat = 32, target: CGFloat = 44, gap: CGFloat = 4, between: CGFloat = 0
     #endif
 
     var body: some View {
         if let reactions = message.reactions, !reactions.isEmpty {
             // A message that waits itself says so already.
             let waits = message.reactionsPending == true && chat.isActive && !message.isOnItsWay
-            Wrapping(gap: Self.gap) {
+            Wrapping(gap: Self.gap, between: Self.between) {
                 ForEach(reactions) { one in
                     pill(one).anchorPreference(key: ReactionPlaces.self, value: .bounds) { [one.emoji: $0] }
                         .transition(.asymmetric(insertion: .opacity, removal: .identity))
@@ -75,19 +75,21 @@ struct ReactionPills: View {
             Capsule().fill(Color(one.isMine ? theme.accent : theme.code))
             if one.isMine { Capsule().fill(Color(theme.selection)).padding(1) }
         }
-        .frame(minHeight: Self.target).contentShape(Rectangle())
+        // On an iPhone the room for a finger keeps the lines apart, and in very large text this does.
+        .padding(.vertical, (4 - Self.between) / 2).frame(minHeight: Self.target).contentShape(Rectangle())
     }
 }
 
 /// Lines of things side by side, as many on each as there is room for.
 private struct Wrapping: Layout {
-    let gap: CGFloat
+    /// Beside each other, and from one line to the next.
+    let gap: CGFloat, between: CGFloat
 
     private func places(_ width: CGFloat, _ subviews: Subviews) -> (frames: [CGRect], size: CGSize) {
         var frames: [CGRect] = [], x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
         for view in subviews {
             let size = view.sizeThatFits(ProposedViewSize(width: width, height: nil))
-            if x > 0, x + size.width > width { x = 0; y += line + gap; line = 0 }
+            if x > 0, x + size.width > width { x = 0; y += line + between; line = 0 }
             frames.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
             x += size.width + gap; line = max(line, size.height); widest = max(widest, x - gap)
         }
