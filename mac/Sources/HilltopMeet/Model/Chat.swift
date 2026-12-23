@@ -20,6 +20,8 @@ public struct Member: Codable, Identifiable, Equatable, Sendable {
     public var canRemove: Bool?
     public var deviceId: String?
     public var deviceName: String?
+    /// Where they have said a reply is coming, one for each place.
+    public var replying: [Replying]?
 
     public var id: String { seat + "/" + (agent ?? "") }
     public var isMe: Bool { mine == true && kind == .person }
@@ -27,11 +29,11 @@ public struct Member: Codable, Identifiable, Equatable, Sendable {
 
     public init(seat: String, agent: String? = nil, name: String, label: String? = nil, icon: String? = nil, kind: Kind, owner: String? = nil,
                 mine: Bool = false, state: String = "in", invitedBy: String? = nil, readTo: Int64 = 0, canRemove: Bool = false,
-                deviceId: String? = nil, deviceName: String? = nil) {
+                deviceId: String? = nil, deviceName: String? = nil, replying: [Replying]? = nil) {
         self.seat = seat; self.agent = agent; self.name = name; self.icon = icon; self.kind = kind; self.owner = owner
         self.label = label ?? owner.map { "\(name) (\($0)'s agent)" } ?? name
         self.mine = mine; self.state = state; self.invitedBy = invitedBy; self.readTo = readTo; self.canRemove = canRemove
-        self.deviceId = deviceId; self.deviceName = deviceName
+        self.deviceId = deviceId; self.deviceName = deviceName; self.replying = replying
     }
 }
 

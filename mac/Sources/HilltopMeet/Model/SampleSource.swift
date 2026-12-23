@@ -71,7 +71,7 @@ public actor SampleSource: ChatSource {
                         replyTo: replyTo.map { .init(id: $0.id, from: $0.from?.label, excerpt: $0.gist) }, thread: replyTo?.threadID, inChat: replyTo == nil || alsoToChat,
                         files: files, summary: files.flatMap(Message.summary))
         talk[list[i].id, default: []].append(m)
-        if m.isTalk { list[i].last = m }
+        if m.isTalk { list[i].last = m ; list[i] = list[i].dropping { $0.id == from?.id && $1.isAnswered(by: m) } ?? list[i] }
         emit(.message(m))
         return m
     }
@@ -89,6 +89,14 @@ public actor SampleSource: ChatSource {
                  replyTo: talk[chat]?.first { $0.id == replyingTo }, alsoToChat: alsoToChat)
         if !member.isMe { list[i].unread += 1 }
         list[i].unreadThreads = unreadThreads(chat)
+        _ = changed(i)
+    }
+
+    /// Someone says that a reply is coming, in the chat or in a thread. It holds for 75 seconds, as with the command.
+    public func expect(replyFrom member: Member, in chat: Chat.ID, thread: Message.ID? = nil, until: Date? = nil, pending: Bool? = nil) throws {
+        let i = try index(chat)
+        guard let k = list[i].members.firstIndex(where: { $0.id == member.id }) else { return }
+        list[i].members[k].replying = (list[i].members[k].replying ?? []).filter { $0.thread != thread } + [Replying(thread: thread, until: (until ?? now().addingTimeInterval(75)).milliseconds, pending: pending)]
         _ = changed(i)
     }
 
