@@ -101,11 +101,9 @@ struct PhoneComposer: View {
 
     private var sendButton: some View {
         Button(action: send) {
-            Image(systemName: "arrow.up").font(.toolSymbol).dynamicTypeSize(...DynamicTypeSize.large).foregroundStyle(Color(isEmpty ? theme.secondary : theme.onButton))
-                .frame(width: 34, height: 34).background(Color(isEmpty ? theme.control : theme.button), in: Circle())
+            SendArrow(ready: !isEmpty, size: 34).font(.toolSymbol).dynamicTypeSize(...DynamicTypeSize.large)
                 .frame(width: 46, height: 46).contentShape(Rectangle())
         }
-        .animation(motion.quick, value: isEmpty)
         .buttonStyle(PressFeedback()).disabled(isEmpty).accessibilityLabel("Send")
     }
 

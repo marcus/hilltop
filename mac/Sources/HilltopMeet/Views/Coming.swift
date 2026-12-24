@@ -82,6 +82,21 @@ struct Becomes<Value: Equatable>: ViewModifier {
     }
 }
 
+/// Fills with blue from the middle once there is something to send. The arrow is clear all the way.
+struct SendArrow: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.motion) private var motion
+    let ready: Bool, size: CGFloat
+    var body: some View {
+        arrow(theme.secondary, on: theme.control)
+            .overlay { arrow(theme.onButton, on: theme.button).mask { Circle().scaleEffect(ready ? 1 : 0) }.accessibilityHidden(true) }
+            .animation(motion.slide, value: ready)
+    }
+    private func arrow(_ ink: UInt32, on fill: UInt32) -> some View {
+        Image(systemName: "arrow.up").foregroundStyle(Color(ink)).frame(width: size, height: size).background(Color(fill), in: Circle())
+    }
+}
+
 /// A reply is on its way. As tall as a line of words, which come in its place.
 struct Dots: View {
     @Environment(\.theme) private var theme

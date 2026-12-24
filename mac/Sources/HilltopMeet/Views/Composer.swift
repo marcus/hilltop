@@ -82,10 +82,8 @@ struct Composer: View {
 
     private var send: some View {
         Button { Task { await store.send(in: thread) } } label: {
-            Image(systemName: "arrow.up").font(theme.type.secondaryText.weight(.bold)).foregroundStyle(Color(isEmpty ? theme.secondary : theme.onButton))
-                .frame(width: 28, height: 28).background(Color(isEmpty ? theme.control : theme.button), in: Circle())
+            SendArrow(ready: !isEmpty, size: 28).font(theme.type.secondaryText.weight(.bold))
         }
-        .animation(motion.quick, value: isEmpty)
         .buttonStyle(PressFeedback()).disabled(isEmpty).help("Send").accessibilityLabel("Send")
     }
 

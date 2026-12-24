@@ -78,7 +78,7 @@ import SwiftUI
     if wants("fill") {
         let set = try await Stage(), s = set.store
         try await set.settle()
-        try await set.film("fill", to: out, times) { s.keep.drafts["kart"] = "T" }
+        try await set.film("fill", to: out, [0, 25, 45, 65, 85, 110, 140, 200]) { s.keep.drafts["kart"] = "T" }
     }
     if wants("react") {
         let set = try await Stage(), s = set.store, last = s.messages["kart"]!.last(where: \.isTalk)!
@@ -103,7 +103,7 @@ import SwiftUI
         window.isReleasedWhenClosed = false; window.ignoresMouseEvents = true
         let dark = CommandLine.arguments.contains("--dark")
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        window.contentView = NSHostingView(rootView: MainWindow(store: store).environment(\.previewControls, over).environment(\.controlActiveState, .key).frame(width: size.width, height: size.height))
+        window.contentView = NSHostingView(rootView: MainWindow(store: store).environment(\._accessibilityReduceMotion, CommandLine.arguments.contains("--still")).dynamicTypeSize(CommandLine.arguments.contains("--large") ? .accessibility3 : .large).environment(\.previewControls, over).environment(\.controlActiveState, .key).frame(width: size.width, height: size.height))
         let screen = NSScreen.main!.frame
         window.setFrameOrigin(NSPoint(x: CommandLine.arguments.contains("--left") ? screen.minX + 40 - size.width : screen.maxX - 40, y: screen.minY + 80))
         window.orderFrontRegardless()
