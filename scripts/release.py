@@ -120,8 +120,15 @@ def fetch(url, tries=8):
             time.sleep(2 ** n)
 
 
+def no_machine(r):
+    """True when a run only failed because GitHub never found a machine for a job. It gives up after 15 minutes."""
+    jobs = json.loads(run('gh', 'api', f"repos/{REPO}/actions/runs/{r['databaseId']}/jobs"))['jobs']
+    bad = [j for j in jobs if j['conclusion'] != 'success']
+    return bool(bad) and all(not j['runner_name'] and not j['steps'] for j in bad)
+
+
 def github_tests(commit):
-    until = time.monotonic() + 1800
+    until, again = time.monotonic() + 1800, 0
     while time.monotonic() < until:
         runs = json.loads(run('gh', 'run', 'list', '-R', REPO, '--commit', commit, '--json', 'databaseId,workflowName,status,conclusion,url') or '[]')
         by_flow = {}
@@ -132,8 +139,15 @@ def github_tests(commit):
             if len(passed) == len(by_flow):
                 return say('tests passed on GitHub')
             if all(all(r['status'] == 'completed' for r in rs) for w, rs in by_flow.items() if w not in passed):
-                bad = [r['url'] for w, rs in by_flow.items() if w not in passed for r in rs if r['conclusion'] != 'success']
-                raise Stop('The tests on GitHub failed: ' + ', '.join(bad))
+                bad = [r for w, rs in by_flow.items() if w not in passed for r in rs if r['conclusion'] != 'success']
+                if again == 3 or not all(no_machine(r) for r in bad):
+                    raise Stop('The tests on GitHub failed: ' + ', '.join(r['url'] for r in bad))
+                again += 1
+                say('GitHub had no machine for the tests, asking again')
+                for r in bad: run('gh', 'run', 'rerun', '-R', REPO, str(r['databaseId']), '--failed')
+                until = time.monotonic() + 1800
+                if stopping.wait(20): raise Stop('Stopped.')  # it takes a moment to say it is running again
+                continue
         if stopping.wait(10): raise Stop('Stopped.')
     raise Stop('The tests on GitHub took more than half an hour.')
 
