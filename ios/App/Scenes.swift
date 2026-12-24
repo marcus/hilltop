@@ -160,7 +160,7 @@ enum Scenes {
                 while store.atBottom { try? await Task.sleep(for: .milliseconds(50)) }
                 try? await Task.sleep(for: .seconds(4)); try? await source.expect(replyFrom: juniper, in: "kart", until: after(6))
             case "moving":
-                // All that moves in a chat, two seconds apart: you send, Finch answers, you react, Robin does too, both take it back, you send three, and scrolled up, you send again.
+                // All that moves in a chat, two seconds apart: you send, Finch answers, you react, Robin does too, both take it back, you send three, and pause agents.
                 let finch = Sample.room.first { $0.name == "Finch" }!, robin = Sample.room.first { $0.name == "Robin" }!
                 func rest(_ seconds: Double = 2) async { try? await Task.sleep(for: .seconds(seconds)) }
                 @MainActor func write(_ words: String) async { store.keep.drafts["kart"] = words; await rest(0.06); await store.send() }
@@ -174,6 +174,15 @@ enum Scenes {
                 await rest(); for words in ["One.", "And two.", "That makes three."] { await write(words); await rest(0.06) }
                 await rest(); store.setPaused("kart", true)
                 await rest(); store.keep.drafts["kart"] = "T"
+            case "moving-elsewhere":
+                // You send a picture, a paragraph and more than the box shows, then a reply in a thread, where Finch answers.
+                let finch = Sample.room.first { $0.name == "Finch" }!
+                func rest(_ seconds: Double = 2) async { try? await Task.sleep(for: .seconds(seconds)) }
+                store.show("kart"); store.attach([Incoming.file(art.corner.url)]); await store.attached(); store.keep.drafts["kart"] = "The corner from above."; await rest(4); await store.send()
+                await rest(); for times in [4, 9] { store.keep.drafts["kart"] = String(repeating: "Raise the grip to 0.7 and the kart holds the line. ", count: times); await rest(); await store.send(); await rest() }
+                store.openThread("k1"); store.keep.drafts["kart/k1"] = "The corner is in. Try it tonight?"; await rest(3); await store.send(in: "k1")
+                await rest(); try? await source.expect(replyFrom: finch, in: "kart", thread: "k1")
+                await rest(); try? await source.say("Both corners hold now.", as: finch, in: "kart", replyingTo: "k1")
             case "reactions", "reactions-many", "reactions-waiting", "reactions-thread":
                 await reacted(source, many: scene == "reactions-many", waiting: scene == "reactions-waiting")
                 await store.load(); store.show("kart"); if scene == "reactions-thread" { store.openThread("k1") }

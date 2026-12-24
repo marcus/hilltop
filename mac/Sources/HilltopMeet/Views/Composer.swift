@@ -50,7 +50,8 @@ struct Composer: View {
                     }
                     // Once the words that were there are on their way.
                     .animation(motion.quick?.delay(0.08), value: store.sends[place])
-                    .onGeometryChange(for: CGPoint.self) { let f = $0.frame(in: .global); return CGPoint(x: f.minX, y: f.maxY - 10) } action: { store.writtenAt[place] = $0 }
+                    // A box that shows only some of the words is no place for all of them to come from.
+                    .onGeometryChange(for: CGPoint?.self) { [height] in let f = $0.frame(in: .global); return f.height >= ComposerText.tallest - 1 || f.height < height - 1 ? nil : CGPoint(x: f.minX, y: f.maxY - 10) } action: { store.writtenAt[place] = $0 }
                     .padding(.horizontal, 16)
                 HStack(spacing: 4) {
                     AttachButton(store: store, place: place)

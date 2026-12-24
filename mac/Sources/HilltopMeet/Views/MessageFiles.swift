@@ -11,10 +11,11 @@ struct MessageFiles: View {
             VStack(alignment: .leading, spacing: 4) {
                 if !pictures.isEmpty {
                     MosaicLayout(shapes: pictures.map(\.shape)) {
-                        ForEach(pictures) { PictureTile(store: store, file: $0, message: message) }
+                        // What you sent is another file once it has gone. It is the same picture, in the same place.
+                        ForEach(pictures) { PictureTile(store: store, file: $0, message: message).transition(.identity) }
                     }
                 }
-                ForEach(rows) { FileRow(store: store, file: $0, message: message) }
+                ForEach(rows) { FileRow(store: store, file: $0, message: message).transition(.identity) }
             }
             .padding(.top, message.text.isEmpty ? 0 : 4)
         }

@@ -59,7 +59,8 @@ struct PhoneComposer: View {
                         }
                         // Once the words that were there are on their way.
                         .animation(motion.quick?.delay(0.08), value: store.sends[place])
-                        .onGeometryChange(for: CGPoint.self) { let f = $0.frame(in: .global); return CGPoint(x: f.minX, y: f.maxY - GrowingText.inset) } action: { store.writtenAt[place] = $0 }
+                        // A box that shows only some of the words is no place for all of them to come from.
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { f in store.writtenAt[place] = f.height > box.most - 1 ? nil : CGPoint(x: f.minX, y: f.maxY - GrowingText.inset) }
                         .padding(.leading, inOneRow ? 0 : 16).padding(.trailing, inOneRow ? 4 : 16)
                     if inOneRow {
                         if isWriting, tall == .compact {

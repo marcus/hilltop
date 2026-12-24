@@ -764,7 +764,7 @@ public final class ChatStore {
             messages[place, default: []].append(placeholder)
             newFrom[place] = nil
         }
-        if selection == chat.id { arrival = Arrival(id: id, at: .now, from: .box(place)); lastDelivery = .now }
+        if selection == chat.id { arrival = Arrival(id: id, at: .now, from: carried.isEmpty ? .box(place) : .someone); lastDelivery = .now }
         sends[place, default: 0] += 1
         keep.drafts[place] = nil; keep.files[place] = nil; keep.alsoToChat.remove(place)
         do {

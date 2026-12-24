@@ -29,6 +29,8 @@ struct ComposerTray: View {
             .scrollIndicators(.never).scrollBounceBehavior(.basedOnSize)
             .animation(motion.quick, value: waiting)
             .accessibilityElement(children: .contain).accessibilityLabel("Files to send")
+            // Once they are sent they are in the conversation, not here too.
+            .transition(.asymmetric(insertion: .opacity, removal: .identity))
         }
     }
 

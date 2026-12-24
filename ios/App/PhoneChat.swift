@@ -148,7 +148,8 @@ struct Transcript: View {
             .onScrollGeometryChange(for: Bool?.self) { $0.contentSize.height > 0 ? Self.isAtEnd($0) : nil } action: { _, now in if let now { atBottom = now } }
             .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { _, now in underHeader?.wrappedValue = now }
             .onScrollGeometryChange(for: [CGFloat].self) { [$0.contentSize.height, $0.containerSize.height, $0.contentInsets.bottom] } action: { _, _ in
-                if follows { proxy.scrollTo(Self.end, anchor: .bottom) } else if let goesOn { proxy.scrollTo(goesOn.message, anchor: UnitPoint(x: 0, y: goesOn.at)) }
+                // The box gets smaller as its words leave, and the conversation is on its way already.
+                if follows { withAnimation(isArriving ? motion.slide : nil) { proxy.scrollTo(Self.end, anchor: .bottom) } } else if let goesOn { proxy.scrollTo(goesOn.message, anchor: UnitPoint(x: 0, y: goesOn.at)) }
             }
             .onScrollPhaseChange { _, now, scroll in
                 rows.moves = now != .idle
@@ -199,6 +200,8 @@ struct Transcript: View {
             }
         }
     }
+
+    private var isArriving: Bool { store.arrival.map { $0.id == talk.last?.id && $0.at.duration(to: .now) < .milliseconds(300) } ?? false }
 
     /// Where the messages are on the page. It changes when they are laid out, not while you scroll.
     @MainActor fileprivate final class Rows {

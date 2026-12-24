@@ -18,6 +18,29 @@ import SwiftUI
             try await set.film(name, to: out, times) { Task { await s.send() } }
         }
     }
+    if wants("long") {
+        for (name, times) in [("send-paragraph", 5), ("send-long", 16)] {
+            let set = try await Stage(), s = set.store
+            s.keep.drafts["kart"] = String(repeating: "Raise the grip to 0.7 and the kart holds the line at full speed. ", count: times)
+            try await set.settle()
+            try await set.film(name, to: out, [0, 20, 40, 65, 100, 150, 220, 400]) { Task { await s.send() } }
+        }
+    }
+    if wants("first") {
+        let set = try await Stage(Sample.source(fresh: true)), s = set.store
+        let chat = s.selection!; s.keep.drafts[chat] = "Shall we make the editor first?"
+        try await set.settle()
+        try await set.film("first", to: out, times) { Task { await s.send() } }
+    }
+    if wants("picture") {
+        let art = FileManager.default.temporaryDirectory.appendingPathComponent("hilltop-moving-\(ProcessInfo.processInfo.processIdentifier)")
+        try FileManager.default.createDirectory(at: art, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: art) }
+        let set = try await Stage(), s = set.store
+        s.attach([.file(try Drawings.track("corner.png", 1600, 1000, in: art).url)]); await s.attached()
+        s.keep.drafts["kart"] = "The corner from above."
+        try await set.settle()
+        try await set.film("send-picture", to: out, times) { Task { await s.send() } }
+    }
     if wants("three") {
         let set = try await Stage(), s = set.store
         try await set.settle()
@@ -92,12 +115,13 @@ import SwiftUI
 
 /// A window with a chat in it, and a camera.
 @MainActor private final class Stage {
-    let source = Sample.source(), store: ChatStore, window: NSWindow
+    let source: SampleSource, store: ChatStore, window: NSWindow
     private typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
     /// macOS lets a program take pictures of its own windows. The newer way needs someone's permission.
     private static let capture = unsafeBitCast(dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"), to: Capture.self)
 
-    init(size: NSSize = NSSize(width: 760, height: 520), over: Message.ID? = nil) async throws {
+    init(_ from: SampleSource = Sample.source(), size: NSSize = NSSize(width: 760, height: 520), over: Message.ID? = nil) async throws {
+        source = from
         store = await HilltopProofs.store(source)
         window = Still(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.ignoresMouseEvents = true
