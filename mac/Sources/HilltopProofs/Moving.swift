@@ -31,6 +31,9 @@ import SwiftUI
         let chat = s.selection!; s.keep.drafts[chat] = "Shall we make the editor first?"
         try await set.settle()
         try await set.film("first", to: out, times) { Task { await s.send() } }
+        // Coming back to it, nothing moves.
+        s.show("kart"); try await set.settle()
+        try await set.film("first-later", to: out, times) { s.show(chat) }
     }
     if wants("picture") {
         let art = FileManager.default.temporaryDirectory.appendingPathComponent("hilltop-moving-\(ProcessInfo.processInfo.processIdentifier)")

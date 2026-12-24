@@ -538,7 +538,8 @@ final class TalkScroll: NSScrollView {
     // MARK: From the message box
 
     func lift(_ id: String, from: CGPoint, words: CGFloat) {
-        guard !motion.reduced, seen, index[id] != nil else { return }
+        // The first words in a chat come with the list, before it is in the window.
+        guard !motion.reduced, window == nil || seen && index[id] != nil else { return }
         lifts[id] = (from, words, nil); footStays = true
         needsLayout = true
     }

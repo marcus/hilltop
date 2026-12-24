@@ -25,7 +25,8 @@ struct ChatView: View {
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                             } else {
                                 Transcript(store: store, chat: chat, topInset: Metrics.header, underHeader: $underHeader)
-                                    .transition(motion.rise)
+                                    // Your first words come from the box by themselves.
+                                    .transition(talk.last?.id == store.arrival?.id ? .identity : motion.rise)
                             }
                         }
                         .animation(motion.quick, value: empty)
@@ -145,7 +146,7 @@ struct Transcript: View {
 
     /// The words you send set off from where you wrote them.
     private func lift() {
-        guard let id = talk.last?.id, case .box(let from) = Coming(store, for: id, in: place)?.from else { return }
+        guard let id = talk.last?.id, let coming = Coming(store, for: id, in: place), coming.left(motion) > 0, case .box(let from) = coming.from else { return }
         list.lift(id, from: from, words: thread == nil ? Metrics.side + Metrics.icon + Metrics.gutter : Metrics.threadSide + 28 + Metrics.gutter)
     }
 
