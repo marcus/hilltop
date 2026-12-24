@@ -20,7 +20,7 @@ struct Composer: View {
     private var isEmpty: Bool { text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && store.waiting(in: place).isEmpty && (store.files.adding[place] ?? 0) == 0 }
     private var label: String { thread == nil ? "Message" : "Reply" }
     /// The thread's message box has the keyboard while it is open.
-    private var focus: AnyHashable? { store.browsing || store.viewing != nil || store.thread != thread ? nil : AnyHashable([place, "\(store.asked)", "\(store.waiting(in: place).count)"]) }
+    private var focus: AnyHashable? { store.browsing || store.viewing != nil || store.marking != nil || store.thread != thread ? nil : AnyHashable([place, "\(store.asked)", "\(store.waiting(in: place).count)"]) }
 
     private var names: [Member] {
         guard let mention, mention != dismissed else { return [] }
@@ -37,7 +37,7 @@ struct Composer: View {
             }
             VStack(alignment: .leading, spacing: 0) {
                 ComposerTray(store: store, place: place)
-                ComposerText(text: text, now: { text.wrappedValue }, height: $height, label: label, theme: theme, writing: writing, mention: $mention, completion: $completion,
+                ComposerText(text: text, now: { text.wrappedValue }, goesOn: { store.goOn(in: place) }, height: $height, label: label, theme: theme, writing: writing, mention: $mention, completion: $completion,
                              focusToken: focus, onSend: { Task { await store.send(in: thread) } },
                              onMenuKey: key, onCancel: store.closePanel,
                              onFocus: { if $0 { store.writing = place; store.formatting = writing } else if store.formatting === writing { store.formatting = nil } }, onPaste: paste)

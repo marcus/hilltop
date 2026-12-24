@@ -15,8 +15,9 @@ public struct MainWindow: View {
 
         var body: some View {
             ZStack {
-                screen.accessibilityHidden(store.viewing != nil)
-                if let (message, file) = store.viewed { PictureViewer(store: store, message: message, file: file).transition(.opacity) }
+                screen.accessibilityHidden(store.viewing != nil || store.marking != nil)
+                if let (message, file) = store.viewed { PictureViewer(store: store, message: message, file: file).transition(.opacity).accessibilityHidden(store.marking != nil) }
+                if let marking = store.marking { MarkUpView(store: store, marking: marking).id(ObjectIdentifier(marking)).transition(.identity) }
             }
                 .animation(store.viewing?.from == nil ? motion.quick : nil, value: store.viewing == nil)
                 .quickLookPreview(Bindable(store.files).looking)
@@ -96,6 +97,7 @@ public struct ChatCommands: Commands {
         }
         CommandMenu("Chat") {
             Button("Attach Files…") { openWindow(id: "main"); store.chooseFiles() }.keyboardShortcut("a", modifiers: [.command, .shift]).disabled(!active)
+            Button("Mark Up Picture") { openWindow(id: "main"); store.markUpPicture() }.keyboardShortcut("m", modifiers: [.command, .shift]).disabled(!store.canMarkUpPicture)
             Button("Reply in Thread") { openWindow(id: "main"); store.replyToPrevious() }.keyboardShortcut("r").disabled(!active)
             Menu("React to Newest Message") {
                 ForEach(Message.quickEmoji, id: \.self) { emoji in Button(emoji) { openWindow(id: "main"); if let newest = store.newest { store.react(emoji, to: newest, in: store.thread) } } }

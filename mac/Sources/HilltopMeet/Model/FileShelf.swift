@@ -27,6 +27,12 @@ public final class FileShelf {
     @ObservationIgnored var refused: [String: Int] = [:]
     /// Why, for a chat you had left by then. It shows when you open it again.
     @ObservationIgnored var untold: [Chat.ID: (why: String, thread: Message.ID?)] = [:]
+    /// Marks being drawn into the files that go, one after another for each.
+    @ObservationIgnored var drawing: [WaitingFile.ID: Task<Void, Never>] = [:]
+    /// Where the picture being looked at closely is in the window.
+    @ObservationIgnored var seen: CGRect?
+    /// Where each waiting picture is in the window.
+    var tiles: [WaitingFile.ID: CGRect] = [:]
     @ObservationIgnored var tidying: Task<Void, Never>?
     /// A file to look at in the system's own viewer.
     var looking: URL?
@@ -167,7 +173,7 @@ public final class FileShelf {
 
     private struct Drawn: @unchecked Sendable { let image: CGImage? }
     /// Given a fresh copy from the command, a file of your own, or a forwarded Hilltop photo for its composer thumbnail.
-    private static func read(_ path: String, atMost size: Int? = nil) async -> CGImage? {
+    static func read(_ path: String, atMost size: Int? = nil) async -> CGImage? {
         await Task.detached(priority: .userInitiated) {
             guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) else { return Drawn(image: nil) }
             guard let size else { return Drawn(image: CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)) }
@@ -183,7 +189,14 @@ public final class FileShelf {
         visible.insert(Spot(file: waiting.id))
         keep(image, as: waiting.id)
     }
-    func letGo(_ waiting: WaitingFile) { visible.remove(Spot(file: waiting.id)); images[waiting.id] = nil; recent.removeAll { $0 == waiting.id } }
+    /// It looks different now.
+    func replace(_ image: CGImage, as id: WaitingFile.ID) { visible.insert(Spot(file: id)); keep(image, as: id) }
+    func showAgain(_ waiting: WaitingFile, at url: URL) async {
+        // It may have been sent or taken out while it was read.
+        guard images[waiting.id] != nil, let image = await Self.read(url.path, atMost: 1200), images[waiting.id] != nil else { return }
+        replace(image, as: waiting.id)
+    }
+    func letGo(_ waiting: WaitingFile) { drawing[waiting.id] = nil; tiles[waiting.id] = nil; visible.remove(Spot(file: waiting.id)); images[waiting.id] = nil; recent.removeAll { $0 == waiting.id } }
 
     /// A message has taken the place of the one shown while it was being sent. Its pictures stay where they are.
     /// `last` is false while the other still shows, in the chat or in a thread.

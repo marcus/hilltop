@@ -50,7 +50,7 @@ struct PhoneComposer: View {
                 ComposerTray(store: store, place: place).dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 HStack(alignment: .bottom, spacing: 0) {
                     if inOneRow { AddFiles(store: store, place: place) }
-                    GrowingText(text: text, now: { text.wrappedValue }, mention: $mention, completion: $completion, label: label, takesKeyboard: store.writing == place || thread != nil && store.replying == thread, hasRow: hasRow,
+                    GrowingText(text: text, now: { text.wrappedValue }, goesOn: { store.goOn(in: place) }, mention: $mention, completion: $completion, label: label, takesKeyboard: store.writing == place || thread != nil && store.replying == thread, hasRow: hasRow,
                                 theme: theme, writing: writing, box: box, onSend: send, onPaste: paste,
                                 onFocus: focused, onLink: { link = $0 })
                         .overlay(alignment: .topLeading) {
@@ -90,6 +90,8 @@ struct PhoneComposer: View {
         .animation(motion.quick, value: showsFormats)
         .sensoryFeedback(.impact(weight: .light), trigger: sent)
         .onAppear { if thread != nil { store.replying = nil } }
+        // As the picture sets off for the box, so that both get there together.
+        .onChange(of: store.marking?.leaving) { if store.resumesWriting(in: place) { box.view?.becomeFirstResponder() } }
         .onChange(of: store.sends[place]) { if text.wrappedValue.isEmpty { writing.clear() } }
     }
 

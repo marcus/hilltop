@@ -10,7 +10,7 @@ enum Scenes {
         case "welcome", "welcome-removed", "already-use", "already-use-qr", "already-use-signin", "already-use-forgot", "join", "device-link-join", "link": source = SampleSource()
         case "long", "long-info", "crowded-replies": source = long()
         case "many": source = many()
-        case "sharing", "picture", "waiting", "adding": source = Sample.sharing(corner: art.corner, three: art.three)
+        case "sharing", "picture", "waiting", "adding", "markup", "markup-numbers", "markup-back": source = Sample.sharing(corner: art.corner, three: art.three)
         case "sharing-thread", "waiting-thread": source = Sample.sharingInAThread(corner: art.corner, three: art.three)
         case "shapes": source = Sample.shapes(wide: art.wide, tall: art.tall, small: art.small, white: art.white, many: [art.corner] + art.three)
         case "picture-tall": source = Sample.tall(art.tall)
@@ -97,6 +97,15 @@ enum Scenes {
             case "waiting":
                 store.show("kart"); store.attach([art.corner.url, art.tall.url, art.notes].map(Incoming.file)); await store.attached()
                 store.keep.drafts["kart"] = "The corner from above, the menu, and what I changed."
+            case "markup", "markup-numbers", "markup-back":
+                store.show("kart"); store.attach([art.corner.url, art.tall.url].map(Incoming.file)); await store.attached()
+                try? await Task.sleep(for: .milliseconds(600))
+                store.markUp(store.waiting(in: "kart")[0], in: "kart")
+                while store.marking?.editor == nil { try? await Task.sleep(for: .milliseconds(20)) }
+                guard scene != "markup", let editor = store.marking?.editor else { break }
+                try? await Task.sleep(for: .milliseconds(600)); editor.pick(.number)
+                for (x, y) in [(420.0, 300.0), (900, 520), (1200, 250)] { editor.press(.init(at: CGPoint(x: x, y: y)), reach: 12); editor.lift() }
+                if scene == "markup-back" { store.closeMarkUp() }
             case "adding":
                 store.show("kart"); store.attach([.file(art.corner.url)]); await store.attached()
                 store.attach([.photo { try await Task.sleep(for: .seconds(3600)); throw CancellationError() }])

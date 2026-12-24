@@ -8,6 +8,8 @@ struct ComposerText: NSViewRepresentable {
     @Binding var text: String
     /// The words as they are now. While SwiftUI updates the view, `text` can be older.
     var now: () -> String
+    /// The line to go on from, when a list in it has just changed. Otherwise that is the end.
+    var goesOn: () -> Int? = { nil }
     @Binding var height: CGFloat
     var label: String
     var theme: Theme
@@ -125,7 +127,7 @@ struct ComposerText: NSViewRepresentable {
         }
         func show(_ words: String, in view: RichTextView) {
             shown = words
-            view.show(words)
+            view.show(words, at: parent.goesOn())
             // What was typed before is gone, so there is nothing to undo into.
             view.breakUndoCoalescing(); undo.removeAllActions()
         }
@@ -196,7 +198,10 @@ struct ComposerText: NSViewRepresentable {
             switch command {
             case #selector(NSResponder.insertNewline(_:)):
                 if parent.onMenuKey(.accept) { return true }
-                if NSApp.currentEvent?.modifierFlags.contains(.shift) == true || view.isInCode { view.newLine() } else { parent.onSend() }
+                let key = NSApp.currentEvent
+                if key?.modifierFlags.contains(.shift) == true || view.isInCode { view.newLine() }
+                // Held down, it was meant for something else, such as Done in Mark Up.
+                else if key?.type != .keyDown || key?.isARepeat != true { parent.onSend() }
                 return true
             case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)), #selector(NSResponder.insertLineBreak(_:)): view.newLine(); return true
             case #selector(NSResponder.insertTab(_:)):
