@@ -33,10 +33,11 @@ private struct SettingsPage<Content: View>: View {
     let showing: Bool, glide: WindowHeight.Glide
     @ViewBuilder let content: Content
     @State private var height: CGFloat?
-    private static var tallest: CGFloat { 640 }
+    /// What the screen has room for. A page taller than this scrolls.
+    @State private var room = CGFloat.infinity
 
     var body: some View {
-        let scrolls = (height ?? 0) > Self.tallest
+        let scrolls = (height ?? 0) > room
         ScrollView {
             VStack(spacing: 0) { content }.frame(maxWidth: .infinity).padding(.horizontal, 32).padding(.top, 24).padding(.bottom, 28)
                 .fixedSize(horizontal: false, vertical: true)
@@ -45,10 +46,21 @@ private struct SettingsPage<Content: View>: View {
         // On its way to a new height the window can be shorter than the page for a moment. That's no reason for a scroll bar.
         .scrollDisabled(!scrolls).scrollIndicators(scrolls ? .automatic : .never)
         .frame(width: min(720, 540 * max(1, theme.type.chrome))).frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
-        .background(WindowHeight(height: showing ? height.map { min($0, Self.tallest) } : nil, glide: glide, moves: !motion.reduced))
-        .buttonStyle(.bordered).controlSize(theme.type.chrome > 1.1 ? .extraLarge : .large).font(theme.type.control)
+        .background(WindowHeight(height: showing ? height : nil, glide: glide, moves: !motion.reduced, room: $room))
+        .buttonStyle(SettingsButton()).controlSize(theme.type.chrome > 1.1 ? .extraLarge : .large).font(theme.type.control)
         // Ordinary buttons are the system's gray. Only the one to press next is blue.
         .tint(nil)
+    }
+}
+
+/// The system's own button. It keeps its words at one size, so they are given ours to grow with Text Size.
+struct SettingsButton: PrimitiveButtonStyle {
+    @Environment(\.theme) private var theme
+    var primary = false
+
+    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
+        let button = Button(role: configuration.role, action: configuration.trigger) { configuration.label.font(theme.type.control) }
+        if primary { button.buttonStyle(.borderedProminent).tint(Color(theme.button)) } else { button.buttonStyle(.bordered) }
     }
 }
 
@@ -58,12 +70,18 @@ struct WindowHeight: NSViewRepresentable {
     /// The first height is where the window opens. It glides from then on.
     final class Glide { var opened = false }
     let height: CGFloat?, glide: Glide, moves: Bool
+    @Binding var room: CGFloat
     func makeNSView(context: Context) -> Sizer { Sizer(glide) }
-    func updateNSView(_ view: Sizer, context: Context) { view.moves = moves; view.height = height }
+    func updateNSView(_ view: Sizer, context: Context) {
+        view.moves = moves; view.height = height
+        view.found = { if room != $0 { room = $0 } }
+    }
 
     final class Sizer: NSView {
         private let glide: Glide
         var moves = true
+        /// Told how tall a page can be on this screen.
+        var found: (CGFloat) -> Void = { _ in }
         init(_ glide: Glide) { self.glide = glide; super.init(frame: .zero) }
         required init?(coder: NSCoder) { nil }
         var height: CGFloat? { didSet { if height != oldValue { fit() } } }
@@ -74,14 +92,16 @@ struct WindowHeight: NSViewRepresentable {
             DispatchQueue.main.async { [weak self] in
                 guard let self, let window, let height else { return }
                 window.styleMask.remove(.resizable)
-                let extra = window.frame.height - window.contentLayoutRect.height
+                let extra = window.frame.height - window.contentLayoutRect.height, screen = window.screen?.visibleFrame
+                let room = screen.map { $0.height - extra } ?? .infinity
+                found(room)
                 var frame = window.frame
-                frame.size.height = height + extra
+                frame.size.height = min(height, room) + extra
                 frame.origin.y = window.frame.maxY - frame.height
                 // Low on the screen, it moves up rather than run off the bottom.
-                if let screen = window.screen?.visibleFrame, screen.height > frame.height { frame.origin.y = max(frame.origin.y, screen.minY) }
+                if let screen { frame.origin.y = max(frame.origin.y, screen.minY) }
                 defer { glide.opened = true }
-                guard frame != window.frame else { return }
+                // Even when it's there already: it may be on its way somewhere else.
                 if moves, glide.opened {
                     NSAnimationContext.runAnimationGroup {
                         $0.duration = 0.24; $0.timingFunction = CAMediaTimingFunction(name: .default)
@@ -222,6 +242,7 @@ private struct You: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            StartsAtRest(resting: store.keep.myName == nil).frame(width: 0, height: 0)
             Button { choosing = true } label: {
                 MemberIcon(name: icon, kind: .person, size: 96)
                     .id(icon).transition(motion.reduced ? .identity : .scale(scale: 0.8).combined(with: .opacity))
@@ -243,7 +264,7 @@ private struct You: View {
             }
 
             // The words set the size, and the field lies over them, so its outline stays close.
-            Text(name.wrappedValue.isEmpty ? "Your Name" : name.wrappedValue).font(theme.type.screenTitle).multilineTextAlignment(.center)
+            Text(name.wrappedValue.allSatisfy(\.isWhitespace) ? "Your Name" : name.wrappedValue).font(theme.type.screenTitle).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4).hidden().accessibilityHidden(true)
                 .overlay {
                     TextField("", text: name, prompt: Text("Your Name").foregroundStyle(Color(theme.secondary)), axis: .vertical)
@@ -258,7 +279,6 @@ private struct You: View {
                 .contentShape(shape).onHover { pointingAtName = $0 }.onTapGesture { editing = true }
                 .help("Change Your Name")
                 .animation(motion.quick, value: pointingAtName).padding(.top, 8)
-                .background(StartsAtRest(resting: store.keep.myName == nil))
 
             if let problem = store.nameProblem ?? iconProblem {
                 Text(problem).font(theme.type.secondaryText).foregroundStyle(Color(theme.alert)).multilineTextAlignment(.center)
@@ -287,8 +307,15 @@ private struct StartsAtRest: NSViewRepresentable {
     func updateNSView(_ view: Rest, context: Context) {}
     final class Rest: NSView {
         var resting = true
-        override var acceptsFirstResponder: Bool { true }
+        override var acceptsFirstResponder: Bool { resting }
+        override var canBecomeKeyView: Bool { false }
         override func viewDidMoveToWindow() { if resting { window?.initialFirstResponder = self; window?.makeFirstResponder(self) } }
+        /// It isn't a stop on the way round. Tab goes on to the first thing on the page that takes the keyboard.
+        override func keyDown(with event: NSEvent) {
+            guard event.charactersIgnoringModifiers == "\t" || event.charactersIgnoringModifiers == "\u{19}", let window else { return super.keyDown(with: event) }
+            resting = false
+            if event.modifierFlags.contains(.shift) { window.selectKeyView(preceding: self) } else { window.selectKeyView(following: self) }
+        }
     }
 }
 
@@ -333,7 +360,7 @@ private struct Version: View {
             .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 400 * max(1, theme.type.chrome)).padding(.top, 4)
         Group {
             switch store.update {
-            case .ready: Button("Restart to Update") { openWindow(id: "main"); store.restartToUpdate() }.buttonStyle(.borderedProminent).tint(Color(theme.button))
+            case .ready: Button("Restart to Update") { openWindow(id: "main"); store.restartToUpdate() }.buttonStyle(SettingsButton(primary: true))
             case .idle, .current, .failed: Button("Check for Updates") { store.updater?.check() }
             // In the button's place, at its height, so nothing moves.
             case .checking, .downloading: Button("Check for Updates") {}.hidden().overlay { ProgressView().controlSize(.small) }

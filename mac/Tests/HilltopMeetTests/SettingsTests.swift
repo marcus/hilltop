@@ -114,5 +114,27 @@ import XCTest
         window.setFrameOrigin(NSPoint(x: screen.minX, y: screen.minY + 10))
         await settled(at: 400)
         XCTAssertGreaterThanOrEqual(window.frame.minY, screen.minY)
+        // A page taller than the screen gets all of it, and scrolls.
+        var room: CGFloat = 0
+        page.found = { room = $0 }
+        page.height = screen.height * 2
+        for _ in 0..<200 where window.frame.height != screen.height { try? await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(window.frame, NSRect(x: screen.minX, y: screen.minY, width: 540, height: screen.height))
+        XCTAssertEqual(room, window.contentLayoutRect.height)
+    }
+
+    func testGoingToAnotherTabAndStraightBackLeavesTheRightHeight() async throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 300, width: 540, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let glide = WindowHeight.Glide(), one = WindowHeight.Sizer(glide), other = WindowHeight.Sizer(glide)
+        glide.opened = true
+        window.contentView?.addSubview(one); window.contentView?.addSubview(other)
+        for gap in [0, 5, 15, 30, 60, 120] {
+            one.height = nil; other.height = 400
+            try await Task.sleep(for: .milliseconds(gap))
+            other.height = nil; one.height = 200
+            try await Task.sleep(for: .milliseconds(400))
+            XCTAssertEqual(window.contentLayoutRect.height, 200, "after \(gap) ms")
+        }
     }
 }

@@ -93,7 +93,7 @@ struct DevicesPage: View {
             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
         HStack(spacing: 12) {
             Button("Sign In") { open(.signIn) }
-            Button("Create Account") { open(.createAccount) }.buttonStyle(.borderedProminent).tint(Color(theme.button))
+            Button("Create Account") { open(.createAccount) }.buttonStyle(SettingsButton(primary: true))
         }
         .padding(.top, 16)
         problem
