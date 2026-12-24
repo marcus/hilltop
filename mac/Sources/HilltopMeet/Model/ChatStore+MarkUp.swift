@@ -18,6 +18,10 @@ import Observation
     fileprivate(set) var still: CGImage?
     fileprivate(set) var editor: MarkupEditor?
     fileprivate(set) var problem: String?
+    /// On its way back.
+    var leaving = false
+    /// The message box had the keyboard when this began.
+    @ObservationIgnored fileprivate var wasWriting = false
     /// Everything on it is kept, in the list and in the message box.
     @ObservationIgnored fileprivate var isSettled = false
     @ObservationIgnored fileprivate var saved = Markup()
@@ -37,6 +41,7 @@ extension ChatStore {
     func markUp(_ file: WaitingFile, in place: String, from: CGRect? = nil) {
         guard marking == nil, file.canMarkUp, waiting(in: place).contains(where: { $0.id == file.id }) else { return }
         let opened = MarkingUp(place: place, file: file, from: from ?? files.tiles[file.id], shape: file.attachment.shape, still: files.images[file.id])
+        opened.wasWriting = writing == place
         marking = opened
         Task { await read(file, for: opened) }
     }
@@ -124,6 +129,12 @@ extension ChatStore {
         }
         opened.shape = opened.file?.attachment.shape ?? opened.shape
         opened.still = files.images[file.id] ?? opened.still
+    }
+
+    /// On an iPhone the keyboard comes back if it was there, or if there are numbers to write beside.
+    func resumesWriting(in place: String) -> Bool {
+        guard let marking, marking.leaving, marking.place == place else { return false }
+        return marking.wasWriting || !numbers(in: place).isEmpty && NumberedList.blank(in: RichText(markdown: keep.drafts[place] ?? "").lines) != nil
     }
 
     /// Gone from the screen. Nothing is lost by it.

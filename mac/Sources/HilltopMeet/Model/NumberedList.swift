@@ -30,7 +30,9 @@ enum NumberedList {
             return end..<lines.count
         }()
         let rest = lines[at.upperBound...]
-        lines.replaceSubrange(at, with: made + (orphans.isEmpty || made.isEmpty ? [] : [Line()]) + orphans)
+        // Straight after someone's own list it would become part of it.
+        let apart = list == nil && at.lowerBound > 0 && lines[at.lowerBound - 1].isItem && !made.isEmpty
+        lines.replaceSubrange(at, with: (apart ? [Line()] : []) + made + (orphans.isEmpty || made.isEmpty ? [] : [Line()]) + orphans)
         if made.isEmpty, orphans.isEmpty, rest.isEmpty { while let last = lines.last, last.block == .text, isBlank(last) { lines.removeLast() } }
         return lines.allSatisfy { $0.block == .text && isBlank($0) } ? "" : RichText(lines: lines).markdown
     }

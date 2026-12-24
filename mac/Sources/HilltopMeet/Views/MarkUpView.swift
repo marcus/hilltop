@@ -22,7 +22,7 @@ struct MarkUpView: View {
                 let target = MarkupCanvas.restingFrame(for: marking.shape, in: window.size, insets: insets), home = home?.offsetBy(dx: -origin.x, dy: -origin.y)
                 let frame = open ? left ?? target : home ?? target
                 ZStack(alignment: .topLeading) {
-                    Color(theme.sidebar).opacity(open ? 1 : 0).contentShape(Rectangle()).accessibilityHidden(true)
+                    Color(theme.sidebar).opacity(open || stays ? 1 : 0).contentShape(Rectangle()).accessibilityHidden(true)
                     let drawing = settled && marking.editor != nil
                     Color(theme.code).overlay {
                         if let still = marking.still { Image(decorative: still, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill).transition(.identity) }
@@ -52,7 +52,7 @@ struct MarkUpView: View {
             }
             .ignoresSafeArea()
         }
-        .background { if let editor = marking.editor { MarkUpKeys(editor: editor, isTyping: editor.isTyping, close: close) } }
+        .background { if let editor = marking.editor { MarkUpKeys(editor: editor, isTyping: editor.isTyping || marking.leaving, close: close) } }
         .onAppear { grow() }
         .onChange(of: marking.editor?.markup) { store.marked(marking) }
         .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal).accessibilityAction(.escape, close)
@@ -78,6 +78,15 @@ struct MarkUpView: View {
         return marking.from
     }
 
+    /// On an iPhone the large picture this came from has already gone, so nothing else may show until it is back.
+    private var stays: Bool {
+        #if os(iOS)
+        marking.sent != nil && !marking.isMarked
+        #else
+        false
+        #endif
+    }
+
     // MARK: In and out
 
     #if os(macOS)
@@ -92,7 +101,7 @@ struct MarkUpView: View {
     #endif
 
     private func grow() {
-        way += 1
+        way += 1; marking.leaving = false
         let mine = way
         guard marking.from != nil, let move = motion.grow else { open = true; settled = true; left = nil; return }
         withAnimation(move) { open = true; left = nil } completion: { if way == mine { settled = true } }
@@ -106,14 +115,28 @@ struct MarkUpView: View {
         if settled, let now = marking.editor?.pictureFrame, now.width > 0 { left = now }
         // What was drawn on a sent picture goes into a reply, so that is where you end up.
         let joins = marking.sent != nil && marking.isMarked
-        if joins { store.viewing = nil; store.openThread(ChatStore.parts(marking.place).thread ?? "") }
-        guard let move = motion.grow else { return store.closeMarkUp() }
+        if joins, let thread = ChatStore.parts(marking.place).thread { store.viewing = nil; store.replying = thread; store.openThread(thread) }
+        marking.leaving = true
+        guard let move = motion.grow else { return land() }
         settled = false
         Task {
             // Its place in the thread isn't there until the thread is.
             if joins, let id = marking.file?.id { for _ in 0..<20 where store.files.tiles[id] == nil { try? await Task.sleep(for: .milliseconds(16)) } }
             guard way == mine else { return }
-            withAnimation(move) { open = false } completion: { if way == mine { store.closeMarkUp() } }
+            withAnimation(move) { open = false } completion: { if way == mine { land() } }
         }
+    }
+
+    private func land() {
+        #if os(iOS)
+        // Back to looking at it. It comes up under this one, which then goes.
+        if stays, let sent = marking.sent {
+            var still = Transaction(); still.disablesAnimations = true
+            withTransaction(still) { store.viewing = sent }
+            Task { try? await Task.sleep(for: .milliseconds(120)); store.closeMarkUp() }
+            return
+        }
+        #endif
+        store.closeMarkUp()
     }
 }

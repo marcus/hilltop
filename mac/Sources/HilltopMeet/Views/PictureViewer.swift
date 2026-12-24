@@ -24,7 +24,8 @@ struct PictureViewer: View {
             let all = CGRect(origin: .zero, size: window.size), shown = open ? all : store.viewing?.within?.offsetBy(dx: -origin.x, dy: -origin.y) ?? all
             ZStack(alignment: .topLeading) {
                 Color(theme.page).opacity(open ? 1 : 0).contentShape(Rectangle()).onTapGesture(perform: close)
-                if settled, let image {
+                // While it is being drawn on it isn't here.
+                Group { if settled, let image {
                     ZoomingPicture(image: image, fit: target.size, pixels: file.shape, onBackdrop: close)
                         .padding(.top, 56).accessibilityElement().accessibilityLabel("Picture, \(file.name)").accessibilityAddTraits(.isImage)
                 } else {
@@ -39,11 +40,9 @@ struct PictureViewer: View {
                     .frame(width: all.width, height: all.height, alignment: .topLeading)
                     .mask(alignment: .topLeading) { Rectangle().frame(width: shown.width, height: shown.height).offset(x: shown.minX, y: shown.minY) }
                     .allowsHitTesting(false)
-                }
+                } }.opacity(store.marking == nil ? 1 : 0)
                 controls.opacity(open ? 1 : 0)
             }
-            // It is the same picture that is drawn on, so it isn't here meanwhile.
-            .opacity(store.marking == nil ? 1 : 0)
         }
         .onGeometryChange(for: CGRect.self) { window in let at = window.frame(in: .global).origin; return fitted(in: window.size).offsetBy(dx: at.x, dy: at.y) } action: { store.files.seen = $0 }
         .onChange(of: store.marking == nil) { _, none in if none { focused = true } }

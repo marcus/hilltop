@@ -20,8 +20,9 @@ struct PhoneRoot: View {
                         .modifier(FloatingButton(primary: true))
                 }.padding(32)
             case .ready:
-                if store.isNew { Arrive(store: store).transition(.opacity) } else { ChatList(store: store).transition(.opacity) }
+                if store.isNew { Arrive(store: store).transition(.opacity) } else { ChatList(store: store).transition(.opacity).accessibilityHidden(store.marking != nil) }
             }
+            if let marking = store.marking { MarkUpView(store: store, marking: marking).id(ObjectIdentifier(marking)).transition(.identity) }
         }
         .animation(motion.quick, value: store.isNew)
         .background(Dressed(appearance: store.keep.appearance))
@@ -95,7 +96,9 @@ private struct ChatList: View {
                 if open.count > steps.count, !steps.isEmpty {
                     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 }
-                steps = open
+                // A picture on its way back to a thread finds it there already.
+                var turn = Transaction(); turn.disablesAnimations = store.marking != nil
+                withTransaction(turn) { steps = open }
             }
         }
         // Going back, with the button or a swipe.

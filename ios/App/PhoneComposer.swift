@@ -90,6 +90,8 @@ struct PhoneComposer: View {
         .animation(motion.quick, value: showsFormats)
         .sensoryFeedback(.impact(weight: .light), trigger: sent)
         .onAppear { if thread != nil { store.replying = nil } }
+        // As the picture sets off for the box, so that both get there together.
+        .onChange(of: store.marking?.leaving) { if store.resumesWriting(in: place) { box.view?.becomeFirstResponder() } }
         .onChange(of: store.sends[place]) { if text.wrappedValue.isEmpty { writing.clear() } }
     }
 
