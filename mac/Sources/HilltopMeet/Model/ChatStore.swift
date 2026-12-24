@@ -14,6 +14,8 @@ public final class ChatStore {
         public var icon = ""
         public var busy = false
         public var problem: String?
+        /// Someone has joined with this link. It may have been you, on another device.
+        public var used = false
     }
 
     public private(set) var phase = Phase.loading
@@ -794,7 +796,7 @@ public final class ChatStore {
         } catch {
             guard joining?.link == link else { return }
             let problem = ChatProblem.of(error)
-            joining = Joining(link: link, problem: problem.code == "bad_link" ? Self.badLink : problem.message)
+            joining = Joining(link: link, problem: problem.code == "bad_link" ? Self.badLink : problem.message, used: problem.code == "link_used")
         }
     }
 
@@ -805,9 +807,7 @@ public final class ChatStore {
             do {
                 let chat = try await source.join(j.link, name: "", icon: "")
                 enter(chat)
-            } catch {
-                j.busy = false; j.problem = ChatProblem.of(error).message; joining = j
-            }
+            } catch { refuse(j, error) }
             return
         }
         let name = keep.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -823,9 +823,15 @@ public final class ChatStore {
                 chat = (try? await source.setIcon(free, in: chat.id, agent: nil)) ?? chat
             }
             enter(chat)
-        } catch {
-            j.busy = false; j.problem = ChatProblem.of(error).message; joining = j
-        }
+        } catch { refuse(j, error) }
+    }
+
+    private func refuse(_ j: Joining, _ error: Error) {
+        let problem = ChatProblem.of(error)
+        // Used by someone while it was open here, so there is nothing left to join.
+        if problem.code == "link_used" { joining = Joining(link: j.link, problem: problem.message, used: true); return }
+        var j = j
+        j.busy = false; j.problem = problem.message; joining = j
     }
 
     /// The first name you give is yours everywhere. Once you're in a chat, another one is only for the chat you give it to.

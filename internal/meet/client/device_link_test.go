@@ -214,6 +214,18 @@ func TestDeviceLinkJoinAndOneTimeEnforcement(t *testing.T) {
 		t.Fatalf("different seats: mac=%s phone=%s", macSeat, phoneSeat)
 	}
 
+	// Both know the chat is on another device, so neither says it is only here.
+	if v = must(royPhone.Chat(chat)); !v.OnOtherDevice {
+		t.Fatal("the phone doesn't know the chat is on the Mac")
+	}
+	royMac.Sync(ctx, chat)
+	if !must(royMac.Chat(chat)).OnOtherDevice {
+		t.Fatal("the Mac doesn't know the chat is on the phone")
+	}
+	if must(robin.Chat(chat)).OnOtherDevice {
+		t.Fatal("Robin's chat is on one device")
+	}
+
 	// Full history is present and there is no second "joined" log entry.
 	ms := must(royPhone.Messages(chat, 0, 0, ""))
 	joinCount := 0

@@ -152,7 +152,8 @@ function checkJoin(script, html) {
   const link = '#' + 'aB3_-'.repeat(8) + 'xyz', mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'
   for (const [hash, agent, touch, want] of [
     [link, mac, 0, 'mac'],
-    [link, mac, 5, 'elsewhere'], // an iPad
+    [link, mac, 5, 'iphone'], // an iPad
+    [link, 'Mozilla/5.0 (iPad; CPU OS 27_0 like Mac OS X) Mobile/15E148', 5, 'iphone'], // one asked for the mobile site
     [link, 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X)', 5, 'iphone'],
     [link, 'Mozilla/5.0 (Linux; Android 17; Pixel 11)', 5, 'elsewhere'],
     [link, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 0, 'elsewhere'],
