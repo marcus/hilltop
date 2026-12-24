@@ -928,6 +928,17 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 	_, devID, devSec, _ := proto.ParseBearer(deviceToken)
 
 	for _, lc := range localChats {
+		// A chat's old key is refused once its seat belongs to an account, so it
+		// may only have looked ended from here. Ask again as the account.
+		if rc, ok := remoteVault.Chats[lc.ID]; ok && lc.State == Gone && rc.Seat == lc.Seat && (rc.State == Gone || !inactiveForMerge(rc.State)) {
+			if err := c.Store.Update(func(tx *sql.Tx) error {
+				_, err := tx.Exec(`UPDATE chats SET state=?, changed=changed+1 WHERE id=?`, Active, lc.ID)
+				return err
+			}); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		// Only Active local seats participate in claiming or duplicate merging.
 		// Leaving seats must never beat an active remote seat.
 		if lc.State != Active {
@@ -1766,12 +1777,14 @@ func (c *Client) rotatePendingCredentials(ctx context.Context) (rotated int, ret
 				remaining = append(remaining, ep)
 			}
 			a.PendingRotations = remaining
-			a.VaultGen++
 			return nil
 		})
-		_, perr := c.pushVault(ctx)
-		if refusal(perr) == proto.ErrDeviceRemoved {
-			return rotated, perr
+	}
+	// Only a new key is news. A chat that turns out to have ended isn't, and
+	// telling each other so would never stop.
+	if rotated > 0 {
+		if _, err := c.pushVault(ctx); refusal(err) == proto.ErrDeviceRemoved {
+			return rotated, err
 		}
 	}
 	return rotated, nil
