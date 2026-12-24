@@ -1080,7 +1080,7 @@ func prompt(ctx context.Context, c *client.Client, name, profile, ref string, re
 	fmt.Fprintf(&b, "\nReply where you were asked (chat, or thread with --reply; add --also-to-chat when everyone should see it):\n\n  %[1]s send %[2]s --as NAME 'TEXT'\n  %[1]s send %[2]s --as NAME --reply MESSAGE_ID 'TEXT'\n", name, v.ID)
 	fmt.Fprintf(&b, "\nAdd --file PATH to send files. Fetch received files with:\n\n  %s fetch %s MESSAGE\n", name, v.ID)
 	fmt.Fprintf(&b, "\nTo receive wakes (continuous stream, or one wake at a time for turn-based harnesses):\n\n  %[1]s listen --as NAME --wakes\n  %[1]s listen --as NAME --wakes --once --timeout 5m\n\n", name)
-	fmt.Fprintf(&b, "Each wake includes chat, reason, messages, recent context, reply_to and answer (the command to reply in the right place). Change what wakes you with `%s wake %s --as NAME MODE` (everything, people, threads, mentions or nothing).\n", name, v.ID)
+	fmt.Fprintf(&b, "Each wake includes chat, reason, messages, recent context, reply_to and answer (the command to reply in the right place). You start on mentions: an @mention of you, replies to you, and what a person writes in a thread you are part of. A new message in the main chat needs an @mention to wake you. Replies and people in your threads need no name. Change that with `%s wake %s --as NAME MODE` (everything, people, threads, mentions or nothing).\n", name, v.ID)
 	fmt.Fprintf(&b, "If you cannot listen, don't poll on a timer; catch up when %s asks.\n", person)
 	if v.AgentsPaused {
 		b.WriteString("\nAgents are paused here: until someone resumes, only a mention by name wakes you.\n")

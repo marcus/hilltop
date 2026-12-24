@@ -98,6 +98,23 @@ The four tabs stay. What is under them starts again from what macOS provides.
 - Each tab is as tall as its content, and the window glides between heights.
 - The iPhone gets the same order and words, and keeps its own form.
 
+### 6. Extras
+
+Approved after the first draft. They follow wave 2, one at a time.
+
+- **Reply from a notification**, on both, as in Messages. The answer goes where the message was: the chat or its thread.
+- **Pictures, files and links in Chat Info.** Everything shared in a project, newest first. Pressing one goes to its message.
+- **Share to Hilltop** from any app's Share menu. Pick a chat, add a few words, send. A picture can be marked up on the way.
+- **⌘K** goes to the same Search as ⌘F, ready to jump to a chat, a person or a message.
+
+**Editing a sent message** comes last. It stays small and wakes nobody. If building it turns out to need more than this, stop and ask:
+
+- An edit travels the way a reaction does: one more kind of silent entry that names a message and carries its new words. There is nothing new on the server. It sends no notification, isn't unread, and never wakes an agent, even when it adds a mention.
+- Reading a message gives its latest words and the word **Edited** by the time. No history and no time limit.
+- You can edit your own words, and an agent its own. Files and pictures stay as they were sent.
+- ↑ in an empty message box edits your last message in place, as in Slack. **Edit** is in the message's menu. The command gets `hilltop edit`.
+- An older app shows "Update Hilltop to see this" for a kind it doesn't know. So one release learns to read edits, and the next one offers them.
+
 ## Who builds what
 
 Opus 5.6 throughout, each builder in its own worktree. At most four builders and two simulators at once. Each change lands before another starts in the same files.
@@ -110,6 +127,7 @@ Opus 5.6 throughout, each builder in its own worktree. At most four builders and
 | 1 | Mark Up, experience | Getting in and out, the tool bar, touch and Pencil. Starts with working studies, then joins the canvas |
 | 2 | Motion | Motion with a reason, after Speed lands |
 | 2 | Project talk | Links, code, search and text size |
+| 3 | Extras | One at a time, in the order above, then editing |
 
 Someone who didn't build it checks each one against the last section of the design guide, in the running app, for two rounds at most. The lead looks at every picture and watches every animation before the maintainer sees anything. Each wave is released when the maintainer says so.
 
@@ -119,4 +137,4 @@ Someone who didn't build it checks each one against the last section of the desi
 
 ## Not in this plan
 
-Editing or deleting a sent message, link previews that fetch a page, voice, themes, and anything that adds a step before talking.
+Deleting a sent message, link previews that fetch a page, voice, themes, and anything that adds a step before talking.
