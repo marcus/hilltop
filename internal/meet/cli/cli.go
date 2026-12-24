@@ -514,7 +514,7 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			}
 			id = flagID
 		}
-		x := client.Extra{ID: id, Reply: a.flags["reply"], AlsoToChat: a.flags["also-to-chat"] != "", Files: files}
+		x := client.Extra{ID: id, Seen: a.flags["seen"], Reply: a.flags["reply"], AlsoToChat: a.flags["also-to-chat"] != "", Files: files}
 		if x.AlsoToChat && x.Reply == "" {
 			return usage("--also-to-chat goes with --reply. Without --reply a message is in the chat already.")
 		}

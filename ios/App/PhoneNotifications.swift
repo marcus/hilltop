@@ -10,6 +10,31 @@ import UserNotifications
         Task { try? await UNUserNotificationCenter.current().setBadgeCount(count) }
     }
 
+    /// iOS opens the app without showing it, and gives it about half a minute.
+    override func answer(_ answer: Answer) async {
+        guard let store else { return }
+        var over = false
+        let time = BackgroundTime { over = true; hilltop_give_up() }
+        defer { time.end() }
+        await Away.$works.withValue(true) {
+            var settled = await store.send(answer)
+            if !over, let chats = try? await store.source.chats() {
+                if chats.contains(where: { $0.id == answer.chat && !$0.isUnread }) { await Self.removeDelivered(in: [answer.chat]) }
+                badge(chats.filter(\.isActive).reduce(0) { $0 + max($1.unread, $1.markedUnread == true ? 1 : 0) })
+            }
+            // The phone may only just be finding its connection. If it isn't quick, you hear that it waits, and it goes on trying.
+            // Sending it takes that away again. On screen it goes by itself, as soon as it can.
+            for (n, pause) in [2, 4, 6].enumerated() where !settled && !over {
+                // iOS stretches a wait in the background unless it's told not to.
+                try? await Task.sleep(for: .seconds(pause), tolerance: .milliseconds(100))
+                if !over { settled = await store.send(answer) }
+                if n == 0, !settled, UIApplication.shared.applicationState == .background { notSent(answer, why: nil) }
+            }
+            // Your other devices can let go of what you answered. Nothing depends on it.
+            if settled, !over { _ = try? await (store.source as? CommandSource)?.runner.run(["--json", "push", "read-marks", "--publish"], input: nil) }
+        }
+    }
+
     func removePassive() {
         Task {
             let center = UNUserNotificationCenter.current()

@@ -90,6 +90,7 @@ extension ChatStore {
     }
     func delete(unsent message: Message) {
         problem = nil
+        _ = take(message.id)
         Task {
             do { try await source.takeBack(message.id, in: message.chat); remove(message) } catch { tell(error, about: message) }
         }

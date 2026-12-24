@@ -3,7 +3,7 @@ import UserNotifications
 /// The apps share one notification per chat, with one sound until you look.
 @MainActor open class SystemNotifications: NSObject, Notifying, UNUserNotificationCenterDelegate {
     private let center = UNUserNotificationCenter.current()
-    private weak var store: ChatStore?
+    weak var store: ChatStore?
     var permissionUpdated: ((NoticePermission) -> Void)?
     private let options: UNAuthorizationOptions
     private var clearing: Set<Chat.ID> = []
@@ -14,6 +14,7 @@ import UserNotifications
         self.options = options
         super.init()
         center.delegate = self
+        center.setNotificationCategories(ReplyAction.all)
         refresh()
     }
 
@@ -50,9 +51,7 @@ import UserNotifications
             let content = UNMutableNotificationContent()
             content.title = notice.title
             content.body = notice.text
-            content.threadIdentifier = id
-            content.userInfo["chat"] = id
-            if let thread = notice.thread { content.userInfo["thread"] = thread }
+            content.leads(to: id, thread: notice.thread, seen: notice.seen)
             if !waiting { content.sound = store.keep.notificationSound.sound }
             try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
             // If the read crossed add(), remove the late delivery without clearing a newer message.
@@ -70,6 +69,30 @@ import UserNotifications
             let chats = clearing
             clearing.removeAll()
             await Self.removeDelivered(in: chats)
+        }
+    }
+
+    /// Sends what you wrote in a notification.
+    func answer(_ answer: Answer) async { await store?.send(answer) }
+
+    public func sent(_ answer: Answer) { center.removeDeliveredNotifications(withIdentifiers: ["answer " + answer.id]) }
+
+    public func notSent(_ answer: Answer, why: String?) {
+        let content = UNMutableNotificationContent(), words = MessageBlock.gist(answer.text, summary: nil)
+        content.title = answer.title
+        content.body = (why == nil ? "Not sent yet" : "Not sent") + ": “\(words.count > 120 ? words.prefix(120) + "…" : words)”\n" + (why ?? "Open Hilltop to send it.")
+        // Not part of what was said in the chat, so reading that doesn't take this away.
+        content.userInfo["answer"] = answer.chat
+        if why == nil { content.userInfo["waiting"] = answer.chat }
+        if let thread = answer.thread { content.userInfo["thread"] = thread }
+        content.sound = store?.keep.notificationSound.sound
+        center.add(UNNotificationRequest(identifier: "answer " + answer.id, content: content, trigger: nil))
+    }
+
+    public func looked(at chat: Chat.ID) {
+        Task {
+            let ids = await center.deliveredNotifications().map(\.request).filter { $0.content.userInfo["answer"] as? String == chat }.map(\.identifier)
+            if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
         }
     }
 
@@ -99,9 +122,12 @@ import UserNotifications
         let hasChat = request.content.userInfo["chat"] is String
         let passive = request.passive
         let hasSound = request.content.sound != nil
+        let answered = request.content.userInfo["answer"] as? String
         Task { @MainActor in
             let show: Bool = if passive {
                 false
+            } else if let answered {
+                self.store?.isLooking(at: answered) == false
             } else if isPush {
                 // The extension may have claimed the wake before the listener refreshed the chat.
                 hasChat && self.store?.isLooking(at: chat) == false
@@ -120,11 +146,15 @@ import UserNotifications
     ) {
         let isDefault = response.actionIdentifier == UNNotificationDefaultActionIdentifier
         let request = response.notification.request
-        let chat = request.chat
+        let chat = request.content.userInfo["answer"] as? String ?? request.chat
         let thread = request.content.userInfo["thread"] as? String
+        let written = response.actionIdentifier == ReplyAction.id ? (response as? UNTextInputNotificationResponse)?.userText : nil
+        let answer = written.map { Answer(chat: chat, thread: thread, seen: request.content.userInfo["seen"] as? String, title: request.content.title, text: $0) }
         Task { @MainActor in
             if isDefault {
                 self.open(chat, thread: thread)
+            } else if let answer {
+                await self.answer(answer)
             }
             completionHandler()
         }
