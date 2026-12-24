@@ -12,6 +12,8 @@ public struct WaitingFile: Codable, Identifiable, Equatable, Sendable {
     public var height: Int?
     /// What was drawn on it, if anything was.
     public var marks: Marks?
+    /// Marks that couldn't be written down. It isn't sent without them, and it opens with them.
+    var unkept: Markup?
 
     /// The marks themselves are beside the file, with the picture as it came. The file is the one that goes, with the marks drawn into it.
     public struct Marks: Codable, Equatable, Sendable {
@@ -25,6 +27,7 @@ public struct WaitingFile: Codable, Identifiable, Equatable, Sendable {
         var drawn = false
     }
     var canMarkUp: Bool { width != nil }
+    var isMarked: Bool { marks != nil || unkept != nil }
 
     var attachment: Attachment {
         Attachment(id: id, name: name.printable(), size: size, picture: width != nil, width: width, height: height)

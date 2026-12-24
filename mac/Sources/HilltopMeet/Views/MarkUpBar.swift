@@ -119,7 +119,7 @@ struct MarkUpBar: View {
             }
             .buttonStyle(PressFeedback()).accessibilityLabel(tool == .shape ? "Shape, \(editor.symbol(for: .shape) == "circle" ? "Oval" : "Box")" : tool.name).accessibilityAddTraits(chosen ? .isSelected : [])
             .modifier(AddsToMiddle(tool: tool, editor: editor))
-            .modifier(Pointed(spot: Spot(tool: tool), pointed: $pointed))
+            .modifier(Pointed(spot: Spot(tool: tool), symbol: editor.symbol(for: tool), pointed: $pointed))
         }
     }
     #if os(macOS)
@@ -136,7 +136,7 @@ struct MarkUpBar: View {
                     .frame(maxWidth: Self.widest).frame(height: Self.cell).contentShape(Rectangle())
             }
             .buttonStyle(PressFeedback()).accessibilityLabel(color.name).accessibilityAddTraits(editor.color == color ? .isSelected : [])
-            .modifier(Pointed(spot: Spot(name: color.name, key: "\(i + 1)"), pointed: $pointed))
+            .modifier(Pointed(spot: Spot(name: color.name, key: "\(i + 1)"), symbol: "circle.fill", pointed: $pointed))
         }
     }
 
@@ -148,7 +148,7 @@ struct MarkUpBar: View {
                     .frame(width: Self.cell, height: Self.cell).contentShape(Rectangle())
             }
             .buttonStyle(PressFeedback()).accessibilityLabel(width.name).accessibilityAddTraits(editor.width == width ? .isSelected : [])
-            .modifier(Pointed(spot: Spot(name: width.name, key: width == .thin ? "[" : width == .thick ? "]" : nil), pointed: $pointed))
+            .modifier(Pointed(spot: Spot(name: width.name, key: width == .thin ? "[" : width == .thick ? "]" : nil), symbol: "lineweight", pointed: $pointed))
         }
     }
 
@@ -162,23 +162,23 @@ struct MarkUpBar: View {
             .frame(width: Self.cell, height: Self.cell).contentShape(Rectangle())
         }
         .buttonStyle(PressFeedback()).accessibilityLabel("Color and Width").accessibilityValue("\(editor.color.name), \(editor.width.name)")
-        .modifier(Pointed(spot: Spot(name: "Color and Width"), pointed: $pointed))
+        .modifier(Pointed(spot: Spot(name: "Color and Width"), symbol: "paintpalette", pointed: $pointed))
     }
 
     private var undo: some View {
         Button { editor.undo() } label: {
-            Image(systemName: "arrow.uturn.backward").font(theme.type.toolSymbol.weight(.medium)).foregroundStyle(Color(editor.canUndo ? theme.ink : theme.secondary)).opacity(editor.canUndo ? 1 : 0.55)
+            Image(systemName: "arrow.uturn.backward").font(theme.type.toolSymbol.weight(.medium)).foregroundStyle(Color(editor.canUndo ? theme.ink : theme.secondary))
                 .frame(width: Self.cell, height: Self.cell).contentShape(Rectangle())
         }
         .buttonStyle(PressFeedback()).disabled(!editor.canUndo).accessibilityLabel("Undo")
-        .modifier(Pointed(spot: Spot(name: "Undo", key: "⌘Z"), pointed: $pointed))
+        .modifier(Pointed(spot: Spot(name: "Undo", key: "⌘Z"), symbol: "arrow.uturn.backward", pointed: $pointed))
     }
 
     private var doneButton: some View {
         #if os(macOS)
-        Button("Done", action: done).buttonStyle(ActionButton(height: Self.cell)).modifier(Pointed(spot: Spot(name: "Done", key: "↩"), pointed: $pointed))
+        Button("Done", action: done).buttonStyle(ActionButton(height: Self.cell)).modifier(Pointed(spot: Spot(name: "Done", key: "↩"), symbol: "checkmark", pointed: $pointed))
         #else
-        Button("Done", action: done).buttonStyle(ActionButton(height: Self.row))
+        Button("Done", action: done).buttonStyle(ActionButton(height: Self.row)).modifier(Pointed(spot: Spot(name: "Done"), symbol: "checkmark", pointed: $pointed))
         #endif
     }
 }
@@ -230,14 +230,15 @@ private struct Spots: PreferenceKey {
     static func reduce(value: inout [Spot: Anchor<CGRect>], nextValue: () -> [Spot: Anchor<CGRect>]) { value.merge(nextValue()) { $1 } }
 }
 private struct Pointed: ViewModifier {
-    let spot: Spot
+    let spot: Spot, symbol: String
     @Binding var pointed: Spot?
     func body(content: Content) -> some View {
         #if os(macOS)
         content.anchorPreference(key: Spots.self, value: .bounds) { [spot: $0] }
             .onHover { inside in if inside { pointed = spot } else if pointed == spot { pointed = nil } }
         #else
-        content
+        // The bar keeps its size with large text, so what a finger rests on is shown large instead.
+        content.accessibilityShowsLargeContentViewer { Label(spot.name, systemImage: symbol) }
         #endif
     }
 }

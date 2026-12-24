@@ -107,6 +107,8 @@ public final class ChatStore {
     public var viewing: Viewing? { didSet { if viewing == nil { looked() } } }
     /// A picture being drawn on, over that.
     public internal(set) var marking: MarkingUp? { didSet { if marking == nil { looked() } } }
+    /// Where writing goes on in a message box whose list has just changed, by place.
+    @ObservationIgnored var goesOn: [String: Int] = [:]
     public let files: FileShelf
     /// Fixed in renders so that they repeat.
     public var now: () -> Date = Date.init
@@ -694,8 +696,8 @@ public final class ChatStore {
         // A picture pasted a moment ago goes with the words. If it turns out that it can't, they wait too, and you decide.
         let refused = files.refused[place]
         await files.copying[place]?.value
-        guard files.refused[place] == refused, await finishMarks(in: place) else { return }
-        let draft = keep.drafts[place] ?? "", carried = waiting(in: place), text = NumberedList.sent(draft, numbers: numbers(in: place).count), also = thread != nil && keep.alsoToChat.contains(place)
+        guard files.refused[place] == refused, await finishMarks(in: place), marking?.place != place else { return }
+        let draft = keep.drafts[place] ?? "", list = keep.lists[place], carried = waiting(in: place), text = NumberedList.sent(draft, at: list), also = thread != nil && keep.alsoToChat.contains(place)
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !carried.isEmpty else { return }
         problem = nil
         // On screen at once. The command may be waiting on a slow connection.
@@ -728,6 +730,7 @@ public final class ChatStore {
             }
             guard !settled else { return }
             keep.drafts[place] = [draft, keep.drafts[place] ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
+            keep.lists[place] = list
             if !carried.isEmpty { keep.files[place] = carried + waiting(in: place) }
             if also { keep.alsoToChat.insert(place) }
             problem = ChatProblem.of(error).message; problemThread = thread

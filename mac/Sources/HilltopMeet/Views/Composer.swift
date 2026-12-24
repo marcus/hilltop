@@ -37,7 +37,7 @@ struct Composer: View {
             }
             VStack(alignment: .leading, spacing: 0) {
                 ComposerTray(store: store, place: place)
-                ComposerText(text: text, now: { text.wrappedValue }, height: $height, label: label, theme: theme, writing: writing, mention: $mention, completion: $completion,
+                ComposerText(text: text, now: { text.wrappedValue }, goesOn: { store.goOn(in: place) }, height: $height, label: label, theme: theme, writing: writing, mention: $mention, completion: $completion,
                              focusToken: focus, onSend: { Task { await store.send(in: thread) } },
                              onMenuKey: key, onCancel: store.closePanel,
                              onFocus: { if $0 { store.writing = place; store.formatting = writing } else if store.formatting === writing { store.formatting = nil } }, onPaste: paste)

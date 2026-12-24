@@ -44,13 +44,14 @@ struct MarkUpView: View {
                     // It goes at once. Kept for the length of the movement, it would still be drawn on.
                     ZStack { if drawing, let editor = marking.editor { MarkupCanvas(editor: editor, insets: insets).transition(.identity) } }
                         .transaction { $0.animation = nil }
-                    if let problem = marking.problem {
-                        Text(problem).font(theme.type.control).foregroundStyle(Color(theme.ink)).padding(.horizontal, 16).padding(.vertical, 10)
-                            .background(Color(theme.field), in: Capsule()).frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
+                    if let problem = marking.problem { note(problem).frame(maxWidth: .infinity, maxHeight: .infinity) }
                     // The keyboard only moves it while words are written on the picture, not when the message box gets it back.
                     let lift = marking.editor?.isTyping == true ? keyed.safeAreaInsets.bottom - safe.safeAreaInsets.bottom : 0
-                    bar.padding(.bottom, insets.bottom - barHeight - Self.air + (lift > 0 ? lift + 10 : 0)).padding(.horizontal, 12)
+                    VStack(spacing: Self.air) {
+                        if let unkept = marking.unkept { note(unkept).modifier(Arrives(shown: open)).allowsHitTesting(false) }
+                        bar
+                    }
+                    .padding(.bottom, insets.bottom - barHeight - Self.air + (lift > 0 ? lift + 10 : 0)).padding(.horizontal, 12)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }
             }
@@ -69,6 +70,12 @@ struct MarkUpView: View {
     private struct Shown: ViewModifier {
         let shown: Bool
         func body(content: Content) -> some View { content.opacity(shown ? 1 : 0).transaction(value: shown) { $0.animation = nil } }
+    }
+
+    /// What went wrong. On its own background, because any picture can be under it.
+    private func note(_ words: String) -> some View {
+        Text(words).font(theme.type.control).foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center).padding(.horizontal, 16).padding(.vertical, 10)
+            .background(Color(theme.field), in: RoundedRectangle(cornerRadius: 20, style: .continuous)).padding(.horizontal, 12)
     }
 
     @ViewBuilder private var bar: some View {
@@ -138,9 +145,10 @@ struct MarkUpView: View {
 
     private func close() {
         guard open else { return }
+        // What couldn't be kept stays here, where it can be seen and tried again.
+        guard store.settleMarkUp() else { return AccessibilityNotification.Announcement(marking.unkept ?? "").post() }
         way += 1; inks = false
         let mine = way
-        store.settleMarkUp()
         if settled, let now = marking.editor?.pictureFrame, now.width > 0 { left = now }
         // What was drawn on a sent picture goes into a reply, so that is where you end up.
         let joins = marking.sent != nil && marking.isMarked

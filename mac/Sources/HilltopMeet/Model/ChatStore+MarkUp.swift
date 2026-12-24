@@ -18,6 +18,8 @@ import Observation
     fileprivate(set) var still: CGImage?
     fileprivate(set) var editor: MarkupEditor?
     fileprivate(set) var problem: String?
+    /// The last marks couldn't be written down. It goes when they can.
+    fileprivate(set) var unkept: String?
     /// On its way back.
     var leaving = false
     /// The message box had the keyboard when this began.
@@ -84,48 +86,57 @@ extension ChatStore {
 
     private func read(_ file: WaitingFile, for opened: MarkingUp) async {
         // Never opened as if there were none. The next mark would be saved over them, and one of them may hide something.
-        guard let kept = try? marks(of: file) else {
+        guard let saved = try? marks(of: file) else {
             if marking === opened { opened.problem = "Hilltop can’t read the marks on this picture. They haven’t been changed." }
             return
         }
         let url = file.marks.map { original($0, of: file) } ?? place(file)
-        guard let editor = try? await MarkupPicture.open(url, markup: kept), marking === opened else {
+        guard let editor = try? await MarkupPicture.open(url, markup: file.unkept ?? saved), marking === opened else {
             if marking === opened { opened.problem = "This picture can’t be shown." }
             return
         }
-        opened.saved = kept
+        opened.saved = saved
         editor.firstNumber = 1 + waiting(in: opened.place).prefix { $0.id != file.id }.reduce(0) { $0 + ($1.marks?.numbers.count ?? 0) }
         opened.editor = editor
     }
 
     // MARK: Keeping what is drawn
 
-    /// Something was drawn, written or taken away. It is on the disk before anything else says so.
-    func marked(_ opened: MarkingUp) {
-        guard let editor = opened.editor, let file = opened.file, editor.soFar != opened.saved else { return }
+    /// Something was drawn, written or taken away. It is on the disk before anything else says so. False if it couldn't be.
+    @discardableResult func marked(_ opened: MarkingUp) -> Bool {
+        guard let editor = opened.editor, let file = opened.file else { return true }
+        let now = editor.soFar
         do {
-            var marks = try file.marks ?? setAside(file)
-            try JSONEncoder().encode(editor.soFar).write(to: folder(of: file).appendingPathComponent(Self.marksName), options: .atomic)
-            opened.saved = editor.soFar; opened.isSettled = false
-            marks.version += 1; marks.drawn = false
-            if !waiting(in: opened.place).contains(where: { $0.id == file.id }) { keep.files[opened.place, default: []].append(file) }
-            change(file.id, in: opened.place) { $0.marks = marks }
-            opened.file = waiting(in: opened.place).first { $0.id == file.id }
+            if now != opened.saved { try keepMarks(now, on: file, in: opened.place); opened.saved = now; opened.isSettled = false }
+            if opened.unkept != nil { opened.unkept = nil }
+            if file.unkept != nil { change(file.id, in: opened.place) { $0.unkept = nil } }
         } catch {
-            problem = "Hilltop couldn’t keep the marks on \(file.name.printable()). Check that your disk isn’t full and try again."
-            problemThread = Self.parts(opened.place).thread
+            if file.unkept != now { change(file.id, in: opened.place) { $0.unkept = now } }
+            if opened.unkept == nil { opened.unkept = "Hilltop couldn’t keep your last marks. Check that your disk isn’t full and try again." }
         }
+        opened.file = waiting(in: opened.place).first { $0.id == file.id } ?? file
+        return opened.unkept == nil
+    }
+    private func keepMarks(_ now: Markup, on file: WaitingFile, in place: String) throws {
+        var marks = try file.marks ?? setAside(file)
+        try JSONEncoder().encode(now).write(to: folder(of: file).appendingPathComponent(Self.marksName), options: .atomic)
+        marks.version += 1; marks.drawn = false
+        let before = keep.files[place]
+        if before?.contains(where: { $0.id == file.id }) != true { keep.files[place, default: []].append(file) }
+        change(file.id, in: place) { $0.marks = marks }
+        // From its first mark on, the picture is never taken for a plain one, whatever happens next.
+        if file.marks == nil, !saveNow() { keep.files[place] = before; throw CocoaError(.fileWriteUnknown) }
     }
 
     /// Everything up to now counts: the marks, the list in the message box and the picture that goes. Safe to call at any time.
-    func settleMarkUp() {
-        guard let opened = marking, let editor = opened.editor else { return }
+    /// False if the marks couldn't be kept, and then nothing else says that they were.
+    @discardableResult func settleMarkUp() -> Bool {
+        guard let opened = marking, let editor = opened.editor else { return true }
         editor.settle()
-        marked(opened)
-        // What couldn't be kept isn't shown as if it had been.
-        guard !opened.isSettled, opened.saved == editor.markup else { return }
+        guard marked(opened) else { return false }
+        guard !opened.isSettled else { return true }
         opened.isSettled = true
-        guard let file = opened.file, file.marks != nil else { return }
+        guard let file = opened.file, file.marks != nil else { return true }
         if editor.markup.isEmpty {
             putBack(file, in: opened.place, joined: opened.sent == nil)
             opened.file = waiting(in: opened.place).first { $0.id == file.id } ?? opened.file.map { var plain = $0; plain.marks = nil; return plain }
@@ -140,18 +151,23 @@ extension ChatStore {
         }
         opened.shape = opened.file?.attachment.shape ?? opened.shape
         opened.still = files.images[file.id] ?? opened.still
+        return true
     }
 
     /// On an iPhone the keyboard comes back if it was there, or if there are numbers to write beside or a reply to finish.
     func resumesWriting(in place: String) -> Bool {
         guard let marking, marking.leaving, marking.place == place else { return false }
-        return marking.wasWriting || marking.sent != nil || !numbers(in: place).isEmpty && NumberedList.blank(in: RichText(markdown: keep.drafts[place] ?? "").lines) != nil
+        return marking.wasWriting || marking.sent != nil || !numbers(in: place).isEmpty && NumberedList.blank(in: keep.drafts[place] ?? "", at: keep.lists[place]) != nil
     }
 
-    /// Gone from the screen. Nothing is lost by it.
+    /// Gone from the screen.
     func closeMarkUp() {
         guard let opened = marking else { return }
-        settleMarkUp()
+        if !settleMarkUp(), let file = opened.file {
+            // You left without seeing it said. It waits for you where the picture is.
+            let why = "Hilltop couldn’t keep the marks on \(file.name.printable()). Check that your disk isn’t full and try again.", (chat, thread) = Self.parts(opened.place)
+            if selection == chat { problem = why; problemThread = thread } else { files.untold[chat] = (why, thread) }
+        }
         marking = nil; browsing = false
         // A copy nobody drew on.
         if let file = opened.file, !waiting(in: opened.place).contains(where: { $0.id == file.id }) { drop([file]) }
@@ -159,7 +175,7 @@ extension ChatStore {
 
     /// Takes everything off a waiting picture.
     func removeMarks(from file: WaitingFile, in place: String) {
-        guard file.marks != nil else { return }
+        guard file.marks != nil else { return change(file.id, in: place) { $0.unkept = nil } }
         putBack(file, in: place, joined: true)
     }
 
@@ -175,9 +191,13 @@ extension ChatStore {
             if marks.first != first, !marks.numbers.isEmpty { change(file.id, in: place) { $0.marks?.first = first; $0.marks?.version += 1; $0.marks?.drawn = false } }
             first += marks.numbers.count
         }
-        let draft = keep.drafts[place] ?? "", next = NumberedList.follow(draft, from: was, to: numbers(in: place))
-        if next != draft { keep.drafts[place] = next.isEmpty ? nil : next }
+        let draft = keep.drafts[place] ?? "", next = NumberedList.follow(draft, at: keep.lists[place], from: was, to: numbers(in: place))
+        if next.draft != draft { keep.drafts[place] = next.draft.isEmpty ? nil : next.draft; goesOn[place] = NumberedList.blank(in: next.draft, at: next.at) }
+        keep.lists[place] = next.at
     }
+
+    /// The line to go on writing from, once, when the list has just changed.
+    func goOn(in place: String) -> Int? { goesOn.removeValue(forKey: place) }
 
     // MARK: The files
 
@@ -216,7 +236,7 @@ extension ChatStore {
             if FileManager.default.fileExists(atPath: to.path) { _ = try FileManager.default.replaceItemAt(to, withItemAt: new) } else { try FileManager.default.moveItem(at: new, to: to) }
         } catch { problem = "Hilltop couldn’t take the marks off \(file.name.printable()). Check that your disk isn’t full and try again."; return }
         change(file.id, in: place) {
-            $0.name = marks.original; $0.width = marks.width; $0.height = marks.height; $0.marks = nil
+            $0.name = marks.original; $0.width = marks.width; $0.height = marks.height; $0.marks = nil; $0.unkept = nil
             $0.size = Int64((try? to.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
         }
         if saveNow() {
@@ -257,6 +277,11 @@ extension ChatStore {
     func finishMarks(in place: String) async -> Bool {
         drawMarks(in: place)
         for file in waiting(in: place) { await files.drawing[file.id]?.value }
+        if let left = waiting(in: place).first(where: { $0.unkept != nil }) {
+            problem = "Hilltop couldn’t keep the marks on \(left.name.printable()), so it wasn’t sent. Open it and press Done to try again, or take the picture out."
+            problemThread = Self.parts(place).thread
+            return false
+        }
         guard let left = waiting(in: place).first(where: { $0.marks?.drawn == false }) else { return true }
         problem = (try? marks(of: left)) == nil ? "Hilltop can’t read the marks on \(left.name.printable()), so it wasn’t sent. Remove the marks, or take the picture out."
             : "Hilltop couldn’t finish the marks on \(left.name.printable()). Check that your disk isn’t full and try again."

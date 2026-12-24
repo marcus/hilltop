@@ -62,15 +62,15 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
     var markdown: String { Typing.markdown(rich.lines, reusing: &written) }
 
     /// Shows something else. There is nothing to undo into.
-    func show(_ markdown: String) {
+    func show(_ markdown: String, at line: Int? = nil) {
         let lines = RichText(markdown: markdown).lines
         tail = Typing.stored(lines.last!.block)
         changing = true
         textStorage!.setAttributedString(Typing.attributed(lines, ends: false))
         changing = false
         dress(all: true)
-        let rows = rows()
-        setSelectedRange(NSRange(location: NumberedList.blank(in: lines).map { rows[$0].end } ?? (string as NSString).length, length: 0))
+        let rows = self.rows()
+        setSelectedRange(NSRange(location: line.flatMap { rows.indices.contains($0) ? rows[$0].end : nil } ?? (string as NSString).length, length: 0))
         settle(again: true)
     }
 
