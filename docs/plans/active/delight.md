@@ -108,7 +108,7 @@ Approved after the first draft. They follow wave 2, one at a time.
 - **Share to Hilltop** from any app's Share menu. Pick a chat, add a few words, send. A picture can be marked up on the way.
 - **⌘K** goes to the same Search as ⌘F, ready to jump to a chat, a person or a message.
 
-**Editing a sent message** is wanted only if it stays small and wakes nobody. The design to agree on before anything is built:
+**Editing a sent message** comes last. It stays small and wakes nobody. If building it turns out to need more than this, stop and ask:
 
 - An edit travels the way a reaction does: one more kind of silent entry that names a message and carries its new words. There is nothing new on the server. It sends no notification, isn't unread, and never wakes an agent, even when it adds a mention.
 - Reading a message gives its latest words and the word **Edited** by the time. No history and no time limit.
@@ -128,7 +128,7 @@ Opus 5.6 throughout, each builder in its own worktree. At most four builders and
 | 1 | Mark Up, experience | Getting in and out, the tool bar, touch and Pencil. Starts with working studies, then joins the canvas |
 | 2 | Motion | Motion with a reason, after Speed lands |
 | 2 | Project talk | Links, code, search and text size |
-| 3 | Extras | One at a time, in the order above |
+| 3 | Extras | One at a time, in the order above, then editing |
 
 Someone who didn't build it checks each one against the last section of the design guide, in the running app, for two rounds at most. The lead looks at every picture and watches every animation before the maintainer sees anything. Each wave is released when the maintainer says so.
 
