@@ -134,9 +134,9 @@
   .file span { color: var(--ink); } small { font-size: var(--t-detail); }
   .failed { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: var(--t-second); color: var(--alert); } .failed button { color: var(--accent); }
   .waiting { font-size: var(--t-second); color: var(--secondary); }
-  .reactions { margin-bottom: 4px; display: flex; flex-wrap: wrap; gap: 4px; }
-  .reactions span { display: flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; background: var(--control); border-radius: var(--pill); font-size: var(--t-control); }
-  .reactions .mine { background: var(--selection); color: var(--selection-ink); box-shadow: inset 0 0 0 1px var(--accent); }
+  .reactions { margin-bottom: 4px; display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--secondary); }
+  .reactions span { display: flex; align-items: center; gap: 5px; height: 20px; font-size: var(--t-control); }
+  .reactions .mine { color: var(--accent); }
   .replies { display: flex; align-items: center; gap: 3px; height: 20px; font-size: var(--t-second); color: var(--secondary); }
   .replies img { width: 16px; height: 16px; } .replies span { margin: 0 3px; font-weight: 500; } .replies .new { font-weight: 600; color: var(--ink); }
   .arrives { animation: arrive 0.18s ease-out; }

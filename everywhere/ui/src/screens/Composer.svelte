@@ -63,7 +63,7 @@
   {/if}
   {#if store.problem}<p class="problem" role="alert">{store.problem}</p>{/if}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="field" onclick={focus}>
+  <div class={['field', { writing: store.watching }]} onclick={focus}>
     <textarea bind:this={field} rows="1" placeholder="Message" aria-label="Message" value={text} oninput={() => { store.write(chat.id, field!.value); look() }} onkeydown={key} onkeyup={look} onclick={look} onblur={() => (typed = undefined)}></textarea>
     <button class="send" disabled={!text.trim()} onpointerdown={e => e.preventDefault()} onclick={() => store.send()} aria-label="Send" title="Send"><Glyph name="send" size={16} /></button>
   </div>
@@ -71,7 +71,9 @@
 
 <style>
   footer { position: relative; padding: 4px var(--side) 16px; }
-  .field { display: flex; align-items: flex-end; gap: 8px; padding: 6px 8px 6px 16px; border-radius: var(--pill); box-shadow: inset 0 0 0 1px var(--outline); cursor: text; }
+  .field { display: flex; align-items: flex-end; gap: 8px; padding: 6px 8px 6px 16px; border-radius: var(--pill); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--outline), var(--page) 55%); cursor: text; }
+  /* The line is only strong while someone writes here. */
+  .writing:focus-within { box-shadow: inset 0 0 0 1px var(--outline); }
   textarea { flex: 1; min-width: 0; resize: none; font-size: var(--t-message); line-height: 1.45; padding: calc((30px - 1.45em) / 2) 0; user-select: text; -webkit-user-select: text; scrollbar-width: none; }
   .send { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: calc(15px * var(--round)); background: var(--button); color: var(--on-button); }
   .send:disabled { background: var(--control); color: var(--secondary); }

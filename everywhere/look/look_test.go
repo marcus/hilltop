@@ -29,12 +29,16 @@ func TestThemesKeepTheContrast(t *testing.T) {
 		if want := strings.Contains(toml, `mode = "dark"`); dark != want {
 			t.Errorf("%s: dark is %v", name, dark)
 		}
+		small := 4.5
+		if !dark {
+			small = 5.5
+		}
 		for _, pair := range []struct {
 			text, on string
 			least    float64
 		}{
 			{"ink", "page sidebar code codeAdded", 7}, {"selectionInk", "selection", 7},
-			{"secondary", "page sidebar code control codeRemoved", 4.5}, {"selectionSecondary", "selection", 4.5},
+			{"secondary", "page sidebar code control codeRemoved", small}, {"selectionSecondary", "selection", small},
 			{"accent", "page sidebar code", 4.5}, {"selectionAccent", "selection", 4.5}, {"onButton", "button", 4.5}, {"alert", "page sidebar", 4.5},
 			{"codeString", "code codeAdded", 4.5}, {"codeNumber", "code codeRemoved", 4.5}, {"codeWord", "code", 4.5}, {"outline", "page", 3},
 		} {

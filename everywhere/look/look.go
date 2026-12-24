@@ -141,7 +141,12 @@ func palette(toml string) (colors map[string]string, dark, ok bool) {
 		selection = sidebar.mix(ink, 0.16)
 	}
 	ink = readable(ink, 7, page, sidebar, code, added)
-	secondary := readable(pick(ink.mix(page, 0.4), "dark_foreground", "color8"), 4.5, page, sidebar, field, code, control, removed)
+	// Times are small. On a light page they need more than the least, as in Hilltop's own colors.
+	small := 4.5
+	if !dark {
+		small = 5.5
+	}
+	secondary := readable(pick(ink.mix(page, 0.4), "dark_foreground", "color8"), small, page, sidebar, field, code, control, removed)
 	button := accent
 	on := page
 	if contrast(ink, button) > contrast(page, button) {
@@ -150,6 +155,10 @@ func palette(toml string) (colors map[string]string, dark, ok bool) {
 	// Some themes use the color of the text as their accent. A link has to look like one.
 	if near(accent, ink) {
 		accent = pick(accent, "blue", "color4")
+	}
+	// In gray, what matters would be fainter than the words around it. The screens draw a line under links then.
+	if max(accent[0], accent[1], accent[2])-min(accent[0], accent[1], accent[2]) < 16 {
+		accent = ink
 	}
 	accent = readable(accent, 4.5, page, sidebar, code)
 	colors = map[string]string{}
@@ -160,7 +169,7 @@ func palette(toml string) (colors map[string]string, dark, ok bool) {
 		"alert":      readable(pick(accent, "red", "color1"), 4.5, page, sidebar),
 		"codeString": readable(green, 4.5, code, added), "codeNumber": readable(pick(amber, "orange"), 4.5, code, removed),
 		"codeWord": readable(pick(accent, "magenta", "color5"), 4.5, code, page), "codeAdded": added, "codeRemoved": removed,
-		"selectionInk": readable(ink, 7, selection), "selectionSecondary": readable(secondary, 4.5, selection), "selectionAccent": readable(accent, 4.5, selection),
+		"selectionInk": readable(ink, 7, selection), "selectionSecondary": readable(secondary, small, selection), "selectionAccent": readable(accent, 4.5, selection),
 	} {
 		colors[name] = c.String()
 	}
