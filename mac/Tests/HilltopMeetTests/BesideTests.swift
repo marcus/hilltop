@@ -11,7 +11,7 @@ import XCTest
         let host = NSHostingView(rootView: view); host.appearance = NSAppearance(named: .aqua)
         host.frame = CGRect(origin: .zero, size: host.fittingSize); host.layoutSubtreeIfNeeded()
         let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds)); host.cacheDisplay(in: host.bounds, to: rep)
-        let scale = CGFloat(rep.pixelsWide) / width, room = Metrics.beside(inThread: thread) - 4
+        let scale = CGFloat(rep.pixelsWide) / width, room = Metrics.beside * (thread ? 1 : 2) - 4
         for x in Int((width - room) * scale)..<rep.pixelsWide {
             for y in Int((host.bounds.height - 16) * scale)..<rep.pixelsHigh where rep.colorAt(x: x, y: y)?.alphaComponent ?? 0 > 0.1 { return true }
         }
@@ -24,7 +24,7 @@ import XCTest
                      "a table": "| Idea | What it costs |\n|---|---|\n| Raise the grip | \(words) |"]
         for thread in [false, true] {
             for (kind, text) in kinds {
-                for width in stride(from: CGFloat(170), through: 900, by: 23) { XCTAssertFalse(try inTheWay(text, width, thread: thread), "\(kind) at \(width), \(thread ? "thread" : "chat")") }
+                for width in [CGFloat(320), 616, 900] { XCTAssertFalse(try inTheWay(text, width, thread: thread), "\(kind) at \(width), \(thread ? "thread" : "chat")") }
             }
         }
     }

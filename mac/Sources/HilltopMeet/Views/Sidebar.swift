@@ -4,16 +4,10 @@ enum Metrics {
     static let sidebar: CGFloat = 264, sidebarCollapsed: CGFloat = 96, header: CGFloat = 56, side: CGFloat = 20
     /// Maximum width of a picture mosaic.
     static let icon: CGFloat = 38, gutter: CGFloat = 12, measure: CGFloat = 600, panel: CGFloat = 300
-    /// Room at the right of a message for the buttons that show with a pointer: reacting, and in the chat also replying.
-    static func beside(inThread: Bool) -> CGFloat {
-        #if os(macOS)
-        inThread ? 32 : 64
-        #else
-        0
-        #endif
-    }
-    /// The least width of the words where a tall message leaves that room beside every line.
-    static let roomy: CGFloat = 256
+    /// Room at the right of a message for each button that shows with a pointer: one for reacting, one for replying.
+    static let beside: CGFloat = 32
+    /// A chat narrower than this has room for one of them. With both, the words would get less than 256.
+    static let roomy: CGFloat = 256 + icon + gutter + side * 2 + beside * 2
 }
 
 #if os(macOS)

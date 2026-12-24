@@ -35,6 +35,14 @@ import SwiftUI
     for n in [4, 6, 7, 8, 9] { try await source.say(words.prefix(n).joined(separator: " ") + ".", as: member("Lee"), in: "kart", replyingTo: "k1") }
     try await shoot("thread", usual)
     try await shoot("thread-minimum", small)
+    // Words, then files that aren't pictures: taller than the window together, and either alone isn't.
+    let files = try ["laps-build-48.csv", "laps-build-49.csv", "kart-wheels.blend", "windmill.blend", "tuning.toml"].map {
+        try JSONDecoder().decode(Attachment.self, from: Data(#"{"id":"\#($0)","name":"\#($0)","size":48000}"#.utf8))
+    }
+    var long = s.messages["kart"]!.last!; long.id = "long"; long.at += 60_000; long.files = files
+    long.text = (1...5).map { "Lap \($0) was clean, and the kart kept to the inner curb through the last corner even when two of them entered it side by side." }.joined(separator: "\n\n")
+    let sending = await store(SampleSource(name: "Sam", chats: [s.selected!], messages: ["kart": s.messages["kart"]! + [long]], now: { Sample.now }))
+    for up in [CGFloat(260), 330] { try await HilltopProofs.shoot(MainWindow(store: sending).environment(\.previewControls, "*"), "files-\(Int(up))", to: out, size: small, up: up) }
     let pictures = await store(Sample.sharing(corner: try Drawings.track("corner.png", 1600, 1000, in: art), three: []))
     for (name, size) in [("picture", usual), ("picture-minimum", small)] {
         try await Task.sleep(for: .milliseconds(200))

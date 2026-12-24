@@ -26,7 +26,7 @@ struct InfoPanel: View {
             }
             .padding(.leading, 20).padding(.trailing, 12).padding(.top, 16)
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 20) {
                     members
                     if !links.isEmpty { invitations }
                 }
@@ -47,7 +47,7 @@ struct InfoPanel: View {
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 20).padding(.bottom, 16)
+                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 16)
             }
         }
         .background(Color(theme.sidebar), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
