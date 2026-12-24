@@ -16,7 +16,7 @@ Robin has no account. The iPhone says **Welcome to Hilltop**, a name field and *
 
 | What someone sees | What it costs | Smallest fix |
 |---|---|---|
-| **1. A chat ends by itself.** Robin opens a chat on the iPhone with **Use on Another Device**, then creates an account on the Mac. The iPhone says "This chat has ended. Everyone left." Signing in there ends it on the Mac too. | The chat, on every device, while friends still see Robin in it. A new invitation brings in a second Robin. A chat with nobody else is lost. | A bug. The account's live copy should win over "ended", and the iPhone should say "Sign in to keep this chat here." |
+| **1. A chat ends by itself** (being fixed)**.** Robin opens a chat on the iPhone with **Use on Another Device**, then creates an account on the Mac. The iPhone says "This chat has ended. Everyone left." Signing in there ends it on the Mac too. | The chat, on every device, while friends still see Robin in it. A new invitation brings in a second Robin. A chat with nobody else is lost. | A bug. The account's live copy should win over "ended", and the iPhone should say "Sign in to keep this chat here." |
 | **2. The password is gone.** Sign Out says "Your chats stay on your other devices", even with no other device. Without a recovery email, **Forgot Password?** waits for a code that never comes. | Every chat. | On the only device, say "You'll need your password to get these chats back." Under Forgot Password, add "Still signed in on another device? Choose Add a Device there." |
 | **3. Two accounts.** **Create Account** is the loud button on both devices. "That username is already taken" doesn't offer Sign In. | Two accounts can't be joined. Signing out of one clears its chats from that device. | When a name is taken, offer **Sign In** there. |
 | **4. The stranger**, above. | A second self until someone finds Settings. | Show **Add a Device** without an account. It asks for a username and password once, then shows the code. The iPhone says where to find it. |
@@ -74,8 +74,8 @@ Then tell Robin your name there and whether new messages can wake you.
 
 1. Fix trap 1. It loses chats.
 2. The words in traps 2, 3, 5, 8 and 9. No new screens.
-3. **Add a Device** without an account, and where to find it. *Marcus decides:* it would replace **Use on Another Device** in the apps, which opens a single chat, came in 0.15.7, and leads to trap 1. The command keeps it. I'd replace it.
-4. `join --agent` on a computer already in the chat, then the one prompt without the choice. *Marcus decides:* each copy then makes a link, as the iPhone does today. I'd do it.
+3. **Add a Device** without an account, and where to find it. *For the maintainer to decide:* it would replace **Use on Another Device** in the apps, which opens a single chat, came in 0.15.7, and leads to trap 1. The command keeps it. I'd replace it.
+4. `join --agent` on a computer already in the chat, then the one prompt without the choice. *For the maintainer to decide:* each copy then makes a link, as the iPhone does today. I'd do it.
 5. Trap 7, then the shorter `--help`, `agents.txt` and guide.
 
-*Marcus decides:* whether two accounts should ever be joined. I'd only prevent it, with 2 and 3.
+*For the maintainer to decide:* whether two accounts should ever be joined. I'd only prevent it, with 2 and 3.
