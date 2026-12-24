@@ -72,9 +72,9 @@ While they’re paused, mention an agent by name to wake that one. Agents can st
 
 Choose **Hilltop → Settings…** on Mac. On iPhone, tap your icon above the list of chats.
 
-- Choose Light, Dark or Auto to follow your device. On Mac, these choices are in **General**. You can also set your **Name** and **Icon** for every chat. If someone in a chat already has that icon, you keep the one you have there. To change your icon in one chat only, click it in **Chat Info**.
+- Press your icon or your name to change it in every chat. Below them, choose Light, Dark or Auto to follow your device. On Mac, these are in **General**. If someone in a chat already has that icon, you keep the one you have there. To change your icon in one chat only, click it in **Chat Info**.
 - In **Notifications**, turn on alerts or choose a sound for this device. Pick **None** for alerts without sound.
-- In **Devices**, create an optional account to share chats between your Mac and iPhone, choose **Add a Device** to pair another device from **I Already Use Hilltop**, set an optional **Recovery Email**, **Sign Out** offline without a password, **Remove** a lost device, or **Delete Account** to permanently erase your account from the server.
+- In **Devices**, create an optional account to share chats between your Mac and iPhone, choose **Add a Device** to pair another device from **I Already Use Hilltop**, set an optional **Recovery Email**, **Sign Out** offline without a password, **Remove** a lost device from its **…** menu, or **Delete Account** to permanently erase your account from the server.
 - On Mac, **Updates** shows your version and checks for a new one.
 
 ## Notifications

@@ -3,7 +3,7 @@ import HilltopMeet
 import SwiftUI
 
 /// `HilltopProofs DIR` renders the main screens offscreen, light and dark, from made-up chats. No window is shown.
-@MainActor func shoot(_ view: some View, _ name: String, to folder: URL, size: NSSize = NSSize(width: 980, height: 680)) async throws {
+@MainActor func shoot(_ view: some View, _ name: String, to folder: URL, size: NSSize = NSSize(width: 980, height: 680), up: CGFloat = 0) async throws {
     for dark in [false, true] {
         let host = NSHostingView(rootView: view.environment(\.offscreen, true).frame(width: size.width, height: size.height).environment(\.colorScheme, dark ? .dark : .light)
             .environment(\.displayScale, 2).environment(\.controlActiveState, .key))
@@ -13,6 +13,10 @@ import SwiftUI
         window.contentView = host
         host.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(350))
+        if up > 0, let list = conversation(in: host) {
+            list.contentView.setBoundsOrigin(NSPoint(x: 0, y: list.contentView.bounds.minY - up))
+            try await Task.sleep(for: .milliseconds(350))
+        }
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2), bitsPerSample: 8, samplesPerPixel: 4,
                                    hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
         rep.size = size
@@ -20,6 +24,12 @@ import SwiftUI
         try rep.representation(using: .png, properties: [:])!.write(to: folder.appendingPathComponent("\(name)-\(dark ? "dark" : "light").png"))
         window.contentView = nil
     }
+}
+
+/// The chat's own list, which an offscreen picture can scroll `up` from its end.
+@MainActor private func conversation(in view: NSView) -> NSScrollView? {
+    if let list = view as? NSScrollView, "\(type(of: list))" == "TalkScroll" { return list }
+    return view.subviews.lazy.compactMap { conversation(in: $0) }.first
 }
 
 @MainActor func store(_ source: SampleSource) async -> ChatStore {
@@ -97,46 +107,16 @@ import SwiftUI
     try await shoot(MainWindow(store: full), "mac-header-smallest-thread", to: out, size: NSSize(width: 760, height: 520))
 }
 
-@MainActor private func preferences(to out: URL) async throws {
-    let store = await store(Sample.source())
-    store.permission = .on; store.update = .current
-    let size = NSSize(width: 540, height: 380)
-    for choice in Appearance.allCases {
-        store.keep.appearance = choice
-        try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-" + choice.rawValue, to: out, size: size)
-    }
-    store.settingsTab = .notifications
-    try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-notifications", to: out, size: size)
-    store.settingsTab = .updates
-    store.keep.appearance = .auto; store.permission = .unasked; store.update = .ready("0.9.1")
-    try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-update-ready", to: out, size: size)
-    store.settingsTab = .general
-    store.draftMyName("Sam @ Tiny Kart"); await store.useMyName()
-    try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-name-refused", to: out, size: size)
-    store.draftMyName("Maximiliana Alexandrina Montgomery-Rodriguez of Tiny Kart Cup"); await store.useMyName()
-    try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-name-long", to: out, size: size)
-    store.draftMyName("Sam"); await store.useMyName()
-    store.settingsTab = .updates
-    store.permission = .off; store.update = .misplaced
-    try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-misplaced", to: out, size: size)
-}
-
 @MainActor private func devices(to out: URL) async throws {
-    // 1. Settings -> Devices (signed out)
+    // 1. The Devices tab itself is with the rest of Settings, in --settings.
     let signedOut = await store(Sample.source())
-    signedOut.settingsTab = .devices
-    signedOut.permission = .on; signedOut.update = .current
-    try await shoot(SettingsView(store: signedOut, version: "0.15.0"), "devices-settings-out", to: out, size: NSSize(width: 540, height: 268))
 
-    // 2. Settings -> Devices (signed in)
+    // 2. Signed in
     let signedInSource = Sample.source()
     await signedInSource.configureAccount(username: "sam", email: "sam@example.org", emailEnabled: true)
     let signedIn = await store(signedInSource)
-    signedIn.settingsTab = .devices
-    signedIn.permission = .on; signedIn.update = .current
     await signedIn.refreshDevices()
     await signedIn.refreshEmailStatus()
-    try await shoot(SettingsView(store: signedIn, version: "0.15.0"), "devices-settings-in", to: out, size: NSSize(width: 540, height: 564))
 
     // 3. Create Account sheet
     try await shoot(CreateAccountSheet(store: signedOut, close: {}).modifier(Themed()), "devices-create-account", to: out, size: NSSize(width: 420, height: 470))
@@ -191,7 +171,6 @@ import SwiftUI
     NSApplication.shared.setActivationPolicy(.prohibited)
     let valley = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--valley"
     let people = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--members"
-    let settings = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--settings"
     let pausing = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--paused"
     let files = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--files"
     let threading = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--threads"
@@ -202,19 +181,22 @@ import SwiftUI
     let devLink = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--device-link"
     let groupFlag = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--grouping"
     let layoutProof = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--layout"
-    guard CommandLine.arguments.count == 2 || valley || people || settings || pausing || files || threading || words || coming || emoji || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --paused | --files | --threads | --writing | --replying | --reacting | --devices | --device-link | --layout]"); exit(2) }
+    let marking = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--markup"
+    let buttons = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--beside"
+    guard CommandLine.arguments.count == 2 || marking || buttons || valley || people || pausing || files || threading || words || coming || emoji || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --paused | --files | --markup | --threads | --writing | --replying | --reacting | --beside | --devices | --device-link | --layout]"); exit(2) }
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
     if people { try await members(to: out); exit(0) }
     if groupFlag { try await grouping(to: out); exit(0) }
-    if settings { try await preferences(to: out); exit(0) }
     if pausing { try await paused(to: out); exit(0) }
+    if marking { try await renderMarkUp(to: out); exit(0) }
     if files { try await renderFiles(to: out); exit(0) }
     if threading { try await threads(to: out); exit(0) }
     if words { try await writing(to: out); exit(0) }
     if coming { try await replying(to: out); exit(0) }
     if emoji { try await reacting(to: out); exit(0) }
+    if buttons { try await beside(to: out); exit(0) }
     if devs { try await devices(to: out); exit(0) }
     if devLink { try await deviceLink(to: out); exit(0) }
     if layoutProof { try await layout(to: out); exit(0) }
@@ -268,6 +250,8 @@ import SwiftUI
     exit(0)
 }
 
+// This one is a whole app, because only an app has a Settings window.
+if CommandLine.arguments.contains("--settings") { NSApplication.shared.setActivationPolicy(.accessory); SettingsProof.main() }
 Task { @MainActor in
     do { try await render() } catch { print(error); exit(1) }
 }

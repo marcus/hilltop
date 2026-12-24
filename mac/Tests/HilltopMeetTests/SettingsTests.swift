@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import HilltopMeet
 
@@ -91,5 +92,49 @@ import XCTest
         for chat in chats { await store.apply(.changed(chat)) }
         for _ in 0..<300 where store.profile.name != "Samantha" { try? await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(store.profile.name, "Samantha"); XCTAssertEqual(store.keep.name, "Samantha"); XCTAssertEqual(store.knownIcon, "bird-40")
+    }
+
+    func testTheWindowTakesThePagesHeightAndKeepsItsTop() async throws {
+        let screen = try XCTUnwrap(NSScreen.main?.visibleFrame)
+        let window = NSWindow(contentRect: NSRect(x: screen.minX, y: screen.maxY - 420, width: 540, height: 300), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let page = WindowHeight.Sizer(WindowHeight.Glide())
+        page.moves = false
+        window.contentView?.addSubview(page)
+        func settled(at height: CGFloat) async {
+            page.height = height
+            for _ in 0..<200 where window.contentLayoutRect.height != height { try? await Task.sleep(for: .milliseconds(5)) }
+            XCTAssertEqual(window.contentLayoutRect.height, height)
+        }
+        let top = window.frame.maxY
+        await settled(at: 200)
+        XCTAssertEqual(window.frame.maxY, top)
+        XCTAssertFalse(window.styleMask.contains(.resizable), "its height is the page's to choose")
+        // Near the bottom of the screen there's no room to grow down.
+        window.setFrameOrigin(NSPoint(x: screen.minX, y: screen.minY + 10))
+        await settled(at: 400)
+        XCTAssertGreaterThanOrEqual(window.frame.minY, screen.minY)
+        // A page taller than the screen gets all of it, and scrolls.
+        var room: CGFloat = 0
+        page.found = { room = $0 }
+        page.height = screen.height * 2
+        for _ in 0..<200 where window.frame.height != screen.height { try? await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(window.frame, NSRect(x: screen.minX, y: screen.minY, width: 540, height: screen.height))
+        XCTAssertEqual(room, window.contentLayoutRect.height)
+    }
+
+    func testGoingToAnotherTabAndStraightBackLeavesTheRightHeight() async throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 300, width: 540, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let glide = WindowHeight.Glide(), one = WindowHeight.Sizer(glide), other = WindowHeight.Sizer(glide)
+        glide.opened = true
+        window.contentView?.addSubview(one); window.contentView?.addSubview(other)
+        for gap in [0, 5, 15, 30, 60, 120] {
+            one.height = nil; other.height = 400
+            try await Task.sleep(for: .milliseconds(gap))
+            other.height = nil; one.height = 200
+            try await Task.sleep(for: .milliseconds(400))
+            XCTAssertEqual(window.contentLayoutRect.height, 200, "after \(gap) ms")
+        }
     }
 }

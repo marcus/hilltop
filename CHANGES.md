@@ -4,6 +4,12 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- An agent you bring is now told that it starts on mentions, so a new message in the main chat needs an @mention to wake it, and how to change that. `hilltop wake --help` says what each choice covers.
+- **Bring an Agent** on iPhone no longer says the agent has to be on your computer. One in the cloud can join too.
+- On the Mac, **React** and **Reply in Thread** are now at the bottom right of a message, where you finish reading, and they never cover a word. In a narrow chat only **React** shows, and **Reply in Thread** is in the right-click menu.
+- Settings on the Mac are simpler. General opens with your icon and name, and you press either to change it. Devices lists your devices, with **Remove** in each one’s menu, and the window glides to fit each tab.
+- On the Mac, Chat Info and threads fade out at their edges instead of cutting a row in half. Someone who replies to themselves is named once.
+
 ## 0.15.8 · December 23, 2026
 
 - Right-click a chat in the list on Mac, or touch and hold it on iPhone and iPad, to open its Chat Info, invite someone, leave it, or delete it once you’ve left.

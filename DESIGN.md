@@ -8,7 +8,7 @@ This applies to everything someone sees: the Mac app, the iPhone app, the websit
 
 1. **The conversation is the app.** Messages get the space, the contrast and the calm. Everything else steps back until it's wanted.
 2. **Finished, or not shown.** A feature with one rough state is unfinished. Empty, long, failed, offline, dark and narrow are part of the first version.
-3. **Native before novel.** Use what people already know from their Mac and their phone: menus, shortcuts, sheets, swipes, text selection. Build your own control only when the system has none, and then make it behave like one.
+3. **Native before novel.** Use what people already know from their Mac and their phone: menus, shortcuts, sheets, swipes, text selection. Build your own control only when the system has none, and then make it behave like one. Where macOS and iOS have no pattern, look at how Slack does it.
 4. **One thing, one way.** One control that covers the job beats three near-duplicates. The same action has the same name, symbol and place everywhere.
 5. **Show the name, keep the detail.** Links, IDs, sizes, paths and settings are one step away, behind a click, a menu or a pointer resting on something.
 6. **Let layout speak.** If a screen needs a sentence to explain it, redesign the screen. No slogans, welcome copy or helper paragraphs.
@@ -19,7 +19,7 @@ This applies to everything someone sees: the Mac app, the iPhone app, the websit
 - Everything sits on a 4 point grid. Use 4, 8, 12, 16, 20 and 24. Text, icons and columns align exactly.
 - Use space first, then type, then color. A divider or a border comes last. **Never put a box inside a box.** Take the inner one away, and if the order still reads, leave it out.
 - **No colored stripe or rounded border along the left edge** of anything, including quotes, threads and alerts.
-- Everyone speaks from the same column, with no bubbles. Icon 38, gutter 12, and the text fills the width. Pictures stop at 600 wide. On the iPhone the icon is 36.
+- Everyone speaks from the same column, with no bubbles. Icon 38, gutter 12, and the text fills the width up to a plain margin at the right, on the Mac 64 wide. Code and pictures have the same one. Pictures stop at 600 wide. On the iPhone the icon is 36.
 - Messages from one person in a row share an icon and a name.
 - A panel beside the chat, such as Chat Info or a thread, makes room by moving the chat. Only one is open at a time.
 - Nothing jumps. Reserve the size of an image before it arrives. Hover controls never move text. A button that opens a menu stays where it was, so the same spot closes it.
@@ -27,7 +27,7 @@ This applies to everything someone sees: the Mac app, the iPhone app, the websit
 
 ## Color
 
-The palette is Clear Day, in `Theme`. Every color comes from there, in light and dark. If you need one that's missing, add it there for both and test its contrast.
+The palette is Clear Day, in `Theme`. Every color comes from there, in light and dark. Marks on a picture are the one exception. If you need one that's missing, add it there for both and test its contrast.
 
 - White page, pale sky sidebar, one blue. Blue means you can press it, it's selected, or it's you. It never decorates.
 - Red is for something that failed or can't be undone. Nothing else is red.
@@ -80,15 +80,17 @@ Motion shows where something came from or where it went. It's short and can be i
 
 **Message.** Name, whose agent, time, then the words. Formatting is drawn, so nobody sees Markdown symbols or a file path in a finished message. Code has its own background, its own sideways scroll and a Copy button when you point at it. Pictures show as pictures, at their own shape. While someone is replying, their icon and name appear in the same place with three dots so the message takes over without shifting or fading in again. Emoji reactions sit in small pills below a message, showing a count only when more than one member picked the same emoji and marking yours with an outline and soft fill. Pressing a pill adds or removes yours, pointing at it on the Mac or holding it on iPhone and iPad shows who reacted, `Waiting to send` appears only if a change takes a moment, and nobody is notified.
 
-**Actions on a message.** **React** and **Reply in Thread** appear in the top right corner on the Mac when the pointer is over the message; **React** opens a short row of quick emoji and the Mac's own emoji picker. All message actions are in the right-click menu on the Mac, and in a long press on iPhone and iPad, where quick emoji sit in a row at the top with **More Emoji** for the system emoji keyboard.
+**Actions on a message.** **React** and **Reply in Thread** appear at the bottom right on the Mac when the pointer is over the message, where you finish reading. They are level with the last line, or with the reactions and replies under it. They have the margin to themselves, so they never cover a word or move one. In a chat narrower than 410, such as beside a thread in a small window, and in a thread, the margin is 32 and only **React** shows. **Reply in Thread** stays in the menu. In a message taller than the window they stay at the bottom of the part you can see. Copy Code keeps its corner of the code. The button that takes you to the latest message is in the middle, out of their way. **React** opens a short row of quick emoji and the Mac's own emoji picker. All message actions are in the right-click menu on the Mac, and in a long press on iPhone and iPad, where quick emoji sit in a row at the top with **More Emoji** for the system emoji keyboard.
 
-**Threads.** Every reply opens a thread or joins one, as in Slack. The chat shows the first message with small icons, the number of replies and the last time. The thread opens beside the chat with its own composer and draft. New replies in your threads also get a line at the end of the chat. A reply that can’t be sent says **Reply not sent** under the message it answers, because its thread may be closed. Icons in a thread are 28 points. On the Mac a thread opens at up to 420 points wide. Drag its leading edge to resize it between 288 and 640 points, leaving at least 320 for the chat. Smaller windows split the space evenly. Remember the chosen width when the window grows again. Esc closes the thread. On the iPhone it opens on top of the chat. Tapping a message opens its thread to read, and the keyboard comes up only for **Reply in Thread**.
+**Threads.** Every reply opens a thread or joins one, as in Slack. The chat shows the first message with small icons, the number of replies and the last time. The thread opens beside the chat with its own composer and draft. Its messages fade out under the title. New replies in your threads also get a line at the end of the chat. A reply that can’t be sent says **Reply not sent** under the message it answers, because its thread may be closed. Icons in a thread are 28 points. On the Mac a thread opens at up to 420 points wide. Drag its leading edge to resize it between 288 and 640 points, leaving at least 320 for the chat. Smaller windows split the space evenly. Remember the chosen width when the window grows again. Esc closes the thread. On the iPhone it opens on top of the chat. Tapping a message opens its thread to read, and the keyboard comes up only for **Reply in Thread**.
 
 **Composer.** One field and one send button. It grows as you write. Whatever you add waits inside it and can be taken out again. Formatting appears as you type, and one plain row of formatting buttons sits with it, as in Slack. The row stays lighter than the words being written. Group related formats, with the rest in More Formatting as space runs out. When agents are in the chat, **Pause Agents** sits by Send. A play symbol, **Agents Paused** and a slight tint mark the paused state without adding a row. In a narrow space the symbol can stand alone. The control applies to the whole chat, including threads.
 
-**Chat Info and other panels.** A title, then people, then choices, then leaving. Each person's agents are grouped directly under them at a smaller icon size with a thin vertical line centered under the person's icon; an agent stands alone if its person left or two people share a name. Rows are plain until you point at them. Alongside accounts in Settings, **Use on Another Device** in Chat Info gives a one-time QR code (always black on white, even in dark mode) and link to open that chat elsewhere.
+**Mark Up.** Seven tools: Pen, Arrow, Shape, Text, Number, Hide and Crop. There is no Select tool. Press a mark to move it, pull an arrow by its middle to bend it, and choose Shape again to switch between a box and an oval. The pen writes over marks, so with it a tap chooses one. Hold still at the end of a stroke and a rough circle, box, line or arrow becomes a clean one, only when it is sure, and undo gives back the drawing. Marks have six colors of their own (`MarkColor`), the same in light and dark because the sent picture has one look. A thin light or dark edge keeps each one readable on any picture. Their size comes from the picture, so they look the same on a small screenshot and a large photo. Hide is a solid black block, and nothing under it is in the file that is sent. One finger or a Pencil draws, two fingers move and zoom.
 
-**Settings.** On Mac, four native toolbar tabs group the choices. General holds appearance, name and icon. Notifications shows permission and plays a preview when you choose a sound. Devices holds your account and the devices that share it. Updates shows the version and opens when you choose Check for Updates. On iPhone, the same personal choices share one form. Each device remembers its own sound. Choose which messages to hear about in Chat Info. A choice applies at once, with no Save button. Add one only when the right answer differs between people.
+**Chat Info and other panels.** A title, then people, then choices, then leaving. The choices stay in place while people scroll, and rows fade out above them instead of being cut. Each person's agents are grouped directly under them at a smaller icon size with a thin vertical line centered under the person's icon; an agent stands alone if its person left or two people share a name. Rows are plain until you point at them. Alongside accounts in Settings, **Use on Another Device** in Chat Info gives a one-time QR code (always black on white, even in dark mode) and link to open that chat elsewhere.
+
+**Settings.** On the Mac, four toolbar tabs in the system's own window. Each is one plain page on the window's background, with no cards, and system controls. Space keeps the rows apart, and a line comes only between groups. Buttons are the system's gray. A tab has at most one blue button, for the thing to do next. General opens with you: your icon, large, and your name. Press either to change it. Appearance is below. Notifications shows whether they're on and plays a sound when you choose it. Devices lists devices, with Remove in each one's menu, then your account. Sign Out and Delete Account sit together at the end, and only Delete Account is red. Updates shows the version and opens when you choose Check for Updates. The window is as tall as the tab. Its bottom edge glides to the new height while the top and the page hold still. On iPhone, the same choices in the same order and words share one form. Each device remembers its own sound. Choose which messages to hear about in Chat Info. A choice applies at once, with no Save button. Add one only when the right answer differs between people.
 
 **Empty.** One sentence at most, and the thing to do next. The painting appears when you arrive and when you start something new. It stays out of working screens.
 
@@ -113,11 +115,11 @@ The iPhone and iPad app is designed for touch. It isn't a small Mac app, and it 
 
 - Use a system navigation stack, system sheets and the system keyboard. Going back by swiping from the edge always works.
 - On an iPad with room both ways, the chat opens beside the list on the Mac's sidebar color; narrow windows collapse to one column as on iPhone. Changing window size keeps the same chat, your reading spot, your draft and the keyboard.
-- Nothing needs a pointer resting on it. A long press is never the only way to do something.
+- Nothing needs a pointer resting on it. Whatever shows under the Mac's pointer has a place here too. A long press is never the only way to do something.
 - Targets are at least 44 points (compact pills like reactions keep a 44-point touch target around a tighter visual pill). The things you use most are near the bottom.
 - Text and controls stay inside the safe area. Backgrounds run to the edges.
 - The composer rides on the keyboard without a jump, and the newest message stays in view above it. Dismiss the chat's keyboard before opening a thread so coming back does not leave it over the message box.
-- A light tap you can feel goes with sending and with a long press. Nothing else needs one.
+- A light tap you can feel goes with sending, with a long press and with a rough shape becoming a clean one. Nothing else needs one.
 - Text at the largest accessibility size still works.
 
 ## Words
@@ -142,6 +144,8 @@ The maintainer sees work that already meets this bar. Going back and forth over 
 - [ ] Light and dark. The smallest window, a usual one and full screen. On iPhone, the smallest and the largest, with large text.
 - [ ] Nothing in it, one thing in it, and far too much: a 60 character name, 12 members, a long message, a tall picture.
 - [ ] Loading, offline, failed and trying again.
+- [ ] Nothing is cut in half where a list meets something that stays put, at the size the window first opens.
+- [ ] Everything that looks like it can be pressed does something.
 - [ ] Every edge lines up at 200%. No box in a box, no stripe at the left, no new color or type size.
 - [ ] I used it with the keyboard alone, and with VoiceOver.
 - [ ] I watched the motion in the running app, and with Reduce Motion.
