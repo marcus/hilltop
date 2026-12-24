@@ -42,10 +42,10 @@ extension ChatStore {
     }
 
     /// Opens a copy of a picture in a message. The copy waits in a reply in that message's thread, once there is something on it.
-    func markUp(_ file: Attachment, of message: Message, from: CGRect? = nil, showing still: CGImage? = nil) {
+    func markUp(_ file: Attachment, of message: Message, showing still: CGImage? = nil) {
         guard marking == nil, canMarkUp(file, of: message) else { return }
         let sent = viewing ?? Viewing(message: message.id, file: file.id)
-        let opened = MarkingUp(place: Self.place(message.chat, message.threadID), file: nil, sent: sent, from: from, shape: file.shape, still: still ?? files.images[file.id])
+        let opened = MarkingUp(place: Self.place(message.chat, message.threadID), file: nil, sent: sent, from: files.seen, shape: file.shape, still: still ?? files.images[file.id])
         marking = opened
         Task {
             do {
@@ -130,7 +130,7 @@ extension ChatStore {
     func closeMarkUp() {
         guard let opened = marking else { return }
         settleMarkUp()
-        marking = nil
+        marking = nil; browsing = false
         // A copy nobody drew on.
         if let file = opened.file, !waiting(in: opened.place).contains(where: { $0.id == file.id }) { drop([file]) }
     }

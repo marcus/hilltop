@@ -13,8 +13,6 @@ struct PictureViewer: View {
     /// Grown from its place in the chat.
     @State private var open = false
     @State private var settled = false
-    /// Where it is in the window.
-    @State private var seen: CGRect?
     @FocusState private var focused: Bool
     private static let edge = EdgeInsets(top: 64, leading: 72, bottom: 32, trailing: 72)
 
@@ -44,8 +42,10 @@ struct PictureViewer: View {
                 }
                 controls.opacity(open ? 1 : 0)
             }
+            // It is the same picture that is drawn on, so it isn't here meanwhile.
+            .opacity(store.marking == nil ? 1 : 0)
         }
-        .onGeometryChange(for: CGRect.self) { window in let at = window.frame(in: .global).origin; return fitted(in: window.size).offsetBy(dx: at.x, dy: at.y) } action: { seen = $0 }
+        .onGeometryChange(for: CGRect.self) { window in let at = window.frame(in: .global).origin; return fitted(in: window.size).offsetBy(dx: at.x, dy: at.y) } action: { store.files.seen = $0 }
         .onChange(of: store.marking == nil) { _, none in if none { focused = true } }
         .focusable().focused($focused).focusEffectDisabled()
         .onKeyPress(.leftArrow) { store.viewNext(-1); return .handled }
@@ -63,7 +63,7 @@ struct PictureViewer: View {
             store.files.lookClosely(at: file, of: message)
             do { large = try await store.files.large(file, of: message) } catch { if !Task.isCancelled, image == nil { problem = ChatProblem.of(error).message } }
         }
-        .onDisappear { store.files.lookAway() }
+        .onDisappear { store.files.lookAway(); store.files.seen = nil }
         .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, close)
     }
@@ -91,7 +91,7 @@ struct PictureViewer: View {
     }
 
     /// Goes on from the picture as it shows.
-    private func markUp() { store.markUp(file, of: message, from: seen, showing: image) }
+    private func markUp() { store.markUp(file, of: message, showing: image) }
 
     private var controls: some View {
         ZStack {

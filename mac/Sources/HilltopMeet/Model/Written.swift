@@ -45,7 +45,7 @@ struct Written {
     mutating func show(_ markdown: String) {
         let lines = RichText(markdown: markdown).lines
         keep(Typing.attributed(lines, ends: false), tail: Typing.stored(lines.last!.block))
-        selection = NSRange(location: text.length, length: 0); chosen = nil
+        selection = NSRange(location: NumberedList.blank(in: lines).map { rows[$0].end } ?? text.length, length: 0); chosen = nil
         past = []; future = []; going = nil; edited = NSRange(location: 0, length: text.length)
     }
 

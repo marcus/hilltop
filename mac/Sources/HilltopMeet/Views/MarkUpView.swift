@@ -23,24 +23,29 @@ struct MarkUpView: View {
                 let frame = open ? left ?? target : home ?? target
                 ZStack(alignment: .topLeading) {
                     Color(theme.sidebar).opacity(open ? 1 : 0).contentShape(Rectangle()).accessibilityHidden(true)
-                    if settled, let editor = marking.editor {
-                        MarkupCanvas(editor: editor, insets: insets)
-                    } else {
-                        Color(theme.code).overlay {
-                            if let still = marking.still { Image(decorative: still, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill) }
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: open ? 0 : 12, style: .continuous))
-                        .frame(width: frame.width, height: frame.height).offset(x: frame.minX, y: frame.minY)
-                        // With nowhere to go back to, it fades where it is.
-                        .opacity(open || home != nil ? 1 : 0).allowsHitTesting(false).accessibilityHidden(true)
+                    let drawing = settled && marking.editor != nil
+                    Color(theme.code).overlay {
+                        if let still = marking.still { Image(decorative: still, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill).transition(.identity) }
                     }
+                    // Never a fade from the picture without its marks, which would show for a moment what was hidden.
+                    .transaction(value: marking.still.map(ObjectIdentifier.init)) { $0.animation = nil }
+                    .clipShape(RoundedRectangle(cornerRadius: open ? 0 : 12, style: .continuous))
+                    .frame(width: frame.width, height: frame.height).offset(x: frame.minX, y: frame.minY)
+                    // Its place can move while it is on its way there, as when the message box grows for a list.
+                    .animation(motion.grow, value: home)
+                    // With nowhere to go back to, it fades where it is.
+                    .opacity(open || home != nil ? 1 : 0)
+                    // It and the one being drawn on change places at once, because they are the same picture.
+                    .modifier(Shown(shown: !drawing)).allowsHitTesting(false).accessibilityHidden(true)
+                    if drawing, let editor = marking.editor { MarkupCanvas(editor: editor, insets: insets).transition(.identity) }
                     if let problem = marking.problem {
                         Text(problem).font(theme.type.control).foregroundStyle(Color(theme.ink)).padding(.horizontal, 16).padding(.vertical, 10)
                             .background(Color(theme.field), in: Capsule()).frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                     bar.padding(.bottom, insets.bottom - Self.barHeight - Self.air).padding(.horizontal, 12)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                        .opacity(open ? 1 : 0).offset(y: open || motion.reduced ? 0 : 16)
+                        // The picture may still be on its way from the disk when it starts to move.
+                        .animation(motion.slide, value: marking.editor == nil)
                 }
                 // Whatever is under it is out of reach until it has gone. A press on the way back turns it around.
                 .contentShape(Rectangle()).simultaneousGesture(TapGesture().onEnded { if !open { grow() } }, including: open ? .subviews : .all)
@@ -53,9 +58,15 @@ struct MarkUpView: View {
         .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal).accessibilityAction(.escape, close)
     }
 
+    private struct Shown: ViewModifier {
+        let shown: Bool
+        func body(content: Content) -> some View { content.opacity(shown ? 1 : 0).transaction(value: shown) { $0.animation = nil } }
+    }
+
     @ViewBuilder private var bar: some View {
-        if let editor = marking.editor { MarkUpBar(editor: editor, inks: $inks, done: close).transition(.identity) }
-        else if marking.problem != nil { Button("Done", action: close).buttonStyle(ActionButton()) }
+        if !open { EmptyView() }
+        else if let editor = marking.editor { MarkUpBar(editor: editor, inks: $inks, done: close).transition(motion.rise) }
+        else if marking.problem != nil { Button("Done", action: close).buttonStyle(ActionButton()).transition(motion.rise) }
     }
 
     /// Where it goes back to: its place in the message box, which may have moved, or where it was being looked at.

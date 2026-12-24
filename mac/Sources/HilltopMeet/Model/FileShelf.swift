@@ -29,6 +29,8 @@ public final class FileShelf {
     @ObservationIgnored var untold: [Chat.ID: (why: String, thread: Message.ID?)] = [:]
     /// Marks being drawn into the files that go, one after another for each.
     @ObservationIgnored var drawing: [WaitingFile.ID: Task<Void, Never>] = [:]
+    /// Where the picture being looked at closely is in the window.
+    @ObservationIgnored var seen: CGRect?
     /// Where each waiting picture is in the window.
     var tiles: [WaitingFile.ID: CGRect] = [:]
     @ObservationIgnored var tidying: Task<Void, Never>?

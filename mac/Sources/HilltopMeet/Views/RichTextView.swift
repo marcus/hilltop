@@ -69,7 +69,8 @@ class RichTextView: NSTextView, NSTextStorageDelegate {
         textStorage!.setAttributedString(Typing.attributed(lines, ends: false))
         changing = false
         dress(all: true)
-        setSelectedRange(NSRange(location: (string as NSString).length, length: 0))
+        let rows = rows()
+        setSelectedRange(NSRange(location: NumberedList.blank(in: lines).map { rows[$0].end } ?? (string as NSString).length, length: 0))
         settle(again: true)
     }
 

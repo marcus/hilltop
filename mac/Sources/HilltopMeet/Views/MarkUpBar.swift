@@ -18,6 +18,7 @@ struct MarkUpBar: View {
     @Binding var inks: Bool
     let done: () -> Void
     @Namespace private var places
+    @Environment(\.previewPointer) private var preview
     @State private var pointed: Spot?
     @State private var tip: Spot?
 
@@ -43,7 +44,7 @@ struct MarkUpBar: View {
         .padding(6).modifier(FloatingBar())
         .overlayPreferenceValue(Spots.self) { spots in
             GeometryReader { bar in
-                if let tip, let at = spots[tip] { MarkUpTip(spot: tip).fixedSize().position(x: bar[at].midX, y: -26).transition(.opacity) }
+                if let tip = tip ?? (preview ? Spot(tool: .number) : nil), let at = spots[tip] { MarkUpTip(spot: tip).fixedSize().position(x: bar[at].midX, y: -26).transition(.opacity) }
             }.allowsHitTesting(false).accessibilityHidden(true)
         }
         .animation(motion.quick, value: tip)
@@ -101,7 +102,7 @@ struct MarkUpBar: View {
             }
             .buttonStyle(PressFeedback()).accessibilityLabel(tool == .shape ? "Shape, \(editor.symbol(for: .shape) == "circle" ? "Oval" : "Box")" : tool.name).accessibilityAddTraits(chosen ? .isSelected : [])
             .modifier(AddsToMiddle(tool: tool, editor: editor))
-            .modifier(Pointed(spot: Spot(name: tool.name, key: tool.key.uppercased()), pointed: $pointed))
+            .modifier(Pointed(spot: Spot(tool: tool), pointed: $pointed))
         }
     }
     #if os(macOS)
@@ -202,7 +203,11 @@ struct FloatingBar: ViewModifier {
 
 // MARK: What the pointer rests on
 
-private struct Spot: Hashable { var name: String, key: String? = nil }
+private struct Spot: Hashable {
+    var name: String, key: String? = nil
+    init(name: String, key: String? = nil) { self.name = name; self.key = key }
+    init(tool: MarkTool) { self.init(name: tool.name, key: tool.key.uppercased()) }
+}
 private struct Spots: PreferenceKey {
     static let defaultValue: [Spot: Anchor<CGRect>] = [:]
     static func reduce(value: inout [Spot: Anchor<CGRect>], nextValue: () -> [Spot: Anchor<CGRect>]) { value.merge(nextValue()) { $1 } }
