@@ -25,17 +25,17 @@ struct MessageRow: View {
             if continues { Color.clear.frame(width: iconSize, height: 1) } else { MemberIcon(author: message.from, in: chat, size: iconSize) }
             VStack(alignment: .leading, spacing: 4) {
                 if !continues { byline }
-                if !message.text.isEmpty { MessageText(text: message.text, names: names) }
-                if message.files != nil { MessageFiles(message: message) }
+                if !message.text.isEmpty { MessageText(text: message.text, names: names, short: !message.pictures.isEmpty) }
+                if message.files != nil { MessageFiles(message: message).padding(.trailing, beside).alignmentGuide(.lastTextBaseline) { $0.height - 12 } }
                 Outcome(message: message)
-                ReactionPills(chat: chat, message: message, thread: thread)
-                if let replies = message.replies, let onReply { ThreadSummary(chat: chat, replies: replies, now: now, open: onReply) }
+                ReactionPills(chat: chat, message: message, thread: thread).padding(.trailing, beside)
+                if let replies = message.replies, let onReply { ThreadSummary(chat: chat, replies: replies, now: now, open: onReply).padding(.trailing, beside) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .animation(motion.quick, value: message.pending == true)
-        .overlay(alignment: .topTrailing) {
-            if hovering || reacting || choosing != nil || preview == message.id { controls }
+        .overlay(alignment: Alignment(horizontal: .trailing, vertical: .lastTextBaseline)) {
+            if hovering || reacting || choosing != nil || preview == message.id || preview == "*" { controls }
         }
         .contentShape(Rectangle()).onHover { hovering = $0 }
         .contextMenu {
@@ -80,7 +80,8 @@ struct MessageRow: View {
             Button(codes.count == 1 ? "Copy Code" : "Copy Code \(i + 1)") { Clipboard.copy(codes[i]) }
         }
     }
-    /// What people do most, while the pointer is over the message. Level with Copy Code, when they are side by side.
+    private var beside: CGFloat { Metrics.beside(inThread: thread != nil) }
+    /// What people do most, while the pointer is over the message: where you finish reading, level with the last line and beside it.
     private var controls: some View {
         HStack(spacing: 4) {
             #if os(macOS)
@@ -98,9 +99,7 @@ struct MessageRow: View {
             #endif
             if canReply, let onReply { ToolButton("Reply in Thread", symbol: "arrowshape.turn.up.left", action: onReply) }
         }
-        // Under a name it is as high as the name, and the words below stay whole.
-        .background(alignment: .top) { Capsule().fill(Color(thread == nil ? theme.page : theme.sidebar)).frame(height: continues ? 28 : 20) }
-        .padding(.top, continues && message.text.hasPrefix("```") ? 3 : 0)
+        .modifier(StaysInSight())
     }
     private var choosing: Choosing? { store?.choosing.flatMap { $0.isFor(message, in: thread) ? $0 : nil } }
     private var canReact: Bool { message.canReact(in: chat) }
@@ -159,7 +158,17 @@ struct MessageRow: View {
     }
 }
 
-/// Offscreen proofs have no pointer. This is the message it would be over.
+/// How far the end of a row taller than the window is below what you can see.
+@MainActor @Observable final class Sight { var below: CGFloat = 0 }
+extension EnvironmentValues { @Entry var sight: Sight? = nil }
+
+/// Keeps the buttons of a tall message at the bottom of the part you can see. On its own, so scrolling draws nothing else again.
+private struct StaysInSight: ViewModifier {
+    @Environment(\.sight) private var sight
+    func body(content: Content) -> some View { content.offset(y: -(sight?.below ?? 0)) }
+}
+
+/// Offscreen proofs have no pointer. This is the message it would be over, or `*` for each of them.
 private struct PreviewControls: EnvironmentKey { static let defaultValue: Message.ID? = nil }
 extension EnvironmentValues {
     public var previewControls: Message.ID? { get { self[PreviewControls.self] } set { self[PreviewControls.self] = newValue } }
