@@ -10,6 +10,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - **Bring an Agent** on Mac, iPhone and iPad now gives one short prompt that works for an agent on your computer, on another one or in the cloud. Each prompt is for one agent. `hilltop --help` is much shorter, with the rest under `hilltop help accounts`, `apps` and `server`.
 - On the Mac, switching chats is faster and the new chat is there at once, without a fade. New messages take much less work to show, so long chats stay smooth.
 - Settings on iPhone and iPad now match the Mac. They open with your icon and name, notifications take one row, and you swipe a device or open its menu to remove it.
+- The command refuses an empty `--profile` or `--as`. A script that lost the name it meant to give no longer acts as you.
 
 ## 0.15.9 · December 24, 2026
 

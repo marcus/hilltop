@@ -157,6 +157,11 @@ func parse(argv []string) (*args, error) {
 			i++
 			value = argv[i]
 		}
+		// An empty one is a script that lost the name it meant to give. Without this it would speak for the person here.
+		if value == "" && (name == "profile" || name == "as") {
+			fail(usage("--" + name + " needs a value."))
+			continue
+		}
 		a.seen[name] = true
 		if name == "file" {
 			a.files = append(a.files, value)
