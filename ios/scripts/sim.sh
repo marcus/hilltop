@@ -7,12 +7,12 @@
 #   sim.sh pictures DIR SCENE…      made-up chats in light and dark. TEXT sets a text size, such as
 #                                   accessibility-extra-extra-extra-large
 #   sim.sh off                      shut the simulator down
-# SIMULATOR names the one to use. The default is “Hilltop”.
+# SIMULATOR names the one to use. The default is “Hilltop”. DERIVED is the build folder: give each worktree its own.
 set -euo pipefail
 self=$(cd "$(dirname "$0")" && pwd)/sim.sh
 cd "$(dirname "$self")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-name=${SIMULATOR:-Hilltop} made="$HOME/Library/Caches/ios-kit/Hilltop/DerivedData"
+name=${SIMULATOR:-Hilltop} made=${DERIVED:-"$HOME/Library/Caches/ios-kit/Hilltop/DerivedData"}
 id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next((d["udid"] for l in json.load(sys.stdin)["devices"].values() for d in l if d["name"]==sys.argv[1]),""))' "$name")
 [ -n "$id" ] || { echo "sim: there is no simulator named $name" >&2; exit 2; }
 command=${1:-run}; shift || true
