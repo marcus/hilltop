@@ -187,8 +187,8 @@ struct Transcript: View {
                 if thread != nil, goesOn == nil, before == talk.first?.id, talk.count > 2 { return proxy.scrollTo(Self.end, anchor: .bottom) }
                 if follows { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
             }
-            // An emoji under a message makes room for itself.
-            .onChange(of: talk.reduce(0) { $0 + ($1.reactions?.count ?? 0) }) { if follows { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } } }
+            // An emoji under a message makes room for itself, and so does someone who is replying.
+            .onChange(of: talk.map { "\($0.reactions?.count ?? 0)" } + replying.map(\.id) + newReplies.map(\.id)) { if follows { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } } }
             // Your own words always come into view, once. Someone else's don't pull you away from what you're reading, and neither do yours when they have gone.
             .onChange(of: store.sends[place]) { goesOn = nil; store.readingAt[place] = nil; follows = true; withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
             .modifier(SolidEdges(page: Color(theme.page), top: false))
@@ -231,7 +231,8 @@ struct Transcript: View {
         let shown = talk.compactMap { m in rows.frames[m.id].map { (id: m.id, row: $0.offsetBy(dx: 0, dy: -top)) } }.filter { shows($0.row) > 0 }
         guard let it = shown.first(where: { $0.row.minY >= 0 && $0.row.maxY <= screen }) ?? shown.max(by: { shows($0.row) < shows($1.row) }) else { return nil }
         let room = screen - it.row.height
-        return .init(message: it.id, at: abs(room) < 1 ? 0 : min(max(it.row.minY / room, 0), 1))
+        // One that starts under the top and goes on past the end is a little outside. Nearly as tall as the screen, any small change would throw it far.
+        return .init(message: it.id, at: abs(room) < 1 ? 0 : min(max(it.row.minY / room, -1), 2))
     }
 
     /// Earlier messages come before you get to them, once you scroll.
