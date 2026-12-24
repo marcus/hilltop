@@ -59,7 +59,8 @@ public struct MainWindow: View {
                 Sidebar(store: store)
                 if store.starting { StartView(store: store) } else if let chat = store.selected {
                     ChatView(store: store, chat: chat)
-                        .id(chat.id).transition(.opacity)
+                        // At once. Fading would draw and measure the chat you left too.
+                        .id(chat.id).transition(.identity)
                 } else { Color(theme.page) }
             }
             .animation(motion.quick, value: store.selection)

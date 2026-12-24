@@ -234,6 +234,13 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     public var isUnread: Bool { isActive && (unread > 0 || markedUnread == true) }
 
     public var isActive: Bool { state == "active" }
+    /// Without what changes with every message, for a row that shows none of it.
+    var still: Chat {
+        var chat = self
+        chat.last = nil; chat.unread = 0; chat.unreadThreads = nil; chat.pending = 0; chat.head = 0; chat.lastAt = nil; chat.changed = nil; chat.markedUnread = nil
+        for i in members.indices { chat.members[i].readTo = 0; chat.members[i].replying = nil }
+        return chat
+    }
     public var me: Member? { members.first(where: \.isMe) }
     var others: [Member] { members.filter { !$0.isMe } }
     /// You first, then everyone in the order they joined.
