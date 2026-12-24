@@ -57,7 +57,7 @@ struct AddSheetPhone: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 title("Bring an Agent")
-                hint("Paste this prompt into an agent on your computer.")
+                hint("Give this prompt to an agent.")
             }
             button("Share Prompt", primary: showing == .agent) { await store.agentPrompt(onAnotherComputer: true) }
         }
