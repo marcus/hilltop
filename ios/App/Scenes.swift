@@ -221,12 +221,13 @@ enum Scenes {
         }
     }
 
-    /// A full page of talk, in messages of every length.
+    /// A full page of talk, in messages of every length. `HILLTOP_TURNS` makes it longer, and numbers each turn.
     private static func many() -> SampleSource {
-        let talk = (0..<Int(ProcessInfo.processInfo.environment["HILLTOP_TURNS"] ?? "12")!).flatMap { turn in
+        let turns = ProcessInfo.processInfo.environment["HILLTOP_TURNS"]
+        let talk = (0..<Int(turns ?? "12")!).flatMap { turn in
             Sample.kartTalk.enumerated().map { i, m in
                 var m = m
-                m.id = "\(turn)-\(i)"; m.thread = nil; m.inChat = nil; m.replyTo = nil; m.pos = Int64(turn * 100 + i + 1); m.at -= Int64(11 - turn) * 7_200_000
+                m.id = "\(turn)-\(i)"; m.thread = nil; m.inChat = nil; m.replyTo = nil; m.pos = Int64(turn * 100 + i + 1); if i == 0, turns != nil { m.text += " Round \(turn)." }; m.at -= Int64(11 - turn) * 7_200_000
                 return m
             }
         }

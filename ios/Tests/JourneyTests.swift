@@ -263,6 +263,40 @@ import XCTest
         XCTAssertEqual(reading.frame.minY, place.minY, accuracy: 1, "the chat moved"); keep("stayed")
     }
 
+    /// Earlier messages come by themselves, above what you see, and a chat you come back to is where you left it.
+    func testEarlierMessagesComeByThemselvesAndYouKeepYourPlace() throws {
+        XCUIDevice.shared.orientation = .portrait
+        app.launchEnvironment["HILLTOP_SCENE"] = "many"; app.launchEnvironment["HILLTOP_TURNS"] = "20"; app.launch()
+        let box = app.textViews["message"], latest = app.buttons["Latest"]
+        func round(_ n: Int) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Round \(n).'")).firstMatch }
+        appears(box, "the chat"); XCTAssertTrue(round(8).exists); XCTAssertFalse(round(6).exists, "no more than a page until you go there"); XCTAssertFalse(latest.exists)
+        // This gets to a row the way VoiceOver does.
+        round(8).press(forDuration: 0.05, thenDragTo: box)
+        let place = round(8).frame
+        appears(round(4), "earlier ones"); XCTAssertEqual(round(8).frame.minY, place.minY, accuracy: 1, "the chat moved"); keep("earlier")
+        appears(latest, "the way back to the end")
+        if !isWide { back(); tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tiny Kart. '")).firstMatch); appears(box, "the chat again") }
+        XCTAssertEqual(round(8).frame.minY, place.minY, accuracy: 2, "what you were reading"); keep("came-back")
+        for _ in 0..<12 where !round(0).exists { app.swipeDown(velocity: .fast) }
+        XCTAssertTrue(round(0).exists, "all the way to the first")
+        latest.tap(); XCTAssertTrue(latest.waitForNonExistence(timeout: 5))
+    }
+
+    /// The rest of a long block goes under what you're reading, also at the end of a chat, and is still there when you come back.
+    func testALongBlockOpensDownAndStaysWhereYouLeftIt() throws {
+        XCUIDevice.shared.orientation = .portrait
+        app.launchEnvironment["HILLTOP_SCENE"] = "folded"; app.launch()
+        let box = app.textViews["message"], row = element("Here they are."), latest = app.buttons["Latest"]
+        appears(box, "the chat"); appears(row, "the long block"); XCTAssertFalse(latest.exists)
+        let folded = row.frame
+        // A message is one element, so its button is found by where it is: above the last line.
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: folded.midX, dy: folded.maxY - 52)).tap()
+        appears(latest, "the way back to the end, which is further down now")
+        XCTAssertGreaterThan(row.frame.height, folded.height + 1000, "all of it"); XCTAssertEqual(row.frame.minY, folded.minY, accuracy: 1, "its top stays"); keep("opened")
+        if !isWide { back(); tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tiny Kart. '")).firstMatch); appears(box, "the chat again") }
+        XCTAssertGreaterThan(row.frame.height, folded.height + 1000, "still open"); XCTAssertEqual(row.frame.minY, folded.minY, accuracy: 2, "where you left it"); keep("opened-came-back")
+    }
+
     /// Someone says that a reply is coming. It goes when the time is up or the message takes its place, and it never moves what you’re reading.
     func testAReplyOnItsWay() throws {
         app.launchEnvironment["HILLTOP_SCENE"] = "replying-live"; app.launch()
