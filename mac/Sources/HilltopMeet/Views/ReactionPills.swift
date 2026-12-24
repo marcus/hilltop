@@ -25,7 +25,7 @@ struct ReactionPills: View {
             Wrapping(gap: Self.gap, between: Self.between) {
                 ForEach(reactions) { one in
                     pill(one).anchorPreference(key: ReactionPlaces.self, value: .bounds) { [one.emoji: $0] }
-                        .transition(.asymmetric(insertion: appears, removal: .identity))
+                        .transition(.asymmetric(insertion: appears(thrown(one.emoji)), removal: .identity))
                 }
                 if waits, slow || offscreen {
                     Text("Waiting to send").font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)).padding(.leading, 4).frame(minHeight: Self.target)
@@ -42,11 +42,14 @@ struct ReactionPills: View {
                 try? await Task.sleep(for: .milliseconds(600))
                 if !Task.isCancelled { slow = true }
             }
-            .transition(.asymmetric(insertion: appears, removal: .identity))
+            .transition(.asymmetric(insertion: appears(reactions.lazy.compactMap { thrown($0.emoji) }.first), removal: .identity))
         }
     }
 
-    private var appears: AnyTransition { motion.reduced ? .identity : .scale(scale: 0.6, anchor: .leading).combined(with: .opacity) }
+    /// The one you picked, on its way here.
+    private func thrown(_ emoji: String) -> Thrown? { store?.thrown.flatMap { $0.isFor(message.id, thread, emoji) ? $0 : nil } }
+    /// One that flies here was there all along, so only what it lands on appears.
+    private func appears(_ thrown: Thrown?) -> AnyTransition { motion.reduced || thrown != nil ? .identity : .scale(scale: 0.6, anchor: .leading).combined(with: .opacity) }
 
     @ViewBuilder private func pill(_ one: Message.Reaction) -> some View {
         Group {
@@ -68,7 +71,7 @@ struct ReactionPills: View {
 
     private func face(_ one: Message.Reaction) -> some View {
         HStack(spacing: 4) {
-            Lands(emoji: one.emoji, by: one.by.count, thrown: store?.thrown.flatMap { $0.isFor(message.id, thread, one.emoji) ? $0 : nil })
+            Lands(emoji: one.emoji, by: one.by.count, thrown: thrown(one.emoji))
             if one.by.count > 1 {
                 Text("\(one.by.count)").font(theme.type.secondaryText.weight(one.isMine ? .semibold : .medium)).monospacedDigit()
                     .foregroundStyle(Color(one.isMine ? theme.accent : theme.secondary)).contentTransition(motion.reduced ? .identity : .numericText(value: Double(one.by.count)))
@@ -76,8 +79,11 @@ struct ReactionPills: View {
         }
         .lineLimit(1).fixedSize().padding(.horizontal, 8).padding(.vertical, 2).frame(minWidth: Self.target, minHeight: Self.height)
         .background {
-            Capsule().fill(Color(one.isMine ? theme.accent : theme.code))
-            if one.isMine { Capsule().fill(Color(theme.selection)).padding(1) }
+            ZStack {
+                Capsule().fill(Color(one.isMine ? theme.selection : theme.code))
+                Capsule().strokeBorder(Color(theme.accent)).opacity(one.isMine ? 1 : 0)
+            }
+            .modifier(Awaits(waits: one.by.count == 1 && thrown(one.emoji) != nil))
         }
         // On an iPhone the room for a finger keeps the lines apart, and in very large text this does.
         .padding(.vertical, (4 - Self.between) / 2).frame(minHeight: Self.target).contentShape(Rectangle())
@@ -109,6 +115,16 @@ private struct Lands: View {
                 }
             }
             .onChange(of: by) { if let thrown, thrown != flies { there = false; flies = thrown } }
+    }
+}
+
+/// Appears while an emoji is on its way to it.
+private struct Awaits: ViewModifier {
+    @Environment(\.motion) private var motion
+    @State private var shown: Bool
+    init(waits: Bool) { _shown = State(initialValue: !waits) }
+    func body(content: Content) -> some View {
+        content.scaleEffect(shown || motion.reduced ? 1 : 0.6, anchor: .leading).opacity(shown || motion.reduced ? 1 : 0).onAppear { if !shown { withAnimation(motion.slide) { shown = true } } }
     }
 }
 

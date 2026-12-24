@@ -227,8 +227,11 @@ final class TalkScroll: NSScrollView {
         }
         for (id, one) in made { if reflow { one.width = nil }; let i = index[id]!; let now = line(i).what
             if now != one.line.what {
-                if case .message(let a) = one.line.what, case .message(let b) = now, a.message.reactions != b.message.reactions { changed = min(changed, i); footStays = true }
+                var reacted = false
+                if case .message(let a) = one.line.what, case .message(let b) = now, a.message.reactions != b.message.reactions { changed = min(changed, i); footStays = true; reacted = true }
                 one.width = nil; one.show(row(i))
+                // Asked for its height first, it would be done moving before it began. With room to spare, its words stay where they are.
+                if reacted { one.host.view.frame.size.height += 200; one.host.view.layoutSubtreeIfNeeded() }
             }
         }
         // The one above it stays the same, and shows how far everything has to go.
@@ -529,7 +532,10 @@ final class TalkScroll: NSScrollView {
     }
     /// Only then does it draw below its edge, over the message box, and nothing else is there.
     private func opens() {
-        let open = (!lifts.isEmpty || CACurrentMediaTime() < flights) && atEnd && !made.contains { id, one in lifts[id] == nil && one.host.view.frame.maxY > top + room.height + 1 }
+        let under = made.contains { id, one in lifts[id] == nil && one.host.view.frame.maxY > top + room.height + 1 }
+        // Sent from further up, your words come with the page, as the rest does.
+        if atEnd, under, contentView.clipsToBounds, !lifts.isEmpty { lifts = [:]; needsLayout = true }
+        let open = (!lifts.isEmpty || CACurrentMediaTime() < flights) && atEnd && !under
         if contentView.clipsToBounds == open {
             contentView.clipsToBounds = !open; clipsToBounds = !open
             below.backgroundColor = .black; layer?.mask = open ? below : nil
