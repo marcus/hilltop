@@ -82,7 +82,7 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 
 `seen_by_refs` matches `seen_by` one for one with `{seat, agent?}` so apps can tell two members with the same name apart. `reply_to.seat` and `reply_to.agent` do the same for the quoted author.
 
-`thread` is the ID of the first message in the thread. `in_chat` is false for a reply that shows only there, so `messages CHAT` leaves it out and `messages CHAT --thread ID` has it. ID can be any message in the thread. The first message always comes along, unless `--before` asks for the replies in between.
+`thread` is the ID of the first message in the thread. `in_chat` is false for a reply that shows only there, so `messages CHAT` leaves it out and `messages CHAT --thread ID` has it. ID can be any message in the thread. The first message always comes along, unless `--before` or `--after` asks for the replies in between. `--after POS` gives the messages that follow a position, oldest first, and then those still waiting to go. Fewer than `--limit` means there are no more.
 
 `replies` is on a thread’s first message, in `messages` and `threads`, in a `reacted` event and in what `react` returns. `from` has up to three authors, the latest first. `failed` counts replies from this computer that could not be sent, which `count` leaves out. `unread` counts what this member hasn’t read, when the thread is theirs. `read_to` is the position before the first of those. For someone who can’t see a thread’s first message, the first reply they can see takes its place and is `in_chat`. [Threads](../../plans/active/threads.md) explains the rules.
 

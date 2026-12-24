@@ -482,7 +482,15 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		if ch, err := c.Find(a.pos[1]); err == nil {
 			c.Sync(ctx, ch.ID)
 		}
-		ms, err := c.MessagesAs(a.pos[1], as, a.num("before"), int(a.num("limit")), a.flags["thread"])
+		var ms []client.Message
+		var err error
+		if after, ok := a.flags["after"]; !ok {
+			ms, err = c.MessagesAs(a.pos[1], as, a.num("before"), int(a.num("limit")), a.flags["thread"])
+		} else if _, both := a.flags["before"]; both || after == "" {
+			err = usage("Use --after or --before with a position, not both.")
+		} else {
+			ms, err = c.MessagesAfter(a.pos[1], as, a.num("after"), int(a.num("limit")), a.flags["thread"])
+		}
 		if err != nil {
 			return err
 		}

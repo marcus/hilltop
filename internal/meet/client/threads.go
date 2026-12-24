@@ -432,6 +432,32 @@ func (c *Client) MessagesAs(ref, as string, before int64, limit int, thread stri
 	return ms, nil
 }
 
+// MessagesAfter returns up to limit messages that come after a position, oldest
+// first, and then those still waiting to go. Fewer than limit means that these
+// are the last. A thread's first message comes only in its own place.
+func (c *Client) MessagesAfter(ref, as string, after int64, limit int, thread string) ([]Message, error) {
+	if limit <= 0 || limit > 1000 {
+		limit = 50
+	}
+	where, args := quietSQL+`AND `+inChatSQL+` `, []any{}
+	if thread != "" {
+		ch, err := c.Find(ref)
+		if err != nil {
+			return nil, err
+		}
+		if err := c.Store.View(func(tx *sql.Tx) (err error) { _, thread, _, err = findMessage(tx, ch.ID, thread); return }); err != nil {
+			return nil, err
+		}
+		where, args = `AND kind='message' AND thread=? `, []any{thread}
+	}
+	ms, err := c.list(ref, as, where+`AND pos>? ORDER BY pos LIMIT ?`, append(args[:len(args):len(args)], after, limit)...)
+	if err != nil || len(ms) == limit {
+		return ms, err
+	}
+	waiting, err := c.list(ref, as, where+`AND pos IS NULL ORDER BY at LIMIT ?`, append(args, limit-len(ms))...)
+	return append(ms, waiting...), err
+}
+
 // list is query for one member, with the replies to each message.
 func (c *Client) list(ref, as, where string, args ...any) ([]Message, error) {
 	ch, err := c.Find(ref)

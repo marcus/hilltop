@@ -42,6 +42,7 @@ var valueFlags = map[string]bool{
 	"agent":       true,
 	"limit":       true,
 	"before":      true,
+	"after":       true,
 	"thread":      true,
 	"to":          true,
 	"reply":       true,
@@ -309,11 +310,12 @@ Show details for one chat.`,
 Send anything waiting in the profile and fetch updates from every server.`,
 	},
 	"messages": {
-		flags: []string{"limit", "before", "thread"},
-		help: `Usage: PROG messages CHAT [--limit N] [--before POS] [--thread ID] [--as AGENT]
+		flags: []string{"limit", "before", "after", "thread"},
+		help: `Usage: PROG messages CHAT [--limit N] [--before POS | --after POS] [--thread ID] [--as AGENT]
 
 Read messages in a chat, with thread reply counts. With --thread and the ID of
-any message in it, read that whole thread.`,
+any message in it, read that whole thread. --before and --after read on from a
+position, such as one that search found.`,
 	},
 	"threads": {
 		flags: []string{"limit"},
