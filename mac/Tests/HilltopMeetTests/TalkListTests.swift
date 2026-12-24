@@ -273,8 +273,8 @@ import XCTest
         XCTAssertGreaterThan(theirs.count, 1)
         for id in theirs { XCTAssertNotEqual(light[id], was[id], "\(id) kept the old icon") }
         // Nothing beside `what` is compared. Something new that can change belongs in there.
-        let line = TalkLine(store: store, list: TalkPlace(), place: "kart", thread: nil, what: .earlier)
-        XCTAssertEqual(Mirror(reflecting: line).children.compactMap(\.label), ["_theme", "_motion", "store", "list", "place", "thread", "what"])
+        let line = TalkLine(store: store, thread: nil, what: .top(0))
+        XCTAssertEqual(Mirror(reflecting: line).children.compactMap(\.label), ["_theme", "_motion", "store", "thread", "what"])
 
         let turned = try await measured { window.appearance = NSAppearance(named: .darkAqua) }
         let dark = try picture()
@@ -465,29 +465,91 @@ import XCTest
         }
     }
 
+    /// They come by themselves, long before the top. What is on screen only moves by what you scroll.
     func testEarlierMessagesComeInAboveTheOneBeingRead() async throws {
-        let (store, window, _) = try await open(Self.talk(330), NSSize(width: 760, height: 520)), list = try list(window)
-        // Once it is calm, the list goes by the messages it has measured. Until then, a hundred are 8,000 points.
-        for _ in 0..<1000 where list.documentView?.frame.height ?? 0 < 10_000 { try await Task.sleep(for: .milliseconds(5)); window.layoutIfNeeded() }
-        let guessed = list.documentView?.frame.height ?? 0
-        for page in 1...3 {
-            for _ in 0..<400 where shown(list).first?.id != "earlier" { try wheel(list, 400); window.layoutIfNeeded(); XCTAssertNil(wrong(list)) }
-            await settle(window)
-            // The scroll bar was about right from the start, and a fast swipe doesn't stop at a top that isn't one.
-            if page == 1 { let real = list.documentView?.frame.height ?? 0; XCTAssertEqual(guessed / real, 1, accuracy: 0.4, "\(guessed) for \(real)") }
-            let first = try XCTUnwrap(store.messages["kart"]?.first?.id), was = try XCTUnwrap(shown(list).first { $0.id == first }).at
-            list.hold(first); Task { await store.loadEarlier("kart") }
+        for thread in [nil, "k1"] as [String?] {
+            let (store, window, _) = try await open(Self.talk(330, thread: thread), NSSize(width: 760, height: 520)), place = ChatStore.place("kart", thread)
+            if let thread { store.openThread(thread); await settle(window) }
+            let list = try list(window, thread: thread != nil)
+            // Once it is calm, the list goes by the messages it has measured. Until then, a hundred are 8,000 points.
+            for _ in 0..<1000 where list.documentView?.frame.height ?? 0 < 10_000 { try await Task.sleep(for: .milliseconds(5)); window.layoutIfNeeded() }
+            XCTAssertEqual(store.messages[place]?.count, 100, "no more than a page until you go there")
             var seen = Set<String>()
-            while store.messages["kart"]!.count < min(330, 100 * (page + 1)) { await settle(window) }
-            await settle(window) {
-                if let wrong = wrong(list) { seen.insert(wrong) }
-                // It may lose its name, when the one before turns out to be by the same person. Its words stay.
-                let now = shown(list).first { $0.id == first }?.at.maxY ?? .infinity
-                if abs(now - was.maxY) > 0.5 { seen.insert("\(first) ended at \(was.maxY), now \(now)") }
+            // Straight to the top, as with Home. What was there stays, also under the message that started a thread.
+            list.contentView.scroll(to: NSPoint(x: 0, y: list.documentView!.frame.minY)); window.layoutIfNeeded()
+            let there = try XCTUnwrap(shown(list).last), before = store.messages[place]!.count
+            for _ in 0..<400 where store.messages[place]!.count == before { try await Task.sleep(for: .milliseconds(5)) }
+            await settle(window) { if let now = shown(list).first(where: { $0.id == there.id })?.at.maxY, abs(now - there.at.maxY) < 0.5 { return }; seen.insert("\(there.id) moved") }
+            // From a little before each page to a little after it.
+            for step in 0..<36 {
+                if step % 12 == 0 { list.contentView.scroll(to: NSPoint(x: 0, y: list.documentView!.frame.minY + 1700)); await settle(window) }
+                let was = shown(list), count = store.messages[place]!.count; var moved: CGFloat = 0
+                try wheel(list, 250)
+                // The wheel is answered with the next frame. A page may come in at any time around it.
+                for look in 0..<200 where look < 3 || moved == 0 {
+                    try await Task.sleep(for: .milliseconds(1)); window.layoutIfNeeded()
+                    if let wrong = wrong(list) { seen.insert(wrong) }
+                    let now = Dictionary(uniqueKeysWithValues: shown(list).map { ($0.id, $0.at.maxY) }), moves = was.compactMap { row in now[row.id].map { $0 - row.at.maxY } }
+                    guard let least = moves.min(), let most = moves.max() else { seen.insert("nothing stayed in sight"); break }
+                    moved = most
+                    let right = abs(most) < 0.5 || abs(most - 250) < 0.5 || most > 0 && list.contentView.bounds.minY - (list.documentView?.frame.minY ?? 0) < 0.5
+                    if most - least > 0.5 || !right { seen.insert("from \(count) to \(store.messages[place]!.count) messages it moved \(least) to \(most)") }
+                }
             }
-            XCTAssertEqual(seen, [], "page \(page)")
+            XCTAssertEqual(seen, [], thread ?? "chat"); XCTAssertEqual(store.messages[place]?.count, 330); XCTAssertEqual(store.hasEarlier[place], false)
+            window.contentView = nil
         }
-        XCTAssertEqual(store.messages["kart"]?.count, 330)
+    }
+
+    /// A chat you come back to is where you left it, also when others went on talking and there is more than a page of it.
+    func testAChatIsWhereYouLeftItWhenYouComeBack() async throws {
+        for (thread, said) in [(nil, 0), (nil, 1), (nil, 130), ("k1", 0), ("k1", 1), ("k1", 130)] as [(String?, Int)] {
+            let name = "\(thread ?? "chat"), \(said) said meanwhile"
+            let (store, window, source) = try await open(Self.talk(60, thread: thread), NSSize(width: 900, height: 560)), place = ChatStore.place("kart", thread)
+            store.isWatching = true
+            if let thread { store.openThread(thread); await settle(window) }
+            var list = try list(window, thread: thread != nil)
+            for _ in 0..<14 { try wheel(list, 100); window.layoutIfNeeded() }
+            await settle(window)
+            let reading = try self.place(list), last = try XCTUnwrap(store.messages[place]?.last?.id)
+            store.selection = Sample.others[0].id; await settle(window)
+            for i in 0..<said { try await source.say("Lap \(i).", as: Sample.room[0], in: "kart", replyingTo: thread) }
+            if said > 0 { for _ in 0..<400 where thread == nil ? store.chats.first(where: { $0.id == "kart" })?.last?.text != "Lap \(said - 1)." : false { try await Task.sleep(for: .milliseconds(5)) } }
+            store.selection = "kart"
+            var seen = Set<String>()
+            await settle(window, still: .milliseconds(200)) {
+                guard let now = try? self.list(window, thread: thread != nil), shown(now).contains(where: { $0.id == reading.id }) else { return }
+                if let wrong = wrong(now) { seen.insert(wrong) }; if let moved = moved(reading, now) { seen.insert(moved) }
+            }
+            list = try self.list(window, thread: thread != nil)
+            XCTAssertEqual(seen, [], name); XCTAssertNil(moved(reading, list), name)
+            XCTAssertEqual(store.messages[place]?.last?.id == last, said == 0, name)
+            XCTAssertFalse(thread == nil ? store.atBottom : store.threadAtBottom, name)
+            if said > 0 { XCTAssertNotNil(store.newFrom[place], "\(name): they are new") }
+            // The way down still leads to the end.
+            store.turn(.end, in: place); await settle(window, still: .milliseconds(200))
+            XCTAssertEqual(below(list), 0, accuracy: 0.5, name)
+            // And one that was at its end is there again.
+            store.selection = Sample.others[0].id; await settle(window); store.selection = "kart"; await settle(window, still: .milliseconds(200))
+            XCTAssertEqual(below(try self.list(window, thread: thread != nil)), 0, accuracy: 0.5, name)
+            window.contentView = nil
+        }
+    }
+
+    /// Page Up and Home go to the conversation, also while you write. Each leaves a little of what you saw.
+    func testTheKeysThatTurnPages() async throws {
+        let (store, window, _) = try await open(Self.talk(230), NSSize(width: 900, height: 600)), list = try list(window)
+        func box(_ v: NSView) -> NSTextView? { (v as? NSTextView).flatMap { $0.isEditable ? $0 : nil } ?? v.subviews.lazy.compactMap(box).first }
+        let words = try XCTUnwrap(box(window.contentView!))
+        func press(_ key: Selector) async { words.doCommand(by: key); await settle(window, still: .milliseconds(300)) }
+        let was = shown(list)
+        await press(#selector(NSResponder.scrollPageUp(_:)))
+        XCTAssertGreaterThan(below(list), 300); XCTAssertNil(wrong(list)); XCTAssertTrue(shown(list).contains { row in was.contains { $0.id == row.id } })
+        await press(#selector(NSResponder.scrollPageDown(_:))); XCTAssertEqual(below(list), 0, accuracy: 0.5)
+        for _ in 0..<5 where store.hasEarlier["kart"] == true { await press(#selector(NSResponder.scrollToBeginningOfDocument(_:))); XCTAssertNil(wrong(list)) }
+        await press(#selector(NSResponder.scrollToBeginningOfDocument(_:)))
+        XCTAssertEqual(store.messages["kart"]?.count, 230); XCTAssertEqual(shown(list).first?.id, "top")
+        await press(#selector(NSResponder.scrollToEndOfDocument(_:))); XCTAssertEqual(below(list), 0, accuracy: 0.5)
         window.contentView = nil
     }
 

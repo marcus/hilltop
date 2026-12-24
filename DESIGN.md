@@ -100,10 +100,13 @@ Motion shows where something came from or where it went. It's short and can be i
 - What someone types survives changing chats, closing the window and an update. That includes text, pictures waiting to go, a reply and a thread.
 - Sending, reading, pinning and leaving show at once, then catch up with the server.
 - The app remembers where you were: the chat, the place in it, the window, the open panel.
+- A chat you come back to is where you left it, and **New Messages** says what came in below. One you left at its end is at its end. A notification opens at what was just said.
+- Earlier messages come by themselves before you reach them. What you're reading stays where it is.
 
 ## Keyboard and pointer
 
 - Everything on the Mac works from the keyboard. Esc closes the topmost thing. Every command is in the menu bar with its shortcut.
+- Page Up, Page Down, Home and End move through the conversation, also while you write.
 - Leave ⌥← and ⌥→, and anything with ⌥⇧, to text editing.
 - A button with only a symbol has a tooltip and a spoken label, and they match its name in the menu.
 - Selecting and copying text works everywhere there is text.

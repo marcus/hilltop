@@ -40,7 +40,7 @@ struct Composer: View {
                 ComposerTray(store: store, place: place)
                 ComposerText(text: text, now: { text.wrappedValue }, height: $height, label: label, theme: theme, writing: writing, mention: $mention, completion: $completion,
                              focusToken: focus, onSend: { Task { await store.send(in: thread) } },
-                             onMenuKey: key, onCancel: store.closePanel,
+                             onMenuKey: key, onCancel: store.closePanel, onTurn: { store.turn($0, in: place) },
                              onFocus: { if $0 { store.writing = place; store.formatting = writing } else if store.formatting === writing { store.formatting = nil } }, onPaste: paste)
                     // In a small window it scrolls sooner, so the conversation keeps its half.
                     .frame(minHeight: min(height, names.isEmpty ? 80 : max(40, theme.type.textSize * 1.3 + 20)), maxHeight: height)
