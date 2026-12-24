@@ -290,7 +290,13 @@ import XCTest
                 var seen = Set<String>()
                 func look() {
                     if let wrong = wrong(list) { seen.insert(wrong) }
-                    if up { if let moved = moved(reading, list) { seen.insert(moved) } } else if abs(below(list)) > 0.5 { seen.insert("\(below(list)) from the end") }
+                    if up {
+                        if let now = shown(list).first(where: { $0.id == reading.id })?.at.minY {
+                            if abs(now - reading.at.minY) > 0.5 { seen.insert("\(reading.id) went from \(reading.at.minY) to \(now)") }
+                        } else {
+                            seen.insert("\(reading.id) is gone")
+                        }
+                    } else if abs(below(list)) > 0.5 { seen.insert("\(below(list)) from the end") }
                 }
                 func until(_ what: String, _ done: () -> Bool) async throws {
                     for _ in 0..<400 where !done() { window.layoutIfNeeded(); look(); try await Task.sleep(for: .milliseconds(5)) }
