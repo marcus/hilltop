@@ -4,6 +4,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- Links to GitHub read like names, such as hilltop #12, and the full address is a click or a long press away. Hilltop never visits a link to find its name. Changes to code are easy to tell apart, very long code folds with **Show All**, and code on iPhone and iPad has a Copy button.
 - Hilltop is clearer about where your chats are, on Mac, iPhone and iPad. Signing out of your only device says you’ll need your password to get them back, a username that’s taken offers **Sign In**, and an invitation you already used on another device shows the way to your chats. An invitation opened on an iPad now shows how to get the app.
 - Make text bigger or smaller on the Mac with ⌘+ and ⌘−, or from the View menu. ⌘0 goes back to the usual size. Hilltop remembers it, and what you were reading stays where it was.
 - Mark up a picture before you send it, or one somebody sent, on Mac, iPhone and iPad. Draw, point, number things, or hide what nobody should see. Numbers start a list in your message. Hold still at the end of a rough circle or arrow and it becomes a clean one.
