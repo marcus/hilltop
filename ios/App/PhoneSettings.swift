@@ -84,7 +84,10 @@ struct PhoneSettings: View {
         }) { kind in
             switch kind {
             case .createAccount:
-                PhoneCreateAccountSheet(store: store)
+                PhoneCreateAccountSheet(store: store) { link in
+                    pendingJoinLink = link
+                    deviceSheet = nil
+                }
             case .signIn:
                 PhoneSignInSheet(store: store) { link in
                     pendingJoinLink = link
@@ -117,7 +120,7 @@ struct PhoneSettings: View {
             while store.phase == .loading { try? await Task.sleep(for: .milliseconds(20)) }
             try? await Task.sleep(for: .milliseconds(450))
             switch scene {
-            case "settings-create-account": deviceSheet = .createAccount
+            case "settings-create-account", "settings-name-taken", "settings-name-taken-signin": deviceSheet = .createAccount
             case "settings-signin-merge": deviceSheet = .signIn
             case "settings-add-qr":
                 while store.activePairing == nil { try? await Task.sleep(for: .milliseconds(20)) }

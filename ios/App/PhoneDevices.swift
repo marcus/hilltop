@@ -40,6 +40,13 @@ struct PhoneDevicesSection: View {
             if store.isSignedIn { signedIn } else { signedOut }
         }
         .onChange(of: store.isSignedIn) { confirmingSignOut = false }
+        #if DEBUG
+        .task {
+            guard ["settings-devices-out", "settings-signout", "settings-signout-one"].contains(ProcessInfo.processInfo.environment["HILLTOP_SCENE"]) else { return }
+            try? await Task.sleep(for: .seconds(1)); Scenes.showEndOfForm()
+            try? await Task.sleep(for: .seconds(1)); if store.isSignedIn { confirmingSignOut = true }
+        }
+        #endif
         .task(id: store.account.signedIn) {
             if store.account.signedIn {
                 await store.refreshDevices()
@@ -52,7 +59,7 @@ struct PhoneDevicesSection: View {
 
     private var signedOut: some View {
         Section("Devices") {
-            Text("Use Hilltop on your Mac and iPhone with the same chats.")
+            Text(store.devicesIntroduction)
             Button("Sign In") { open(.signIn) }.foregroundStyle(Color(theme.accent))
             Button("Create Account") { open(.createAccount) }.foregroundStyle(Color(theme.accent))
             problem
@@ -93,7 +100,7 @@ struct PhoneDevicesSection: View {
                     Button("Sign Out", role: .destructive) { Task { _ = await store.signOut() } }
                     Button("Cancel", role: .cancel) {}
                 } message: {
-                    Text("Your chats stay on your other devices and are removed from this \(Self.here). You don’t need a password, and this works offline.")
+                    Text(store.signOutExplanation)
                 }
             Button("Delete Account…") { open(.deleteAccount) }.foregroundStyle(Color(theme.alert))
         }
@@ -203,6 +210,7 @@ struct PhoneCreateAccountSheet: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     @Bindable var store: ChatStore
+    var onJoinLink: ((String) -> Void)?
 
     @State private var username = ""
     @State private var password = ""
@@ -212,8 +220,23 @@ struct PhoneCreateAccountSheet: View {
     @State private var emailNeedsRetry = false
     @State private var code = ""
     @State private var unavailableNote: String?
+    @State private var usernameTaken = false
+    @State private var signingIn = false
+    #if DEBUG
+    private var scene: String { ProcessInfo.processInfo.environment["HILLTOP_SCENE"] ?? "" }
+    #endif
 
     var body: some View {
+        if signingIn { PhoneSignInSheet(store: store, username: username, onJoinLink: onJoinLink) } else { creating }
+    }
+
+    private func nameProblem(_ words: String) -> some View { Text(words).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
+    private var signInInstead: some View {
+        Button { store.accountProblem = nil; signingIn = true } label: { Text("Sign In").frame(minHeight: 44).contentShape(Rectangle()) }
+            .buttonStyle(.borderless).foregroundStyle(Color(theme.accent))
+    }
+
+    private var creating: some View {
         NavigationStack {
             Form {
                 Group {
@@ -287,6 +310,15 @@ struct PhoneCreateAccountSheet: View {
                                 .autocorrectionDisabled()
                                 .textContentType(.username)
                                 .foregroundStyle(Color(theme.ink))
+                                .onChange(of: username) { usernameTaken = false; store.accountProblem = nil }
+                            // Under the name it is about, and gone as soon as you change it.
+                            if usernameTaken, let problem = store.accountProblem {
+                                // Beside each other, or one above the other when the text is large.
+                                ViewThatFits(in: .horizontal) {
+                                    HStack(spacing: 8) { nameProblem(problem).lineLimit(1); Spacer(minLength: 0); signInInstead }
+                                    VStack(alignment: .leading, spacing: 0) { nameProblem(problem); signInInstead }
+                                }
+                            }
                             PhonePasswordField(label: "Password", text: $password, revealed: $revealPassword, contentType: .newPassword, onGenerate: {})
                         }
                         Section {
@@ -300,7 +332,7 @@ struct PhoneCreateAccountSheet: View {
                             Text("Add an email to recover your chats if you forget your password. Skip it if you only want your devices and password to hold the key.")
                                 .foregroundStyle(Color(theme.secondary))
                         }
-                        if let problem = store.accountProblem {
+                        if !usernameTaken, let problem = store.accountProblem {
                             Section { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
                         }
                         let canCreate = !store.accountBusy && !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty
@@ -314,6 +346,7 @@ struct PhoneCreateAccountSheet: View {
                                     case .accountCreatedEmailFailed(let address, _):
                                         email = address
                                         emailNeedsRetry = true
+                                    case .usernameTaken: usernameTaken = true
                                     case .failed: break
                                     }
                                 }
@@ -330,6 +363,14 @@ struct PhoneCreateAccountSheet: View {
             .background(Color(theme.sidebar)).modifier(SolidEdges(page: Color(theme.sidebar)))
             .navigationTitle(verificationEmail != nil ? "Confirm Email" : emailNeedsRetry ? "Recovery Email" : "Create Account")
             .navigationBarTitleDisplayMode(.inline)
+            #if DEBUG
+            .task {
+                guard scene.hasPrefix("settings-name-taken") else { return }
+                username = "robin"; password = "made up"
+                if await store.createAccount(username: username, password: password) == .usernameTaken { usernameTaken = true }
+                if scene == "settings-name-taken-signin" { try? await Task.sleep(for: .seconds(1)); store.accountProblem = nil; signingIn = true }
+            }
+            #endif
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Close", systemImage: "xmark", role: .close) { dismiss() }.tint(Color(theme.ink))
@@ -349,15 +390,16 @@ struct PhoneSignInSheet: View {
 
     private enum Mode { case password, qr, forgot }
     @State private var mode: Mode
-    @State private var username = ""
+    @State private var username: String
     @State private var password = ""
     @State private var revealPassword = false
     @State private var pairingURL = ""
 
-    init(store: ChatStore, startsWithPairing: Bool = false, onJoinLink: ((String) -> Void)? = nil) {
+    init(store: ChatStore, startsWithPairing: Bool = false, username: String = "", onJoinLink: ((String) -> Void)? = nil) {
         self.store = store
         self.onJoinLink = onJoinLink
         _mode = State(initialValue: startsWithPairing ? .qr : .password)
+        _username = State(initialValue: username)
     }
 
     var body: some View {
@@ -891,6 +933,7 @@ struct PhoneForgotPasswordSections: View {
                     .foregroundStyle(Color(theme.ink))
             }
         }
+        Section {} footer: { Text(ChatStore.stillSignedIn).font(.secondaryText).foregroundStyle(Color(theme.secondary)) }
         if let problem = store.accountProblem {
             Section { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
         }

@@ -61,7 +61,7 @@ struct DevicesPage: View {
             Button("Sign Out", role: .destructive) { Task { _ = await store.signOut() } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Your chats stay on your other devices and are removed from this Mac. You don’t need a password, and this works offline.")
+            Text(store.signOutExplanation)
         }
         .task(id: store.account.signedIn) {
             if store.account.signedIn {
@@ -89,7 +89,7 @@ struct DevicesPage: View {
 
     @ViewBuilder private var signedOut: some View {
         Image(systemName: "laptopcomputer.and.iphone").resizable().scaledToFit().fontWeight(.light).frame(height: 48).foregroundStyle(Color(theme.secondary)).accessibilityHidden(true)
-        Text("Use Hilltop on your Mac and iPhone with the same chats.")
+        Text(store.devicesIntroduction)
             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
         HStack(spacing: 12) {
             Button("Sign In") { open(.signIn) }
@@ -255,7 +255,7 @@ public struct CreateAccountSheet: View {
     @Bindable var store: ChatStore
     let close: () -> Void
 
-    @State private var username = ""
+    @State private var username: String
     @State private var password = ""
     @State private var revealPassword = false
     @State private var email = ""
@@ -263,13 +263,21 @@ public struct CreateAccountSheet: View {
     @State private var emailNeedsRetry = false
     @State private var code = ""
     @State private var unavailableNote: String?
+    @State private var usernameTaken: Bool
+    @State private var signingIn = false
 
-    public init(store: ChatStore, close: @escaping () -> Void) {
+    public init(store: ChatStore, username: String = "", usernameTaken: Bool = false, close: @escaping () -> Void) {
         self.store = store
         self.close = close
+        _username = State(initialValue: username)
+        _usernameTaken = State(initialValue: usernameTaken)
     }
 
     public var body: some View {
+        if signingIn { SignInSheet(store: store, username: username, close: close) } else { creating }
+    }
+
+    private var creating: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack {
                 Text(verificationEmail != nil ? "Confirm Email" : emailNeedsRetry ? "Recovery Email" : "Create Account")
@@ -350,6 +358,15 @@ public struct CreateAccountSheet: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Username").font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(theme.secondary))
                         MacRoundedInput(label: "robin", text: $username, contentType: .username)
+                            .onChange(of: username) { usernameTaken = false; store.accountProblem = nil }
+                        // Under the name it is about, and gone as soon as you change it.
+                        if usernameTaken, let problem = store.accountProblem {
+                            HStack(spacing: 8) {
+                                Text(problem).font(theme.type.secondaryText).foregroundStyle(Color(theme.alert)).fixedSize(horizontal: false, vertical: true)
+                                Button("Sign In") { store.accountProblem = nil; signingIn = true }
+                                    .buttonStyle(.plain).font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(theme.accent))
+                            }
+                        }
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Password").font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(theme.secondary))
@@ -365,7 +382,7 @@ public struct CreateAccountSheet: View {
                     }
                 }
 
-                if let problem = store.accountProblem {
+                if !usernameTaken, let problem = store.accountProblem {
                     Text(problem)
                         .font(theme.type.secondaryText)
                         .foregroundStyle(Color(theme.alert))
@@ -384,6 +401,7 @@ public struct CreateAccountSheet: View {
                             case .accountCreatedEmailFailed(let address, _):
                                 email = address
                                 emailNeedsRetry = true
+                            case .usernameTaken: usernameTaken = true
                             case .failed: break
                             }
                         }
@@ -410,15 +428,16 @@ public struct SignInSheet: View {
 
     private enum Mode { case password, pair, forgot }
     @State private var mode: Mode
-    @State private var username = ""
+    @State private var username: String
     @State private var password = ""
     @State private var revealPassword = false
     @State private var pairingURL = ""
 
-    public init(store: ChatStore, startsWithPairing: Bool = false, close: @escaping () -> Void) {
+    public init(store: ChatStore, startsWithPairing: Bool = false, username: String = "", close: @escaping () -> Void) {
         self.store = store
         self.close = close
         _mode = State(initialValue: startsWithPairing ? .pair : .password)
+        _username = State(initialValue: username)
     }
 
     public var body: some View {
@@ -1000,6 +1019,10 @@ struct ForgotPasswordContent: View {
                     .fixedSize(horizontal: false, vertical: true)
                 MacRoundedInput(label: "Username or email", text: $identifier)
             }
+            Text(ChatStore.stillSignedIn)
+                .font(theme.type.secondaryText)
+                .foregroundStyle(Color(theme.secondary))
+                .fixedSize(horizontal: false, vertical: true)
 
             if let problem = store.accountProblem {
                 Text(problem).font(theme.type.secondaryText).foregroundStyle(Color(theme.alert))

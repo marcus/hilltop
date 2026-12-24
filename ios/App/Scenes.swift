@@ -1,13 +1,22 @@
 #if DEBUG
-import Foundation
+import UIKit
 
 /// Made-up chats for pictures and checks. `HILLTOP_SCENE` picks one when the app opens.
 enum Scenes {
+    /// Settings is longer than a phone, and its devices are at the end.
+    @MainActor static func showEndOfForm() {
+        func form(in view: UIView) -> UICollectionView? { view as? UICollectionView ?? view.subviews.reversed().lazy.compactMap(form).first }
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        guard let page = window?.rootViewController?.presentedViewController?.view, let list = form(in: page) else { return }
+        // Its height is a guess until the rows have been on screen.
+        for _ in 0..<3 { list.contentOffset.y = list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height; list.layoutIfNeeded() }
+    }
+
     @MainActor static func store(_ scene: String) -> ChatStore {
-        let newcomer = ["welcome", "welcome-removed", "already-use", "already-use-qr", "already-use-signin", "already-use-forgot", "join", "device-link-join", "link"].contains(scene)
+        let newcomer = ["welcome", "welcome-removed", "already-use", "already-use-qr", "already-use-signin", "already-use-forgot", "join", "device-link-join", "link", "link-used"].contains(scene)
         let source: SampleSource
         switch scene {
-        case "welcome", "welcome-removed", "already-use", "already-use-qr", "already-use-signin", "already-use-forgot", "join", "device-link-join", "link": source = SampleSource()
+        case "welcome", "welcome-removed", "already-use", "already-use-qr", "already-use-signin", "already-use-forgot", "join", "device-link-join", "link", "link-used": source = SampleSource()
         case "long", "long-info", "crowded-replies": source = long()
         case "many": source = many()
         case "sharing", "picture", "waiting", "adding", "markup", "markup-numbers", "markup-back": source = Sample.sharing(corner: art.corner, three: art.three)
@@ -47,13 +56,13 @@ enum Scenes {
             case "settings-name-long":
                 try? await source.setName("Maximiliana Alexandrina Montgomery-Rodriguez of Tiny Kart Cup")
                 await store.refreshProfile()
-            case "settings-devices-in", "settings-devices-long", "settings-devices-noemail", "settings-devices-one", "settings-devices-new", "settings-devices-offline", "settings-remove-device", "settings-change-password", "settings-recovery-email", "settings-delete-account":
+            case "settings-devices-in", "settings-devices-long", "settings-devices-noemail", "settings-devices-one", "settings-signout-one", "settings-signout", "settings-devices-new", "settings-devices-offline", "settings-remove-device", "settings-change-password", "settings-recovery-email", "settings-delete-account":
                 let devices = [
                     DeviceInfo(id: "dev-iphone", name: "Sam’s \(PhoneDevicesSection.here)", kind: LocalDevice.current().kind, lastSeenAt: Sample.now.milliseconds, current: true),
                     DeviceInfo(id: "dev-mac", name: "Sam’s MacBook Pro", kind: "mac", lastSeenAt: Sample.now.milliseconds - 1_800_000),
                     DeviceInfo(id: "dev-linux", name: scene == "settings-devices-long" ? "The very old laptop that lives on the workbench beside the 3D printer" : "Workshop desktop", kind: "linux", lastSeenAt: Sample.now.milliseconds - 86_400_000 * 2),
                 ]
-                await source.configureAccount(username: "sam", email: scene == "settings-devices-noemail" ? nil : "sam@example.org", emailEnabled: true, devices: scene == "settings-devices-one" ? [devices[0]] : devices)
+                await source.configureAccount(username: "sam", email: scene == "settings-devices-noemail" ? nil : "sam@example.org", emailEnabled: true, devices: scene.hasSuffix("-one") ? [devices[0]] : devices)
                 await store.refreshAccount()
                 if scene == "settings-devices-new" { store.deviceNotice = "New device added: Workshop desktop." }
                 if scene == "settings-devices-offline" {
@@ -76,6 +85,8 @@ enum Scenes {
             case "device-link-join": await store.open(link: Sample.deviceLink)
             case "device-link": store.show("kart"); _ = await store.makeDeviceLink(for: "kart"); store.showsInfo = true
             case "duplicate-names": store.show("dup")
+            case "link-used", "link-used-chats": await source.use(link: Sample.link); await store.open(link: Sample.link)
+            case "settings-name-taken", "settings-name-taken-signin": await source.take(username: "robin")
             case "link": store.joining = .init(link: "")
             case "new": store.beginStarting()
             case "empty", "tweet": store.show("editor")

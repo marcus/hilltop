@@ -367,6 +367,7 @@ private struct PhoneAlreadyUse: View {
                                 ready: !store.accountBusy && resetCode.trimmingCharacters(in: .whitespacesAndNewlines).count == 6 && !resetPassword.isEmpty) {
                             Task { _ = await store.finishPasswordReset(identifier: resetIdentifier, code: resetCode, newPassword: resetPassword) }
                         }
+                        stillSignedIn
                     } else {
                         Text("Enter your username or email to get a 6\u{2011}digit reset code.")
                             .font(.secondaryText)
@@ -379,6 +380,7 @@ private struct PhoneAlreadyUse: View {
                                 ready: !store.accountBusy && !resetIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
                             Task { if await store.startPasswordReset(identifier: resetIdentifier) { resetCodeSent = true } }
                         }
+                        stillSignedIn
                     }
                 }
             }
@@ -391,6 +393,10 @@ private struct PhoneAlreadyUse: View {
         .onDisappear {
             store.cancelPairingJoin()
         }
+    }
+
+    private var stillSignedIn: some View {
+        Text(ChatStore.stillSignedIn).font(.secondaryText).foregroundStyle(Color(theme.secondary)).multilineTextAlignment(.center).padding(.top, 4)
     }
 
     private func pair(with raw: String) {
@@ -434,14 +440,21 @@ private struct Join: View {
             }
             .task { if !ownDevice && !named { focused = true } }
         } else {
-            Welcome(title: "Join with a Link", problem: joining.problem) {
+            Welcome(title: "Join with a Link", problem: joining.used ? nil : joining.problem) {
                 if joining.busy {
                     ProgressView().controlSize(.large).frame(minHeight: 50).accessibilityLabel("Opening the invitation")
                 } else {
                     Entry(label: "Paste your link", text: $pasted).textContentType(.URL).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                         .submitLabel(.go).focused($focused).onSubmit(open)
                         .onChange(of: pasted) { _, text in if ChatStore.isWhole(text) { open() } }
-                    if !joining.link.isEmpty, pasted.isEmpty {
+                    if joining.used, pasted.isEmpty {
+                        if let problem = joining.problem { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)).multilineTextAlignment(.center) }
+                        // The invitation may have been opened by the same person on another device, who only needs to sign in here.
+                        if !store.isSignedIn {
+                            Text("Was that you, on another device?").font(.control).foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center).padding(.top, 8)
+                            Proceed(title: "I Already Use Hilltop", ready: true) { store.alreadyUse() }
+                        }
+                    } else if !joining.link.isEmpty, pasted.isEmpty {
                         Proceed(title: "Try Again", ready: true) { Task { await store.open(link: joining.link) } }
                     } else if pasted.isEmpty {
                         // The system's own, so iOS doesn't ask whether Hilltop may look at what was copied.
