@@ -24,16 +24,17 @@ struct InfoPanel: View {
                 Spacer(minLength: 0)
                 ToolButton("Close Chat Info", symbol: "xmark") { store.showsInfo = false }
             }
-            .padding(.leading, 20).padding(.trailing, 12).padding(.top, 16).padding(.bottom, 16)
+            .padding(.leading, 20).padding(.trailing, 12).padding(.top, 16)
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 20) {
                     members
                     if !links.isEmpty { invitations }
                 }
-                .padding(.horizontal, 20).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20).padding(.vertical, SoftEdge.height).frame(maxWidth: .infinity, alignment: .leading)
             }
+            .overlay(alignment: .top) { SoftEdge(.top) }.overlay(alignment: .bottom) { SoftEdge(.bottom) }
             if chat.isActive {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 12) {
                     if chat.canPauseAgents { PauseAgents(store: store, chat: chat) }
                     notifications
                     if canUseOnAnotherDevice { useOnAnotherDevice }
@@ -46,7 +47,7 @@ struct InfoPanel: View {
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 20).padding(.vertical, 16)
+                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 16)
             }
         }
         .background(Color(theme.sidebar), in: RoundedRectangle(cornerRadius: 20, style: .continuous))

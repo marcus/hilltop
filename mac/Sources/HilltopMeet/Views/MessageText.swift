@@ -6,14 +6,11 @@ struct MessageText: View {
     let text: String
     let names: [String]
 
-    @Environment(\.inThread) private var thread
     #if os(macOS)
     private var scale: CGFloat { theme.type.scale }
     #else
     @ScaledMetric private var scale: CGFloat = 1
     #endif
-    /// In a thread there is no reply arrow, only the button for reacting.
-    private var beside: CGFloat { thread == nil ? Metrics.beside * 2 : Metrics.beside }
 
     var body: some View {
         let blocks = MessageBlock.parse(text)
@@ -46,8 +43,8 @@ struct MessageText: View {
                             }.padding(.leading, CGFloat(item.depth) * 16 * scale)
                         }
                     }
-                case .code(let code, let language): CodeBlock(code: code, language: language).padding(.trailing, beside)
-                case .table(let table) where table.cells > MessageBlock.mostCells: CodeBlock(code: table.typed, language: "text").padding(.trailing, beside)
+                case .code(let code, let language): CodeBlock(code: code, language: language)
+                case .table(let table) where table.cells > MessageBlock.mostCells: CodeBlock(code: table.typed, language: "text")
                 case .table(let table): MessageTable(table: table, names: names)
                 }
             }
@@ -120,13 +117,28 @@ struct CodeBlock: View {
         .background(Color(theme.code), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(alignment: .topTrailing) {
             if hovering || copied {
-                ToolButton(copied ? "Copied" : "Copy Code", symbol: copied ? "checkmark" : "doc.on.doc") { Clipboard.copy(code); copied = true }
+                let label = copied ? "Copied" : "Copy Code"
+                ToolButton(label, symbol: copied ? "checkmark" : "doc.on.doc") { Clipboard.copy(code); copied = true }
+                    #if os(macOS)
+                    .overlay { Label(text: label).allowsHitTesting(false).accessibilityHidden(true) }
+                    #endif
                     .background(Color(theme.code), in: Circle()).padding(3)
             }
         }
+        // The button for reacting goes beside the last line.
+        .alignmentGuide(.lastTextBaseline) { $0.height - 12 }
         .onHover { hovering = $0 }
         .task(id: copied) { if copied { try? await Task.sleep(for: .seconds(1.5)); copied = false } }
     }
+
+    #if os(macOS)
+    /// The code scrolls in a view of the system's own, which keeps the button's label from showing. This one is above it.
+    private struct Label: NSViewRepresentable {
+        let text: String
+        func makeNSView(context: Context) -> NSView { NSView() }
+        func updateNSView(_ view: NSView, context: Context) { view.toolTip = text }
+    }
+    #endif
 
     /// On its own, so pointing at the code doesn't color it again.
     private struct Coloring: View {

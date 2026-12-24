@@ -12,20 +12,24 @@ struct ThreadPanel: View {
     @FocusState private var resizing: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
+        // The replies go by under the title.
+        ZStack(alignment: .top) {
+            VStack(spacing: 0) {
+                // Code in the box lies on the box, so it keeps its usual color.
+                Transcript(store: store, chat: chat, thread: thread, topInset: header - 8).padding(.top, 8).padding(.bottom, chat.isActive ? 0 : 12).environment(\.theme, theme.onPanel)
+                if chat.isActive { Composer(store: store, chat: chat, thread: thread) }
+            }
+            .id(thread).environment(\.inThread, thread)
             HStack(spacing: 6) {
                 Text("Thread").font(theme.type.panelTitle).foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 // With no message box to take Esc, the button does.
                 ToolButton("Close Thread", symbol: "xmark") { store.closeThread() }.keyboardShortcut(chat.isActive || store.viewing != nil ? nil : .cancelAction)
             }
-            .padding(.leading, Metrics.threadSide).padding(.trailing, 12).padding(.top, 12).padding(.bottom, 4)
-            VStack(spacing: 0) {
-                // Code in the box lies on the box, so it keeps its usual color.
-                Transcript(store: store, chat: chat, thread: thread).padding(.bottom, chat.isActive ? 0 : 12).environment(\.theme, theme.onPanel)
-                if chat.isActive { Composer(store: store, chat: chat, thread: thread) }
+            .padding(.leading, Metrics.threadSide).padding(.trailing, 12).padding(.top, 8).frame(height: header)
+            .background(alignment: .top) {
+                SoftEdge(.top, solid: header - 4).clipShape(UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20, style: .continuous))
             }
-            .id(thread).environment(\.inThread, thread)
         }
         .frame(maxHeight: .infinity)
         .background(Color(theme.sidebar), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -37,6 +41,7 @@ struct ThreadPanel: View {
         }
         .accessibilityElement(children: .contain).accessibilityLabel("Thread")
     }
+    private var header: CGFloat { max(44, (theme.type.chrome * 24).rounded(.up) + 16) }
     private var divider: some View {
         let width = bounds.fit(store.keep.threadWidth)
         return Capsule()
@@ -67,6 +72,24 @@ struct ThreadPanel: View {
             .accessibilityAdjustableAction { direction in
                 store.keep.threadWidth = bounds.fit(width + (direction == .increment ? 24 : -24))
             }
+    }
+}
+
+/// Where rows go out of sight in a panel. They fade into it, and nothing ends at a hard line.
+struct SoftEdge: View {
+    static let height: CGFloat = 16
+    @Environment(\.theme) private var theme
+    let edge: VerticalEdge, solid: CGFloat
+    init(_ edge: VerticalEdge, solid: CGFloat = 0) { self.edge = edge; self.solid = solid }
+
+    var body: some View {
+        let color = Color(theme.sidebar)
+        VStack(spacing: 0) {
+            if edge == .top { color.frame(height: solid) }
+            LinearGradient(colors: [color, color.opacity(0)], startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top).frame(height: Self.height)
+            if edge == .bottom { color.frame(height: solid) }
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
