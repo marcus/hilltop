@@ -303,83 +303,90 @@ struct PhoneSignInSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Group {
-                    if mode == .forgot {
-                        PhoneForgotPasswordSections(store: store, onDone: { dismiss() }, onBack: { mode = .password })
-                    } else {
-                        Section {
-                            Picker("Method", selection: $mode) {
-                                Text("Password").tag(Mode.password)
-                                Text("Scan QR Code").tag(Mode.qr)
-                            }
-                            .pickerStyle(.segmented)
-                            .labelsHidden()
-                        }
-
-                        if mode == .password {
-                            Section {
-                                TextField("Username", text: $username, prompt: Text("Username").foregroundStyle(Color(theme.secondary)))
-                                    .textInputAutocapitalization(.never)
-                                    .autocorrectionDisabled()
-                                    .textContentType(.username)
-                                    .foregroundStyle(Color(theme.ink))
-                                PhonePasswordField(label: "Password", text: $password, revealed: $revealPassword)
-                            }
-                            if let problem = store.accountProblem {
-                                Section { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
-                            }
-                            let canSignIn = !store.accountBusy && !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty
-                            Section {
-                                Button(store.accountBusy ? "Signing In…" : store.signInButtonTitle) {
-                                    Task { if await store.signIn(username: username, password: password) { dismiss() } }
-                                }
-                                .buttonStyle(AccountAction()).disabled(!canSignIn)
-                                Button("Forgot Password?") { store.accountProblem = nil; mode = .forgot }
-                                    .foregroundStyle(Color(theme.secondary))
-                                    .frame(minHeight: 44)
-                            }
+            ScrollViewReader { page in
+                Form {
+                    Group {
+                        if mode == .forgot {
+                            PhoneForgotPasswordSections(store: store, onDone: { dismiss() }, onBack: { mode = .password })
                         } else {
-                            if store.pairingJoinInFlight {
-                                Section {
-                                    HStack(spacing: 12) {
-                                        ProgressView()
-                                        Text("Waiting for approval on your other device…")
-                                            .foregroundStyle(Color(theme.secondary))
-                                    }
-                                    .padding(.vertical, 8)
-                                    Button("Cancel") {
-                                        store.cancelPairingJoin()
-                                    }
-                                    .foregroundStyle(Color(theme.secondary))
-                                    .frame(minHeight: 44)
+                            Section {
+                                Picker("Method", selection: $mode) {
+                                    Text("Password").tag(Mode.password)
+                                    Text("Scan QR Code").tag(Mode.qr)
                                 }
-                            } else {
+                                .pickerStyle(.segmented)
+                                .labelsHidden()
+                            }
+
+                            if mode == .password {
                                 Section {
-                                    PhoneQRScanner { scanned in pair(with: scanned) }
-                                        .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
-                                } footer: { Text(ChatStore.whereTheCodeIs).font(.secondaryText).foregroundStyle(Color(theme.secondary)) }
-                                let canConnect = !store.accountBusy && !pairingURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                Section {
-                                    TextField("Paste pairing link", text: $pairingURL, prompt: Text("Paste pairing link").foregroundStyle(Color(theme.secondary)))
+                                    TextField("Username", text: $username, prompt: Text("Username").foregroundStyle(Color(theme.secondary)))
                                         .textInputAutocapitalization(.never)
                                         .autocorrectionDisabled()
-                                        .textContentType(.URL)
-                                        .keyboardType(.URL)
+                                        .textContentType(.username)
                                         .foregroundStyle(Color(theme.ink))
-                                    Button(store.signInButtonTitle) { pair(with: pairingURL) }
-                                        .buttonStyle(AccountAction()).disabled(!canConnect)
+                                    PhonePasswordField(label: "Password", text: $password, revealed: $revealPassword)
                                 }
-                            }
-                            if let problem = store.accountProblem {
-                                Section { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
+                                if let problem = store.accountProblem {
+                                    Section { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
+                                }
+                                let canSignIn = !store.accountBusy && !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty
+                                Section {
+                                    Button(store.accountBusy ? "Signing In…" : store.signInButtonTitle) {
+                                        Task { if await store.signIn(username: username, password: password) { dismiss() } }
+                                    }
+                                    .buttonStyle(AccountAction()).disabled(!canSignIn)
+                                    Button("Forgot Password?") { store.accountProblem = nil; mode = .forgot }
+                                        .foregroundStyle(Color(theme.secondary))
+                                        .frame(minHeight: 44)
+                                }
+                            } else {
+                                // Above the camera, which fills a small iPhone when the text is large.
+                                if let problem = store.accountProblem {
+                                    Section { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }.id("problem")
+                                }
+                                if store.pairingJoinInFlight {
+                                    Section {
+                                        HStack(spacing: 12) {
+                                            ProgressView()
+                                            Text("Waiting for approval on your other device…")
+                                                .foregroundStyle(Color(theme.secondary))
+                                        }
+                                        .padding(.vertical, 8)
+                                        Button("Cancel") {
+                                            store.cancelPairingJoin()
+                                        }
+                                        .foregroundStyle(Color(theme.secondary))
+                                        .frame(minHeight: 44)
+                                    }
+                                } else {
+                                    Section {
+                                        PhoneQRScanner { scanned in pair(with: scanned) }
+                                            .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                                    } footer: { Text(ChatStore.whereTheCodeIs).font(.secondaryText).foregroundStyle(Color(theme.secondary)) }
+                                    let canConnect = !store.accountBusy && !pairingURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                    Section {
+                                        TextField("Paste pairing link", text: $pairingURL, prompt: Text("Paste pairing link").foregroundStyle(Color(theme.secondary)))
+                                            .textInputAutocapitalization(.never)
+                                            .autocorrectionDisabled()
+                                            .textContentType(.URL)
+                                            .keyboardType(.URL)
+                                            .foregroundStyle(Color(theme.ink))
+                                        Button(store.signInButtonTitle) { pair(with: pairingURL) }
+                                            .buttonStyle(AccountAction()).disabled(!canConnect)
+                                    }
+                                }
                             }
                         }
                     }
+                    .foregroundStyle(Color(theme.ink))
+                    .listRowBackground(Color(theme.field))
+                    .listRowSeparatorTint(Color(theme.outline).opacity(0.5))
                 }
-                .foregroundStyle(Color(theme.ink))
-                .listRowBackground(Color(theme.field))
-                .listRowSeparatorTint(Color(theme.outline).opacity(0.5))
+                // A pasted link is further down than the words about it.
+                .onChange(of: store.accountProblem) { _, problem in
+                    if problem != nil, mode == .qr { Task { page.scrollTo("problem") } }
+                }
             }
             .scrollContentBackground(.hidden)
             .background(Color(theme.sidebar)).modifier(SolidEdges(page: Color(theme.sidebar)))
