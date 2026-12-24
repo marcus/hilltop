@@ -69,8 +69,7 @@ struct SettingsProof: App {
             }
             try await Task.sleep(for: .milliseconds(300))
             try await both("general")
-            store.shareMenu = false; try await both("general-share-off")
-            store.shareMenu = true; try await both("general-share-on")
+            store.shareMenu = false; try await both("general-share-off"); store.shareMenu = true
             store.draftMyName("Sam @ Tiny Kart"); await store.useMyName()
             try await both("name-refused")
             store.draftMyName("Maximiliana Alexandrina Montgomery-Rodriguez of Tiny Kart Cup"); await store.useMyName()

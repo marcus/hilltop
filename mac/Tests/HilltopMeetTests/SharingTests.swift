@@ -58,6 +58,8 @@ import XCTest
         all = await made(item([provider("See https://example.org/a")])); XCTAssertEqual(all, ["words See https://example.org/a"])
         all = await made(item([], says: "Selected words")); XCTAssertEqual(all, ["words Selected words"])
         all = await made(item([provider(try file("a.txt", "a"))])); XCTAssertEqual(all, ["file a.txt"])
+        all = await made(item([provider(try file("a.txt", "a"))], says: "Lap times")); XCTAssertEqual(all, ["file a.txt", "words Lap times"])
+        all = await made(item([provider(URL(string: "https://example.org/a")!)], says: "A page")); XCTAssertEqual(all, ["link https://example.org/a"])
         let picture = NSItemProvider()
         picture.registerDataRepresentation(forTypeIdentifier: UTType.png.identifier, visibility: .all) { $0(Data(), nil); return nil }
         picture.registerObject(NSURL(string: "https://example.org/a.png")!, visibility: .all)

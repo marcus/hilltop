@@ -24,7 +24,15 @@ import Observation
     /// The same each time you press Send, so pressing it again after trouble never sends it twice.
     private let id = Message.makeID()
 
-    public init(source: any ShareSource) { self.source = source; store = ChatStore(source: source) }
+    public init(source: any ShareSource) { Self.tidy(); self.source = source; store = ChatStore(source: source) }
+
+    /// Copies left behind when the other app quit with the sheet still open. Another sheet may be open now, so only old ones go.
+    private static func tidy() {
+        let files = FileManager.default
+        for old in (try? files.contentsOfDirectory(at: files.temporaryDirectory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] where old.lastPathComponent.hasPrefix("Hilltop-") {
+            if let made = try? old.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, made.timeIntervalSinceNow < -86_400 { try? files.removeItem(at: old) }
+        }
+    }
 
     var words: String {
         get { store.keep.drafts[Self.place] ?? "" }
@@ -49,7 +57,11 @@ import Observation
             // With one chat there is nothing to pick.
             if chats.count == 1 { chat = chats[0].id }
             phase = chats.isEmpty ? .nowhere : .ready
-        } catch { phase = .failed(ChatProblem.of(error).message) }
+        } catch {
+            let problem = ChatProblem.of(error)
+            // The command is there, but a Mac's sandbox opens it only in the Applications folder.
+            phase = .failed(problem.code == "no_command" ? "To share with Hilltop, drag it to the Applications folder in Finder." : problem.message)
+        }
     }
 
     public func take(_ items: [NSExtensionItem]) async { take(await Shared.all(in: items)) }

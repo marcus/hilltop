@@ -24,6 +24,7 @@ import SwiftUI
         let host = NSHostingView(rootView: ShareView(sharing: sharing, cancel: { [weak self] in self?.cancel() }, send: { [weak self] in self?.send() }))
         host.sizingOptions = []
         host.frame = NSRect(origin: .zero, size: Self.size)
+        host.autoresizingMask = [.width, .height]
         view = host
         preferredContentSize = Self.size
         grow()

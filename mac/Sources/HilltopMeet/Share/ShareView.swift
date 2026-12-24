@@ -98,6 +98,9 @@ private struct ShareSheet: View {
                 .padding(.horizontal, 16).padding(.top, 12).accessibilityElement(children: .combine).accessibilityLabel("Link, \(address.printable())")
             }
             PlainField(label: "Message", text: $sharing.words, axis: .vertical).font(theme.type.message).lineLimit(1...5).focused($focus, equals: .words)
+                #if os(macOS)
+                .onSubmit { if sharing.canSend { send() } }
+                #endif
                 .padding(.horizontal, 16).padding(.vertical, 12)
         }
         .background(Color(theme.field), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -128,7 +131,20 @@ private struct ShareSheet: View {
                 let next = at.map { min(max($0 + (way == .up ? -1 : 1), 0), all.count - 1) } ?? 0
                 sharing.chat = all[next].id; proxy.scrollTo(all[next].id)
             }
-            .defaultFocus($focus, .chats)
+            // The window would start in the first field, and again after Mark Up.
+            .task(id: sharing.store.marking == nil) {
+                try? await Task.sleep(for: .milliseconds(100))
+                if sharing.store.marking == nil { focus = .chats }
+            }
+            .onKeyPress(.tab) {
+                focus = .words
+                // AppKit selects everything in the field, and the next key would replace what was shared.
+                Task {
+                    let editor = NSApp.windows.lazy.compactMap { $0.firstResponder as? NSTextView }.first
+                    editor?.setSelectedRange(NSRange(location: editor?.string.utf16.count ?? 0, length: 0))
+                }
+                return .handled
+            }
             #endif
             .accessibilityElement(children: .contain).accessibilityLabel("Chats")
             // Chats fade out where they meet what stays put, instead of being cut.

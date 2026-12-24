@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import UniformTypeIdentifiers
 
 /// One thing that another app shared.
@@ -13,8 +13,10 @@ enum Shared: Sendable {
         let asked = items.flatMap { $0.attachments ?? [] }.compactMap(Shared.ask)
         var found: [Shared] = []
         for ask in asked { if let one = await ask.value { found.append(one) } }
-        // A page brings its title here, and selected words can come twice. It counts when there is nothing else.
-        if found.isEmpty { found = items.compactMap { $0.attributedContentText?.string }.filter { !$0.allSatisfy(\.isWhitespace) }.map(Shared.words) }
+        // Words that came with files are here. A page brings its title, which its address says well enough, and selected words can come twice.
+        if !found.contains(where: { if case .link = $0 { true } else { false } }) {
+            found += items.compactMap { $0.attributedContentText?.string }.compactMap(made)
+        }
         return found
     }
 
@@ -28,6 +30,8 @@ enum Shared: Sendable {
         #endif
         // One that shows in a chat as it is, if there is a choice. An iPhone's own format has to be made into another first.
         let picture = types.first { [.jpeg, .png, .gif, .webP].contains($0) } ?? has(.image)
+        // No format at all: the other app gave a picture from its memory, such as a screenshot that was never saved.
+        if picture == .image { return Task { await image(item).map { .item(.picture($0)) } } }
         if let form = picture ?? has(.audiovisualContent) { return ready(item, form) }
         // On an iPhone a file comes with a name for what is in it, so a text file is a file and selected words are words.
         if has(.fileURL) != nil, let form = types.first(where: { $0.conforms(to: .data) && !$0.conforms(to: .url) }) { return ready(item, form) }
@@ -46,6 +50,18 @@ enum Shared: Sendable {
         if text.isEmpty { return nil }
         if !text.contains(where: \.isWhitespace), ["http", "https"].contains(URL(string: text)?.scheme?.lowercased()) { return .link(text) }
         return .words(text)
+    }
+    @MainActor private static func image(_ item: NSItemProvider) async -> Data? {
+        await withCheckedContinuation { done in
+            item.loadItem(forTypeIdentifier: UTType.image.identifier) { thing, _ in
+                #if os(macOS)
+                let drawn = (thing as? NSImage)?.tiffRepresentation
+                #else
+                let drawn = (thing as? UIImage)?.pngData()
+                #endif
+                done.resume(returning: drawn ?? thing as? Data ?? (thing as? URL).flatMap { try? Data(contentsOf: $0) })
+            }
+        }
     }
     @MainActor private static func address(_ item: NSItemProvider) async -> URL? {
         await withCheckedContinuation { done in _ = item.loadObject(ofClass: URL.self) { url, _ in done.resume(returning: url) } }

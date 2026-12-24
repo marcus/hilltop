@@ -224,10 +224,11 @@ private struct General: View {
         You(store: store)
         AppearanceChoice(choice: Bindable(store).keep.appearance).padding(.top, 28)
         Group {
-            if let on = store.shareMenu {
+            // Once it's on there is nothing left to do here.
+            if store.shareMenu == false {
                 SettingsRow(title: "Share menu") {
-                    Text(on ? "On" : "Off").foregroundStyle(Color(theme.secondary))
-                    Button(on ? "Open System Settings" : "Turn On…") { ShareMenu.openSettings() }
+                    Text("Off").foregroundStyle(Color(theme.secondary))
+                    Button("Turn On…") { ShareMenu.openSettings() }
                 }
                 .padding(.top, 24)
             }
