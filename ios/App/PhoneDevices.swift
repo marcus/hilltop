@@ -8,7 +8,6 @@ struct PhoneDevicesSection: View {
     @Bindable var store: ChatStore
 
     enum SheetKind: Identifiable, Equatable {
-        case createAccount
         case signIn
         case addDevice
         case removeDevice(DeviceInfo)
@@ -18,7 +17,6 @@ struct PhoneDevicesSection: View {
 
         var id: String {
             switch self {
-            case .createAccount: "createAccount"
             case .signIn: "signIn"
             case .addDevice: "addDevice"
             case .removeDevice(let d): "remove-\(d.id)"
@@ -44,7 +42,7 @@ struct PhoneDevicesSection: View {
         .task {
             guard ["settings-devices-out", "settings-signout", "settings-signout-one"].contains(ProcessInfo.processInfo.environment["HILLTOP_SCENE"]) else { return }
             try? await Task.sleep(for: .seconds(1)); Scenes.showEndOfForm()
-            try? await Task.sleep(for: .seconds(1)); if store.isSignedIn { confirmingSignOut = true }
+            try? await Task.sleep(for: .seconds(4)); if store.isSignedIn { confirmingSignOut = true }
         }
         #endif
         .task(id: store.account.signedIn) {
@@ -60,8 +58,8 @@ struct PhoneDevicesSection: View {
     private var signedOut: some View {
         Section("Devices") {
             Text(store.devicesIntroduction)
+            Button("Add a Device") { open(.addDevice) }.foregroundStyle(Color(theme.accent))
             Button("Sign In") { open(.signIn) }.foregroundStyle(Color(theme.accent))
-            Button("Create Account") { open(.createAccount) }.foregroundStyle(Color(theme.accent))
             problem
         }
     }
@@ -204,155 +202,49 @@ private struct AccountAction: ButtonStyle {
     }
 }
 
-// MARK: - Create Account Sheet
+// MARK: - Username and Password, Once
 
-struct PhoneCreateAccountSheet: View {
+/// The first step of **Add a Device** without an account.
+private struct PhoneChooseUsername: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     @Bindable var store: ChatStore
-    var onJoinLink: ((String) -> Void)?
+    @Binding var username: String
+    let signIn: () -> Void
 
-    @State private var username = ""
     @State private var password = ""
     @State private var revealPassword = false
-    @State private var email = ""
-    @State private var verificationEmail: String?
-    @State private var emailNeedsRetry = false
-    @State private var code = ""
-    @State private var unavailableNote: String?
-    @State private var usernameTaken = false
-    @State private var signingIn = false
-    #if DEBUG
-    private var scene: String { ProcessInfo.processInfo.environment["HILLTOP_SCENE"] ?? "" }
-    #endif
+    @State private var taken = false
 
     var body: some View {
-        if signingIn { PhoneSignInSheet(store: store, username: username, onJoinLink: onJoinLink) } else { creating }
-    }
-
-    private func nameProblem(_ words: String) -> some View { Text(words).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
-    private var signInInstead: some View {
-        Button { store.accountProblem = nil; signingIn = true } label: { Text("Sign In").frame(minHeight: 44).contentShape(Rectangle()) }
-            .buttonStyle(.borderless).foregroundStyle(Color(theme.accent))
-    }
-
-    private var creating: some View {
         NavigationStack {
             Form {
                 Group {
-                    if let unavailableNote {
-                        Section {
-                            Text(unavailableNote).foregroundStyle(Color(theme.secondary))
+                    Section {
+                        TextField("Username", text: $username, prompt: Text("Username").foregroundStyle(Color(theme.secondary)))
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .textContentType(.username)
+                            .foregroundStyle(Color(theme.ink))
+                            .onChange(of: username) { taken = false; store.accountProblem = nil }
+                        // The same row says that a name is taken, so nothing moves. Large text puts one above the other.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 8) { note.lineLimit(1); Spacer(minLength: 0); signInInstead }
+                            VStack(alignment: .leading, spacing: 0) { note; signInInstead }
                         }
-                        Section {
-                            Button("Done") { dismiss() }
-                                .fontWeight(.semibold)
-                                .foregroundStyle(Color(theme.accent))
-                                .frame(maxWidth: .infinity, minHeight: 44)
+                        PhonePasswordField(label: "Password", text: $password, revealed: $revealPassword, contentType: .newPassword, onGenerate: {})
+                    } header: {
+                        Text(store.whyAnAccount).font(.secondaryText).foregroundStyle(Color(theme.secondary)).textCase(nil).padding(.bottom, 8)
+                    }
+                    if !taken, let problem = store.accountProblem {
+                        Section { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
+                    }
+                    Section {
+                        Button(store.accountBusy ? "One Moment…" : "Continue") {
+                            Task { taken = await store.createAccount(username: username, password: password) == .usernameTaken }
                         }
-                    } else if let pending = verificationEmail {
-                        Section {
-                            Text("Enter the 6\u{2011}digit code sent to \(pending).")
-                                .font(.secondaryText)
-                                .foregroundStyle(Color(theme.secondary))
-                            TextField("6\u{2011}digit code", text: $code, prompt: Text("6\u{2011}digit code").foregroundStyle(Color(theme.secondary)))
-                                .keyboardType(.numberPad)
-                                .textContentType(.oneTimeCode)
-                                .foregroundStyle(Color(theme.ink))
-                        }
-                        if let problem = store.accountProblem {
-                            Section { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
-                        }
-                        let canConfirm = !store.accountBusy && code.trimmingCharacters(in: .whitespacesAndNewlines).count == 6
-                        Section {
-                            Button(store.accountBusy ? "Checking…" : "Confirm Email") {
-                                Task { if await store.confirmEmail(pending, code: code) { dismiss() } }
-                            }
-                            .buttonStyle(AccountAction()).disabled(!canConfirm)
-                            Button("Skip for Now") { dismiss() }
-                                .foregroundStyle(Color(theme.secondary))
-                                .frame(minHeight: 44)
-                        }
-                    } else if emailNeedsRetry {
-                        Section {
-                            Text("Your account is ready. Fix your email below to add recovery, or skip for now.")
-                                .font(.secondaryText)
-                                .foregroundStyle(Color(theme.secondary))
-                            TextField("robin@example.org", text: $email, prompt: Text("robin@example.org").foregroundStyle(Color(theme.secondary)))
-                                .keyboardType(.emailAddress)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .textContentType(.emailAddress)
-                                .foregroundStyle(Color(theme.ink))
-                        }
-                        if let problem = store.accountProblem {
-                            Section { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
-                        }
-                        let canSend = !store.accountBusy && email.trimmingCharacters(in: .whitespacesAndNewlines).contains("@")
-                        Section {
-                            Button(store.accountBusy ? "Sending…" : "Send Code") {
-                                Task {
-                                    if await store.startAddEmail(email) {
-                                        emailNeedsRetry = false
-                                        verificationEmail = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                                    }
-                                }
-                            }
-                            .buttonStyle(AccountAction()).disabled(!canSend)
-                            Button("Skip for Now") { dismiss() }
-                                .foregroundStyle(Color(theme.secondary))
-                                .frame(minHeight: 44)
-                        }
-                    } else {
-                        Section {
-                            TextField("Username", text: $username, prompt: Text("Username").foregroundStyle(Color(theme.secondary)))
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .textContentType(.username)
-                                .foregroundStyle(Color(theme.ink))
-                                .onChange(of: username) { usernameTaken = false; store.accountProblem = nil }
-                            // Under the name it is about, and gone as soon as you change it.
-                            if usernameTaken, let problem = store.accountProblem {
-                                // Beside each other, or one above the other when the text is large.
-                                ViewThatFits(in: .horizontal) {
-                                    HStack(spacing: 8) { nameProblem(problem).lineLimit(1); Spacer(minLength: 0); signInInstead }
-                                    VStack(alignment: .leading, spacing: 0) { nameProblem(problem); signInInstead }
-                                }
-                            }
-                            PhonePasswordField(label: "Password", text: $password, revealed: $revealPassword, contentType: .newPassword, onGenerate: {})
-                        }
-                        Section {
-                            TextField("Email (optional)", text: $email, prompt: Text("Email (optional)").foregroundStyle(Color(theme.secondary)))
-                                .keyboardType(.emailAddress)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .textContentType(.emailAddress)
-                                .foregroundStyle(Color(theme.ink))
-                        } footer: {
-                            Text("Add an email to recover your chats if you forget your password. Skip it if you only want your devices and password to hold the key.")
-                                .foregroundStyle(Color(theme.secondary))
-                        }
-                        if !usernameTaken, let problem = store.accountProblem {
-                            Section { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
-                        }
-                        let canCreate = !store.accountBusy && !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty
-                        Section {
-                            Button(store.accountBusy ? "Creating…" : "Create Account") {
-                                Task {
-                                    switch await store.createAccount(username: username, password: password, email: email) {
-                                    case .done: dismiss()
-                                    case .verifyEmail(let address): verificationEmail = address
-                                    case .emailUnavailable(let note): unavailableNote = note
-                                    case .accountCreatedEmailFailed(let address, _):
-                                        email = address
-                                        emailNeedsRetry = true
-                                    case .usernameTaken: usernameTaken = true
-                                    case .failed: break
-                                    }
-                                }
-                            }
-                            .buttonStyle(AccountAction()).disabled(!canCreate)
-                        }
+                        .buttonStyle(AccountAction())
+                        .disabled(store.accountBusy || username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.isEmpty)
                     }
                 }
                 .foregroundStyle(Color(theme.ink))
@@ -361,22 +253,29 @@ struct PhoneCreateAccountSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(Color(theme.sidebar)).modifier(SolidEdges(page: Color(theme.sidebar)))
-            .navigationTitle(verificationEmail != nil ? "Confirm Email" : emailNeedsRetry ? "Recovery Email" : "Create Account")
+            .navigationTitle("Add a Device")
             .navigationBarTitleDisplayMode(.inline)
-            #if DEBUG
-            .task {
-                guard scene.hasPrefix("settings-name-taken") else { return }
-                username = "robin"; password = "made up"
-                if await store.createAccount(username: username, password: password) == .usernameTaken { usernameTaken = true }
-                if scene == "settings-name-taken-signin" { try? await Task.sleep(for: .seconds(1)); store.accountProblem = nil; signingIn = true }
-            }
-            #endif
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Close", systemImage: "xmark", role: .close) { dismiss() }.tint(Color(theme.ink))
                 }
             }
+            #if DEBUG
+            .task {
+                let scene = ProcessInfo.processInfo.environment["HILLTOP_SCENE"] ?? ""
+                guard scene.hasPrefix("settings-name-taken") else { return }
+                username = "robin"; password = "made up"
+                try? await Task.sleep(for: .milliseconds(100))
+                taken = await store.createAccount(username: username, password: password) == .usernameTaken
+                if scene == "settings-name-taken-signin" { try? await Task.sleep(for: .seconds(1)); signIn() }
+            }
+            #endif
         }
+    }
+
+    private var note: some View { Text(taken ? store.accountProblem ?? "" : "Already have one?").font(.secondaryText).foregroundStyle(Color(taken ? theme.alert : theme.secondary)) }
+    private var signInInstead: some View {
+        Button(action: signIn) { Text("Sign In").frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.borderless).foregroundStyle(Color(theme.accent))
     }
 }
 
@@ -459,7 +358,7 @@ struct PhoneSignInSheet: View {
                                 Section {
                                     PhoneQRScanner { scanned in pair(with: scanned) }
                                         .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
-                                }
+                                } footer: { Text(ChatStore.whereTheCodeIs).font(.secondaryText).foregroundStyle(Color(theme.secondary)) }
                                 let canConnect = !store.accountBusy && !pairingURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                 Section {
                                     TextField("Paste pairing link", text: $pairingURL, prompt: Text("Paste pairing link").foregroundStyle(Color(theme.secondary)))
@@ -502,6 +401,7 @@ struct PhoneSignInSheet: View {
             }
             .onDisappear {
                 store.cancelPairingJoin()
+                store.accountProblem = nil
             }
         }
     }
@@ -523,17 +423,52 @@ struct PhoneSignInSheet: View {
     }
 }
 
-// MARK: - Add a Device Sheet (QR Code + Approval)
+// MARK: - Add a Device Sheet (Username and Password Once, then QR Code + Approval)
 
 struct PhoneAddDeviceSheet: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     @Bindable var store: ChatStore
 
+    var onJoinLink: ((String) -> Void)?
+
     @State private var copied = false
     @State private var startedHere = false
+    @State private var username = ""
+    @State private var signingIn = false
 
     var body: some View {
+        Group {
+            if signingIn {
+                PhoneSignInSheet(store: store, username: username, onJoinLink: onJoinLink)
+            } else if store.isSignedIn {
+                code
+            } else {
+                PhoneChooseUsername(store: store, username: $username) { store.accountProblem = nil; signingIn = true }
+            }
+        }
+        .task(id: store.isSignedIn) {
+            // Signing in brings the devices you already have, so the sheet closes instead.
+            guard store.isSignedIn, !signingIn else { return }
+            while store.accountBusy, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+            if store.activePairing == nil {
+                startedHere = true
+                _ = await store.startPairing()
+            }
+            while !Task.isCancelled {
+                if let id = store.activePairing?.id, store.pairingStatus?.state == "waiting" {
+                    await store.pollPairingStatus(id: id)
+                }
+                try? await Task.sleep(for: .seconds(1.5))
+            }
+        }
+        .onChange(of: store.activePairing?.id) { copied = false }
+        .onDisappear {
+            if startedHere { store.cancelPairing() }
+        }
+    }
+
+    private var code: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
@@ -566,9 +501,9 @@ struct PhoneAddDeviceSheet: View {
                         .buttonStyle(PressFeedback())
                         .disabled(store.accountBusy)
                     } else if let session = store.activePairing {
-                        QRCodeView(text: session.url, size: 220)
+                        QRCodeView(text: session.code, size: 220)
                             .padding(.top, 12)
-                        Text("On your other device, choose I Already Use Hilltop, then scan this code or paste the pairing link.")
+                        Text(store.howToAddDevice)
                             .font(.secondaryText)
                             .foregroundStyle(Color(theme.secondary))
                             .multilineTextAlignment(.center)
@@ -614,21 +549,6 @@ struct PhoneAddDeviceSheet: View {
                     }.tint(Color(theme.ink))
                 }
             }
-        }
-        .task {
-            if store.activePairing == nil {
-                startedHere = true
-                _ = await store.startPairing()
-            }
-            while !Task.isCancelled {
-                if let id = store.activePairing?.id, store.pairingStatus?.state == "waiting" {
-                    await store.pollPairingStatus(id: id)
-                }
-                try? await Task.sleep(for: .seconds(1.5))
-            }
-        }
-        .onDisappear {
-            if startedHere { store.cancelPairing() }
         }
     }
 }

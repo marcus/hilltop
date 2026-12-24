@@ -76,10 +76,6 @@ public struct CommandSource: ChatSource {
         let made: InviteLink = try await run(["invite", chat, "--history", sharingEverything ? "all" : "now"])
         return made.printable
     }
-    public func deviceLink(for chat: Chat.ID) async throws -> InviteLink {
-        let made: InviteLink = try await run(["device-link", chat])
-        return made.printable
-    }
     public func links(in chat: Chat.ID) async throws -> [InviteLink] { let found: [InviteLink] = try await run(["links", chat, "--local"]); return found.map(\.printable) }
     public func revoke(_ link: InviteLink.ID, in chat: Chat.ID) async throws { let _: Ignored = try await run(["revoke", chat, link]) }
     public func agentPrompt(for chat: Chat.ID) async throws -> String {

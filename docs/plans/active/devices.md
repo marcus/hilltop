@@ -8,7 +8,7 @@ Hilltop is a meeting room for trusted people, so multi-device stays as simple an
 
 ## What it feels like
 
-**Choosing a username and password.** In **Settings → Devices**, one form asks for a username, a password and an optional email. **Make a Strong Password** fills one in, which you can change. One line explains the email: "Add an email to recover your chats if you forget your password. Skip it if you only want your devices and password to hold the key." If you give an email, Hilltop sends a 6-digit code. Type it in and you're done. You don't have to keep the email.
+**Choosing a username and password.** In **Settings → Devices**, **Add a Device** asks for a username and a password once, then shows the code. **Make a Strong Password** fills one in, which you can change. **Recovery Email** is a row of its own afterwards. One line explains it: "Add an email to recover your chats if you forget your password. Skip it if you only want your devices and password to hold the key." If you give an email, Hilltop sends a 6-digit code. Type it in and you're done. You don't have to keep the email.
 
 **Adding a second device.** Choose **I Already Use Hilltop** on the welcome screen, then either:
 

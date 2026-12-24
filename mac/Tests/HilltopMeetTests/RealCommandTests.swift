@@ -367,7 +367,65 @@ import XCTest
         XCTAssertTrue(again.isNew)
     }
 
-    /// Use on Another Device without an account, plus duplicate-name seen_by_refs and reply_to.seat disambiguation.
+    /// Robin starts on the Mac, then opens the iPhone and presses Start Chat before finding out they could have had the same chats.
+    func testAddADeviceWithoutAnAccountMakesOneRobin() async throws {
+        let sam = try await person("Sam"), mac = try await person("Robin"), phone = try await person("RobinPhone")
+        defer { sam.stop(); mac.stop(); phone.stop() }
+        sam.keep.newTitle = "Tiny Kart"
+        await sam.start()
+        let chat = try XCTUnwrap(sam.selection)
+        let invite = await sam.makeLink(sharingEverything: true)
+        await mac.open(link: try XCTUnwrap(invite?.url))
+        await mac.join()
+        phone.keep.name = "Robin"
+        await phone.start()
+        let own = try XCTUnwrap(phone.selection)
+
+        // The iPhone tries Robin's own invitation first.
+        await phone.open(link: try XCTUnwrap(invite?.url))
+        XCTAssertEqual(phone.joining?.used, true)
+        phone.alreadyUse()
+        XCTAssertTrue(phone.pendingPairingSheet)
+        phone.pendingPairingSheet = false
+
+        // Add a Device on the Mac: a username and password once, then the code.
+        let made = await mac.createAccount(username: "robin", password: "kart-corner-7")
+        XCTAssertEqual(made, .done, mac.accountProblem ?? "")
+        let started = await mac.startPairing()
+        let session = try XCTUnwrap(started, mac.accountProblem ?? "")
+
+        // The iPhone's camera opens it. Its own chat comes along.
+        let pairing = Task { await phone.openPairingLink(session.code) }
+        // As the sheet does while it shows the code.
+        for _ in 0..<50 where mac.pairingStatus?.state != "requested" {
+            await mac.pollPairingStatus(id: session.id)
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertEqual(mac.pairingStatus?.state, "requested")
+        let approved = await mac.approvePairing(id: session.id)
+        XCTAssertTrue(approved, mac.accountProblem ?? "")
+        await pairing.value
+        XCTAssertTrue(phone.isSignedIn, phone.accountProblem ?? "")
+        XCTAssertEqual(Set(phone.chats.map(\.id)), [chat, own])
+        await wait("the Mac has the iPhone's chat") { Set(mac.chats.map(\.id)) == [chat, own] }
+        await wait("the devices are both known") { mac.devicesList.count == 2 }
+        XCTAssertTrue(mac.signOutExplanation.contains("stay on your other devices"))
+
+        // Sam sees one Robin, who can write from the iPhone.
+        phone.show(chat)
+        phone.keep.drafts[chat] = "From my phone"
+        await phone.send()
+        await wait("Sam hears from Robin") { self.talk(sam).last?.text == "From my phone" }
+        XCTAssertEqual(sam.selected?.members.map(\.name), ["Sam", "Robin"])
+
+        // The same username a second time is taken, so there is no second account by accident.
+        let lee = try await person("Lee")
+        defer { lee.stop() }
+        let again = await lee.createAccount(username: "robin", password: "another")
+        XCTAssertEqual(again, .usernameTaken)
+    }
+
+    /// A device link from the command, without an account, plus duplicate-name seen_by_refs and reply_to.seat disambiguation.
     func testDeviceLinkAndDuplicateNamesEndToEnd() async throws {
         let robin = try await person("Robin"), sam1 = try await person("Sam")
         defer { robin.stop(); sam1.stop() }
@@ -384,12 +442,9 @@ import XCTest
 
         // Sam makes a one-time device link for a second device (no account).
         sam1.showsInfo = true
-        let deviceLink = await sam1.makeDeviceLink(for: chat)
-        let deviceURL = try XCTUnwrap(deviceLink?.url, sam1.problem ?? "no device link")
-        XCTAssertTrue(deviceLink?.isDeviceLink == true)
-        await wait("device link appears in open invitations") {
-            sam1.links[chat]?.contains { $0.id == deviceLink?.id && $0.isDeviceLink } == true
-        }
+        let deviceLink: InviteLink = try CommandSource.read(try run("Sam", ["device-link", chat]))
+        let deviceURL = try XCTUnwrap(deviceLink.url)
+        XCTAssertTrue(deviceLink.isDeviceLink)
 
         // Second device has NO name set; look + join opens the same seat without touching keep.name.
         try run("SamPhone", ["server", "use", address])
