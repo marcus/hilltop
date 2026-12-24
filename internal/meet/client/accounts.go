@@ -1358,11 +1358,11 @@ func (c *Client) RequestPairing(ctx context.Context, uri string, opts PairOption
 	}
 	srv, secret, err := proto.ParsePairing(uri)
 	if err != nil {
-		return nil, fail("bad_pairing", err.Error())
+		return nil, fail("bad_pairing", "That isn’t a Hilltop pairing code.")
 	}
 	id, code, noteKey, err := proto.PairingParts(secret)
 	if err != nil {
-		return nil, fail("bad_pairing", err.Error())
+		return nil, fail("bad_pairing", "That isn’t a Hilltop pairing code.")
 	}
 	c.flushPendingRevocations(ctx)
 	priv, err := ecdh.X25519().GenerateKey(rand.Reader)

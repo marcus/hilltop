@@ -401,6 +401,7 @@ struct PhoneSignInSheet: View {
             }
             .onDisappear {
                 store.cancelPairingJoin()
+                store.accountProblem = nil
             }
         }
     }

@@ -438,6 +438,7 @@ public struct SignInSheet: View {
         }
         .onDisappear {
             store.cancelPairingJoin()
+            store.accountProblem = nil
         }
     }
 
