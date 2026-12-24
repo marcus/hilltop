@@ -5,11 +5,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"syscall"
 )
 
 // Store supplies committed snapshots and serialized updates. Pass a fresh destination.
@@ -26,7 +24,7 @@ func PrivateDir(path string) error {
 		return errors.New("cannot create private directory")
 	}
 	st, err := os.Lstat(path)
-	if err != nil || !st.IsDir() || st.Mode()&os.ModeSymlink != 0 || st.Mode().Perm()&0077 != 0 {
+	if err != nil || !st.IsDir() || st.Mode()&os.ModeSymlink != 0 || !private(st) {
 		return errors.New("state directory must be a real private directory (0700)")
 	}
 	return nil
@@ -37,7 +35,7 @@ func checkFile(path string) error {
 	if err != nil {
 		return err
 	}
-	if !st.Mode().IsRegular() || st.Mode().Perm()&0077 != 0 {
+	if !st.Mode().IsRegular() || !private(st) {
 		return errors.New("file must be regular and private (0600)")
 	}
 	return nil
@@ -45,13 +43,13 @@ func checkFile(path string) error {
 
 // ReadPrivate refuses symlinks and files readable by other users. Paths never enter errors.
 func ReadPrivate(path string) ([]byte, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := openReal(path, os.O_RDONLY|nonblock, 0)
 	if err != nil {
 		return nil, errors.New("cannot read private file; require an existing regular 0600 file")
 	}
 	defer f.Close()
 	st, err := f.Stat()
-	if err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0077 != 0 {
+	if err != nil || !st.Mode().IsRegular() || !private(st) {
 		return nil, errors.New("file must be regular and private (0600)")
 	}
 	b, err := io.ReadAll(io.LimitReader(f, (64<<20)+1))
@@ -119,7 +117,7 @@ func (s File) Update(value any, fn func() error) error {
 		return err
 	}
 	lockPath := filepath.Join(s.Dir, "lock")
-	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
+	f, err := openReal(lockPath, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return errors.New("cannot open state lock")
 	}
@@ -128,10 +126,10 @@ func (s File) Update(value any, fn func() error) error {
 		return errors.New("state lock must be private")
 	}
 	// Fail rather than hanging behind another CLI. A retry is safe and scriptable.
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := lock(f); err != nil {
 		return errors.New("state busy; retry after the other command finishes")
 	}
-	defer syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	defer unlock(f)
 	path := filepath.Join(s.Dir, "state.json")
 	if err := s.load(value); err != nil {
 		return err
@@ -172,13 +170,5 @@ func (s File) Update(value any, fn func() error) error {
 	if err != nil {
 		return errors.New("cannot commit state")
 	}
-	d, err := os.Open(s.Dir)
-	if err != nil {
-		return fmt.Errorf("cannot open state directory for sync")
-	}
-	defer d.Close()
-	if err := d.Sync(); err != nil {
-		return errors.New("cannot sync state directory")
-	}
-	return nil
+	return syncDir(s.Dir)
 }
