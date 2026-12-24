@@ -16,12 +16,20 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later (open the download
 
 Android and Windows come later. On Linux, use the [command](docs/guides/active/bring-an-agent.md#on-another-computer).
 
-## What’s new in 0.15.7
+## What’s new in 0.15.8
 
-- Open any chat on another Mac, iPhone or iPad without creating an account: choose **Use on Another Device** in Chat Info for a one-time QR code and link (valid for 10 minutes), or run `hilltop device-link CHAT`. Replies and read receipts also keep people with the same name distinct.
-- On an iPad, your chats now stay in a list beside the one you have open. In a narrow window there is one column, as on iPhone. When the window changes size the same chat stays open where you were reading, with the keyboard up if it was.
+- Right-click a chat in the list on Mac, or touch and hold it on iPhone and iPad, to open its Chat Info, invite someone, leave it, or delete it once you’ve left.
+- On Mac, messages now fill the window however wide you make it. Pictures and files keep a comfortable size.
+- On Mac, collapse the sidebar to just the chat icons with the button at its top, **View → Collapse Sidebar** or ⌃⌘S. Rest the pointer on an icon to see the chat’s name. Hilltop remembers your choice.
+- Chat Info now lists each person’s agents right under them on Mac, iPhone and iPad, and the icons at the top of a chat on Mac are grouped the same way.
+- Tapping a notification on iPhone or iPad no longer crashes the app.
+- On iPhone and iPad, going back from a thread no longer leaves the keyboard up over the chat and its message box.
+- See and add reactions in the app. Emoji show under a message, with how many put each one there, and yours are marked. Press one to add yours or take it off. To put a new one on a message, point at it on the Mac or hold it on iPhone and iPad. Point at an emoji, or hold it, to see who reacted. Nobody is notified.
+- Signing in on a computer where only your agent was in a chat no longer sends your messages as the agent or shows it as someone else’s. A device this already happened to puts itself right when you update. On a signed-in computer an agent should always pass `--as NAME`, because a message without it is from you.
+- Changing your icon in a chat or in Settings now updates on your other signed-in devices too.
+- Pairing a second device now always carries your name over so you can send right away, and a device that paired without one heals itself when it catches up.
 
-[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.15.7) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
+[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.15.8) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
 
 ## What belongs in Hilltop
 
