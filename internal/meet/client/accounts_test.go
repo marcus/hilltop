@@ -1358,6 +1358,43 @@ func TestAChatThatOnlyLookedEndedNeverWinsAMerge(t *testing.T) {
 	}
 }
 
+// Removing a device asks for new keys for chats on other servers. One that has
+// ended there can't have one, and the devices don't go on telling each other.
+func TestRemovingADeviceSettlesWhenAChatElsewhereHasEnded(t *testing.T) {
+	home, _ := newAccountServer(t)
+	third, _ := newAccountServer(t)
+	mac, phone, lost := newClientAt(t, home.URL), newClientAt(t, home.URL), newClientAt(t, home.URL)
+	mac.SetName("Robin")
+	must(mac.CreateAccount(ctx, CreateAccountOptions{Username: "robin", Password: "pw", KDF: &fastKDF}))
+	chat := must(mac.Start(ctx, "Tiny Kart", "", "", third.URL)).ID
+	mac.Sync(ctx, "")
+	for _, c := range []*Client{phone, lost} {
+		must(c.SignIn(ctx, SignInOptions{Username: "robin", Password: "pw"}))
+	}
+	ch := must(mac.Store.Chat(chat))
+	mac.endSeatDirect(ctx, mac.loadAccount(), ch.Server, ch.ID, ch.Seat, ch.SeatPrivate, ch.Credential)
+	for _, c := range []*Client{mac, phone} {
+		c.Sync(ctx, "")
+		if state := must(c.Store.Chat(chat)).State; state != Gone {
+			t.Fatalf("the chat is %q", state)
+		}
+	}
+	must(mac.RemoveDevice(ctx, RemoveDeviceOptions{DeviceID: lost.Account().DeviceID, Password: "pw"}))
+	round := func() int64 {
+		for _, c := range []*Client{mac, phone} {
+			c.Sync(ctx, "")
+		}
+		return mac.loadAccount().VaultVer
+	}
+	round()
+	settled := round()
+	for range 3 {
+		if now := round(); now != settled {
+			t.Fatalf("the vault went from version %d to %d with nothing to say", settled, now)
+		}
+	}
+}
+
 // A chat opened with a device link is refused once its seat belongs to an
 // account, which looks the same as a chat that has ended. Signing in brings it
 // back, and never ends it for the devices that still have it.

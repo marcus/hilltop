@@ -1777,12 +1777,14 @@ func (c *Client) rotatePendingCredentials(ctx context.Context) (rotated int, ret
 				remaining = append(remaining, ep)
 			}
 			a.PendingRotations = remaining
-			a.VaultGen++
 			return nil
 		})
-		_, perr := c.pushVault(ctx)
-		if refusal(perr) == proto.ErrDeviceRemoved {
-			return rotated, perr
+	}
+	// Only a new key is news. A chat that turns out to have ended isn't, and
+	// telling each other so would never stop.
+	if rotated > 0 {
+		if _, err := c.pushVault(ctx); refusal(err) == proto.ErrDeviceRemoved {
+			return rotated, err
 		}
 	}
 	return rotated, nil

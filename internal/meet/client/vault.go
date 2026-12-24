@@ -696,7 +696,7 @@ func (c *Client) applyVault(v *Vault, vaultVer int64, expectAccID, expectDevID s
 				Scan(&localSeat, &localState, &localCred, &localPinned, &localCreated)
 			if err == sql.ErrNoRows {
 				state := vc.State
-				if state == "" {
+				if state == "" || state == Gone { // the server says if it has really ended
 					state = Active
 				}
 				person := acc.Name
