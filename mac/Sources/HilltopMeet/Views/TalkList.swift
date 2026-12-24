@@ -5,7 +5,7 @@ import SwiftUI
 ///
 /// A row is made when it comes near, and every row on screen has its real height. Heights further away are guesses,
 /// and nothing on screen is placed by them. So a new size, a new message or an earlier page is right in one step.
-struct TalkList<Row: View>: NSViewRepresentable {
+struct TalkList: NSViewRepresentable {
     /// From the oldest to the newest, then whatever belongs at the end.
     let rows: [String]
     /// Rows that can't hold the reader's place, such as a button.
@@ -19,7 +19,7 @@ struct TalkList<Row: View>: NSViewRepresentable {
     /// Below this width a message has one button beside it.
     var roomy: CGFloat = 0
     let place: TalkPlace
-    @ViewBuilder let row: (Int) -> Row
+    let row: (Int) -> TalkLine
 
     func makeNSView(context: Context) -> TalkScroll {
         let list = TalkScroll()
@@ -27,18 +27,28 @@ struct TalkList<Row: View>: NSViewRepresentable {
         return list
     }
     func updateNSView(_ list: TalkScroll, context: Context) {
-        var environment = context.environment
-        environment.listEdges = list.edges
-        let row = row, surroundings = environment
-        list.update(rows, loose: loose, fromTop: fromTop, glides: glides, topInset: topInset, roomy: roomy, motion: environment.motion, type: environment.macType) { i in TalkRow(content: { AnyView(row(i)) }, environment: surroundings) }
+        if list.surroundings == nil { list.surroundings = context.environment }
+        list.update(rows, loose: loose, fromTop: fromTop, glides: glides, topInset: topInset, roomy: roomy, motion: context.environment.motion, type: context.environment.macType, line: row)
     }
+    /// It fills the space there is. Otherwise SwiftUI asks AppKit, which goes through every row to find out.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: TalkScroll, context: Context) -> CGSize? { proposal.replacingUnspecifiedDimensions(by: .zero) }
     static func dismantleNSView(_ list: TalkScroll, coordinator: ()) { list.empty() }
+}
+
+/// Goes behind a list and tells its rows when something around them changes, such as the theme. SwiftUI brings this up to date
+/// then and at no other time, so a new message doesn't have every row look around again.
+struct Surroundings: NSViewRepresentable {
+    @Environment(\.self) private var all
+    let place: TalkPlace
+    func makeNSView(context: Context) -> NSView { NSView() }
+    func updateNSView(_ view: NSView, context: Context) { place.list?.surroundings = all }
 }
 
 /// Where someone is in a conversation, and the ways to take them somewhere else.
 @MainActor @Observable final class TalkPlace {
     fileprivate(set) var atEnd = true
-    fileprivate(set) var underHeader = false
+    /// Nil until the list has been laid out.
+    fileprivate(set) var underHeader: Bool?
     @ObservationIgnored fileprivate weak var list: TalkScroll?
     func toEnd() { list?.toEnd() }
     /// Keeps this row where it is while others come in around it.
@@ -47,12 +57,12 @@ struct TalkList<Row: View>: NSViewRepresentable {
 
 /// One row in a view of its own, with everything the conversation knows about its surroundings.
 struct TalkRow: View {
-    let content: () -> AnyView
+    let line: TalkLine
     let environment: EnvironmentValues
     var grew: (CGFloat) -> Void = { _ in }
     var sight: Sight?, narrow = false
     var body: some View {
-        content()
+        line
             .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { grew($0) }
             .frame(maxHeight: .infinity, alignment: .top)
@@ -72,11 +82,12 @@ final class TalkScroll: NSScrollView {
 
     @MainActor private final class Made {
         let host: NSHostingController<TalkRow>
-        /// What its height was measured for. Nil once its words may have changed.
+        /// What its height was measured for. Nil once what it shows has changed.
         var width: CGFloat?
         private let sight = Sight()
         init(_ row: TalkRow) { host = NSHostingController(rootView: row); host.sizingOptions = []; host.safeAreaRegions = []; show(row) }
         func show(_ row: TalkRow) { var row = row; row.sight = sight; host.rootView = row }
+        var line: TalkLine { host.rootView.line }
         func see(_ below: CGFloat) { if sight.below != below { sight.below = below } }
     }
     private final class Page: NSView {
@@ -106,13 +117,14 @@ final class TalkScroll: NSScrollView {
     private var made: [String: Made] = [:]
     /// Rows came or went since VoiceOver was last told.
     private var others = false
-    private var content: (Int) -> TalkRow = { _ in TalkRow(content: { AnyView(EmptyView()) }, environment: EnvironmentValues()) }
+    private var line: ((Int) -> TalkLine)?
+    fileprivate var surroundings: EnvironmentValues? { didSet { surroundings?.listEdges = edges; showAll() } }
     private var fromTop = false, motion = Motion(reduced: true), glides: [String] = []
 
     /// What is showing, as of the last layout.
     private var top = CGFloat.zero, room = CGSize.zero, topInset = CGFloat.zero
     private var atEnd = true { didSet { if atEnd != oldValue { tell() } } }
-    private var underHeader = false { didSet { if underHeader != oldValue { tellHeader() } } }
+    private var underHeader: Bool? { didSet { if underHeader != oldValue { tellHeader() } } }
     /// The message someone is reading, and how far down it starts. Less than nothing when some of it has gone by.
     private var reading: (id: String, down: CGFloat)?
     /// What came before that message has changed, and with it maybe its name or date. Its words stay, so it is held by its foot.
@@ -148,8 +160,8 @@ final class TalkScroll: NSScrollView {
 
     // MARK: What is in it
 
-    func update(_ new: [String], loose: Set<String>, fromTop: Bool, glides: [String], topInset: CGFloat = 0, roomy: CGFloat = 0, motion: Motion, type: MacType, content: @escaping (Int) -> TalkRow) {
-        self.loose = loose; self.fromTop = fromTop; self.motion = motion; self.content = content; self.roomy = roomy
+    func update(_ new: [String], loose: Set<String>, fromTop: Bool, glides: [String], topInset: CGFloat = 0, roomy: CGFloat = 0, motion: Motion, type: MacType, line: @escaping (Int) -> TalkLine) {
+        self.loose = loose; self.fromTop = fromTop; self.motion = motion; self.line = line; self.roomy = roomy
         if self.topInset != topInset {
             self.topInset = topInset
             scrollerInsets = NSEdgeInsets(top: topInset, left: 0, bottom: 0, right: 0)
@@ -173,7 +185,7 @@ final class TalkScroll: NSScrollView {
             for id in made.keys where next[id] == nil { unmake(id) }
             spread()
         }
-        for (id, one) in made { one.width = nil; one.show(row(index[id]!)) }
+        for (id, one) in made { if reflow { one.width = nil }; let i = index[id]!; if line(i).what != one.line.what { one.width = nil; one.show(row(i)) } }
         if glides != self.glides, !was.isEmpty, last == new.dropLast().last, atEnd, let id = last, let i = index[id], i < tops.count { glideFrom = (id, tops[i] + heights[i] - top) }
         self.glides = glides
         needsLayout = true
@@ -181,8 +193,10 @@ final class TalkScroll: NSScrollView {
     /// Where the last message ended on screen before the rows after it changed.
     private var glideFrom: (id: String, foot: CGFloat)?
 
+    private func showAll() { for (id, one) in made { one.show(row(index[id]!)) } }
     private func row(_ i: Int) -> TalkRow {
-        var row = content(i); let id = ids[i]
+        let id = ids[i]
+        var row = TalkRow(line: line!(i), environment: surroundings!)
         row.narrow = narrow
         row.grew = { [weak self] height in self?.grew(id, height) }
         return row
@@ -199,7 +213,7 @@ final class TalkScroll: NSScrollView {
     private func measure(_ i: Int, _ width: CGFloat) {
         let one = made[ids[i]] ?? { let one = Made(row(i)); made[ids[i]] = one; others = true; page.addSubview(one.host.view); return one }()
         guard one.width != width else { return }
-        one.width = width; measured.insert(ids[i])
+        one.width = width; measured.insert(ids[i]); measurements += 1
         heights[i] = whole(one.host.sizeThatFits(in: NSSize(width: width, height: 0)).height)
     }
     private func whole(_ height: CGFloat) -> CGFloat { let scale = window?.backingScaleFactor ?? 2; return (height * scale).rounded(.up) / scale }
@@ -225,6 +239,8 @@ final class TalkScroll: NSScrollView {
         if !atEnd, let r = reading, let i = index[r.id] { return (i, top + snap(r.down)) }
         return (ids.count - 1, top + room.height - heights[ids.count - 1])
     }
+    /// How often a row has been measured, for tests.
+    private(set) var measurements = 0
     /// The rows that are made, for tests.
     var rowFrames: [String: NSRect] { made.mapValues(\.host.view.frame) }
     private var start: CGFloat { tops.first ?? 0 }
@@ -254,7 +270,8 @@ final class TalkScroll: NSScrollView {
         defer { reflow = false }
         if narrow != (size.width < roomy) {
             narrow.toggle()
-            for (id, one) in made { one.width = nil; one.show(row(index[id]!)) }
+            for one in made.values { one.width = nil }
+            showAll()
         }
 
         var base: Int, y: CGFloat
@@ -327,7 +344,11 @@ final class TalkScroll: NSScrollView {
     func hold(_ id: String) { if let i = index[id], i < tops.count { reading = (id, tops[i] - top) } }
 
     private func tell() { let now = atEnd; DispatchQueue.main.async { [weak self] in if self?.atEnd == now, self?.place?.atEnd != now { self?.place?.atEnd = now } } }
-    private func tellHeader() { let now = underHeader; DispatchQueue.main.async { [weak self] in if self?.underHeader == now, self?.place?.underHeader != now { self?.place?.underHeader = now } } }
+    /// The first time at once, so the title has its background in the first picture.
+    private func tellHeader() {
+        guard place?.underHeader != nil else { place?.underHeader = underHeader; return }
+        let now = underHeader; DispatchQueue.main.async { [weak self] in if self?.underHeader == now, self?.place?.underHeader != now { self?.place?.underHeader = now } }
+    }
 
     /// Scrolls as little as it takes to have all of a row on screen, or its beginning.
     fileprivate func show(_ row: NSView) {

@@ -242,6 +242,46 @@ import XCTest
         }
     }
 
+    /// Measuring a row is most of the work when a message arrives. The others still follow the window from light to dark.
+    func testOnlyRowsThatChangedAreMeasuredAgain() async throws {
+        let (store, window, source) = try await open(Self.talk(40), NSSize(width: 900, height: 600))
+        let list = try list(window), robin = try XCTUnwrap(store.selected?.members.first { $0.name == "Robin" })
+        // The rows just out of sight are made once the size has been the same for 150 ms.
+        await settle(window, still: .milliseconds(300))
+        XCTAssertGreaterThan(list.rowFrames.count, 5)
+        func measured(_ act: () async throws -> Void) async throws -> Int { let was = list.measurements; try await act(); await settle(window, still: .milliseconds(300)); return list.measurements - was }
+        let unchanged = try await measured { await store.load() }
+        XCTAssertEqual(unchanged, 0)
+        // The new one and the end, and a last look at one that came near.
+        let arrived = try await measured { try await source.say("The last corner is clean now.", as: robin, in: "kart"); await store.load() }
+        XCTAssert((2...3).contains(arrived), "\(arrived)")
+
+        func picture() throws -> [String: Data] {
+            let page = try XCTUnwrap(list.documentView)
+            return try list.rowFrames.filter { $0.key.hasPrefix("k") }.mapValues { frame in
+                let row = try XCTUnwrap(page.subviews.first { $0.frame == frame }), image = try XCTUnwrap(row.bitmapImageRepForCachingDisplay(in: row.bounds))
+                row.cacheDisplay(in: row.bounds, to: image); return try XCTUnwrap(image.tiffRepresentation)
+            }
+        }
+        window.appearance = NSAppearance(named: .aqua); await settle(window)
+        // What a row takes from the chat, and not from its message.
+        let was = try picture(), theirs = Set(try XCTUnwrap(store.messages["kart"]).filter { $0.from?.id == robin.id }.map(\.id)).intersection(was.keys)
+        var chat = try XCTUnwrap(store.selected); let i = try XCTUnwrap(chat.members.firstIndex { $0.id == robin.id })
+        chat.members[i].icon = Sample.room.first { $0.name == "Lee" }?.icon
+        await store.apply(.changed(chat)); await settle(window)
+        let light = try picture()
+        XCTAssertGreaterThan(theirs.count, 1)
+        for id in theirs { XCTAssertNotEqual(light[id], was[id], "\(id) kept the old icon") }
+        // Nothing beside `what` is compared. Something new that can change belongs in there.
+        let line = TalkLine(store: store, list: TalkPlace(), place: "kart", thread: nil, what: .earlier)
+        XCTAssertEqual(Mirror(reflecting: line).children.compactMap(\.label), ["_theme", "_motion", "store", "list", "place", "thread", "what"])
+
+        let turned = try await measured { window.appearance = NSAppearance(named: .darkAqua) }
+        let dark = try picture()
+        XCTAssertEqual(turned, 0)
+        for (id, was) in light { XCTAssertNotEqual(dark[id], was, "\(id) stayed light") }
+    }
+
     /// Someone says that a reply is coming, and it comes or it doesn’t. At the end there is room for it, and further up nothing moves.
     func testAReplyOnItsWayMovesNobody() async throws {
         let finch = Sample.room[1], day = Sample.now

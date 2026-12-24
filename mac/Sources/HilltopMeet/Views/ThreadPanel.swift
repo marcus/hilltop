@@ -17,7 +17,7 @@ struct ThreadPanel: View {
             VStack(spacing: 0) {
                 // Code in the box lies on the box, so it keeps its usual color.
                 Transcript(store: store, chat: chat, thread: thread, topInset: header - 8).padding(.top, 8).padding(.bottom, chat.isActive ? 0 : 12).environment(\.theme, theme.onPanel)
-                if chat.isActive { Composer(store: store, chat: chat, thread: thread) }
+                if chat.isActive { Composer(store: store, chat: chat.still, thread: thread) }
             }
             .id(thread).environment(\.inThread, thread)
             HStack(spacing: 6) {

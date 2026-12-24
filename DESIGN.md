@@ -69,6 +69,7 @@ Motion shows where something came from or where it went. It's short and can be i
 
 - Use `Motion`: `quick` for something appearing (0.16 s), `slide` for a panel (0.24 s) and `grow` for a picture that fills the window (0.32 s). Move position and opacity. Don't animate type size or text wrapping.
 - Switching between Light and Dark mode crossfades the window smoothly (0.28 s) instead of snapping, and stays instant with Reduce Motion.
+- Another chat is there at once, with no fade from the one you left.
 - A message you send rises from the composer into its place. A new message fades in. History is already there.
 - Something that becomes something else changes in place. Something you drag stays under your finger and keeps its speed when you let go.
 - Progress shows only when the wait is long enough to notice, including the three dots under someone’s name while a reply is on its way (they hold still with Reduce Motion). The only other repeating motion is in an empty chat. While you’re there alone, your bird hops and tilts every five to seven seconds. Three short marks rise from its beak and fade. It makes no sound. Once someone joins or you write a message, the bird makes way for the conversation.
