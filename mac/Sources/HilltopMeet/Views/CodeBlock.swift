@@ -85,7 +85,7 @@ struct CodeBlock: View {
     private var copy: some View {
         Button(action: take) {
             Image(systemName: copied ? "checkmark" : "doc.on.doc").font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(theme.secondary))
-                .contentTransition(.symbolEffect(.replace)).frame(width: 44, height: 44).contentShape(Rectangle())
+                .modifier(Becomes(value: copied)).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .background(LinearGradient(stops: [.init(color: Color(theme.code).opacity(0), location: 0), .init(color: Color(theme.code), location: 0.3)], startPoint: .leading, endPoint: .trailing))

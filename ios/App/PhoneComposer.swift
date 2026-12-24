@@ -54,8 +54,12 @@ struct PhoneComposer: View {
                                 theme: theme, writing: writing, box: box, onSend: send, onPaste: paste,
                                 onFocus: focused, onLink: { link = $0 })
                         .overlay(alignment: .topLeading) {
-                            if text.wrappedValue.isEmpty, !writing.inBlock { Text(label).foregroundStyle(Color(theme.secondary)).padding(.top, GrowingText.inset).allowsHitTesting(false).accessibilityHidden(true) }
+                            if text.wrappedValue.isEmpty, !writing.inBlock { Text(label).foregroundStyle(Color(theme.secondary)).padding(.top, GrowingText.inset).allowsHitTesting(false).accessibilityHidden(true)
+                                .transition(.asymmetric(insertion: .opacity, removal: .identity)) }
                         }
+                        // Once the words that were there are on their way.
+                        .animation(motion.quick?.delay(0.08), value: store.sends[place])
+                        .onGeometryChange(for: CGPoint.self) { let f = $0.frame(in: .global); return CGPoint(x: f.minX, y: f.maxY - GrowingText.inset) } action: { store.writtenAt[place] = $0 }
                         .padding(.leading, inOneRow ? 0 : 16).padding(.trailing, inOneRow ? 4 : 16)
                     if inOneRow {
                         if isWriting, tall == .compact {
@@ -101,6 +105,7 @@ struct PhoneComposer: View {
                 .frame(width: 34, height: 34).background(Color(isEmpty ? theme.control : theme.button), in: Circle())
                 .frame(width: 46, height: 46).contentShape(Rectangle())
         }
+        .animation(motion.quick, value: isEmpty)
         .buttonStyle(PressFeedback()).disabled(isEmpty).accessibilityLabel("Send")
     }
 

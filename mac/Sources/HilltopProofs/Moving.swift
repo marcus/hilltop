@@ -1,0 +1,178 @@
+#if DEBUG
+import AppKit
+@testable import HilltopMeet
+import SwiftUI
+
+/// `HilltopProofs DIR --moving [NAME…]`: strips of what moves, each picture with its time. Movement needs a real window, so a small one shows at the edge of the screen meanwhile.
+/// It never takes the keyboard from anyone, and nothing in it is yours.
+@MainActor func moving(to out: URL, only: [String]) async throws {
+    func wants(_ name: String) -> Bool { only.isEmpty || only.contains(name) }
+    func member(_ s: ChatStore, _ name: String) -> Member { s.selected!.members.first { $0.name == name }! }
+    let times = [0, 30, 60, 100, 150, 220, 400]
+
+    if wants("send") {
+        for (name, words) in [("send", "The corner is in. Try it tonight?"), ("send-lines", "The corner is in.\nTry it tonight?\nI kept the old one too.")] {
+            let set = try await Stage(), s = set.store
+            s.keep.drafts["kart"] = words
+            try await set.settle()
+            try await set.film(name, to: out, times) { Task { await s.send() } }
+        }
+    }
+    if wants("three") {
+        let set = try await Stage(), s = set.store
+        try await set.settle()
+        try await set.film("send-three", to: out, [0, 60, 120, 180, 240, 320, 500]) {
+            Task { for words in ["One.", "And two.", "That makes three."] { s.keep.drafts["kart"] = words; try? await Task.sleep(for: .milliseconds(40)); await s.send(); try? await Task.sleep(for: .milliseconds(50)) } }
+        }
+    }
+    if wants("away") {
+        let set = try await Stage(), s = set.store
+        s.keep.drafts["kart"] = "The corner is in.\nTry it tonight?"
+        try await set.settle()
+        try await set.film("send-and-scroll", to: out, [0, 40, 80, 110, 160, 240, 400]) { Task { await s.send(); for _ in 0..<12 { try? await Task.sleep(for: .milliseconds(12)); set.scroll(up: 6) } } }
+        let more = try await Stage()
+        try await more.settle(); more.scroll(up: 300); try await more.settle()
+        more.store.keep.drafts["kart"] = "The corner is in.\nTry it tonight?"
+        try await more.settle()
+        try await more.film("send-from-above", to: out, times) { Task { await more.store.send() } }
+    }
+    if wants("thread") {
+        let set = try await Stage(size: NSSize(width: 980, height: 520)), s = set.store
+        s.openThread("k1"); s.keep.drafts["kart/k1"] = "The corner is in. Try it tonight?"
+        try await set.settle()
+        try await set.film("send-thread", to: out, times) { Task { await s.send(in: "k1") } }
+    }
+    if wants("answer") {
+        for (name, who) in [("answer", "Finch"), ("answer-again", "Finch")] {
+            let set = try await Stage(), s = set.store
+            if name == "answer-again" { try await set.source.say("The tuning is in.", as: member(s, who), in: "kart") }
+            try await set.source.expect(replyFrom: member(s, who), in: "kart")
+            try await set.settle()
+            try await set.film(name, to: out, times) {
+                Task { try? await set.source.say("Both corners hold now. I ran each of them twenty times, and the kart stays on the line at full speed.\n\nThe last one was the tire grip.", as: member(s, who), in: "kart") }
+            }
+        }
+    }
+    if wants("arrive") {
+        let set = try await Stage(), s = set.store
+        try await set.settle()
+        try await set.film("arrive", to: out, times) { Task { try? await set.source.say("I’ll have the corner by ten.", as: member(s, "Lee"), in: "kart") } }
+    }
+    if wants("pick") {
+        for (name, others) in [("pick", false), ("pick-again", true)] {
+            let set = try await Stage(over: "*"), s = set.store, last = s.messages["kart"]!.last(where: \.isTalk)!
+            if others { try await set.source.react("🎉", to: last.id, in: "kart", as: member(s, "Robin")) }
+            try await set.settle()
+            set.click(694, others ? 359 : 385); try await set.settle()
+            // A click in the popover needs the whole app in front, so this says the same as one. It would be under the button, but the window is half off the screen.
+            let at = CGPoint(x: 694 + 54, y: (others ? 359 : 385) + 51), popover = set.popover(at: CGPoint(x: 694, y: (others ? 359 : 385) + 14))
+            try await set.film(name, to: out, [0, 40, 90, 140, 190, 260, 340, 600], over: popover) { s.react("🎉", to: last, from: set.flight(to: last.id, from: at)) }
+        }
+    }
+    if wants("pause") {
+        let set = try await Stage(), s = set.store
+        try await set.settle()
+        try await set.film("pause", to: out, times) { set.click(590, 478) }
+        _ = s
+    }
+    if wants("fill") {
+        let set = try await Stage(), s = set.store
+        try await set.settle()
+        try await set.film("fill", to: out, times) { s.keep.drafts["kart"] = "T" }
+    }
+    if wants("react") {
+        let set = try await Stage(), s = set.store, last = s.messages["kart"]!.last(where: \.isTalk)!
+        try await set.settle()
+        try await set.film("react", to: out, times) { Task { try? await set.source.react("🎉", to: last.id, in: "kart", remove: false) } }
+        try await set.film("react-count", to: out, times) { Task { try? await set.source.react("🎉", to: last.id, in: "kart", as: member(s, "Robin")) } }
+        try await set.film("react-back", to: out, times) { Task { _ = try? await set.source.react("🎉", to: last.id, in: "kart", remove: true); _ = try? await set.source.react("🎉", to: last.id, in: "kart", as: member(s, "Robin"), remove: true) } }
+    }
+}
+
+/// A window with a chat in it, and a camera.
+@MainActor private final class Stage {
+    let source = Sample.source(), store: ChatStore, window: NSWindow
+    private typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+    /// macOS lets a program take pictures of its own windows. The newer way needs someone's permission.
+    private static let capture = unsafeBitCast(dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"), to: Capture.self)
+
+    init(size: NSSize = NSSize(width: 760, height: 520), over: Message.ID? = nil) async throws {
+        store = await HilltopProofs.store(source)
+        window = Still(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false; window.ignoresMouseEvents = true
+        let dark = CommandLine.arguments.contains("--dark")
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        window.contentView = NSHostingView(rootView: MainWindow(store: store).environment(\.previewControls, over).environment(\.controlActiveState, .key).frame(width: size.width, height: size.height))
+        let screen = NSScreen.main!.frame
+        window.setFrameOrigin(NSPoint(x: CommandLine.arguments.contains("--left") ? screen.minX + 40 - size.width : screen.maxX - 40, y: screen.minY + 80))
+        window.orderFrontRegardless()
+        Task { [store] in await store.run() }
+    }
+    func settle() async throws { try await Task.sleep(for: .milliseconds(1200)) }
+
+    private func picture() -> CGImage? { Self.capture(.null, 1 << 3, UInt32(window.windowNumber), 1 | 1 << 3)?.takeRetainedValue() }
+
+    /// Pictures as fast as they come, then the ones nearest to each time, beside each other.
+    func film(_ name: String, to out: URL, _ times: [Int], over: (CGImage, CGRect)? = nil, act: () -> Void) async throws {
+        guard let before = picture() else { return print("no picture") }
+        var taken: [(at: Int, image: CGImage)] = []
+        let start = ContinuousClock.now
+        act()
+        while true {
+            try await Task.sleep(for: .milliseconds(4))
+            let at = Int((ContinuousClock.now - start) / .milliseconds(1))
+            if let image = picture() { taken.append((at, image)) }
+            if at > times.last! + 40 { break }
+        }
+        let chosen = [(at: -1, image: before)] + times.dropFirst().compactMap { t in taken.min { abs($0.at - t) < abs($1.at - t) } }
+        print(name, "visible:", window.occlusionState.contains(.visible), "pictures:", taken.count, chosen.map(\.at))
+        let from = CGRect(x: 0.32, y: 0.4, width: 0.68, height: 0.6), scale = CGFloat(before.width) / window.frame.width
+        let all = window.frame.size, w = all.width * from.width, h = all.height * from.height, columns = 4, rows = (chosen.count + columns - 1) / columns
+        let sheet = NSImage(size: NSSize(width: CGFloat(columns) * (w + 12) + 12, height: CGFloat(rows) * (h + 30) + 12), flipped: true) { sheet in
+            NSColor.gray.setFill(); sheet.fill()
+            for (i, one) in chosen.enumerated() {
+                let x = 12 + CGFloat(i % columns) * (w + 12), y = 24 + CGFloat(i / columns) * (h + 30)
+                NSAttributedString(string: one.at < 0 ? "before" : "\(one.at) ms", attributes: [.foregroundColor: NSColor.white, .font: NSFont.boldSystemFont(ofSize: 13)]).draw(at: NSPoint(x: x, y: y - 19))
+                let part = one.image.cropping(to: CGRect(x: from.minX * all.width * scale, y: from.minY * all.height * scale, width: w * scale, height: h * scale))!
+                NSImage(cgImage: part, size: NSSize(width: w, height: h)).draw(in: NSRect(x: x, y: y, width: w, height: h), from: .zero, operation: .copy, fraction: 1, respectFlipped: true, hints: nil)
+                if let over, one.at < 0 {
+                    NSBezierPath(rect: NSRect(x: x, y: y, width: w, height: h)).setClip()
+                    NSImage(cgImage: over.0, size: over.1.size).draw(in: over.1.offsetBy(dx: x - from.minX * all.width, dy: y - from.minY * all.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                    NSBezierPath(rect: sheet).setClip()
+                }
+            }
+            return true
+        }
+        let rep = NSBitmapImageRep(cgImage: sheet.cgImage(forProposedRect: nil, context: nil, hints: nil)!)
+        try rep.representation(using: .png, properties: [:])!.write(to: out.appendingPathComponent("\(name).png"))
+    }
+    /// A click, from the top left of the window, or of the popover over it. The real pointer stays where it is.
+    func click(_ x: CGFloat, _ y: CGFloat, popover: Bool = false) {
+        guard let into = popover ? NSApp.windows.last(where: { "\($0.className)".contains("Popover") && $0.isVisible }) : window, let all = into.contentView?.bounds.size else { return print("nothing to click") }
+        if popover { into.makeKey() }
+        func send(_ type: NSEvent.EventType) {
+            into.sendEvent(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: all.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: into.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+        }
+        send(.leftMouseDown)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { send(.leftMouseUp) }
+    }
+    /// The row of emoji, and where it belongs.
+    func popover(at foot: CGPoint) -> (CGImage, CGRect)? {
+        guard let popover = NSApp.windows.last(where: { "\($0.className)".contains("Popover") && $0.isVisible }), let image = Self.capture(.null, 1 << 3, UInt32(popover.windowNumber), 1 | 1 << 3)?.takeRetainedValue() else { return nil }
+        let size = popover.frame.size; popover.orderOut(nil)
+        return (image, CGRect(x: foot.x - size.width / 2, y: foot.y - 6, width: size.width, height: size.height))
+    }
+    func flight(to id: Message.ID, from place: CGPoint) -> CGPoint? {
+        (list(window.contentView!) as? TalkScroll)?.edges.flight(id, window.convertPoint(toScreen: NSPoint(x: place.x, y: window.frame.height - place.y)))
+    }
+    private func list(_ view: NSView) -> NSScrollView? { "\(type(of: view))" == "TalkScroll" ? view as? NSScrollView : view.subviews.lazy.compactMap { self.list($0) }.first }
+    func scroll(up: CGFloat) {
+        guard let list = list(window.contentView!) else { return }
+        list.contentView.setBoundsOrigin(NSPoint(x: 0, y: list.contentView.bounds.minY - up))
+    }
+}
+
+private final class Still: NSWindow {
+    override func constrainFrameRect(_ rect: NSRect, to screen: NSScreen?) -> NSRect { rect }
+}
+#endif

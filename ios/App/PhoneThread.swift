@@ -15,6 +15,7 @@ struct PhoneThread: View {
             .safeAreaBar(edge: .bottom) {
                 if chat.isActive { PhoneComposer(store: store, chat: chat, thread: thread) } else { Ended(store: store, chat: chat, deletes: false) }
             }
+            .modifier(OverTheBox())
             .navigationTitle("Thread").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {

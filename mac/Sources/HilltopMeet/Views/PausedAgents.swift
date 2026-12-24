@@ -17,7 +17,11 @@ struct AgentButton: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6) {
                     symbol
-                    Text(paused ? "Agents Paused" : "Pause Agents").font(theme.type.secondaryText.weight(.medium))
+                    // As wide as the longer of the two, so nothing beside it moves.
+                    ZStack(alignment: .leading) {
+                        Text("Pause Agents").opacity(paused ? 0 : 1)
+                        Text("Agents Paused").opacity(paused ? 1 : 0)
+                    }.font(theme.type.secondaryText.weight(.medium)).animation(nil, value: paused)
                 }.padding(.horizontal, 4).fixedSize()
                 symbol
             }
@@ -33,7 +37,7 @@ struct AgentButton: View {
     }
 
     private var symbol: some View {
-        Image(systemName: paused ? "play.circle.fill" : "pause.circle")
+        Image(systemName: paused ? "play.circle.fill" : "pause.circle").modifier(Becomes(value: paused))
             .font(theme.type.toolSymbol).dynamicTypeSize(...DynamicTypeSize.large)
     }
 }

@@ -24,6 +24,7 @@ struct PhoneChat: View {
         .safeAreaBar(edge: .bottom) {
             if chat.isActive { PhoneComposer(store: store, chat: chat) } else { Ended(store: store, chat: chat) }
         }
+        .modifier(OverTheBox())
         // For the menu on a thread's back button. Here the one below is shown.
         .navigationTitle(chat.title).navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -106,21 +107,23 @@ struct Transcript: View {
                 // Messages come a page at a time, so there are never many more than someone asked for.
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(talk.enumerated()), id: \.element.id) { i, message in
-                        Line(store: store, thread: thread, icon: icon, indent: indent, said: said(talk, i, still, today, newFrom)).equatable()
+                        let coming = Coming(store, for: message.id, in: place)
+                        let line = Line(store: store, thread: thread, icon: icon, indent: indent, said: said(talk, i, still, today, newFrom)).equatable()
+                        line
                         // More of a row is more to read. What you were at stays, and the rest comes in under it.
                         .environment(\.opensDown, .init(row: message.id) { change in goesOn = nil; follows = false; growsDown = message.id; change() })
                         .id(message.id)
-                        // It comes in by itself, below, also while something after it moves.
-                        .transition(.identity)
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.page)) } action: { rows.frames[message.id] = $0 }
-                        .modifier(Arriving(at: store.arrival?.id == message.id ? store.arrival?.at : nil))
+                        .modifier(ComesIn(.row, coming)).modifier(Lifts(id: message.id, coming: coming, words: indent, floor: follows ? nil : rows.screen.map { $0.containerSize.height - $0.contentInsets.bottom }) { line }).environment(\.coming, coming)
+                        // It comes in by itself, also while something after it moves.
+                        .transition(.identity)
                     }
                     if let seen = seenBy, !seen.isEmpty {
                         SeenBy(chat: chat, members: seen).padding(.leading, indent).padding(.top, 8)
                             .transition(.asymmetric(insertion: .opacity, removal: .identity))
                     }
                     if !replying.isEmpty {
-                        ReplyingRow(chat: chat, members: replying, iconSize: icon, behind: Color(theme.page)).padding(.top, 16)
+                        ReplyingRow(chat: chat, members: replying, iconSize: icon, behind: Color(theme.page)) { [place] in store.dotsAt[place, default: .init()][keyPath: $0] = $1 }.padding(.top, 16)
                             .transition(.asymmetric(insertion: .opacity, removal: .identity))
                     }
                     if !newReplies.isEmpty {
@@ -153,6 +156,8 @@ struct Transcript: View {
                     // A new screen says this once before you have touched it.
                     guard goesOn == nil else { return }
                     follows = Self.isAtEnd(scroll.geometry); store.readingAt[place] = follows ? nil : reading(scroll.geometry)
+                    // One way there can end a little short when another began meanwhile.
+                    if follows, !Self.isAtEnd(scroll.geometry, within: 1) { withAnimation(motion.quick) { proxy.scrollTo(Self.end, anchor: .bottom) } }
                 } else {
                     goesOn = nil; growsDown = nil
                     if now == .interacting { follows = false }
@@ -173,6 +178,8 @@ struct Transcript: View {
                 if thread != nil, before == talk.first?.id, talk.count > 2 { return proxy.scrollTo(Self.end, anchor: .bottom) }
                 if follows { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
             }
+            // An emoji under a message makes room for itself.
+            .onChange(of: talk.reduce(0) { $0 + ($1.reactions?.count ?? 0) }) { if follows { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } } }
             // Your own words always come into view, once. Someone else's don't pull you away from what you're reading, and neither do yours when they have gone.
             .onChange(of: store.sends[place]) { goesOn = nil; store.readingAt[place] = nil; follows = true; withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
             .modifier(SolidEdges(page: Color(theme.page), top: false))
@@ -200,7 +207,7 @@ struct Transcript: View {
         /// Where it is while it moves.
         var moves = false, screen: ScrollGeometry?
     }
-    private static let page = "page"
+    private static let page = Coming.page
     /// The first message that shows whole, or else the one that shows most. The same point of it goes to the same point of the screen, however its lines break.
     private func reading(_ g: ScrollGeometry) -> ChatStore.Reading? {
         let top = g.contentOffset.y + g.contentInsets.top, screen = g.containerSize.height
@@ -231,7 +238,7 @@ struct Transcript: View {
         }
     }
 
-    private static func isAtEnd(_ g: ScrollGeometry) -> Bool { g.contentOffset.y + g.contentInsets.top + g.containerSize.height >= g.contentSize.height - 12 }
+    private static func isAtEnd(_ g: ScrollGeometry, within: CGFloat = 12) -> Bool { g.contentOffset.y + g.contentInsets.top + g.containerSize.height >= g.contentSize.height - within }
 
     private func said(_ talk: [Message], _ i: Int, _ chat: Chat, _ today: Date, _ newFrom: Int64?) -> Line.Said {
         let message = talk[i], before = i > 0 ? talk[i - 1] : nil
@@ -326,17 +333,72 @@ private struct GrowsUp: UIViewRepresentable {
     }
 }
 
-/// Your words rise from the composer and everyone else's fade in. History is already there.
-private struct Arriving: ViewModifier {
-    @Environment(\.motion) private var motion
-    let at: ContinuousClock.Instant?
-    @State private var shown = false
+/// A message you have just sent, on its way from the box to its row.
+private struct Lift: Identifiable {
+    let id: Message.ID, row: AnyView, from: CGPoint, words: CGFloat, place: Anchor<CGRect>
+    /// Where the box begins, once you scroll. What goes under it is out of sight again.
+    let floor: CGFloat?
+    struct All: PreferenceKey {
+        static var defaultValue: [Lift] { [] }
+        static func reduce(value: inout [Lift], nextValue: () -> [Lift]) { value += nextValue() }
+    }
+}
 
+/// The list goes by under the box, so a row on its way from there is drawn over both, and its place is empty until it gets there.
+private struct Lifts<Row: View>: ViewModifier {
+    @Environment(\.motion) private var motion
+    let id: Message.ID, words: CGFloat, floor: CGFloat?, row: () -> Row
+    /// As it was when this was made.
+    @State private var coming: Coming?
+    @State private var flies: Bool
+    init(id: Message.ID, coming: Coming?, words: CGFloat, floor: CGFloat?, row: @escaping () -> Row) {
+        self.id = id; self.words = words; self.floor = floor; self.row = row
+        var sent = coming
+        if case .box = coming?.from {} else { sent = nil }
+        _coming = State(initialValue: sent); _flies = State(initialValue: sent.map { $0.left(Motion(reduced: false)) > 0 } ?? false)
+    }
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let coming, case .box(let from) = coming.from {
+            let flies = flies && !motion.reduced
+            content.opacity(flies ? 0 : 1)
+                .anchorPreference(key: Lift.All.self, value: .bounds) { flies ? [Lift(id: id, row: AnyView(row().environment(\.coming, coming)), from: from, words: words, place: $0, floor: floor)] : [] }
+                .task { try? await Task.sleep(for: .seconds(Motion.glide.settlingDuration)); self.flies = false }
+        } else { content }
+    }
+}
+
+/// Where rows on their way are drawn.
+struct OverTheBox: ViewModifier {
     func body(content: Content) -> some View {
-        let length = Duration.milliseconds(180), elapsed = at?.duration(to: .now) ?? length
-        let left = motion.reduced ? 0 : max(0, 1 - elapsed / length)
-        content.opacity(shown ? 1 : 1 - 0.85 * left).offset(y: shown ? 0 : 9 * left)
-            .onAppear { if left > 0 { withAnimation(.easeOut(duration: 0.18 * left)) { shown = true } } }
+        content.overlayPreferenceValue(Lift.All.self) { lifts in
+            GeometryReader { space in
+                let origin = space.frame(in: .global).origin
+                ForEach(lifts) { one in
+                    let to = space[one.place]
+                    Flying(row: one.row, to: to, from: CGPoint(x: one.from.x - origin.x - one.words, y: one.from.y - origin.y - to.height))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .mask(alignment: .top) { Rectangle().frame(height: one.floor.map { max(0, $0 - origin.y) }).ignoresSafeArea() }
+                }
+            }
+            .allowsHitTesting(false).accessibilityHidden(true)
+        }
+    }
+    private struct Flying: View {
+        @Environment(\.motion) private var motion
+        let row: AnyView, to: CGRect, from: CGPoint
+        @State private var there = false
+        var body: some View {
+            row.frame(width: to.width).modifier(Between(from: from, to: to.origin, left: there ? 0 : 1))
+                .onAppear { withAnimation(motion.slide) { there = true } }
+        }
+    }
+    /// Its place can move meanwhile, when you send something else or scroll.
+    private struct Between: GeometryEffect {
+        let from: CGPoint, to: CGPoint
+        var left: Double
+        var animatableData: Double { get { left } set { left = newValue } }
+        func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: to.x + (from.x - to.x) * left, y: to.y + (from.y - to.y) * left)) }
     }
 }
 

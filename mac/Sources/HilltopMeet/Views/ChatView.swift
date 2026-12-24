@@ -29,6 +29,8 @@ struct ChatView: View {
                             }
                         }
                         .animation(motion.quick, value: empty)
+                        // Words on their way from the message box are over it.
+                        .zIndex(1)
                         if chat.isActive { Composer(store: store, chat: chat.still) } else { Ended(store: store, chat: chat) }
                     }
                     .frame(maxWidth: .infinity)
@@ -97,7 +99,7 @@ struct Transcript: View {
         let still = chat.still, today = Calendar.current.startOfDay(for: store.now())
         TalkList(rows: lead.map(\.id) + talk.map(\.id) + ["end"],
                  loose: ["top", "end"], fromTop: thread != nil,
-                 glides: seen.map(\.id) + replying.map(\.id) + newReplies.map(\.id), topInset: topInset, roomy: thread == nil ? Metrics.roomy : 0, place: list) { row in
+                 glides: seen.map(\.id) + replying.map(\.id) + newReplies.map(\.id) + talk.suffix(1).map(\.id).filter { $0 == store.arrival?.id }, topInset: topInset, roomy: thread == nil ? Metrics.roomy : 0, place: list) { row in
             let i = row - lead.count
             let what: TalkLine.What = i < 0 ? lead[row] : i < talk.count ? .message(said(talk, i, still, today, newFrom)) : .end(chat, seen: seen, replying: replying, newReplies: newReplies, today: today)
             return TalkLine(store: store, thread: thread, what: what)
@@ -116,7 +118,8 @@ struct Transcript: View {
             withTransaction(opening) { underHeader?.wrappedValue = value }
         }
         // Your own words always come into view. Someone else's don't pull you away from what you're reading.
-        .onChange(of: store.sends[place]) { list.toEnd() }
+        .onChange(of: store.sends[place]) { list.toEnd(); lift() }
+        .onAppear(perform: lift)
         // In the middle, because a message has its buttons at the right.
         .overlay(alignment: .bottom) {
             ZStack {
@@ -132,6 +135,12 @@ struct Transcript: View {
             }
             .animation(motion.quick, value: atBottom)
         }
+    }
+
+    /// The words you send set off from where you wrote them.
+    private func lift() {
+        guard let id = talk.last?.id, case .box(let from) = Coming(store, for: id, in: place)?.from else { return }
+        list.lift(id, from: from, words: thread == nil ? Metrics.side + Metrics.icon + Metrics.gutter : Metrics.threadSide + 28 + Metrics.gutter)
     }
 
     private func said(_ talk: [Message], _ i: Int, _ chat: Chat, _ today: Date, _ newFrom: Int64?) -> TalkLine.Said {
@@ -189,14 +198,14 @@ struct TalkLine: View {
 
     /// A message, with what comes between it and the one before.
     private func line(_ said: Said) -> some View {
-        let message = said.message
+        let message = said.message, coming = Coming(store, for: message.id, in: ChatStore.place(said.chat.id, thread))
         return VStack(alignment: .leading, spacing: 0) {
             if said.sent > 0 { divider(Replies.label(said.sent)) }
             if let before = said.before, !Calendar.current.isDate(before.date, inSameDayAs: message.date) { divider(ChatTime.day(message.date, now: said.today)) }
             if said.firstNew { divider("New", accent: true) }
             row(said)
         }
-        .modifier(Arrival(at: store.arrival?.id == message.id ? store.arrival?.at : nil))
+        .modifier(ComesIn(.row, coming)).environment(\.coming, coming)
     }
 
     private func finish(_ chat: Chat, _ seen: [Member], _ replying: [Member], _ newReplies: [Message], _ today: Date) -> some View {
@@ -206,7 +215,7 @@ struct TalkLine: View {
                     .transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
             if !replying.isEmpty {
-                ReplyingRow(chat: chat, members: replying, iconSize: icon, behind: Color(thread == nil ? theme.page : theme.sidebar)).padding(.top, 15)
+                ReplyingRow(chat: chat, members: replying, iconSize: icon, behind: Color(thread == nil ? theme.page : theme.sidebar)) { [place = ChatStore.place(chat.id, thread)] in store.dotsAt[place, default: .init()][keyPath: $0] = $1 }.padding(.top, 15)
                     .transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
             if !newReplies.isEmpty {
@@ -238,26 +247,6 @@ struct TalkLine: View {
             Text(text).font(theme.type.detail.weight(.medium)).foregroundStyle(Color(accent ? theme.accent : theme.secondary))
             Color(theme.divider).frame(height: 1)
         }.padding(.top, 16)
-    }
-}
-
-/// A row may be made a little after its message came.
-/// Start on appearance, only for the live row and only for its remaining time.
-private struct Arrival: ViewModifier {
-    @Environment(\.motion) private var motion
-    let at: ContinuousClock.Instant?
-    @State private var shown = false
-
-    func body(content: Content) -> some View {
-        let duration = Duration.milliseconds(180)
-        let elapsed = at?.duration(to: .now) ?? duration
-        let remaining = motion.reduced ? 0 : max(0, 1 - elapsed / duration)
-        content
-            .opacity(shown ? 1 : 1 - 0.85 * remaining)
-            .offset(y: shown ? 0 : 9 * remaining)
-            .onAppear {
-                if remaining > 0 { withAnimation(.easeOut(duration: 0.18 * remaining)) { shown = true } }
-            }
     }
 }
 

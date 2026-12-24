@@ -40,7 +40,11 @@ extension EnvironmentValues {
     @Entry var listEdges: ListEdges? = nil
 }
 /// Where the list around a picture is in the window, when it isn't a scroll view of SwiftUI's.
-@MainActor final class ListEdges { var frame: () -> CGRect? = { nil } }
+@MainActor final class ListEdges {
+    var frame: () -> CGRect? = { nil }
+    /// A place on the screen, in the window, for something that flies from there to a message.
+    var flight: (_ to: String, _ from: CGPoint) -> CGPoint? = { _, _ in nil }
+}
 
 /// One picture. Its place is kept from the start, so nothing moves when it arrives.
 private struct PictureTile: View {

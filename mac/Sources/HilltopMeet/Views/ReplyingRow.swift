@@ -3,13 +3,13 @@ import SwiftUI
 /// Someone has a reply on its way. It is laid out like the message that will take its place: the icon and name stay where they are, and words come where the dots were.
 struct ReplyingRow: View {
     @Environment(\.theme) private var theme
-    @Environment(\.motion) private var motion
-    @Environment(\.offscreen) private var offscreen
     @Environment(\.dynamicTypeSize) private var type
     let chat: Chat, members: [Member]
     let iconSize: CGFloat
     /// The color behind it, used to keep a gap between two icons.
     let behind: Color
+    /// Where the icon and the dots are, for what takes their place.
+    var moved: (WritableKeyPath<DotsPlace, CGFloat>, CGFloat) -> Void = { _, _ in }
     #if os(macOS)
     private static let spacing: CGFloat = 4
     #else
@@ -38,11 +38,13 @@ struct ReplyingRow: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: Coming.space).minY } action: { moved(\.row, $0) }
         // One thing that never changes while the dots move.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Self.names(members.map(\.label)) + " " + verb).accessibilityAddTraits(.isStaticText)
     }
 
+    private var dots: some View { Dots().onGeometryChange(for: CGFloat.self) { $0.frame(in: Coming.space).minY } action: { moved(\.line, $0) } }
     private var stacks: Bool {
         #if os(macOS)
         false
@@ -66,14 +68,6 @@ struct ReplyingRow: View {
     }
     private func name(_ who: String) -> some View { Text(who).font(theme.type.name).foregroundStyle(Color(theme.ink)) }
     private func quiet(_ words: String) -> some View { Text(words).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)) }
-
-    /// As tall as a line of words.
-    private var dots: some View {
-        Text(" ").font(theme.type.message).overlay(alignment: .leading) {
-            Image(systemName: "ellipsis").font(theme.type.panelTitle).foregroundStyle(Color(theme.secondary)).fixedSize()
-                .symbolEffect(.variableColor.iterative, options: .repeating, isActive: !motion.reduced && !offscreen)
-        }
-    }
 
     /// Two names and how many more, however many there are.
     static func names(_ all: [String]) -> String {

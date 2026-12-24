@@ -58,6 +58,8 @@ struct Surroundings: NSViewRepresentable {
     @ObservationIgnored fileprivate let reads: (ChatStore.Reading?) -> Void
     init(start: ChatStore.Reading? = nil, reads: @escaping (ChatStore.Reading?) -> Void = { _ in }) { self.start = start; self.reads = reads; atEnd = start == nil }
     func toEnd() { list?.toEnd() }
+    /// `words` is how far into its row a message has them.
+    func lift(_ id: String, from: CGPoint, words: CGFloat) { list?.lift(id, from: from, words: words) }
     func turn(_ page: ChatStore.Turn) { list?.turn(page) }
 }
 
@@ -145,7 +147,12 @@ final class TalkScroll: NSScrollView {
     /// Pulled past an end, which comes back by itself.
     private var pulled = false
     /// The way to the end, from this far above it.
-    private var glide: (from: CGFloat, since: CFTimeInterval, spring: Spring)?
+    private var glide: (from: CGFloat, speed: Double, since: CFTimeInterval)?
+    /// Your own words on their way from the message box, each from there to wherever its row is by then.
+    private var lifts: [String: (from: CGPoint, words: CGFloat, since: CFTimeInterval?)] = [:]
+    /// Until when an emoji can be on its way from beside a message, which may be over the message box.
+    private var flights: CFTimeInterval = 0
+    private let below = CALayer()
     private var link: CADisplayLink?
     private var type = MacType(), reflow = false
     private var roomy = CGFloat.zero, narrow = false
@@ -164,6 +171,12 @@ final class TalkScroll: NSScrollView {
                 frame.size.height = max(0, frame.size.height - topInset)
             }
             return frame
+        }
+        edges.flight = { [weak self] id, place in
+            guard let self, made[id] != nil, let window, let content = window.contentView else { return nil }
+            flights = CACurrentMediaTime() + 1; footStays = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak self] in self?.needsLayout = true }
+            return content.convert(window.convertPoint(fromScreen: place), from: nil)
         }
         contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(moved), name: NSView.boundsDidChangeNotification, object: contentView)
@@ -184,7 +197,10 @@ final class TalkScroll: NSScrollView {
             measured.removeAll()
             reflow = true
         }
-        let was = ids, last = was.dropLast().last
+        let was = ids, wasTops = tops, wasHeights = heights
+        /// The first row that is another, or shows something else that makes room smoothly.
+        var changed = glides != self.glides ? was.count - 1 : .max
+        if changed != .max { footStays = false }
         if new != was {
             let known = Dictionary(zip(was, heights)) { a, _ in a }
             let next = Dictionary(new.enumerated().map { ($1, $0) }) { a, _ in a }
@@ -200,6 +216,7 @@ final class TalkScroll: NSScrollView {
                     if stays != r.id { hold(stays) } else if i > 0 ? next[was[i - 1]] != next[r.id]! - 1 : next[r.id]! > 0 { byFoot = true }
                 } else { reading = nil; atEnd = true }
             }
+            if changed != .max { changed = zip(was, new).enumerated().first { $1.0 != $1.1 }?.offset ?? min(was.count, new.count) }
             ids = new; index = next; measured.formIntersection(new); heights = new.map { measured.contains($0) ? known[$0]! : usual }
             for id in made.keys where next[id] == nil { unmake(id) }
             if let start = begins, new.contains(where: { !loose.contains($0) }) {
@@ -208,13 +225,21 @@ final class TalkScroll: NSScrollView {
             }
             spread()
         }
-        for (id, one) in made { if reflow { one.width = nil }; let i = index[id]!; if line(i).what != one.line.what { one.width = nil; one.show(row(i)) } }
-        if glides != self.glides, !was.isEmpty, last == new.dropLast().last, atEnd, let id = last, let i = index[id], i < tops.count { glideFrom = (id, tops[i] + heights[i] - top) }
+        for (id, one) in made { if reflow { one.width = nil }; let i = index[id]!; let now = line(i).what
+            if now != one.line.what {
+                if case .message(let a) = one.line.what, case .message(let b) = now, a.message.reactions != b.message.reactions { changed = min(changed, i); footStays = true }
+                one.width = nil; one.show(row(i))
+            }
+        }
+        // The one above it stays the same, and shows how far everything has to go.
+        if changed != .max, changed > 0, changed <= wasTops.count, atEnd, glideFrom == nil { glideFrom = (was[changed - 1], wasTops[changed - 1] + wasHeights[changed - 1] - top) }
         self.glides = glides
         needsLayout = true
     }
-    /// Where the last message ended on screen before the rows after it changed.
+    /// Where a row ended on screen before the ones after it changed.
     private var glideFrom: (id: String, foot: CGFloat)?
+    /// Room is made above what comes after the last message, which is where it will be already.
+    private var footStays = false
 
     private func showAll() { for (id, one) in made { one.show(row(index[id]!)) } }
     private func row(_ i: Int) -> TalkRow {
@@ -242,7 +267,7 @@ final class TalkScroll: NSScrollView {
         needsLayout = true
     }
     private func unmake(_ id: String) { made.removeValue(forKey: id)?.host.view.removeFromSuperview(); others = true }
-    func empty() { place = nil; link?.invalidate(); link = nil; for id in Array(made.keys) { unmake(id) } }
+    func empty() { place = nil; glide = nil; lifts = [:]; rest(); for id in Array(made.keys) { unmake(id) } }
 
     /// Makes the row if it has to, and gives it its real height.
     private func measure(_ i: Int, _ width: CGFloat) {
@@ -313,6 +338,7 @@ final class TalkScroll: NSScrollView {
 
         var base: Int, y: CGFloat
         pulled = false
+        let was = room
         if tops.count != count { room = size; spread() }
         if scrolled {
             let from = page.frame.minY, to = page.frame.maxY
@@ -339,20 +365,35 @@ final class TalkScroll: NSScrollView {
 
         // Outward from that row, until everything on screen is real.
         var low = base, high = base, above = y, below = y + heights[base]
-        if !scrolled, atEnd { top = below - size.height - toGo(size, below) }
-        while true {
+        // The message box got smaller meanwhile, or larger. What shows stays, and goes on from there.
+        if !scrolled, atEnd, glide != nil, size.height != was.height, abs(size.height - was.height) < size.height / 2 { start(gliding: toGo() - size.height + was.height) }
+        var go = !scrolled && atEnd && glideFrom == nil ? toGo() : 0
+        if !scrolled, atEnd { top = below - size.height - go }
+        func fill() { while true {
             while above > top, low > 0 { low -= 1; measure(low, size.width); above -= heights[low] }
             while below < top + size.height, high < count - 1 { high += 1; measure(high, size.width); below += heights[high] }
             let from = above - heights[..<low].reduce(0, +), to = below + heights[(high + 1)...].reduce(0, +)
-            let rests = to - from < size.height ? (fromTop ? from : to - size.height) : min(max(top, from), to - size.height)
+            let rests = (to - from < size.height ? (fromTop ? from : to - size.height) : min(max(top + go, from), to - size.height)) - go
             if rests == top || pulled { break }
             top = rests
+        } }
+        fill()
+        if let (id, foot) = glideFrom {
+            glideFrom = nil
+            if atEnd, !scrolled, !motion.reduced, seen, let i = index[id], i < count {
+                let moves = foot - (y + heights[base] - heights[(i + 1)...].reduce(0, +) - top)
+                if abs(moves) > 0.5 { start(gliding: min(max(moves, -size.height), size.height)); go = toGo(); top -= go; fill() } else { glide = nil }
+            }
         }
         spread(from: base, at: y)
 
         let edge = NSRect(x: 0, y: top - size.height, width: size.width, height: size.height * 3)
         for (id, one) in made {
-            let i = index[id]!, frame = NSRect(x: 0, y: tops[i], width: one.width ?? size.width, height: heights[i])
+            let i = index[id]!
+            var frame = NSRect(x: 0, y: tops[i], width: one.width ?? size.width, height: heights[i])
+            if let off = lifted(id, frame.maxY - top) { frame.origin.x += off.x; frame.origin.y += off.y }
+            // What comes after them is where it will be, and lets them in above it.
+            else if footStays, id == ids.last, loose.contains(id) { frame.origin.y -= go }
             if frame.intersects(edge) { if one.host.view.frame != frame { one.host.view.frame = frame } } else { unmake(id) }
             // From a little before its last line reaches the edge, and no higher than its first.
             one.see(heights[i] > size.height - topInset ? min(max(0, frame.maxY - top - size.height + 8), heights[i] - 60) : 0)
@@ -360,7 +401,8 @@ final class TalkScroll: NSScrollView {
         // AppKit springs back to the document bounds. Keep a short chat’s spare space above
         // its messages (below for a thread), even while the clip is pulled past either edge.
         let from = fromTop ? start : min(start, end - size.height)
-        let all = NSRect(x: 0, y: from, width: size.width, height: max(size.height, end - start))
+        // When something went, there is still nothing in its place for a moment.
+        let all = NSRect(x: 0, y: from, width: size.width, height: max(size.height, end - start) + max(0, -go))
         if page.frame != all { page.frame = all; page.setBoundsOrigin(all.origin) }
         if contentView.bounds.minY != top { contentView.setBoundsOrigin(NSPoint(x: 0, y: top)) }
         reflectScrolledClipView(contentView)
@@ -373,6 +415,7 @@ final class TalkScroll: NSScrollView {
         if scrolled || reading == nil { read() }
         if begins == nil { place?.reads(atEnd ? nil : reading.map { .init(message: $0.id, at: $0.down, height: index[$0.id].map { heights[$0] } ?? 0, width: size.width, text: type.scale) }) }
         if others { others = false; NSAccessibility.post(element: page, notification: .layoutChanged) }
+        opens()
         lookAhead()
     }
 
@@ -444,31 +487,55 @@ final class TalkScroll: NSScrollView {
     }
     func toEnd() {
         guard !ids.isEmpty else { return }
-        let far = min(end - room.height - top, room.height)
+        // From what shows now, at most a window away.
+        if !atEnd, glideFrom == nil, let i = ids.indices.last(where: { $0 < tops.count && tops[$0] < top + room.height && !loose.contains(ids[$0]) }) { glideFrom = (ids[i], tops[i] + heights[i] - top) }
         atEnd = true; reading = nil; opening = nil; opened = nil
-        if let spring = motion.reduced ? nil : Spring.smooth(duration: 0.24) as Spring?, far > 2, seen { start(gliding: far, spring) }
         needsLayout = true
     }
-    private func start(gliding far: CGFloat, _ spring: Spring) {
-        glide = (far, CACurrentMediaTime(), spring)
-        if link == nil { link = displayLink(target: self, selector: #selector(step)); link?.add(to: .main, forMode: .common) }
+    /// One who sends something else meanwhile, or scrolls, sees it go on from where it is, as fast as it was going.
+    private func start(gliding far: CGFloat) {
+        var speed = 0.0
+        if let glide { speed = glide.from * Motion.glide.velocity(target: 1.0, initialVelocity: glide.speed, time: CACurrentMediaTime() - glide.since) / max(abs(far), 0.5) * (far < 0 ? -1 : 1) }
+        glide = abs(far) > 0.5 ? (far, speed, CACurrentMediaTime()) : nil; run()
     }
+    private func run() { if link == nil { link = displayLink(target: self, selector: #selector(step)); link?.add(to: .main, forMode: .common) } }
+    private func rest() { if glide == nil, lifts.isEmpty { link?.invalidate(); link = nil } }
     private var seen: Bool { window?.occlusionState.contains(.visible) == true }
-    private func stopGliding() { glide = nil; link?.invalidate(); link = nil }
+    private func stopGliding() { glide = nil; rest() }
     @objc private func step() { needsLayout = true }
     /// How far above the end to be right now.
-    private func toGo(_ size: CGSize, _ end: CGFloat) -> CGFloat {
-        if let (id, foot) = glideFrom {
-            glideFrom = nil
-            if !motion.reduced, seen, let i = index[id] {
-                let after = heights[(i + 1)...].reduce(0, +), moves = foot - (size.height - after)
-                if moves > 0.5, moves < size.height / 2 { start(gliding: moves, .smooth(duration: 0.16)) }
-            }
-        }
+    private func toGo() -> CGFloat {
         guard let glide else { return 0 }
-        let time = CACurrentMediaTime() - glide.since, left = glide.from * (1 - glide.spring.value(target: 1.0, time: time))
-        if left < 0.5 || time > 1 { stopGliding(); return 0 }
-        return whole(left)
+        let time = CACurrentMediaTime() - glide.since, left = glide.from * (1 - Motion.glide.value(target: 1.0, initialVelocity: glide.speed, time: time))
+        if abs(left) < 0.5 && time > 0.1 || time > 1 { stopGliding(); return 0 }
+        return snap(left)
+    }
+
+    // MARK: From the message box
+
+    func lift(_ id: String, from: CGPoint, words: CGFloat) {
+        guard !motion.reduced, seen, index[id] != nil else { return }
+        lifts[id] = (from, words, nil); footStays = true
+        needsLayout = true
+    }
+    /// How far a message still is from its row, whose foot is this far down.
+    private func lifted(_ id: String, _ foot: CGFloat) -> CGPoint? {
+        guard let one = lifts[id], let content = window?.contentView else { return nil }
+        let now = CACurrentMediaTime(), left = 1 - Motion.glide.value(target: 1.0, time: now - (one.since ?? now))
+        if one.since == nil { lifts[id]!.since = now; run() }
+        let from = convert(one.from, from: content)
+        guard left > 0.005 else { lifts[id] = nil; return nil }
+        return CGPoint(x: snap((from.x - one.words) * left), y: snap((from.y - foot) * left))
+    }
+    /// Only then does it draw below its edge, over the message box, and nothing else is there.
+    private func opens() {
+        let open = (!lifts.isEmpty || CACurrentMediaTime() < flights) && atEnd && !made.contains { id, one in lifts[id] == nil && one.host.view.frame.maxY > top + room.height + 1 }
+        if contentView.clipsToBounds == open {
+            contentView.clipsToBounds = !open; clipsToBounds = !open
+            below.backgroundColor = .black; layer?.mask = open ? below : nil
+        }
+        if open { CATransaction.begin(); CATransaction.setDisableActions(true); below.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height + 400); CATransaction.commit() }
+        rest()
     }
 }
 
