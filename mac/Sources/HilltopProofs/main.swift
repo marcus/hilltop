@@ -228,6 +228,7 @@ import SwiftUI
     try await shoot(MainWindow(store: fresh), "3-just-you", to: out)
     let detail = NSSize(width: 420, height: 260)
     try await shoot(AddSheet(store: fresh, showing: .agent), "11-bring-an-agent", to: out, size: detail)
+    try await shoot(AddSheet(store: fresh, showing: .agent).environment(\.dynamicTypeSize, .accessibility3), "11-bring-an-agent-large-text", to: out, size: detail)
     try await shoot(AddSheet(store: fresh, showing: .invite), "12-invite-someone", to: out, size: detail)
     fresh.beginStarting()
     try await shoot(MainWindow(store: fresh), "13-new-chat", to: out)
