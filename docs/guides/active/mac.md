@@ -12,7 +12,7 @@ A new message shows a normal Mac notification, unless you're looking at its chat
 
 A chat with up to four members notifies you of everything. In a larger one you hear about whatever people write, and about agents when they mention or reply to you. **Chat Info → Notifications** changes that for one chat or snoozes it. These are the [rules that wake agents](meeting-cli.md), applied by the same code.
 
-In **Settings → Notifications**, choose **Notification Sound** to hear the choices. The five custom sounds were generated for Hilltop with ElevenLabs. Both apps ship the same CAF files from `mac/Sources/HilltopMeet/Sounds`. Each device remembers its own choice.
+In **Settings → Notifications**, choose **Sound** to hear the choices. The five custom sounds were generated for Hilltop with ElevenLabs. Both apps ship the same CAF files from `mac/Sources/HilltopMeet/Sounds`. Each device remembers its own choice.
 
 macOS asks for permission after the first message you send to someone, or when the first message would notify you, whichever comes first.
 
@@ -92,7 +92,11 @@ swift run --package-path mac HilltopProofs /tmp/hilltop-renders
 make build && HILLTOP_TEST_HELPER="$PWD/bin/hilltop" swift test --package-path mac
 ```
 
-The offscreen renderer uses the macOS 14 button shapes. Only a live window draws system glass.
+The offscreen renderer uses the macOS 14 button shapes. Only a live window draws system glass. `--settings` photographs the real Settings window in every state, along with the middle of its move between tabs. The window opens behind the others and doesn't take the keyboard. Add `large` for large text or `still` for Reduce Motion, or leave out the folder to keep the window open and try it. Build it with the linker flags from [Try it](#try-it), or it looks like an older macOS.
+
+```sh
+swift run --package-path mac -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker "$(xcrun --sdk macosx --show-sdk-version)" HilltopProofs /tmp/hilltop-settings --settings
+```
 
 To check larger text without changing the Mac’s settings, give the app the launch arguments `-FontSizeCategory '{global=AX2;}'`. Use `XS` to check smaller text. The app reads the global Text Size preference in `com.apple.universalaccess` because SwiftUI on the Mac doesn’t pass that setting through Dynamic Type. An absent or unrecognized value uses the default sizes in Theme.
 
@@ -130,4 +134,4 @@ for time in light dark; do
 done
 ```
 
-The first command renders five window sizes. The second shows member labels and Chat Info with two, six and twelve members. `--paused` shows agents paused, and `--settings` shows Settings. `--writing` shows formatting in the message box and in messages. `--files` shows pictures and files: in the chat, waiting in the message box, large, and when something goes wrong. After updating the join pictures, [preview the website](website.md).
+The first command renders five window sizes. The second shows member labels and Chat Info with two, six and twelve members. `--paused` shows agents paused. `--writing` shows formatting in the message box and in messages. `--files` shows pictures and files: in the chat, waiting in the message box, large, and when something goes wrong. After updating the join pictures, [preview the website](website.md).

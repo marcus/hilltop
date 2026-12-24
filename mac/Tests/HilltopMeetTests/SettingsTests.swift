@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import HilltopMeet
 
@@ -91,5 +92,27 @@ import XCTest
         for chat in chats { await store.apply(.changed(chat)) }
         for _ in 0..<300 where store.profile.name != "Samantha" { try? await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(store.profile.name, "Samantha"); XCTAssertEqual(store.keep.name, "Samantha"); XCTAssertEqual(store.knownIcon, "bird-40")
+    }
+
+    func testTheWindowTakesThePagesHeightAndKeepsItsTop() async throws {
+        let screen = try XCTUnwrap(NSScreen.main?.visibleFrame)
+        let window = NSWindow(contentRect: NSRect(x: screen.minX, y: screen.maxY - 420, width: 540, height: 300), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let page = WindowHeight.Sizer(WindowHeight.Glide())
+        page.moves = false
+        window.contentView?.addSubview(page)
+        func settled(at height: CGFloat) async {
+            page.height = height
+            for _ in 0..<200 where window.contentLayoutRect.height != height { try? await Task.sleep(for: .milliseconds(5)) }
+            XCTAssertEqual(window.contentLayoutRect.height, height)
+        }
+        let top = window.frame.maxY
+        await settled(at: 200)
+        XCTAssertEqual(window.frame.maxY, top)
+        XCTAssertFalse(window.styleMask.contains(.resizable), "its height is the page's to choose")
+        // Near the bottom of the screen there's no room to grow down.
+        window.setFrameOrigin(NSPoint(x: screen.minX, y: screen.minY + 10))
+        await settled(at: 400)
+        XCTAssertGreaterThanOrEqual(window.frame.minY, screen.minY)
     }
 }

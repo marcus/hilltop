@@ -8,77 +8,103 @@ public struct SettingsView: View {
     public var body: some View { Content(store: store, version: version).modifier(Themed()) }
 
     private struct Content: View {
-        @Environment(\.theme) private var theme
         @Bindable var store: ChatStore
         let version: String?
-
-        private var height: CGFloat {
-            let growth = max(0, theme.type.chrome - 1)
-            return switch store.settingsTab {
-            case .general: 276 + 48 * growth
-            case .notifications: 164 + 96 * growth
-            case .devices: store.isSignedIn ? min(600, 452 + 208 * growth) : 156 + 112 * growth
-            case .updates: (store.update == .misplaced || store.update.isReady ? 136 : 108) + 104 * growth
-            }
-        }
+        @State private var glide = WindowHeight.Glide()
 
         var body: some View {
             TabView(selection: $store.settingsTab) {
-                Form {
-                    Section {
-                        LabeledContent("Appearance") { AppearanceChoice(choice: $store.keep.appearance) }
-                            .padding(.top, 8).padding(.bottom, 4)
-                    }
-                    You(store: store)
-                }
-                .tabItem { Label("General", systemImage: "gearshape") }.tag(ChatStore.SettingsTab.general)
-
-                Form {
-                    Section {
-                        if let permission = store.permission { Notices(store: store, permission: permission).buttonStyle(ActionButton()) }
-                        SoundPicker(title: "Notification Sound", selection: $store.keep.notificationSound)
-                    } footer: {
-                        Text("Set notifications for each chat in Chat Info.")
-                            .font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
-                    }
-                }
-                .tabItem { Label("Notifications", systemImage: "bell") }.tag(ChatStore.SettingsTab.notifications)
-
-                Form { DevicesSection(store: store) }
-                    .tabItem { Label("Devices", systemImage: "laptopcomputer.and.iphone") }.tag(ChatStore.SettingsTab.devices)
-
-                Form { Section { Version(store: store, version: version).buttonStyle(ActionButton()) } }
-                    .tabItem { Label("Updates", systemImage: "arrow.down.circle") }.tag(ChatStore.SettingsTab.updates)
+                page(.general) { General(store: store) }.tabItem { Label("General", systemImage: "gearshape") }
+                page(.notifications) { Notices(store: store) }.tabItem { Label("Notifications", systemImage: "bell") }
+                page(.devices) { DevicesPage(store: store) }.tabItem { Label("Devices", systemImage: "laptopcomputer.and.iphone") }
+                page(.updates) { Version(store: store, version: version) }.tabItem { Label("Updates", systemImage: "arrow.down.circle") }
             }
-            .formStyle(.grouped).scrollContentBackground(.hidden).background(Color(theme.sidebar))
-            .font(theme.type.control).foregroundStyle(Color(theme.ink))
-            .frame(width: min(720, 540 * max(1, theme.type.chrome)), height: height)
+        }
+        private func page(_ tab: ChatStore.SettingsTab, @ViewBuilder _ content: () -> some View) -> some View {
+            SettingsPage(showing: store.settingsTab == tab, glide: glide, content: content).tag(tab)
         }
     }
 }
 
-/// A row with a word or two beneath its name, and something to press.
-private struct Row<Control: View>: View {
+/// One plain page on the window's own background, as tall as what's on it. A very long one scrolls.
+private struct SettingsPage<Content: View>: View {
     @Environment(\.theme) private var theme
+    @Environment(\.motion) private var motion
+    let showing: Bool, glide: WindowHeight.Glide
+    @ViewBuilder let content: Content
+    @State private var height: CGFloat?
+    private static var tallest: CGFloat { 640 }
+
+    var body: some View {
+        let scrolls = (height ?? 0) > Self.tallest
+        ScrollView {
+            VStack(spacing: 0) { content }.frame(maxWidth: .infinity).padding(.horizontal, 32).padding(.top, 24).padding(.bottom, 28)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        }
+        // On its way to a new height the window can be shorter than the page for a moment. That's no reason for a scroll bar.
+        .scrollDisabled(!scrolls).scrollIndicators(scrolls ? .automatic : .never)
+        .frame(width: min(720, 540 * max(1, theme.type.chrome))).frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+        .background(WindowHeight(height: showing ? height.map { min($0, Self.tallest) } : nil, glide: glide, moves: !motion.reduced))
+        .buttonStyle(.bordered).controlSize(theme.type.chrome > 1.1 ? .extraLarge : .large).font(theme.type.control)
+        // Ordinary buttons are the system's gray. Only the one to press next is blue.
+        .tint(nil)
+    }
+}
+
+/// Gives the window the height of the page in it, with its top edge where it was. AppKit moves the window and what's in it
+/// together. When SwiftUI animates the size instead, the page trails behind the edge.
+struct WindowHeight: NSViewRepresentable {
+    /// The first height is where the window opens. It glides from then on.
+    final class Glide { var opened = false }
+    let height: CGFloat?, glide: Glide, moves: Bool
+    func makeNSView(context: Context) -> Sizer { Sizer(glide) }
+    func updateNSView(_ view: Sizer, context: Context) { view.moves = moves; view.height = height }
+
+    final class Sizer: NSView {
+        private let glide: Glide
+        var moves = true
+        init(_ glide: Glide) { self.glide = glide; super.init(frame: .zero) }
+        required init?(coder: NSCoder) { nil }
+        var height: CGFloat? { didSet { if height != oldValue { fit() } } }
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); fit() }
+
+        private func fit() {
+            // A window can't be resized from inside a layout pass.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let window, let height else { return }
+                window.styleMask.remove(.resizable)
+                let extra = window.frame.height - window.contentLayoutRect.height
+                var frame = window.frame
+                frame.size.height = height + extra
+                frame.origin.y = window.frame.maxY - frame.height
+                // Low on the screen, it moves up rather than run off the bottom.
+                if let screen = window.screen?.visibleFrame, screen.height > frame.height { frame.origin.y = max(frame.origin.y, screen.minY) }
+                defer { glide.opened = true }
+                guard frame != window.frame else { return }
+                if moves, glide.opened {
+                    NSAnimationContext.runAnimationGroup {
+                        $0.duration = 0.24; $0.timingFunction = CAMediaTimingFunction(name: .default)
+                        window.animator().setFrame(frame, display: true)
+                    }
+                } else { window.setFrame(frame, display: true) }
+            }
+        }
+    }
+}
+
+/// What it is at the left, and what it's set to at the right.
+struct SettingsRow<Control: View>: View {
     let title: String
-    var detail: String?
-    var problem: String?
     @ViewBuilder let control: Control
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).fixedSize()
-                    if let detail { Text(detail).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true) }
-                }
-                .accessibilityElement(children: .combine)
-                Spacer(minLength: 0)
-                control
-            }
-            .frame(minHeight: 32)
-            if let problem { Text(problem).font(theme.type.secondaryText).foregroundStyle(Color(theme.alert)).fixedSize(horizontal: false, vertical: true) }
+        HStack(spacing: 12) {
+            Text(title).fixedSize()
+            Spacer(minLength: 0)
+            control
         }
+        .frame(minHeight: 28).padding(.vertical, 4)
     }
 }
 
@@ -166,43 +192,77 @@ private struct AppearancePicture: View {
 
 // MARK: You
 
-/// Your name and icon, everywhere you are. One chat's icon can still be changed in its Chat Info.
+private struct General: View {
+    let store: ChatStore
+
+    var body: some View {
+        You(store: store)
+        AppearanceChoice(choice: Bindable(store).keep.appearance).padding(.top, 28)
+    }
+}
+
+/// Your icon and name, everywhere you are. Press either to change it. One chat's icon can still be changed in its Chat Info.
 private struct You: View {
     @Environment(\.theme) private var theme
+    @Environment(\.motion) private var motion
     let store: ChatStore
     @State private var choosing = false
     @State private var iconProblem: String?
     /// Shown while it's being saved.
     @State private var chosen: String?
+    @State private var pointingAtIcon = false
+    @State private var pointingAtName = false
     @FocusState private var editing: Bool
 
     private var name: Binding<String> {
-        Binding { store.keep.myName ?? store.profile.name } set: { store.draftMyName($0) }
+        // A pasted name may come with a line break.
+        Binding { store.keep.myName ?? store.profile.name } set: { store.draftMyName($0.replacingOccurrences(of: "\n", with: " ")) }
     }
     private var icon: String { chosen ?? store.knownIcon ?? "" }
 
     var body: some View {
-        Section {
-            Row(title: "Name", problem: store.nameProblem) {
-                PlainField(label: "Your name", text: name, edge: .trailing, resting: !editing).labelsHidden().focused($editing)
-                    .onSubmit { Task { await store.useMyName() } }
-                    .onExitCommand { store.draftMyName(nil); editing = false }
-                    .frame(maxWidth: .infinity).padding(.leading, 12).layoutPriority(1)
+        VStack(spacing: 0) {
+            Button { choosing = true } label: {
+                MemberIcon(name: icon, kind: .person, size: 96)
+                    .id(icon).transition(motion.reduced ? .identity : .scale(scale: 0.8).combined(with: .opacity))
+                    .overlay(alignment: .bottom) {
+                        // As on your picture in System Settings.
+                        Text("Edit").font(theme.type.detail.weight(.medium)).foregroundStyle(Color(theme.onButton))
+                            .frame(width: 96, height: 24).background(.black.opacity(0.6)).opacity(pointingAtIcon || choosing ? 1 : 0)
+                    }
+                    .clipShape(Circle()).contentShape(Circle())
             }
-            Row(title: "Icon", problem: iconProblem) {
-                Button { choosing = true } label: {
-                    HStack(spacing: 8) {
-                        MemberIcon(name: icon, kind: .person, size: 32)
-                        Image(systemName: "chevron.up.chevron.down").font(theme.type.smallSymbol.weight(.medium)).foregroundStyle(Color(theme.secondary))
-                    }.contentShape(Rectangle())
+            .buttonStyle(PressFeedback()).onHover { pointingAtIcon = $0 }
+            .animation(motion.quick, value: pointingAtIcon).animation(motion.slide, value: icon)
+            .help("Change Your Icon").accessibilityLabel("Change Your Icon")
+            .popover(isPresented: $choosing, arrowEdge: .trailing) {
+                IconPicker(current: icon) { one in
+                    choosing = false; chosen = one
+                    Task { iconProblem = await store.setUsualIcon(one); chosen = nil }
+                }.modifier(Themed())
+            }
+
+            // The words set the size, and the field lies over them, so its outline stays close.
+            Text(name.wrappedValue.isEmpty ? "Your Name" : name.wrappedValue).font(theme.type.screenTitle).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4).hidden().accessibilityHidden(true)
+                .overlay {
+                    TextField("", text: name, prompt: Text("Your Name").foregroundStyle(Color(theme.secondary)), axis: .vertical)
+                        .textFieldStyle(.plain).labelsHidden().font(theme.type.screenTitle).multilineTextAlignment(.center)
+                        .focused($editing).accessibilityLabel("Your Name")
+                        .onSubmit { Task { await store.useMyName(); if store.nameProblem == nil { editing = false } } }
+                        .onExitCommand { store.draftMyName(nil); editing = false }
                 }
-                .buttonStyle(.plain).help("Change Your Icon").accessibilityLabel("Change Your Icon")
-                .popover(isPresented: $choosing, arrowEdge: .trailing) {
-                    IconPicker(current: icon) { one in
-                        choosing = false; chosen = one
-                        Task { iconProblem = await store.setUsualIcon(one); chosen = nil }
-                    }.modifier(Themed())
-                }
+                .padding(.horizontal, 12).padding(.vertical, 4)
+                .background { shape.fill(Color(theme.control).opacity(pointingAtName && !editing ? 0.7 : 0)) }
+                .overlay { shape.strokeBorder(Color(theme.accent), lineWidth: 2).opacity(editing ? 1 : 0) }
+                .contentShape(shape).onHover { pointingAtName = $0 }.onTapGesture { editing = true }
+                .help("Change Your Name")
+                .animation(motion.quick, value: pointingAtName).padding(.top, 8)
+                .background(StartsAtRest(resting: store.keep.myName == nil))
+
+            if let problem = store.nameProblem ?? iconProblem {
+                Text(problem).font(theme.type.secondaryText).foregroundStyle(Color(theme.alert)).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true).padding(.top, 8)
             }
         }
         .task(id: store.phase) {
@@ -216,18 +276,38 @@ private struct You: View {
         .onDisappear(perform: finish)
     }
 
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 12, style: .continuous) }
     private func finish() { Task { await store.finishMyName() } }
+}
+
+/// A window puts the insertion point in its first field when it opens. Your name isn't waiting to be typed.
+private struct StartsAtRest: NSViewRepresentable {
+    let resting: Bool
+    func makeNSView(context: Context) -> Rest { let view = Rest(); view.resting = resting; return view }
+    func updateNSView(_ view: Rest, context: Context) {}
+    final class Rest: NSView {
+        var resting = true
+        override var acceptsFirstResponder: Bool { true }
+        override func viewDidMoveToWindow() { if resting { window?.initialFirstResponder = self; window?.makeFirstResponder(self) } }
+    }
 }
 
 // MARK: Notifications and updates
 
 private struct Notices: View {
-    let store: ChatStore, permission: NoticePermission
+    @Environment(\.theme) private var theme
+    let store: ChatStore
 
     var body: some View {
-        Row(title: "Notifications", detail: permission == .on ? "On" : "Off") {
-            if permission == .unasked { Button("Turn On") { store.notifier?.ask() } } else { SystemNotices() }
+        if let permission = store.permission {
+            SettingsRow(title: "Notifications") {
+                Text(permission == .on ? "On" : "Off").foregroundStyle(Color(theme.secondary))
+                if permission == .unasked { Button("Turn On") { store.notifier?.ask() } } else { SystemNotices() }
+            }
         }
+        SettingsRow(title: "Sound") { SoundPicker(title: "Sound", selection: Bindable(store).keep.notificationSound) }
+        Text("Set notifications for each chat in Chat Info.").font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12)
     }
 }
 
@@ -242,18 +322,25 @@ struct SystemNotices: View {
 
 /// **Check for Updates…** in the app menu comes here too.
 private struct Version: View {
+    @Environment(\.theme) private var theme
     @Environment(\.openWindow) private var openWindow
     let store: ChatStore, version: String?
 
     var body: some View {
-        Row(title: ["Hilltop", version].compactMap { $0 }.joined(separator: " "), detail: store.update.message) {
+        Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 80, height: 80).accessibilityHidden(true)
+        Text(["Hilltop", version].compactMap { $0 }.joined(separator: " ")).font(theme.type.panelTitle).padding(.top, 8)
+        Text(store.update.message).font(theme.type.control).foregroundStyle(Color(theme.secondary)).multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 400 * max(1, theme.type.chrome)).padding(.top, 4)
+        Group {
             switch store.update {
-            case .checking, .downloading: ProgressView().controlSize(.small)
-            case .ready: Button("Restart to Update") { openWindow(id: "main"); store.restartToUpdate() }
+            case .ready: Button("Restart to Update") { openWindow(id: "main"); store.restartToUpdate() }.buttonStyle(.borderedProminent).tint(Color(theme.button))
             case .idle, .current, .failed: Button("Check for Updates") { store.updater?.check() }
+            // In the button's place, at its height, so nothing moves.
+            case .checking, .downloading: Button("Check for Updates") {}.hidden().overlay { ProgressView().controlSize(.small) }
             case .off, .misplaced: EmptyView()
             }
         }
+        .padding(.top, 16)
     }
 }
 #endif

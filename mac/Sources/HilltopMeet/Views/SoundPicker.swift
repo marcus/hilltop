@@ -5,7 +5,6 @@ import AudioToolbox
 #endif
 
 struct SoundPicker: View {
-    @Environment(\.theme) private var theme
     let title: String
     @Binding var selection: NotificationSound
     @State private var player: AVAudioPlayer?
@@ -13,22 +12,7 @@ struct SoundPicker: View {
     var body: some View {
         Group {
             #if os(macOS)
-            // A grouped form fixes the native popup's text size. Use the same menu as Chat Info.
-            HStack {
-                Text(title)
-                Spacer()
-                Menu {
-                    choices.pickerStyle(.inline).labelsHidden()
-                } label: {
-                    HStack(spacing: 8) {
-                        Text(selection.name).font(theme.type.button)
-                        Image(systemName: "chevron.up.chevron.down").font(theme.type.smallSymbol.weight(.medium))
-                    }
-                    .foregroundStyle(Color(theme.accent)).frame(minHeight: 32).contentShape(Rectangle())
-                }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel(title).accessibilityValue(selection.name)
-            }
+            choices.pickerStyle(.menu).labelsHidden().fixedSize()
             #else
             choices
             #endif
