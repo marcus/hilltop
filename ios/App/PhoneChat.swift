@@ -71,7 +71,7 @@ struct Transcript: View {
     @State private var atBottom: Bool
     /// Stays at the end while words arrive, the keyboard opens or the box grows, until you scroll away yourself.
     @State private var follows: Bool
-    /// Where you were reading when the window got another layout. It stays there until you scroll.
+    /// Where you were reading when you left, or when the window got another layout. It stays there until you scroll.
     @State private var goesOn: ChatStore.Reading?
     @State private var rows = Rows()
     private static let end = "end"
@@ -97,25 +97,14 @@ struct Transcript: View {
     var body: some View {
         let talk = talk
         // Read once. A sign can run out between two looks at the clock, and the row needs someone in it.
-        let replying = replying
+        let replying = replying, still = chat.still, today = Calendar.current.startOfDay(for: store.now()), newFrom = store.newFrom[place]
         ScrollViewReader { proxy in
             ScrollView {
                 // Not lazy. A lazy stack guesses the height of rows it hasn't made, and with large text a chat could open past its end, on nothing.
                 // Messages come a page at a time, so there are never many more than someone asked for.
                 VStack(alignment: .leading, spacing: 0) {
-                    if thread == nil { earlier(proxy) }
                     ForEach(Array(talk.enumerated()), id: \.element.id) { i, message in
-                        let before = i > 0 ? talk[i - 1] : nil
-                        VStack(alignment: .leading, spacing: 0) {
-                            if thread != nil, i == 1 {
-                                let sent = max(talk[0].replies?.count ?? 0, talk.dropFirst().count { ($0.failed ?? "").isEmpty })
-                                if sent > 0 { divider(Replies.label(sent)) }
-                                earlier(proxy)
-                            }
-                            if let before, !Calendar.current.isDate(before.date, inSameDayAs: message.date) { divider(ChatTime.day(message.date, now: store.now())) }
-                            if isFirstNew(message, before), thread == nil || i > 1 { divider("New", accent: true) }
-                            row(message, before)
-                        }
+                        Line(store: store, thread: thread, icon: icon, indent: indent, said: said(talk, i, still, today, newFrom)).equatable()
                         .id(message.id)
                         // It comes in by itself, below, also while something after it moves.
                         .transition(.identity)
@@ -139,6 +128,7 @@ struct Transcript: View {
                     Color.clear.frame(height: 12).id(Self.end)
                 }
                 .coordinateSpace(.named(Self.page))
+                .background { GrowsUp(rows: talk.dropFirst(thread == nil ? 0 : 1).map(\.id)) }
                 .padding(.horizontal, 16)
                 .animation(motion.quick, value: replying.map(\.id) + newReplies.map(\.id))
             }
@@ -153,7 +143,9 @@ struct Transcript: View {
             .onScrollGeometryChange(for: [CGFloat].self) { [$0.contentSize.height, $0.containerSize.height, $0.contentInsets.bottom] } action: { _, _ in
                 if follows { proxy.scrollTo(Self.end, anchor: .bottom) } else if let goesOn { proxy.scrollTo(goesOn.message, anchor: UnitPoint(x: 0, y: goesOn.at)) }
             }
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < $0.containerSize.height * 2 } action: { _, now in rows.nearStart = now; loadEarlier() }
             .onScrollPhaseChange { _, now, scroll in
+                rows.moves = now != .idle
                 if now == .idle {
                     // A new screen says this once before you have touched it.
                     guard goesOn == nil else { return }
@@ -162,9 +154,17 @@ struct Transcript: View {
                     goesOn = nil
                     if now == .interacting { follows = false }
                 }
+                loadEarlier()
             }
+            .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, now in rows.screen = now }
+            // Someone may go while it still scrolls, or have come here with VoiceOver.
+            .onDisappear { if rows.moves || follows, goesOn == nil, let screen = rows.screen, !Self.isAtEnd(screen) { store.readingAt[place] = reading(screen) } }
             .onChange(of: atBottom, initial: true) { _, now in store.scrolled(toBottom: now, in: place) }
             .onChange(of: talk.last?.id) { before, _ in
+                // More was said since than anyone would scroll back through.
+                if let reading = goesOn, talk.count > (thread == nil ? 0 : 1), !talk.contains(where: { $0.id == reading.message }) {
+                    goesOn = nil; follows = true; return proxy.scrollTo(Self.end, anchor: .bottom)
+                }
                 guard before != nil else { return }
                 // A thread opens with the message that started it, and its replies follow at once. They are just there, at the newest.
                 if thread != nil, before == talk.first?.id, talk.count > 2 { return proxy.scrollTo(Self.end, anchor: .bottom) }
@@ -191,7 +191,14 @@ struct Transcript: View {
     }
 
     /// Where the messages are on the page. It changes when they are laid out, not while you scroll.
-    @MainActor private final class Rows { var frames: [Message.ID: CGRect] = [:] }
+    @MainActor private final class Rows {
+        var frames: [Message.ID: CGRect] = [:]
+        /// There are less than two screens left above.
+        var nearStart = false
+        var loads = false
+        /// Where it is while it moves.
+        var moves = false, screen: ScrollGeometry?
+    }
     private static let page = "page"
     /// The first message that shows whole, or else the one that shows most. The same point of it goes to the same point of the screen, however its lines break.
     private func reading(_ g: ScrollGeometry) -> ChatStore.Reading? {
@@ -203,25 +210,65 @@ struct Transcript: View {
         return .init(message: it.id, at: abs(room) < 1 ? 0 : min(max(it.row.minY / room, 0), 1))
     }
 
+    /// Earlier messages come before you get to them, once you scroll.
+    private func loadEarlier() {
+        guard rows.nearStart, !rows.loads, !atBottom, goesOn == nil, store.hasEarlier[place] == true else { return }
+        // VoiceOver gets here row by row, and nothing says that it scrolls.
+        rows.loads = true; follows = false
+        Task {
+            let count = talk.count
+            // Every row is made at once. This many take about as long as a few frames.
+            await store.loadEarlier(place, 30)
+            // The page is laid out first. Then there are two screens left above, or it takes another.
+            try? await Task.sleep(for: .milliseconds(50))
+            rows.loads = false
+            if talk.count > count { loadEarlier() }
+        }
+    }
+
     private static func isAtEnd(_ g: ScrollGeometry) -> Bool { g.contentOffset.y + g.contentInsets.top + g.containerSize.height >= g.contentSize.height - 12 }
 
-    @ViewBuilder private func earlier(_ proxy: ScrollViewProxy) -> some View {
-        if store.hasEarlier[place] == true {
-            Button(thread == nil ? "Show Earlier Messages" : "Show Earlier Replies") {
-                let top = talk.dropFirst(thread == nil ? 0 : 1).first?.id
-                Task { await store.loadEarlier(place); if let top { proxy.scrollTo(top, anchor: .top) } }
-            }
-            .font(.secondaryText.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
+    private func said(_ talk: [Message], _ i: Int, _ chat: Chat, _ today: Date, _ newFrom: Int64?) -> Line.Said {
+        let message = talk[i], before = i > 0 ? talk[i - 1] : nil
+        // Under the message that started the thread: how many replies there are.
+        let sent = thread != nil && i == 1 ? max(talk[0].replies?.count ?? 0, talk.dropFirst().count { ($0.failed ?? "").isEmpty }) : 0
+        let firstNew = newFrom.map { from in message.pos ?? 0 > from && before.map { $0.pos ?? .max <= from } ?? false } ?? false
+        return .init(chat: chat, message: message, before: before, second: i == 1, sent: sent, firstNew: firstNew && (thread == nil || i > 1), today: today)
+    }
+
+    private var seenBy: [Member]? {
+        guard let last = talk.last(where: \.isTalk), last.from?.mine == true else { return nil }
+        return chat.seenBy(for: last)
+    }
+}
+
+/// A message, with what comes above it. It is drawn again only when something it shows has changed, so a page that comes in doesn't draw the others again.
+private struct Line: View, Equatable {
+    /// All that a row goes by. Something new for it to show belongs here too, or the row won't follow it.
+    struct Said: Equatable {
+        let chat: Chat, message: Message, before: Message?
+        let second: Bool, sent: Int, firstNew: Bool, today: Date
+    }
+    @Environment(\.theme) private var theme
+    let store: ChatStore, thread: Message.ID?, icon: CGFloat, indent: CGFloat, said: Said
+    nonisolated static func == (a: Line, b: Line) -> Bool { a.said == b.said && a.indent == b.indent }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if said.sent > 0 { divider(Replies.label(said.sent)) }
+            if let before = said.before, !Calendar.current.isDate(before.date, inSameDayAs: said.message.date) { divider(ChatTime.day(said.message.date, now: said.today)) }
+            if said.firstNew { divider("New", accent: true) }
+            row(said.message, said.before)
         }
     }
 
     @ViewBuilder private func row(_ message: Message, _ before: Message?) -> some View {
         if message.isTalk {
             // Someone going on keeps their name, unless it is the reply under the message that started the thread.
-            let apart = thread == nil ? message.replyTo != nil || before?.replies != nil : before?.id == talk.first?.id
+            let chat = said.chat, apart = thread == nil ? message.replyTo != nil || before?.replies != nil : said.second
             let continues = before.map { $0.isTalk && $0.from?.id == message.from?.id && !apart && message.at - $0.at < 300_000 } ?? false
             let canReply = thread == nil && chat.isActive && message.pos != nil
-            PhoneMessage(chat: chat, message: message, now: store.now(), continues: continues, icon: icon, repliesToPrevious: before?.id == message.replyTo?.id,
+            PhoneMessage(chat: chat, message: message, now: said.today, continues: continues, icon: icon, repliesToPrevious: before?.id == message.replyTo?.id,
                          inThread: thread != nil, onOpen: canReply || thread == nil && (message.replies != nil || message.replyTo?.from != nil) ? { store.openThread(message.threadID) } : nil,
                          onReply: canReply ? { store.reply(to: message.id) } : nil)
                 .padding(.top, before == nil ? 8 : continues ? 4 : 16)
@@ -231,11 +278,6 @@ struct Transcript: View {
         }
     }
 
-    private func isFirstNew(_ m: Message, _ before: Message?) -> Bool {
-        guard let from = store.newFrom[place], let pos = m.pos, pos > from, let before else { return false }
-        return (before.pos ?? .max) <= from
-    }
-
     private func divider(_ text: String, accent: Bool = false) -> some View {
         HStack(spacing: 12) {
             Color(theme.divider).frame(height: 1)
@@ -243,10 +285,31 @@ struct Transcript: View {
             Color(theme.divider).frame(height: 1)
         }.padding(.top, 16).accessibilityElement(children: .ignore).accessibilityLabel(accent ? "New messages" : text).accessibilityAddTraits(.isStaticText)
     }
+}
 
-    private var seenBy: [Member]? {
-        guard let last = talk.last(where: \.isTalk), last.from?.mine == true else { return nil }
-        return chat.seenBy(for: last)
+/// Earlier messages come in above what is on screen, and nothing on it moves, not even while a flick goes on.
+/// SwiftUI does this for lazy stacks alone, and its own ways to scroll would stop the flick.
+private struct GrowsUp: UIViewRepresentable {
+    let rows: [Message.ID]
+    func makeUIView(context: Context) -> Page { let page = Page(); page.isUserInteractionEnabled = false; return page }
+    func updateUIView(_ page: Page, context: Context) {
+        if let first = page.rows.first, first != rows.first, rows.contains(first) { page.grows = true }
+        page.rows = rows
+    }
+
+    final class Page: UIView {
+        var rows: [Message.ID] = [], grows = false
+        private var size: NSKeyValueObservation?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            var up = superview; while let view = up, !(view is UIScrollView) { up = view.superview }
+            size = (up as? UIScrollView)?.observe(\.contentSize, options: [.old, .new]) { [weak self] scroll, change in
+                MainActor.assumeIsolated {
+                    guard let self, let was = change.oldValue?.height, let now = change.newValue?.height, now != was else { return }
+                    if self.grows { self.grows = false; scroll.contentOffset.y += now - was }
+                }
+            }
+        }
     }
 }
 

@@ -151,7 +151,7 @@ public final class ChatStore {
     // a local placeholder to the command's answer, never across chat switches.
     @ObservationIgnored private(set) var arrival: (id: Message.ID, at: ContinuousClock.Instant)?
     @ObservationIgnored private var lastDelivery: ContinuousClock.Instant?
-    static let page = 100
+    nonisolated static let page = 100
 
     public init(source: ChatSource, file: URL? = nil) {
         self.source = source; self.file = file; files = FileShelf(source: source)
@@ -536,14 +536,14 @@ public final class ChatStore {
         return nil
     }
 
-    func loadEarlier(_ place: String) async {
+    func loadEarlier(_ place: String, _ limit: Int = page) async {
         let (id, thread) = Self.parts(place), lead = thread == nil ? 0 : 1
         guard let first = messages[place]?.dropFirst(lead).first(where: { $0.pos != nil })?.pos,
-              let page = try? await source.messages(id, thread: thread, before: first, limit: Self.page),
+              let page = try? await source.messages(id, thread: thread, before: first, limit: limit),
               !Task.isCancelled, id == selection, let now = messages[place] else { return }
         let known = Set(now.map(\.id))
         messages[place] = now.prefix(lead) + page.filter { !known.contains($0.id) } + now.dropFirst(lead)
-        hasEarlier[place] = page.count == Self.page
+        hasEarlier[place] = page.count == limit
     }
 
     private func opened() {
