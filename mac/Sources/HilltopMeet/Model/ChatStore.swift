@@ -38,6 +38,8 @@ public final class ChatStore {
     public private(set) var attention: [Chat.ID: Attention] = [:]
     /// Nil where there are no notifications, as in a build from source.
     public var permission: NoticePermission?
+    /// Whether the Mac's Share menu has Hilltop in it. Nil where this copy can't be there.
+    public var shareMenu: Bool?
     /// Your name and usual icon, as the command keeps them.
     public private(set) var profile = Profile(name: "", server: "")
     /// Your account and connected devices, once signed in.

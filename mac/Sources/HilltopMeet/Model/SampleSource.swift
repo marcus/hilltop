@@ -192,6 +192,7 @@ public actor SampleSource: ShareSource {
     }
     public func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id chosenID: Message.ID?) async throws -> Message {
         try check()
+        if let sent = talk[chat]?.first(where: { $0.id == chosenID }) { return sent }
         let i = try index(chat), m = list[i].me!
         var carried: [Attachment] = []
         for url in files {

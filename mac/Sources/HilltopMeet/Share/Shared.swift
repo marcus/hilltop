@@ -32,7 +32,7 @@ enum Shared: Sendable {
         // On an iPhone a file comes with a name for what is in it, so a text file is a file and selected words are words.
         if has(.fileURL) != nil, let form = types.first(where: { $0.conforms(to: .data) && !$0.conforms(to: .url) }) { return ready(item, form) }
         if has(.url) != nil { return Task { await address(item).map { $0.isFileURL ? .item(.file($0)) : .link($0.absoluteString) } } }
-        if has(.plainText) != nil { return Task { await text(item).flatMap(words) } }
+        if has(.plainText) != nil { return Task { await text(item).flatMap(made) } }
         return types.first { $0.conforms(to: .data) && $0.preferredFilenameExtension != nil }.flatMap { ready(item, $0) }
     }
 
@@ -41,7 +41,7 @@ enum Shared: Sendable {
         return Task { file }
     }
     /// An address by itself is a link, also when it came as words.
-    private static func words(_ text: String) -> Shared? {
+    private static func made(of text: String) -> Shared? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.isEmpty { return nil }
         if !text.contains(where: \.isWhitespace), ["http", "https"].contains(URL(string: text)?.scheme?.lowercased()) { return .link(text) }

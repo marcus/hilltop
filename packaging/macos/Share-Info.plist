@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleDisplayName</key><string>Hilltop</string>
+  <key>CFBundleExecutable</key><string>HilltopShare</string>
+  <key>CFBundleIconFile</key><string>Hilltop.icns</string>
+  <key>CFBundleIdentifier</key><string>com.opentangle.Hilltop.share</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleName</key><string>Hilltop</string>
+  <key>CFBundlePackageType</key><string>XPC!</string>
+  <key>CFBundleShortVersionString</key><string>0.0.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <!-- The profile it works on, from the person's home folder. HilltopShare.entitlements lets it into this folder and no other, so the two change together. -->
+  <key>HilltopProfile</key><string>.local/share/hilltop</string>
+  <key>NSExtension</key>
+  <dict>
+    <key>NSExtensionPointIdentifier</key><string>com.apple.share-services</string>
+    <key>NSExtensionPrincipalClass</key><string>ShareController</string>
+    <key>NSExtensionAttributes</key>
+    <dict>
+      <key>NSExtensionActivationRule</key>
+      <dict>
+        <key>NSExtensionActivationSupportsText</key><true/>
+        <key>NSExtensionActivationSupportsWebURLWithMaxCount</key><integer>10</integer>
+        <key>NSExtensionActivationSupportsImageWithMaxCount</key><integer>30</integer>
+        <key>NSExtensionActivationSupportsMovieWithMaxCount</key><integer>30</integer>
+        <key>NSExtensionActivationSupportsFileWithMaxCount</key><integer>30</integer>
+      </dict>
+    </dict>
+  </dict>
+</dict>
+</plist>

@@ -16,7 +16,8 @@ from release import CONFIG, REPO, ROOT, Stop, entry, github_tests, run, say, sto
 API = 'https://api.appstoreconnect.apple.com'
 # Each part of the app, with the name of its App Store profile. Nothing else on the account is touched.
 APP = 'com.opentangle.Hilltop'
-PARTS = {APP: 'Hilltop App Store', 'com.opentangle.Hilltop.notifications': 'Hilltop Notifications App Store'}
+SHARE = 'com.opentangle.Hilltop.share'  # left out when HILLTOP_SHARE in version.env doesn't name the iPhone
+PARTS = {APP: 'Hilltop App Store', 'com.opentangle.Hilltop.notifications': 'Hilltop Notifications App Store', SHARE: 'Hilltop Share App Store'}
 GROUP = 'group.com.opentangle.Hilltop'
 SIGNING = 'hilltop-signing.'  # what the folder with a build's own keychain is called
 
@@ -107,6 +108,10 @@ class Apple:
         say(f'making the profile “{name}”')
         made = self.ask('POST', '/v1/profiles', {'data': {'type': 'profiles', 'attributes': {'name': name, 'profileType': 'IOS_APP_STORE'}, 'relationships': {
             'bundleId': {'data': {'type': 'bundleIds', 'id': owner}}, 'certificates': {'data': [{'type': 'certificates', 'id': certificate}]}}}})
+        # Without the group a part can't open the chats, and Apple would get the same request again on every run.
+        if GROUP not in read_profile(base64.b64decode(made['data']['attributes']['profileContent']))['Entitlements'].get('com.apple.security.application-groups', []):
+            raise Stop(f'{bundle} may not use {GROUP} yet. At developer.apple.com, open Identifiers, choose {bundle}, press Configure beside App Groups and choose the group. '
+                       'Then run this again. To release without the share sheet, take “iphone” out of HILLTOP_SHARE in packaging/macos/version.env.')
         return made['data']['attributes']
 
     def mac_profile(self, bundle, name, sign_identity):
@@ -270,6 +275,12 @@ def check(ipa, folder, version, number, server, team):
     if wrong: raise Stop('The finished app is not right: ' + '; '.join(wrong) + '.')
 
 
+def leave_out_share(project):
+    """The share extension has a file of its own, which the project includes."""
+    kept = [line for line in project.read_text().splitlines(True) if 'Share/share.yml' not in line]
+    project.write_text(''.join(kept))
+
+
 def make(tree, work, settings, version, number, server, profiles):
     """Archives and exports the app, and returns the file to send."""
     log, archive, derived = work / 'build.log', work / 'Hilltop.xcarchive', Path.home() / 'Library/Caches/ios-kit/HilltopRelease'
@@ -296,6 +307,7 @@ def release(config, dry):
     text = lambda path: run('git', 'show', f'{commit}:{path}')
     setting = lambda name: re.search(rf'^{name}=(.+)$', text('packaging/macos/version.env'), re.M)[1]
     version, server = setting('HILLTOP_VERSION'), setting('HILLTOP_SERVER')
+    if 'iphone' not in setting('HILLTOP_SHARE').strip('"').split(): PARTS.pop(SHARE)
     log = text('CHANGES.md')
     # Most news is about the Mac app or the command. Testers read the lines that name the iPhone.
     news = '\n'.join(line for line in (entry(log, 'Next') or entry(log, version)).splitlines() if 'iPhone' in line)
@@ -310,6 +322,7 @@ def release(config, dry):
         shutil.rmtree(work, ignore_errors=True); work.mkdir(parents=True)
         tree = work / 'hilltop'
         run('git', 'worktree', 'add', '-q', '--detach', tree, commit)
+        if SHARE not in PARTS: leave_out_share(tree / 'ios/project.yml')
         def build():
             with alone(settings['lock']):
                 found = {bundle: apple.profile(bundle, name, settings['certificate']) for bundle, name in PARTS.items()}
