@@ -28,7 +28,7 @@ jobs:
           cache: false
       - name: Get what the Linux window needs
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev xvfb dbus-daemon imagemagick
       - name: Check and build the screens
         working-directory: everywhere/ui
         run: |
@@ -39,6 +39,28 @@ jobs:
           pnpm build
       - run: go vet . ./look && go test ./look
       - run: go build -tags measure -o "$RUNNER_TEMP/hilltop-measure" .
+      - name: Build what the Arch package holds, the way it does
+        if: runner.os == 'Linux'
+        run: |
+          mkdir "$RUNNER_TEMP/arch"
+          startdir="$PWD/linux" srcdir="$RUNNER_TEMP/arch" bash -euc '. linux/PKGBUILD; build'
+          ls -l "$RUNNER_TEMP/arch"
+      # That the page draws. Nothing about graphics cards, speed or input methods can be learned here.
+      - name: Open the window on Linux, with made-up people
+        if: runner.os == 'Linux'
+        timeout-minutes: 3
+        run: |
+          HILLTOP_BIN="$RUNNER_TEMP/arch/hilltop" python3 scripts/sample.py "$RUNNER_TEMP/kart"
+          mkdir -p "$RUNNER_TEMP/look/theme"
+          awk '/^@@ /{on = $2 == "tokyo-night"; next} on' look/testdata/themes.txt > "$RUNNER_TEMP/look/theme/colors.toml"
+          export HILLTOP_HOME="$RUNNER_TEMP/kart/sam" HILLTOP_THEME="$RUNNER_TEMP/look" HILLTOP_CORNERS=0
+          xvfb-run -a -s '-screen 0 980x680x24' dbus-run-session -- scripts/open-headless.sh "$RUNNER_TEMP/hilltop-measure" "$RUNNER_TEMP/linux.png"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: linux-window
+          path: ${{ runner.temp }}/linux.png
+          retention-days: 7
       - name: Open the window on Windows, with a new profile
         if: runner.os == 'Windows'
         timeout-minutes: 3
