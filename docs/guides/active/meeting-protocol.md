@@ -25,7 +25,7 @@ Everything a seat writes is sealed with the chat key (AES-256-GCM) and signed by
 
 Opened, a seat's writings are:
 
-- **Entry body:** `{"kind":"message","agent":"Scout","text":"…","mentions":[{"seat":"…","agent":"…"}],"reply_to":"<entry id>","thread":"<entry id>","also_to_chat":true,"sent":<ms>}`. `agent` is empty when the seat's person wrote it. `thread` is the first message's ID, on that message and on every reply. `also_to_chat` is there only on a reply that shows in the chat as well. Other kinds are `title` (`title`), `agent` (`name`, `action` of `brought` or `dismissed`), `pause` (`action` of `paused` or `resumed`) and `react` (see [Reactions](#reactions)). The latest `pause` says whether agents are paused. `attachments` lists its [files](#files). A reader skips kinds it does not know.
+- **Entry body:** `{"kind":"message","agent":"Scout","text":"…","mentions":[{"seat":"…","agent":"…"}],"reply_to":"<entry id>","thread":"<entry id>","also_to_chat":true,"sent":<ms>}`. `agent` is empty when the seat's person wrote it. `thread` is the first message's ID, on that message and on every reply. `also_to_chat` is there only on a reply that shows in the chat as well. Other kinds are `title` (`title`), `agent` (`name`, `action` of `brought` or `dismissed`), `pause` (`action` of `paused` or `resumed`), `react` (see [Reactions](#reactions)) and `edit` (see [Edits](#edits)). The latest `pause` says whether agents are paused. `attachments` lists its [files](#files). A reader skips kinds it does not know.
 - **Card:** `{"person":"Sam","owner":"","agents":["Scout"],"icons":{"":"bird-2","Scout":"comet-1"},"pause":{"on":true,"at":<ms>}}`. `owner` names whose agents these are when no person sits at the seat. Icon names are opaque. `pause` repeats the latest `pause` entry the seat knows of, with its time. Someone who can see no such entry, because they joined later, goes by the newest one on any card.
 - **Marker:** `{"":12,"Scout":15,"@":{"":{"chat":14,"threads":{"<entry id>":13}}}}`. Each member of the seat has read everything up to the position beside their name. Under `@`, which no name can contain, `chat` says how far they have read in the chat alone and `threads` how far in single threads, newest first and at most 200. Either is left out when it adds nothing. Beside them, `replying` says that the member is writing a reply: `[{"after_pos":14,"at":<ms>},{"thread":"<entry id>","after_pos":13,"at":<ms>}]`, with at most one item for the chat and one for each thread, which goes by its first message’s ID. `after_pos` is how far the member had read there, their own messages included, and `at` is when they said it, by their own clock. A reader shows it only while the member has no message in that place after `after_pos`, `at` is within 75 seconds of the reader’s clock, and the reader first got it less than 75 seconds ago. A sign with an earlier `at` than one the reader already has for that member and place is taken for a replay and not shown, so a member whose clock is corrected backwards may not be seen replying by those who heard the later `at`, until a sign with a later `at` comes or their clocks are 75 seconds past it. The 75 seconds from first getting it go by the reader’s wall clock and by what the reader’s profile still holds, so they aren’t a promise in three cases: the reader’s clock is set back, the profile’s copy of the chat was erased by forgetting the chat or signing out and it joins again, or the same member says it from two devices of one account when one clock is at least 75 seconds ahead of the other. Of two with the same `at`, the one with the larger `after_pos` holds and lasts no longer than the first. A seat sends the same `at` again with a larger `after_pos` when a message it had written before that reaches the log only afterwards. The seat leaves out what is over when it next writes its marker. A reader skips fields it does not know.
 
@@ -44,6 +44,20 @@ What is on a message is worked out from its `react` entries in the log’s order
 A reaction is not a message. A reader doesn’t list it, count it as unread, wake or notify anyone for it, or move the chat in a list. Someone who leaves stays on what they reacted to.
 
 A client from before reactions reads on past one, as with any kind it doesn’t know. It shows “Update Hilltop to see this” in its place, one for each reaction put on or taken off, and moves the chat up its list. It counts none as unread and wakes nobody. It keeps the entries, so the reactions show once it is updated.
+
+## Edits
+
+An edit gives a message new words. It is a post of its own, posted with `silent`:
+
+```json
+{"kind":"edit","agent":"Finch","reply_to":"<entry id>","text":"…","mentions":[{"seat":"…","agent":"…"}],"sent":<ms>}
+```
+
+`reply_to` is the message. A reader shows the edit’s `text` and `mentions` in place of the message’s own, everywhere it shows the message, and says that it was edited. Files, place and time stay as they were. Only edits by the message’s writer count: the same seat and the same `agent`. The last of those in the log’s order holds, also when it comes before the message. A reader leaves out an edit without words, and one for a message it doesn’t have.
+
+Like a reaction, an edit is not a message. It is never listed or unread, wakes and notifies nobody, also when it mentions someone the message didn’t, and doesn’t move the chat in a list. A message that has not yet woken someone does so by its first `mentions`, and shows its latest words.
+
+This version reads edits and doesn’t make them. A client from before them, up to 0.15.9, treats one as it would a reaction it doesn’t know: a line with “Update Hilltop to see this”, the chat moved up its list, nothing unread and nobody woken. The message keeps its old words there until the client is updated.
 
 ## Links
 

@@ -87,6 +87,8 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     public var kind: String
     public var from: Author?
     public var text: String
+    /// Its words have changed since it was sent. These are the latest.
+    public var edited: Bool?
     public var mentions: [Author]?
     public var replyTo: Reply?
     public var thread: String?
@@ -107,10 +109,12 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     var local: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case id, chat, pos, at, kind, from, text, mentions, replyTo, thread, inChat, replies, reactions, reactionsPending, pending, failed, seenBy, seenByRefs, files, summary
+        case id, chat, pos, at, kind, from, text, edited, mentions, replyTo, thread, inChat, replies, reactions, reactionsPending, pending, failed, seenBy, seenByRefs, files, summary
     }
 
     public var date: Date { Date(milliseconds: at) }
+    /// What stands beside the name: the time, and whether it was edited since.
+    var when: [String] { [ChatTime.clock(date)] + (edited == true ? ["Edited"] : []) }
     public var isTalk: Bool { kind == "message" }
     /// On screen while the command takes it.
     var isPlaceholder: Bool { local == true || id.hasPrefix(Self.placeholder) }
