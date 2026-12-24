@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import { store, type Menu } from '../lib/store.svelte'
 
   let { menu }: { menu: Menu } = $props()
@@ -12,7 +13,7 @@
     panel!.focus({ preventScroll: true })
     return () => before?.focus({ preventScroll: true })
   })
-  function go(i: number) { const item = menu.items[i]; store.menu = undefined; item?.go() }
+  function go(i: number) { const item = menu.items[i]; store.menu = undefined; void tick().then(() => item?.go()) }
   function key(e: KeyboardEvent) {
     const n = menu.items.length
     if (e.key === 'ArrowDown') choice = (choice + 1) % n

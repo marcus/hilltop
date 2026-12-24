@@ -11,6 +11,27 @@ export const me = (c: Chat) => c.members.find(isMe)
 export const facesOf = (c: Chat) => { const o = others(c); return o.length ? o : c.members }
 export const isTalk = (m: Message) => m.kind === 'message'
 export const showsInChat = (m: Message) => !isTalk(m) || !m.thread || m.thread === m.id || m.in_chat === true
+/** The thread it is in. A message nobody has answered is the start of its own. */
+export const threadOf = (m: Message) => m.thread || m.id
+/** Where something is said: a chat, or one thread in it. */
+export const placeOf = (chat: string, thread?: string) => thread ? chat + '/' + thread : chat
+export function parts(place: string): [chat: string, thread?: string] { const [chat, thread] = place.split('/'); return [chat!, thread] }
+/** Messages as fetched, with the earlier ones already here as long as the two meet, and what is still on its way. */
+export function joined(place: string, now: Message[], fresh: Message[], page: number): { all: Message[]; more?: boolean } {
+  // A thread's first message leads, however many replies there are between it and the newest.
+  const lead = parts(place)[1] ? fresh.slice(0, 1) : [], rest = fresh.slice(lead.length), have = new Set(fresh.map(m => m.id))
+  const first = Math.min(...rest.map(m => m.pos ?? Infinity)), old = now.filter(m => m.id !== lead[0]?.id)
+  const earlier = fresh.length >= page && old.some(m => (m.pos ?? -1) >= first) ? old.filter(m => (m.pos ?? Infinity) < first) : []
+  return { all: [...lead, ...earlier, ...rest, ...old.filter(m => m.local && !have.has(m.id))], more: earlier.length ? undefined : fresh.length >= page }
+}
+export const countOf = (n: number) => n === 1 ? '1 reply' : `${n} replies`
+export function newsOf(first: Message): string {
+  const from = (first.replies?.from ?? []).filter(a => !isMe(a)), new_ = first.replies?.unread ?? 1
+  if (new_ > 1) return `${new_} new replies to ${first.from ? isMe(first.from) ? 'you' : first.from.name : 'a message'}`
+  const one = from[0], said = `${one?.name ?? 'Someone'} replied`
+  // Someone going on in a thread of their own. Its first words come next.
+  return one && first.from && one.seat === first.from.seat && one.agent === first.from.agent ? said : `${said} to ${first.from ? isMe(first.from) ? 'you' : first.from.name : 'a message'}`
+}
 export const says = (m: Message) => gist(m.text) || m.summary || ''
 
 export function ownership(m: Member): string {

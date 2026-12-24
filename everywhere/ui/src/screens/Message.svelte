@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { brief, clock, isMe, list, ownership } from '../lib/chats'
+  import { clock, isActive, isMe, list, ownership, threadOf } from '../lib/chats'
   import { faceOf, idOf, picture } from '../lib/icons'
   import { copy } from '../lib/hilltop'
   import { blocks, mostCells, mostPieces } from '../lib/markdown'
@@ -7,9 +7,10 @@
   import type { Chat, Message } from '../lib/types'
   import Code from './Code.svelte'
   import Glyph from './Glyph.svelte'
+  import Summary from './Summary.svelte'
   import Words from './Words.svelte'
 
-  let { chat, message, continues, arrives, opening }: { chat: Chat; message: Message; continues: boolean; arrives: boolean; opening: () => void } = $props()
+  let { chat, message, thread, continues, arrives, opening }: { chat: Chat; message: Message; thread?: string; continues: boolean; arrives: boolean; opening: () => void } = $props()
 
   // Nobody reads a hundred pages in a chat. The start is there, and the rest when it's asked for.
   const long = $derived(message.text.length > 20_000 && !store.opened.has(message.id))
@@ -29,6 +30,9 @@
     const m = r.seat ? chat.members.find(m => idOf(m) === r.seat + '/' + (r.agent ?? '')) : chat.members.find(m => m.label === r.from)
     return m ? isMe(m) ? 'You' : m.name : r.from
   })
+  // What the server doesn't have yet can't be answered.
+  const answer = $derived(!thread && isActive(chat) && message.pos !== undefined ? () => store.openThread(threadOf(message)) : undefined)
+  let over = $state(false)
   const size = (n: number) => n < 1000 ? `${n} bytes` : n < 1e6 ? `${Math.round(n / 1000)} KB` : `${(n / 1e6).toFixed(1)} MB`
 
   /** Right-clicking gives what can be copied here. In the message box the system's own menu stays. */
@@ -37,6 +41,7 @@
     const picked = getSelection()?.toString(), on = e.target as HTMLElement
     const link = on.closest<HTMLAnchorElement>('a[href]')?.getAttribute('href'), code = on.closest('.block')?.querySelector<HTMLElement>('.copy')
     const items = [
+      ...(answer ? [{ name: 'Reply in Thread', go: answer }] : []),
       ...(picked ? [{ name: 'Copy', go: () => void copy(picked) }] : []),
       ...(link ? [{ name: 'Copy Link', go: () => void copy(link) }] : []),
       ...(code ? [{ name: 'Copy Code', go: () => code.click() }] : []),
@@ -54,7 +59,7 @@
   })
 </script>
 
-<article class={{ continues, arrives }} data-id={message.id} tabindex="-1" oncontextmenu={menu} aria-label="{mine ? 'You' : message.from?.label ?? 'Former member'}, {clock(message.at)}">
+<article class={{ continues, arrives }} data-id={message.id} tabindex="-1" oncontextmenu={menu} onpointerenter={() => (over = true)} onpointerleave={() => (over = false)} aria-label="{mine ? 'You' : message.from?.label ?? 'Former member'}, {clock(message.at)}">
   {#if !continues}<img class="face" src={picture(face.icon, face.kind)} alt="" decoding="sync" />{/if}
   <div class="body">
     {#if !continues}
@@ -62,7 +67,7 @@
         <b class={{ mine }}>{mine ? 'You' : message.from?.name ?? 'Former member'}</b>
         {#if whose}<span class="whose">{whose}</span>{/if}
         <time>{clock(message.at)}</time>
-        {#if message.reply_to}<span class="quote line"><Glyph name="reply" size={12} /><span class="line">{quoted ?? 'Earlier message'}{#if quoted && message.reply_to.excerpt}<em>{message.reply_to.excerpt}</em>{/if}</span></span>{/if}
+        {#if message.reply_to && !thread}<button class="quote line" title="Open Thread" onclick={() => store.openThread(threadOf(message))}><Glyph name="reply" size={12} /><span class="line">{quoted ?? 'Earlier message'}{#if quoted && message.reply_to.excerpt}<em>{message.reply_to.excerpt}</em>{/if}</span></button>{/if}
       </header>
     {/if}
     {#if huge}<p class="huge">{text}</p>
@@ -93,14 +98,9 @@
     {#if message.reactions?.length}
       <div class="reactions">{#each message.reactions as r (r.emoji)}<span class={{ mine: r.mine }} title={list(r.by.map(a => isMe(a) ? 'You' : a.name))}>{r.emoji}{#if r.by.length > 1}<small>{r.by.length}</small>{/if}</span>{/each}</div>
     {/if}
-    {#if message.replies?.count}
-      {const r = $derived(message.replies)}
-      <div class="replies">
-        {#each r.from as a (idOf(a))}{const f = $derived(faceOf(chat, a))}<img src={picture(f.icon, f.kind)} alt="" decoding="sync" />{/each}
-        <span class={{ new: r.unread }}>{r.count} {r.count === 1 ? 'reply' : 'replies'}</span><time>{brief(r.last_at, store.now)}</time>
-      </div>
-    {/if}
+    {#if !thread && (message.replies?.count || message.replies?.failed)}<Summary {chat} replies={message.replies} open={() => store.openThread(threadOf(message))} />{/if}
   </div>
+  {#if over && answer}<button class="act" title="Reply in Thread" aria-label="Reply in Thread" onpointerdown={e => e.preventDefault()} onclick={answer}><Glyph name="reply" size={16} /></button>{/if}
 </article>
 
 <style>
@@ -137,8 +137,8 @@
   .reactions { margin-bottom: 4px; display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--secondary); }
   .reactions span { display: flex; align-items: center; gap: 5px; height: 20px; font-size: var(--t-control); }
   .reactions .mine { color: var(--accent); }
-  .replies { display: flex; align-items: center; gap: 3px; height: 20px; font-size: var(--t-second); color: var(--secondary); }
-  .replies img { width: 16px; height: 16px; } .replies span { margin: 0 3px; font-weight: 500; } .replies .new { font-weight: 600; color: var(--ink); }
+  .act { position: absolute; right: 0; bottom: -2px; width: 30px; height: 28px; display: grid; place-items: center; color: var(--secondary); }
+  .act:hover { background: var(--control); color: var(--ink); }
   .arrives { animation: arrive 0.18s ease-out; }
   @keyframes arrive { from { opacity: 0.15; transform: translateY(9px); } }
 </style>

@@ -40,7 +40,7 @@ func TestThemesKeepTheContrast(t *testing.T) {
 			{"ink", "page sidebar code codeAdded", 7}, {"selectionInk", "selection", 7},
 			{"secondary", "page sidebar code control codeRemoved", small}, {"selectionSecondary", "selection", small},
 			{"accent", "page sidebar code", 4.5}, {"selectionAccent", "selection", 4.5}, {"onButton", "button", 4.5}, {"alert", "page sidebar", 4.5},
-			{"codeString", "code codeAdded", 4.5}, {"codeNumber", "code codeRemoved", 4.5}, {"codeWord", "code", 4.5}, {"outline", "page", 3},
+			{"codeString", "code codeAdded page", 4.5}, {"codeNumber", "code codeRemoved page", 4.5}, {"codeWord", "code page", 4.5}, {"outline", "page sidebar", 3},
 		} {
 			for _, on := range strings.Fields(pair.on) {
 				a, _ := parse(c[pair.text])

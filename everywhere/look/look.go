@@ -165,7 +165,7 @@ func palette(toml string) (colors map[string]string, dark, ok bool) {
 	for name, c := range map[string]rgb{
 		"page": page, "sidebar": sidebar, "field": field, "selection": selection, "hover": sidebar.mix(ink, 0.06),
 		"ink": ink, "secondary": secondary, "accent": accent, "button": button, "onButton": readable(on, 4.5, button),
-		"code": code, "divider": page.mix(ink, 0.14), "outline": readable(page.mix(ink, 0.4), 3, page), "control": control,
+		"code": code, "divider": page.mix(ink, 0.14), "outline": readable(page.mix(ink, 0.4), 3, page, sidebar), "control": control,
 		"alert":      readable(pick(accent, "red", "color1"), 4.5, page, sidebar),
 		"codeString": readable(green, 4.5, code, added), "codeNumber": readable(pick(amber, "orange"), 4.5, code, removed),
 		"codeWord": readable(pick(accent, "magenta", "color5"), 4.5, code, page), "codeAdded": added, "codeRemoved": removed,

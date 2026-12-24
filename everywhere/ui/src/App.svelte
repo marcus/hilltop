@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
+  import { placeOf } from './lib/chats'
   import { copy } from './lib/hilltop'
   import { wear } from './lib/look'
   import { store } from './lib/store.svelte'
@@ -10,16 +12,17 @@
   import Sidebar from './screens/Sidebar.svelte'
 
   let chat = $state<Chat>()
-  const system = matchMedia('(prefers-color-scheme: dark)'), narrow = matchMedia('(max-width: 640px)')
-  let dark = $state(system.matches), tight = $state(narrow.matches)
-  system.addEventListener('change', e => (dark = e.matches)); narrow.addEventListener('change', e => (tight = e.matches))
+  const system = matchMedia('(prefers-color-scheme: dark)'), narrow = matchMedia('(max-width: 640px)'), cramped = matchMedia('(max-width: 839px)')
+  let dark = $state(system.matches), tight = $state(narrow.matches), over = $state(cramped.matches)
+  system.addEventListener('change', e => (dark = e.matches)); narrow.addEventListener('change', e => (tight = e.matches)); cramped.addEventListener('change', e => (over = e.matches))
   $effect.pre(() => wear(store.look, dark, store.step))
   void store.begin()
 
   // Nobody here yet: the way in is the whole window.
   const joining = $derived(store.joining ?? (store.phase === 'ready' && !store.chats.length ? { link: '' } : undefined))
   // The message box has the keyboard whenever a chat is there to write in.
-  $effect(() => { void store.selection; if (store.phase === 'ready' && !joining && !store.jumping && !store.helping && !(tight && store.listing)) chat?.write() })
+  // Only going somewhere moves it, not what arrives there.
+  $effect(() => { void store.selection; void store.thread; void store.asked; if (store.phase === 'ready' && !joining && !store.jumping && !store.helping && !(tight && store.listing)) { const to = chat; untrack(() => to?.write()) } })
 
   function key(e: KeyboardEvent) {
     if (e.isComposing) return
@@ -41,10 +44,12 @@
     else if (k === 'k' || k === 'ArrowUp') void chat?.step(-1)
     else if (k === 'g') chat?.edge(false)
     else if (k === 'G') chat?.edge(true)
+    else if (k === 'r') chat?.reply()
+    else if (k === 'Escape' && store.thread) store.closeThread()
     else if (k === 'i' || k === 'Escape' || (k === 'Enter' && !(e.target instanceof HTMLButtonElement))) chat?.write()
     else if (k === '?') store.helping = true
     else if (k === 'y') {
-      const id = (document.activeElement as HTMLElement | null)?.dataset.id, m = store.messages.get(store.selection ?? '')?.find(m => m.id === id)
+      const id = (document.activeElement as HTMLElement | null)?.dataset.id, m = [store.selection ?? '', placeOf(store.selection ?? '', store.thread)].flatMap(p => store.messages.get(p) ?? []).find(m => m.id === id)
       if (m) void copy(m.text)
     } else return
     e.preventDefault()
@@ -58,7 +63,7 @@
   {:else if joining}<Join {joining} />
   {:else if store.phase === 'ready' && store.selected}
     {#if !tight || store.listing}<Sidebar />{/if}
-    {#if !tight || !store.listing}<Chat bind:this={chat} chat={store.selected} />{/if}
+    {#if !tight || !store.listing}<Chat bind:this={chat} chat={store.selected} narrow={over} />{/if}
   {/if}
   {#if store.jumping}<Jump />{/if}
   {#if store.helping}<Shortcuts />{/if}

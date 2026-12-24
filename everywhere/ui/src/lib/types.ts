@@ -8,7 +8,10 @@ export interface Member {
 export interface Author { seat: string; agent?: string; name: string; label: string; icon?: string; mine?: boolean }
 export interface Attachment { id: string; name: string; size: number; gone?: boolean }
 export interface Reaction { emoji: string; by: Author[]; mine?: boolean }
-export interface Replies { count: number; failed?: number; last_at: number; from: Author[]; unread?: number }
+export interface Replies { count: number; failed?: number; last_at: number; from: Author[]
+  /** What you haven't read, in a thread you're part of, and the position before the first of it. */
+  unread?: number; read_to?: number
+}
 export interface Message {
   id: string; chat: string
   /** Missing until the server has it. */
@@ -37,4 +40,7 @@ export interface Invitation {
 export interface Wake { title: string; reason: string; messages: Message[]; thread?: string }
 export interface Heard { type: string; chat?: string; message?: Message; view?: Chat; server?: string; online?: boolean; wake?: Wake }
 export interface Look { theme: string; dark: boolean; colors?: Record<string, string>; round: number }
-export interface Kept { selection?: string; drafts: Record<string, string>; name: string; icon?: string; step: number }
+/** Drafts are by place, which is a chat or a thread in it. */
+export interface Kept {
+  selection?: string; drafts: Record<string, string>; threads?: Record<string, string>; also?: string[]; name: string; icon?: string; step: number
+}
