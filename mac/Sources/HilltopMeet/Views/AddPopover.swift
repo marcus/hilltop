@@ -2,14 +2,13 @@
 import AppKit
 import SwiftUI
 
-/// Inviting someone and bringing an agent. Each is one choice with a default, then Copy.
+/// Inviting someone and bringing an agent.
 struct AddPopover: View {
     @Environment(\.theme) private var theme
     @Bindable var store: ChatStore
     let chat: Chat
     let showing: ChatStore.AddPopover
     @State private var everything = false
-    @State private var elsewhere = false
     @State private var copied: String?
     @State private var working = false
     /// What was just made has a link the server hasn't heard of yet, because there is no connection.
@@ -25,7 +24,6 @@ struct AddPopover: View {
         .frame(width: 256 * theme.type.chrome).padding(16)
         .disabled(working)
         .onChange(of: everything) { _, _ in copied = nil; waiting = false }
-        .onChange(of: elsewhere) { _, _ in copied = nil; waiting = false }
     }
 
     private var invite: some View {
@@ -57,14 +55,14 @@ struct AddPopover: View {
 
     private var agent: some View {
         VStack(spacing: 12) {
-            choice("For an agent", "On this Mac", "Somewhere else", selection: $elsewhere)
+            hint("A prompt for one agent, on any computer.")
             copyButton("Copy Prompt", kind: "prompt") {
-                if let text = await store.agentPrompt(onAnotherComputer: elsewhere) {
-                    waiting = elsewhere && store.isOffline
+                if let text = await store.agentPrompt() {
+                    waiting = store.isOffline
                     copy(text, as: "prompt")
                 }
             }
-            hint(copied == "prompt" && waiting ? Self.later : elsewhere ? "The prompt includes a one-use link." : "Paste the prompt into your agent.")
+            if waiting && copied == "prompt" { hint(Self.later) }
         }
     }
 

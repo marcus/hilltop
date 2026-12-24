@@ -142,13 +142,6 @@ func TestAnsweringInAThread(t *testing.T) {
 	if _, out := run("threads", "Maps"); strings.Count(out, "\n") != 2 {
 		t.Errorf("the threads:\n%s", out)
 	}
-	_, out = run("prompt", "Maps")
-	if !strings.Contains(out, "--as NAME --reply MESSAGE_ID 'TEXT'") {
-		t.Errorf("the prompt does not say how to answer in a thread:\n%s", out)
-	}
-	if !strings.Contains(out, "messages ") || !strings.Contains(out, "HILLTOP_AS=NAME") {
-		t.Errorf("the prompt should show messages and warn about --as / HILLTOP_AS:\n%s", out)
-	}
 }
 
 // Bringing an agent into an existing chat lets its first catch-up see what was said so far.
@@ -298,7 +291,9 @@ func TestFlagParserAndSubcommandHelp(t *testing.T) {
 	}
 }
 
-func TestPromptRemoteUsesStdin(t *testing.T) {
+// One prompt works anywhere. Beside the person who made it, the agent joins them
+// and the link is cancelled. On another computer the agent uses it.
+func TestOnePromptAnywhere(t *testing.T) {
 	db, err := server.Open(filepath.Join(t.TempDir(), "server"))
 	if err != nil {
 		t.Fatal(err)
@@ -308,26 +303,68 @@ func TestPromptRemoteUsesStdin(t *testing.T) {
 	h := httptest.NewServer(s.Handler())
 	defer h.Close()
 
-	profile := filepath.Join(t.TempDir(), "sam")
-	run := func(args ...string) (int, string, string) {
-		var out, errs bytes.Buffer
-		code := Run(context.Background(), "hilltop", append([]string{"--profile", profile}, args...), strings.NewReader(""), &out, &errs)
-		return code, out.String(), errs.String()
+	dir := t.TempDir()
+	run := func(who, stdin string, args ...string) (int, string) {
+		var out bytes.Buffer
+		code := Run(context.Background(), "hilltop", append([]string{"--profile", filepath.Join(dir, who)}, args...), strings.NewReader(stdin), &out, &out)
+		return code, out.String()
 	}
-	run("server", "use", h.URL)
-	run("start", "Maps", "--name", "Sam")
-	code, out, errs := run("prompt", "Maps", "--remote")
-	if code != 0 {
-		t.Fatalf("prompt --remote failed: %s %s", out, errs)
+	run("sam", "", "server", "use", h.URL)
+	run("sam", "", "start", "Maps", "--name", "Sam")
+	run("sam", "", "bring", "Maps", "--agent", "Wren")
+	prompt := func() (string, string) {
+		code, out := run("sam", "", "prompt", "Maps")
+		if code != 0 {
+			t.Fatal(out)
+		}
+		_, link, _ := strings.Cut(out, "echo '")
+		link, _, _ = strings.Cut(link, "'")
+		return out, link
 	}
-	if !strings.Contains(out, "join - --agent NAME") {
-		t.Fatalf("prompt --remote should pass invite link via stdin (join -): %s", out)
+	words, link := prompt()
+	for _, want := range []string{
+		`Sam is inviting you to "Maps"`, "(Sam and Wren are taken)", "' | hilltop join - --agent NAME", agentPage,
+		"Always pass --as NAME, or you'll speak as Sam", "Answer people where they asked", "--reply MESSAGE_ID",
+		"On Sam's computer, use ", " --profile " + filepath.Join(dir, "sam"), // neither is in its usual place here
+	} {
+		if !strings.Contains(words, want) {
+			t.Errorf("no %q in:\n%s", want, words)
+		}
 	}
-	if !strings.Contains(out, "listen --as NAME --wakes --once") {
-		t.Fatalf("prompt --remote should document --once: %s", out)
+
+	code, out := run("sam", link, "join", "-", "--agent", "Finch")
+	if code != 0 || !strings.Contains(out, "You are Finch here.") || !strings.Contains(out, "--as Finch MODE") {
+		t.Fatalf("on the same computer: %s", out)
 	}
-	if strings.Contains(out, "join 'http") || strings.Contains(out, "join http") {
-		t.Fatalf("prompt --remote leaked invite URL directly into join argv:\n%s", out)
+	if _, out := run("sam", "", "members", "Maps"); !strings.Contains(out, "Finch (Sam's agent) (here)") {
+		t.Errorf("members:\n%s", out)
+	}
+	if code, out := run("lee", link, "join", "-", "--agent", "Juniper"); code != 1 || !strings.Contains(out, "cancelled") {
+		t.Errorf("the link was left open: %s", out)
+	}
+	// Two agents with one name on one computer would be one member.
+	if code, out := run("sam", link, "join", "-", "--agent", "finch"); code != 1 || !strings.Contains(out, "is taken here") {
+		t.Errorf("a name already here: %s", out)
+	}
+
+	words, link = prompt()
+	if !strings.Contains(words, "(Sam, Wren and Finch are taken)") {
+		t.Errorf("names:\n%s", words)
+	}
+	if code, out := run("cloud", link, "join", "-", "--agent", "Juniper"); code != 0 {
+		t.Fatalf("on another computer: %s", out)
+	}
+	if _, out := run("sam", "", "members", "Maps"); !strings.Contains(out, "Juniper (Sam's agent), ") {
+		t.Errorf("members:\n%s", out)
+	}
+}
+
+func TestTheHelpTopics(t *testing.T) {
+	for topic, want := range map[string]string{"accounts": "pair start", "apps": "--local", "server": "server snapshot"} {
+		var out bytes.Buffer
+		if code := Run(context.Background(), "hilltop", []string{"help", topic}, strings.NewReader(""), &out, &out); code != 0 || !strings.Contains(out.String(), want) || strings.Contains(out.String(), "PROG") {
+			t.Errorf("help %s: %s", topic, out.String())
+		}
 	}
 }
 

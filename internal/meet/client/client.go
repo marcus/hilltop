@@ -882,7 +882,8 @@ type pendingJoin struct {
 }
 
 // Join takes a seat with a link. Give name for a person, or agent for an
-// agent joining from its own computer. On a device link (from DeviceLink),
+// agent. When this profile is already in the chat, the agent is brought there
+// and needs no seat of its own, so one invitation works on any computer. On a device link (from DeviceLink),
 // name is optional and --agent is refused. Repeating a join that got no answer
 // finishes it.
 func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*ChatView, error) {
@@ -903,9 +904,27 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 	id, proof, _, _ := proto.LinkParts(secret)
 	var p pendingJoin
 	if json.Unmarshal([]byte(c.Store.Config("join:"+id)), &p) != nil {
+		if agent != "" {
+			// A link to a chat this profile is in is known here already, so the
+			// agent gets in without a connection too.
+			if ch := c.chatOfLink(id); ch != nil {
+				return c.bring(ctx, ch, agent, icon, id)
+			}
+		}
 		o, err := c.open(ctx, link)
 		if err != nil {
 			return nil, err
+		}
+		if agent != "" && !o.note.Device {
+			ch, _ := c.Store.Chat(o.Chat)
+			if ch == nil && c.loadAccount() != nil {
+				// Started a moment ago on another device of this account.
+				c.Sync(ctx, "")
+				ch, _ = c.Store.Chat(o.Chat)
+			}
+			if ch != nil && ch.State == Active {
+				return c.bring(ctx, ch, agent, icon, id)
+			}
 		}
 		if o.note.Device {
 			if agent != "" {
@@ -1207,7 +1226,31 @@ func (c *Client) Bring(ctx context.Context, ref, agent, icon string) (*ChatView,
 	if err != nil {
 		return nil, err
 	}
-	if icon, err = cleanIcon(icon); err != nil {
+	return c.bring(ctx, ch, agent, icon, "")
+}
+
+// chatOfLink finds the chat an invitation leads to, when this profile is in it
+// and has heard of the link.
+func (c *Client) chatOfLink(id string) (ch *chatRow) {
+	var chat string
+	if c.Store.View(func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT chat FROM links WHERE id=? AND history<>'seat'`, id).Scan(&chat)
+	}) != nil {
+		return nil
+	}
+	if ch, _ = c.Store.Chat(chat); ch != nil && ch.State != Active {
+		return nil
+	}
+	return ch
+}
+
+// bring adds an agent to a chat this profile is in. With the link it was
+// invited with, the name has to be a new one here, since two agents that share
+// a name on one seat are one member, and the link is cancelled if it is this
+// seat's own.
+func (c *Client) bring(ctx context.Context, ch *chatRow, agent, icon, link string) (*ChatView, error) {
+	icon, err := cleanIcon(icon)
+	if err != nil {
 		return nil, err
 	}
 	if agent, err = cleanName(agent); err != nil {
@@ -1218,6 +1261,22 @@ func (c *Client) Bring(ctx context.Context, ref, agent, icon string) (*ChatView,
 		return nil, err
 	}
 	err = c.Store.Update(func(tx *sql.Tx) error {
+		if link != "" {
+			for _, a := range ownCard(tx, ch).Agents {
+				if strings.EqualFold(a, agent) {
+					return fail("name_taken", "The name "+a+" is taken here. If that's you, you're in, so go on with --as. If not, join with another name.")
+				}
+			}
+			res, err := tx.Exec(`UPDATE links SET state='revoked', secret=NULL WHERE chat=? AND id=? AND made_by=? AND state='open'`, ch.ID, link, ch.Seat)
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n > 0 {
+				if err := enqueue(tx, ch.ID, opRevoke, link); err != nil {
+					return err
+				}
+			}
+		}
 		devID, devName := "", ""
 		if acc, _ := loadAccountTx(tx); acc != nil {
 			devID, devName = acc.DeviceID, acc.DeviceName

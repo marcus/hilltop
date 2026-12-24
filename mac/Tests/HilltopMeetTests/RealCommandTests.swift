@@ -175,7 +175,7 @@ import XCTest
         XCTAssertEqual(robin.selected?.title, "Sam")
         XCTAssertEqual(sam.selected?.title, "Robin")
         // Bring an agent, and give it an icon.
-        let prompt = await robin.agentPrompt(onAnotherComputer: false)
+        let prompt = await robin.agentPrompt()
         XCTAssertTrue(prompt?.contains(helper.path) == true, prompt ?? "no prompt")
         XCTAssertTrue(prompt?.contains("Robin is inviting you to a chat") == true)
         try run("Robin", ["bring", chat, "--agent", "Finch"])

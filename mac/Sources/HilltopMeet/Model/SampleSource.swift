@@ -356,7 +356,7 @@ public actor SampleSource: ChatSource {
     }
     public func links(in chat: Chat.ID) -> [InviteLink] { open[chat] ?? [] }
     public func revoke(_ link: InviteLink.ID, in chat: Chat.ID) { open[chat]?.removeAll { $0.id == link } }
-    public func agentPrompt(for chat: Chat.ID, onAnotherComputer: Bool) throws -> String {
+    public func agentPrompt(for chat: Chat.ID) throws -> String {
         "You are invited to the Hilltop chat “\(list[try index(chat)].title)”."
     }
 

@@ -423,7 +423,7 @@ private actor SlowList: ChatSource {
     func deviceLink(for chat: Chat.ID) async throws -> InviteLink { try await real.deviceLink(for: chat) }
     func links(in chat: Chat.ID) async throws -> [InviteLink] { await real.links(in: chat) }
     func revoke(_ link: InviteLink.ID, in chat: Chat.ID) async throws { await real.revoke(link, in: chat) }
-    func agentPrompt(for chat: Chat.ID, onAnotherComputer: Bool) async throws -> String { try await real.agentPrompt(for: chat, onAnotherComputer: onAnotherComputer) }
+    func agentPrompt(for chat: Chat.ID) async throws -> String { try await real.agentPrompt(for: chat) }
     func account() async throws -> AccountView { await real.account() }
     func createAccount(username: String, password: String, server: String, deviceName: String, deviceKind: String) async throws -> AccountView { try await real.createAccount(username: username, password: password, server: server, deviceName: deviceName, deviceKind: deviceKind) }
     func signIn(username: String, password: String, server: String, deviceName: String, deviceKind: String) async throws -> SignInResult { try await real.signIn(username: username, password: password, server: server, deviceName: deviceName, deviceKind: deviceKind) }
