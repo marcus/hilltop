@@ -121,6 +121,14 @@ import SwiftUI
     // 3. Create Account sheet
     try await shoot(CreateAccountSheet(store: signedOut, close: {}).modifier(Themed()), "devices-create-account", to: out, size: NSSize(width: 420, height: 470))
 
+    // 3b. The name is taken, with Sign In beside it, then what Sign In opens
+    let taken = await store(Sample.source())
+    taken.accountProblem = "That username is already taken."
+    let nameTaken = CreateAccountSheet(store: taken, username: "robin", usernameTaken: true, close: {}).modifier(Themed())
+    try await shoot(nameTaken, "devices-username-taken", to: out, size: NSSize(width: 420, height: 500))
+    try await shoot(nameTaken.dynamicTypeSize(.accessibility3), "devices-username-taken-large-text", to: out, size: NSSize(width: 640, height: 860))
+    try await shoot(SignInSheet(store: signedOut, username: "robin", close: {}).modifier(Themed()), "devices-sign-in-filled", to: out, size: NSSize(width: 420, height: 390))
+
     // 4. Sign In (merge existing chats) sheet
     try await shoot(SignInSheet(store: signedOut, close: {}).modifier(Themed()), "devices-sign-in-merge", to: out, size: NSSize(width: 420, height: 390))
 
@@ -165,6 +173,14 @@ import SwiftUI
     // 12. Forgot Password on welcome screen
     welcome.arrivalMode = .forgotPassword
     try await shoot(MainWindow(store: welcome), "devices-welcome-forgot", to: out)
+
+    // 13. An invitation already used, on a new device and in the smallest window
+    let usedSource = SampleSource()
+    await usedSource.use(link: Sample.link)
+    let used = await store(usedSource)
+    await used.open(link: Sample.link)
+    try await shoot(MainWindow(store: used), "devices-link-used", to: out)
+    try await shoot(MainWindow(store: used), "devices-link-used-smallest", to: out, size: NSSize(width: 760, height: 520))
 }
 
 @MainActor func render() async throws {

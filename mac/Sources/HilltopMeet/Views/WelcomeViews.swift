@@ -104,13 +104,15 @@ struct JoinView: View {
                     )
                 }
             } else {
-                Welcome(title: "Join with a Link", problem: joining.problem) {
+                Welcome(title: "Join with a Link", problem: joining.used ? nil : joining.problem) {
                     if joining.busy {
                         ProgressView().controlSize(.small).accessibilityLabel("Opening the invitation")
                     } else {
                         EntryField(label: "Paste your link", text: $pasted).focused($focused).onSubmit(open)
                             .onChange(of: pasted) { _, text in if ChatStore.isWhole(text) { open() } }
-                        if joining.link.isEmpty || !pasted.isEmpty {
+                        if joining.used, pasted.isEmpty {
+                            LinkUsed(store: store, problem: joining.problem)
+                        } else if joining.link.isEmpty || !pasted.isEmpty {
                             Proceed(title: "Open", ready: !pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, action: open)
                         } else {
                             Proceed(title: "Try Again", ready: true) { Task { await store.open(link: joining.link) } }
@@ -124,6 +126,23 @@ struct JoinView: View {
     }
     private func join() { Task { await store.join() } }
     private func open() { Task { await store.open(link: pasted) } }
+}
+
+/// The invitation may have been opened by the same person on another device, who only needs to sign in here.
+private struct LinkUsed: View {
+    @Environment(\.theme) private var theme
+    let store: ChatStore
+    let problem: String?
+
+    var body: some View {
+        if let problem {
+            Text(problem).font(theme.type.control).foregroundStyle(Color(theme.alert)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+        }
+        if !store.isSignedIn {
+            Text("Was that you, on another device?").font(theme.type.control).foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center).padding(.top, 8)
+            Proceed(title: "I Already Use Hilltop", ready: true) { store.alreadyUse() }
+        }
+    }
 }
 
 struct StartView: View {
@@ -328,6 +347,7 @@ struct AlreadyUseView: View {
                         Proceed(title: store.accountBusy ? "Resetting…" : "Reset Password",
                                 ready: !store.accountBusy && resetCode.trimmingCharacters(in: .whitespacesAndNewlines).count == 6 && !resetPassword.isEmpty,
                                 action: finishReset)
+                        stillSignedIn
                     } else {
                         Text("Enter your username or email to get a 6\u{2011}digit reset code.")
                             .font(theme.type.secondaryText)
@@ -338,6 +358,7 @@ struct AlreadyUseView: View {
                         Proceed(title: store.accountBusy ? "Sending…" : "Send Code",
                                 ready: !store.accountBusy && !resetIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                                 action: startReset)
+                        stillSignedIn
                     }
                 }
             }
@@ -373,6 +394,12 @@ struct AlreadyUseView: View {
         .onDisappear {
             store.cancelPairingJoin()
         }
+    }
+
+    private var stillSignedIn: some View {
+        Text(ChatStore.stillSignedIn)
+            .font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
+            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
     }
 
     private func pair() {

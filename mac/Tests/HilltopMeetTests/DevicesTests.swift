@@ -305,6 +305,83 @@ private actor RecordingRunner: CommandRunner {
         XCTAssertNil(store.removalNotice)
     }
 
+    // MARK: - Words that are only said when they are true
+
+    func testSignOutSaysWhatHappensToYourChats() async {
+        let source = Sample.source()
+        let here = DeviceInfo(id: "dev-mac", name: "Sam’s Mac", kind: "mac", current: true)
+        await source.configureAccount(username: "sam", devices: [here])
+        let store = ChatStore(source: source)
+        await store.load()
+        await store.refreshAccount()
+        XCTAssertTrue(store.signOutExplanation.hasPrefix("This is your only device."))
+
+        await source.simulateDeviceJoined(DeviceInfo(id: "dev-ipad", name: "Sam’s iPad", kind: "ipad"))
+        await store.apply(.devicesChanged(server: "https://chat.example.org", devicesRev: 2))
+        XCTAssertTrue(store.signOutExplanation.contains("stay on your other devices"))
+
+        // Offline, another device may have come or gone.
+        await store.apply(.connection(server: "https://chat.example.org", online: false))
+        XCTAssertFalse(store.signOutExplanation.contains("only device"))
+        XCTAssertFalse(store.signOutExplanation.contains("stay on"))
+    }
+
+    func testWithoutAnAccountDevicesSaysWhereYourChatsAre() async {
+        let store = ChatStore(source: Sample.source())
+        await store.load()
+        XCTAssertTrue(store.devicesIntroduction.hasPrefix("Your chats are only on this Mac."))
+
+        var shared = Sample.kart
+        shared.onOtherDevice = true
+        let elsewhere = ChatStore(source: SampleSource(name: "Sam", chats: [shared]))
+        await elsewhere.load()
+        XCTAssertFalse(elsewhere.devicesIntroduction.contains("only"))
+
+        let empty = ChatStore(source: SampleSource())
+        await empty.load()
+        XCTAssertFalse(empty.devicesIntroduction.contains("Your chats"))
+    }
+
+    func testTakenUsernameIsItsOwnOutcome() async {
+        let source = Sample.source()
+        await source.take(username: "robin")
+        let store = ChatStore(source: source)
+        await store.load()
+        let outcome = await store.createAccount(username: "robin", password: "a password of mine")
+        XCTAssertEqual(outcome, .usernameTaken)
+        XCTAssertEqual(store.accountProblem, "That username is already taken.")
+    }
+
+    func testUsedInvitationLeadsToSigningIn() async {
+        // On a new device it goes to the welcome screen's choices.
+        let source = SampleSource()
+        await source.offer(Sample.invitation, link: Sample.link)
+        let fresh = ChatStore(source: source)
+        await fresh.load()
+        await fresh.open(link: Sample.link)
+        XCTAssertNotNil(fresh.joining?.invitation)
+        // Used while it was open here.
+        await source.use(link: Sample.link)
+        fresh.keep.name = "Robin"
+        await fresh.join()
+        XCTAssertEqual(fresh.joining?.used, true)
+        XCTAssertNil(fresh.joining?.invitation)
+        fresh.alreadyUse()
+        XCTAssertNil(fresh.joining)
+        XCTAssertEqual(fresh.arrivalMode, .menu)
+
+        // With chats here, it opens the sheet that signs in and brings them along.
+        let busy = Sample.source()
+        await busy.use(link: Sample.link)
+        let store = ChatStore(source: busy)
+        await store.load()
+        await store.open(link: Sample.link)
+        XCTAssertEqual(store.joining?.used, true)
+        store.alreadyUse()
+        XCTAssertNil(store.joining)
+        XCTAssertTrue(store.pendingPairingSheet)
+    }
+
     func testMemberDeviceNameDecodingAndPrintableSanitization() throws {
         let json = """
         {"seat":"s1","agent":"Wren","name":"Wren","label":"Wren (Sam's agent)","kind":"agent","mine":true,"state":"in","read_to":3,"device_id":"d1","device_name":"Mac\u{202E}Book"}

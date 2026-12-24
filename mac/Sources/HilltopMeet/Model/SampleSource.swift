@@ -36,6 +36,12 @@ public actor SampleSource: ChatSource {
 
     func fail(with problem: ChatProblem?) { failure = problem }
     public func offer(_ invitation: Invitation, link: String) { invitations[link] = invitation }
+    private var usedLinks: Set<String> = []
+    /// Someone joins with it first.
+    public func use(link: String) { usedLinks.insert(link) }
+    /// Usernames someone already has.
+    private var usernames: Set<String> = []
+    public func take(username: String) { usernames.insert(username) }
 
     private var attention: [Chat.ID: Attention] = [:]
     public func attention(in chat: Chat.ID, _ change: AttentionChange?) throws -> Attention {
@@ -265,6 +271,7 @@ public actor SampleSource: ChatSource {
     }
     public func look(at link: String) throws -> Invitation {
         try check()
+        if usedLinks.contains(link) { throw ChatProblem(code: "link_used", message: "This link has already been used. Ask for a new one.") }
         guard let found = invitations[link] else { throw ChatProblem(code: "link_unknown", message: "This link does not work. Ask for a new one.") }
         return found
     }
@@ -437,6 +444,7 @@ public actor SampleSource: ChatSource {
         let cleaned = username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard cleaned.count >= 3 else { throw ChatProblem(code: "bad_username", message: "Choose a username between 3 and 30 characters.") }
         guard !password.isEmpty else { throw ChatProblem(code: "bad_password", message: "Choose a password.") }
+        if usernames.contains(cleaned) { throw ChatProblem(code: "username_taken", message: "That username is already taken.") }
         let dev = DeviceInfo(id: id("dev-"), name: deviceName, kind: deviceKind, createdAt: now().milliseconds, lastSeenAt: now().milliseconds, current: true)
         accountPassword = password
         deviceRecords = [dev]
