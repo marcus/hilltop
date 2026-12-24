@@ -542,7 +542,11 @@ import XCTest
             _ = app.staticTexts["never there"].waitForExistence(timeout: 1)
             let shot = app.screenshot(), above = CGRect(x: 16, y: box.frame.minY - 100, width: app.frame.width - 32, height: 80)
             keep("keyboard-\(scene)", of: shot)
-            XCTAssertGreaterThan(Self.inked(shot.image, in: above), 0.02, "\(scene): nothing shows above the keyboard")
+            // A short thread starts under its title, and on a tall phone it ends before it gets to the keyboard.
+            if scene == "thread" {
+                let last = element("Let’s keep the old corner").frame
+                XCTAssertGreaterThan(last.minY, 100, "\(scene): the last reply is under the title"); XCTAssertLessThan(last.maxY, box.frame.minY, "\(scene): the last reply is under the box")
+            } else { XCTAssertGreaterThan(Self.inked(shot.image, in: above), 0.02, "\(scene): nothing shows above the keyboard") }
         }
     }
 
