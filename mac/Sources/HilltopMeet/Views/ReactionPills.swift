@@ -171,6 +171,8 @@ struct SpokenReactions: ViewModifier {
                         Color.clear.frame(width: place.width, height: place.height)
                             .accessibilityElement().accessibilityLabel(one.spoken).accessibilityAddTraits(can ? .isButton : .isStaticText)
                             .accessibilityAddTraits(one.isMine ? .isSelected : [])
+                            // After the message, also while it makes room for them.
+                            .accessibilitySortPriority(-1)
                             .accessibilityAction { if can { store?.toggle(one, on: message, in: thread) } }
                             #if os(macOS)
                             .help(one.names)

@@ -470,6 +470,45 @@ import XCTest
         window.contentView = nil
     }
 
+    /// Whatever moves goes one way, to where it belongs, and one who scrolls away in the middle has the conversation to themselves.
+    func testWhatMovesEndsInItsPlace() async throws {
+        let (store, window, source) = try await open(Self.talk(20), NSSize(width: 760, height: 520)), list = try list(window)
+        list.movesUnseen = true
+        let robin = try XCTUnwrap(Sample.room.first { $0.name == "Robin" })
+        func send(_ words: String) async { store.keep.drafts["kart"] = words; window.layoutIfNeeded(); await store.send() }
+        /// Where a message is on screen, each time it is somewhere else, until everything is still.
+        func path(_ id: String) async -> [CGFloat] {
+            var all: [CGFloat] = []
+            await settle(window, still: .milliseconds(300)) {
+                list.needsLayout = true; window.layoutIfNeeded()
+                if let at = list.rowFrames[id].map({ $0.minY - list.contentView.bounds.minY }), at != all.last { all.append(at) }
+            }
+            return all
+        }
+        func ends(_ what: String, line: UInt = #line) { XCTAssertNil(wrong(list), what, line: line); XCTAssertEqual(below(list), 0, accuracy: 0.5, what, line: line); XCTAssertTrue(list.clipsToBounds, what, line: line) }
+
+        for words in ["One.", "And two.\nWith another line.", "That makes three."] { await send(words); try await Task.sleep(for: .milliseconds(30)); list.needsLayout = true; window.layoutIfNeeded() }
+        let sent = await path("k20"), last = try XCTUnwrap(store.messages["kart"]?.last?.id)
+        XCTAssertGreaterThan(sent.count, 4, "it goes there step by step"); XCTAssertEqual(sent, sent.sorted(by: >), "and never back"); ends("three quickly")
+
+        // A reaction makes room, and gives it back. Taken back in the middle, it turns around.
+        let was = try XCTUnwrap(shown(list).first { $0.id == "k20" }).at.minY
+        try await source.react("🎉", to: last, in: "kart", as: robin); while store.messages["kart"]?.last?.reactions == nil { await Task.yield() }
+        window.layoutIfNeeded(); try await Task.sleep(for: .milliseconds(60)); list.needsLayout = true; window.layoutIfNeeded()
+        try await source.react("🎉", to: last, in: "kart", as: robin, remove: true); while store.messages["kart"]?.last?.reactions?.isEmpty == false { await Task.yield() }
+        let back = await path("k20")
+        XCTAssertEqual(try XCTUnwrap(back.last), was, accuracy: 0.5); XCTAssertLessThan(try XCTUnwrap(back.max()), was + 1); ends("taken back")
+
+        await send("One more.")
+        window.layoutIfNeeded(); try await Task.sleep(for: .milliseconds(40)); list.needsLayout = true; window.layoutIfNeeded()
+        for _ in 0..<4 { try wheel(list, 100) }
+        for _ in 0..<100 where below(list) < 300 { try await Task.sleep(for: .milliseconds(2)) }
+        let reading = try place(list); var seen = Set<String>()
+        await settle(window, still: .milliseconds(300)) { list.needsLayout = true; window.layoutIfNeeded(); if let moved = moved(reading, list) { seen.insert(moved) } }
+        XCTAssertEqual(seen, [], "scrolled away in the middle"); XCTAssertNil(wrong(list)); XCTAssertFalse(store.atBottom); XCTAssertTrue(list.clipsToBounds)
+        window.contentView = nil
+    }
+
     /// Going to another chat and straight back finds the same conversation, still scrolled up, or a new one at its end. What is new is read once it has been on screen.
     func testNothingIsReadUnseenWhenYouComeStraightBack() async throws {
         for thread in [nil, "k1"] as [String?] {

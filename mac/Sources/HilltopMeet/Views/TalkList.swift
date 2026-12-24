@@ -503,7 +503,9 @@ final class TalkScroll: NSScrollView {
     }
     private func run() { if link == nil { link = displayLink(target: self, selector: #selector(step)); link?.add(to: .main, forMode: .common) } }
     private func rest() { if glide == nil, lifts.isEmpty { link?.invalidate(); link = nil } }
-    private var seen: Bool { window?.occlusionState.contains(.visible) == true }
+    /// For tests, which move things in a window that isn't on screen.
+    var movesUnseen = false
+    private var seen: Bool { movesUnseen || window?.occlusionState.contains(.visible) == true }
     private func stopGliding() { glide = nil; rest() }
     @objc private func step() { needsLayout = true }
     /// How far above the end to be right now.
