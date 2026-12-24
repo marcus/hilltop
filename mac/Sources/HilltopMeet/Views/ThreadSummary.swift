@@ -41,16 +41,16 @@ struct NewReplies: View {
     var body: some View {
         Button(action: open) {
             // Where there's little room, what's new stays.
-            ViewThatFits(in: .horizontal) { row(words, rest: true); row(words); row(news) }
+            ViewThatFits(in: .horizontal) { row(words, faces: true, rest: true); row(words, faces: true); row(news) }
                 .lineLimit(1).frame(minHeight: Self.height).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help("Open Thread").accessibilityLabel("\(words), \(first.text.isEmpty ? first.gist : MessageBlock.spoken(first.text))").accessibilityHint("Opens the thread")
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func row(_ text: String, rest: Bool = false) -> some View {
+    private func row(_ text: String, faces: Bool = false, rest: Bool = false) -> some View {
         HStack(spacing: 6) {
-            if text == words { ThreadFaces(authors: others, chat: chat) }
+            if faces { ThreadFaces(authors: others, chat: chat) }
             Text(text).font(theme.type.secondaryText.weight(.semibold)).foregroundStyle(Color(theme.accent)).layoutPriority(1)
             if rest {
                 Text(first.gist).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)).frame(minWidth: 60, idealWidth: 60, alignment: .leading)
@@ -65,7 +65,10 @@ struct NewReplies: View {
         let new = first.replies?.unread ?? 1
         return new == 1 ? (others.first?.name ?? "Someone") + " replied" : "\(new) new replies"
     }
-    private var words: String { news + " to " + (first.from?.isMe == true ? "you" : first.from?.name ?? "a message")
+    var words: String {
+        // Someone going on in a thread of their own. Its first words come next.
+        if first.replies?.unread ?? 1 == 1, let one = others.first, one.id == first.from?.id { return news }
+        return news + " to " + (first.from?.isMe == true ? "you" : first.from?.name ?? "a message")
     }
 }
 

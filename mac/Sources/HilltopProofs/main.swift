@@ -3,7 +3,7 @@ import HilltopMeet
 import SwiftUI
 
 /// `HilltopProofs DIR` renders the main screens offscreen, light and dark, from made-up chats. No window is shown.
-@MainActor func shoot(_ view: some View, _ name: String, to folder: URL, size: NSSize = NSSize(width: 980, height: 680)) async throws {
+@MainActor func shoot(_ view: some View, _ name: String, to folder: URL, size: NSSize = NSSize(width: 980, height: 680), up: CGFloat = 0) async throws {
     for dark in [false, true] {
         let host = NSHostingView(rootView: view.environment(\.offscreen, true).frame(width: size.width, height: size.height).environment(\.colorScheme, dark ? .dark : .light)
             .environment(\.displayScale, 2).environment(\.controlActiveState, .key))
@@ -13,6 +13,10 @@ import SwiftUI
         window.contentView = host
         host.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(350))
+        if up > 0, let list = conversation(in: host) {
+            list.contentView.setBoundsOrigin(NSPoint(x: 0, y: list.contentView.bounds.minY - up))
+            try await Task.sleep(for: .milliseconds(350))
+        }
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2), bitsPerSample: 8, samplesPerPixel: 4,
                                    hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
         rep.size = size
@@ -20,6 +24,12 @@ import SwiftUI
         try rep.representation(using: .png, properties: [:])!.write(to: folder.appendingPathComponent("\(name)-\(dark ? "dark" : "light").png"))
         window.contentView = nil
     }
+}
+
+/// The chat's own list, which an offscreen picture can scroll `up` from its end.
+@MainActor private func conversation(in view: NSView) -> NSScrollView? {
+    if let list = view as? NSScrollView, "\(type(of: list))" == "TalkScroll" { return list }
+    return view.subviews.lazy.compactMap { conversation(in: $0) }.first
 }
 
 @MainActor func store(_ source: SampleSource) async -> ChatStore {
@@ -203,7 +213,8 @@ import SwiftUI
     let groupFlag = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--grouping"
     let layoutProof = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--layout"
     let marking = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--markup"
-    guard CommandLine.arguments.count == 2 || marking || valley || people || settings || pausing || files || threading || words || coming || emoji || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --paused | --files | --markup | --threads | --writing | --replying | --reacting | --devices | --device-link | --layout]"); exit(2) }
+    let buttons = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--beside"
+    guard CommandLine.arguments.count == 2 || marking || buttons || valley || people || settings || pausing || files || threading || words || coming || emoji || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --paused | --files | --markup | --threads | --writing | --replying | --reacting | --beside | --devices | --device-link | --layout]"); exit(2) }
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
@@ -217,6 +228,7 @@ import SwiftUI
     if words { try await writing(to: out); exit(0) }
     if coming { try await replying(to: out); exit(0) }
     if emoji { try await reacting(to: out); exit(0) }
+    if buttons { try await beside(to: out); exit(0) }
     if devs { try await devices(to: out); exit(0) }
     if devLink { try await deviceLink(to: out); exit(0) }
     if layoutProof { try await layout(to: out); exit(0) }
