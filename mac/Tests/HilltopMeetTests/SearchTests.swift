@@ -39,7 +39,8 @@ import XCTest
         await search("windm", in: store)
         let found = try XCTUnwrap(store.found?.messages.first)
         XCTAssertEqual(found.words, [.init(text: "The "), .init(text: "windm", match: true), .init(text: "ill turns twice")])
-        store.go(to: found)
+        store.openFound(message: found)
+        for _ in 0..<300 where store.landing == nil { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(store.selection, "kart"); XCTAssertEqual(store.thread, first.threadID)
     }
 
@@ -72,5 +73,28 @@ import XCTest
         XCTAssertEqual(store.searchProblem, "Search isn’t available right now."); XCTAssertEqual(store.visibleChats.map(\.id), ["kart"])
         store.search = ""
         XCTAssertNil(store.searchProblem)
+    }
+
+    /// What is said while you are far back waits below, and your own words take you to the newest.
+    func testWritingAndHearingFarBack() async throws {
+        let talk = TalkListTests.talk(300); var kart = Sample.kart; kart.head = 300; kart.unread = 2; kart.last = talk.last
+        for i in kart.members.indices where kart.members[i].isMe { kart.members[i].readTo = 298 }
+        let source = SampleSource(name: "Sam", chats: [kart, Sample.others[0]], messages: ["kart": talk, Sample.others[0].id: [Sample.others[0].last!]], now: { Sample.now })
+        let store = ChatStore(source: source); store.now = { Sample.now }; store.isWatching = true; store.restsOnList = true
+        await store.run(); defer { store.stop() }
+        store.selection = Sample.others[0].id
+        func until(_ so: () -> Bool) async { for _ in 0..<400 where !so() { try? await Task.sleep(for: .milliseconds(5)) } }
+        store.openFound(message: FoundMessage(chat: "kart", title: "Tiny Kart", id: "k100", pos: 100, at: 0, from: talk[0].from!, thread: "k100", inChat: true, words: []))
+        await until { store.landing != nil }
+        XCTAssertEqual(store.selection, "kart"); XCTAssertEqual(store.readingAt["kart"]?.message, "k100")
+        try await source.say("Is anyone there?", as: kart.members.first { !$0.isMe }!, in: "kart")
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(store.messages["kart"]?.last?.id, "k150", "it would look as if it came right after")
+        XCTAssertEqual(store.chats.first { $0.id == "kart" }?.unread, 3, "nobody has read them")
+        store.keep.drafts["kart"] = "I am"
+        await store.send()
+        await until { store.messages["kart"]?.contains { $0.text == "Is anyone there?" } == true }
+        XCTAssertEqual(store.messages["kart"]?.suffix(3).map { String($0.text.prefix(4)) }, ["300.", "Is a", "I am"])
+        XCTAssertNil(store.hasLater["kart"]); XCTAssertNil(store.readingAt["kart"])
     }
 }

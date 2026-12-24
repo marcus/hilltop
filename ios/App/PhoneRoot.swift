@@ -194,7 +194,7 @@ private struct ChatList: View {
                     heading("Messages")
                     ForEach(found) { m in
                         let selected = isWide && store.picked == .message(m.id)
-                        Button { store.go(to: m) } label: { FoundRow(found: m, chat: store.chats.first { $0.id == m.chat }, now: store.now()) }
+                        Button { store.openFound(message: m) } label: { FoundRow(found: m, chat: store.chats.first { $0.id == m.chat }, now: store.now()) }
                             .accessibilityAddTraits(selected ? .isSelected : [])
                             .listRowSeparator(.hidden).listRowBackground(RowBackground(selected: selected, ground: ground))
                             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))

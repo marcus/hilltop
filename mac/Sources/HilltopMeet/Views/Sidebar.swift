@@ -73,8 +73,8 @@ struct Sidebar: View {
                                 ForEach(found) { m in
                                     FoundRow(found: m, chat: store.chats.first { $0.id == m.chat }, now: today).padding(.horizontal, 12).padding(.vertical, 8)
                                         .background(store.pick == .message(m.id) ? Color(theme.selection) : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                        .onTapGesture { store.go(to: m) }
-                                        .accessibilityAction { store.go(to: m) }
+                                        .onTapGesture { store.openFound(message: m) }
+                                        .accessibilityAction { store.openFound(message: m) }
                                         .accessibilityAddTraits(store.pick == .message(m.id) ? [.isButton, .isSelected] : .isButton)
                                         .id(Pick.message(m.id))
                                 }

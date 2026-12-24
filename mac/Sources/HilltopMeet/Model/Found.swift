@@ -61,7 +61,7 @@ extension ChatStore {
     func openPick() {
         switch pick {
         case .chat(let id): openFound(chat: id)
-        case .message(let id): if let m = found?.messages.first(where: { $0.id == id }) { go(to: m) }
+        case .message(let id): if let m = found?.messages.first(where: { $0.id == id }) { openFound(message: m) }
         case nil: break
         }
     }
@@ -80,15 +80,8 @@ extension ChatStore {
 
     /// A chat is what you were looking for, so the search is over.
     func openFound(chat id: Chat.ID) { endSearch(); show(id) }
-    /// Opens the chat at a message, or its thread. The results stay, since the next one may be the right one.
-    func go(to m: FoundMessage) {
-        guard chats.contains(where: { $0.id == m.chat }) else { return }
-        picked = .message(m.id)
-        showsInfo = false; adding = nil; viewing = nil
-        show(m.chat)
-        if !m.inChat, let thread = m.thread { openThread(thread) } else { closeThread() }
-    }
-
+    /// The results stay, since the next one may be the right one.
+    func openFound(message m: FoundMessage) { picked = .message(m.id); go(to: m) }
     /// Asks once typing rests for a moment. What was found stays until the next answer, so the list doesn't blink.
     func lookFor(_ words: String) {
         finding?.cancel(); picked = nil

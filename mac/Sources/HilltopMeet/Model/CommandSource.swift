@@ -23,6 +23,10 @@ public struct CommandSource: ChatSource {
         let found: [Message] = try await run(["messages", chat, "--local", "--limit", "\(limit)"] + (thread.map { ["--thread", $0] } ?? []) + (before.map { ["--before", "\($0)"] } ?? []))
         return found.map(\.printable)
     }
+    public func messages(_ chat: Chat.ID, thread: Message.ID?, after: Int64, limit: Int) async throws -> [Message] {
+        let found: [Message] = try await run(["messages", chat, "--local", "--limit", "\(limit)", "--after", "\(after)"] + (thread.map { ["--thread", $0] } ?? []))
+        return found.map(\.printable)
+    }
     public func threads(in chat: Chat.ID) async throws -> [Message] { let found: [Message] = try await run(["threads", chat, "--local"]); return found.map(\.printable) }
     // Message text, links and what you look for travel on standard input, where other processes can't see them.
     public func search(_ words: String) async throws -> Found {

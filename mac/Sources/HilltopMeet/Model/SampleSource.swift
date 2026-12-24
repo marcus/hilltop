@@ -204,6 +204,9 @@ public actor SampleSource: ChatSource {
         if thread != nil, before == nil, page.first?.id != place.first?.id { page[0] = place[0] }
         return page.map(summed)
     }
+    public func messages(_ chat: Chat.ID, thread: Message.ID?, after: Int64, limit: Int) throws -> [Message] {
+        try messages(chat, thread: thread, before: nil, limit: .max).filter { $0.pos ?? .max > after }.prefix(limit).map { $0 }
+    }
     public func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id chosenID: Message.ID?) async throws -> Message {
         try check()
         let i = try index(chat), m = list[i].me!

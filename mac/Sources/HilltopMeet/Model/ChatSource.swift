@@ -11,6 +11,8 @@ public protocol ChatSource: FileSource {
     /// What shows in the chat, or one thread: the newest messages, or those before a position, oldest first.
     /// A thread's first message always comes along with its newest.
     func messages(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, limit: Int) async throws -> [Message]
+    /// What follows a position, oldest first, and then what is still waiting to go. Fewer than `limit` are the last.
+    func messages(_ chat: Chat.ID, thread: Message.ID?, after: Int64, limit: Int) async throws -> [Message]
     /// The first message of each thread, those with something new for you first.
     func threads(in chat: Chat.ID) async throws -> [Message]
     /// Messages that have every word, or words that begin with them, on this device only. The words are never sent anywhere.
