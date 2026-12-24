@@ -6,7 +6,7 @@ import SwiftUI
 public struct MainWindow: View {
     @Bindable var store: ChatStore
     public init(store: ChatStore) { self.store = store }
-    public var body: some View { Content(store: store).modifier(Themed()).environment(store) }
+    public var body: some View { Content(store: store).modifier(Themed()).environment(store).environment(\.textStep, store.keep.textStep) }
 
     private struct Content: View {
         @Environment(\.theme) private var theme
@@ -69,6 +69,22 @@ public struct MainWindow: View {
     }
 }
 
+extension ChatStore {
+    /// Makes text one step bigger or smaller. False when it's as far as it goes.
+    @discardableResult public func stepText(_ way: Int) -> Bool {
+        guard let next = SystemType.shared.type.next(way, from: keep.textStep) else { return false }
+        keep.textStep = next
+        return true
+    }
+}
+
+private struct TextSizeButton: View {
+    let store: ChatStore, title: String, way: Int
+    var body: some View {
+        Button(title) { store.stepText(way) }.disabled(SystemType.shared.type.next(way, from: store.keep.textStep) == nil)
+    }
+}
+
 /// Menu commands. Everything in the window can be reached from here or from the keyboard.
 public struct ChatCommands: Commands {
     @Bindable var store: ChatStore
@@ -94,6 +110,11 @@ public struct ChatCommands: Commands {
             }
             .keyboardShortcut("s", modifiers: [.command, .control])
             .disabled(store.phase != .ready || store.isNew || store.joining != nil)
+            Divider()
+            TextSizeButton(store: store, title: "Make Text Bigger", way: 1).keyboardShortcut("+")
+            TextSizeButton(store: store, title: "Make Text Smaller", way: -1).keyboardShortcut("-")
+            Button("Actual Size") { store.keep.textStep = 0 }.keyboardShortcut("0").disabled(store.keep.textStep == 0)
+            Divider()
         }
         CommandMenu("Chat") {
             Button("Attach Files…") { openWindow(id: "main"); store.chooseFiles() }.keyboardShortcut("a", modifiers: [.command, .shift]).disabled(!active)

@@ -20,6 +20,8 @@ public struct Keepsake: Codable, Equatable, Sendable {
     public var threadWidth: CGFloat?
     /// Whether the Mac sidebar is collapsed to its narrow icon rail.
     public var sidebarCollapsed = false
+    /// Steps from the usual text size on the Mac.
+    public var textStep = 0
     /// Threads where your next reply goes to the chat too.
     public var alsoToChat: Set<String> = []
     public var icon: String?
@@ -40,7 +42,7 @@ public struct Keepsake: Codable, Equatable, Sendable {
         nameDrafts = read(.nameDrafts) ?? [:]
         drafts = read(.drafts) ?? [:]; lists = read(.lists) ?? [:]; replies = read(.replies) ?? [:]; files = read(.files) ?? [:]
         threadWidth = read(.threadWidth)
-        sidebarCollapsed = read(.sidebarCollapsed) ?? false
+        sidebarCollapsed = read(.sidebarCollapsed) ?? false; textStep = read(.textStep) ?? 0
         threads = read(.threads) ?? [:]; alsoToChat = read(.alsoToChat) ?? []
         notificationSound = read(.notificationSound) ?? .system
         appearance = read(.appearance) ?? .auto; myName = read(.myName)
