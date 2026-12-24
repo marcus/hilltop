@@ -7,6 +7,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/marcus/hilltop/internal/meet/proto"
@@ -704,6 +705,36 @@ func (c *Client) Chats() ([]ChatView, error) {
 		return a != 0 && (b == 0 || a < b)
 	})
 	return out, err
+}
+
+// ChatsByUse is Chats with the ones the person here wrote in most over the last
+// 30 days first, for choosing where to share something. The rest keep their order.
+func (c *Client) ChatsByUse() ([]ChatView, error) {
+	out, err := c.Chats()
+	if err != nil {
+		return nil, err
+	}
+	since, said := c.now()-(30*24*time.Hour).Milliseconds(), map[string]int{}
+	if err := c.Store.View(func(tx *sql.Tx) error {
+		rows, err := tx.Query(`SELECT c.id, COUNT(*) FROM chats c JOIN entries e ON e.chat=c.id AND e.seat=c.seat AND e.agent='' AND e.kind='message' AND e.at>=? GROUP BY c.id`, since)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			var n int
+			if err := rows.Scan(&id, &n); err != nil {
+				return err
+			}
+			said[id] = n
+		}
+		return rows.Err()
+	}); err != nil {
+		return nil, err
+	}
+	sort.SliceStable(out, func(i, j int) bool { return said[out[i].ID] > said[out[j].ID] })
+	return out, nil
 }
 
 // Forget deletes this installation's copy of a chat it is no longer in.

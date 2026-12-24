@@ -445,7 +445,11 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		return chat(c.SetIcon(ctx, a.pos[1], as, a.pos[2]))
 	case "chats":
 		offline := c.Sync(ctx, "")
-		vs, err := c.Chats()
+		list := c.Chats
+		if a.flags["by-use"] != "" {
+			list = c.ChatsByUse
+		}
+		vs, err := list()
 		if err != nil {
 			return err
 		}
