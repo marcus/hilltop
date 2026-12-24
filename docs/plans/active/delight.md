@@ -102,7 +102,6 @@ The four tabs stay. What is under them starts again from what macOS provides.
 
 Approved after the first draft. They follow wave 2, one at a time.
 
-- **A "New" line** where unread messages begin when you open a chat. It stays put while you read and is gone the next time.
 - **Reply from a notification**, on both, as in Messages. The answer goes where the message was: the chat or its thread.
 - **Pictures, files and links in Chat Info.** Everything shared in a project, newest first. Pressing one goes to its message.
 - **Share to Hilltop** from any app's Share menu. Pick a chat, add a few words, send. A picture can be marked up on the way.
