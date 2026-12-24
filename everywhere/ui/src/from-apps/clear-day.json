@@ -1,0 +1,42 @@
+{
+  "dark" : {
+    "accent" : "#79b8ff",
+    "alert" : "#ff9b90",
+    "button" : "#1962c4",
+    "code" : "#1c2632",
+    "codeAdded" : "#1b4030",
+    "codeNumber" : "#f0bf80",
+    "codeRemoved" : "#43301f",
+    "codeString" : "#93d6ae",
+    "codeWord" : "#d9aeec",
+    "control" : "#303a46",
+    "divider" : "#2d3540",
+    "field" : "#2a333e",
+    "ink" : "#eff3f7",
+    "outline" : "#6b7887",
+    "page" : "#15191f",
+    "secondary" : "#a9b5c2",
+    "selection" : "#2b4766",
+    "sidebar" : "#1c232c"
+  },
+  "light" : {
+    "accent" : "#0f58b3",
+    "alert" : "#b3261e",
+    "button" : "#165dc3",
+    "code" : "#eff5fc",
+    "codeAdded" : "#d6f0df",
+    "codeNumber" : "#8a4b00",
+    "codeRemoved" : "#f8e6d8",
+    "codeString" : "#1c6b45",
+    "codeWord" : "#7a3391",
+    "control" : "#e6edf5",
+    "divider" : "#dce4ec",
+    "field" : "#ffffff",
+    "ink" : "#15202c",
+    "outline" : "#8494a5",
+    "page" : "#ffffff",
+    "secondary" : "#526173",
+    "selection" : "#cfe4fa",
+    "sidebar" : "#eff6fd"
+  }
+}

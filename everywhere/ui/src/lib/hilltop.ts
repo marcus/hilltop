@@ -1,0 +1,47 @@
+import { clean } from './markdown'
+import type { Heard, Kept, Look } from './types'
+
+// The doorway to the program around the screens. Everything here has the same
+// name in hilltop.go. Another shell would replace this file and nothing else.
+
+interface Runtime {
+  Call: { ByName(name: string, ...args: unknown[]): Promise<unknown> }
+  Events: { On(name: string, heard: (event: { data: unknown }) => void): () => void }
+}
+// @ts-expect-error The app serves it.
+import * as served from '/wails/runtime.js'
+const runtime = served as Runtime
+
+export class Problem extends Error {
+  code: string
+  constructor(code: string, message: string) { super(message); this.code = code }
+}
+export const problemOf = (e: unknown) => e instanceof Problem ? e : new Problem('unknown', 'Hilltop couldn’t finish that. Try again.')
+
+const ask = <T>(name: string, ...args: unknown[]) => runtime.Call.ByName('main.Hilltop.' + name, ...args) as Promise<T>
+
+/** Every string in it, safe to show. */
+function cleaned<T>(value: T): T {
+  if (typeof value === 'string') return clean(value) as T
+  if (value && typeof value === 'object') for (const k in value) value[k] = cleaned(value[k])
+  return value
+}
+
+/** Runs the command and gives what it prints, or throws what it says went wrong. */
+export async function run<T>(args: string[], input = ''): Promise<T> {
+  const out = await ask<T & { error?: { code: string; message: string } }>('Run', args, input)
+  if (out && !Array.isArray(out) && out.error) throw new Problem(out.error.code, out.error.message)
+  return cleaned(out)
+}
+
+export const begin = () => ask<{ look: Look; kept: Partial<Kept> | null; link: string }>('Begin')
+export const keep = (kept: Kept) => ask<void>('Keep', JSON.stringify(kept))
+export const openLink = (address: string) => ask<void>('Open', address)
+export const copy = (text: string) => ask<boolean>('Copy', text)
+export const notify = (chat: string, title: string, text: string) => ask<void>('Notify', chat, title, text)
+export const withdraw = (chat: string) => ask<void>('Withdraw', chat)
+
+export const onHeard = (f: (e: Heard) => void) => runtime.Events.On('heard', e => f(cleaned(JSON.parse(e.data as string))))
+export const onLook = (f: (l: Look) => void) => runtime.Events.On('look', e => f(e.data as Look))
+export const onLink = (f: (link: string) => void) => runtime.Events.On('link', e => f(e.data as string))
+export const onOpen = (f: (chat: string) => void) => runtime.Events.On('open', e => f(e.data as string))
