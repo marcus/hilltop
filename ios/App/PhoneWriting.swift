@@ -189,7 +189,9 @@ final class WritingView: UITextView, UITextViewDelegate {
     // MARK: A keyboard that is attached
 
     override var keyCommands: [UIKeyCommand]? {
-        let formats = Format.allCases.map { format in
+        // With no words selected, ⌘K goes to Search.
+        let linking = selectedRange.length > 0 || written.formats.contains(.link)
+        let formats = Format.allCases.filter { $0 != .link || linking }.map { format in
             var keys: UIKeyModifierFlags = .command
             if format.key.shift { keys.insert(.shift) }
             if format.key.option { keys.insert(.alternate) }

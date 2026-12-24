@@ -34,6 +34,7 @@ Hilltop tells you if a link has been used, revoked or has expired. Ask your frie
 - **Formatting:** type as you would in Slack. `**bold**`, `*italic*`, `~~struck out~~`, `` `code` ``, `- ` for a list, `1. ` for a numbered one, `> ` for a quote and three backticks for a code block. The symbols step aside as you type, and ⌘Z gives them back. On an iPhone, swipe left with three fingers. The buttons by your words do the same, and so does the **Format** menu on the Mac.
 - **Code:** paste several lines and they become a code block, where Return makes a new line. Press ↓ at the end to carry on below it. On an iPhone, press Return three times or tap **Code Block** again. Point at code in a message to copy it.
 - **Links:** select some words and paste an address over them, or press ⌘K. Point at a link to see where it goes.
+- **Search:** the field above your chats finds chats, people, messages and files by name. On a Mac, press ⌘F or ⌘K, then use the arrow keys and Return. It looks only on your own device.
 - **Seen by:** under your latest message, Hilltop shows who has read up to there. Opening a chat marks it read.
 - **Files and pictures:** see [below](#send-pictures-and-files).
 - **Offline:** write as usual. Messages wait on your Mac or iPhone and go when you’re connected.

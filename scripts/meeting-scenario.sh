@@ -145,6 +145,7 @@ as robin messages "$CHAT"
 expect "the thread has all of it" "$(as robin messages "$CHAT" --thread "$ANSWER" --json | texts)" "Ghost laps, and a lap timer to race them against. | A lap timer it is. | Best lap first, then the ghost."
 expect "the chat has only what started it" "$(as robin messages "$CHAT" --limit 1 --json | get '(d[-1]["text"], d[-1]["replies"]["count"])')" "('Ghost laps, and a lap timer to race them against.', 2)"
 expect "Robin hears of the answer in the thread" "$(as robin threads "$CHAT" --limit 1 --json | get '(d[0]["id"], d[0]["replies"]["unread"])')" "('$ANSWER', 1)"
+expect "a search finds the answer in its thread" "$(as robin search "best lap" --json | get '[(m["from"]["name"], m["in_chat"]) for m in d["messages"]]')" "[('Scout', False)]"
 expect "Rover has three new messages, and its own is not one of them" "$(as rover catch-up "$CHAT" --peek --json | texts)" "Ghost laps, and a lap timer to race them against. | A lap timer it is. | Best lap first, then the ghost."
 as rover catch-up "$CHAT" > /dev/null
 expect "after catching up, nothing is unread" "$(as rover catch-up "$CHAT" --peek --json | get 'len(d["messages"])')" "0"

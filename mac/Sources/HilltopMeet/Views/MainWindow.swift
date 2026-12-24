@@ -103,6 +103,10 @@ public struct ChatCommands: Commands {
             Button("Close") { NSApp.keyWindow?.performClose(nil) }.keyboardShortcut("w")
             Button("Save to Downloads") { if let (message, file) = store.viewed { store.saveToDownloads(file, of: message) } }.keyboardShortcut("s").disabled(store.viewed == nil)
         }
+        CommandGroup(after: .pasteboard) {
+            Divider()
+            Button("Search") { search() }.keyboardShortcut("f").disabled(!canSearch)
+        }
         CommandGroup(before: .sidebar) {
             Button(store.keep.sidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar") {
                 openWindow(id: "main")
@@ -117,6 +121,9 @@ public struct ChatCommands: Commands {
             Divider()
         }
         CommandMenu("Chat") {
+            // With words selected in the message box, ⌘K makes them a link.
+            Button("Go To…") { search() }.keyboardShortcut(store.formatting?.takesLink == true ? nil : KeyboardShortcut("k")).disabled(!canSearch)
+            Divider()
             Button("Attach Files…") { openWindow(id: "main"); store.chooseFiles() }.keyboardShortcut("a", modifiers: [.command, .shift]).disabled(!active)
             Button("Mark Up Picture") { openWindow(id: "main"); store.markUpPicture() }.keyboardShortcut("m", modifiers: [.command, .shift]).disabled(!store.canMarkUpPicture)
             Button("Reply in Thread") { openWindow(id: "main"); store.replyToPrevious() }.keyboardShortcut("r").disabled(!active)
@@ -143,6 +150,8 @@ public struct ChatCommands: Commands {
             Button("Leave Chat") { Task { await store.leave() } }.disabled(!active)
         }
     }
+    private var canSearch: Bool { store.phase == .ready && !store.isNew && store.joining == nil }
+    private func search() { openWindow(id: "main"); store.beginSearch() }
     /// The empty chat has a button for each. Elsewhere one popover holds both.
     private func add(_ kind: ChatStore.AddPopover) {
         guard let chat else { return }

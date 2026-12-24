@@ -22,7 +22,7 @@ extension Sample {
         var chat = kart
         chat.last = talk.last; chat.head = Int64(talk.count); chat.lastAt = talk.last?.at ?? chat.lastAt
         for i in chat.members.indices { chat.members[i].readTo = chat.head }
-        return SampleSource(name: "Sam", chats: [chat] + others, messages: ["kart": talk], files: drawings.mapValues(\.url), stalled: stalled)
+        return SampleSource(name: "Sam", chats: [chat] + others, messages: Dictionary(uniqueKeysWithValues: [("kart", talk)] + others.map { ($0.id, [$0.last!]) }), files: drawings.mapValues(\.url), stalled: stalled)
     }
 
     /// Pictures and files as they usually come.

@@ -183,6 +183,18 @@ import XCTest
         await wait("and then it is gone") { replies()?.hasFailed == false }
     }
 
+    func testSearchReadsWhatTheCommandFound() async throws {
+        let robin = try await person("Robin")
+        robin.keep.newTitle = "Tiny Kart"; await robin.start()
+        let chat = try XCTUnwrap(robin.selection)
+        try run("Robin", ["send", chat, "The **drift** grip is 0.7"])
+        let found = try await robin.source.search("dri gri")
+        XCTAssertEqual(found.messages.map(\.line), ["The drift grip is 0.7"])
+        XCTAssertEqual(found.messages.first?.words.filter { $0.match == true }.map(\.text), ["dri", "gri"])
+        XCTAssertEqual(found.messages.first?.from.isMe, true); XCTAssertEqual(found.messages.first?.title, "Tiny Kart"); XCTAssertEqual(found.messages.first?.inChat, true)
+        robin.stop()
+    }
+
     func testTwoPeopleAndAnAgent() async throws {
         let robin = try await person("Robin"), sam = try await person("Sam")
         defer { robin.stop(); sam.stop() }
