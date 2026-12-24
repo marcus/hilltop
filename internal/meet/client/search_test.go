@@ -3,6 +3,9 @@ package client
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -91,6 +94,7 @@ func TestSearchFindsWhatWasSaid(t *testing.T) {
 	if err := sam.Forget(joined.ID); err != nil {
 		t.Fatal(err)
 	}
+	find(sam, "drift", "")
 	var left int
 	sam.Store.View(func(tx *sql.Tx) error { return tx.QueryRow(`SELECT COUNT(*) FROM said`).Scan(&left) })
 	if left != 0 {
@@ -107,7 +111,7 @@ func TestSearchFindsWhatWasAlreadyHere(t *testing.T) {
 	chat, _ := c.Start(ctx, "Tiny Kart", "", "", "")
 	c.Send(ctx, chat.ID, "", "The windmill turns", "")
 	c.Store.Update(func(tx *sql.Tx) error {
-		for _, q := range []string{`DROP TRIGGER said_new`, `DROP TRIGGER said_gone`, `DROP TRIGGER said_changed`, `DROP TABLE said`} {
+		for _, q := range []string{dropSearchSQL} {
 			if _, err := tx.Exec(q); err != nil {
 				t.Fatal(err)
 			}
@@ -150,5 +154,93 @@ func TestWordsAroundAMatch(t *testing.T) {
 	}
 	if got := marked(newQuery("x").around("no such thing")); got != "no such thing" {
 		t.Fatal(got)
+	}
+}
+
+func TestSearchFindsFilesByName(t *testing.T) {
+	ctx := context.Background()
+	p := newPlace(t)
+	c := p.person("Robin")
+	chat, _ := c.Start(ctx, "Tiny Kart", "", "", "")
+	send := func(text string, names ...string) {
+		t.Helper()
+		x := Extra{}
+		for _, n := range names {
+			path := filepath.Join(t.TempDir(), n)
+			os.WriteFile(path, []byte(n), 0600)
+			x.Files = append(x.Files, path)
+		}
+		if _, err := c.SendWith(ctx, chat.ID, "", text, x); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send("", "laps.csv", "corner.csv")
+	send("All the laps so far", "tuning.csv")
+	for words, want := range map[string]string{"laps.csv": "All the [laps] so far (tuning.csv) | (laps.csv)", "corn": "(corner.csv)", "far tun": "All the laps so [far] (tuning.csv)", "laps": "All the [laps] so far () | (laps.csv)"} {
+		f, err := c.Search(ctx, words, "", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, m := range f.Messages {
+			got = append(got, strings.TrimSpace(marked(m.Words)+" ("+strings.Join(m.Files, ", ")+")"))
+		}
+		if s := strings.Join(got, " | "); s != want {
+			t.Errorf("%s found %q, want %q", words, s, want)
+		}
+	}
+}
+
+// Whatever happens to the index, the chat opens and a message is saved. The
+// next search makes the index again.
+func TestADamagedIndexLosesNoMessage(t *testing.T) {
+	ctx := context.Background()
+	for _, damage := range []string{
+		`UPDATE said_data SET block=x'00ff00ff00ff'`, `DELETE FROM said_data`, `DELETE FROM said_config`, `UPDATE said_config SET v=99`,
+		`DROP TABLE said_data`, `DROP TABLE said_docsize`, `DROP TABLE said`, `DROP TABLE said_config`,
+	} {
+		p := newPlace(t)
+		c := p.person("Robin")
+		chat, _ := c.Start(ctx, "Tiny Kart", "", "", "")
+		c.Send(ctx, chat.ID, "", "The windmill turns", "")
+		if f, err := c.Search(ctx, "windmill", "", 0); err != nil || len(f.Messages) != 1 {
+			t.Fatal(f, err)
+		}
+		if err := c.Store.Update(func(tx *sql.Tx) error { _, err := tx.Exec(damage); return err }); err != nil {
+			t.Fatal(damage, err)
+		}
+		again := p.process(p.dirs[c], "Robin")
+		if _, err := again.Send(ctx, chat.ID, "", "Another windmill", ""); err != nil {
+			t.Fatalf("%s: a message was lost: %v", damage, err)
+		}
+		if f, err := again.Search(ctx, "windmill", "", 0); err != nil || len(f.Messages) != 2 {
+			t.Errorf("%s: %+v %v", damage, f, err)
+		}
+	}
+}
+
+// With no room for the index, everything else goes on, and a search says why.
+func TestSearchWithoutRoom(t *testing.T) {
+	ctx := context.Background()
+	p := newPlace(t)
+	c := p.person("Robin")
+	chat, _ := c.Start(ctx, "Tiny Kart", "", "", "")
+	c.Send(ctx, chat.ID, "", strings.Repeat("The windmill turns ", 500), "")
+	db := c.Store.(*sqlStore).db
+	room := func(more int) {
+		var pages int
+		db.QueryRow(`PRAGMA page_count`).Scan(&pages)
+		db.QueryRow(fmt.Sprintf(`PRAGMA max_page_count=%d`, pages+more)).Scan(&pages)
+	}
+	room(1)
+	if _, err := c.Search(ctx, "windmill", "", 0); refusalCode(err) != "no_search" {
+		t.Fatalf("no room: %v", err)
+	}
+	if _, err := c.Send(ctx, chat.ID, "", "Still here", ""); err != nil {
+		t.Fatal(err)
+	}
+	room(1000)
+	if f, err := c.Search(ctx, "still", "", 0); err != nil || len(f.Messages) != 1 {
+		t.Fatal(f, err)
 	}
 }

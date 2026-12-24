@@ -4,39 +4,89 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strings"
 	"unicode"
 
 	"golang.org/x/text/unicode/norm"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // Search looks only at what is on this computer. What someone looks for never
 // leaves it.
 //
-// said is SQLite's own index of the words in every message. It holds which
-// words are where and no copy of the messages. Triggers keep it, so it is right
-// whichever version of Hilltop writes a message or deletes a chat. It finds
+// said is SQLite's own index of the words in every message and the names of its
+// files. It holds which words are where and no copy of the messages. It finds
 // messages by rowid, which nothing here ever changes. VACUUM would.
+//
+// Nothing but a search touches it, so whatever happens to it, chats open and
+// messages are saved. Triggers note in unsaid, an ordinary table, which messages
+// came, changed or went, whichever version of Hilltop did it, and the next
+// search brings the index up to date.
 const searchSchema = `
 CREATE VIRTUAL TABLE said USING fts5(words, content='', contentless_delete=1, detail=none, tokenize='unicode61 remove_diacritics 2 categories ''L* M* N* Co''');
-INSERT INTO said(rowid, words) SELECT rowid, json_extract(body, '$.text') FROM entries NOT INDEXED WHERE kind='message' AND json_valid(body);
-CREATE TRIGGER said_new AFTER INSERT ON entries WHEN new.kind='message' AND json_valid(new.body) BEGIN
-  INSERT INTO said(rowid, words) VALUES(new.rowid, json_extract(new.body, '$.text')); END;
-CREATE TRIGGER said_gone AFTER DELETE ON entries WHEN old.kind='message' BEGIN
-  DELETE FROM said WHERE rowid=old.rowid; END;
-CREATE TRIGGER said_changed AFTER UPDATE OF kind, body ON entries WHEN old.kind<>new.kind OR old.body<>new.body BEGIN
-  DELETE FROM said WHERE rowid=old.rowid;
-  INSERT INTO said(rowid, words) SELECT new.rowid, json_extract(new.body, '$.text') WHERE new.kind='message' AND json_valid(new.body); END;
+INSERT INTO said(rowid, words) SELECT rowid, ` + wordsSQL + ` FROM entries NOT INDEXED WHERE kind='message' AND json_valid(body);
+CREATE TABLE unsaid(entry INTEGER NOT NULL);
+CREATE TRIGGER unsaid_new AFTER INSERT ON entries BEGIN INSERT INTO unsaid VALUES(new.rowid); END;
+CREATE TRIGGER unsaid_gone AFTER DELETE ON entries BEGIN INSERT INTO unsaid VALUES(old.rowid); END;
+CREATE TRIGGER unsaid_changed AFTER UPDATE OF kind, body ON entries WHEN old.kind<>new.kind OR old.body<>new.body BEGIN INSERT INTO unsaid VALUES(new.rowid); END;
 `
 
-// indexWords makes the index the first time, from everything already here.
-func indexWords(tx *sql.Tx) error {
-	var have bool
-	if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name='said')`).Scan(&have); err != nil || have {
-		return err
+// wordsSQL is what can be found in a message: what it says, and what its files are called.
+const wordsSQL = `(COALESCE(json_extract(body, '$.text'), '') || COALESCE((SELECT group_concat(' ' || json_extract(value, '$.name'), '') FROM json_each(body, '$.attachments')), ''))`
+
+const catchUpSQL = `
+DELETE FROM said WHERE rowid IN (SELECT entry FROM unsaid);
+INSERT INTO said(rowid, words) SELECT rowid, ` + wordsSQL + ` FROM entries WHERE rowid IN (SELECT entry FROM unsaid) AND kind='message' AND json_valid(body);
+DELETE FROM unsaid;
+`
+
+// SQLite needs said_config to take the index away, so it gets a good one first.
+const dropSearchSQL = `
+CREATE TABLE IF NOT EXISTS said_config(k PRIMARY KEY, v) WITHOUT ROWID; REPLACE INTO said_config VALUES('version', 4);
+DROP TRIGGER IF EXISTS unsaid_new; DROP TRIGGER IF EXISTS unsaid_gone; DROP TRIGGER IF EXISTS unsaid_changed;
+DROP TABLE IF EXISTS unsaid; DROP TABLE IF EXISTS said; DROP TABLE IF EXISTS said_config;
+`
+
+// indexed runs fn with the index up to date. The first search makes it, and one
+// that is damaged is made again.
+func (c *Client) indexed(fn func(*sql.Tx) error) error {
+	try := func(again bool) error {
+		return c.Store.Update(func(tx *sql.Tx) error {
+			if again {
+				if _, err := tx.Exec(dropSearchSQL); err != nil {
+					return err
+				}
+			}
+			var have, behind bool
+			if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name='unsaid')`).Scan(&have); err != nil {
+				return err
+			}
+			q := searchSchema
+			if have {
+				if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM unsaid)`).Scan(&behind); err != nil {
+					return err
+				}
+				q = catchUpSQL
+			}
+			if !have || behind {
+				if _, err := tx.Exec(q); err != nil {
+					return err
+				}
+			}
+			return fn(tx)
+		})
 	}
-	_, err := tx.Exec(searchSchema)
+	err := try(false)
+	var db *sqlite.Error
+	if errors.As(err, &db) && (db.Code()&0xff == sqlite3.SQLITE_CORRUPT || db.Code()&0xff == sqlite3.SQLITE_ERROR) {
+		err = try(true)
+	}
+	if errors.As(err, &db) {
+		return fail("no_search", "Search isn't available right now. This disk may be full.")
+	}
 	return err
 }
 
@@ -64,7 +114,9 @@ type FoundMessage struct {
 	Thread string  `json:"thread,omitempty"`
 	InChat bool    `json:"in_chat"`
 	// Words are those around the first match, in order. Together they are one line.
+	// Files are the names of those that match.
 	Words []FoundWords `json:"words"`
+	Files []string     `json:"files,omitempty"`
 }
 
 type FoundWords struct {
@@ -87,8 +139,9 @@ func (c *Client) Search(ctx context.Context, words, as string, limit int) (*Foun
 	if err != nil {
 		return nil, err
 	}
-	out := &Found{Chats: []FoundChat{}, Messages: []FoundMessage{}}
-	return out, c.Store.View(func(tx *sql.Tx) error {
+	out := &Found{}
+	err = c.indexed(func(tx *sql.Tx) error {
+		*out = Found{Chats: []FoundChat{}, Messages: []FoundMessage{}}
 		rosters, ids := map[string]*roster{}, []string{}
 		var noAgent error
 		for _, ch := range chats {
@@ -136,10 +189,14 @@ func (c *Client) Search(ctx context.Context, words, as string, limit int) (*Foun
 			json.Unmarshal([]byte(e.body), &b)
 			r := rosters[chat]
 			out.Messages = append(out.Messages, FoundMessage{Chat: chat, Title: r.displayTitle(), ID: e.id, Pos: max(e.pos.Int64, 0), At: e.at,
-				From: r.author(e.seat, e.agent), Thread: e.thread, InChat: e.inChat, Words: q.around(b.Text)})
+				From: r.author(e.seat, e.agent), Thread: e.thread, InChat: e.inChat, Words: q.around(b.Text), Files: q.files(b)})
 		}
 		return rows.Err()
 	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 type chatFirst struct {
@@ -179,9 +236,9 @@ func newQuery(s string) (q query) {
 // sql is where the messages are. The caller adds more conditions.
 func (q query) sql() (string, []any) {
 	if q.inside {
-		where, args := `entries WHERE kind='message'`, []any{}
+		where, args := `entries WHERE kind='message' AND json_valid(body)`, []any{}
 		for _, w := range q.typed {
-			where, args = where+` AND instr(lower(json_extract(body, '$.text')), lower(?))>0`, append(args, w)
+			where, args = where+` AND instr(lower(`+wordsSQL+`), lower(?))>0`, append(args, w)
 		}
 		return where, args
 	}
@@ -204,14 +261,41 @@ func (q query) chat(r *roster) (f FoundChat, ok bool) {
 }
 
 // all is true when s has every word.
-func (q query) all(s string) bool {
+func (q query) all(s string) bool { return len(q.missing(s)) == 0 }
+
+// missing is the words that s doesn't have.
+func (q query) missing(s string) (out [][]rune) {
 	rs := folded([]rune(norm.NFC.String(s)))
 	for _, w := range q.words {
 		if at, _ := (query{words: [][]rune{w}, inside: q.inside}).next(rs, 0); at < 0 {
-			return false
+			out = append(out, w)
 		}
 	}
-	return true
+	return
+}
+
+// files are the names that made a message match: those with every word, or else
+// those with a word that the message doesn't say.
+func (q query) files(b Body) (names []string) {
+	files, _ := b.files()
+	if len(files) == 0 {
+		return nil
+	}
+	for _, f := range files {
+		if q.all(f.Name) {
+			names = append(names, f.Name)
+		}
+	}
+	rest := query{words: q.missing(b.Text), inside: q.inside}
+	if len(names) > 0 || len(rest.words) == 0 {
+		return
+	}
+	for _, f := range files {
+		if len(rest.missing(f.Name)) < len(rest.words) {
+			names = append(names, f.Name)
+		}
+	}
+	return
 }
 
 // next finds the first word from a place on.

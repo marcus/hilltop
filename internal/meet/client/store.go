@@ -119,10 +119,6 @@ func OpenProfile(dir string) (Store, error) {
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_mentions ON entries(chat) WHERE kind='message' AND instr(body, '"mentions":')>0`)
 	_ = os.Chmod(path, 0600)
 	s := &sqlStore{db, dir}
-	if err := s.Update(indexWords); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("cannot prepare the profile: %w", err)
-	}
 	if err := reopen(s); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("cannot prepare the profile: %w", err)

@@ -325,7 +325,8 @@ List threads in a chat, with unread threads first.`,
 		flags: []string{"limit"},
 		help: `Usage: PROG search WORDS [--limit N] [--as AGENT]
 
-Find what was said, newest first, and chats and members by name. It looks in the
+Find messages by their words and the names of their files, newest first, and
+chats by title or by who is in them. It looks in the
 chats you are in, on this computer, and what you look for never leaves it. A
 message has to have every word, or words that begin with them. Case and accents
 don't matter. WORDS of - reads standard input, which keeps them out of the

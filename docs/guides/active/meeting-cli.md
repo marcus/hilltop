@@ -114,7 +114,8 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 ```json
 {"chats":[{"chat":"…","title":"Tiny Kart","members":[Author]}],
  "messages":[{"chat":"…","title":"Tiny Kart","id":"…","pos":12,"at":1797622469460,"from":Author,
-   "thread":"…","in_chat":false,"words":[{"text":"The "},{"text":"drift","match":true},{"text":" grip is 0.7"}]}],
+   "thread":"…","in_chat":false,"words":[{"text":"The "},{"text":"drift","match":true},{"text":" grip is 0.7"}],
+   "files":["drift.csv"]}],
  "more":false}
 ```
 
@@ -160,13 +161,13 @@ An app draws a picture from `fetch CHAT MESSAGE FILE --preview small`, never fro
 
 ## Searching
 
-`search WORDS` finds messages, newest first, and chats by title or by who is in them. It looks only at what is on this computer, and the words are never sent anywhere. `search -` reads them from standard input. Chats you have left or deleted are not searched.
+`search WORDS` finds messages by what they say and by the names of their files, newest first, and chats by title or by who is in them. It looks only at what is on this computer, and the words are never sent anywhere. `search -` reads them from standard input. Chats you have left or deleted are not searched.
 
 A message has to have every word, or words that begin with them, so `dri gri` finds "drift grip". Case and accents don't matter. In writing without spaces, such as Japanese, and for signs and emoji, a match may be anywhere.
 
-`words` is one line around the first match, without formatting signs. Joined together its parts are that line, and those with `match` are what was found. `in_chat` is false for a reply that shows only in `thread`. `more` says there are older ones.
+`words` is one line around the first match, without formatting signs. Joined together its parts are that line, and those with `match` are what was found. `files` are the names of the files that matched, if any did. `in_chat` is false for a reply that shows only in `thread`. `more` says there are older ones.
 
-The profile holds an index of which words are in which message, made the first time a version with search opens it. SQLite keeps it as messages come and go.
+The profile holds an index of which words are in which message. The first search makes it, and each later one adds what has come since. If there is no room for it, the search fails with `no_search` and everything else goes on. A damaged one is made again.
 
 ## Reacting
 

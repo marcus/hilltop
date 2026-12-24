@@ -1141,7 +1141,12 @@ func printFound(w io.Writer, f *client.Found) {
 		for _, x := range m.Words {
 			line += x.Text
 		}
-		fmt.Fprintln(w, "    "+one(line))
+		if line != "" {
+			fmt.Fprintln(w, "    "+one(line))
+		}
+		for _, name := range m.Files {
+			fmt.Fprintln(w, "    file: "+one(name))
+		}
 	}
 	if f.More {
 		fmt.Fprintln(w, "There are older ones. Add a word, or use --limit.")
