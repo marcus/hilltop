@@ -43,6 +43,9 @@ class Store {
   sends = $state(0)
   /** Long code and messages that were opened, until Hilltop quits. */
   opened = new SvelteSet<string>()
+  /** Chats whose messages are ready to be painted. */
+  built = $state.raw<string[]>([])
+  #visits: string[] = []
   /** Where each chat was left. */
   places = new Map<string, Place>()
 
@@ -200,6 +203,8 @@ class Store {
     if (id !== this.selection) {
       if (this.selection) this.newFrom.delete(this.selection)
       this.selection = id
+      this.#visits = [id, ...this.#visits.filter(o => o !== id)]
+      this.#build(id)
       this.#atEnd = !this.places.has(id)
       if (!this.messages.has(id)) void this.#read(id)
       this.#enter()
@@ -214,6 +219,21 @@ class Store {
     const c = this.selected, mine = c && me(c)
     if (c && mine && isActive(c) && c.unread > 0 && this.messages.get(c.id)?.some(m => (m.pos ?? 0) > mine.read_to && isTalk(m) && !(m.from && isMe(m.from)))) this.newFrom.set(c.id, mine.read_to)
     this.#markRead()
+  }
+
+  #near() { const i = this.chats.findIndex(c => c.id === this.selection); return [1, -1, 2, -2].flatMap(by => this.chats[i + by]?.id ?? []) }
+  /** Eight at most. The one nobody was in for longest goes, never one next to this. */
+  #build(id: string) {
+    if (this.built.includes(id)) return
+    const near = this.#near(), last = (o: string) => { const i = this.#visits.indexOf(o); return i < 0 ? 999 : i }
+    const gone = this.built.length < 8 ? undefined : this.built.filter(o => o !== this.selection && !near.includes(o)).sort((a, b) => last(b) - last(a))[0]
+    this.built = [...this.built.filter(o => o !== gone), id]
+  }
+  /** Gets one more neighbor ready. */
+  buildNext() {
+    if (this.selection) this.#build(this.selection)
+    const next = this.#near().find(id => !this.built.includes(id) && this.messages.has(id))
+    if (next) this.#build(next)
   }
 
   /** The chat above or below in the list. */

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte'
+  import { flushSync, tick, untrack } from 'svelte'
   import { dayName, isMe, isTalk, list, others, sameDay } from '../lib/chats'
   import { faceOf, idOf, picture } from '../lib/icons'
   import { store } from '../lib/store.svelte'
@@ -8,18 +8,17 @@
   import Message from './Message.svelte'
   import Glyph from './Glyph.svelte'
 
-  let { chat, write }: { chat: Chat; write: () => void } = $props()
+  let { chat, shown, write }: { chat: Chat; shown: boolean; write: () => void } = $props()
 
   const talk = $derived(store.messages.get(chat.id) ?? [])
   const from = $derived(store.newFrom.get(chat.id))
-  // Another chat shows its newest messages first, so that it is there at once. The ones above follow a moment later.
-  let whole = $state<string>()
-  const skipped = $derived(whole === chat.id || store.places.has(chat.id) ? 0 : Math.max(0, talk.length - 24))
+  // The newest messages come first, so that a chat is there at once. The ones above follow a moment later.
+  let whole = $state(false)
+  const skipped = $derived(whole || store.places.has(chat.id) ? 0 : Math.max(0, talk.length - 24))
   $effect(() => {
-    const id = chat.id
-    if (untrack(() => whole) === id) return
+    if (untrack(() => whole)) return
     let later = 0
-    const frame = requestAnimationFrame(() => { later = window.setTimeout(() => (whole = id), 30) })
+    const wait = shown ? 30 : 200, frame = requestAnimationFrame(() => { later = window.setTimeout(() => (whole = true), wait) })
     return () => { cancelAnimationFrame(frame); clearTimeout(later) }
   })
   const replying = $derived(store.replying(chat))
@@ -36,16 +35,32 @@
   let box = $state<HTMLElement>(), inside = $state<HTMLElement>()
   let atEnd = $state(true), under = $state(false)
   let gliding = 0
+  // WebKit paints several screens' worth of anything that can scroll, which takes twice as long.
+  // So a chat only starts to scroll a moment after it's on screen, or when someone turns the wheel.
+  let still = $state(true)
+  $effect(() => {
+    if (!shown) { still = true; return }
+    const t = setTimeout(() => (still = false), 250)
+    return () => clearTimeout(t)
+  })
+
+  /** The first turn of the wheel counts as well. */
+  function turned(e: WheelEvent) {
+    if (!still) return
+    flushSync(() => (still = false))
+    box!.scrollTop += e.deltaY
+    moved()
+  }
 
   function settle() {
-    if (!box) return
+    if (!box || !shown) return
     const place = store.places.get(chat.id)
     if (!place) { if (!gliding) box.scrollTop = box.scrollHeight; return }
     const row = box.querySelector<HTMLElement>(`[data-id="${place.id}"]`)
     if (row) box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - place.down
   }
   function moved() {
-    if (!box) return
+    if (!box || !shown) return
     under = box.scrollTop > 4
     const end = box.scrollHeight - box.scrollTop - box.clientHeight <= 2
     if (gliding && !end) return
@@ -62,12 +77,13 @@
     if (row) store.places.set(chat.id, { id: row.dataset.id!, down: row.getBoundingClientRect().top - top })
   }
 
-  // Another chat, new words or another width. All of it is in place before anything is drawn.
-  let shown = ''
+  // Coming here, new words or another width. All of it is in place before anything is drawn.
+  let here = false
   $effect(() => {
     void talk; void skipped; void replying; void seen; void from
+    if (!shown) { here = false; gliding = 0; return }
     untrack(() => {
-      if (shown !== chat.id) { shown = chat.id; gliding = 0; atEnd = !store.places.has(chat.id) }
+      if (!here) { here = true; atEnd = !store.places.has(chat.id) }
       settle(); under = box!.scrollTop > 4
     })
   })
@@ -77,7 +93,7 @@
     return () => watch.disconnect()
   })
   // Your own words always come into view. Someone else's don't pull you away from what you're reading.
-  $effect(() => { if (store.sends) untrack(() => { store.places.delete(chat.id); settle() }) })
+  $effect(() => { if (store.sends) untrack(() => { if (!shown) return; store.places.delete(chat.id); settle() }) })
 
   export function toEnd() {
     if (!box) return
@@ -126,8 +142,8 @@
   }
 </script>
 
-<div class={['holder', { under, over: !atEnd }]}>
-  <div class="box" bind:this={box} onscroll={moved} role="log" aria-label="Messages">
+<div class={['holder', { shown, under, over: !atEnd }]}>
+  <div class={['box', { still }]} bind:this={box} onscroll={moved} onwheel={turned} role="log" aria-label="Messages">
     <div class="inside" bind:this={inside}>
       {#if !skipped && store.hasEarlier.get(chat.id)}<button class="earlier" onclick={earlier}>Show Earlier Messages</button>{/if}
       {#each skipped ? talk.slice(skipped) : talk as m, i (m.id)}
@@ -152,12 +168,15 @@
 </div>
 
 <style>
-  .holder { position: relative; flex: 1; min-height: 0; }
+  /* The others stay laid out behind this one, unpainted, so that going to them only has to paint. */
+  .holder { position: absolute; inset: 0; }
+  .holder:not(.shown) { visibility: hidden; }
   /* Messages fade out under the title. Plain paint, so nothing here needs a blur. */
   .holder::before { content: ''; position: absolute; z-index: 2; inset: 0 14px auto 0; height: calc(var(--header) + 12px); pointer-events: none; opacity: 0; transition: opacity var(--quick) ease-out; background: linear-gradient(var(--page) 72%, transparent); }
   .holder::after { content: ''; position: absolute; z-index: 2; inset: auto 14px 0 0; height: 20px; pointer-events: none; opacity: 0; background: linear-gradient(transparent, var(--page)); }
   .under::before, .over::after { opacity: 1; }
   .box { height: 100%; overflow-y: auto; overflow-anchor: none; }
+  .still { overflow: hidden; }
   .inside { min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end; padding: var(--header) var(--side) 8px; position: relative; z-index: 0; }
   .inside > :global(article) { padding-right: 44px; }
   @media (max-width: 640px) { .inside > :global(article) { padding-right: 0; } }
