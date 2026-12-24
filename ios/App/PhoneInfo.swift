@@ -3,11 +3,6 @@ import UIKit
 
 /// Who is here, any open invitations, what notifies you, and leaving.
 struct PhoneInfo: View {
-    #if DEBUG
-    private static let startsWithDeviceLink = ProcessInfo.processInfo.environment["HILLTOP_SCENE"] == "device-link"
-    #else
-    private static let startsWithDeviceLink = false
-    #endif
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -16,10 +11,7 @@ struct PhoneInfo: View {
     let chat: Chat
     @FocusState private var naming: Bool
     @State private var leaving = false
-    @State private var showingDeviceLink = Self.startsWithDeviceLink
     private enum Page: Hashable { case icons }
-
-    private var canUseOnAnotherDevice: Bool { chat.isActive && !store.isSignedIn && chat.me != nil }
 
     private var title: Binding<String> {
         Binding { store.keep.nameDrafts[chat.id] ?? chat.savedTitle } set: { value in
@@ -40,11 +32,10 @@ struct PhoneInfo: View {
                     members
                     if !links.isEmpty { invitations }
                     if chat.isActive {
-                        if chat.canPauseAgents || store.permission != nil || canUseOnAnotherDevice {
+                        if chat.canPauseAgents || store.permission != nil {
                             VStack(alignment: .leading, spacing: 8) {
                                 if chat.canPauseAgents { pause }
                                 if store.permission != nil { notifications }
-                                if canUseOnAnotherDevice { useOnAnotherDevice }
                             }
                         }
                         leave
@@ -58,9 +49,6 @@ struct PhoneInfo: View {
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close Chat Info", systemImage: "xmark", role: .close) { dismiss() }.tint(Color(theme.ink)) } }
             .navigationDestination(for: Page.self) { _ in
                 IconGrid(current: chat.me?.icon, taken: Set(chat.others.compactMap(\.icon))) { icon in Task { await store.setIcon(icon) } }
-            }
-            .sheet(isPresented: $showingDeviceLink) {
-                PhoneDeviceLinkSheet(store: store, chat: chat)
             }
         }
         .onChange(of: naming) { _, now in if !now { rename() } }
@@ -157,21 +145,6 @@ struct PhoneInfo: View {
                 }.frame(minHeight: 48)
             }
         }
-    }
-
-    private var useOnAnotherDevice: some View {
-        Button { showingDeviceLink = true } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "laptopcomputer.and.iphone").font(.toolSymbol).frame(width: 40)
-                Text("Use on Another Device").font(.button)
-                    .frame(maxWidth: .infinity, alignment: .leading).multilineTextAlignment(.leading)
-                Image(systemName: "chevron.forward").font(.detail.weight(.medium)).foregroundStyle(Color(theme.secondary))
-            }
-            .foregroundStyle(Color(theme.ink)).frame(minHeight: 52).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Use on Another Device")
-        .accessibilityHint("Makes a one-time link and QR code to open this chat on another device")
     }
 
     private var pause: some View {

@@ -350,26 +350,6 @@ public actor SampleSource: ChatSource {
         open[chat, default: []].append(link)
         return link
     }
-    public func deviceLink(for chat: Chat.ID) throws -> InviteLink {
-        try check()
-        if accountState.signedIn {
-            throw ChatProblem(code: "signed_in", message: "You are signed in to an account. Add another device in Settings → Devices.")
-        }
-        let i = try index(chat)
-        guard let person = list[i].me else {
-            throw ChatProblem(code: "agent_seat", message: "This chat can’t be opened on another device.")
-        }
-        let key = id("d")
-        let pad = String(repeating: "x", count: max(0, 43 - key.count))
-        let url = "https://hilltop.example/join#\(key)\(pad)"
-        let link = InviteLink(id: key, url: url, history: "seat", state: "open",
-                              expires: now().milliseconds + 10 * 60_000, madeBy: person.name, mine: true)
-        open[chat, default: []].append(link)
-        let title = list[i].savedTitle
-        let text = title.isEmpty ? "Open this chat on this device as \(person.name)" : "Open \"\(title)\" on this device as \(person.name)"
-        invitations[url] = Invitation(title: title, text: text, inviter: person.name, inviterIcon: person.icon, inviterSeat: person.seat, chat: chat, ownDevice: true, person: person.name)
-        return link
-    }
     public func links(in chat: Chat.ID) -> [InviteLink] { open[chat] ?? [] }
     public func revoke(_ link: InviteLink.ID, in chat: Chat.ID) { open[chat]?.removeAll { $0.id == link } }
     public func agentPrompt(for chat: Chat.ID) throws -> String {

@@ -778,6 +778,8 @@ public final class ChatStore {
     /// Finds the link in what was sent, which may have words around it. The web page can also wrap one in the app's own scheme. Anything else is ignored.
     /// A link copied from a browser's address bar can have a slash before the #.
     public nonisolated static func link(in text: String) -> String? {
+        // iOS writes the # as %23 when it opens an address inside the app's own scheme.
+        let text = text.replacingOccurrences(of: #"/join(/?)%23"#, with: "/join$1#", options: .regularExpression)
         guard let found = text.range(of: ##"https?://[^\s<>"#?]*/join/?#[A-Za-z0-9_-]+"##, options: .regularExpression) else { return nil }
         return String(text[found])
     }
@@ -973,31 +975,6 @@ public final class ChatStore {
             refreshLinks()
             return link
         } catch { problem = ChatProblem.of(error).message; return nil }
-    }
-    /// Makes a one-time link (10 minutes) to open this chat on another device without an account,
-    /// keeping any failure local to the caller instead of setting `store.problem`.
-    public func createDeviceLink(for chat: Chat.ID? = nil) async throws -> InviteLink {
-        guard let id = chat ?? selection else {
-            throw ChatProblem(code: "no_chat", message: "Could not make a link. Try again.")
-        }
-        let link = try await source.deviceLink(for: id)
-        guard let url = link.url, !url.isEmpty else {
-            throw ChatProblem(code: "link_failed", message: "Could not make a link. Try again.")
-        }
-        refreshLinks(for: id)
-        return link
-    }
-    /// Makes a one-time link (10 minutes) to open this chat on another device without an account.
-    public func makeDeviceLink(for chat: Chat.ID? = nil) async -> InviteLink? {
-        problem = nil
-        do {
-            return try await createDeviceLink(for: chat)
-        } catch is CancellationError {
-            return nil
-        } catch {
-            problem = ChatProblem.of(error).message
-            return nil
-        }
     }
     public func agentPrompt() async -> String? {
         guard let chat = selected else { return nil }

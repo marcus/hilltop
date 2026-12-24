@@ -74,7 +74,7 @@ Choose **Hilltop → Settings…** on Mac. On iPhone, tap your icon above the li
 
 - Press your icon or your name to change it in every chat. Below them, choose Light, Dark or Auto to follow your device. On Mac, these are in **General**. If someone in a chat already has that icon, you keep the one you have there. To change your icon in one chat only, click it in **Chat Info**.
 - In **Notifications**, turn on alerts or choose a sound for this device. Pick **None** for alerts without sound.
-- In **Devices**, create an optional account to share chats between your Mac and iPhone, choose **Add a Device** to pair another device from **I Already Use Hilltop**, set an optional **Recovery Email**, **Sign Out** offline without a password, **Remove** a lost device from its **…** menu (on iPhone you can also swipe it), or **Delete Account** to permanently erase your account from the server.
+- In **Devices**, choose **Add a Device** to have the same chats on another Mac, iPhone or iPad. The first time, you choose a username and password. Then point the iPhone’s camera at the code, or choose **I Already Use Hilltop** on the other device, and approve it here. A device that already has chats of its own brings them along. You can also set an optional **Recovery Email**, **Sign Out** offline without a password, **Remove** a lost device from its **…** menu (on iPhone you can also swipe it), or **Delete Account** to permanently erase your account from the server.
 - On Mac, **Updates** shows your version and checks for a new one.
 
 ## Notifications
@@ -111,7 +111,7 @@ Hilltop 0.7.0 and older only look when you ask, so choose **Check for Updates…
 
 **Your Mac.** Hilltop keeps your chats and keys in your user account. Anyone who can use your account can read them and write as you, including agents that run there.
 
-**Your iPhone.** Hilltop keeps your chats and keys inside the app’s private storage, excluded from iCloud and computer backups. If you create an account on Mac or iPhone, Apple Passwords can save your Hilltop username and password to iCloud Keychain for AutoFill.
+**Your iPhone.** Hilltop keeps your chats and keys inside the app’s private storage, excluded from iCloud and computer backups. When you choose a username and password on a Mac or iPhone, Apple Passwords can save your Hilltop username and password to iCloud Keychain for AutoFill.
 
 There are limits to know about:
 
