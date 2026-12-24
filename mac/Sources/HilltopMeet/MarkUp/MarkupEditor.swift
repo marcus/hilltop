@@ -28,7 +28,8 @@ import Observation
     private var inkWidth = MarkWidth.medium
     private var before = MarkTool.pen
     /// Several small nudges are one thing to undo.
-    @ObservationIgnored private var nudged: Mark.ID?
+    @ObservationIgnored private var nudged: Nudged?
+    private enum Nudged: Equatable { case crop, mark(Mark.ID) }
 
     // What the hand is doing. The canvas draws it at once, and the rest of the app hears when it is done.
     @ObservationIgnored var live: Mark?
@@ -39,7 +40,8 @@ import Observation
     @ObservationIgnored var redraw: () -> Void = {}
     /// A rough shape became a clean one. The canvas shows the change and gives a light tap.
     @ObservationIgnored var snapped: (_ drawn: Mark, _ clean: Mark) -> Void = { _, _ in }
-    @ObservationIgnored var caught: () -> Void = {}
+    /// From the tip of an arrow to its handle, in pixels. The canvas knows how large a handle is.
+    @ObservationIgnored var beyond = 0.0
 
     /// Where the picture is in the canvas, zoom included. It changes with every frame of a zoom, so nothing observes it.
     @ObservationIgnored public internal(set) var pictureFrame = CGRect.zero
@@ -76,10 +78,11 @@ import Observation
 
     public func pick(_ next: MarkTool) {
         cancel(); finishTyping()
-        if next == .shape, tool == .shape || mark(chosen).map({ [.box, .oval].contains($0.kind) }) == true {
-            let turned: Mark.Kind = (mark(chosen)?.kind ?? shape) == .box ? .oval : .box
-            shape = turned
-            if var m = mark(chosen), [.box, .oval].contains(m.kind) { m.kind = turned; put(m) }
+        if next == .shape, tool == .shape {
+            var held = mark(chosen).flatMap { [.box, .oval].contains($0.kind) ? $0 : nil }
+            shape = (held?.kind ?? shape) == .box ? .oval : .box
+            held?.kind = shape
+            if let held { put(held) }
         } else if next != tool { chosen = nil }
         if next == .crop, tool != .crop { before = tool }
         tool = next
@@ -123,11 +126,13 @@ import Observation
         redraw()
     }
 
-    private func change(_ edit: (inout Markup) -> Void) {
+    /// False when there was nothing to change, and then there is nothing to undo either.
+    @discardableResult private func change(_ edit: (inout Markup) -> Void) -> Bool {
         var next = markup
         edit(&next)
-        guard next != markup else { return }
+        guard next != markup else { return false }
         past.append(markup); future = []; markup = next; nudged = nil
+        return true
     }
     /// Changes a mark, or adds a new one.
     private func put(_ m: Mark) {
@@ -170,13 +175,17 @@ import Observation
         cancel()
         if tool == .crop {
             guard let kept = markup.crop else { return }
-            change { $0.crop = slid(kept, dx * unit, dy * unit) }
+            nudge(.crop) { $0.crop = slid(kept, (dx * unit).rounded(.awayFromZero), (dy * unit).rounded(.awayFromZero)) }
         } else if let m = mark(chosen), !isTyping {
-            let again = nudged == m.id
-            change { all in if let i = all.marks.firstIndex(where: { $0.id == m.id }) { all.marks[i] = moved(m, dx * m.unit, dy * m.unit) } }
-            if again { past.removeLast() }
-            nudged = m.id
+            nudge(.mark(m.id)) { all in if let i = all.marks.firstIndex(where: { $0.id == m.id }) { all.marks[i] = moved(m, dx * m.unit, dy * m.unit) } }
         }
+    }
+    private func nudge(_ what: Nudged, _ edit: (inout Markup) -> Void) {
+        let again = nudged == what
+        // At the edge nothing moves, and no step was added.
+        guard change(edit) else { return }
+        if again { past.removeLast() }
+        nudged = what
         redraw()
     }
 
@@ -269,8 +278,9 @@ import Observation
             hand = .cropping(crop, grip, from: t.at); isDrawing = true
             return
         }
-        if let m = mark(chosen), let grip = Grip.nearest(to: t.at, in: Grip.all(m), within: reach) {
-            hand = .shaping(m, grip, off: CGPoint(x: grip.at.x - t.at.x, y: grip.at.y - t.at.y)); isDrawing = true
+        if let m = mark(chosen), let grip = Grip.nearest(to: t.at, in: Grip.all(m, beyond: beyond), within: reach) {
+            let held = grip.kind == .end ? m.points[1] : grip.at
+            hand = .shaping(m, grip, off: CGPoint(x: held.x - t.at.x, y: held.y - t.at.y)); isDrawing = true
             return
         }
         guard shown.insetBy(dx: -reach, dy: -reach).contains(t.at) else { hand = .spent; return }
@@ -326,13 +336,10 @@ import Observation
             tapped = nil
             live = moved(m, t.at.x - from.x, t.at.y - from.y)
         case .shaping(let m, let grip, let off):
-            let had = live?.bend
             live = grip.shaped(m, to: t.at.moved(off.x, off.y), straight: t.straight)
-            if grip.kind == .bend, had != nil, live?.bend == nil { caught() }
-        case .snapped(let drawn, let clean, let from):
+        case .snapped(_, let clean, let from):
             guard live != clean || from.distance(to: t.at) > 2 * slop else { return }
             live = stretched(clean, from: from, to: t.at)
-            _ = drawn
         case .cropping(let was, let grip, let from): cropped(was, grip, from, t)
         }
     }
@@ -373,7 +380,18 @@ import Observation
         }
     }
 
-    /// A second finger came down, or the system took over.
+    /// A second finger came down, or the system took over. Early on, that means moving the picture. What is clearly a stroke by then is kept.
+    func interrupt() {
+        switch hand {
+        case .drawing, .snapped:
+            let way = live.map(MarkShape.way) ?? []
+            if zip(way, way.dropFirst()).reduce(0, { $0 + $1.0.distance(to: $1.1) }) > 2 * reach { return lift() }
+        default: break
+        }
+        cancel()
+    }
+
+    /// Takes back what is in hand.
     func cancel() {
         stillness?.cancel()
         guard case .away = hand else {
@@ -422,7 +440,8 @@ import Observation
     // MARK: Crop
 
     private func slid(_ r: CGRect, _ dx: Double, _ dy: Double) -> CGRect {
-        CGRect(x: min(max(r.minX + dx, 0), size.width - r.width), y: min(max(r.minY + dy, 0), size.height - r.height), width: r.width, height: r.height)
+        // On whole pixels, so that nothing is blurred and it keeps its size.
+        CGRect(x: min(max((r.minX + dx).rounded(), 0), size.width - r.width), y: min(max((r.minY + dy).rounded(), 0), size.height - r.height), width: r.width, height: r.height)
     }
     private func cropped(_ was: CGRect, _ grip: Grip?, _ from: CGPoint, _ t: Touch) {
         let whole = CGRect(origin: .zero, size: size), at = whole.holding(t.at)

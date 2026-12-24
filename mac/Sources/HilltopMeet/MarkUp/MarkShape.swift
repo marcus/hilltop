@@ -40,7 +40,7 @@ enum MarkShape {
         let line = m.width.line * m.unit
         switch m.kind {
         case .pen:
-            if let pressure = m.pressure, pressure.count == m.points.count { return [Part(path: pressed(m.points, pressure, line, grown), color: color, filled: true)] }
+            if let pressure = m.pressure, pressure.count == m.points.count { return pressed(m.points, pressure, line, grown).map { Part(path: $0, color: color, filled: true) } }
             return [Part(path: smooth(m.points), color: color, line: line + 2 * grown)]
         case .line: return [Part(path: shaft(m, to: 1), color: color, line: line + 2 * grown)]
         case .arrow:
@@ -83,21 +83,22 @@ enum MarkShape {
     }
 
     /// Wider where the Pencil pressed harder: a round end at every step, and the skin between each two.
-    private static func pressed(_ points: [CGPoint], _ pressure: [Double], _ line: Double, _ grown: Double) -> CGPath {
-        let path = CGMutablePath(), p = calm(points)
+    /// In short pieces, because one long outline that crosses itself this often is slow to fill. They overlap where they meet, so a color here has to be solid.
+    private static func pressed(_ points: [CGPoint], _ pressure: [Double], _ line: Double, _ grown: Double) -> [CGPath] {
+        let p = calm(points)
         let radius = settled(pressure) { ($0 + 2 * $1 + $2) / 4 }.map { line / 2 * (0.55 + 1.35 * pow($0, 0.8)) + grown }
-        func round(_ i: Int) { path.addEllipse(in: CGRect(x: p[i].x - radius[i], y: p[i].y - radius[i], width: 2 * radius[i], height: 2 * radius[i])) }
-        round(0)
-        for i in p.indices.dropFirst() {
-            round(i)
-            let a = p[i - 1], b = p[i], long = a.distance(to: b)
-            guard long > 0 else { continue }
-            let nx = (b.y - a.y) / long, ny = (a.x - b.x) / long, r = radius[i - 1], s = radius[i]
-            // The same way around as the circles, so that overlaps add up and leave no holes.
-            path.addLines(between: [a.moved(-nx * r, -ny * r), a.moved(nx * r, ny * r), b.moved(nx * s, ny * s), b.moved(-nx * s, -ny * s)])
-            path.closeSubpath()
+        return stride(from: 0, to: max(p.count - 1, 1), by: 64).map { first in
+            let path = CGMutablePath()
+            for i in first...min(first + 64, p.count - 1) {
+                path.addEllipse(in: CGRect(x: p[i].x - radius[i], y: p[i].y - radius[i], width: 2 * radius[i], height: 2 * radius[i]))
+                guard i > first, p[i - 1] != p[i] else { continue }
+                let a = p[i - 1], b = p[i], long = a.distance(to: b), nx = (b.y - a.y) / long, ny = (a.x - b.x) / long, r = radius[i - 1], s = radius[i]
+                // The same way around as the circles, so that overlaps add up and leave no holes.
+                path.addLines(between: [a.moved(-nx * r, -ny * r), a.moved(nx * r, ny * r), b.moved(nx * s, ny * s), b.moved(-nx * s, -ny * s)])
+                path.closeSubpath()
+            }
+            return path
         }
-        return path
     }
 
     // MARK: Lines and arrows
@@ -195,11 +196,12 @@ struct Lettering {
     let size: Double
     /// Of the label, and of the words in it.
     let box: CGRect, inner: CGRect
-    private let lines: [CTLine], step: Double, rise: Double, color: UInt32
+    let lines: [CTLine]
+    private let step: Double, rise: Double, color: UInt32
 
     init(_ m: Mark) {
         let size = m.width.text * m.unit, font = Self.font(size), dx = size * 0.46, dy = size * 0.24
-        let room = max((m.room ?? size * 15) - 2 * dx, size)
+        let room = Self.room(size)
         self.size = size; color = m.color.edge; step = Self.step(size); rise = (step - font.ascender + font.descender) / 2 + font.ascender
         var lines: [CTLine] = [], wide = 0.0
         // An empty last line counts, because that is where the next word goes.
@@ -214,10 +216,12 @@ struct Lettering {
             } while at < words.length
         }
         self.lines = lines
-        inner = CGRect(x: m.points[0].x + dx, y: m.points[0].y + dy, width: m.room == nil ? max(wide, size * 0.3) : room, height: Double(max(lines.count, 1)) * step)
+        inner = CGRect(x: m.points[0].x + dx, y: m.points[0].y + dy, width: max(wide, size * 0.3), height: Double(max(lines.count, 1)) * step)
         box = inner.insetBy(dx: -dx, dy: -dy)
     }
 
+    /// Where words wrap, here and while they are typed.
+    static func room(_ size: Double) -> Double { size * 14 }
     static func step(_ size: Double) -> Double { size * 1.22 }
     static func font(_ size: Double, round: Bool = false) -> WritingFont {
         let font = WritingFont.systemFont(ofSize: size, weight: round ? .bold : .semibold)

@@ -2,19 +2,24 @@ import CoreGraphics
 
 /// A place on a mark, or on the edge of a crop, that can be pulled.
 struct Grip: Equatable {
-    enum Kind: Equatable { case start, end, bend, room, corner(Int), side(Int) }
+    enum Kind: Equatable { case start, end, bend, corner(Int), side(Int) }
     var kind: Kind, at: CGPoint
+    /// Points across.
+    #if os(macOS)
+    static let size = 10.0
+    #else
+    static let size = 14.0
+    #endif
 
-    static func all(_ m: Mark) -> [Grip] {
+    /// The end of an arrow is held a little `beyond` its tip, so the head can be seen.
+    static func all(_ m: Mark, beyond: Double) -> [Grip] {
         switch m.kind {
         case .line, .arrow:
             // The middle comes last, so that both ends of a short one win.
-            return [Grip(kind: .start, at: m.points[0]), Grip(kind: .end, at: m.points[1]), Grip(kind: .bend, at: MarkShape.middle(m))]
+            let tip = m.points[1], from = MarkShape.along(m, 0.9), out = m.kind == .arrow ? beyond / max(from.distance(to: tip), 1e-6) : 0
+            return [Grip(kind: .start, at: m.points[0]), Grip(kind: .end, at: from.toward(tip, 1 + out)), Grip(kind: .bend, at: MarkShape.middle(m))]
         case .box, .oval, .hide: return around(CGRect(m.points[0], m.points[1]))
-        case .text:
-            let box = MarkShape.bounds(m)
-            return [Grip(kind: .room, at: CGPoint(x: box.maxX, y: box.midY))]
-        case .pen, .number: return []
+        case .pen, .number, .text: return []
         }
     }
     /// Corners go around from the top left, and so do sides from the top.
@@ -38,7 +43,6 @@ struct Grip: Equatable {
         case .corner(let i):
             let r = CGRect(m.points[0], m.points[1]), far = Grip.around(r)[(i + 2) % 4].at
             m.points = [far, straight ? far.square(to: p) : p]
-        case .room: m.room = max(p.x - m.points[0].x, 3 * m.width.text * m.unit)
         case .side: break
         }
         return m

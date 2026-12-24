@@ -12,8 +12,12 @@ import SwiftUI
     private var morph: Morph?
     var accent: UInt32 = Theme.light.accent
     /// Points on screen for one pixel.
-    var scale = 1.0
+    private(set) var scale = 1.0
     var moves = true
+    /// The part of the picture on the paper, and how wide the paper is before any zoom.
+    private var shown = CGRect.zero, width = 1.0
+    private(set) var space = CGSize.zero
+    private var insets = EdgeInsets(), wasCropping = false
 
     init(_ image: CGImage, _ size: CGSize) {
         layer.masksToBounds = true
@@ -26,7 +30,50 @@ import SwiftUI
         frame.fillColor = nil; frame.strokeColor = .hex(0xFFFFFF); thirds.fillColor = nil; thirds.strokeColor = CGColor(gray: 1, alpha: 0.5)
     }
 
-    func update(_ e: MarkupEditor) {
+    // MARK: Where it is
+
+    /// Where the paper goes after the window, the bar or the crop changed. Nothing when it can stay where it is.
+    func rest(_ e: MarkupEditor, in space: CGSize, _ insets: EdgeInsets) -> CGRect? {
+        // Crop starts from all of it, because its edges have to be in reach.
+        let cropping = e.tool == .crop, again = cropping && !wasCropping
+        wasCropping = cropping
+        guard shown != e.shown || self.space != space || self.insets != insets || again else { return nil }
+        let from = shown, was = e.pictureFrame, cropped = from != .zero && from != e.shown && self.space == space
+        // Known before the paper moves, because moving it asks again.
+        (shown, self.space, self.insets) = (e.shown, space, insets)
+        let to = MarkupCanvas.restingFrame(for: shown.size, in: space, insets: insets)
+        width = to.width
+        for l in [layer, handles] {
+            l.bounds = shown; l.setAffineTransform(.init(scaleX: width / shown.width, y: width / shown.width))
+            guard cropped, moves, was.width > 0 else { continue }
+            // The kept part grows into place, or the rest comes back around it.
+            let place = CABasicAnimation(keyPath: "position"), size = CABasicAnimation(keyPath: "transform"), part = CABasicAnimation(keyPath: "bounds")
+            place.fromValue = CGPoint(x: was.minX - to.minX, y: was.minY - to.minY)
+            size.fromValue = CATransform3DMakeScale(was.width / from.width, was.width / from.width, 1)
+            part.fromValue = from
+            for a in [place, size, part] { a.duration = 0.24; a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut); l.add(a, forKey: a.keyPath) }
+        }
+        return to
+    }
+    func update(_ e: MarkupEditor, zoom: Double) {
+        scale = width / shown.width * zoom
+        e.beyond = (Grip.size / 2 + 3) / scale
+        update(e)
+    }
+    /// From the paper to the picture, and back.
+    func toPixels(_ r: CGRect) -> CGRect {
+        let k = shown.width / width
+        return CGRect(x: shown.minX + r.minX * k, y: shown.minY + r.minY * k, width: r.width * k, height: r.height * k)
+    }
+    func toPixels(_ p: CGPoint) -> CGPoint { toPixels(CGRect(origin: p, size: .zero)).origin }
+    func onPaper(_ r: CGRect) -> CGRect {
+        let k = width / shown.width
+        return CGRect(x: (r.minX - shown.minX) * k, y: (r.minY - shown.minY) * k, width: r.width * k, height: r.height * k)
+    }
+
+    // MARK: What it shows
+
+    private func update(_ e: MarkupEditor) {
         // Stretched or undone before it had settled.
         if let clean = morph?.clean, e.mark(clean.id) != clean { endMorph() }
         let all = e.current, numbers = all.filter { $0.kind == .number }.map(\.id), gone = Set(drawn.keys).subtracting(all.map(\.id))
@@ -101,25 +148,18 @@ import SwiftUI
         thirds.path = lines
     }
 
-    #if os(macOS)
-    private static let grip = 10.0
-    #else
-    private static let grip = 14.0
-    #endif
-
     /// The same size on screen at any zoom.
     private func grips(_ e: MarkupEditor, _ chosen: Mark?) {
         handles.sublayers?.forEach { if $0 !== frame, $0 !== thirds { $0.removeFromSuperlayer() } }
         if frame.superlayer == nil { handles.addSublayer(thirds); handles.addSublayer(frame) }
         // Out of the way while something new is drawn or moved.
-        let list = e.tool == .crop ? Grip.around(e.crop, edges: true) : e.isDrawing && e.live != nil && !e.isShaping || e.isTyping ? [] : chosen.map { Grip.all($0) } ?? []
+        let list = e.tool == .crop ? Grip.around(e.crop, edges: true) : e.isDrawing && e.live != nil && !e.isShaping || e.isTyping ? [] : chosen.map { Grip.all($0, beyond: e.beyond) } ?? []
         for g in list {
             let l = StillShape()
-            var size = CGSize(width: Self.grip, height: Self.grip)
+            var size = CGSize(width: Grip.size, height: Grip.size)
             switch g.kind {
-            case .bend: size = CGSize(width: Self.grip * 0.8, height: Self.grip * 0.8)
-            case .room: size = CGSize(width: Self.grip * 0.6, height: Self.grip * 1.6)
-            case .side(let i): size = i % 2 == 0 ? CGSize(width: Self.grip * 2, height: Self.grip * 0.5) : CGSize(width: Self.grip * 0.5, height: Self.grip * 2)
+            case .bend: size = CGSize(width: Grip.size * 0.8, height: Grip.size * 0.8)
+            case .side(let i): size = i % 2 == 0 ? CGSize(width: Grip.size * 2, height: Grip.size * 0.5) : CGSize(width: Grip.size * 0.5, height: Grip.size * 2)
             default: break
             }
             let short = min(size.width, size.height)

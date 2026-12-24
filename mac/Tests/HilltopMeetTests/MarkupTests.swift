@@ -217,11 +217,95 @@ import XCTest
         e.press(at(100, 700), reach: 8); e.drag([at(300, 800)]); e.settle(); XCTAssertEqual(e.markup.marks.count, 3); XCTAssertFalse(e.isDrawing)
     }
 
-    /// A draft comes back as it was, and stays small.
-    func testMarksSurviveADraft() throws {
-        let e = editor(); stroke(e, shaky(ring(400, 300, 120, 118))); e.place(.text); e.type("Räder 🏁"); e.settle(); e.place(.hide)
-        let kept = try JSONEncoder().encode(e.markup)
-        XCTAssertEqual(try JSONDecoder().decode(Markup.self, from: kept), e.markup)
-        XCTAssertEqual(e.markup.marks.count, 3)
+    /// Every piece of a draft saved by the first version. If this breaks, someone's marks are lost: change the code, not the text.
+    func testReadsDraftsFromTheFirstVersion() throws {
+        let kept = """
+        {"crop":[[1,2],[30,40]],"marks":[
+        {"color":"red","id":"00000000-0000-0000-0000-000000000000","kind":"pen","points":[[1,2],[3.5,4]],"pressure":[0.25,0.5],"unit":1.5,"width":1},
+        {"bend":[0,-0.25],"color":"blue","id":"00000000-0000-0000-0000-000000000001","kind":"arrow","points":[[10,20],[90,20]],"unit":1.5,"width":2},
+        {"color":"green","id":"00000000-0000-0000-0000-000000000002","kind":"line","points":[[0,0],[5,5]],"unit":1.5,"width":0},
+        {"color":"yellow","id":"00000000-0000-0000-0000-000000000003","kind":"box","points":[[0,0],[5,5]],"unit":1.5,"width":1},
+        {"color":"black","id":"00000000-0000-0000-0000-000000000004","kind":"oval","points":[[0,0],[5,5]],"unit":1.5,"width":1},
+        {"color":"white","id":"00000000-0000-0000-0000-000000000005","kind":"text","points":[[7,8]],"text":"Räder 🏁","unit":1.5,"width":1},
+        {"color":"red","id":"00000000-0000-0000-0000-000000000006","kind":"number","points":[[7,8]],"unit":1.5,"width":1},
+        {"color":"red","id":"00000000-0000-0000-0000-000000000007","kind":"hide","points":[[0,0],[5,5]],"unit":1.5,"width":1}]}
+        """
+        var pen = Mark(.pen, unit: 1.5, points: [CGPoint(x: 1, y: 2), CGPoint(x: 3.5, y: 4)]), arrow = Mark(.arrow, color: .blue, width: .thick, unit: 1.5, points: [CGPoint(x: 10, y: 20), CGPoint(x: 90, y: 20)])
+        pen.pressure = [0.25, 0.5]; arrow.bend = CGPoint(x: 0, y: -0.25)
+        var all = [pen, arrow, Mark(.line, color: .green, width: .thin, unit: 1.5, points: [.zero, CGPoint(x: 5, y: 5)]), Mark(.box, color: .yellow, unit: 1.5, points: [.zero, CGPoint(x: 5, y: 5)]),
+                   Mark(.oval, color: .black, unit: 1.5, points: [.zero, CGPoint(x: 5, y: 5)]), Mark(.text, color: .white, unit: 1.5, points: [CGPoint(x: 7, y: 8)], text: "Räder 🏁"),
+                   Mark(.number, unit: 1.5, points: [CGPoint(x: 7, y: 8)]), Mark(.hide, unit: 1.5, points: [.zero, CGPoint(x: 5, y: 5)])]
+        for i in all.indices { all[i].id = UUID(uuidString: "00000000-0000-0000-0000-00000000000\(i)")! }
+        let expected = Markup(marks: all, crop: CGRect(x: 1, y: 2, width: 30, height: 40))
+        XCTAssertEqual(try JSONDecoder().decode(Markup.self, from: Data(kept.utf8)), expected)
+    }
+
+    // MARK: From the review
+
+    /// Steps against the edge change nothing, so they take nothing from what can be undone.
+    func testNudgingAtTheEdge() {
+        let e = editor(); e.pick(.arrow); stroke(e, [CGPoint(x: 200, y: 200), CGPoint(x: 500, y: 300)])
+        for _ in 0..<2000 { e.nudge(-10, 0) }
+        XCTAssertEqual(MarkShape.bounds(e.markup.marks[0]).midX, 0, accuracy: 0.01)
+        e.undo(); XCTAssertEqual(e.markup.marks[0].points[0].x, 200, "all of it is one step"); XCTAssertTrue(e.canUndo)
+        e.undo(); XCTAssertTrue(e.markup.isEmpty)
+        // One that starts at the edge, after something else was done.
+        e.pick(.number); stroke(e, [CGPoint(x: 0, y: 450)]); e.color = .blue
+        for _ in 0..<5 { e.nudge(-1, 0) }
+        e.nudge(1, 0); e.nudge(1, 0)
+        e.undo(); XCTAssertEqual(e.markup.marks[0].points[0].x, 0); XCTAssertEqual(e.markup.marks[0].color, .blue)
+        e.undo(); XCTAssertEqual(e.markup.marks[0].color, .red); e.undo(); XCTAssertFalse(e.canUndo)
+    }
+
+    /// The part that is kept moves on whole pixels, keeps its size, and is one thing to undo.
+    func testNudgingACrop() {
+        let e = editor(1000, 700); e.pick(.crop); stroke(e, [CGPoint(x: 0, y: 0), CGPoint(x: 101, y: 51)])
+        let was = e.markup.crop!
+        for _ in 0..<3 { e.nudge(-1, 0) }
+        XCTAssertEqual(e.markup.crop, was.offsetBy(dx: -6, dy: 0)); for _ in 0..<900 { e.nudge(-1, -1) }
+        XCTAssertEqual(e.markup.crop?.origin, .zero)
+        e.undo(); XCTAssertEqual(e.markup.crop, was)
+        stroke(e, [CGPoint(x: 500, y: 400), CGPoint(x: 480.4, y: 390.3)]); XCTAssertEqual(e.markup.crop?.size, was.size)
+    }
+
+    func testShapeSwitchesOnlyWhenItWasTheTool() {
+        let e = editor(), c = [CGPoint(x: 100, y: 100), CGPoint(x: 420, y: 104), CGPoint(x: 416, y: 300), CGPoint(x: 104, y: 296), CGPoint(x: 103, y: 110)]
+        stroke(e, shaky(path(c)), lift: false); e.heldStill(); e.lift()
+        e.pick(.shape); XCTAssertEqual(e.markup.marks[0].kind, .box); XCTAssertEqual(e.shape, .box)
+        e.choose(e.markup.marks[0].id); e.pick(.shape); XCTAssertEqual(e.markup.marks[0].kind, .oval)
+        // Something else in hand has no say in it.
+        e.pick(.arrow); stroke(e, [CGPoint(x: 600, y: 600), CGPoint(x: 800, y: 700)]); e.pick(.shape); e.choose(e.markup.marks[1].id)
+        e.pick(.shape); XCTAssertEqual(e.shape, .box); XCTAssertEqual(e.markup.marks.map(\.kind), [.oval, .arrow])
+    }
+
+    /// Two fingers that land one after the other move the picture. A drawing that is well under way isn't lost to a second one.
+    func testASecondFinger() {
+        let e = editor()
+        stroke(e, [CGPoint(x: 300, y: 300), CGPoint(x: 310, y: 300)], lift: false); e.interrupt()
+        XCTAssertTrue(e.markup.isEmpty); XCTAssertFalse(e.isDrawing)
+        stroke(e, path([CGPoint(x: 300, y: 300), CGPoint(x: 420, y: 300)]), lift: false); e.interrupt()
+        XCTAssertEqual(e.markup.marks.count, 1); XCTAssertFalse(e.isDrawing)
+        // A mark that was only being moved goes back.
+        e.pick(.number); stroke(e, [CGPoint(x: 700, y: 700)]); stroke(e, [CGPoint(x: 700, y: 700), CGPoint(x: 800, y: 700)], lift: false); e.interrupt()
+        XCTAssertEqual(e.markup.marks[1].points[0].x, 700)
+    }
+
+    /// A long Pencil stroke is drawn in pieces. Where they meet, it looks like one.
+    func testPencilPiecesMeet() throws {
+        var m = Mark(.pen, unit: 2, points: (0..<400).map { CGPoint(x: 40 + Double($0) * 0.8, y: 150 + sin(Double($0) / 20) * 90) })
+        m.pressure = (0..<400).map { 0.4 + 0.3 * sin(Double($0) / 30) }
+        let parts = MarkShape.parts(m); XCTAssertEqual(parts.count, 14)
+        func draw(_ paths: [[CGPath]]) -> Pixels {
+            let c = CGContext(data: nil, width: 400, height: 300, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            c.setFillColor(CGColor(srgbRed: 0, green: 0.6, blue: 0, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: 400, height: 300))
+            for (color, all) in zip([m.color.edge, m.color.hex], paths) { c.setFillColor(.hex(color)); for p in all { c.addPath(p); c.fillPath() } }
+            return Pixels(c.makeImage()!)
+        }
+        let edge = parts.prefix(7).map(\.path), ink = parts.suffix(7).map(\.path)
+        func whole(_ all: [CGPath]) -> CGPath { let p = CGMutablePath(); all.forEach { p.addPath($0) }; return p }
+        let a = draw([edge, ink]), b = draw([[whole(edge)], [whole(ink)]])
+        var far = 0
+        for y in 0..<300 { for x in 0..<400 where zip(a[x, y], b[x, y]).contains(where: { abs($0 - $1) > 60 }) { far += 1 } }
+        XCTAssertEqual(far, 0, "pixels that differ where pieces meet")
     }
 }

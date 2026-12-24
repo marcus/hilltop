@@ -44,7 +44,7 @@ private struct Paper: View {
 
 /// One of each, at the same places in any picture.
 private func sample(_ size: CGSize) -> [Mark] {
-    let unit = MarkupPicture.unit(for: size)
+    let unit = Mark.unit(for: size)
     func at(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x * size.width, y: y * size.height) }
     let wave = (0...60).map { i in let t = Double(i) / 60; return at(0.06 + 0.24 * t, 0.62 + 0.05 * sin(t * 15) * (1 - t * 0.5)) }
     var bent = Mark(.arrow, color: .blue, unit: unit, points: [at(0.62, 0.86), at(0.42, 0.5)])

@@ -17,6 +17,7 @@ public struct Markup: Codable, Equatable, Sendable {
     public var numbers: [Mark.ID] { marks.filter { $0.kind == .number }.map(\.id) }
 }
 
+/// Saved with a draft, and read back by later versions. So anything added here is optional, names stay, and a new width goes at the end.
 public struct Mark: Codable, Equatable, Identifiable, Sendable {
     public enum Kind: String, Codable, Sendable { case pen, line, arrow, box, oval, text, number, hide }
 
@@ -33,21 +34,19 @@ public struct Mark: Codable, Equatable, Identifiable, Sendable {
     /// How far the middle of a line or arrow is pulled, as parts of its length: along it, and across.
     public var bend: CGPoint?
     public var text: String?
-    /// How wide text may be before it wraps, if someone chose.
-    public var room: Double?
 
     public init(_ kind: Kind, color: MarkColor = .red, width: MarkWidth = .medium, unit: Double, points: [CGPoint], text: String? = nil) {
         self.kind = kind; self.color = color; self.width = width; self.unit = unit; self.points = points; self.text = text
     }
 
     /// About one point on screen when the whole picture shows in a window of a usual size.
-    static func unit(for size: CGSize) -> Double {
+    public static func unit(for size: CGSize) -> Double {
         let short = min(size.width, size.height)
         return max(min(1, short / 120), (size.width * size.height / 576_000).squareRoot())
     }
 }
 
-public enum MarkTool: String, CaseIterable, Codable, Sendable {
+public enum MarkTool: String, CaseIterable, Sendable {
     case pen, arrow, shape, text, number, hide, crop
     public var name: String {
         switch self {

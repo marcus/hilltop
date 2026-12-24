@@ -104,4 +104,29 @@ import XCTest
         XCTAssertGreaterThan(typed.width, 100)
         for (a, b) in [(typing.minX, typed.minX), (typing.maxX, typed.maxX), (typing.minY, typed.minY), (typing.maxY, typed.maxY)] { XCTAssertEqual(a, b, accuracy: 2, "typing \(typing), typed \(typed)") }
     }
+
+    /// A long label breaks its lines in the same places while it is typed as when it is done.
+    func testLongWordsWrapTheSame() async throws {
+        let (e, scroll) = try await open(1600, 1000)
+        e.pick(.text); e.place(.text)
+        let field = try XCTUnwrap(scroll.documentView?.subviews.compactMap { $0 as? NSTextView }.first)
+        let layout = try XCTUnwrap(field.textLayoutManager)
+        let words = "the kart slides wide on that last corner so raise grip a bit and try again Friday, Zürich 🏁 I-beam well-known (maybe) https://example.org/a".split(separator: " ")
+        var seed: UInt64 = 7
+        for n in 0..<400 {
+            let text = (0..<(6 + n % 20)).map { _ in seed = seed &* 6364136223846793005 &+ 1442695040888963407; return words[Int(seed >> 33) % words.count] }.joined(separator: " ")
+            field.string = text; e.type(text)
+            var typed: [Int] = []
+            layout.enumerateTextLayoutFragments(from: nil, options: [.ensuresLayout]) { typed += $0.textLineFragments.map(\.characterRange.location); return true }
+            var at = 0
+            let done = Lettering(e.live!).lines.map { line in defer { at += CTLineGetStringRange(line).length }; return at }
+            XCTAssertEqual(typed, done, text)
+        }
+    }
+
+    /// Crop without a change, then a closer look, then Crop again.
+    func testCropAgainAfterZooming() async throws {
+        let (e, scroll) = try await open(1600, 1000)
+        for _ in 0..<2 { scroll.magnification = 3; e.pick(.crop); XCTAssertEqual(scroll.magnification, 1); e.pick(.pen) }
+    }
 }

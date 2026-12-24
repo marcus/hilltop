@@ -8,7 +8,6 @@ final class MarkupScroll: NSScrollView, NSTextViewDelegate {
     var insets = EdgeInsets()
     private let paper = Paper()
     private var words: NSTextView?
-    private var shown = CGRect.zero, space = CGSize.zero, rested = EdgeInsets(), wasCropping = false
 
     init(_ editor: MarkupEditor) {
         self.editor = editor
@@ -27,7 +26,6 @@ final class MarkupScroll: NSScrollView, NSTextViewDelegate {
             stage.snap(drawn, clean)
             Self.tap()
         }
-        editor.caught = { Self.tap() }
         NotificationCenter.default.addObserver(self, selector: #selector(looked), name: NSView.boundsDidChangeNotification, object: contentView)
         contentView.postsBoundsChangedNotifications = true
         setAccessibilityElement(false)
@@ -51,59 +49,28 @@ final class MarkupScroll: NSScrollView, NSTextViewDelegate {
 
     func refresh() {
         guard bounds.width > 0, bounds.height > 0 else { return }
-        let cropping = editor.tool == .crop
-        // Crop starts from all of it, because its edges have to be in reach.
-        let again = cropping && !wasCropping
-        // Known before it moves, because moving comes back here.
-        wasCropping = cropping
-        if shown != editor.shown || space != bounds.size || rested != insets || again { rest() }
-        stage.scale = paper.frame.width / shown.width * magnification
-        stage.update(editor)
+        if let to = stage.rest(editor, in: bounds.size, insets) { rest(to) }
+        stage.update(editor, zoom: magnification)
         editor.pictureFrame = convert(paper.bounds, from: paper)
-        editor.visible = toPixels(contentView.convert(contentView.bounds, to: paper).intersection(paper.bounds))
+        editor.visible = stage.toPixels(contentView.convert(contentView.bounds, to: paper).intersection(paper.bounds))
         write()
         window?.invalidateCursorRects(for: self)
-        paper.setAccessibilityChildren(MarkElement.all(editor, in: paper) { [unowned self] in frame(of: $0) })
+        paper.setAccessibilityChildren(MarkElement.all(editor, in: paper, frame: stage.onPaper))
     }
 
     /// Back to all of it, after the window or the crop changed.
-    private func rest() {
-        let from = shown, was = paper.frame, cropped = from != .zero && from != editor.shown && space == bounds.size
-        shown = editor.shown; space = bounds.size; rested = insets
-        let to = MarkupCanvas.restingFrame(for: shown.size, in: space, insets: insets)
+    private func rest(_ to: CGRect) {
         magnification = 1
         (contentView as! Middle).insets = insets
         paper.setFrameSize(to.size)
-        let scale = to.width / shown.width
-        stage.layer.bounds = shown; stage.layer.setAffineTransform(.init(scaleX: scale, y: scale))
-        stage.handles.bounds = shown; stage.handles.setAffineTransform(.init(scaleX: scale, y: scale))
         contentView.setBoundsOrigin(contentView.constrainBoundsRect(contentView.bounds).origin)
         reflectScrolledClipView(contentView)
-        guard cropped, stage.moves, was.width > 0 else { return }
-        // The kept part grows into place, or the rest comes back around it.
-        let before = MarkupCanvas.restingFrame(for: from.size, in: space, insets: insets), k = before.width / from.width
-        for l in [stage.layer, stage.handles] {
-            let place = CABasicAnimation(keyPath: "position"), size = CABasicAnimation(keyPath: "transform"), part = CABasicAnimation(keyPath: "bounds")
-            place.fromValue = CGPoint(x: before.minX - to.minX, y: before.minY - to.minY)
-            size.fromValue = CATransform3DMakeScale(k, k, 1)
-            part.fromValue = from
-            for a in [place, size, part] { a.duration = 0.24; a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut); l.add(a, forKey: a.keyPath) }
-        }
-    }
-
-    private func toPixels(_ r: CGRect) -> CGRect {
-        let k = shown.width / max(paper.frame.width, 1)
-        return CGRect(x: shown.minX + r.minX * k, y: shown.minY + r.minY * k, width: r.width * k, height: r.height * k)
-    }
-    private func frame(of r: CGRect) -> CGRect {
-        let k = paper.frame.width / shown.width
-        return CGRect(x: (r.minX - shown.minX) * k, y: (r.minY - shown.minY) * k, width: r.width * k, height: r.height * k)
     }
 
     // MARK: The pointer
 
     private func touch(_ e: NSEvent) -> MarkupEditor.Touch {
-        let at = toPixels(CGRect(origin: paper.convert(e.locationInWindow, from: nil), size: .zero)).origin
+        let at = stage.toPixels(paper.convert(e.locationInWindow, from: nil))
         return .init(at: at, pressure: e.subtype == .tabletPoint ? Double(e.pressure) : nil, straight: e.modifierFlags.contains(.shift))
     }
     override func mouseDown(with event: NSEvent) {
@@ -129,9 +96,9 @@ final class MarkupScroll: NSScrollView, NSTextViewDelegate {
         }
         let look = Lettering(m), text: NSTextView
         if let words { text = words } else {
-            text = NSTextView(frame: .zero)
+            text = NSTextView()
             text.delegate = self; text.drawsBackground = false; text.isRichText = false; text.allowsUndo = true
-            text.textContainerInset = .zero; text.textContainer?.lineFragmentPadding = 0; text.textContainer?.widthTracksTextView = true
+            text.textContainerInset = .zero; text.textContainer?.lineFragmentPadding = 0; text.textContainer?.widthTracksTextView = false
             text.isVerticallyResizable = false; text.focusRingType = .none
             text.setAccessibilityLabel("Text on the Picture")
             text.string = m.text ?? ""
@@ -140,17 +107,19 @@ final class MarkupScroll: NSScrollView, NSTextViewDelegate {
         let style = NSMutableParagraphStyle()
         style.minimumLineHeight = Lettering.step(look.size); style.maximumLineHeight = style.minimumLineHeight
         let color = NSColor(cgColor: .hex(m.color.edge)) ?? .white, about: [NSAttributedString.Key: Any] = [.font: Lettering.font(look.size), .foregroundColor: color, .paragraphStyle: style]
+        // Wraps where the label will, and is only as wide as its words.
+        text.textContainer?.size = CGSize(width: Lettering.room(look.size), height: 1e7)
         text.typingAttributes = about; text.insertionPointColor = color
         if !text.hasMarkedText() { text.textStorage?.setAttributes(about, range: NSRange(location: 0, length: (text.string as NSString).length)) }
         // Laid out at the size it has in the picture and shown smaller, so letters stay where they are when typing ends.
-        let place = frame(of: CGRect(x: look.inner.minX, y: look.inner.minY, width: look.inner.width + look.size * 0.4, height: look.inner.height))
+        let place = stage.onPaper(CGRect(x: look.inner.minX, y: look.inner.minY, width: look.inner.width + look.size * 0.4, height: look.inner.height))
         text.frame = place
         text.setBoundsSize(CGSize(width: look.inner.width + look.size * 0.4, height: look.inner.height))
         if window?.firstResponder !== text { window?.makeFirstResponder(text) }
     }
     func textDidChange(_ notification: Notification) { if let words { editor.type(words.string) } }
     func textView(_ view: NSTextView, doCommandBy command: Selector) -> Bool {
-        // Esc finishes, and so does ⌘Return. Return is a new line, as in any label.
+        // Esc finishes. Return is a new line, as in any label.
         guard command == #selector(cancelOperation) else { return false }
         editor.finishTyping()
         return true
@@ -191,7 +160,7 @@ private final class MarkElement: NSAccessibilityElement {
     private var press: () -> Void = {}, remove: () -> Void = {}
 
     @MainActor static func all(_ e: MarkupEditor, in view: NSView, frame: (CGRect) -> CGRect) -> [MarkElement] {
-        guard NSWorkspace.shared.isVoiceOverEnabled || e.speaks, !e.isDrawing else { return [] }
+        guard NSWorkspace.shared.isVoiceOverEnabled || e.speaks, !e.isDrawing, e.tool != .crop else { return [] }
         return e.current.map { m in
             let one = MarkElement(), id = m.id
             one.setAccessibilityRole(.button); one.setAccessibilityParent(view); one.setAccessibilityLabel(e.name(of: m))
