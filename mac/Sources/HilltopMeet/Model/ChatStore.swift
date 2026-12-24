@@ -977,11 +977,11 @@ public final class ChatStore {
             return nil
         }
     }
-    public func agentPrompt(onAnotherComputer: Bool) async -> String? {
+    public func agentPrompt() async -> String? {
         guard let chat = selected else { return nil }
         problem = nil
         do {
-            let text = try await source.agentPrompt(for: chat.id, onAnotherComputer: onAnotherComputer)
+            let text = try await source.agentPrompt(for: chat.id)
             refreshLinks()
             return text
         } catch { problem = ChatProblem.of(error).message; return nil }

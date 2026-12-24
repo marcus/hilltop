@@ -1488,3 +1488,96 @@ func mine(v *ChatView) Member {
 	}
 	return Member{}
 }
+
+// An agent given an invitation to a chat its person is in on this computer
+// joins them there. The link is used by nobody, and is cancelled when it was
+// this seat's to cancel.
+func TestAnInvitedAgentJoinsItsPerson(t *testing.T) {
+	p := newPlace(t)
+	robin, sam := p.person("Robin"), p.person("Sam")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(sam.Join(ctx, must(robin.Invite(ctx, chat, "all", "")).URL, "", "", ""))
+	must(robin.Send(ctx, chat, "", "The kart slides wide on the last corner.", ""))
+	state := func(c *Client, id string) string {
+		c.Sync(ctx, chat)
+		for _, l := range must(c.Links(chat)) {
+			if l.ID == id {
+				return l.State
+			}
+		}
+		return "unknown"
+	}
+
+	// Without a connection, with a link the server has never heard of.
+	p.down.Store(true)
+	link := must(robin.Invite(ctx, chat, "", "agent"))
+	if _, err := robin.Join(ctx, link.URL, "", "Finch", ""); err != nil {
+		t.Fatal(err)
+	}
+	p.down.Store(false)
+	if s := state(robin, link.ID); s != "revoked" {
+		t.Errorf("the unused link is %s", s)
+	}
+	if _, err := sam.Look(ctx, link.URL); err == nil {
+		t.Error("the unused link still opens")
+	}
+
+	// Sam's link, given to an agent beside Robin. It is Robin's agent, and only Sam can cancel the link.
+	link = must(sam.Invite(ctx, chat, "", "agent"))
+	must(robin.Join(ctx, link.URL, "", "Pip", ""))
+	if s := state(sam, link.ID); s != "open" {
+		t.Errorf("Sam's link is %s", s)
+	}
+	sam.Sync(ctx, chat)
+	labels := ""
+	for _, m := range must(sam.Members(chat)) {
+		labels += m.Label + ". "
+	}
+	if labels != "Robin. Finch (Robin's agent). Pip (Robin's agent). Sam. " {
+		t.Errorf("members: %s", labels)
+	}
+	if got := texts(must(robin.CatchUp(ctx, chat, "Finch", false, 0)).Messages); !strings.Contains(got, "slides wide") {
+		t.Errorf("the agent can't see what was said before it came: %q", got)
+	}
+
+	// A person's own link still brings nobody in twice.
+	if _, err := robin.Join(ctx, link.URL, "Robin", "", ""); code(err) != "already_here" {
+		t.Errorf("joining twice: %v", err)
+	}
+	// A link that opens a seat elsewhere is not an invitation.
+	seat := must(robin.DeviceLink(ctx, chat))
+	if _, err := robin.Join(ctx, seat.URL, "", "Wren", ""); code(err) != "bad_link" {
+		t.Errorf("an agent on a device link: %v", err)
+	}
+}
+
+// On a computer where only Robin's agent is in the chat, Sam's agent is not
+// taken for another of Robin's. It is told how to get a place of its own.
+func TestASharedComputerKeepsAgentsApart(t *testing.T) {
+	p := newPlace(t)
+	robin, sam, cloud, other := p.person("Robin"), p.person("Sam"), p.person(""), p.person("")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(sam.Join(ctx, must(robin.Invite(ctx, chat, "", "")).URL, "", "", ""))
+	must(cloud.Join(ctx, must(robin.Invite(ctx, chat, "", "agent")).URL, "", "Finch", ""))
+
+	link := must(sam.Invite(ctx, chat, "", "agent"))
+	cloud.Sync(ctx, chat) // so that it has heard of the link
+	_, err := cloud.Join(ctx, link.URL, "", "Wren", "")
+	if code(err) != "someone_elses" || !strings.Contains(err.Error(), "Robin's agents, and Sam invited you. Set HILLTOP_HOME") {
+		t.Fatalf("Sam's agent beside Robin's: %v", err)
+	}
+	must(other.Join(ctx, link.URL, "", "Wren", "")) // the link is still good in another folder
+
+	// Another of Robin's gets in, also once Robin has another name, and with a link that Finch made.
+	must(robin.SetName("Rob"))
+	must(cloud.Join(ctx, must(robin.Invite(ctx, chat, "", "agent")).URL, "", "Pip", ""))
+	must(cloud.Join(ctx, must(cloud.Invite(ctx, chat, "", "agent")).URL, "", "Kit", ""))
+	robin.Sync(ctx, chat)
+	labels := ""
+	for _, m := range must(robin.Members(chat)) {
+		labels += m.Label + ". "
+	}
+	if labels != "Rob. Sam. Finch (Rob's agent). Pip (Rob's agent). Kit (Rob's agent). Wren (Sam's agent). " {
+		t.Errorf("members: %s", labels)
+	}
+}

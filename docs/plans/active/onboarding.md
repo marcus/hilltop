@@ -75,7 +75,7 @@ Then tell Robin your name there and whether new messages can wake you.
 Approved on 24 December 2026.
 
 1. Trap 1, which lost chats. **Done.**
-2. `join --agent` on a computer already in the chat, then the one prompt without the choice. Each copy makes a link, as the iPhone does today. With it, the shorter `--help`, `agents.txt` and guide.
+2. `join --agent` on a computer already in the chat, then the one prompt without the choice. Each copy makes a link, as the iPhone does today. With it, the shorter `--help`, `agents.txt` and guide. **Done.** The prompt has one more line, for a `hilltop` up to 0.15.8 that still says "You are already in this chat."
 3. The words in traps 2, 3, 5, 8 and 9. No new screens.
 4. **Add a Device** without an account, and where to find it. It replaces **Use on Another Device** in the apps, which opens a single chat. The command keeps it.
 

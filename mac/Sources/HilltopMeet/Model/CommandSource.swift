@@ -82,9 +82,9 @@ public struct CommandSource: ChatSource {
     }
     public func links(in chat: Chat.ID) async throws -> [InviteLink] { let found: [InviteLink] = try await run(["links", chat, "--local"]); return found.map(\.printable) }
     public func revoke(_ link: InviteLink.ID, in chat: Chat.ID) async throws { let _: Ignored = try await run(["revoke", chat, link]) }
-    public func agentPrompt(for chat: Chat.ID, onAnotherComputer: Bool) async throws -> String {
+    public func agentPrompt(for chat: Chat.ID) async throws -> String {
         struct Out: Decodable { var prompt: String }
-        let out: Out = try await run(["prompt", chat] + (onAnotherComputer ? ["--remote"] : []))
+        let out: Out = try await run(["prompt", chat])
         return out.prompt.printable(lines: true)
     }
 

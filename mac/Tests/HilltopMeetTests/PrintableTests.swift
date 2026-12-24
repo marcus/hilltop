@@ -82,7 +82,7 @@ final class PrintableTests: XCTestCase {
         check(looked, "look")
         XCTAssertEqual(looked.person, "p\u{FFFD}gnp.\u{FFFD}\u{FFFD}")
         check(try await source(#"{"name":"p\#(bad)","server":"https://chat.example.org"}"#).profile(), "profile")
-        let prompt = try await source(#"{"prompt":"Join t\#(bad)\nThen say hello."}"#).agentPrompt(for: "c1", onAnotherComputer: false)
+        let prompt = try await source(#"{"prompt":"Join t\#(bad)\nThen say hello."}"#).agentPrompt(for: "c1")
         XCTAssertEqual(prompt, "Join t\u{FFFD}gnp.\u{FFFD}\u{FFFD}\nThen say hello.")
         do {
             _ = try await source(#"{"error":{"code":"x","message":"e\#(bad)"}}"#).chats()
