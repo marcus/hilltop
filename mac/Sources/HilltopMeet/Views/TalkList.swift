@@ -16,6 +16,8 @@ struct TalkList<Row: View>: NSViewRepresentable {
     var glides: [String] = []
     /// Room at the top where a floating header sits above scrolling messages.
     var topInset: CGFloat = 0
+    /// Below this width a message has one button beside it.
+    var roomy: CGFloat = 0
     let place: TalkPlace
     @ViewBuilder let row: (Int) -> Row
 
@@ -28,7 +30,7 @@ struct TalkList<Row: View>: NSViewRepresentable {
         var environment = context.environment
         environment.listEdges = list.edges
         let row = row, surroundings = environment
-        list.update(rows, loose: loose, fromTop: fromTop, glides: glides, topInset: topInset, motion: environment.motion, type: environment.macType) { i in TalkRow(content: { AnyView(row(i)) }, environment: surroundings) }
+        list.update(rows, loose: loose, fromTop: fromTop, glides: glides, topInset: topInset, roomy: roomy, motion: environment.motion, type: environment.macType) { i in TalkRow(content: { AnyView(row(i)) }, environment: surroundings) }
     }
     static func dismantleNSView(_ list: TalkScroll, coordinator: ()) { list.empty() }
 }
@@ -48,6 +50,7 @@ struct TalkRow: View {
     let content: () -> AnyView
     let environment: EnvironmentValues
     var grew: (CGFloat) -> Void = { _ in }
+    var sight: Sight?, narrow = false
     var body: some View {
         content()
             .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
@@ -56,7 +59,7 @@ struct TalkRow: View {
             .transformEnvironment(\.self) { own in
                 // Whether anyone listens is for each view to say. With the conversation's answer, the row would be silent.
                 let spoken = own.accessibilityEnabled
-                own = environment; own.accessibilityEnabled = spoken
+                own = environment; own.accessibilityEnabled = spoken; own.sight = sight; own.narrow = narrow
             }
     }
 }
@@ -67,11 +70,14 @@ final class TalkScroll: NSScrollView {
     /// Code and wide tables scroll sideways by themselves. Up and down over them is for the conversation.
     override func wantsForwardedScrollEvents(for axis: NSEvent.GestureAxis) -> Bool { axis == .vertical }
 
-    private final class Made {
+    @MainActor private final class Made {
         let host: NSHostingController<TalkRow>
         /// What its height was measured for. Nil once its words may have changed.
         var width: CGFloat?
-        init(_ row: TalkRow) { host = NSHostingController(rootView: row); host.sizingOptions = []; host.safeAreaRegions = [] }
+        private let sight = Sight()
+        init(_ row: TalkRow) { host = NSHostingController(rootView: row); host.sizingOptions = []; host.safeAreaRegions = []; show(row) }
+        func show(_ row: TalkRow) { var row = row; row.sight = sight; host.rootView = row }
+        func see(_ below: CGFloat) { if sight.below != below { sight.below = below } }
     }
     private final class Page: NSView {
         override var isFlipped: Bool { true }
@@ -118,6 +124,7 @@ final class TalkScroll: NSScrollView {
     private var glide: (from: CGFloat, since: CFTimeInterval, spring: Spring)?
     private var link: CADisplayLink?
     private var type = MacType(), reflow = false
+    private var roomy = CGFloat.zero, narrow = false
     private var resized = ContinuousClock.now
 
     init() {
@@ -141,8 +148,8 @@ final class TalkScroll: NSScrollView {
 
     // MARK: What is in it
 
-    func update(_ new: [String], loose: Set<String>, fromTop: Bool, glides: [String], topInset: CGFloat = 0, motion: Motion, type: MacType, content: @escaping (Int) -> TalkRow) {
-        self.loose = loose; self.fromTop = fromTop; self.motion = motion; self.content = content
+    func update(_ new: [String], loose: Set<String>, fromTop: Bool, glides: [String], topInset: CGFloat = 0, roomy: CGFloat = 0, motion: Motion, type: MacType, content: @escaping (Int) -> TalkRow) {
+        self.loose = loose; self.fromTop = fromTop; self.motion = motion; self.content = content; self.roomy = roomy
         if self.topInset != topInset {
             self.topInset = topInset
             scrollerInsets = NSEdgeInsets(top: topInset, left: 0, bottom: 0, right: 0)
@@ -166,7 +173,7 @@ final class TalkScroll: NSScrollView {
             for id in made.keys where next[id] == nil { unmake(id) }
             spread()
         }
-        for (id, one) in made { one.width = nil; one.host.rootView = row(index[id]!) }
+        for (id, one) in made { one.width = nil; one.show(row(index[id]!)) }
         if glides != self.glides, !was.isEmpty, last == new.dropLast().last, atEnd, let id = last, let i = index[id], i < tops.count { glideFrom = (id, tops[i] + heights[i] - top) }
         self.glides = glides
         needsLayout = true
@@ -176,6 +183,7 @@ final class TalkScroll: NSScrollView {
 
     private func row(_ i: Int) -> TalkRow {
         var row = content(i); let id = ids[i]
+        row.narrow = narrow
         row.grew = { [weak self] height in self?.grew(id, height) }
         return row
     }
@@ -244,6 +252,10 @@ final class TalkScroll: NSScrollView {
         let size = contentView.bounds.size, count = ids.count
         if reflow || size.width != room.width { resized = .now }
         defer { reflow = false }
+        if narrow != (size.width < roomy) {
+            narrow.toggle()
+            for (id, one) in made { one.width = nil; one.show(row(index[id]!)) }
+        }
 
         var base: Int, y: CGFloat
         pulled = false
@@ -287,6 +299,8 @@ final class TalkScroll: NSScrollView {
         for (id, one) in made {
             let i = index[id]!, frame = NSRect(x: 0, y: tops[i], width: one.width ?? size.width, height: heights[i])
             if frame.intersects(edge) { if one.host.view.frame != frame { one.host.view.frame = frame } } else { unmake(id) }
+            // From a little before its last line reaches the edge, and no higher than its first.
+            one.see(heights[i] > size.height - topInset ? min(max(0, frame.maxY - top - size.height + 8), heights[i] - 60) : 0)
         }
         // AppKit springs back to the document bounds. Keep a short chat’s spare space above
         // its messages (below for a thread), even while the clip is pulled past either edge.

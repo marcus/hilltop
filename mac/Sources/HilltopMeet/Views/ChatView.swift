@@ -90,7 +90,7 @@ struct Transcript: View {
         let topRow = topInset > 0 ? 1 : 0, earlierRow = thread == nil && store.hasEarlier[place] == true ? 1 : 0, lead = topRow + earlierRow
         TalkList(rows: (topRow == 1 ? ["top"] : []) + (earlierRow == 1 ? ["earlier"] : []) + talk.map(\.id) + ["end"],
                  loose: ["top", "earlier", "end"], fromTop: thread != nil,
-                 glides: (seenBy ?? []).map(\.id) + replying.map(\.id) + newReplies.map(\.id), topInset: topInset, place: list) { row in
+                 glides: (seenBy ?? []).map(\.id) + replying.map(\.id) + newReplies.map(\.id), topInset: topInset, roomy: thread == nil ? Metrics.roomy : 0, place: list) { row in
             if topRow == 1, row == 0 {
                 Color.clear.frame(height: topInset)
             } else {
@@ -105,7 +105,8 @@ struct Transcript: View {
         .onChange(of: list.underHeader, initial: true) { _, value in underHeader?.wrappedValue = value }
         // Your own words always come into view. Someone else's don't pull you away from what you're reading.
         .onChange(of: store.sends[place]) { list.toEnd() }
-        .overlay(alignment: .bottomTrailing) {
+        // In the middle, because a message has its buttons at the right.
+        .overlay(alignment: .bottom) {
             ZStack {
                 if !atBottom {
                     let new = thread == nil ? chat.unread > 0 : talk.first?.replies?.isUnread == true, label = new ? "New Messages" : "Latest"
@@ -113,7 +114,7 @@ struct Transcript: View {
                         Image(systemName: "arrow.down").font(theme.type.toolSymbol.weight(.semibold))
                     }
                     .controlSize(.large).modifier(FloatingButton(primary: new, round: true))
-                    .accessibilityLabel(label).help(label).padding(.trailing, Metrics.side).padding(.bottom, 8)
+                    .accessibilityLabel(label).help(label).padding(.bottom, 8)
                     .transition(motion.rise)
                 }
             }
