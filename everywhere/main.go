@@ -67,6 +67,8 @@ func main() {
 			e.Cancel()
 		}
 	})
+	// What arrives while it's behind another window, or on a workspace nobody is on, isn't read yet.
+	h.inFront = func() bool { return inFront(window, func(front bool) { h.send("front", front) }) }
 	h.recolor = func(l look.Look) { window.SetBackgroundColour(behind(l)) }
 	h.tray(come)
 	if measure != nil {

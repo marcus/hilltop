@@ -34,7 +34,7 @@ export async function run<T>(args: string[], input = ''): Promise<T> {
   return cleaned(out)
 }
 
-export const begin = () => ask<{ look: Look; kept: Partial<Kept> | null; link: string }>('Begin')
+export const begin = () => ask<{ look: Look; kept: Partial<Kept> | null; link: string; front: boolean }>('Begin')
 export const keep = (kept: Kept) => ask<void>('Keep', JSON.stringify(kept))
 export const openLink = (address: string) => ask<void>('Open', address)
 export const copy = (text: string) => ask<boolean>('Copy', text)
@@ -43,5 +43,6 @@ export const withdraw = (chat: string) => ask<void>('Withdraw', chat)
 
 export const onHeard = (f: (e: Heard) => void) => runtime.Events.On('heard', e => f(cleaned(JSON.parse(e.data as string))))
 export const onLook = (f: (l: Look) => void) => runtime.Events.On('look', e => f(e.data as Look))
+export const onFront = (f: (front: boolean) => void) => runtime.Events.On('front', e => f(e.data as boolean))
 export const onLink = (f: (link: string) => void) => runtime.Events.On('link', e => f(e.data as string))
 export const onOpen = (f: (chat: string) => void) => runtime.Events.On('open', e => f(e.data as string))

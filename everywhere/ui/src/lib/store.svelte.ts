@@ -58,7 +58,7 @@ class Store {
   #lastDelivery = 0
 
   async begin() {
-    const { look, kept, link } = await hilltop.begin()
+    let { look, kept, link, front } = await hilltop.begin()
     this.look = look
     this.drafts = kept?.drafts ?? {}
     this.name = kept?.name ?? ''
@@ -69,8 +69,8 @@ class Store {
     hilltop.onHeard(e => this.#hear(e))
     hilltop.onOpen(id => { if (this.chats.some(c => c.id === id)) this.show(id) })
     hilltop.onLink(l => void this.open(l))
-    const watch = () => { this.watching = document.hasFocus() && !document.hidden; if (this.watching) { this.now = Date.now(); this.#looked() } }
-    addEventListener('focus', watch); addEventListener('blur', watch); document.addEventListener('visibilitychange', watch); watch()
+    const watch = () => { this.watching = front && document.hasFocus() && !document.hidden; if (this.watching) { this.now = Date.now(); this.#looked() } }
+    addEventListener('focus', watch); addEventListener('blur', watch); document.addEventListener('visibilitychange', watch); hilltop.onFront(f => { front = f; watch() }); watch()
     addEventListener('pagehide', () => this.#save())
     setInterval(() => { if (new Date(this.now).getDate() !== new Date().getDate()) this.now = Date.now() }, 30_000)
     if (link) void this.open(link)

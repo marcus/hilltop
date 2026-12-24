@@ -22,6 +22,7 @@ import (
 type Hilltop struct {
 	app     *application.App
 	come    func()
+	inFront func() bool
 	recolor func(look.Look)
 	leaving atomic.Bool
 
@@ -37,13 +38,16 @@ type Beginning struct {
 	Look look.Look       `json:"look"`
 	Kept json.RawMessage `json:"kept"`
 	Link string          `json:"link"`
+	// Whether the window has the keyboard. WebKitGTK says so of a window nobody has seen yet.
+	Front bool `json:"front"`
 }
 
 // Begin is called once each time the page loads.
 func (h *Hilltop) Begin() Beginning {
+	front := h.inFront()
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	b := Beginning{Look: look.Now(), Link: h.link}
+	b := Beginning{Look: look.Now(), Link: h.link, Front: front}
 	h.link = ""
 	if kept, err := os.ReadFile(h.keepsake()); err == nil && json.Valid(kept) {
 		b.Kept = kept
