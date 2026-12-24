@@ -24,7 +24,7 @@ struct MarkUpView: View {
                 ZStack(alignment: .topLeading) {
                     // The large picture on an iPhone sits on a page, so it goes from one color to the other.
                     if stays { Color(theme.page) }
-                    Color(theme.sidebar).opacity(open ? 1 : 0).contentShape(Rectangle()).accessibilityHidden(true)
+                    Color(theme.sidebar).opacity(open ? 1 : 0).accessibilityHidden(true)
                     let drawing = settled && marking.editor != nil
                     Color(theme.code).overlay {
                         if let still = marking.still { Image(decorative: still, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill).transition(.identity) }
@@ -39,7 +39,11 @@ struct MarkUpView: View {
                     .opacity(open || home != nil ? 1 : 0)
                     // It and the one being drawn on change places at once, because they are the same picture.
                     .modifier(Shown(shown: !drawing)).allowsHitTesting(false).accessibilityHidden(true)
-                    if drawing, let editor = marking.editor { MarkupCanvas(editor: editor, insets: insets).transition(.identity) }
+                    // Whatever is under it is out of reach until it has gone, or a second press on Done could land there.
+                    Color.clear.contentShape(Rectangle()).accessibilityHidden(true)
+                    // It goes at once. Kept for the length of the movement, it would still be drawn on.
+                    ZStack { if drawing, let editor = marking.editor { MarkupCanvas(editor: editor, insets: insets).transition(.identity) } }
+                        .transaction { $0.animation = nil }
                     if let problem = marking.problem {
                         Text(problem).font(theme.type.control).foregroundStyle(Color(theme.ink)).padding(.horizontal, 16).padding(.vertical, 10)
                             .background(Color(theme.field), in: Capsule()).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -49,8 +53,6 @@ struct MarkUpView: View {
                     bar.padding(.bottom, insets.bottom - barHeight - Self.air + (lift > 0 ? lift + 10 : 0)).padding(.horizontal, 12)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }
-                // Whatever is under it is out of reach until it has gone. A press on the way back turns it around.
-                .contentShape(Rectangle()).simultaneousGesture(TapGesture().onEnded { if !open { grow() } }, including: open ? .subviews : .all)
             }
             .ignoresSafeArea()
         }.ignoresSafeArea(.keyboard) }
@@ -128,7 +130,7 @@ struct MarkUpView: View {
     #endif
 
     private func grow() {
-        way += 1; marking.leaving = false
+        way += 1
         let mine = way
         guard marking.from != nil, let move = motion.grow else { open = true; settled = true; left = nil; return }
         withAnimation(move) { open = true; left = nil } completion: { if way == mine { settled = true } }
