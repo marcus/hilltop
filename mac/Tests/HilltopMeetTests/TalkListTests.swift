@@ -161,6 +161,26 @@ import XCTest
         XCTAssertEqual(below(list), 0, accuracy: 0.5)
     }
 
+    func testMakingTextBiggerKeepsWhatYouWereReading() async throws {
+        for thread in [false, true] {
+            let (store, window, _) = try await open(Self.talk(60, thread: thread ? "k1" : nil), NSSize(width: 1100, height: 680))
+            if thread { store.openThread("k1"); await settle(window) }
+            let list = try list(window, thread: thread)
+            for _ in 0..<18 { try wheel(list, 100); window.layoutIfNeeded() }
+            await settle(window)
+            let reading = try place(list)
+            for step in [1, 2, 3, 5, 0, -1, -2, 0] {
+                store.keep.textStep = step
+                await settle(window) { XCTAssertNil(wrong(list)) }
+                XCTAssertNil(moved(reading, list), "step \(step)\(thread ? " in a thread" : "")")
+            }
+            list.toEnd(); await settle(window, still: .milliseconds(300))
+            store.keep.textStep = 3; await settle(window)
+            XCTAssertEqual(below(list), 0, accuracy: 0.5)
+            window.contentView = nil
+        }
+    }
+
     func testTheMessageBeingReadStaysWhereItWas() async throws {
         for sliding in [false, true] {
             for up in sliding ? [1900] : [700, 1900, 3100] {

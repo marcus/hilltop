@@ -4,7 +4,7 @@ import SwiftUI
 
 /// `HilltopProofs DIR --settings` takes pictures of the real Settings window over made-up chats. Offscreen pictures leave out the
 /// toolbar, the glass and the way the window moves. It opens behind everything and never takes the keyboard.
-/// Add `large` for large text or `still` for Reduce Motion. Without DIR the window stays open to try.
+/// Add `large` for large text, `bigger` for Make Text Bigger twice or `still` for Reduce Motion. Without DIR the window stays open to try.
 struct SettingsProof: App {
     @NSApplicationDelegateAdaptor(Opener.self) private var opener
     static let words = Array(CommandLine.arguments.dropFirst())
@@ -35,11 +35,12 @@ struct SettingsProof: App {
             store.now = { Sample.now }
             store.permission = .on; store.update = .current
             await store.load()
+            if SettingsProof.words.contains("bigger") { store.keep.textStep = 2 }
             // SwiftUI opens Settings from its own menu item, and has no other way in without a window.
             guard let menu = NSApp.mainMenu?.items.first?.submenu, let item = menu.items.firstIndex(where: { $0.keyEquivalent == "," }) else { print("no Settings in the menu"); exit(1) }
             menu.performActionForItem(at: item)
             window?.orderBack(nil)
-            guard let folder = SettingsProof.words.first(where: { !$0.hasPrefix("--") && !["large", "still"].contains($0) }) else { return await signIn() }
+            guard let folder = SettingsProof.words.first(where: { !$0.hasPrefix("--") && !["large", "bigger", "still"].contains($0) }) else { return await signIn() }
             try await pictures(to: URL(fileURLWithPath: folder))
             exit(0)
         }

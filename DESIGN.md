@@ -37,7 +37,7 @@ The palette is Clear Day, in `Theme`. Every color comes from there, in light and
 
 ## Type
 
-San Francisco throughout. These are the default sizes on the Mac. Follow **Accessibility → Display → Text Size**. Messages and drafts scale together, including headings, code and list markers. Controls, times and panel titles grow more slowly. Let rows grow and move the time below the preview when the sidebar gets crowded.
+San Francisco throughout. These are the default sizes on the Mac. Follow **Accessibility → Display → Text Size**. **Make Text Bigger**, **Make Text Smaller** and **Actual Size** in the View menu go on top of it, for Hilltop alone, and what you were reading stays where it was. Messages and drafts scale together, including headings, code and list markers. Controls, times, the chat title and panel titles grow more slowly. Let rows grow and move the time below the preview when the sidebar gets crowded.
 
 | Use | Size and weight |
 |---|---|

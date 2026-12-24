@@ -55,7 +55,7 @@ struct ComposerText: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let view = scroll.documentView as! FocusingTextView, c = context.coordinator
-        c.parent = self
+        c.parent = self; c.textStep = context.environment.textStep
         view.onPaste = onPaste
         view.theme = theme
         writing.apply = { [weak view] format in
@@ -114,6 +114,8 @@ struct ComposerText: NSViewRepresentable {
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: ComposerText
+        /// The link's own window doesn't get this from here by itself.
+        var textStep = 0
         var focused: AnyHashable?
         /// The Markdown in the text area now, so only someone else's change replaces it.
         var shown = ""
@@ -159,7 +161,7 @@ struct ComposerText: NSViewRepresentable {
                 popover?.close()
                 guard let view else { return }
                 view.window?.makeFirstResponder(view); view.setLink(address)
-            }.modifier(Themed()))
+            }.modifier(Themed()).environment(\.textStep, textStep))
             popover.show(relativeTo: spot.width < 1 ? spot.insetBy(dx: -1, dy: 0) : spot, of: view, preferredEdge: .maxY)
             self.popover = popover
         }
