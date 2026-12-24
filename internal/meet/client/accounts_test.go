@@ -1349,6 +1349,59 @@ func TestSigningInWhereOnlyAnAgentSat(t *testing.T) {
 	}
 }
 
+func TestAChatThatOnlyLookedEndedNeverWinsAMerge(t *testing.T) {
+	for _, state := range []string{Active, Leaving, LeftIt, Removed, Lost} {
+		gone, other := VaultChat{Seat: "s", State: Gone, UpdatedAt: 9}, VaultChat{Seat: "s", State: state, UpdatedAt: 1}
+		if a, b := mergeVaultChat(gone, other).State, mergeVaultChat(other, gone).State; a != state || b != state {
+			t.Errorf("%s: %q and %q", state, a, b)
+		}
+	}
+}
+
+// A chat opened with a device link is refused once its seat belongs to an
+// account, which looks the same as a chat that has ended. Signing in brings it
+// back, and never ends it for the devices that still have it.
+func TestSigningInBringsBackAChatThatOnlyLookedEnded(t *testing.T) {
+	ts, _ := newAccountServer(t)
+	mac, phone, sam := newClientAt(t, ts.URL), newClientAt(t, ts.URL), newClientAt(t, ts.URL)
+	mac.SetName("Robin")
+	sam.SetName("Sam")
+	start := func(title string) string {
+		t.Helper()
+		chat := must(mac.Start(ctx, title, "", "", "")).ID
+		must(phone.Join(ctx, must(mac.DeviceLink(ctx, chat)).URL, "", "", ""))
+		return chat
+	}
+	kart, alone := start("Tiny Kart"), start("Notes")
+	must(sam.Join(ctx, must(mac.Invite(ctx, kart, "all", "")).URL, "", "", ""))
+	state := func(c *Client, chat string) string { t.Helper(); return must(c.Store.Chat(chat)).State }
+
+	must(mac.CreateAccount(ctx, CreateAccountOptions{Username: "robin", Password: "pw", KDF: &fastKDF}))
+	phone.Sync(ctx, "")
+	if state(phone, kart) != Gone || state(phone, alone) != Gone {
+		t.Fatalf("before signing in: %q and %q", state(phone, kart), state(phone, alone))
+	}
+	// One of them really does end while the phone is out.
+	must(mac.Leave(ctx, alone))
+
+	must(phone.SignIn(ctx, SignInOptions{Username: "robin", Password: "pw"}))
+	mac.Sync(ctx, "")
+	mac.SyncVault(ctx)
+	if state(phone, kart) != Active || state(mac, kart) != Active {
+		t.Fatalf("after signing in: phone %q, mac %q", state(phone, kart), state(mac, kart))
+	}
+	if state(phone, alone) == Active || state(mac, alone) == Active {
+		t.Fatalf("the ended chat came back: phone %q, mac %q", state(phone, alone), state(mac, alone))
+	}
+	m := must(phone.Send(ctx, kart, "", "Back on my phone", ""))
+	for _, c := range []*Client{mac, sam} {
+		c.Sync(ctx, kart)
+		if ms := must(c.Messages(kart, 0, 0, "")); ms[len(ms)-1].ID != m.ID {
+			t.Fatal("the phone's message did not arrive")
+		}
+	}
+}
+
 // The agent's seat joined first, by the server's own order.
 func TestAPersonsSeatIsKeptOverAnEarlierAgents(t *testing.T) {
 	for name, agentFirst := range map[string]bool{"person has the account": false, "agent has the account": true} {

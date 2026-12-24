@@ -928,6 +928,17 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 	_, devID, devSec, _ := proto.ParseBearer(deviceToken)
 
 	for _, lc := range localChats {
+		// A chat's old key is refused once its seat belongs to an account, so it
+		// may only have looked ended from here. Ask again as the account.
+		if rc, ok := remoteVault.Chats[lc.ID]; ok && lc.State == Gone && rc.Seat == lc.Seat && (rc.State == Gone || !inactiveForMerge(rc.State)) {
+			if err := c.Store.Update(func(tx *sql.Tx) error {
+				_, err := tx.Exec(`UPDATE chats SET state=?, changed=changed+1 WHERE id=?`, Active, lc.ID)
+				return err
+			}); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		// Only Active local seats participate in claiming or duplicate merging.
 		// Leaving seats must never beat an active remote seat.
 		if lc.State != Active {

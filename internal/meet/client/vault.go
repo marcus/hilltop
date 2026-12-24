@@ -208,12 +208,15 @@ func mergeVaultChat(a, b VaultChat) VaultChat {
 		return b
 	}
 	out := a
-	// State: Leaving/ended dominates Active for the same seat.
-	if endedState(b.State) && !endedState(a.State) {
-		out.State = b.State
-	} else if b.State == Leaving && a.State == Active {
-		out.State = Leaving
-	} else if endedState(b.State) && endedState(a.State) && b.UpdatedAt > a.UpdatedAt {
+	// State: Leaving/ended dominates Active for the same seat. Gone doesn't: it
+	// is one device's guess from being refused, and any other finds out for
+	// itself if it's true.
+	switch {
+	case b.State == Gone:
+	case a.State == Gone,
+		endedState(b.State) && !endedState(a.State),
+		b.State == Leaving && a.State == Active,
+		endedState(b.State) && endedState(a.State) && b.UpdatedAt > a.UpdatedAt:
 		out.State = b.State
 	}
 	// Credentials: prefer the one with the higher CredUpdatedAt (falling back to UpdatedAt).
