@@ -13,6 +13,8 @@ public protocol ChatSource: FileSource {
     func messages(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, limit: Int) async throws -> [Message]
     /// The first message of each thread, those with something new for you first.
     func threads(in chat: Chat.ID) async throws -> [Message]
+    /// Messages that have every word, or words that begin with them, on this device only. The words are never sent anywhere.
+    func search(_ words: String) async throws -> Found
     /// A reply shows in its thread, and in the chat too if you say so.
     func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?) async throws -> Message
     /// Puts an emoji on a message as you, or takes yours off. It gives back the whole message as it is then.

@@ -147,6 +147,8 @@ struct ComposerText: NSViewRepresentable {
         func textViewDidChangeSelection(_ note: Notification) { if let view = note.object as? NSTextView { look(view) } }
 
         @MainActor func report(_ view: RichTextView) {
+            let selects = view.selectedRange().length > 0
+            if parent.writing.selects != selects { DispatchQueue.main.async { self.parent.writing.selects = selects } }
             guard parent.writing.on != view.formats else { return }
             // This can come while SwiftUI is updating the view.
             DispatchQueue.main.async { [weak view] in if let view, self.parent.writing.on != view.formats { self.parent.writing.on = view.formats } }

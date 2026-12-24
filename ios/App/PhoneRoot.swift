@@ -59,6 +59,7 @@ private struct ChatList: View {
     private enum Step: Hashable { case chat(Chat.ID), thread(Message.ID, in: Chat.ID) }
     /// What is on top of the list. The stack has its own copy. When it was worked out from the store each time, iOS sometimes missed what opened just as the list appeared.
     @State private var steps: [Step] = []
+    @FocusState private var searching: Bool
     private var open: [Step] {
         guard let chat = store.selection else { return [] }
         return [.chat(chat)] + (store.thread.map { [.thread($0, in: chat)] } ?? [])
@@ -149,15 +150,23 @@ private struct ChatList: View {
         }
     }
 
+    /// Nothing found, and not still looking.
+    private var nothing: Bool { store.isSearching && store.visibleChats.isEmpty && store.found?.messages.isEmpty == true }
+    private func heading(_ text: String) -> some View {
+        Text(text).font(.detail.weight(.medium)).foregroundStyle(Color(theme.secondary)).accessibilityAddTraits(.isHeader)
+            .listRowSeparator(.hidden).listRowBackground(ground).listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 0, trailing: 16))
+    }
+
     private var list: some View {
         List {
             if store.isOffline {
                 Label("Not connected. Trying again…", systemImage: "wifi.slash").font(.secondaryText).foregroundStyle(Color(theme.secondary))
                     .listRowSeparator(.hidden).listRowBackground(ground)
             }
+            if store.isSearching, !store.visibleChats.isEmpty { heading("Chats") }
             ForEach(store.visibleChats) { chat in
                 let selected = isWide && chat.id == store.selection
-                Button { store.show(chat.id) } label: { ChatRow(chat: chat, selected: selected, behind: selected ? Color(theme.selection) : ground, now: store.now()) }
+                Button { store.show(chat.id) } label: { ChatRow(chat: chat, selected: selected, behind: selected ? Color(theme.selection) : ground, now: store.now(), line: store.who(in: chat)) }
                     .contextMenu { ChatChoices(store: store, chat: chat) { leaving = chat } }
                     .swipeActions(edge: .leading) {
                         if chat.isActive {
@@ -172,6 +181,19 @@ private struct ChatList: View {
                     .listRowSeparator(.hidden).listRowBackground(RowBackground(selected: selected, ground: ground))
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
             }
+            if store.isSearching {
+                if let found = store.found?.messages, !found.isEmpty {
+                    heading("Messages")
+                    ForEach(found) { m in
+                        let selected = isWide && store.picked == .message(m.id)
+                        Button { store.go(to: m) } label: { FoundRow(found: m, chat: store.chats.first { $0.id == m.chat }, now: store.now()) }
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                            .listRowSeparator(.hidden).listRowBackground(RowBackground(selected: selected, ground: ground))
+                            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                    }
+                }
+                if !nothing { FoundNote(store: store).listRowSeparator(.hidden).listRowBackground(ground) }
+            }
         }
         .onGeometryChange(for: Bool.self) { $0.size.height > 0 } action: { shown in
             guard shown, !isPlaced else { return }
@@ -185,9 +207,11 @@ private struct ChatList: View {
         // With very large text the search field grows past the room iOS keeps for it.
         .modifier(SolidEdges(page: ground, lift: type.isAccessibilitySize ? 16 : 0))
         .animation(motion.slide, value: store.chats.map(\.id))
-        .overlay { if store.visibleChats.isEmpty { ContentUnavailableView.search(text: store.search) } }
+        .overlay { if nothing { ContentUnavailableView.search(text: store.query) } }
         .navigationTitle("Chats").toolbarTitleDisplayMode(.inlineLarge)
-        .searchable(text: $store.search)
+        .searchable(text: $store.search).searchFocused($searching)
+        // With a keyboard, on an iPad.
+        .background { Button("Search") { searching = true }.keyboardShortcut("k").opacity(0).accessibilityHidden(true) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { settings = true } label: { MemberIcon(name: store.knownIcon ?? "", kind: .person, size: 36) }.buttonStyle(.plain).accessibilityLabel("Settings")
@@ -212,6 +236,8 @@ private struct ChatRow: View {
     @Environment(\.theme) private var theme
     @Environment(\.dynamicTypeSize) private var type
     let chat: Chat, selected: Bool, behind: Color, now: Date
+    /// Instead of what was said last.
+    var line: String?
 
     var body: some View {
         let unread = chat.isUnread
@@ -222,7 +248,7 @@ private struct ChatRow: View {
                     HStack(alignment: .firstTextBaseline, spacing: 6) { title; Spacer(minLength: 4); time }
                 }
                 HStack(alignment: .top, spacing: 8) {
-                    Text(chat.preview).font(.secondaryText.weight(unread ? .medium : .regular)).foregroundStyle(Color(unread ? theme.ink : theme.secondary))
+                    Text(line ?? chat.preview).font(.secondaryText.weight(unread ? .medium : .regular)).foregroundStyle(Color(unread ? theme.ink : theme.secondary))
                         .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                     if unread { Circle().fill(Color(theme.accent)).frame(width: 10, height: 10).padding(.top, 5) }
                 }
@@ -230,7 +256,7 @@ private struct ChatRow: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(chat.title). \(chat.preview)")
+        .accessibilityLabel("\(chat.title). \(line ?? chat.preview)")
         .accessibilityValue([chat.unread > 0 ? "\(chat.unread) unread" : unread ? "Marked unread" : nil, chat.isPinned ? "Pinned" : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

@@ -71,7 +71,17 @@ public final class ChatStore {
             opened(); looked()
         }
     }
-    public var search = ""
+    public var search = "" { didSet { if search.trimmingCharacters(in: .whitespacesAndNewlines) != oldValue.trimmingCharacters(in: .whitespacesAndNewlines) { lookFor(query) } } }
+    /// What the search found in messages. Nil until the first answer.
+    var found: Found?
+    /// Why messages can't be searched.
+    var searchProblem: String?
+    /// The result the arrow keys are on.
+    var picked: Pick?
+    /// The search field should take the keyboard.
+    var wantsSearch = false
+    @ObservationIgnored var unfoldedToSearch = false
+    @ObservationIgnored var finding: Task<Void, Never>?
     /// An iPhone shows one thing at a time. It rests on its list, a chat covers that, and a thread covers the chat. A Mac has them beside each other.
     public var restsOnList = false
     private var isCovered: Bool { restsOnList && thread != nil }
@@ -171,10 +181,8 @@ public final class ChatStore {
     public var isOffline: Bool { !offlineServers.isEmpty }
     var visibleChats: [Chat] {
         if keep.sidebarCollapsed { return chats }
-        let q = search.trimmingCharacters(in: .whitespaces)
-        return q.isEmpty ? chats : chats.filter { c in
-            c.title.localizedCaseInsensitiveContains(q) || c.members.contains { $0.name.localizedCaseInsensitiveContains(q) }
-        }
+        let q = query
+        return q.isEmpty ? chats : chats.filter { $0.matches(q) != nil }
     }
     /// A single-device newcomer can also reach their existing account from the welcome screen.
     public var isNew: Bool { phase == .ready && chats.isEmpty }
@@ -294,6 +302,7 @@ public final class ChatStore {
         cancelPairingJoin()
         files.reset()
         files.tidying = FileShelf.tidy(room, keeping: [])
+        search = ""
         offlineServers = []
         chats = []
         messages = [:]
