@@ -5,12 +5,17 @@ type Kind = 'person' | 'agent'
 const byName = new Map(drawn.all.map(i => [i.name, i]))
 const pictures = new Map<string, string>()
 
+/** An outline as one shape. WebKitGTK leaves the edge jagged when a clip is made of several. */
+const joined = (shapes: string) => [...shapes.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"\/>|<path d="([^"]+)"\/>/g)]
+  .map(([, x, y, r, d]) => d ?? `M${+x! - +r!} ${y}a${r} ${r} 0 1 1 ${2 * +r!} 0a${r} ${r} 0 1 1 ${-2 * +r!} 0z`).join('')
+const outline = { person: joined(drawn.outline.person), agent: joined(drawn.outline.agent) }
+
 /** An icon as an address for a picture. The outline says person or agent, whatever is drawn inside. */
 export function picture(name: string, kind: Kind): string {
   const key = kind + name
   let url = pictures.get(key)
   if (!url) {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><clipPath id="o">${drawn.outline[kind]}</clipPath><g clip-path="url(#o)">${byName.get(name)?.svg ?? drawn.unknown}</g></svg>`
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><clipPath id="o"><path d="${outline[kind]}"/></clipPath><g clip-path="url(#o)">${byName.get(name)?.svg ?? drawn.unknown}</g></svg>`
     pictures.set(key, url = 'data:image/svg+xml,' + encodeURIComponent(svg))
   }
   return url

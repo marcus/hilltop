@@ -1,3 +1,6 @@
 ui/node_modules/
 ui/dist/
 bin/
+linux/src/
+linux/pkg/
+*.pkg.tar.zst
