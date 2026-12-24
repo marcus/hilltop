@@ -8,10 +8,8 @@ struct ChatView: View {
     let chat: Chat
 
     @Environment(\.motion) private var motion
-    @State private var underHeader: Bool?
+    @State private var underHeader = false
     @State private var hoveringHeader = false
-    /// Messages are behind the header. The list says so just after it is first drawn, and until then a long talk will be.
-    private var scrolled: Bool { !empty && (underHeader ?? (talk.count > 12)) }
     private var empty: Bool { chat.isJustYou && !talk.contains(where: \.isTalk) }
 
     var body: some View {
@@ -35,7 +33,7 @@ struct ChatView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .overlay(alignment: .top) {
-                        if !empty { HeaderScrim(scrolled: scrolled, hovered: hoveringHeader) }
+                        if !empty { HeaderScrim(scrolled: underHeader, hovered: hoveringHeader) }
                     }
                     // Beside a thread, each takes what is dropped on it.
                     .overlay { if chat.isActive, store.thread != nil { DropArea(store: store) } }
@@ -57,7 +55,7 @@ struct ChatView: View {
                 .animation(motion.slide, value: store.thread == nil)
                 .clipped()
             }
-            ChatHeader(store: store, chat: chat.still, underHeader: scrolled, hovering: $hoveringHeader).zIndex(1)
+            ChatHeader(store: store, chat: chat.still, underHeader: !empty && underHeader, hovering: $hoveringHeader).zIndex(1)
         }
         .frame(maxWidth: .infinity).background(Color(theme.page))
         .overlay { if chat.isActive, store.thread == nil { DropArea(store: store) } }
@@ -72,7 +70,7 @@ struct Transcript: View {
     let chat: Chat
     var thread: Message.ID?
     var topInset: CGFloat = 0
-    var underHeader: Binding<Bool?>? = nil
+    var underHeader: Binding<Bool>? = nil
     @Environment(\.motion) private var motion
     @State private var list = TalkPlace()
     private var place: String { ChatStore.place(chat.id, thread) }
@@ -86,20 +84,26 @@ struct Transcript: View {
 
     var body: some View {
         let talk = talk, atBottom = list.atEnd
-        // Read once. A sign can run out between two looks at the clock, and the row needs someone in it.
-        let replying = replying
-        let lead: [TalkLine.What] = (topInset > 0 ? [.top(topInset)] : []) + (thread == nil && store.hasEarlier[place] == true ? [.earlier] : [])
+        // All that rows go by is read here, once. The list makes some of them later, when nothing would notice a change.
+        // And a sign can run out between two looks at the clock, and the row needs someone in it.
+        let replying = replying, seen = seenBy ?? [], newReplies = newReplies, hasEarlier = store.hasEarlier[place] == true, newFrom = store.newFrom[place]
+        let lead: [TalkLine.What] = (topInset > 0 ? [.top(topInset)] : []) + (thread == nil && hasEarlier ? [.earlier] : [])
         let still = chat.still, today = Calendar.current.startOfDay(for: store.now())
         TalkList(rows: lead.map(\.id) + talk.map(\.id) + ["end"],
                  loose: ["top", "earlier", "end"], fromTop: thread != nil,
-                 glides: (seenBy ?? []).map(\.id) + replying.map(\.id) + newReplies.map(\.id), topInset: topInset, roomy: thread == nil ? Metrics.roomy : 0, place: list) { row in
+                 glides: seen.map(\.id) + replying.map(\.id) + newReplies.map(\.id), topInset: topInset, roomy: thread == nil ? Metrics.roomy : 0, place: list) { row in
             let i = row - lead.count
-            let what: TalkLine.What = i < 0 ? lead[row] : i < talk.count ? .message(said(talk, i, still, today)) : .end(chat, seen: seenBy ?? [], replying: replying, newReplies: newReplies, today: today)
+            let what: TalkLine.What = i < 0 ? lead[row] : i < talk.count ? .message(said(talk, i, still, today, hasEarlier, newFrom)) : .end(chat, seen: seen, replying: replying, newReplies: newReplies, today: today)
             return TalkLine(store: store, list: list, place: place, thread: thread, what: what)
         }
         .background { Surroundings(place: list) }
         .onChange(of: atBottom, initial: true) { _, value in store.scrolled(toBottom: value, in: place) }
-        .onChange(of: list.underHeader, initial: true) { _, value in underHeader?.wrappedValue = value }
+        .onChange(of: list.underHeader, initial: true) { was, value in
+            guard let value else { return }
+            // How the chat opens. After that the title's background comes and goes smoothly.
+            var opening = Transaction(); opening.disablesAnimations = was == nil
+            withTransaction(opening) { underHeader?.wrappedValue = value }
+        }
         // Your own words always come into view. Someone else's don't pull you away from what you're reading.
         .onChange(of: store.sends[place]) { list.toEnd() }
         // In the middle, because a message has its buttons at the right.
@@ -119,16 +123,16 @@ struct Transcript: View {
         }
     }
 
-    private func said(_ talk: [Message], _ i: Int, _ chat: Chat, _ today: Date) -> TalkLine.Said {
+    private func said(_ talk: [Message], _ i: Int, _ chat: Chat, _ today: Date, _ hasEarlier: Bool, _ newFrom: Int64?) -> TalkLine.Said {
         let message = talk[i], before = i > 0 ? talk[i - 1] : nil
         // Under the message that started the thread: how many replies there are, and a way to the earlier ones.
         let sent = thread != nil && i == 1 ? max(talk[0].replies?.count ?? 0, talk.dropFirst().count { ($0.failed ?? "").isEmpty }) : 0
-        return .init(chat: chat, message: message, before: before, second: i == 1, sent: sent, hasEarlier: thread != nil && i == 1 && store.hasEarlier[place] == true,
-                     firstNew: isFirstNew(message, before) && (thread == nil || i > 1), today: today)
+        return .init(chat: chat, message: message, before: before, second: i == 1, sent: sent, hasEarlier: thread != nil && i == 1 && hasEarlier,
+                     firstNew: isFirstNew(message, before, newFrom) && (thread == nil || i > 1), today: today)
     }
 
-    private func isFirstNew(_ m: Message, _ before: Message?) -> Bool {
-        guard let from = store.newFrom[place], let pos = m.pos, pos > from, let before else { return false }
+    private func isFirstNew(_ m: Message, _ before: Message?, _ from: Int64?) -> Bool {
+        guard let from, let pos = m.pos, pos > from, let before else { return false }
         return (before.pos ?? .max) <= from
     }
 
@@ -139,7 +143,7 @@ struct Transcript: View {
 }
 
 /// One row of a conversation. It is drawn and measured again when what it shows changes, and not because something else did.
-struct TalkLine: View, Equatable {
+struct TalkLine: View {
     enum What: Equatable, Sendable {
         /// Room for the floating header.
         case top(CGFloat)
@@ -158,10 +162,9 @@ struct TalkLine: View, Equatable {
 
     @Environment(\.theme) private var theme
     @Environment(\.motion) private var motion
+    /// Only `what` is compared. The others stay the same for as long as the list is there.
     let store: ChatStore, list: TalkPlace, place: String, thread: Message.ID?, what: What
     private var icon: CGFloat { thread == nil ? Metrics.icon : 28 }
-
-    nonisolated static func == (a: Self, b: Self) -> Bool { a.what == b.what }
 
     var body: some View {
         Group {

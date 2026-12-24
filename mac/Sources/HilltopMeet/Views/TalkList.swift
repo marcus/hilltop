@@ -62,7 +62,7 @@ struct TalkRow: View {
     var grew: (CGFloat) -> Void = { _ in }
     var sight: Sight?, narrow = false
     var body: some View {
-        line.equatable()
+        line
             .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { grew($0) }
             .frame(maxHeight: .infinity, alignment: .top)
@@ -185,7 +185,7 @@ final class TalkScroll: NSScrollView {
             for id in made.keys where next[id] == nil { unmake(id) }
             spread()
         }
-        for (id, one) in made { if reflow { one.width = nil }; let i = index[id]!; if line(i) != one.line { one.width = nil; one.show(row(i)) } }
+        for (id, one) in made { if reflow { one.width = nil }; let i = index[id]!; if line(i).what != one.line.what { one.width = nil; one.show(row(i)) } }
         if glides != self.glides, !was.isEmpty, last == new.dropLast().last, atEnd, let id = last, let i = index[id], i < tops.count { glideFrom = (id, tops[i] + heights[i] - top) }
         self.glides = glides
         needsLayout = true
@@ -344,7 +344,11 @@ final class TalkScroll: NSScrollView {
     func hold(_ id: String) { if let i = index[id], i < tops.count { reading = (id, tops[i] - top) } }
 
     private func tell() { let now = atEnd; DispatchQueue.main.async { [weak self] in if self?.atEnd == now, self?.place?.atEnd != now { self?.place?.atEnd = now } } }
-    private func tellHeader() { let now = underHeader; DispatchQueue.main.async { [weak self] in if self?.underHeader == now, self?.place?.underHeader != now { self?.place?.underHeader = now } } }
+    /// The first time at once, so the title has its background in the first picture.
+    private func tellHeader() {
+        guard place?.underHeader != nil else { place?.underHeader = underHeader; return }
+        let now = underHeader; DispatchQueue.main.async { [weak self] in if self?.underHeader == now, self?.place?.underHeader != now { self?.place?.underHeader = now } }
+    }
 
     /// Scrolls as little as it takes to have all of a row on screen, or its beginning.
     fileprivate func show(_ row: NSView) {

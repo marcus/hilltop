@@ -258,7 +258,8 @@ public final class FileShelf {
         // Listed now, so that nothing added while this runs is taken for a leftover.
         let left = ((try? FileManager.default.contentsOfDirectory(atPath: room.path)) ?? []).filter { UUID(uuidString: $0) != nil && !keeping.contains($0) }
         let lost = (try? FileManager.default.contentsOfDirectory(at: arriving, includingPropertiesForKeys: nil)) ?? []
-        return Task.detached(priority: .background) {
+        // Not any lower. On a busy Mac that can wait for minutes, and the files with it.
+        return Task.detached(priority: .utility) {
             let files = FileManager.default
             for old in lost { try? files.removeItem(at: old) }
             for old in (try? files.contentsOfDirectory(at: outbox, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {

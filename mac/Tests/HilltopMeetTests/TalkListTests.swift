@@ -264,7 +264,18 @@ import XCTest
             }
         }
         window.appearance = NSAppearance(named: .aqua); await settle(window)
+        // What a row takes from the chat, and not from its message.
+        let was = try picture(), theirs = Set(try XCTUnwrap(store.messages["kart"]).filter { $0.from?.id == robin.id }.map(\.id)).intersection(was.keys)
+        var chat = try XCTUnwrap(store.selected); let i = try XCTUnwrap(chat.members.firstIndex { $0.id == robin.id })
+        chat.members[i].icon = Sample.room.first { $0.name == "Lee" }?.icon
+        await store.apply(.changed(chat)); await settle(window)
         let light = try picture()
+        XCTAssertGreaterThan(theirs.count, 1)
+        for id in theirs { XCTAssertNotEqual(light[id], was[id], "\(id) kept the old icon") }
+        // Nothing beside `what` is compared. Something new that can change belongs in there.
+        let line = TalkLine(store: store, list: TalkPlace(), place: "kart", thread: nil, what: .earlier)
+        XCTAssertEqual(Mirror(reflecting: line).children.compactMap(\.label), ["_theme", "_motion", "store", "list", "place", "thread", "what"])
+
         let turned = try await measured { window.appearance = NSAppearance(named: .darkAqua) }
         let dark = try picture()
         XCTAssertEqual(turned, 0)
