@@ -56,6 +56,7 @@ Talking
   messages CHAT [--limit N] [--thread MESSAGE]
                                What was said in the chat, or in one thread.
   threads CHAT                 The threads, those with unread replies first.
+  search WORDS                 Find what was said, in all your chats.
   fetch CHAT MESSAGE           Get the files a message carries.
   react CHAT MESSAGE EMOJI     Answer without words. It wakes nobody.
   replying CHAT [--reply MESSAGE]
@@ -481,7 +482,15 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		if ch, err := c.Find(a.pos[1]); err == nil {
 			c.Sync(ctx, ch.ID)
 		}
-		ms, err := c.MessagesAs(a.pos[1], as, a.num("before"), int(a.num("limit")), a.flags["thread"])
+		var ms []client.Message
+		var err error
+		if after, ok := a.flags["after"]; !ok {
+			ms, err = c.MessagesAs(a.pos[1], as, a.num("before"), int(a.num("limit")), a.flags["thread"])
+		} else if _, both := a.flags["before"]; both || after == "" {
+			err = usage("Use --after or --before with a position, not both.")
+		} else {
+			ms, err = c.MessagesAfter(a.pos[1], as, a.num("after"), int(a.num("limit")), a.flags["thread"])
+		}
 		if err != nil {
 			return err
 		}
@@ -503,6 +512,24 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			}
 			printMessages(stdout, ms)
 		})
+	case "search":
+		if err := a.need(1, "search WORDS"); err != nil {
+			return err
+		}
+		words := strings.Join(a.pos[1:], " ")
+		if words == "-" {
+			b, err := io.ReadAll(io.LimitReader(stdin, 64<<10))
+			if err != nil {
+				return err
+			}
+			words = string(b)
+		}
+		c.Sync(ctx, "")
+		found, err := c.Search(ctx, words, as, int(a.num("limit")))
+		if err != nil {
+			return err
+		}
+		return show(found, func() { printFound(stdout, found) })
 	case "send":
 		text, files, id, err := what(a, stdin)
 		if err != nil {
@@ -1094,6 +1121,43 @@ func printMessages(w io.Writer, ms []client.Message) {
 			}
 			fmt.Fprintln(w, "    "+one(r.Emoji)+"  "+strings.Join(names, ", "))
 		}
+	}
+}
+
+func printFound(w io.Writer, f *client.Found) {
+	if len(f.Chats)+len(f.Messages) == 0 {
+		fmt.Fprintln(w, "Nothing found.")
+	}
+	for _, ch := range f.Chats {
+		line := one(ch.Title) + "  [" + short(ch.Chat) + "]"
+		var names []string
+		for _, m := range ch.Members {
+			names = append(names, one(m.Label))
+		}
+		if len(names) > 0 {
+			line += "  " + strings.Join(names, ", ")
+		}
+		fmt.Fprintln(w, line)
+	}
+	for _, m := range f.Messages {
+		place := one(m.Title)
+		if !m.InChat {
+			place += ", in a thread"
+		}
+		fmt.Fprintf(w, "%s in %s, %s  [%s %s]\n", one(m.From.Label), place, time.UnixMilli(m.At).Format("2 Jan 2006 15:04"), short(m.Chat), short(m.ID))
+		line := ""
+		for _, x := range m.Words {
+			line += x.Text
+		}
+		if line != "" {
+			fmt.Fprintln(w, "    "+one(line))
+		}
+		for _, name := range m.Files {
+			fmt.Fprintln(w, "    file: "+one(name))
+		}
+	}
+	if f.More {
+		fmt.Fprintln(w, "There are older ones. Add a word, or use --limit.")
 	}
 }
 

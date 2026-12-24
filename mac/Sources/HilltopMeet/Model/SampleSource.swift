@@ -145,6 +145,40 @@ public actor SampleSource: ChatSource {
         return all.filter { $0.replies!.isUnread } + all.filter { !$0.replies!.isUnread }
     }
 
+    /// Close to what the command does: every word has to begin one in the message.
+    public func search(_ words: String) throws -> Found {
+        if let unsearchable { throw unsearchable }
+        let wanted = words.split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        func parts(_ text: String) -> [FoundMessage.Part] {
+            var out: [FoundMessage.Part] = [], rest = text[...], inWord = false
+            while let c = rest.first {
+                if !inWord, let hit = wanted.compactMap({ rest.range(of: $0, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) }).first {
+                    out.append(.init(text: String(rest[hit]), match: true)); rest = rest[hit.upperBound...]; inWord = true
+                } else {
+                    if out.last?.match != nil || out.isEmpty { out.append(.init(text: "")) }
+                    out[out.count - 1].text.append(c); rest = rest.dropFirst(); inWord = c.isLetter || c.isNumber
+                }
+            }
+            return out
+        }
+        func has(_ word: String, _ text: String) -> Bool {
+            text.split { !$0.isLetter && !$0.isNumber }.contains { $0.range(of: word, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil }
+        }
+        guard !wanted.isEmpty else { return Found(messages: [], more: false) }
+        let all = list.filter(\.isActive).flatMap { chat in
+            (talk[chat.id] ?? []).filter(\.isTalk).compactMap { m -> FoundMessage? in
+                let text = MessageBlock.parse(m.text).flatMap(\.lines).map { String(MessageBlock.inline($0).characters) }.joined(separator: " "), names = (m.files ?? []).map(\.name)
+                guard let from = m.from, wanted.allSatisfy({ has($0, ([text] + names).joined(separator: " ")) }) else { return nil }
+                let files = names.filter { name in wanted.contains { has($0, name) && !has($0, text) } }
+                return FoundMessage(chat: chat.id, title: chat.title, id: m.id, pos: m.pos, at: m.at, from: from, thread: m.thread, inChat: m.showsInChat, words: parts(text), files: files.isEmpty ? nil : files)
+            }
+        }.sorted { $0.at > $1.at }
+        return Found(messages: Array(all.prefix(50)), more: all.count > 50)
+    }
+    /// Why search doesn't work, if it doesn't.
+    private var unsearchable: ChatProblem?
+    public func stopSearch(_ why: String) { unsearchable = ChatProblem(code: "no_search", message: why) }
+
     public func profile() -> Profile { me }
     public func setName(_ name: String) throws {
         if name.contains("@") { throw ChatProblem(code: "bad_name", message: "A name is 1 to 80 characters, without @ or hidden characters.") }
@@ -169,6 +203,9 @@ public actor SampleSource: ChatSource {
         var page = Array(place.filter { before == nil || ($0.pos ?? .max) < before! }.suffix(limit))
         if thread != nil, before == nil, page.first?.id != place.first?.id { page[0] = place[0] }
         return page.map(summed)
+    }
+    public func messages(_ chat: Chat.ID, thread: Message.ID?, after: Int64, limit: Int) throws -> [Message] {
+        try messages(chat, thread: thread, before: nil, limit: .max).filter { $0.pos ?? .max > after }.prefix(limit).map { $0 }
     }
     public func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id chosenID: Message.ID?) async throws -> Message {
         try check()

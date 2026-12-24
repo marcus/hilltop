@@ -66,6 +66,14 @@ func TestWhereAReplyShows(t *testing.T) {
 	if got := texts(must(robin.Messages(chat, loud.Pos, 2, ask.ID))); got != "Ghost laps | Whose ghosts?" {
 		t.Errorf("earlier in a thread: %q", got)
 	}
+	// And on from a message, up to what is still waiting to go.
+	if got := texts(must(robin.MessagesAfter(chat, "", ask.Pos, 2, ask.ID))); got != texts(must(robin.Messages(chat, 0, 0, ask.ID))[1:3]) {
+		t.Errorf("later in a thread: %q", got)
+	}
+	all := must(robin.Messages(chat, 0, 0, ""))
+	if got := texts(must(robin.MessagesAfter(chat, "", all[0].Pos, 50, ""))); got != texts(all[1:]) || len(all) < 2 {
+		t.Errorf("later in the chat: %q", got)
+	}
 	if _, err := robin.Messages(chat, 0, 0, "nothing-like-it"); code(err) != "no_message" {
 		t.Errorf("a thread that is not here: %v", err)
 	}

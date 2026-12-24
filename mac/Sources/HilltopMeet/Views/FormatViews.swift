@@ -95,7 +95,7 @@ public struct FormatCommands: Commands {
     private func group(_ formats: [Format]) -> some View {
         ForEach(formats) { format in
             Toggle(format.menuName, isOn: Binding { store.formatting?.on.contains(format) == true } set: { _ in store.formatting?.apply(format) })
-                .keyboardShortcut(KeyEquivalent(format.key.0), modifiers: format.modifiers)
+                .keyboardShortcut(format == .link && store.formatting?.takesLink != true ? nil : KeyboardShortcut(KeyEquivalent(format.key.0), modifiers: format.modifiers))
                 .disabled(store.formatting == nil)
         }
     }

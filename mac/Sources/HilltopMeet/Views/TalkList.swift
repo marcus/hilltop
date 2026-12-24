@@ -12,6 +12,8 @@ struct TalkList: NSViewRepresentable {
     var loose: Set<String> = []
     /// A few rows start at the top instead of resting on the message box.
     var fromTop = false
+    /// More was said after the last row, and comes once you get near it.
+    var goesOn = false
     /// When this changes at the end, the rows above make room smoothly.
     var glides: [String] = []
     /// Room at the top where a floating header sits above scrolling messages.
@@ -29,7 +31,7 @@ struct TalkList: NSViewRepresentable {
     }
     func updateNSView(_ list: TalkScroll, context: Context) {
         if list.surroundings == nil { list.surroundings = context.environment }
-        list.update(rows, loose: loose, fromTop: fromTop, glides: glides, topInset: topInset, roomy: roomy, motion: context.environment.motion, type: context.environment.macType, line: row)
+        list.update(rows, loose: loose, fromTop: fromTop, goesOn: goesOn, glides: glides, topInset: topInset, roomy: roomy, motion: context.environment.motion, type: context.environment.macType, line: row)
     }
     /// It fills the space there is. Otherwise SwiftUI asks AppKit, which goes through every row to find out.
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: TalkScroll, context: Context) -> CGSize? { proposal.replacingUnspecifiedDimensions(by: .zero) }
@@ -50,6 +52,8 @@ struct Surroundings: NSViewRepresentable {
     fileprivate(set) var atEnd: Bool
     /// The first message, or a thread's first reply, when there are less than two windows left above. The next page comes in before you get there.
     fileprivate(set) var nearStart: String?
+    /// The same for the last message, when more was said after it.
+    fileprivate(set) var nearEnd: String?
     /// Nil until the list has been laid out.
     fileprivate(set) var underHeader: Bool?
     @ObservationIgnored fileprivate weak var list: TalkScroll?
@@ -58,6 +62,7 @@ struct Surroundings: NSViewRepresentable {
     @ObservationIgnored fileprivate let reads: (ChatStore.Reading?) -> Void
     init(start: ChatStore.Reading? = nil, reads: @escaping (ChatStore.Reading?) -> Void = { _ in }) { self.start = start; self.reads = reads; atEnd = start == nil }
     func toEnd() { list?.toEnd() }
+    func go(to message: ChatStore.Reading) { list?.go(to: message) }
     func turn(_ page: ChatStore.Turn) { list?.turn(page) }
 }
 
@@ -126,12 +131,13 @@ final class TalkScroll: NSScrollView {
     private var others = false
     private var line: ((Int) -> TalkLine)?
     fileprivate var surroundings: EnvironmentValues? { didSet { surroundings?.listEdges = edges; showAll() } }
-    private var fromTop = false, motion = Motion(reduced: true), glides: [String] = []
+    private var fromTop = false, goesOn = false, motion = Motion(reduced: true), glides: [String] = []
 
     /// What is showing, as of the last layout.
     private var top = CGFloat.zero, room = CGSize.zero, topInset = CGFloat.zero
     private var atEnd = true { didSet { if atEnd != oldValue { tell() } } }
     private var nearStart: String? { didSet { if nearStart != oldValue { tellStart() } } }
+    private var nearEnd: String? { didSet { if nearEnd != oldValue { tellStart() } } }
     /// Where to begin, until there are messages.
     private var begins: ChatStore.Reading?
     /// Where it has just begun. The row hasn't been measured here, and was another height then if the text or the width was another size.
@@ -173,8 +179,14 @@ final class TalkScroll: NSScrollView {
     // MARK: What is in it
 
     fileprivate func begin(at start: ChatStore.Reading) { begins = start; atEnd = false }
-    func update(_ new: [String], loose: Set<String>, fromTop: Bool, glides: [String], topInset: CGFloat = 0, roomy: CGFloat = 0, motion: Motion, type: MacType, line: @escaping (Int) -> TalkLine) {
-        self.loose = loose; self.fromTop = fromTop; self.motion = motion; self.line = line; self.roomy = roomy
+    /// To a message, which may come with the next update.
+    fileprivate func go(to message: ChatStore.Reading) {
+        stopGliding(); glideFrom = nil; opening = nil; opened = nil; atEnd = false; byFoot = false
+        if index[message.message] != nil { begins = nil; reading = (message.message, message.at); began = nil } else { begins = message }
+        needsLayout = true
+    }
+    func update(_ new: [String], loose: Set<String>, fromTop: Bool, goesOn: Bool = false, glides: [String], topInset: CGFloat = 0, roomy: CGFloat = 0, motion: Motion, type: MacType, line: @escaping (Int) -> TalkLine) {
+        self.loose = loose; self.fromTop = fromTop; self.goesOn = goesOn; self.motion = motion; self.line = line; self.roomy = roomy
         if self.topInset != topInset {
             self.topInset = topInset
             scrollerInsets = NSEdgeInsets(top: topInset, left: 0, bottom: 0, right: 0)
@@ -365,10 +377,11 @@ final class TalkScroll: NSScrollView {
         if contentView.bounds.minY != top { contentView.setBoundsOrigin(NSPoint(x: 0, y: top)) }
         reflectScrolledClipView(contentView)
 
-        if glide == nil, begins == nil, opening == nil { atEnd = end - size.height - top <= 2 }
+        if glide == nil, begins == nil, opening == nil { atEnd = !goesOn && end - size.height - top <= 2 }
         // In a long message that started a thread, the replies are still to come. They wait until you get to them.
         let first = ids.indices.lazy.filter { [loose, ids] in !loose.contains(ids[$0]) }.dropFirst(fromTop ? 1 : 0).first
         nearStart = first.flatMap { begins == nil && top - tops[$0] < size.height * 2 && tops[$0] - top < size.height && (opened.flatMap { index[$0] } ?? .max) >= $0 ? ids[$0] : nil }
+        nearEnd = goesOn && begins == nil && end - top - size.height < size.height * 2 ? ids.last { !loose.contains($0) } : nil
         underHeader = topInset > 0 && ids.indices.contains { ids[$0] != "top" && ids[$0] != "end" && tops[$0] < top + topInset - 1 }
         if scrolled || reading == nil { read() }
         if begins == nil { place?.reads(atEnd ? nil : reading.map { .init(message: $0.id, at: $0.down, height: index[$0.id].map { heights[$0] } ?? 0, width: size.width, text: type.scale) }) }
@@ -386,7 +399,13 @@ final class TalkScroll: NSScrollView {
     private func hold(_ id: String) { if let i = index[id], i < tops.count { reading = (id, tops[i] - top) } }
 
     private func tell() { let now = atEnd; DispatchQueue.main.async { [weak self] in if self?.atEnd == now, self?.place?.atEnd != now { self?.place?.atEnd = now } } }
-    private func tellStart() { let now = nearStart; DispatchQueue.main.async { [weak self] in if self?.nearStart == now, self?.place?.nearStart != now { self?.place?.nearStart = now } } }
+    private func tellStart() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let place else { return }
+            if place.nearStart != nearStart { place.nearStart = nearStart }
+            if place.nearEnd != nearEnd { place.nearEnd = nearEnd }
+        }
+    }
     /// The first time at once, so the title has its background in the first picture.
     private func tellHeader() {
         guard place?.underHeader != nil else { place?.underHeader = underHeader; return }

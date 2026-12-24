@@ -707,6 +707,52 @@ import XCTest
         window.contentView = nil
     }
 
+    /// A message a search found can be far back. It comes with what was said around it, and the rest follows as you scroll.
+    func testGoingToAMessageFarBack() async throws {
+        for thread in [nil, "k1"] as [String?] {
+            let name = thread == nil ? "chat" : "thread"
+            let (store, window, _) = try await open(Self.talk(500, thread: thread), NSSize(width: 1000, height: 640)), place = ChatStore.place("kart", thread)
+            func ids() -> [String] { store.messages[place]!.map(\.id) }
+            func go(to n: Int) async throws -> TalkScroll {
+                let before = store.landing
+                store.openFound(message: FoundMessage(chat: "kart", title: "Tiny Kart", id: "k\(n)", pos: Int64(n), at: 0, from: Sample.kartTalk[0].from!, thread: "k1", inChat: thread == nil, words: []))
+                for _ in 0..<400 where store.landing == before { try await Task.sleep(for: .milliseconds(5)) }
+                await settle(window)
+                return try self.list(window, thread: thread != nil)
+            }
+            /// Whatever is loaded is in one piece, up to here.
+            func whole(to last: Int) {
+                let all = ids().dropFirst(thread == nil ? 0 : 1), first = all.first.flatMap { Int($0.dropFirst()) } ?? 0
+                XCTAssertEqual(Array(all), (min(first, last)...last).map { "k\($0)" }, "\(name): something is missing or twice")
+                if thread != nil { XCTAssertEqual(ids().first, "k1", name) }
+            }
+            let list = try await go(to: 200)
+            whole(to: 250)
+            XCTAssertEqual(try XCTUnwrap(shown(list).first { $0.id == "k200" }, name).at.minY, 120, accuracy: 1, name); XCTAssertNil(wrong(list), name)
+            XCTAssertFalse(thread == nil ? store.atBottom : store.threadAtBottom, "\(name): the newest is still to come")
+
+            // One that is there already, and then on to the newest.
+            _ = try await go(to: 240)
+            XCTAssertEqual(try XCTUnwrap(shown(list).first { $0.id == "k240" }, name).at.minY, 120, accuracy: 1, name)
+            for step in 0..<4000 {
+                try wheel(list, -300); window.layoutIfNeeded(); XCTAssertNil(wrong(list), name)
+                try await Task.sleep(for: .milliseconds(1))
+                if step % 20 == 0, store.hasLater[place] != true { await settle(window); if below(list) <= 1 { break } }
+            }
+            whole(to: 500); XCTAssertEqual(below(list), 0, accuracy: 1, name)
+            XCTAssertTrue(thread == nil ? store.atBottom : store.threadAtBottom, name)
+
+            // And from far back to the newest in one step.
+            _ = try await go(to: 60)
+            whole(to: 110)
+            store.turn(.end, in: place)
+            for _ in 0..<400 where store.hasLater[place] == true || ids().last != "k500" { try await Task.sleep(for: .milliseconds(5)) }
+            await settle(window, still: .milliseconds(300))
+            XCTAssertEqual(shown(list).last { $0.id != "end" }?.id, "k500", name); XCTAssertEqual(below(list), 0, accuracy: 1, name); XCTAssertNil(wrong(list), name)
+            window.contentView = nil
+        }
+    }
+
     /// Pictures load when they come near. Looked at closely, one grows out from under the title, so it has to know where the list begins.
     func testPicturesComeWithTheirRows() async throws {
         let (store, window, source) = try await open(Self.talk(60), NSSize(width: 900, height: 600)), list = try list(window), content = try XCTUnwrap(window.contentView)

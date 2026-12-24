@@ -79,6 +79,8 @@ struct Transcript: View {
     private static let end = "end"
     private var place: String { ChatStore.place(chat.id, thread) }
     private var talk: [Message] { store.messages[place] ?? [] }
+    /// More was said after what is loaded, because you went to a message far back.
+    private var hasLater: Bool { store.hasLater[place] == true }
     private var icon: CGFloat { thread == nil ? PhoneMessage.icon : 28 }
     /// Where the words start. Very large text takes the whole width.
     private var indent: CGFloat { type.isAccessibilitySize ? 0 : icon + PhoneMessage.gutter }
@@ -99,7 +101,8 @@ struct Transcript: View {
     var body: some View {
         let talk = talk
         // Read once. A sign can run out between two looks at the clock, and the row needs someone in it.
-        let replying = replying, still = chat.still, today = Calendar.current.startOfDay(for: store.now()), newFrom = store.newFrom[place]
+        // What belongs at the end waits for the end.
+        let replying = hasLater ? [] : replying, newReplies = hasLater ? [] : newReplies, seen = hasLater ? nil : seenBy, still = chat.still, today = Calendar.current.startOfDay(for: store.now()), newFrom = store.newFrom[place]
         ScrollViewReader { proxy in
             ScrollView {
                 // Not lazy. A lazy stack guesses the height of rows it hasn't made, and with large text a chat could open past its end, on nothing.
@@ -115,7 +118,7 @@ struct Transcript: View {
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.page)) } action: { rows.frames[message.id] = $0 }
                         .modifier(Arriving(at: store.arrival?.id == message.id ? store.arrival?.at : nil))
                     }
-                    if let seen = seenBy, !seen.isEmpty {
+                    if let seen, !seen.isEmpty {
                         SeenBy(chat: chat, members: seen).padding(.leading, indent).padding(.top, 8)
                             .transition(.asymmetric(insertion: .opacity, removal: .identity))
                     }
@@ -152,17 +155,22 @@ struct Transcript: View {
                 if now == .idle {
                     // A new screen says this once before you have touched it.
                     guard goesOn == nil else { return }
-                    follows = Self.isAtEnd(scroll.geometry); store.readingAt[place] = follows ? nil : reading(scroll.geometry)
+                    follows = !hasLater && Self.isAtEnd(scroll.geometry); store.readingAt[place] = follows ? nil : reading(scroll.geometry)
                 } else {
                     goesOn = nil; growsDown = nil
                     if now == .interacting { follows = false }
                 }
-                loadEarlier()
+                loadEarlier(); loadLater()
             }
-            .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, now in rows.screen = now; loadEarlier() }
+            .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, now in rows.screen = now; loadEarlier(); loadLater() }
             // Someone may go while it still scrolls, or have come here with VoiceOver, or have opened a long block.
-            .onDisappear { if rows.moves || follows || growsDown != nil, goesOn == nil, let screen = rows.screen { store.readingAt[place] = Self.isAtEnd(screen) ? nil : reading(screen) } }
-            .onChange(of: atBottom, initial: true) { _, now in store.scrolled(toBottom: now, in: place) }
+            .onDisappear { if rows.moves || follows || growsDown != nil, goesOn == nil, let screen = rows.screen { store.readingAt[place] = !hasLater && Self.isAtEnd(screen) ? nil : reading(screen) } }
+            .onChange(of: atBottom && !hasLater, initial: true) { _, now in store.scrolled(toBottom: now, in: place) }
+            .onChange(of: store.landing) { _, landing in
+                guard let landing, landing.place == place else { return }
+                goesOn = landing.reading; follows = false; growsDown = nil
+                proxy.scrollTo(landing.reading.message, anchor: UnitPoint(x: 0, y: landing.reading.at))
+            }
             .onChange(of: talk.last?.id) { before, _ in
                 // More was said since than anyone would scroll back through.
                 if let reading = goesOn, talk.count > (thread == nil ? 0 : 1), !talk.contains(where: { $0.id == reading.message }) {
@@ -170,7 +178,7 @@ struct Transcript: View {
                 }
                 guard before != nil else { return }
                 // A thread opens with the message that started it, and its replies follow at once. They are just there, at the newest.
-                if thread != nil, before == talk.first?.id, talk.count > 2 { return proxy.scrollTo(Self.end, anchor: .bottom) }
+                if thread != nil, goesOn == nil, before == talk.first?.id, talk.count > 2 { return proxy.scrollTo(Self.end, anchor: .bottom) }
                 if follows { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
             }
             // Your own words always come into view, once. Someone else's don't pull you away from what you're reading, and neither do yours when they have gone.
@@ -181,14 +189,19 @@ struct Transcript: View {
             .background { if let choosing = store.choosing, choosing.chat == chat.id, choosing.thread == thread { SystemEmoji { store.chose($0, for: choosing) }.id(choosing.id).frame(width: 1, height: 1) } }
             .overlay(alignment: .bottomTrailing) {
                 ZStack {
-                    if !atBottom, !follows {
+                    if !atBottom || hasLater, !follows {
                         let new = thread == nil ? chat.unread > 0 : talk.first?.replies?.isUnread == true
-                        Button(new ? "New Messages" : "Latest", systemImage: "arrow.down") { goesOn = nil; store.readingAt[place] = nil; follows = true; withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
+                        Button(new ? "New Messages" : "Latest", systemImage: "arrow.down") {
+                            Task {
+                                await store.toNewest(place)
+                                goesOn = nil; store.readingAt[place] = nil; follows = true; withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) }
+                            }
+                        }
                             .labelStyle(.iconOnly).font(.toolSymbol).buttonBorderShape(.circle).controlSize(.large)
                             .modifier(FloatingButton(primary: new, round: true))
                             .padding(.trailing, 12).padding(.bottom, 8).transition(motion.rise)
                     }
-                }.animation(motion.quick, value: atBottom)
+                }.animation(motion.quick, value: atBottom && !hasLater)
             }
         }
     }
@@ -228,6 +241,19 @@ struct Transcript: View {
             try? await Task.sleep(for: .milliseconds(50))
             rows.loads = false
             if talk.count > count { loadEarlier() }
+        }
+    }
+
+    /// The same the other way, up to the newest. They come in below, where nothing has to stay.
+    private func loadLater() {
+        guard !rows.loads, hasLater, goesOn == nil, let screen = rows.screen, screen.contentSize.height - screen.contentOffset.y - screen.containerSize.height < screen.containerSize.height * 2 else { return }
+        rows.loads = true
+        Task {
+            let last = talk.last?.id
+            await store.loadLater(place, 30)
+            try? await Task.sleep(for: .milliseconds(50))
+            rows.loads = false
+            if talk.last?.id != last { loadLater() }
         }
     }
 
