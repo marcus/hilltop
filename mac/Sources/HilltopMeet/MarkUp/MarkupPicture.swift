@@ -18,8 +18,9 @@ public enum MarkupPicture {
             guard let (source, size) = source(url), let image = image(source, onScreen) else { throw unreadable(url) }
             return (image, size)
         }
-        let (image, size) = try await read.value
-        return MarkupEditor(picture: image, size: size, markup: markup)
+        // Named apart from `image` above, which older compilers take for this one.
+        let opened = try await read.value
+        return MarkupEditor(picture: opened.0, size: opened.1, markup: markup)
     }
 
     /// Makes the file that is sent. Only finished pixels go in it: what was hidden or cut away is in no layer, note or small preview.
