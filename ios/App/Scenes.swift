@@ -19,7 +19,7 @@ enum Scenes {
         case "welcome", "welcome-removed", "already-use", "already-use-qr", "already-use-signin", "already-use-forgot", "join", "device-link-join", "link", "link-used": source = SampleSource()
         case "long", "long-info", "crowded-replies": source = long()
         case "many": source = many()
-        case "sharing", "picture", "waiting", "adding", "markup", "markup-numbers", "markup-back": source = Sample.sharing(corner: art.corner, three: art.three)
+        case "sharing", "search-file", "picture", "waiting", "adding", "markup", "markup-numbers", "markup-back": source = Sample.sharing(corner: art.corner, three: art.three)
         case "sharing-thread", "waiting-thread": source = Sample.sharingInAThread(corner: art.corner, three: art.three)
         case "shapes": source = Sample.shapes(wide: art.wide, tall: art.tall, small: art.small, white: art.white, many: [art.corner] + art.three)
         case "picture-tall": source = Sample.tall(art.tall)
@@ -109,6 +109,9 @@ enum Scenes {
                 for (name, words) in [("Sam", "And one from my Mac."), ("Lee", "I can see both.")] {
                     try? await Task.sleep(for: .seconds(1)); try? await source.say(words, as: Sample.room.first { $0.name == name }!, in: "kart")
                 }
+            case "search", "search-file", "search-nothing", "search-off":
+                if scene == "search-off" { await source.stopSearch("Search isn’t available right now. This device may be full.") }
+                store.search = ["search": "the", "search-file": "laps.csv", "search-nothing": "windmill"][scene] ?? "tiny"
             case "info": store.show("kart"); _ = await store.makeLink(sharingEverything: false); store.showsInfo = true
             case "grouping-info": store.show("kart"); store.showsInfo = true
             case "add-offline": store.show("kart"); await store.apply(.connection(server: "https://chat.example.org", online: false)); try? await Task.sleep(for: .milliseconds(300)); store.adding = .both

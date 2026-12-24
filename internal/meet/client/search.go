@@ -85,7 +85,7 @@ func (c *Client) indexed(fn func(*sql.Tx) error) error {
 		err = try(true)
 	}
 	if errors.As(err, &db) {
-		return fail("no_search", "Search isn't available right now. This disk may be full.")
+		return fail("no_search", "Search isn't available right now. This device may be full.")
 	}
 	return err
 }

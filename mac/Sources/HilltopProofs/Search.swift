@@ -27,6 +27,6 @@ import SwiftUI
     s.keep.textStep = 5
     try await look("the", "many-large-text")
     s.keep.textStep = 0
-    await source.stopSearch("Search isn’t available right now. This disk may be full.")
+    await source.stopSearch("Search isn’t available right now. This device may be full.")
     try await look("tiny", "unavailable")
 }

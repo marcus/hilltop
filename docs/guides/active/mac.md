@@ -55,7 +55,8 @@ Run this way, Hilltop has no icon, notifications or links, and your installed co
 | Send, new line | Return, ⇧Return. In a code block Return makes a new line, and ⌘Return sends. |
 | Attach files | ⇧⌘A, or paste |
 | Bold, italic, strikethrough | ⌘B, ⌘I, ⇧⌘X |
-| Link | ⌘K, or paste an address over the selected words |
+| Search, or go to a chat, a person or a message | ⌘F or ⌘K, then the arrow keys and Return. Esc clears it. |
+| Link | ⌘K with words selected, or paste an address over them |
 | Numbered list, bulleted list, quote | ⇧⌘7, ⇧⌘8, ⇧⌘9. Tab and ⇧Tab move an item in and out. |
 | Code, code block | ⇧⌘C, ⌥⌘C |
 | In a large picture | ← and → for the others, ⌘S to save, Esc or Space to close |
