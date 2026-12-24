@@ -22,12 +22,12 @@ struct FoundRow: View {
             MemberIcon(name: chat?.icons[found.from.id] ?? found.from.icon ?? "", kind: found.from.agent == nil ? .person : .agent, size: Self.icon).padding(.top, 1)
             VStack(alignment: .leading, spacing: 2) {
                 if stacks { name; time } else { HStack(alignment: .firstTextBaseline, spacing: 6) { name; Spacer(minLength: 0); time.layoutPriority(1) } }
-                Text(place).font(theme.type.detail).foregroundStyle(Color(theme.secondary)).lineLimit(1)
-                if !found.words.isEmpty { Text(words).font(theme.type.secondaryText).lineLimit(3).fixedSize(horizontal: false, vertical: true) }
+                Text(place).font(theme.type.detail).foregroundStyle(Color(theme.secondary)).lineLimit(stacks ? 3 : 1)
+                if !found.words.isEmpty { Text(words).font(theme.type.secondaryText).lineLimit(stacks ? 5 : 3).fixedSize(horizontal: false, vertical: true) }
                 ForEach(found.files ?? [], id: \.self) { file in
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Image(systemName: "paperclip").font(theme.type.smallSymbol).foregroundStyle(Color(theme.secondary))
-                        Text(file).font(theme.type.secondaryText.weight(.semibold)).foregroundStyle(Color(theme.ink)).lineLimit(1).truncationMode(.middle)
+                        Text(file).font(theme.type.secondaryText.weight(.semibold)).foregroundStyle(Color(theme.ink)).lineLimit(stacks ? 3 : 1).truncationMode(.middle)
                     }
                 }
             }
