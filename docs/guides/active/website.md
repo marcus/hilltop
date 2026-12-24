@@ -15,7 +15,7 @@ Use a new output folder each time. CI builds a preview without the Mac and Linux
 |---|---|
 | `index.html` | Someone hearing about Hilltop |
 | `join.html`, at `/join` | A friend with a link |
-| `agents.txt` | An agent that needs the command. The prompt for an agent on another computer names this address. |
+| `agents.txt` | An agent that needs the command. Every prompt for an agent names this address. |
 
 The part of a link after # lets whoever has it into the chat. The join page reads it in the browser, sends it nowhere and stores it nowhere. It stays in the address bar, so the page survives a reload while someone installs the app. The builder refuses outside files, inline code, a weaker content security policy, and scripts on this page that could send or store anything. It also checks what each kind of device is shown. Try **Open in Hilltop** in a real browser before a release, since no build can press it.
 
