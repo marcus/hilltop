@@ -13,6 +13,8 @@ struct PictureViewer: View {
     /// Grown from its place in the chat.
     @State private var open = false
     @State private var settled = false
+    /// Where it is in the window.
+    @State private var seen: CGRect?
     @FocusState private var focused: Bool
     private static let edge = EdgeInsets(top: 64, leading: 72, bottom: 32, trailing: 72)
 
@@ -43,6 +45,8 @@ struct PictureViewer: View {
                 controls.opacity(open ? 1 : 0)
             }
         }
+        .onGeometryChange(for: CGRect.self) { window in let at = window.frame(in: .global).origin; return fitted(in: window.size).offsetBy(dx: at.x, dy: at.y) } action: { seen = $0 }
+        .onChange(of: store.marking == nil) { _, none in if none { focused = true } }
         .focusable().focused($focused).focusEffectDisabled()
         .onKeyPress(.leftArrow) { store.viewNext(-1); return .handled }
         .onKeyPress(.rightArrow) { store.viewNext(1); return .handled }
@@ -86,6 +90,9 @@ struct PictureViewer: View {
         withAnimation(motion.slide) { open = false } completion: { store.viewing = nil }
     }
 
+    /// Goes on from the picture as it shows.
+    private func markUp() { store.markUp(file, of: message, from: seen, showing: image) }
+
     private var controls: some View {
         ZStack {
             VStack(spacing: 1) {
@@ -95,6 +102,7 @@ struct PictureViewer: View {
             }
             .lineLimit(1).padding(.horizontal, 150).frame(height: 56).frame(maxHeight: .infinity, alignment: .top)
             HStack(spacing: 4) {
+                if store.canMarkUp(file, of: message) { ToolButton("Mark Up", symbol: "pencil.tip.crop.circle", action: markUp) }
                 ToolButton("Copy", symbol: "doc.on.doc") { store.copy(file, of: message) }
                 SaveButton(store: store, file: file, message: message)
                 ToolButton("Close", symbol: "xmark", action: close)

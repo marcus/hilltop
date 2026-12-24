@@ -18,7 +18,7 @@ struct ComposerTray: View {
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(waiting) { file in
-                        WaitingTile(store: store, file: file, height: height) { store.detach(file, from: place) }.transition(motion.rise)
+                        WaitingTile(store: store, place: place, file: file, height: height) { store.detach(file, from: place) }.transition(motion.rise)
                     }
                     if adding { Adding(height: height) { store.stopAdding(to: place) }.transition(motion.rise) }
                 }
@@ -77,16 +77,40 @@ private struct Cross: ViewModifier {
     }
 }
 
+/// The tile is one thing to VoiceOver, so it says itself that it opens.
+private struct MarksUp: ViewModifier {
+    let store: ChatStore, place: String, file: WaitingFile
+    func body(content: Content) -> some View {
+        if file.canMarkUp {
+            content.accessibilityAddTraits(.isButton).accessibilityHint("Marks it up").accessibilityAction { store.markUp(file, in: place) }
+                .accessibilityActions { if file.marks != nil { Button("Remove Marks") { store.removeMarks(from: file, in: place) } } }
+        } else { content }
+    }
+}
+
 private struct WaitingTile: View {
     @Environment(\.theme) private var theme
-    let store: ChatStore, file: WaitingFile, height: CGFloat, remove: () -> Void
+    let store: ChatStore, place: String, file: WaitingFile, height: CGFloat, remove: () -> Void
 
     var body: some View {
-        content
+        Group {
+            if file.canMarkUp {
+                Button { store.markUp(file, in: place) } label: { content }.buttonStyle(PressFeedback())
+                    .contextMenu {
+                        Button("Mark Up", systemImage: "pencil.tip.crop.circle") { store.markUp(file, in: place) }
+                        if file.marks != nil { Button("Remove Marks", systemImage: "eraser") { store.removeMarks(from: file, in: place) } }
+                        Button("Remove", systemImage: "trash", role: .destructive, action: remove)
+                    }
+                    .help("Mark Up \(file.name.printable())")
+            } else { content.help(file.name.printable()) }
+        }
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .accessibilityElement(children: .ignore).accessibilityLabel(file.width == nil ? file.name.printable() : "Picture, \(file.name.printable())")
+            .modifier(MarksUp(store: store, place: place, file: file))
+            // It is one picture. While it's away, its place here is empty.
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { store.files.tiles[file.id] = $0 }
+            .opacity(store.marking?.file?.id == file.id ? 0 : 1)
             .modifier(Cross(label: "Remove \(file.name.printable())", help: "Remove", press: remove))
-            .help(file.name.printable())
             .task { await store.files.show(file, at: store.place(file)) }
             .accessibilityElement(children: .contain)
     }

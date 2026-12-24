@@ -63,6 +63,7 @@ public final class ChatStore {
     public var selection: Chat.ID? {
         didSet {
             guard selection != oldValue else { return }
+            closeMarkUp()
             // The list leads to a chat, not back to a thread you had open in it.
             if restsOnList, let oldValue, keep.threads[oldValue] != nil { keep.threads[oldValue] = nil }
             opened(); looked()
@@ -104,6 +105,8 @@ public final class ChatStore {
     @ObservationIgnored var writing: String?
     /// A picture seen up close, over everything else.
     public var viewing: Viewing? { didSet { if viewing == nil { looked() } } }
+    /// A picture being drawn on, over that.
+    public internal(set) var marking: MarkingUp? { didSet { if marking == nil { looked() } } }
     public let files: FileShelf
     /// Fixed in renders so that they repeat.
     public var now: () -> Date = Date.init
@@ -152,6 +155,8 @@ public final class ChatStore {
         room = (file?.deletingLastPathComponent() ?? FileManager.default.temporaryDirectory.appendingPathComponent("Hilltop-" + UUID().uuidString)).appendingPathComponent("waiting")
         keep = Keepsake.load(file)
         for (chat, list) in keep.files { keep.files[chat] = list.filter { FileManager.default.fileExists(atPath: place($0).path) } }
+        // Quitting may have come between a mark and the picture that shows it.
+        for (place, list) in keep.files { for i in list.indices { keep.files[place]?[i].marks?.drawn = false }; drawMarks(in: place) }
         files.tidying = FileShelf.tidy(room, keeping: Set(keep.files.values.joined().map(\.id)))
     }
 
@@ -204,7 +209,7 @@ public final class ChatStore {
     @ObservationIgnored private var cameBack = Date.distantPast
     /// Listening was asked for and not called off since.
     @ObservationIgnored private var wanted = false
-    public func stop() { wanted = false; listening?.cancel(); listening = nil; saveNow() }
+    public func stop() { wanted = false; listening?.cancel(); listening = nil; settleMarkUp(); saveNow() }
 
     public func load() async {
         do {
@@ -298,6 +303,7 @@ public final class ChatStore {
         joining = nil
         starting = false
         viewing = nil
+        marking = nil
         choosing = nil
         problem = nil
         accountProblem = nil
@@ -688,8 +694,8 @@ public final class ChatStore {
         // A picture pasted a moment ago goes with the words. If it turns out that it can't, they wait too, and you decide.
         let refused = files.refused[place]
         await files.copying[place]?.value
-        guard files.refused[place] == refused else { return }
-        let text = keep.drafts[place] ?? "", carried = waiting(in: place), also = thread != nil && keep.alsoToChat.contains(place)
+        guard files.refused[place] == refused, await finishMarks(in: place) else { return }
+        let draft = keep.drafts[place] ?? "", carried = waiting(in: place), text = NumberedList.sent(draft, numbers: numbers(in: place).count), also = thread != nil && keep.alsoToChat.contains(place)
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !carried.isEmpty else { return }
         problem = nil
         // On screen at once. The command may be waiting on a slow connection.
@@ -721,7 +727,7 @@ public final class ChatStore {
                 messages[place]?.removeAll { $0.id == placeholder.id && $0.isPlaceholder }
             }
             guard !settled else { return }
-            keep.drafts[place] = [text, keep.drafts[place] ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
+            keep.drafts[place] = [draft, keep.drafts[place] ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
             if !carried.isEmpty { keep.files[place] = carried + waiting(in: place) }
             if also { keep.alsoToChat.insert(place) }
             problem = ChatProblem.of(error).message; problemThread = thread

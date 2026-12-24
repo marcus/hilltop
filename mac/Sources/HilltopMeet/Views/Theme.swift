@@ -372,6 +372,8 @@ struct Motion {
     let reduced: Bool
     var quick: Animation? { reduced ? nil : .easeOut(duration: 0.16) }
     var slide: Animation? { reduced ? nil : .smooth(duration: 0.24) }
+    /// A picture that fills the window from a small place. It has further to go.
+    var grow: Animation? { reduced ? nil : .smooth(duration: 0.32) }
     var rise: AnyTransition { reduced ? .identity : .opacity.combined(with: .offset(y: 7)) }
 }
 

@@ -20,7 +20,7 @@ struct Composer: View {
     private var isEmpty: Bool { text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && store.waiting(in: place).isEmpty && (store.files.adding[place] ?? 0) == 0 }
     private var label: String { thread == nil ? "Message" : "Reply" }
     /// The thread's message box has the keyboard while it is open.
-    private var focus: AnyHashable? { store.browsing || store.viewing != nil || store.thread != thread ? nil : AnyHashable([place, "\(store.asked)", "\(store.waiting(in: place).count)"]) }
+    private var focus: AnyHashable? { store.browsing || store.viewing != nil || store.marking != nil || store.thread != thread ? nil : AnyHashable([place, "\(store.asked)", "\(store.waiting(in: place).count)"]) }
 
     private var names: [Member] {
         guard let mention, mention != dismissed else { return [] }

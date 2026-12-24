@@ -1,0 +1,108 @@
+import SwiftUI
+
+/// Draws on a picture. It grows out of the message box, or from where it was being looked at, and goes back into the message box.
+struct MarkUpView: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.motion) private var motion
+    let store: ChatStore, marking: MarkingUp
+    /// Grown from its place.
+    @State private var open = false
+    /// It has stopped moving, so there can be drawing.
+    @State private var settled = false
+    /// Where the picture was when it set off for home, zoom included.
+    @State private var left: CGRect?
+    @State private var inks = false
+    /// Counts the ways in and out, because one can be interrupted by the next.
+    @State private var way = 0
+
+    var body: some View {
+        GeometryReader { safe in
+            GeometryReader { window in
+                let insets = Self.insets(safe.safeAreaInsets), origin = window.frame(in: .global).origin
+                let target = MarkupCanvas.restingFrame(for: marking.shape, in: window.size, insets: insets), home = home?.offsetBy(dx: -origin.x, dy: -origin.y)
+                let frame = open ? left ?? target : home ?? target
+                ZStack(alignment: .topLeading) {
+                    Color(theme.sidebar).opacity(open ? 1 : 0).contentShape(Rectangle()).accessibilityHidden(true)
+                    if settled, let editor = marking.editor {
+                        MarkupCanvas(editor: editor, insets: insets)
+                    } else {
+                        Color(theme.code).overlay {
+                            if let still = marking.still { Image(decorative: still, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill) }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: open ? 0 : 12, style: .continuous))
+                        .frame(width: frame.width, height: frame.height).offset(x: frame.minX, y: frame.minY)
+                        // With nowhere to go back to, it fades where it is.
+                        .opacity(open || home != nil ? 1 : 0).allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                    if let problem = marking.problem {
+                        Text(problem).font(theme.type.control).foregroundStyle(Color(theme.ink)).padding(.horizontal, 16).padding(.vertical, 10)
+                            .background(Color(theme.field), in: Capsule()).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    bar.padding(.bottom, insets.bottom - Self.barHeight - Self.air).padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .opacity(open ? 1 : 0).offset(y: open || motion.reduced ? 0 : 16)
+                }
+                // Whatever is under it is out of reach until it has gone. A press on the way back turns it around.
+                .contentShape(Rectangle()).simultaneousGesture(TapGesture().onEnded { if !open { grow() } }, including: open ? .subviews : .all)
+            }
+            .ignoresSafeArea()
+        }
+        .background { if let editor = marking.editor { MarkUpKeys(editor: editor, isTyping: editor.isTyping, close: close) } }
+        .onAppear { grow() }
+        .onChange(of: marking.editor?.markup) { store.marked(marking) }
+        .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal).accessibilityAction(.escape, close)
+    }
+
+    @ViewBuilder private var bar: some View {
+        if let editor = marking.editor { MarkUpBar(editor: editor, inks: $inks, done: close).transition(.identity) }
+        else if marking.problem != nil { Button("Done", action: close).buttonStyle(ActionButton()) }
+    }
+
+    /// Where it goes back to: its place in the message box, which may have moved, or where it was being looked at.
+    private var home: CGRect? {
+        if let file = marking.file, store.waiting(in: marking.place).contains(where: { $0.id == file.id }) {
+            // It has yet to leave for a message box it only just joined.
+            return store.files.tiles[file.id] ?? (left == nil ? marking.from : nil)
+        }
+        return marking.from
+    }
+
+    // MARK: In and out
+
+    #if os(macOS)
+    /// Between the picture and the bar, and between the bar and the edge.
+    private static let air: CGFloat = 16, barHeight = MarkUpBar.height
+    private static func insets(_ safe: EdgeInsets) -> EdgeInsets { EdgeInsets(top: 52, leading: 24, bottom: barHeight + 2 * air, trailing: 24) }
+    #else
+    private static let air: CGFloat = 12, barHeight = MarkUpBar.height + MarkUpBar.gap + MarkUpBar.row
+    private static func insets(_ safe: EdgeInsets) -> EdgeInsets {
+        EdgeInsets(top: safe.top + 8, leading: max(safe.leading, 8), bottom: barHeight + air + max(safe.bottom, air), trailing: max(safe.trailing, 8))
+    }
+    #endif
+
+    private func grow() {
+        way += 1
+        let mine = way
+        guard marking.from != nil, let move = motion.grow else { open = true; settled = true; left = nil; return }
+        withAnimation(move) { open = true; left = nil } completion: { if way == mine { settled = true } }
+    }
+
+    private func close() {
+        guard open else { return }
+        way += 1; inks = false
+        let mine = way
+        store.settleMarkUp()
+        if settled, let now = marking.editor?.pictureFrame, now.width > 0 { left = now }
+        // What was drawn on a sent picture goes into a reply, so that is where you end up.
+        let joins = marking.sent != nil && marking.isMarked
+        if joins { store.viewing = nil; store.openThread(ChatStore.parts(marking.place).thread ?? "") }
+        guard let move = motion.grow else { return store.closeMarkUp() }
+        settled = false
+        Task {
+            // Its place in the thread isn't there until the thread is.
+            if joins, let id = marking.file?.id { for _ in 0..<20 where store.files.tiles[id] == nil { try? await Task.sleep(for: .milliseconds(16)) } }
+            guard way == mine else { return }
+            withAnimation(move) { open = false } completion: { if way == mine { store.closeMarkUp() } }
+        }
+    }
+}

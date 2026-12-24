@@ -62,9 +62,11 @@ extension ChatStore {
     }
 
     func detach(_ file: WaitingFile, from place: String) {
+        let was = numbers(in: place)
         keep.files[place]?.removeAll { $0.id == file.id }
         if keep.files[place]?.isEmpty == true { keep.files[place] = nil }
         drop([file])
+        renumber(place, was: was); drawMarks(in: place)
     }
 
     func drop(_ list: [WaitingFile]) {
