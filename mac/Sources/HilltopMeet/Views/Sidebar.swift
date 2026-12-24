@@ -23,7 +23,8 @@ struct Sidebar: View {
     private var collapsed: Bool { store.keep.sidebarCollapsed }
 
     var body: some View {
-        let chats = store.visibleChats
+        // The day, and not the time, so a row is drawn again only when its chat changes.
+        let chats = store.visibleChats, today = Calendar.current.startOfDay(for: store.now())
         // With no pin symbol on the icons, a line sets the pinned ones apart.
         let firstUnpinned = collapsed && chats.first?.isPinned == true ? chats.first { !$0.isPinned }?.id : nil
         VStack(spacing: 0) {
@@ -44,7 +45,7 @@ struct Sidebar: View {
                     VStack(spacing: collapsed ? 4 : 2) {
                         ForEach(chats) { chat in
                             if chat.id == firstUnpinned { Color(theme.divider).frame(width: 28, height: 1).padding(.vertical, 6) }
-                            row(chat)
+                            row(chat, today)
                                 .onTapGesture { store.show(chat.id) }
                                 .accessibilityAction { store.show(chat.id) }
                                 .contextMenu { ChatChoices(store: store, chat: chat) }
@@ -94,11 +95,11 @@ struct Sidebar: View {
         if #available(macOS 26, *), !offscreen, !solid { GlassEffectContainer(spacing: 8) { pair } } else { pair }
     }
 
-    private func row(_ chat: Chat) -> some View {
+    private func row(_ chat: Chat, _ today: Date) -> some View {
         let selected = chat.id == store.selection && !store.starting, unread = chat.isUnread
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         return Group {
-            if collapsed { ChatTile(chat: chat, behind: Color(selected ? theme.selection : theme.sidebar)) } else { ChatRow(chat: chat, selected: selected, now: store.now()) }
+            if collapsed { ChatTile(chat: chat, behind: Color(selected ? theme.selection : theme.sidebar)) } else { ChatRow(chat: chat, selected: selected, today: today) }
         }
         .background(selected ? Color(theme.selection) : .clear, in: shape)
         .overlay { if selected && listFocused { shape.strokeBorder(Color(theme.accent), lineWidth: 2) } }
@@ -160,12 +161,12 @@ struct ChatChoices: View {
 #if os(macOS)
 private struct ChatRow: View {
     @Environment(\.theme) private var theme
-    let chat: Chat, selected: Bool, now: Date
+    let chat: Chat, selected: Bool, today: Date
 
     var body: some View {
         let unread = chat.isUnread
         let separateTime = theme.type.chrome > 1.3
-        let time = Text(ChatTime.brief(chat.lastActivity, now: now)).font(theme.type.detail).foregroundStyle(Color(theme.secondary))
+        let time = Text(ChatTime.brief(chat.lastActivity, now: today)).font(theme.type.detail).foregroundStyle(Color(theme.secondary))
         HStack(spacing: 10) {
             ChatIcon(chat: chat, behind: Color(selected ? theme.selection : theme.sidebar)).compositingGroup().opacity(chat.isActive ? 1 : 0.55)
             VStack(alignment: .leading, spacing: 2) {

@@ -212,7 +212,7 @@ final class TalkScroll: NSScrollView {
     private func measure(_ i: Int, _ width: CGFloat) {
         let one = made[ids[i]] ?? { let one = Made(row(i)); made[ids[i]] = one; others = true; page.addSubview(one.host.view); return one }()
         guard one.width != width else { return }
-        one.width = width; measured.insert(ids[i])
+        one.width = width; measured.insert(ids[i]); measurements += 1
         heights[i] = whole(one.host.sizeThatFits(in: NSSize(width: width, height: 0)).height)
     }
     private func whole(_ height: CGFloat) -> CGFloat { let scale = window?.backingScaleFactor ?? 2; return (height * scale).rounded(.up) / scale }
@@ -238,6 +238,8 @@ final class TalkScroll: NSScrollView {
         if !atEnd, let r = reading, let i = index[r.id] { return (i, top + snap(r.down)) }
         return (ids.count - 1, top + room.height - heights[ids.count - 1])
     }
+    /// How often a row has been measured, for tests.
+    private(set) var measurements = 0
     /// The rows that are made, for tests.
     var rowFrames: [String: NSRect] { made.mapValues(\.host.view.frame) }
     private var start: CGFloat { tops.first ?? 0 }

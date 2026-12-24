@@ -242,6 +242,35 @@ import XCTest
         }
     }
 
+    /// Measuring a row is most of the work when a message arrives. The others still follow the window from light to dark.
+    func testOnlyRowsThatChangedAreMeasuredAgain() async throws {
+        let (store, window, source) = try await open(Self.talk(40), NSSize(width: 900, height: 600))
+        let list = try list(window), robin = try XCTUnwrap(store.selected?.members.first { $0.name == "Robin" })
+        // The rows just out of sight are made once the size has been the same for 150 ms.
+        await settle(window, still: .milliseconds(300))
+        XCTAssertGreaterThan(list.rowFrames.count, 5)
+        func measured(_ act: () async throws -> Void) async throws -> Int { let was = list.measurements; try await act(); await settle(window, still: .milliseconds(300)); return list.measurements - was }
+        let unchanged = try await measured { await store.load() }
+        XCTAssertEqual(unchanged, 0)
+        // The new one and the end, and a last look at one that came near.
+        let arrived = try await measured { try await source.say("The last corner is clean now.", as: robin, in: "kart"); await store.load() }
+        XCTAssert((2...3).contains(arrived), "\(arrived)")
+
+        func picture() throws -> [String: Data] {
+            let page = try XCTUnwrap(list.documentView)
+            return try list.rowFrames.filter { $0.key.hasPrefix("k") }.mapValues { frame in
+                let row = try XCTUnwrap(page.subviews.first { $0.frame == frame }), image = try XCTUnwrap(row.bitmapImageRepForCachingDisplay(in: row.bounds))
+                row.cacheDisplay(in: row.bounds, to: image); return try XCTUnwrap(image.tiffRepresentation)
+            }
+        }
+        window.appearance = NSAppearance(named: .aqua); await settle(window)
+        let light = try picture()
+        let turned = try await measured { window.appearance = NSAppearance(named: .darkAqua) }
+        let dark = try picture()
+        XCTAssertEqual(turned, 0)
+        for (id, was) in light { XCTAssertNotEqual(dark[id], was, "\(id) stayed light") }
+    }
+
     /// Someone says that a reply is coming, and it comes or it doesn’t. At the end there is room for it, and further up nothing moves.
     func testAReplyOnItsWayMovesNobody() async throws {
         let finch = Sample.room[1], day = Sample.now

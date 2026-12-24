@@ -29,7 +29,7 @@ struct ChatView: View {
                             }
                         }
                         .animation(motion.quick, value: empty)
-                        if chat.isActive { Composer(store: store, chat: chat) } else { Ended(store: store, chat: chat) }
+                        if chat.isActive { Composer(store: store, chat: chat.still) } else { Ended(store: store, chat: chat) }
                     }
                     .frame(maxWidth: .infinity)
                     .overlay(alignment: .top) {
@@ -55,7 +55,7 @@ struct ChatView: View {
                 .animation(motion.slide, value: store.thread == nil)
                 .clipped()
             }
-            ChatHeader(store: store, chat: chat, underHeader: !empty && underHeader, hovering: $hoveringHeader).zIndex(1)
+            ChatHeader(store: store, chat: chat.still, underHeader: !empty && underHeader, hovering: $hoveringHeader).zIndex(1)
         }
         .frame(maxWidth: .infinity).background(Color(theme.page))
         .overlay { if chat.isActive, store.thread == nil { DropArea(store: store) } }
