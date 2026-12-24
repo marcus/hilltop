@@ -497,6 +497,11 @@ func TestQRPairingAndListenAccountEvents(t *testing.T) {
 	}
 	d2 := newClientAt(t, "")
 	d2.SetName("Robin")
+	// The server forgets a code soon after it expires.
+	forgotten := proto.FormatPairing(home.URL, cryptokit.Random(proto.SecretSize))
+	if _, err := d2.RequestPairing(ctx, forgotten, PairOptions{}); err == nil || !strings.Contains(err.Error(), "This pairing code has expired") {
+		t.Fatalf("a forgotten code says %v", err)
+	}
 	done := make(chan error, 1)
 	var pairRes *SignInResult
 	go func() {

@@ -284,15 +284,17 @@ private actor RecordingRunner: CommandRunner {
         XCTAssertEqual(store.pairingStatus?.deviceName, "Sam’s iPhone")
     }
 
-    func testCreateAccountWithOptionalEmailAndSignOut() async {
+    func testAccountRecoveryEmailAndSignOut() async {
         let source = Sample.source()
         let store = ChatStore(source: source)
         await store.load()
         XCTAssertEqual(store.signInButtonTitle, "Sign In and Add 7 Chats")
 
-        let outcome = await store.createAccount(username: "sam", password: PasswordGenerator.generate(), email: "sam@example.org")
-        XCTAssertEqual(outcome, .verifyEmail("sam@example.org"))
+        let outcome = await store.createAccount(username: "sam", password: PasswordGenerator.generate())
+        XCTAssertEqual(outcome, .done)
         XCTAssertTrue(store.isSignedIn)
+        let sent = await store.startAddEmail("sam@example.org")
+        XCTAssertTrue(sent)
 
         let confirmed = await store.confirmEmail("sam@example.org", code: "123456")
         XCTAssertTrue(confirmed)
@@ -340,6 +342,18 @@ private actor RecordingRunner: CommandRunner {
         let empty = ChatStore(source: SampleSource())
         await empty.load()
         XCTAssertFalse(empty.devicesIntroduction.contains("Your chats"))
+    }
+
+    func testTheCodeOpensTheApp() {
+        let secret = String(repeating: "a", count: 43)
+        for server in ["https://chat.example.org", "http://127.0.0.1:7845"] {
+            let session = PairingSession(id: "p", url: "\(server)/pair#\(secret)", expiresAt: 0)
+            XCTAssertTrue(session.code.hasPrefix("hilltop:"))
+            XCTAssertEqual(PairingLink.extract(from: session.code), session.url)
+            // As iOS hands it over.
+            XCTAssertEqual(PairingLink.extract(from: session.code.replacingOccurrences(of: "#", with: "%23")), session.url)
+        }
+        XCTAssertEqual(ChatStore.link(in: "hilltop:https://chat.example.org/join%23\(secret)"), "https://chat.example.org/join#\(secret)")
     }
 
     func testTakenUsernameIsItsOwnOutcome() async {
@@ -427,23 +441,6 @@ private actor RecordingRunner: CommandRunner {
         XCTAssertFalse(store.isSignedIn)
         XCTAssertNil(store.activePairing)
         XCTAssertNotNil(store.removalNotice)
-    }
-
-    func testCreateAccountWithFailedEmailReturnsRecoveryOutcome() async {
-        let runner = RecordingRunner()
-        let source = CommandSource(runner: runner)
-        let store = ChatStore(source: source)
-
-        await runner.enqueue(#"{"signed_in":true,"account_id":"acc1","username":"sam","home_server":"https://chat.example.org","device_id":"d1","device_name":"Mac","device_kind":"mac"}"#)
-        await runner.enqueue(#"{"devices":[],"devices_rev":1}"#)
-        await runner.enqueue(#"{"enabled":true}"#)
-        await runner.enqueue(#"{"error":{"code":"bad_email","message":"That email address doesn’t look right."}}"#)
-
-        let outcome = await store.createAccount(username: "sam", password: "secret-password", email: "bad@")
-        XCTAssertEqual(outcome, .accountCreatedEmailFailed(email: "bad@", message: "That email address doesn’t look right."))
-        XCTAssertTrue(store.isSignedIn)
-        XCTAssertEqual(store.accountProblem, "That email address doesn’t look right.")
-        XCTAssertFalse(store.accountBusy)
     }
 
     func testPairingJoinCancellationAndReentrancyGuard() async {

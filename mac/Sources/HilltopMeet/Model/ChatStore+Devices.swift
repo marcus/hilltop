@@ -9,9 +9,6 @@ public enum ArrivalMode: Equatable, Sendable {
 
 public enum CreateAccountOutcome: Equatable, Sendable {
     case done
-    case verifyEmail(String)
-    case emailUnavailable(String)
-    case accountCreatedEmailFailed(email: String, message: String)
     case usernameTaken
     case failed(String)
 }
@@ -41,7 +38,7 @@ extension ChatStore {
         if chats.isEmpty { return "Use Hilltop on your Mac and iPhone with the same chats." }
         // A chat opened elsewhere with a link of its own is there too.
         let only = chats.contains { $0.onOtherDevice == true } ? "Your chats are kept on this \(Self.here)." : "Your chats are only on this \(Self.here)."
-        return only + " Create an account to have them on your other devices too."
+        return only + " Add a device to have them there too."
     }
 
     /// The list can be out of date while this device is offline, so it isn’t called the only one then.
@@ -51,6 +48,17 @@ extension ChatStore {
             ? "Your chats stay on your other devices and are removed from this \(Self.here)."
             : "This is your only device. You’ll need your password to get these chats back."
     }
+
+    /// What a username and password are for, where someone chooses them.
+    public var whyAnAccount: String { "Choose a username and password. You only do this once, and they bring your chats back if you lose this \(Self.here)." }
+
+    /// Under the code. An iPhone’s own camera opens Hilltop with it, whatever is open there.
+    public var howToAddDevice: String {
+        "With Hilltop on your iPhone or iPad, point its camera at this code.\nOn a Mac, choose I Already Use Hilltop, or sign in as @\(account.username ?? "") in Settings\u{A0}→ Devices."
+    }
+
+    /// On the device that has no code to show.
+    public static let whereTheCodeIs = "The code is on your other device, in Settings\u{A0}→ Devices\u{A0}→ Add\u{A0}a\u{A0}Device."
 
     public static let stillSignedIn = "Still signed in on another device? Choose Settings\u{A0}→ Devices\u{A0}→ Add\u{A0}a\u{A0}Device there."
 
@@ -140,10 +148,9 @@ extension ChatStore {
 
     // MARK: Creating an account, signing in, signing out
 
-    public func createAccount(username: String, password: String, server: String = "", email: String = "") async -> CreateAccountOutcome {
+    public func createAccount(username: String, password: String, server: String = "") async -> CreateAccountOutcome {
         guard !accountBusy else { return .failed(accountProblem ?? "Please wait for the current step to finish.") }
         let trimmedUser = username.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedServer = server.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedUser.isEmpty else {
             let msg = "Choose a username."
@@ -174,19 +181,6 @@ extension ChatStore {
             }
             await refreshDevices()
             await refreshEmailStatus()
-            if !trimmedEmail.isEmpty {
-                do {
-                    try await source.addEmail(trimmedEmail)
-                    return .verifyEmail(trimmedEmail.lowercased())
-                } catch {
-                    let problem = ChatProblem.of(error)
-                    if problem.code == "email_unavailable" {
-                        return .emailUnavailable("Your account is ready, though this server doesn’t have email recovery turned on.")
-                    }
-                    accountProblem = problem.message
-                    return .accountCreatedEmailFailed(email: trimmedEmail, message: problem.message)
-                }
-            }
             return .done
         } catch {
             let problem = ChatProblem.of(error)

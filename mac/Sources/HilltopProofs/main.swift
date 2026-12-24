@@ -118,15 +118,9 @@ import SwiftUI
     await signedIn.refreshDevices()
     await signedIn.refreshEmailStatus()
 
-    // 3. Create Account sheet
-    try await shoot(CreateAccountSheet(store: signedOut, close: {}).modifier(Themed()), "devices-create-account", to: out, size: NSSize(width: 420, height: 470))
-
-    // 3b. The name is taken, with Sign In beside it, then what Sign In opens
-    let taken = await store(Sample.source())
-    taken.accountProblem = "That username is already taken."
-    let nameTaken = CreateAccountSheet(store: taken, username: "robin", usernameTaken: true, close: {}).modifier(Themed())
-    try await shoot(nameTaken, "devices-username-taken", to: out, size: NSSize(width: 420, height: 500))
-    try await shoot(nameTaken.dynamicTypeSize(.accessibility3), "devices-username-taken-large-text", to: out, size: NSSize(width: 640, height: 860))
+    // 3. Add a Device without an account: a username and password once, then a name that is taken, then Sign In
+    try await shoot(AddDeviceSheet(store: signedOut, close: {}).modifier(Themed()), "devices-add-new", to: out, size: NSSize(width: 420, height: 440))
+    try await shoot(AddDeviceSheet(store: signedOut, close: {}).modifier(Themed()).dynamicTypeSize(.accessibility3), "devices-add-new-large-text", to: out, size: NSSize(width: 640, height: 640))
     try await shoot(SignInSheet(store: signedOut, username: "robin", close: {}).modifier(Themed()), "devices-sign-in-filled", to: out, size: NSSize(width: 420, height: 390))
 
     // 4. Sign In (merge existing chats) sheet

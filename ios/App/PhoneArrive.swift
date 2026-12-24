@@ -162,7 +162,7 @@ private struct Start: View {
                     store.arrivalMode = .menu
                 } label: {
                     // Inside the button, so all of it takes a tap.
-                    Text("I Already Use Hilltop").font(.secondaryText.weight(.medium)).frame(minHeight: 44).contentShape(Rectangle())
+                    Text("I Already Use Hilltop").font(.button).frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
             }
@@ -282,6 +282,7 @@ private struct PhoneAlreadyUse: View {
                             .buttonStyle(.plain)
                         }
                     } else {
+                        Text(ChatStore.whereTheCodeIs).font(.secondaryText).foregroundStyle(Color(theme.secondary)).multilineTextAlignment(.center)
                         PhoneQRScanner { scanned in pair(with: scanned) }
                         Entry(label: "Paste pairing link", text: $pairingInput)
                             .textContentType(.URL)

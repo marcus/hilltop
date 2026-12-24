@@ -76,7 +76,6 @@ final class PrintableTests: XCTestCase {
         check(try await one.read(thread: "m0", in: "c1", to: 1), "read a thread")
         check(try await source(message).send("x", to: "c1", replyingTo: "m0", alsoToChat: true), "send")
         check(try await source(link).invite(to: "c1", sharingEverything: false), "invite")
-        check(try await source(link).deviceLink(for: "c1"), "deviceLink")
         check(try await source("[\(link)]").links(in: "c1"), "links")
         let looked = try await source(invitation).look(at: "x")
         check(looked, "look")

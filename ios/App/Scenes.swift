@@ -82,7 +82,6 @@ enum Scenes {
                 }
             case "join": store.keep.name = "Sam"; await store.open(link: Sample.link)
             case "device-link-join": await store.open(link: Sample.deviceLink)
-            case "device-link": store.show("kart"); _ = await store.makeDeviceLink(for: "kart"); store.showsInfo = true
             case "duplicate-names": store.show("dup")
             case "link-used", "link-used-chats": await source.use(link: Sample.link); await store.open(link: Sample.link)
             case "settings-name-taken", "settings-name-taken-signin": await source.take(username: "robin")
