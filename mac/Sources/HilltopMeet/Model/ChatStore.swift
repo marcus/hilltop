@@ -27,6 +27,11 @@ public final class ChatStore {
     public private(set) var newFrom: [String: Int64] = [:]
     /// How often something was sent from here, in each chat and thread.
     private(set) var sends: [String: Int] = [:]
+    /// Page Up and the like, pressed in a message box. They are for the conversation above it, by `place`.
+    enum Turn { case up, down, start, end }
+    struct Turned: Equatable { let way: Turn, count: Int }
+    private(set) var turns: [String: Turned] = [:]
+    func turn(_ way: Turn, in place: String) { turns[place] = Turned(way: way, count: (turns[place]?.count ?? 0) + 1) }
     /// The first messages of threads with something new for you, in chats you have looked at.
     var unreadThreads: [Chat.ID: [Message]] = [:]
     public private(set) var links: [Chat.ID: [InviteLink]] = [:]
@@ -139,9 +144,14 @@ public final class ChatStore {
     private var reloadAgain: Set<Chat.ID> = []
     /// The conversations that are scrolled up, by `place`. Only the view knows: when you come straight back, it can be the one you left, where you left it.
     @ObservationIgnored private var scrolledUp: Set<String> = []
-    /// A message you were reading further up, and the point of the screen it was at, from 0 at the top to 1 at the bottom.
-    struct Reading: Equatable { let message: Message.ID, at: CGFloat }
-    /// Where you were reading in the open chat and its thread, by `place`. An iPad draws both again when its window gets another layout, and they go on from here.
+    /// A message you were reading further up, and where on the screen it was. On an iPhone that is a point from 0 at the top to 1 at the bottom,
+    /// because the screen turns. On the Mac it is how far down the message starts.
+    struct Reading: Equatable {
+        let message: Message.ID, at: CGFloat
+        /// How tall the message was there, in how wide a window and with what size of text. Only the Mac needs them, to find the same line again.
+        var height: CGFloat = 0, width: CGFloat = 0, text: CGFloat = 0
+    }
+    /// Where you were reading, by `place`. A chat you come back to goes on from here, and so does an iPad whose window gets another layout. Nothing for one that was at its end.
     @ObservationIgnored var readingAt: [String: Reading] = [:]
     var atBottom: Bool { selection.map { !scrolledUp.contains($0) } ?? true }
     var threadAtBottom: Bool { openPlace.map { !scrolledUp.contains($0) } ?? true }
@@ -156,7 +166,7 @@ public final class ChatStore {
     // a local placeholder to the command's answer, never across chat switches.
     @ObservationIgnored private(set) var arrival: (id: Message.ID, at: ContinuousClock.Instant)?
     @ObservationIgnored private var lastDelivery: ContinuousClock.Instant?
-    static let page = 100
+    nonisolated static let page = 100
 
     public init(source: ChatSource, file: URL? = nil) {
         self.source = source; self.file = file; files = FileShelf(source: source)
@@ -303,7 +313,7 @@ public final class ChatStore {
         messages = [:]
         hasEarlier = [:]
         newFrom = [:]
-        sends = [:]
+        sends = [:]; readingAt = [:]
         unreadThreads = [:]
         links = [:]
         attention = [:]
@@ -502,15 +512,16 @@ public final class ChatStore {
             do {
                 let fresh = try await source.messages(id, thread: thread, before: nil, limit: Self.page)
                 // A thread's first message leads, however many replies there are between it and the newest.
-                let lead = thread == nil ? [] : Array(fresh.prefix(1)), page = fresh.dropFirst(lead.count)
-                let now = (messages[place] ?? []).filter { $0.id != lead.first?.id }, first = page.compactMap(\.pos).min() ?? 0
+                let lead = thread == nil ? [] : Array(fresh.prefix(1)), page = fresh.dropFirst(lead.count), first = page.compactMap(\.pos).min() ?? 0
+                let since = fresh.count >= Self.page ? try await sinceReading(place, page, first) : nil
+                let now = (messages[place] ?? []).filter { $0.id != lead.first?.id }
                 // Earlier pages stay, as long as they still meet the newest one.
                 let meets = now.contains { ($0.pos ?? -1) >= first }
-                let earlier = fresh.count >= Self.page && meets ? now.filter { ($0.pos ?? .max) < first } : []
+                let earlier = since?.messages ?? (fresh.count >= Self.page && meets ? now.filter { ($0.pos ?? .max) < first } : [])
                 // Words on their way out stay until the command returns them.
                 let freshIDs = Set(lead.map(\.id) + page.map(\.id))
                 messages[place] = lead + earlier + page + now.filter { $0.isPlaceholder && !freshIDs.contains($0.id) }
-                if earlier.isEmpty { hasEarlier[place] = fresh.count >= Self.page }
+                if let since { hasEarlier[place] = since.more } else if earlier.isEmpty { hasEarlier[place] = fresh.count >= Self.page }
                 if thread != nil { told[place] = fresh.compactMap(\.pos).max() }
                 for old in now where old.isPlaceholder && freshIDs.contains(old.id) {
                     if let real = messages[place]?.first(where: { $0.id == old.id }) {
@@ -532,18 +543,35 @@ public final class ChatStore {
         if thread == nil { await refreshThreads(id) }
     }
 
-    func loadEarlier(_ place: String) async {
+    /// More may have been said than fits in a page since you were reading here. This is all of it from where you were, or that place would be gone.
+    /// Nil when it is in the newest page, or in what is here and meets that. A place too far back is let go of.
+    private func sinceReading(_ place: String, _ page: ArraySlice<Message>, _ first: Int64) async throws -> (messages: [Message], more: Bool)? {
+        let (id, thread) = Self.parts(place), here = messages[place] ?? []
+        guard let reading = readingAt[place]?.message, reading != thread, !page.contains(where: { $0.id == reading }),
+              !here.contains(where: { $0.id == reading }) || !here.contains(where: { $0.id != thread && $0.pos ?? -1 >= first }) else { return nil }
+        var found: [Message] = [], more = true
+        for _ in 0..<5 where more {
+            let next = try await source.messages(id, thread: thread, before: found.first?.pos ?? first, limit: Self.page)
+            more = next.count >= Self.page
+            found = next.filter { $0.id != thread } + found
+            if found.contains(where: { $0.id == reading }) { return (found, more) }
+        }
+        if readingAt[place]?.message == reading { readingAt[place] = nil }
+        return nil
+    }
+
+    func loadEarlier(_ place: String, _ limit: Int = page) async {
         let (id, thread) = Self.parts(place), lead = thread == nil ? 0 : 1
         guard let first = messages[place]?.dropFirst(lead).first(where: { $0.pos != nil })?.pos,
-              let page = try? await source.messages(id, thread: thread, before: first, limit: Self.page),
+              let page = try? await source.messages(id, thread: thread, before: first, limit: limit),
               !Task.isCancelled, id == selection, let now = messages[place] else { return }
         let known = Set(now.map(\.id))
         messages[place] = now.prefix(lead) + page.filter { !known.contains($0.id) } + now.dropFirst(lead)
-        hasEarlier[place] = page.count == Self.page
+        hasEarlier[place] = page.count == limit
     }
 
     private func opened() {
-        readingAt = [:]; if restsOnList { writing = nil }
+        if restsOnList { writing = nil }
         problem = nil; adding = nil; viewing = nil; choosing = nil
         if let late = selection.flatMap({ files.untold.removeValue(forKey: $0) }) { problem = late.why; problemThread = late.thread }
         arrival = nil; lastDelivery = nil
@@ -551,7 +579,7 @@ public final class ChatStore {
         starting = false
         keep.selection = id
         if let chat = selected, let me = chat.me, chat.unread > 0 { newFrom[id] = me.readTo } else { newFrom[id] = nil }
-        if thread != nil { showsInfo = false; enter() } else if showsInfo { refreshLinks(); refreshAttention() }
+        if thread != nil { showsInfo = false; enter(again: true) } else if showsInfo { refreshLinks(); refreshAttention() }
         if messages[id] == nil || newFrom[id] != nil { Task { await reload(id) } } else { markRead() }
     }
 
@@ -578,9 +606,11 @@ public final class ChatStore {
     /// What Esc does in a message box.
     func closePanel() { closeThread(); showsInfo = false }
 
-    private func enter() {
+    /// A thread you open starts at its newest reply. One that comes back with its chat is where you left it.
+    private func enter(again: Bool = false) {
         guard let place = openPlace, let chat = selection else { return }
-        newFrom[place] = nil; readingAt[place] = nil; entering = place; choosing = nil
+        if !again { readingAt[place] = nil }
+        newFrom[place] = nil; entering = place; choosing = nil
         // The message you point at is there at once.
         if messages[place] == nil, let first = messages[chat]?.first(where: { $0.id == thread }) { messages[place] = [first] }
         Task { await reload(place) }
@@ -594,6 +624,8 @@ public final class ChatStore {
         showsInfo = false
         adding = nil
         viewing = nil
+        // You asked for what was just said, and not for where you were.
+        if selection != id { readingAt[id] = nil; scrolledUp.remove(id) }
         show(id)
         if let thread { openThread(thread) } else { closeThread() }
     }

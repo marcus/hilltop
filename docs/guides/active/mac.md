@@ -63,6 +63,7 @@ Run this way, Hilltop has no icon, notifications or links, and your installed co
 | In a large picture | ← and → for the others, ⌘S to save, Esc or Space to close |
 | Reply to the latest message in a thread, then step back to earlier ones | ⌘R, again |
 | Open the next thread with new replies | ⇧⌘T |
+| Move through the conversation | Page Up, Page Down, Home, End, also from the message box |
 | Mention | @ and a name, then Return |
 | Invite someone, bring an agent | ⇧⌘I, ⇧⌘B |
 | Chat info | ⌥⌘I |
