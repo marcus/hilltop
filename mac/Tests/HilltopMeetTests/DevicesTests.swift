@@ -284,15 +284,17 @@ private actor RecordingRunner: CommandRunner {
         XCTAssertEqual(store.pairingStatus?.deviceName, "Sam’s iPhone")
     }
 
-    func testCreateAccountWithOptionalEmailAndSignOut() async {
+    func testAccountRecoveryEmailAndSignOut() async {
         let source = Sample.source()
         let store = ChatStore(source: source)
         await store.load()
         XCTAssertEqual(store.signInButtonTitle, "Sign In and Add 7 Chats")
 
-        let outcome = await store.createAccount(username: "sam", password: PasswordGenerator.generate(), email: "sam@example.org")
-        XCTAssertEqual(outcome, .verifyEmail("sam@example.org"))
+        let outcome = await store.createAccount(username: "sam", password: PasswordGenerator.generate())
+        XCTAssertEqual(outcome, .done)
         XCTAssertTrue(store.isSignedIn)
+        let sent = await store.startAddEmail("sam@example.org")
+        XCTAssertTrue(sent)
 
         let confirmed = await store.confirmEmail("sam@example.org", code: "123456")
         XCTAssertTrue(confirmed)
@@ -340,6 +342,18 @@ private actor RecordingRunner: CommandRunner {
         let empty = ChatStore(source: SampleSource())
         await empty.load()
         XCTAssertFalse(empty.devicesIntroduction.contains("Your chats"))
+    }
+
+    func testTheCodeOpensTheApp() {
+        let secret = String(repeating: "a", count: 43)
+        for server in ["https://chat.example.org", "http://127.0.0.1:7845"] {
+            let session = PairingSession(id: "p", url: "\(server)/pair#\(secret)", expiresAt: 0)
+            XCTAssertTrue(session.code.hasPrefix("hilltop:"))
+            XCTAssertEqual(PairingLink.extract(from: session.code), session.url)
+            // As iOS hands it over.
+            XCTAssertEqual(PairingLink.extract(from: session.code.replacingOccurrences(of: "#", with: "%23")), session.url)
+        }
+        XCTAssertEqual(ChatStore.link(in: "hilltop:https://chat.example.org/join%23\(secret)"), "https://chat.example.org/join#\(secret)")
     }
 
     func testTakenUsernameIsItsOwnOutcome() async {
@@ -394,7 +408,7 @@ private actor RecordingRunner: CommandRunner {
 
     // MARK: - Round 1 Regression Tests
 
-    func testPairingExpiryClearsSessionAndStopsPolling() async {
+    func testAnExpiredCodeMakesWayForANewOne() async {
         let runner = RecordingRunner()
         let source = CommandSource(runner: runner)
         let store = ChatStore(source: source)
@@ -403,21 +417,22 @@ private actor RecordingRunner: CommandRunner {
         store.pairingStatus = PairingStatus(id: "pair-exp", state: "waiting", expiresAt: 1000)
 
         await runner.enqueue(#"{"error":{"code":"pairing_expired","message":"This pairing code expired. Start a new one."}}"#)
+        await runner.enqueue(#"{"id":"pair-new","url":"https://chat.example.org/pair#new","expires_at":2000}"#)
         await store.pollPairingStatus(id: "pair-exp")
 
-        XCTAssertNil(store.activePairing)
-        XCTAssertNil(store.pairingStatus)
-        XCTAssertEqual(store.accountProblem, "This pairing code expired. Start a new one.")
+        XCTAssertEqual(store.activePairing?.id, "pair-new")
+        XCTAssertEqual(store.pairingStatus?.state, "waiting")
+        XCTAssertNil(store.accountProblem)
 
-        // Also handles not_found
-        store.accountProblem = nil
+        // Also handles not_found, and says so when there is no new code to show
         store.activePairing = PairingSession(id: "pair-nf", url: "https://chat.example.org/pair#" + String(repeating: "b", count: 43), expiresAt: 1000)
         store.pairingStatus = PairingStatus(id: "pair-nf", state: "waiting", expiresAt: 1000)
         await runner.enqueue(#"{"error":{"code":"not_found","message":"Pairing session not found."}}"#)
+        await runner.enqueue(#"{"error":{"code":"offline","message":"Hilltop could not reach the server."}}"#)
         await store.pollPairingStatus(id: "pair-nf")
         XCTAssertNil(store.activePairing)
         XCTAssertNil(store.pairingStatus)
-        XCTAssertEqual(store.accountProblem, "Pairing session not found.")
+        XCTAssertEqual(store.accountProblem, "Hilltop could not reach the server.")
 
         // Also handles device_removed
         await runner.enqueue(#"{"error":{"code":"device_removed","message":"Device removed."}}"#)
@@ -427,23 +442,6 @@ private actor RecordingRunner: CommandRunner {
         XCTAssertFalse(store.isSignedIn)
         XCTAssertNil(store.activePairing)
         XCTAssertNotNil(store.removalNotice)
-    }
-
-    func testCreateAccountWithFailedEmailReturnsRecoveryOutcome() async {
-        let runner = RecordingRunner()
-        let source = CommandSource(runner: runner)
-        let store = ChatStore(source: source)
-
-        await runner.enqueue(#"{"signed_in":true,"account_id":"acc1","username":"sam","home_server":"https://chat.example.org","device_id":"d1","device_name":"Mac","device_kind":"mac"}"#)
-        await runner.enqueue(#"{"devices":[],"devices_rev":1}"#)
-        await runner.enqueue(#"{"enabled":true}"#)
-        await runner.enqueue(#"{"error":{"code":"bad_email","message":"That email address doesn’t look right."}}"#)
-
-        let outcome = await store.createAccount(username: "sam", password: "secret-password", email: "bad@")
-        XCTAssertEqual(outcome, .accountCreatedEmailFailed(email: "bad@", message: "That email address doesn’t look right."))
-        XCTAssertTrue(store.isSignedIn)
-        XCTAssertEqual(store.accountProblem, "That email address doesn’t look right.")
-        XCTAssertFalse(store.accountBusy)
     }
 
     func testPairingJoinCancellationAndReentrancyGuard() async {

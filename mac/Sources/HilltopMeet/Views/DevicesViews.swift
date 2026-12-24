@@ -8,7 +8,6 @@ struct DevicesPage: View {
     @Bindable var store: ChatStore
 
     enum SheetKind: Identifiable, Equatable {
-        case createAccount
         case signIn
         case addDevice
         case removeDevice(DeviceInfo)
@@ -18,7 +17,6 @@ struct DevicesPage: View {
 
         var id: String {
             switch self {
-            case .createAccount: "createAccount"
             case .signIn: "signIn"
             case .addDevice: "addDevice"
             case .removeDevice(let d): "remove-\(d.id)"
@@ -39,8 +37,6 @@ struct DevicesPage: View {
         .sheet(item: $sheet) { kind in
             Group {
                 switch kind {
-                case .createAccount:
-                    CreateAccountSheet(store: store) { sheet = nil }
                 case .signIn:
                     SignInSheet(store: store) { sheet = nil }
                 case .addDevice:
@@ -92,8 +88,9 @@ struct DevicesPage: View {
         Text(store.devicesIntroduction)
             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
         HStack(spacing: 12) {
-            Button("Sign In") { open(.signIn) }
-            Button("Create Account") { open(.createAccount) }.buttonStyle(SettingsButton(primary: true))
+            // With chats here, taking them further comes first. Without any, they are probably on another device.
+            Button("Sign In") { open(.signIn) }.buttonStyle(SettingsButton(primary: store.chats.isEmpty))
+            Button("Add a Device") { open(.addDevice) }.buttonStyle(SettingsButton(primary: !store.chats.isEmpty))
         }
         .padding(.top, 16)
         problem
@@ -248,174 +245,65 @@ struct MacRoundedInput: View {
     }
 }
 
-// MARK: - Create Account Sheet
+// MARK: - Username and Password, Once
 
-public struct CreateAccountSheet: View {
+/// The first step of **Add a Device** without an account.
+private struct ChooseUsername: View {
     @Environment(\.theme) private var theme
     @Bindable var store: ChatStore
+    @Binding var username: String
+    let signIn: () -> Void
     let close: () -> Void
 
-    @State private var username: String
     @State private var password = ""
     @State private var revealPassword = false
-    @State private var email = ""
-    @State private var verificationEmail: String?
-    @State private var emailNeedsRetry = false
-    @State private var code = ""
-    @State private var unavailableNote: String?
-    @State private var usernameTaken: Bool
-    @State private var signingIn = false
+    @State private var taken = false
 
-    public init(store: ChatStore, username: String = "", usernameTaken: Bool = false, close: @escaping () -> Void) {
-        self.store = store
-        self.close = close
-        _username = State(initialValue: username)
-        _usernameTaken = State(initialValue: usernameTaken)
-    }
+    private var ready: Bool { !store.accountBusy && !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty }
 
-    public var body: some View {
-        if signingIn { SignInSheet(store: store, username: username, close: close) } else { creating }
-    }
-
-    private var creating: some View {
+    var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack {
-                Text(verificationEmail != nil ? "Confirm Email" : emailNeedsRetry ? "Recovery Email" : "Create Account")
-                    .font(theme.type.panelTitle)
-                    .foregroundStyle(Color(theme.ink))
+                Text("Add a Device").font(theme.type.panelTitle).foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader)
                 Spacer()
-                ToolButton("Close", symbol: "xmark", action: close)
-                    .keyboardShortcut(.cancelAction)
+                ToolButton("Close", symbol: "xmark", action: close).keyboardShortcut(.cancelAction)
             }
-
-            if let unavailableNote {
-                Text(unavailableNote)
-                    .font(theme.type.control)
-                    .foregroundStyle(Color(theme.secondary))
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack {
-                    Spacer()
-                    Button("Done", action: close)
-                        .buttonStyle(ActionButton(primary: true))
-                        .keyboardShortcut(.defaultAction)
-                }
-            } else if let pending = verificationEmail {
-                Text("Enter the 6\u{2011}digit code sent to \(pending).")
-                    .font(theme.type.control)
-                    .foregroundStyle(Color(theme.secondary))
-                    .fixedSize(horizontal: false, vertical: true)
-                MacRoundedInput(label: "6\u{2011}digit code", text: $code, contentType: .oneTimeCode)
-                if let problem = store.accountProblem {
-                    Text(problem)
-                        .font(theme.type.secondaryText)
-                        .foregroundStyle(Color(theme.alert))
-                }
-                HStack(spacing: 12) {
-                    Button("Skip for Now", action: close)
-                        .buttonStyle(ActionButton(primary: false))
-                    Spacer()
-                    Button(store.accountBusy ? "Checking…" : "Confirm Email") {
-                        Task {
-                            if await store.confirmEmail(pending, code: code) { close() }
-                        }
-                    }
-                    .buttonStyle(ActionButton(primary: true))
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(store.accountBusy || code.trimmingCharacters(in: .whitespacesAndNewlines).count != 6)
-                }
-            } else if emailNeedsRetry {
-                Text("Your account is ready. Fix your email below to add recovery, or skip for now.")
-                    .font(theme.type.control)
-                    .foregroundStyle(Color(theme.secondary))
-                    .fixedSize(horizontal: false, vertical: true)
+            Text(store.whyAnAccount).font(theme.type.control).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Recovery Email").font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(theme.secondary))
-                    MacRoundedInput(label: "robin@example.org", text: $email, contentType: .emailAddress)
-                }
-                if let problem = store.accountProblem {
-                    Text(problem)
-                        .font(theme.type.secondaryText)
-                        .foregroundStyle(Color(theme.alert))
-                }
-                HStack(spacing: 12) {
-                    Button("Skip for Now", action: close)
-                        .buttonStyle(ActionButton(primary: false))
-                    Spacer()
-                    Button(store.accountBusy ? "Sending…" : "Send Code") {
-                        Task {
-                            if await store.startAddEmail(email) {
-                                emailNeedsRetry = false
-                                verificationEmail = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                            }
-                        }
-                    }
-                    .buttonStyle(ActionButton(primary: true))
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(store.accountBusy || !email.trimmingCharacters(in: .whitespacesAndNewlines).contains("@"))
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Username").font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(theme.secondary))
-                        MacRoundedInput(label: "robin", text: $username, contentType: .username)
-                            .onChange(of: username) { usernameTaken = false; store.accountProblem = nil }
-                        // Under the name it is about, and gone as soon as you change it.
-                        if usernameTaken, let problem = store.accountProblem {
-                            HStack(spacing: 8) {
-                                Text(problem).font(theme.type.secondaryText).foregroundStyle(Color(theme.alert)).fixedSize(horizontal: false, vertical: true)
-                                Button("Sign In") { store.accountProblem = nil; signingIn = true }
-                                    .buttonStyle(.plain).font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(theme.accent))
-                            }
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Password").font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(theme.secondary))
-                        MacPasswordField(label: "Password", text: $password, revealed: $revealPassword, contentType: .newPassword, onGenerate: {})
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Email (optional)").font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(theme.secondary))
-                        MacRoundedInput(label: "robin@example.org", text: $email, contentType: .emailAddress)
-                        Text("Add an email to recover your chats if you forget your password. Skip it if you only want your devices and password to hold the key.")
-                            .font(theme.type.secondaryText)
-                            .foregroundStyle(Color(theme.secondary))
-                            .fixedSize(horizontal: false, vertical: true)
+                    label("Username")
+                    MacRoundedInput(label: "robin", text: $username, contentType: .username)
+                        .onChange(of: username) { taken = false; store.accountProblem = nil }
+                    // The same place says that a name is taken, so nothing moves.
+                    HStack(spacing: 8) {
+                        Text(taken ? store.accountProblem ?? "" : "Already have one?")
+                            .font(theme.type.secondaryText).foregroundStyle(Color(taken ? theme.alert : theme.secondary)).fixedSize(horizontal: false, vertical: true)
+                        Button("Sign In", action: signIn).buttonStyle(.plain).font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(theme.accent))
                     }
                 }
-
-                if !usernameTaken, let problem = store.accountProblem {
-                    Text(problem)
-                        .font(theme.type.secondaryText)
-                        .foregroundStyle(Color(theme.alert))
+                VStack(alignment: .leading, spacing: 8) {
+                    label("Password")
+                    MacPasswordField(label: "Password", text: $password, revealed: $revealPassword, contentType: .newPassword, onGenerate: {})
                 }
-
-                HStack(spacing: 12) {
-                    Button("Cancel", action: close)
-                        .buttonStyle(ActionButton(primary: false))
-                    Spacer()
-                    Button(store.accountBusy ? "Creating…" : "Create Account") {
-                        Task {
-                            switch await store.createAccount(username: username, password: password, email: email) {
-                            case .done: close()
-                            case .verifyEmail(let address): verificationEmail = address
-                            case .emailUnavailable(let note): unavailableNote = note
-                            case .accountCreatedEmailFailed(let address, _):
-                                email = address
-                                emailNeedsRetry = true
-                            case .usernameTaken: usernameTaken = true
-                            case .failed: break
-                            }
-                        }
-                    }
-                    .buttonStyle(ActionButton(primary: true))
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(store.accountBusy || username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.isEmpty)
+            }
+            if !taken, let problem = store.accountProblem {
+                Text(problem).font(theme.type.secondaryText).foregroundStyle(Color(theme.alert)).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 12) {
+                Button("Cancel", action: close).buttonStyle(ActionButton(primary: false))
+                Spacer()
+                Button(store.accountBusy ? "One Moment…" : "Continue") {
+                    Task { taken = await store.createAccount(username: username, password: password) == .usernameTaken }
                 }
+                .buttonStyle(ActionButton(primary: true)).keyboardShortcut(.defaultAction).disabled(!ready)
             }
         }
         .padding(24)
         .frame(width: theme.type.sheetWidth)
         .background(Color(theme.page))
     }
+
+    private func label(_ words: String) -> some View { Text(words).font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(theme.secondary)) }
 }
 
 // MARK: - Sign In Sheet (from Settings on a device that already has chats)
@@ -508,7 +396,7 @@ public struct SignInSheet: View {
                             }
                             .padding(.vertical, 8)
                         } else {
-                            Text("Open Settings → Devices → Add a Device on your other device, then paste the pairing link here.")
+                            Text(ChatStore.whereTheCodeIs + " Copy its link and paste it here.")
                                 .font(theme.type.secondaryText)
                                 .foregroundStyle(Color(theme.secondary))
                                 .fixedSize(horizontal: false, vertical: true)
@@ -550,6 +438,7 @@ public struct SignInSheet: View {
         }
         .onDisappear {
             store.cancelPairingJoin()
+            store.accountProblem = nil
         }
     }
 
@@ -571,7 +460,7 @@ public struct SignInSheet: View {
     }
 }
 
-// MARK: - Add a Device Sheet (QR Code + Approval)
+// MARK: - Add a Device Sheet (Username and Password Once, then QR Code + Approval)
 
 public struct AddDeviceSheet: View {
     @Environment(\.theme) private var theme
@@ -580,13 +469,49 @@ public struct AddDeviceSheet: View {
 
     @State private var copied = false
     @State private var startedHere = false
+    @State private var username: String
+    @State private var signingIn = false
 
-    public init(store: ChatStore, close: @escaping () -> Void) {
+    public init(store: ChatStore, username: String = "", close: @escaping () -> Void) {
         self.store = store
         self.close = close
+        _username = State(initialValue: username)
     }
 
     public var body: some View {
+        Group {
+            if signingIn {
+                SignInSheet(store: store, username: username, close: close)
+            } else if store.isSignedIn {
+                code
+            } else {
+                ChooseUsername(store: store, username: $username, signIn: { store.accountProblem = nil; signingIn = true }, close: close)
+            }
+        }
+        .task(id: store.isSignedIn) {
+            // Signing in brings the devices you already have, so the sheet closes instead.
+            guard store.isSignedIn, !signingIn else { return }
+            while store.accountBusy, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+            if store.activePairing == nil {
+                startedHere = true
+                _ = await store.startPairing()
+            }
+            while !Task.isCancelled {
+                if let id = store.activePairing?.id, store.pairingStatus?.state == "waiting" {
+                    await store.pollPairingStatus(id: id)
+                }
+                try? await Task.sleep(for: .seconds(1.5))
+            }
+        }
+        .onChange(of: store.activePairing?.id) { copied = false }
+        .onDisappear {
+            if startedHere {
+                store.cancelPairing()
+            }
+        }
+    }
+
+    private var code: some View {
         VStack(spacing: 20) {
             HStack {
                 Text("Add a Device")
@@ -635,8 +560,8 @@ public struct AddDeviceSheet: View {
                 .padding(.vertical, 12)
             } else if let session = store.activePairing {
                 VStack(spacing: 16) {
-                    QRCodeView(text: session.url, size: 188)
-                    Text("On your other device, choose I Already Use Hilltop, then scan this code or paste the pairing link.")
+                    QRCodeView(text: session.code, size: 188)
+                    Text(store.howToAddDevice)
                         .font(theme.type.secondaryText)
                         .foregroundStyle(Color(theme.secondary))
                         .multilineTextAlignment(.center)
@@ -676,23 +601,6 @@ public struct AddDeviceSheet: View {
         .padding(24)
         .frame(width: theme.type.sheetWidth)
         .background(Color(theme.page))
-        .task {
-            if store.activePairing == nil {
-                startedHere = true
-                _ = await store.startPairing()
-            }
-            while !Task.isCancelled {
-                if let id = store.activePairing?.id, store.pairingStatus?.state == "waiting" {
-                    await store.pollPairingStatus(id: id)
-                }
-                try? await Task.sleep(for: .seconds(1.5))
-            }
-        }
-        .onDisappear {
-            if startedHere {
-                store.cancelPairing()
-            }
-        }
     }
 }
 

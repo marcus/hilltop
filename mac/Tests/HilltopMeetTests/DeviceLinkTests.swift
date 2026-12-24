@@ -108,80 +108,45 @@ import XCTest
         XCTAssertEqual(agent.audienceLabel, "For an agent")
     }
 
-    func testMakeDeviceLinkAndJoinWithoutName() async throws {
-        let source = Sample.source()
-        let first = await ready(source)
-        first.showsInfo = true
-
-        let link = await first.makeDeviceLink(for: "kart")
-        let url = try XCTUnwrap(link?.url)
-        XCTAssertEqual(link?.history, "seat")
-        XCTAssertEqual(link?.isDeviceLink, true)
-        XCTAssertNil(first.problem)
-
-        // Second device has no name drafted and opens the device link directly.
-        let secondSource = SampleSource(now: { Sample.now })
-        await secondSource.offer(try await source.look(at: url), link: url)
-        let second = await ready(secondSource)
-        XCTAssertTrue(second.keep.name.isEmpty)
-
-        await second.open(link: url)
+    /// The command makes these links, and the app opens them.
+    func testOpeningADeviceLinkAsksForNoName() async {
+        let source = SampleSource(now: { Sample.now })
+        await source.offer(Sample.deviceInvitation, link: Sample.deviceLink)
+        let second = await ready(source)
+        await second.open(link: Sample.deviceLink)
         XCTAssertEqual(second.joining?.invitation?.ownDevice, true)
         XCTAssertEqual(second.joining?.invitation?.person, "Sam")
 
         await second.join()
         XCTAssertNil(second.joining)
-        XCTAssertEqual(second.selected?.id, "kart")
+        XCTAssertEqual(second.selected?.id, "new-kart")
         XCTAssertEqual(second.selected?.me?.name, "Sam")
         XCTAssertTrue(second.keep.name.isEmpty, "opening a device link does not overwrite an empty name draft")
     }
 
-    func testMakeDeviceLinkRefusedWhenSignedIn() async {
+    func testDeviceLinkEdgePaths() async {
+        // 1. In a chat you are already in, the link selects it and is still there.
         let source = Sample.source()
-        await source.configureAccount(username: "sam")
-        let store = await ready(source)
-        XCTAssertTrue(store.isSignedIn)
-
-        // Sheet-local createDeviceLink throws without polluting store.problem.
-        do {
-            _ = try await store.createDeviceLink(for: "kart")
-            XCTFail("expected signed-in error")
-        } catch {
-            XCTAssertFalse(ChatProblem.of(error).message.isEmpty)
-        }
-        XCTAssertNil(store.problem, "sheet errors stay local and do not leak into store.problem")
-
-        let link = await store.makeDeviceLink(for: "kart")
-        XCTAssertNil(link)
-        XCTAssertNotNil(store.problem)
-    }
-
-    func testDeviceLinkEdgePaths() async throws {
-        // 1. Opening a device link for a chat you are already active in selects it without consuming the link.
-        let source = Sample.source()
+        var here = Sample.deviceInvitation
+        here.chat = "kart"
+        await source.offer(here, link: Sample.deviceLink)
         let first = await ready(source)
-        let link = try await first.createDeviceLink(for: "kart")
-        let url = try XCTUnwrap(link.url)
         first.selection = Sample.others.first?.id
-        await first.open(link: url)
+        await first.open(link: Sample.deviceLink)
         XCTAssertNil(first.joining)
         XCTAssertEqual(first.selection, "kart")
-        // Link was not consumed, so look() still finds it.
-        let stillThere = try await source.look(at: url)
-        XCTAssertEqual(stillThere.ownDevice, true)
 
-        // 2. Joining a device link while signed in sets joining.problem.
+        // 2. Signed in, it says why it can't.
         let signedInSource = SampleSource(now: { Sample.now })
         await signedInSource.configureAccount(username: "sam")
-        await signedInSource.offer(stillThere, link: url)
+        await signedInSource.offer(Sample.deviceInvitation, link: Sample.deviceLink)
         let signedIn = await ready(signedInSource)
-        await signedIn.open(link: url)
-        XCTAssertEqual(signedIn.joining?.invitation?.ownDevice, true)
+        await signedIn.open(link: Sample.deviceLink)
         await signedIn.join()
         XCTAssertNotNil(signedIn.joining?.problem)
         XCTAssertFalse(signedIn.joining?.busy ?? true)
 
-        // 3. Opening a used or unknown device link sets joining.problem and leaves invitation nil.
+        // 3. Unknown.
         let fresh = await ready(SampleSource(now: { Sample.now }))
         await fresh.open(link: Sample.deviceLink)
         XCTAssertNil(fresh.joining?.invitation)

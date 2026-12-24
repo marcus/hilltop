@@ -83,18 +83,16 @@ struct PhoneSettings: View {
             }
         }) { kind in
             switch kind {
-            case .createAccount:
-                PhoneCreateAccountSheet(store: store) { link in
-                    pendingJoinLink = link
-                    deviceSheet = nil
-                }
             case .signIn:
                 PhoneSignInSheet(store: store) { link in
                     pendingJoinLink = link
                     deviceSheet = nil
                 }
             case .addDevice:
-                PhoneAddDeviceSheet(store: store)
+                PhoneAddDeviceSheet(store: store) { link in
+                    pendingJoinLink = link
+                    deviceSheet = nil
+                }
             case .removeDevice(let device):
                 PhoneRemoveDeviceSheet(store: store, device: device)
             case .changePassword:
@@ -120,7 +118,7 @@ struct PhoneSettings: View {
             while store.phase == .loading { try? await Task.sleep(for: .milliseconds(20)) }
             try? await Task.sleep(for: .milliseconds(450))
             switch scene {
-            case "settings-create-account", "settings-name-taken", "settings-name-taken-signin": deviceSheet = .createAccount
+            case "settings-add-new", "settings-name-taken", "settings-name-taken-signin": deviceSheet = .addDevice
             case "settings-signin-merge": deviceSheet = .signIn
             case "settings-add-qr":
                 while store.activePairing == nil { try? await Task.sleep(for: .milliseconds(20)) }

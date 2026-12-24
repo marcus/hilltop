@@ -180,7 +180,7 @@ struct StartView: View {
                     store.accountProblem = nil
                     store.arrivalMode = .menu
                 }
-                .buttonStyle(.plain).font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
+                .buttonStyle(.plain).font(theme.type.button).foregroundStyle(Color(scheme == .dark ? Valley.nightLink : Valley.dayLink))
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -289,7 +289,7 @@ struct AlreadyUseView: View {
                         }
                         .padding(.vertical, 8)
                     } else {
-                        Text("Open Settings → Devices → Add a Device on your other device, then paste the pairing link here.")
+                        Text(ChatStore.whereTheCodeIs + " Copy its link and paste it here.")
                             .font(theme.type.secondaryText)
                             .foregroundStyle(Color(theme.secondary))
                             .multilineTextAlignment(.center)

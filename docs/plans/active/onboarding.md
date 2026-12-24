@@ -77,6 +77,6 @@ Approved on 24 December 2026.
 1. Trap 1, which lost chats. **Done.**
 2. `join --agent` on a computer already in the chat, then the one prompt without the choice. Each copy makes a link, as the iPhone does today. With it, the shorter `--help`, `agents.txt` and guide. **Done.** The prompt has one more line, for a `hilltop` up to 0.15.8 that still says "You are already in this chat."
 3. The words in traps 2, 3, 5, 8 and 9. No new screens. **Done.** A chat opened elsewhere with `device-link` isn't called "only on this iPhone".
-4. **Add a Device** without an account, and where to find it. It replaces **Use on Another Device** in the apps, which opens a single chat. The command keeps it.
+4. **Add a Device** without an account, and where to find it. It replaces **Use on Another Device** in the apps, which opens a single chat. The command keeps it. **Done.** The code opens Hilltop from the iPhone's own camera, so it also works for a Robin who already pressed **Start Chat**. A recovery email is no longer asked for on the way. It has its own row in Settings.
 
 Two accounts are never joined. 3 and 4 prevent the second one. Trap 7 waits: asking for a name adds a step, so look again once the one prompt is out.

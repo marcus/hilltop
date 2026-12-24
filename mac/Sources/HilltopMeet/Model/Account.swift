@@ -167,6 +167,9 @@ public struct PairingSession: Codable, Equatable, Sendable {
     }
 
     public var expiryDate: Date { Date(milliseconds: expiresAt) }
+    /// What the code holds. There is no web page behind a pairing link, so a camera has to go straight to the app.
+    /// A local server has no https, which the short form stands for.
+    public var code: String { url.hasPrefix("https://") ? "hilltop" + url.dropFirst("https".count) : "hilltop:" + url }
 }
 
 public struct PairingStatus: Codable, Equatable, Sendable {
@@ -276,7 +279,8 @@ public enum PasswordGenerator {
 public enum PairingLink {
     /// Extracts a Hilltop pairing URL from a scanned QR code, pasted link, or `hilltop:` wrapper.
     public static func extract(from text: String) -> String? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // iOS writes the # as %23 when it opens an address inside the app's own scheme.
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "/pair%23", with: "/pair#")
         guard !trimmed.isEmpty else { return nil }
         let normalized: String
         if trimmed.lowercased().hasPrefix("hilltop:http://") || trimmed.lowercased().hasPrefix("hilltop:https://") {

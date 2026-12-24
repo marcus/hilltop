@@ -518,6 +518,14 @@ func accountRefusal(err error) error {
 	return err
 }
 
+// pairingRefusal also knows that the server forgets a pairing code soon after it expires.
+func pairingRefusal(err error) error {
+	if refusal(err) == proto.ErrNotFound {
+		err = &proto.Error{Code: proto.ErrPairingExpired}
+	}
+	return accountRefusal(err)
+}
+
 func normalizeAndCheckUsername(u string) (string, error) {
 	u = proto.NormalizeUsername(u)
 	if !proto.ValidUsername(u) {
@@ -1267,7 +1275,7 @@ func (c *Client) PairingStatus(ctx context.Context, idOrURI string) (*PairingSta
 	}
 	var res proto.PairingStatusResponse
 	if err := c.call(ctx, "GET", acc.HomeServer, "/v1/pairings/"+id, acc.DeviceToken, nil, &res); err != nil {
-		return nil, accountRefusal(err)
+		return nil, pairingRefusal(err)
 	}
 	view := &PairingStatusView{
 		ID:         res.ID,
@@ -1297,7 +1305,7 @@ func (c *Client) ApprovePairing(ctx context.Context, idOrURI, deviceNameOverride
 	}
 	var st proto.PairingStatusResponse
 	if err := c.call(ctx, "GET", acc.HomeServer, "/v1/pairings/"+id, acc.DeviceToken, nil, &st); err != nil {
-		return nil, accountRefusal(err)
+		return nil, pairingRefusal(err)
 	}
 	if st.State != proto.PairingRequested || len(st.Pub) != 32 {
 		return nil, fail("pairing_not_ready", "No device is waiting to be approved for this pairing code.")
@@ -1322,7 +1330,7 @@ func (c *Client) ApprovePairing(ctx context.Context, idOrURI, deviceNameOverride
 		DeviceName:    sealedName,
 		DeviceKind:    st.Kind,
 	}, &res); err != nil {
-		return nil, accountRefusal(err)
+		return nil, pairingRefusal(err)
 	}
 	_ = c.Store.Update(func(tx *sql.Tx) error {
 		tx.Exec(`DELETE FROM config WHERE key=?`, pairingConfigPrefix+id)
@@ -1350,11 +1358,11 @@ func (c *Client) RequestPairing(ctx context.Context, uri string, opts PairOption
 	}
 	srv, secret, err := proto.ParsePairing(uri)
 	if err != nil {
-		return nil, fail("bad_pairing", err.Error())
+		return nil, fail("bad_pairing", "That isn’t a Hilltop pairing code.")
 	}
 	id, code, noteKey, err := proto.PairingParts(secret)
 	if err != nil {
-		return nil, fail("bad_pairing", err.Error())
+		return nil, fail("bad_pairing", "That isn’t a Hilltop pairing code.")
 	}
 	c.flushPendingRevocations(ctx)
 	priv, err := ecdh.X25519().GenerateKey(rand.Reader)
@@ -1376,7 +1384,7 @@ func (c *Client) RequestPairing(ctx context.Context, uri string, opts PairOption
 		Kind: deviceKind,
 		Note: sealedNote,
 	}, nil); err != nil {
-		return nil, accountRefusal(err)
+		return nil, pairingRefusal(err)
 	}
 	return &PairRequestState{
 		Server:     srv,
@@ -1398,7 +1406,7 @@ func (c *Client) FinishPairing(ctx context.Context, st *PairRequestState) (*Sign
 	if err := c.call(ctx, "POST", st.Server, "/v1/pairings/"+st.ID+"/finish", "", proto.FinishPairingRequest{
 		Code: st.Code,
 	}, &res); err != nil {
-		return nil, accountRefusal(err)
+		return nil, pairingRefusal(err)
 	}
 	vaultKey, err := cryptokit.Unbox(st.Priv, res.SealedPayload, proto.PairingBoxContext(st.ID))
 	if err != nil || len(vaultKey) != cryptokit.KeySize {
