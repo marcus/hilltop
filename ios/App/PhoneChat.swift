@@ -117,7 +117,7 @@ struct Transcript: View {
                         .environment(\.opensDown, .init(row: message.id) { change in goesOn = nil; follows = false; growsDown = message.id; change() })
                         .id(message.id)
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.page)) } action: { rows.frames[message.id] = $0 }
-                        .modifier(ComesIn(.row, coming)).modifier(Lifts(id: message.id, coming: coming, words: indent, floor: follows ? nil : rows.screen.map { $0.containerSize.height - $0.contentInsets.bottom }) { line }).environment(\.coming, coming)
+                        .modifier(ComesIn(.row, coming)).modifier(Lifts(id: message.id, coming: rows.nearEnd ? coming : nil, words: indent, floor: follows ? nil : rows.screen.map { $0.containerSize.height - $0.contentInsets.bottom }) { line }).environment(\.coming, coming)
                         // It comes in by itself, also while something after it moves.
                         .transition(.identity)
                     }
@@ -161,10 +161,15 @@ struct Transcript: View {
                     guard goesOn == nil else { return }
                     follows = !hasLater && Self.isAtEnd(scroll.geometry); store.readingAt[place] = follows ? nil : reading(scroll.geometry)
                     // One way there can end a little short when another began meanwhile.
-                    if follows, !Self.isAtEnd(scroll.geometry, within: 1) { withAnimation(motion.quick) { proxy.scrollTo(Self.end, anchor: .bottom) } }
+                    // The page may also have been coasting when you sent something, and stopped before it.
+                    if follows ? !Self.isAtEnd(scroll.geometry, within: 1) : rows.goesToEnd && !hasLater {
+                        follows = true; store.readingAt[place] = nil
+                        withAnimation(motion.quick) { proxy.scrollTo(Self.end, anchor: .bottom) }
+                    }
+                    rows.goesToEnd = false
                 } else {
                     goesOn = nil; growsDown = nil
-                    if now == .interacting { follows = false }
+                    if now == .interacting { follows = false; rows.goesToEnd = false }
                 }
                 loadEarlier(); loadLater()
             }
@@ -190,7 +195,7 @@ struct Transcript: View {
             // An emoji under a message makes room for itself, and so does someone who is replying.
             .onChange(of: talk.map { "\($0.reactions?.count ?? 0)" } + replying.map(\.id) + newReplies.map(\.id)) { if follows { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } } }
             // Your own words always come into view, once. Someone else's don't pull you away from what you're reading, and neither do yours when they have gone.
-            .onChange(of: store.sends[place]) { goesOn = nil; store.readingAt[place] = nil; follows = true; withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
+            .onChange(of: store.sends[place]) { goesOn = nil; rows.goesToEnd = true; store.readingAt[place] = nil; follows = true; withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
             .modifier(SolidEdges(page: Color(theme.page), top: false))
             .modifier(OpensPictures(store: store, thread: thread))
             // Each time of asking has its own, and gets only its own answer.
@@ -220,6 +225,11 @@ struct Transcript: View {
     @MainActor fileprivate final class Rows {
         var frames: [Message.ID: CGRect] = [:]
         var loads = false
+        /// You sent something, and haven't touched the page since.
+        var goesToEnd = false
+        /// Words from the box go straight to their place when it is about to be in view. From further up they come with the page, as the rest does.
+        var nearEnd: Bool { screen.map { Transcript.isAtEnd($0, within: Self.near) } ?? true }
+        static let near: CGFloat = 120
         /// Where it is while it moves.
         var moves = false, screen: ScrollGeometry?
     }
@@ -268,7 +278,7 @@ struct Transcript: View {
         }
     }
 
-    private static func isAtEnd(_ g: ScrollGeometry, within: CGFloat = 12) -> Bool { g.contentOffset.y + g.contentInsets.top + g.containerSize.height >= g.contentSize.height - within }
+    fileprivate static func isAtEnd(_ g: ScrollGeometry, within: CGFloat = 12) -> Bool { g.contentOffset.y + g.contentInsets.top + g.containerSize.height >= g.contentSize.height - within }
 
     private func said(_ talk: [Message], _ i: Int, _ chat: Chat, _ today: Date, _ newFrom: Int64?) -> Line.Said {
         let message = talk[i], before = i > 0 ? talk[i - 1] : nil
@@ -406,7 +416,10 @@ struct OverTheBox: ViewModifier {
                 let origin = space.frame(in: .global).origin
                 ForEach(lifts) { one in
                     let to = space[one.place]
-                    Flying(row: one.row, to: to, from: CGPoint(x: one.from.x - origin.x - one.words, y: one.from.y - origin.y - to.height))
+                    let from = CGPoint(x: one.from.x - origin.x - one.words, y: one.from.y - origin.y - to.height)
+                    Flying(row: one.row, to: to, from: from)
+                        // Someone scrolled away meanwhile, and its place went with the page.
+                        .opacity(to.minY - from.y > Transcript.Rows.near ? 0 : 1)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .mask(alignment: .top) { Rectangle().frame(height: one.floor.map { max(0, $0 - origin.y) }).ignoresSafeArea() }
                 }
@@ -423,12 +436,12 @@ struct OverTheBox: ViewModifier {
                 .onAppear { withAnimation(motion.slide) { there = true } }
         }
     }
-    /// Its place can move meanwhile, when you send something else or scroll.
+    /// Its place can move meanwhile, when you send something else or scroll. It never goes lower than where it was in the box.
     private struct Between: GeometryEffect {
         let from: CGPoint, to: CGPoint
         var left: Double
         var animatableData: Double { get { left } set { left = newValue } }
-        func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: to.x + (from.x - to.x) * left, y: to.y + (from.y - to.y) * left)) }
+        func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: to.x + (from.x - to.x) * left, y: min(from.y, to.y + (from.y - to.y) * left))) }
     }
 }
 
