@@ -48,7 +48,9 @@ struct PhoneMessage: View {
             if let store, isUnsent { Unsent(store: store, message: message) }
             if !message.text.isEmpty {
                 Button("Copy", systemImage: "doc.on.doc") { Clipboard.copy(markdown: message.text) }
+                CopyCode(text: message.text)
                 Button("Select Text", systemImage: "selection.pin.in.out") { selecting = true }
+                CopyLinks(text: message.text)
             }
         }
         .sheet(isPresented: $selecting) { SelectText(text: message.text) }
@@ -64,6 +66,8 @@ struct PhoneMessage: View {
                 Button("Delete") { store.delete(unsent: message) }
             }
             if !message.text.isEmpty { Button("Copy") { Clipboard.copy(markdown: message.text) } }
+            CopyCode(text: message.text)
+            OpenLinks(text: message.text)
             if let store, !message.isPlaceholder {
                 ForEach((message.files ?? []).filter { $0.gone != true }) { file in
                     Button("Open \(file.name)") { open(file) }

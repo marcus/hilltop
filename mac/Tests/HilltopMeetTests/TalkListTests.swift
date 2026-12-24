@@ -161,6 +161,26 @@ import XCTest
         XCTAssertEqual(below(list), 0, accuracy: 0.5)
     }
 
+    /// At the end of a chat a taller message grows upward. Asked to show more, it grows down instead, from where you were reading.
+    func testShowAllKeepsTheTopOfTheCode() async throws {
+        let code = (1...140).map { "lap \($0)" }.joined(separator: "\n")
+        for (n, last) in [(30, true), (30, false), (1, true)] {
+            var talk = Self.talk(n + (last ? 0 : 1)); talk[n - 1].text = "Here they are.\n```\n\(code)\n```"
+            let (store, window, _) = try await open(talk, NSSize(width: 980, height: 680)), list = try list(window), id = "k\(n)"
+            let folded = try XCTUnwrap(shown(list).first { $0.id == id }).at
+            list.openDown(id) { store.unfolded.insert(code) }
+            await settle(window) { XCTAssertNil(wrong(list)) }
+            let all = try XCTUnwrap(shown(list).first { $0.id == id }).at
+            // The only message has nothing above it, so it begins under the title once it fills the window.
+            XCTAssertEqual(all.minY, n == 1 ? 56 : folded.minY, accuracy: 0.5); XCTAssertGreaterThan(all.height, folded.height + 1000)
+            XCTAssertFalse(store.atBottom)
+            list.toEnd(); await settle(window, still: .milliseconds(300))
+            for _ in 0..<30 { try wheel(list, 100); window.layoutIfNeeded() }
+            await settle(window); XCTAssertNil(wrong(list)); XCTAssertTrue(store.unfolded == [code])
+            window.contentView = nil
+        }
+    }
+
     func testMakingTextBiggerKeepsWhatYouWereReading() async throws {
         for thread in [false, true] {
             let (store, window, _) = try await open(Self.talk(60, thread: thread ? "k1" : nil), NSSize(width: 1100, height: 680))

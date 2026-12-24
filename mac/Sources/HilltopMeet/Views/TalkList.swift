@@ -61,6 +61,7 @@ struct TalkRow: View {
     let environment: EnvironmentValues
     var grew: (CGFloat) -> Void = { _ in }
     var sight: Sight?, narrow = false
+    var opensDown: OpensDown?
     var body: some View {
         line
             .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
@@ -69,7 +70,7 @@ struct TalkRow: View {
             .transformEnvironment(\.self) { own in
                 // Whether anyone listens is for each view to say. With the conversation's answer, the row would be silent.
                 let spoken = own.accessibilityEnabled
-                own = environment; own.accessibilityEnabled = spoken; own.sight = sight; own.narrow = narrow
+                own = environment; own.accessibilityEnabled = spoken; own.sight = sight; own.narrow = narrow; own.opensDown = opensDown
             }
     }
 }
@@ -199,12 +200,22 @@ final class TalkScroll: NSScrollView {
         var row = TalkRow(line: line!(i), environment: surroundings!)
         row.narrow = narrow
         row.grew = { [weak self] height in self?.grew(id, height) }
+        row.opensDown = .init(row: id) { [weak self] change in self?.openDown(id, change) }
         return row
     }
     /// Something in a row changed its height without the conversation knowing.
     private func grew(_ id: String, _ height: CGFloat) {
         guard let one = made[id], let width = one.width, width == contentView.bounds.width, let i = index[id], abs(whole(height) - heights[i]) > 0.5 else { return }
         one.width = nil; needsLayout = true
+    }
+    /// Someone asked for more of this row. It grows down from where it is, also at the end of a chat. SwiftUI may take a moment to draw it, and nothing else moves until then.
+    private var opening: String?
+    func openDown(_ id: String, _ change: () -> Void) {
+        change()
+        guard let i = index[id], i < tops.count, let one = made[id] else { return }
+        stopGliding(); glideFrom = nil
+        atEnd = false; reading = (id, tops[i] - top); one.width = nil; opening = id
+        needsLayout = true
     }
     private func unmake(_ id: String) { made.removeValue(forKey: id)?.host.view.removeFromSuperview(); others = true }
     func empty() { link?.invalidate(); link = nil; for id in Array(made.keys) { unmake(id) } }
@@ -214,7 +225,9 @@ final class TalkScroll: NSScrollView {
         let one = made[ids[i]] ?? { let one = Made(row(i)); made[ids[i]] = one; others = true; page.addSubview(one.host.view); return one }()
         guard one.width != width else { return }
         one.width = width; measured.insert(ids[i]); measurements += 1
-        heights[i] = whole(one.host.sizeThatFits(in: NSSize(width: width, height: 0)).height)
+        let height = whole(one.host.sizeThatFits(in: NSSize(width: width, height: 0)).height)
+        if opening == ids[i], height != heights[i] { opening = nil }
+        heights[i] = height
     }
     private func whole(_ height: CGFloat) -> CGFloat { let scale = window?.backingScaleFactor ?? 2; return (height * scale).rounded(.up) / scale }
     private func snap(_ offset: CGFloat) -> CGFloat { let scale = window?.backingScaleFactor ?? 2; return (offset * scale).rounded() / scale }
@@ -258,7 +271,7 @@ final class TalkScroll: NSScrollView {
     /// Someone scrolled. A new size moves what is showing too, and the layout that follows takes care of that.
     @objc private func moved() {
         guard !arranging, !ids.isEmpty, contentView.bounds.size == room, contentView.bounds.minY != top else { return }
-        stopGliding()
+        stopGliding(); opening = nil
         arrange(scrolled: true)
     }
 
@@ -327,7 +340,7 @@ final class TalkScroll: NSScrollView {
         if contentView.bounds.minY != top { contentView.setBoundsOrigin(NSPoint(x: 0, y: top)) }
         reflectScrolledClipView(contentView)
 
-        if glide == nil { atEnd = end - size.height - top <= 2 }
+        if glide == nil, opening == nil { atEnd = end - size.height - top <= 2 }
         underHeader = topInset > 0 && ids.indices.contains { ids[$0] != "top" && ids[$0] != "end" && tops[$0] < top + topInset - 1 }
         if scrolled || reading == nil { read() }
         if others { others = false; NSAccessibility.post(element: page, notification: .layoutChanged) }
@@ -392,7 +405,7 @@ final class TalkScroll: NSScrollView {
     func toEnd() {
         guard !ids.isEmpty else { return }
         let far = min(end - room.height - top, room.height)
-        atEnd = true; reading = nil
+        atEnd = true; reading = nil; opening = nil
         if let spring = motion.reduced ? nil : Spring.smooth(duration: 0.24) as Spring?, far > 2, seen { start(gliding: far, spring) }
         needsLayout = true
     }

@@ -28,6 +28,15 @@ enum MessageBlock: Equatable {
         default: 1
         }
     }
+    /// Its words, without code.
+    var lines: [String] {
+        switch self {
+        case .heading(let t), .paragraph(let t), .quote(let t): [t]
+        case .list(let items): items.map(\.text)
+        case .table(let table): table.header + table.rows.flatMap { $0 }
+        case .code: []
+        }
+    }
     static let mostCells = 400, mostPieces = 1000
 
     static func parse(_ text: String) -> [MessageBlock] {
@@ -72,6 +81,11 @@ enum MessageBlock: Equatable {
         return out
     }
 
+    static func codes(in text: String) -> [String] {
+        guard text.contains("```") else { return [] }
+        return parse(text).compactMap { if case .code(let code, _) = $0 { code } else { nil } }
+    }
+
     static func gist(_ text: String, summary: String?) -> String {
         let words = plainText(text)
         return words.isEmpty ? summary ?? "" : words
@@ -103,18 +117,28 @@ enum MessageBlock: Equatable {
             case .heading(let t), .paragraph(let t): return String(inline(t).characters)
             case .list(let items): return items.map { String(inline($0.text).characters) }.joined(separator: ". ")
             case .quote(let t): return "Quote: " + String(inline(t).characters)
-            case .code(let c, _): return "Code: \(c)"
+            case .code(let c, let language): return Diff.isDiff(c, language: language) ? "Changes: " + Diff.spoken(c) : "Code: \(c)"
             case .table(let t): return "Table: " + ([t.header] + t.rows).map { $0.map { String(inline($0).characters) }.joined(separator: ", ") }.joined(separator: ". ")
             }
         }.joined(separator: "\n")
     }
 
+    /// The words of a line with their formatting. An address on its own reads as its name, when it has one. Someone's own words for a link stay.
     static func inline(_ text: String) -> AttributedString {
-        let parsed = (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+        let parsed = named((try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text))
         // Markdown can spell a character out, as in `&#x202E;`, so what comes out is cleaned like what went in.
         guard String(parsed.characters).printable(lines: true) != String(parsed.characters) else { return parsed }
         return parsed.runs.reduce(into: AttributedString()) { out, run in
             out += AttributedString(String(parsed[run.range].characters).printable(lines: true), attributes: run.attributes)
+        }
+    }
+
+    private static func named(_ words: AttributedString) -> AttributedString {
+        guard words.runs[\.link].contains(where: { link, _ in link.map(LinkName.isGitHub) == true }) else { return words }
+        return words.runs[\.link].reduce(into: AttributedString()) { out, part in
+            let (link, range) = part
+            guard let link, RichText.isItself(String(words[range].characters), link.absoluteString), let name = LinkName.of(link), let first = words[range].runs.first else { out += words[range]; return }
+            out += AttributedString(name, attributes: first.attributes)
         }
     }
 
