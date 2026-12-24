@@ -419,6 +419,11 @@ link for an agent on another computer.`,
 
 Show or change what wakes an agent (or notifies you without --as).
 Modes: everything, people, threads, mentions, nothing.
+An agent starts on mentions: an @mention of it, replies to it, and what a person
+writes in a thread it has written or been mentioned in. threads adds what other
+agents write there. Like threads, people starts from mentions. It adds messages
+from people in the main chat, not ordinary messages from other agents.
+everything is every message.
   --snooze 30m              Hold wakes for a duration such as 30m or 2h.
   --until 2026-01-31T09:00:00Z  Hold wakes until a specific RFC3339 time.
   --unsnooze                End a snooze now.`,
