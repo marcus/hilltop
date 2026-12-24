@@ -12,7 +12,9 @@ scripts/server-backup.py install --hilltop bin/hilltop \
   --volume /Volumes/Backups --destination /Volumes/Backups/hilltop
 ```
 
-This puts a copy of the script, the checker and the settings in `~/.local/share/hilltop-backup`. It schedules nothing. Put the real `age` first in `PATH` if a version manager wraps it. Run `install` again after changing the script, or after upgrading or moving `age`.
+This puts a copy of the script, the checker, a small signed macOS launcher (`hilltop-backup-launcher`) and the settings in `~/.local/share/hilltop-backup`. It schedules nothing. Put the real `age` first in `PATH` if a version manager wraps it. Run `install` again after changing the script, or after upgrading or moving `age`.
+
+If the backup disk is an external drive on macOS, grant **Full Disk Access** to `~/.local/share/hilltop-backup/hilltop-backup-launcher` in **System Settings → Privacy & Security → Full Disk Access**. The launcher only runs `server-backup.py pull` with `/usr/bin/python3`, and `install` does not rebuild it unless its source changes, so the grant survives Python upgrades and keeps hourly backups from stalling behind unrelated Removable Volumes prompts.
 
 Then name the server. This is the only step that depends on it, and the only one to repeat if it moves:
 

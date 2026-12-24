@@ -27,6 +27,41 @@ import time
 LABEL = "com.opentangle.hilltop.server-backup"
 PLIST = Path.home() / "Library/LaunchAgents" / (LABEL + ".plist")
 APP = Path(os.environ.get("HILLTOP_BACKUP_HOME") or Path.home() / ".local/share/hilltop-backup")
+LAUNCHER = "hilltop-backup-launcher"
+LAUNCHER_C = """/*
+ * hilltop-backup-launcher: the launchd job's executable. It only runs
+ * server-backup.py pull beside it with /usr/bin/python3.
+ *
+ * macOS privacy controls (TCC) attribute external-disk access by a launchd
+ * job to the job's executable. Granting Full Disk Access to this small
+ * dedicated binary keeps the grant valid across Python upgrades and keeps
+ * hourly backups from stalling behind unrelated Removable Volumes prompts.
+ */
+#include <libgen.h>
+#include <limits.h>
+#include <mach-o/dyld.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+
+int main(void) {
+  char self[PATH_MAX], real[PATH_MAX], script[PATH_MAX];
+  uint32_t size = sizeof self;
+  if (_NSGetExecutablePath(self, &size) != 0 || !realpath(self, real)) {
+    fprintf(stderr, "hilltop-backup-launcher: cannot resolve own path\\n");
+    return 1;
+  }
+  int n = snprintf(script, sizeof script, "%s/server-backup.py", dirname(real));
+  if (n < 0 || (size_t)n >= sizeof script) {
+    fprintf(stderr, "hilltop-backup-launcher: script path too long\\n");
+    return 1;
+  }
+  char *argv[] = {"/usr/bin/python3", script, "pull", NULL};
+  execv("/usr/bin/python3", argv);
+  perror("hilltop-backup-launcher: execv /usr/bin/python3");
+  return 1;
+}
+"""
 NAME = re.compile(r"hilltop-(\d{8}T\d{6}Z)\.db\.age\Z")
 MINUTE = 17               # of every hour
 DEADLINE = 20 * 60        # for one pull
@@ -305,6 +340,40 @@ def notify(c):
 
 # Setting up.
 
+def ensure_launcher():
+    """Build and ad-hoc sign a stable macOS launchd executable when CLT is present.
+
+    Rebuilds only when the source changes, because a new signature voids any
+    existing Full Disk Access or Removable Volumes grant.
+    """
+    if sys.platform != "darwin":
+        return None
+    bin_path, src_path = APP / LAUNCHER, APP / (LAUNCHER + ".c")
+    if bin_path.is_file() and src_path.is_file() and src_path.read_text() == LAUNCHER_C:
+        return bin_path
+    if not all(os.access(p, os.X_OK) for p in ("/usr/bin/cc", "/usr/bin/codesign", "/usr/bin/python3")):
+        return None
+    ok_py = subprocess.run(
+        ["/usr/bin/python3", "-c", "import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15).returncode == 0
+    if not ok_py:
+        return None
+    write_file(src_path, LAUNCHER_C.encode())
+    src_path.chmod(0o600)
+    tmp = bin_path.with_name("." + bin_path.name + ".partial")
+    try:
+        subprocess.run(["/usr/bin/cc", "-O2", "-Wall", "-Wextra", "-o", str(tmp), str(src_path)],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=60, check=True)
+        tmp.chmod(0o700)
+        subprocess.run(["/usr/bin/codesign", "-s", "-", "-f", "-i", LABEL, str(tmp)],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=60, check=True)
+        os.replace(tmp, bin_path)
+        sync_dir(APP)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return bin_path
+
+
 def install(args):
     """Put the script, the checker and the settings in place. Schedules nothing."""
     require(args.destination and args.hilltop, "destination_and_hilltop_required")
@@ -322,13 +391,17 @@ def install(args):
         if Path(source).resolve() != target.resolve():
             write_file(target, Path(source).read_bytes())
         target.chmod(0o700)
+    launcher = ensure_launcher()
     c = {"host": old.get("host", ""), "server": old.get("server", ""), "data": old.get("data", ""),
          "ssh": args.ssh or ssh, "age": str(Path(age).resolve()), "identity": str(identity), "recipient": recipient,
          "hilltop": str(hilltop), "destination": str(Path(args.destination).expanduser()),
          "volume": args.volume or "", "volume_uuid": volume_uuid(args.volume) if args.volume else ""}
     require(not c["volume"] or Path(c["volume"]) in Path(c["destination"]).parents, "destination_is_not_on_the_volume")
     write_json(APP / "config.json", c)
-    return {"installed": str(APP), "server": c["host"] or None}
+    out = {"installed": str(APP), "server": c["host"] or None}
+    if launcher:
+        out["launcher"] = str(launcher)
+    return out
 
 
 def unload():
@@ -350,9 +423,11 @@ def enable(c, args):
     log = str(APP / "launchd.log")
     unload()
     PLIST.parent.mkdir(parents=True, exist_ok=True)
+    launcher = APP / LAUNCHER
+    program = [str(launcher)] if launcher.is_file() else [os.path.realpath(sys.executable), str(APP / "server-backup.py"), "pull"]
     write_file(PLIST, plistlib.dumps({
         "Label": LABEL,
-        "ProgramArguments": [os.path.realpath(sys.executable), str(APP / "server-backup.py"), "pull"],
+        "ProgramArguments": program,
         "StartCalendarInterval": {"Minute": MINUTE}, "Umask": 0o077,
         "StandardOutPath": log, "StandardErrorPath": log,
         "EnvironmentVariables": {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin"}}))

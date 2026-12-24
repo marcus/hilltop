@@ -153,6 +153,22 @@ class Backup(unittest.TestCase):
         self.assertEqual(kept, keep - {"notes.txt"})
         self.assertEqual(backup.keepers(names[-1:], at), set(names[-1:]), "the only backup stays, however old")
 
+    @unittest.skipUnless(sys.platform == "darwin" and os.access("/usr/bin/cc", os.X_OK), "macOS launcher only")
+    def test_launcher_is_stable_and_runs_pull(self):
+        launcher = self.app / backup.LAUNCHER
+        self.assertTrue(launcher.is_file())
+        before = launcher.stat()
+        key = self.dir / "key.txt"
+        self.run_("install", "--destination", self.dest, "--hilltop", BIN, "--identity", key, "--ssh", self.ssh)
+        after = launcher.stat()
+        self.assertEqual((before.st_ino, before.st_mtime_ns), (after.st_ino, after.st_mtime_ns),
+                         "re-installing must not rebuild the launcher and void its TCC grant")
+        p = subprocess.run([str(launcher)], env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertEqual(p.returncode, 0, p.stderr.decode())
+        result = json.loads(p.stdout)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(self.archives(), [result["archive"]])
+
 
 if __name__ == "__main__":
     unittest.main()
