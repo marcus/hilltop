@@ -1,42 +1,38 @@
 import SwiftUI
 import UIKit
 
-/// Light or dark, your name and icon, and notifications.
+/// The same choices as on the Mac, in the same order, on one form: you, light or dark, notifications, your devices and the version.
 struct PhoneSettings: View {
     @Environment(\.theme) private var theme
+    @Environment(\.motion) private var motion
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.colorScheme) private var look
     @Bindable var store: ChatStore
     var onJoinLink: ((String) -> Void)?
+    @State private var choosingIcon = false
     @State private var iconProblem: String?
     /// Shown while it's being saved.
     @State private var chosen: String?
     @State private var deviceSheet: PhoneDevicesSection.SheetKind?
     @State private var pendingJoinLink: String?
-    @State private var confirmingSignOut = false
     @FocusState private var naming: Bool
-    private enum Page: Hashable { case icons }
 
-    private var name: Binding<String> { Binding { store.keep.myName ?? store.profile.name } set: { store.draftMyName($0) } }
+    private var name: Binding<String> {
+        Binding { store.keep.myName ?? store.profile.name } set: { new in
+            // A long name takes more than one line, so Return arrives here as a line break. A pasted name may come with one too.
+            if new.contains("\n"), new.filter({ $0 != "\n" }) == name.wrappedValue { naming = false } else { store.draftMyName(new.replacingOccurrences(of: "\n", with: " ")) }
+        }
+    }
     private var icon: String { chosen ?? store.knownIcon ?? "" }
 
     var body: some View {
         NavigationStack {
             Form {
                 Group {
-                    Section {
-                        LabeledContent("Name") {
-                            TextField("Your name", text: name, prompt: Text("Your name").foregroundStyle(Color(theme.secondary)))
-                                .multilineTextAlignment(.trailing).foregroundStyle(Color(theme.ink)).textContentType(.givenName).textInputAutocapitalization(.words)
-                                .submitLabel(.done).focused($naming).onSubmit { Task { await store.useMyName() } }
-                        }
-                        if let problem = store.nameProblem { trouble(problem) }
-                        NavigationLink(value: Page.icons) {
-                            LabeledContent("Icon") { MemberIcon(name: icon, kind: .person, size: 36) }
-                        }.accessibilityLabel("Icon").accessibilityValue(IconCatalog.entry(named: icon)?.description ?? "")
-                        if let iconProblem { trouble(iconProblem) }
-                    }
+                    Section { yourIcon }.listRowBackground(Color.clear).listRowInsets(EdgeInsets()).listSectionSpacing(16)
+                    Section { yourName } footer: { if let problem = store.nameProblem { trouble(problem) } }
                     Section("Appearance") {
                         let choice = Picker("Appearance", selection: $store.keep.appearance) { ForEach(Appearance.allCases, id: \.self) { Text($0.name).tag($0) } }.labelsHidden()
                         // The segments never grow, so very large text gets a list.
@@ -44,30 +40,28 @@ struct PhoneSettings: View {
                     }
                     Section {
                         if let permission = store.permission {
-                            LabeledContent("Notifications") {
-                                Text(permission == .on ? "On" : "Off").foregroundStyle(Color(theme.secondary))
-                            }
                             if permission == .unasked {
-                                Button("Turn On") { store.notifier?.ask() }.foregroundStyle(Color(theme.accent))
+                                SettingsRow(title: "Notifications", action: "Turn On") { store.notifier?.ask() }
                             } else {
-                                Button("Open Settings") { if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) } }
-                                    .foregroundStyle(Color(theme.accent))
+                                SettingsRow(title: "Notifications", value: permission == .on ? "On" : "Off") { if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) } }
+                                    .accessibilityHint("Opens Settings")
                             }
                         }
-                        SoundPicker(title: "Sound", selection: $store.keep.notificationSound)
+                        // On an iPad the system's menu keeps the blue it was drawn with when you go from light to dark.
+                        SoundPicker(title: "Sound", selection: $store.keep.notificationSound).id(look)
                     } footer: {
-                        Text("Set notifications for each chat in Chat Info.")
-                            .font(.secondaryText).foregroundStyle(Color(theme.secondary))
+                        note("Set notifications for each chat in Chat Info.")
                     }
-                    PhoneDevicesSection(store: store, sheet: $deviceSheet, confirmingSignOut: $confirmingSignOut)
-                    Section { LabeledContent("Hilltop", value: Self.version) }
+                    PhoneDevicesSection(store: store, sheet: $deviceSheet)
+                    Section {} footer: { note("Hilltop \(Self.version)").multilineTextAlignment(.center).frame(maxWidth: .infinity) }
                 }.listRowBackground(Color(theme.field)).listRowSeparatorTint(Color(theme.outline).opacity(0.5))
             }
             .font(.control).foregroundStyle(Color(theme.ink)).tint(Color(theme.accent))
             .scrollContentBackground(.hidden).background(Color(theme.sidebar)).scrollDismissesKeyboard(.interactively).modifier(SolidEdges(page: Color(theme.sidebar)))
+            .contentMargins(.top, 8, for: .scrollContent)
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close Settings", systemImage: "xmark", role: .close) { dismiss() }.tint(Color(theme.ink)) } }
-            .navigationDestination(for: Page.self) { _ in
+            .navigationDestination(isPresented: $choosingIcon) {
                 IconGrid(current: icon) { one in
                     chosen = one
                     Task { iconProblem = await store.setUsualIcon(one); chosen = nil }
@@ -105,17 +99,8 @@ struct PhoneSettings: View {
                 PhoneDeleteAccountSheet(store: store)
             }
         }
-        .confirmationDialog("Sign out of this iPhone?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
-            Button("Sign Out", role: .destructive) { Task { _ = await store.signOut() } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Your chats stay on your other devices and are removed from this iPhone. You don’t need a password, and this works offline.")
-        }
         .onChange(of: store.isSignedIn) { was, now in
-            if was && !now {
-                deviceSheet = nil
-                confirmingSignOut = false
-            }
+            if was && !now { deviceSheet = nil }
         }
         .onChange(of: deviceSheet) { old, new in
             if old != nil && new == nil {
@@ -161,10 +146,59 @@ struct PhoneSettings: View {
 
     private func finish() { Task { await store.finishMyName() } }
     private func trouble(_ words: String) -> some View { Text(words).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
+    private func note(_ words: String) -> some View { Text(words).font(.secondaryText).foregroundStyle(Color(theme.secondary)) }
+
+    private var yourIcon: some View {
+        VStack(spacing: 8) {
+            Button { choosingIcon = true } label: {
+                MemberIcon(name: icon, kind: .person, size: 96)
+                    .id(icon).transition(motion.reduced ? .identity : .scale(scale: 0.8).combined(with: .opacity))
+                    .overlay(alignment: .bottom) {
+                        // There is no pointer to show it, so it's always there.
+                        Text("Edit").font(.detail.weight(.medium)).dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(Color(theme.onButton))
+                            .frame(width: 96, height: 24).background(.black.opacity(0.6))
+                    }
+                    .clipShape(Circle()).contentShape(Circle())
+            }
+            .buttonStyle(PressFeedback()).animation(motion.slide, value: icon)
+            .accessibilityLabel("Change Your Icon").accessibilityValue(IconCatalog.entry(named: icon)?.description ?? "")
+            if let iconProblem { trouble(iconProblem).multilineTextAlignment(.center) }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var yourName: some View {
+        TextField("Your name", text: name, prompt: Text("Your name").foregroundStyle(Color(theme.secondary)), axis: .vertical)
+            .font(.panelTitle).multilineTextAlignment(.center).foregroundStyle(Color(theme.ink)).textContentType(.givenName).textInputAutocapitalization(.words)
+            .submitLabel(.done).focused($naming).accessibilityLabel("Your name")
+    }
 
     private static var version: String {
         let info = Bundle.main.infoDictionary ?? [:]
         return "\(info["CFBundleShortVersionString"] as? String ?? "") (\(info["CFBundleVersion"] as? String ?? ""))"
+    }
+}
+
+/// One thing you can change: how it stands and an arrow, or the word that starts it.
+struct SettingsRow: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.dynamicTypeSize) private var type
+    let title: String
+    var value = "", action: String?
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 8) {
+                LabeledContent(title) {
+                    Text(verbatim: action ?? value).foregroundStyle(Color(action == nil ? theme.secondary : theme.accent)).lineLimit(type.isAccessibilitySize ? nil : 1).truncationMode(.middle)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if action == nil { Image(systemName: "chevron.forward").font(.smallSymbol.weight(.semibold)).foregroundStyle(Color(theme.secondary)).accessibilityHidden(true) }
+            }
+            .contentShape(Rectangle())
+        }
+        .foregroundStyle(Color(theme.ink))
     }
 }
 

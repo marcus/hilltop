@@ -40,8 +40,17 @@ enum Scenes {
             case "already-use-qr": store.arrivalMode = .scanQR
             case "already-use-signin": store.arrivalMode = .signIn
             case "already-use-forgot": store.arrivalMode = .forgotPassword
-            case "settings-devices-in", "settings-remove-device", "settings-change-password", "settings-recovery-email", "settings-delete-account":
-                await source.configureAccount(username: "sam", email: "sam@example.org", emailEnabled: true)
+            case "settings-off": store.permission = .off
+            case "settings-on": store.permission = .on
+            case "settings-name-long":
+                try? await source.setName("Maximiliana Alexandrina Montgomery-Rodriguez of Tiny Kart Cup")
+                await store.refreshProfile()
+            case "settings-devices-in", "settings-devices-long", "settings-devices-noemail", "settings-remove-device", "settings-change-password", "settings-recovery-email", "settings-delete-account":
+                await source.configureAccount(username: "sam", email: scene == "settings-devices-noemail" ? nil : "sam@example.org", emailEnabled: true, devices: [
+                    DeviceInfo(id: "dev-iphone", name: "Sam’s \(PhoneDevicesSection.here)", kind: LocalDevice.current().kind, lastSeenAt: Sample.now.milliseconds, current: true),
+                    DeviceInfo(id: "dev-mac", name: "Sam’s MacBook Pro", kind: "mac", lastSeenAt: Sample.now.milliseconds - 1_800_000),
+                    DeviceInfo(id: "dev-linux", name: scene == "settings-devices-long" ? "The very old laptop that lives on the workbench beside the 3D printer" : "Workshop desktop", kind: "linux", lastSeenAt: Sample.now.milliseconds - 86_400_000 * 2),
+                ])
                 await store.refreshAccount()
             case "settings-add-qr":
                 await source.configureAccount(username: "sam", email: "sam@example.org", emailEnabled: true)

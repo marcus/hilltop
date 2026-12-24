@@ -17,6 +17,23 @@ import XCTest
         appears(app.buttons["Sound, None"], "notifications without sound")
     }
 
+    /// Your name can take more than one line there, and Return still means done. A device goes by a swipe or from its menu, and either asks first.
+    func testYourNameAndDevicesInSettings() {
+        continueAfterFailure = false
+        app.launchEnvironment["HILLTOP_SCENE"] = "settings-devices-in"
+        app.launch()
+        let name = app.textFields["Your name"]
+        tap(name); appears(app.keyboards.firstMatch, "the keyboard"); name.typeText("my\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "Return puts the keyboard away")
+        XCTAssertTrue((name.value as? String)?.contains("\n") == false && (name.value as? String)?.contains("my") == true, "the name is \(name.value ?? "")")
+
+        let device = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Workshop desktop'")).firstMatch, asks = app.navigationBars["Remove Workshop desktop?"]
+        for _ in 0..<4 where !device.isHittable { app.swipeUp(velocity: .slow) }
+        device.swipeLeft(); tap(app.buttons["Remove"]); appears(asks, "the question after a swipe"); asks.buttons["Close"].tap()
+        XCTAssertTrue(asks.waitForNonExistence(timeout: 5)); appears(device, "the device, still there")
+        tap(app.buttons["Options for Workshop desktop"]); tap(app.buttons["Remove…"]); appears(asks, "the question from the menu")
+    }
+
     func testJoinTalkLeaveAndComeBack() throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
