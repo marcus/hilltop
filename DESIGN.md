@@ -27,7 +27,7 @@ This applies to everything someone sees: the Mac app, the iPhone app, the websit
 
 ## Color
 
-The palette is Clear Day, in `Theme`. Every color comes from there, in light and dark. If you need one that's missing, add it there for both and test its contrast.
+The palette is Clear Day, in `Theme`. Every color comes from there, in light and dark. Marks on a picture are the one exception. If you need one that's missing, add it there for both and test its contrast.
 
 - White page, pale sky sidebar, one blue. Blue means you can press it, it's selected, or it's you. It never decorates.
 - Red is for something that failed or can't be undone. Nothing else is red.
@@ -86,6 +86,8 @@ Motion shows where something came from or where it went. It's short and can be i
 
 **Composer.** One field and one send button. It grows as you write. Whatever you add waits inside it and can be taken out again. Formatting appears as you type, and one plain row of formatting buttons sits with it, as in Slack. The row stays lighter than the words being written. Group related formats, with the rest in More Formatting as space runs out. When agents are in the chat, **Pause Agents** sits by Send. A play symbol, **Agents Paused** and a slight tint mark the paused state without adding a row. In a narrow space the symbol can stand alone. The control applies to the whole chat, including threads.
 
+**Mark Up.** Seven tools: Pen, Arrow, Shape, Text, Number, Hide and Crop. There is no Select tool. Press a mark to move it, pull an arrow by its middle to bend it, and choose Shape again to switch between a box and an oval. The pen writes over marks, so with it a tap chooses one. Hold still at the end of a stroke and a rough circle, box, line or arrow becomes a clean one, only when it is sure, and undo gives back the drawing. Marks have six colors of their own (`MarkColor`), the same in light and dark because the sent picture has one look. A thin light or dark edge keeps each one readable on any picture. Their size comes from the picture, so they look the same on a small screenshot and a large photo. Hide is a solid black block, and nothing under it is in the file that is sent. One finger or a Pencil draws, two fingers move and zoom.
+
 **Chat Info and other panels.** A title, then people, then choices, then leaving. The choices stay in place while people scroll, and rows fade out above them instead of being cut. Each person's agents are grouped directly under them at a smaller icon size with a thin vertical line centered under the person's icon; an agent stands alone if its person left or two people share a name. Rows are plain until you point at them. Alongside accounts in Settings, **Use on Another Device** in Chat Info gives a one-time QR code (always black on white, even in dark mode) and link to open that chat elsewhere.
 
 **Settings.** On the Mac, four toolbar tabs in the system's own window. Each is one plain page on the window's background, with no cards, and system controls. Space keeps the rows apart, and a line comes only between groups. Buttons are the system's gray. A tab has at most one blue button, for the thing to do next. General opens with you: your icon, large, and your name. Press either to change it. Appearance is below. Notifications shows whether they're on and plays a sound when you choose it. Devices lists devices, with Remove in each one's menu, then your account. Sign Out and Delete Account sit together at the end, and only Delete Account is red. Updates shows the version and opens when you choose Check for Updates. The window is as tall as the tab. Its bottom edge glides to the new height while the top and the page hold still. On iPhone, the same choices in the same order and words share one form. Each device remembers its own sound. Choose which messages to hear about in Chat Info. A choice applies at once, with no Save button. Add one only when the right answer differs between people.
@@ -117,7 +119,7 @@ The iPhone and iPad app is designed for touch. It isn't a small Mac app, and it 
 - Targets are at least 44 points (compact pills like reactions keep a 44-point touch target around a tighter visual pill). The things you use most are near the bottom.
 - Text and controls stay inside the safe area. Backgrounds run to the edges.
 - The composer rides on the keyboard without a jump, and the newest message stays in view above it. Dismiss the chat's keyboard before opening a thread so coming back does not leave it over the message box.
-- A light tap you can feel goes with sending and with a long press. Nothing else needs one.
+- A light tap you can feel goes with sending, with a long press and with a rough shape becoming a clean one. Nothing else needs one.
 - Text at the largest accessibility size still works.
 
 ## Words
