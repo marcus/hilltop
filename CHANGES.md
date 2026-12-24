@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- On Mac in full screen, the buttons at the top of a chat and of the chat list are there and can be clicked. A bar from macOS used to lie over them.
+
 ## 0.15.8 · December 23, 2026
 
 - Right-click a chat in the list on Mac, or touch and hold it on iPhone and iPad, to open its Chat Info, invite someone, leave it, or delete it once you’ve left.
