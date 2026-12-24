@@ -104,6 +104,16 @@ import XCTest
         await wait("the late one is read") { read() ?? 0 > two }
         XCTAssertEqual(store.newFrom["kart"], late)
     }
+    /// Your own words, as from a notification, aren't new to you. The line goes above what came after them.
+    func testTheLineGoesBelowWhatYouSaidYourself() async throws {
+        let source = SampleSource(name: "Sam", chats: [Sample.kart], messages: ["kart": Sample.kartTalk]), store = ChatStore(source: source, file: nil)
+        let asked = try await source.messages("kart", thread: nil, before: nil, limit: 1).last
+        let mine = try await source.answer(Answer(chat: "kart", seen: asked?.id, title: "Tiny Kart", text: "In five minutes"))
+        try await source.say("See you there", as: Sample.kart.others[0], in: "kart")
+        await store.load()
+        store.show("kart")
+        await wait("the line below your own words") { store.newFrom["kart"] == mine.pos }
+    }
     /// An iPhone goes on listening for a while after you leave when a file is on its way. What is said then was missed as well.
     func testTheLineComesWhenItKeptListeningWithoutYou() async throws {
         let clock = Clock(), source = SampleSource(name: "Sam", chats: [Sample.kart], messages: ["kart": Sample.kartTalk], now: { clock.now }), store = await ready(source)

@@ -242,12 +242,14 @@ import XCTest
         app.terminate()
 
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0)).press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.9)))
-        appears(notice, "the notification, later"); notice.press(forDuration: 1.5)
+        appears(notice, "the notification, later")
+        // Notification Center has to come to rest first. A long press from a test does nothing here, so this swipes and chooses View, which opens the same thing.
+        _ = springboard.staticTexts["never there"].waitForExistence(timeout: 1.5)
+        let place = notice.frame, row = springboard.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 0, dy: place.midY))
+        row.withOffset(CGVector(dx: place.maxX - 60, dy: 0)).press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: place.midX - 60, dy: 0)))
+        tap(springboard.buttons["View"].firstMatch)
+        appears(springboard.keyboards.firstMatch, "a place to write"); springboard.typeText("Answered from the notification")
         keep("answering", of: XCUIScreen.main.screenshot())
-        let reply = springboard.buttons["Reply"].firstMatch, answer = springboard.textFields["Reply"].firstMatch
-        if !answer.waitForExistence(timeout: 2) { tap(reply) }
-        appears(answer, "a place to write"); answer.typeText("Answered from the notification")
-        keep("answered", of: XCUIScreen.main.screenshot())
         tap(springboard.buttons["Send"].firstMatch)
         // Robin answers only what arrived, so it went while Hilltop was closed.
         _ = springboard.staticTexts["never there"].waitForExistence(timeout: 8)
@@ -255,7 +257,8 @@ import XCTest
         app.activate()
         if !box.waitForExistence(timeout: 3) { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tiny Kart. '")).firstMatch.tap() }
         hears("Answered from the notification"); hears("Got your answer"); keep("after-answering")
-        XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Answered from the notification' AND NOT label BEGINSWITH 'Tiny Kart. '")).count, 1)
+        func times(_ words: String) -> Int { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND NOT label BEGINSWITH 'Tiny Kart. '", words)).count }
+        XCTAssertEqual(times("Answered from the notification"), times("Back in a minute"), "it's there once")
     }
 
     /// Formatting shows as you type, also from the buttons above the keyboard, and goes with the message.
