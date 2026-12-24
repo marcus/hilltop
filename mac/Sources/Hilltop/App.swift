@@ -113,6 +113,7 @@ struct HilltopApp: App {
         for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.willCloseNotification, NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(look), name: name, object: nil)
         }
+        Clipboard.watchCopies()
         // ⌘+ is on the = key, and works without Shift.
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command, event.charactersIgnoringModifiers == "=" else { return event }

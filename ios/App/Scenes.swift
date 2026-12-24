@@ -25,6 +25,7 @@ enum Scenes {
         case "picture-tall": source = Sample.tall(art.tall)
         case "troubles": source = Sample.troubles(corner: art.corner, other: art.three[0], damaged: art.torn)
         case "formatted": source = formatted()
+        case "links", "diff", "folded": source = Sample.source()
         case "duplicate-names": source = Sample.duplicateNames()
         case "grouping-info": source = groupingInfo()
         case "full-list": source = SampleSource(name: "Sam", chats: [Sample.kart] + (0..<4).flatMap { n in Sample.others.map { var c = $0; c.id += "-\(n)"; return c } })
@@ -92,6 +93,9 @@ enum Scenes {
             case "offline": await store.apply(.connection(server: "https://chat.example.org", online: false))
             case "badlink": store.joining = .init(link: ""); await store.open(link: "hello")
             case "chat": store.show("kart")
+            case "links", "diff", "folded":
+                for (name, text) in scene == "links" ? Sample.linksTalk : scene == "diff" ? Sample.diffTalk : Sample.foldedTalk { try? await source.say(text, as: Sample.room.first { $0.name == name }!, in: "kart") }
+                store.show("kart")
             case "draft": store.show("kart"); store.keep.drafts["kart"] = "I can draw the skid marks tonight.\nThen we can try it on Friday."
             case "writing": store.show("kart"); store.keep.drafts["kart"] = halfWritten
             case "writing-code": store.show("kart"); store.keep.drafts["kart"] = "> It slides on the last corner.\nThis one holds:\n```\nkart[\"drift_grip\"] = 0.7\nkart[\"camber\"] = 4\n```"
