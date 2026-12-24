@@ -5,7 +5,7 @@ import SwiftUI
 public struct SettingsView: View {
     let store: ChatStore, version: String?
     public init(store: ChatStore, version: String?) { self.store = store; self.version = version }
-    public var body: some View { Content(store: store, version: version).modifier(Themed()) }
+    public var body: some View { Content(store: store, version: version).modifier(Themed()).environment(\.textStep, store.keep.textStep) }
 
     private struct Content: View {
         @Bindable var store: ChatStore
@@ -35,6 +35,7 @@ private struct SettingsPage<Content: View>: View {
     @State private var height: CGFloat?
     /// What the screen has room for. A page taller than this scrolls.
     @State private var room = CGFloat.infinity
+    private var width: CGFloat { min(720, 540 * max(1, theme.type.chrome)).rounded() }
 
     var body: some View {
         let scrolls = (height ?? 0) > room
@@ -45,8 +46,8 @@ private struct SettingsPage<Content: View>: View {
         }
         // On its way to a new height the window can be shorter than the page for a moment. That's no reason for a scroll bar.
         .scrollDisabled(!scrolls).scrollIndicators(scrolls ? .automatic : .never)
-        .frame(width: min(720, 540 * max(1, theme.type.chrome))).frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
-        .background(WindowHeight(height: showing ? height : nil, glide: glide, moves: !motion.reduced, room: $room))
+        .frame(width: width).frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+        .background(WindowHeight(height: showing ? height : nil, width: width, glide: glide, moves: !motion.reduced, room: $room))
         .buttonStyle(SettingsButton()).controlSize(theme.type.chrome > 1.1 ? .extraLarge : .large).font(theme.type.control)
         // Ordinary buttons are the system's gray. Only the one to press next is blue.
         .tint(nil)
@@ -64,16 +65,17 @@ struct SettingsButton: PrimitiveButtonStyle {
     }
 }
 
-/// Gives the window the height of the page in it, with its top edge where it was. AppKit moves the window and what's in it
+/// Gives the window the height of the page in it, with its top edge where it was. SwiftUI makes it wider for larger text,
+/// and leaves it wide when the text is small again, so that is done here too. AppKit moves the window and what's in it
 /// together. When SwiftUI animates the size instead, the page trails behind the edge.
 struct WindowHeight: NSViewRepresentable {
     /// The first height is where the window opens. It glides from then on.
     final class Glide { var opened = false }
-    let height: CGFloat?, glide: Glide, moves: Bool
+    let height: CGFloat?, width: CGFloat, glide: Glide, moves: Bool
     @Binding var room: CGFloat
     func makeNSView(context: Context) -> Sizer { Sizer(glide) }
     func updateNSView(_ view: Sizer, context: Context) {
-        view.moves = moves; view.height = height
+        view.moves = moves; view.width = width; view.height = height
         view.found = { if room != $0 { room = $0 } }
     }
 
@@ -85,6 +87,7 @@ struct WindowHeight: NSViewRepresentable {
         init(_ glide: Glide) { self.glide = glide; super.init(frame: .zero) }
         required init?(coder: NSCoder) { nil }
         var height: CGFloat? { didSet { if height != oldValue { fit() } } }
+        var width: CGFloat? { didSet { if width != oldValue { fit() } } }
         override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); fit() }
 
         private func fit() {
@@ -97,6 +100,7 @@ struct WindowHeight: NSViewRepresentable {
                 found(room)
                 var frame = window.frame
                 frame.size.height = min(height, room) + extra
+                frame.size.width = width ?? frame.width
                 frame.origin.y = window.frame.maxY - frame.height
                 // Low on the screen, it moves up rather than run off the bottom.
                 if let screen { frame.origin.y = max(frame.origin.y, screen.minY) }

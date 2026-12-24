@@ -349,7 +349,7 @@ private struct ChatHeader: View {
     @ViewBuilder private var titleButton: some View {
         let pill = Button { store.showsInfo.toggle() } label: {
             HStack(spacing: 5) {
-                Text(chat.title).font(theme.type.heading).foregroundStyle(Color(theme.ink))
+                Text(chat.title).font(theme.type.chatTitle).foregroundStyle(Color(theme.ink))
                 if chat.isActive && chat.automaticTitle == true {
                     Image(systemName: "pencil").font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
                 }

@@ -1,6 +1,7 @@
 import SwiftUI
 #if os(macOS)
 import AppKit
+import Combine
 #endif
 
 /// Clear Day. Plain hex values, so the palette can be quoted and its contrast tested.
@@ -38,12 +39,42 @@ private extension UserDefaults {
     @objc dynamic var FontSizeCategory: [String: String]? { dictionary(forKey: "FontSizeCategory") as? [String: String] }
 }
 
+/// The size macOS has for text, as it is now.
+@MainActor @Observable final class SystemType {
+    static let shared = SystemType()
+    private(set) var type = MacType()
+    @ObservationIgnored private let accessibility = UserDefaults(suiteName: "com.apple.universalaccess") ?? .standard
+    @ObservationIgnored private var listening: Set<AnyCancellable> = []
+
+    private init() {
+        look()
+        let app = NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification).map { _ in }
+        let display = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification).map { _ in }
+        accessibility.publisher(for: \.FontSizeCategory).map { _ in }.merge(with: app, display).receive(on: RunLoop.main)
+            .sink { [weak self] in MainActor.assumeIsolated { self?.look() } }.store(in: &listening)
+    }
+    private func look() {
+        let now = MacType(category: accessibility.FontSizeCategory?["global"])
+        if now != type { type = now }
+    }
+}
+
 struct MacType: Equatable, Sendable {
     let scale: CGFloat
     init(category: String? = nil) {
         let points: [String: CGFloat] = ["XXXS": 9, "XXS": 10, "XS": 11, "S": 12, "M": 13, "L": 14, "XL": 15,
                                          "XXL": 16, "XXXL": 17, "AX1": 20, "AX2": 24, "AX3": 29, "AX4": 35, "AX5": 42]
         scale = (points[category ?? ""] ?? 13) / 13
+    }
+
+    /// The same with Hilltop's own size on top, no smaller or larger than macOS itself goes.
+    func stepped(_ step: Int) -> MacType { MacType(scale: min(max(scale * TextStep.scale(step), 9 / 13), 42 / 13)) }
+    private init(scale: CGFloat) { self.scale = scale }
+
+    /// The next step that can be seen, or nil at the end.
+    func next(_ way: Int, from step: Int) -> Int? {
+        let next = min(max(step, TextStep.all.lowerBound), TextStep.all.upperBound) + way
+        return TextStep.all.contains(next) && stepped(next) != stepped(step) ? next : nil
     }
 
     // SwiftUI can also supply an explicit size, for example in previews.
@@ -73,6 +104,7 @@ struct MacType: Equatable, Sendable {
     var message: Font { .system(size: textSize) }
     var name: Font { .system(size: textSize, weight: .semibold) }
     var heading: Font { .system(size: 15 * scale, weight: .semibold) }
+    var chatTitle: Font { .system(size: 15 * chrome, weight: .semibold) }
     var panelTitle: Font { .system(size: 18 * chrome, weight: .semibold) }
     var screenTitle: Font { .system(size: 26 * chrome, weight: .semibold) }
     var screenControl: Font { .system(size: 15 * chrome) }
@@ -129,6 +161,7 @@ private struct ThemeKey: EnvironmentKey { static let defaultValue: Theme? = nil 
 extension EnvironmentValues {
     #if os(macOS)
     @Entry var macType = MacType()
+    @Entry var textStep = 0
     #endif
     // Resolve at the point of use, including presentations with their own environment.
     // The Mac thread panel can still supply its own code background.
@@ -148,10 +181,9 @@ extension EnvironmentValues {
 public struct Themed: ViewModifier {
     @Environment(\.theme) private var theme
     #if os(macOS)
-    private static let accessibility = UserDefaults(suiteName: "com.apple.universalaccess") ?? .standard
     @Environment(\.dynamicTypeSize) private var size
-    private var type: MacType { MacType(size: size, system: systemType) }
-    @State private var systemType = MacType(category: Self.accessibility.FontSizeCategory?["global"])
+    @Environment(\.textStep) private var step
+    private var type: MacType { MacType(size: size, system: SystemType.shared.type).stepped(step) }
     #endif
     public init() {}
     public func body(content: Content) -> some View {
@@ -159,18 +191,6 @@ public struct Themed: ViewModifier {
             #if os(macOS)
             .font(type.control)
             .environment(\.macType, type)
-            .onReceive(Self.accessibility.publisher(for: \.FontSizeCategory).receive(on: RunLoop.main)) { values in
-                let next = MacType(category: values?["global"])
-                if next != systemType { systemType = next }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                let next = MacType(category: Self.accessibility.FontSizeCategory?["global"])
-                if next != systemType { systemType = next }
-            }
-            .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification)) { _ in
-                let next = MacType(category: Self.accessibility.FontSizeCategory?["global"])
-                if next != systemType { systemType = next }
-            }
             #endif
     }
 }
