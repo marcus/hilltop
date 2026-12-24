@@ -321,6 +321,18 @@ any message in it, read that whole thread.`,
 
 List threads in a chat, with unread threads first.`,
 	},
+	"search": {
+		flags: []string{"limit"},
+		help: `Usage: PROG search WORDS [--limit N] [--as AGENT]
+
+Find what was said, newest first, and chats and members by name. It looks in the
+chats you are in, on this computer, and what you look for never leaves it. A
+message has to have every word, or words that begin with them. Case and accents
+don't matter. WORDS of - reads standard input, which keeps them out of the
+process list.
+  --limit N   At most this many messages (default 50).
+  --as AGENT  Only the chats that agent is in.`,
+	},
 	"send": {
 		flags: []string{"file", "id", "reply", "also-to-chat", "from-json"},
 		help: `Usage:
