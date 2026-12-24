@@ -50,6 +50,11 @@ struct HilltopApp: App {
                     }
                 }
         }
+        // With a keyboard, on an iPad.
+        .commands {
+            CommandGroup(after: .pasteboard) { Button("Search") { store.beginSearch() }.keyboardShortcut("f") }
+            CommandMenu("Chat") { Button("Go To…") { store.beginSearch() }.keyboardShortcut("k") }
+        }
         // A background launch to sync read marks has no chat list yet.
         .onChange(of: store.phase == .ready && store.permission == .on ? store.unreadTotal : nil) { _, count in
             if let count { notifications?.badge(count) }

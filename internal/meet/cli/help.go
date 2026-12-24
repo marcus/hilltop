@@ -42,9 +42,11 @@ var valueFlags = map[string]bool{
 	"agent":       true,
 	"limit":       true,
 	"before":      true,
+	"after":       true,
 	"thread":      true,
 	"to":          true,
 	"reply":       true,
+	"seen":        true,
 	"file":        true,
 	"id":          true,
 	"history":     true,
@@ -309,11 +311,12 @@ Show details for one chat.`,
 Send anything waiting in the profile and fetch updates from every server.`,
 	},
 	"messages": {
-		flags: []string{"limit", "before", "thread"},
-		help: `Usage: PROG messages CHAT [--limit N] [--before POS] [--thread ID] [--as AGENT]
+		flags: []string{"limit", "before", "after", "thread"},
+		help: `Usage: PROG messages CHAT [--limit N] [--before POS | --after POS] [--thread ID] [--as AGENT]
 
 Read messages in a chat, with thread reply counts. With --thread and the ID of
-any message in it, read that whole thread.`,
+any message in it, read that whole thread. --before and --after read on from a
+position, such as one that search found.`,
 	},
 	"threads": {
 		flags: []string{"limit"},
@@ -321,17 +324,33 @@ any message in it, read that whole thread.`,
 
 List threads in a chat, with unread threads first.`,
 	},
+	"search": {
+		flags: []string{"limit"},
+		help: `Usage: PROG search WORDS [--limit N] [--as AGENT]
+
+Find messages by their words and the names of their files, newest first, and
+chats by title or by who is in them. It looks in the
+chats you are in, on this computer, and what you look for never leaves it. A
+message has to have every word, or words that begin with them. Case and accents
+don't matter. WORDS of - reads standard input, which keeps them out of the
+process list.
+  --limit N   At most this many messages (default 50).
+  --as AGENT  Only the chats that agent is in.`,
+	},
 	"send": {
-		flags: []string{"file", "id", "reply", "also-to-chat", "from-json"},
+		flags: []string{"file", "id", "reply", "also-to-chat", "seen", "from-json"},
 		help: `Usage:
   PROG send CHAT TEXT [--file PATH]... [--as AGENT] [--id ID] [--reply ID [--also-to-chat]]
   PROG send CHAT --from-json [--as AGENT] [--reply ID [--also-to-chat]]
 
 Send Markdown to a chat or thread. TEXT of - reads standard input.
   --file PATH     Attach a file or picture (up to 100 MB; repeatable).
-  --id ID         Optional client-chosen message ID (32 hex digits).
+  --id ID         Optional client-chosen message ID (32 hex digits). Sending the
+                  same one again changes nothing and returns the message.
   --reply ID      Answer a message in its thread.
   --also-to-chat  With --reply, show the reply in the chat too.
+  --seen ID       The last message you saw there. It and what came before it
+                  are read.
   --from-json     Read {"id":"…","text":"…","files":["PATH"]} from standard input.`,
 	},
 	"react": {

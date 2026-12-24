@@ -94,11 +94,13 @@ struct Transcript: View {
         let talk = talk, atBottom = list.atEnd
         // All that rows go by is read here, once. The list makes some of them later, when nothing would notice a change.
         // And a sign can run out between two looks at the clock, and the row needs someone in it.
-        let replying = replying, seen = seenBy ?? [], newReplies = newReplies, hasEarlier = store.hasEarlier[place] == true, newFrom = store.newFrom[place]
+        // What belongs at the end waits for the end.
+        let hasLater = store.hasLater[place] == true, replying = hasLater ? [] : replying, seen = hasLater ? [] : seenBy ?? [], newReplies = hasLater ? [] : newReplies
+        let hasEarlier = store.hasEarlier[place] == true, newFrom = store.newFrom[place]
         let lead: [TalkLine.What] = topInset > 0 ? [.top(topInset)] : []
         let still = chat.still, today = Calendar.current.startOfDay(for: store.now())
         TalkList(rows: lead.map(\.id) + talk.map(\.id) + ["end"],
-                 loose: ["top", "end"], fromTop: thread != nil,
+                 loose: ["top", "end"], fromTop: thread != nil, goesOn: hasLater,
                  glides: seen.map(\.id) + replying.map(\.id) + newReplies.map(\.id) + talk.suffix(1).map(\.id).filter { $0 == store.arrival?.id }, topInset: topInset, roomy: thread == nil ? Metrics.roomy : 0, place: list) { row in
             let i = row - lead.count
             let what: TalkLine.What = i < 0 ? lead[row] : i < talk.count ? .message(said(talk, i, still, today, newFrom)) : .end(chat, seen: seen, replying: replying, newReplies: newReplies, today: today)
@@ -109,7 +111,11 @@ struct Transcript: View {
         .onChange(of: hasEarlier ? list.nearStart : nil) { _, first in
             if first != nil { Task { await store.loadEarlier(place) } }
         }
-        .onChange(of: store.turns[place]) { _, turn in if let turn { list.turn(turn.way) } }
+        .onChange(of: hasLater ? list.nearEnd : nil) { _, last in
+            if last != nil { Task { await store.loadLater(place) } }
+        }
+        .onChange(of: store.landing) { _, landing in if let landing, landing.place == place { list.go(to: landing.reading) } }
+        .onChange(of: store.turns[place]) { _, turn in if let turn { if turn.way == .end { toEnd() } else { list.turn(turn.way) } } }
         .onChange(of: atBottom, initial: true) { _, value in store.scrolled(toBottom: value, in: place) }
         .onChange(of: list.underHeader, initial: true) { was, value in
             guard let value else { return }
@@ -125,7 +131,7 @@ struct Transcript: View {
             ZStack {
                 if !atBottom {
                     let new = thread == nil ? chat.unread > 0 : talk.first?.replies?.isUnread == true, label = new ? "New Messages" : "Latest"
-                    Button { list.toEnd() } label: {
+                    Button { toEnd() } label: {
                         Image(systemName: "arrow.down").font(theme.type.toolSymbol.weight(.semibold))
                     }
                     .controlSize(.large).modifier(FloatingButton(primary: new, round: true))
@@ -142,6 +148,8 @@ struct Transcript: View {
         guard let id = talk.last?.id, case .box(let from) = Coming(store, for: id, in: place)?.from else { return }
         list.lift(id, from: from, words: thread == nil ? Metrics.side + Metrics.icon + Metrics.gutter : Metrics.threadSide + 28 + Metrics.gutter)
     }
+
+    private func toEnd() { if store.hasLater[place] == true { Task { await store.toNewest(place); list.toEnd() } } else { list.toEnd() } }
 
     private func said(_ talk: [Message], _ i: Int, _ chat: Chat, _ today: Date, _ newFrom: Int64?) -> TalkLine.Said {
         let message = talk[i], before = i > 0 ? talk[i - 1] : nil

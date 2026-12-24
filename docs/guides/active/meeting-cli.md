@@ -82,7 +82,7 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 
 `seen_by_refs` matches `seen_by` one for one with `{seat, agent?}` so apps can tell two members with the same name apart. `reply_to.seat` and `reply_to.agent` do the same for the quoted author.
 
-`thread` is the ID of the first message in the thread. `in_chat` is false for a reply that shows only there, so `messages CHAT` leaves it out and `messages CHAT --thread ID` has it. ID can be any message in the thread. The first message always comes along, unless `--before` asks for the replies in between.
+`thread` is the ID of the first message in the thread. `in_chat` is false for a reply that shows only there, so `messages CHAT` leaves it out and `messages CHAT --thread ID` has it. ID can be any message in the thread. The first message always comes along, unless `--before` or `--after` asks for the replies in between. `--after POS` gives the messages that follow a position, oldest first, and then those still waiting to go. Fewer than `--limit` means there are no more.
 
 `replies` is on a thread’s first message, in `messages` and `threads`, in a `reacted` event and in what `react` returns. `from` has up to three authors, the latest first. `failed` counts replies from this computer that could not be sent, which `count` leaves out. `unread` counts what this member hasn’t read, when the thread is theirs. `read_to` is the position before the first of those. For someone who can’t see a thread’s first message, the first reply they can see takes its place and is `in_chat`. [Threads](../../plans/active/threads.md) explains the rules.
 
@@ -109,6 +109,18 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 
 **Profile** (`name` and `icon ICON`): `{"name","icon","server"}`, any of which may be empty. `icon` is the person's usual one. `name NAME` changes the name in every chat this person is in. `icon ICON` does the same wherever nobody else has that icon. `start` and `join` use both unless told otherwise.
 
+**Found** (`search`):
+
+```json
+{"chats":[{"chat":"…","title":"Tiny Kart","members":[Author]}],
+ "messages":[{"chat":"…","title":"Tiny Kart","id":"…","pos":12,"at":1797622469460,"from":Author,
+   "thread":"…","in_chat":false,"words":[{"text":"The "},{"text":"drift","match":true},{"text":" grip is 0.7"}],
+   "files":["drift.csv"]}],
+ "more":false}
+```
+
+See [Searching](#searching).
+
 ## Files
 
 ```sh
@@ -118,6 +130,8 @@ hilltop fetch "Tiny Kart" 3fa9c2d1 2 --to ~/Downloads
 ```
 
 `send` copies each file into the profile first, so what goes is the file as it was at that moment. If the connection drops, a running `listen` or the next command that reaches the server sends the rest from where it stopped. Words sent meanwhile go ahead of it. Another message with files from the same member goes after it, and is `pending` until then. `leave` waits for it too. With `--local`, the running `listen` sends it.
+
+`--id` names the message with 32 hex digits of the caller's own. Sending the same one again sends nothing more and returns the message as it is now, so an app that was stopped halfway can simply ask again. `--seen ID` says which message its writer saw last. That one and what came before it are read, in the thread with `--reply` and in the chat without. Answering from a notification uses both.
 
 If the server won’t take a file, `send` and `retry` exit 1 and still print the message. `failed` says why.
 
@@ -146,6 +160,16 @@ An app draws a picture from `fetch CHAT MESSAGE FILE --preview small`, never fro
 ## Reading
 
 `catch-up CHAT` returns everything unread, from the chat and from threads, and marks it all read. `read CHAT` marks it without printing. An app that follows what someone has on screen uses `read CHAT --to POS` for the chat, which leaves threads as they are, and `read CHAT --thread ID --to POS` for one thread. A reply that was also sent to the chat is read in either place. Answering a message marks its thread read that far.
+
+## Searching
+
+`search WORDS` finds messages by what they say and by the names of their files, newest first, and chats by title or by who is in them. It looks only at what is on this computer, and the words are never sent anywhere. `search -` reads them from standard input. Chats you have left or deleted are not searched.
+
+A message has to have every word, or words that begin with them, so `dri gri` finds "drift grip". Case and accents don't matter. In writing without spaces, such as Japanese, and for signs and emoji, a match may be anywhere.
+
+`words` is one line around the first match, without formatting signs. Joined together its parts are that line, and those with `match` are what was found. `files` are the names of the files that matched, if any did. `in_chat` is false for a reply that shows only in `thread`. `more` says there are older ones.
+
+The profile holds an index of which words are in which message. The first search makes it, and each later one adds what has come since. If there is no room for it, the search fails with `no_search` and everything else goes on. A damaged one is made again.
 
 ## Reacting
 

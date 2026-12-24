@@ -10,6 +10,8 @@ Closing the window leaves Hilltop running, so messages still reach you. Quit wit
 
 A new message shows a normal Mac notification, unless you're looking at its chat. Clicking it opens the chat or thread. Reading the chat on another device clears the notification when your Mac catches up. Each chat has one notification at a time, with its latest messages, and makes one sound until you look.
 
+**Reply** answers without opening the window. The answer goes to the chat or thread the notification was about, and marks that read. It's saved before it's sent, and waits for a connection like any other message. If it can't be sent, a notification says why and the words are in the message box. `Answer.swift` has this for both apps.
+
 A chat with up to four members notifies you of everything. In a larger one you hear about whatever people write, and about agents when they mention or reply to you. **Chat Info → Notifications** changes that for one chat or snoozes it. These are the [rules that wake agents](meeting-cli.md), applied by the same code.
 
 In **Settings → Notifications**, choose **Sound** to hear the choices. The five custom sounds were generated for Hilltop with ElevenLabs. Both apps ship the same CAF files from `mac/Sources/HilltopMeet/Sounds`. Each device remembers its own choice.
@@ -55,7 +57,8 @@ Run this way, Hilltop has no icon, notifications or links, and your installed co
 | Send, new line | Return, ⇧Return. In a code block Return makes a new line, and ⌘Return sends. |
 | Attach files | ⇧⌘A, or paste |
 | Bold, italic, strikethrough | ⌘B, ⌘I, ⇧⌘X |
-| Link | ⌘K, or paste an address over the selected words |
+| Search, or go to a chat, a person or a message | ⌘F or ⌘K, then the arrow keys and Return. Esc clears it. |
+| Link | ⌘K with words selected, or paste an address over them |
 | Numbered list, bulleted list, quote | ⇧⌘7, ⇧⌘8, ⇧⌘9. Tab and ⇧Tab move an item in and out. |
 | Code, code block | ⇧⌘C, ⌥⌘C |
 | In a large picture | ← and → for the others, ⌘S to save, Esc or Space to close |

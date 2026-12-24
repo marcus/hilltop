@@ -2,7 +2,9 @@ import XCTest
 @testable import HilltopMeet
 
 @MainActor private final class Told: Notifying {
-    var shown: [Notice] = []
+    var shown: [Notice] = [], sent: [Answer] = [], notSent: [String?] = []
+    func sent(_ answer: Answer) { sent.append(answer) }
+    func notSent(_ answer: Answer, why: String?) { notSent.append(why) }
     func ask() {}
     func show(_ notice: Notice) { shown.append(notice) }
     func clear(_ chat: Chat.ID) {}
@@ -64,6 +66,44 @@ import XCTest
         XCTAssertTrue(done(), what, line: line)
     }
     private func talk(_ store: ChatStore) -> [Message] { store.selection.flatMap { store.messages[$0] } ?? [] }
+
+    /// Answered in a notification: in the chat, in a thread, without a server, and once you're no longer in the chat.
+    func testAnsweringNotifications() async throws {
+        let robin = try await person("Robin"), sam = try await person("Sam"), told = Told()
+        defer { robin.stop(); sam.stop() }
+        await robin.start()
+        let chat = try XCTUnwrap(robin.selection), made = await robin.makeLink(sharingEverything: true)
+        await sam.open(link: try XCTUnwrap(made?.url)); await sam.join()
+        sam.notifier = told
+        robin.keep.drafts[chat] = "Play a round?"; await robin.send()
+        await wait("Sam hears") { told.shown.count == 1 }
+        func answer(_ notice: Notice, _ text: String) -> Answer { Answer(chat: notice.chat, thread: notice.thread, seen: notice.seen, title: notice.title, text: text) }
+        var settled = await sam.send(answer(told.shown[0], "In **five** minutes"))
+        XCTAssertTrue(settled)
+        await wait("Robin has it") { self.talk(robin).last?.text == "In **five** minutes" }
+        await wait("and Sam has read what it answers") { sam.selected?.isUnread == false }
+
+        let first = try XCTUnwrap(talk(robin).last { $0.text == "In **five** minutes" })
+        robin.reply(to: first.id); robin.keep.drafts[ChatStore.place(chat, first.id)] = "Which track?"; await robin.send(in: first.id)
+        await wait("Sam hears of the thread") { told.shown.count == 2 }
+        XCTAssertEqual(told.shown[1].thread, first.id)
+        settled = await sam.send(answer(told.shown[1], "The new one")); XCTAssertTrue(settled)
+        await wait("it is in the thread") { robin.messages[ChatStore.place(chat, first.id)]?.last?.text == "The new one" }
+        XCTAssertNotEqual(talk(robin).last?.text, "The new one")
+
+        // Without a server it waits, and goes by itself.
+        let port = address.split(separator: ":").last.map(String.init)!
+        stopServer()
+        settled = await sam.send(answer(told.shown[0], "Or six"))
+        XCTAssertFalse(settled); XCTAssertEqual(sam.keep.answers.count, 1); XCTAssertEqual(told.sent.count, 2)
+        try startServer(port: port)
+        await wait("it goes later", seconds: 60) { told.sent.count == 3 && sam.keep.answers.isEmpty }
+        await wait("Robin has that too", seconds: 60) { self.talk(robin).filter { $0.text == "Or six" }.count == 1 }
+
+        await sam.leave()
+        settled = await sam.send(answer(told.shown[0], "Too late")); XCTAssertTrue(settled)
+        XCTAssertEqual(told.notSent, ["You left this chat."]); XCTAssertEqual(sam.keep.drafts[chat], "Too late")
+    }
 
     /// Through the same steps as the app: wait in the message box, send, show, open, lose the server, fail and try again.
     func testPicturesAndFiles() async throws {
@@ -141,6 +181,18 @@ import XCTest
         await wait("the thread says why") { robin.messages[place]?.last?.failed?.isEmpty == false }
         robin.delete(unsent: try XCTUnwrap(robin.messages[place]?.last))
         await wait("and then it is gone") { replies()?.hasFailed == false }
+    }
+
+    func testSearchReadsWhatTheCommandFound() async throws {
+        let robin = try await person("Robin")
+        robin.keep.newTitle = "Tiny Kart"; await robin.start()
+        let chat = try XCTUnwrap(robin.selection)
+        try run("Robin", ["send", chat, "The **drift** grip is 0.7"])
+        let found = try await robin.source.search("dri gri")
+        XCTAssertEqual(found.messages.map(\.line), ["The drift grip is 0.7"])
+        XCTAssertEqual(found.messages.first?.words.filter { $0.match == true }.map(\.text), ["dri", "gri"])
+        XCTAssertEqual(found.messages.first?.from.isMe, true); XCTAssertEqual(found.messages.first?.title, "Tiny Kart"); XCTAssertEqual(found.messages.first?.inChat, true)
+        robin.stop()
     }
 
     func testTwoPeopleAndAnAgent() async throws {

@@ -57,6 +57,10 @@ public enum Format: String, CaseIterable, Identifiable, Sendable {
 /// What the insertion point is in, and a way to change it. Each place to write has its own.
 @MainActor @Observable public final class Writing {
     public internal(set) var on: Set<Format> = []
+    /// Words are selected.
+    var selects = false
+    /// ⌘K is about a link here. Otherwise it goes to Search.
+    var takesLink: Bool { selects || on.contains(.link) }
     @ObservationIgnored var apply: (Format) -> Void = { _ in }
     /// Takes away a list or a quote that was started and has nothing in it. There are no words to say that it's gone.
     @ObservationIgnored var clear: () -> Void = {}

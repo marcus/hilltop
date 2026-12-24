@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- **Search finds what was said.** Type in the Search field to find chats, people, messages and files by name, and press a message to go to it, however far back it is. On a Mac or an iPad with a keyboard, press ⌘F or ⌘K. It looks only on your own device. The command has `hilltop search`.
+- Answer a message right from its notification, on your Mac and iPhone. It goes to the chat or thread it came from, and if you’re offline it waits until it can be sent.
 - A chat you come back to is where you left it. Earlier messages load by themselves as you scroll up, and on the Mac, Page Up, Page Down, Home and End work while you write.
 - **Add a Device** is always in Settings → Devices, on Mac, iPhone and iPad. Choose a username and password once, then point your iPhone’s camera at the code. Chats you already started there come along. It takes the place of **Use on Another Device** in the apps, and `hilltop device-link` still opens a single chat elsewhere.
 - Links to GitHub read like names, such as hilltop #12, and the full address is a click or a long press away. Hilltop never visits a link to find its name. Changes to code are easy to tell apart, very long code folds with **Show All**, and code on iPhone and iPad has a Copy button.

@@ -104,6 +104,8 @@ The markers use the device documents and separate secret from part 3 of [several
 - With Hilltop open on the chat a message belongs to, nothing appears. In another chat, a banner does.
 - A background push admits just `push read-marks` through `Door` in `ios/App/LinkedRunner.swift`, even on a cold launch. Waiting commands stay put. After the command releases the profile, the app clears notifications for chats with nothing unread and updates the badge before telling iOS it finished.
 - The badge counts unread messages.
+- An answer written in a notification opens the app in the background. `Away` lets its commands through `Door` for as long as iOS gives, about half a minute. The words are in `app/window.json` before anything else happens, under the ID the message will have, so however often the app is stopped they go once. What hasn't gone by then goes with the next push for that chat or when the app opens.
+- **Reply** needs an unlocked phone. Someone who picks it up can't speak as you, and Face ID makes it no extra step.
 - After you join or start a chat with someone in it, the app asks for permission. With permission, it registers for push each time it becomes active. Turning notifications off withdraws this phone’s address on the next visit.
 
 ## Opening a link

@@ -9,6 +9,18 @@ public enum NoticePermission: Equatable, Sendable { case unasked, on, off }
     func ask()
     func show(_ notice: Notice)
     func clear(_ chat: Chat.ID)
+    /// What you wrote in a notification has gone.
+    func sent(_ answer: Answer)
+    /// It hasn't. Without a reason, it waits until Hilltop is open again.
+    func notSent(_ answer: Answer, why: String?)
+    /// You're in the chat, where it says the same.
+    func looked(at chat: Chat.ID)
+}
+
+public extension Notifying {
+    func sent(_ answer: Answer) {}
+    func notSent(_ answer: Answer, why: String?) {}
+    func looked(at chat: Chat.ID) {}
 }
 
 /// One notification. A chat has at most one, showing its latest messages.
@@ -16,12 +28,15 @@ public struct Notice: Equatable, Sendable {
     public var chat: Chat.ID
     /// The thread to open with it.
     public var thread: Message.ID?
+    /// The last message in it from there. Answering means you've read that far.
+    public var seen: Message.ID?
     public var title: String
     public var text: String
 
     init?(_ chat: Chat.ID, _ wake: Wake) {
         guard !wake.messages.isEmpty else { return nil }
         self.chat = chat; thread = wake.thread; title = wake.title
+        seen = wake.messages.last { wake.thread == nil ? $0.showsInChat : $0.threadID == wake.thread }?.id
         text = noticeText(wake.messages) { ($0.from?.name, $0.gist) }
     }
 }
