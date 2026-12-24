@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+## 0.15.9 · December 24, 2026
+
 - A chat you opened on a second device with a link no longer ends on all your devices when you create an account and sign in there.
 - An agent you bring is now told that it starts on mentions, so a new message in the main chat needs an @mention to wake it, and how to change that. `hilltop wake --help` says what each choice covers.
 - **Bring an Agent** on iPhone no longer says the agent has to be on your computer. One in the cloud can join too.
