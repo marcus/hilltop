@@ -22,7 +22,10 @@ struct PhoneSettings: View {
     private var name: Binding<String> {
         Binding { store.keep.myName ?? store.profile.name } set: { new in
             // A long name takes more than one line, so Return arrives here as a line break. A pasted name may come with one too.
-            if new.contains("\n"), new.filter({ $0 != "\n" }) == name.wrappedValue { naming = false } else { store.draftMyName(new.replacingOccurrences(of: "\n", with: " ")) }
+            guard new.contains("\n"), new.filter({ $0 != "\n" }) == name.wrappedValue else { return store.draftMyName(new.replacingOccurrences(of: "\n", with: " ")) }
+            // Return also says yes to a name that was waiting. Only leaving the field doesn't.
+            naming = false
+            Task { await store.useMyName() }
         }
     }
     private var icon: String { chosen ?? store.knownIcon ?? "" }
@@ -151,14 +154,12 @@ struct PhoneSettings: View {
     private var yourIcon: some View {
         VStack(spacing: 8) {
             Button { choosingIcon = true } label: {
-                MemberIcon(name: icon, kind: .person, size: 96)
-                    .id(icon).transition(motion.reduced ? .identity : .scale(scale: 0.8).combined(with: .opacity))
-                    .overlay(alignment: .bottom) {
-                        // There is no pointer to show it, so it's always there.
-                        Text("Edit").font(.detail.weight(.medium)).dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(Color(theme.onButton))
-                            .frame(width: 96, height: 24).background(.black.opacity(0.6))
-                    }
-                    .clipShape(Circle()).contentShape(Circle())
+                VStack(spacing: 8) {
+                    MemberIcon(name: icon, kind: .person, size: 96)
+                        .id(icon).transition(motion.reduced ? .identity : .scale(scale: 0.8).combined(with: .opacity))
+                    Text("Edit").font(.secondaryText).foregroundStyle(Color(theme.accent))
+                }
+                .contentShape(Rectangle())
             }
             .buttonStyle(PressFeedback()).animation(motion.slide, value: icon)
             .accessibilityLabel("Change Your Icon").accessibilityValue(IconCatalog.entry(named: icon)?.description ?? "")
@@ -168,9 +169,9 @@ struct PhoneSettings: View {
     }
 
     private var yourName: some View {
-        TextField("Your name", text: name, prompt: Text("Your name").foregroundStyle(Color(theme.secondary)), axis: .vertical)
+        TextField("Your Name", text: name, prompt: Text("Your Name").foregroundStyle(Color(theme.secondary)), axis: .vertical)
             .font(.panelTitle).multilineTextAlignment(.center).foregroundStyle(Color(theme.ink)).textContentType(.givenName).textInputAutocapitalization(.words)
-            .submitLabel(.done).focused($naming).accessibilityLabel("Your name")
+            .submitLabel(.done).focused($naming).accessibilityLabel("Your Name")
     }
 
     private static var version: String {

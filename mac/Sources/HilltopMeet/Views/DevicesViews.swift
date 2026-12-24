@@ -120,10 +120,10 @@ struct DevicesPage: View {
 
         Divider().padding(.top, 20).padding(.bottom, 10)
         SettingsRow(title: "Account") { value("@\(store.account.username ?? "")") }
-        if let email = store.emailStatus, email.enabled || address != nil {
+        if let email = store.emailStatus, email.enabled || store.recoveryAddress != nil {
             SettingsRow(title: "Recovery Email") {
-                if let address { value(address) }
-                Button(address == nil ? "Add…" : "Change…") { open(.email) }.accessibilityLabel(address == nil ? "Add Recovery Email" : "Change Recovery Email")
+                if let address = store.recoveryAddress { value(address) }
+                Button(store.recoveryAddress == nil ? "Add…" : "Change…") { open(.email) }.accessibilityLabel(store.recoveryAddress == nil ? "Add Recovery Email" : "Change Recovery Email")
             }
         }
         SettingsRow(title: "Password") { Button("Change…") { open(.changePassword) }.accessibilityLabel("Change Password") }
@@ -137,7 +137,6 @@ struct DevicesPage: View {
         }
     }
 
-    private var address: String? { store.recoveryAddress }
     private func value(_ words: String) -> some View {
         Text(verbatim: words).foregroundStyle(Color(theme.secondary)).lineLimit(1).truncationMode(.middle).help(words).textSelection(.enabled)
     }

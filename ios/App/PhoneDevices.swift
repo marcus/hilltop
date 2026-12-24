@@ -39,6 +39,7 @@ struct PhoneDevicesSection: View {
         Group {
             if store.isSignedIn { signedIn } else { signedOut }
         }
+        .onChange(of: store.isSignedIn) { confirmingSignOut = false }
         .task(id: store.account.signedIn) {
             if store.account.signedIn {
                 await store.refreshDevices()
@@ -67,7 +68,7 @@ struct PhoneDevicesSection: View {
                     Button { store.dismissDeviceNotice() } label: {
                         Image(systemName: "xmark").font(.smallSymbol.weight(.semibold)).foregroundStyle(Color(theme.secondary)).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                     }
-                    .buttonStyle(.borderless).accessibilityLabel("Dismiss")
+                    .buttonStyle(.borderless).padding(.trailing, -16).accessibilityLabel("Dismiss")
                 }
             }
             ForEach(store.knownDevices) { PhoneDeviceRow(device: $0, now: store.now()) { open(.removeDevice($0)) } }
