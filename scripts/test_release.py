@@ -143,9 +143,19 @@ class GitHubTests(unittest.TestCase):
             {'databaseId': 1, 'workflowName': 'Hilltop', 'status': 'completed', 'conclusion': 'success', 'url': 'https://example/1'},
             {'databaseId': 2, 'workflowName': 'Other', 'status': 'completed', 'conclusion': 'failure', 'url': 'https://example/2'},
         ]
-        with patch.object(release, 'run', return_value=json.dumps(runs)):
+        jobs = {'jobs': [{'conclusion': 'failure', 'runner_name': 'one', 'steps': [{}]}, {'conclusion': 'cancelled', 'runner_name': '', 'steps': []}]}
+        with patch.object(release, 'run', side_effect=lambda *a: json.dumps(jobs if a[1] == 'api' else runs)):
             with self.assertRaisesRegex(release.Stop, 'https://example/2'):
                 release.github_tests('abc123')
+
+    def test_asks_again_when_github_had_no_machine(self):
+        state = {'conclusion': 'failure'}
+        def run(*args):
+            if args[1] == 'api': return json.dumps({'jobs': [{'conclusion': 'success', 'runner_name': 'one', 'steps': [{}]}, {'conclusion': 'cancelled', 'runner_name': '', 'steps': []}]})
+            if args[2] == 'rerun': state['conclusion'] = 'success'; return ''
+            return json.dumps([{'databaseId': 1, 'workflowName': 'Hilltop', 'status': 'completed', 'url': 'https://example/1', **state}])
+        with patch.object(release, 'run', side_effect=run), patch.object(release.stopping, 'wait', return_value=False):
+            release.github_tests('abc123')
 
 
 if __name__ == '__main__': unittest.main()
