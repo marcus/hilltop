@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-name=${SIMULATOR:-Hilltop} made="$HOME/Library/Caches/ios-kit/Hilltop/DerivedData" work=$(mktemp -d "${TMPDIR:-/tmp}/hilltop-live.XXXXXX")
+name=${SIMULATOR:-Hilltop} made=${DERIVED:-"$HOME/Library/Caches/ios-kit/Hilltop/DerivedData"} work=$(mktemp -d "${TMPDIR:-/tmp}/hilltop-live.XXXXXX")
 pids=()
 # Several iOS versions can have a simulator of the same name, so it is found once and used by its number.
 id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next((d["udid"] for l in json.load(sys.stdin)["devices"].values() for d in l if d["name"]==sys.argv[1]),""))' "$name")
