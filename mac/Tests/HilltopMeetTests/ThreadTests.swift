@@ -208,8 +208,8 @@ import XCTest
         XCTAssertFalse(isNew, "at the end it is read")
     }
 
-    /// An iPad draws the chat and its thread again when its window gets another layout. They go on where you were reading, and somewhere else starts at its end.
-    func testWhereYouWereReadingLastsUntilYouLeave() async throws {
+    /// An iPad draws the chat and its thread again when its window gets another layout. They go on where you were reading, and so does a chat you come back to.
+    func testWhereYouWereReadingIsStillThereWhenYouComeBack() async throws {
         let store = await ready(Sample.source())
         store.restsOnList = true
         store.show("kart"); store.reply(to: "k1")
@@ -219,7 +219,9 @@ import XCTest
         XCTAssertEqual(store.readingAt["kart"]?.message, "k3", "the chat behind it is where it was")
         store.show("kart"); XCTAssertNotNil(store.readingAt["kart"])
         store.show("Mika"); store.show("kart")
-        XCTAssertEqual(store.readingAt, [:])
+        XCTAssertEqual(store.readingAt["kart"]?.message, "k3", "and so is a chat you come back to")
+        store.show("Mika"); store.open(notified: "kart")
+        XCTAssertNil(store.readingAt["kart"], "a notification is about what was just said")
     }
 
     /// On an iPhone the thread is all you see. What is said in the chat behind it waits until you go back.

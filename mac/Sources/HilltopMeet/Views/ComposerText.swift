@@ -24,6 +24,8 @@ struct ComposerText: NSViewRepresentable {
     /// Offered Up, Down, Return, Tab and Escape first while names are showing. Returns true if it used the key.
     var onMenuKey: (MenuKey) -> Bool
     var onCancel: () -> Void
+    /// Page Up, Page Down, Home and End.
+    var onTurn: (ChatStore.Turn) -> Void = { _ in }
     var onFocus: (Bool) -> Void = { _ in }
     /// Offered a paste first, or asked if it would take it. Returns true if it does.
     var onPaste: (NSPasteboard, _ doIt: Bool) -> Bool = { _, _ in false }
@@ -147,6 +149,8 @@ struct ComposerText: NSViewRepresentable {
         func textViewDidChangeSelection(_ note: Notification) { if let view = note.object as? NSTextView { look(view) } }
 
         @MainActor func report(_ view: RichTextView) {
+            let selects = view.selectedRange().length > 0
+            if parent.writing.selects != selects { DispatchQueue.main.async { self.parent.writing.selects = selects } }
             guard parent.writing.on != view.formats else { return }
             // This can come while SwiftUI is updating the view.
             DispatchQueue.main.async { [weak view] in if let view, self.parent.writing.on != view.formats { self.parent.writing.on = view.formats } }
@@ -214,6 +218,10 @@ struct ComposerText: NSViewRepresentable {
                 return true
             case #selector(NSResponder.moveUp(_:)): return parent.onMenuKey(.up) || view.leaveCode(down: false)
             case #selector(NSResponder.moveDown(_:)): return parent.onMenuKey(.down) || view.leaveCode(down: true)
+            case #selector(NSResponder.scrollPageUp(_:)): parent.onTurn(.up); return true
+            case #selector(NSResponder.scrollPageDown(_:)): parent.onTurn(.down); return true
+            case #selector(NSResponder.scrollToBeginningOfDocument(_:)): parent.onTurn(.start); return true
+            case #selector(NSResponder.scrollToEndOfDocument(_:)): parent.onTurn(.end); return true
             case #selector(NSResponder.cancelOperation(_:)):
                 if !parent.onMenuKey(.cancel) { parent.onCancel() }
                 return true

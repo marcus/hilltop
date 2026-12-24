@@ -219,6 +219,48 @@ import XCTest
         keep("left")
     }
 
+    /// Answered where it shows, with Hilltop closed. iOS opens it unseen, and the words go to the chat.
+    func testAnsweringANotification() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let given = ProcessInfo.processInfo.environment, springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        guard let link = given["HILLTOP_LINK"], let server = given["HILLTOP_USE_SERVER"] else { throw XCTSkip("Run this with scripts/live-check.sh") }
+        app.launchEnvironment["HILLTOP_USE_SERVER"] = server
+        app.launch()
+        tap(app.buttons["Have a link? Join a chat"])
+        let field = app.textFields["Paste your link"], name = app.textFields["Your name"], box = app.textViews["message"]
+        tap(field); field.typeText(link)
+        appears(app.staticTexts["Robin invited you to Tiny Kart"], "the invitation")
+        tap(name); name.typeText("Sam"); app.buttons["Join"].tap()
+        appears(springboard.alerts.firstMatch, "notification permission"); springboard.alerts.firstMatch.buttons["Allow"].tap()
+        appears(box, "the chat")
+        say("Back in a minute", in: box)
+        backToList()
+        let notice = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Said while you were away'")).firstMatch
+        appears(notice, "the notification"); keep("banner", of: XCUIScreen.main.screenshot())
+        XCTAssertTrue(notice.waitForNonExistence(timeout: 15), "the banner goes")
+        app.terminate()
+
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0)).press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.9)))
+        appears(notice, "the notification, later")
+        // Notification Center has to come to rest first. A long press from a test does nothing here, so this swipes and chooses View, which opens the same thing.
+        _ = springboard.staticTexts["never there"].waitForExistence(timeout: 1.5)
+        let place = notice.frame, row = springboard.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 0, dy: place.midY))
+        row.withOffset(CGVector(dx: place.maxX - 60, dy: 0)).press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: place.midX - 60, dy: 0)))
+        tap(springboard.buttons["View"].firstMatch)
+        appears(springboard.keyboards.firstMatch, "a place to write"); springboard.typeText("Answered from the notification")
+        keep("answering", of: XCUIScreen.main.screenshot())
+        tap(springboard.buttons["Send"].firstMatch)
+        // Robin answers only what arrived, so it went while Hilltop was closed.
+        _ = springboard.staticTexts["never there"].waitForExistence(timeout: 8)
+        app.launchEnvironment["HILLTOP_USE_SERVER"] = nil
+        app.activate()
+        if !box.waitForExistence(timeout: 3) { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tiny Kart. '")).firstMatch.tap() }
+        hears("Answered from the notification"); hears("Got your answer"); keep("after-answering")
+        func times(_ words: String) -> Int { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND NOT label BEGINSWITH 'Tiny Kart. '", words)).count }
+        XCTAssertEqual(times("Answered from the notification"), times("Back in a minute"), "it's there once")
+    }
+
     /// Formatting shows as you type, also from the buttons above the keyboard, and goes with the message.
     func testFormattingShowsAsYouWrite() throws {
         app.launchEnvironment["HILLTOP_SCENE"] = "chat"; app.launch()
@@ -261,6 +303,40 @@ import XCTest
         let place = reading.frame
         appears(app.buttons["New Messages"], "an answer further down")
         XCTAssertEqual(reading.frame.minY, place.minY, accuracy: 1, "the chat moved"); keep("stayed")
+    }
+
+    /// Earlier messages come by themselves, above what you see, and a chat you come back to is where you left it.
+    func testEarlierMessagesComeByThemselvesAndYouKeepYourPlace() throws {
+        XCUIDevice.shared.orientation = .portrait
+        app.launchEnvironment["HILLTOP_SCENE"] = "many"; app.launchEnvironment["HILLTOP_TURNS"] = "20"; app.launch()
+        let box = app.textViews["message"], latest = app.buttons["Latest"]
+        func round(_ n: Int) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Round \(n).'")).firstMatch }
+        appears(box, "the chat"); XCTAssertTrue(round(8).exists); XCTAssertFalse(round(6).exists, "no more than a page until you go there"); XCTAssertFalse(latest.exists)
+        // This gets to a row the way VoiceOver does.
+        round(8).press(forDuration: 0.05, thenDragTo: box)
+        let place = round(8).frame
+        appears(round(4), "earlier ones"); XCTAssertEqual(round(8).frame.minY, place.minY, accuracy: 1, "the chat moved"); keep("earlier")
+        appears(latest, "the way back to the end")
+        if !isWide { back(); tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tiny Kart. '")).firstMatch); appears(box, "the chat again") }
+        XCTAssertEqual(round(8).frame.minY, place.minY, accuracy: 2, "what you were reading"); keep("came-back")
+        for _ in 0..<12 where !round(0).exists { app.swipeDown(velocity: .fast) }
+        XCTAssertTrue(round(0).exists, "all the way to the first")
+        latest.tap(); XCTAssertTrue(latest.waitForNonExistence(timeout: 5))
+    }
+
+    /// The rest of a long block goes under what you're reading, also at the end of a chat, and is still there when you come back.
+    func testALongBlockOpensDownAndStaysWhereYouLeftIt() throws {
+        XCUIDevice.shared.orientation = .portrait
+        app.launchEnvironment["HILLTOP_SCENE"] = "folded"; app.launch()
+        let box = app.textViews["message"], row = element("Here they are."), latest = app.buttons["Latest"]
+        appears(box, "the chat"); appears(row, "the long block"); XCTAssertFalse(latest.exists)
+        let folded = row.frame
+        // A message is one element, so its button is found by where it is: above the last line.
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: folded.midX, dy: folded.maxY - 52)).tap()
+        appears(latest, "the way back to the end, which is further down now")
+        XCTAssertGreaterThan(row.frame.height, folded.height + 1000, "all of it"); XCTAssertEqual(row.frame.minY, folded.minY, accuracy: 1, "its top stays"); keep("opened")
+        if !isWide { back(); tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tiny Kart. '")).firstMatch); appears(box, "the chat again") }
+        XCTAssertGreaterThan(row.frame.height, folded.height + 1000, "still open"); XCTAssertEqual(row.frame.minY, folded.minY, accuracy: 2, "where you left it"); keep("opened-came-back")
     }
 
     /// Someone says that a reply is coming. It goes when the time is up or the message takes its place, and it never moves what you’re reading.

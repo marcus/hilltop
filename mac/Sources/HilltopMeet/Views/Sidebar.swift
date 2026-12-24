@@ -18,6 +18,7 @@ struct Sidebar: View {
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Bindable var store: ChatStore
     @FocusState private var listFocused: Bool
+    @FocusState private var searching: Bool
 
     /// Only the icons.
     private var collapsed: Bool { store.keep.sidebarCollapsed }
@@ -35,7 +36,21 @@ struct Sidebar: View {
                 HStack { Spacer(); buttons }.padding(.trailing, 16).frame(height: Metrics.header)
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(Color(theme.secondary)).accessibilityHidden(true)
-                    PlainField(label: "Search", text: $store.search)
+                    PlainField(label: "Search", text: $store.search).focused($searching)
+                        .onSubmit { store.openPick() }
+                        .onKeyPress(.downArrow) { store.movePick(1); return .handled }
+                        .onKeyPress(.upArrow) { store.movePick(-1); return .handled }
+                        .onExitCommand { store.endSearch() }
+                        // A field that has only just been unfolded can't take the keyboard yet, and says nothing about it. So it asks again.
+                        .task(id: store.wantsSearch) {
+                            guard store.wantsSearch else { return }
+                            for _ in 0..<20 where !searching { searching = true; try? await Task.sleep(for: .milliseconds(10)) }
+                            store.wantsSearch = false
+                        }
+                    if !store.search.isEmpty {
+                        Button { store.endSearch() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color(theme.secondary)).contentShape(Rectangle()) }
+                            .buttonStyle(.plain).help("Clear Search").accessibilityLabel("Clear Search")
+                    }
                 }
                 .font(theme.type.control).padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 32)
                 .background(Color(theme.field), in: Capsule()).padding(.horizontal, 12).padding(.bottom, 12)
@@ -43,13 +58,28 @@ struct Sidebar: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: collapsed ? 4 : 2) {
+                        if finds, !chats.isEmpty { heading("Chats") }
                         ForEach(chats) { chat in
                             if chat.id == firstUnpinned { Color(theme.divider).frame(width: 28, height: 1).padding(.vertical, 6) }
                             row(chat, today)
-                                .onTapGesture { store.show(chat.id) }
-                                .accessibilityAction { store.show(chat.id) }
+                                .onTapGesture { open(chat) }
+                                .accessibilityAction { open(chat) }
                                 .contextMenu { ChatChoices(store: store, chat: chat) }
-                                .id(chat.id)
+                                .id(Pick.chat(chat.id))
+                        }
+                        if finds {
+                            if let found = store.found?.messages, !found.isEmpty {
+                                heading("Messages")
+                                ForEach(found) { m in
+                                    FoundRow(found: m, chat: store.chats.first { $0.id == m.chat }, now: today).padding(.horizontal, 12).padding(.vertical, 8)
+                                        .background(store.pick == .message(m.id) ? Color(theme.selection) : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                        .onTapGesture { store.openFound(message: m) }
+                                        .accessibilityAction { store.openFound(message: m) }
+                                        .accessibilityAddTraits(store.pick == .message(m.id) ? [.isButton, .isSelected] : .isButton)
+                                        .id(Pick.message(m.id))
+                                }
+                            }
+                            FoundNote(store: store).padding(.horizontal, 12).padding(.vertical, 16)
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -62,7 +92,8 @@ struct Sidebar: View {
                 }
                 .onKeyPress(.return) { store.browsing = false; return .handled }
                 .onChange(of: listFocused) { _, now in if now { store.browsing = true } }
-                .onChange(of: store.selection) { _, id in if let id { proxy.scrollTo(id) } }
+                .onChange(of: store.selection) { _, id in if let id { proxy.scrollTo(Pick.chat(id)) } }
+                .onChange(of: store.picked) { _, pick in if let pick { proxy.scrollTo(pick) } }
                 .accessibilityElement(children: .contain).accessibilityLabel("Chats")
             }
             if store.isOffline {
@@ -86,6 +117,13 @@ struct Sidebar: View {
         .frame(width: collapsed ? Metrics.sidebarCollapsed : Metrics.sidebar).clipped().background(Color(theme.sidebar))
     }
 
+    private var finds: Bool { store.isSearching && !collapsed }
+    private func open(_ chat: Chat) { if finds { store.openFound(chat: chat.id) } else { store.show(chat.id) } }
+    private func heading(_ text: String) -> some View {
+        Text(text).font(theme.type.detail.weight(.medium)).foregroundStyle(Color(theme.secondary))
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
+    }
+
     @ViewBuilder private var buttons: some View {
         let layout = collapsed ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         let pair = layout {
@@ -96,16 +134,17 @@ struct Sidebar: View {
     }
 
     private func row(_ chat: Chat, _ today: Date) -> some View {
-        let selected = chat.id == store.selection && !store.starting, unread = chat.isUnread
+        // While you search, the one Return goes to is marked, and not the one that is open.
+        let selected = finds || store.picked != nil ? store.pick == .chat(chat.id) : chat.id == store.selection && !store.starting, unread = chat.isUnread
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         return Group {
-            if collapsed { ChatTile(chat: chat, behind: Color(selected ? theme.selection : theme.sidebar)) } else { ChatRow(chat: chat, selected: selected, today: today) }
+            if collapsed { ChatTile(chat: chat, behind: Color(selected ? theme.selection : theme.sidebar)) } else { ChatRow(chat: chat, selected: selected, today: today, line: store.who(in: chat)) }
         }
         .background(selected ? Color(theme.selection) : .clear, in: shape)
         .overlay { if selected && listFocused { shape.strokeBorder(Color(theme.accent), lineWidth: 2) } }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(chat.title). \(chat.preview)")
+        .accessibilityLabel("\(chat.title). \(store.who(in: chat) ?? chat.preview)")
         .accessibilityValue([chat.unread > 0 && unread ? "\(chat.unread) unread" : unread ? "Marked unread" : nil, chat.isPinned ? "Pinned" : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
@@ -162,6 +201,8 @@ struct ChatChoices: View {
 private struct ChatRow: View {
     @Environment(\.theme) private var theme
     let chat: Chat, selected: Bool, today: Date
+    /// Instead of what was said last.
+    var line: String?
 
     var body: some View {
         let unread = chat.isUnread
@@ -177,7 +218,7 @@ private struct ChatRow: View {
                     if !separateTime { time.layoutPriority(1) }
                 }
                 HStack(spacing: 6) {
-                    Text(chat.preview).font(theme.type.secondaryText.weight(unread ? .medium : .regular)).foregroundStyle(Color(unread ? theme.ink : theme.secondary))
+                    Text(line ?? chat.preview).font(theme.type.secondaryText.weight(unread ? .medium : .regular)).foregroundStyle(Color(unread ? theme.ink : theme.secondary))
                     Spacer(minLength: 0)
                     if unread { Circle().fill(Color(theme.accent)).frame(width: 8, height: 8) }
                 }

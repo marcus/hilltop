@@ -12,6 +12,8 @@ public struct Keepsake: Codable, Equatable, Sendable {
     var lists: [String: Int] = [:]
     /// The same way, files that wait with those words.
     public var files: [String: [WaitingFile]] = [:]
+    /// Written in a notification and not sent yet.
+    var answers: [Answer] = []
     /// Replies begun in a version before threads, until they have been moved to theirs.
     var replies: [Chat.ID: Message.ID] = [:]
     /// The thread open in each chat.
@@ -40,7 +42,7 @@ public struct Keepsake: Codable, Equatable, Sendable {
         func read<T: Decodable>(_ key: CodingKeys) -> T? { try? c.decodeIfPresent(T.self, forKey: key) }
         selection = read(.selection); icon = read(.icon)
         nameDrafts = read(.nameDrafts) ?? [:]
-        drafts = read(.drafts) ?? [:]; lists = read(.lists) ?? [:]; replies = read(.replies) ?? [:]; files = read(.files) ?? [:]
+        drafts = read(.drafts) ?? [:]; lists = read(.lists) ?? [:]; replies = read(.replies) ?? [:]; answers = read(.answers) ?? []; files = read(.files) ?? [:]
         threadWidth = read(.threadWidth)
         sidebarCollapsed = read(.sidebarCollapsed) ?? false; textStep = read(.textStep) ?? 0
         threads = read(.threads) ?? [:]; alsoToChat = read(.alsoToChat) ?? []

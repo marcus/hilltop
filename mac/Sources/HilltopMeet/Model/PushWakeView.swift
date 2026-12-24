@@ -10,6 +10,27 @@ func noticeText<M>(_ messages: [M], line: (M) -> (String?, String)) -> String {
     return ((more > 0 ? ["\(more) earlier"] : []) + shown).joined(separator: "\n")
 }
 
+/// Answering a message where it shows, as in Messages. The app offers this for every notification that has words in it.
+enum ReplyAction {
+    static let category = "message", id = "reply"
+    static var all: Set<UNNotificationCategory> {
+        // Only you can speak as you, so a locked phone wants to see your face first.
+        let reply = UNTextInputNotificationAction(identifier: id, title: "Reply", options: .authenticationRequired, icon: UNNotificationActionIcon(systemImageName: "arrowshape.turn.up.left"),
+                                                  textInputButtonTitle: "Send", textInputPlaceholder: "Reply")
+        return [UNNotificationCategory(identifier: category, actions: [reply], intentIdentifiers: [])]
+    }
+}
+
+extension UNMutableNotificationContent {
+    /// Where the messages were, for opening them and for answering.
+    func leads(to chat: String, thread: String?, seen: String?) {
+        threadIdentifier = chat
+        userInfo["chat"] = chat
+        if let thread { userInfo["thread"] = thread }
+        if let seen { userInfo["seen"] = seen; categoryIdentifier = ReplyAction.category }
+    }
+}
+
 extension UNNotificationRequest {
     // Apple gives remote notifications their own identifiers. Local ones use the chat.
     var chat: String { content.userInfo["chat"] as? String ?? identifier }
@@ -31,17 +52,21 @@ struct PushWakeView: Decodable {
         struct Line: Decodable {
             struct Sender: Decodable { let name: String }
             let from: Sender?
+            let id, thread: String?
+            let inChat: Bool?
             let text: String
             let summary: String?
         }
         let title: String
         let thread: String?
         let messages: [Line]
+        var seen: String? { messages.last { thread == nil ? $0.inChat != false : $0.thread == thread || $0.id == thread }?.id }
     }
     let found, shouldNotify, alreadyRead: Bool
     let chat, title: String?
     let wake: Preview?
     let unreadTotal: Int
+    let offline: Bool?
 
     func notification(_ original: UNNotificationContent, delivered: [UNNotificationRequest], sound: NotificationSound)
         -> (content: UNNotificationContent, remove: [String]) {
@@ -49,9 +74,7 @@ struct PushWakeView: Decodable {
         content.badge = NSNumber(value: unreadTotal)
         var previous: [UNNotificationRequest] = []
         if found, let chat {
-            content.threadIdentifier = chat
-            content.userInfo["chat"] = chat
-            if let thread = wake?.thread { content.userInfo["thread"] = thread }
+            content.leads(to: chat, thread: wake?.thread, seen: shouldNotify ? wake?.seen : nil)
             previous = delivered.filter { $0.belongs(to: chat) }
         }
         if shouldNotify {
@@ -69,6 +92,8 @@ struct PushWakeView: Decodable {
             content.sound = nil
             content.userInfo["passive"] = true
         }
-        return (content, previous.filter { $0.passive || alreadyRead }.map(\.identifier))
+        // Fetching a chat also sends what was waiting in it.
+        let gone = offline == true ? [] : delivered.filter { $0.content.userInfo["waiting"] as? String == chat && chat != nil }
+        return (content, (previous.filter { $0.passive || alreadyRead } + gone).map(\.identifier))
     }
 }
