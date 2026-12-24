@@ -16,20 +16,22 @@ struct MarkUpView: View {
     @State private var way = 0
 
     var body: some View {
-        GeometryReader { safe in
+        GeometryReader { keyed in GeometryReader { safe in
             GeometryReader { window in
                 let insets = Self.insets(safe.safeAreaInsets), origin = window.frame(in: .global).origin
                 let target = MarkupCanvas.restingFrame(for: marking.shape, in: window.size, insets: insets), home = home?.offsetBy(dx: -origin.x, dy: -origin.y)
                 let frame = open ? left ?? target : home ?? target
                 ZStack(alignment: .topLeading) {
-                    Color(theme.sidebar).opacity(open || stays ? 1 : 0).contentShape(Rectangle()).accessibilityHidden(true)
+                    // The large picture on an iPhone sits on a page, so it goes from one color to the other.
+                    if stays { Color(theme.page) }
+                    Color(theme.sidebar).opacity(open ? 1 : 0).contentShape(Rectangle()).accessibilityHidden(true)
                     let drawing = settled && marking.editor != nil
                     Color(theme.code).overlay {
                         if let still = marking.still { Image(decorative: still, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill).transition(.identity) }
                     }
                     // Never a fade from the picture without its marks, which would show for a moment what was hidden.
                     .transaction(value: marking.still.map(ObjectIdentifier.init)) { $0.animation = nil }
-                    .clipShape(RoundedRectangle(cornerRadius: open ? 0 : 12, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: open || stays ? 0 : 12, style: .continuous))
                     .frame(width: frame.width, height: frame.height).offset(x: frame.minX, y: frame.minY)
                     // Its place can move while it is on its way there, as when the message box grows for a list.
                     .animation(motion.grow, value: home)
@@ -42,19 +44,23 @@ struct MarkUpView: View {
                         Text(problem).font(theme.type.control).foregroundStyle(Color(theme.ink)).padding(.horizontal, 16).padding(.vertical, 10)
                             .background(Color(theme.field), in: Capsule()).frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    bar.padding(.bottom, insets.bottom - Self.barHeight - Self.air).padding(.horizontal, 12)
+                    // The keyboard only moves it while words are written on the picture, not when the message box gets it back.
+                    let lift = marking.editor?.isTyping == true ? keyed.safeAreaInsets.bottom - safe.safeAreaInsets.bottom : 0
+                    bar.padding(.bottom, insets.bottom - Self.barHeight - Self.air + (lift > 0 ? lift + 10 : 0)).padding(.horizontal, 12)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                        // The picture may still be on its way from the disk when it starts to move.
-                        .animation(motion.slide, value: marking.editor == nil)
                 }
                 // Whatever is under it is out of reach until it has gone. A press on the way back turns it around.
                 .contentShape(Rectangle()).simultaneousGesture(TapGesture().onEnded { if !open { grow() } }, including: open ? .subviews : .all)
             }
             .ignoresSafeArea()
-        }
+        }.ignoresSafeArea(.keyboard) }
         .background { if let editor = marking.editor { MarkUpKeys(editor: editor, isTyping: editor.isTyping || marking.leaving, close: close) } }
         .onAppear { grow() }
         .onChange(of: marking.editor?.markup) { store.marked(marking) }
+        // Words are kept while they are being written, not only once they are done.
+        .task(id: marking.editor?.isTyping) {
+            repeat { store.marked(marking); try? await Task.sleep(for: .milliseconds(500)) } while !Task.isCancelled && marking.editor?.isTyping == true
+        }
         .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal).accessibilityAction(.escape, close)
     }
 
@@ -64,9 +70,19 @@ struct MarkUpView: View {
     }
 
     @ViewBuilder private var bar: some View {
-        if !open { EmptyView() }
-        else if let editor = marking.editor { MarkUpBar(editor: editor, inks: $inks, done: close).transition(motion.rise) }
-        else if marking.problem != nil { Button("Done", action: close).buttonStyle(ActionButton()).transition(motion.rise) }
+        if let editor = marking.editor { MarkUpBar(editor: editor, inks: $inks, done: close).modifier(Arrives(shown: open)) }
+        else if marking.problem != nil { Button("Done", action: close).buttonStyle(ActionButton()).modifier(Arrives(shown: open)) }
+    }
+
+    /// Glass doesn't fade in or out by itself. It comes when the message box is no longer behind it, and goes at once.
+    private struct Arrives: ViewModifier {
+        let shown: Bool
+        @Environment(\.motion) private var motion
+        @State private var here = false
+        func body(content: Content) -> some View {
+            content.opacity(here ? 1 : 0).offset(y: here || motion.reduced ? 0 : 7).allowsHitTesting(shown).accessibilityHidden(!shown)
+                .onChange(of: shown, initial: true) { withAnimation(shown ? motion.slide?.delay(0.12) : motion.quick) { here = shown } }
+        }
     }
 
     /// Where it goes back to: its place in the message box, which may have moved, or where it was being looked at.
@@ -115,28 +131,44 @@ struct MarkUpView: View {
         if settled, let now = marking.editor?.pictureFrame, now.width > 0 { left = now }
         // What was drawn on a sent picture goes into a reply, so that is where you end up.
         let joins = marking.sent != nil && marking.isMarked
-        if joins, let thread = ChatStore.parts(marking.place).thread { store.viewing = nil; store.replying = thread; store.openThread(thread) }
-        marking.leaving = true
-        guard let move = motion.grow else { return land() }
+        if joins, let thread = ChatStore.parts(marking.place).thread {
+            store.viewing = nil
+            #if os(macOS)
+            store.replying = thread
+            #endif
+            store.openThread(thread)
+        }
         settled = false
+        let go = {
+            guard way == mine else { return }
+            // The keyboard sets off with it.
+            marking.leaving = true
+            guard let move = motion.grow else { return land() }
+            withAnimation(move) { open = false } completion: { if way == mine { land() } }
+        }
+        guard joins, let id = marking.file?.id else { return go() }
         Task {
             // Its place in the thread isn't there until the thread is.
-            if joins, let id = marking.file?.id { for _ in 0..<20 where store.files.tiles[id] == nil { try? await Task.sleep(for: .milliseconds(16)) } }
-            guard way == mine else { return }
-            withAnimation(move) { open = false } completion: { if way == mine { land() } }
+            for _ in 0..<20 where store.files.tiles[id] == nil { try? await Task.sleep(for: .milliseconds(16)) }
+            go()
         }
     }
 
     private func land() {
         #if os(iOS)
+        let mine = way
         // Back to looking at it. It comes up under this one, which then goes.
         if stays, let sent = marking.sent {
             var still = Transaction(); still.disablesAnimations = true
             withTransaction(still) { store.viewing = sent }
-            Task { try? await Task.sleep(for: .milliseconds(120)); store.closeMarkUp() }
-            return
         }
-        #endif
+        Task {
+            // The message box has to see it leave, also when nothing moves.
+            try? await Task.sleep(for: .milliseconds(store.viewing == nil ? 30 : 120))
+            if way == mine { store.closeMarkUp() }
+        }
+        #else
         store.closeMarkUp()
+        #endif
     }
 }

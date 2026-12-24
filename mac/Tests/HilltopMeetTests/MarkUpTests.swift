@@ -141,6 +141,41 @@ import XCTest
         XCTAssertTrue(done)
     }
 
+    /// A drawing that can't be read is never opened as an empty one, written over or sent.
+    func testMarksItCannotReadAreLeftAlone() async throws {
+        let store = await ready()
+        store.attach([.file(try picture("corner.png"))]); await store.attached()
+        drag(try await open(0, in: store), .hide, CGPoint(x: 100, y: 100), CGPoint(x: 200, y: 200))
+        store.closeMarkUp()
+        let marks = store.place(store.waiting(in: "kart")[0]).deletingLastPathComponent().appendingPathComponent("marks.json")
+        let newer = Data(try String(contentsOf: marks, encoding: .utf8).replacingOccurrences(of: "\"hide\"", with: "\"blur\"").utf8)
+        try newer.write(to: marks)
+        store.stop()
+        let again = await ready()
+        again.markUp(again.waiting(in: "kart")[0], in: "kart")
+        for _ in 0..<400 where again.marking?.problem == nil { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertNotNil(again.marking?.problem); XCTAssertNil(again.marking?.editor)
+        again.closeMarkUp()
+        await again.send()
+        XCTAssertEqual(again.waiting(in: "kart").count, 1)
+        XCTAssertEqual(try Data(contentsOf: marks), newer)
+        // The way out: without marks it is the picture as it came.
+        again.removeMarks(from: again.waiting(in: "kart")[0], in: "kart")
+        let done = await again.finishMarks(in: "kart")
+        XCTAssertTrue(done)
+    }
+
+    func testWordsAreKeptWhileTheyAreWritten() async throws {
+        let store = await ready()
+        store.attach([.file(try picture("corner.png"))]); await store.attached()
+        let editor = try await open(0, in: store)
+        editor.pick(.text); editor.press(.init(at: CGPoint(x: 80, y: 80)), reach: 4); editor.lift(); editor.type("too wi")
+        store.marked(store.marking!)
+        XCTAssertTrue(editor.isTyping)
+        let marks = store.place(store.waiting(in: "kart")[0]).deletingLastPathComponent().appendingPathComponent("marks.json")
+        XCTAssertEqual(try JSONDecoder().decode(Markup.self, from: Data(contentsOf: marks)).marks.map(\.text), ["too wi"])
+    }
+
     /// Numbers carry on from one picture to the next, and close up when one goes.
     func testNumbersMeanOneThing() async throws {
         let store = await ready()

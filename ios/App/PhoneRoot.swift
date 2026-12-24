@@ -96,9 +96,12 @@ private struct ChatList: View {
                 if open.count > steps.count, !steps.isEmpty {
                     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 }
-                // A picture on its way back to a thread finds it there already.
-                var turn = Transaction(); turn.disablesAnimations = store.marking != nil
-                withTransaction(turn) { steps = open }
+                // A picture on its way back to a thread finds it there already. The stack slides whatever the transaction says, and takes the keyboard with it.
+                if store.marking != nil {
+                    UIView.setAnimationsEnabled(false)
+                    Task { try? await Task.sleep(for: .milliseconds(50)); UIView.setAnimationsEnabled(true) }
+                }
+                steps = open
             }
         }
         // Going back, with the button or a swipe.

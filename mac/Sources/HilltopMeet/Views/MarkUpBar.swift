@@ -61,7 +61,7 @@ struct MarkUpBar: View {
             HStack(spacing: 0) {
                 undo.modifier(FloatingBar())
                 Spacer(minLength: 0)
-                if inks { widths.padding(.horizontal, 6).modifier(FloatingBar()).transition(.opacity) }
+                if inks { HStack(spacing: 0) { widths }.padding(.horizontal, 6).modifier(FloatingBar()).transition(.opacity) }
                 Spacer(minLength: 0)
                 doneButton
             }

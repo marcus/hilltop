@@ -25,13 +25,20 @@ import Observation
     /// Everything on it is kept, in the list and in the message box.
     @ObservationIgnored fileprivate var isSettled = false
     @ObservationIgnored fileprivate var saved = Markup()
-    @ObservationIgnored fileprivate var writing: Task<Void, Never>?
 
     init(place: String, file: WaitingFile?, sent: Viewing? = nil, from: CGRect?, shape: CGSize, still: CGImage?) {
         self.place = place; self.file = file; self.sent = sent; self.from = from; self.shape = shape; self.still = still
     }
     /// There is something on it that wasn't sent with it.
     var isMarked: Bool { editor?.markup.isEmpty == false }
+}
+
+extension MarkupEditor {
+    /// With the words that are still being written.
+    var soFar: Markup {
+        guard isTyping else { return markup }
+        return Markup(marks: current.filter { $0.kind != .text || $0.text?.contains { !$0.isWhitespace } == true }, crop: markup.crop)
+    }
 }
 
 extension ChatStore {
@@ -76,7 +83,12 @@ extension ChatStore {
     }
 
     private func read(_ file: WaitingFile, for opened: MarkingUp) async {
-        let url = file.marks.map { original($0, of: file) } ?? place(file), kept = marks(of: file)
+        // Never opened as if there were none. The next mark would be saved over them, and one of them may hide something.
+        guard let kept = try? marks(of: file) else {
+            if marking === opened { opened.problem = "Hilltop can’t read the marks on this picture. They haven’t been changed." }
+            return
+        }
+        let url = file.marks.map { original($0, of: file) } ?? place(file)
         guard let editor = try? await MarkupPicture.open(url, markup: kept), marking === opened else {
             if marking === opened { opened.problem = "This picture can’t be shown." }
             return
@@ -88,31 +100,30 @@ extension ChatStore {
 
     // MARK: Keeping what is drawn
 
-    /// Something was drawn or taken away. It is written down as it happens.
+    /// Something was drawn, written or taken away. It is on the disk before anything else says so.
     func marked(_ opened: MarkingUp) {
-        guard let editor = opened.editor, let id = opened.file?.id, editor.markup != opened.saved else { return }
-        opened.saved = editor.markup; opened.isSettled = false
-        if !waiting(in: opened.place).contains(where: { $0.id == id }), let file = opened.file { keep.files[opened.place, default: []].append(file) }
-        change(id, in: opened.place) { file in
-            if file.marks == nil { file.marks = setAside(file) }
-            file.marks?.version += 1; file.marks?.drawn = false
+        guard let editor = opened.editor, let file = opened.file, editor.soFar != opened.saved else { return }
+        do {
+            var marks = try file.marks ?? setAside(file)
+            try JSONEncoder().encode(editor.soFar).write(to: folder(of: file).appendingPathComponent(Self.marksName), options: .atomic)
+            opened.saved = editor.soFar; opened.isSettled = false
+            marks.version += 1; marks.drawn = false
+            if !waiting(in: opened.place).contains(where: { $0.id == file.id }) { keep.files[opened.place, default: []].append(file) }
+            change(file.id, in: opened.place) { $0.marks = marks }
+            opened.file = waiting(in: opened.place).first { $0.id == file.id }
+        } catch {
+            problem = "Hilltop couldn’t keep the marks on \(file.name.printable()). Check that your disk isn’t full and try again."
+            problemThread = Self.parts(opened.place).thread
         }
-        opened.file = waiting(in: opened.place).first { $0.id == id }
-        opened.writing?.cancel()
-        opened.writing = Task { try? await Task.sleep(for: .milliseconds(400)); if !Task.isCancelled { write(opened) } }
-    }
-    private func write(_ opened: MarkingUp) {
-        opened.writing?.cancel(); opened.writing = nil
-        guard let file = opened.file, file.marks != nil, let data = try? JSONEncoder().encode(opened.saved) else { return }
-        try? data.write(to: folder(of: file).appendingPathComponent(Self.marksName), options: .atomic)
     }
 
     /// Everything up to now counts: the marks, the list in the message box and the picture that goes. Safe to call at any time.
     func settleMarkUp() {
         guard let opened = marking, let editor = opened.editor else { return }
         editor.settle()
-        marked(opened); write(opened)
-        guard !opened.isSettled else { return }
+        marked(opened)
+        // What couldn't be kept isn't shown as if it had been.
+        guard !opened.isSettled, opened.saved == editor.markup else { return }
         opened.isSettled = true
         guard let file = opened.file, file.marks != nil else { return }
         if editor.markup.isEmpty {
@@ -131,10 +142,10 @@ extension ChatStore {
         opened.still = files.images[file.id] ?? opened.still
     }
 
-    /// On an iPhone the keyboard comes back if it was there, or if there are numbers to write beside.
+    /// On an iPhone the keyboard comes back if it was there, or if there are numbers to write beside or a reply to finish.
     func resumesWriting(in place: String) -> Bool {
         guard let marking, marking.leaving, marking.place == place else { return false }
-        return marking.wasWriting || !numbers(in: place).isEmpty && NumberedList.blank(in: RichText(markdown: keep.drafts[place] ?? "").lines) != nil
+        return marking.wasWriting || marking.sent != nil || !numbers(in: place).isEmpty && NumberedList.blank(in: RichText(markdown: keep.drafts[place] ?? "").lines) != nil
     }
 
     /// Gone from the screen. Nothing is lost by it.
@@ -173,9 +184,9 @@ extension ChatStore {
     private static let marksName = "marks.json"
     private func folder(of file: WaitingFile) -> URL { place(file).deletingLastPathComponent() }
     private func original(_ marks: WaitingFile.Marks, of file: WaitingFile) -> URL { folder(of: file).appendingPathComponent("original").appendingPathComponent(marks.original) }
-    private func marks(of file: WaitingFile) -> Markup {
-        guard file.marks != nil, let data = try? Data(contentsOf: folder(of: file).appendingPathComponent(Self.marksName)) else { return Markup() }
-        return (try? JSONDecoder().decode(Markup.self, from: data)) ?? Markup()
+    private func marks(of file: WaitingFile) throws -> Markup {
+        guard file.marks != nil else { return Markup() }
+        return try JSONDecoder().decode(Markup.self, from: Data(contentsOf: folder(of: file).appendingPathComponent(Self.marksName)))
     }
     private func change(_ id: WaitingFile.ID, in place: String, _ edit: (inout WaitingFile) -> Void) {
         guard let i = keep.files[place]?.firstIndex(where: { $0.id == id }) else { return }
@@ -183,13 +194,11 @@ extension ChatStore {
     }
 
     /// Keeps the picture as it came, beside the one that goes.
-    private func setAside(_ file: WaitingFile) -> WaitingFile.Marks? {
+    private func setAside(_ file: WaitingFile) throws -> WaitingFile.Marks {
         let marks = WaitingFile.Marks(original: file.name, width: file.width ?? 0, height: file.height ?? 0), to = original(marks, of: file)
-        do {
-            try FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            if !FileManager.default.fileExists(atPath: to.path) { try FileManager.default.copyItem(at: place(file), to: to) }
-            return marks
-        } catch { return nil }
+        try FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        if !FileManager.default.fileExists(atPath: to.path) { try FileManager.default.copyItem(at: place(file), to: to) }
+        return marks
     }
 
     /// The picture as it came, with nothing on it. A copy of a sent one leaves the message box again.
@@ -231,7 +240,7 @@ extension ChatStore {
         defer { try? FileManager.default.removeItem(at: work) }
         do {
             try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            let made = try await MarkupPicture.flatten(original(marks, of: file), self.marks(of: file), firstNumber: marks.first, to: work.appendingPathComponent(marks.original))
+            let made = try await MarkupPicture.flatten(original(marks, of: file), try self.marks(of: file), firstNumber: marks.first, to: work.appendingPathComponent(marks.original))
             // More was drawn meanwhile. That has its own turn.
             guard waiting(in: place).first(where: { $0.id == id })?.marks == marks else { return }
             let to = folder.appendingPathComponent(made.file.lastPathComponent)
@@ -249,7 +258,8 @@ extension ChatStore {
         drawMarks(in: place)
         for file in waiting(in: place) { await files.drawing[file.id]?.value }
         guard let left = waiting(in: place).first(where: { $0.marks?.drawn == false }) else { return true }
-        problem = "Hilltop couldn’t finish the marks on \(left.name.printable()). Check that your disk isn’t full and try again."
+        problem = (try? marks(of: left)) == nil ? "Hilltop can’t read the marks on \(left.name.printable()), so it wasn’t sent. Remove the marks, or take the picture out."
+            : "Hilltop couldn’t finish the marks on \(left.name.printable()). Check that your disk isn’t full and try again."
         problemThread = Self.parts(place).thread
         return false
     }
