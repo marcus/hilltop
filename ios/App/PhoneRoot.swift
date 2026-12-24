@@ -110,6 +110,14 @@ private struct ChatList: View {
             guard steps != open else { return }
             if steps.isEmpty { store.selection = nil } else if steps.count == 1 { store.closeThread() }
         }
+        // ⌘K. A chat on top of the list goes first, and the field can't take the keyboard until it has.
+        .task(id: store.wantsSearch) {
+            guard store.wantsSearch else { return }
+            settings = false
+            if !isWide { store.selection = nil }
+            for _ in 0..<50 where !searching { searching = true; try? await Task.sleep(for: .milliseconds(20)) }
+            store.wantsSearch = false
+        }
         .overlay { if !isPlaced, store.selection != nil { Color(theme.page).ignoresSafeArea() } }
         .sheet(isPresented: $settings, onDismiss: openPendingJoinLink) {
             PhoneSettings(store: store) { link in
@@ -210,8 +218,6 @@ private struct ChatList: View {
         .overlay { if nothing { ContentUnavailableView.search(text: store.query) } }
         .navigationTitle("Chats").toolbarTitleDisplayMode(.inlineLarge)
         .searchable(text: $store.search).searchFocused($searching)
-        // With a keyboard, on an iPad.
-        .background { Button("Search") { searching = true }.keyboardShortcut("k").opacity(0).accessibilityHidden(true) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { settings = true } label: { MemberIcon(name: store.knownIcon ?? "", kind: .person, size: 36) }.buttonStyle(.plain).accessibilityLabel("Settings")
