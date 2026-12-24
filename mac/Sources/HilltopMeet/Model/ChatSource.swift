@@ -43,7 +43,7 @@ public protocol ChatSource: FileSource {
     func deviceLink(for chat: Chat.ID) async throws -> InviteLink
     func links(in chat: Chat.ID) async throws -> [InviteLink]
     func revoke(_ link: InviteLink.ID, in chat: Chat.ID) async throws
-    func agentPrompt(for chat: Chat.ID, onAnotherComputer: Bool) async throws -> String
+    func agentPrompt(for chat: Chat.ID) async throws -> String
 
     // Accounts, devices, QR pairing and optional email recovery.
     func account() async throws -> AccountView

@@ -69,6 +69,34 @@ final class LookTests: XCTestCase {
         }
     }
 
+    /// Hilltop's size goes on top of the one macOS has, and never past the largest or smallest that macOS offers.
+    @MainActor func testTextStepsGoOnTopOfTheSystemSize() {
+        for size in ["XXXS", "M", "XXL", "AX3", "AX5"] {
+            let system = MacType(category: size)
+            XCTAssertEqual(system.stepped(0), system)
+            var step = 0, sizes = [system.scale]
+            while let next = system.next(1, from: step) { step = next; sizes.append(system.stepped(step).scale) }
+            XCTAssertEqual(sizes, sizes.sorted()); XCTAssertEqual(Set(sizes).count, sizes.count, "every press shows")
+            XCTAssertLessThanOrEqual(sizes.last!, MacType(category: "AX5").scale)
+            step = 0
+            while let next = system.next(-1, from: step) { step = next }
+            XCTAssertGreaterThanOrEqual(system.stepped(step).scale, MacType(category: "XXXS").scale)
+        }
+        XCTAssertNil(MacType(category: "AX5").next(1, from: 0))
+        XCTAssertEqual(MacType().stepped(99), MacType().stepped(TextStep.all.upperBound), "a step from a newer Hilltop")
+    }
+
+    @MainActor func testTextSizeIsKept() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("hilltop-text-\(UUID().uuidString)/window.json")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let before = ChatStore(source: Sample.source(), file: file); await before.load()
+        before.keep.textStep = 2; before.stop()
+        let after = ChatStore(source: Sample.source(), file: file); await after.load()
+        XCTAssertEqual(after.keep.textStep, 2); after.stop()
+        let odd = try JSONDecoder().decode(Keepsake.self, from: Data(#"{"textStep":"big","drafts":{"kart":"Old draft"}}"#.utf8))
+        XCTAssertEqual(odd.textStep, 0); XCTAssertEqual(odd.drafts["kart"], "Old draft")
+    }
+
     func testTextMeetsAA() {
         for (name, t) in [("light", Theme.light), ("dark", Theme.dark)] {
             let pairs: [(String, UInt32, UInt32)] = [
@@ -77,7 +105,8 @@ final class LookTests: XCTestCase {
                 ("secondary/field", t.secondary, t.field), ("secondary/control", t.secondary, t.control), ("accent/page", t.accent, t.page), ("onButton/button", t.onButton, t.button),
                 ("onButton/destructive", t.onButton, t.destructiveButton), ("accent/field", t.accent, t.field), ("alert/field", t.alert, t.field),
                 ("alert/page", t.alert, t.page), ("alert/sidebar", t.alert, t.sidebar), ("accent/sidebar", t.accent, t.sidebar),
-                ("secondary/code", t.secondary, t.code), ("string/code", t.codeString, t.code), ("number/code", t.codeNumber, t.code), ("word/code", t.codeWord, t.code)]
+                ("secondary/code", t.secondary, t.code), ("string/code", t.codeString, t.code), ("number/code", t.codeNumber, t.code), ("word/code", t.codeWord, t.code),
+                ("ink/added", t.ink, t.codeAdded), ("sign/added", t.codeString, t.codeAdded), ("secondary/removed", t.secondary, t.codeRemoved), ("sign/removed", t.codeNumber, t.codeRemoved)]
             for (pair, a, b) in pairs { XCTAssertGreaterThanOrEqual(contrast(a, b), 4.5, "\(name) \(pair)") }
             XCTAssertGreaterThanOrEqual(contrast(t.ink, t.page), 7, "\(name) message")
             XCTAssertGreaterThanOrEqual(contrast(t.outline, t.page), 3, "\(name) field outline")

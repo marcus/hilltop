@@ -1349,6 +1349,96 @@ func TestSigningInWhereOnlyAnAgentSat(t *testing.T) {
 	}
 }
 
+func TestAChatThatOnlyLookedEndedNeverWinsAMerge(t *testing.T) {
+	for _, state := range []string{Active, Leaving, LeftIt, Removed, Lost} {
+		gone, other := VaultChat{Seat: "s", State: Gone, UpdatedAt: 9}, VaultChat{Seat: "s", State: state, UpdatedAt: 1}
+		if a, b := mergeVaultChat(gone, other).State, mergeVaultChat(other, gone).State; a != state || b != state {
+			t.Errorf("%s: %q and %q", state, a, b)
+		}
+	}
+}
+
+// Removing a device asks for new keys for chats on other servers. One that has
+// ended there can't have one, and the devices don't go on telling each other.
+func TestRemovingADeviceSettlesWhenAChatElsewhereHasEnded(t *testing.T) {
+	home, _ := newAccountServer(t)
+	third, _ := newAccountServer(t)
+	mac, phone, lost := newClientAt(t, home.URL), newClientAt(t, home.URL), newClientAt(t, home.URL)
+	mac.SetName("Robin")
+	must(mac.CreateAccount(ctx, CreateAccountOptions{Username: "robin", Password: "pw", KDF: &fastKDF}))
+	chat := must(mac.Start(ctx, "Tiny Kart", "", "", third.URL)).ID
+	mac.Sync(ctx, "")
+	for _, c := range []*Client{phone, lost} {
+		must(c.SignIn(ctx, SignInOptions{Username: "robin", Password: "pw"}))
+	}
+	ch := must(mac.Store.Chat(chat))
+	mac.endSeatDirect(ctx, mac.loadAccount(), ch.Server, ch.ID, ch.Seat, ch.SeatPrivate, ch.Credential)
+	for _, c := range []*Client{mac, phone} {
+		c.Sync(ctx, "")
+		if state := must(c.Store.Chat(chat)).State; state != Gone {
+			t.Fatalf("the chat is %q", state)
+		}
+	}
+	must(mac.RemoveDevice(ctx, RemoveDeviceOptions{DeviceID: lost.Account().DeviceID, Password: "pw"}))
+	round := func() int64 {
+		for _, c := range []*Client{mac, phone} {
+			c.Sync(ctx, "")
+		}
+		return mac.loadAccount().VaultVer
+	}
+	round()
+	settled := round()
+	for range 3 {
+		if now := round(); now != settled {
+			t.Fatalf("the vault went from version %d to %d with nothing to say", settled, now)
+		}
+	}
+}
+
+// A chat opened with a device link is refused once its seat belongs to an
+// account, which looks the same as a chat that has ended. Signing in brings it
+// back, and never ends it for the devices that still have it.
+func TestSigningInBringsBackAChatThatOnlyLookedEnded(t *testing.T) {
+	ts, _ := newAccountServer(t)
+	mac, phone, sam := newClientAt(t, ts.URL), newClientAt(t, ts.URL), newClientAt(t, ts.URL)
+	mac.SetName("Robin")
+	sam.SetName("Sam")
+	start := func(title string) string {
+		t.Helper()
+		chat := must(mac.Start(ctx, title, "", "", "")).ID
+		must(phone.Join(ctx, must(mac.DeviceLink(ctx, chat)).URL, "", "", ""))
+		return chat
+	}
+	kart, alone := start("Tiny Kart"), start("Notes")
+	must(sam.Join(ctx, must(mac.Invite(ctx, kart, "all", "")).URL, "", "", ""))
+	state := func(c *Client, chat string) string { t.Helper(); return must(c.Store.Chat(chat)).State }
+
+	must(mac.CreateAccount(ctx, CreateAccountOptions{Username: "robin", Password: "pw", KDF: &fastKDF}))
+	phone.Sync(ctx, "")
+	if state(phone, kart) != Gone || state(phone, alone) != Gone {
+		t.Fatalf("before signing in: %q and %q", state(phone, kart), state(phone, alone))
+	}
+	// One of them really does end while the phone is out.
+	must(mac.Leave(ctx, alone))
+
+	must(phone.SignIn(ctx, SignInOptions{Username: "robin", Password: "pw"}))
+	mac.Sync(ctx, "")
+	mac.SyncVault(ctx)
+	if state(phone, kart) != Active || state(mac, kart) != Active {
+		t.Fatalf("after signing in: phone %q, mac %q", state(phone, kart), state(mac, kart))
+	}
+	if state(phone, alone) == Active || state(mac, alone) == Active {
+		t.Fatalf("the ended chat came back: phone %q, mac %q", state(phone, alone), state(mac, alone))
+	}
+	m := must(phone.Send(ctx, kart, "", "Back on my phone", ""))
+	for _, c := range []*Client{mac, sam} {
+		c.Sync(ctx, kart)
+		if ms := must(c.Messages(kart, 0, 0, "")); ms[len(ms)-1].ID != m.ID {
+			t.Fatal("the phone's message did not arrive")
+		}
+	}
+}
+
 // The agent's seat joined first, by the server's own order.
 func TestAPersonsSeatIsKeptOverAnEarlierAgents(t *testing.T) {
 	for name, agentFirst := range map[string]bool{"person has the account": false, "agent has the account": true} {
@@ -1734,5 +1824,39 @@ func TestNamelessVaultHealsPairedDeviceNameAndSend(t *testing.T) {
 	}
 	if !sawMe {
 		t.Fatalf("after SetName person missing from members: %+v", must(phone.Members(chat)))
+	}
+}
+
+// Someone who left on the Mac and joined again on the phone is in the chat on
+// both. An agent invited then joins them on the Mac, though the Mac hasn't heard.
+func TestAnInvitedAgentJoinsAPersonWhoCameBack(t *testing.T) {
+	home, _ := newAccountServer(t)
+	mac, phone, sam := newClientAt(t, home.URL), newClientAt(t, home.URL), newClientAt(t, home.URL)
+	mac.SetName("Robin")
+	sam.SetName("Sam")
+	signUp(t, mac, home.URL)
+	signIn(t, phone, home.URL)
+	chat := must(sam.Start(ctx, "Tiny Kart", "", "", home.URL)).ID
+	must(mac.Join(ctx, must(sam.Invite(ctx, chat, "", "")).URL, "", "", ""))
+	phone.Sync(ctx, "")
+	must(mac.Leave(ctx, chat))
+	for range 2 { // it hears that the seat is gone, then that it was left
+		mac.Sync(ctx, "")
+		phone.Sync(ctx, "")
+	}
+	must(phone.Join(ctx, must(sam.Invite(ctx, chat, "", "")).URL, "Robin", "", ""))
+	if row, _ := mac.Store.Chat(chat); row == nil || row.State == Active {
+		t.Fatalf("the Mac already knows: %+v", row)
+	}
+	must(mac.Join(ctx, must(phone.Invite(ctx, chat, "", "agent")).URL, "", "Finch", ""))
+	sam.Sync(ctx, chat)
+	seats := map[string]string{}
+	for _, m := range must(sam.Members(chat)) {
+		if m.State == "in" {
+			seats[m.Label] = m.Seat
+		}
+	}
+	if len(seats) != 3 || seats["Robin"] == "" || seats["Robin"] != seats["Finch (Robin's agent)"] {
+		t.Errorf("members: %v", seats)
 	}
 }

@@ -71,6 +71,8 @@ struct Transcript: View {
     @State private var atBottom: Bool
     /// Stays at the end while words arrive, the keyboard opens or the box grows, until you scroll away yourself.
     @State private var follows: Bool
+    /// The message you opened a long block in. The rest of it goes under what you're reading, until you scroll.
+    @State private var growsDown: Message.ID?
     /// Where you were reading when you left, or when the window got another layout. It stays there until you scroll.
     @State private var goesOn: ChatStore.Reading?
     @State private var rows = Rows()
@@ -105,6 +107,8 @@ struct Transcript: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(talk.enumerated()), id: \.element.id) { i, message in
                         Line(store: store, thread: thread, icon: icon, indent: indent, said: said(talk, i, still, today, newFrom)).equatable()
+                        // More of a row is more to read. What you were at stays, and the rest comes in under it.
+                        .environment(\.opensDown, .init(row: message.id) { change in goesOn = nil; follows = false; growsDown = message.id; change() })
                         .id(message.id)
                         // It comes in by itself, below, also while something after it moves.
                         .transition(.identity)
@@ -128,14 +132,14 @@ struct Transcript: View {
                     Color.clear.frame(height: 12).id(Self.end)
                 }
                 .coordinateSpace(.named(Self.page))
-                .background { GrowsUp(rows: talk.dropFirst(thread == nil ? 0 : 1).map(\.id)) }
+                .background { GrowsUp(ids: talk.dropFirst(thread == nil ? 0 : 1).map(\.id), rows: rows, opened: growsDown) }
                 .padding(.horizontal, 16)
                 .animation(motion.quick, value: replying.map(\.id) + newReplies.map(\.id))
             }
             .defaultScrollAnchor(goesOn == nil ? .bottom : .top)
             // A short thread starts under its title.
             .defaultScrollAnchor(thread == nil ? .bottom : .top, for: .alignment)
-            .defaultScrollAnchor(follows ? .bottom : nil, for: .sizeChanges)
+            .defaultScrollAnchor(follows ? .bottom : growsDown != nil ? .top : nil, for: .sizeChanges)
             .scrollDismissesKeyboard(.interactively)
             // Before the messages are there, nothing is at the end.
             .onScrollGeometryChange(for: Bool?.self) { $0.contentSize.height > 0 ? Self.isAtEnd($0) : nil } action: { _, now in if let now { atBottom = now } }
@@ -143,7 +147,6 @@ struct Transcript: View {
             .onScrollGeometryChange(for: [CGFloat].self) { [$0.contentSize.height, $0.containerSize.height, $0.contentInsets.bottom] } action: { _, _ in
                 if follows { proxy.scrollTo(Self.end, anchor: .bottom) } else if let goesOn { proxy.scrollTo(goesOn.message, anchor: UnitPoint(x: 0, y: goesOn.at)) }
             }
-            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < $0.containerSize.height * 2 } action: { _, now in rows.nearStart = now; loadEarlier() }
             .onScrollPhaseChange { _, now, scroll in
                 rows.moves = now != .idle
                 if now == .idle {
@@ -151,14 +154,14 @@ struct Transcript: View {
                     guard goesOn == nil else { return }
                     follows = Self.isAtEnd(scroll.geometry); store.readingAt[place] = follows ? nil : reading(scroll.geometry)
                 } else {
-                    goesOn = nil
+                    goesOn = nil; growsDown = nil
                     if now == .interacting { follows = false }
                 }
                 loadEarlier()
             }
-            .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, now in rows.screen = now }
-            // Someone may go while it still scrolls, or have come here with VoiceOver.
-            .onDisappear { if rows.moves || follows, goesOn == nil, let screen = rows.screen, !Self.isAtEnd(screen) { store.readingAt[place] = reading(screen) } }
+            .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, now in rows.screen = now; loadEarlier() }
+            // Someone may go while it still scrolls, or have come here with VoiceOver, or have opened a long block.
+            .onDisappear { if rows.moves || follows || growsDown != nil, goesOn == nil, let screen = rows.screen { store.readingAt[place] = Self.isAtEnd(screen) ? nil : reading(screen) } }
             .onChange(of: atBottom, initial: true) { _, now in store.scrolled(toBottom: now, in: place) }
             .onChange(of: talk.last?.id) { before, _ in
                 // More was said since than anyone would scroll back through.
@@ -191,10 +194,8 @@ struct Transcript: View {
     }
 
     /// Where the messages are on the page. It changes when they are laid out, not while you scroll.
-    @MainActor private final class Rows {
+    @MainActor fileprivate final class Rows {
         var frames: [Message.ID: CGRect] = [:]
-        /// There are less than two screens left above.
-        var nearStart = false
         var loads = false
         /// Where it is while it moves.
         var moves = false, screen: ScrollGeometry?
@@ -212,7 +213,11 @@ struct Transcript: View {
 
     /// Earlier messages come before you get to them, once you scroll.
     private func loadEarlier() {
-        guard rows.nearStart, !rows.loads, !atBottom, goesOn == nil, store.hasEarlier[place] == true else { return }
+        guard !rows.loads, !atBottom, goesOn == nil, store.hasEarlier[place] == true, let screen = rows.screen,
+              let first = talk.dropFirst(thread == nil ? 0 : 1).first, let row = rows.frames[first.id] else { return }
+        let above = screen.contentOffset.y + screen.contentInsets.top - row.minY
+        // In a long message that started a thread, the replies are still to come. They wait until you get to them.
+        guard above < screen.containerSize.height * 2, -above < screen.containerSize.height, thread == nil || growsDown != thread else { return }
         // VoiceOver gets here row by row, and nothing says that it scrolls.
         rows.loads = true; follows = false
         Task {
@@ -290,23 +295,31 @@ private struct Line: View, Equatable {
 /// Earlier messages come in above what is on screen, and nothing on it moves, not even while a flick goes on.
 /// SwiftUI does this for lazy stacks alone, and its own ways to scroll would stop the flick.
 private struct GrowsUp: UIViewRepresentable {
-    let rows: [Message.ID]
+    let ids: [Message.ID], rows: Transcript.Rows, opened: Message.ID?
     func makeUIView(context: Context) -> Page { let page = Page(); page.isUserInteractionEnabled = false; return page }
     func updateUIView(_ page: Page, context: Context) {
-        if let first = page.rows.first, first != rows.first, rows.contains(first) { page.grows = true }
-        page.rows = rows
+        page.rows = rows; page.opened = opened
+        if let first = page.ids.first, first != ids.first, ids.contains(first), let was = rows.frames[first] { page.holds = (first, was) }
+        page.ids = ids
     }
 
     final class Page: UIView {
-        var rows: [Message.ID] = [], grows = false
+        var ids: [Message.ID] = [], rows: Transcript.Rows?, opened: Message.ID?
+        /// The row they come in above, and where it was.
+        var holds: (id: Message.ID, was: CGRect)?
         private var size: NSKeyValueObservation?
         override func didMoveToWindow() {
             super.didMoveToWindow()
             var up = superview; while let view = up, !(view is UIScrollView) { up = view.superview }
-            size = (up as? UIScrollView)?.observe(\.contentSize, options: [.old, .new]) { [weak self] scroll, change in
+            size = (up as? UIScrollView)?.observe(\.contentSize) { [weak self] scroll, _ in
                 MainActor.assumeIsolated {
-                    guard let self, let was = change.oldValue?.height, let now = change.newValue?.height, now != was else { return }
-                    if self.grows { self.grows = false; scroll.contentOffset.y += now - was }
+                    guard let self, let (id, was) = self.holds, let now = self.rows?.frames[id], now != was else { return }
+                    self.holds = nil
+                    // The message that started a thread stays itself when it fills the screen, or when you have just opened it.
+                    if let opened = self.opened, !self.ids.contains(opened) { return }
+                    if was.minY - scroll.contentOffset.y > scroll.bounds.height - scroll.adjustedContentInset.bottom { return }
+                    // It may lose its name to the one above, so its last line is what stays. A long block that was opened grows down from its top.
+                    scroll.contentOffset.y += self.opened == id ? now.minY - was.minY : now.maxY - was.maxY
                 }
             }
         }

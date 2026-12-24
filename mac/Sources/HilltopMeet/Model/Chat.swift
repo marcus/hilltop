@@ -228,6 +228,8 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     public var changed: Int64?
     /// For everyone in the chat. Only a mention wakes an agent until someone resumes.
     public var agentsPaused: Bool?
+    /// Opened on another device with a link of its own, without an account.
+    public var onOtherDevice: Bool?
     public var server: String?
 
     public var isPinned: Bool { pinnedAt != nil }

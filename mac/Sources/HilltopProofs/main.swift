@@ -107,49 +107,27 @@ import SwiftUI
     try await shoot(MainWindow(store: full), "mac-header-smallest-thread", to: out, size: NSSize(width: 760, height: 520))
 }
 
-@MainActor private func preferences(to out: URL) async throws {
-    let store = await store(Sample.source())
-    store.permission = .on; store.update = .current
-    let size = NSSize(width: 540, height: 380)
-    for choice in Appearance.allCases {
-        store.keep.appearance = choice
-        try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-" + choice.rawValue, to: out, size: size)
-    }
-    store.settingsTab = .notifications
-    try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-notifications", to: out, size: size)
-    store.settingsTab = .updates
-    store.keep.appearance = .auto; store.permission = .unasked; store.update = .ready("0.9.1")
-    try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-update-ready", to: out, size: size)
-    store.settingsTab = .general
-    store.draftMyName("Sam @ Tiny Kart"); await store.useMyName()
-    try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-name-refused", to: out, size: size)
-    store.draftMyName("Maximiliana Alexandrina Montgomery-Rodriguez of Tiny Kart Cup"); await store.useMyName()
-    try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-name-long", to: out, size: size)
-    store.draftMyName("Sam"); await store.useMyName()
-    store.settingsTab = .updates
-    store.permission = .off; store.update = .misplaced
-    try await shoot(SettingsView(store: store, version: "0.9.0"), "settings-misplaced", to: out, size: size)
-}
-
 @MainActor private func devices(to out: URL) async throws {
-    // 1. Settings -> Devices (signed out)
+    // 1. The Devices tab itself is with the rest of Settings, in --settings.
     let signedOut = await store(Sample.source())
-    signedOut.settingsTab = .devices
-    signedOut.permission = .on; signedOut.update = .current
-    try await shoot(SettingsView(store: signedOut, version: "0.15.0"), "devices-settings-out", to: out, size: NSSize(width: 540, height: 268))
 
-    // 2. Settings -> Devices (signed in)
+    // 2. Signed in
     let signedInSource = Sample.source()
     await signedInSource.configureAccount(username: "sam", email: "sam@example.org", emailEnabled: true)
     let signedIn = await store(signedInSource)
-    signedIn.settingsTab = .devices
-    signedIn.permission = .on; signedIn.update = .current
     await signedIn.refreshDevices()
     await signedIn.refreshEmailStatus()
-    try await shoot(SettingsView(store: signedIn, version: "0.15.0"), "devices-settings-in", to: out, size: NSSize(width: 540, height: 564))
 
     // 3. Create Account sheet
     try await shoot(CreateAccountSheet(store: signedOut, close: {}).modifier(Themed()), "devices-create-account", to: out, size: NSSize(width: 420, height: 470))
+
+    // 3b. The name is taken, with Sign In beside it, then what Sign In opens
+    let taken = await store(Sample.source())
+    taken.accountProblem = "That username is already taken."
+    let nameTaken = CreateAccountSheet(store: taken, username: "robin", usernameTaken: true, close: {}).modifier(Themed())
+    try await shoot(nameTaken, "devices-username-taken", to: out, size: NSSize(width: 420, height: 500))
+    try await shoot(nameTaken.dynamicTypeSize(.accessibility3), "devices-username-taken-large-text", to: out, size: NSSize(width: 640, height: 860))
+    try await shoot(SignInSheet(store: signedOut, username: "robin", close: {}).modifier(Themed()), "devices-sign-in-filled", to: out, size: NSSize(width: 420, height: 390))
 
     // 4. Sign In (merge existing chats) sheet
     try await shoot(SignInSheet(store: signedOut, close: {}).modifier(Themed()), "devices-sign-in-merge", to: out, size: NSSize(width: 420, height: 390))
@@ -195,13 +173,20 @@ import SwiftUI
     // 12. Forgot Password on welcome screen
     welcome.arrivalMode = .forgotPassword
     try await shoot(MainWindow(store: welcome), "devices-welcome-forgot", to: out)
+
+    // 13. An invitation already used, on a new device and in the smallest window
+    let usedSource = SampleSource()
+    await usedSource.use(link: Sample.link)
+    let used = await store(usedSource)
+    await used.open(link: Sample.link)
+    try await shoot(MainWindow(store: used), "devices-link-used", to: out)
+    try await shoot(MainWindow(store: used), "devices-link-used-smallest", to: out, size: NSSize(width: 760, height: 520))
 }
 
 @MainActor func render() async throws {
     NSApplication.shared.setActivationPolicy(.prohibited)
     let valley = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--valley"
     let people = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--members"
-    let settings = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--settings"
     let pausing = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--paused"
     let files = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--files"
     let threading = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--threads"
@@ -212,15 +197,18 @@ import SwiftUI
     let devLink = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--device-link"
     let groupFlag = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--grouping"
     let layoutProof = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--layout"
+    let marking = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--markup"
     let buttons = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--beside"
-    guard CommandLine.arguments.count == 2 || buttons || valley || people || settings || pausing || files || threading || words || coming || emoji || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --paused | --files | --threads | --writing | --replying | --reacting | --beside | --devices | --device-link | --layout]"); exit(2) }
+    let sizes = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--text-size"
+    let project = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--talk"
+    guard CommandLine.arguments.count == 2 || project || sizes || marking || buttons || valley || people || pausing || files || threading || words || coming || emoji || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --paused | --files | --markup | --threads | --writing | --replying | --reacting | --beside | --devices | --device-link | --layout | --text-size | --talk]"); exit(2) }
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
     if people { try await members(to: out); exit(0) }
     if groupFlag { try await grouping(to: out); exit(0) }
-    if settings { try await preferences(to: out); exit(0) }
     if pausing { try await paused(to: out); exit(0) }
+    if marking { try await renderMarkUp(to: out); exit(0) }
     if files { try await renderFiles(to: out); exit(0) }
     if threading { try await threads(to: out); exit(0) }
     if words { try await writing(to: out); exit(0) }
@@ -229,6 +217,8 @@ import SwiftUI
     if buttons { try await beside(to: out); exit(0) }
     if devs { try await devices(to: out); exit(0) }
     if devLink { try await deviceLink(to: out); exit(0) }
+    if project { try await talk(to: out); exit(0) }
+    if sizes { try await textSize(to: out); exit(0) }
     if layoutProof { try await layout(to: out); exit(0) }
 
     let first = await store(SampleSource())
@@ -258,6 +248,12 @@ import SwiftUI
     try await shoot(MainWindow(store: fresh), "3-just-you", to: out)
     let detail = NSSize(width: 420, height: 260)
     try await shoot(AddSheet(store: fresh, showing: .agent), "11-bring-an-agent", to: out, size: detail)
+    try await shoot(AddSheet(store: fresh, showing: .agent).environment(\.dynamicTypeSize, .accessibility3), "11-bring-an-agent-large-text", to: out, size: detail)
+    let away = Sample.source(fresh: true), alone = await store(away)
+    await alone.run(); try await Task.sleep(for: .milliseconds(50))
+    await away.emitSampleEvent(.connection(server: "https://chat.example.org", online: false)); try await Task.sleep(for: .milliseconds(150))
+    try await shoot(AddSheet(store: alone, showing: .agent), "11-bring-an-agent-offline", to: out, size: detail)
+    alone.stop()
     try await shoot(AddSheet(store: fresh, showing: .invite), "12-invite-someone", to: out, size: detail)
     fresh.beginStarting()
     try await shoot(MainWindow(store: fresh), "13-new-chat", to: out)
@@ -280,6 +276,8 @@ import SwiftUI
     exit(0)
 }
 
+// This one is a whole app, because only an app has a Settings window.
+if CommandLine.arguments.contains("--settings") { NSApplication.shared.setActivationPolicy(.accessory); SettingsProof.main() }
 Task { @MainActor in
     do { try await render() } catch { print(error); exit(1) }
 }

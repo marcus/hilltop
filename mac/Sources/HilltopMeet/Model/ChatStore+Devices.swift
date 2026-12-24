@@ -12,6 +12,7 @@ public enum CreateAccountOutcome: Equatable, Sendable {
     case verifyEmail(String)
     case emailUnavailable(String)
     case accountCreatedEmailFailed(email: String, message: String)
+    case usernameTaken
     case failed(String)
 }
 
@@ -31,6 +32,36 @@ extension ChatStore {
 
     public var isSignedIn: Bool { account.signedIn }
 
+    // MARK: Where your chats are, in words that are true
+
+    private static var here: String { DeviceInfo.kindLabel(LocalDevice.current().kind) }
+
+    /// Without an account.
+    public var devicesIntroduction: String {
+        if chats.isEmpty { return "Use Hilltop on your Mac and iPhone with the same chats." }
+        // A chat opened elsewhere with a link of its own is there too.
+        let only = chats.contains { $0.onOtherDevice == true } ? "Your chats are kept on this \(Self.here)." : "Your chats are only on this \(Self.here)."
+        return only + " Create an account to have them on your other devices too."
+    }
+
+    /// The list can be out of date while this device is offline, so it isn’t called the only one then.
+    public var signOutExplanation: String {
+        guard devicesLoaded, !isOffline else { return "Your chats are removed from this \(Self.here). You’ll need your password or another device to get them back." }
+        return devicesList.contains { !$0.isCurrent }
+            ? "Your chats stay on your other devices and are removed from this \(Self.here)."
+            : "This is your only device. You’ll need your password to get these chats back."
+    }
+
+    public static let stillSignedIn = "Still signed in on another device? Choose Settings\u{A0}→ Devices\u{A0}→ Add\u{A0}a\u{A0}Device there."
+
+    /// From an invitation this person has already used somewhere else.
+    public func alreadyUse() {
+        joining = nil
+        starting = false
+        accountProblem = nil
+        if isNew { arrivalMode = .menu } else { pendingPairingSheet = true }
+    }
+
     public func dismissDeviceNotice() { deviceNotice = nil }
     public func dismissRemovalNotice() { removalNotice = nil }
 
@@ -48,6 +79,14 @@ extension ChatStore {
             emailStatus = nil
         }
     }
+
+    /// Until the list arrives, the device in front of you is one you know about.
+    var knownDevices: [DeviceInfo] {
+        guard devicesList.isEmpty else { return devicesList }
+        let here = LocalDevice.current()
+        return [DeviceInfo(id: account.deviceId ?? "", name: account.deviceName ?? here.name, kind: account.deviceKind ?? here.kind, current: true)]
+    }
+    var recoveryAddress: String? { emailStatus?.email.flatMap { $0.isEmpty ? nil : $0 } }
 
     public func refreshDevices() async {
         guard account.signedIn else {
@@ -150,9 +189,9 @@ extension ChatStore {
             }
             return .done
         } catch {
-            let msg = ChatProblem.of(error).message
-            accountProblem = msg
-            return .failed(msg)
+            let problem = ChatProblem.of(error)
+            accountProblem = problem.message
+            return problem.code == "username_taken" ? .usernameTaken : .failed(problem.message)
         }
     }
 

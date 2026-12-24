@@ -38,8 +38,8 @@ func TestDeviceLinkCLIAndDuplicateNameViews(t *testing.T) {
 	twin := filepath.Join(t.TempDir(), "twin")
 
 	// Help includes device-link.
-	if code, out, _ := run(mac, "--help"); code != 0 || !strings.Contains(out, "device-link CHAT") {
-		t.Fatalf("--help missing device-link: code=%d", code)
+	if code, out, _ := run(mac, "help", "accounts"); code != 0 || !strings.Contains(out, "device-link CHAT") {
+		t.Fatalf("help accounts missing device-link: code=%d", code)
 	}
 	if code, out, _ := run(mac, "device-link", "--help"); code != 0 || !strings.Contains(out, "10 minutes") {
 		t.Fatalf("device-link --help: code=%d out=%s", code, out)

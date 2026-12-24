@@ -129,7 +129,7 @@ extension Theme {
     /// Code blocks would vanish on a panel, which is nearly their color.
     var onPanel: Theme {
         Theme(page: page, sidebar: sidebar, field: field, selection: selection, ink: ink, secondary: secondary, accent: accent, button: button, code: page,
-              divider: divider, outline: outline, control: control, alert: alert, codeString: codeString, codeNumber: codeNumber, codeWord: codeWord)
+              divider: divider, outline: outline, control: control, alert: alert, codeString: codeString, codeNumber: codeNumber, codeWord: codeWord, codeAdded: codeAdded, codeRemoved: codeRemoved)
     }
 }
 #endif

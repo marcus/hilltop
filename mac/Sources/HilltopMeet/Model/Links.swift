@@ -26,10 +26,12 @@ enum Links {
         return opens(url) && address(text) != nil
     }
     /// Words that name one place while the link goes to another, as in `[log in at bank.example](https://elsewhere.example)`. Returns where it really goes.
+    /// The same for words that look like the name Hilltop gives a page on GitHub, and lead elsewhere.
     static func differs(words: String, url: URL) -> String? {
         func bare(_ s: String) -> String { s.hasPrefix("www.") ? String(s.dropFirst(4)) : s }
-        guard let real = place(url), words.split(whereSeparator: \.isWhitespace).compactMap({ named(String($0)) }).contains(where: { bare($0) != bare(real) }) else { return nil }
-        return real
+        guard let real = place(url) else { return nil }
+        if !LinkName.isGitHub(url), LinkName.resembles(words) { return real }
+        return words.split(whereSeparator: \.isWhitespace).compactMap({ named(String($0)) }).contains(where: { bare($0) != bare(real) }) ? real : nil
     }
     private static func place(_ url: URL) -> String? { (url.scheme?.lowercased() == "mailto" ? String(shown(url).prefix { $0 != "?" }) : url.host())?.lowercased() }
     /// The place a word names, if it names one. `main.go` and `e.g.` don't.

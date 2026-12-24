@@ -55,9 +55,9 @@ final class WritingView: UITextView, UITextViewDelegate {
         return soon.markdown()
     }
 
-    func show(_ markdown: String) {
+    func show(_ markdown: String, at line: Int? = nil) {
         if isComposing { changing = true; unmarkText(); changing = false }
-        written.show(markdown); render(all: true)
+        written.show(markdown, at: line); render(all: true)
     }
 
     // MARK: What iOS did

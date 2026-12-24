@@ -17,6 +17,37 @@ import XCTest
         appears(app.buttons["Sound, None"], "notifications without sound")
     }
 
+    /// Your name can take more than one line there, and Return still means done. A device goes by a swipe or from its menu, and either asks first.
+    func testYourNameAndDevicesInSettings() {
+        continueAfterFailure = false
+        app.launchEnvironment["HILLTOP_SCENE"] = "settings-devices-in"
+        app.launch()
+        let name = app.textFields["Your Name"]
+        tap(name); appears(app.keyboards.firstMatch, "the keyboard"); name.typeText("my\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "Return puts the keyboard away")
+        XCTAssertTrue((name.value as? String)?.contains("\n") == false && (name.value as? String)?.contains("my") == true, "the name is \(name.value ?? "")")
+
+        let device = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Workshop desktop'")).firstMatch, asks = app.navigationBars["Remove Workshop desktop?"]
+        for _ in 0..<4 where !device.isHittable { app.swipeUp(velocity: .slow) }
+        device.swipeLeft(); tap(app.buttons["Remove"]); appears(asks, "the question after a swipe"); asks.buttons["Close"].tap()
+        XCTAssertTrue(asks.waitForNonExistence(timeout: 5)); appears(device, "the device, still there")
+        tap(app.buttons["Options for Workshop desktop"]); tap(app.buttons["Remove…"]); appears(asks, "the question from the menu")
+    }
+
+    /// A name you were still typing when you quit waits for you, and Return is how you say yes to it.
+    func testReturnUsesANameThatWasWaiting() {
+        continueAfterFailure = false
+        app.launchEnvironment["HILLTOP_SCENE"] = "settings-name-waiting"
+        app.launch()
+        let name = app.textFields["Your Name"]
+        appears(app.keyboards.firstMatch, "the keyboard, for the name that was waiting"); name.typeText("\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "Return puts the keyboard away")
+        // One that is still waiting would bring the keyboard up again.
+        tap(app.buttons["Close Settings"]); tap(app.buttons["Settings"]); appears(name, "your name")
+        XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 3), "the name was never saved")
+        XCTAssertEqual(name.value as? String, "Samantha")
+    }
+
     func testJoinTalkLeaveAndComeBack() throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
@@ -251,6 +282,21 @@ import XCTest
         latest.tap(); XCTAssertTrue(latest.waitForNonExistence(timeout: 5))
     }
 
+    /// The rest of a long block goes under what you're reading, also at the end of a chat, and is still there when you come back.
+    func testALongBlockOpensDownAndStaysWhereYouLeftIt() throws {
+        XCUIDevice.shared.orientation = .portrait
+        app.launchEnvironment["HILLTOP_SCENE"] = "folded"; app.launch()
+        let box = app.textViews["message"], row = element("Here they are."), latest = app.buttons["Latest"]
+        appears(box, "the chat"); appears(row, "the long block"); XCTAssertFalse(latest.exists)
+        let folded = row.frame
+        // A message is one element, so its button is found by where it is: above the last line.
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: folded.midX, dy: folded.maxY - 52)).tap()
+        appears(latest, "the way back to the end, which is further down now")
+        XCTAssertGreaterThan(row.frame.height, folded.height + 1000, "all of it"); XCTAssertEqual(row.frame.minY, folded.minY, accuracy: 1, "its top stays"); keep("opened")
+        if !isWide { back(); tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tiny Kart. '")).firstMatch); appears(box, "the chat again") }
+        XCTAssertGreaterThan(row.frame.height, folded.height + 1000, "still open"); XCTAssertEqual(row.frame.minY, folded.minY, accuracy: 2, "where you left it"); keep("opened-came-back")
+    }
+
     /// Someone says that a reply is coming. It goes when the time is up or the message takes its place, and it never moves what you’re reading.
     func testAReplyOnItsWay() throws {
         app.launchEnvironment["HILLTOP_SCENE"] = "replying-live"; app.launch()
@@ -400,6 +446,7 @@ import XCTest
     }
 
     /// Words that scroll away must not show behind a title or a box you type in. Those look the same wherever the page is.
+    /// The title of a chat or thread is left out. It is glass on purpose, and messages pass behind it.
     func testNothingShowsBehindTitles() throws {
         XCUIDevice.shared.orientation = .portrait
         defer { XCUIDevice.shared.appearance = .light }
@@ -418,7 +465,7 @@ import XCTest
                 // An iPad has the list beside a chat, and a sheet in the middle. The bar is as wide as what it belongs to.
                 let bar = app.navigationBars[["full-list": "Chats", "long-info": "Chat Info", "settings": "Settings"][scene] ?? (scene == "many" ? "Tiny Kart" : "Thread")], box = talk ? app.textViews[scene == "many" ? "message" : "reply"] : app.searchFields.firstMatch
                 let place = bar.frame, words = CGRect(x: place.minX, y: app.frame.height * 0.45, width: place.width, height: app.frame.height * 0.15)
-                var parts = [("title", place)]
+                var parts = talk ? [] : [("title", place)]
                 // The very edge of the glass catches some light from words beside it.
                 if talk || list { parts.append(("box", box.frame.insetBy(dx: 2, dy: 2))) }
                 let one = app.screenshot()
@@ -518,7 +565,7 @@ import XCTest
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'New chat'")).firstMatch)
         XCTAssertTrue(box.waitForExistence(timeout: 5), "the list no longer opens a chat, after starting the first one")
 
-        open("list"); tap(app.buttons["Settings"]); write(in: app.textFields["Your name"]); tap(app.buttons["Close Settings"]); stillOpens("after Settings")
+        open("list"); tap(app.buttons["Settings"]); write(in: app.textFields["Your Name"]); tap(app.buttons["Close Settings"]); stillOpens("after Settings")
         open("list"); tap(app.buttons["New Chat"]); tap(app.buttons["Have a link? Join a chat"]); write(in: app.textFields["Paste your link"])
         tap(app.buttons["Close"]); stillOpens("after the join page")
         open("list"); write(in: app.searchFields.firstMatch); app.typeText("Tiny"); stillOpens("searching"); back(); stillOpens("after a search")

@@ -5,7 +5,11 @@ import Foundation
 public struct Keepsake: Codable, Equatable, Sendable {
     public var selection: Chat.ID?
     /// By chat, or by `ChatStore.place` for a thread.
-    public var drafts: [String: String] = [:]
+    public var drafts: [String: String] = [:] {
+        didSet { for (place, at) in lists where drafts[place] != oldValue[place] { lists[place] = NumberedList.moved(at, from: oldValue[place], to: drafts[place]) } }
+    }
+    /// The line in a draft where the list that goes with its pictures begins. It is forgotten as soon as it could be someone's own.
+    var lists: [String: Int] = [:]
     /// The same way, files that wait with those words.
     public var files: [String: [WaitingFile]] = [:]
     /// Replies begun in a version before threads, until they have been moved to theirs.
@@ -16,6 +20,8 @@ public struct Keepsake: Codable, Equatable, Sendable {
     public var threadWidth: CGFloat?
     /// Whether the Mac sidebar is collapsed to its narrow icon rail.
     public var sidebarCollapsed = false
+    /// Steps from the usual text size on the Mac.
+    public var textStep = 0
     /// Threads where your next reply goes to the chat too.
     public var alsoToChat: Set<String> = []
     public var icon: String?
@@ -34,9 +40,9 @@ public struct Keepsake: Codable, Equatable, Sendable {
         func read<T: Decodable>(_ key: CodingKeys) -> T? { try? c.decodeIfPresent(T.self, forKey: key) }
         selection = read(.selection); icon = read(.icon)
         nameDrafts = read(.nameDrafts) ?? [:]
-        drafts = read(.drafts) ?? [:]; replies = read(.replies) ?? [:]; files = read(.files) ?? [:]
+        drafts = read(.drafts) ?? [:]; lists = read(.lists) ?? [:]; replies = read(.replies) ?? [:]; files = read(.files) ?? [:]
         threadWidth = read(.threadWidth)
-        sidebarCollapsed = read(.sidebarCollapsed) ?? false
+        sidebarCollapsed = read(.sidebarCollapsed) ?? false; textStep = read(.textStep) ?? 0
         threads = read(.threads) ?? [:]; alsoToChat = read(.alsoToChat) ?? []
         notificationSound = read(.notificationSound) ?? .system
         appearance = read(.appearance) ?? .auto; myName = read(.myName)

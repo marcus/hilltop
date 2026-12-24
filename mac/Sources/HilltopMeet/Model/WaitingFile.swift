@@ -10,6 +10,24 @@ public struct WaitingFile: Codable, Identifiable, Equatable, Sendable {
     /// Of a picture, the right way up.
     public var width: Int?
     public var height: Int?
+    /// What was drawn on it, if anything was.
+    public var marks: Marks?
+    /// Marks that couldn't be written down. It isn't sent without them, and it opens with them.
+    var unkept: Markup?
+
+    /// The marks themselves are beside the file, with the picture as it came. The file is the one that goes, with the marks drawn into it.
+    public struct Marks: Codable, Equatable, Sendable {
+        /// The name of the picture as it came, and its shape.
+        var original: String, width: Int, height: Int
+        /// Numbers placed on it, in order, and the first one's number.
+        var numbers: [Mark.ID] = [], first = 1
+        /// Goes up with every change.
+        var version = 0
+        /// The file shows the marks as they are now. Until it does, it can't be sent.
+        var drawn = false
+    }
+    var canMarkUp: Bool { width != nil }
+    var isMarked: Bool { marks != nil || unkept != nil }
 
     var attachment: Attachment {
         Attachment(id: id, name: name.printable(), size: size, picture: width != nil, width: width, height: height)

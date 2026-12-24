@@ -4,10 +4,24 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- Links to GitHub read like names, such as hilltop #12, and the full address is a click or a long press away. Hilltop never visits a link to find its name. Changes to code are easy to tell apart, very long code folds with **Show All**, and code on iPhone and iPad has a Copy button.
+- Hilltop is clearer about where your chats are, on Mac, iPhone and iPad. Signing out of your only device says you’ll need your password to get them back, a username that’s taken offers **Sign In**, and an invitation you already used on another device shows the way to your chats. An invitation opened on an iPad now shows how to get the app.
+- Make text bigger or smaller on the Mac with ⌘+ and ⌘−, or from the View menu. ⌘0 goes back to the usual size. Hilltop remembers it, and what you were reading stays where it was.
+- Mark up a picture before you send it, or one somebody sent, on Mac, iPhone and iPad. Draw, point, number things, or hide what nobody should see. Numbers start a list in your message. Hold still at the end of a rough circle or arrow and it becomes a clean one.
+- **Bring an Agent** on Mac, iPhone and iPad now gives one short prompt that works for an agent on your computer, on another one or in the cloud. Each prompt is for one agent. `hilltop --help` is much shorter, with the rest under `hilltop help accounts`, `apps` and `server`.
+- On the Mac, switching chats is faster and the new chat is there at once, without a fade. New messages take much less work to show, so long chats stay smooth.
+- Settings on iPhone and iPad now match the Mac. They open with your icon and name, notifications take one row, and you swipe a device or open its menu to remove it.
+- The command refuses an empty `--profile` or `--as`. A script that lost the name it meant to give no longer acts as you.
+
+## 0.15.9 · December 24, 2026
+
+- A chat you opened on a second device with a link no longer ends on all your devices when you create an account and sign in there.
 - An agent you bring is now told that it starts on mentions, so a new message in the main chat needs an @mention to wake it, and how to change that. `hilltop wake --help` says what each choice covers.
 - **Bring an Agent** on iPhone no longer says the agent has to be on your computer. One in the cloud can join too.
 - On the Mac, **React** and **Reply in Thread** are now at the bottom right of a message, where you finish reading, and they never cover a word. In a narrow chat only **React** shows, and **Reply in Thread** is in the right-click menu.
+- Settings on the Mac are simpler. General opens with your icon and name, and you press either to change it. Devices lists your devices, with **Remove** in each one’s menu, and the window glides to fit each tab.
 - On the Mac, Chat Info and threads fade out at their edges instead of cutting a row in half. Someone who replies to themselves is named once.
+- On Mac in full screen, the buttons at the top of a chat and of the chat list are there and can be clicked. A bar from macOS used to lie over them.
 
 ## 0.15.8 · December 23, 2026
 

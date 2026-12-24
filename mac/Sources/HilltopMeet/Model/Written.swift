@@ -42,10 +42,11 @@ struct Written {
     mutating func shown() -> NSRange? { defer { edited = nil }; return edited }
 
     /// Shows something else. There is nothing to undo into.
-    mutating func show(_ markdown: String) {
+    /// Writing goes on at the end, or at the end of this line.
+    mutating func show(_ markdown: String, at line: Int? = nil) {
         let lines = RichText(markdown: markdown).lines
         keep(Typing.attributed(lines, ends: false), tail: Typing.stored(lines.last!.block))
-        selection = NSRange(location: text.length, length: 0); chosen = nil
+        selection = NSRange(location: line.flatMap { rows.indices.contains($0) ? rows[$0].end : nil } ?? text.length, length: 0); chosen = nil
         past = []; future = []; going = nil; edited = NSRange(location: 0, length: text.length)
     }
 

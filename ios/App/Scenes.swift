@@ -1,21 +1,31 @@
 #if DEBUG
-import Foundation
+import UIKit
 
 /// Made-up chats for pictures and checks. `HILLTOP_SCENE` picks one when the app opens.
 enum Scenes {
+    /// Settings is longer than a phone, and its devices are at the end.
+    @MainActor static func showEndOfForm() {
+        func form(in view: UIView) -> UICollectionView? { view as? UICollectionView ?? view.subviews.reversed().lazy.compactMap(form).first }
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        guard let page = window?.rootViewController?.presentedViewController?.view, let list = form(in: page) else { return }
+        // Its height is a guess until the rows have been on screen.
+        for _ in 0..<3 { list.contentOffset.y = list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height; list.layoutIfNeeded() }
+    }
+
     @MainActor static func store(_ scene: String) -> ChatStore {
-        let newcomer = ["welcome", "welcome-removed", "already-use", "already-use-qr", "already-use-signin", "already-use-forgot", "join", "device-link-join", "link"].contains(scene)
+        let newcomer = ["welcome", "welcome-removed", "already-use", "already-use-qr", "already-use-signin", "already-use-forgot", "join", "device-link-join", "link", "link-used"].contains(scene)
         let source: SampleSource
         switch scene {
-        case "welcome", "welcome-removed", "already-use", "already-use-qr", "already-use-signin", "already-use-forgot", "join", "device-link-join", "link": source = SampleSource()
+        case "welcome", "welcome-removed", "already-use", "already-use-qr", "already-use-signin", "already-use-forgot", "join", "device-link-join", "link", "link-used": source = SampleSource()
         case "long", "long-info", "crowded-replies": source = long()
         case "many": source = many()
-        case "sharing", "picture", "waiting", "adding": source = Sample.sharing(corner: art.corner, three: art.three)
+        case "sharing", "picture", "waiting", "adding", "markup", "markup-numbers", "markup-back": source = Sample.sharing(corner: art.corner, three: art.three)
         case "sharing-thread", "waiting-thread": source = Sample.sharingInAThread(corner: art.corner, three: art.three)
         case "shapes": source = Sample.shapes(wide: art.wide, tall: art.tall, small: art.small, white: art.white, many: [art.corner] + art.three)
         case "picture-tall": source = Sample.tall(art.tall)
         case "troubles": source = Sample.troubles(corner: art.corner, other: art.three[0], damaged: art.torn)
         case "formatted": source = formatted()
+        case "links", "diff", "folded": source = Sample.source()
         case "duplicate-names": source = Sample.duplicateNames()
         case "grouping-info": source = groupingInfo()
         case "full-list": source = SampleSource(name: "Sam", chats: [Sample.kart] + (0..<4).flatMap { n in Sample.others.map { var c = $0; c.id += "-\(n)"; return c } })
@@ -27,6 +37,7 @@ enum Scenes {
         store.restsOnList = true
         store.keep.icon = "bird-3"
         if !newcomer { store.keep.name = "Sam" }
+        if scene == "settings-name-waiting" { store.keep.myName = "Samantha" }
         // Closed with a chat open. The chat is there as soon as the list is.
         if scene.hasPrefix("reopened") { store.keep.selection = "kart" }
         if scene == "reopened-thread" { store.keep.threads["kart"] = "k1" }
@@ -40,9 +51,25 @@ enum Scenes {
             case "already-use-qr": store.arrivalMode = .scanQR
             case "already-use-signin": store.arrivalMode = .signIn
             case "already-use-forgot": store.arrivalMode = .forgotPassword
-            case "settings-devices-in", "settings-remove-device", "settings-change-password", "settings-recovery-email", "settings-delete-account":
-                await source.configureAccount(username: "sam", email: "sam@example.org", emailEnabled: true)
+            case "settings-off": store.permission = .off
+            case "settings-on": store.permission = .on
+            case "settings-name-long":
+                try? await source.setName("Maximiliana Alexandrina Montgomery-Rodriguez of Tiny Kart Cup")
+                await store.refreshProfile()
+            case "settings-devices-in", "settings-devices-long", "settings-devices-noemail", "settings-devices-one", "settings-signout-one", "settings-signout", "settings-devices-new", "settings-devices-offline", "settings-remove-device", "settings-change-password", "settings-recovery-email", "settings-delete-account":
+                let devices = [
+                    DeviceInfo(id: "dev-iphone", name: "Sam’s \(PhoneDevicesSection.here)", kind: LocalDevice.current().kind, lastSeenAt: Sample.now.milliseconds, current: true),
+                    DeviceInfo(id: "dev-mac", name: "Sam’s MacBook Pro", kind: "mac", lastSeenAt: Sample.now.milliseconds - 1_800_000),
+                    DeviceInfo(id: "dev-linux", name: scene == "settings-devices-long" ? "The very old laptop that lives on the workbench beside the 3D printer" : "Workshop desktop", kind: "linux", lastSeenAt: Sample.now.milliseconds - 86_400_000 * 2),
+                ]
+                await source.configureAccount(username: "sam", email: scene == "settings-devices-noemail" ? nil : "sam@example.org", emailEnabled: true, devices: scene.hasSuffix("-one") ? [devices[0]] : devices)
                 await store.refreshAccount()
+                if scene == "settings-devices-new" { store.deviceNotice = "New device added: Workshop desktop." }
+                if scene == "settings-devices-offline" {
+                    // Settings asks for the list when it opens, and here it never came.
+                    try? await Task.sleep(for: .seconds(1)); store.devicesList = []; store.devicesLoaded = false
+                    await store.apply(.connection(server: "https://chat.example.org", online: false))
+                }
             case "settings-add-qr":
                 await source.configureAccount(username: "sam", email: "sam@example.org", emailEnabled: true)
                 await store.refreshAccount()
@@ -58,12 +85,17 @@ enum Scenes {
             case "device-link-join": await store.open(link: Sample.deviceLink)
             case "device-link": store.show("kart"); _ = await store.makeDeviceLink(for: "kart"); store.showsInfo = true
             case "duplicate-names": store.show("dup")
+            case "link-used", "link-used-chats": await source.use(link: Sample.link); await store.open(link: Sample.link)
+            case "settings-name-taken", "settings-name-taken-signin": await source.take(username: "robin")
             case "link": store.joining = .init(link: "")
             case "new": store.beginStarting()
             case "empty", "tweet": store.show("editor")
             case "offline": await store.apply(.connection(server: "https://chat.example.org", online: false))
             case "badlink": store.joining = .init(link: ""); await store.open(link: "hello")
             case "chat": store.show("kart")
+            case "links", "diff", "folded":
+                for (name, text) in scene == "links" ? Sample.linksTalk : scene == "diff" ? Sample.diffTalk : Sample.foldedTalk { try? await source.say(text, as: Sample.room.first { $0.name == name }!, in: "kart") }
+                store.show("kart")
             case "draft": store.show("kart"); store.keep.drafts["kart"] = "I can draw the skid marks tonight.\nThen we can try it on Friday."
             case "writing": store.show("kart"); store.keep.drafts["kart"] = halfWritten
             case "writing-code": store.show("kart"); store.keep.drafts["kart"] = "> It slides on the last corner.\nThis one holds:\n```\nkart[\"drift_grip\"] = 0.7\nkart[\"camber\"] = 4\n```"
@@ -80,6 +112,7 @@ enum Scenes {
                 }
             case "info": store.show("kart"); _ = await store.makeLink(sharingEverything: false); store.showsInfo = true
             case "grouping-info": store.show("kart"); store.showsInfo = true
+            case "add-offline": store.show("kart"); await store.apply(.connection(server: "https://chat.example.org", online: false)); try? await Task.sleep(for: .milliseconds(300)); store.adding = .both
             case "add": store.show("kart"); try? await Task.sleep(for: .milliseconds(300)); store.adding = .both
             case "info-link": store.show("kart"); store.showsInfo = true; try? await Task.sleep(for: .seconds(1)); await store.open(link: Sample.link)
             case "settings-link": try? await Task.sleep(for: .seconds(1)); await store.open(link: Sample.link)
@@ -96,6 +129,15 @@ enum Scenes {
             case "waiting":
                 store.show("kart"); store.attach([art.corner.url, art.tall.url, art.notes].map(Incoming.file)); await store.attached()
                 store.keep.drafts["kart"] = "The corner from above, the menu, and what I changed."
+            case "markup", "markup-numbers", "markup-back":
+                store.show("kart"); store.attach([art.corner.url, art.tall.url].map(Incoming.file)); await store.attached()
+                try? await Task.sleep(for: .milliseconds(600))
+                store.markUp(store.waiting(in: "kart")[0], in: "kart")
+                while store.marking?.editor == nil { try? await Task.sleep(for: .milliseconds(20)) }
+                guard scene != "markup", let editor = store.marking?.editor else { break }
+                try? await Task.sleep(for: .milliseconds(600)); editor.pick(.number)
+                for (x, y) in [(420.0, 300.0), (900, 520), (1200, 250)] { editor.press(.init(at: CGPoint(x: x, y: y)), reach: 12); editor.lift() }
+                if scene == "markup-back" { store.closeMarkUp() }
             case "adding":
                 store.show("kart"); store.attach([.file(art.corner.url)]); await store.attached()
                 store.attach([.photo { try await Task.sleep(for: .seconds(3600)); throw CancellationError() }])

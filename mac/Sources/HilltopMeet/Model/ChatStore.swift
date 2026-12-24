@@ -14,6 +14,8 @@ public final class ChatStore {
         public var icon = ""
         public var busy = false
         public var problem: String?
+        /// Someone has joined with this link. It may have been you, on another device.
+        public var used = false
     }
 
     public private(set) var phase = Phase.loading
@@ -68,6 +70,7 @@ public final class ChatStore {
     public var selection: Chat.ID? {
         didSet {
             guard selection != oldValue else { return }
+            closeMarkUp()
             // The list leads to a chat, not back to a thread you had open in it.
             if restsOnList, let oldValue, keep.threads[oldValue] != nil { keep.threads[oldValue] = nil }
             opened(); looked()
@@ -101,6 +104,8 @@ public final class ChatStore {
     public var isWatching = false { didSet { if isWatching { markRead(); markThreadRead(); looked() } } }
     /// The message an emoji is being chosen for.
     var choosing: Choosing?
+    /// Long blocks of code someone asked to see all of. They stay that way until Hilltop closes.
+    var unfolded: Set<String> = []
     /// The latest reaction on its way to the command.
     @ObservationIgnored var reacting: Task<Void, Never>?
     /// The message box files are being chosen for, by its `place`.
@@ -109,6 +114,10 @@ public final class ChatStore {
     @ObservationIgnored var writing: String?
     /// A picture seen up close, over everything else.
     public var viewing: Viewing? { didSet { if viewing == nil { looked() } } }
+    /// A picture being drawn on, over that.
+    public internal(set) var marking: MarkingUp? { didSet { if marking == nil { looked() } } }
+    /// Where writing goes on in a message box whose list has just changed, by place.
+    @ObservationIgnored var goesOn: [String: Int] = [:]
     public let files: FileShelf
     /// Fixed in renders so that they repeat.
     public var now: () -> Date = Date.init
@@ -135,7 +144,11 @@ public final class ChatStore {
     @ObservationIgnored private var scrolledUp: Set<String> = []
     /// A message you were reading further up, and where on the screen it was. On an iPhone that is a point from 0 at the top to 1 at the bottom,
     /// because the screen turns. On the Mac it is how far down the message starts.
-    struct Reading: Equatable { let message: Message.ID, at: CGFloat }
+    struct Reading: Equatable {
+        let message: Message.ID, at: CGFloat
+        /// How tall the message was there, in how wide a window and with what size of text. Only the Mac needs them, to find the same line again.
+        var height: CGFloat = 0, width: CGFloat = 0, text: CGFloat = 0
+    }
     /// Where you were reading, by `place`. A chat you come back to goes on from here, and so does an iPad whose window gets another layout. Nothing for one that was at its end.
     @ObservationIgnored var readingAt: [String: Reading] = [:]
     var atBottom: Bool { selection.map { !scrolledUp.contains($0) } ?? true }
@@ -158,6 +171,8 @@ public final class ChatStore {
         room = (file?.deletingLastPathComponent() ?? FileManager.default.temporaryDirectory.appendingPathComponent("Hilltop-" + UUID().uuidString)).appendingPathComponent("waiting")
         keep = Keepsake.load(file)
         for (chat, list) in keep.files { keep.files[chat] = list.filter { FileManager.default.fileExists(atPath: place($0).path) } }
+        // Quitting may have come between a mark and the picture that shows it.
+        for (place, list) in keep.files { for i in list.indices { keep.files[place]?[i].marks?.drawn = false }; drawMarks(in: place) }
         files.tidying = FileShelf.tidy(room, keeping: Set(keep.files.values.joined().map(\.id)))
     }
 
@@ -210,7 +225,7 @@ public final class ChatStore {
     @ObservationIgnored private var cameBack = Date.distantPast
     /// Listening was asked for and not called off since.
     @ObservationIgnored private var wanted = false
-    public func stop() { wanted = false; listening?.cancel(); listening = nil; saveNow() }
+    public func stop() { wanted = false; listening?.cancel(); listening = nil; settleMarkUp(); saveNow() }
 
     public func load() async {
         do {
@@ -304,6 +319,7 @@ public final class ChatStore {
         joining = nil
         starting = false
         viewing = nil
+        marking = nil
         choosing = nil
         problem = nil
         accountProblem = nil
@@ -716,8 +732,8 @@ public final class ChatStore {
         // A picture pasted a moment ago goes with the words. If it turns out that it can't, they wait too, and you decide.
         let refused = files.refused[place]
         await files.copying[place]?.value
-        guard files.refused[place] == refused else { return }
-        let text = keep.drafts[place] ?? "", carried = waiting(in: place), also = thread != nil && keep.alsoToChat.contains(place)
+        guard files.refused[place] == refused, await finishMarks(in: place), marking?.place != place else { return }
+        let draft = keep.drafts[place] ?? "", list = keep.lists[place], carried = waiting(in: place), text = NumberedList.sent(draft, at: list), also = thread != nil && keep.alsoToChat.contains(place)
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !carried.isEmpty else { return }
         problem = nil
         // On screen at once. The command may be waiting on a slow connection.
@@ -749,7 +765,8 @@ public final class ChatStore {
                 messages[place]?.removeAll { $0.id == placeholder.id && $0.isPlaceholder }
             }
             guard !settled else { return }
-            keep.drafts[place] = [text, keep.drafts[place] ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
+            keep.drafts[place] = [draft, keep.drafts[place] ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
+            keep.lists[place] = list
             if !carried.isEmpty { keep.files[place] = carried + waiting(in: place) }
             if also { keep.alsoToChat.insert(place) }
             problem = ChatProblem.of(error).message; problemThread = thread
@@ -813,7 +830,7 @@ public final class ChatStore {
         } catch {
             guard joining?.link == link else { return }
             let problem = ChatProblem.of(error)
-            joining = Joining(link: link, problem: problem.code == "bad_link" ? Self.badLink : problem.message)
+            joining = Joining(link: link, problem: problem.code == "bad_link" ? Self.badLink : problem.message, used: problem.code == "link_used")
         }
     }
 
@@ -824,9 +841,7 @@ public final class ChatStore {
             do {
                 let chat = try await source.join(j.link, name: "", icon: "")
                 enter(chat)
-            } catch {
-                j.busy = false; j.problem = ChatProblem.of(error).message; joining = j
-            }
+            } catch { refuse(j, error) }
             return
         }
         let name = keep.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -842,9 +857,15 @@ public final class ChatStore {
                 chat = (try? await source.setIcon(free, in: chat.id, agent: nil)) ?? chat
             }
             enter(chat)
-        } catch {
-            j.busy = false; j.problem = ChatProblem.of(error).message; joining = j
-        }
+        } catch { refuse(j, error) }
+    }
+
+    private func refuse(_ j: Joining, _ error: Error) {
+        let problem = ChatProblem.of(error)
+        // Used by someone while it was open here, so there is nothing left to join.
+        if problem.code == "link_used" { joining = Joining(link: j.link, problem: problem.message, used: true); return }
+        var j = j
+        j.busy = false; j.problem = problem.message; joining = j
     }
 
     /// The first name you give is yours everywhere. Once you're in a chat, another one is only for the chat you give it to.
@@ -1005,11 +1026,11 @@ public final class ChatStore {
             return nil
         }
     }
-    public func agentPrompt(onAnotherComputer: Bool) async -> String? {
+    public func agentPrompt() async -> String? {
         guard let chat = selected else { return nil }
         problem = nil
         do {
-            let text = try await source.agentPrompt(for: chat.id, onAnotherComputer: onAnotherComputer)
+            let text = try await source.agentPrompt(for: chat.id)
             refreshLinks()
             return text
         } catch { problem = ChatProblem.of(error).message; return nil }

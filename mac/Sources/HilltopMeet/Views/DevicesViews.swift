@@ -1,13 +1,13 @@
 #if os(macOS)
 import SwiftUI
 
-// MARK: - Settings → Devices Section
+// MARK: - Settings → Devices
 
-public struct DevicesSection: View {
+struct DevicesPage: View {
     @Environment(\.theme) private var theme
     @Bindable var store: ChatStore
 
-    public enum SheetKind: Identifiable, Equatable {
+    enum SheetKind: Identifiable, Equatable {
         case createAccount
         case signIn
         case addDevice
@@ -16,7 +16,7 @@ public struct DevicesSection: View {
         case email
         case deleteAccount
 
-        public var id: String {
+        var id: String {
             switch self {
             case .createAccount: "createAccount"
             case .signIn: "signIn"
@@ -32,15 +32,9 @@ public struct DevicesSection: View {
     @State private var sheet: SheetKind?
     @State private var confirmingSignOut = false
 
-    public init(store: ChatStore) { self.store = store }
-
-    public var body: some View {
-        Section("Account") {
-            if store.isSignedIn {
-                signedInRows
-            } else {
-                signedOutRows
-            }
+    var body: some View {
+        VStack(spacing: 0) {
+            if store.isSignedIn { signedIn } else { signedOut }
         }
         .sheet(item: $sheet) { kind in
             Group {
@@ -67,7 +61,7 @@ public struct DevicesSection: View {
             Button("Sign Out", role: .destructive) { Task { _ = await store.signOut() } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Your chats stay on your other devices and are removed from this Mac. You don’t need a password, and this works offline.")
+            Text(store.signOutExplanation)
         }
         .task(id: store.account.signedIn) {
             if store.account.signedIn {
@@ -91,142 +85,99 @@ public struct DevicesSection: View {
         }
     }
 
-    @ViewBuilder private var signedOutRows: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Use Hilltop on your Mac and iPhone with the same chats.")
-                .font(theme.type.secondaryText)
-                .foregroundStyle(Color(theme.secondary))
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 12) {
-                Button("Create Account") { store.accountProblem = nil; sheet = .createAccount }
-                    .buttonStyle(ActionButton(primary: true))
-                Button("Sign In") { store.accountProblem = nil; sheet = .signIn }
-                    .buttonStyle(ActionButton(primary: false))
-            }
-            .padding(.top, 4)
+    private func open(_ kind: SheetKind) { store.accountProblem = nil; sheet = kind }
+
+    @ViewBuilder private var signedOut: some View {
+        Image(systemName: "laptopcomputer.and.iphone").resizable().scaledToFit().fontWeight(.light).frame(height: 48).foregroundStyle(Color(theme.secondary)).accessibilityHidden(true)
+        Text(store.devicesIntroduction)
+            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
+        HStack(spacing: 12) {
+            Button("Sign In") { open(.signIn) }
+            Button("Create Account") { open(.createAccount) }.buttonStyle(SettingsButton(primary: true))
         }
-        .padding(.vertical, 4)
+        .padding(.top, 16)
+        problem
     }
 
-    @ViewBuilder private var signedInRows: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("@\(store.account.username ?? "")")
-                    .font(theme.type.button)
-                    .foregroundStyle(Color(theme.ink))
-                if store.devicesLoaded {
-                    Text(store.devicesList.count == 1 ? "1 device" : "\(store.devicesList.count) devices")
-                        .font(theme.type.secondaryText)
-                        .foregroundStyle(Color(theme.secondary))
-                } else if store.isOffline {
-                    Text("Offline")
-                        .font(theme.type.secondaryText)
-                        .foregroundStyle(Color(theme.secondary))
-                }
-            }
-            Spacer(minLength: 0)
-            Button("Add a Device") { store.accountProblem = nil; sheet = .addDevice }
-                .buttonStyle(ActionButton(primary: true))
-        }
-        .padding(.vertical, 4)
-
+    @ViewBuilder private var signedIn: some View {
         if let notice = store.deviceNotice {
             HStack(spacing: 8) {
-                Text(notice)
-                    .font(theme.type.secondaryText)
-                    .foregroundStyle(Color(theme.accent))
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(notice).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 ToolButton("Dismiss", symbol: "xmark") { store.dismissDeviceNotice() }
             }
-            .padding(.vertical, 2)
+            .padding(.bottom, 8)
         }
-
-        if let problem = store.accountProblem, sheet == nil {
-            Text(problem)
-                .font(theme.type.secondaryText)
-                .foregroundStyle(Color(theme.alert))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-
-        ForEach(store.devicesList) { device in
-            HStack(spacing: 12) {
-                Image(systemName: device.symbolName)
-                    .font(theme.type.toolSymbol)
-                    .foregroundStyle(Color(theme.secondary))
-                    .frame(width: 24)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
-                        Text(device.displayName)
-                            .font(theme.type.control)
-                            .foregroundStyle(Color(theme.ink))
-                        if device.isCurrent {
-                            Text("This device")
-                                .font(theme.type.detail)
-                                .foregroundStyle(Color(theme.secondary))
-                        }
-                    }
-                    Text(device.lastActiveDescription(now: store.now()))
-                        .font(theme.type.secondaryText)
-                        .foregroundStyle(Color(theme.secondary))
-                }
-                .accessibilityElement(children: .combine)
-                Spacer(minLength: 0)
-                if !device.isCurrent {
-                    Button("Remove") { store.accountProblem = nil; sheet = .removeDevice(device) }
-                        .buttonStyle(.plain)
-                        .font(theme.type.button)
-                        .foregroundStyle(Color(theme.alert))
-                        .accessibilityLabel("Remove \(device.displayName)")
-                }
+        ForEach(store.knownDevices) { DeviceRow(device: $0, now: store.now()) { open(.removeDevice($0)) } }
+        HStack(spacing: 12) {
+            Button("Add a Device") { open(.addDevice) }
+            if !store.devicesLoaded && store.isOffline {
+                Text("Your other devices will show when you’re online.").font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
             }
-            .padding(.vertical, 2)
+            Spacer(minLength: 0)
         }
+        .padding(.top, 8)
 
-        if let email = store.emailStatus, email.enabled || (email.email != nil && !email.email!.isEmpty) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Recovery Email")
-                        .font(theme.type.control)
-                        .foregroundStyle(Color(theme.ink))
-                    Text(email.email.flatMap { $0.isEmpty ? nil : $0 } ?? "Not set")
-                        .font(theme.type.secondaryText)
-                        .foregroundStyle(Color(theme.secondary))
-                }
-                Spacer(minLength: 0)
-                Button(email.email.flatMap { $0.isEmpty ? nil : $0 } == nil ? "Add" : "Change") {
-                    store.accountProblem = nil
-                    sheet = .email
-                }
-                .buttonStyle(.plain)
-                .font(theme.type.button)
-                .foregroundStyle(Color(theme.accent))
+        Divider().padding(.top, 20).padding(.bottom, 10)
+        SettingsRow(title: "Account") { value("@\(store.account.username ?? "")") }
+        if let email = store.emailStatus, email.enabled || store.recoveryAddress != nil {
+            SettingsRow(title: "Recovery Email") {
+                if let address = store.recoveryAddress { value(address) }
+                Button(store.recoveryAddress == nil ? "Add…" : "Change…") { open(.email) }.accessibilityLabel(store.recoveryAddress == nil ? "Add Recovery Email" : "Change Recovery Email")
             }
-            .padding(.vertical, 2)
         }
+        SettingsRow(title: "Password") { Button("Change…") { open(.changePassword) }.accessibilityLabel("Change Password") }
+        problem
 
-        HStack(spacing: 16) {
-            Button("Change Password") { store.accountProblem = nil; sheet = .changePassword }
-                .buttonStyle(.plain)
-                .font(theme.type.button)
-                .foregroundStyle(Color(theme.accent))
+        Divider().padding(.top, 10).padding(.bottom, 20)
+        HStack(spacing: 8) {
             Spacer(minLength: 0)
-            Button("Sign Out", role: .destructive) { confirmingSignOut = true }
-                .buttonStyle(.plain)
-                .font(theme.type.button)
-                .foregroundStyle(Color(theme.alert))
+            Button("Sign Out") { confirmingSignOut = true }
+            Button { open(.deleteAccount) } label: { Text("Delete Account…").foregroundStyle(Color(theme.alert)) }
         }
-        .padding(.vertical, 4)
-
-        HStack {
-            Spacer(minLength: 0)
-            Button("Delete Account…", role: .destructive) { store.accountProblem = nil; sheet = .deleteAccount }
-                .buttonStyle(.plain)
-                .font(theme.type.button)
-                .foregroundStyle(Color(theme.alert))
-        }
-        .padding(.vertical, 4)
     }
+
+    private func value(_ words: String) -> some View {
+        Text(verbatim: words).foregroundStyle(Color(theme.secondary)).lineLimit(1).truncationMode(.middle).help(words).textSelection(.enabled)
+    }
+
+    @ViewBuilder private var problem: some View {
+        if let problem = store.accountProblem, sheet == nil {
+            Text(problem).font(theme.type.secondaryText).foregroundStyle(Color(theme.alert)).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
+        }
+    }
+}
+
+private struct DeviceRow: View {
+    @Environment(\.theme) private var theme
+    let device: DeviceInfo, now: Date
+    let remove: (DeviceInfo) -> Void
+
+    var body: some View {
+        if device.isCurrent { row } else { row.contextMenu { removal } }
+    }
+    private var row: some View {
+        HStack(spacing: 12) {
+            Image(systemName: device.symbolName).font(theme.type.panelTitle.weight(.regular)).foregroundStyle(Color(theme.secondary)).frame(width: 28 * max(1, theme.type.chrome)).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(device.displayName).lineLimit(1).truncationMode(.middle).help(device.displayName)
+                Text(device.isCurrent ? "This Mac" : device.lastActiveDescription(now: now)).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            if !device.isCurrent {
+                Menu { removal } label: {
+                    Image(systemName: "ellipsis").font(theme.type.toolSymbol).foregroundStyle(Color(theme.secondary)).frame(width: 28, height: 28).contentShape(Rectangle())
+                }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                // The dots line up with the buttons below, not the space around them.
+                .padding(.trailing, -6)
+                .help("Options for \(device.displayName)").accessibilityLabel("Options for \(device.displayName)")
+            }
+        }
+        .padding(.vertical, 8).contentShape(Rectangle())
+    }
+    private var removal: some View { Button("Remove…") { remove(device) } }
 }
 
 // MARK: - Shared Password Field
@@ -304,7 +255,7 @@ public struct CreateAccountSheet: View {
     @Bindable var store: ChatStore
     let close: () -> Void
 
-    @State private var username = ""
+    @State private var username: String
     @State private var password = ""
     @State private var revealPassword = false
     @State private var email = ""
@@ -312,13 +263,21 @@ public struct CreateAccountSheet: View {
     @State private var emailNeedsRetry = false
     @State private var code = ""
     @State private var unavailableNote: String?
+    @State private var usernameTaken: Bool
+    @State private var signingIn = false
 
-    public init(store: ChatStore, close: @escaping () -> Void) {
+    public init(store: ChatStore, username: String = "", usernameTaken: Bool = false, close: @escaping () -> Void) {
         self.store = store
         self.close = close
+        _username = State(initialValue: username)
+        _usernameTaken = State(initialValue: usernameTaken)
     }
 
     public var body: some View {
+        if signingIn { SignInSheet(store: store, username: username, close: close) } else { creating }
+    }
+
+    private var creating: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack {
                 Text(verificationEmail != nil ? "Confirm Email" : emailNeedsRetry ? "Recovery Email" : "Create Account")
@@ -399,6 +358,15 @@ public struct CreateAccountSheet: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Username").font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(theme.secondary))
                         MacRoundedInput(label: "robin", text: $username, contentType: .username)
+                            .onChange(of: username) { usernameTaken = false; store.accountProblem = nil }
+                        // Under the name it is about, and gone as soon as you change it.
+                        if usernameTaken, let problem = store.accountProblem {
+                            HStack(spacing: 8) {
+                                Text(problem).font(theme.type.secondaryText).foregroundStyle(Color(theme.alert)).fixedSize(horizontal: false, vertical: true)
+                                Button("Sign In") { store.accountProblem = nil; signingIn = true }
+                                    .buttonStyle(.plain).font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(theme.accent))
+                            }
+                        }
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Password").font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(theme.secondary))
@@ -414,7 +382,7 @@ public struct CreateAccountSheet: View {
                     }
                 }
 
-                if let problem = store.accountProblem {
+                if !usernameTaken, let problem = store.accountProblem {
                     Text(problem)
                         .font(theme.type.secondaryText)
                         .foregroundStyle(Color(theme.alert))
@@ -433,6 +401,7 @@ public struct CreateAccountSheet: View {
                             case .accountCreatedEmailFailed(let address, _):
                                 email = address
                                 emailNeedsRetry = true
+                            case .usernameTaken: usernameTaken = true
                             case .failed: break
                             }
                         }
@@ -459,15 +428,16 @@ public struct SignInSheet: View {
 
     private enum Mode { case password, pair, forgot }
     @State private var mode: Mode
-    @State private var username = ""
+    @State private var username: String
     @State private var password = ""
     @State private var revealPassword = false
     @State private var pairingURL = ""
 
-    public init(store: ChatStore, startsWithPairing: Bool = false, close: @escaping () -> Void) {
+    public init(store: ChatStore, startsWithPairing: Bool = false, username: String = "", close: @escaping () -> Void) {
         self.store = store
         self.close = close
         _mode = State(initialValue: startsWithPairing ? .pair : .password)
+        _username = State(initialValue: username)
     }
 
     public var body: some View {
@@ -998,9 +968,7 @@ public struct RecoveryEmailSheet: View {
                         Button("Remove Email") {
                             Task { if await store.removeEmail() { close() } }
                         }
-                        .buttonStyle(.plain)
-                        .font(theme.type.button)
-                        .foregroundStyle(Color(theme.alert))
+                        .buttonStyle(ActionButton(primary: false))
                     } else {
                         Button("Cancel", action: close)
                             .buttonStyle(ActionButton(primary: false))
@@ -1051,6 +1019,10 @@ struct ForgotPasswordContent: View {
                     .fixedSize(horizontal: false, vertical: true)
                 MacRoundedInput(label: "Username or email", text: $identifier)
             }
+            Text(ChatStore.stillSignedIn)
+                .font(theme.type.secondaryText)
+                .foregroundStyle(Color(theme.secondary))
+                .fixedSize(horizontal: false, vertical: true)
 
             if let problem = store.accountProblem {
                 Text(problem).font(theme.type.secondaryText).foregroundStyle(Color(theme.alert))

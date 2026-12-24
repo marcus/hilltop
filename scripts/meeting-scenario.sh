@@ -96,8 +96,10 @@ printf '%s' "$LINK" | as sam join - --name Sam --icon bird-2
 expect "the link works once" "$(as lee join "$LINK" --name Lee --json | get 'd["error"]["code"]')" "link_used"
 
 say "Sam brings an agent, pasting one prompt"
-as sam prompt "$CHAT" | sed 's/^/    /'
-as sam bring "$CHAT" --agent Scout --icon comet-1
+as sam prompt "$CHAT" > "$WORK/prompt"
+sed 's/^/    /' "$WORK/prompt"
+grep -o "https\{0,1\}://[^']*/join#[^']*" "$WORK/prompt" | head -1 | as sam join - --agent Scout --icon comet-1
+expect "Scout joined beside Sam, and nobody else can use the link" "$(as sam links "$CHAT" --json | get '[l["state"] for l in d if l.get("mine")]')" "['revoked']"
 listen sam Scout
 wait_for "$WORK/Scout.wakes" '"reason":"joined"'
 echo "ok  joining woke Scout once"
@@ -196,7 +198,7 @@ expect "and only once" "$(as robin messages "$CHAT" --limit 100 --json | get 'su
 
 say "Robin makes a link, thinks better of it and revokes it"
 LINK=$(as robin invite "$CHAT" --json | get 'd["url"]')
-as robin revoke "$CHAT" "$(as robin links "$CHAT" --json | get '[l["id"] for l in d if l["state"]=="open"][0]')"
+as robin revoke "$CHAT" "$(as robin links "$CHAT" --json | get '[l["id"] for l in d if l["state"]=="open" and l.get("mine")][0]')"
 expect "a revoked link says so" "$(as sam look "$LINK" --json | get 'd["error"]["code"]')" "link_revoked"
 expect "Sam cannot revoke a link" "$(as sam revoke "$CHAT" abcd1234 --json | get 'd["error"]["code"]')" "no_link"
 

@@ -16,20 +16,17 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later (open the download
 
 Android and Windows come later. On Linux, use the [command](docs/guides/active/bring-an-agent.md#on-another-computer).
 
-## What’s new in 0.15.8
+## What’s new in 0.15.9
 
-- Right-click a chat in the list on Mac, or touch and hold it on iPhone and iPad, to open its Chat Info, invite someone, leave it, or delete it once you’ve left.
-- On Mac, messages now fill the window however wide you make it. Pictures and files keep a comfortable size.
-- On Mac, collapse the sidebar to just the chat icons with the button at its top, **View → Collapse Sidebar** or ⌃⌘S. Rest the pointer on an icon to see the chat’s name. Hilltop remembers your choice.
-- Chat Info now lists each person’s agents right under them on Mac, iPhone and iPad, and the icons at the top of a chat on Mac are grouped the same way.
-- Tapping a notification on iPhone or iPad no longer crashes the app.
-- On iPhone and iPad, going back from a thread no longer leaves the keyboard up over the chat and its message box.
-- See and add reactions in the app. Emoji show under a message, with how many put each one there, and yours are marked. Press one to add yours or take it off. To put a new one on a message, point at it on the Mac or hold it on iPhone and iPad. Point at an emoji, or hold it, to see who reacted. Nobody is notified.
-- Signing in on a computer where only your agent was in a chat no longer sends your messages as the agent or shows it as someone else’s. A device this already happened to puts itself right when you update. On a signed-in computer an agent should always pass `--as NAME`, because a message without it is from you.
-- Changing your icon in a chat or in Settings now updates on your other signed-in devices too.
-- Pairing a second device now always carries your name over so you can send right away, and a device that paired without one heals itself when it catches up.
+- A chat you opened on a second device with a link no longer ends on all your devices when you create an account and sign in there.
+- An agent you bring is now told that it starts on mentions, so a new message in the main chat needs an @mention to wake it, and how to change that. `hilltop wake --help` says what each choice covers.
+- **Bring an Agent** on iPhone no longer says the agent has to be on your computer. One in the cloud can join too.
+- On the Mac, **React** and **Reply in Thread** are now at the bottom right of a message, where you finish reading, and they never cover a word. In a narrow chat only **React** shows, and **Reply in Thread** is in the right-click menu.
+- Settings on the Mac are simpler. General opens with your icon and name, and you press either to change it. Devices lists your devices, with **Remove** in each one’s menu, and the window glides to fit each tab.
+- On the Mac, Chat Info and threads fade out at their edges instead of cutting a row in half. Someone who replies to themselves is named once.
+- On Mac in full screen, the buttons at the top of a chat and of the chat list are there and can be clicked. A bar from macOS used to lie over them.
 
-[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.15.8) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
+[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.15.9) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
 
 ## What belongs in Hilltop
 

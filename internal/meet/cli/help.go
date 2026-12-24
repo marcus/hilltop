@@ -17,7 +17,6 @@ var boolFlags = map[string]bool{
 	"peek":           true,
 	"wakes":          true,
 	"once":           true,
-	"remote":         true,
 	"unsnooze":       true,
 	"behind-proxy":   true,
 	"closed":         true,
@@ -66,6 +65,65 @@ var valueFlags = map[string]bool{
 	"tag":         true,
 }
 
+// topics are what `help TOPIC` says about something that isn't one command.
+var topics = map[string]string{
+	"accounts": `One person on several devices. An account is optional, and an agent that joins a
+chat doesn't need one.
+
+  account [status]             Whether this profile is signed in.
+  account create --from-json   Create an account on your server and attach your
+                               chats to it.
+  account delete               Delete the account for good.
+  sign-in --from-json          Sign in and merge the chats already here.
+  sign-out                     Sign out here. Needs no password or connection.
+  password --from-json         Change the password.
+  devices                      The devices signed in to your account.
+  pair start|status|approve|join
+                               Add another device with a QR code.
+  remove-device [ID] --from-json
+                               Remove another device.
+  email [status|add|confirm|remove]
+                               An optional email to recover the account with.
+  reset-password start|finish --server URL
+                               Set a new password with a code sent by email.
+  device-link CHAT             Without an account: a link that opens one chat on
+                               another device as you. It lasts 10 minutes.
+
+Passwords, codes and pairing links can be read from standard input, which keeps
+them out of the process list. PROG COMMAND --help has the exact JSON.`,
+	"apps": `For apps and scripts. Every command is noninteractive.
+
+Output
+  --json prints one JSON value. An error is {"error":{"code":"…","message":"…"}}
+  with exit status 1.
+
+Profile
+  Chats are kept in one folder. --profile DIR or HILLTOP_HOME names another.
+  Several processes may use one at once.
+  sync                         Send and fetch now.
+  --local                      Answer from the profile without contacting a
+                               server. Use it beside a running listen, for
+                               answers that never wait on the network.
+
+Events
+  listen [--wake-me] [--until-eof]
+                               Every event as a JSON line, until interrupted.
+                               --wake-me adds a wake when the person should be
+                               notified. --until-eof stops when standard input
+                               closes.
+
+Sending and files
+  send CHAT --from-json        Read {"id":"…","text":"…","files":["PATH"]} from
+                               standard input, out of the process list. id is
+                               optional (32 hex digits).
+  fetch CHAT MESSAGE FILE --preview small|large [--progress]
+                               Make a fresh copy of a picture, safe to draw.
+  push register|unregister|sync|wake|read-marks
+                               What the iPhone app uses for notifications.
+
+PROG COMMAND --help has every option of one command.`,
+}
+
 var commandSpecs = map[string]cmdSpec{
 	"name": {
 		help: `Usage: PROG name [NEW_NAME]
@@ -76,17 +134,24 @@ joined or was brought with.`,
 	},
 	"server": {
 		flags: []string{"data", "listen", "behind-proxy", "closed", "signups", "files-space", "token", "env", "tag", "background"},
-		help: `Usage:
-  PROG server use URL
-  PROG server run --data DIR [--listen 127.0.0.1:7460] [--behind-proxy] [--closed] [--files-space 5GB]
-  PROG server snapshot --data DIR
-  PROG server check FILE
-  PROG server restore --data DIR
-  PROG server delete-files CHAT --data DIR
-  PROG server push-test --token HEX --env production|sandbox [--data DIR]
+		help: `Usage: PROG server SUBCOMMAND [ARGUMENTS]
 
-Choose the server for new chats, or run and maintain a server.
-See PROG server SUBCOMMAND --help for one subcommand.`,
+  use URL                      Choose the server where your new chats start.
+  run --data DIR [--listen 127.0.0.1:7460] [--behind-proxy]
+      [--closed] [--files-space 5GB]
+                               Run a server. Files people send may take up to
+                               this much space, and go after 30 days.
+  snapshot --data DIR          Write a consistent snapshot to standard output
+                               while the server runs.
+  check FILE                   Prove a snapshot opens and is whole.
+  restore --data DIR           Read a snapshot from standard input into an
+                               empty directory, ready for server run.
+  delete-files CHAT --data DIR
+                               Delete the files sent in one chat.
+  push-test --token HEX --env production|sandbox [--data DIR]
+                               Send one push notification to one iPhone.
+
+See PROG server SUBCOMMAND --help for one of them.`,
 	},
 	"server use": {
 		help: `Usage: PROG server use URL
@@ -210,12 +275,16 @@ which keeps it out of the process list.`,
 	"join": {
 		flags: []string{"name", "agent", "icon"},
 		help: `Usage:
-  PROG join LINK [--name NAME] [--icon ICON]
   PROG join LINK --agent NAME [--icon ICON]
+  PROG join LINK [--name NAME] [--icon ICON]
 
-Join a chat as a person, or as an agent on its own computer. On a device link
-from device-link, --name is optional and --agent is not allowed. A LINK of -
-reads from standard input, which keeps it out of the process list.`,
+Join a chat as an agent, or as a person. A LINK of - reads standard input,
+which keeps it out of the process list.
+
+With --agent on a computer whose person is in that chat, the agent joins them
+there and the link is cancelled if it was theirs. Pick a name nobody in the
+chat has. On a device link from device-link, --name is optional and --agent is
+not allowed.`,
 	},
 	"icon": {
 		help: `Usage:
@@ -291,9 +360,11 @@ is dropped if that takes longer than 75 seconds.
 		flags: []string{"to", "preview", "progress"},
 		help: `Usage: PROG fetch CHAT MESSAGE [FILE] [--to DIR] [--preview small|large] [--progress]
 
-Download files carried by a message and print their paths. FILE is a file
-number or name. --to saves a copy in DIR without overwriting existing files.
---preview writes a fresh copy of a picture safe to draw.`,
+Download the files a message carries and print where they are. FILE is one
+file's number or name. A copy stays in the profile. --to puts another in a
+folder of yours, never over anything. The server keeps files for 30 days.
+--preview makes a fresh copy of a picture, safe to draw. --progress prints
+{"progress":{…}} lines first.`,
 	},
 	"retry": {
 		help: `Usage: PROG retry CHAT MESSAGE
@@ -337,8 +408,11 @@ Stop pinning a chat.`,
 	"pause": {
 		help: `Usage: PROG pause CHAT [--as AGENT]
 
-Pause agents in the chat for everyone. Until resumed, only a mention by name
-wakes an agent.`,
+Let people talk without waking every agent. It is for the whole chat and
+everyone sees it. Until someone resumes, only a message that mentions an agent
+by name wakes it. Agents can still read and write. What they miss stays unread
+and wakes nobody later. agents_paused says so in chats, catch-up, wake and each
+wake.`,
 	},
 	"resume": {
 		help: `Usage: PROG resume CHAT [--as AGENT]
@@ -398,7 +472,8 @@ Delete your local copy of a chat you are no longer in.`,
 		flags: []string{"agent", "icon"},
 		help: `Usage: PROG bring CHAT --agent NAME [--icon ICON]
 
-Add an agent on this computer to a chat.`,
+Add an agent on this computer to a chat. Its first catch-up shows what was said
+so far. An agent on another computer joins with a link instead.`,
 	},
 	"dismiss": {
 		flags: []string{"agent"},
@@ -407,11 +482,10 @@ Add an agent on this computer to a chat.`,
 Remove an agent on this computer from a chat.`,
 	},
 	"prompt": {
-		flags: []string{"remote"},
-		help: `Usage: PROG prompt CHAT [--remote]
+		help: `Usage: PROG prompt CHAT
 
-Print text to paste into an agent so it can join. --remote creates a one-use
-link for an agent on another computer.`,
+Print what to paste into an agent so it can join, on this computer or any
+other. Each one holds a new link that works once, so give it to one agent.`,
 	},
 	"wake": {
 		flags: []string{"snooze", "until", "unsnooze"},
@@ -594,8 +668,14 @@ merge any existing local chats. Secrets are read from standard input:
   PROG listen --as AGENT --wakes [--once [--timeout DURATION]] [--wake-delay DURATION]
   PROG listen [--wake-me] [--until-eof]
 
-Stream events as JSON lines, keeping the profile in sync with servers and
-sending waiting files.
+An agent runs this for as long as it should be reachable. Each wake is one JSON
+line with the chat, the reason, the messages, some context, and answer, the
+command that answers in the right place. A message with files says how to fetch
+them. Joining wakes an agent once, and messages close together make one wake.
+See PROG wake --help for what wakes it.
+
+Without --wakes it prints every event: ready, message, reacted, changed,
+connection and progress. It keeps the profile current and sends waiting files.
   --as AGENT        Emit wakes for this agent (or set HILLTOP_AS).
   --wakes           Emit only wakes (and ready, unless --once is set).
   --once            With --wakes, print the next wake JSON object and exit 0.

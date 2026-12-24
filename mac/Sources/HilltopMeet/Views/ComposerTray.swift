@@ -18,11 +18,11 @@ struct ComposerTray: View {
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(waiting) { file in
-                        WaitingTile(store: store, file: file, height: height) { store.detach(file, from: place) }.transition(motion.rise)
+                        WaitingTile(store: store, place: place, file: file, height: height) { store.detach(file, from: place) }.transition(motion.rise)
                     }
                     if adding { Adding(height: height) { store.stopAdding(to: place) }.transition(motion.rise) }
                 }
-                .padding(.top, 16).padding(.bottom, 4)
+                .padding(.top, 16).padding(.bottom, 6)
             }
             // More than fit run off under the edge of the box, not short of it.
             .contentMargins(.horizontal, 16, for: .scrollContent)
@@ -53,40 +53,79 @@ struct ComposerTray: View {
     }
 }
 
+/// A small round sign on the corner of something that waits, over its edge.
+private struct Sign: View {
+    @Environment(\.theme) private var theme
+    let symbol: String
+    #if os(iOS)
+    private static let size: CGFloat = 22
+    #else
+    private static let size: CGFloat = 18
+    #endif
+    static let over: CGFloat = 4
+    var body: some View {
+        Image(systemName: symbol).font(theme.type.smallSymbol.weight(.bold)).foregroundStyle(Color(theme.page)).dynamicTypeSize(...DynamicTypeSize.large)
+            .frame(width: Self.size, height: Self.size).background(Color(theme.secondary), in: Circle())
+            .overlay { Circle().strokeBorder(Color(theme.page), lineWidth: 1.5).padding(-1.5) }
+    }
+}
+
 /// Takes something out of the message box, from its corner.
 private struct Cross: ViewModifier {
-    @Environment(\.theme) private var theme
     let label: String, help: String, press: () -> Void
     #if os(iOS)
     // Large enough for a finger, with the cross in the corner.
-    private static let size: CGFloat = 22, reach: CGFloat = 11
+    private static let reach: CGFloat = 11
     #else
-    private static let size: CGFloat = 18, reach: CGFloat = 4
+    private static let reach: CGFloat = 4
     #endif
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .topTrailing) {
             Button(action: press) {
-                Image(systemName: "xmark").font(theme.type.smallSymbol.weight(.bold)).foregroundStyle(Color(theme.page)).dynamicTypeSize(...DynamicTypeSize.large)
-                    .frame(width: Self.size, height: Self.size).background(Color(theme.secondary), in: Circle())
-                    .overlay { Circle().strokeBorder(Color(theme.page), lineWidth: 1.5).padding(-1.5) }
-                    .padding(Self.reach).contentShape(Rectangle())
+                Sign(symbol: "xmark").padding(Self.reach).contentShape(Rectangle())
             }
-            .buttonStyle(.plain).help(help).accessibilityLabel(label).offset(x: Self.reach + 4, y: -Self.reach - 4)
+            .buttonStyle(.plain).help(help).accessibilityLabel(label).offset(x: Self.reach + Sign.over, y: -Self.reach - Sign.over)
         }
+    }
+}
+
+/// The tile is one thing to VoiceOver, so it says itself that it opens.
+private struct MarksUp: ViewModifier {
+    let store: ChatStore, place: String, file: WaitingFile
+    func body(content: Content) -> some View {
+        if file.canMarkUp {
+            content.accessibilityAddTraits(.isButton).accessibilityHint("Marks it up").accessibilityAction { store.markUp(file, in: place) }
+                .accessibilityActions { if file.isMarked { Button("Remove Marks") { store.removeMarks(from: file, in: place) } } }
+        } else { content }
     }
 }
 
 private struct WaitingTile: View {
     @Environment(\.theme) private var theme
-    let store: ChatStore, file: WaitingFile, height: CGFloat, remove: () -> Void
+    let store: ChatStore, place: String, file: WaitingFile, height: CGFloat, remove: () -> Void
 
     var body: some View {
-        content
+        Group {
+            if file.canMarkUp {
+                Button { store.markUp(file, in: place) } label: { content }.buttonStyle(PressFeedback())
+                    .contextMenu {
+                        Button("Mark Up", systemImage: "pencil.tip.crop.circle") { store.markUp(file, in: place) }
+                        if file.isMarked { Button("Remove Marks", systemImage: "eraser") { store.removeMarks(from: file, in: place) } }
+                        Button("Remove", systemImage: "trash", role: .destructive, action: remove)
+                    }
+                    .help("Mark Up \(file.name.printable())")
+            } else { content.help(file.name.printable()) }
+        }
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .accessibilityElement(children: .ignore).accessibilityLabel(file.width == nil ? file.name.printable() : "Picture, \(file.name.printable())")
+            .modifier(MarksUp(store: store, place: place, file: file))
+            // It is one picture. While it's away, its place here is empty.
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { store.files.tiles[file.id] = $0 }
+            .opacity(store.marking?.file?.id == file.id ? 0 : 1)
+            // Says that the picture can be pressed. The picture is the button.
+            .overlay(alignment: .bottomLeading) { if file.canMarkUp { Sign(symbol: "pencil").offset(x: -Sign.over, y: Sign.over).allowsHitTesting(false).accessibilityHidden(true) } }
             .modifier(Cross(label: "Remove \(file.name.printable())", help: "Remove", press: remove))
-            .help(file.name.printable())
             .task { await store.files.show(file, at: store.place(file)) }
             .accessibilityElement(children: .contain)
     }

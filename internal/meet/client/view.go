@@ -36,6 +36,7 @@ type ChatView struct {
 	Changed        int64    `json:"changed"`           // goes up whenever the chat changes, so an older summary can be told from a newer one
 	Offline        bool     `json:"offline,omitempty"` // the server could not be reached just now
 	AgentsPaused   bool     `json:"agents_paused,omitempty"`
+	OnOtherDevice  bool     `json:"on_other_device,omitempty"` // opened there with a device link
 }
 
 type Member struct {
@@ -669,6 +670,7 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 			return err
 		}
 		tx.QueryRow(`SELECT pinned FROM chats WHERE id=?`, ch.ID).Scan(&v.PinnedAt)
+		tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM links WHERE chat=? AND history='seat' AND state='used')`, ch.ID).Scan(&v.OnOtherDevice)
 		tx.QueryRow(`SELECT marked FROM markers WHERE chat=? AND member=?`, ch.ID, who).Scan(&v.MarkedUnread)
 		tx.QueryRow(`SELECT COUNT(*), COUNT(DISTINCT CASE WHEN NOT `+inChatSQL+` THEN thread END) FROM entries WHERE chat=? `+othersSQL+unreadSQL+theirsSQL, reader.with(ch.ID)...).Scan(&v.Unread, &v.UnreadThreads)
 		tx.QueryRow(`SELECT (SELECT COUNT(*) FROM outbox x WHERE chat=?1 AND op='post' AND NOT `+heldSQL+`) + (SELECT COUNT(*) FROM uploads WHERE chat=?1 AND state<>'failed')`, ch.ID).Scan(&v.Pending)

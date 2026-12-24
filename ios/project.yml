@@ -97,7 +97,7 @@ targets:
       - path: Shared
       - path: App/PrivacyInfo.xcprivacy
       - path: ../mac/Sources/HilltopMeet/Model
-        includes: [PushWakeView.swift, NotificationSound.swift, MessageBlock.swift, RichText.swift, PrintableString.swift]
+        includes: [PushWakeView.swift, NotificationSound.swift, MessageBlock.swift, Diff.swift, LinkName.swift, Links.swift, RichText.swift, PrintableString.swift]
     dependencies: [{ target: Command }]
     settings:
       groups: [LinkedCommand]

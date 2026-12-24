@@ -46,14 +46,27 @@ struct PhonePictures: View {
                 ToolbarItem(placement: .topBarLeading) {
                     if let shown { Button("Share", systemImage: "square.and.arrow.up") { store.share(shown.file, of: shown.message) }.tint(Color(theme.ink)) }
                 }
+                if let shown, store.canMarkUp(shown.file, of: shown.message) {
+                    ToolbarSpacer(.flexible, placement: .bottomBar)
+                    ToolbarItem(placement: .bottomBar) { Button("Mark Up", systemImage: "pencil.tip.crop.circle") { markUp(shown.file, of: shown.message) }.tint(Color(theme.ink)) }
+                }
                 ToolbarItem(placement: .topBarTrailing) { Button("Close", systemImage: "xmark", role: .close) { store.viewing = nil }.tint(Color(theme.ink)) }
             }
-            .toolbarVisibility(bare ? .hidden : .visible, for: .navigationBar)
+            .toolbarVisibility(bare ? .hidden : .visible, for: .navigationBar, .bottomBar)
         }
         .statusBarHidden(bare).animation(motion.quick, value: bare)
         .onChange(of: page) { if let page, store.viewing != nil { store.viewing = Viewing(message: page.message, file: page.file, thread: thread) } }
         .onChange(of: all.isEmpty) { _, none in if none { store.viewing = nil } }
         .onDisappear { store.files.lookAway() }
+    }
+}
+
+extension PhonePictures {
+    /// This one goes and the same picture is there to draw on, in the same place.
+    fileprivate func markUp(_ file: Attachment, of message: Message) {
+        store.markUp(file, of: message)
+        var still = Transaction(); still.disablesAnimations = true
+        withTransaction(still) { store.viewing = nil }
     }
 }
 
@@ -73,7 +86,7 @@ private struct OnePicture: View {
 
     var body: some View {
         ZStack {
-            if let image { ZoomingPicture(image: image, shape: file.shape, isShown: isShown, bare: $bare) }
+            if let image { ZoomingPicture(image: image, shape: file.shape, isShown: isShown, bare: $bare) { store.files.seen = $0 } }
             else if let problem { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.secondary)).multilineTextAlignment(.center).padding(32) }
             else { Wait(fraction: loaded, show: isShown) }
         }
@@ -95,18 +108,24 @@ private struct OnePicture: View {
 private struct ZoomingPicture: UIViewRepresentable {
     let image: CGImage, shape: CGSize, isShown: Bool
     @Binding var bare: Bool
+    /// Where it is on the screen.
+    let onPlace: (CGRect) -> Void
 
     func makeUIView(context: Context) -> Scroll { Scroll() }
     func updateUIView(_ view: Scroll, context: Context) {
         view.bare = { if bare != $0 { bare = $0 } }; view.toggle = { bare.toggle() }
         view.show(image, shape)
+        view.onPlace = isShown ? onPlace : { _ in }; view.place()
         if !isShown { view.zoomScale = 1 }
     }
 
     final class Scroll: UIScrollView, UIScrollViewDelegate {
         private let picture = UIImageView()
         private var shape = CGSize.zero, laidOut = CGSize.zero
-        var bare: (Bool) -> Void = { _ in }, toggle: () -> Void = {}
+        var bare: (Bool) -> Void = { _ in }, toggle: () -> Void = {}, onPlace: (CGRect) -> Void = { _ in }
+        /// The page fills the screen while it is shown, wherever it is as it comes in.
+        func place() { onPlace(picture.frame.offsetBy(dx: -contentOffset.x, dy: -contentOffset.y)) }
+        func scrollViewDidScroll(_ scrollView: UIScrollView) { place() }
 
         init() {
             super.init(frame: .zero)
@@ -145,6 +164,7 @@ private struct ZoomingPicture: UIViewRepresentable {
         private func center() {
             let area = zoomScale > 1.01 ? bounds.size.rect : free, size = picture.frame.size
             contentInset = UIEdgeInsets(top: max(area.minY + (area.height - size.height) / 2, 0), left: max(area.minX + (area.width - size.width) / 2, 0), bottom: 0, right: 0)
+            place()
         }
 
         func viewForZooming(in scrollView: UIScrollView) -> UIView? { picture }

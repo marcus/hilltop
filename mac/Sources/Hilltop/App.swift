@@ -113,6 +113,13 @@ struct HilltopApp: App {
         for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.willCloseNotification, NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(look), name: name, object: nil)
         }
+        Clipboard.watchCopies()
+        // ⌘+ is on the = key, and works without Shift.
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command, event.charactersIgnoringModifiers == "=" else { return event }
+            if !store.stepText(1) { NSSound.beep() }
+            return nil
+        }
         badge()
         Task { await store.run() }
     }
@@ -156,8 +163,43 @@ private struct WindowSetup: NSViewRepresentable {
             window.toolbarStyle = .unified
             window.toolbar = toolbar
             window.titlebarAppearsTransparent = true
+            context.coordinator.watch(window)
         }
         return view
     }
     func updateNSView(_ view: NSView, context: Context) {}
+    func makeCoordinator() -> FullScreen { FullScreen() }
+
+    /// In full screen AppKit moves the toolbar into a window of its own, which lies on the row
+    /// where the chat and sidebar draw their controls and takes their clicks. There are no
+    /// traffic lights to place there, so the window gives its toolbar up on the way in and
+    /// gets it back once it is out. Hiding the toolbar is not enough: on the way in AppKit
+    /// shows it again.
+    @MainActor final class FullScreen {
+        private var watching: [NSObjectProtocol] = []
+        private var kept: NSToolbar?
+        func watch(_ window: NSWindow) {
+            let center = NotificationCenter.default
+            watching = [
+                center.addObserver(forName: NSWindow.willEnterFullScreenNotification, object: window, queue: .main) { [weak self, weak window] _ in
+                    MainActor.assumeIsolated { self?.take(from: window) }
+                },
+                center.addObserver(forName: NSWindow.didExitFullScreenNotification, object: window, queue: .main) { [weak self, weak window] _ in
+                    MainActor.assumeIsolated { self?.giveBack(to: window) }
+                },
+            ]
+            if window.styleMask.contains(.fullScreen) { take(from: window) }
+        }
+        private func take(from window: NSWindow?) {
+            guard let window, let toolbar = window.toolbar else { return }
+            kept = toolbar
+            window.toolbar = nil
+        }
+        private func giveBack(to window: NSWindow?) {
+            guard let window, let toolbar = kept else { return }
+            window.toolbar = toolbar
+            kept = nil
+        }
+        deinit { watching.forEach(NotificationCenter.default.removeObserver) }
+    }
 }

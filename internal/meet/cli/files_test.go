@@ -80,9 +80,6 @@ func TestFilesFromTheCommand(t *testing.T) {
 	if out := run("sam", "", "messages", chat.ID); !strings.Contains(out, "File: two.txt, 3 bytes, at "+paths[1]+"\n") || strings.Contains(out, "To get it") {
 		t.Errorf("after fetching:\n%s", out)
 	}
-	if out := run("sam", "", "prompt", chat.ID); !strings.Contains(out, "--file PATH") || !strings.Contains(out, "fetch "+chat.ID+" MESSAGE") {
-		t.Errorf("the prompt does not say how:\n%s", out)
-	}
 
 	// As an app does it: nothing in the process list, and lines of progress.
 	chosenID := "0123456789abcdef0123456789abcdef"

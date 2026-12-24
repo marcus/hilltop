@@ -10,6 +10,8 @@ struct GrowingText: UIViewRepresentable {
     @Binding var text: String
     /// The words as they are now. While SwiftUI updates the view, `text` can be older.
     var now: () -> String
+    /// The line to go on from, when a list in it has just changed. Otherwise that is the end.
+    var goesOn: () -> Int? = { nil }
     /// What follows an @ at the insertion point, or nil.
     @Binding var mention: String?
     /// Set to finish the mention being typed.
@@ -41,7 +43,7 @@ struct GrowingText: UIViewRepresentable {
         view.takesPaste = { c.parent.onPaste(Clipboard.board, false) }
         view.onPaste = { c.parent.onPaste(Clipboard.board, true) }
         view.onSend = { c.parent.onSend() }
-        view.theme = theme; view.show(text); c.shown = text
+        view.theme = theme; view.show(text, at: goesOn()); c.shown = text
         return view
     }
 
@@ -53,7 +55,7 @@ struct GrowingText: UIViewRepresentable {
         writing.clear = { [weak view] in if let view { c.shown = ""; view.show(""); c.report(view) } }
         // Words still being composed, as in Japanese, are left alone until they have been sent.
         let words = now()
-        if !c.isTelling, c.shown != words, !view.isComposing || words.isEmpty { c.shown = words; view.show(words); c.report(view) }
+        if !c.isTelling, c.shown != words, !view.isComposing || words.isEmpty { c.shown = words; view.show(words, at: goesOn()); c.report(view) }
         if let name = completion { DispatchQueue.main.async { c.complete(name, in: view) } }
     }
 
