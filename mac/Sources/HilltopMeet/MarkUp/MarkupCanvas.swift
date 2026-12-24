@@ -26,7 +26,7 @@ public struct MarkupCanvas {
     @MainActor private func update(_ view: MarkupScroll) {
         // Reading these here is what brings changes from the bar.
         _ = (editor.markup, editor.tool, editor.chosen, editor.typing)
-        view.stage.accent = theme.accent; view.moves = motion.slide != nil
+        view.stage.accent = theme.accent; view.stage.moves = motion.slide != nil
         view.insets = insets
         view.refresh()
     }
@@ -45,7 +45,7 @@ extension MarkupCanvas: UIViewRepresentable {
 #endif
 
 extension MarkupEditor {
-    /// What a press at the end of the words does, and what VoiceOver says for each mark.
+    /// What VoiceOver says for each mark.
     func name(of m: Mark) -> String {
         let what = switch m.kind {
         case .pen: "\(m.color.name) drawing"

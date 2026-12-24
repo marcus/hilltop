@@ -28,6 +28,7 @@ import SwiftUI
         for (i, kind) in ["pen", "arrow", "box", "text", "number", "hide"].enumerated() {
             e.choose(marks.marks[i].id); try await shoot(canvas(e), "chosen-" + kind, to: out, size: usual)
         }
+        e.choose(marks.marks[6].id); try await shoot(canvas(e), "smallest", to: out, size: NSSize(width: 760, height: 520))
         e.choose(nil); e.pick(.crop); try await shoot(canvas(e), "crop", to: out, size: usual)
         let cut = try await MarkupPicture.open(picture.url, markup: Markup(marks: marks.marks, crop: CGRect(x: 500, y: 120, width: 760, height: 760)))
         try await shoot(canvas(cut), "crop-kept", to: out, size: usual)

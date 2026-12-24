@@ -5,10 +5,10 @@ import UIKit
 /// The system's scroll view, so two fingers move and zoom the way Photos does. One finger, or a Pencil, draws.
 final class MarkupScroll: UIScrollView, UIScrollViewDelegate, UITextViewDelegate {
     let editor: MarkupEditor, stage: MarkupStage
-    var insets = EdgeInsets(), moves = true
+    var insets = EdgeInsets()
     private let paper = Paper()
     private var words: UITextView?
-    private var shown = CGRect.zero, space = CGSize.zero, rested = EdgeInsets()
+    private var shown = CGRect.zero, space = CGSize.zero, rested = EdgeInsets(), wasCropping = false
     private var keyboard = CGRect.zero
     private weak var finger: UITouch?
 
@@ -18,13 +18,14 @@ final class MarkupScroll: UIScrollView, UIScrollViewDelegate, UITextViewDelegate
         super.init(frame: .zero)
         delegate = self; contentInsetAdjustmentBehavior = .never; clipsToBounds = false
         showsVerticalScrollIndicator = false; showsHorizontalScrollIndicator = false; decelerationRate = .fast; maximumZoomScale = 8
+        for edge in [topEdgeEffect, bottomEdgeEffect, leftEdgeEffect, rightEdgeEffect] { edge.isHidden = true }
         delaysContentTouches = false; isMultipleTouchEnabled = true
         paper.layer.addSublayer(stage.layer); paper.layer.addSublayer(stage.handles)
         addSubview(paper)
         editor.redraw = { [weak self] in self?.refresh() }
         editor.snapped = { [weak self] drawn, clean in
             guard let self else { return }
-            if moves { stage.snap(drawn, clean) }
+            stage.snap(drawn, clean)
             UIImpactFeedbackGenerator(style: .light, view: self).impactOccurred()
         }
         editor.caught = { [weak self] in if let self { UISelectionFeedbackGenerator(view: self).selectionChanged() } }
@@ -48,7 +49,12 @@ final class MarkupScroll: UIScrollView, UIScrollViewDelegate, UITextViewDelegate
 
     func refresh() {
         guard bounds.width > 0, bounds.height > 0 else { return }
-        if shown != editor.shown || space != bounds.size || rested != insets { rest() }
+        let cropping = editor.tool == .crop
+        // Crop starts from all of it, because its edges have to be in reach.
+        let again = cropping && !wasCropping
+        // Known before it moves, because moving comes back here.
+        wasCropping = cropping
+        if shown != editor.shown || space != bounds.size || rested != insets || again { rest() }
         stage.scale = paper.bounds.width / shown.width * zoomScale
         stage.update(editor)
         looked()
@@ -73,7 +79,7 @@ final class MarkupScroll: UIScrollView, UIScrollViewDelegate, UITextViewDelegate
         for l in [stage.layer, stage.handles] { l.bounds = shown; l.setAffineTransform(.init(scaleX: scale, y: scale)) }
         center()
         contentOffset = CGPoint(x: -contentInset.left, y: -contentInset.top)
-        guard cropped, moves, was.width > 0 else { return }
+        guard cropped, stage.moves, was.width > 0 else { return }
         // The kept part grows into place, or the rest comes back around it.
         let k = was.width / from.width
         for l in [stage.layer, stage.handles] {
@@ -185,7 +191,7 @@ final class MarkupScroll: UIScrollView, UIScrollViewDelegate, UITextViewDelegate
     /// The words being written stay above the keyboard.
     private func reveal() {
         guard let words, !keyboard.isEmpty else { return }
-        scrollRectToVisible(words.frame.insetBy(dx: -16, dy: -16), animated: moves)
+        scrollRectToVisible(words.frame.insetBy(dx: -16, dy: -16), animated: stage.moves)
     }
 
     private final class Paper: UIView { override var isAccessibilityElement: Bool { get { false } set {} } }

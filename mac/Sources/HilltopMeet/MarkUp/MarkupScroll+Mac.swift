@@ -5,10 +5,10 @@ import SwiftUI
 /// The system's scroll view, so pinching, scrolling and bouncing feel as they do everywhere else.
 final class MarkupScroll: NSScrollView, NSTextViewDelegate {
     let editor: MarkupEditor, stage: MarkupStage
-    var insets = EdgeInsets(), moves = true
+    var insets = EdgeInsets()
     private let paper = Paper()
     private var words: NSTextView?
-    private var shown = CGRect.zero, space = CGSize.zero, rested = EdgeInsets()
+    private var shown = CGRect.zero, space = CGSize.zero, rested = EdgeInsets(), wasCropping = false
 
     init(_ editor: MarkupEditor) {
         self.editor = editor
@@ -24,7 +24,7 @@ final class MarkupScroll: NSScrollView, NSTextViewDelegate {
         editor.redraw = { [weak self] in self?.refresh() }
         editor.snapped = { [weak self] drawn, clean in
             guard let self else { return }
-            if moves { stage.snap(drawn, clean) }
+            stage.snap(drawn, clean)
             Self.tap()
         }
         editor.caught = { Self.tap() }
@@ -51,7 +51,12 @@ final class MarkupScroll: NSScrollView, NSTextViewDelegate {
 
     func refresh() {
         guard bounds.width > 0, bounds.height > 0 else { return }
-        if shown != editor.shown || space != bounds.size || rested != insets { rest() }
+        let cropping = editor.tool == .crop
+        // Crop starts from all of it, because its edges have to be in reach.
+        let again = cropping && !wasCropping
+        // Known before it moves, because moving comes back here.
+        wasCropping = cropping
+        if shown != editor.shown || space != bounds.size || rested != insets || again { rest() }
         stage.scale = paper.frame.width / shown.width * magnification
         stage.update(editor)
         editor.pictureFrame = convert(paper.bounds, from: paper)
@@ -74,7 +79,7 @@ final class MarkupScroll: NSScrollView, NSTextViewDelegate {
         stage.handles.bounds = shown; stage.handles.setAffineTransform(.init(scaleX: scale, y: scale))
         contentView.setBoundsOrigin(contentView.constrainBoundsRect(contentView.bounds).origin)
         reflectScrolledClipView(contentView)
-        guard cropped, moves, was.width > 0 else { return }
+        guard cropped, stage.moves, was.width > 0 else { return }
         // The kept part grows into place, or the rest comes back around it.
         let before = MarkupCanvas.restingFrame(for: from.size, in: space, insets: insets), k = before.width / from.width
         for l in [stage.layer, stage.handles] {

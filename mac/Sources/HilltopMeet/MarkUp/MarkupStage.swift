@@ -13,19 +13,22 @@ import SwiftUI
     var accent: UInt32 = Theme.light.accent
     /// Points on screen for one pixel.
     var scale = 1.0
+    var moves = true
 
     init(_ image: CGImage, _ size: CGSize) {
         layer.masksToBounds = true
         for l in [layer, handles, picture, marks, halo] { l.anchorPoint = .zero }
         picture.contents = image; picture.contentsGravity = .resize; picture.minificationFilter = .trilinear
         picture.frame = CGRect(origin: .zero, size: size)
-        shade.fillColor = CGColor(gray: 0, alpha: 0.55); shade.fillRule = .evenOdd
+        shade.fillColor = CGColor(gray: 0, alpha: 0.55); shade.fillRule = .evenOdd; shade.opacity = 0
         for l in [picture, marks, shade] { layer.addSublayer(l) }
         marks.addSublayer(halo)
         frame.fillColor = nil; frame.strokeColor = .hex(0xFFFFFF); thirds.fillColor = nil; thirds.strokeColor = CGColor(gray: 1, alpha: 0.5)
     }
 
     func update(_ e: MarkupEditor) {
+        // Stretched or undone before it had settled.
+        if let clean = morph?.clean, e.mark(clean.id) != clean { endMorph() }
         let all = e.current, numbers = all.filter { $0.kind == .number }.map(\.id), gone = Set(drawn.keys).subtracting(all.map(\.id))
         for id in gone { drawn.removeValue(forKey: id)?.layer.removeFromSuperlayer() }
         for (i, m) in all.enumerated() {
@@ -37,7 +40,7 @@ import SwiftUI
                 one.mark = m; one.label = label; one.words = words
             }
             one.layer.zPosition = Double(i)
-            one.layer.isHidden = morph?.id == m.id
+            one.layer.isHidden = morph?.clean.id == m.id
             drawn[m.id] = one
         }
         let chosen = e.tool == .crop ? nil : e.mark(e.chosen)
@@ -77,7 +80,14 @@ import SwiftUI
 
     private func dim(_ e: MarkupEditor) {
         let cropping = e.tool == .crop
-        for l in [shade, frame, thirds] { l.isHidden = !cropping }
+        for l in [frame, thirds] { l.isHidden = !cropping }
+        if shade.opacity != (cropping ? 1 : 0) {
+            shade.opacity = cropping ? 1 : 0
+            if moves, shade.path != nil {
+                let fade = CABasicAnimation(keyPath: "opacity")
+                fade.fromValue = cropping ? 0 : 1; fade.duration = 0.24; shade.add(fade, forKey: nil)
+            }
+        }
         guard cropping else { return }
         let all = CGMutablePath(), r = e.crop
         all.addRect(CGRect(origin: .zero, size: e.size)); all.addRect(r); shade.path = all
@@ -124,13 +134,13 @@ import SwiftUI
 
     // MARK: A rough shape becoming clean
 
-    private struct Morph { var id: Mark.ID, layers: [CALayer] }
+    private struct Morph { var clean: Mark, layers: [CALayer] }
 
     /// The line itself moves into place, so it is clear what became what.
     func snap(_ drawn: Mark, _ clean: Mark) {
-        let count = 96, from = ShapeGuess.evenly(drawn.points, count)
+        let count = 96, from = ShapeGuess.evenly(MarkShape.calm(drawn.points), count)
         var to = ShapeGuess.evenly(MarkShape.way(clean), count)
-        guard from.count == count, to.count == count else { return }
+        guard moves, from.count == count, to.count == count else { return }
         if clean.kind == .box || clean.kind == .oval {
             // Starts where the hand did, and goes the same way around.
             let ring = Array(to.dropLast()), turns = [ring, ring.reversed()].flatMap { way in
@@ -149,14 +159,14 @@ import SwiftUI
             l.fillColor = nil; l.strokeColor = .hex(color); l.lineWidth = width; l.lineCap = .round; l.lineJoin = .round; l.path = path(to); l.zPosition = 1e6
             let move = CASpringAnimation(keyPath: "path")
             move.fromValue = path(from); move.toValue = path(to)
-            move.stiffness = 420; move.damping = 30; move.duration = 0.28
+            move.stiffness = 700; move.damping = 44; move.duration = 0.3
             l.add(move, forKey: nil); marks.addSublayer(l)
             return l
         }
         endMorph()
-        morph = Morph(id: clean.id, layers: layers)
+        morph = Morph(clean: clean, layers: layers)
         Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(220))
+            try? await Task.sleep(for: .milliseconds(280))
             if self?.morph?.layers.first === layers.first { self?.endMorph() }
         }
     }
@@ -164,10 +174,8 @@ import SwiftUI
         guard let was = morph else { return }
         morph = nil
         was.layers.forEach { $0.removeFromSuperlayer() }
-        drawn[was.id]?.layer.isHidden = false
+        drawn[was.clean.id]?.layer.isHidden = false
     }
-    /// Stretched before it had settled.
-    func hurry() { endMorph() }
 }
 
 /// Layers that go where they are put, without the system's own fades.

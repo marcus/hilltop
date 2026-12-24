@@ -118,7 +118,8 @@ import Observation
     }
     private func show(_ next: Markup) {
         markup = next; nudged = nil
-        if mark(chosen) == nil { chosen = nil } else { follow() }
+        // A drawing isn't held, so the pen can go on over it.
+        if mark(chosen).map({ $0.kind == .pen }) ?? true { chosen = nil } else { follow() }
         redraw()
     }
 

@@ -65,12 +65,13 @@ enum MarkShape {
 
     /// A curve through the middle of every step. Each point leans on its neighbors, which takes out the shake of a hand and leaves the ends alone.
     private static func smooth(_ points: [CGPoint]) -> CGPath {
-        let path = CGMutablePath(), p = settled(points) { a, b, c in CGPoint(x: (a.x + 2 * b.x + c.x) / 4, y: (a.y + 2 * b.y + c.y) / 4) }
+        let path = CGMutablePath(), p = calm(points)
         path.move(to: p[0])
         if p.count > 2 { for i in 1..<(p.count - 1) { path.addQuadCurve(to: p[i].toward(p[i + 1], 0.5), control: p[i]) } }
         path.addLine(to: p[p.count - 1])
         return path
     }
+    static func calm(_ points: [CGPoint]) -> [CGPoint] { settled(points) { a, b, c in CGPoint(x: (a.x + 2 * b.x + c.x) / 4, y: (a.y + 2 * b.y + c.y) / 4) } }
     private static func settled<T>(_ all: [T], _ blend: (T, T, T) -> T) -> [T] {
         guard all.count > 2 else { return all }
         var all = all
@@ -83,7 +84,7 @@ enum MarkShape {
 
     /// Wider where the Pencil pressed harder: a round end at every step, and the skin between each two.
     private static func pressed(_ points: [CGPoint], _ pressure: [Double], _ line: Double, _ grown: Double) -> CGPath {
-        let path = CGMutablePath(), p = settled(points) { a, b, c in CGPoint(x: (a.x + 2 * b.x + c.x) / 4, y: (a.y + 2 * b.y + c.y) / 4) }
+        let path = CGMutablePath(), p = calm(points)
         let radius = settled(pressure) { ($0 + 2 * $1 + $2) / 4 }.map { line / 2 * (0.55 + 1.35 * pow($0, 0.8)) + grown }
         func round(_ i: Int) { path.addEllipse(in: CGRect(x: p[i].x - radius[i], y: p[i].y - radius[i], width: 2 * radius[i], height: 2 * radius[i])) }
         round(0)

@@ -60,6 +60,12 @@ import XCTest
             XCTAssertEqual(m.points[0].distance(to: from), 0, accuracy: 1, "at \(zoom)"); XCTAssertEqual(m.points[1].distance(to: to), 0, accuracy: 1, "at \(zoom)")
             e.undo()
         }
+        // Crop goes back to all of the picture, so its edges are in reach.
+        scroll.magnification = 3
+        e.pick(.crop); XCTAssertEqual(scroll.magnification, 1)
+        let whole = MarkupCanvas.restingFrame(for: e.size, in: space, insets: insets)
+        XCTAssertEqual(e.pictureFrame.width, whole.width, accuracy: 0.5); XCTAssertEqual(e.pictureFrame.minX, whole.minX, accuracy: 0.5)
+        e.pick(.arrow)
         // Around the picture there is nothing to draw on.
         scroll.magnification = 1
         drag([CGPoint(x: 5, y: 300), CGPoint(x: 90, y: 300)]); XCTAssertTrue(e.markup.marks.isEmpty)
