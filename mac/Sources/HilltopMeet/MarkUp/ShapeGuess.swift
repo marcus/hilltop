@@ -32,7 +32,7 @@ enum ShapeGuess {
 
     /// A shaft that ends in a head, in one go: out to the tip, then back on both sides of it.
     private static func arrow(_ p: [CGPoint]) -> (CGPoint, CGPoint, CGPoint?)? {
-        let a = p[0], tip = p.indices.max { a.distance(to: p[$0]) < a.distance(to: p[$1]) }!, b = p[tip]
+        let a = p[0], tip = tip(p), b = p[tip]
         let shaft = p[...tip], head = p[tip...].map { $0.offset(from: a, to: b) }
         guard shaft.count > p.count / 4, head.count > 4 else { return nil }
         // Behind the tip, on both sides, and close to it.
@@ -43,6 +43,14 @@ enum ShapeGuess {
         // Straight, or one smooth bow.
         guard abs(pull) < 0.4, out.allSatisfy({ abs($0.y - 4 * pull * $0.x * (1 - $0.x)) < 0.06 }) else { return nil }
         return abs(pull) < 0.05 ? (a, level(a, b), nil) : (a, b, CGPoint(x: 0, y: pull))
+    }
+
+    /// The first time it is as far out as it gets. Drawing a head often comes back to the same place.
+    static func tip(_ p: [CGPoint]) -> Int {
+        let out = p.map { $0.distance(to: p[0]) }, most = out.max() ?? 0
+        var i = out.firstIndex { $0 >= 0.95 * most } ?? 0
+        while i + 1 < out.count, out[i + 1] > out[i] { i += 1 }
+        return i
     }
 
     private static func round(_ p: [CGPoint], _ box: CGRect, _ size: Double, _ length: Double) -> (Mark.Kind, CGRect)? {

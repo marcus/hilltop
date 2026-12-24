@@ -34,6 +34,7 @@ import Observation
     @ObservationIgnored var live: Mark?
     @ObservationIgnored var liveCrop: CGRect?
     @ObservationIgnored private var hand = Hand.away
+    var isShaping: Bool { if case .shaping = hand { true } else { false } }
     @ObservationIgnored private var stillness: Task<Void, Never>?
     @ObservationIgnored var redraw: () -> Void = {}
     /// A rough shape became a clean one. The canvas shows the change and gives a light tap.
@@ -42,6 +43,8 @@ import Observation
 
     /// Where the picture is in the canvas, zoom included. It changes with every frame of a zoom, so nothing observes it.
     @ObservationIgnored public internal(set) var pictureFrame = CGRect.zero
+    /// Makes elements for VoiceOver when it is off, for tests.
+    @ObservationIgnored var speaks = false
     /// The part that can be seen now, in pixels.
     @ObservationIgnored var visible: CGRect?
 
@@ -188,7 +191,7 @@ import Observation
         case .shape: put(new(shape, [at.moved(-reach, -reach), at.moved(reach, reach)]))
         case .hide: put(new(.hide, [at.moved(-reach, -reach / 2), at.moved(reach, reach / 2)]))
         case .number: put(new(.number, [at]))
-        case .text: return write(new(.text, [at], text: ""))
+        case .text: return write(new(.text, [at.moved(0, -0.85 * inkWidth.text * unit)], text: ""))
         }
         chosen = markup.marks.last?.id
         redraw()
@@ -265,7 +268,7 @@ import Observation
             hand = .cropping(crop, grip, from: t.at); isDrawing = true
             return
         }
-        if let m = mark(chosen), let grip = Grip.nearest(to: t.at, in: Grip.all(m, edge: unit), within: reach) {
+        if let m = mark(chosen), let grip = Grip.nearest(to: t.at, in: Grip.all(m), within: reach) {
             hand = .shaping(m, grip, off: CGPoint(x: grip.at.x - t.at.x, y: grip.at.y - t.at.y)); isDrawing = true
             return
         }

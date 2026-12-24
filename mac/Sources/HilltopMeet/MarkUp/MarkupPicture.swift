@@ -12,6 +12,9 @@ public enum MarkupPicture {
     /// `file` was written beside the place that was asked for, with the ending that fits.
     public struct Flat: Sendable { public var file: URL, width: Int, height: Int }
 
+    /// For marks made without a hand.
+    public static func unit(for size: CGSize) -> Double { Mark.unit(for: size) }
+
     /// Reads a picture to draw on.
     @MainActor public static func open(_ url: URL, markup: Markup = .init()) async throws -> MarkupEditor {
         let read = Task.detached(priority: .userInitiated) { () throws -> (CGImage, CGSize) in

@@ -202,7 +202,8 @@ import SwiftUI
     let devLink = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--device-link"
     let groupFlag = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--grouping"
     let layoutProof = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--layout"
-    guard CommandLine.arguments.count == 2 || valley || people || settings || pausing || files || threading || words || coming || emoji || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --paused | --files | --threads | --writing | --replying | --reacting | --devices | --device-link | --layout]"); exit(2) }
+    let marking = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--markup"
+    guard CommandLine.arguments.count == 2 || marking || valley || people || settings || pausing || files || threading || words || coming || emoji || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --paused | --files | --markup | --threads | --writing | --replying | --reacting | --devices | --device-link | --layout]"); exit(2) }
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
@@ -210,6 +211,7 @@ import SwiftUI
     if groupFlag { try await grouping(to: out); exit(0) }
     if settings { try await preferences(to: out); exit(0) }
     if pausing { try await paused(to: out); exit(0) }
+    if marking { try await renderMarkUp(to: out); exit(0) }
     if files { try await renderFiles(to: out); exit(0) }
     if threading { try await threads(to: out); exit(0) }
     if words { try await writing(to: out); exit(0) }

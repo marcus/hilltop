@@ -26,6 +26,8 @@ enum MarkShape {
         if m.kind == .text { all += Lettering(m).parts }
         return all
     }
+    /// A label without its words, while a text field shows them.
+    static func blank(_ m: Mark) -> [Part] { inks(m, m.color.edge, grown: edge(m)) + inks(m, m.color.hex) }
     /// Around a chosen mark.
     static func halo(_ m: Mark, _ color: UInt32, by wide: Double) -> [Part] { inks(m, color, grown: edge(m) + wide) }
 
@@ -120,11 +122,11 @@ enum MarkShape {
     private static func head(_ m: Mark) -> (CGPath, joint: Double, shaftEnd: Double) {
         let line = m.width.line * m.unit, tip = m.points[1], steps = stride(from: 1.0, through: 0, by: -1 / 64)
         let long = zip(steps, steps.dropFirst()).reduce(0) { $0 + along(m, $1.0).distance(to: along(m, $1.1)) }
-        let size = min(3.1 * line + 4 * m.unit, 0.6 * long), joint = min(0.7 * line, size * 0.3)
+        let size = min(3.3 * line + 5 * m.unit, 0.6 * long), joint = min(0.7 * line, size * 0.3)
         let back = steps.first { along(m, $0).distance(to: tip) >= size } ?? 0
         let from = along(m, back), turn = atan2(tip.y - from.y, tip.x - from.x)
         func at(_ x: Double, _ y: Double) -> CGPoint { tip.moved(cos(turn) * x - sin(turn) * y, sin(turn) * x + cos(turn) * y) }
-        let path = CGMutablePath(), half = 0.5 * size - joint / 2
+        let path = CGMutablePath(), half = 0.52 * size - joint / 2
         path.addLines(between: [at(-joint / 2, 0), at(-size, half), at(-size * 0.8, 0), at(-size, -half)])
         path.closeSubpath()
         return (path, joint, steps.first { along(m, $0).distance(to: tip) >= size * 0.62 } ?? 0)

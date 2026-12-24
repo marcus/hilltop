@@ -5,7 +5,7 @@ struct Grip: Equatable {
     enum Kind: Equatable { case start, end, bend, room, corner(Int), side(Int) }
     var kind: Kind, at: CGPoint
 
-    static func all(_ m: Mark, edge: Double) -> [Grip] {
+    static func all(_ m: Mark) -> [Grip] {
         switch m.kind {
         case .line, .arrow:
             // The middle comes last, so that both ends of a short one win.
