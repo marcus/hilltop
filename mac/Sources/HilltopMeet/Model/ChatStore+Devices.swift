@@ -335,9 +335,10 @@ extension ChatStore {
             if problem.code == "device_removed" {
                 clearLocalAccountState(notice: "This device was removed from your account, and its chats were cleared.")
             } else if problem.code == "pairing_expired" || problem.code == "not_found" {
+                // A code lasts two minutes, and getting Hilltop on the other device can take longer. Show a new one in its place.
+                guard !accountBusy, await startPairing() == nil else { return }
                 activePairing = nil
                 pairingStatus = nil
-                accountProblem = problem.message
             }
         }
     }

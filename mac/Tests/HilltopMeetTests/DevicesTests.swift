@@ -408,7 +408,7 @@ private actor RecordingRunner: CommandRunner {
 
     // MARK: - Round 1 Regression Tests
 
-    func testPairingExpiryClearsSessionAndStopsPolling() async {
+    func testAnExpiredCodeMakesWayForANewOne() async {
         let runner = RecordingRunner()
         let source = CommandSource(runner: runner)
         let store = ChatStore(source: source)
@@ -417,21 +417,22 @@ private actor RecordingRunner: CommandRunner {
         store.pairingStatus = PairingStatus(id: "pair-exp", state: "waiting", expiresAt: 1000)
 
         await runner.enqueue(#"{"error":{"code":"pairing_expired","message":"This pairing code expired. Start a new one."}}"#)
+        await runner.enqueue(#"{"id":"pair-new","url":"https://chat.example.org/pair#new","expires_at":2000}"#)
         await store.pollPairingStatus(id: "pair-exp")
 
-        XCTAssertNil(store.activePairing)
-        XCTAssertNil(store.pairingStatus)
-        XCTAssertEqual(store.accountProblem, "This pairing code expired. Start a new one.")
+        XCTAssertEqual(store.activePairing?.id, "pair-new")
+        XCTAssertEqual(store.pairingStatus?.state, "waiting")
+        XCTAssertNil(store.accountProblem)
 
-        // Also handles not_found
-        store.accountProblem = nil
+        // Also handles not_found, and says so when there is no new code to show
         store.activePairing = PairingSession(id: "pair-nf", url: "https://chat.example.org/pair#" + String(repeating: "b", count: 43), expiresAt: 1000)
         store.pairingStatus = PairingStatus(id: "pair-nf", state: "waiting", expiresAt: 1000)
         await runner.enqueue(#"{"error":{"code":"not_found","message":"Pairing session not found."}}"#)
+        await runner.enqueue(#"{"error":{"code":"offline","message":"Hilltop could not reach the server."}}"#)
         await store.pollPairingStatus(id: "pair-nf")
         XCTAssertNil(store.activePairing)
         XCTAssertNil(store.pairingStatus)
-        XCTAssertEqual(store.accountProblem, "Pairing session not found.")
+        XCTAssertEqual(store.accountProblem, "Hilltop could not reach the server.")
 
         // Also handles device_removed
         await runner.enqueue(#"{"error":{"code":"device_removed","message":"Device removed."}}"#)

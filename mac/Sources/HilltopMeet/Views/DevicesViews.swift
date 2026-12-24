@@ -502,6 +502,7 @@ public struct AddDeviceSheet: View {
                 try? await Task.sleep(for: .seconds(1.5))
             }
         }
+        .onChange(of: store.activePairing?.id) { copied = false }
         .onDisappear {
             if startedHere {
                 store.cancelPairing()
