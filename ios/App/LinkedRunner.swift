@@ -13,8 +13,7 @@ struct LinkedRunner: CommandRunner {
     /// Even on a cold launch in the background, admit this command alone.
     /// The normal door stays closed unless the phone comes back on screen.
     func readMarks() async throws -> ReadMarksView {
-        await Door.shared.enter(forReadMarks: true)
-        return try CommandSource.read(await execute(["--json", "push", "read-marks"], input: nil))
+        try await Away.$works.withValue(true) { try CommandSource.read(await run(["--json", "push", "read-marks"], input: nil)) }
     }
 
     private func execute(_ arguments: [String], input: String?) async -> Data {
@@ -41,6 +40,10 @@ struct LinkedRunner: CommandRunner {
     }
 }
 
+/// Something iOS woke the app for, such as an answer written in a notification. Its commands run though the app isn't on screen.
+/// Whoever sets this holds a `BackgroundTime` for as long, and gives up when that ends.
+enum Away { @TaskLocal static var works = false }
+
 /// Every command goes through here, so the app knows when it is safe to be suspended.
 /// iOS ends an app that is suspended while it holds a lock on a shared file.
 @MainActor final class Door {
@@ -49,8 +52,8 @@ struct LinkedRunner: CommandRunner {
     private var waiting: [CheckedContinuation<Void, Never>] = []
     private var downloads: [ObjectIdentifier: Listener] = [:]
 
-    func enter(forReadMarks: Bool = false) async {
-        while !open && !forReadMarks { await withCheckedContinuation { waiting.append($0) } }
+    func enter() async {
+        while !open && !Away.works { await withCheckedContinuation { waiting.append($0) } }
         admit()
     }
     private func admit() { inside += 1; moves += 1 }

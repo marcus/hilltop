@@ -123,6 +123,8 @@ public final class ChatStore {
     var unfolded: Set<String> = []
     /// The latest reaction on its way to the command.
     @ObservationIgnored var reacting: Task<Void, Never>?
+    /// Answers from notifications on their way to the command.
+    @ObservationIgnored var answering: Set<Answer.ID> = []
     /// The message box files are being chosen for, by its `place`.
     var attaching: String?
     /// The message box that last had the keyboard.
@@ -268,6 +270,7 @@ public final class ChatStore {
             }
             if selected == nil { selection = chats.contains { $0.id == keep.selection } ? keep.selection : restsOnList ? nil : chats.first?.id }
             giveIcons()
+            sendAnswers()
             await moveOldReplies()
             if let id = selection { await reload(id) }
             if let place = openPlace { await reload(place) }
@@ -282,10 +285,11 @@ public final class ChatStore {
         switch event {
         case .ready: await load()
         case .message(let m):
-            insert(m)
+            insert(m); settle(m)
         case .reacted(let m): replace(m)
         case .changed(let chat):
             update(chat)
+            if !chat.isActive { sendAnswers(to: chat.id) }
             if chat.id == selection {
                 await reload(chat.id)
                 if let place = openPlace { await reload(place) }
@@ -352,6 +356,7 @@ public final class ChatStore {
         profile = Profile(name: "", server: profile.server)
         keep.selection = nil
         keep.drafts = [:]
+        keep.answers = []
         keep.files = [:]
         keep.threads = [:]
         keep.alsoToChat = []
@@ -409,14 +414,17 @@ public final class ChatStore {
     }
     private func markMissed(in place: String, after read: Int64) {
         guard newFrom[place] == nil, hasLater[place] != true, let first = firstNew(in: place, after: read), first.date < cameBack else { return }
-        newFrom[place] = read
+        newFrom[place] = read; setLine(in: place)
     }
     private func firstNew(in place: String, after read: Int64) -> Message? {
         messages[place]?.first { ($0.pos ?? 0) > read && $0.isTalk && $0.from?.isMe != true }
     }
     /// What is unread in a chat may all be in its threads. Then the chat has no line, or the next thing said would get one.
-    private func dropLine() {
-        if let id = selection, let from = newFrom[id], messages[id] != nil, hasLater[id] != true, firstNew(in: id, after: from) == nil { newFrom[id] = nil }
+    /// What you said yourself isn't new either, as when you answered from a notification, so the line goes below it.
+    private func setLine(in place: String) {
+        guard let from = newFrom[place], let said = messages[place], hasLater[place] != true else { return }
+        guard let first = firstNew(in: place, after: from)?.pos else { newFrom[place] = nil; return }
+        if let mine = said.last(where: { $0.isTalk && $0.pos.map { $0 > from && $0 < first } == true })?.pos { newFrom[place] = mine }
     }
 
     /// Waits for the first sign to run out. It looks again then, because the clock may have been changed or a later sign may hold.
@@ -539,7 +547,7 @@ public final class ChatStore {
                     }
                 }
                 if entering == place, let replies = lead.first?.replies {
-                    newFrom[place] = replies.isUnread ? replies.readTo : nil
+                    newFrom[place] = replies.isUnread ? replies.readTo : nil; setLine(in: place)
                 }
             } catch {
                 // A thread that is no longer here, as after being let back in.
@@ -548,7 +556,7 @@ public final class ChatStore {
         } while reloadAgain.contains(place)
         reloading.remove(place); returning.remove(place)
         if entering == place { entering = nil }
-        if place == selection { dropLine(); markMissed(); markRead() } else if place == openPlace { markMissedReplies(); markThreadRead() }
+        if place == selection { setLine(in: place); markMissed(); markRead() } else if place == openPlace { markMissedReplies(); markThreadRead() }
         if thread == nil { await refreshThreads(id) }
     }
 
@@ -687,7 +695,7 @@ public final class ChatStore {
     }
     /// What was said in the chat while a thread covered it is new to you when you're back.
     private func uncovered() {
-        if let chat = selected, let me = chat.me, chat.unread > 0, firstNew(in: chat.id, after: me.readTo) != nil { newFrom[chat.id] = me.readTo }
+        if let chat = selected, let me = chat.me, chat.unread > 0, firstNew(in: chat.id, after: me.readTo) != nil { newFrom[chat.id] = me.readTo; setLine(in: chat.id) }
         markRead()
     }
     /// What Esc does in a message box.
@@ -752,7 +760,7 @@ public final class ChatStore {
         !isLooking(at: id) && chats.contains { $0.id == id && $0.isUnread }
     }
     /// Seeing the chat answers its notification.
-    private func looked() { if let id = selection, isLooking(at: id) { notifier?.clear(id) } }
+    private func looked() { if let id = selection, isLooking(at: id) { notifier?.clear(id); notifier?.looked(at: id) } }
 
     /// The latest reading on its way. A mark made now waits for it, or it would be taken away again.
     @ObservationIgnored private var reading: Task<Void, Never>?

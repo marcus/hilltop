@@ -46,6 +46,7 @@ var valueFlags = map[string]bool{
 	"thread":      true,
 	"to":          true,
 	"reply":       true,
+	"seen":        true,
 	"file":        true,
 	"id":          true,
 	"history":     true,
@@ -337,16 +338,19 @@ process list.
   --as AGENT  Only the chats that agent is in.`,
 	},
 	"send": {
-		flags: []string{"file", "id", "reply", "also-to-chat", "from-json"},
+		flags: []string{"file", "id", "reply", "also-to-chat", "seen", "from-json"},
 		help: `Usage:
   PROG send CHAT TEXT [--file PATH]... [--as AGENT] [--id ID] [--reply ID [--also-to-chat]]
   PROG send CHAT --from-json [--as AGENT] [--reply ID [--also-to-chat]]
 
 Send Markdown to a chat or thread. TEXT of - reads standard input.
   --file PATH     Attach a file or picture (up to 100 MB; repeatable).
-  --id ID         Optional client-chosen message ID (32 hex digits).
+  --id ID         Optional client-chosen message ID (32 hex digits). Sending the
+                  same one again changes nothing and returns the message.
   --reply ID      Answer a message in its thread.
   --also-to-chat  With --reply, show the reply in the chat too.
+  --seen ID       The last message you saw there. It and what came before it
+                  are read.
   --from-json     Read {"id":"…","text":"…","files":["PATH"]} from standard input.`,
 	},
 	"react": {

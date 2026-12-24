@@ -1112,7 +1112,8 @@ func (c *Client) SendFiles(ctx context.Context, ref, as, text, reply string, pat
 
 // Extra is what a message can have besides its words.
 type Extra struct {
-	ID         string   // optional 16-byte hex message ID chosen by the caller
+	ID         string   // optional 16-byte hex message ID chosen by the caller. Repeating it sends nothing twice
+	Seen       string   // the last message its writer saw: what comes before it in the same place is read too
 	Reply      string   // the ID of the message it answers, in that one's thread
 	AlsoToChat bool     // shows a reply in the chat too
 	Files      []string // the paths of files to send with it
@@ -1158,10 +1159,18 @@ func (c *Client) SendWith(ctx context.Context, ref, as, text string, x Extra) (*
 		return nil, err
 	}
 	var id string
+	repeated := false
 	err = c.Store.Update(func(tx *sql.Tx) error {
 		who, err := actor(tx, ch, as)
 		if err != nil {
 			return err
+		}
+		if x.ID != "" {
+			// An app that was stopped before it heard the answer asks again.
+			if tx.QueryRow(`SELECT id FROM entries WHERE chat=? AND id=? AND kind='message' AND seat=? AND agent=?`, ch.ID, x.ID, ch.Seat, who).Scan(&id) == nil {
+				repeated = true
+				return nil
+			}
 		}
 		b := Body{Kind: "message", Agent: who, Text: text}
 		for _, a := range files {
@@ -1178,6 +1187,16 @@ func (c *Client) SendWith(ctx context.Context, ref, as, text string, x Extra) (*
 			// about the rest of the chat.
 			c.markRead(tx, ch, who, 0, 0, b.Thread, pos)
 		}
+		if x.Seen != "" {
+			// One that is not here says nothing, and is no reason to refuse the words.
+			if _, _, pos, err := findMessage(tx, ch.ID, x.Seen); err == nil && pos > 0 {
+				if b.Thread != "" {
+					c.markRead(tx, ch, who, 0, 0, b.Thread, pos)
+				} else {
+					c.markRead(tx, ch, who, 0, pos, "", 0)
+				}
+			}
+		}
 		clearMark(tx, ch.ID, who)
 		b.Mentions, _ = c.mentions(tx, ch, text)
 		id, err = c.postWithID(tx, ch, b, x.ID)
@@ -1186,6 +1205,9 @@ func (c *Client) SendWith(ctx context.Context, ref, as, text string, x Extra) (*
 	if err != nil {
 		c.dropFiles(ch.ID, files)
 		return nil, err
+	}
+	if repeated {
+		c.dropFiles(ch.ID, files)
 	}
 	c.Sync(ctx, ch.ID)
 	if len(files) > 0 && !c.Local {

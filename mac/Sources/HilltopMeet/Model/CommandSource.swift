@@ -38,6 +38,10 @@ public struct CommandSource: ChatSource {
         let sent: Message = try await run(["send", chat, "-"] + (id.map { ["--id", $0] } ?? []) + (replyingTo.map { ["--reply", $0] } ?? []) + (alsoToChat ? ["--also-to-chat"] : []), input: text)
         return sent.printable
     }
+    public func answer(_ answer: Answer) async throws -> Message {
+        let sent: Message = try await run(["send", answer.chat, "-", "--id", answer.id] + (answer.thread.map { ["--reply", $0] } ?? []) + (answer.seen.map { ["--seen", $0] } ?? []), input: answer.text)
+        return sent.printable
+    }
     public func read(_ chat: Chat.ID, to position: Int64?) async throws -> Chat { try await chatAfter(["read", chat] + (position.map { ["--to", "\($0)"] } ?? [])) }
     public func read(thread: Message.ID, in chat: Chat.ID, to position: Int64) async throws -> Chat { try await chatAfter(["read", chat, "--thread", thread, "--to", "\(position)"]) }
     public func markUnread(_ chat: Chat.ID) async throws -> Chat { try await chatAfter(["unread", chat]) }

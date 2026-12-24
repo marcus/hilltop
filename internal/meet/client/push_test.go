@@ -493,3 +493,55 @@ func TestReadMarkStaysWithinTheLimit(t *testing.T) {
 		t.Fatal("the server would not take it")
 	}
 }
+
+// A phone answers from its notification: the words go once, whatever happens
+// to the app, and what they answer is read.
+func TestAnsweringFromANotification(t *testing.T) {
+	p := pushPlace(t)
+	robin, sam, chat := p.two()
+	must(robin.RegisterPush(ctx, phoneToken, "production"))
+	tag := tagOf(t, robin, chat)
+	first := must(sam.Send(ctx, chat, "", "the hairpin is fixed", ""))
+	aside := must(sam.Send(ctx, chat, "", "and the bridge", first.ID))
+	last := must(sam.Send(ctx, chat, "", "play a round?", ""))
+	if v := must(robin.PushWake(ctx, tag)); v.UnreadTotal != 3 {
+		t.Fatalf("before: %+v", v)
+	}
+
+	// Offline it waits, and is there once however often it is asked for. The
+	// extension may be using the profile at the same moment.
+	p.down.Store(true)
+	answer := Extra{ID: strings.Repeat("ab", 16), Seen: last.ID}
+	extension := p.process(p.dirs[robin], "")
+	var both sync.WaitGroup
+	for _, c := range []*Client{robin, extension} {
+		both.Go(func() {
+			if m, err := c.SendWith(ctx, chat, "", "in five minutes", answer); err != nil || !m.Pending || m.ID != answer.ID {
+				t.Errorf("waiting: %+v %v", m, err)
+			}
+		})
+	}
+	both.Go(func() { must(extension.PushWake(ctx, tag)) })
+	both.Wait()
+	// The chat is read. The reply in a thread still isn't.
+	if v := must(robin.Chat(chat)); v.Unread != 1 || v.Pending != 1 {
+		t.Fatalf("after answering in the chat: %d unread, %d waiting", v.Unread, v.Pending)
+	}
+	p.down.Store(false)
+	// The next push for the chat takes it along.
+	must(extension.PushWake(ctx, tag))
+	if m := must(robin.SendWith(ctx, chat, "", "in five minutes", answer)); m.Pending || m.Pos == 0 {
+		t.Fatalf("gone: %+v", m)
+	}
+
+	must(robin.SendWith(ctx, chat, "", "looks good", Extra{Reply: first.ID, Seen: aside.ID}))
+	if v := must(robin.Chat(chat)); v.Unread != 0 {
+		t.Fatalf("after answering in the thread: %d unread", v.Unread)
+	}
+	// An ID that is not here is no reason to refuse the words.
+	must(robin.SendWith(ctx, chat, "", "bye", Extra{Seen: strings.Repeat("0", 32)}))
+	sam.Sync(ctx, chat)
+	if got := texts(must(sam.Messages(chat, 0, 0, ""))); got != "the hairpin is fixed | play a round? | in five minutes | bye" {
+		t.Fatalf("Sam sees %s", got)
+	}
+}

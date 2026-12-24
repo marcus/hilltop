@@ -131,6 +131,8 @@ hilltop fetch "Tiny Kart" 3fa9c2d1 2 --to ~/Downloads
 
 `send` copies each file into the profile first, so what goes is the file as it was at that moment. If the connection drops, a running `listen` or the next command that reaches the server sends the rest from where it stopped. Words sent meanwhile go ahead of it. Another message with files from the same member goes after it, and is `pending` until then. `leave` waits for it too. With `--local`, the running `listen` sends it.
 
+`--id` names the message with 32 hex digits of the caller's own. Sending the same one again sends nothing more and returns the message as it is now, so an app that was stopped halfway can simply ask again. `--seen ID` says which message its writer saw last. That one and what came before it are read, in the thread with `--reply` and in the chat without. Answering from a notification uses both.
+
 If the server won’t take a file, `send` and `retry` exit 1 and still print the message. `failed` says why.
 
 `fetch` prints one path per line. The copy in the profile is read-only, stays after the server's is gone, and goes with `forget`. Both it and any copy made with `--to` are marked as downloaded on a Mac, so macOS checks them before they can run.
