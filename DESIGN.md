@@ -8,7 +8,7 @@ This applies to everything someone sees: the Mac app, the iPhone app, the websit
 
 1. **The conversation is the app.** Messages get the space, the contrast and the calm. Everything else steps back until it's wanted.
 2. **Finished, or not shown.** A feature with one rough state is unfinished. Empty, long, failed, offline, dark and narrow are part of the first version.
-3. **Native before novel.** Use what people already know from their Mac and their phone: menus, shortcuts, sheets, swipes, text selection. Build your own control only when the system has none, and then make it behave like one.
+3. **Native before novel.** Use what people already know from their Mac and their phone: menus, shortcuts, sheets, swipes, text selection. Build your own control only when the system has none, and then make it behave like one. Where macOS and iOS have no pattern, look at how Slack does it.
 4. **One thing, one way.** One control that covers the job beats three near-duplicates. The same action has the same name, symbol and place everywhere.
 5. **Show the name, keep the detail.** Links, IDs, sizes, paths and settings are one step away, behind a click, a menu or a pointer resting on something.
 6. **Let layout speak.** If a screen needs a sentence to explain it, redesign the screen. No slogans, welcome copy or helper paragraphs.
@@ -115,7 +115,7 @@ The iPhone and iPad app is designed for touch. It isn't a small Mac app, and it 
 
 - Use a system navigation stack, system sheets and the system keyboard. Going back by swiping from the edge always works.
 - On an iPad with room both ways, the chat opens beside the list on the Mac's sidebar color; narrow windows collapse to one column as on iPhone. Changing window size keeps the same chat, your reading spot, your draft and the keyboard.
-- Nothing needs a pointer resting on it. A long press is never the only way to do something.
+- Nothing needs a pointer resting on it. Whatever shows under the Mac's pointer has a place here too. A long press is never the only way to do something.
 - Targets are at least 44 points (compact pills like reactions keep a 44-point touch target around a tighter visual pill). The things you use most are near the bottom.
 - Text and controls stay inside the safe area. Backgrounds run to the edges.
 - The composer rides on the keyboard without a jump, and the newest message stays in view above it. Dismiss the chat's keyboard before opening a thread so coming back does not leave it over the message box.
@@ -144,6 +144,8 @@ The maintainer sees work that already meets this bar. Going back and forth over 
 - [ ] Light and dark. The smallest window, a usual one and full screen. On iPhone, the smallest and the largest, with large text.
 - [ ] Nothing in it, one thing in it, and far too much: a 60 character name, 12 members, a long message, a tall picture.
 - [ ] Loading, offline, failed and trying again.
+- [ ] Nothing is cut in half where a list meets something that stays put, at the size the window first opens.
+- [ ] Everything that looks like it can be pressed does something.
 - [ ] Every edge lines up at 200%. No box in a box, no stripe at the left, no new color or type size.
 - [ ] I used it with the keyboard alone, and with VoiceOver.
 - [ ] I watched the motion in the running app, and with Reduce Motion.
