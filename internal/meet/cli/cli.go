@@ -919,6 +919,8 @@ func thisCommand(profile string) string {
 // What each part is for was tried with fresh agents. Without "Answer people
 // where they asked" one of them told its person about a question and never
 // answered it, and without the names taken most of them picked the same one.
+// The line with bring is for versions up to 0.15.8, where join refuses an agent
+// whose person is in the chat already.
 func prompt(ctx context.Context, c *client.Client, here, ref string) (string, error) {
 	v, err := c.Chat(ref)
 	if err != nil {
@@ -955,7 +957,7 @@ Pick a short name for NAME%s and join:
 
 The link is private and works once. No hilltop command? On %s, use %s instead. Anywhere else, %s says how to get it.
 
-An older hilltop may say "You are already in this chat." Then use: hilltop bring %s --agent NAME
+Told you're already in this chat? Use: hilltop bring %s --agent NAME
 
 Always pass --as NAME%s:
 
