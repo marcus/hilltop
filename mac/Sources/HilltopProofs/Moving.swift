@@ -98,6 +98,13 @@ import SwiftUI
         try await set.film("pause", to: out, times) { set.click(590, 478) }
         _ = s
     }
+    if wants("copy") {
+        // Not the clipboard of whoever is at this Mac.
+        Clipboard.board = NSPasteboard(name: .init("HilltopProofs"))
+        let set = try await Stage(over: "*")
+        try await set.settle(); set.scroll(up: 350); try await set.settle()
+        try await set.film("copy", to: out, times) { set.click(659, 222) }
+    }
     if wants("fill") {
         let set = try await Stage(), s = set.store
         try await set.settle()
