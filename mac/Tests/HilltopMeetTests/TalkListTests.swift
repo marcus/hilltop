@@ -280,9 +280,11 @@ import XCTest
         for thread in [nil, "k1"] as [String?] {
             for up in [false, true] {
                 let (store, window, source) = try await open(Self.talk(60, thread: thread), NSSize(width: 900, height: 560)), place = ChatStore.place("kart", thread)
-                if let thread { store.openThread(thread); while store.messages[place]?.count ?? 0 < 60 { await settle(window) }; await settle(window) }
+                if let thread { store.openThread(thread); while store.messages[place]?.count ?? 0 < 60 { await settle(window) } }
                 let list = try list(window, thread: thread != nil)
-                if up { for _ in 0..<16 { try wheel(list, 100); window.layoutIfNeeded() }; await settle(window) }
+                if up { for _ in 0..<16 { try wheel(list, 100); window.layoutIfNeeded() } }
+                // Wait past lookAhead's 150 ms post-resize cooldown so off-screen rows (such as at - 1 with legacy scrollbars) are measured at the final width before recording `before`.
+                await settle(window, still: .milliseconds(300))
                 let reading = try self.place(list), at = try XCTUnwrap(Int(reading.id.dropFirst())), name = "\(thread ?? "chat"), \(up ? "further up" : "at the end")"
                 XCTAssertEqual(up ? store.newFrom[place] : nil, nil)
                 var seen = Set<String>()
