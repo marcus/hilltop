@@ -54,8 +54,16 @@ struct SettingsProof: App {
             func both(_ name: String) async throws {
                 for look in ["light", "dark"] {
                     NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua)
-                    try await Task.sleep(for: .milliseconds(550))
-                    try take(folder.appendingPathComponent("settings-\(name)-\(look).png"))
+                    // Wait until two in a row are the same, so nothing is caught fading. A spinner never is.
+                    let file = folder.appendingPathComponent("settings-\(name)-\(look).png")
+                    var before: Data?
+                    for _ in 0..<12 {
+                        try await Task.sleep(for: .milliseconds(150))
+                        try take(file)
+                        let now = try Data(contentsOf: file)
+                        if now == before { break }
+                        before = now
+                    }
                 }
             }
             try await Task.sleep(for: .milliseconds(300))
@@ -87,6 +95,7 @@ struct SettingsProof: App {
                 await SettingsProof.source.simulateDeviceJoined(DeviceInfo(id: "dev-\(i)", name: name, kind: i.isMultiple(of: 2) ? "ipad" : "mac"))
             }
             await store.refreshDevices()
+            store.settingsTab = .devices
             try await both("devices-many")
         }
 
