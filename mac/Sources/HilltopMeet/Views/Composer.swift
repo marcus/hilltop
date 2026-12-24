@@ -8,7 +8,8 @@ struct Composer: View {
     let chat: Chat
     /// Writes in a thread. Nil writes in the chat.
     var thread: Message.ID?
-    @State private var height: CGFloat = 40
+    /// One line, until the text has been measured.
+    @State private var height: CGFloat = 36
     @State private var mention: String?
     @State private var completion: String?
     @State private var choice = 0

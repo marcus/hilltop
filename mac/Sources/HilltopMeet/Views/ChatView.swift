@@ -8,8 +8,10 @@ struct ChatView: View {
     let chat: Chat
 
     @Environment(\.motion) private var motion
-    @State private var underHeader = false
+    @State private var underHeader: Bool?
     @State private var hoveringHeader = false
+    /// Messages are behind the header. The list says so just after it is first drawn, and until then a long talk will be.
+    private var scrolled: Bool { !empty && (underHeader ?? (talk.count > 12)) }
     private var empty: Bool { chat.isJustYou && !talk.contains(where: \.isTalk) }
 
     var body: some View {
@@ -33,7 +35,7 @@ struct ChatView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .overlay(alignment: .top) {
-                        if !empty { HeaderScrim(scrolled: underHeader, hovered: hoveringHeader) }
+                        if !empty { HeaderScrim(scrolled: scrolled, hovered: hoveringHeader) }
                     }
                     // Beside a thread, each takes what is dropped on it.
                     .overlay { if chat.isActive, store.thread != nil { DropArea(store: store) } }
@@ -55,7 +57,7 @@ struct ChatView: View {
                 .animation(motion.slide, value: store.thread == nil)
                 .clipped()
             }
-            ChatHeader(store: store, chat: chat.still, underHeader: !empty && underHeader, hovering: $hoveringHeader).zIndex(1)
+            ChatHeader(store: store, chat: chat.still, underHeader: scrolled, hovering: $hoveringHeader).zIndex(1)
         }
         .frame(maxWidth: .infinity).background(Color(theme.page))
         .overlay { if chat.isActive, store.thread == nil { DropArea(store: store) } }
@@ -70,7 +72,7 @@ struct Transcript: View {
     let chat: Chat
     var thread: Message.ID?
     var topInset: CGFloat = 0
-    var underHeader: Binding<Bool>? = nil
+    var underHeader: Binding<Bool?>? = nil
     @Environment(\.motion) private var motion
     @State private var list = TalkPlace()
     private var place: String { ChatStore.place(chat.id, thread) }

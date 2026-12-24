@@ -47,7 +47,8 @@ struct Surroundings: NSViewRepresentable {
 /// Where someone is in a conversation, and the ways to take them somewhere else.
 @MainActor @Observable final class TalkPlace {
     fileprivate(set) var atEnd = true
-    fileprivate(set) var underHeader = false
+    /// Nil until the list has been laid out.
+    fileprivate(set) var underHeader: Bool?
     @ObservationIgnored fileprivate weak var list: TalkScroll?
     func toEnd() { list?.toEnd() }
     /// Keeps this row where it is while others come in around it.
@@ -123,7 +124,7 @@ final class TalkScroll: NSScrollView {
     /// What is showing, as of the last layout.
     private var top = CGFloat.zero, room = CGSize.zero, topInset = CGFloat.zero
     private var atEnd = true { didSet { if atEnd != oldValue { tell() } } }
-    private var underHeader = false { didSet { if underHeader != oldValue { tellHeader() } } }
+    private var underHeader: Bool? { didSet { if underHeader != oldValue { tellHeader() } } }
     /// The message someone is reading, and how far down it starts. Less than nothing when some of it has gone by.
     private var reading: (id: String, down: CGFloat)?
     /// What came before that message has changed, and with it maybe its name or date. Its words stay, so it is held by its foot.

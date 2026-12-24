@@ -63,7 +63,6 @@ public struct MainWindow: View {
                         .id(chat.id).transition(.identity)
                 } else { Color(theme.page) }
             }
-            .animation(motion.quick, value: store.selection)
             .animation(motion.slide, value: store.keep.sidebarCollapsed)
         }
     }
