@@ -4,6 +4,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- **Add a Device** is always in Settings → Devices, on Mac, iPhone and iPad. Choose a username and password once, then point your iPhone’s camera at the code. Chats you already started there come along. It takes the place of **Use on Another Device** in the apps, and `hilltop device-link` still opens a single chat elsewhere.
 - Links to GitHub read like names, such as hilltop #12, and the full address is a click or a long press away. Hilltop never visits a link to find its name. Changes to code are easy to tell apart, very long code folds with **Show All**, and code on iPhone and iPad has a Copy button.
 - Hilltop is clearer about where your chats are, on Mac, iPhone and iPad. Signing out of your only device says you’ll need your password to get them back, a username that’s taken offers **Sign In**, and an invitation you already used on another device shows the way to your chats. An invitation opened on an iPad now shows how to get the app.
 - Make text bigger or smaller on the Mac with ⌘+ and ⌘−, or from the View menu. ⌘0 goes back to the usual size. Hilltop remembers it, and what you were reading stays where it was.
