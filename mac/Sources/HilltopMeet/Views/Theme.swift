@@ -380,3 +380,8 @@ struct Motion {
 extension EnvironmentValues {
     var motion: Motion { Motion(reduced: accessibilityReduceMotion) }
 }
+
+extension MarkColor {
+    /// White on a white bar and black on a black one can't be seen without a line around them.
+    var needsEdge: Bool { self == .white || self == .black }
+}

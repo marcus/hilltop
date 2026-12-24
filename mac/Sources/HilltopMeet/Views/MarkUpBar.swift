@@ -188,7 +188,7 @@ private struct Swatch: View {
     @Environment(\.theme) private var theme
     let color: MarkColor, size: CGFloat
     var body: some View {
-        Circle().fill(Color(color.hex)).overlay { Circle().strokeBorder(Color(theme.outline).opacity(color == .white || color == .black ? 1 : 0), lineWidth: 1) }.frame(width: size, height: size)
+        Circle().fill(Color(color.hex)).overlay { Circle().strokeBorder(Color(theme.outline).opacity(color.needsEdge ? 1 : 0), lineWidth: 1) }.frame(width: size, height: size)
     }
 }
 
