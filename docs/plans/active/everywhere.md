@@ -1,8 +1,8 @@
 # Hilltop everywhere else
 
-A proposal, 24 December 2026. Nothing here is approved or started. Every source was read that day.
+24 December 2026. Every source was read that day. **Stage 1 is approved** and starts when the first wave of [the delight plan](delight.md) has landed. Each later stage waits for its own yes.
 
-**Recommendation: build one Wails v3 app for Omarchy, then Windows, then Android, in that order, and skip the web.** On Linux and Windows, Wails is ready and fits what we have: it is Go, so our client goes straight in. On Android, Wails gives us a window and little else a chat app needs. There, use the same screens inside a small Kotlin shell of our own, and let one test on real phones decide whether those screens are good enough. If they aren't, we draw the Android screens in Compose and keep everything beneath them. The Mac and iPhone apps stay native, come first, and are never touched or held up by any of this.
+**Recommendation: build one Wails v3 app for Omarchy, then Windows, then Android, in that order, and skip the web.** On Linux and Windows, Wails is ready and fits what we have: it is Go, so our client goes straight in. On Android, Wails gives us a window and little else a chat app needs. There, use the same screens inside a small Kotlin shell of our own, and let one test on real phones decide whether those screens are good enough. Where one isn't, we draw that screen in Compose and keep everything else. The Mac and iPhone apps stay native, come first, and are never touched or held up by any of this.
 
 ## What we found out
 
@@ -71,7 +71,7 @@ Each is useful alone. We can stop after any of them. The next starts only when t
    - **Stop if** WebKitGTK can't do that after one round of fixes. We have lost one small app, and Linux still has the command.
 2. **All of Hilltop on Linux.** Threads, files, reactions, formatting, Chat Info, accounts. Published on the AUR, with an AppImage for other systems.
 3. **Windows.** The notifier, the tray, the Store.
-4. **Android's foundation, then a decision.** The Kotlin shell and Google push, with the same screens inside. Try it on a cheap phone and a recent one: swiping and autocorrect with formatting, a thousand messages, the back gesture, TalkBack, the largest text, opening from a notification. **If two of these still fall short after one round, the screens become Compose.** The shell, push and client stay either way.
+4. **Android's foundation, then a decision.** The Kotlin shell and Google push, with the same screens inside. Try it on a cheap phone and a recent one: swiping and autocorrect with formatting, a thousand messages, the back gesture, TalkBack, the largest text, opening from a notification. **A screen that still falls short after one round is drawn in Compose, and only that one.** The shell, push and client stay either way.
 5. **Android for everyone**, through Google Play.
 
 ## Keeping parity
@@ -123,9 +123,14 @@ I still recommend it because the first stage is small, tests the weakest part of
 
 ## What the maintainer must decide
 
-1. Start stage 1, or leave all of this until the delight plan is done?
-2. On Android, is "good, and unmistakably Hilltop" enough, or only an app as good as the iPhone's? If the second, choose Compose now and skip the test.
-3. Is the Microsoft Store alone enough on Windows? I'd say yes.
-4. May the server send through Google, which means a Google project tied to someone's account?
-5. Who has an Omarchy computer with NVIDIA graphics, a Windows PC and Android phones to test on?
-6. Agree to skip the web?
+Decided on 24 December:
+
+- **Stage 1** starts after the delight plan's first wave, and is tested on an Omarchy computer with NVIDIA graphics.
+- **Android** uses the shared screens, to the highest standard they can reach, so it keeps sharing its code with Linux and Windows. Native screens are the exception, one at a time, where the shared one falls short on a real phone. There is no Android phone to test on yet, so nothing on Android is called finished until there is.
+
+Still open:
+
+1. Is the Microsoft Store alone enough on Windows? I'd say yes.
+2. May the server send through Google, which means a Google project tied to someone's account?
+3. Who has a Windows PC and Android phones to test on?
+4. Agree to skip the web?
