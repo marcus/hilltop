@@ -1,0 +1,49 @@
+name: Everywhere
+# The Linux and Windows app has a file of its own, so it never holds up the Mac or iPhone.
+on:
+  push:
+    branches: ['**']
+    paths: ['everywhere/**', 'internal/**', 'go.mod', '.github/workflows/everywhere.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: everywhere
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: false
+      - name: Get what the Linux window needs
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
+      - name: Check and build the screens
+        working-directory: everywhere/ui
+        run: |
+          npm install --global pnpm@12.18.0
+          pnpm install --frozen-lockfile
+          pnpm check
+          pnpm test
+          pnpm build
+      - run: go vet . ./look && go test ./look
+      - run: go build -tags measure -o "$RUNNER_TEMP/hilltop-measure" .
+      - name: Open the window on Windows, with a new profile
+        if: runner.os == 'Windows'
+        timeout-minutes: 3
+        run: |
+          export HILLTOP_HOME="$RUNNER_TEMP/empty" HILLTOP_SCRIPT=scripts/opened.js
+          "$RUNNER_TEMP/hilltop-measure" > "$RUNNER_TEMP/said" 2>&1 & app=$!
+          for _ in $(seq 60); do sleep 1; grep -q '^on screen:' "$RUNNER_TEMP/said" && break; done
+          kill $app; cat "$RUNNER_TEMP/said"; grep -q '^on screen: Join with a Link' "$RUNNER_TEMP/said"

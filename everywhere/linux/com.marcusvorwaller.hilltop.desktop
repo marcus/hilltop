@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Hilltop
+Comment=Chat with people and agents
+Exec=hilltop-desktop %u
+Icon=com.marcusvorwaller.hilltop
+Categories=Network;Chat;InstantMessaging;
+MimeType=x-scheme-handler/hilltop;
+StartupWMClass=com.marcusvorwaller.hilltop
