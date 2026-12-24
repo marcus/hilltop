@@ -12,7 +12,7 @@
 
 <style>
   span { white-space: pre-wrap; overflow-wrap: anywhere; }
-  a { color: var(--accent); text-decoration: none; cursor: pointer; }
+  a { color: var(--accent); text-decoration: var(--link-line); cursor: pointer; }
   a:hover { text-decoration: underline; text-underline-offset: 2px; }
   .b, .m { font-weight: 600; }
   .m { color: var(--accent); }

@@ -42,6 +42,6 @@
   .field:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
   .plain { padding-left: 18px; }
   .field img { width: 32px; height: 32px; } input { flex: 1; min-width: 0; height: 100%; user-select: text; -webkit-user-select: text; }
-  p { color: var(--secondary); text-align: center; } .problem { color: var(--alert); }
+  p { color: var(--secondary); text-align: center; text-wrap: balance; } .problem { color: var(--alert); }
   .close { position: absolute; z-index: 1; top: 14px; right: 14px; width: 32px; height: 32px; display: grid; place-items: center; }
 </style>

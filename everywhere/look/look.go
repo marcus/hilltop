@@ -68,6 +68,11 @@ func contrast(a, b rgb) float64 {
 	return (max(x, y) + 0.05) / (min(x, y) + 0.05)
 }
 
+// near is true for two colors that can hardly be told apart in a line of text.
+func near(a, b rgb) bool {
+	return math.Abs(a[0]-b[0])+math.Abs(a[1]-b[1])+math.Abs(a[2]-b[2]) < 60
+}
+
 var black, white = rgb{}, rgb{255, 255, 255}
 
 // readable moves a text color away from everything it is written on, and only
@@ -141,6 +146,10 @@ func palette(toml string) (colors map[string]string, dark, ok bool) {
 	on := page
 	if contrast(ink, button) > contrast(page, button) {
 		on = ink
+	}
+	// Some themes use the color of the text as their accent. A link has to look like one.
+	if near(accent, ink) {
+		accent = pick(accent, "blue", "color4")
 	}
 	accent = readable(accent, 4.5, page, sidebar, code)
 	colors = map[string]string{}

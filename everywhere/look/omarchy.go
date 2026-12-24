@@ -82,10 +82,21 @@ func Watch(ctx context.Context, changed func(Look)) {
 	}
 	last := Now()
 	go func() {
-		for range stirred {
-			// The colors come first. Hyprland hears about its corners a little later.
-			for _, wait := range []time.Duration{50 * time.Millisecond, time.Second, 2 * time.Second} {
-				time.Sleep(wait)
+		// The colors come first. Hyprland hears about its corners a little later.
+		waits := []time.Duration{50 * time.Millisecond, time.Second, 2 * time.Second}
+		for next := len(waits); ; {
+			var again <-chan time.Time
+			if next < len(waits) {
+				again = time.After(waits[next])
+			}
+			select {
+			case _, more := <-stirred:
+				if !more {
+					return
+				}
+				next = 0
+			case <-again:
+				next++
 				if now := Now(); now.Theme != "" && !reflect.DeepEqual(now, last) {
 					last = now
 					changed(now)

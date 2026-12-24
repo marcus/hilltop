@@ -50,12 +50,13 @@ def say(title, who, text, *more):
 chat("Synth plugin", "tove", "Comet", "sam"); say("Synth plugin", "tove", "The filter sweep sounds right at last.")
 chat("Robot arm model", "iris", "tove", "sam"); say("Robot arm model", "iris", "Should the gripper have two fingers or three?")
 chat("Mika", "mika", "sam"); say("Mika", "mika", "I pushed the new title screen.")
+run("sam", "sync")
 for title in ("Mika", "Robot arm model", "Synth plugin"): run("sam", "read", title)
 
 chat("Sketchpad app", "noor", "Sorrel", "sam")
 lines = ["The brush lags on big canvases.", "Is it the **redraw** or the input? I saw `flush()` twice in the trace.", "Both, I think.\n\n1. Input waits for the last stroke\n2. The redraw covers the whole page", "Here is what I measured:\n```\nstroke  4.1 ms\nredraw 11.8 ms\n```", "Only redrawing what changed brings it to 2 ms. See https://github.com/tinykart/sketchpad/pull/31.", "Nice. Let’s keep the full redraw for undo, because layers can move under it."]
 for i in range(long): say("Sketchpad app", ("noor", "Sorrel", "sam")[i % 3], lines[i % len(lines)])
-run("sam", "read", "Sketchpad app")
+run("sam", "sync"); run("sam", "read", "Sketchpad app")
 say("Sketchpad app", "noor", "Undo works across layers now. Can you try it?")
 
 chat("Maps API", "alex", "Atlas", "sam"); say("Maps API", "Atlas", "Both sides agree on the route format. All 32 checks pass.")
@@ -68,5 +69,6 @@ say("Tiny Kart", "Finch", "I replayed 200 laps against each idea. At full speed 
 say("Tiny Kart", "Juniper", "Agreed. Build 48 passed with 0.7, and it holds 60 frames a second.")
 say("Tiny Kart", "Finch", "That would give it 11\u00a0m. Every lap I tried was clean, even without braking.", "--reply", first)
 say("Tiny Kart", "sam", "Second one it is. @Wren, can you update the tuning?")
+for p in ("robin", "lee"): run(p, "sync")
 run("robin", "read", "Tiny Kart"); run("lee", "read", "Tiny Kart"); run("sam", "sync")
 print(f"HILLTOP_HOME={folder}/sam")
