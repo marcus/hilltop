@@ -179,6 +179,15 @@ public actor SampleSource: ChatSource {
         if held != nil { await withCheckedContinuation { held?.append($0) } }
         return sent
     }
+    public func answer(_ answer: Answer) async throws -> Message {
+        try check()
+        if let sent = talk[answer.chat]?.first(where: { $0.id == answer.id }) { return sent }
+        let i = try index(answer.chat)
+        if let pos = talk[answer.chat]?.first(where: { $0.id == answer.seen })?.pos {
+            list[i] = try answer.thread.map { try read(thread: $0, in: answer.chat, to: pos) } ?? read(answer.chat, to: pos)
+        }
+        return try await send(answer.text, to: answer.chat, replyingTo: answer.thread, alsoToChat: false, id: answer.id)
+    }
     public func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id chosenID: Message.ID?) async throws -> Message {
         try check()
         let i = try index(chat), m = list[i].me!

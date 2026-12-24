@@ -48,7 +48,8 @@ with open(link_file, "w") as out:
     out.write(run("invite", chat, "--history", "all")["url"])
 
 answers = {"Hello from my phone": (0, "Hi Sam, good to see you"), "is the corner fixed?": (0, "Yes, it is fixed"),
-           "Show me the corner": (0, "Here it is, with the laps"), "Back in a minute": (6, "Said while you were away"), "Where does the windmill go?": (0, "Beside the last corner")}
+           "Show me the corner": (0, "Here it is, with the laps"), "Back in a minute": (6, "Said while you were away"), "Where does the windmill go?": (0, "Beside the last corner"),
+           "Answered from the notification": (0, "Got your answer")}
 in_thread = {"Where does the windmill go?"}
 with_files = {"Show me the corner": ["--file", picture("corner.png"), "--file", str(desk / "laps.csv")]}
 heard = set()

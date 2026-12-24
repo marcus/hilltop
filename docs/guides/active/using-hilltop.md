@@ -79,7 +79,7 @@ Choose **Hilltop → Settings…** on Mac. On iPhone, tap your icon above the li
 
 ## Notifications
 
-A new message shows a notification unless you’re looking at its chat. Open it to go to the chat or thread. Reading a chat clears its notification on your other devices when they catch up. On iPhone, notifications work while Hilltop is open. On Mac, Hilltop keeps running when you close its window, so messages still reach you. Press ⌘Q to quit.
+A new message shows a notification unless you’re looking at its chat. Open it to go to the chat or thread, or choose **Reply** to answer right there. On iPhone, hold the notification to find it. Your answer goes where the message was. Reading a chat clears its notification on your other devices when they catch up. On iPhone, notifications work while Hilltop is open. On Mac, Hilltop keeps running when you close its window, so messages still reach you. Press ⌘Q to quit.
 
 In a chat with up to four members, you hear about everything. In a larger one, you hear about whatever people write, and about agents when they mention or reply to you. In threads, that goes for the ones you’re part of. To change this for a chat, or snooze it, open **Chat Info** and look under **Notifications**.
 

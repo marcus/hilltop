@@ -219,6 +219,45 @@ import XCTest
         keep("left")
     }
 
+    /// Answered where it shows, with Hilltop closed. iOS opens it unseen, and the words go to the chat.
+    func testAnsweringANotification() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let given = ProcessInfo.processInfo.environment, springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        guard let link = given["HILLTOP_LINK"], let server = given["HILLTOP_USE_SERVER"] else { throw XCTSkip("Run this with scripts/live-check.sh") }
+        app.launchEnvironment["HILLTOP_USE_SERVER"] = server
+        app.launch()
+        tap(app.buttons["Have a link? Join a chat"])
+        let field = app.textFields["Paste your link"], name = app.textFields["Your name"], box = app.textViews["message"]
+        tap(field); field.typeText(link)
+        appears(app.staticTexts["Robin invited you to Tiny Kart"], "the invitation")
+        tap(name); name.typeText("Sam"); app.buttons["Join"].tap()
+        appears(springboard.alerts.firstMatch, "notification permission"); springboard.alerts.firstMatch.buttons["Allow"].tap()
+        appears(box, "the chat")
+        say("Back in a minute", in: box)
+        backToList()
+        let notice = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Said while you were away'")).firstMatch
+        appears(notice, "the notification"); keep("banner", of: XCUIScreen.main.screenshot())
+        XCTAssertTrue(notice.waitForNonExistence(timeout: 15), "the banner goes")
+        app.terminate()
+
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0)).press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.9)))
+        appears(notice, "the notification, later"); notice.press(forDuration: 1.5)
+        keep("answering", of: XCUIScreen.main.screenshot())
+        let reply = springboard.buttons["Reply"].firstMatch, answer = springboard.textFields["Reply"].firstMatch
+        if !answer.waitForExistence(timeout: 2) { tap(reply) }
+        appears(answer, "a place to write"); answer.typeText("Answered from the notification")
+        keep("answered", of: XCUIScreen.main.screenshot())
+        tap(springboard.buttons["Send"].firstMatch)
+        // Robin answers only what arrived, so it went while Hilltop was closed.
+        _ = springboard.staticTexts["never there"].waitForExistence(timeout: 8)
+        app.launchEnvironment["HILLTOP_USE_SERVER"] = nil
+        app.activate()
+        if !box.waitForExistence(timeout: 3) { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tiny Kart. '")).firstMatch.tap() }
+        hears("Answered from the notification"); hears("Got your answer"); keep("after-answering")
+        XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Answered from the notification' AND NOT label BEGINSWITH 'Tiny Kart. '")).count, 1)
+    }
+
     /// Formatting shows as you type, also from the buttons above the keyboard, and goes with the message.
     func testFormattingShowsAsYouWrite() throws {
         app.launchEnvironment["HILLTOP_SCENE"] = "chat"; app.launch()

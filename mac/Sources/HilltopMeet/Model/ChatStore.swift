@@ -103,6 +103,8 @@ public final class ChatStore {
     var unfolded: Set<String> = []
     /// The latest reaction on its way to the command.
     @ObservationIgnored var reacting: Task<Void, Never>?
+    /// Answers from notifications on their way to the command.
+    @ObservationIgnored var answering: Set<Answer.ID> = []
     /// The message box files are being chosen for, by its `place`.
     var attaching: String?
     /// The message box that last had the keyboard.
@@ -245,6 +247,7 @@ public final class ChatStore {
             }
             if selected == nil { selection = chats.contains { $0.id == keep.selection } ? keep.selection : restsOnList ? nil : chats.first?.id }
             giveIcons()
+            sendAnswers()
             await moveOldReplies()
             if let id = selection { await reload(id) }
             if let place = openPlace { await reload(place) }
@@ -259,10 +262,11 @@ public final class ChatStore {
         switch event {
         case .ready: await load()
         case .message(let m):
-            insert(m)
+            insert(m); settle(m)
         case .reacted(let m): replace(m)
         case .changed(let chat):
             update(chat)
+            if !chat.isActive { sendAnswers(to: chat.id) }
             if chat.id == selection {
                 await reload(chat.id)
                 if let place = openPlace { await reload(place) }
@@ -328,6 +332,7 @@ public final class ChatStore {
         profile = Profile(name: "", server: profile.server)
         keep.selection = nil
         keep.drafts = [:]
+        keep.answers = []
         keep.files = [:]
         keep.threads = [:]
         keep.alsoToChat = []
@@ -625,7 +630,7 @@ public final class ChatStore {
         !isLooking(at: id) && chats.contains { $0.id == id && $0.isUnread }
     }
     /// Seeing the chat answers its notification.
-    private func looked() { if let id = selection, isLooking(at: id) { notifier?.clear(id) } }
+    private func looked() { if let id = selection, isLooking(at: id) { notifier?.clear(id); notifier?.looked(at: id) } }
 
     /// The latest reading on its way. A mark made now waits for it, or it would be taken away again.
     @ObservationIgnored private var reading: Task<Void, Never>?

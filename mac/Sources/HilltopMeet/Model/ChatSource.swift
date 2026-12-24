@@ -15,6 +15,8 @@ public protocol ChatSource: FileSource {
     func threads(in chat: Chat.ID) async throws -> [Message]
     /// A reply shows in its thread, and in the chat too if you say so.
     func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?) async throws -> Message
+    /// Sends what was written in a notification, and marks what it answers read. Asking again sends nothing twice.
+    func answer(_ answer: Answer) async throws -> Message
     /// Puts an emoji on a message as you, or takes yours off. It gives back the whole message as it is then.
     func react(_ emoji: String, to message: Message.ID, in chat: Chat.ID, remove: Bool) async throws -> Message
     /// Up to a position, as messages are seen in the chat. Nil is everything, threads included, and takes an unread mark away too.

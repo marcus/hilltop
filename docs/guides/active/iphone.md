@@ -26,7 +26,7 @@ No window opens and the clipboard is left alone. `SIMULATOR` names another simul
 
 The app asks for permission when you join a chat with others or someone joins yours. You can also tap **Turn On** in Settings. Choose **Sound** to preview a sound on this iPhone. The five Hilltop sounds respect Silent Mode and let music keep playing.
 
-Tap a notification to open its chat or thread. You hear one sound per chat until you look. The badge counts unread messages. When you read a chat on another device, iOS can wake Hilltop to clear its notifications and update the badge. If iOS skips that update, Hilltop catches up when you open it.
+Tap a notification to open its chat or thread. Hold it and choose **Reply** to answer there. A locked iPhone asks who you are first. Without a connection the answer waits, and a notification says to open Hilltop to send it. A notification that says only “New message” can't be answered, since you haven't seen what it's about. You hear one sound per chat until you look. The badge counts unread messages. When you read a chat on another device, iOS can wake Hilltop to clear its notifications and update the badge. If iOS skips that update, Hilltop catches up when you open it.
 
 On a server with [push delivery](../../plans/active/ios.md#notifications), the iPhone can notify you while Hilltop is in the background. Apple gets “New message” and a random tag. The phone fetches the words and applies your choices from Chat Info. If it can’t connect in time, you may see “New message”. A message you chose to skip can leave a single entry in Notification Center for that chat, without a banner or sound. Opening Hilltop clears those entries.
 
