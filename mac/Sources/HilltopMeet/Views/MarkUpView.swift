@@ -18,8 +18,8 @@ struct MarkUpView: View {
     var body: some View {
         GeometryReader { keyed in GeometryReader { safe in
             GeometryReader { window in
-                let insets = insets(safe.safeAreaInsets), origin = window.frame(in: .global).origin
-                let target = MarkupCanvas.restingFrame(for: marking.shape, in: window.size, insets: insets), home = home?.offsetBy(dx: -origin.x, dy: -origin.y)
+                let insets = self.insets(safe.safeAreaInsets), origin = window.frame(in: .global).origin
+                let target = MarkupCanvas.restingFrame(for: marking.shape, in: window.size, insets: insets), home = self.home?.offsetBy(dx: -origin.x, dy: -origin.y)
                 let frame = open ? left ?? target : home ?? target
                 ZStack(alignment: .topLeading) {
                     // The large picture on an iPhone sits on a page, so it goes from one color to the other.

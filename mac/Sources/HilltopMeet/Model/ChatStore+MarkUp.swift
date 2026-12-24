@@ -204,7 +204,7 @@ extension ChatStore {
     /// The picture as it came, with nothing on it. A copy of a sent one leaves the message box again.
     private func putBack(_ file: WaitingFile, in place: String, joined: Bool) {
         guard let marks = file.marks else { return }
-        let was = numbers(in: place), folder = folder(of: file), before = self.place(file)
+        let was = numbers(in: place), folder = self.folder(of: file), before = self.place(file)
         guard joined else {
             keep.files[place]?.removeAll { $0.id == file.id }
             if keep.files[place]?.isEmpty == true { keep.files[place] = nil }
@@ -235,7 +235,7 @@ extension ChatStore {
     }
     private func draw(_ id: WaitingFile.ID, in place: String) async {
         guard let file = waiting(in: place).first(where: { $0.id == id }), let marks = file.marks, !marks.drawn else { return }
-        let folder = folder(of: file), work = folder.appendingPathComponent("drawing"), before = self.place(file)
+        let folder = self.folder(of: file), work = folder.appendingPathComponent("drawing"), before = self.place(file)
         try? FileManager.default.removeItem(at: work)
         defer { try? FileManager.default.removeItem(at: work) }
         do {
