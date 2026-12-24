@@ -4,6 +4,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- Make text bigger or smaller on the Mac with ⌘+ and ⌘−, or from the View menu. ⌘0 goes back to the usual size. Hilltop remembers it, and what you were reading stays where it was.
 - Mark up a picture before you send it, or one somebody sent, on Mac, iPhone and iPad. Draw, point, number things, or hide what nobody should see. Numbers start a list in your message. Hold still at the end of a rough circle or arrow and it becomes a clean one.
 - **Bring an Agent** on Mac, iPhone and iPad now gives one short prompt that works for an agent on your computer, on another one or in the cloud. Each prompt is for one agent. `hilltop --help` is much shorter, with the rest under `hilltop help accounts`, `apps` and `server`.
 - On the Mac, switching chats is faster and the new chat is there at once, without a fade. New messages take much less work to show, so long chats stay smooth.
