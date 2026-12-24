@@ -524,15 +524,18 @@ import XCTest
             for step in 0..<36 {
                 if step % 12 == 0 { list.contentView.scroll(to: NSPoint(x: 0, y: list.documentView!.frame.minY + 1700)); await settle(window) }
                 let was = shown(list), count = store.messages[place]!.count; var moved: CGFloat = 0
+                // When the wheel gets to the top before the page is there, it moves by what was left.
+                let left = min(250, list.contentView.bounds.minY - (list.documentView?.frame.minY ?? 0))
                 try wheel(list, 250)
                 // The wheel is answered with the next frame. A page may come in at any time around it.
                 for look in 0..<200 where look < 3 || moved == 0 {
                     try await Task.sleep(for: .milliseconds(1)); window.layoutIfNeeded()
                     if let wrong = wrong(list) { seen.insert(wrong) }
-                    let now = Dictionary(uniqueKeysWithValues: shown(list).map { ($0.id, $0.at.maxY) }), moves = was.compactMap { row in now[row.id].map { $0 - row.at.maxY } }
+                    // Also rows that have just gone out of sight: a page and the wheel can come in the same moment.
+                    let now = list.rowFrames.mapValues { $0.maxY - list.contentView.bounds.minY }, moves = was.compactMap { row in now[row.id].map { $0 - row.at.maxY } }
                     guard let least = moves.min(), let most = moves.max() else { seen.insert("nothing stayed in sight"); break }
                     moved = most
-                    let right = abs(most) < 0.5 || abs(most - 250) < 0.5 || most > 0 && list.contentView.bounds.minY - (list.documentView?.frame.minY ?? 0) < 0.5
+                    let right = abs(most) < 0.5 || abs(most - left) < 0.5 || abs(most - 250) < 0.5
                     if most - least > 0.5 || !right { seen.insert("from \(count) to \(store.messages[place]!.count) messages it moved \(least) to \(most)") }
                 }
             }
