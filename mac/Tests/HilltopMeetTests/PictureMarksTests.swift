@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 import XCTest
 @testable import HilltopMeet
 
-@MainActor final class MarkUpTests: XCTestCase {
+@MainActor final class PictureMarksTests: XCTestCase {
     private var folder: URL!
     override func setUp() async throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("hilltop-markup-\(UUID().uuidString)")

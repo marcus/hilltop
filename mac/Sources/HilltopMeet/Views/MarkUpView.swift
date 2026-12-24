@@ -18,7 +18,7 @@ struct MarkUpView: View {
     var body: some View {
         GeometryReader { keyed in GeometryReader { safe in
             GeometryReader { window in
-                let insets = Self.insets(safe.safeAreaInsets), origin = window.frame(in: .global).origin
+                let insets = insets(safe.safeAreaInsets), origin = window.frame(in: .global).origin
                 let target = MarkupCanvas.restingFrame(for: marking.shape, in: window.size, insets: insets), home = home?.offsetBy(dx: -origin.x, dy: -origin.y)
                 let frame = open ? left ?? target : home ?? target
                 ZStack(alignment: .topLeading) {
@@ -46,7 +46,7 @@ struct MarkUpView: View {
                     }
                     // The keyboard only moves it while words are written on the picture, not when the message box gets it back.
                     let lift = marking.editor?.isTyping == true ? keyed.safeAreaInsets.bottom - safe.safeAreaInsets.bottom : 0
-                    bar.padding(.bottom, insets.bottom - Self.barHeight - Self.air + (lift > 0 ? lift + 10 : 0)).padding(.horizontal, 12)
+                    bar.padding(.bottom, insets.bottom - barHeight - Self.air + (lift > 0 ? lift + 10 : 0)).padding(.horizontal, 12)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }
                 // Whatever is under it is out of reach until it has gone. A press on the way back turns it around.
@@ -70,9 +70,18 @@ struct MarkUpView: View {
     }
 
     @ViewBuilder private var bar: some View {
-        if let editor = marking.editor { MarkUpBar(editor: editor, inks: $inks, done: close).modifier(Arrives(shown: open)) }
+        if let editor = marking.editor { tools(editor).modifier(Arrives(shown: open)) }
         else if marking.problem != nil { Button("Done", action: close).buttonStyle(ActionButton()).modifier(Arrives(shown: open)) }
     }
+
+    #if os(macOS)
+    private func tools(_ editor: MarkupEditor) -> some View { MarkUpBar(editor: editor, inks: $inks, done: close) }
+    #else
+    private func tools(_ editor: MarkupEditor) -> some View { MarkUpBar(editor: editor, inks: $inks, done: close, inOneRow: inOneRow) }
+    @Environment(\.verticalSizeClass) private var tall
+    @Environment(\.horizontalSizeClass) private var wide
+    private var inOneRow: Bool { tall == .compact || wide == .regular }
+    #endif
 
     /// Glass doesn't fade in or out by itself. It comes when the message box is no longer behind it, and goes at once.
     private struct Arrives: ViewModifier {
@@ -107,12 +116,14 @@ struct MarkUpView: View {
 
     #if os(macOS)
     /// Between the picture and the bar, and between the bar and the edge.
-    private static let air: CGFloat = 16, barHeight = MarkUpBar.height
-    private static func insets(_ safe: EdgeInsets) -> EdgeInsets { EdgeInsets(top: 52, leading: 24, bottom: barHeight + 2 * air, trailing: 24) }
+    private static let air: CGFloat = 16
+    private let barHeight = MarkUpBar.height
+    private func insets(_ safe: EdgeInsets) -> EdgeInsets { EdgeInsets(top: 52, leading: 24, bottom: barHeight + 2 * Self.air, trailing: 24) }
     #else
-    private static let air: CGFloat = 12, barHeight = MarkUpBar.height + MarkUpBar.gap + MarkUpBar.row
-    private static func insets(_ safe: EdgeInsets) -> EdgeInsets {
-        EdgeInsets(top: safe.top + 8, leading: max(safe.leading, 8), bottom: barHeight + air + max(safe.bottom, air), trailing: max(safe.trailing, 8))
+    private static let air: CGFloat = 12
+    private var barHeight: CGFloat { inOneRow ? MarkUpBar.height : MarkUpBar.height + MarkUpBar.gap + MarkUpBar.row }
+    private func insets(_ safe: EdgeInsets) -> EdgeInsets {
+        EdgeInsets(top: safe.top + 8, leading: max(safe.leading, 8), bottom: barHeight + Self.air + max(safe.bottom, Self.air), trailing: max(safe.trailing, 8))
     }
     #endif
 

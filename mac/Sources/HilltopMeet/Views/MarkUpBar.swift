@@ -56,7 +56,25 @@ struct MarkUpBar: View {
         .modifier(Bar(isDrawing: editor.isDrawing, inks: $inks))
     }
     #else
+    /// On its side a phone has no height to spare, and an iPad has the width.
+    let inOneRow: Bool
     var body: some View {
+        Group { if inOneRow { row } else { rows } }.modifier(Bar(isDrawing: editor.isDrawing, inks: $inks))
+    }
+    private var row: some View {
+        HStack(spacing: Self.gap) {
+            undo.modifier(FloatingBar())
+            HStack(spacing: 0) {
+                ZStack {
+                    if inks { HStack(spacing: 0) { colors; Color.clear.frame(width: 12, height: 1); widths }.transition(.opacity) } else { HStack(spacing: 0) { tools }.transition(.opacity) }
+                }.frame(maxWidth: .infinity)
+                well
+            }
+            .padding(4).modifier(FloatingBar()).frame(maxWidth: 470)
+            doneButton
+        }
+    }
+    private var rows: some View {
         VStack(spacing: Self.gap) {
             HStack(spacing: 0) {
                 undo.modifier(FloatingBar())
@@ -73,7 +91,6 @@ struct MarkUpBar: View {
             .padding(4).modifier(FloatingBar())
         }
         .frame(maxWidth: 420)
-        .modifier(Bar(isDrawing: editor.isDrawing, inks: $inks))
     }
     #endif
 
