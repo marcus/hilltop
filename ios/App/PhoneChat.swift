@@ -71,6 +71,8 @@ struct Transcript: View {
     @State private var atBottom: Bool
     /// Stays at the end while words arrive, the keyboard opens or the box grows, until you scroll away yourself.
     @State private var follows: Bool
+    /// You opened a long block. The rest of it goes under what you're reading, until you scroll.
+    @State private var growsDown = false
     /// Where you were reading when the window got another layout. It stays there until you scroll.
     @State private var goesOn: ChatStore.Reading?
     @State private var rows = Rows()
@@ -139,13 +141,15 @@ struct Transcript: View {
                     Color.clear.frame(height: 12).id(Self.end)
                 }
                 .coordinateSpace(.named(Self.page))
+                // More of a row is more to read. What you were at stays, and the rest comes in under it.
+                .environment(\.opensDown, .init(row: "") { change in goesOn = nil; follows = false; growsDown = true; change() })
                 .padding(.horizontal, 16)
                 .animation(motion.quick, value: replying.map(\.id) + newReplies.map(\.id))
             }
             .defaultScrollAnchor(goesOn == nil ? .bottom : .top)
             // A short thread starts under its title.
             .defaultScrollAnchor(thread == nil ? .bottom : .top, for: .alignment)
-            .defaultScrollAnchor(follows ? .bottom : nil, for: .sizeChanges)
+            .defaultScrollAnchor(follows ? .bottom : growsDown ? .top : nil, for: .sizeChanges)
             .scrollDismissesKeyboard(.interactively)
             // Before the messages are there, nothing is at the end.
             .onScrollGeometryChange(for: Bool?.self) { $0.contentSize.height > 0 ? Self.isAtEnd($0) : nil } action: { _, now in if let now { atBottom = now } }
@@ -159,7 +163,7 @@ struct Transcript: View {
                     guard goesOn == nil else { return }
                     follows = Self.isAtEnd(scroll.geometry); store.readingAt[place] = follows ? nil : reading(scroll.geometry)
                 } else {
-                    goesOn = nil
+                    goesOn = nil; growsDown = false
                     if now == .interacting { follows = false }
                 }
             }

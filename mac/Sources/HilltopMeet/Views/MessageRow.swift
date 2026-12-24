@@ -49,7 +49,8 @@ struct MessageRow: View {
             #endif
             if canReply, let onReply { Button("Reply in Thread", action: onReply) }
             if !message.text.isEmpty { Button("Copy") { Clipboard.copy(markdown: message.text) } }
-            copyCode
+            CopyCode(text: message.text)
+            CopyLinks(text: message.text)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
@@ -57,7 +58,8 @@ struct MessageRow: View {
         .accessibilityActions {
             if let onReply, canReply || message.replies != nil { Button(message.replies == nil ? "Reply in Thread" : "Open Thread", action: onReply) }
             if canReact, let store { SpokenReact(store: store, message: message, thread: thread) }
-            copyCode
+            CopyCode(text: message.text)
+            OpenLinks(text: message.text)
             if let store, !message.isPlaceholder {
                 ForEach((message.files ?? []).filter { $0.gone != true }) { file in
                     Button("Open \(file.name)") { if file.isPicture { store.view(file, of: message, in: thread) } else { Task { await store.files.open(file, of: message) } } }
@@ -74,17 +76,6 @@ struct MessageRow: View {
         .modifier(SpokenReactions(chat: chat, message: message, thread: thread))
     }
 
-    private var codes: [String] {
-        guard message.text.contains("```") else { return [] }
-        return MessageBlock.parse(message.text).compactMap { if case .code(let code, _) = $0 { code } else { nil } }
-    }
-    /// One for each block of code, for the keyboard, VoiceOver and a long press.
-    @ViewBuilder private var copyCode: some View {
-        let codes = Array(codes.prefix(9))
-        ForEach(codes.indices, id: \.self) { i in
-            Button(codes.count == 1 ? "Copy Code" : "Copy Code \(i + 1)") { Clipboard.copy(codes[i]) }
-        }
-    }
     /// What people do most, while the pointer is over the message: where you finish reading, level with the last line and beside it.
     private var controls: some View {
         HStack(spacing: 4) {

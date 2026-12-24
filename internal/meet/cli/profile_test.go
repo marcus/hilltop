@@ -58,3 +58,23 @@ func TestProfileNameKeepsBuildsApart(t *testing.T) {
 		t.Fatalf("HILLTOP_HOME gave %q", got)
 	}
 }
+
+// A script that lost a folder or a name must not end up in the usual profile, or speak as its person.
+func TestEmptyProfileAndNameAreRefused(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("HILLTOP_HOME", "")
+	for _, argv := range [][]string{
+		{"--profile", "", "name", "Robin"},
+		{"--profile=", "name", "Robin"},
+		{"send", "Maps", "Hello", "--as", ""},
+	} {
+		var out, errOut bytes.Buffer
+		if code := Run(context.Background(), "hilltop", argv, strings.NewReader(""), &out, &errOut); code == 0 || !strings.Contains(errOut.String(), "needs a value") {
+			t.Fatalf("%q: %d %q", argv, code, errOut.String())
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Join(home, ".local", "share", "*")); len(left) != 0 {
+		t.Fatalf("it opened %v", left)
+	}
+}

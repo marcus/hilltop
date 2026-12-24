@@ -105,7 +105,8 @@ final class LookTests: XCTestCase {
                 ("secondary/field", t.secondary, t.field), ("secondary/control", t.secondary, t.control), ("accent/page", t.accent, t.page), ("onButton/button", t.onButton, t.button),
                 ("onButton/destructive", t.onButton, t.destructiveButton), ("accent/field", t.accent, t.field), ("alert/field", t.alert, t.field),
                 ("alert/page", t.alert, t.page), ("alert/sidebar", t.alert, t.sidebar), ("accent/sidebar", t.accent, t.sidebar),
-                ("secondary/code", t.secondary, t.code), ("string/code", t.codeString, t.code), ("number/code", t.codeNumber, t.code), ("word/code", t.codeWord, t.code)]
+                ("secondary/code", t.secondary, t.code), ("string/code", t.codeString, t.code), ("number/code", t.codeNumber, t.code), ("word/code", t.codeWord, t.code),
+                ("ink/added", t.ink, t.codeAdded), ("sign/added", t.codeString, t.codeAdded), ("secondary/removed", t.secondary, t.codeRemoved), ("sign/removed", t.codeNumber, t.codeRemoved)]
             for (pair, a, b) in pairs { XCTAssertGreaterThanOrEqual(contrast(a, b), 4.5, "\(name) \(pair)") }
             XCTAssertGreaterThanOrEqual(contrast(t.ink, t.page), 7, "\(name) message")
             XCTAssertGreaterThanOrEqual(contrast(t.outline, t.page), 3, "\(name) field outline")
