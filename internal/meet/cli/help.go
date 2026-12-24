@@ -17,7 +17,6 @@ var boolFlags = map[string]bool{
 	"peek":           true,
 	"wakes":          true,
 	"once":           true,
-	"remote":         true,
 	"unsnooze":       true,
 	"behind-proxy":   true,
 	"closed":         true,
@@ -90,8 +89,8 @@ chat doesn't need one.
   device-link CHAT             Without an account: a link that opens one chat on
                                another device as you. It lasts 10 minutes.
 
-Passwords, codes and pairing links are read from standard input, never from
-arguments. PROG COMMAND --help has the exact JSON.`,
+Passwords, codes and pairing links can be read from standard input, which keeps
+them out of the process list. PROG COMMAND --help has the exact JSON.`,
 	"apps": `For apps and scripts. Every command is noninteractive.
 
 Output
@@ -135,22 +134,21 @@ joined or was brought with.`,
 	},
 	"server": {
 		flags: []string{"data", "listen", "behind-proxy", "closed", "signups", "files-space", "token", "env", "tag", "background"},
-		help: `Usage:
-  PROG server use URL          Choose the server where your new chats start.
-  PROG server run --data DIR [--listen 127.0.0.1:7460] [--behind-proxy]
-             [--closed] [--files-space 5GB]
+		help: `Usage: PROG server SUBCOMMAND [ARGUMENTS]
+
+  use URL                      Choose the server where your new chats start.
+  run --data DIR [--listen 127.0.0.1:7460] [--behind-proxy]
+      [--closed] [--files-space 5GB]
                                Run a server. Files people send may take up to
                                this much space, and go after 30 days.
-  PROG server snapshot --data DIR
-                               Write a consistent snapshot to standard output
+  snapshot --data DIR          Write a consistent snapshot to standard output
                                while the server runs.
-  PROG server check FILE       Prove a snapshot opens and is whole.
-  PROG server restore --data DIR
-                               Read a snapshot from standard input into an
+  check FILE                   Prove a snapshot opens and is whole.
+  restore --data DIR           Read a snapshot from standard input into an
                                empty directory, ready for server run.
-  PROG server delete-files CHAT --data DIR
+  delete-files CHAT --data DIR
                                Delete the files sent in one chat.
-  PROG server push-test --token HEX --env production|sandbox [--data DIR]
+  push-test --token HEX --env production|sandbox [--data DIR]
                                Send one push notification to one iPhone.
 
 See PROG server SUBCOMMAND --help for one of them.`,
@@ -484,7 +482,6 @@ so far. An agent on another computer joins with a link instead.`,
 Remove an agent on this computer from a chat.`,
 	},
 	"prompt": {
-		flags: []string{"remote"},
 		help: `Usage: PROG prompt CHAT
 
 Print what to paste into an agent so it can join, on this computer or any

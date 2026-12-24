@@ -917,12 +917,18 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 		}
 		if agent != "" && !o.note.Device {
 			ch, _ := c.Store.Chat(o.Chat)
-			if ch == nil && c.loadAccount() != nil {
-				// Started a moment ago on another device of this account.
+			if (ch == nil || ch.State != Active) && c.loadAccount() != nil {
+				// Started, or joined again, on another device of this account.
 				c.Sync(ctx, "")
 				ch, _ = c.Store.Chat(o.Chat)
 			}
 			if ch != nil && ch.State == Active {
+				if ch.Person == "" {
+					c.Sync(ctx, ch.ID) // who invited whom
+				}
+				if ch.Person == "" && !c.answersTo(ch, o.note) {
+					return nil, fail("someone_elses", "Hilltop is in this chat here for "+ch.Owner+"'s agents, and "+o.note.Inviter+" invited you. Set HILLTOP_HOME to another folder, keep it set, and join again.")
+				}
 				return c.bring(ctx, ch, agent, icon, id)
 			}
 		}
@@ -1229,8 +1235,9 @@ func (c *Client) Bring(ctx context.Context, ref, agent, icon string) (*ChatView,
 	return c.bring(ctx, ch, agent, icon, "")
 }
 
-// chatOfLink finds the chat an invitation leads to, when this profile is in it
-// and has heard of the link.
+// chatOfLink finds the chat an invitation leads to, when this profile's person
+// is in it and it has heard of the link. A seat that only holds agents may be
+// someone else's than the link, which only the link itself can say.
 func (c *Client) chatOfLink(id string) (ch *chatRow) {
 	var chat string
 	if c.Store.View(func(tx *sql.Tx) error {
@@ -1238,10 +1245,39 @@ func (c *Client) chatOfLink(id string) (ch *chatRow) {
 	}) != nil {
 		return nil
 	}
-	if ch, _ = c.Store.Chat(chat); ch != nil && ch.State != Active {
+	if ch, _ = c.Store.Chat(chat); ch == nil || ch.State != Active || ch.Person == "" {
 		return nil
 	}
 	return ch
+}
+
+// answersTo says whether the agents on a seat without a person belong to
+// whoever made an invitation. Their person is the one who invited them, whatever
+// that person is called by now, or invited another agent that did. Someone who
+// left and came back has another seat and the same name.
+func (c *Client) answersTo(ch *chatRow, n proto.Note) (yes bool) {
+	if n.InviterSeat == "" || strings.EqualFold(n.Inviter, ch.Owner) {
+		return strings.EqualFold(n.Inviter, ch.Owner)
+	}
+	c.Store.View(func(tx *sql.Tx) error {
+		person := func(seat string) string {
+			for range 100 {
+				var by, card string
+				var k Card
+				if tx.QueryRow(`SELECT invited_by, card FROM members WHERE chat=? AND seat=?`, ch.ID, seat).Scan(&by, &card) != nil {
+					break
+				}
+				if json.Unmarshal([]byte(card), &k); k.Person != "" || by == "" {
+					break
+				}
+				seat = by
+			}
+			return seat
+		}
+		yes = person(n.InviterSeat) == person(ch.Seat)
+		return nil
+	})
+	return yes
 }
 
 // bring adds an agent to a chat this profile is in. With the link it was

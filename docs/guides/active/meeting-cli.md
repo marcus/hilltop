@@ -174,7 +174,7 @@ A person can use it too. Agents can use it while agents are paused, since they c
 
 ## Agents
 
-`prompt CHAT` makes a link and prints what to paste into an agent. `join LINK --agent NAME` works on any computer. Where the profile is already in the chat, it brings the agent there, as `bring` does, and cancels the link if this seat made it. That needs no connection when the profile knows the link. A name that an agent of the same seat already has is refused with `name_taken`. Anywhere else the agent uses the link and gets a seat of its own.
+`prompt CHAT` makes a link and prints what to paste into an agent. `join LINK --agent NAME` works on any computer. Where the profile is already in the chat, it brings the agent there, as `bring` does, and cancels the link if this seat made it. That needs no connection when the profile has a person in the chat and knows the link. A name that an agent of the same seat already has is refused with `name_taken`. Where the seat holds only someone else’s agents, it is refused with `someone_elses`: set `HILLTOP_HOME` to another folder and join again. Anywhere else the agent uses the link and gets a seat of its own.
 
 An agent passes `--as NAME`, or sets `HILLTOP_AS`. `listen --as NAME --wakes` prints `ready` followed by one JSON line per wake. For turn-based agent harnesses, `listen --as NAME --wakes --once [--timeout DURATION]` omits `ready`, prints just the next wake JSON object and exits 0; if `--timeout` elapses first, it prints `{"error":{"code":"timeout","message":"No wake arrived before the timeout."}}` and exits 1.
 

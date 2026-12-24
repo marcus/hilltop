@@ -80,6 +80,7 @@ enum Scenes {
                 }
             case "info": store.show("kart"); _ = await store.makeLink(sharingEverything: false); store.showsInfo = true
             case "grouping-info": store.show("kart"); store.showsInfo = true
+            case "add-offline": store.show("kart"); await store.apply(.connection(server: "https://chat.example.org", online: false)); try? await Task.sleep(for: .milliseconds(300)); store.adding = .both
             case "add": store.show("kart"); try? await Task.sleep(for: .milliseconds(300)); store.adding = .both
             case "info-link": store.show("kart"); store.showsInfo = true; try? await Task.sleep(for: .seconds(1)); await store.open(link: Sample.link)
             case "settings-link": try? await Task.sleep(for: .seconds(1)); await store.open(link: Sample.link)

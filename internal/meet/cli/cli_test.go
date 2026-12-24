@@ -325,7 +325,7 @@ func TestOnePromptAnywhere(t *testing.T) {
 	for _, want := range []string{
 		`Sam is inviting you to "Maps"`, "(Sam and Wren are taken)", "' | hilltop join - --agent NAME", agentPage,
 		"Always pass --as NAME, or you'll speak as Sam", "Answer people where they asked", "--reply MESSAGE_ID",
-		"On Sam's computer, use ", " --profile " + filepath.Join(dir, "sam"), // neither is in its usual place here
+		"On Sam's computer, use ", " --profile " + filepath.Join(dir, "sam") + " instead of hilltop in every command.", // neither is in its usual place here
 	} {
 		if !strings.Contains(words, want) {
 			t.Errorf("no %q in:\n%s", want, words)
@@ -347,11 +347,16 @@ func TestOnePromptAnywhere(t *testing.T) {
 		t.Errorf("a name already here: %s", out)
 	}
 
+	if strings.Contains(words, "No hilltop command?") || strings.Contains(words, "%!") {
+		t.Errorf("the prompt:\n%s", words)
+	}
+
+	run("sam", "", "pause", "Maps")
 	words, link = prompt()
 	if !strings.Contains(words, "(Sam, Wren and Finch are taken)") {
 		t.Errorf("names:\n%s", words)
 	}
-	if code, out := run("cloud", link, "join", "-", "--agent", "Juniper"); code != 0 {
+	if code, out := run("cloud", link, "join", "-", "--agent", "Juniper"); code != 0 || !strings.Contains(out, "You are Juniper here.\n") {
 		t.Fatalf("on another computer: %s", out)
 	}
 	if _, out := run("sam", "", "members", "Maps"); !strings.Contains(out, "Juniper (Sam's agent), ") {
@@ -360,7 +365,7 @@ func TestOnePromptAnywhere(t *testing.T) {
 }
 
 func TestTheHelpTopics(t *testing.T) {
-	for topic, want := range map[string]string{"accounts": "pair start", "apps": "--local", "server": "server snapshot"} {
+	for topic, want := range map[string]string{"accounts": "pair start", "apps": "--local", "server": "snapshot --data"} {
 		var out bytes.Buffer
 		if code := Run(context.Background(), "hilltop", []string{"help", topic}, strings.NewReader(""), &out, &out); code != 0 || !strings.Contains(out.String(), want) || strings.Contains(out.String(), "PROG") {
 			t.Errorf("help %s: %s", topic, out.String())

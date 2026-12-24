@@ -1550,3 +1550,34 @@ func TestAnInvitedAgentJoinsItsPerson(t *testing.T) {
 		t.Errorf("an agent on a device link: %v", err)
 	}
 }
+
+// On a computer where only Robin's agent is in the chat, Sam's agent is not
+// taken for another of Robin's. It is told how to get a place of its own.
+func TestASharedComputerKeepsAgentsApart(t *testing.T) {
+	p := newPlace(t)
+	robin, sam, cloud, other := p.person("Robin"), p.person("Sam"), p.person(""), p.person("")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(sam.Join(ctx, must(robin.Invite(ctx, chat, "", "")).URL, "", "", ""))
+	must(cloud.Join(ctx, must(robin.Invite(ctx, chat, "", "agent")).URL, "", "Finch", ""))
+
+	link := must(sam.Invite(ctx, chat, "", "agent"))
+	cloud.Sync(ctx, chat) // so that it has heard of the link
+	_, err := cloud.Join(ctx, link.URL, "", "Wren", "")
+	if code(err) != "someone_elses" || !strings.Contains(err.Error(), "Robin's agents, and Sam invited you. Set HILLTOP_HOME") {
+		t.Fatalf("Sam's agent beside Robin's: %v", err)
+	}
+	must(other.Join(ctx, link.URL, "", "Wren", "")) // the link is still good in another folder
+
+	// Another of Robin's gets in, also once Robin has another name, and with a link that Finch made.
+	must(robin.SetName("Rob"))
+	must(cloud.Join(ctx, must(robin.Invite(ctx, chat, "", "agent")).URL, "", "Pip", ""))
+	must(cloud.Join(ctx, must(cloud.Invite(ctx, chat, "", "agent")).URL, "", "Kit", ""))
+	robin.Sync(ctx, chat)
+	labels := ""
+	for _, m := range must(robin.Members(chat)) {
+		labels += m.Label + ". "
+	}
+	if labels != "Rob. Sam. Finch (Rob's agent). Pip (Rob's agent). Kit (Rob's agent). Wren (Sam's agent). " {
+		t.Errorf("members: %s", labels)
+	}
+}

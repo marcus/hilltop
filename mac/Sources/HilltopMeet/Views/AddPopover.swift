@@ -11,7 +11,7 @@ struct AddPopover: View {
     @State private var everything = false
     @State private var copied: String?
     @State private var working = false
-    /// What was just made has a link the server hasn't heard of yet, because there is no connection.
+    /// The link just made is one the server hasn't heard of yet, because there is no connection.
     @State private var waiting = false
 
     var body: some View {
@@ -55,14 +55,10 @@ struct AddPopover: View {
 
     private var agent: some View {
         VStack(spacing: 12) {
-            hint("A prompt for one agent, on any computer.")
+            hint(store.isOffline ? "The prompt will work once you’re back online." : "A prompt for one agent, on any computer.")
             copyButton("Copy Prompt", kind: "prompt") {
-                if let text = await store.agentPrompt() {
-                    waiting = store.isOffline
-                    copy(text, as: "prompt")
-                }
+                if let text = await store.agentPrompt() { copy(text, as: "prompt") }
             }
-            if waiting && copied == "prompt" { hint(Self.later) }
         }
     }
 

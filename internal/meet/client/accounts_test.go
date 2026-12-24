@@ -1826,3 +1826,37 @@ func TestNamelessVaultHealsPairedDeviceNameAndSend(t *testing.T) {
 		t.Fatalf("after SetName person missing from members: %+v", must(phone.Members(chat)))
 	}
 }
+
+// Someone who left on the Mac and joined again on the phone is in the chat on
+// both. An agent invited then joins them on the Mac, though the Mac hasn't heard.
+func TestAnInvitedAgentJoinsAPersonWhoCameBack(t *testing.T) {
+	home, _ := newAccountServer(t)
+	mac, phone, sam := newClientAt(t, home.URL), newClientAt(t, home.URL), newClientAt(t, home.URL)
+	mac.SetName("Robin")
+	sam.SetName("Sam")
+	signUp(t, mac, home.URL)
+	signIn(t, phone, home.URL)
+	chat := must(sam.Start(ctx, "Tiny Kart", "", "", home.URL)).ID
+	must(mac.Join(ctx, must(sam.Invite(ctx, chat, "", "")).URL, "", "", ""))
+	phone.Sync(ctx, "")
+	must(mac.Leave(ctx, chat))
+	for range 2 { // it hears that the seat is gone, then that it was left
+		mac.Sync(ctx, "")
+		phone.Sync(ctx, "")
+	}
+	must(phone.Join(ctx, must(sam.Invite(ctx, chat, "", "")).URL, "Robin", "", ""))
+	if row, _ := mac.Store.Chat(chat); row == nil || row.State == Active {
+		t.Fatalf("the Mac already knows: %+v", row)
+	}
+	must(mac.Join(ctx, must(phone.Invite(ctx, chat, "", "agent")).URL, "", "Finch", ""))
+	sam.Sync(ctx, chat)
+	seats := map[string]string{}
+	for _, m := range must(sam.Members(chat)) {
+		if m.State == "in" {
+			seats[m.Label] = m.Seat
+		}
+	}
+	if len(seats) != 3 || seats["Robin"] == "" || seats["Robin"] != seats["Finch (Robin's agent)"] {
+		t.Errorf("members: %v", seats)
+	}
+}
