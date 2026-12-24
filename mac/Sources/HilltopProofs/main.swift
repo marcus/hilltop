@@ -129,7 +129,7 @@ import SwiftUI
     // 5. Add a Device QR sheet
     let qrStore = await store(signedInSource)
     _ = await qrStore.startPairing()
-    try await shoot(AddDeviceSheet(store: qrStore, close: {}).modifier(Themed()), "devices-add-qr", to: out, size: NSSize(width: 380, height: 430))
+    try await shoot(AddDeviceSheet(store: qrStore, close: {}).modifier(Themed()), "devices-add-qr", to: out, size: NSSize(width: 420, height: 440))
 
     // 6. Add a Device approval prompt
     let approveStore = await store(signedInSource)
@@ -137,7 +137,7 @@ import SwiftUI
         await signedInSource.simulatePairingRequest(id: session.id, name: "Sam’s iPhone", kind: "iphone")
         await approveStore.pollPairingStatus(id: session.id)
     }
-    try await shoot(AddDeviceSheet(store: approveStore, close: {}).modifier(Themed()), "devices-add-approve", to: out, size: NSSize(width: 380, height: 340))
+    try await shoot(AddDeviceSheet(store: approveStore, close: {}).modifier(Themed()), "devices-add-approve", to: out, size: NSSize(width: 420, height: 340))
 
     // 7. Remove Device sheet
     let iphone = signedIn.devicesList.first { !$0.isCurrent } ?? DeviceInfo(id: "dev-iphone", name: "Sam’s iPhone", kind: "iphone")
