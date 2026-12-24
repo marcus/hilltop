@@ -32,7 +32,7 @@ On a server with [push delivery](../../plans/active/ios.md#notifications), the i
 
 The simulator and servers without push still show notifications while the app is open. For a device build, enable Push Notifications on the app and give both the app and its notification extension access to the same app group. Debug uses the APNs sandbox. TestFlight uses production.
 
-Use `HILLTOP_SCENE=settings` for the form, `empty` to watch the bird or `tweet` for a still picture mid-hop.
+Use `HILLTOP_SCENE=settings` for the form, `settings-devices-in` for it with an account, `empty` to watch the bird or `tweet` for a still picture mid-hop.
 
 ## Check it
 

@@ -5,8 +5,9 @@ import AudioToolbox
 #endif
 
 struct SoundPicker: View {
-    #if os(macOS)
     @Environment(\.theme) private var theme
+    #if os(iOS)
+    @Environment(\.dynamicTypeSize) private var type
     #endif
     let title: String
     @Binding var selection: NotificationSound
@@ -26,7 +27,12 @@ struct SoundPicker: View {
             .menuStyle(.button).buttonStyle(.bordered).menuIndicator(.hidden).fixedSize()
             .accessibilityLabel(title).accessibilityValue(selection.name)
             #else
-            choices
+            // The system's own row cuts the name of a sound short in very large text.
+            if type.isAccessibilitySize {
+                Menu { choices.pickerStyle(.inline) } label: {
+                    LabeledContent { Text(selection.name).foregroundStyle(Color(theme.accent)) } label: { Text(title).foregroundStyle(Color(theme.ink)) }.multilineTextAlignment(.leading)
+                }
+            } else { choices }
             #endif
         }
         .onChange(of: selection) { _, sound in preview(sound) }

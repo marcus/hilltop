@@ -27,6 +27,7 @@ enum Scenes {
         store.restsOnList = true
         store.keep.icon = "bird-3"
         if !newcomer { store.keep.name = "Sam" }
+        if scene == "settings-name-waiting" { store.keep.myName = "Samantha" }
         // Closed with a chat open. The chat is there as soon as the list is.
         if scene.hasPrefix("reopened") { store.keep.selection = "kart" }
         if scene == "reopened-thread" { store.keep.threads["kart"] = "k1" }
@@ -40,9 +41,25 @@ enum Scenes {
             case "already-use-qr": store.arrivalMode = .scanQR
             case "already-use-signin": store.arrivalMode = .signIn
             case "already-use-forgot": store.arrivalMode = .forgotPassword
-            case "settings-devices-in", "settings-remove-device", "settings-change-password", "settings-recovery-email", "settings-delete-account":
-                await source.configureAccount(username: "sam", email: "sam@example.org", emailEnabled: true)
+            case "settings-off": store.permission = .off
+            case "settings-on": store.permission = .on
+            case "settings-name-long":
+                try? await source.setName("Maximiliana Alexandrina Montgomery-Rodriguez of Tiny Kart Cup")
+                await store.refreshProfile()
+            case "settings-devices-in", "settings-devices-long", "settings-devices-noemail", "settings-devices-one", "settings-devices-new", "settings-devices-offline", "settings-remove-device", "settings-change-password", "settings-recovery-email", "settings-delete-account":
+                let devices = [
+                    DeviceInfo(id: "dev-iphone", name: "Sam’s \(PhoneDevicesSection.here)", kind: LocalDevice.current().kind, lastSeenAt: Sample.now.milliseconds, current: true),
+                    DeviceInfo(id: "dev-mac", name: "Sam’s MacBook Pro", kind: "mac", lastSeenAt: Sample.now.milliseconds - 1_800_000),
+                    DeviceInfo(id: "dev-linux", name: scene == "settings-devices-long" ? "The very old laptop that lives on the workbench beside the 3D printer" : "Workshop desktop", kind: "linux", lastSeenAt: Sample.now.milliseconds - 86_400_000 * 2),
+                ]
+                await source.configureAccount(username: "sam", email: scene == "settings-devices-noemail" ? nil : "sam@example.org", emailEnabled: true, devices: scene == "settings-devices-one" ? [devices[0]] : devices)
                 await store.refreshAccount()
+                if scene == "settings-devices-new" { store.deviceNotice = "New device added: Workshop desktop." }
+                if scene == "settings-devices-offline" {
+                    // Settings asks for the list when it opens, and here it never came.
+                    try? await Task.sleep(for: .seconds(1)); store.devicesList = []; store.devicesLoaded = false
+                    await store.apply(.connection(server: "https://chat.example.org", online: false))
+                }
             case "settings-add-qr":
                 await source.configureAccount(username: "sam", email: "sam@example.org", emailEnabled: true)
                 await store.refreshAccount()

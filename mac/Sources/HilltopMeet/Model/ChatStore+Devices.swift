@@ -49,6 +49,14 @@ extension ChatStore {
         }
     }
 
+    /// Until the list arrives, the device in front of you is one you know about.
+    var knownDevices: [DeviceInfo] {
+        guard devicesList.isEmpty else { return devicesList }
+        let here = LocalDevice.current()
+        return [DeviceInfo(id: account.deviceId ?? "", name: account.deviceName ?? here.name, kind: account.deviceKind ?? here.kind, current: true)]
+    }
+    var recoveryAddress: String? { emailStatus?.email.flatMap { $0.isEmpty ? nil : $0 } }
+
     public func refreshDevices() async {
         guard account.signedIn else {
             devicesList = []

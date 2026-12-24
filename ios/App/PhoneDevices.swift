@@ -30,16 +30,16 @@ struct PhoneDevicesSection: View {
     }
 
     @Binding var sheet: SheetKind?
-    @Binding var confirmingSignOut: Bool
+    @State private var confirmingSignOut = false
+
+    /// What this one is called in a sentence. Hilltop runs on an iPad too.
+    static var here: String { DeviceInfo.kindLabel(LocalDevice.current().kind) }
 
     var body: some View {
-        Section("Devices") {
-            if store.isSignedIn {
-                signedInRows
-            } else {
-                signedOutRows
-            }
+        Group {
+            if store.isSignedIn { signedIn } else { signedOut }
         }
+        .onChange(of: store.isSignedIn) { confirmingSignOut = false }
         .task(id: store.account.signedIn) {
             if store.account.signedIn {
                 await store.refreshDevices()
@@ -48,139 +48,91 @@ struct PhoneDevicesSection: View {
         }
     }
 
-    @ViewBuilder private var signedOutRows: some View {
-        Text("Use Hilltop on your Mac and iPhone with the same chats.")
-            .font(.secondaryText)
-            .foregroundStyle(Color(theme.secondary))
-        Button("Create Account") { store.accountProblem = nil; sheet = .createAccount }
-            .foregroundStyle(Color(theme.accent))
-            .frame(minHeight: 44)
-        Button("Sign In") { store.accountProblem = nil; sheet = .signIn }
-            .foregroundStyle(Color(theme.ink))
-            .frame(minHeight: 44)
+    private func open(_ kind: SheetKind) { store.accountProblem = nil; sheet = kind }
+
+    private var signedOut: some View {
+        Section("Devices") {
+            Text("Use Hilltop on your Mac and iPhone with the same chats.")
+            Button("Sign In") { open(.signIn) }.foregroundStyle(Color(theme.accent))
+            Button("Create Account") { open(.createAccount) }.foregroundStyle(Color(theme.accent))
+            problem
+        }
     }
 
-    @ViewBuilder private var signedInRows: some View {
-        LabeledContent {
-            if store.devicesLoaded {
-                Text(store.devicesList.count == 1 ? "1 device" : "\(store.devicesList.count) devices")
-                    .font(.secondaryText)
-                    .foregroundStyle(Color(theme.secondary))
-            } else if store.isOffline {
-                Text("Offline")
-                    .font(.secondaryText)
-                    .foregroundStyle(Color(theme.secondary))
-            }
-        } label: {
-            Text("@\(store.account.username ?? "")")
-                .font(.button)
-                .foregroundStyle(Color(theme.ink))
-        }
-
-        if let notice = store.deviceNotice {
-            HStack(spacing: 8) {
-                Text(notice)
-                    .font(.secondaryText)
-                    .foregroundStyle(Color(theme.accent))
-                Spacer(minLength: 0)
-                Button {
-                    store.dismissDeviceNotice()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.smallSymbol.weight(.semibold))
-                        .foregroundStyle(Color(theme.secondary))
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
+    @ViewBuilder private var signedIn: some View {
+        Section {
+            if let notice = store.deviceNotice {
+                HStack(spacing: 8) {
+                    Text(notice)
+                    Spacer(minLength: 0)
+                    Button { store.dismissDeviceNotice() } label: {
+                        Image(systemName: "xmark").font(.smallSymbol.weight(.semibold)).foregroundStyle(Color(theme.secondary)).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless).padding(.trailing, -16).accessibilityLabel("Dismiss")
                 }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Dismiss notice")
+            }
+            ForEach(store.knownDevices) { PhoneDeviceRow(device: $0, now: store.now()) { open(.removeDevice($0)) } }
+            Button("Add a Device") { open(.addDevice) }.foregroundStyle(Color(theme.accent))
+        } header: { Text("Devices") } footer: {
+            if !store.devicesLoaded && store.isOffline {
+                Text("Your other devices will show when you’re online.").font(.secondaryText).foregroundStyle(Color(theme.secondary))
             }
         }
+        Section {
+            LabeledContent("Account") { Text(verbatim: "@\(store.account.username ?? "")").foregroundStyle(Color(theme.secondary)).textSelection(.enabled) }
+            if let email = store.emailStatus, email.enabled || store.recoveryAddress != nil {
+                SettingsRow(title: "Recovery Email", value: store.recoveryAddress ?? "", action: store.recoveryAddress == nil ? "Add" : nil) { open(.email) }
+            }
+            SettingsRow(title: "Password") { open(.changePassword) }.accessibilityLabel("Change Password")
+            problem
+        }
+        Section {
+            Button("Sign Out") { confirmingSignOut = true }.foregroundStyle(Color(theme.accent))
+                // On an iPad the question points at what it hangs from.
+                .confirmationDialog("Sign out of this \(Self.here)?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
+                    Button("Sign Out", role: .destructive) { Task { _ = await store.signOut() } }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Your chats stay on your other devices and are removed from this \(Self.here). You don’t need a password, and this works offline.")
+                }
+            Button("Delete Account…") { open(.deleteAccount) }.foregroundStyle(Color(theme.alert))
+        }
+    }
 
+    @ViewBuilder private var problem: some View {
         if let problem = store.accountProblem, sheet == nil {
-            Text(problem)
-                .font(.secondaryText)
-                .foregroundStyle(Color(theme.alert))
+            Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert))
         }
+    }
+}
 
-        Button("Add a Device", systemImage: "qrcode") {
-            store.accountProblem = nil
-            sheet = .addDevice
-        }
-        .foregroundStyle(Color(theme.accent))
-        .frame(minHeight: 44)
+/// Swipe it, or open its menu, to remove it.
+private struct PhoneDeviceRow: View {
+    @Environment(\.theme) private var theme
+    let device: DeviceInfo, now: Date
+    let remove: (DeviceInfo) -> Void
 
-        ForEach(store.devicesList) { device in
-            HStack(spacing: 12) {
-                Image(systemName: device.symbolName)
-                    .font(.toolSymbol)
-                    .foregroundStyle(Color(theme.secondary))
-                    .frame(width: 28)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
-                        Text(device.displayName)
-                            .font(.control)
-                            .foregroundStyle(Color(theme.ink))
-                        if device.isCurrent {
-                            Text("This device")
-                                .font(.detail)
-                                .foregroundStyle(Color(theme.secondary))
-                        }
-                    }
-                    Text(device.lastActiveDescription(now: store.now()))
-                        .font(.secondaryText)
-                        .foregroundStyle(Color(theme.secondary))
-                }
-                .accessibilityElement(children: .combine)
-                Spacer(minLength: 0)
-                if !device.isCurrent {
-                    Button("Remove") {
-                        store.accountProblem = nil
-                        sheet = .removeDevice(device)
-                    }
-                    .buttonStyle(PressFeedback())
-                    .font(.button)
-                    .foregroundStyle(Color(theme.alert))
-                    .frame(minHeight: 44)
-                    .accessibilityLabel("Remove \(device.displayName)")
-                }
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: device.symbolName).font(.panelTitle.weight(.regular)).dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(Color(theme.secondary)).frame(width: 36).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(device.displayName).foregroundStyle(Color(theme.ink))
+                Text(device.isCurrent ? "This \(PhoneDevicesSection.here)" : device.lastActiveDescription(now: now)).font(.secondaryText).foregroundStyle(Color(theme.secondary))
             }
-            .frame(minHeight: 44)
-        }
-
-        if let email = store.emailStatus, email.enabled || (email.email != nil && !email.email!.isEmpty) {
-            Button {
-                store.accountProblem = nil
-                sheet = .email
-            } label: {
-                LabeledContent("Recovery Email") {
-                    Text(email.email.flatMap { $0.isEmpty ? nil : $0 } ?? "Add")
-                        .foregroundStyle(Color(email.email.flatMap { $0.isEmpty ? nil : $0 } == nil ? theme.accent : theme.secondary))
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            if !device.isCurrent {
+                Menu { Button("Remove…") { remove(device) } } label: {
+                    Image(systemName: "ellipsis").font(.toolSymbol).dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(Color(theme.secondary)).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
-                .frame(minHeight: 44)
+                // The dots line up with the arrows below, not the space around them.
+                .padding(.trailing, -12).accessibilityLabel("Options for \(device.displayName)")
             }
-            .foregroundStyle(Color(theme.ink))
         }
-
-        Button("Change Password") {
-            store.accountProblem = nil
-            sheet = .changePassword
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            // It asks for your password first, so the row stays where it is. Its word is white in the dark too, which needs the deeper red.
+            if !device.isCurrent { Button("Remove") { remove(device) }.tint(Color(Theme.light.alert)) }
         }
-        .foregroundStyle(Color(theme.ink))
-        .frame(minHeight: 44)
-
-        Button("Sign Out", role: .destructive) {
-            confirmingSignOut = true
-        }
-        .tint(Color(theme.alert))
-        .frame(minHeight: 44)
-
-        Button("Delete Account…", role: .destructive) {
-            store.accountProblem = nil
-            sheet = .deleteAccount
-        }
-        .tint(Color(theme.alert))
-        .frame(minHeight: 44)
     }
 }
 
@@ -773,7 +725,7 @@ struct PhoneDeleteAccountSheet: View {
             Form {
                 Group {
                     Section {
-                        Text("Deleting your account permanently removes your username, recovery email, and synced device list from the server and clears chats on this iPhone. Other people’s chats stay intact.")
+                        Text("Deleting your account permanently removes your username, recovery email, and synced device list from the server and clears chats on this \(PhoneDevicesSection.here). Other people’s chats stay intact.")
                             .font(.secondaryText)
                             .foregroundStyle(Color(theme.secondary))
                     }
