@@ -1,7 +1,7 @@
 import Foundation
 
 /// A made-up place to chat, held in memory. Renders and tests use it. Sam is the reader.
-public actor SampleSource: ChatSource {
+public actor SampleSource: ShareSource {
     public var me: Profile
     var list: [Chat]
     var talk: [Chat.ID: [Message]]
@@ -179,6 +179,8 @@ public actor SampleSource: ChatSource {
         if held != nil { await withCheckedContinuation { held?.append($0) } }
         return sent
     }
+    public func chatsByUse() async throws -> [Chat] { try check(); return try chats() }
+    public func carryOn(_ message: Message) async throws -> Message { try check(); return message }
     public func answer(_ answer: Answer) async throws -> Message {
         try check()
         if let sent = talk[answer.chat]?.first(where: { $0.id == answer.id }) { return sent }

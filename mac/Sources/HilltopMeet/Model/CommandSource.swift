@@ -9,7 +9,7 @@ protocol CommandRunner: Sendable {
 }
 
 /// Talks to the command. Every rule about chats lives there. This only asks and reads its JSON.
-public struct CommandSource: ChatSource {
+public struct CommandSource: ShareSource {
     let runner: any CommandRunner
     init(runner: any CommandRunner) { self.runner = runner }
 
@@ -19,6 +19,11 @@ public struct CommandSource: ChatSource {
 
     // --local answers at once from what is on this Mac. `events()` keeps that current.
     public func chats() async throws -> [Chat] { let found: [Chat] = try await run(["chats", "--local"]); return found.map(\.printable) }
+    public func chatsByUse() async throws -> [Chat] { let found: [Chat] = try await run(["chats", "--by-use", "--local"]); return found.map(\.printable) }
+    public func carryOn(_ message: Message) async throws -> Message {
+        let _: Ignored = try await run(["sync"])
+        return try await messages(message.chat, thread: nil, before: nil, limit: 100).last { $0.id == message.id } ?? message
+    }
     public func messages(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, limit: Int) async throws -> [Message] {
         let found: [Message] = try await run(["messages", chat, "--local", "--limit", "\(limit)"] + (thread.map { ["--thread", $0] } ?? []) + (before.map { ["--before", "\($0)"] } ?? []))
         return found.map(\.printable)

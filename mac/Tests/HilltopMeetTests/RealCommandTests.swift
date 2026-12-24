@@ -2,8 +2,8 @@ import XCTest
 @testable import HilltopMeet
 
 @MainActor private final class Told: Notifying {
-    var shown: [Notice] = [], sent: [Answer] = [], notSent: [String?] = []
-    func sent(_ answer: Answer) { sent.append(answer) }
+    var shown: [Notice] = [], sent: [Message.ID] = [], notSent: [String?] = []
+    func sent(_ message: Message.ID) { sent.append(message) }
     func notSent(_ answer: Answer, why: String?) { notSent.append(why) }
     func ask() {}
     func show(_ notice: Notice) { shown.append(notice) }

@@ -1,5 +1,6 @@
 # The iPhone app. `xcodegen generate` makes Hilltop.xcodeproj from this, and the project is never committed.
 name: Hilltop
+include: [{ path: Share/share.yml, relativePaths: false }]
 options:
   deploymentTarget: { iOS: "26.0" }
   createIntermediateGroups: true

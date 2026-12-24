@@ -9,8 +9,8 @@ public enum NoticePermission: Equatable, Sendable { case unasked, on, off }
     func ask()
     func show(_ notice: Notice)
     func clear(_ chat: Chat.ID)
-    /// What you wrote in a notification has gone.
-    func sent(_ answer: Answer)
+    /// A message of yours has gone. If you were told that it hadn't yet, that is over.
+    func sent(_ message: Message.ID)
     /// It hasn't. Without a reason, it waits until Hilltop is open again.
     func notSent(_ answer: Answer, why: String?)
     /// You're in the chat, where it says the same.
@@ -18,7 +18,7 @@ public enum NoticePermission: Equatable, Sendable { case unasked, on, off }
 }
 
 public extension Notifying {
-    func sent(_ answer: Answer) {}
+    func sent(_ message: Message.ID) {}
     func notSent(_ answer: Answer, why: String?) {}
     func looked(at chat: Chat.ID) {}
 }

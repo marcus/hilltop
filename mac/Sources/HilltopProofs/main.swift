@@ -195,10 +195,12 @@ import SwiftUI
     let buttons = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--beside"
     let sizes = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--text-size"
     let project = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--talk"
-    guard CommandLine.arguments.count == 2 || project || sizes || marking || buttons || valley || people || pausing || files || threading || words || coming || emoji || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --paused | --files | --markup | --threads | --writing | --replying | --reacting | --beside | --devices | --device-link | --layout | --text-size | --talk]"); exit(2) }
+    let sharing = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--share"
+    guard CommandLine.arguments.count == 2 || sharing || project || sizes || marking || buttons || valley || people || pausing || files || threading || words || coming || emoji || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --paused | --files | --markup | --threads | --writing | --replying | --reacting | --beside | --devices | --device-link | --layout | --text-size | --talk | --share]"); exit(2) }
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
+    if sharing { try await renderSharing(to: out); exit(0) }
     if people { try await members(to: out); exit(0) }
     if groupFlag { try await grouping(to: out); exit(0) }
     if pausing { try await paused(to: out); exit(0) }

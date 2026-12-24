@@ -22,7 +22,7 @@ public enum PasswordVault {
         let trimmedUser = username.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedUser.isEmpty, !password.isEmpty,
               let host = allowedHost(for: server) else { return }
-        #if os(iOS)
+        #if os(iOS) && !SHARING
         if #available(iOS 26.2, *) {
             Task { @MainActor in
                 let window = UIApplication.shared.connectedScenes
@@ -45,7 +45,7 @@ public enum PasswordVault {
         } else {
             saveSharedCredential(host: host, username: trimmedUser, password: password)
         }
-        #elseif os(macOS)
+        #else
         saveSharedCredential(host: host, username: trimmedUser, password: password)
         #endif
     }
