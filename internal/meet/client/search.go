@@ -35,7 +35,8 @@ CREATE TRIGGER unsaid_changed AFTER UPDATE OF kind, body ON entries WHEN old.kin
 `
 
 // wordsSQL is what can be found in a message: what it says now, and what its files are called.
-const wordsSQL = `(COALESCE(json_extract(` + editSQL + `, '$.text'), json_extract(body, '$.text'), '') || COALESCE((SELECT group_concat(' ' || json_extract(value, '$.name'), '') FROM json_each(body, '$.attachments')), ''))`
+// Anything can be in a list of files, and json_extract fails on what isn't an object.
+const wordsSQL = `(COALESCE(json_extract(` + editSQL + `, '$.text'), json_extract(body, '$.text'), '') || COALESCE((SELECT group_concat(' ' || CASE type WHEN 'object' THEN json_extract(value, '$.name') END, '') FROM json_each(body, '$.attachments')), ''))`
 
 // An edit changes what its message says.
 const catchUpSQL = `
