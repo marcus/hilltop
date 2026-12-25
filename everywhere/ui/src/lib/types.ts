@@ -6,7 +6,18 @@ export interface Member {
   owner?: string; mine?: boolean; state: string; read_to: number; replying?: Replying[]
 }
 export interface Author { seat: string; agent?: string; name: string; label: string; icon?: string; mine?: boolean }
-export interface Attachment { id: string; name: string; size: number; gone?: boolean }
+export interface Attachment { id: string; name: string; type?: string; size: number
+  /** Something to show rather than a row with a name. Its shape is known before it arrives. */
+  picture?: boolean; width?: number; height?: number
+  /** The copy on this computer, once there is one. */
+  path?: string
+  /** The server has let go of it, and there is no copy here. */
+  gone?: boolean
+}
+/** How much of a file has gone or come. */
+export interface Progress { message: string; file: string; done: number; total: number }
+/** A file in a message box, not sent yet. Hilltop has its own copy at `path`. */
+export interface WaitingFile { id: string; name: string; path: string; size: number; width?: number; height?: number; url?: string }
 export interface Reaction { emoji: string; by: Author[]; mine?: boolean }
 export interface Replies { count: number; failed?: number; last_at: number; from: Author[]
   /** What you haven't read, in a thread you're part of, and the position before the first of it. */
@@ -38,9 +49,9 @@ export interface Invitation {
   title: string; text?: string; inviter: string; inviter_icon?: string; icons_taken?: string[]; inviter_seat?: string; chat: string; own_device?: boolean
 }
 export interface Wake { title: string; reason: string; messages: Message[]; thread?: string }
-export interface Heard { type: string; chat?: string; message?: Message; view?: Chat; server?: string; online?: boolean; wake?: Wake }
+export interface Heard { type: string; chat?: string; message?: Message; view?: Chat; server?: string; online?: boolean; wake?: Wake; progress?: Progress }
 export interface Look { theme: string; dark: boolean; colors?: Record<string, string>; round: number }
 /** Drafts are by place, which is a chat or a thread in it. */
 export interface Kept {
-  selection?: string; drafts: Record<string, string>; threads?: Record<string, string>; also?: string[]; name: string; icon?: string; step: number
+  selection?: string; drafts: Record<string, string>; files?: Record<string, WaitingFile[]>; threads?: Record<string, string>; also?: string[]; name: string; icon?: string; step: number
 }

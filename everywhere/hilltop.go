@@ -24,6 +24,7 @@ type Hilltop struct {
 	come    func()
 	inFront func() bool
 	recolor func(look.Look)
+	hands   func() // lets files be dragged in and out
 	leaving atomic.Bool
 
 	mu     sync.Mutex
@@ -31,6 +32,9 @@ type Hilltop struct {
 	posted map[string]bool
 	stop   context.CancelFunc
 	begun  bool
+
+	album  album
+	taking map[string]context.CancelFunc // files on their way into a message box
 }
 
 // Beginning is what the screens need before they can show anything.
@@ -61,6 +65,7 @@ func (h *Hilltop) Begin() Beginning {
 			h.send("look", l)
 		})
 		go h.listen(ctx)
+		h.hands()
 	}
 	return b
 }

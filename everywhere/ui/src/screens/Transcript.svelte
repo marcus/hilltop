@@ -59,8 +59,11 @@
     moved()
   }
 
+  let settledAt = ''
+  const size = () => box!.clientHeight + ' ' + box!.scrollHeight
   function settle() {
     if (!box || !shown) return
+    settledAt = size()
     const left = store.places.get(place)
     if (!left) { if (!gliding) box.scrollTop = box.scrollHeight; return }
     const row = box.querySelector<HTMLElement>(`[data-id="${left.id}"]`)
@@ -71,6 +74,8 @@
     under = box.scrollTop > 4
     const end = box.scrollHeight - box.scrollTop - box.clientHeight <= 2
     if (gliding && !end) return
+    // Something above or below has just grown, and nobody has scrolled. Two things growing at once would look like it.
+    if (!end && atEnd && !store.places.has(place) && settledAt !== size()) { settle(); return }
     if (end) store.places.delete(place); else mark()
     if (end !== atEnd) { atEnd = end; store.scrolled(place, end) }
   }

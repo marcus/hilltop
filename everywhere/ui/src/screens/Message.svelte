@@ -3,9 +3,11 @@
   import { faceOf, idOf, picture } from '../lib/icons'
   import { copy } from '../lib/hilltop'
   import { blocks, mostCells, mostPieces } from '../lib/markdown'
+  import { files } from '../lib/files.svelte'
   import { store } from '../lib/store.svelte'
   import type { Chat, Message } from '../lib/types'
   import Code from './Code.svelte'
+  import Files from './Files.svelte'
   import Glyph from './Glyph.svelte'
   import Summary from './Summary.svelte'
   import Words from './Words.svelte'
@@ -33,14 +35,15 @@
   // What the server doesn't have yet can't be answered.
   const answer = $derived(!thread && isActive(chat) && message.pos !== undefined ? () => store.openThread(threadOf(message)) : undefined)
   let over = $state(false)
-  const size = (n: number) => n < 1000 ? `${n} bytes` : n < 1e6 ? `${Math.round(n / 1000)} KB` : `${(n / 1e6).toFixed(1)} MB`
 
   /** Right-clicking gives what can be copied here. In the message box the system's own menu stays. */
   function menu(e: MouseEvent) {
     e.preventDefault()
     const picked = getSelection()?.toString(), on = e.target as HTMLElement
     const link = on.closest<HTMLAnchorElement>('a[href]')?.getAttribute('href'), code = on.closest('.block')?.querySelector<HTMLElement>('.copy')
+    const file = message.files?.find(f => f.id === on.closest<HTMLElement>('[data-file]')?.dataset.file)
     const items = [
+      ...(file ? files.choices(file, message, on.closest<HTMLElement>('[data-opens]') ? () => on.closest<HTMLElement>('[data-opens]')!.click() : undefined) : []),
       ...(answer ? [{ name: 'Reply in Thread', go: answer }] : []),
       ...(picked ? [{ name: 'Copy', go: () => void copy(picked) }] : []),
       ...(link ? [{ name: 'Copy Link', go: () => void copy(link) }] : []),
@@ -54,7 +57,10 @@
   let slow = $state(false)
   $effect(() => {
     if (!message.pending || message.failed) { slow = false; return }
-    const t = setTimeout(() => (slow = true), Math.max(0, message.at + 1500 - Date.now()))
+    // A file takes a moment, and shows how far it is. This is for when nothing is moving, as when it waits for one you sent before it.
+    const sent = !!message.files && files.areSent(message)
+    if (!sent && message.files?.some(f => files.sending.has(f.id))) { slow = false; return }
+    const t = setTimeout(() => (slow = true), sent ? 3000 : Math.max(0, message.at + (message.files ? 3000 : 1500) - Date.now()))
     return () => clearTimeout(t)
   })
 </script>
@@ -91,7 +97,7 @@
       {/each}
     {/if}
     {#if long}<button class="all" onclick={() => { opening(); store.opened.add(message.id) }}><b>Show All</b> {message.text.length.toLocaleString()} characters</button>{/if}
-    {#each message.files ?? [] as f (f.id)}<div class="file"><Glyph name="file" size={16} /><span class="line">{f.name}</span><small>{size(f.size)}</small></div>{/each}
+    {#if message.files}<Files {message} {thread} />{/if}
     {#if message.failed}
       <div class="failed"><span>Not sent. {message.failed}</span><button onclick={() => store.again(message)}>Try Again</button><button onclick={() => store.takeBack(message)}>Delete</button></div>
     {:else if slow}<div class="waiting">Waiting to send</div>{/if}
@@ -130,8 +136,7 @@
   .table { overflow-x: auto; scrollbar-width: none; }
   table { border-collapse: collapse; }
   th { font-weight: 600; } th, td { padding: 6px 20px 6px 0; vertical-align: top; max-width: 320px; } td { border-top: 1px solid var(--divider); }
-  .file { display: flex; align-items: center; gap: 6px; color: var(--secondary); min-width: 0; }
-  .file span { color: var(--ink); } small { font-size: var(--t-detail); }
+  small { font-size: var(--t-detail); }
   .failed { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: var(--t-second); color: var(--alert); } .failed button { color: var(--accent); }
   .waiting { font-size: var(--t-second); color: var(--secondary); }
   .reactions { margin-bottom: 4px; display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--secondary); }

@@ -2,6 +2,7 @@
   import { onDestroy } from 'svelte'
   import { grouped, isActive, isTalk, me, others, placeOf, threadOf } from '../lib/chats'
   import { faceOf, idOf, picture } from '../lib/icons'
+  import { files } from '../lib/files.svelte'
   import { store } from '../lib/store.svelte'
   import type { Chat } from '../lib/types'
   import Composer from './Composer.svelte'
@@ -56,7 +57,8 @@
 
 <svelte:window onresize={onlyThis} />
 
-<section class={{ beside, covered: thread && narrow }} aria-label={chat.title}>
+<section class={{ beside, covered: thread && narrow }} aria-label={chat.title} data-takes={isActive(chat) ? chat.id : undefined}>
+  {#if files.over === chat.id}<div class="drop"></div>{/if}
   <header>
     <button class="back round" onclick={() => (store.listing = true)} aria-label="Chats" title="Chats"><Glyph name="back" />{#if store.unread}<i></i>{/if}</button>
     <h1 class="line">{chat.title}</h1>
@@ -74,7 +76,8 @@
   {#if isActive(chat)}<Composer bind:this={composer} {chat} up={() => transcript?.step(0)} out={() => thread ? store.closeThread() : transcript?.step(0)} />
   {:else}<p class="ended">{chat.note ?? 'You’re no longer in this chat.'}</p>{/if}
   {#if built.some(c => store.threads[c.id])}
-    <aside class={{ narrow, off: !thread }} aria-label="Thread">
+    <aside class={{ narrow, off: !thread }} aria-label="Thread" data-takes={thread && isActive(chat) ? placeOf(chat.id, thread) : undefined}>
+      {#if thread && files.over === placeOf(chat.id, thread)}<div class="drop"></div>{/if}
       <div class="panel">
         <header>
           {#if narrow}<button class="round" bind:this={close} onclick={() => store.closeThread()} aria-label="Back to Chat" title="Back to Chat"><Glyph name="back" /></button>{/if}
@@ -112,6 +115,10 @@
   .talk { position: relative; flex: 1; min-height: 0; }
   .alone { height: 100%; display: grid; place-content: center; justify-items: center; gap: 20px; } .alone img { width: 72px; height: 72px; }
   h2 { font-size: calc(18px * var(--chrome)); font-weight: 600; }
+  /* Where files will go when they're let go of. */
+  .drop { position: absolute; z-index: 8; inset: 4px; pointer-events: none; border: 2px solid var(--accent); border-radius: var(--panel); background: color-mix(in srgb, var(--accent), transparent 90%); animation: over var(--quick) ease-out; }
+  .beside > .drop { right: calc(var(--thread) + 4px); } aside > .drop { border-radius: calc(16px * var(--round)); }
+  @keyframes over { from { opacity: 0; } }
   .ended { padding: 14px var(--side); color: var(--secondary); }
   @media (max-width: 640px) { .back { display: grid; } }
   @media (max-width: 420px) { .faces { display: none; } }

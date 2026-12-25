@@ -1,9 +1,12 @@
 <script lang="ts">
   import { others, ownership, placeOf } from '../lib/chats'
   import { faceOf, idOf, picture } from '../lib/icons'
+  import { files } from '../lib/files.svelte'
   import { store } from '../lib/store.svelte'
   import type { Chat } from '../lib/types'
+  import Attach from './Attach.svelte'
   import Glyph from './Glyph.svelte'
+  import Tray from './Tray.svelte'
 
   /** `up` goes to what was said, `out` is what Esc does. */
   let { chat, thread, up, out }: { chat: Chat; thread?: string; up: () => void; out: () => void } = $props()
@@ -65,16 +68,18 @@
   {/if}
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class={['field', { writing: store.watching }]} onclick={focus}>
-    <textarea bind:this={field} rows="1" placeholder={says} aria-label={says} value={text} oninput={() => { store.write(place, field!.value); look() }} onkeydown={key} onkeyup={look} onclick={look} onblur={() => (typed = undefined)}></textarea>
-    <button class="send" disabled={!text.trim()} onpointerdown={e => e.preventDefault()} onclick={() => store.send(thread)} aria-label="Send" title="Send"><Glyph name="send" size={16} /></button>
+  <div class={['field', { writing: store.watching, carries: files.has(place) }]} onclick={focus}>
+    <Tray {place} {focus} />
+    <Attach {place} />
+    <textarea bind:this={field} rows="1" placeholder={says} aria-label={says} value={text} oninput={() => { store.write(place, field!.value); look() }} onpaste={e => files.paste(place, e)} onkeydown={key} onkeyup={look} onclick={look} onblur={() => (typed = undefined)}></textarea>
+    <button class="send" disabled={!text.trim() && !files.has(place)} onpointerdown={e => e.preventDefault()} onclick={() => store.send(thread)} aria-label="Send" title="Send"><Glyph name="send" size={16} /></button>
   </div>
   {#if thread}<label><input type="checkbox" checked={store.also.has(place)} onchange={e => { store.sendAlso(place, e.currentTarget.checked); focus() }} />Also send to chat</label>{/if}
 </footer>
 
 <style>
   footer { position: relative; padding: 4px var(--side) 16px; }
-  .field { display: flex; align-items: flex-end; gap: 8px; padding: 6px 8px 6px 16px; border-radius: var(--pill); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--outline), var(--page) 55%); cursor: text; }
+  .field { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 8px; padding: 6px 8px; border-radius: var(--pill); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--outline), var(--page) 55%); cursor: text; }
   /* The line is only strong while someone writes here. */
   .writing:focus-within { box-shadow: inset 0 0 0 1px var(--outline); }
   textarea { flex: 1; min-width: 0; resize: none; font-size: var(--t-message); line-height: 1.45; padding: calc((30px - 1.45em) / 2) 0; user-select: text; -webkit-user-select: text; scrollbar-width: none; }

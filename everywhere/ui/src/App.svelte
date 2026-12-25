@@ -3,11 +3,13 @@
   import { placeOf } from './lib/chats'
   import { copy } from './lib/hilltop'
   import { wear } from './lib/look'
+  import { files } from './lib/files.svelte'
   import { store } from './lib/store.svelte'
   import Chat from './screens/Chat.svelte'
   import Menu from './screens/Menu.svelte'
   import Join from './screens/Join.svelte'
   import Jump from './screens/Jump.svelte'
+  import Pictures from './screens/Pictures.svelte'
   import Shortcuts from './screens/Shortcuts.svelte'
   import Sidebar from './screens/Sidebar.svelte'
 
@@ -27,8 +29,10 @@
   function key(e: KeyboardEvent) {
     if (e.isComposing) return
     const k = e.key, writing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement
+    if (files.viewing) return
     if (e.ctrlKey && !e.altKey) {
-      if (k === 'k') store.jumping = !store.jumping
+      if (e.shiftKey && k.toLowerCase() === 'a' && store.selection && !joining) files.choose(placeOf(store.selection, store.thread))
+      else if (k === 'k') store.jumping = !store.jumping
       else if (k === 'n') store.startJoining()
       else if (k === 'Tab') store.move(e.shiftKey ? -1 : 1)
       else if (k === '+' || k === '=') store.resize(1)
@@ -66,6 +70,7 @@
     {#if !tight || store.listing}<Sidebar />{/if}
     {#if !tight || !store.listing}<Chat bind:this={chat} chat={store.selected} narrow={over} />{/if}
   {/if}
+  {#if files.viewing}<Pictures />{/if}
   {#if store.jumping}<Jump />{/if}
   {#if store.helping}<Shortcuts />{/if}
   {#if store.menu}{#key store.menu}<Menu menu={store.menu} />{/key}{/if}

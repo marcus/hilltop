@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { linkIn } from '../lib/chats'
+  import { linkIn, placeOf } from '../lib/chats'
+  import { files } from '../lib/files.svelte'
   import { store } from '../lib/store.svelte'
   import Faces from './Faces.svelte'
 
@@ -7,6 +8,7 @@
   let typed = $state(''), choice = $state(0), rows = $state<HTMLElement>()
   const starts = (s: string, t: string) => s.toLowerCase().split(/\s+/).some((_, i, all) => all.slice(i).join(' ').startsWith(t))
   const deeds = [
+    { name: 'Attach Files…', keys: 'Ctrl Shift A', go: () => { if (store.selection) files.choose(placeOf(store.selection, store.thread)) } },
     { name: 'Join with a Link', keys: 'Ctrl N', go: () => store.startJoining() },
     { name: 'Make Text Bigger', keys: 'Ctrl +', go: () => store.resize(1) },
     { name: 'Make Text Smaller', keys: 'Ctrl −', go: () => store.resize(-1) },
