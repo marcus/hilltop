@@ -5,16 +5,18 @@
   import { detailOf, nameOfKind, nameOfShared, type SharedItem, type SharedKind } from '../lib/shared'
   import { shared } from '../lib/shared.svelte'
   import { store } from '../lib/store.svelte'
-  import type { Chat, Message } from '../lib/types'
+  import type { Chat } from '../lib/types'
   import Glyph from './Glyph.svelte'
   import { watched } from './Picture.svelte'
 
   /** Everything shared in the chat, one kind at a time. Pressing something goes to its message. */
-  let { chat, kind = $bindable(), go }: { chat: Chat; kind?: SharedKind; go: (message: Message) => void } = $props()
+  let { chat, kind = $bindable() }: { chat: Chat; kind?: SharedKind } = $props()
   const kinds = $derived(shared.kinds(chat.id)), now = $derived(kind && kinds.includes(kind) ? kind : kinds[0]), items = $derived(now ? shared.lists.get(chat.id)!.parts[now].items : [])
   // The next ones are there before you get to them.
   const near = (i: number) => watched(on => { if (on && now && i >= items.length - 12) void shared.older(now, chat.id) })
   const missing = (i: SharedItem) => !files.shown.has(i.file!.id) && (i.file!.gone || waitsToBeAsked(i.file!) || ['failed', 'gone'].includes(files.states.get(i.file!.id)?.kind ?? ''))
+
+  const go = (i: SharedItem) => void store.go(i.message, nameOfShared(i))
 
   /** What can be done with it without going there. */
   function menu(e: MouseEvent, i: SharedItem) {
@@ -42,11 +44,11 @@
         {const about = $derived(`${nameOfShared(i)}, ${detailOf(i, store.now)}`)}
         {#if now === 'pictures'}
           {const src = $derived(files.shown.get(i.file!.id))}
-          <button class="tile" title={about} aria-label={about} onclick={() => go(i.message)} oncontextmenu={e => menu(e, i)} {@attach near(n)} {@attach watched(on => on ? files.appear(i.file!, i.message) : files.leave(i.file!))}>
+          <button class="tile" title={about} aria-label={about} onclick={() => go(i)} oncontextmenu={e => menu(e, i)} {@attach near(n)} {@attach watched(on => on ? files.appear(i.file!, i.message) : files.leave(i.file!))}>
             {#if src}<img {src} alt="" decoding="async" draggable="false" />{:else if missing(i)}<Glyph name="photo" size={20} />{/if}
           </button>
         {:else}
-          <button class="item" title={i.link?.address ?? i.file!.name} aria-label={about} onclick={() => go(i.message)} oncontextmenu={e => menu(e, i)} {@attach near(n)}>
+          <button class="item" title={i.link?.address ?? i.file!.name} aria-label={about} onclick={() => go(i)} oncontextmenu={e => menu(e, i)} {@attach near(n)}>
             <span class="icon"><Glyph name={i.file ? symbolOf(i.file) : 'link'} /></span>
             <span class="about">{#if i.link}<b class="two">{i.link.words}</b>{:else}<b class="cut"><span class="line">{i.file!.name.slice(0, -8)}</span><span>{i.file!.name.slice(-8)}</span></b>{/if}<small class="two">{detailOf(i, store.now)}</small></span>
           </button>
