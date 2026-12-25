@@ -95,18 +95,18 @@ class Files {
   choose(place: string) { void hilltop.choose().then(paths => { if (paths?.length) this.attach(place, paths) }).catch(() => {}) }
 
   /** Files and pictures go in the tray. Anything else is pasted as words, and then this is false. */
-  paste(place: string, e: ClipboardEvent): boolean {
-    const data = e.clipboardData
-    if (!data) return false
-    const kinds = [...data.types], words = data.getData('text/plain').trim()
+  paste(place: string, data: DataTransfer): boolean {
+    const kinds = [...data.types]
     // WebKit says that there are addresses but not which, when they are files.
-    const files = kinds.includes('text/uri-list') && !data.getData('text/uri-list')
-    // Words win when there are both, because a spreadsheet or a web page copies a picture of itself too. A picture copied in a browser brings its own address along.
-    const isPicture = kinds.includes('Files') && (!words || /^[a-z][a-z0-9+.-]*:\S+$/i.test(words))
-    if (!files && !isPicture) return false
-    e.preventDefault()
-    this.attach(place, hilltop.pasted())
-    return true
+    const files = kinds.includes('text/uri-list') && !data.getData('text/uri-list'), picture = kinds.includes('Files') && noWords(data.getData('text/plain'))
+    if (files || picture) this.attach(place, hilltop.pastedFiles(picture))
+    return files || picture
+  }
+  /** The same from a menu, where the page isn't told what there is. Gives the words, when it's words. */
+  async pasteFrom(place: string): Promise<string> {
+    const words = await hilltop.pasted(), found = await hilltop.pastedFiles(noWords(words)) ?? []
+    this.attach(place, found)
+    return found.length ? '' : words
   }
 
   /** Leaves out what is still on its way into a message box. What is there already stays. */
@@ -222,6 +222,8 @@ class Files {
   }
 }
 
+/** Words win over a picture, because a spreadsheet or a web page copies a picture of itself too. A picture copied in a browser brings its own address along. */
+const noWords = (words: string) => !words.trim() || /^[a-z][a-z0-9+.-]*:\S+$/i.test(words.trim())
 const fraction = (p: Progress) => p.total > 0 ? Math.min(Math.max(p.done / p.total, 0), 1) : 1
 /** Loaded, so that it's there at once when it is drawn. */
 export async function ready(url: string) {

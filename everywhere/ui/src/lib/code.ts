@@ -1,4 +1,4 @@
-// The few parts of code worth telling apart, for any language, and changes to code. As in CodeColors.swift and Diff.swift.
+// The few parts of code worth telling apart, for any language, and changes to code. As in CodeColors.swift, CodeGuess.swift and Diff.swift.
 
 export type Kind = 'comment' | 'string' | 'number' | 'word'
 export interface Part { text: string; kind?: Kind }
@@ -10,6 +10,29 @@ const words = new Set(`func def fn function class struct enum protocol interface
   if else elif unless guard switch case default match when for while loop do repeat until break continue return yield in of is as not and or new delete this self super
   true false True False nil null None undefined void where with lambda pass global nonlocal mut pub extern unsafe some any then fi done esac echo
   SELECT FROM WHERE INSERT INTO UPDATE DELETE CREATE TABLE JOIN LEFT INNER ON GROUP ORDER BY LIMIT AND OR NOT NULL VALUES SET AS`.split(/\s+/))
+
+/** Names people write after the marks that open a block. */
+export const languages = new Set([...plain, ...slashOnly, ...`python py ruby rb bash sh shell zsh console json yaml yml toml xml html sql lua php
+  perl r scala dart elixir haskell hs zig jsx tsx scss graphql dockerfile makefile golang rs objc`.split(/\s+/)])
+
+const starts = ['func ', 'def ', 'class ', 'struct ', 'enum ', 'import ', 'from ', 'const ', 'let ', 'var ', 'return ', 'public ', 'private ', 'static ', 'package ', '#include', '#!', '//', '/*', '}', '</', '<!', 'SELECT ', '$ ']
+function isStrong(line: string): boolean {
+  if (/[{;}([]$|\):$|^[\])]$|^\],$/.test(line)) return true
+  const start = starts.find(s => line.startsWith(s))
+  // "Let", "from" and "import" begin sentences too. Code has some sign of itself after them.
+  return !!start && (!start.endsWith(' ') || start === '$ ' || /[=(){}<>:;*"']/.test(line) || line.split(' ').filter(Boolean).length <= 3)
+}
+/** Tells pasted code from pasted sentences. It would rather miss some code than take someone's words for it. */
+export function isCode(text: string): boolean {
+  const lines = text.split('\n').filter(l => l.trim())
+  if (lines.length < 2 || lines.length > 5000) return false
+  let strong = 0, some = 0
+  for (const source of lines) {
+    const line = source.trim()
+    if (isStrong(line)) { strong++; some++ } else if (/^\s/.test(source) || line.endsWith(',') && /["=():]/.test(line)) some++
+  }
+  return strong > 0 && some * 2 >= lines.length
+}
 
 /** Longer code is drawn plain, so a huge paste costs nothing. */
 export function colored(code: string, language: string): Part[] {

@@ -5,7 +5,7 @@ const parsed = (address: string) => { try { return new URL(address) } catch { re
 /** Only an ordinary web or mail address. Anything else could start something on this computer. */
 export function opens(address: string): boolean {
   const u = parsed(address)
-  return u?.protocol === 'mailto:' || ((u?.protocol === 'https:' || u?.protocol === 'http:') && u.hostname !== '')
+  return u?.protocol === 'mailto:' || (u !== undefined && /^https?:\/\/[^/]/i.test(address.trim()) && u.hostname !== '')
 }
 
 /** What someone typed, as an address. */
@@ -17,6 +17,9 @@ export function addressIn(typed: string): string | undefined {
   const host = parsed('https://' + typed)?.hostname
   return host && (host === 'localhost' || (host.includes('.') && (/[a-z]$/i.test(host) || host.split('.').length === 4))) ? 'https://' + typed : undefined
 }
+
+/** It's nothing but an address, as when a copied link is pasted. */
+export const isAddress = (text: string) => /^[a-z][a-z0-9+.-]*:/i.test(text.trim()) && addressIn(text.trim()) !== undefined
 
 export const shown = (address: string) => address.replace(/^mailto:/, '')
 export const isGitHub = (address: string) => ['github.com', 'www.github.com'].includes(parsed(address)?.hostname ?? '')

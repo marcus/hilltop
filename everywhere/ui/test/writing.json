@@ -1,0 +1,118 @@
+{
+  "about": "Typed this, got that. The Mac app decides (Typing.swift), and both its tests and the Linux app's read this file. A step is a verb and the rest: type goes a key at a time, got is the message as it is sent, shows is the words in the box, and on is what is lit under them.",
+  "Symbols step aside": [
+    ["type The **kart** slides", "got The **kart** slides", "shows The kart slides"],
+    ["type a *b* `c` ~~d~~ _e_ ~f~ __g__ h", "got a *b* `c` ~~d~~ *e* ~~f~~ **g** h", "shows a b c d e f g h"],
+    ["type ***both***", "got ***both***", "shows both"],
+    ["type **bold *both* bold** plain", "got **bold *both* bold** plain"],
+    ["type see [the plan](example.org/plan) now", "got see [the plan](https://example.org/plan) now", "shows see the plan now"],
+    ["type **👩‍👩‍👧 ok**", "got **👩‍👩‍👧 ok**"],
+    ["type **書**", "got **書**"]
+  ],
+  "Ordinary writing stays as it is": [
+    ["type 2 * 3 * 4 snake_case_name a ** b", "got 2 * 3 * 4 snake_case_name a ** b", "on"],
+    ["type `a*b*c` x", "got `a*b*c` x"],
+    ["type `**not bold**` here", "got `not bold` here"],
+    ["type [run](javascript:go) x", "shows [run](javascript:go) x", "on"],
+    ["type don't - stop", "got don't - stop"],
+    ["type ~5 and ~6 kg", "shows ~5 and ~6 kg", "on"],
+    ["type 50% * 2", "got 50% * 2"],
+    ["type #1 first", "got #1 first"],
+    ["type 007. no", "got 007. no"],
+    ["type email robin@example.org, https://example.org/a_b_c", "got email robin@example.org, https://example.org/a_b_c"]
+  ],
+  "Lines": [
+    ["type - one\ntwo\n\nafter", "got - one\n- two\nafter"],
+    ["type 3. three\nfour\n\n\nend", "got 3. three\n4. four\n\nend"],
+    ["type   - deep\nnext", "got   - deep\n  - next"],
+    ["type - **a** b\n- c", "got - **a** b\n- - c"],
+    ["type > said\nmore\n\nme", "got > said\n> more\nme"],
+    ["type ## Plan\nwords", "got ## Plan\nwords"],
+    ["type 2. yes\n\n4. no", "got 2. yes\n4. no"],
+    ["start 1. one\n2. two\n3. three", "after one", "type \nmore", "got 1. one\n2. more\n3. two\n4. three"],
+    ["start 2. yes\n4. no\n7. maybe", "after no", "type \nnever", "got 2. yes\n4. no\n5. never\n7. maybe"],
+    ["start 2. yes\n4. no\n\n1. a\n2. b", "after a", "type \nx", "got 2. yes\n4. no\n\n1. a\n2. x\n3. b"],
+    ["start - one\n- two", "in", "got - one\n  - two", "out", "got - one\n- two"],
+    ["start 1. a\n2. b\n3. c", "after b", "in", "got 1. a\n  1. b\n2. c"],
+    ["start > one\n> two", "type \n", "type \n", "after one", "type \nand", "got > one\n> and\n> two\n"]
+  ],
+  "Code": [
+    ["type ```let a = 1\n**b**", "got ```\nlet a = 1\n**b**\n```"],
+    ["type ```swift\nlet a = 1", "got ```\nlet a = 1\n```"],
+    ["type ```a\n\nb\n\n\nafter", "got ```\na\n\nb\n```\nafter"],
+    ["start ```\na\n```", "down", "type x", "got ```\na\n```\nx"],
+    ["start ```\na\n```", "before a", "up", "type x", "got x\n```\na\n```"],
+    ["start ```\na\n```", "type \n", "on codeBlock"],
+    ["start ```\none\ntwo\n```", "down", "after one", "type \nand", "got ```\none\nand\ntwo\n```\n"],
+    ["type ```", "on codeBlock", "got ", "delete", "on"]
+  ],
+  "Deleting": [
+    ["start - one\n- two", "before two", "delete", "got - one\ntwo", "delete", "got - onetwo"],
+    ["start - one\n- two", "after one", "deleteForward", "got - onetwo"],
+    ["start a\n- b", "delete", "shows a\n", "on bullets", "delete", "shows a\n", "on", "delete", "shows a"],
+    ["start 1. a\n2. b", "all", "type 1 kart, please", "got 1 kart, please"],
+    ["start > said", "all", "delete", "on"],
+    ["start **aa** b", "select aa", "type a", "got **a** b"]
+  ],
+  "Undo gives back what was typed": [
+    ["type **kart**", "undo", "shows **kart**", "got \\*\\*kart\\*\\*", "redo", "got **kart**"],
+    ["type a **b**", "undo", "redo", "type !", "got a **b**!"],
+    ["type - one", "undo", "undo", "shows - ", "got \\- "],
+    ["type > q", "undo", "undo", "shows > ", "redo", "on quote"],
+    ["type ```x", "undo", "on codeBlock", "undo", "shows ```", "on"],
+    ["type the **kart** is", "undo", "shows the kart", "type s", "got the **kart**s"],
+    ["type one two three", "select two", "press bold", "got one **two** three", "undo", "got one two three", "press italic", "got one *two* three"]
+  ],
+  "Buttons": [
+    ["start one two", "select two", "press bold", "got one **two**", "on bold", "press italic", "got one ***two***", "on bold italic", "press bold", "got one *two*"],
+    ["type a ", "press bold", "on bold", "type b", "press bold", "type  c", "got a **b** c"],
+    ["start one\ntwo\nthree", "all", "press numbers", "got 1. one\n2. two\n3. three", "on numbers", "press bullets", "got - one\n- two\n- three", "press quote", "got > one\n> two\n> three", "press code", "got ```\none\ntwo\nthree\n```", "press codeBlock", "got one\ntwo\nthree"],
+    ["press bold", "press bullets", "on bold bullets", "type x", "got - **x**"],
+    ["press bold", "press codeBlock", "on codeBlock", "got ", "type x", "got ```\nx\n```"],
+    ["start 2. yes\n4. no\nmaybe\nnever", "select maybe\nnever", "press numbers", "got 2. yes\n4. no\n5. maybe\n6. never"]
+  ],
+  "Links": [
+    ["start see the plan", "select the plan", "link https://example.org/", "got see [the plan](https://example.org/)", "on link", "type  now", "got see [the plan](https://example.org/) now", "after the", "type x", "got see [thex plan](https://example.org/) now", "link", "got see thex plan now"],
+    ["link https://example.org/a", "got https://example.org/a"],
+    ["start see the plan", "select the plan", "paste https://example.org/plan", "got see [the plan](https://example.org/plan)"]
+  ],
+  "Pasting": [
+    ["paste func drift() {\n    grip = 0.7\n}", "got ```\nfunc drift() {\n    grip = 0.7\n}\n```\n", "type ok", "got ```\nfunc drift() {\n    grip = 0.7\n}\n```\nok", "undo", "undo", "shows func drift() {\n    grip = 0.7\n}", "on", "undo", "shows "],
+    ["type Here: ", "paste func drift() {\n    grip = 0.7\n}", "got Here: \n```\nfunc drift() {\n    grip = 0.7\n}\n```\n"],
+    ["start ```\na\n```", "paste \n**b**", "got ```\na\n**b**\n```"],
+    ["paste Plan:\n- **one**\n- two", "got Plan:\n- **one**\n- two", "shows Plan:\none\ntwo"],
+    ["paste just words", "got just words"],
+    ["type > ", "paste one\ntwo", "got > one\n> two"],
+    ["start - one", "paste  two\nthree", "got - one two\nthree"],
+    ["paste a\r\nb", "got a\nb"],
+    ["paste 2. yes\n4. no\n7. maybe", "got 2. yes\n4. no\n7. maybe"],
+    ["paste 007. Bond", "got 007. Bond"],
+    ["paste - a\n- **b**", "undo", "shows - a\n- **b**"],
+    ["pastePlain **a**\n- b", "shows **a**\n- b", "on"],
+    ["paste kart = {\n    \"top_speed\": 28,\n    \"drift_grip\": 0.55,\n}", "got ```\nkart = {\n    \"top_speed\": 28,\n    \"drift_grip\": 0.55,\n}\n```\n"],
+    ["paste def f(x):\n    return x", "got ```\ndef f(x):\n    return x\n```\n"],
+    ["paste SELECT *\nFROM t\nWHERE a = 1;", "got ```\nSELECT *\nFROM t\nWHERE a = 1;\n```\n"],
+    ["paste Hi Robin,\n\nCan we widen the corner?\nThanks", "got Hi Robin,\n\nCan we widen the corner?\nThanks"],
+    ["paste Let me know.\nFrom now on we use 0.7.", "got Let me know.\nFrom now on we use 0.7."],
+    ["paste import tax goes up on Monday\nso order the parts now", "got import tax goes up on Monday\nso order the parts now"]
+  ],
+  "Drafts come back": [
+    ["start The **kart** and *it* `x`", "got The **kart** and *it* `x`"],
+    ["start - a\n  - b\n1. c", "got - a\n  - b\n1. c"],
+    ["start > q\n> r", "got > q\n> r"],
+    ["start ```\na\n\nb\n```", "got ```\na\n\nb\n```"],
+    ["start a\n\nb", "got a\n\nb"],
+    ["start [site](https://example.org) x", "got [site](https://example.org) x"],
+    ["start ```\na\n```\nafter", "got ```\na\n```\nafter"],
+    ["start ## Plan\nx", "got ## Plan\nx"],
+    ["start | a | b |\n|---|---|\n| 1 | 2 |", "got | a | b |\n|---|---|\n| 1 | 2 |"],
+    ["start a\n", "got a\n"]
+  ],
+  "What was typed is what is read": [
+    ["type use 5` of tape\nand 6` of wire", "got use 5\\` of tape\nand 6\\` of wire", "shows use 5` of tape\nand 6` of wire"],
+    ["type 17:41 [ok] slid_wide\n17:42 [ok] slid_wide", "got 17:41 [ok] slid_wide\n17:42 [ok] slid_wide"],
+    ["type @build_bot what is 2*3*4?\nx", "got @build_bot what is 2\\*3\\*4?\nx"],
+    ["type [grip]: 0.7\nis what we raised", "shows [grip]: 0.7\nis what we raised"],
+    ["press bold", "type Note ", "press bold", "type read 5` in\nand 6`", "got **Note** read 5\\` in\nand 6\\`"]
+  ]
+}

@@ -40,14 +40,21 @@ async function answer<T>(call: Promise<unknown>): Promise<T> {
   return cleaned(out)
 }
 
-export const begin = () => ask<{ look: Look; kept: Partial<Kept> | null; link: string; front: boolean }>('Begin')
+export const begin = () => ask<{ look: Look; kept: Partial<Kept> | null; link: string; front: boolean; version: string }>('Begin')
 /** This computer, as your other devices will list it. */
 export const device = () => ask<{ name: string; kind: string }>('Device')
 export const keep = (kept: Kept) => ask<void>('Keep', JSON.stringify(kept))
 export const quit = () => ask<void>('Quit')
 export const openLink = (address: string) => ask<void>('Open', address)
 export const copy = (text: string) => ask<boolean>('Copy', text)
-export const notify = (chat: string, title: string, text: string) => ask<void>('Notify', chat, title, text)
+/** The words on the clipboard, for Paste in a menu. A page can't look by itself. */
+export const pasted = () => ask<string>('Pasted')
+/** `sound` is empty for none. */
+export const notify = (chat: string, title: string, text: string, sound: string) => ask<void>('Notify', chat, title, text, sound)
+export const play = (sound: string) => ask<void>('Play', sound)
+/** Nothing where Hilltop can't open at login. */
+export const atLogin = () => ask<boolean | null>('AtLogin')
+export const openAtLogin = (on: boolean) => ask<void>('OpenAtLogin', on)
 export const withdraw = (chat: string) => ask<void>('Withdraw', chat)
 
 export const onHeard = (f: (e: Heard) => void) => runtime.Events.On('heard', e => f(cleaned(JSON.parse(e.data as string))))
@@ -66,7 +73,8 @@ async function attempt<T>(name: string, ...args: unknown[]): Promise<T> {
 export interface Seen { url: string; width: number; height: number }
 export interface Over { in: boolean; x: number; y: number; paths?: string[] }
 export const choose = () => ask<string[] | null>('Choose')
-export const pasted = () => ask<string[] | null>('Pasted')
+/** The files on the clipboard, or if `pictures` a picture that is there without one. */
+export const pastedFiles = (pictures: boolean) => ask<string[] | null>('PastedFiles', pictures)
 export const takeIn = (id: string, path: string) => attempt<WaitingFile>('TakeIn', id, path)
 export const letGo = (ids: string[]) => ask<void>('LetGo', ids)
 export const stillWaiting = (files: WaitingFile[]) => ask<WaitingFile[]>('StillWaiting', files)

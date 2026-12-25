@@ -334,8 +334,9 @@ func land(png []byte) string {
 	return path
 }
 
-// Pasted gives the files on the clipboard, or the picture on it as a file.
-func (h *Hilltop) Pasted() []string { return pasted() }
+// PastedFiles gives the files on the clipboard. If there are none, and pictures
+// is set, a picture that is there comes as a file.
+func (h *Hilltop) PastedFiles(pictures bool) []string { return pastedFiles(pictures) }
 
 // Choose opens the file browser. Nothing chosen gives nothing.
 func (h *Hilltop) Choose() []string {

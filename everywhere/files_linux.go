@@ -80,14 +80,18 @@ func filesCame(id C.guint, paths **C.char, n C.int, x, y C.double) {
 //export landed
 func landed(png unsafe.Pointer, n C.int) *C.char { return C.CString(land(C.GoBytes(png, n))) }
 
-func pasted() []string {
+func pastedFiles(pictures bool) []string {
 	came := make(chan []string, 1)
 	handsMu.Lock()
 	count++
 	id := count
 	pastes[id] = came
 	handsMu.Unlock()
-	application.InvokeAsync(func() { C.files_paste(id) })
+	also := 0
+	if pictures {
+		also = 1
+	}
+	application.InvokeAsync(func() { C.files_paste(id, C.gboolean(also)) })
 	select {
 	case all := <-came:
 		return all
@@ -145,7 +149,7 @@ func fileWanted(id C.guint, task unsafe.Pointer) {
 	}()
 }
 
-func open(_ *Hilltop, path string) error {
+func openWith(_ *Hilltop, path string) error {
 	c := exec.Command("xdg-open", path)
 	if err := c.Start(); err != nil {
 		return err

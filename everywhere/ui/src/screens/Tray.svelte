@@ -38,7 +38,7 @@
 
 <style>
   /* More than fit run off under the edge of the box, not short of it. */
-  .tray { --tall: max(64px, calc(44px * var(--chrome))); flex: 0 0 calc(100% + 14px); margin: -5px -7px 0; padding: 13px 15px 8px; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; border-radius: var(--pill) var(--pill) 0 0; cursor: default; }
+  .tray { --tall: max(64px, calc(44px * var(--chrome))); margin: 1px 1px 0; padding: 15px 15px 6px; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; border-radius: calc(23px * var(--round)) calc(23px * var(--round)) 0 0; cursor: default; }
   .waits { position: relative; flex: none; height: var(--tall); animation: rise var(--quick) ease-out; }
   .picture, .file, .adding { height: 100%; overflow: hidden; border-radius: var(--row); background: var(--code); }
   .picture { position: relative; } .picture img { width: 100%; height: 100%; object-fit: cover; }

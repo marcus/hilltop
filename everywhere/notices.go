@@ -26,7 +26,7 @@ func (h *Hilltop) notices() *application.Service {
 }
 
 // Notify shows a chat's latest words. A chat has at most one notification.
-func (h *Hilltop) Notify(chat, title, text string) error {
+func (h *Hilltop) Notify(chat, title, text, sound string) error {
 	if !notifies {
 		return nil
 	}
@@ -34,7 +34,11 @@ func (h *Hilltop) Notify(chat, title, text string) error {
 	h.posted[chat] = true
 	h.mu.Unlock()
 	// The server reads the body as markup. What people write is only words.
-	return notifications.New().SendNotification(notifications.NotificationOptions{ID: chat, Title: title, Body: html.EscapeString(text)})
+	err := notifications.New().SendNotification(notifications.NotificationOptions{ID: chat, Title: title, Body: html.EscapeString(text)})
+	if err == nil && sound != "" && !silenced() {
+		h.Play(sound)
+	}
+	return err
 }
 
 // Withdraw takes a chat's notification away once it has been read, here or on

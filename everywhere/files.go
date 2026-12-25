@@ -230,7 +230,7 @@ func (h *Hilltop) OpenFile(chat, message, file string) Outcome {
 		if slices.Contains(programs, strings.ToLower(filepath.Ext(out))) {
 			out = filepath.Dir(out)
 		}
-		err = open(h, out)
+		err = openWith(h, out)
 	}
 	if err != nil {
 		return Outcome{&Problem{"not_opened", "Nothing here opens this file. Save it to Downloads instead."}}

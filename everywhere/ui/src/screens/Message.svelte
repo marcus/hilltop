@@ -106,7 +106,7 @@
     {/if}
     {#if !thread && (message.replies?.count || message.replies?.failed)}<Summary {chat} replies={message.replies} open={() => store.openThread(threadOf(message))} />{/if}
   </div>
-  {#if over && answer}<button class="answer" title="Reply in Thread" aria-label="Reply in Thread" onpointerdown={e => e.preventDefault()} onclick={answer}><Glyph name="reply" size={16} /></button>{/if}
+  {#if over && answer}<button class="answer" title="Reply in Thread" aria-label="Reply in Thread" onmousedown={e => e.preventDefault()} onclick={answer}><Glyph name="reply" size={16} /></button>{/if}
 </article>
 
 <style>

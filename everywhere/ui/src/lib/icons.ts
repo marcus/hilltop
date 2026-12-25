@@ -78,3 +78,7 @@ export function iconsOf(chat: Chat): Map<string, string> {
 export interface Face { icon: string; kind: Kind; name: string }
 export const faceOf = (chat: Chat, m: Member | Author): Face =>
   ({ icon: iconsOf(chat).get(idOf(m)) ?? m.icon ?? '', kind: m.agent ? 'agent' : 'person', name: m.label })
+
+const hues = ['coral', 'orange', 'yellow', 'green', 'mint', 'teal', 'blue', 'navy', 'violet', 'pink']
+/** Every icon a person can choose, with what to call it. */
+export const birds = drawn.all.filter(i => i.kind === 'person').map(i => ({ name: i.name, says: `${hues[i.hue]} ${i.subject}` }))

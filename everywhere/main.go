@@ -5,11 +5,14 @@ package main
 
 import (
 	"embed"
+	"encoding/json"
+	"fmt"
 	"io/fs"
 	"log"
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/marcus/hilltop/everywhere/look"
@@ -26,6 +29,12 @@ var icon []byte
 // The same on every system, and the name of the .desktop file on Linux.
 const appID = "com.marcusvorwaller.hilltop"
 
+// What it is started with at login, to listen from the bar without a window.
+const inBar = "--in-bar"
+
+// The package says which version it is.
+var version string
+
 // Only in a build that measures.
 var measure func(*application.App, *application.WebviewWindow)
 
@@ -35,6 +44,8 @@ func main() {
 		log.Fatal(err)
 	}
 	h := &Hilltop{link: linkIn(os.Args[1:])}
+	kept, _ := os.ReadFile(h.keepsake())
+	h.appearance = appearanceIn(kept)
 	now := look.Now()
 	var window *application.WebviewWindow
 	come := func() { window.Show(); window.Restore(); window.Focus() }
@@ -51,12 +62,15 @@ func main() {
 			if link := linkIn(second.Args); link != "" {
 				h.send("link", link)
 			}
-			come()
+			if !slices.Contains(second.Args, inBar) {
+				come()
+			}
 		}},
 	})
 	h.app, h.come = app, come
 	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title: "Hilltop", Width: 980, Height: 680, MinWidth: 320, MinHeight: 320, URL: "/", BackgroundColour: behind(now),
+		Title: "Hilltop", Width: 980, Height: 680, MinWidth: 320, MinHeight: 320, URL: "/", BackgroundColour: h.behind(now),
+		Hidden: slices.Contains(os.Args[1:], inBar),
 		// A tile has no title bar. Hyprland moves and closes it.
 		Frameless: now.Theme != "", DefaultContextMenuDisabled: true,
 		Linux: application.LinuxWindow{Icon: icon},
@@ -71,7 +85,7 @@ func main() {
 	// What arrives while it's behind another window, or on a workspace nobody is on, isn't read yet.
 	h.inFront = func() bool { return inFront(window, func(front bool) { h.send("front", front) }) }
 	h.hands = func() { takeAndGive(h, window) }
-	h.recolor = func(l look.Look) { window.SetBackgroundColour(behind(l)) }
+	h.recolor = func(l look.Look) { window.SetBackgroundColour(h.behind(l)) }
 	h.tray(come)
 	if measure != nil {
 		measure(app, window)
@@ -81,18 +95,25 @@ func main() {
 	}
 }
 
+//go:embed ui/src/from-apps/clear-day.json
+var clearDay []byte
+
 // behind is what shows before the first picture is drawn.
-func behind(l look.Look) application.RGBA {
-	var r, g, b uint8
-	if page := l.Colors["page"]; len(page) == 7 {
-		hex := func(s string) uint8 {
-			const digits = "0123456789abcdef"
-			return uint8(strings.IndexByte(digits, s[0])<<4 | strings.IndexByte(digits, s[1]))
+func (h *Hilltop) behind(l look.Look) application.RGBA {
+	h.mu.Lock()
+	appearance := h.appearance
+	h.mu.Unlock()
+	page := l.Colors["page"]
+	if chosen := appearance == "light" || appearance == "dark"; chosen || page == "" {
+		if !chosen {
+			appearance = "light"
 		}
-		r, g, b = hex(page[1:]), hex(page[3:]), hex(page[5:])
-	} else {
-		r, g, b = 255, 255, 255
+		var own map[string]map[string]string
+		json.Unmarshal(clearDay, &own)
+		page = own[appearance]["page"]
 	}
+	var r, g, b uint8
+	fmt.Sscanf(page, "#%02x%02x%02x", &r, &g, &b)
 	return application.NewRGB(r, g, b)
 }
 

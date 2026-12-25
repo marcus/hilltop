@@ -13,10 +13,10 @@ import (
 // page with no window can't do more.
 
 func takeAndGive(*Hilltop, *application.WebviewWindow) {}
-func pasted() []string                                 { return nil }
+func pastedFiles(pictures bool) []string               { return nil }
 func copyFile(string, []byte) bool                     { return false }
 func drag(name, small string, file func() string)      {}
-func open(h *Hilltop, path string) error               { return h.app.Browser.OpenFile(path) }
+func openWith(h *Hilltop, path string) error           { return h.app.Browser.OpenFile(path) }
 
 func downloads() string {
 	home, _ := os.UserHomeDir()

@@ -8,7 +8,7 @@
 
 // MARK: What comes in
 
-typedef struct { guint id; double x, y; GdkClipboard* board; GdkDrop* drop; } Coming;
+typedef struct { guint id; gboolean pictures; double x, y; GdkClipboard* board; GdkDrop* drop; } Coming;
 
 // The files that are on this computer. Hilltop never fetches an address.
 static void give_files(Coming* c, const GValue* value, char* picture) {
@@ -38,6 +38,7 @@ static void got_picture(GObject* from, GAsyncResult* result, gpointer data) {
 	give_files(c, NULL, path);
 }
 static void read_picture(Coming* c) {
+	if (!c->pictures) { give_files(c, NULL, NULL); return; }
 	GdkContentFormats* formats = c->drop ? gdk_drop_get_formats(c->drop) : gdk_clipboard_get_formats(c->board);
 	GdkContentFormats* all = gdk_content_formats_union_deserialize_gtypes(gdk_content_formats_ref(formats));
 	gboolean has = gdk_content_formats_contain_gtype(all, GDK_TYPE_TEXTURE);
@@ -63,9 +64,9 @@ static void read_files(Coming* c) {
 	else gdk_clipboard_read_value_async(c->board, GDK_TYPE_FILE_LIST, G_PRIORITY_DEFAULT, NULL, got_files, c);
 }
 
-void files_paste(guint id) {
+void files_paste(guint id, gboolean pictures) {
 	Coming* c = g_new0(Coming, 1);
-	c->id = id; c->board = gdk_display_get_clipboard(gdk_display_get_default());
+	c->id = id; c->pictures = pictures; c->board = gdk_display_get_clipboard(gdk_display_get_default());
 	read_files(c);
 }
 
@@ -81,7 +82,7 @@ static GdkDragAction over(GtkDropTargetAsync* target, GdkDrop* drop, double x, d
 static void left(GtkDropTargetAsync* target, GdkDrop* drop, gpointer nothing) { filesOver(0, 0, 0); }
 static gboolean dropped(GtkDropTargetAsync* target, GdkDrop* drop, double x, double y, gpointer nothing) {
 	Coming* c = g_new0(Coming, 1);
-	c->drop = g_object_ref(drop); c->x = x; c->y = y;
+	c->drop = g_object_ref(drop); c->pictures = TRUE; c->x = x; c->y = y;
 	read_files(c);
 	return TRUE;
 }

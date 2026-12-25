@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { isActive, placeOf } from './lib/chats'
+  import { canPause, isActive, placeOf } from './lib/chats'
   import { copy } from './lib/hilltop'
   import { wear } from './lib/look'
   import { files } from './lib/files.svelte'
@@ -22,10 +22,10 @@
   import YourSheets from './screens/YourSheets.svelte'
 
   let chat = $state<Chat>()
-  const system = matchMedia('(prefers-color-scheme: dark)'), narrow = matchMedia('(max-width: 640px)'), cramped = matchMedia('(max-width: 839px)')
-  let dark = $state(system.matches), tight = $state(narrow.matches), over = $state(cramped.matches)
-  system.addEventListener('change', e => (dark = e.matches)); narrow.addEventListener('change', e => (tight = e.matches)); cramped.addEventListener('change', e => (over = e.matches))
-  $effect.pre(() => wear(store.look, dark, store.step))
+  const narrow = matchMedia('(max-width: 640px)'), cramped = matchMedia('(max-width: 839px)')
+  let tight = $state(narrow.matches), over = $state(cramped.matches)
+  narrow.addEventListener('change', e => (tight = e.matches)); cramped.addEventListener('change', e => (over = e.matches))
+  $effect.pre(() => wear(store.look, store.dark, store.step))
   void store.begin()
   void you.begin()
 
@@ -38,7 +38,7 @@
 
   function key(e: KeyboardEvent) {
     if (e.isComposing || (you.open && you.key(e))) return
-    const k = e.key, writing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement
+    const k = e.key, writing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement || (e.target as HTMLElement).isContentEditable
     if (files.viewing) return
     if (e.ctrlKey && e.shiftKey && !e.altKey && 'ib'.includes(k.toLowerCase())) people.add(k.toLowerCase() === 'i' ? 'invite' : 'agent')
     else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'a') { if (store.selected && isActive(store.selected) && !store.joining && !store.starting) files.choose(placeOf(store.selected.id, store.thread)) }
@@ -50,6 +50,7 @@
       else if (k === '+' || k === '=') store.resize(1)
       else if (k === '-') store.resize(-1)
       else if (k === '0') store.resize(0)
+      else if (k.toLowerCase() === 'p' && e.shiftKey) { if (store.selected && canPause(store.selected)) void store.pause(store.selected.id, !store.selected.agents_paused) }
       else if (k === ',') you.settings = true
       else if (k === 'q') void store.quit()
       else if (k === '/') store.helping = !store.helping
