@@ -4,7 +4,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
-- Double-clicking **Leave Chat** in Chat Info on the Mac no longer deletes the chat too.
+- Double-clicking **Leave Chat** in Chat Info on the Mac no longer deletes the chat too, and double-clicking **Delete Chat** no longer pauses agents or sends what you were writing in the next chat.
 - Creating an account while your computer is busy no longer ends a chat you’re in, on any device.
 - Signing out on a Mac, iPhone or iPad no longer says the device was removed.
 - If a server can’t send email, a password reset says so. It used to say the server couldn’t be reached.
