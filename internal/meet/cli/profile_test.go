@@ -41,6 +41,7 @@ func TestProfileNameKeepsBuildsApart(t *testing.T) {
 	}
 	// With no home at all, each still has a folder of its own.
 	t.Setenv("HOME", "")
+	t.Setenv("USERPROFILE", "")
 	if got := profileDir(none); got != ".hilltop-apart" {
 		t.Fatalf("named profile without a home is %q", got)
 	}

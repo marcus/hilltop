@@ -8,7 +8,14 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/w32"
+	"golang.org/x/sys/windows"
 )
+
+// Only the program someone just started may bring a window forward. When
+// Hilltop is running already, the new one lets that one do it.
+func init() {
+	windows.NewLazySystemDLL("user32.dll").NewProc("AllowSetForegroundWindow").Call(0xffffffff) // any program
+}
 
 const notifies = true
 

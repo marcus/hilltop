@@ -23,6 +23,10 @@ func TestTheLinkItWasOpenedWith(t *testing.T) {
 
 // A light window that opens on a dark theme would flash, and the other way round.
 func TestWhatShowsBeforeTheFirstPicture(t *testing.T) {
+	system := application.NewRGB(255, 255, 255)
+	if systemDark() {
+		system = application.NewRGB(21, 25, 31)
+	}
 	theme := look.Look{Theme: "x", Dark: true, Colors: map[string]string{"page": "#102030"}}
 	for _, c := range []struct {
 		kept string
@@ -33,7 +37,7 @@ func TestWhatShowsBeforeTheFirstPicture(t *testing.T) {
 		{`{"appearance":"auto"}`, theme, application.NewRGB(16, 32, 48)},
 		{`{"appearance":"light"}`, theme, application.NewRGB(255, 255, 255)},
 		{`{"appearance":"dark"}`, look.Look{}, application.NewRGB(21, 25, 31)},
-		{`{"appearance":"auto"}`, look.Look{}, application.NewRGB(255, 255, 255)},
+		{`{"appearance":"auto"}`, look.Look{}, system},
 	} {
 		h := Hilltop{appearance: appearanceIn([]byte(c.kept))}
 		if got := h.behind(c.look); got != c.want {
