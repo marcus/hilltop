@@ -1,0 +1,37 @@
+/* Sizes are the Mac's, in DESIGN.md. --round comes from the corners of windows here. */
+:root {
+  --side: 20px; --icon: 38px; --gutter: 12px; --header: 56px;
+  --panel: calc(20px * var(--round)); --row: calc(12px * var(--round)); --block: calc(10px * var(--round)); --item: calc(8px * var(--round)); --pill: calc(22px * var(--round));
+  --t-message: calc(14px * var(--text)); --t-heading: calc(15.5px * var(--text)); --t-code: calc(12.5px * var(--text));
+  --t-title: calc(15px * var(--chrome)); --t-screen: calc(26px * var(--chrome)); --t-large: calc(15px * var(--chrome));
+  --t-control: calc(13px * var(--chrome)); --t-second: calc(12px * var(--chrome)); --t-detail: calc(11px * var(--chrome));
+  --quick: 0.16s;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body, #app { height: 100%; }
+body {
+  font: var(--t-control)/1.35 system-ui, sans-serif; color: var(--ink); background: var(--page);
+  overflow: hidden; overscroll-behavior: none; cursor: default; user-select: none; -webkit-user-select: none; -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: inherit; cursor: default; border-radius: var(--item); }
+input, textarea { font: inherit; color: inherit; background: none; border: 0; padding: 0; outline: 0; }
+input::placeholder, textarea::placeholder { color: var(--secondary); opacity: 1; }
+::selection { background: var(--selection); color: var(--selection-ink); }
+:focus { outline: 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input:focus-visible, textarea:focus-visible { outline: 0; }
+img { display: block; -webkit-user-drag: none; }
+code, pre { font-family: ui-monospace, monospace; font-variant-ligatures: none; }
+.line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.round { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: var(--pill); background: var(--control); }
+.round:hover { background: color-mix(in srgb, var(--control), var(--ink) 8%); }
+.round:active, .main:active { transform: scale(0.97); }
+.main { height: 44px; width: 100%; text-align: center; font-size: var(--t-large); font-weight: 600; border-radius: var(--pill); background: var(--button); color: var(--on-button); }
+.main:disabled { background: var(--control); color: var(--secondary); }
+/* Whatever is chosen has a background of its own, and words that can be read on it. */
+.chosen { background: var(--selection); --ink: var(--selection-ink); --secondary: var(--selection-secondary); --accent: var(--selection-accent); color: var(--ink); }
+.floats { background: var(--page); border-radius: var(--row); box-shadow: 0 0 0 1px var(--divider), 0 12px 40px rgb(0 0 0 / 0.28); }
+kbd { font: inherit; font-size: var(--t-detail); color: var(--secondary); white-space: nowrap; }
+@media (max-width: 640px) { :root { --side: 16px; } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }

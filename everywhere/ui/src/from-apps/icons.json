@@ -1,0 +1,1212 @@
+{
+  "all" : [
+    {
+      "hue" : 6,
+      "kind" : "person",
+      "name" : "bird-1",
+      "subject" : "owl",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#8ccbff\"/><path d=\"M26 20 C36 25 64 25 74 20 C80 40 80 54 77 66 C72 92 28 92 23 66 C20 54 20 40 26 20 Z\" fill=\"#fff6e2\"/><path d=\"M23 50 C32 56 36 72 33 84 C23 78 20 64 23 50 Z\" fill=\"#2b66b8\"/><path d=\"M77 50 C68 56 64 72 67 84 C77 78 80 64 77 50 Z\" fill=\"#2b66b8\"/><circle cx=\"38\" cy=\"42\" r=\"13\" fill=\"#2b66b8\"/><circle cx=\"38\" cy=\"42\" r=\"9.5\" fill=\"#fffbf0\"/><circle cx=\"38\" cy=\"42\" r=\"5\" fill=\"#18263b\"/><circle cx=\"62\" cy=\"42\" r=\"13\" fill=\"#2b66b8\"/><circle cx=\"62\" cy=\"42\" r=\"9.5\" fill=\"#fffbf0\"/><circle cx=\"62\" cy=\"42\" r=\"5\" fill=\"#18263b\"/><path d=\"M46 51 L54 51 L50 59 Z\" fill=\"#f07a2c\"/><path d=\"M46 51 L54 51 L50 59 Z\" fill=\"none\" stroke=\"#f07a2c\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 0,
+      "kind" : "person",
+      "name" : "bird-2",
+      "subject" : "songbird",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffa38f\"/><path d=\"M46 76 L44 90 M57 76 L57 90\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M32 54 L9 37 L14 62 Z\" fill=\"#3d1c5e\"/><path d=\"M32 54 L9 37 L14 62 Z\" fill=\"none\" stroke=\"#3d1c5e\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M76 38 L92 45 L76 51 Z\" fill=\"#ffe08a\"/><path d=\"M76 38 L92 45 L76 51 Z\" fill=\"none\" stroke=\"#ffe08a\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"54\" cy=\"52\" r=\"27\" fill=\"#5b2e83\"/><path d=\"M30 50 C42 44 58 50 58 62 C50 74 32 70 30 50 Z\" fill=\"#3d1c5e\"/><circle cx=\"68\" cy=\"43\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"68.83\" cy=\"43\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 4,
+      "kind" : "person",
+      "name" : "bird-3",
+      "subject" : "duck",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#a5e3cc\"/><path d=\"M70 33 L92 37 L90 43 L70 43 Z\" fill=\"#ffa62b\"/><path d=\"M70 33 L92 37 L90 43 L70 43 Z\" fill=\"none\" stroke=\"#ffa62b\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"61\" cy=\"34\" r=\"16\" fill=\"#d8452f\"/><path d=\"M12 48 C24 58 38 56 47 46 L74 40 C84 58 80 82 50 82 C26 82 12 70 12 48 Z\" fill=\"#d8452f\"/><path d=\"M28 60 C42 54 58 56 64 62 C58 76 34 76 28 60 Z\" fill=\"#93261c\"/><circle cx=\"66\" cy=\"31\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"66.83\" cy=\"31\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 8,
+      "kind" : "person",
+      "name" : "bird-4",
+      "subject" : "swallow",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#c9bbff\"/><path d=\"M44 54 C38 38 28 24 10 16 C12 36 22 52 38 62 Z\" fill=\"#ee8a3c\"/><path d=\"M34 62 L6 62 L22 70 L10 86 L42 74 Z\" fill=\"#ee8a3c\"/><path d=\"M26 68 C34 48 54 38 74 38 C88 42 86 62 70 70 C54 78 38 76 26 68 Z\" fill=\"#fff3c9\"/><path d=\"M62 56 C62 36 54 18 38 6 C32 28 36 48 50 62 Z\" fill=\"#ee8a3c\"/><path d=\"M84 46 L96 51 L84 55 Z\" fill=\"#e8622c\"/><path d=\"M84 46 L96 51 L84 55 Z\" fill=\"none\" stroke=\"#e8622c\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"74\" cy=\"50\" r=\"13\" fill=\"#fff3c9\"/><circle cx=\"77\" cy=\"48\" r=\"5\" fill=\"#fffbf0\"/><circle cx=\"77.75\" cy=\"48\" r=\"2.9\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 2,
+      "kind" : "person",
+      "name" : "bird-5",
+      "subject" : "heron",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffd45c\"/><path d=\"M40 74 L40 94 M50 74 L50 94\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M14 66 C24 46 52 46 64 56 C62 76 34 84 14 66 Z\" fill=\"#2458a6\"/><path d=\"M14 66 C26 56 42 56 50 62 C42 74 26 74 14 66 Z\" fill=\"#16396f\"/><path d=\"M57 60 C70 50 46 40 56 26\" fill=\"none\" stroke=\"#2458a6\" stroke-width=\"11\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M64 19 L93 28 L64 29 Z\" fill=\"#c8402f\"/><path d=\"M64 19 L93 28 L64 29 Z\" fill=\"none\" stroke=\"#c8402f\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"58\" cy=\"24\" r=\"10.5\" fill=\"#2458a6\"/><circle cx=\"61\" cy=\"22\" r=\"4.4\" fill=\"#fffbf0\"/><circle cx=\"61.66\" cy=\"22\" r=\"2.55\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 5,
+      "kind" : "person",
+      "name" : "bird-6",
+      "subject" : "toucan",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#6fd0d2\"/><path d=\"M54 22 C76 12 96 26 92 50 C84 42 70 42 56 44 Z\" fill=\"#e8622c\"/><path d=\"M92 50 C94 42 92 34 88 29 C84 32 82 38 83 43 Z\" fill=\"#18263b\"/><path d=\"M58 18 C36 12 22 30 24 54 C25 70 22 80 16 92 L34 90 C56 88 66 70 62 44 Z\" fill=\"#fffbf0\"/><path d=\"M24 50 C40 50 46 66 34 88 L16 92 C22 80 25 70 24 50 Z\" fill=\"#24478f\"/><circle cx=\"50\" cy=\"32\" r=\"6.5\" fill=\"#fffbf0\"/><circle cx=\"50.98\" cy=\"32\" r=\"3.77\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 9,
+      "kind" : "person",
+      "name" : "bird-7",
+      "subject" : "penguin",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffb3cf\"/><ellipse cx=\"40\" cy=\"89\" rx=\"9\" ry=\"4.5\" fill=\"#ffa62b\"/><ellipse cx=\"60\" cy=\"89\" rx=\"9\" ry=\"4.5\" fill=\"#ffa62b\"/><ellipse cx=\"24\" cy=\"58\" rx=\"6\" ry=\"18\" fill=\"#2f86e0\" transform=\"rotate(18 24 58)\"/><ellipse cx=\"76\" cy=\"58\" rx=\"6\" ry=\"18\" fill=\"#2f86e0\" transform=\"rotate(-18 76 58)\"/><path d=\"M50 12 C68 12 73 28 74 50 C76 78 70 88 50 88 C30 88 24 78 26 50 C27 28 32 12 50 12 Z\" fill=\"#2f86e0\"/><path d=\"M50 40 C44 26 32 30 34 44 C30 72 36 82 50 82 C64 82 70 72 66 44 C68 30 56 26 50 40 Z\" fill=\"#253a66\"/><circle cx=\"41\" cy=\"40\" r=\"3.6\" fill=\"#18263b\"/><circle cx=\"59\" cy=\"40\" r=\"3.6\" fill=\"#18263b\"/><path d=\"M45 46 L55 46 L50 53 Z\" fill=\"#ffa62b\"/><path d=\"M45 46 L55 46 L50 53 Z\" fill=\"none\" stroke=\"#ffa62b\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 3,
+      "kind" : "person",
+      "name" : "bird-8",
+      "subject" : "crested",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#b9de8a\"/><path d=\"M68 42 L86 48 L70 56 Z\" fill=\"#e8622c\"/><path d=\"M68 42 L86 48 L70 56 Z\" fill=\"none\" stroke=\"#e8622c\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M44 34 L27 15 L48 20 L62 26 Z\" fill=\"#c8502f\"/><path d=\"M44 34 L27 15 L48 20 L62 26 Z\" fill=\"none\" stroke=\"#c8502f\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M52 22 C72 22 80 38 76 54 C74 74 66 88 46 92 L18 96 C26 84 26 72 28 54 C29 36 38 22 52 22 Z\" fill=\"#fffbf0\"/><path d=\"M28 56 C44 54 52 66 44 82 C36 92 26 92 18 96 C26 84 26 72 28 56 Z\" fill=\"#c8502f\"/><circle cx=\"62\" cy=\"42\" r=\"6\" fill=\"#fffbf0\"/><circle cx=\"62.9\" cy=\"42\" r=\"3.48\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 1,
+      "kind" : "person",
+      "name" : "bird-9",
+      "subject" : "rooster",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffb76b\"/><path d=\"M28 62 C14 56 8 42 12 24 M32 58 C22 50 19 38 23 24 M36 54 C30 46 29 38 33 30\" fill=\"none\" stroke=\"#1f3b66\" stroke-width=\"8.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M44 80 L44 94 M56 80 L56 94\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"55\" cy=\"18\" r=\"6\" fill=\"#e0392f\"/><circle cx=\"64\" cy=\"14\" r=\"7\" fill=\"#e0392f\"/><circle cx=\"73\" cy=\"18\" r=\"6\" fill=\"#e0392f\"/><path d=\"M50 32 C50 20 78 20 78 34 C80 48 84 58 78 70 C70 84 38 86 28 70 C22 60 26 50 32 52 C44 54 50 46 50 32 Z\" fill=\"#fffbf0\"/><path d=\"M34 62 C44 56 58 58 62 64 C56 78 38 76 34 62 Z\" fill=\"#1f3b66\"/><path d=\"M78 30 L91 35 L78 40 Z\" fill=\"#d9482b\"/><path d=\"M78 30 L91 35 L78 40 Z\" fill=\"none\" stroke=\"#d9482b\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><ellipse cx=\"78\" cy=\"47\" rx=\"4\" ry=\"6\" fill=\"#e0392f\"/><circle cx=\"68\" cy=\"32\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"68.83\" cy=\"32\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 6,
+      "kind" : "person",
+      "name" : "bird-10",
+      "subject" : "puffin",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#8ccbff\"/><ellipse cx=\"44\" cy=\"93\" rx=\"9\" ry=\"4\" fill=\"#ffc94a\"/><ellipse cx=\"60\" cy=\"93\" rx=\"9\" ry=\"4\" fill=\"#ffc94a\"/><path d=\"M48 12 C66 12 74 24 74 38 C80 56 78 90 50 91 C24 90 20 60 28 40 C30 22 36 12 48 12 Z\" fill=\"#d9a15c\"/><path d=\"M62 48 C76 58 74 86 54 87 C44 84 44 60 62 48 Z\" fill=\"#fffbf0\"/><ellipse cx=\"58\" cy=\"34\" rx=\"15\" ry=\"14\" fill=\"#fffbf0\"/><path d=\"M68 22 C84 20 95 32 94 44 C84 50 74 48 66 46 Z\" fill=\"#ffc94a\"/><path d=\"M77 25 L75 46\" fill=\"none\" stroke=\"#2b4a78\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"56\" cy=\"33\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"56.83\" cy=\"33\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 0,
+      "kind" : "person",
+      "name" : "bird-11",
+      "subject" : "hummingbird",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffa38f\"/><path d=\"M72 34 L96 24\" fill=\"none\" stroke=\"#9e2f4b\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M40 66 L16 92 L34 90 L48 74 Z\" fill=\"#9e2f4b\"/><path d=\"M54 24 C70 22 78 34 72 46 C66 64 52 78 34 76 C32 58 38 46 46 38 Z\" fill=\"#fffbf0\"/><path d=\"M56 58 C50 38 34 18 8 12 C10 34 26 54 50 66 Z\" fill=\"#9e2f4b\"/><circle cx=\"65\" cy=\"34\" r=\"5\" fill=\"#fffbf0\"/><circle cx=\"65.75\" cy=\"34\" r=\"2.9\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 4,
+      "kind" : "person",
+      "name" : "bird-12",
+      "subject" : "owl",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#a5e3cc\"/><path d=\"M26 20 C36 25 64 25 74 20 C80 40 80 54 77 66 C72 92 28 92 23 66 C20 54 20 40 26 20 Z\" fill=\"#fffbf0\"/><path d=\"M23 50 C32 56 36 72 33 84 C23 78 20 64 23 50 Z\" fill=\"#5b4fc0\"/><path d=\"M77 50 C68 56 64 72 67 84 C77 78 80 64 77 50 Z\" fill=\"#5b4fc0\"/><circle cx=\"38\" cy=\"42\" r=\"13\" fill=\"#5b4fc0\"/><circle cx=\"38\" cy=\"42\" r=\"9.5\" fill=\"#fffbf0\"/><circle cx=\"38\" cy=\"42\" r=\"5\" fill=\"#18263b\"/><circle cx=\"62\" cy=\"42\" r=\"13\" fill=\"#5b4fc0\"/><circle cx=\"62\" cy=\"42\" r=\"9.5\" fill=\"#fffbf0\"/><circle cx=\"62\" cy=\"42\" r=\"5\" fill=\"#18263b\"/><path d=\"M46 51 L54 51 L50 59 Z\" fill=\"#f07a2c\"/><path d=\"M46 51 L54 51 L50 59 Z\" fill=\"none\" stroke=\"#f07a2c\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 8,
+      "kind" : "person",
+      "name" : "bird-13",
+      "subject" : "songbird",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#c9bbff\"/><path d=\"M46 76 L44 90 M57 76 L57 90\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M32 54 L9 37 L14 62 Z\" fill=\"#8f2450\"/><path d=\"M32 54 L9 37 L14 62 Z\" fill=\"none\" stroke=\"#8f2450\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M76 38 L92 45 L76 51 Z\" fill=\"#ffa62b\"/><path d=\"M76 38 L92 45 L76 51 Z\" fill=\"none\" stroke=\"#ffa62b\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"54\" cy=\"52\" r=\"27\" fill=\"#d93f72\"/><path d=\"M30 50 C42 44 58 50 58 62 C50 74 32 70 30 50 Z\" fill=\"#8f2450\"/><circle cx=\"68\" cy=\"43\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"68.83\" cy=\"43\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 2,
+      "kind" : "person",
+      "name" : "bird-14",
+      "subject" : "duck",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffd45c\"/><path d=\"M70 33 L92 37 L90 43 L70 43 Z\" fill=\"#fff0c2\"/><path d=\"M70 33 L92 37 L90 43 L70 43 Z\" fill=\"none\" stroke=\"#fff0c2\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"61\" cy=\"34\" r=\"16\" fill=\"#c4552f\"/><path d=\"M12 48 C24 58 38 56 47 46 L74 40 C84 58 80 82 50 82 C26 82 12 70 12 48 Z\" fill=\"#c4552f\"/><path d=\"M28 60 C42 54 58 56 64 62 C58 76 34 76 28 60 Z\" fill=\"#7c2f1e\"/><circle cx=\"66\" cy=\"31\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"66.83\" cy=\"31\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 5,
+      "kind" : "person",
+      "name" : "bird-15",
+      "subject" : "swallow",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#6fd0d2\"/><path d=\"M44 54 C38 38 28 24 10 16 C12 36 22 52 38 62 Z\" fill=\"#7e1f40\"/><path d=\"M34 62 L6 62 L22 70 L10 86 L42 74 Z\" fill=\"#7e1f40\"/><path d=\"M26 68 C34 48 54 38 74 38 C88 42 86 62 70 70 C54 78 38 76 26 68 Z\" fill=\"#c23a63\"/><path d=\"M62 56 C62 36 54 18 38 6 C32 28 36 48 50 62 Z\" fill=\"#7e1f40\"/><path d=\"M84 46 L96 51 L84 55 Z\" fill=\"#ffd45c\"/><path d=\"M84 46 L96 51 L84 55 Z\" fill=\"none\" stroke=\"#ffd45c\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"74\" cy=\"50\" r=\"13\" fill=\"#c23a63\"/><circle cx=\"77\" cy=\"48\" r=\"5\" fill=\"#fffbf0\"/><circle cx=\"77.75\" cy=\"48\" r=\"2.9\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 9,
+      "kind" : "person",
+      "name" : "bird-16",
+      "subject" : "heron",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffb3cf\"/><path d=\"M40 74 L40 94 M50 74 L50 94\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M14 66 C24 46 52 46 64 56 C62 76 34 84 14 66 Z\" fill=\"#1b8a80\"/><path d=\"M14 66 C26 56 42 56 50 62 C42 74 26 74 14 66 Z\" fill=\"#0f5c5a\"/><path d=\"M57 60 C70 50 46 40 56 26\" fill=\"none\" stroke=\"#1b8a80\" stroke-width=\"11\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M64 19 L93 28 L64 29 Z\" fill=\"#ffa62b\"/><path d=\"M64 19 L93 28 L64 29 Z\" fill=\"none\" stroke=\"#ffa62b\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"58\" cy=\"24\" r=\"10.5\" fill=\"#1b8a80\"/><circle cx=\"61\" cy=\"22\" r=\"4.4\" fill=\"#fffbf0\"/><circle cx=\"61.66\" cy=\"22\" r=\"2.55\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 3,
+      "kind" : "person",
+      "name" : "bird-17",
+      "subject" : "toucan",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#b9de8a\"/><path d=\"M54 22 C76 12 96 26 92 50 C84 42 70 42 56 44 Z\" fill=\"#ffc94a\"/><path d=\"M92 50 C94 42 92 34 88 29 C84 32 82 38 83 43 Z\" fill=\"#18263b\"/><path d=\"M58 18 C36 12 22 30 24 54 C25 70 22 80 16 92 L34 90 C56 88 66 70 62 44 Z\" fill=\"#37418c\"/><path d=\"M24 50 C40 50 46 66 34 88 L16 92 C22 80 25 70 24 50 Z\" fill=\"#232b63\"/><circle cx=\"50\" cy=\"32\" r=\"6.5\" fill=\"#fffbf0\"/><circle cx=\"50.98\" cy=\"32\" r=\"3.77\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 1,
+      "kind" : "person",
+      "name" : "bird-18",
+      "subject" : "penguin",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffb76b\"/><ellipse cx=\"40\" cy=\"89\" rx=\"9\" ry=\"4.5\" fill=\"#fff0c2\"/><ellipse cx=\"60\" cy=\"89\" rx=\"9\" ry=\"4.5\" fill=\"#fff0c2\"/><ellipse cx=\"24\" cy=\"58\" rx=\"6\" ry=\"18\" fill=\"#124866\" transform=\"rotate(18 24 58)\"/><ellipse cx=\"76\" cy=\"58\" rx=\"6\" ry=\"18\" fill=\"#124866\" transform=\"rotate(-18 76 58)\"/><path d=\"M50 12 C68 12 73 28 74 50 C76 78 70 88 50 88 C30 88 24 78 26 50 C27 28 32 12 50 12 Z\" fill=\"#124866\"/><path d=\"M50 40 C44 26 32 30 34 44 C30 72 36 82 50 82 C64 82 70 72 66 44 C68 30 56 26 50 40 Z\" fill=\"#1e6f9e\"/><circle cx=\"41\" cy=\"40\" r=\"3.6\" fill=\"#18263b\"/><circle cx=\"59\" cy=\"40\" r=\"3.6\" fill=\"#18263b\"/><path d=\"M45 46 L55 46 L50 53 Z\" fill=\"#fff0c2\"/><path d=\"M45 46 L55 46 L50 53 Z\" fill=\"none\" stroke=\"#fff0c2\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 6,
+      "kind" : "person",
+      "name" : "bird-19",
+      "subject" : "crested",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#8ccbff\"/><path d=\"M68 42 L86 48 L70 56 Z\" fill=\"#f07a2c\"/><path d=\"M68 42 L86 48 L70 56 Z\" fill=\"none\" stroke=\"#f07a2c\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M44 34 L27 15 L48 20 L62 26 Z\" fill=\"#2b66b8\"/><path d=\"M44 34 L27 15 L48 20 L62 26 Z\" fill=\"none\" stroke=\"#2b66b8\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M52 22 C72 22 80 38 76 54 C74 74 66 88 46 92 L18 96 C26 84 26 72 28 54 C29 36 38 22 52 22 Z\" fill=\"#fff6e2\"/><path d=\"M28 56 C44 54 52 66 44 82 C36 92 26 92 18 96 C26 84 26 72 28 56 Z\" fill=\"#2b66b8\"/><circle cx=\"62\" cy=\"42\" r=\"6\" fill=\"#fffbf0\"/><circle cx=\"62.9\" cy=\"42\" r=\"3.48\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 0,
+      "kind" : "person",
+      "name" : "bird-20",
+      "subject" : "rooster",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffa38f\"/><path d=\"M28 62 C14 56 8 42 12 24 M32 58 C22 50 19 38 23 24 M36 54 C30 46 29 38 33 30\" fill=\"none\" stroke=\"#3d1c5e\" stroke-width=\"8.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M44 80 L44 94 M56 80 L56 94\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"55\" cy=\"18\" r=\"6\" fill=\"#e0392f\"/><circle cx=\"64\" cy=\"14\" r=\"7\" fill=\"#e0392f\"/><circle cx=\"73\" cy=\"18\" r=\"6\" fill=\"#e0392f\"/><path d=\"M50 32 C50 20 78 20 78 34 C80 48 84 58 78 70 C70 84 38 86 28 70 C22 60 26 50 32 52 C44 54 50 46 50 32 Z\" fill=\"#5b2e83\"/><path d=\"M34 62 C44 56 58 58 62 64 C56 78 38 76 34 62 Z\" fill=\"#3d1c5e\"/><path d=\"M78 30 L91 35 L78 40 Z\" fill=\"#ffe08a\"/><path d=\"M78 30 L91 35 L78 40 Z\" fill=\"none\" stroke=\"#ffe08a\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><ellipse cx=\"78\" cy=\"47\" rx=\"4\" ry=\"6\" fill=\"#e0392f\"/><circle cx=\"68\" cy=\"32\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"68.83\" cy=\"32\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 4,
+      "kind" : "person",
+      "name" : "bird-21",
+      "subject" : "puffin",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#a5e3cc\"/><ellipse cx=\"44\" cy=\"93\" rx=\"9\" ry=\"4\" fill=\"#ffa62b\"/><ellipse cx=\"60\" cy=\"93\" rx=\"9\" ry=\"4\" fill=\"#ffa62b\"/><path d=\"M48 12 C66 12 74 24 74 38 C80 56 78 90 50 91 C24 90 20 60 28 40 C30 22 36 12 48 12 Z\" fill=\"#93261c\"/><path d=\"M62 48 C76 58 74 86 54 87 C44 84 44 60 62 48 Z\" fill=\"#fffbf0\"/><ellipse cx=\"58\" cy=\"34\" rx=\"15\" ry=\"14\" fill=\"#fffbf0\"/><path d=\"M68 22 C84 20 95 32 94 44 C84 50 74 48 66 46 Z\" fill=\"#ffa62b\"/><path d=\"M77 25 L75 46\" fill=\"none\" stroke=\"#2b4a78\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"56\" cy=\"33\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"56.83\" cy=\"33\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 8,
+      "kind" : "person",
+      "name" : "bird-22",
+      "subject" : "hummingbird",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#c9bbff\"/><path d=\"M72 34 L96 24\" fill=\"none\" stroke=\"#e8622c\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M40 66 L16 92 L34 90 L48 74 Z\" fill=\"#ee8a3c\"/><path d=\"M54 24 C70 22 78 34 72 46 C66 64 52 78 34 76 C32 58 38 46 46 38 Z\" fill=\"#fff3c9\"/><path d=\"M56 58 C50 38 34 18 8 12 C10 34 26 54 50 66 Z\" fill=\"#ee8a3c\"/><circle cx=\"65\" cy=\"34\" r=\"5\" fill=\"#fffbf0\"/><circle cx=\"65.75\" cy=\"34\" r=\"2.9\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 2,
+      "kind" : "person",
+      "name" : "bird-23",
+      "subject" : "owl",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffd45c\"/><path d=\"M26 20 C36 25 64 25 74 20 C80 40 80 54 77 66 C72 92 28 92 23 66 C20 54 20 40 26 20 Z\" fill=\"#2458a6\"/><path d=\"M23 50 C32 56 36 72 33 84 C23 78 20 64 23 50 Z\" fill=\"#16396f\"/><path d=\"M77 50 C68 56 64 72 67 84 C77 78 80 64 77 50 Z\" fill=\"#16396f\"/><circle cx=\"38\" cy=\"42\" r=\"13\" fill=\"#16396f\"/><circle cx=\"38\" cy=\"42\" r=\"9.5\" fill=\"#fffbf0\"/><circle cx=\"38\" cy=\"42\" r=\"5\" fill=\"#18263b\"/><circle cx=\"62\" cy=\"42\" r=\"13\" fill=\"#16396f\"/><circle cx=\"62\" cy=\"42\" r=\"9.5\" fill=\"#fffbf0\"/><circle cx=\"62\" cy=\"42\" r=\"5\" fill=\"#18263b\"/><path d=\"M46 51 L54 51 L50 59 Z\" fill=\"#c8402f\"/><path d=\"M46 51 L54 51 L50 59 Z\" fill=\"none\" stroke=\"#c8402f\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 5,
+      "kind" : "person",
+      "name" : "bird-24",
+      "subject" : "songbird",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#6fd0d2\"/><path d=\"M46 76 L44 90 M57 76 L57 90\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M32 54 L9 37 L14 62 Z\" fill=\"#24478f\"/><path d=\"M32 54 L9 37 L14 62 Z\" fill=\"none\" stroke=\"#24478f\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M76 38 L92 45 L76 51 Z\" fill=\"#e8622c\"/><path d=\"M76 38 L92 45 L76 51 Z\" fill=\"none\" stroke=\"#e8622c\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"54\" cy=\"52\" r=\"27\" fill=\"#fffbf0\"/><path d=\"M30 50 C42 44 58 50 58 62 C50 74 32 70 30 50 Z\" fill=\"#24478f\"/><circle cx=\"68\" cy=\"43\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"68.83\" cy=\"43\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 9,
+      "kind" : "person",
+      "name" : "bird-25",
+      "subject" : "duck",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffb3cf\"/><path d=\"M70 33 L92 37 L90 43 L70 43 Z\" fill=\"#ffa62b\"/><path d=\"M70 33 L92 37 L90 43 L70 43 Z\" fill=\"none\" stroke=\"#ffa62b\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"61\" cy=\"34\" r=\"16\" fill=\"#253a66\"/><path d=\"M12 48 C24 58 38 56 47 46 L74 40 C84 58 80 82 50 82 C26 82 12 70 12 48 Z\" fill=\"#253a66\"/><path d=\"M28 60 C42 54 58 56 64 62 C58 76 34 76 28 60 Z\" fill=\"#2f86e0\"/><circle cx=\"66\" cy=\"31\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"66.83\" cy=\"31\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 3,
+      "kind" : "person",
+      "name" : "bird-26",
+      "subject" : "swallow",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#b9de8a\"/><path d=\"M44 54 C38 38 28 24 10 16 C12 36 22 52 38 62 Z\" fill=\"#c8502f\"/><path d=\"M34 62 L6 62 L22 70 L10 86 L42 74 Z\" fill=\"#c8502f\"/><path d=\"M26 68 C34 48 54 38 74 38 C88 42 86 62 70 70 C54 78 38 76 26 68 Z\" fill=\"#fffbf0\"/><path d=\"M62 56 C62 36 54 18 38 6 C32 28 36 48 50 62 Z\" fill=\"#c8502f\"/><path d=\"M84 46 L96 51 L84 55 Z\" fill=\"#e8622c\"/><path d=\"M84 46 L96 51 L84 55 Z\" fill=\"none\" stroke=\"#e8622c\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"74\" cy=\"50\" r=\"13\" fill=\"#fffbf0\"/><circle cx=\"77\" cy=\"48\" r=\"5\" fill=\"#fffbf0\"/><circle cx=\"77.75\" cy=\"48\" r=\"2.9\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 1,
+      "kind" : "person",
+      "name" : "bird-27",
+      "subject" : "heron",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffb76b\"/><path d=\"M40 74 L40 94 M50 74 L50 94\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M14 66 C24 46 52 46 64 56 C62 76 34 84 14 66 Z\" fill=\"#fffbf0\"/><path d=\"M14 66 C26 56 42 56 50 62 C42 74 26 74 14 66 Z\" fill=\"#1f3b66\"/><path d=\"M57 60 C70 50 46 40 56 26\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"11\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M64 19 L93 28 L64 29 Z\" fill=\"#d9482b\"/><path d=\"M64 19 L93 28 L64 29 Z\" fill=\"none\" stroke=\"#d9482b\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"58\" cy=\"24\" r=\"10.5\" fill=\"#fffbf0\"/><circle cx=\"61\" cy=\"22\" r=\"4.4\" fill=\"#fffbf0\"/><circle cx=\"61.66\" cy=\"22\" r=\"2.55\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 6,
+      "kind" : "person",
+      "name" : "bird-28",
+      "subject" : "toucan",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#8ccbff\"/><path d=\"M54 22 C76 12 96 26 92 50 C84 42 70 42 56 44 Z\" fill=\"#ffc94a\"/><path d=\"M92 50 C94 42 92 34 88 29 C84 32 82 38 83 43 Z\" fill=\"#18263b\"/><path d=\"M58 18 C36 12 22 30 24 54 C25 70 22 80 16 92 L34 90 C56 88 66 70 62 44 Z\" fill=\"#1f7a5c\"/><path d=\"M24 50 C40 50 46 66 34 88 L16 92 C22 80 25 70 24 50 Z\" fill=\"#d9a15c\"/><circle cx=\"50\" cy=\"32\" r=\"6.5\" fill=\"#fffbf0\"/><circle cx=\"50.98\" cy=\"32\" r=\"3.77\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 0,
+      "kind" : "person",
+      "name" : "bird-29",
+      "subject" : "penguin",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffa38f\"/><ellipse cx=\"40\" cy=\"89\" rx=\"9\" ry=\"4.5\" fill=\"#9e2f4b\"/><ellipse cx=\"60\" cy=\"89\" rx=\"9\" ry=\"4.5\" fill=\"#9e2f4b\"/><ellipse cx=\"24\" cy=\"58\" rx=\"6\" ry=\"18\" fill=\"#9e2f4b\" transform=\"rotate(18 24 58)\"/><ellipse cx=\"76\" cy=\"58\" rx=\"6\" ry=\"18\" fill=\"#9e2f4b\" transform=\"rotate(-18 76 58)\"/><path d=\"M50 12 C68 12 73 28 74 50 C76 78 70 88 50 88 C30 88 24 78 26 50 C27 28 32 12 50 12 Z\" fill=\"#9e2f4b\"/><path d=\"M50 40 C44 26 32 30 34 44 C30 72 36 82 50 82 C64 82 70 72 66 44 C68 30 56 26 50 40 Z\" fill=\"#fffbf0\"/><circle cx=\"41\" cy=\"40\" r=\"3.6\" fill=\"#18263b\"/><circle cx=\"59\" cy=\"40\" r=\"3.6\" fill=\"#18263b\"/><path d=\"M45 46 L55 46 L50 53 Z\" fill=\"#9e2f4b\"/><path d=\"M45 46 L55 46 L50 53 Z\" fill=\"none\" stroke=\"#9e2f4b\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 4,
+      "kind" : "person",
+      "name" : "bird-30",
+      "subject" : "crested",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#a5e3cc\"/><path d=\"M68 42 L86 48 L70 56 Z\" fill=\"#f07a2c\"/><path d=\"M68 42 L86 48 L70 56 Z\" fill=\"none\" stroke=\"#f07a2c\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M44 34 L27 15 L48 20 L62 26 Z\" fill=\"#5b4fc0\"/><path d=\"M44 34 L27 15 L48 20 L62 26 Z\" fill=\"none\" stroke=\"#5b4fc0\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M52 22 C72 22 80 38 76 54 C74 74 66 88 46 92 L18 96 C26 84 26 72 28 54 C29 36 38 22 52 22 Z\" fill=\"#fffbf0\"/><path d=\"M28 56 C44 54 52 66 44 82 C36 92 26 92 18 96 C26 84 26 72 28 56 Z\" fill=\"#5b4fc0\"/><circle cx=\"62\" cy=\"42\" r=\"6\" fill=\"#fffbf0\"/><circle cx=\"62.9\" cy=\"42\" r=\"3.48\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 8,
+      "kind" : "person",
+      "name" : "bird-31",
+      "subject" : "rooster",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#c9bbff\"/><path d=\"M28 62 C14 56 8 42 12 24 M32 58 C22 50 19 38 23 24 M36 54 C30 46 29 38 33 30\" fill=\"none\" stroke=\"#8f2450\" stroke-width=\"8.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M44 80 L44 94 M56 80 L56 94\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"55\" cy=\"18\" r=\"6\" fill=\"#e0392f\"/><circle cx=\"64\" cy=\"14\" r=\"7\" fill=\"#e0392f\"/><circle cx=\"73\" cy=\"18\" r=\"6\" fill=\"#e0392f\"/><path d=\"M50 32 C50 20 78 20 78 34 C80 48 84 58 78 70 C70 84 38 86 28 70 C22 60 26 50 32 52 C44 54 50 46 50 32 Z\" fill=\"#d93f72\"/><path d=\"M34 62 C44 56 58 58 62 64 C56 78 38 76 34 62 Z\" fill=\"#8f2450\"/><path d=\"M78 30 L91 35 L78 40 Z\" fill=\"#ffa62b\"/><path d=\"M78 30 L91 35 L78 40 Z\" fill=\"none\" stroke=\"#ffa62b\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><ellipse cx=\"78\" cy=\"47\" rx=\"4\" ry=\"6\" fill=\"#e0392f\"/><circle cx=\"68\" cy=\"32\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"68.83\" cy=\"32\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 2,
+      "kind" : "person",
+      "name" : "bird-32",
+      "subject" : "puffin",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffd45c\"/><ellipse cx=\"44\" cy=\"93\" rx=\"9\" ry=\"4\" fill=\"#fff0c2\"/><ellipse cx=\"60\" cy=\"93\" rx=\"9\" ry=\"4\" fill=\"#fff0c2\"/><path d=\"M48 12 C66 12 74 24 74 38 C80 56 78 90 50 91 C24 90 20 60 28 40 C30 22 36 12 48 12 Z\" fill=\"#7c2f1e\"/><path d=\"M62 48 C76 58 74 86 54 87 C44 84 44 60 62 48 Z\" fill=\"#fffbf0\"/><ellipse cx=\"58\" cy=\"34\" rx=\"15\" ry=\"14\" fill=\"#fffbf0\"/><path d=\"M68 22 C84 20 95 32 94 44 C84 50 74 48 66 46 Z\" fill=\"#fff0c2\"/><path d=\"M77 25 L75 46\" fill=\"none\" stroke=\"#2b4a78\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"56\" cy=\"33\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"56.83\" cy=\"33\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 5,
+      "kind" : "person",
+      "name" : "bird-33",
+      "subject" : "hummingbird",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#6fd0d2\"/><path d=\"M72 34 L96 24\" fill=\"none\" stroke=\"#ffd45c\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M40 66 L16 92 L34 90 L48 74 Z\" fill=\"#7e1f40\"/><path d=\"M54 24 C70 22 78 34 72 46 C66 64 52 78 34 76 C32 58 38 46 46 38 Z\" fill=\"#c23a63\"/><path d=\"M56 58 C50 38 34 18 8 12 C10 34 26 54 50 66 Z\" fill=\"#7e1f40\"/><circle cx=\"65\" cy=\"34\" r=\"5\" fill=\"#fffbf0\"/><circle cx=\"65.75\" cy=\"34\" r=\"2.9\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 9,
+      "kind" : "person",
+      "name" : "bird-34",
+      "subject" : "owl",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffb3cf\"/><path d=\"M26 20 C36 25 64 25 74 20 C80 40 80 54 77 66 C72 92 28 92 23 66 C20 54 20 40 26 20 Z\" fill=\"#1b8a80\"/><path d=\"M23 50 C32 56 36 72 33 84 C23 78 20 64 23 50 Z\" fill=\"#0f5c5a\"/><path d=\"M77 50 C68 56 64 72 67 84 C77 78 80 64 77 50 Z\" fill=\"#0f5c5a\"/><circle cx=\"38\" cy=\"42\" r=\"13\" fill=\"#0f5c5a\"/><circle cx=\"38\" cy=\"42\" r=\"9.5\" fill=\"#fffbf0\"/><circle cx=\"38\" cy=\"42\" r=\"5\" fill=\"#18263b\"/><circle cx=\"62\" cy=\"42\" r=\"13\" fill=\"#0f5c5a\"/><circle cx=\"62\" cy=\"42\" r=\"9.5\" fill=\"#fffbf0\"/><circle cx=\"62\" cy=\"42\" r=\"5\" fill=\"#18263b\"/><path d=\"M46 51 L54 51 L50 59 Z\" fill=\"#ffa62b\"/><path d=\"M46 51 L54 51 L50 59 Z\" fill=\"none\" stroke=\"#ffa62b\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 3,
+      "kind" : "person",
+      "name" : "bird-35",
+      "subject" : "songbird",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#b9de8a\"/><path d=\"M46 76 L44 90 M57 76 L57 90\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M32 54 L9 37 L14 62 Z\" fill=\"#232b63\"/><path d=\"M32 54 L9 37 L14 62 Z\" fill=\"none\" stroke=\"#232b63\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M76 38 L92 45 L76 51 Z\" fill=\"#ffc94a\"/><path d=\"M76 38 L92 45 L76 51 Z\" fill=\"none\" stroke=\"#ffc94a\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"54\" cy=\"52\" r=\"27\" fill=\"#37418c\"/><path d=\"M30 50 C42 44 58 50 58 62 C50 74 32 70 30 50 Z\" fill=\"#232b63\"/><circle cx=\"68\" cy=\"43\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"68.83\" cy=\"43\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 1,
+      "kind" : "person",
+      "name" : "bird-36",
+      "subject" : "duck",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffb76b\"/><path d=\"M70 33 L92 37 L90 43 L70 43 Z\" fill=\"#fff0c2\"/><path d=\"M70 33 L92 37 L90 43 L70 43 Z\" fill=\"none\" stroke=\"#fff0c2\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"61\" cy=\"34\" r=\"16\" fill=\"#1e6f9e\"/><path d=\"M12 48 C24 58 38 56 47 46 L74 40 C84 58 80 82 50 82 C26 82 12 70 12 48 Z\" fill=\"#1e6f9e\"/><path d=\"M28 60 C42 54 58 56 64 62 C58 76 34 76 28 60 Z\" fill=\"#124866\"/><circle cx=\"66\" cy=\"31\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"66.83\" cy=\"31\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 6,
+      "kind" : "person",
+      "name" : "bird-37",
+      "subject" : "swallow",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#8ccbff\"/><path d=\"M44 54 C38 38 28 24 10 16 C12 36 22 52 38 62 Z\" fill=\"#2b66b8\"/><path d=\"M34 62 L6 62 L22 70 L10 86 L42 74 Z\" fill=\"#2b66b8\"/><path d=\"M26 68 C34 48 54 38 74 38 C88 42 86 62 70 70 C54 78 38 76 26 68 Z\" fill=\"#fff6e2\"/><path d=\"M62 56 C62 36 54 18 38 6 C32 28 36 48 50 62 Z\" fill=\"#2b66b8\"/><path d=\"M84 46 L96 51 L84 55 Z\" fill=\"#f07a2c\"/><path d=\"M84 46 L96 51 L84 55 Z\" fill=\"none\" stroke=\"#f07a2c\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"74\" cy=\"50\" r=\"13\" fill=\"#fff6e2\"/><circle cx=\"77\" cy=\"48\" r=\"5\" fill=\"#fffbf0\"/><circle cx=\"77.75\" cy=\"48\" r=\"2.9\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 0,
+      "kind" : "person",
+      "name" : "bird-38",
+      "subject" : "heron",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffa38f\"/><path d=\"M40 74 L40 94 M50 74 L50 94\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M14 66 C24 46 52 46 64 56 C62 76 34 84 14 66 Z\" fill=\"#5b2e83\"/><path d=\"M14 66 C26 56 42 56 50 62 C42 74 26 74 14 66 Z\" fill=\"#3d1c5e\"/><path d=\"M57 60 C70 50 46 40 56 26\" fill=\"none\" stroke=\"#5b2e83\" stroke-width=\"11\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M64 19 L93 28 L64 29 Z\" fill=\"#ffe08a\"/><path d=\"M64 19 L93 28 L64 29 Z\" fill=\"none\" stroke=\"#ffe08a\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"58\" cy=\"24\" r=\"10.5\" fill=\"#5b2e83\"/><circle cx=\"61\" cy=\"22\" r=\"4.4\" fill=\"#fffbf0\"/><circle cx=\"61.66\" cy=\"22\" r=\"2.55\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 4,
+      "kind" : "person",
+      "name" : "bird-39",
+      "subject" : "toucan",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#a5e3cc\"/><path d=\"M54 22 C76 12 96 26 92 50 C84 42 70 42 56 44 Z\" fill=\"#ffa62b\"/><path d=\"M92 50 C94 42 92 34 88 29 C84 32 82 38 83 43 Z\" fill=\"#18263b\"/><path d=\"M58 18 C36 12 22 30 24 54 C25 70 22 80 16 92 L34 90 C56 88 66 70 62 44 Z\" fill=\"#d8452f\"/><path d=\"M24 50 C40 50 46 66 34 88 L16 92 C22 80 25 70 24 50 Z\" fill=\"#93261c\"/><circle cx=\"50\" cy=\"32\" r=\"6.5\" fill=\"#fffbf0\"/><circle cx=\"50.98\" cy=\"32\" r=\"3.77\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 8,
+      "kind" : "person",
+      "name" : "bird-40",
+      "subject" : "penguin",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#c9bbff\"/><ellipse cx=\"40\" cy=\"89\" rx=\"9\" ry=\"4.5\" fill=\"#e8622c\"/><ellipse cx=\"60\" cy=\"89\" rx=\"9\" ry=\"4.5\" fill=\"#e8622c\"/><ellipse cx=\"24\" cy=\"58\" rx=\"6\" ry=\"18\" fill=\"#ee8a3c\" transform=\"rotate(18 24 58)\"/><ellipse cx=\"76\" cy=\"58\" rx=\"6\" ry=\"18\" fill=\"#ee8a3c\" transform=\"rotate(-18 76 58)\"/><path d=\"M50 12 C68 12 73 28 74 50 C76 78 70 88 50 88 C30 88 24 78 26 50 C27 28 32 12 50 12 Z\" fill=\"#ee8a3c\"/><path d=\"M50 40 C44 26 32 30 34 44 C30 72 36 82 50 82 C64 82 70 72 66 44 C68 30 56 26 50 40 Z\" fill=\"#fff3c9\"/><circle cx=\"41\" cy=\"40\" r=\"3.6\" fill=\"#18263b\"/><circle cx=\"59\" cy=\"40\" r=\"3.6\" fill=\"#18263b\"/><path d=\"M45 46 L55 46 L50 53 Z\" fill=\"#e8622c\"/><path d=\"M45 46 L55 46 L50 53 Z\" fill=\"none\" stroke=\"#e8622c\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 2,
+      "kind" : "person",
+      "name" : "bird-41",
+      "subject" : "crested",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffd45c\"/><path d=\"M68 42 L86 48 L70 56 Z\" fill=\"#c8402f\"/><path d=\"M68 42 L86 48 L70 56 Z\" fill=\"none\" stroke=\"#c8402f\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M44 34 L27 15 L48 20 L62 26 Z\" fill=\"#16396f\"/><path d=\"M44 34 L27 15 L48 20 L62 26 Z\" fill=\"none\" stroke=\"#16396f\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M52 22 C72 22 80 38 76 54 C74 74 66 88 46 92 L18 96 C26 84 26 72 28 54 C29 36 38 22 52 22 Z\" fill=\"#2458a6\"/><path d=\"M28 56 C44 54 52 66 44 82 C36 92 26 92 18 96 C26 84 26 72 28 56 Z\" fill=\"#16396f\"/><circle cx=\"62\" cy=\"42\" r=\"6\" fill=\"#fffbf0\"/><circle cx=\"62.9\" cy=\"42\" r=\"3.48\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 5,
+      "kind" : "person",
+      "name" : "bird-42",
+      "subject" : "rooster",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#6fd0d2\"/><path d=\"M28 62 C14 56 8 42 12 24 M32 58 C22 50 19 38 23 24 M36 54 C30 46 29 38 33 30\" fill=\"none\" stroke=\"#24478f\" stroke-width=\"8.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M44 80 L44 94 M56 80 L56 94\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"55\" cy=\"18\" r=\"6\" fill=\"#e0392f\"/><circle cx=\"64\" cy=\"14\" r=\"7\" fill=\"#e0392f\"/><circle cx=\"73\" cy=\"18\" r=\"6\" fill=\"#e0392f\"/><path d=\"M50 32 C50 20 78 20 78 34 C80 48 84 58 78 70 C70 84 38 86 28 70 C22 60 26 50 32 52 C44 54 50 46 50 32 Z\" fill=\"#fffbf0\"/><path d=\"M34 62 C44 56 58 58 62 64 C56 78 38 76 34 62 Z\" fill=\"#24478f\"/><path d=\"M78 30 L91 35 L78 40 Z\" fill=\"#e8622c\"/><path d=\"M78 30 L91 35 L78 40 Z\" fill=\"none\" stroke=\"#e8622c\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><ellipse cx=\"78\" cy=\"47\" rx=\"4\" ry=\"6\" fill=\"#e0392f\"/><circle cx=\"68\" cy=\"32\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"68.83\" cy=\"32\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 9,
+      "kind" : "person",
+      "name" : "bird-43",
+      "subject" : "puffin",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffb3cf\"/><ellipse cx=\"44\" cy=\"93\" rx=\"9\" ry=\"4\" fill=\"#ffa62b\"/><ellipse cx=\"60\" cy=\"93\" rx=\"9\" ry=\"4\" fill=\"#ffa62b\"/><path d=\"M48 12 C66 12 74 24 74 38 C80 56 78 90 50 91 C24 90 20 60 28 40 C30 22 36 12 48 12 Z\" fill=\"#2f86e0\"/><path d=\"M62 48 C76 58 74 86 54 87 C44 84 44 60 62 48 Z\" fill=\"#fffbf0\"/><ellipse cx=\"58\" cy=\"34\" rx=\"15\" ry=\"14\" fill=\"#fffbf0\"/><path d=\"M68 22 C84 20 95 32 94 44 C84 50 74 48 66 46 Z\" fill=\"#ffa62b\"/><path d=\"M77 25 L75 46\" fill=\"none\" stroke=\"#2b4a78\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"56\" cy=\"33\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"56.83\" cy=\"33\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 3,
+      "kind" : "person",
+      "name" : "bird-44",
+      "subject" : "hummingbird",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#b9de8a\"/><path d=\"M72 34 L96 24\" fill=\"none\" stroke=\"#e8622c\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M40 66 L16 92 L34 90 L48 74 Z\" fill=\"#c8502f\"/><path d=\"M54 24 C70 22 78 34 72 46 C66 64 52 78 34 76 C32 58 38 46 46 38 Z\" fill=\"#fffbf0\"/><path d=\"M56 58 C50 38 34 18 8 12 C10 34 26 54 50 66 Z\" fill=\"#c8502f\"/><circle cx=\"65\" cy=\"34\" r=\"5\" fill=\"#fffbf0\"/><circle cx=\"65.75\" cy=\"34\" r=\"2.9\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 1,
+      "kind" : "person",
+      "name" : "bird-45",
+      "subject" : "owl",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffb76b\"/><path d=\"M26 20 C36 25 64 25 74 20 C80 40 80 54 77 66 C72 92 28 92 23 66 C20 54 20 40 26 20 Z\" fill=\"#fffbf0\"/><path d=\"M23 50 C32 56 36 72 33 84 C23 78 20 64 23 50 Z\" fill=\"#1f3b66\"/><path d=\"M77 50 C68 56 64 72 67 84 C77 78 80 64 77 50 Z\" fill=\"#1f3b66\"/><circle cx=\"38\" cy=\"42\" r=\"13\" fill=\"#1f3b66\"/><circle cx=\"38\" cy=\"42\" r=\"9.5\" fill=\"#fffbf0\"/><circle cx=\"38\" cy=\"42\" r=\"5\" fill=\"#18263b\"/><circle cx=\"62\" cy=\"42\" r=\"13\" fill=\"#1f3b66\"/><circle cx=\"62\" cy=\"42\" r=\"9.5\" fill=\"#fffbf0\"/><circle cx=\"62\" cy=\"42\" r=\"5\" fill=\"#18263b\"/><path d=\"M46 51 L54 51 L50 59 Z\" fill=\"#d9482b\"/><path d=\"M46 51 L54 51 L50 59 Z\" fill=\"none\" stroke=\"#d9482b\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 6,
+      "kind" : "person",
+      "name" : "bird-46",
+      "subject" : "songbird",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#8ccbff\"/><path d=\"M46 76 L44 90 M57 76 L57 90\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M32 54 L9 37 L14 62 Z\" fill=\"#d9a15c\"/><path d=\"M32 54 L9 37 L14 62 Z\" fill=\"none\" stroke=\"#d9a15c\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M76 38 L92 45 L76 51 Z\" fill=\"#ffc94a\"/><path d=\"M76 38 L92 45 L76 51 Z\" fill=\"none\" stroke=\"#ffc94a\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"54\" cy=\"52\" r=\"27\" fill=\"#1f7a5c\"/><path d=\"M30 50 C42 44 58 50 58 62 C50 74 32 70 30 50 Z\" fill=\"#d9a15c\"/><circle cx=\"68\" cy=\"43\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"68.83\" cy=\"43\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 0,
+      "kind" : "person",
+      "name" : "bird-47",
+      "subject" : "duck",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffa38f\"/><path d=\"M70 33 L92 37 L90 43 L70 43 Z\" fill=\"#9e2f4b\"/><path d=\"M70 33 L92 37 L90 43 L70 43 Z\" fill=\"none\" stroke=\"#9e2f4b\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"61\" cy=\"34\" r=\"16\" fill=\"#fffbf0\"/><path d=\"M12 48 C24 58 38 56 47 46 L74 40 C84 58 80 82 50 82 C26 82 12 70 12 48 Z\" fill=\"#fffbf0\"/><path d=\"M28 60 C42 54 58 56 64 62 C58 76 34 76 28 60 Z\" fill=\"#9e2f4b\"/><circle cx=\"66\" cy=\"31\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"66.83\" cy=\"31\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 4,
+      "kind" : "person",
+      "name" : "bird-48",
+      "subject" : "swallow",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#a5e3cc\"/><path d=\"M44 54 C38 38 28 24 10 16 C12 36 22 52 38 62 Z\" fill=\"#5b4fc0\"/><path d=\"M34 62 L6 62 L22 70 L10 86 L42 74 Z\" fill=\"#5b4fc0\"/><path d=\"M26 68 C34 48 54 38 74 38 C88 42 86 62 70 70 C54 78 38 76 26 68 Z\" fill=\"#fffbf0\"/><path d=\"M62 56 C62 36 54 18 38 6 C32 28 36 48 50 62 Z\" fill=\"#5b4fc0\"/><path d=\"M84 46 L96 51 L84 55 Z\" fill=\"#f07a2c\"/><path d=\"M84 46 L96 51 L84 55 Z\" fill=\"none\" stroke=\"#f07a2c\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"74\" cy=\"50\" r=\"13\" fill=\"#fffbf0\"/><circle cx=\"77\" cy=\"48\" r=\"5\" fill=\"#fffbf0\"/><circle cx=\"77.75\" cy=\"48\" r=\"2.9\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 8,
+      "kind" : "person",
+      "name" : "bird-49",
+      "subject" : "heron",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#c9bbff\"/><path d=\"M40 74 L40 94 M50 74 L50 94\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M14 66 C24 46 52 46 64 56 C62 76 34 84 14 66 Z\" fill=\"#d93f72\"/><path d=\"M14 66 C26 56 42 56 50 62 C42 74 26 74 14 66 Z\" fill=\"#8f2450\"/><path d=\"M57 60 C70 50 46 40 56 26\" fill=\"none\" stroke=\"#d93f72\" stroke-width=\"11\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M64 19 L93 28 L64 29 Z\" fill=\"#ffa62b\"/><path d=\"M64 19 L93 28 L64 29 Z\" fill=\"none\" stroke=\"#ffa62b\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"58\" cy=\"24\" r=\"10.5\" fill=\"#d93f72\"/><circle cx=\"61\" cy=\"22\" r=\"4.4\" fill=\"#fffbf0\"/><circle cx=\"61.66\" cy=\"22\" r=\"2.55\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 2,
+      "kind" : "person",
+      "name" : "bird-50",
+      "subject" : "toucan",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffd45c\"/><path d=\"M54 22 C76 12 96 26 92 50 C84 42 70 42 56 44 Z\" fill=\"#fff0c2\"/><path d=\"M92 50 C94 42 92 34 88 29 C84 32 82 38 83 43 Z\" fill=\"#18263b\"/><path d=\"M58 18 C36 12 22 30 24 54 C25 70 22 80 16 92 L34 90 C56 88 66 70 62 44 Z\" fill=\"#c4552f\"/><path d=\"M24 50 C40 50 46 66 34 88 L16 92 C22 80 25 70 24 50 Z\" fill=\"#7c2f1e\"/><circle cx=\"50\" cy=\"32\" r=\"6.5\" fill=\"#fffbf0\"/><circle cx=\"50.98\" cy=\"32\" r=\"3.77\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 5,
+      "kind" : "person",
+      "name" : "bird-51",
+      "subject" : "penguin",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#6fd0d2\"/><ellipse cx=\"40\" cy=\"89\" rx=\"9\" ry=\"4.5\" fill=\"#ffd45c\"/><ellipse cx=\"60\" cy=\"89\" rx=\"9\" ry=\"4.5\" fill=\"#ffd45c\"/><ellipse cx=\"24\" cy=\"58\" rx=\"6\" ry=\"18\" fill=\"#7e1f40\" transform=\"rotate(18 24 58)\"/><ellipse cx=\"76\" cy=\"58\" rx=\"6\" ry=\"18\" fill=\"#7e1f40\" transform=\"rotate(-18 76 58)\"/><path d=\"M50 12 C68 12 73 28 74 50 C76 78 70 88 50 88 C30 88 24 78 26 50 C27 28 32 12 50 12 Z\" fill=\"#7e1f40\"/><path d=\"M50 40 C44 26 32 30 34 44 C30 72 36 82 50 82 C64 82 70 72 66 44 C68 30 56 26 50 40 Z\" fill=\"#c23a63\"/><circle cx=\"41\" cy=\"40\" r=\"3.6\" fill=\"#18263b\"/><circle cx=\"59\" cy=\"40\" r=\"3.6\" fill=\"#18263b\"/><path d=\"M45 46 L55 46 L50 53 Z\" fill=\"#ffd45c\"/><path d=\"M45 46 L55 46 L50 53 Z\" fill=\"none\" stroke=\"#ffd45c\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 9,
+      "kind" : "person",
+      "name" : "bird-52",
+      "subject" : "crested",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffb3cf\"/><path d=\"M68 42 L86 48 L70 56 Z\" fill=\"#ffa62b\"/><path d=\"M68 42 L86 48 L70 56 Z\" fill=\"none\" stroke=\"#ffa62b\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M44 34 L27 15 L48 20 L62 26 Z\" fill=\"#0f5c5a\"/><path d=\"M44 34 L27 15 L48 20 L62 26 Z\" fill=\"none\" stroke=\"#0f5c5a\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M52 22 C72 22 80 38 76 54 C74 74 66 88 46 92 L18 96 C26 84 26 72 28 54 C29 36 38 22 52 22 Z\" fill=\"#1b8a80\"/><path d=\"M28 56 C44 54 52 66 44 82 C36 92 26 92 18 96 C26 84 26 72 28 56 Z\" fill=\"#0f5c5a\"/><circle cx=\"62\" cy=\"42\" r=\"6\" fill=\"#fffbf0\"/><circle cx=\"62.9\" cy=\"42\" r=\"3.48\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 3,
+      "kind" : "person",
+      "name" : "bird-53",
+      "subject" : "rooster",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#b9de8a\"/><path d=\"M28 62 C14 56 8 42 12 24 M32 58 C22 50 19 38 23 24 M36 54 C30 46 29 38 33 30\" fill=\"none\" stroke=\"#232b63\" stroke-width=\"8.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M44 80 L44 94 M56 80 L56 94\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"55\" cy=\"18\" r=\"6\" fill=\"#e0392f\"/><circle cx=\"64\" cy=\"14\" r=\"7\" fill=\"#e0392f\"/><circle cx=\"73\" cy=\"18\" r=\"6\" fill=\"#e0392f\"/><path d=\"M50 32 C50 20 78 20 78 34 C80 48 84 58 78 70 C70 84 38 86 28 70 C22 60 26 50 32 52 C44 54 50 46 50 32 Z\" fill=\"#37418c\"/><path d=\"M34 62 C44 56 58 58 62 64 C56 78 38 76 34 62 Z\" fill=\"#232b63\"/><path d=\"M78 30 L91 35 L78 40 Z\" fill=\"#ffc94a\"/><path d=\"M78 30 L91 35 L78 40 Z\" fill=\"none\" stroke=\"#ffc94a\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><ellipse cx=\"78\" cy=\"47\" rx=\"4\" ry=\"6\" fill=\"#e0392f\"/><circle cx=\"68\" cy=\"32\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"68.83\" cy=\"32\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 1,
+      "kind" : "person",
+      "name" : "bird-54",
+      "subject" : "puffin",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffb76b\"/><ellipse cx=\"44\" cy=\"93\" rx=\"9\" ry=\"4\" fill=\"#fff0c2\"/><ellipse cx=\"60\" cy=\"93\" rx=\"9\" ry=\"4\" fill=\"#fff0c2\"/><path d=\"M48 12 C66 12 74 24 74 38 C80 56 78 90 50 91 C24 90 20 60 28 40 C30 22 36 12 48 12 Z\" fill=\"#124866\"/><path d=\"M62 48 C76 58 74 86 54 87 C44 84 44 60 62 48 Z\" fill=\"#fffbf0\"/><ellipse cx=\"58\" cy=\"34\" rx=\"15\" ry=\"14\" fill=\"#fffbf0\"/><path d=\"M68 22 C84 20 95 32 94 44 C84 50 74 48 66 46 Z\" fill=\"#fff0c2\"/><path d=\"M77 25 L75 46\" fill=\"none\" stroke=\"#2b4a78\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"56\" cy=\"33\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"56.83\" cy=\"33\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 6,
+      "kind" : "person",
+      "name" : "bird-55",
+      "subject" : "hummingbird",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#8ccbff\"/><path d=\"M72 34 L96 24\" fill=\"none\" stroke=\"#f07a2c\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M40 66 L16 92 L34 90 L48 74 Z\" fill=\"#2b66b8\"/><path d=\"M54 24 C70 22 78 34 72 46 C66 64 52 78 34 76 C32 58 38 46 46 38 Z\" fill=\"#fff6e2\"/><path d=\"M56 58 C50 38 34 18 8 12 C10 34 26 54 50 66 Z\" fill=\"#2b66b8\"/><circle cx=\"65\" cy=\"34\" r=\"5\" fill=\"#fffbf0\"/><circle cx=\"65.75\" cy=\"34\" r=\"2.9\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 0,
+      "kind" : "person",
+      "name" : "bird-56",
+      "subject" : "owl",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffa38f\"/><path d=\"M26 20 C36 25 64 25 74 20 C80 40 80 54 77 66 C72 92 28 92 23 66 C20 54 20 40 26 20 Z\" fill=\"#5b2e83\"/><path d=\"M23 50 C32 56 36 72 33 84 C23 78 20 64 23 50 Z\" fill=\"#3d1c5e\"/><path d=\"M77 50 C68 56 64 72 67 84 C77 78 80 64 77 50 Z\" fill=\"#3d1c5e\"/><circle cx=\"38\" cy=\"42\" r=\"13\" fill=\"#3d1c5e\"/><circle cx=\"38\" cy=\"42\" r=\"9.5\" fill=\"#fffbf0\"/><circle cx=\"38\" cy=\"42\" r=\"5\" fill=\"#18263b\"/><circle cx=\"62\" cy=\"42\" r=\"13\" fill=\"#3d1c5e\"/><circle cx=\"62\" cy=\"42\" r=\"9.5\" fill=\"#fffbf0\"/><circle cx=\"62\" cy=\"42\" r=\"5\" fill=\"#18263b\"/><path d=\"M46 51 L54 51 L50 59 Z\" fill=\"#ffe08a\"/><path d=\"M46 51 L54 51 L50 59 Z\" fill=\"none\" stroke=\"#ffe08a\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 4,
+      "kind" : "person",
+      "name" : "bird-57",
+      "subject" : "songbird",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#a5e3cc\"/><path d=\"M46 76 L44 90 M57 76 L57 90\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M32 54 L9 37 L14 62 Z\" fill=\"#93261c\"/><path d=\"M32 54 L9 37 L14 62 Z\" fill=\"none\" stroke=\"#93261c\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M76 38 L92 45 L76 51 Z\" fill=\"#ffa62b\"/><path d=\"M76 38 L92 45 L76 51 Z\" fill=\"none\" stroke=\"#ffa62b\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"54\" cy=\"52\" r=\"27\" fill=\"#d8452f\"/><path d=\"M30 50 C42 44 58 50 58 62 C50 74 32 70 30 50 Z\" fill=\"#93261c\"/><circle cx=\"68\" cy=\"43\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"68.83\" cy=\"43\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 8,
+      "kind" : "person",
+      "name" : "bird-58",
+      "subject" : "duck",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#c9bbff\"/><path d=\"M70 33 L92 37 L90 43 L70 43 Z\" fill=\"#e8622c\"/><path d=\"M70 33 L92 37 L90 43 L70 43 Z\" fill=\"none\" stroke=\"#e8622c\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"61\" cy=\"34\" r=\"16\" fill=\"#fff3c9\"/><path d=\"M12 48 C24 58 38 56 47 46 L74 40 C84 58 80 82 50 82 C26 82 12 70 12 48 Z\" fill=\"#fff3c9\"/><path d=\"M28 60 C42 54 58 56 64 62 C58 76 34 76 28 60 Z\" fill=\"#ee8a3c\"/><circle cx=\"66\" cy=\"31\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"66.83\" cy=\"31\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 2,
+      "kind" : "person",
+      "name" : "bird-59",
+      "subject" : "swallow",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffd45c\"/><path d=\"M44 54 C38 38 28 24 10 16 C12 36 22 52 38 62 Z\" fill=\"#16396f\"/><path d=\"M34 62 L6 62 L22 70 L10 86 L42 74 Z\" fill=\"#16396f\"/><path d=\"M26 68 C34 48 54 38 74 38 C88 42 86 62 70 70 C54 78 38 76 26 68 Z\" fill=\"#2458a6\"/><path d=\"M62 56 C62 36 54 18 38 6 C32 28 36 48 50 62 Z\" fill=\"#16396f\"/><path d=\"M84 46 L96 51 L84 55 Z\" fill=\"#c8402f\"/><path d=\"M84 46 L96 51 L84 55 Z\" fill=\"none\" stroke=\"#c8402f\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"74\" cy=\"50\" r=\"13\" fill=\"#2458a6\"/><circle cx=\"77\" cy=\"48\" r=\"5\" fill=\"#fffbf0\"/><circle cx=\"77.75\" cy=\"48\" r=\"2.9\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 5,
+      "kind" : "person",
+      "name" : "bird-60",
+      "subject" : "heron",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#6fd0d2\"/><path d=\"M40 74 L40 94 M50 74 L50 94\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M14 66 C24 46 52 46 64 56 C62 76 34 84 14 66 Z\" fill=\"#fffbf0\"/><path d=\"M14 66 C26 56 42 56 50 62 C42 74 26 74 14 66 Z\" fill=\"#24478f\"/><path d=\"M57 60 C70 50 46 40 56 26\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"11\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M64 19 L93 28 L64 29 Z\" fill=\"#e8622c\"/><path d=\"M64 19 L93 28 L64 29 Z\" fill=\"none\" stroke=\"#e8622c\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"58\" cy=\"24\" r=\"10.5\" fill=\"#fffbf0\"/><circle cx=\"61\" cy=\"22\" r=\"4.4\" fill=\"#fffbf0\"/><circle cx=\"61.66\" cy=\"22\" r=\"2.55\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 9,
+      "kind" : "person",
+      "name" : "bird-61",
+      "subject" : "toucan",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffb3cf\"/><path d=\"M54 22 C76 12 96 26 92 50 C84 42 70 42 56 44 Z\" fill=\"#ffa62b\"/><path d=\"M92 50 C94 42 92 34 88 29 C84 32 82 38 83 43 Z\" fill=\"#18263b\"/><path d=\"M58 18 C36 12 22 30 24 54 C25 70 22 80 16 92 L34 90 C56 88 66 70 62 44 Z\" fill=\"#253a66\"/><path d=\"M24 50 C40 50 46 66 34 88 L16 92 C22 80 25 70 24 50 Z\" fill=\"#2f86e0\"/><circle cx=\"50\" cy=\"32\" r=\"6.5\" fill=\"#fffbf0\"/><circle cx=\"50.98\" cy=\"32\" r=\"3.77\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 3,
+      "kind" : "person",
+      "name" : "bird-62",
+      "subject" : "penguin",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#b9de8a\"/><ellipse cx=\"40\" cy=\"89\" rx=\"9\" ry=\"4.5\" fill=\"#e8622c\"/><ellipse cx=\"60\" cy=\"89\" rx=\"9\" ry=\"4.5\" fill=\"#e8622c\"/><ellipse cx=\"24\" cy=\"58\" rx=\"6\" ry=\"18\" fill=\"#c8502f\" transform=\"rotate(18 24 58)\"/><ellipse cx=\"76\" cy=\"58\" rx=\"6\" ry=\"18\" fill=\"#c8502f\" transform=\"rotate(-18 76 58)\"/><path d=\"M50 12 C68 12 73 28 74 50 C76 78 70 88 50 88 C30 88 24 78 26 50 C27 28 32 12 50 12 Z\" fill=\"#c8502f\"/><path d=\"M50 40 C44 26 32 30 34 44 C30 72 36 82 50 82 C64 82 70 72 66 44 C68 30 56 26 50 40 Z\" fill=\"#fffbf0\"/><circle cx=\"41\" cy=\"40\" r=\"3.6\" fill=\"#18263b\"/><circle cx=\"59\" cy=\"40\" r=\"3.6\" fill=\"#18263b\"/><path d=\"M45 46 L55 46 L50 53 Z\" fill=\"#e8622c\"/><path d=\"M45 46 L55 46 L50 53 Z\" fill=\"none\" stroke=\"#e8622c\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 1,
+      "kind" : "person",
+      "name" : "bird-63",
+      "subject" : "crested",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffb76b\"/><path d=\"M68 42 L86 48 L70 56 Z\" fill=\"#d9482b\"/><path d=\"M68 42 L86 48 L70 56 Z\" fill=\"none\" stroke=\"#d9482b\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M44 34 L27 15 L48 20 L62 26 Z\" fill=\"#1f3b66\"/><path d=\"M44 34 L27 15 L48 20 L62 26 Z\" fill=\"none\" stroke=\"#1f3b66\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M52 22 C72 22 80 38 76 54 C74 74 66 88 46 92 L18 96 C26 84 26 72 28 54 C29 36 38 22 52 22 Z\" fill=\"#fffbf0\"/><path d=\"M28 56 C44 54 52 66 44 82 C36 92 26 92 18 96 C26 84 26 72 28 56 Z\" fill=\"#1f3b66\"/><circle cx=\"62\" cy=\"42\" r=\"6\" fill=\"#fffbf0\"/><circle cx=\"62.9\" cy=\"42\" r=\"3.48\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 6,
+      "kind" : "person",
+      "name" : "bird-64",
+      "subject" : "rooster",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#8ccbff\"/><path d=\"M28 62 C14 56 8 42 12 24 M32 58 C22 50 19 38 23 24 M36 54 C30 46 29 38 33 30\" fill=\"none\" stroke=\"#d9a15c\" stroke-width=\"8.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M44 80 L44 94 M56 80 L56 94\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"55\" cy=\"18\" r=\"6\" fill=\"#e0392f\"/><circle cx=\"64\" cy=\"14\" r=\"7\" fill=\"#e0392f\"/><circle cx=\"73\" cy=\"18\" r=\"6\" fill=\"#e0392f\"/><path d=\"M50 32 C50 20 78 20 78 34 C80 48 84 58 78 70 C70 84 38 86 28 70 C22 60 26 50 32 52 C44 54 50 46 50 32 Z\" fill=\"#1f7a5c\"/><path d=\"M34 62 C44 56 58 58 62 64 C56 78 38 76 34 62 Z\" fill=\"#d9a15c\"/><path d=\"M78 30 L91 35 L78 40 Z\" fill=\"#ffc94a\"/><path d=\"M78 30 L91 35 L78 40 Z\" fill=\"none\" stroke=\"#ffc94a\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><ellipse cx=\"78\" cy=\"47\" rx=\"4\" ry=\"6\" fill=\"#e0392f\"/><circle cx=\"68\" cy=\"32\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"68.83\" cy=\"32\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 0,
+      "kind" : "person",
+      "name" : "bird-65",
+      "subject" : "puffin",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffa38f\"/><ellipse cx=\"44\" cy=\"93\" rx=\"9\" ry=\"4\" fill=\"#9e2f4b\"/><ellipse cx=\"60\" cy=\"93\" rx=\"9\" ry=\"4\" fill=\"#9e2f4b\"/><path d=\"M48 12 C66 12 74 24 74 38 C80 56 78 90 50 91 C24 90 20 60 28 40 C30 22 36 12 48 12 Z\" fill=\"#9e2f4b\"/><path d=\"M62 48 C76 58 74 86 54 87 C44 84 44 60 62 48 Z\" fill=\"#fffbf0\"/><ellipse cx=\"58\" cy=\"34\" rx=\"15\" ry=\"14\" fill=\"#fffbf0\"/><path d=\"M68 22 C84 20 95 32 94 44 C84 50 74 48 66 46 Z\" fill=\"#9e2f4b\"/><path d=\"M77 25 L75 46\" fill=\"none\" stroke=\"#2b4a78\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"56\" cy=\"33\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"56.83\" cy=\"33\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 4,
+      "kind" : "person",
+      "name" : "bird-66",
+      "subject" : "hummingbird",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#a5e3cc\"/><path d=\"M72 34 L96 24\" fill=\"none\" stroke=\"#f07a2c\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M40 66 L16 92 L34 90 L48 74 Z\" fill=\"#5b4fc0\"/><path d=\"M54 24 C70 22 78 34 72 46 C66 64 52 78 34 76 C32 58 38 46 46 38 Z\" fill=\"#fffbf0\"/><path d=\"M56 58 C50 38 34 18 8 12 C10 34 26 54 50 66 Z\" fill=\"#5b4fc0\"/><circle cx=\"65\" cy=\"34\" r=\"5\" fill=\"#fffbf0\"/><circle cx=\"65.75\" cy=\"34\" r=\"2.9\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 8,
+      "kind" : "person",
+      "name" : "bird-67",
+      "subject" : "owl",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#c9bbff\"/><path d=\"M26 20 C36 25 64 25 74 20 C80 40 80 54 77 66 C72 92 28 92 23 66 C20 54 20 40 26 20 Z\" fill=\"#d93f72\"/><path d=\"M23 50 C32 56 36 72 33 84 C23 78 20 64 23 50 Z\" fill=\"#8f2450\"/><path d=\"M77 50 C68 56 64 72 67 84 C77 78 80 64 77 50 Z\" fill=\"#8f2450\"/><circle cx=\"38\" cy=\"42\" r=\"13\" fill=\"#8f2450\"/><circle cx=\"38\" cy=\"42\" r=\"9.5\" fill=\"#fffbf0\"/><circle cx=\"38\" cy=\"42\" r=\"5\" fill=\"#18263b\"/><circle cx=\"62\" cy=\"42\" r=\"13\" fill=\"#8f2450\"/><circle cx=\"62\" cy=\"42\" r=\"9.5\" fill=\"#fffbf0\"/><circle cx=\"62\" cy=\"42\" r=\"5\" fill=\"#18263b\"/><path d=\"M46 51 L54 51 L50 59 Z\" fill=\"#ffa62b\"/><path d=\"M46 51 L54 51 L50 59 Z\" fill=\"none\" stroke=\"#ffa62b\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 2,
+      "kind" : "person",
+      "name" : "bird-68",
+      "subject" : "songbird",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffd45c\"/><path d=\"M46 76 L44 90 M57 76 L57 90\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M32 54 L9 37 L14 62 Z\" fill=\"#7c2f1e\"/><path d=\"M32 54 L9 37 L14 62 Z\" fill=\"none\" stroke=\"#7c2f1e\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M76 38 L92 45 L76 51 Z\" fill=\"#fff0c2\"/><path d=\"M76 38 L92 45 L76 51 Z\" fill=\"none\" stroke=\"#fff0c2\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"54\" cy=\"52\" r=\"27\" fill=\"#c4552f\"/><path d=\"M30 50 C42 44 58 50 58 62 C50 74 32 70 30 50 Z\" fill=\"#7c2f1e\"/><circle cx=\"68\" cy=\"43\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"68.83\" cy=\"43\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 5,
+      "kind" : "person",
+      "name" : "bird-69",
+      "subject" : "duck",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#6fd0d2\"/><path d=\"M70 33 L92 37 L90 43 L70 43 Z\" fill=\"#ffd45c\"/><path d=\"M70 33 L92 37 L90 43 L70 43 Z\" fill=\"none\" stroke=\"#ffd45c\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"61\" cy=\"34\" r=\"16\" fill=\"#c23a63\"/><path d=\"M12 48 C24 58 38 56 47 46 L74 40 C84 58 80 82 50 82 C26 82 12 70 12 48 Z\" fill=\"#c23a63\"/><path d=\"M28 60 C42 54 58 56 64 62 C58 76 34 76 28 60 Z\" fill=\"#7e1f40\"/><circle cx=\"66\" cy=\"31\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"66.83\" cy=\"31\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 9,
+      "kind" : "person",
+      "name" : "bird-70",
+      "subject" : "swallow",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffb3cf\"/><path d=\"M44 54 C38 38 28 24 10 16 C12 36 22 52 38 62 Z\" fill=\"#0f5c5a\"/><path d=\"M34 62 L6 62 L22 70 L10 86 L42 74 Z\" fill=\"#0f5c5a\"/><path d=\"M26 68 C34 48 54 38 74 38 C88 42 86 62 70 70 C54 78 38 76 26 68 Z\" fill=\"#1b8a80\"/><path d=\"M62 56 C62 36 54 18 38 6 C32 28 36 48 50 62 Z\" fill=\"#0f5c5a\"/><path d=\"M84 46 L96 51 L84 55 Z\" fill=\"#ffa62b\"/><path d=\"M84 46 L96 51 L84 55 Z\" fill=\"none\" stroke=\"#ffa62b\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"74\" cy=\"50\" r=\"13\" fill=\"#1b8a80\"/><circle cx=\"77\" cy=\"48\" r=\"5\" fill=\"#fffbf0\"/><circle cx=\"77.75\" cy=\"48\" r=\"2.9\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 3,
+      "kind" : "person",
+      "name" : "bird-71",
+      "subject" : "heron",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#b9de8a\"/><path d=\"M40 74 L40 94 M50 74 L50 94\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M14 66 C24 46 52 46 64 56 C62 76 34 84 14 66 Z\" fill=\"#37418c\"/><path d=\"M14 66 C26 56 42 56 50 62 C42 74 26 74 14 66 Z\" fill=\"#232b63\"/><path d=\"M57 60 C70 50 46 40 56 26\" fill=\"none\" stroke=\"#37418c\" stroke-width=\"11\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M64 19 L93 28 L64 29 Z\" fill=\"#ffc94a\"/><path d=\"M64 19 L93 28 L64 29 Z\" fill=\"none\" stroke=\"#ffc94a\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"58\" cy=\"24\" r=\"10.5\" fill=\"#37418c\"/><circle cx=\"61\" cy=\"22\" r=\"4.4\" fill=\"#fffbf0\"/><circle cx=\"61.66\" cy=\"22\" r=\"2.55\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 1,
+      "kind" : "person",
+      "name" : "bird-72",
+      "subject" : "toucan",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffb76b\"/><path d=\"M54 22 C76 12 96 26 92 50 C84 42 70 42 56 44 Z\" fill=\"#fff0c2\"/><path d=\"M92 50 C94 42 92 34 88 29 C84 32 82 38 83 43 Z\" fill=\"#18263b\"/><path d=\"M58 18 C36 12 22 30 24 54 C25 70 22 80 16 92 L34 90 C56 88 66 70 62 44 Z\" fill=\"#1e6f9e\"/><path d=\"M24 50 C40 50 46 66 34 88 L16 92 C22 80 25 70 24 50 Z\" fill=\"#124866\"/><circle cx=\"50\" cy=\"32\" r=\"6.5\" fill=\"#fffbf0\"/><circle cx=\"50.98\" cy=\"32\" r=\"3.77\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 6,
+      "kind" : "person",
+      "name" : "bird-73",
+      "subject" : "penguin",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#8ccbff\"/><ellipse cx=\"40\" cy=\"89\" rx=\"9\" ry=\"4.5\" fill=\"#f07a2c\"/><ellipse cx=\"60\" cy=\"89\" rx=\"9\" ry=\"4.5\" fill=\"#f07a2c\"/><ellipse cx=\"24\" cy=\"58\" rx=\"6\" ry=\"18\" fill=\"#2b66b8\" transform=\"rotate(18 24 58)\"/><ellipse cx=\"76\" cy=\"58\" rx=\"6\" ry=\"18\" fill=\"#2b66b8\" transform=\"rotate(-18 76 58)\"/><path d=\"M50 12 C68 12 73 28 74 50 C76 78 70 88 50 88 C30 88 24 78 26 50 C27 28 32 12 50 12 Z\" fill=\"#2b66b8\"/><path d=\"M50 40 C44 26 32 30 34 44 C30 72 36 82 50 82 C64 82 70 72 66 44 C68 30 56 26 50 40 Z\" fill=\"#fff6e2\"/><circle cx=\"41\" cy=\"40\" r=\"3.6\" fill=\"#18263b\"/><circle cx=\"59\" cy=\"40\" r=\"3.6\" fill=\"#18263b\"/><path d=\"M45 46 L55 46 L50 53 Z\" fill=\"#f07a2c\"/><path d=\"M45 46 L55 46 L50 53 Z\" fill=\"none\" stroke=\"#f07a2c\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 0,
+      "kind" : "person",
+      "name" : "bird-74",
+      "subject" : "crested",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffa38f\"/><path d=\"M68 42 L86 48 L70 56 Z\" fill=\"#ffe08a\"/><path d=\"M68 42 L86 48 L70 56 Z\" fill=\"none\" stroke=\"#ffe08a\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M44 34 L27 15 L48 20 L62 26 Z\" fill=\"#3d1c5e\"/><path d=\"M44 34 L27 15 L48 20 L62 26 Z\" fill=\"none\" stroke=\"#3d1c5e\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M52 22 C72 22 80 38 76 54 C74 74 66 88 46 92 L18 96 C26 84 26 72 28 54 C29 36 38 22 52 22 Z\" fill=\"#5b2e83\"/><path d=\"M28 56 C44 54 52 66 44 82 C36 92 26 92 18 96 C26 84 26 72 28 56 Z\" fill=\"#3d1c5e\"/><circle cx=\"62\" cy=\"42\" r=\"6\" fill=\"#fffbf0\"/><circle cx=\"62.9\" cy=\"42\" r=\"3.48\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 4,
+      "kind" : "person",
+      "name" : "bird-75",
+      "subject" : "rooster",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#a5e3cc\"/><path d=\"M28 62 C14 56 8 42 12 24 M32 58 C22 50 19 38 23 24 M36 54 C30 46 29 38 33 30\" fill=\"none\" stroke=\"#93261c\" stroke-width=\"8.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M44 80 L44 94 M56 80 L56 94\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"55\" cy=\"18\" r=\"6\" fill=\"#e0392f\"/><circle cx=\"64\" cy=\"14\" r=\"7\" fill=\"#e0392f\"/><circle cx=\"73\" cy=\"18\" r=\"6\" fill=\"#e0392f\"/><path d=\"M50 32 C50 20 78 20 78 34 C80 48 84 58 78 70 C70 84 38 86 28 70 C22 60 26 50 32 52 C44 54 50 46 50 32 Z\" fill=\"#d8452f\"/><path d=\"M34 62 C44 56 58 58 62 64 C56 78 38 76 34 62 Z\" fill=\"#93261c\"/><path d=\"M78 30 L91 35 L78 40 Z\" fill=\"#ffa62b\"/><path d=\"M78 30 L91 35 L78 40 Z\" fill=\"none\" stroke=\"#ffa62b\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><ellipse cx=\"78\" cy=\"47\" rx=\"4\" ry=\"6\" fill=\"#e0392f\"/><circle cx=\"68\" cy=\"32\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"68.83\" cy=\"32\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 8,
+      "kind" : "person",
+      "name" : "bird-76",
+      "subject" : "puffin",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#c9bbff\"/><ellipse cx=\"44\" cy=\"93\" rx=\"9\" ry=\"4\" fill=\"#e8622c\"/><ellipse cx=\"60\" cy=\"93\" rx=\"9\" ry=\"4\" fill=\"#e8622c\"/><path d=\"M48 12 C66 12 74 24 74 38 C80 56 78 90 50 91 C24 90 20 60 28 40 C30 22 36 12 48 12 Z\" fill=\"#ee8a3c\"/><path d=\"M62 48 C76 58 74 86 54 87 C44 84 44 60 62 48 Z\" fill=\"#fffbf0\"/><ellipse cx=\"58\" cy=\"34\" rx=\"15\" ry=\"14\" fill=\"#fffbf0\"/><path d=\"M68 22 C84 20 95 32 94 44 C84 50 74 48 66 46 Z\" fill=\"#e8622c\"/><path d=\"M77 25 L75 46\" fill=\"none\" stroke=\"#2b4a78\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"56\" cy=\"33\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"56.83\" cy=\"33\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 2,
+      "kind" : "person",
+      "name" : "bird-77",
+      "subject" : "hummingbird",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffd45c\"/><path d=\"M72 34 L96 24\" fill=\"none\" stroke=\"#c8402f\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M40 66 L16 92 L34 90 L48 74 Z\" fill=\"#16396f\"/><path d=\"M54 24 C70 22 78 34 72 46 C66 64 52 78 34 76 C32 58 38 46 46 38 Z\" fill=\"#2458a6\"/><path d=\"M56 58 C50 38 34 18 8 12 C10 34 26 54 50 66 Z\" fill=\"#16396f\"/><circle cx=\"65\" cy=\"34\" r=\"5\" fill=\"#fffbf0\"/><circle cx=\"65.75\" cy=\"34\" r=\"2.9\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 5,
+      "kind" : "person",
+      "name" : "bird-78",
+      "subject" : "owl",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#6fd0d2\"/><path d=\"M26 20 C36 25 64 25 74 20 C80 40 80 54 77 66 C72 92 28 92 23 66 C20 54 20 40 26 20 Z\" fill=\"#fffbf0\"/><path d=\"M23 50 C32 56 36 72 33 84 C23 78 20 64 23 50 Z\" fill=\"#24478f\"/><path d=\"M77 50 C68 56 64 72 67 84 C77 78 80 64 77 50 Z\" fill=\"#24478f\"/><circle cx=\"38\" cy=\"42\" r=\"13\" fill=\"#24478f\"/><circle cx=\"38\" cy=\"42\" r=\"9.5\" fill=\"#fffbf0\"/><circle cx=\"38\" cy=\"42\" r=\"5\" fill=\"#18263b\"/><circle cx=\"62\" cy=\"42\" r=\"13\" fill=\"#24478f\"/><circle cx=\"62\" cy=\"42\" r=\"9.5\" fill=\"#fffbf0\"/><circle cx=\"62\" cy=\"42\" r=\"5\" fill=\"#18263b\"/><path d=\"M46 51 L54 51 L50 59 Z\" fill=\"#e8622c\"/><path d=\"M46 51 L54 51 L50 59 Z\" fill=\"none\" stroke=\"#e8622c\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 9,
+      "kind" : "person",
+      "name" : "bird-79",
+      "subject" : "songbird",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffb3cf\"/><path d=\"M46 76 L44 90 M57 76 L57 90\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M32 54 L9 37 L14 62 Z\" fill=\"#2f86e0\"/><path d=\"M32 54 L9 37 L14 62 Z\" fill=\"none\" stroke=\"#2f86e0\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M76 38 L92 45 L76 51 Z\" fill=\"#ffa62b\"/><path d=\"M76 38 L92 45 L76 51 Z\" fill=\"none\" stroke=\"#ffa62b\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"54\" cy=\"52\" r=\"27\" fill=\"#253a66\"/><path d=\"M30 50 C42 44 58 50 58 62 C50 74 32 70 30 50 Z\" fill=\"#2f86e0\"/><circle cx=\"68\" cy=\"43\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"68.83\" cy=\"43\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 3,
+      "kind" : "person",
+      "name" : "bird-80",
+      "subject" : "duck",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#b9de8a\"/><path d=\"M70 33 L92 37 L90 43 L70 43 Z\" fill=\"#e8622c\"/><path d=\"M70 33 L92 37 L90 43 L70 43 Z\" fill=\"none\" stroke=\"#e8622c\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"61\" cy=\"34\" r=\"16\" fill=\"#fffbf0\"/><path d=\"M12 48 C24 58 38 56 47 46 L74 40 C84 58 80 82 50 82 C26 82 12 70 12 48 Z\" fill=\"#fffbf0\"/><path d=\"M28 60 C42 54 58 56 64 62 C58 76 34 76 28 60 Z\" fill=\"#c8502f\"/><circle cx=\"66\" cy=\"31\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"66.83\" cy=\"31\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 1,
+      "kind" : "person",
+      "name" : "bird-81",
+      "subject" : "swallow",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffb76b\"/><path d=\"M44 54 C38 38 28 24 10 16 C12 36 22 52 38 62 Z\" fill=\"#1f3b66\"/><path d=\"M34 62 L6 62 L22 70 L10 86 L42 74 Z\" fill=\"#1f3b66\"/><path d=\"M26 68 C34 48 54 38 74 38 C88 42 86 62 70 70 C54 78 38 76 26 68 Z\" fill=\"#fffbf0\"/><path d=\"M62 56 C62 36 54 18 38 6 C32 28 36 48 50 62 Z\" fill=\"#1f3b66\"/><path d=\"M84 46 L96 51 L84 55 Z\" fill=\"#d9482b\"/><path d=\"M84 46 L96 51 L84 55 Z\" fill=\"none\" stroke=\"#d9482b\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"74\" cy=\"50\" r=\"13\" fill=\"#fffbf0\"/><circle cx=\"77\" cy=\"48\" r=\"5\" fill=\"#fffbf0\"/><circle cx=\"77.75\" cy=\"48\" r=\"2.9\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 6,
+      "kind" : "person",
+      "name" : "bird-82",
+      "subject" : "heron",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#8ccbff\"/><path d=\"M40 74 L40 94 M50 74 L50 94\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M14 66 C24 46 52 46 64 56 C62 76 34 84 14 66 Z\" fill=\"#1f7a5c\"/><path d=\"M14 66 C26 56 42 56 50 62 C42 74 26 74 14 66 Z\" fill=\"#d9a15c\"/><path d=\"M57 60 C70 50 46 40 56 26\" fill=\"none\" stroke=\"#1f7a5c\" stroke-width=\"11\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M64 19 L93 28 L64 29 Z\" fill=\"#ffc94a\"/><path d=\"M64 19 L93 28 L64 29 Z\" fill=\"none\" stroke=\"#ffc94a\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"58\" cy=\"24\" r=\"10.5\" fill=\"#1f7a5c\"/><circle cx=\"61\" cy=\"22\" r=\"4.4\" fill=\"#fffbf0\"/><circle cx=\"61.66\" cy=\"22\" r=\"2.55\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 0,
+      "kind" : "person",
+      "name" : "bird-83",
+      "subject" : "toucan",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffa38f\"/><path d=\"M54 22 C76 12 96 26 92 50 C84 42 70 42 56 44 Z\" fill=\"#9e2f4b\"/><path d=\"M92 50 C94 42 92 34 88 29 C84 32 82 38 83 43 Z\" fill=\"#18263b\"/><path d=\"M58 18 C36 12 22 30 24 54 C25 70 22 80 16 92 L34 90 C56 88 66 70 62 44 Z\" fill=\"#fffbf0\"/><path d=\"M24 50 C40 50 46 66 34 88 L16 92 C22 80 25 70 24 50 Z\" fill=\"#9e2f4b\"/><circle cx=\"50\" cy=\"32\" r=\"6.5\" fill=\"#fffbf0\"/><circle cx=\"50.98\" cy=\"32\" r=\"3.77\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 4,
+      "kind" : "person",
+      "name" : "bird-84",
+      "subject" : "penguin",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#a5e3cc\"/><ellipse cx=\"40\" cy=\"89\" rx=\"9\" ry=\"4.5\" fill=\"#f07a2c\"/><ellipse cx=\"60\" cy=\"89\" rx=\"9\" ry=\"4.5\" fill=\"#f07a2c\"/><ellipse cx=\"24\" cy=\"58\" rx=\"6\" ry=\"18\" fill=\"#5b4fc0\" transform=\"rotate(18 24 58)\"/><ellipse cx=\"76\" cy=\"58\" rx=\"6\" ry=\"18\" fill=\"#5b4fc0\" transform=\"rotate(-18 76 58)\"/><path d=\"M50 12 C68 12 73 28 74 50 C76 78 70 88 50 88 C30 88 24 78 26 50 C27 28 32 12 50 12 Z\" fill=\"#5b4fc0\"/><path d=\"M50 40 C44 26 32 30 34 44 C30 72 36 82 50 82 C64 82 70 72 66 44 C68 30 56 26 50 40 Z\" fill=\"#fffbf0\"/><circle cx=\"41\" cy=\"40\" r=\"3.6\" fill=\"#18263b\"/><circle cx=\"59\" cy=\"40\" r=\"3.6\" fill=\"#18263b\"/><path d=\"M45 46 L55 46 L50 53 Z\" fill=\"#f07a2c\"/><path d=\"M45 46 L55 46 L50 53 Z\" fill=\"none\" stroke=\"#f07a2c\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 8,
+      "kind" : "person",
+      "name" : "bird-85",
+      "subject" : "crested",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#c9bbff\"/><path d=\"M68 42 L86 48 L70 56 Z\" fill=\"#ffa62b\"/><path d=\"M68 42 L86 48 L70 56 Z\" fill=\"none\" stroke=\"#ffa62b\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M44 34 L27 15 L48 20 L62 26 Z\" fill=\"#8f2450\"/><path d=\"M44 34 L27 15 L48 20 L62 26 Z\" fill=\"none\" stroke=\"#8f2450\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M52 22 C72 22 80 38 76 54 C74 74 66 88 46 92 L18 96 C26 84 26 72 28 54 C29 36 38 22 52 22 Z\" fill=\"#d93f72\"/><path d=\"M28 56 C44 54 52 66 44 82 C36 92 26 92 18 96 C26 84 26 72 28 56 Z\" fill=\"#8f2450\"/><circle cx=\"62\" cy=\"42\" r=\"6\" fill=\"#fffbf0\"/><circle cx=\"62.9\" cy=\"42\" r=\"3.48\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 2,
+      "kind" : "person",
+      "name" : "bird-86",
+      "subject" : "rooster",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffd45c\"/><path d=\"M28 62 C14 56 8 42 12 24 M32 58 C22 50 19 38 23 24 M36 54 C30 46 29 38 33 30\" fill=\"none\" stroke=\"#7c2f1e\" stroke-width=\"8.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M44 80 L44 94 M56 80 L56 94\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"55\" cy=\"18\" r=\"6\" fill=\"#e0392f\"/><circle cx=\"64\" cy=\"14\" r=\"7\" fill=\"#e0392f\"/><circle cx=\"73\" cy=\"18\" r=\"6\" fill=\"#e0392f\"/><path d=\"M50 32 C50 20 78 20 78 34 C80 48 84 58 78 70 C70 84 38 86 28 70 C22 60 26 50 32 52 C44 54 50 46 50 32 Z\" fill=\"#c4552f\"/><path d=\"M34 62 C44 56 58 58 62 64 C56 78 38 76 34 62 Z\" fill=\"#7c2f1e\"/><path d=\"M78 30 L91 35 L78 40 Z\" fill=\"#fff0c2\"/><path d=\"M78 30 L91 35 L78 40 Z\" fill=\"none\" stroke=\"#fff0c2\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><ellipse cx=\"78\" cy=\"47\" rx=\"4\" ry=\"6\" fill=\"#e0392f\"/><circle cx=\"68\" cy=\"32\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"68.83\" cy=\"32\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 5,
+      "kind" : "person",
+      "name" : "bird-87",
+      "subject" : "puffin",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#6fd0d2\"/><ellipse cx=\"44\" cy=\"93\" rx=\"9\" ry=\"4\" fill=\"#ffd45c\"/><ellipse cx=\"60\" cy=\"93\" rx=\"9\" ry=\"4\" fill=\"#ffd45c\"/><path d=\"M48 12 C66 12 74 24 74 38 C80 56 78 90 50 91 C24 90 20 60 28 40 C30 22 36 12 48 12 Z\" fill=\"#7e1f40\"/><path d=\"M62 48 C76 58 74 86 54 87 C44 84 44 60 62 48 Z\" fill=\"#fffbf0\"/><ellipse cx=\"58\" cy=\"34\" rx=\"15\" ry=\"14\" fill=\"#fffbf0\"/><path d=\"M68 22 C84 20 95 32 94 44 C84 50 74 48 66 46 Z\" fill=\"#ffd45c\"/><path d=\"M77 25 L75 46\" fill=\"none\" stroke=\"#2b4a78\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"56\" cy=\"33\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"56.83\" cy=\"33\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 9,
+      "kind" : "person",
+      "name" : "bird-88",
+      "subject" : "hummingbird",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffb3cf\"/><path d=\"M72 34 L96 24\" fill=\"none\" stroke=\"#ffa62b\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M40 66 L16 92 L34 90 L48 74 Z\" fill=\"#0f5c5a\"/><path d=\"M54 24 C70 22 78 34 72 46 C66 64 52 78 34 76 C32 58 38 46 46 38 Z\" fill=\"#1b8a80\"/><path d=\"M56 58 C50 38 34 18 8 12 C10 34 26 54 50 66 Z\" fill=\"#0f5c5a\"/><circle cx=\"65\" cy=\"34\" r=\"5\" fill=\"#fffbf0\"/><circle cx=\"65.75\" cy=\"34\" r=\"2.9\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 3,
+      "kind" : "person",
+      "name" : "bird-89",
+      "subject" : "owl",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#b9de8a\"/><path d=\"M26 20 C36 25 64 25 74 20 C80 40 80 54 77 66 C72 92 28 92 23 66 C20 54 20 40 26 20 Z\" fill=\"#37418c\"/><path d=\"M23 50 C32 56 36 72 33 84 C23 78 20 64 23 50 Z\" fill=\"#232b63\"/><path d=\"M77 50 C68 56 64 72 67 84 C77 78 80 64 77 50 Z\" fill=\"#232b63\"/><circle cx=\"38\" cy=\"42\" r=\"13\" fill=\"#232b63\"/><circle cx=\"38\" cy=\"42\" r=\"9.5\" fill=\"#fffbf0\"/><circle cx=\"38\" cy=\"42\" r=\"5\" fill=\"#18263b\"/><circle cx=\"62\" cy=\"42\" r=\"13\" fill=\"#232b63\"/><circle cx=\"62\" cy=\"42\" r=\"9.5\" fill=\"#fffbf0\"/><circle cx=\"62\" cy=\"42\" r=\"5\" fill=\"#18263b\"/><path d=\"M46 51 L54 51 L50 59 Z\" fill=\"#ffc94a\"/><path d=\"M46 51 L54 51 L50 59 Z\" fill=\"none\" stroke=\"#ffc94a\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 1,
+      "kind" : "person",
+      "name" : "bird-90",
+      "subject" : "songbird",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffb76b\"/><path d=\"M46 76 L44 90 M57 76 L57 90\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M32 54 L9 37 L14 62 Z\" fill=\"#124866\"/><path d=\"M32 54 L9 37 L14 62 Z\" fill=\"none\" stroke=\"#124866\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M76 38 L92 45 L76 51 Z\" fill=\"#fff0c2\"/><path d=\"M76 38 L92 45 L76 51 Z\" fill=\"none\" stroke=\"#fff0c2\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"54\" cy=\"52\" r=\"27\" fill=\"#1e6f9e\"/><path d=\"M30 50 C42 44 58 50 58 62 C50 74 32 70 30 50 Z\" fill=\"#124866\"/><circle cx=\"68\" cy=\"43\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"68.83\" cy=\"43\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 6,
+      "kind" : "person",
+      "name" : "bird-91",
+      "subject" : "duck",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#8ccbff\"/><path d=\"M70 33 L92 37 L90 43 L70 43 Z\" fill=\"#f07a2c\"/><path d=\"M70 33 L92 37 L90 43 L70 43 Z\" fill=\"none\" stroke=\"#f07a2c\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"61\" cy=\"34\" r=\"16\" fill=\"#fff6e2\"/><path d=\"M12 48 C24 58 38 56 47 46 L74 40 C84 58 80 82 50 82 C26 82 12 70 12 48 Z\" fill=\"#fff6e2\"/><path d=\"M28 60 C42 54 58 56 64 62 C58 76 34 76 28 60 Z\" fill=\"#2b66b8\"/><circle cx=\"66\" cy=\"31\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"66.83\" cy=\"31\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 0,
+      "kind" : "person",
+      "name" : "bird-92",
+      "subject" : "swallow",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffa38f\"/><path d=\"M44 54 C38 38 28 24 10 16 C12 36 22 52 38 62 Z\" fill=\"#3d1c5e\"/><path d=\"M34 62 L6 62 L22 70 L10 86 L42 74 Z\" fill=\"#3d1c5e\"/><path d=\"M26 68 C34 48 54 38 74 38 C88 42 86 62 70 70 C54 78 38 76 26 68 Z\" fill=\"#5b2e83\"/><path d=\"M62 56 C62 36 54 18 38 6 C32 28 36 48 50 62 Z\" fill=\"#3d1c5e\"/><path d=\"M84 46 L96 51 L84 55 Z\" fill=\"#ffe08a\"/><path d=\"M84 46 L96 51 L84 55 Z\" fill=\"none\" stroke=\"#ffe08a\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"74\" cy=\"50\" r=\"13\" fill=\"#5b2e83\"/><circle cx=\"77\" cy=\"48\" r=\"5\" fill=\"#fffbf0\"/><circle cx=\"77.75\" cy=\"48\" r=\"2.9\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 4,
+      "kind" : "person",
+      "name" : "bird-93",
+      "subject" : "heron",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#a5e3cc\"/><path d=\"M40 74 L40 94 M50 74 L50 94\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M14 66 C24 46 52 46 64 56 C62 76 34 84 14 66 Z\" fill=\"#d8452f\"/><path d=\"M14 66 C26 56 42 56 50 62 C42 74 26 74 14 66 Z\" fill=\"#93261c\"/><path d=\"M57 60 C70 50 46 40 56 26\" fill=\"none\" stroke=\"#d8452f\" stroke-width=\"11\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M64 19 L93 28 L64 29 Z\" fill=\"#ffa62b\"/><path d=\"M64 19 L93 28 L64 29 Z\" fill=\"none\" stroke=\"#ffa62b\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"58\" cy=\"24\" r=\"10.5\" fill=\"#d8452f\"/><circle cx=\"61\" cy=\"22\" r=\"4.4\" fill=\"#fffbf0\"/><circle cx=\"61.66\" cy=\"22\" r=\"2.55\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 8,
+      "kind" : "person",
+      "name" : "bird-94",
+      "subject" : "toucan",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#c9bbff\"/><path d=\"M54 22 C76 12 96 26 92 50 C84 42 70 42 56 44 Z\" fill=\"#e8622c\"/><path d=\"M92 50 C94 42 92 34 88 29 C84 32 82 38 83 43 Z\" fill=\"#18263b\"/><path d=\"M58 18 C36 12 22 30 24 54 C25 70 22 80 16 92 L34 90 C56 88 66 70 62 44 Z\" fill=\"#fff3c9\"/><path d=\"M24 50 C40 50 46 66 34 88 L16 92 C22 80 25 70 24 50 Z\" fill=\"#ee8a3c\"/><circle cx=\"50\" cy=\"32\" r=\"6.5\" fill=\"#fffbf0\"/><circle cx=\"50.98\" cy=\"32\" r=\"3.77\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 2,
+      "kind" : "person",
+      "name" : "bird-95",
+      "subject" : "penguin",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffd45c\"/><ellipse cx=\"40\" cy=\"89\" rx=\"9\" ry=\"4.5\" fill=\"#c8402f\"/><ellipse cx=\"60\" cy=\"89\" rx=\"9\" ry=\"4.5\" fill=\"#c8402f\"/><ellipse cx=\"24\" cy=\"58\" rx=\"6\" ry=\"18\" fill=\"#16396f\" transform=\"rotate(18 24 58)\"/><ellipse cx=\"76\" cy=\"58\" rx=\"6\" ry=\"18\" fill=\"#16396f\" transform=\"rotate(-18 76 58)\"/><path d=\"M50 12 C68 12 73 28 74 50 C76 78 70 88 50 88 C30 88 24 78 26 50 C27 28 32 12 50 12 Z\" fill=\"#16396f\"/><path d=\"M50 40 C44 26 32 30 34 44 C30 72 36 82 50 82 C64 82 70 72 66 44 C68 30 56 26 50 40 Z\" fill=\"#2458a6\"/><circle cx=\"41\" cy=\"40\" r=\"3.6\" fill=\"#18263b\"/><circle cx=\"59\" cy=\"40\" r=\"3.6\" fill=\"#18263b\"/><path d=\"M45 46 L55 46 L50 53 Z\" fill=\"#c8402f\"/><path d=\"M45 46 L55 46 L50 53 Z\" fill=\"none\" stroke=\"#c8402f\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 5,
+      "kind" : "person",
+      "name" : "bird-96",
+      "subject" : "crested",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#6fd0d2\"/><path d=\"M68 42 L86 48 L70 56 Z\" fill=\"#e8622c\"/><path d=\"M68 42 L86 48 L70 56 Z\" fill=\"none\" stroke=\"#e8622c\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M44 34 L27 15 L48 20 L62 26 Z\" fill=\"#24478f\"/><path d=\"M44 34 L27 15 L48 20 L62 26 Z\" fill=\"none\" stroke=\"#24478f\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M52 22 C72 22 80 38 76 54 C74 74 66 88 46 92 L18 96 C26 84 26 72 28 54 C29 36 38 22 52 22 Z\" fill=\"#fffbf0\"/><path d=\"M28 56 C44 54 52 66 44 82 C36 92 26 92 18 96 C26 84 26 72 28 56 Z\" fill=\"#24478f\"/><circle cx=\"62\" cy=\"42\" r=\"6\" fill=\"#fffbf0\"/><circle cx=\"62.9\" cy=\"42\" r=\"3.48\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 9,
+      "kind" : "person",
+      "name" : "bird-97",
+      "subject" : "rooster",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffb3cf\"/><path d=\"M28 62 C14 56 8 42 12 24 M32 58 C22 50 19 38 23 24 M36 54 C30 46 29 38 33 30\" fill=\"none\" stroke=\"#2f86e0\" stroke-width=\"8.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M44 80 L44 94 M56 80 L56 94\" fill=\"none\" stroke=\"#18263b\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"55\" cy=\"18\" r=\"6\" fill=\"#e0392f\"/><circle cx=\"64\" cy=\"14\" r=\"7\" fill=\"#e0392f\"/><circle cx=\"73\" cy=\"18\" r=\"6\" fill=\"#e0392f\"/><path d=\"M50 32 C50 20 78 20 78 34 C80 48 84 58 78 70 C70 84 38 86 28 70 C22 60 26 50 32 52 C44 54 50 46 50 32 Z\" fill=\"#253a66\"/><path d=\"M34 62 C44 56 58 58 62 64 C56 78 38 76 34 62 Z\" fill=\"#2f86e0\"/><path d=\"M78 30 L91 35 L78 40 Z\" fill=\"#ffa62b\"/><path d=\"M78 30 L91 35 L78 40 Z\" fill=\"none\" stroke=\"#ffa62b\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><ellipse cx=\"78\" cy=\"47\" rx=\"4\" ry=\"6\" fill=\"#e0392f\"/><circle cx=\"68\" cy=\"32\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"68.83\" cy=\"32\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 3,
+      "kind" : "person",
+      "name" : "bird-98",
+      "subject" : "puffin",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#b9de8a\"/><ellipse cx=\"44\" cy=\"93\" rx=\"9\" ry=\"4\" fill=\"#e8622c\"/><ellipse cx=\"60\" cy=\"93\" rx=\"9\" ry=\"4\" fill=\"#e8622c\"/><path d=\"M48 12 C66 12 74 24 74 38 C80 56 78 90 50 91 C24 90 20 60 28 40 C30 22 36 12 48 12 Z\" fill=\"#c8502f\"/><path d=\"M62 48 C76 58 74 86 54 87 C44 84 44 60 62 48 Z\" fill=\"#fffbf0\"/><ellipse cx=\"58\" cy=\"34\" rx=\"15\" ry=\"14\" fill=\"#fffbf0\"/><path d=\"M68 22 C84 20 95 32 94 44 C84 50 74 48 66 46 Z\" fill=\"#e8622c\"/><path d=\"M77 25 L75 46\" fill=\"none\" stroke=\"#2b4a78\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"56\" cy=\"33\" r=\"5.5\" fill=\"#fffbf0\"/><circle cx=\"56.83\" cy=\"33\" r=\"3.19\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 1,
+      "kind" : "person",
+      "name" : "bird-99",
+      "subject" : "hummingbird",
+      "svg" : "<path d=\"M0 0H100V100H0Z\" fill=\"#ffb76b\"/><path d=\"M72 34 L96 24\" fill=\"none\" stroke=\"#d9482b\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M40 66 L16 92 L34 90 L48 74 Z\" fill=\"#1f3b66\"/><path d=\"M54 24 C70 22 78 34 72 46 C66 64 52 78 34 76 C32 58 38 46 46 38 Z\" fill=\"#fffbf0\"/><path d=\"M56 58 C50 38 34 18 8 12 C10 34 26 54 50 66 Z\" fill=\"#1f3b66\"/><circle cx=\"65\" cy=\"34\" r=\"5\" fill=\"#fffbf0\"/><circle cx=\"65.75\" cy=\"34\" r=\"2.9\" fill=\"#18263b\"/>"
+    },
+    {
+      "hue" : 7,
+      "kind" : "agent",
+      "name" : "sky-1",
+      "subject" : "sun",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#243273\"/><stop offset=\"1\" stop-color=\"#4c62c4\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(45 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(90 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(135 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(180 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(225 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(270 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(315 50 50)\"/><circle cx=\"50\" cy=\"50\" r=\"17\" fill=\"#ffd95e\"/>"
+    },
+    {
+      "hue" : 9,
+      "kind" : "agent",
+      "name" : "sky-2",
+      "subject" : "moon",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#a5358f\"/><stop offset=\"1\" stop-color=\"#e77bb9\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M60 15 C36 18 21 37 24 57 C27 77 50 89 74 76 C56 74 45 61 45 45 C45 32 51 21 60 15 Z\" fill=\"#fffbf0\"/><circle cx=\"70\" cy=\"39\" r=\"5.5\" fill=\"#ffd95e\"/>"
+    },
+    {
+      "hue" : 5,
+      "kind" : "agent",
+      "name" : "sky-3",
+      "subject" : "planet",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#0b7f92\"/><stop offset=\"1\" stop-color=\"#3cc2be\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M84 26 C76 22 58 30 44 38 C28 47 18 56 16 62\" fill=\"none\" stroke=\"#ffd95e\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"50\" cy=\"46\" r=\"22\" fill=\"#fffbf0\"/><path d=\"M16 62 C10 72 34 68 56 55 C78 42 94 28 84 26\" fill=\"none\" stroke=\"#ffd95e\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 1,
+      "kind" : "agent",
+      "name" : "sky-4",
+      "subject" : "star",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#d9531f\"/><stop offset=\"1\" stop-color=\"#ffa23d\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M50 19 L59.4 39.06 L81.38 41.8 L65.22 56.94 L69.4 78.7 L50 68 L30.6 78.7 L34.78 56.94 L18.62 41.8 L40.6 39.06 Z\" fill=\"#ffd95e\"/><path d=\"M50 19 L59.4 39.06 L81.38 41.8 L65.22 56.94 L69.4 78.7 L50 68 L30.6 78.7 L34.78 56.94 L18.62 41.8 L40.6 39.06 Z\" fill=\"none\" stroke=\"#ffd95e\" stroke-width=\"8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 8,
+      "kind" : "agent",
+      "name" : "sky-5",
+      "subject" : "comet",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#5546cf\"/><stop offset=\"1\" stop-color=\"#8f80f5\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M56 46 L20 80\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M52 31 L27 53\" fill=\"none\" stroke=\"#fffbf0\" stroke-opacity=\"0.75\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M70 51 L50 77\" fill=\"none\" stroke=\"#fffbf0\" stroke-opacity=\"0.75\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"66\" cy=\"36\" r=\"17\" fill=\"#ffd95e\"/>"
+    },
+    {
+      "hue" : 3,
+      "kind" : "agent",
+      "name" : "sky-6",
+      "subject" : "cloud",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#0f7656\"/><stop offset=\"1\" stop-color=\"#45b683\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><circle cx=\"64\" cy=\"37\" r=\"17\" fill=\"#ffd95e\"/><circle cx=\"34\" cy=\"60\" r=\"15\" fill=\"#fffbf0\"/><circle cx=\"52\" cy=\"52\" r=\"19\" fill=\"#fffbf0\"/><circle cx=\"69\" cy=\"62\" r=\"13\" fill=\"#fffbf0\"/><rect x=\"30\" y=\"58\" width=\"42\" height=\"17\" rx=\"8\" fill=\"#fffbf0\"/>"
+    },
+    {
+      "hue" : 0,
+      "kind" : "agent",
+      "name" : "sky-7",
+      "subject" : "rainbow",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#db4468\"/><stop offset=\"1\" stop-color=\"#ff9a74\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M16 70 C16 24.44 84 24.44 84 70\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"9.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M27.5 70 C27.5 39.85 72.5 39.85 72.5 70\" fill=\"none\" stroke=\"#ffd95e\" stroke-width=\"9.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M39 70 C39 55.26 61 55.26 61 70\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"9.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 6,
+      "kind" : "agent",
+      "name" : "sky-8",
+      "subject" : "kite",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#1f73e0\"/><stop offset=\"1\" stop-color=\"#55aefa\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M42 66 C34 74 46 80 34 88\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M58 14 L80 38 L42 66 L32 30 Z\" fill=\"#fffbf0\"/><path d=\"M58 14 L80 38 L42 66 L32 30 Z\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M58 14 L80 38 L50 36 Z\" fill=\"#ffd95e\"/><path d=\"M50 36 L42 66 L32 30 Z\" fill=\"#ffd95e\"/>"
+    },
+    {
+      "hue" : 7,
+      "kind" : "agent",
+      "name" : "sky-9",
+      "subject" : "balloon",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#243273\"/><stop offset=\"1\" stop-color=\"#4c62c4\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M41 66 L44 76 M59 66 L56 76\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M50 12 C71 12 80 26 78 41 C76 54 63 60 58 68 L42 68 C37 60 24 54 22 41 C20 26 29 12 50 12 Z\" fill=\"#fffbf0\"/><path d=\"M50 12 C62 18 64 50 54 68 L46 68 C36 50 38 18 50 12 Z\" fill=\"#ffd95e\"/><rect x=\"42\" y=\"75\" width=\"16\" height=\"12\" rx=\"3\" fill=\"#ffd95e\"/>"
+    },
+    {
+      "hue" : 9,
+      "kind" : "agent",
+      "name" : "sky-10",
+      "subject" : "constellation",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#a5358f\"/><stop offset=\"1\" stop-color=\"#e77bb9\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M18 34 L36 28 L48 41 L60 49 L56 69 L79 73 L83 52 L60 49\" fill=\"none\" stroke=\"#fffbf0\" stroke-opacity=\"0.8\" stroke-width=\"3.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"18\" cy=\"34\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"36\" cy=\"28\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"48\" cy=\"41\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"56\" cy=\"69\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"79\" cy=\"73\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"83\" cy=\"52\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"60\" cy=\"49\" r=\"8\" fill=\"#ffd95e\"/>"
+    },
+    {
+      "hue" : 5,
+      "kind" : "agent",
+      "name" : "sky-11",
+      "subject" : "sun",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#0b7f92\"/><stop offset=\"1\" stop-color=\"#3cc2be\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(45 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(90 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(135 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(180 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(225 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(270 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(315 50 50)\"/><circle cx=\"50\" cy=\"50\" r=\"17\" fill=\"#ffd95e\"/>"
+    },
+    {
+      "hue" : 1,
+      "kind" : "agent",
+      "name" : "sky-12",
+      "subject" : "moon",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#d9531f\"/><stop offset=\"1\" stop-color=\"#ffa23d\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M60 15 C36 18 21 37 24 57 C27 77 50 89 74 76 C56 74 45 61 45 45 C45 32 51 21 60 15 Z\" fill=\"#fffbf0\"/><circle cx=\"70\" cy=\"39\" r=\"5.5\" fill=\"#ffd95e\"/>"
+    },
+    {
+      "hue" : 8,
+      "kind" : "agent",
+      "name" : "sky-13",
+      "subject" : "planet",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#5546cf\"/><stop offset=\"1\" stop-color=\"#8f80f5\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M84 26 C76 22 58 30 44 38 C28 47 18 56 16 62\" fill=\"none\" stroke=\"#ffd95e\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"50\" cy=\"46\" r=\"22\" fill=\"#fffbf0\"/><path d=\"M16 62 C10 72 34 68 56 55 C78 42 94 28 84 26\" fill=\"none\" stroke=\"#ffd95e\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 3,
+      "kind" : "agent",
+      "name" : "sky-14",
+      "subject" : "star",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#0f7656\"/><stop offset=\"1\" stop-color=\"#45b683\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M50 19 L59.4 39.06 L81.38 41.8 L65.22 56.94 L69.4 78.7 L50 68 L30.6 78.7 L34.78 56.94 L18.62 41.8 L40.6 39.06 Z\" fill=\"#ffd95e\"/><path d=\"M50 19 L59.4 39.06 L81.38 41.8 L65.22 56.94 L69.4 78.7 L50 68 L30.6 78.7 L34.78 56.94 L18.62 41.8 L40.6 39.06 Z\" fill=\"none\" stroke=\"#ffd95e\" stroke-width=\"8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 0,
+      "kind" : "agent",
+      "name" : "sky-15",
+      "subject" : "comet",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#db4468\"/><stop offset=\"1\" stop-color=\"#ff9a74\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M56 46 L20 80\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M52 31 L27 53\" fill=\"none\" stroke=\"#fffbf0\" stroke-opacity=\"0.75\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M70 51 L50 77\" fill=\"none\" stroke=\"#fffbf0\" stroke-opacity=\"0.75\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"66\" cy=\"36\" r=\"17\" fill=\"#ffd95e\"/>"
+    },
+    {
+      "hue" : 6,
+      "kind" : "agent",
+      "name" : "sky-16",
+      "subject" : "cloud",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#1f73e0\"/><stop offset=\"1\" stop-color=\"#55aefa\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><circle cx=\"64\" cy=\"37\" r=\"17\" fill=\"#ffd95e\"/><circle cx=\"34\" cy=\"60\" r=\"15\" fill=\"#fffbf0\"/><circle cx=\"52\" cy=\"52\" r=\"19\" fill=\"#fffbf0\"/><circle cx=\"69\" cy=\"62\" r=\"13\" fill=\"#fffbf0\"/><rect x=\"30\" y=\"58\" width=\"42\" height=\"17\" rx=\"8\" fill=\"#fffbf0\"/>"
+    },
+    {
+      "hue" : 7,
+      "kind" : "agent",
+      "name" : "sky-17",
+      "subject" : "rainbow",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#243273\"/><stop offset=\"1\" stop-color=\"#4c62c4\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M16 70 C16 24.44 84 24.44 84 70\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"9.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M27.5 70 C27.5 39.85 72.5 39.85 72.5 70\" fill=\"none\" stroke=\"#a6f0da\" stroke-width=\"9.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M39 70 C39 55.26 61 55.26 61 70\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"9.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 9,
+      "kind" : "agent",
+      "name" : "sky-18",
+      "subject" : "kite",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#a5358f\"/><stop offset=\"1\" stop-color=\"#e77bb9\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M42 66 C34 74 46 80 34 88\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M58 14 L80 38 L42 66 L32 30 Z\" fill=\"#fffbf0\"/><path d=\"M58 14 L80 38 L42 66 L32 30 Z\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M58 14 L80 38 L50 36 Z\" fill=\"#a6f0da\"/><path d=\"M50 36 L42 66 L32 30 Z\" fill=\"#a6f0da\"/>"
+    },
+    {
+      "hue" : 5,
+      "kind" : "agent",
+      "name" : "sky-19",
+      "subject" : "balloon",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#0b7f92\"/><stop offset=\"1\" stop-color=\"#3cc2be\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M41 66 L44 76 M59 66 L56 76\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M50 12 C71 12 80 26 78 41 C76 54 63 60 58 68 L42 68 C37 60 24 54 22 41 C20 26 29 12 50 12 Z\" fill=\"#fffbf0\"/><path d=\"M50 12 C62 18 64 50 54 68 L46 68 C36 50 38 18 50 12 Z\" fill=\"#a6f0da\"/><rect x=\"42\" y=\"75\" width=\"16\" height=\"12\" rx=\"3\" fill=\"#a6f0da\"/>"
+    },
+    {
+      "hue" : 1,
+      "kind" : "agent",
+      "name" : "sky-20",
+      "subject" : "constellation",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#d9531f\"/><stop offset=\"1\" stop-color=\"#ffa23d\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M18 34 L36 28 L48 41 L60 49 L56 69 L79 73 L83 52 L60 49\" fill=\"none\" stroke=\"#fffbf0\" stroke-opacity=\"0.8\" stroke-width=\"3.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"18\" cy=\"34\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"36\" cy=\"28\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"48\" cy=\"41\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"56\" cy=\"69\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"79\" cy=\"73\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"83\" cy=\"52\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"60\" cy=\"49\" r=\"8\" fill=\"#a6f0da\"/>"
+    },
+    {
+      "hue" : 8,
+      "kind" : "agent",
+      "name" : "sky-21",
+      "subject" : "sun",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#5546cf\"/><stop offset=\"1\" stop-color=\"#8f80f5\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(45 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(90 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(135 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(180 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(225 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(270 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(315 50 50)\"/><circle cx=\"50\" cy=\"50\" r=\"17\" fill=\"#a6f0da\"/>"
+    },
+    {
+      "hue" : 3,
+      "kind" : "agent",
+      "name" : "sky-22",
+      "subject" : "moon",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#0f7656\"/><stop offset=\"1\" stop-color=\"#45b683\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M60 15 C36 18 21 37 24 57 C27 77 50 89 74 76 C56 74 45 61 45 45 C45 32 51 21 60 15 Z\" fill=\"#fffbf0\"/><circle cx=\"70\" cy=\"39\" r=\"5.5\" fill=\"#a6f0da\"/>"
+    },
+    {
+      "hue" : 0,
+      "kind" : "agent",
+      "name" : "sky-23",
+      "subject" : "planet",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#db4468\"/><stop offset=\"1\" stop-color=\"#ff9a74\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M84 26 C76 22 58 30 44 38 C28 47 18 56 16 62\" fill=\"none\" stroke=\"#a6f0da\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"50\" cy=\"46\" r=\"22\" fill=\"#fffbf0\"/><path d=\"M16 62 C10 72 34 68 56 55 C78 42 94 28 84 26\" fill=\"none\" stroke=\"#a6f0da\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 6,
+      "kind" : "agent",
+      "name" : "sky-24",
+      "subject" : "star",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#1f73e0\"/><stop offset=\"1\" stop-color=\"#55aefa\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M50 19 L59.4 39.06 L81.38 41.8 L65.22 56.94 L69.4 78.7 L50 68 L30.6 78.7 L34.78 56.94 L18.62 41.8 L40.6 39.06 Z\" fill=\"#a6f0da\"/><path d=\"M50 19 L59.4 39.06 L81.38 41.8 L65.22 56.94 L69.4 78.7 L50 68 L30.6 78.7 L34.78 56.94 L18.62 41.8 L40.6 39.06 Z\" fill=\"none\" stroke=\"#a6f0da\" stroke-width=\"8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 7,
+      "kind" : "agent",
+      "name" : "sky-25",
+      "subject" : "comet",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#243273\"/><stop offset=\"1\" stop-color=\"#4c62c4\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M56 46 L20 80\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M52 31 L27 53\" fill=\"none\" stroke=\"#fffbf0\" stroke-opacity=\"0.75\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M70 51 L50 77\" fill=\"none\" stroke=\"#fffbf0\" stroke-opacity=\"0.75\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"66\" cy=\"36\" r=\"17\" fill=\"#ffb9cc\"/>"
+    },
+    {
+      "hue" : 9,
+      "kind" : "agent",
+      "name" : "sky-26",
+      "subject" : "cloud",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#a5358f\"/><stop offset=\"1\" stop-color=\"#e77bb9\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><circle cx=\"64\" cy=\"37\" r=\"17\" fill=\"#ffb9cc\"/><circle cx=\"34\" cy=\"60\" r=\"15\" fill=\"#fffbf0\"/><circle cx=\"52\" cy=\"52\" r=\"19\" fill=\"#fffbf0\"/><circle cx=\"69\" cy=\"62\" r=\"13\" fill=\"#fffbf0\"/><rect x=\"30\" y=\"58\" width=\"42\" height=\"17\" rx=\"8\" fill=\"#fffbf0\"/>"
+    },
+    {
+      "hue" : 5,
+      "kind" : "agent",
+      "name" : "sky-27",
+      "subject" : "rainbow",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#0b7f92\"/><stop offset=\"1\" stop-color=\"#3cc2be\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M16 70 C16 24.44 84 24.44 84 70\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"9.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M27.5 70 C27.5 39.85 72.5 39.85 72.5 70\" fill=\"none\" stroke=\"#ffb9cc\" stroke-width=\"9.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M39 70 C39 55.26 61 55.26 61 70\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"9.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 1,
+      "kind" : "agent",
+      "name" : "sky-28",
+      "subject" : "kite",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#d9531f\"/><stop offset=\"1\" stop-color=\"#ffa23d\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M42 66 C34 74 46 80 34 88\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M58 14 L80 38 L42 66 L32 30 Z\" fill=\"#fffbf0\"/><path d=\"M58 14 L80 38 L42 66 L32 30 Z\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M58 14 L80 38 L50 36 Z\" fill=\"#ffb9cc\"/><path d=\"M50 36 L42 66 L32 30 Z\" fill=\"#ffb9cc\"/>"
+    },
+    {
+      "hue" : 8,
+      "kind" : "agent",
+      "name" : "sky-29",
+      "subject" : "balloon",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#5546cf\"/><stop offset=\"1\" stop-color=\"#8f80f5\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M41 66 L44 76 M59 66 L56 76\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M50 12 C71 12 80 26 78 41 C76 54 63 60 58 68 L42 68 C37 60 24 54 22 41 C20 26 29 12 50 12 Z\" fill=\"#fffbf0\"/><path d=\"M50 12 C62 18 64 50 54 68 L46 68 C36 50 38 18 50 12 Z\" fill=\"#ffb9cc\"/><rect x=\"42\" y=\"75\" width=\"16\" height=\"12\" rx=\"3\" fill=\"#ffb9cc\"/>"
+    },
+    {
+      "hue" : 3,
+      "kind" : "agent",
+      "name" : "sky-30",
+      "subject" : "constellation",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#0f7656\"/><stop offset=\"1\" stop-color=\"#45b683\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M18 34 L36 28 L48 41 L60 49 L56 69 L79 73 L83 52 L60 49\" fill=\"none\" stroke=\"#fffbf0\" stroke-opacity=\"0.8\" stroke-width=\"3.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"18\" cy=\"34\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"36\" cy=\"28\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"48\" cy=\"41\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"56\" cy=\"69\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"79\" cy=\"73\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"83\" cy=\"52\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"60\" cy=\"49\" r=\"8\" fill=\"#ffb9cc\"/>"
+    },
+    {
+      "hue" : 0,
+      "kind" : "agent",
+      "name" : "sky-31",
+      "subject" : "sun",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#db4468\"/><stop offset=\"1\" stop-color=\"#ff9a74\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(45 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(90 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(135 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(180 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(225 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(270 50 50)\"/><ellipse cx=\"50\" cy=\"21\" rx=\"4.4\" ry=\"8\" fill=\"#fffbf0\" transform=\"rotate(315 50 50)\"/><circle cx=\"50\" cy=\"50\" r=\"17\" fill=\"#ffb9cc\"/>"
+    },
+    {
+      "hue" : 6,
+      "kind" : "agent",
+      "name" : "sky-32",
+      "subject" : "moon",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#1f73e0\"/><stop offset=\"1\" stop-color=\"#55aefa\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M60 15 C36 18 21 37 24 57 C27 77 50 89 74 76 C56 74 45 61 45 45 C45 32 51 21 60 15 Z\" fill=\"#fffbf0\"/><circle cx=\"70\" cy=\"39\" r=\"5.5\" fill=\"#ffb9cc\"/>"
+    },
+    {
+      "hue" : 7,
+      "kind" : "agent",
+      "name" : "sky-33",
+      "subject" : "planet",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#243273\"/><stop offset=\"1\" stop-color=\"#4c62c4\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M84 26 C76 22 58 30 44 38 C28 47 18 56 16 62\" fill=\"none\" stroke=\"#ffd95e\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"50\" cy=\"46\" r=\"22\" fill=\"#fffbf0\"/><path d=\"M16 62 C10 72 34 68 56 55 C78 42 94 28 84 26\" fill=\"none\" stroke=\"#ffd95e\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 9,
+      "kind" : "agent",
+      "name" : "sky-34",
+      "subject" : "star",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#a5358f\"/><stop offset=\"1\" stop-color=\"#e77bb9\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M50 19 L59.4 39.06 L81.38 41.8 L65.22 56.94 L69.4 78.7 L50 68 L30.6 78.7 L34.78 56.94 L18.62 41.8 L40.6 39.06 Z\" fill=\"#ffd95e\"/><path d=\"M50 19 L59.4 39.06 L81.38 41.8 L65.22 56.94 L69.4 78.7 L50 68 L30.6 78.7 L34.78 56.94 L18.62 41.8 L40.6 39.06 Z\" fill=\"none\" stroke=\"#ffd95e\" stroke-width=\"8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 5,
+      "kind" : "agent",
+      "name" : "sky-35",
+      "subject" : "comet",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#0b7f92\"/><stop offset=\"1\" stop-color=\"#3cc2be\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M56 46 L20 80\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M52 31 L27 53\" fill=\"none\" stroke=\"#fffbf0\" stroke-opacity=\"0.75\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M70 51 L50 77\" fill=\"none\" stroke=\"#fffbf0\" stroke-opacity=\"0.75\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"66\" cy=\"36\" r=\"17\" fill=\"#ffd95e\"/>"
+    },
+    {
+      "hue" : 1,
+      "kind" : "agent",
+      "name" : "sky-36",
+      "subject" : "cloud",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#d9531f\"/><stop offset=\"1\" stop-color=\"#ffa23d\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><circle cx=\"64\" cy=\"37\" r=\"17\" fill=\"#ffd95e\"/><circle cx=\"34\" cy=\"60\" r=\"15\" fill=\"#fffbf0\"/><circle cx=\"52\" cy=\"52\" r=\"19\" fill=\"#fffbf0\"/><circle cx=\"69\" cy=\"62\" r=\"13\" fill=\"#fffbf0\"/><rect x=\"30\" y=\"58\" width=\"42\" height=\"17\" rx=\"8\" fill=\"#fffbf0\"/>"
+    },
+    {
+      "hue" : 8,
+      "kind" : "agent",
+      "name" : "sky-37",
+      "subject" : "rainbow",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#5546cf\"/><stop offset=\"1\" stop-color=\"#8f80f5\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M16 70 C16 24.44 84 24.44 84 70\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"9.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M27.5 70 C27.5 39.85 72.5 39.85 72.5 70\" fill=\"none\" stroke=\"#ffd95e\" stroke-width=\"9.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M39 70 C39 55.26 61 55.26 61 70\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"9.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    },
+    {
+      "hue" : 3,
+      "kind" : "agent",
+      "name" : "sky-38",
+      "subject" : "kite",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#0f7656\"/><stop offset=\"1\" stop-color=\"#45b683\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M42 66 C34 74 46 80 34 88\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M58 14 L80 38 L42 66 L32 30 Z\" fill=\"#fffbf0\"/><path d=\"M58 14 L80 38 L42 66 L32 30 Z\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M58 14 L80 38 L50 36 Z\" fill=\"#ffd95e\"/><path d=\"M50 36 L42 66 L32 30 Z\" fill=\"#ffd95e\"/>"
+    },
+    {
+      "hue" : 0,
+      "kind" : "agent",
+      "name" : "sky-39",
+      "subject" : "balloon",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#db4468\"/><stop offset=\"1\" stop-color=\"#ff9a74\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M41 66 L44 76 M59 66 L56 76\" fill=\"none\" stroke=\"#fffbf0\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M50 12 C71 12 80 26 78 41 C76 54 63 60 58 68 L42 68 C37 60 24 54 22 41 C20 26 29 12 50 12 Z\" fill=\"#fffbf0\"/><path d=\"M50 12 C62 18 64 50 54 68 L46 68 C36 50 38 18 50 12 Z\" fill=\"#ffd95e\"/><rect x=\"42\" y=\"75\" width=\"16\" height=\"12\" rx=\"3\" fill=\"#ffd95e\"/>"
+    },
+    {
+      "hue" : 6,
+      "kind" : "agent",
+      "name" : "sky-40",
+      "subject" : "constellation",
+      "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#1f73e0\"/><stop offset=\"1\" stop-color=\"#55aefa\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M18 34 L36 28 L48 41 L60 49 L56 69 L79 73 L83 52 L60 49\" fill=\"none\" stroke=\"#fffbf0\" stroke-opacity=\"0.8\" stroke-width=\"3.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"18\" cy=\"34\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"36\" cy=\"28\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"48\" cy=\"41\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"56\" cy=\"69\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"79\" cy=\"73\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"83\" cy=\"52\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"60\" cy=\"49\" r=\"8\" fill=\"#ffd95e\"/>"
+    }
+  ],
+  "outline" : {
+    "agent" : "<circle cx=\"28.5\" cy=\"28.5\" r=\"27.5\"/><circle cx=\"71.5\" cy=\"28.5\" r=\"27.5\"/><circle cx=\"28.5\" cy=\"71.5\" r=\"27.5\"/><circle cx=\"71.5\" cy=\"71.5\" r=\"27.5\"/><path d=\"M28.5 14h43v72h-43zM14 28.5h72v43h-72z\"/>",
+    "person" : "<circle cx=\"50\" cy=\"50\" r=\"49\"/>"
+  },
+  "picks" : [
+    {
+      "icon" : "bird-65",
+      "id" : "Robin",
+      "kind" : "person",
+      "taken" : [
+
+      ],
+      "usual" : ""
+    },
+    {
+      "icon" : "sky-12",
+      "id" : "Robin",
+      "kind" : "agent",
+      "taken" : [
+
+      ],
+      "usual" : ""
+    },
+    {
+      "icon" : "bird-65",
+      "id" : "Robin",
+      "kind" : "person",
+      "taken" : [
+        "bird-1",
+        "bird-14",
+        "sky-3"
+      ],
+      "usual" : "bird-1"
+    },
+    {
+      "icon" : "bird-9",
+      "id" : "Robin",
+      "kind" : "person",
+      "taken" : [
+        "bird-2"
+      ],
+      "usual" : "bird-9"
+    },
+    {
+      "icon" : "bird-86",
+      "id" : "Sam",
+      "kind" : "person",
+      "taken" : [
+
+      ],
+      "usual" : ""
+    },
+    {
+      "icon" : "sky-9",
+      "id" : "Sam",
+      "kind" : "agent",
+      "taken" : [
+
+      ],
+      "usual" : ""
+    },
+    {
+      "icon" : "bird-88",
+      "id" : "Sam",
+      "kind" : "person",
+      "taken" : [
+        "bird-1",
+        "bird-14",
+        "sky-3"
+      ],
+      "usual" : "bird-1"
+    },
+    {
+      "icon" : "bird-9",
+      "id" : "Sam",
+      "kind" : "person",
+      "taken" : [
+        "bird-2"
+      ],
+      "usual" : "bird-9"
+    },
+    {
+      "icon" : "bird-62",
+      "id" : "Lee",
+      "kind" : "person",
+      "taken" : [
+
+      ],
+      "usual" : ""
+    },
+    {
+      "icon" : "sky-25",
+      "id" : "Lee",
+      "kind" : "agent",
+      "taken" : [
+
+      ],
+      "usual" : ""
+    },
+    {
+      "icon" : "bird-40",
+      "id" : "Lee",
+      "kind" : "person",
+      "taken" : [
+        "bird-1",
+        "bird-14",
+        "sky-3"
+      ],
+      "usual" : "bird-1"
+    },
+    {
+      "icon" : "bird-9",
+      "id" : "Lee",
+      "kind" : "person",
+      "taken" : [
+        "bird-2"
+      ],
+      "usual" : "bird-9"
+    },
+    {
+      "icon" : "bird-41",
+      "id" : "Wren",
+      "kind" : "person",
+      "taken" : [
+
+      ],
+      "usual" : ""
+    },
+    {
+      "icon" : "sky-23",
+      "id" : "Wren",
+      "kind" : "agent",
+      "taken" : [
+
+      ],
+      "usual" : ""
+    },
+    {
+      "icon" : "bird-97",
+      "id" : "Wren",
+      "kind" : "person",
+      "taken" : [
+        "bird-1",
+        "bird-14",
+        "sky-3"
+      ],
+      "usual" : "bird-1"
+    },
+    {
+      "icon" : "bird-9",
+      "id" : "Wren",
+      "kind" : "person",
+      "taken" : [
+        "bird-2"
+      ],
+      "usual" : "bird-9"
+    },
+    {
+      "icon" : "bird-37",
+      "id" : "Zoë 🏎️",
+      "kind" : "person",
+      "taken" : [
+
+      ],
+      "usual" : ""
+    },
+    {
+      "icon" : "sky-30",
+      "id" : "Zoë 🏎️",
+      "kind" : "agent",
+      "taken" : [
+
+      ],
+      "usual" : ""
+    },
+    {
+      "icon" : "bird-7",
+      "id" : "Zoë 🏎️",
+      "kind" : "person",
+      "taken" : [
+        "bird-1",
+        "bird-14",
+        "sky-3"
+      ],
+      "usual" : "bird-1"
+    },
+    {
+      "icon" : "bird-9",
+      "id" : "Zoë 🏎️",
+      "kind" : "person",
+      "taken" : [
+        "bird-2"
+      ],
+      "usual" : "bird-9"
+    },
+    {
+      "icon" : "bird-15",
+      "id" : "s1/",
+      "kind" : "person",
+      "taken" : [
+
+      ],
+      "usual" : ""
+    },
+    {
+      "icon" : "sky-38",
+      "id" : "s1/",
+      "kind" : "agent",
+      "taken" : [
+
+      ],
+      "usual" : ""
+    },
+    {
+      "icon" : "bird-29",
+      "id" : "s1/",
+      "kind" : "person",
+      "taken" : [
+        "bird-1",
+        "bird-14",
+        "sky-3"
+      ],
+      "usual" : "bird-1"
+    },
+    {
+      "icon" : "bird-9",
+      "id" : "s1/",
+      "kind" : "person",
+      "taken" : [
+        "bird-2"
+      ],
+      "usual" : "bird-9"
+    }
+  ],
+  "unknown" : "<rect x=\"0\" y=\"0\" width=\"100\" height=\"100\" fill=\"#c3d0dd\"/><circle cx=\"64\" cy=\"38\" r=\"11\" fill=\"#f5f8fb\"/><path d=\"M0 72 C22 50 44 52 62 66 C76 76 90 72 100 66 L100 100 L0 100 Z\" fill=\"#7f93a8\"/>"
+}

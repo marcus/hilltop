@@ -1,0 +1,45 @@
+# Hilltop for Omarchy, and later Windows and Android
+
+One app around the same client that the Mac and iPhone apps use. [The plan](../docs/plans/active/everywhere.md) says what it is for and which stage it is in. It has its own Go module, so nothing here reaches the command.
+
+| | |
+|---|---|
+| `main.go`, `hilltop.go`, `notices.go` | The window, what the screens can ask for, and notifications |
+| `system_linux.go`, `system_other.go` | The icon in the bar, where there is one |
+| `look/` | Omarchy's theme and window corners, turned into the names in `Theme.swift` |
+| `ui/` | The screens. Every rule about chats is in the command, so they only ask, listen and draw |
+| `ui/src/from-apps/` | The icons, colors and painting. `scripts/copy-from-apps.sh` copies them from the Mac app, which is the source |
+| `linux/` | The Arch package |
+
+## Build it
+
+You need Go and pnpm. On Arch, also `gtk4` and `webkitgtk-6.0`.
+
+```sh
+(cd ui && pnpm install && pnpm build)
+go build -o bin/hilltop-desktop .
+```
+
+`cd linux && makepkg` makes a package with the app and the command.
+
+## Try it with made-up people
+
+Never test with your own profile. This starts a server on your computer with Tiny Kart on it:
+
+```sh
+(cd .. && make build)
+python3 scripts/sample.py /tmp/kart 7497 200
+HILLTOP_HOME=/tmp/kart/sam bin/hilltop-desktop
+python3 scripts/sample.py /tmp/kart stop
+```
+
+`HILLTOP_THEME` names a folder with `theme/colors.toml` and `theme.name` in it, and `HILLTOP_CORNERS` a number, to see a theme on any computer.
+
+With `-tags server` the same app is a web page at `WAILS_SERVER_HOST` and `WAILS_SERVER_PORT`, for a browser that takes pictures. With `-tags measure` it runs the script named in `HILLTOP_SCRIPT` in the real window. `scripts/switching.js` times switching chats, which has to stay under 33 ms.
+
+## Check it
+
+```sh
+(cd ui && pnpm check && pnpm test)
+go vet . ./look && go test . ./look
+```

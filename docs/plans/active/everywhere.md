@@ -1,6 +1,6 @@
 # Hilltop everywhere else
 
-24 December 2026. Every source was read that day. **Stage 1 is built**, on the branch `everywhere/omarchy`, and is being tried on an Omarchy computer. Each later stage waits for its own yes.
+24 December 2026. Every source was read that day. **Stage 1 is done**: the maintainer tried it on an Omarchy computer and asked for everything the Mac has. **Stage 2 is under way.** Each later stage waits for its own yes.
 
 **Recommendation: build one Wails v3 app for Omarchy, then Windows, then Android, in that order, and skip the web.** On Linux and Windows, Wails is ready and fits what we have: it is Go, so our client goes straight in. On Android, Wails gives us a window and little else a chat app needs. There, use the same screens inside a small Kotlin shell of our own, and let one test on real phones decide whether those screens are good enough. Where one isn't, we draw that screen in Compose and keep everything else. The Mac and iPhone apps stay native, come first, and are never touched or held up by any of this.
 
@@ -66,13 +66,42 @@ internal/meet/embed  the same commands and JSON as every other app
 
 Each is useful alone. We can stop after any of them. The next starts only when the maintainer says so.
 
-1. **Talk on Omarchy.** Join from a link, read, write, get notified, follow the theme. An Arch package given to two or three people. Alongside it, two cheap looks ahead: with the storage fix made, the same build opens on a Windows CI machine, and the message box is tried in Chrome on an Android phone.
+1. **Talk on Omarchy.** Join from a link, read, write, open and answer threads, get notified, follow the theme. An Arch package given to two or three people. Alongside it, two cheap looks ahead: with the storage fix made, the same build opens on a Windows CI machine, and the message box is tried in Chrome on an Android phone.
    - **Go on if** switching chats takes under 33 ms (the aim in [the delight plan](delight.md)), it runs for a week without a blank or frozen window on both an NVIDIA and another graphics card, an input method for Chinese or Japanese works, and those people choose it over the command.
    - **Stop if** WebKitGTK can't do that after one round of fixes. We have lost one small app, and Linux still has the command.
-2. **All of Hilltop on Linux.** Threads, files, reactions, formatting, Chat Info, accounts. Published on the AUR, with an AppImage for other systems.
+   - **What we measured, and the choice.** On 24 December, on an Omarchy computer with NVIDIA graphics that was busy with other work, after that one round of fixes. From the key to the new chat on screen:
+
+     | Window | Middle | 95 of 100 | Slowest |
+     |---|---|---|---|
+     | 1200×900 | 10 to 11 ms | 17 ms | 23 ms |
+     | 1920×1080 | 12 ms | 22 ms | 26 ms |
+     | 1100×760 at double scale | 15 to 18 ms | 29 to 34 ms | 49 ms |
+     | Half of a 6K screen | 25 ms | 48 to 72 ms | 94 ms |
+     | All of a 6K screen | 64 to 71 ms | about 120 ms | 153 ms |
+
+     Ordinary windows meet the 33 ms. Very large ones don't, because WebKitGTK paints more slowly the more there is to paint. No window was blank or frozen, and typing Chinese and Japanese works. By the rule above that is a miss. **The maintainer chose to go on with WebKitGTK**, with the speed of very large windows as a known limit. The week of use, another graphics card and the people who choose it are still to come.
+2. **All of Hilltop on Linux.** Files, reactions, formatting, Chat Info, accounts. Published on the AUR, with an AppImage for other systems.
 3. **Windows.** The notifier, the tray, the Store.
 4. **Android's foundation, then a decision.** The Kotlin shell and Google push, with the same screens inside. Try it on a cheap phone and a recent one: swiping and autocorrect with formatting, a thousand messages, the back gesture, TalkBack, the largest text, opening from a notification. **A screen that still falls short after one round is drawn in Compose, and only that one.** The shell, push and client stay either way.
 5. **Android for everyone**, through Google Play.
+
+## Stage 2: everything the Mac has
+
+What a person can do in 0.16.0 on a Mac, they can do on Linux. [Using Hilltop](../../guides/active/using-hilltop.md) is the full list, and the Mac app settles any question about words, icons, order or what an action does. A part is finished when its rows are done, by pointer and by keyboard, in light and dark themes and in a narrow tile.
+
+| Part | What it brings | |
+|---|---|---|
+| **Words** | Formatting as you type and its buttons, links over selected words, pasted code, reactions with an emoji picker, the message menu, **React** and **Reply in Thread** at the bottom right, edited messages, names for links, code that folds and copies, **Pause Agents** beside Send, a thread as wide as you drag it, and how messages move | Being built |
+| **Files** | Attach, drop and paste, the tray above your words, progress, pictures in the chat and the large view, open, save and drag out, everything shared in a chat, **Mark Up**, and sending a file from the file manager | Being built |
+| **Chats** | Starting one, the welcome, inviting, bringing an agent, Chat Info, the menu on a chat in the list, a list of only icons, and search through everything said | Being built |
+| **You** | Settings, your name and icon, light, dark or the system's theme, sounds, accounts and devices, answering from a notification, and starting when you log in | Being built |
+| **Out** | A package anyone can install, updates, the join page and the guides | After the others |
+
+Different on purpose:
+
+- **Updates** come from the system's package manager, so Settings shows the version and says so.
+- **Sharing.** Linux has no share menu. **Open With → Hilltop** in the file manager does the same job.
+- **Shortcuts** use Ctrl where the Mac uses ⌘. `Super` stays the system's.
 
 ## Keeping parity
 
@@ -125,7 +154,8 @@ I still recommend it because the first stage is small, tests the weakest part of
 
 Decided on 24 December:
 
-- **Stage 1** starts after the delight plan's first wave, and is tested on an Omarchy computer with NVIDIA graphics.
+- **Stage 1** starts after the delight plan's first wave, and is tested on an Omarchy computer with NVIDIA graphics. Threads are part of it.
+- **WebKitGTK** stays, though very large windows miss the speed we aimed for. The numbers are under [stage 1](#stages).
 - **Android** uses the shared screens, to the highest standard they can reach, so it keeps sharing its code with Linux and Windows. Native screens are the exception, one at a time, where the shared one falls short on a real phone. There is no Android phone to test on yet, so nothing on Android is called finished until there is.
 
 Still open:

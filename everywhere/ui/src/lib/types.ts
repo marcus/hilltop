@@ -1,0 +1,46 @@
+// The shapes the command prints with --json. The names are the command's own.
+
+export interface Replying { thread?: string; until: number; pending?: boolean }
+export interface Member {
+  seat: string; agent?: string; name: string; label: string; icon?: string; kind: 'person' | 'agent'
+  owner?: string; mine?: boolean; state: string; read_to: number; replying?: Replying[]
+}
+export interface Author { seat: string; agent?: string; name: string; label: string; icon?: string; mine?: boolean }
+export interface Attachment { id: string; name: string; size: number; gone?: boolean }
+export interface Reaction { emoji: string; by: Author[]; mine?: boolean }
+export interface Replies { count: number; failed?: number; last_at: number; from: Author[]
+  /** What you haven't read, in a thread you're part of, and the position before the first of it. */
+  unread?: number; read_to?: number
+}
+export interface Message {
+  id: string; chat: string
+  /** Missing until the server has it. */
+  pos?: number
+  at: number
+  /** `message`, or something that happened such as `joined`. */
+  kind: string
+  from?: Author; text: string
+  mentions?: Author[]; reply_to?: { id: string; from?: string; seat?: string; agent?: string; excerpt?: string }
+  thread?: string; in_chat?: boolean
+  replies?: Replies; reactions?: Reaction[]
+  pending?: boolean; failed?: string
+  seen_by_refs?: { seat: string; agent?: string }[]
+  files?: Attachment[]; summary?: string
+  /** Only here: on screen while the command takes it. */
+  local?: boolean
+}
+export interface Chat {
+  id: string; title: string; state: string; note?: string; members: Member[]; last?: Message
+  unread: number; unread_threads?: number; pending: number; head: number; last_at?: number
+  marked_unread?: boolean; pinned_at?: number; changed?: number; agents_paused?: boolean
+}
+export interface Invitation {
+  title: string; text?: string; inviter: string; inviter_icon?: string; icons_taken?: string[]; inviter_seat?: string; chat: string; own_device?: boolean
+}
+export interface Wake { title: string; reason: string; messages: Message[]; thread?: string }
+export interface Heard { type: string; chat?: string; message?: Message; view?: Chat; server?: string; online?: boolean; wake?: Wake }
+export interface Look { theme: string; dark: boolean; colors?: Record<string, string>; round: number }
+/** Drafts are by place, which is a chat or a thread in it. */
+export interface Kept {
+  selection?: string; drafts: Record<string, string>; threads?: Record<string, string>; also?: string[]; name: string; icon?: string; step: number
+}

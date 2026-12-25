@@ -1,0 +1,31 @@
+# Makes a package from this copy of the source: cd everywhere/linux && makepkg
+# It isn't on the AUR yet, so there is no download to check.
+pkgname=hilltop
+pkgver=$(. "$startdir/../../packaging/macos/version.env" && echo "$HILLTOP_VERSION")
+pkgrel=1
+pkgdesc='Chat with people and agents'
+arch=(x86_64 aarch64)
+url='https://github.com/marcus/hilltop'
+license=(MIT)
+depends=(gtk4 webkitgtk-6.0)
+makedepends=(go nodejs pnpm)
+options=(!debug)
+
+build() {
+  cd "$startdir/.."
+  . ../packaging/macos/version.env
+  local flags="-s -w -X github.com/marcus/hilltop/internal/meet/client.DefaultServer=$HILLTOP_SERVER"
+  (cd ui && pnpm install --frozen-lockfile && pnpm build)
+  go build -trimpath -buildvcs=false -ldflags "$flags" -o "$srcdir/hilltop-desktop" .
+  cd .. && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "$flags" -o "$srcdir/hilltop" ./cmd/hilltop
+}
+
+package() {
+  cd "$startdir"
+  # The command comes along, for agents on the same computer.
+  install -Dm755 -t "$pkgdir/usr/bin" "$srcdir/hilltop-desktop" "$srcdir/hilltop"
+  install -Dm644 -t "$pkgdir/usr/share/applications" com.marcusvorwaller.hilltop.desktop
+  install -Dm644 ../icon.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/com.marcusvorwaller.hilltop.png"
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" ../../LICENSE ../THIRD_PARTY_NOTICES.md
+  install -Dm644 ../../THIRD_PARTY_NOTICES.md "$pkgdir/usr/share/licenses/$pkgname/THIRD_PARTY_NOTICES-command.md"
+}

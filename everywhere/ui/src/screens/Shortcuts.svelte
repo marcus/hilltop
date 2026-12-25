@@ -1,0 +1,25 @@
+<script lang="ts">
+  import { store } from '../lib/store.svelte'
+  const keys = [
+    ['Jump to a chat', 'Ctrl K'], ['Next chat', 'Alt ↓'], ['Previous chat', 'Alt ↑'], ['Join with a link', 'Ctrl N'], ['Text size', 'Ctrl +  −  0'], ['Quit', 'Ctrl Q'],
+    ['Send', 'Enter'], ['New line', 'Shift Enter'], ['Read with the keyboard', 'Esc'], ['Next message', 'J'], ['Previous message', 'K'],
+    ['First and last message', 'G  Shift G'], ['Reply in thread', 'R'], ['Close thread', 'Esc'], ['Copy message', 'Y'], ['Back to writing', 'I'],
+  ]
+  const put = (el: HTMLElement) => el.focus()
+</script>
+
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class="behind" onclick={() => (store.helping = false)}>
+  <div class="panel floats" role="dialog" aria-label="Keyboard Shortcuts" tabindex="-1" {@attach put}>
+    <h2>Keyboard Shortcuts</h2>
+    <dl>{#each keys as [what, key]}<dt>{what}</dt><dd>{key}</dd>{/each}</dl>
+  </div>
+</div>
+
+<style>
+  .behind { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; padding: 12px; background: color-mix(in srgb, var(--page), transparent 45%); }
+  .panel { width: 340px; max-width: 100%; max-height: 100%; overflow-y: auto; padding: 20px 24px; }
+  .panel:focus { outline: 0; }
+  h2 { font-size: var(--t-title); font-weight: 600; margin-bottom: 12px; }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; } dt { color: var(--ink); } dd { color: var(--secondary); text-align: right; white-space: pre; }
+</style>

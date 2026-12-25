@@ -1,0 +1,491 @@
+import { SvelteMap, SvelteSet } from 'svelte/reactivity'
+import { isActive, isMe, isTalk, isUnread, isWhole, joined, linkIn, me, others, parts, placeOf, says, showsInChat, sorted, threadOf } from './chats'
+import * as hilltop from './hilltop'
+import { idOf, pick } from './icons'
+import type { Chat, Heard, Invitation, Kept, Look, Member, Message } from './types'
+
+const page = 60
+const badLink = 'That isn’t a Hilltop link. Copy the whole link and try again.'
+
+export interface Joining { link: string; invitation?: Invitation; icon?: string; busy?: boolean; problem?: string; used?: boolean }
+export interface Menu { x: number; y: number; items: { name: string; go: () => void }[] }
+/** What someone was reading, and how far down it was. Nothing at the end of the chat. */
+export interface Place { id: string; down: number }
+
+/**
+ * What is on screen. Every rule about chats is in the command. This asks, listens and remembers, the way ChatStore.swift does.
+ */
+class Store {
+  phase = $state<'loading' | 'ready' | 'failed'>('loading')
+  look = $state.raw<Look>({ theme: '', dark: false, round: 1 })
+  chats = $state.raw<Chat[]>([])
+  /** What was said, by place: a chat, or a thread in it. So is everything else about reading and writing. */
+  messages = new SvelteMap<string, Message[]>()
+  hasEarlier = new SvelteMap<string, boolean>()
+  /** Below this position things are new, for the line above them. */
+  newFrom = new SvelteMap<string, number>()
+  offline = new SvelteSet<string>()
+  selection = $state<string>()
+  joining = $state.raw<Joining>()
+  problem = $state('')
+  /** The thread it went wrong in, if it did. */
+  problemThread = $state<string>()
+  /** The thread open in each chat. */
+  threads = $state<Record<string, string>>({})
+  /** Goes up each time a thread is asked for, so that its message box takes the keyboard. */
+  asked = $state(0)
+  /** A narrow window shows the thread over its chat, so nobody is reading the chat. */
+  covering = $state(false)
+  /** Replies that also go to the chat. */
+  also = new SvelteSet<string>()
+  /** The first messages of threads with something new for you. */
+  unreadThreads = new SvelteMap<string, Message[]>()
+  /** In a narrow tile, the list instead of the chat. */
+  listing = $state(false)
+  jumping = $state(false)
+  helping = $state(false)
+  menu = $state.raw<Menu>()
+  drafts = $state<Record<string, string>>({})
+  name = $state('')
+  step = $state(0)
+  /** The window is in front, so what is on screen is being read. */
+  watching = $state(false)
+  now = $state(Date.now())
+  /** The live message that fades in. */
+  arrival = $state.raw<{ id: string; at: number }>()
+  sends = $state.raw<{ places: string[] }>({ places: [] })
+  /** Long code and messages that were opened, until Hilltop quits. */
+  opened = new SvelteSet<string>()
+  /** Chats whose messages are ready to be painted. */
+  built = $state.raw<string[]>([])
+  #visits: string[] = []
+  /** Where each chat and thread was left. */
+  places = new Map<string, Place>()
+
+  thread = $derived(this.selection ? this.threads[this.selection] : undefined)
+  selected = $derived(this.chats.find(c => c.id === this.selection))
+  unread = $derived(this.chats.filter(isUnread).length)
+
+  #icon = ''
+  #profile = { name: '', icon: '' }
+  #scrolledUp = new Set<string>()
+  /** The notification of each chat, with the thread it was about. */
+  #posted = new Map<string, string | undefined>()
+  /** A thread on its way to the screen, and how far the command has said what is new in each. Nothing beyond that counts as read. */
+  #entering?: string
+  #toldNew = new Map<string, number>()
+  #saving = 0
+  #hiding = 0
+  #lastDelivery = 0
+
+  async begin() {
+    let { look, kept, link, front } = await hilltop.begin()
+    this.look = look
+    this.drafts = kept?.drafts ?? {}
+    this.threads = kept?.threads ?? {}
+    for (const place of kept?.also ?? []) this.also.add(place)
+    this.name = kept?.name ?? ''
+    this.step = kept?.step ?? 0
+    this.#icon = kept?.icon ?? ''
+    this.selection = kept?.selection
+    hilltop.onLook(l => { this.look = l })
+    hilltop.onHeard(e => this.#hear(e))
+    hilltop.onOpen(id => this.#openNotified(id))
+    hilltop.onLink(l => void this.open(l))
+    const watch = () => { const was = this.watching; this.watching = front && document.hasFocus() && !document.hidden; if (this.watching) { this.now = Date.now(); if (!was) this.#missed(); this.#looked() } }
+    addEventListener('focus', watch); addEventListener('blur', watch); document.addEventListener('visibilitychange', watch); hilltop.onFront(f => { front = f; watch() }); watch()
+    addEventListener('pagehide', () => this.#save())
+    setInterval(() => { if (new Date(this.now).getDate() !== new Date().getDate()) this.now = Date.now() }, 30_000)
+    if (link) void this.open(link)
+    await this.load()
+  }
+
+  // MARK: Hearing
+
+  async load() {
+    try {
+      const [profile, chats] = await Promise.all([hilltop.run<{ name: string; icon?: string }>(['name']), hilltop.run<Chat[]>(['chats', '--local'])])
+      this.#profile = { name: profile.name, icon: profile.icon ?? '' }
+      if (profile.name && !this.name) this.name = profile.name
+      this.chats = sorted(chats)
+      if (!chats.some(c => c.id === this.selection)) this.selection = this.chats[0]?.id
+      if (this.selection) await this.#read(this.selection)
+      this.phase = 'ready'
+      this.#enter()
+      this.#enterThread()
+      // The others are ready before anyone goes to them.
+      for (const c of this.chats.slice(0, 40)) if (c.id !== this.selection) await this.#read(c.id)
+    } catch (e) {
+      this.problem = hilltop.problemOf(e).message
+      if (this.phase === 'loading') this.phase = 'failed'
+    }
+  }
+
+  #reading = new Map<string, boolean>()
+  /** Fetches the newest page. Overlapping requests for one place become one more afterwards. */
+  async #read(place: string) {
+    if (this.#reading.has(place)) { this.#reading.set(place, true); return }
+    const [id, thread] = parts(place)
+    do {
+      this.#reading.set(place, false)
+      try {
+        const fresh = await hilltop.run<Message[]>(['messages', id, ...(thread ? ['--thread', thread] : []), '--local', '--limit', String(page)])
+        const { all, more } = joined(place, this.messages.get(place) ?? [], fresh, page)
+        this.messages.set(place, all)
+        if (more !== undefined) this.hasEarlier.set(place, more)
+        if (thread) {
+          this.#toldNew.set(place, Math.max(...fresh.map(m => m.pos ?? 0)))
+          if (this.#entering === place) this.#setLine(place, fresh[0]?.replies?.unread ? fresh[0].replies.read_to : undefined)
+        }
+      } catch (e) {
+        // It stays as it was, and the next change tries again. A thread that is no longer here closes.
+        if (thread && this.threads[id] === thread && hilltop.problemOf(e).code === 'no_message') { delete this.threads[id]; this.keep() }
+      }
+    } while (this.#reading.get(place))
+    this.#reading.delete(place)
+    if (this.#entering === place) this.#entering = undefined
+    if (place === this.selection) this.#markRead()
+    else if (place === this.#openPlace()) this.#markThreadRead()
+    if (!thread) await this.#readThreads(id)
+  }
+  async #readThreads(id: string) {
+    const c = this.chats.find(o => o.id === id)
+    if (!c || !isActive(c) || !c.unread_threads) { this.unreadThreads.delete(id); return }
+    try { this.unreadThreads.set(id, (await hilltop.run<Message[]>(['threads', id, '--local'])).filter(m => m.replies?.unread)) } catch { /* The next change tries again. */ }
+  }
+
+  async earlier(place: string) {
+    const [id, thread] = parts(place), lead = thread ? 1 : 0
+    const first = this.messages.get(place)?.slice(lead).find(m => m.pos !== undefined)?.pos
+    if (first === undefined) return
+    const older = await hilltop.run<Message[]>(['messages', id, ...(thread ? ['--thread', thread] : []), '--local', '--limit', String(page), '--before', String(first)])
+    const now = this.messages.get(place) ?? [], have = new Set(now.map(m => m.id))
+    this.messages.set(place, [...now.slice(0, lead), ...older.filter(m => !have.has(m.id)), ...now.slice(lead)])
+    this.hasEarlier.set(place, older.length >= page)
+  }
+
+  #hear(e: Heard) {
+    switch (e.type) {
+      case 'ready': case 'vault_changed': case 'device_removed': void this.load(); break
+      case 'message': if (e.message) this.#insert(e.message); break
+      case 'reacted': {
+        const m = e.message
+        if (m) for (const place of this.#placesOf(m)) this.messages.set(place, this.messages.get(place)!.map(o => o.id === m.id && !o.local ? m : o))
+        break
+      }
+      case 'changed':
+        if (!e.view) break
+        this.#update(e.view)
+        if (this.messages.has(e.view.id)) void this.#read(e.view.id)
+        if (this.threads[e.view.id]) void this.#read(placeOf(e.view.id, this.threads[e.view.id]))
+        break
+      case 'connection': if (e.online) this.offline.delete(e.server ?? ''); else this.offline.add(e.server ?? ''); break
+      case 'wake': {
+        const w = e.wake, id = e.chat
+        const said = w?.messages ?? []
+        if (!w || !id || !said.length || !this.#shouldNotify(id)) break
+        const last = said.slice(-3).map(m => m.from ? `${m.from.name}: ${says(m)}` : says(m))
+        this.#posted.set(id, w.thread)
+        void hilltop.notify(id, w.title, [...(said.length > 3 ? [`${said.length - 3} earlier`] : []), ...last].join('\n'))
+        break
+      }
+    }
+  }
+
+  #isOlder(c: Chat) { const shown = this.chats.find(o => o.id === c.id)?.changed; return shown !== undefined && c.changed !== undefined && c.changed < shown }
+  #update(c: Chat) {
+    if (this.#isOlder(c)) return
+    if (!isUnread(c)) this.#withdraw(c.id)
+    this.chats = sorted([...this.chats.filter(o => o.id !== c.id), c])
+    this.selection ??= c.id
+    this.#hideReplyingOnTime()
+    if (c.id === this.selection) { this.#markRead(); this.#markThreadRead() }
+  }
+
+  /** Where it is said, of the places that are here. */
+  #placesOf(m: Message) { return [...(showsInChat(m) ? [m.chat] : []), ...(isTalk(m) ? [placeOf(m.chat, threadOf(m))] : [])].filter(place => this.messages.has(place)) }
+  #insert(m: Message) {
+    // Their icon and name are on screen already, so they don't fade in once more.
+    const expected = this.replying(this.chats.find(c => c.id === m.chat), showsInChat(m) ? undefined : threadOf(m)).some(r => m.from && idOf(r) === idOf(m.from))
+    for (const place of this.#placesOf(m)) {
+      const now = this.messages.get(place)!, at = now.findIndex(o => o.id === m.id)
+      this.messages.set(place, order(at >= 0 ? now.with(at, m) : [...now, m]))
+      if (at < 0 && !expected) this.#arrive(m, place)
+    }
+  }
+
+  #arrive(m: Message, place: string) {
+    if (place !== this.selection && place !== this.#openPlace() || this.#scrolledUp.has(place) || this.joining) return
+    const at = performance.now(), last = this.#lastDelivery
+    this.#lastDelivery = at
+    // A burst of messages while catching up isn't played one by one.
+    if (this.arrival?.id !== m.id && m.from && !isMe(m.from) && at - last < 200) return
+    this.arrival = { id: m.id, at }
+  }
+
+  /** Who has a reply on its way to the chat, or to a thread in it. */
+  replying(c: Chat | undefined, thread?: string): Member[] {
+    if (!c || !isActive(c)) return []
+    return others(c).filter(m => m.replying?.some(r => (r.thread || undefined) === thread && !r.pending && r.until > Date.now()))
+  }
+  #hideReplyingOnTime() {
+    clearTimeout(this.#hiding)
+    const next = Math.min(...this.chats.flatMap(c => c.members.flatMap(m => (m.replying ?? []).map(r => r.until))).filter(t => t > Date.now()))
+    if (next < Infinity) this.#hiding = window.setTimeout(() => { this.chats = [...this.chats]; this.#hideReplyingOnTime() }, next - Date.now() + 50)
+  }
+
+  // MARK: Going somewhere
+
+  show(id: string) {
+    this.joining = undefined; this.jumping = false; this.listing = false; this.#wrong('')
+    if (id !== this.selection) {
+      if (this.selection) this.newFrom.delete(this.selection)
+      this.selection = id
+      this.#visits = [id, ...this.#visits.filter(o => o !== id)]
+      this.#build(id)
+      if (this.places.has(id)) this.#scrolledUp.add(id); else this.#scrolledUp.delete(id)
+      if (!this.messages.has(id)) void this.#read(id)
+      this.#enter()
+      this.#enterThread()
+      this.keep()
+    }
+    const c = this.selected
+    if (c?.marked_unread) void this.#change(['read', id])
+    this.#looked()
+  }
+  /** The line above what is new, from how far this chat was read before now. */
+  #enter() {
+    const c = this.selected, mine = c && me(c)
+    if (c && mine && isActive(c) && c.unread > 0) this.#setLine(c.id, mine.read_to)
+    this.#markRead()
+  }
+  /** You're back. What was said in the open chat and thread in the meantime starts below a line. Call it before that counts as read. */
+  #missed() {
+    const c = this.selected, mine = c && me(c), place = this.#openPlace()
+    if (!c || !mine || !isActive(c) || this.phase !== 'ready') return
+    if (c.unread > 0) this.#setLine(c.id, mine.read_to)
+    const replies = place ? this.messages.get(place)?.[0]?.replies : undefined
+    if (place && replies?.unread) this.#setLine(place, replies.read_to)
+  }
+  /** What is unread in a chat may all be in its threads. Then the chat has no line. */
+  #setLine(place: string, from?: number) {
+    if (from !== undefined && this.messages.get(place)?.some(m => (m.pos ?? 0) > from && isTalk(m) && !(m.from && isMe(m.from)))) this.newFrom.set(place, from)
+    else this.newFrom.delete(place)
+  }
+  #wrong(problem: string, thread?: string) { this.problem = problem; this.problemThread = problem ? thread : undefined }
+  /** What went wrong, for one message box. The chat's own says it when the thread it happened in is closed. */
+  problemIn(thread?: string) { return this.problemThread === thread || !thread && this.problemThread !== this.thread ? this.problem : '' }
+
+  #openPlace() { return this.selection && this.thread ? placeOf(this.selection, this.thread) : undefined }
+  /** Opens a thread beside its chat, with its message box ready. It starts at the newest reply. */
+  openThread(thread: string) {
+    const id = this.selection
+    if (!id) return
+    this.asked++; this.#wrong('')
+    if (this.threads[id] === thread) return
+    this.places.delete(placeOf(id, thread))
+    this.threads[id] = thread
+    this.#enterThread()
+    this.keep()
+  }
+  closeThread() {
+    const id = this.selection
+    if (!id || !this.threads[id]) return
+    this.newFrom.delete(placeOf(id, this.threads[id]))
+    delete this.threads[id]
+    this.keep()
+    // What was said in the chat while the thread covered it is new now.
+    if (this.covering) { this.covering = false; this.#enter() }
+  }
+  #enterThread() {
+    const id = this.selection, place = this.#openPlace()
+    if (!id || !place) return
+    if (this.places.has(place)) this.#scrolledUp.add(place); else this.#scrolledUp.delete(place)
+    this.newFrom.delete(place)
+    this.#entering = place
+    // The message you point at is there at once.
+    const first = this.messages.get(id)?.find(m => m.id === this.thread)
+    if (first && !this.messages.has(place)) this.messages.set(place, [first])
+    void this.#read(place)
+  }
+  /** From a notification, to the chat or the thread it was about. */
+  #openNotified(id: string) {
+    if (!this.chats.some(c => c.id === id)) return
+    const thread = this.#posted.get(id)
+    // You asked for what was just said, and not for where you were.
+    if (id !== this.selection) this.places.delete(id)
+    this.show(id)
+    if (thread) this.openThread(thread); else this.closeThread()
+  }
+
+  #near() { const i = this.chats.findIndex(c => c.id === this.selection); return [1, -1, 2, -2].flatMap(by => this.chats[i + by]?.id ?? []) }
+  /** Eight at most. The one nobody was in for longest goes, never one next to this. */
+  #build(id: string) {
+    if (this.built.includes(id)) return
+    const near = this.#near(), last = (o: string) => { const i = this.#visits.indexOf(o); return i < 0 ? 999 : i }
+    const gone = this.built.length < 8 ? undefined : this.built.filter(o => o !== this.selection && !near.includes(o)).sort((a, b) => last(b) - last(a))[0]
+    this.built = [...this.built.filter(o => o !== gone), id]
+  }
+  /** Gets one more neighbor ready. */
+  buildNext() {
+    if (this.selection) this.#build(this.selection)
+    const next = this.#near().find(id => !this.built.includes(id) && this.messages.has(id))
+    if (next) this.#build(next)
+  }
+
+  /** The chat above or below in the list. */
+  move(by: number) {
+    const i = this.chats.findIndex(c => c.id === this.selection), to = this.chats[Math.min(Math.max(i + by, 0), this.chats.length - 1)]
+    if (to) this.show(to.id)
+  }
+
+  // MARK: Reading
+
+  scrolled(place: string, atEnd: boolean) {
+    if (!atEnd) { this.#scrolledUp.add(place); return }
+    this.#scrolledUp.delete(place)
+    if (place === this.selection) this.#markRead(); else if (place === this.#openPlace()) this.#markThreadRead()
+  }
+  /** The thread came to lie over its chat, or to lie beside it again. */
+  cover(covering: boolean) { if (covering !== this.covering) { this.covering = covering; if (!covering) this.#markRead() } }
+  #isLooking(id: string) { return this.watching && this.selection === id && !this.joining && !this.listing }
+  #shouldNotify(id: string) { return !this.#isLooking(id) && this.chats.some(c => c.id === id && isUnread(c)) }
+  #looked() { if (this.selection && this.#isLooking(this.selection)) { this.#withdraw(this.selection); this.#markRead(); this.#markThreadRead() } }
+  #withdraw(id: string) { if (this.#posted.delete(id)) void hilltop.withdraw(id) }
+  #told = new Map<string, number>()
+  #markRead() {
+    const c = this.selected, mine = c && me(c)
+    if (!c || !mine || this.covering && this.thread || this.#scrolledUp.has(c.id) || !this.#isLooking(c.id) || !isActive(c) || !this.messages.has(c.id) || c.head <= mine.read_to || this.#told.get(c.id) === c.head) return
+    this.#told.set(c.id, c.head)
+    void this.#change(['read', c.id, '--to', String(c.head)])
+  }
+  /** Reading the chat says nothing about its threads, so the open one has a mark of its own. */
+  #markThreadRead() {
+    const c = this.selected, place = this.#openPlace(), thread = this.thread
+    if (!c || !place || !thread || this.#scrolledUp.has(place) || !this.#isLooking(c.id) || !isActive(c) || this.#entering === place) return
+    const until = this.#toldNew.get(place) ?? 0, last = this.messages.get(place)?.slice(1).findLast(m => (m.pos ?? Infinity) <= until && !(m.from && isMe(m.from)))?.pos
+    if (!last || last <= (this.#told.get(place) ?? 0)) return
+    this.#told.set(place, last)
+    void this.#change(['read', c.id, '--thread', thread, '--to', String(last)], place).then(() => this.#readThreads(c.id))
+  }
+  async #change(args: string[], place = args[1]!) {
+    try {
+      const c = await hilltop.run<Chat>(args), shown = this.chats.find(o => o.id === c.id)
+      if (!this.#isOlder(c) && !(shown && shown.head > c.head)) this.chats = sorted([...this.chats.filter(o => o.id !== c.id), c])
+    } catch { this.#told.delete(place) }
+  }
+
+  // MARK: Writing
+
+  write(place: string, text: string) { if (text) this.drafts[place] = text; else delete this.drafts[place]; this.keep() }
+  sendAlso(place: string, on: boolean) { if (on) this.also.add(place); else this.also.delete(place); this.keep() }
+
+  /** Sends what is written in the chat, or in one of its threads. */
+  async send(thread?: string) {
+    const c = this.selected, mine = c && me(c)
+    if (!c || !isActive(c)) return
+    const place = placeOf(c.id, thread), text = this.drafts[place], also = !!thread && this.also.has(place), places = [place, ...(also ? [c.id] : [])]
+    if (!text?.trim()) return
+    if (!mine) { this.#wrong('Your name isn’t set in this chat yet.', thread); return }
+    this.#wrong('')
+    const id = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('')
+    // On screen at once. The command may be waiting on a slow connection.
+    const m: Message = { id, chat: c.id, at: Date.now(), kind: 'message', text, in_chat: !thread || also, pending: true, local: true, from: { seat: mine.seat, name: mine.name, label: mine.label, icon: mine.icon, mine: true } }
+    const first = thread ? this.messages.get(place)?.[0] : undefined
+    if (thread) { m.thread = thread; if (first) m.reply_to = { id: first.id, from: first.from?.label, seat: first.from?.seat, agent: first.from?.agent, excerpt: says(first) } }
+    for (const p of places) { this.newFrom.delete(p); this.#scrolledUp.delete(p); this.messages.set(p, [...(this.messages.get(p) ?? []), m]) }
+    this.sends = { places }
+    this.arrival = { id, at: performance.now() }
+    this.also.delete(place)
+    this.write(place, '')
+    try {
+      this.#insert(await hilltop.run<Message>(['send', c.id, '-', '--id', id, ...(thread ? ['--reply', thread] : []), ...(also ? ['--also-to-chat'] : [])], text))
+    } catch (e) {
+      // The words come back only if the command never accepted them.
+      const waiting = places.filter(p => this.messages.get(p)?.some(o => o.id === id && o.local))
+      for (const p of waiting) this.messages.set(p, this.messages.get(p)!.filter(o => o.id !== id))
+      if (waiting.length < places.length) return
+      if (also) this.also.add(place)
+      this.write(place, [text, this.drafts[place] ?? ''].filter(Boolean).join('\n'))
+      this.#wrong(hilltop.problemOf(e).message, thread)
+    }
+  }
+  #inOpenThread(m: Message) { return showsInChat(m) ? undefined : threadOf(m) }
+  async again(m: Message) {
+    try { this.#insert(await hilltop.run<Message>(['retry', m.chat, m.id, '--local'])) } catch (e) { this.#wrong(hilltop.problemOf(e).message, this.#inOpenThread(m)) }
+  }
+  async takeBack(m: Message) {
+    try {
+      await hilltop.run(['take-back', m.chat, m.id, '--local'])
+      for (const place of this.#placesOf(m)) this.messages.set(place, this.messages.get(place)!.filter(o => o.id !== m.id))
+    } catch (e) { this.#wrong(hilltop.problemOf(e).message, this.#inOpenThread(m)) }
+  }
+
+  // MARK: Joining
+
+  startJoining() { this.jumping = false; this.joining = { link: '' } }
+
+  async open(typed: string) {
+    this.jumping = false
+    const link = linkIn(typed)
+    if (!link) { this.joining = { link: '', problem: badLink }; return }
+    this.joining = { link, busy: true }
+    try {
+      const invitation = await hilltop.run<Invitation>(['look', '-'], link)
+      if (this.joining?.link !== link) return
+      if (this.chats.some(c => c.id === invitation.chat && isActive(c))) { this.joining = undefined; this.show(invitation.chat); return }
+      const taken = [...(invitation.icons_taken ?? []), this.inviterIcon(invitation)]
+      this.joining = { link, invitation, icon: pick('person', link, taken, this.#usualIcon()) }
+    } catch (e) {
+      if (this.joining?.link !== link) return
+      const p = hilltop.problemOf(e)
+      this.joining = { link, problem: p.code === 'bad_link' ? badLink : p.message, used: p.code === 'link_used' }
+    }
+  }
+  inviterIcon(i: Invitation) { return i.inviter_icon || pick('person', (i.inviter_seat ?? i.chat) + '/', i.icons_taken ?? []) }
+  #usualIcon() {
+    const known = [this.#profile.icon, this.#icon, ...this.chats.filter(isActive).map(c => me(c)?.icon)].find(i => i)
+    return known ?? (this.#icon = pick('person', crypto.randomUUID(), []))
+  }
+
+  async join() {
+    const j = this.joining, name = this.name.trim(), own = j?.invitation?.own_device
+    if (!j?.invitation || j.busy || (!name && !own)) return
+    this.joining = { ...j, busy: true, problem: undefined }
+    try {
+      // The first name you give is yours everywhere. After that, another one is only for the chat you give it to.
+      if (!own && (!this.#profile.name || !this.chats.some(isActive))) { await hilltop.run(['name', '--local', '--', name]); this.#profile.name = name }
+      let c = await hilltop.run<Chat>(own ? ['join', '-'] : ['join', '-', '--name=' + name, '--icon', j.icon!], j.link)
+      // The invitation may be days old. Go by who is here now.
+      const taken = others(c).flatMap(m => m.icon ?? []), mine = me(c)
+      if (!own && taken.includes(j.icon!)) c = await hilltop.run<Chat>(['icon', c.id, pick('person', mine ? idOf(mine) : name, taken)]).catch(() => c)
+      this.#update(c)
+      await this.#read(c.id)
+      this.joining = undefined
+      this.show(c.id)
+      this.keep()
+    } catch (e) {
+      const p = hilltop.problemOf(e)
+      this.joining = p.code === 'link_used' ? { link: j.link, problem: p.message, used: true } : { ...j, busy: false, problem: p.message }
+    }
+  }
+  pasted(text: string) { if (isWhole(text)) void this.open(text) }
+
+  // MARK: Remembering
+
+  resize(by: -1 | 0 | 1) { this.step = by ? Math.min(Math.max(this.step + by, -3), 8) : 0; this.keep() }
+  keep() { clearTimeout(this.#saving); this.#saving = window.setTimeout(() => this.#save(), 300) }
+  /** Quits once what was typed is safe. */
+  async quit() { await this.#save(); await hilltop.quit() }
+  #save() {
+    clearTimeout(this.#saving)
+    const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), threads: $state.snapshot(this.threads), also: [...this.also], name: this.name, icon: this.#icon || undefined, step: this.step }
+    return hilltop.keep(kept).catch(() => {})
+  }
+}
+
+/** In the chat's order, then what is still waiting to go. */
+const order = (list: Message[]) => list.sort((a, b) => (a.pos ?? Infinity) === (b.pos ?? Infinity) ? a.at - b.at : (a.pos ?? Infinity) - (b.pos ?? Infinity))
+
+export const store = new Store()
+
