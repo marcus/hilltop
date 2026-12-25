@@ -193,7 +193,10 @@ struct Transcript: View {
                 if follows { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
             }
             // An emoji under a message makes room for itself, and so does someone who is replying.
-            .onChange(of: talk.map { "\($0.reactions?.count ?? 0)" } + replying.map(\.id) + newReplies.map(\.id)) { if follows { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } } }
+            .onChange(of: [talk.map { $0.reactions?.count ?? 0 }, [replying.count, newReplies.count]]) { was, now in
+                // More messages are not that. A chat opens at its end and doesn't go there.
+                if follows, was[0].count == now[0].count { withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
+            }
             // Your own words always come into view, once. Someone else's don't pull you away from what you're reading, and neither do yours when they have gone.
             .onChange(of: store.sends[place]) { goesOn = nil; rows.goesToEnd = true; store.readingAt[place] = nil; follows = true; withAnimation(motion.slide) { proxy.scrollTo(Self.end, anchor: .bottom) } }
             .modifier(SolidEdges(page: Color(theme.page), top: false))
