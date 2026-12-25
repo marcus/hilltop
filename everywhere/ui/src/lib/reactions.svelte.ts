@@ -10,16 +10,26 @@ class Reactions {
   asking = $state.raw<Asking>()
   /** The button it opens from. */
   anchor = $state.raw<HTMLElement>()
+  /** The one that was just picked, and where it was. */
+  #thrown: { message: string; thread?: string; emoji: string; x: number; y: number; at: number } | undefined
   #last: Promise<void> = Promise.resolve()
 
   ask(message: Message, thread?: string, all = false) { this.asking = { chat: message.chat, message: message.id, thread, all } }
   isFor(message: Message, thread?: string) { const a = this.asking; return a?.message === message.id && a.thread === thread }
   close() { this.asking = undefined; this.anchor = undefined }
+  /** After a longer wait nobody remembers where it was. */
+  caught(message: Message, thread: string | undefined, emoji: string) {
+    const t = this.#thrown
+    if (t?.message !== message.id || t.thread !== thread || t.emoji !== emoji || performance.now() - t.at > 1000) return
+    this.#thrown = undefined
+    return t
+  }
   /** One was chosen. The message may be gone by then, or the chat left. */
-  chose(emoji: string) {
-    const a = this.asking
+  chose(emoji: string, on?: Element | null) {
+    const a = this.asking, r = on?.getBoundingClientRect()
     this.close()
     const m = a && a.chat === store.selection && store.messages.get(placeOf(a.chat, a.thread))?.find(m => m.id === a.message)
+    if (m && r) this.#thrown = { message: m.id, thread: a.thread, emoji, x: r.left + r.width / 2, y: r.top + r.height / 2, at: performance.now() }
     if (m) this.react(emoji, m, a.thread)
   }
   /** Puts an emoji on a message as you, or takes yours off. What goes wrong shows where you did it. */

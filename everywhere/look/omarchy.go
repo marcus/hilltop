@@ -1,12 +1,14 @@
 package look
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -46,28 +48,38 @@ func Now() Look {
 	if l.Theme == "" {
 		l.Theme = "omarchy"
 	}
-	l.Round = round(corners())
+	l.Round, l.Still = windows()
 	return l
 }
 
-// round compares the corners of windows here with the ones Hilltop is drawn
-// with. Omarchy's own windows are square, and then so is everything in this one.
-func round(corners int) float64 { return min(float64(corners)/12, 1) }
-
-func corners() int {
+// windows says how Hyprland draws them. Omarchy's own are square, and then so is
+// everything in this one. Its switch for animations is only heard here: the web
+// view asks GTK, which Omarchy doesn't tell.
+func windows() (round float64, still bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	if n := os.Getenv("HILLTOP_CORNERS"); n != "" {
-		var v int
-		json.Unmarshal([]byte(n), &v)
-		return v
+	out, _ := exec.CommandContext(ctx, "hyprctl", "-j", "--batch", "getoption decoration:rounding ; getoption animations:enabled").Output()
+	corners := 0
+	for all := json.NewDecoder(bytes.NewReader(out)); ; {
+		var option struct {
+			Option string
+			Int    int
+			Bool   *bool
+		}
+		if all.Decode(&option) != nil {
+			break
+		}
+		switch option.Option {
+		case "decoration:rounding":
+			corners = option.Int
+		case "animations:enabled":
+			still = option.Int == 0 && (option.Bool == nil || !*option.Bool)
+		}
 	}
-	var option struct{ Int int }
-	out, err := exec.CommandContext(ctx, "hyprctl", "getoption", "decoration:rounding", "-j").Output()
-	if err != nil || json.Unmarshal(out, &option) != nil {
-		return 0
+	if n, err := strconv.Atoi(os.Getenv("HILLTOP_CORNERS")); err == nil {
+		corners = n // for pictures and tests
 	}
-	return option.Int
+	return min(float64(corners)/12, 1), still
 }
 
 // Watch calls changed with each new look, until ctx ends.
@@ -76,7 +88,8 @@ func Watch(ctx context.Context, changed func(Look)) {
 	if dir == "" {
 		return
 	}
-	stirred, err := observe(ctx, dir)
+	home, _ := os.UserHomeDir()
+	stirred, err := observe(ctx, dir, filepath.Join(home, ".local/state/omarchy/toggles/hypr"))
 	if err != nil {
 		return
 	}

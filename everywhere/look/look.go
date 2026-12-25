@@ -19,6 +19,8 @@ type Look struct {
 	Colors map[string]string `json:"colors,omitempty"`
 	// Round is how round corners are, from 0 for square to 1 for Hilltop's own.
 	Round float64 `json:"round"`
+	// Still is true when someone turned movement off.
+	Still bool `json:"still,omitempty"`
 }
 
 type rgb [3]float64

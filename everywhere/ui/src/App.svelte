@@ -33,7 +33,7 @@
   const narrow = matchMedia('(max-width: 640px)'), cramped = matchMedia('(max-width: 839px)')
   let tight = $state(narrow.matches), over = $state(cramped.matches)
   narrow.addEventListener('change', e => (tight = e.matches)); cramped.addEventListener('change', e => (over = e.matches))
-  $effect.pre(() => wear(store.look, store.dark, store.step))
+  $effect.pre(() => wear(store.look, store.dark, store.step, store.still))
   void store.begin()
   void you.begin()
 

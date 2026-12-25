@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Marker } from '../lib/marker'
   import { colors, inkOf, titled, tools, widths, type Color, type Tool, type Width } from '../lib/marks'
+  import { stays } from '../lib/press'
   import Glyph from './Glyph.svelte'
 
   // The tools, and one well for color and width. It floats over the picture. In a narrow window it has two rows, as on an iPhone.
@@ -9,22 +10,21 @@
   // Chosen, so they step aside for the drawing.
   $effect(() => { if (now.isDrawing) inks = false })
   const glyph = (t: Tool) => t === 'shape' ? now.shape : t === 'text' ? 'letters' : t, dots = [6, 11, 17]
-  const still = (e: MouseEvent) => e.preventDefault()
 </script>
 
 {#snippet kinds()}{#each tools as t (t)}
-  <button class={['cell', { chosen: now.tool === t }]} aria-pressed={now.tool === t} aria-label={t === 'shape' ? `Shape, ${titled(now.shape)}` : titled(t)} title="{titled(t)} ({t[0]!.toUpperCase()})" onmousedown={still} onclick={() => marker.pick(t)}><Glyph name={glyph(t)} size={19} /></button>
+  <button class={['cell', { chosen: now.tool === t }]} aria-pressed={now.tool === t} aria-label={t === 'shape' ? `Shape, ${titled(now.shape)}` : titled(t)} title="{titled(t)} ({t[0]!.toUpperCase()})" onmousedown={stays} onclick={() => marker.pick(t)}><Glyph name={glyph(t)} size={19} /></button>
 {/each}{/snippet}
 {#snippet swatch(c: Color, size: number)}<i class={['dot', { edged: c === 'white' || c === 'black' }]} style:background={inkOf[c]} style:width="{size}px" style:height="{size}px"></i>{/snippet}
 {#snippet shades()}{#each colors as c, i (c)}
-  <button class={['cell', 'ink', { on: now.color === c }]} aria-pressed={now.color === c} aria-label={titled(c)} title="{titled(c)} ({i + 1})" onmousedown={still} onclick={() => (marker.color = c)}>{@render swatch(c, 18)}</button>
+  <button class={['cell', 'ink', { on: now.color === c }]} aria-pressed={now.color === c} aria-label={titled(c)} title="{titled(c)} ({i + 1})" onmousedown={stays} onclick={() => (marker.color = c)}>{@render swatch(c, 18)}</button>
 {/each}{/snippet}
 {#snippet lines()}{#each widths as w, i (w)}
-  <button class={['cell', 'ink', { on: now.width === i }]} aria-pressed={now.width === i} aria-label={w} title={w + ['  ([)', '', '  (])'][i]} onmousedown={still} onclick={() => (marker.width = i as Width)}><i class="dot" style:background="var(--ink)" style:width="{dots[i]}px" style:height="{dots[i]}px"></i></button>
+  <button class={['cell', 'ink', { on: now.width === i }]} aria-pressed={now.width === i} aria-label={w} title={w + ['  ([)', '', '  (])'][i]} onmousedown={stays} onclick={() => (marker.width = i as Width)}><i class="dot" style:background="var(--ink)" style:width="{dots[i]}px" style:height="{dots[i]}px"></i></button>
 {/each}{/snippet}
-{#snippet well()}<button class={['cell', 'well', { on: inks }]} aria-expanded={inks} aria-label="Color and Width, {titled(now.color)}, {widths[now.width]}" title="Color and Width" onmousedown={still} onclick={() => (inks = !inks)}>{@render swatch(now.color, dots[now.width]!)}</button>{/snippet}
-{#snippet undo()}<button class="cell" aria-label="Undo" title="Undo (Ctrl Z)" disabled={!now.canUndo} onmousedown={still} onclick={() => marker.undo()}><Glyph name="undo" size={19} /></button>{/snippet}
-{#snippet end()}<button class="act first" title="Done (Enter)" onmousedown={still} onclick={done}>Done</button>{/snippet}
+{#snippet well()}<button class={['cell', 'well', { on: inks }]} aria-expanded={inks} aria-label="Color and Width, {titled(now.color)}, {widths[now.width]}" title="Color and Width" onmousedown={stays} onclick={() => (inks = !inks)}>{@render swatch(now.color, dots[now.width]!)}</button>{/snippet}
+{#snippet undo()}<button class="cell" aria-label="Undo" title="Undo (Ctrl Z)" disabled={!now.canUndo} onmousedown={stays} onclick={() => marker.undo()}><Glyph name="undo" size={19} /></button>{/snippet}
+{#snippet end()}<button class="act first" title="Done (Enter)" onmousedown={stays} onclick={done}>Done</button>{/snippet}
 
 <div class={['bar', { narrow }]} role="toolbar" aria-label="Mark Up">
   {#if narrow}

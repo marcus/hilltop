@@ -55,7 +55,7 @@ class Sharing {
     if (!this.canSend) return
     const to = this.chat
     this.isSending = true; this.problem = ''
-    try { await store.send(undefined, to) } finally { this.isSending = false }
+    try { await store.send(undefined, { picked: to }) } finally { this.isSending = false }
     if (this.problem) this.pick(to)
   }
   cancel() {
