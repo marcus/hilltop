@@ -17,6 +17,7 @@
     $installer = "$folder\Hilltop-Setup-$($hilltop.version).exe"
     Invoke-WebRequest -UseBasicParsing $hilltop.url -OutFile $installer
     if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne $hilltop.sha256) { throw 'The download is damaged. Run this again.' }
+    Write-Host 'Installing it. If Windows doesn''t have Microsoft Edge WebView2 yet, that comes along and takes a few minutes.'
     $setup = Start-Process $installer '/S /OPEN' -PassThru
     $null = $setup.Handle # or its exit code is lost
     $setup.WaitForExit() # and not -Wait, which also waits for Hilltop

@@ -38,6 +38,10 @@ jobs:
           pnpm test
           pnpm build
       - run: go vet . ./look && go test . ./look
+      - name: Check the client on Windows, where files and locks are different
+        if: runner.os == 'Windows'
+        working-directory: .
+        run: go vet ./internal/... ./cmd/... && go test ./internal/storage ./internal/meet/client ./internal/meet/cli ./internal/meet/embed
       - run: go build -tags measure -o "$RUNNER_TEMP/hilltop-measure" .
       - name: Build the package for Ubuntu, which the Arch one is made from, and install it
         if: runner.os == 'Linux'
@@ -61,6 +65,17 @@ jobs:
           name: linux-window
           path: ${{ runner.temp }}/linux.png
           retention-days: 7
+      - name: Build the installer for Windows, the way a release does
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y nsis
+          SCREENS=ready windows/build.sh "$RUNNER_TEMP/windows"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: runner.os == 'Linux'
+        with:
+          name: windows-installer
+          path: ${{ runner.temp }}/windows/Hilltop-Setup-*.exe
+          retention-days: 7
       - name: Open the window on Windows, with a new profile
         if: runner.os == 'Windows'
         timeout-minutes: 3
@@ -69,3 +84,35 @@ jobs:
           "$RUNNER_TEMP/hilltop-measure" > "$RUNNER_TEMP/said" 2>&1 & app=$!
           for _ in $(seq 60); do sleep 1; grep -q '^on screen:' "$RUNNER_TEMP/said" && break; done
           kill $app; cat "$RUNNER_TEMP/said"; grep -q '^on screen: Welcome to Hilltop' "$RUNNER_TEMP/said"
+  install:
+    needs: check
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows-installer
+          path: installer
+      - name: Install Hilltop, open it, install over it, and take it off again
+        run: |
+          $setup = (Get-Item installer\*.exe).FullName
+          $home_ = "$env:LOCALAPPDATA\Programs\Hilltop"
+          foreach ($time in 1, 2) {
+            $p = Start-Process $setup '/S /OPEN' -PassThru; $null = $p.Handle; $p.WaitForExit()
+            if ($p.ExitCode) { throw "The installer stopped with $($p.ExitCode)" }
+            $until = (Get-Date).AddMinutes(1)
+            while (-not (Get-Process Hilltop -ErrorAction SilentlyContinue | ? MainWindowTitle -eq 'Hilltop')) {
+              if ((Get-Date) -gt $until) { throw 'No window opened' }
+              Start-Sleep 1
+            }
+          }
+          if ([Environment]::GetEnvironmentVariable('Path', 'User') -notlike "*$home_\bin*") { throw 'The command is not on the path' }
+          & "$home_\bin\hilltop.exe" --help | Out-Null
+          if ($LASTEXITCODE) { throw 'The command does not run' }
+          Start-Process "$home_\Uninstall.exe" '/S'
+          $until = (Get-Date).AddMinutes(1)
+          while (Test-Path $home_) {
+            if ((Get-Date) -gt $until) { Get-ChildItem -Recurse $home_; throw 'Something was left behind' }
+            Start-Sleep 1
+          }
+          if ([Environment]::GetEnvironmentVariable('Path', 'User') -like '*Hilltop*') { throw 'The path still names it' }
