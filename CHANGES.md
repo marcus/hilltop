@@ -5,6 +5,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 ## Next
 
 - A chat you start without a connection is at the top of your chats at once, with the right time.
+- Pasting an invitation that was already used says so, on Mac, iPhone and iPad, and shows the way in if it was you on another device.
 
 ## 0.16.0 · December 24, 2026
 
