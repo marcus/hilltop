@@ -290,7 +290,7 @@ import XCTest
         await wait("Robin sees Sam's") { on(robin) == ["👍 Sam"] }
         await wait("and it has gone") { on(sam) == ["👍 You, mine"] && self.talk(sam).first { $0.id == friday.id }?.reactionsPending != true }
         try run("Robin", ["react", chat, friday.id, "🎉", "--as", "Finch"])
-        await wait("an agent's says whose it is") { [robin, sam].allSatisfy { on($0).last == "🎉 Finch (Robin's agent)" } }
+        await wait("an agent's says whose it is") { [robin, sam].allSatisfy { on($0).last == "🎉 Finch (Robin’s agent)" } }
         // The heart is one emoji, with or without the sign that asks for color.
         try run("Robin", ["react", chat, friday.id, "❤"])
         await wait("a heart") { on(sam).last == "❤ Robin" }
@@ -298,7 +298,7 @@ import XCTest
         await wait("one heart with two people") { on(robin).last == "❤️ You and Sam, mine" && on(robin).count == 3 }
         func press(_ store: ChatStore, _ i: Int) { let m = talk(store).first { $0.id == friday.id }!; store.toggle(m.reactions![i], on: m) }
         press(sam, 0); await wait("Sam's is off again") { [robin, sam].allSatisfy { on($0).count == 2 } }
-        press(robin, 1); await wait("and Robin's heart") { on(sam) == ["🎉 Finch (Robin's agent)", "❤️ You, mine"] }
+        press(robin, 1); await wait("and Robin's heart") { on(sam) == ["🎉 Finch (Robin’s agent)", "❤️ You, mine"] }
         sam.react("ab", to: friday)
         await wait("the command says what isn't one") { sam.problem == "A reaction is exactly one emoji, such as 👍." }
         XCTAssertEqual(robin.selected?.lastAt, order); XCTAssertEqual(told.shown.count, heard); XCTAssertEqual(robin.selected?.unread, 0)

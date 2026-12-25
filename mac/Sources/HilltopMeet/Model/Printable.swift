@@ -3,10 +3,15 @@ import Foundation
 // Applied to everything the command returns, before any view, menu, notification or copy can use it. IDs, links and
 // `agent`, which the command needs back exactly, stay as they are and are never shown.
 
+extension String {
+    /// The command writes “Finch (Robin's agent)” for a terminal. Here it's shown like every other word.
+    fileprivate var label: String { printable().replacingOccurrences(of: "'s agent)", with: "’s agent)") }
+}
+
 extension Member {
     var printable: Member {
         var m = self
-        m.name = name.printable(); m.label = label.printable(); m.icon = icon?.printable()
+        m.name = name.printable(); m.label = label.label; m.icon = icon?.printable()
         m.owner = owner?.printable(); m.invitedBy = invitedBy?.printable(); m.deviceName = deviceName?.printable()
         return m
     }
@@ -15,7 +20,7 @@ extension Member {
 extension Author {
     var printable: Author {
         var a = self
-        a.name = name.printable(); a.label = label.printable(); a.icon = icon?.printable()
+        a.name = name.printable(); a.label = label.label; a.icon = icon?.printable()
         return a
     }
 }
@@ -23,11 +28,11 @@ extension Author {
 extension Message {
     var printable: Message {
         var m = self
-        m.from = from?.printable; m.text = text.printable(lines: isTalk); m.mentions = mentions?.map(\.printable)
-        m.replyTo?.from = replyTo?.from?.printable(); m.replyTo?.excerpt = replyTo?.excerpt?.printable()
+        m.from = from?.printable; m.text = isTalk ? text.printable(lines: true) : text.label; m.mentions = mentions?.map(\.printable)
+        m.replyTo?.from = replyTo?.from?.label; m.replyTo?.excerpt = replyTo?.excerpt?.printable()
         m.replies?.from = replies?.from.map(\.printable) ?? []
         m.reactions = reactions?.map { .init(emoji: $0.emoji.printable(), by: $0.by.map(\.printable), mine: $0.mine) }
-        m.failed = failed?.printable(); m.seenBy = seenBy?.map { $0.printable() }
+        m.failed = failed?.printable(); m.seenBy = seenBy?.map(\.label)
         m.summary = summary?.printable(); m.files = files?.map { var f = $0; f.name = f.name.printable(); return f }
         return m
     }

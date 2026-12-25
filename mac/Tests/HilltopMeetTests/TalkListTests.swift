@@ -62,7 +62,8 @@ import XCTest
         if let draft { store.keep.drafts["kart"] = draft }
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: MainWindow(store: store).frame(maxWidth: .infinity, maxHeight: .infinity))
+        // GitHub's Macs have Reduce Motion on.
+        window.contentView = NSHostingView(rootView: MainWindow(store: store).frame(maxWidth: .infinity, maxHeight: .infinity).environment(\._accessibilityReduceMotion, false))
         await settle(window); return (store, window, source)
     }
     /// Until nothing has moved for a while, looking each time.
@@ -413,7 +414,7 @@ import XCTest
         await settle(window)
         let all = (list.documentView?.accessibilityChildren() as? [NSAccessibilityElement] ?? []), labels = all.map { $0.accessibilityLabel() ?? $0.accessibilityValue() as? String ?? "" }
         let message = try XCTUnwrap(labels.firstIndex { $0.contains("Lap 2 slides") }, "\(labels)")
-        XCTAssertEqual(Array(labels.dropFirst(message + 1).prefix(2)), ["👍, 2 people, including you", "🎉, Finch (Robin's agent)"], "\(labels)")
+        XCTAssertEqual(Array(labels.dropFirst(message + 1).prefix(2)), ["👍, 2 people, including you", "🎉, Finch (Robin’s agent)"], "\(labels)")
         let thumb = try XCTUnwrap(all.first { $0.accessibilityLabel()?.hasPrefix("👍") == true })
         XCTAssertEqual(thumb.accessibilityRole(), .button); XCTAssertEqual(thumb.accessibilityHelp(), "Robin and You")
         XCTAssertTrue(thumb.accessibilityPerformPress())
