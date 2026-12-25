@@ -502,7 +502,7 @@ import XCTest
         let deviceURL = try XCTUnwrap(deviceLink.url)
         XCTAssertTrue(deviceLink.isDeviceLink)
 
-        // Second device has NO name set; look + join opens the same seat without touching keep.name.
+        // The second device has no name set, and doesn't need one to open the same seat.
         try run("SamPhone", ["server", "use", address])
         let samPhone = ChatStore(source: CommandSource(executable: helper, profile: folder.appendingPathComponent("SamPhone")))
         await samPhone.run()
@@ -518,7 +518,9 @@ import XCTest
         XCTAssertNil(samPhone.joining)
         XCTAssertEqual(samPhone.selected?.id, chat)
         XCTAssertEqual(samPhone.selected?.me?.seat, sam1Seat)
-        XCTAssertTrue(samPhone.keep.name.isEmpty)
+        // From now on it is Sam's here too, as soon as the app asks the command who this is.
+        await samPhone.refreshProfile()
+        XCTAssertEqual(samPhone.keep.name, "Sam")
 
         // Second device can talk as the same person.
         samPhone.keep.drafts[chat] = "Checking in from my phone"

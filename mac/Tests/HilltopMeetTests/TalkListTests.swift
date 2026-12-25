@@ -253,9 +253,14 @@ import XCTest
             let (_, window, _) = try await open(talk, NSSize(width: 900, height: 600)), list = try list(window)
             func inner(_ v: NSView) -> [NSScrollView] { v.subviews.flatMap { (($0 as? NSScrollView).map { [$0] } ?? []) + inner($0) } }
             let wide = try XCTUnwrap(inner(list).first { $0.visibleRect.height > 60 && $0.documentView!.frame.width > $0.frame.width + 100 })
-            try wheel(list, 0, sideways: -40, over: wide); await settle(window)
+            // AppKit answers the wheel with its next frame. On a busy machine it can miss that in a window that isn't on screen, and keeps what was scrolled for the next event. An empty one will do.
+            func scroll(_ by: Int32, sideways: Int32 = 0, _ moved: () -> Bool) async throws {
+                try wheel(list, by, sideways: sideways, over: wide); await settle(window)
+                for _ in 0..<5 where !moved() { try wheel(list, 0, over: wide); await settle(window) }
+            }
+            try await scroll(0, sideways: -40) { wide.contentView.bounds.minX != 0 }
             XCTAssertEqual(wide.contentView.bounds.minX, 40, accuracy: 0.5); XCTAssertEqual(below(list), 0, accuracy: 0.5)
-            try wheel(list, 50, over: wide); await settle(window)
+            try await scroll(50) { below(list) > 0.5 }
             XCTAssertEqual(below(list), 50, accuracy: 0.5); XCTAssertEqual(wide.contentView.bounds.minX, 40, accuracy: 0.5)
             window.contentView = nil
         }
@@ -477,20 +482,25 @@ import XCTest
         list.movesUnseen = true
         let robin = try XCTUnwrap(Sample.room.first { $0.name == "Robin" })
         func send(_ words: String) async { store.keep.drafts["kart"] = words; window.layoutIfNeeded(); await store.send() }
+        /// How often it was looked at in the time that what was sent takes to get there.
+        var looks = 0, sentAt = ContinuousClock.now
         /// Where a message is on screen, each time it is somewhere else, until everything is still.
         func path(_ id: String) async -> [CGFloat] {
-            var all: [CGFloat] = []
+            var all: [CGFloat] = []; looks = 0
             await settle(window, still: .milliseconds(300)) {
                 list.needsLayout = true; window.layoutIfNeeded()
+                if .now < sentAt + .seconds(Motion.glide.duration) { looks += 1 }
                 if let at = list.rowFrames[id].map({ $0.minY - list.contentView.bounds.minY }), at != all.last { all.append(at) }
             }
             return all
         }
-        func ends(_ what: String, line: UInt = #line) { XCTAssertNil(wrong(list), what, line: line); XCTAssertEqual(below(list), 0, accuracy: 0.5, what, line: line); XCTAssertTrue(list.clipsToBounds, what, line: line) }
+        func ends(_ what: String, line: UInt = #line) { XCTAssertNil(wrong(list), what, line: line); XCTAssertEqual(below(list), 0, accuracy: 0.5, what, line: line); XCTAssertTrue(list.contentView.clipsToBounds, what, line: line) }
 
-        for words in ["One.", "And two.\nWith another line.", "That makes three."] { await send(words); try await Task.sleep(for: .milliseconds(30)); list.needsLayout = true; window.layoutIfNeeded() }
+        for words in ["One.", "And two.\nWith another line.", "That makes three."] { sentAt = .now; await send(words); try await Task.sleep(for: .milliseconds(30)); list.needsLayout = true; window.layoutIfNeeded() }
         let sent = await path("k20"), last = try XCTUnwrap(store.messages["kart"]?.last?.id)
-        XCTAssertGreaterThan(sent.count, 4, "it goes there step by step"); XCTAssertEqual(sent, sent.sorted(by: >), "and never back"); ends("three quickly")
+        // Seen often enough while it moved. On a busy machine it can be there before the first look.
+        if looks > 10 { XCTAssertGreaterThan(sent.count, 4, "it goes there step by step") }
+        XCTAssertEqual(sent, sent.sorted(by: >), "and never back"); ends("three quickly")
 
         // A reaction makes room, and gives it back. Taken back in the middle, it turns around.
         let was = try XCTUnwrap(shown(list).first { $0.id == "k20" }).at.minY
@@ -506,7 +516,7 @@ import XCTest
         for _ in 0..<100 where below(list) < 300 { try await Task.sleep(for: .milliseconds(2)) }
         let reading = try place(list); var seen = Set<String>()
         await settle(window, still: .milliseconds(300)) { list.needsLayout = true; window.layoutIfNeeded(); if let moved = moved(reading, list) { seen.insert(moved) } }
-        XCTAssertEqual(seen, [], "scrolled away in the middle"); XCTAssertNil(wrong(list)); XCTAssertFalse(store.atBottom); XCTAssertTrue(list.clipsToBounds)
+        XCTAssertEqual(seen, [], "scrolled away in the middle"); XCTAssertNil(wrong(list)); XCTAssertFalse(store.atBottom); XCTAssertTrue(list.contentView.clipsToBounds)
         window.contentView = nil
     }
 

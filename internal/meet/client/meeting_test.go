@@ -295,6 +295,37 @@ func TestWhatChangesDuringAFetchIsKept(t *testing.T) {
 	}
 }
 
+// An app reads on while its last reading is on its way to the server. The
+// others see how far it got.
+func TestWhatIsReadWhileAReadingIsSentIsKept(t *testing.T) {
+	p := newPlace(t)
+	robin, sam := p.person("Robin"), p.person("Sam")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
+	first := must(robin.Send(ctx, chat, "", "The corner is too tight.", ""))
+	second := must(robin.Send(ctx, chat, "", "Now it holds the line.", ""))
+	sam.Sync(ctx, chat)
+
+	app := p.process(p.dirs[sam], "")
+	app.Local = true
+	var once atomic.Bool
+	sam.HTTP = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		res, err := http.DefaultTransport.RoundTrip(r)
+		if err == nil && r.Method == "PUT" && strings.HasSuffix(r.URL.Path, "/seat") && once.CompareAndSwap(false, true) {
+			must(app.Read(ctx, chat, "", second.Pos))
+		}
+		return res, err
+	})}
+	must(sam.Read(ctx, chat, "", first.Pos))
+	if !once.Load() {
+		t.Fatal("the first reading was never sent")
+	}
+	robin.Sync(ctx, chat)
+	if m := must(robin.message(chat, second.ID)); len(m.SeenBy) != 1 || m.SeenBy[0] != "Sam" {
+		t.Fatalf("Sam read it, and Robin sees it was seen by %q", m.SeenBy)
+	}
+}
+
 // A guest whose join got no answer is never left half in. Joining again with
 // the same link finishes the same seat.
 func TestJoinSurvivesALostAnswer(t *testing.T) {

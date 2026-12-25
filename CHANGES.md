@@ -8,6 +8,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - **Just the command.** `curl -fsSL https://hilltop.opentangle.com/cli.sh | bash` installs `hilltop` on a Mac or Linux without the app. Run it again to update.
 - A message that goes out while a chat is loading no longer shows twice.
 - **Share to Hilltop** no longer sends to a chat you picked and then hid by searching, on Mac, iPhone and iPad.
+- Others always see that you read a message. When two came right after each other, the second could stay unseen for them until you read or wrote something else.
+- When you write while you’re far back in a chat, everything said between there and now is in the chat, on Mac, iPhone and iPad. Some of it could be missing.
 
 ## 0.16.1 · December 24, 2026
 

@@ -276,12 +276,13 @@ func enqueue(tx *sql.Tx, chat, op, ref string) error {
 	if op == opSeat {
 		// The newest card and markers are read when it is sent, so one is enough.
 		// Keep any existing opSeat in place so it never jumps behind a queued
-		// post (such as an agent dismissal).
-		var exists int
-		if err := tx.QueryRow(`SELECT COUNT(*) FROM outbox WHERE chat=? AND op=?`, chat, op).Scan(&exists); err != nil {
+		// post (such as an agent dismissal). It may be on its way with what was
+		// true before this, so its ref counts up, and flush sends it again.
+		res, err := tx.Exec(`UPDATE outbox SET ref=ref+1 WHERE chat=? AND op=?`, chat, op)
+		if err != nil {
 			return err
 		}
-		if exists > 0 {
+		if n, _ := res.RowsAffected(); n > 0 {
 			touch(tx, chat)
 			return nil
 		}

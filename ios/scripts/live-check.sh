@@ -2,7 +2,15 @@
 # Uses the real iPhone app in a simulator: start, join by link, talk, leave it and come back, invite, leave the chat.
 # The server, the people and their profiles are made up and temporary. Pictures go to the folder given.
 #   live-check.sh [PICTURES]
+# ONLY=testName runs one test, and ONLY=scenes runs those that need no server.
 set -euo pipefail
+# These start at the welcome screen, so each has a freshly installed app, a server and a Robin of its own.
+live=(testJoinTalkLeaveAndComeBack testAnsweringANotification testSharingFromAnotherApp)
+if [ -z "${ONLY:-}" ]; then
+    failed=0
+    for one in "${live[@]}" scenes; do echo "live check: $one"; ONLY=$one bash "$0" "$@" || failed=1; done
+    exit $failed
+fi
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 name=${SIMULATOR:-Hilltop} made=${DERIVED:-"$HOME/Library/Caches/ios-kit/Hilltop/DerivedData"} work=$(mktemp -d "${TMPDIR:-/tmp}/hilltop-live.XXXXXX")
@@ -28,10 +36,12 @@ xcrun simctl uninstall "$id" com.opentangle.Hilltop 2>/dev/null || true
 xcrun simctl addmedia "$id" "$work/desk/windmill.jpg"
 # An open Simulator shares its clipboard with the Mac, and that one belongs to its owner.
 pgrep -xq Simulator || export TEST_RUNNER_HILLTOP_PASTE=1
+which=("-only-testing:Journey/JourneyTests/$ONLY")
+[ "$ONLY" != scenes ] || which=("${live[@]/#/-skip-testing:Journey/JourneyTests/}")
 status=0
 TEST_RUNNER_HILLTOP_LINK=$(cat "$work/link") TEST_RUNNER_HILLTOP_USE_SERVER=$server \
     xcodebuild test -project Hilltop.xcodeproj -scheme Journey -destination "platform=iOS Simulator,id=$id" \
-    -derivedDataPath "$made" -resultBundlePath "$work/result.xcresult" -jobs "${JOBS:-6}" ${ONLY:+-only-testing:Journey/JourneyTests/$ONLY} -quiet || status=$?
+    -derivedDataPath "$made" -resultBundlePath "$work/result.xcresult" -jobs "${JOBS:-6}" "${which[@]}" -quiet || status=$?
 cat "$work/robin.out"
 [ $status = 0 ] || xcrun xcresulttool get test-results tests --path "$work/result.xcresult" 2>/dev/null | python3 -c '
 import json, sys

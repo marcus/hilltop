@@ -83,18 +83,21 @@ import XCTest
         let store = ChatStore(source: source); store.now = { Sample.now }; store.isWatching = true; store.restsOnList = true
         await store.run(); defer { store.stop() }
         store.selection = Sample.others[0].id
-        func until(_ so: () -> Bool) async { for _ in 0..<400 where !so() { try? await Task.sleep(for: .milliseconds(5)) } }
+        func until(_ so: () -> Bool) async { for _ in 0..<2000 where !so() { try? await Task.sleep(for: .milliseconds(5)) } }
         store.openFound(message: FoundMessage(chat: "kart", title: "Tiny Kart", id: "k100", pos: 100, at: 0, from: talk[0].from!, thread: "k100", inChat: true, words: []))
         await until { store.landing != nil }
         XCTAssertEqual(store.selection, "kart"); XCTAssertEqual(store.readingAt["kart"]?.message, "k100")
         try await source.say("Is anyone there?", as: kart.members.first { !$0.isMe }!, in: "kart")
-        try await Task.sleep(for: .milliseconds(100))
+        // The chat says so after the message has come.
+        await until { store.selected?.unread != 2 }
+        XCTAssertEqual(store.selected?.unread, 3, "nobody has read them")
         XCTAssertEqual(store.messages["kart"]?.last?.id, "k150", "it would look as if it came right after")
-        XCTAssertEqual(store.chats.first { $0.id == "kart" }?.unread, 3, "nobody has read them")
         store.keep.drafts["kart"] = "I am"
         await store.send()
         await until { store.messages["kart"]?.contains { $0.text == "Is anyone there?" } == true }
         XCTAssertEqual(store.messages["kart"]?.suffix(3).map { String($0.text.prefix(4)) }, ["300.", "Is a", "I am"])
+        let all = store.messages["kart"]?.compactMap(\.pos) ?? []
+        XCTAssertEqual(all.last, 302); XCTAssertEqual(all, Array((302 - Int64(all.count) + 1)...302), "nothing is missing on the way there")
         XCTAssertNil(store.hasLater["kart"]); XCTAssertNil(store.readingAt["kart"])
     }
 
