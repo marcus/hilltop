@@ -163,7 +163,7 @@ func (c *Client) end(chat, state string) error {
 }
 
 // refused handles a chat-level refusal and reports whether it was one.
-func (c *Client) refused(ch *chatRow, err error) bool {
+func (c *Client) refused(ctx context.Context, ch *chatRow, err error) bool {
 	switch refusal(err) {
 	case proto.ErrDeviceRemoved:
 		// callRaw already wiped local state when the current device token was used.
@@ -188,6 +188,8 @@ func (c *Client) refused(ch *chatRow, err error) bool {
 			c.end(ch.ID, LeftIt)
 		case ch.Epoch != "" && ch.Epoch != c.epoch(ch.Server):
 			c.end(ch.ID, Lost)
+		case c.changingKeys(ctx, ch):
+			return false
 		default:
 			c.end(ch.ID, Gone)
 		}
@@ -195,6 +197,26 @@ func (c *Client) refused(ch *chatRow, err error) bool {
 		return false
 	}
 	return true
+}
+
+// changingKeys says whether a chat only looked ended. While an account takes
+// over a chat's seat, the server refuses the chat's own key or the account's,
+// whichever it is too late or too early for. The chat's own is asked about
+// first, so that a change in between can't hide both.
+func (c *Client) changingKeys(ctx context.Context, ch *chatRow) bool {
+	acc := c.loadAccount()
+	if acc == nil || acc.HomeServer != ch.Server || ch.Seat == "" {
+		return false
+	}
+	for _, key := range []string{ch.Credential, bearerFor(&AccountState{HomeServer: acc.HomeServer, DeviceToken: acc.DeviceToken}, ch)} {
+		if key == "" {
+			continue
+		}
+		if at := c.probeSeat(ctx, ch.Server, ch.ID, ch.Seat, key); at.alive || !at.reached {
+			return true
+		}
+	}
+	return false
 }
 
 // syncChat brings one chat up to date. rev is the server's revision when a
@@ -236,7 +258,7 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 		// The server was restored from a snapshot. Give back what it forgot
 		// before sending anything new, so the order still makes sense.
 		if base, err = c.recover(ctx, ch); err != nil {
-			if c.refused(ch, err) {
+			if c.refused(ctx, ch, err) {
 				return nil
 			}
 			return err
@@ -262,7 +284,7 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 			if c.refusedThirdPartyRotated(ctx, ch, err) {
 				return errOffline
 			}
-			if c.refused(ch, err) {
+			if c.refused(ctx, ch, err) {
 				return nil
 			}
 			return err
@@ -296,7 +318,7 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 			if c.refusedThirdPartyRotated(ctx, ch, err) {
 				return errOffline
 			}
-			if c.refused(ch, err) {
+			if c.refused(ctx, ch, err) {
 				return nil
 			}
 			return err
@@ -587,7 +609,7 @@ func (c *Client) flush(ctx context.Context, id string) error {
 		if err != nil && c.refusedThirdPartyRotated(ctx, ch, err) {
 			return errOffline
 		}
-		if err != nil && c.refused(ch, err) {
+		if err != nil && c.refused(ctx, ch, err) {
 			return nil
 		}
 		if op == opLeave && (err == nil || refusal(err) != "") {

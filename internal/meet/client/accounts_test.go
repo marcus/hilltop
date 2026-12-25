@@ -1354,6 +1354,53 @@ func TestSigningInWhereOnlyAnAgentSat(t *testing.T) {
 	}
 }
 
+// The app goes on listening while an account takes over the seats of its chats,
+// so it may ask with a key that is already or still refused.
+func TestAChatDoesntEndWhileAnAccountTakesItOver(t *testing.T) {
+	db := must(server.Open(filepath.Join(t.TempDir(), "server")))
+	t.Cleanup(func() { db.Close() })
+	handler := must(server.New(db)).Handler()
+	var meanwhile func()
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/claim") {
+			handler.ServeHTTP(w, r)
+			return
+		}
+		meanwhile()
+		handler.ServeHTTP(w, r)
+		meanwhile()
+	}))
+	t.Cleanup(ts.Close)
+
+	robin, sam := newClientAt(t, ts.URL), newClientAt(t, ts.URL)
+	robin.SetName("Robin")
+	sam.SetName("Sam")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(sam.Join(ctx, must(robin.Invite(ctx, chat, "all", "")).URL, "", "", ""))
+	robin.Sync(ctx, "")
+	before, asked := must(robin.Store.Chat(chat)), 0
+	meanwhile = func() {
+		asked++
+		robin.syncChat(ctx, chat, -1)
+		// What was sent with the old key is answered late.
+		if err := robin.call(ctx, "GET", ts.URL, "/v1/chats/"+chat+"/state", before.Credential, nil, nil); err != nil {
+			robin.refused(ctx, before, err)
+		}
+	}
+	must(robin.CreateAccount(ctx, CreateAccountOptions{Username: "robin", Password: "pw", KDF: &fastKDF}))
+	robin.Sync(ctx, "")
+	if got := must(robin.Store.Chat(chat)).State; asked != 2 || got != Active {
+		t.Fatalf("after %d looks the chat is %q", asked, got)
+	}
+	// One that really ends still does.
+	meanwhile = func() {}
+	must(sam.Leave(ctx, chat))
+	must(robin.Leave(ctx, chat))
+	if got := must(robin.Store.Chat(chat)).State; got == Active {
+		t.Fatal("the chat never ends")
+	}
+}
+
 func TestAChatThatOnlyLookedEndedNeverWinsAMerge(t *testing.T) {
 	for _, state := range []string{Active, Leaving, LeftIt, Removed, Lost} {
 		gone, other := VaultChat{Seat: "s", State: Gone, UpdatedAt: 9}, VaultChat{Seat: "s", State: state, UpdatedAt: 1}
