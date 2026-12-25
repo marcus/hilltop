@@ -20,6 +20,8 @@ struct PhoneMessage: View {
     /// Opens the message's thread to read, and to reply. Nil where there is none to open.
     var onOpen: (() -> Void)?
     var onReply: (() -> Void)?
+    /// The message VoiceOver goes to.
+    var heard: AccessibilityFocusState<Message.ID?>.Binding
 
     var body: some View {
         Group {
@@ -56,7 +58,7 @@ struct PhoneMessage: View {
             }
         }
         .sheet(isPresented: $selecting) { SelectText(text: message.text) }
-        .accessibilityElement(children: .ignore).modifier(Says { spoken }).accessibilityAddTraits(.isStaticText)
+        .accessibilityElement(children: .ignore).modifier(Says { spoken }).accessibilityAddTraits(.isStaticText).accessibilityFocused(heard, equals: message.id)
         .accessibilityAction { if opensItsFile, let file = message.files?.first { open(file) } else { onOpen?() } }
         .accessibilityHint(opensItsFile ? "Opens it" : message.replies != nil && onOpen != nil ? "Opens the thread" : "")
         .accessibilityActions {
@@ -108,7 +110,7 @@ struct PhoneMessage: View {
         VStack(alignment: .leading, spacing: 4) {
             if !inThread, let quoted = message.replyTo { quote(quoted) }
             if !message.text.isEmpty { PhoneText(text: message.text, names: Array(Set((message.mentions ?? []).map(\.name) + chat.members.map(\.name)))).modifier(ComesIn(.words, coming)) }
-            if message.files != nil { MessageFiles(message: message) }
+            if message.files != nil { MessageFiles(message: message).isSpot(block: nil) }
             Outcome(message: message)
             ReactionPills(chat: chat, message: message, thread: thread)
             if !inThread, let replies = message.replies { ThreadSummary(chat: chat, replies: replies, now: now) { onOpen?() } }
@@ -187,16 +189,15 @@ struct PhoneText: View {
     var body: some View {
         let blocks = MessageBlock.parse(text)
         Group {
-            // As it was written, when drawing all of it would hold up the app.
-            if blocks.reduce(0, { $0 + $1.pieces }) > MessageBlock.mostPieces { Text(text).fixedSize(horizontal: false, vertical: true) } else { drawn(blocks) }
+            if MessageBlock.areDrawn(blocks) { drawn(blocks) } else { Text(text).fixedSize(horizontal: false, vertical: true).isSpot(block: 0) }
         }
         .font(.message).foregroundStyle(Color(theme.ink))
     }
 
     private func drawn(_ blocks: [MessageBlock]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                switch block {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { i, block in
+                Group { switch block {
                 case .heading(let t): line(t).font(.heading)
                 case .paragraph(let t): line(t)
                 case .quote(let t):
@@ -207,17 +208,17 @@ struct PhoneText: View {
                 case .list(let items):
                     let widest = CGFloat(items.map(\.marker.count).max() ?? 1)
                     VStack(alignment: .leading, spacing: 6) {
-                        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                        ForEach(Array(items.enumerated()), id: \.offset) { n, item in
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 Text(item.marker).monospacedDigit().foregroundStyle(Color(theme.secondary)).frame(width: widest * digit, alignment: .trailing)
                                 line(item.text)
-                            }.padding(.leading, CGFloat(item.depth) * 16)
+                            }.padding(.leading, CGFloat(item.depth) * 16).isSpot(block: i, item: n)
                         }
                     }
                 case .code(let code, let language): CodeBlock(code: code, language: language)
                 case .table(let table) where table.cells > MessageBlock.mostCells: CodeBlock(code: table.typed, language: "text")
                 case .table(let table): MessageTable(table: table, names: names)
-                }
+                } }.isSpot(block: i)
             }
         }
     }

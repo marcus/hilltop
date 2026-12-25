@@ -19,6 +19,9 @@ struct SharedItem: Identifiable, Equatable, Sendable {
     let message: Message, what: What
     var id: String { switch what { case .file(let file): message.id + "/" + file.id; case .link(let link): message.id + "/" + link.url.absoluteString } }
 
+    /// Where it is in its message.
+    func spot(in m: Message) -> SoughtPart? { switch what { case .file: .files; case .link(let link): SoughtPart.of(link.words, in: m.text) } }
+
     static func all(_ kind: SharedKind, in messages: [Message]) -> [SharedItem] {
         messages.flatMap { m in
             switch kind {

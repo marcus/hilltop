@@ -362,6 +362,44 @@ import XCTest
         XCTAssertTrue(title.waitForNonExistence(timeout: 5), "Chat Info goes"); let first = element("The corner on lap 1."); appears(first, "the first message"); XCTAssertTrue(first.isHittable); keep("shared-far")
     }
 
+    /// Pulling a message to the left opens its thread to reply. Everything else a finger does there goes on as before.
+    func testPullingAMessageToReply() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        app.launchEnvironment["HILLTOP_SCENE"] = "moving-code"; app.launch()
+        let message = element("Try it with the wide one"), code = element("sideways"), box = app.textViews["message"], reply = app.textViews["reply"]
+        func drag(_ it: XCUIElement, from x: Double, by dx: CGFloat, _ dy: CGFloat = 0, hold: Double = 0.05, up: CGFloat = 0.5) {
+            let start = it.coordinate(withNormalizedOffset: CGVector(dx: x, dy: up)); start.press(forDuration: hold, thenDragTo: start.withOffset(CGVector(dx: dx, dy: dy)), withVelocity: 300, thenHoldForDuration: 0.1)
+        }
+        func stays(_ what: String) { XCTAssertFalse(reply.waitForExistence(timeout: 1), what); XCTAssertTrue(box.exists, what); XCTAssertFalse(app.buttons["Reply in Thread"].exists, what) }
+        appears(message, "the chat"); let place = message.frame
+        drag(message, from: 0.7, by: -35); stays("not far enough"); XCTAssertEqual(rest(message), place, "it springs back")
+        drag(message, from: 0.4, by: 120); stays("the other way"); XCTAssertEqual(rest(message), place)
+        drag(message, from: 0.7, by: -60, 120); stays("a scroll that leans to the left"); if !isPad { XCTAssertGreaterThan(rest(message).minY, place.minY + 40, "the page went along") }; app.swipeUp()
+        drag(code, from: 0.8, by: -200, up: 0.8); stays("code scrolls sideways"); drag(code, from: 0.8, by: -200, up: 0.8); stays("also at its end")
+        message.press(forDuration: 1); appears(app.buttons["Reply in Thread"], "the menu"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap(); XCTAssertTrue(app.buttons["Reply in Thread"].waitForNonExistence(timeout: 5))
+        drag(message, from: 0.9, by: -160); appears(reply, "its thread"); appears(app.keyboards.firstMatch, "the keyboard, to reply"); keep("pulled")
+        XCTAssertTrue(element("Try it with the wide one").exists)
+        // In a thread there is nothing further to open.
+        drag(element("Try it with the wide one"), from: 0.9, by: -160); XCTAssertTrue(app.navigationBars["Thread"].exists)
+        back(); appears(box, "the chat"); XCTAssertEqual(rest(message).minX, place.minX, "in its place")
+        guard !isWide else { return }
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.4)); edge.press(forDuration: 0.05, thenDragTo: edge.withOffset(CGVector(dx: 300, dy: 0)))
+        appears(app.navigationBars["Chats"], "the list, from the edge")
+    }
+
+    /// A message taller than the screen shows the words you looked for.
+    func testGoingToWordsFarDownInAMessage() throws {
+        try XCTSkipIf(isPad, "nearly all of it fits there")
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        app.launchEnvironment["HILLTOP_SCENE"] = "tall"; app.launch()
+        let found = app.buttons.matching(NSPredicate(format: "label CONTAINS 'The windmill goes'")).firstMatch
+        tap(found); let tall = element("The windmill goes"); appears(tall, "the message")
+        let row = rest(tall), middle = app.frame.height * 0.45; keep("tall")
+        XCTAssertLessThan(row.minY, -200, "its beginning is above"); XCTAssertEqual((middle - row.minY) / row.height, 0.45, accuracy: 0.2, "the line shows, \(row)")
+    }
+
     /// What you send comes into view. If you scroll up while it's still going, you stay there when it has gone and when someone answers.
     func testYouStayWhereYouReadWhileSomethingGoes() throws {
         XCUIDevice.shared.orientation = .portrait
@@ -563,10 +601,10 @@ import XCTest
     /// The title of a chat or thread is left out. It is glass on purpose, and messages pass behind it.
     func testNothingShowsBehindTitles() throws {
         XCUIDevice.shared.orientation = .portrait
-        defer { XCUIDevice.shared.appearance = .light }
         var wrong: [String] = []
         for (look, size) in [(XCUIDevice.Appearance.light, "L"), (.dark, "AccessibilityXXXL")] {
-            XCUIDevice.shared.appearance = look
+            // Hilltop's own setting. A simulator that has never been dark doesn't turn dark when a test asks for it.
+            app.launchEnvironment["HILLTOP_LOOK"] = look == .dark ? "dark" : "light"
             for scene in ["many", "thread-long", "full-list", "long-info", "settings"] {
                 app.launchEnvironment["HILLTOP_SCENE"] = scene
                 app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
@@ -622,7 +660,7 @@ import XCTest
         }
     }
 
-    /// A new simulator can take a while to change, or never do it. The margin at the left shows only page.
+    /// The margin at the left shows only page.
     private func turns(_ look: XCUIDevice.Appearance) -> Bool {
         let margin = CGRect(x: 2, y: app.frame.midY, width: 8, height: 8), until = Date(timeIntervalSinceNow: 10)
         repeat {

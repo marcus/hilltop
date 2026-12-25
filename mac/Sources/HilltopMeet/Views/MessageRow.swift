@@ -30,7 +30,7 @@ struct MessageRow: View {
                 if !continues { byline.modifier(ComesIn(.byline, coming)) }
                 Group {
                     if !message.text.isEmpty { MessageText(text: message.text, names: names).modifier(ComesIn(.words, coming)) }
-                    if message.files != nil { MessageFiles(message: message).alignmentGuide(.lastTextBaseline) { $0.height - 12 } }
+                    if message.files != nil { MessageFiles(message: message).isSpot(block: nil).alignmentGuide(.lastTextBaseline) { $0.height - 12 } }
                     Outcome(message: message)
                     ReactionPills(chat: chat, message: message, thread: thread)
                     if let replies = message.replies, let onReply { ThreadSummary(chat: chat, replies: replies, now: now, open: onReply) }

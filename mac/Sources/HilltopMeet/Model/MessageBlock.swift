@@ -38,6 +38,8 @@ enum MessageBlock: Equatable {
         }
     }
     static let mostCells = 400, mostPieces = 1000
+    /// Beyond that a message shows as it was written, because drawing all of it would hold up the app.
+    static func areDrawn(_ blocks: [MessageBlock]) -> Bool { blocks.reduce(0) { $0 + $1.pieces } <= mostPieces }
 
     static func parse(_ text: String) -> [MessageBlock] {
         var out: [MessageBlock] = [], paragraph: [String] = [], items: [Item] = [], said: [String] = [], code: [String]?, fence = "", language = ""

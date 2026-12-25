@@ -1,7 +1,7 @@
 #if DEBUG
 import UIKit
 
-/// Made-up chats for pictures and checks. `HILLTOP_SCENE` picks one when the app opens.
+/// Made-up chats for pictures and checks. `HILLTOP_SCENE` picks one when the app opens, and `HILLTOP_LOOK` light or dark, whatever the simulator is.
 enum Scenes {
     /// Settings is longer than a phone, and its devices are at the end.
     @MainActor static func showEndOfForm() {
@@ -32,12 +32,13 @@ enum Scenes {
         case "grouping-info": source = groupingInfo()
         case "full-list": source = SampleSource(name: "Sam", chats: [Sample.kart] + (0..<4).flatMap { n in Sample.others.map { var c = $0; c.id += "-\(n)"; return c } })
         case "failed": source = SampleSource(shut: ChatProblem(code: "failed", message: "Your chats couldn’t be opened."))
-        default: source = Sample.source(fresh: ["empty", "tweet", "moving-first"].contains(scene))
+        default: source = Sample.source(fresh: ["empty", "tweet", "moving-first", "moving-meet"].contains(scene))
         }
         let store = ChatStore(source: source)
         store.now = { Sample.now }
         store.restsOnList = true
         store.keep.icon = "bird-3"
+        store.keep.appearance = ProcessInfo.processInfo.environment["HILLTOP_LOOK"].flatMap(Appearance.init) ?? .auto
         if !newcomer { store.keep.name = "Sam" }
         if scene == "settings-name-waiting" { store.keep.myName = "Samantha" }
         // Closed with a chat open. The chat is there as soon as the list is.
@@ -186,6 +187,22 @@ enum Scenes {
                 await rest(); store.keep.drafts["kart"] = "T"
             case "moving-first":
                 store.show("editor"); store.keep.drafts["editor"] = "Shall we make the editor first?"; try? await Task.sleep(for: .seconds(4)); await store.send()
+            case "moving-meet":
+                // Robin is the first to join.
+                store.show("editor"); try? await Task.sleep(for: .seconds(4)); try? await source.arrive(Sample.room.first { $0.name == "Robin" }!, in: "editor")
+            case "moving-go", "tall":
+                // You go to something short, to the same again, and to a line far down in something long.
+                let finch = Sample.room.first { $0.name == "Finch" }!
+                func laps(_ n: ClosedRange<Int>) -> String { n.map { "Lap \($0) held the line, and the kart never left the road." }.joined(separator: "\n\n") }
+                try? await source.say(laps(1...30) + "\n\nThe windmill goes beside the last corner.\n\n" + laps(31...50) + "\n\n```\n" + (1...60).map { "gate(\($0))" }.joined(separator: "\n") + "\n```", as: finch, in: "kart")
+                for i in 1...8 { try? await source.say("Good. That was number \(i).", as: Sample.room.first { $0.name == "Lee" }!, in: "kart") }
+                if scene == "tall" { store.search = "windmill"; break }
+                store.show("kart"); try? await Task.sleep(for: .seconds(4))
+                for words in ["replayed", "replayed", "windmill"] { if let found = try? await source.search(words).messages.first { store.openFound(message: found) }; try? await Task.sleep(for: .seconds(3)) }
+            case "moving-code":
+                // Something to pull, and code that scrolls sideways.
+                for text in ["```\nlet sideways = \"\(String(repeating: "a long line that goes on, ", count: 8))\"\nlet lap = 1\n```", "Try it with the wide one first, and then with the old corner. I can compare them tonight."] { try? await source.say(text, as: Sample.room.first { $0.name == "Lee" }!, in: "kart") }
+                store.show("kart")
             case "moving-elsewhere":
                 // You send a picture, a paragraph and more than the box shows, then a reply in a thread, where Finch answers.
                 let finch = Sample.room.first { $0.name == "Finch" }!

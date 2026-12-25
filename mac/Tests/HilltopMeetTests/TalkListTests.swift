@@ -792,6 +792,28 @@ import XCTest
         }
     }
 
+    /// A message taller than the window shows the words you looked for. One that fits begins where it always does, and once you scroll nothing takes you back.
+    func testGoingToWordsFarDownInAMessage() async throws {
+        var talk = Self.talk(40)
+        talk[20].text = (1...40).map { "Lap \($0) held the line." }.joined(separator: "\n\n") + "\n\nThe windmill.\n\n```\n" + (1...80).map { "gate(\($0))" }.joined(separator: "\n") + "\n```"
+        let (store, window, _) = try await open(talk, NSSize(width: 1000, height: 640)), list = try list(window)
+        func go(_ words: String) async throws -> CGRect {
+            store.openFound(message: FoundMessage(chat: "kart", title: "Tiny Kart", id: "k21", pos: 21, at: 0, from: Sample.kartTalk[0].from!, inChat: true, words: [.init(text: "… "), .init(text: words, match: true)])); await settle(window, still: .milliseconds(150)); XCTAssertNil(wrong(list), words)
+            return try XCTUnwrap(shown(list).first { $0.id == "k21" }, words).at
+        }
+        let start = try await go("Lap 1"), room = list.contentView.bounds.height
+        XCTAssertEqual(start.minY, 120, accuracy: 1, "its beginning")
+        for (words, part) in [("windmill", 0.3...0.95), ("gate(70)", 0.6...0.98)] {
+            for _ in 0..<2 {
+                let row = try await go(words)
+                XCTAssertLessThan(row.minY, -200, words); XCTAssertGreaterThan(row.maxY, room * 0.4, words)
+                XCTAssertTrue(part.contains((room * 0.4 - row.minY) / row.height), "\(words) at \((room * 0.4 - row.minY) / row.height)")
+                try wheel(list, 90); await settle(window); XCTAssertEqual(try XCTUnwrap(shown(list).first { $0.id == "k21" }).at.minY, row.minY + 90, accuracy: 1, "you scrolled, and stay there")
+            }
+        }
+        window.contentView = nil
+    }
+
     /// Pictures load when they come near. Looked at closely, one grows out from under the title, so it has to know where the list begins.
     func testPicturesComeWithTheirRows() async throws {
         let (store, window, source) = try await open(Self.talk(60), NSSize(width: 900, height: 600)), list = try list(window), content = try XCTUnwrap(window.contentView)

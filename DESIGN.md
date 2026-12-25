@@ -67,13 +67,16 @@ Liquid Glass belongs to what floats over content: the chat header, circular tool
 
 Motion shows where something came from or where it went. It's short and can be interrupted.
 
-- Use `Motion`: `quick` for something appearing (0.16 s), `slide` for a panel (0.24 s) and `grow` for a picture that fills the window (0.32 s). Move position and opacity. Don't animate type size or text wrapping.
+- Use `Motion`: `quick` for something appearing (0.16 s), `slide` for a panel (0.24 s), `grow` for a picture that fills the window (0.32 s) and `leave` for a tint that has done its work (0.6 s). Move position and opacity. Don't animate type size or text wrapping.
 - Switching between Light and Dark mode crossfades the window smoothly (0.28 s) instead of snapping, and stays instant with Reduce Motion.
 - Another chat is there at once, with no fade from the one you left.
 - Your words lift out of the composer and settle into the chat, and what was there makes room at the same speed. Something larger than the composer shows, a picture, or words sent from further up come with the page. A new message fades in. History is already there.
 - The three dots settle into the first line of the reply, under the same icon and name.
 - A reaction travels from the picker to its place under the message, and its count rolls. Where the system’s own menu had the emoji, it grows in its place.
 - Send fills with blue from the middle as you start to write. Copy becomes a check and Pause becomes Resume. Nothing around them moves.
+- Someone who joins lands among the icons at the top and hops once. If you were alone, their bird comes to yours in the middle of the chat, each tweets once, and both make way. The chat is there meanwhile, and the first words end it.
+- A message you go to, from a search or Chat Info, has a soft tint for a second. In a tall one only the part you were looking for has it, and that part is in view.
+- On iPhone, a message follows your finger to the left and springs back. An arrow appears behind it and fills with blue where letting go will reply.
 - Something that becomes something else changes in place. Something you drag stays under your finger and keeps its speed when you let go.
 - Progress shows only when the wait is long enough to notice, including the three dots under someone’s name while a reply is on its way (they hold still with Reduce Motion). The only other repeating motion is in an empty chat. While you’re there alone, your bird hops and tilts every five to seven seconds. Three short marks rise from its beak and fade. It makes no sound. Once someone joins or you write a message, the bird makes way for the conversation.
 - With Reduce Motion, every change is instant and still makes sense.
@@ -136,7 +139,7 @@ The iPhone and iPad app is designed for touch. It isn't a small Mac app, and it 
 - Targets are at least 44 points (compact pills like reactions keep a 44-point touch target around a tighter visual pill). The things you use most are near the bottom.
 - Text and controls stay inside the safe area. Backgrounds run to the edges.
 - The composer rides on the keyboard without a jump, and the newest message stays in view above it. Dismiss the chat's keyboard before opening a thread so coming back does not leave it over the message box.
-- A light tap you can feel goes with sending, with a long press and with a rough shape becoming a clean one. Nothing else needs one.
+- A light tap you can feel goes with sending, with a long press, with a rough shape becoming a clean one and with the point where pulling a message will reply. Nothing else needs one.
 - Text at the largest accessibility size still works.
 
 ## Words
@@ -150,7 +153,7 @@ Use the words on the [meeting place plan](docs/plans/active/meeting-place.md#wor
 
 ## Accessibility
 
-VoiceOver reads a message as one thing: who, when, what it answers, what it says, what's attached. Its actions are available there too, and each reaction pill under a message stays reachable on its own so VoiceOver can read who reacted and toggle it. Color is never the only sign of anything. Increase Contrast, Reduce Transparency and Reduce Motion are respected.
+VoiceOver reads a message as one thing: who, when, what it answers, what it says, what's attached. It goes to a message you go to. Its actions are available there too, and each reaction pill under a message stays reachable on its own so VoiceOver can read who reacted and toggle it. Color is never the only sign of anything. Increase Contrast, Reduce Transparency and Reduce Motion are respected.
 
 ## Before you show anyone
 

@@ -75,10 +75,13 @@ struct TalkRow: View {
     var grew: (CGFloat) -> Void = { _ in }
     var sight: Sight?, narrow = false
     var opensDown: OpensDown?
+    var landed: @MainActor (CGFloat) -> Void = { _ in }
     var body: some View {
         line
             .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { grew($0) }
+            .coordinateSpace(.named(Landed.row))
+            .onPreferenceChange(Landed.Place.self) { [landed] place in if let place { MainActor.assumeIsolated { landed(place.down) } } }
             .frame(maxHeight: .infinity, alignment: .top)
             .transformEnvironment(\.self) { own in
                 // Whether anyone listens is for each view to say. With the conversation's answer, the row would be silent.
@@ -113,6 +116,11 @@ final class TalkScroll: NSScrollView {
                 (row.accessibilityChildren() as? [NSObject] ?? []).map { child in spoken.first { $0.says === child } ?? Spoken(child, in: row) }
             }
             return spoken
+        }
+        /// VoiceOver goes to what says that it is focused.
+        func speak(_ row: NSView) {
+            guard NSWorkspace.shared.isVoiceOverEnabled, let it = (accessibilityChildren() as? [Spoken])?.first(where: { $0.isIn(row) }) else { return }
+            NSAccessibility.post(element: it, notification: .focusedUIElementChanged)
         }
         override func accessibilityHitTest(_ point: NSPoint) -> Any? {
             (accessibilityChildren() as? [Spoken])?.first { $0.accessibilityFrame().contains(point) } ?? super.accessibilityHitTest(point)
@@ -194,8 +202,16 @@ final class TalkScroll: NSScrollView {
     fileprivate func begin(at start: ChatStore.Reading) { begins = start; atEnd = false }
     /// To a message, which may come with the next update.
     fileprivate func go(to message: ChatStore.Reading) {
-        stopGliding(); glideFrom = nil; opening = nil; opened = nil; atEnd = false; byFoot = false
+        stopGliding(); glideFrom = nil; opening = nil; opened = nil; atEnd = false; byFoot = false; going = message.message; speaks = message.message
         if index[message.message] != nil { begins = nil; reading = (message.message, message.at); began = nil } else { begins = message }
+        needsLayout = true
+    }
+    /// The message someone went to, until they scroll, and the one VoiceOver has still to go to.
+    private var going: String?, speaks: String?
+    /// What they were looking for is this far down in it. When the beginning of a tall message shows, that may not.
+    private func landed(_ id: String, _ down: CGFloat) {
+        guard going == id, !atEnd, let r = reading, r.id == id, r.down + down > room.height - 60 else { return }
+        reading = (id, room.height * 0.4 - down)
         needsLayout = true
     }
     func update(_ new: [String], loose: Set<String>, fromTop: Bool, goesOn: Bool = false, glides: [String], topInset: CGFloat = 0, roomy: CGFloat = 0, motion: Motion, type: MacType, line: @escaping (Int) -> TalkLine) {
@@ -262,6 +278,7 @@ final class TalkScroll: NSScrollView {
         var row = TalkRow(line: line!(i), environment: surroundings!)
         row.narrow = narrow
         row.grew = { [weak self] height in self?.grew(id, height) }
+        row.landed = { [weak self] down in self?.landed(id, down) }
         row.opensDown = .init(row: id) { [weak self] change in self?.openDown(id, change) }
         return row
     }
@@ -335,7 +352,7 @@ final class TalkScroll: NSScrollView {
     /// Someone scrolled. A new size moves what is showing too, and the layout that follows takes care of that.
     @objc private func moved() {
         guard !arranging, !ids.isEmpty, contentView.bounds.size == room, contentView.bounds.minY != top else { return }
-        stopGliding(); opening = nil; opened = nil
+        stopGliding(); opening = nil; opened = nil; going = nil
         arrange(scrolled: true)
     }
 
@@ -431,6 +448,11 @@ final class TalkScroll: NSScrollView {
         if scrolled || reading == nil { read() }
         if begins == nil { place?.reads(atEnd ? nil : reading.map { .init(message: $0.id, at: $0.down, height: index[$0.id].map { heights[$0] } ?? 0, width: size.width, text: type.scale) }) }
         if others { others = false; NSAccessibility.post(element: page, notification: .layoutChanged) }
+        if let id = speaks, let row = made[id]?.host.view {
+            speaks = nil
+            // Once the list of results or the panel beside it has settled.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self, weak row] in if let self, let row { page.speak(row) } }
+        }
         opens()
         lookAhead()
     }
@@ -511,7 +533,7 @@ final class TalkScroll: NSScrollView {
         guard !ids.isEmpty else { return }
         // From what shows now, at most a window away.
         if !atEnd, glideFrom == nil, let i = ids.indices.last(where: { $0 < tops.count && tops[$0] < top + room.height && !loose.contains(ids[$0]) }) { glideFrom = (ids[i], tops[i] + heights[i] - top) }
-        atEnd = true; reading = nil; opening = nil; opened = nil
+        atEnd = true; reading = nil; opening = nil; opened = nil; going = nil
         needsLayout = true
     }
     /// One who sends something else meanwhile, or scrolls, sees it go on from where it is, as fast as it was going.
@@ -572,6 +594,7 @@ final class TalkScroll: NSScrollView {
 private final class Spoken: NSAccessibilityElement {
     let says: NSObject
     private weak var row: NSView?
+    func isIn(_ view: NSView) -> Bool { row === view }
     private static let toVisible = NSAccessibility.Action(rawValue: "AXScrollToVisible")
     init(_ says: NSObject, in row: NSView) { self.says = says; self.row = row }
 
