@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import drawn from '../src/from-apps/icons.json' with { type: 'json' }
-import { linkIn, isWhole } from '../src/lib/chats.ts'
+import { about, isWhole, linkIn, removal, terms } from '../src/lib/chats.ts'
 import { changes, colored } from '../src/lib/code.ts'
 import { pick } from '../src/lib/icons.ts'
 import { blocks, clean, gist, words, type Span } from '../src/lib/markdown.ts'
@@ -69,4 +69,17 @@ test('invitations', () => {
   const key = 'a'.repeat(43)
   assert.equal(linkIn(`Come! https://chat.example.org/join/%23${key} now`), `https://chat.example.org/join/#${key}`)
   assert.ok(isWhole(`https://chat.example.org/join#${key}`)); assert.ok(!isWhole('https://chat.example.org/join#abc'))
+})
+
+test('who someone is in Chat Info, and what removing them does', () => {
+  const m = (name: string, seat: string, more = {}) => ({ name, seat, label: name, kind: 'person' as const, state: 'in', read_to: 0, ...more })
+  const agent = (name: string, seat: string, more = {}) => m(name, seat, { kind: 'agent', agent: name, ...more })
+  const sam = m('Sam', '1', { mine: true, invited_by: 'Robin' }), wren = agent('Wren', '1', { mine: true, owner: 'Sam', device_name: 'studio' })
+  const lee = m('Lee', '2', { can_remove: true }), juniper = agent('Juniper', '2', { owner: 'Lee', can_remove: true }), noor = m('Noor', '3')
+  const chat = { id: 'c', title: 'Tiny Kart', state: 'active', members: [sam, wren, lee, juniper, noor], unread: 0, pending: 0, head: 0 }
+  assert.deepEqual([about(sam), about(wren), about(wren, true), about(juniper), about(noor)], ['You · Invited by Robin', 'Your agent · studio', 'Agent · studio', 'Lee’s agent', ''])
+  // Everyone who goes with them is named before anyone is removed.
+  assert.deepEqual(chat.members.map(o => removal(chat, o)), [undefined, 'Remove Wren', 'Remove Lee and Juniper', 'Remove Lee and Juniper', undefined])
+  assert.equal(removal({ ...chat, state: 'left' }, lee), undefined)
+  assert.equal(terms({ id: 'l', history: 'all', state: 'open', made_by: 'Robin' }, 0), 'From Robin')
 })

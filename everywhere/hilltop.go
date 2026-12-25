@@ -219,6 +219,7 @@ func (h *Hilltop) OpenAtLogin(on bool) error {
 // Quit ends the app, which also takes it out of the bar.
 func (h *Hilltop) Quit() {
 	h.leaving.Store(true)
+	h.withdrawAll()
 	h.app.Quit()
 }
 

@@ -13,7 +13,7 @@ struct AgentButton: View {
     #endif
 
     var body: some View {
-        Button { store.setPaused(chat.id, !paused) } label: {
+        Button { if !store.tookPlace { store.setPaused(chat.id, !paused) } } label: {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6) {
                     symbol

@@ -41,7 +41,8 @@
   // Where someone is: at the end, or at a message that stays where it is while things around it change.
   let box = $state<HTMLElement>(), inside = $state<HTMLElement>()
   let atEnd = $state(true), under = $state(false)
-  let gliding = 0, put = -1
+  let gliding = 0, put = -1, size = ''
+  const sizeNow = () => box!.offsetWidth + ' ' + box!.offsetHeight
   // WebKit paints several screens' worth of anything that can scroll, which takes twice as long.
   // So a chat only starts to scroll a moment after it's on screen, or when someone turns the wheel.
   let still = $state(true)
@@ -61,6 +62,7 @@
 
   function settle() {
     if (!box || !shown) return
+    size = sizeNow()
     const left = store.places.get(place)
     if (!left) { if (!gliding) { box.scrollTop = box.scrollHeight; put = box.scrollTop }; return }
     const row = box.querySelector<HTMLElement>(`[data-id="${left.id}"]`)
@@ -71,6 +73,8 @@
     under = box.scrollTop > 4
     const end = box.scrollHeight - box.scrollTop - box.clientHeight <= 2
     if (gliding && !end) return
+    // WebKit scrolled it because the window has another size. Nobody went anywhere.
+    if (size !== sizeNow()) { settle(); return }
     // Where settle() left it. Nobody went anywhere: something grew before the scrolling was heard of.
     if (!end && atEnd && !store.places.has(place) && box.scrollTop === put) { settle(); return }
     if (end) store.places.delete(place); else mark()
@@ -144,7 +148,7 @@
   }
   /** The message the keyboard is on, or puts it there. */
   export const on = () => box?.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.id : undefined
-  export const to = (id: string) => go(box?.querySelector<HTMLElement>(`article[data-id="${id}"]`) ?? undefined)
+  export function to(id: string) { const row = box?.querySelector<HTMLElement>(`article[data-id="${id}"]`); go(row ?? undefined); return !!row }
   export const edge = (last: boolean) => { const all = box!.querySelectorAll<HTMLElement>('article[data-id]'); go(all[last ? all.length - 1 : 0]) }
   function go(row?: HTMLElement) {
     if (!row || !box) return

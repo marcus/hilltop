@@ -118,7 +118,7 @@
   article:focus :global(.block) { background: color-mix(in srgb, var(--code), var(--ink) 6%); }
   .face { width: var(--icon); height: var(--icon); flex: none; margin-top: 2px; }
   .body { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; justify-items: stretch; align-content: start; }
-  header { display: flex; align-items: baseline; gap: 6px; margin-bottom: -5px; min-width: 0; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-bottom: -5px; min-width: 0; }
   header b { font-weight: 600; white-space: nowrap; }
   header .mine { color: var(--accent); }
   .whose { font-size: var(--t-second); color: var(--secondary); white-space: nowrap; }

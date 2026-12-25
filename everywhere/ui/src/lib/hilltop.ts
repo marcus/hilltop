@@ -49,8 +49,8 @@ export const openLink = (address: string) => ask<void>('Open', address)
 export const copy = (text: string) => ask<boolean>('Copy', text)
 /** The words on the clipboard, for Paste in a menu. A page can't look by itself. */
 export const pasted = () => ask<string>('Pasted')
-/** `sound` is empty for none. */
-export const notify = (chat: string, title: string, text: string, sound: string) => ask<void>('Notify', chat, title, text, sound)
+/** `thread` is empty for the chat itself, and `sound` for none. */
+export const notify = (chat: string, thread: string, title: string, text: string, sound: string) => ask<void>('Notify', chat, thread, title, text, sound)
 export const play = (sound: string) => ask<void>('Play', sound)
 /** Nothing where Hilltop can't open at login. */
 export const atLogin = () => ask<boolean | null>('AtLogin')
@@ -61,7 +61,8 @@ export const onHeard = (f: (e: Heard) => void) => runtime.Events.On('heard', e =
 export const onLook = (f: (l: Look) => void) => runtime.Events.On('look', e => f(e.data as Look))
 export const onFront = (f: (front: boolean) => void) => runtime.Events.On('front', e => f(e.data as boolean))
 export const onLink = (f: (link: string) => void) => runtime.Events.On('link', e => f(e.data as string))
-export const onOpen = (f: (chat: string) => void) => runtime.Events.On('open', e => f(e.data as string))
+/** A notification was pressed. */
+export const onOpen = (f: (to: { chat: string; thread?: string }) => void) => runtime.Events.On('open', e => f(e.data as { chat: string; thread?: string }))
 
 // Files. Hilltop reads and writes them, and the page only draws what it is given to draw.
 type Failing<T> = T & { error?: { code: string; message: string } }
