@@ -81,7 +81,7 @@ extension ChatStore {
     /// A chat is what you were looking for, so the search is over.
     func openFound(chat id: Chat.ID) { endSearch(); show(id) }
     /// The results stay, since the next one may be the right one.
-    func openFound(message m: FoundMessage) { 
+    func openFound(message m: FoundMessage) {
         picked = .message(m.id)
         let words = m.words.first { $0.match == true }?.text
         go(to: m) { it in words.flatMap { SoughtPart.of($0, in: it.text) } ?? (m.files == nil ? nil : .files) }

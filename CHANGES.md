@@ -7,6 +7,9 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - **Search finds what was said.** Type in the Search field to find chats, people, messages and files by name, and press a message to go to it, however far back it is. On a Mac or an iPad with a keyboard, press ⌘F or ⌘K. It looks only on your own device. The command has `hilltop search`.
 - Hilltop can now show edited messages: the latest words, with **Edited** by the time. Editing your own comes in a later version, once everyone’s app can show it.
 - **Messages move the way you’d expect**, on Mac, iPhone and iPad. Your words lift out of the box and settle into the chat, a reaction lands in its place under the message, and the three dots turn into the reply. With Reduce Motion, everything is there at once.
+- On iPhone and iPad, **pull a message to the left to reply** in its thread.
+- When you go to a message from a search or Chat Info, it lights up for a moment, and a long one opens at the words you looked for.
+- When the first person joins your chat, your birds say hello.
 - **Share to Hilltop.** Choose Share in Photos, Safari or any other app on your iPhone or Mac, pick a chat, add a few words and send. You can mark up pictures on the way. On a Mac, turn it on once in Settings → General.
 - **Pictures, files and links in Chat Info.** Everything shared in a chat and its threads, newest first, on Mac, iPhone and iPad. Press one to go to its message. The command has `hilltop shared`.
 - Answer a message right from its notification, on your Mac and iPhone. It goes to the chat or thread it came from, and if you’re offline it waits until it can be sent.
