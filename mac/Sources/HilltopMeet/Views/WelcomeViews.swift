@@ -123,6 +123,8 @@ struct JoinView: View {
         }
         .overlay(alignment: .topTrailing) { ToolButton("Close", symbol: "xmark") { store.joining = nil }.keyboardShortcut(.cancelAction).padding(14) }
         .task(id: joining.busy) { focused = !joining.busy }
+        // The field makes room for why, and for another link.
+        .onChange(of: joining.used) { _, used in if used { pasted = "" } }
     }
     private func join() { Task { await store.join() } }
     private func open() { Task { await store.open(link: pasted) } }

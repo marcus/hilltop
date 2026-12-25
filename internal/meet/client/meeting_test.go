@@ -152,6 +152,9 @@ func TestOfflineQueuesAndRecovers(t *testing.T) {
 	if err != nil || !chat.Offline {
 		t.Fatalf("starting offline: %+v %v", chat, err)
 	}
+	if chat.LastAt == 0 {
+		t.Fatal("a chat started offline has no time, so a list shows it as the oldest")
+	}
 	first := must(robin.Send(ctx, chat.ID, "", "one", ""))
 	must(robin.Send(ctx, chat.ID, "", "two", ""))
 	link := must(robin.Invite(ctx, chat.ID, "all", ""))

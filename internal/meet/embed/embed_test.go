@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -185,5 +188,52 @@ func TestCommandsDoNotShareConnections(t *testing.T) {
 	ask(t, profile, "Hello", "send", "--", chat.ID, "-")
 	if count() == before {
 		t.Fatal("the second command used the first one's connection")
+	}
+}
+
+// On Linux the app is hilltop-desktop, which an agent can't use. The command is installed beside it.
+func TestTheAgentPromptNamesTheCommandAndNotTheApp(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the command isn't beside the app there yet")
+	}
+	db, err := server.Open(filepath.Join(t.TempDir(), "server"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s, err := server.New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	web := httptest.NewServer(s.Handler())
+	defer web.Close()
+	profile := filepath.Join(t.TempDir(), "profile")
+	ask(t, profile, "", "server", "use", web.URL)
+	ask(t, profile, "", "start", "--name=Robin", "--", "Tiny Kart")
+	prompt := func() string {
+		var out struct{ Prompt string }
+		if err := json.Unmarshal(Run([]string{"--profile", profile, "--json", "prompt", "Tiny Kart"}, ""), &out); err != nil || out.Prompt == "" {
+			t.Fatalf("no prompt: %v", err)
+		}
+		return out.Prompt
+	}
+
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exe, err = filepath.EvalSymlinks(exe); err != nil {
+		t.Fatal(err)
+	}
+	if p := prompt(); strings.Contains(p, filepath.Base(exe)) || strings.Contains(p, "computer, use") {
+		t.Fatalf("the app offers itself as the command:\n%s", p)
+	}
+	beside := filepath.Join(filepath.Dir(exe), "hilltop")
+	if err := os.WriteFile(beside, nil, 0755); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(beside)
+	if p := prompt(); !strings.Contains(p, "On Robin's computer, use "+beside) {
+		t.Fatalf("the prompt doesn't name %s:\n%s", beside, p)
 	}
 }

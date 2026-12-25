@@ -658,6 +658,8 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 			m := r.message(tx, e)
 			v.Last = &m
 		}
+		// Until the server knows of a chat that was started offline, nothing has happened in it but that.
+		v.LastAt = ch.Created
 		if e, ok := newest(quietSQL); ok {
 			v.LastAt = e.at
 		}

@@ -939,9 +939,13 @@ const agentPage = "https://hilltop.opentangle.com/agents.txt"
 // usualCommand is where the Mac app keeps the command.
 const usualCommand = "/Applications/Hilltop.app/Contents/Helpers/hilltop"
 
+// InApp says that this program is an app with the command inside it.
+var InApp bool
+
 // thisCommand is how to run this very program with this profile from anywhere
-// on this computer, when that isn't the usual way. An iPhone has no command
-// that anyone else could run.
+// on this computer, when that isn't the usual way. An app that has the command
+// inside it is no command. The one installed beside it is, as on Linux. An
+// iPhone has none that anyone else could run.
 func thisCommand(profile string) string {
 	exe, err := os.Executable()
 	if err != nil || runtime.GOOS == "ios" {
@@ -949,6 +953,15 @@ func thisCommand(profile string) string {
 	}
 	if real, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = real
+	}
+	if InApp {
+		exe = filepath.Join(filepath.Dir(exe), "hilltop")
+		if runtime.GOOS == "windows" {
+			exe += ".exe"
+		}
+		if f, err := os.Stat(exe); err != nil || f.IsDir() {
+			return ""
+		}
 	}
 	command := shellQuote(exe)
 	if abs, err := filepath.Abs(profile); err == nil && abs != usualProfile() {

@@ -28,6 +28,13 @@ code, pre { font-family: ui-monospace, monospace; font-variant-ligatures: none; 
 .round:hover { background: color-mix(in srgb, var(--control), var(--ink) 8%); }
 .round:active, .main:active { transform: scale(0.97); }
 .main { height: 44px; width: 100%; text-align: center; font-size: var(--t-large); font-weight: 600; border-radius: var(--pill); background: var(--button); color: var(--on-button); }
+/* What there is to do in a panel or an empty chat. One of them can come first. */
+.act { min-height: 36px; padding: 6px 16px; text-align: center; font-weight: 500; border-radius: var(--pill); background: var(--control); }
+.act.first { background: var(--button); color: var(--on-button); }
+.act:hover { background: color-mix(in srgb, var(--control), var(--ink) 8%); } .act.first:hover { background: color-mix(in srgb, var(--button), var(--ink) 8%); }
+.act:active { transform: scale(0.97); }
+/* The other ways to go on, as links on the painting. */
+.way { min-height: 24px; font-weight: 500; text-align: center; color: var(--way); } .way:hover { text-decoration: underline; text-underline-offset: 2px; }
 .main:disabled { background: var(--control); color: var(--secondary); }
 /* Whatever is chosen has a background of its own, and words that can be read on it. */
 .chosen { background: var(--selection); --ink: var(--selection-ink); --secondary: var(--selection-secondary); --accent: var(--selection-accent); color: var(--ink); }

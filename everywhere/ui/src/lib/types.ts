@@ -53,5 +53,5 @@ export interface Heard { type: string; chat?: string; message?: Message; view?: 
 export interface Look { theme: string; dark: boolean; colors?: Record<string, string>; round: number }
 /** Drafts are by place, which is a chat or a thread in it. */
 export interface Kept {
-  selection?: string; drafts: Record<string, string>; files?: Record<string, WaitingFile[]>; threads?: Record<string, string>; also?: string[]; name: string; icon?: string; step: number
+  selection?: string; drafts: Record<string, string>; files?: Record<string, WaitingFile[]>; threads?: Record<string, string>; also?: string[]; name: string; newTitle?: string; icon?: string; step: number
 }
