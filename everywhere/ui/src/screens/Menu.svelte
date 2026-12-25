@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import { store, type Menu } from '../lib/store.svelte'
+  import Glyph from './Glyph.svelte'
 
   let { menu }: { menu: Menu } = $props()
   let choice = $state(-1), panel = $state<HTMLElement>()
@@ -29,7 +30,7 @@
 <div class="behind" onpointerdown={e => { if (e.target === e.currentTarget) store.menu = undefined }} oncontextmenu={e => e.preventDefault()}>
   <div class="floats" role="menu" tabindex="-1" bind:this={panel} style:left="{left}px" style:top="{top}px" onkeydown={key}>
     {#each menu.items as item, i}
-      <button class={{ chosen: i === choice }} role="menuitem" tabindex="-1" onpointermove={() => (choice = i)} onpointerleave={() => (choice = -1)} onclick={() => go(i)}>{item.name}</button>
+      <button class={{ chosen: i === choice }} role={item.on === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={item.on} tabindex="-1" onpointermove={() => (choice = i)} onpointerleave={() => (choice = -1)} onclick={() => go(i)}>{#if item.on !== undefined}<span>{#if item.on}<Glyph name="check" size={14} />{/if}</span>{/if}{item.name}</button>
     {/each}
   </div>
 </div>
@@ -37,5 +38,6 @@
 <style>
   .behind { position: fixed; z-index: 30; inset: 0; }
   .floats { position: absolute; min-width: 168px; padding: 4px; outline: 0; }
-  button { display: block; width: 100%; height: 30px; padding: 0 10px; border-radius: var(--item); white-space: nowrap; }
+  span { width: 14px; }
+  button { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 10px; border-radius: var(--item); white-space: nowrap; }
 </style>

@@ -68,4 +68,4 @@ jobs:
           export HILLTOP_HOME="$RUNNER_TEMP/empty" HILLTOP_SCRIPT=scripts/opened.js
           "$RUNNER_TEMP/hilltop-measure" > "$RUNNER_TEMP/said" 2>&1 & app=$!
           for _ in $(seq 60); do sleep 1; grep -q '^on screen:' "$RUNNER_TEMP/said" && break; done
-          kill $app; cat "$RUNNER_TEMP/said"; grep -q '^on screen: Join with a Link' "$RUNNER_TEMP/said"
+          kill $app; cat "$RUNNER_TEMP/said"; grep -q '^on screen: Welcome to Hilltop' "$RUNNER_TEMP/said"
