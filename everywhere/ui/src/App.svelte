@@ -4,6 +4,7 @@
   import { copyMessage } from './lib/clipboard'
   import { info } from './lib/info.svelte'
   import { wear } from './lib/look'
+  import { files } from './lib/files.svelte'
   import { people } from './lib/people.svelte'
   import { reactions } from './lib/reactions.svelte'
   import { store } from './lib/store.svelte'
@@ -16,6 +17,7 @@
   import Tip from './screens/Tip.svelte'
   import Join from './screens/Join.svelte'
   import Jump from './screens/Jump.svelte'
+  import Pictures from './screens/Pictures.svelte'
   import Settings from './screens/Settings.svelte'
   import Shortcuts from './screens/Shortcuts.svelte'
   import Sidebar from './screens/Sidebar.svelte'
@@ -49,7 +51,9 @@
     if (e.key === 'ContextMenu' || e.key === 'F10' && e.shiftKey) { e.preventDefault(); askForMenu(); return }
     if (e.isComposing || (you.open && you.key(e))) return
     const k = e.key, writing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement || (e.target as HTMLElement).isContentEditable
+    if (files.viewing) return
     if (e.ctrlKey && e.shiftKey && !e.altKey && 'ib'.includes(k.toLowerCase())) people.add(k.toLowerCase() === 'i' ? 'invite' : 'agent')
+    else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'a') { if (store.selected && isActive(store.selected) && !store.joining && !store.starting) files.choose(placeOf(store.selected.id, store.thread)) }
     else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'm') { if (store.selected && isActive(store.selected)) store.toggle(store.selected) }
     else if (e.ctrlKey && e.altKey && k.toLowerCase() === 'i') { if (!away && !store.jumping) { store.listing = false; info.toggle(true) } }
     else if (e.ctrlKey && e.altKey && k.toLowerCase() === 's') { store.collapsed = !store.collapsed; store.keep() }
@@ -103,6 +107,7 @@
     {#if !tight || store.listing && !store.starting}<Sidebar bind:this={list} alone={tight} />{/if}
     {#if store.starting}<Start />{:else if !tight || !store.listing}<Chat bind:this={chat} chat={store.selected} narrow={store.collapsed ? tight : over} />{/if}
   {/if}
+  {#if files.viewing}<Pictures />{/if}
   {#if store.jumping}<Jump />{/if}
   {#if store.helping}<Shortcuts />{/if}
   {#if you.settings}<div class={{ under: you.sheet }}><Settings /></div>{/if}

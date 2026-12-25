@@ -55,9 +55,9 @@ func main() {
 	}
 	app := application.New(application.Options{
 		Name: "Hilltop", Description: "Chat with people and agents", Icon: icon, Services: services,
-		Assets: application.AssetOptions{Handler: application.BundledAssetFileServer(ui), DisableLogging: true},
+		Assets: application.AssetOptions{Handler: h.album.serve(application.BundledAssetFileServer(ui)), DisableLogging: true},
 		Linux:  application.LinuxOptions{ApplicationID: appID, DisableQuitOnLastWindowClosed: true},
-		SingleInstance: &application.SingleInstanceOptions{UniqueID: h.instance(), OnSecondInstanceLaunch: func(second application.SecondInstanceData) {
+		SingleInstance: &application.SingleInstanceOptions{UniqueID: instance(), OnSecondInstanceLaunch: func(second application.SecondInstanceData) {
 			// Opened again, from the launcher or by a link.
 			if link := linkIn(second.Args); link != "" {
 				h.send("link", link)
@@ -84,6 +84,7 @@ func main() {
 	})
 	// What arrives while it's behind another window, or on a workspace nobody is on, isn't read yet.
 	h.inFront = func() bool { return inFront(window, func(front bool) { h.send("front", front) }) }
+	h.hands = func() { takeAndGive(h, window) }
 	h.recolor = func(l look.Look) { window.SetBackgroundColour(h.behind(l)) }
 	h.tray(come)
 	if measure != nil {

@@ -179,7 +179,7 @@
   }
   /** The message the keyboard is on, or puts it there. */
   export const on = () => box?.contains(document.activeElement) ? document.activeElement!.closest<HTMLElement>('[data-id]')?.dataset.id : undefined
-  export const to = (id: string) => go(box?.querySelector<HTMLElement>(`article[data-id="${id}"]`) ?? undefined)
+  export function to(id: string) { const row = box?.querySelector<HTMLElement>(`article[data-id="${id}"]`); go(row ?? undefined); return !!row }
   export const edge = (last: boolean) => { const all = box!.querySelectorAll<HTMLElement>('article[data-id]'); go(all[last ? all.length - 1 : 0]) }
   function go(row?: HTMLElement) {
     if (!row || !box) return

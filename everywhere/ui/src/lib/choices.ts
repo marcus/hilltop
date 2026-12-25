@@ -1,6 +1,7 @@
 import { canReact, isActive, threadOf } from './chats'
 import { copyMessage, selectedIn } from './clipboard'
 import { quick } from './emoji'
+import { files } from './files.svelte'
 import { copy } from './hilltop'
 import { shown } from './links'
 import { codesIn, linksIn } from './markdown'
@@ -11,14 +12,22 @@ import type { Chat, Message } from './types'
 /** What a menu was asked for. `on` is what the pointer or the keyboard was on. */
 export interface Asked { chat: Chat; message: Message; thread?: string; on: Element }
 
-/** Everything there is to do with a message, in the Mac's order. Each line is one kind, and gives nothing where there is none. */
-export const choices = (a: Asked): Item[] => [
-  ...react(a),
-  ...answer(a),
-  ...words(a),
-  ...codes(a),
-  ...links(a),
-]
+/** Everything there is to do with a message, in the Mac's order. Each line is one kind, and gives nothing where there is none. A file or picture in it has choices of its own. */
+export function choices(a: Asked): Item[] {
+  const own = file(a)
+  return own.length ? own : [
+    ...react(a),
+    ...answer(a),
+    ...words(a),
+    ...codes(a),
+    ...links(a),
+  ]
+}
+
+function file({ message, on }: Asked): Item[] {
+  const id = on.closest<HTMLElement>('[data-file]')?.dataset.file, it = message.files?.find(f => f.id === id), tile = on.closest<HTMLElement>('[data-opens]')
+  return it ? files.choices(it, message, tile ? () => tile.click() : undefined) : []
+}
 
 const react = ({ chat, message: m, thread }: Asked): Item[] => canReact(chat, m) ? [{ name: 'React', items: [
   ...quick.map(e => ({ name: e, go: () => reactions.react(e, m, thread) })),

@@ -24,6 +24,7 @@ type Hilltop struct {
 	come    func()
 	inFront func() bool
 	recolor func(look.Look)
+	hands   func() // lets files be dragged in and out
 	leaving atomic.Bool
 
 	mu     sync.Mutex
@@ -34,6 +35,12 @@ type Hilltop struct {
 	begun  bool
 	// Light, dark or whichever the system is using, as chosen in Settings.
 	appearance string
+
+	album  album
+	taking map[string]context.CancelFunc // files on their way into a message box
+	// Goes up when someone signs out. What was asked for before that isn't wanted.
+	turn    atomic.Int64
+	handing sync.Mutex // held while a copy is made for another app
 }
 
 // Beginning is what the screens need before they can show anything.
@@ -67,6 +74,7 @@ func (h *Hilltop) Begin() Beginning {
 			h.send("look", l)
 		})
 		go h.listen(ctx)
+		h.hands()
 	}
 	return b
 }
@@ -134,7 +142,7 @@ func profile() string {
 
 // instance names the running copy for this profile. A test with a profile of
 // its own never talks to the app someone is using.
-func (h *Hilltop) instance() string {
+func instance() string {
 	if os.Getenv("HILLTOP_HOME") == "" {
 		return appID
 	}
@@ -205,7 +213,7 @@ func (h *Hilltop) OpenAtLogin(on bool) error {
 	if !on {
 		return h.app.Autostart.Disable()
 	}
-	return h.app.Autostart.EnableWithOptions(application.AutostartOptions{Identifier: h.instance(), Arguments: []string{inBar}})
+	return h.app.Autostart.EnableWithOptions(application.AutostartOptions{Identifier: instance(), Arguments: []string{inBar}})
 }
 
 // Quit ends the app, which also takes it out of the bar.

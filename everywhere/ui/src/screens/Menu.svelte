@@ -10,9 +10,13 @@
   $effect(() => {
     const { width, height } = panel!.getBoundingClientRect()
     left = Math.max(8, Math.min(menu.x, innerWidth - width - 8)); top = Math.max(8, menu.y + height > innerHeight - 8 ? menu.y - height : menu.y)
-    const before = document.activeElement as HTMLElement | null
+    const before = document.activeElement as HTMLElement | null, at = getSelection(), { anchorNode: a, anchorOffset: from = 0, focusNode: b, focusOffset: to = 0 } = at ?? {}
     panel!.focus({ preventScroll: true })
-    return () => before?.focus({ preventScroll: true })
+    return () => {
+      before?.focus({ preventScroll: true })
+      // WebKit puts the insertion point at the start of what it goes back to.
+      if (a && b && before?.isContentEditable && before.contains(a) && before.contains(b)) at!.setBaseAndExtent(a, from, b, to)
+    }
   })
   // One item can hold a menu of its own, which opens beside it.
   let open = $state(-1), choice2 = $state(-1), left2 = $state(0), top2 = $state(0)
