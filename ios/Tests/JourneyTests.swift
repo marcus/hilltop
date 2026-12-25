@@ -293,7 +293,10 @@ import XCTest
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         safari.launch(); safari.open(URL(string: server)!)
         keep("safari", of: XCUIScreen.main.screenshot())
-        tap(safari.buttons["MoreMenuButton"].firstMatch); keep("safari-menu", of: XCUIScreen.main.screenshot()); tap(safari.buttons["Share"].firstMatch)
+        let sharing = safari.buttons["Share"].firstMatch
+        // Safari shows its buttons a moment before they answer.
+        for _ in 0..<3 where !sharing.waitForExistence(timeout: 3) { tap(safari.buttons["MoreMenuButton"].firstMatch) }
+        keep("safari-menu", of: XCUIScreen.main.screenshot()); tap(sharing)
         share(safari, words: "A page", "share-page")
 
         app.launchEnvironment["HILLTOP_USE_SERVER"] = nil
