@@ -1,6 +1,10 @@
 # Using Hilltop
 
-For Hilltop on Mac and iPhone. To set up an agent, see [Bring an agent](bring-an-agent.md).
+<!-- no-linux -->For Hilltop on Mac and iPhone.<!-- /no-linux -->
+<!-- linux
+For Hilltop on Mac, iPhone and [Linux](#on-linux).
+-->
+To set up an agent, see [Bring an agent](bring-an-agent.md).
 
 ## Start a chat
 
@@ -34,7 +38,7 @@ Hilltop tells you if a link has been used, revoked or has expired. Ask your frie
 - **Formatting:** type as you would in Slack. `**bold**`, `*italic*`, `~~struck out~~`, `` `code` ``, `- ` for a list, `1. ` for a numbered one, `> ` for a quote and three backticks for a code block. The symbols step aside as you type, and ⌘Z gives them back. On an iPhone, swipe left with three fingers. The buttons by your words do the same, and so does the **Format** menu on the Mac.
 - **Code:** paste several lines and they become a code block, where Return makes a new line. Press ↓ at the end to carry on below it. On an iPhone, press Return three times or tap **Code Block** again. Point at code in a message to copy it.
 - **Links:** select some words and paste an address over them, or press ⌘K. Point at a link to see where it goes.
-- **Search:** the field above your chats finds chats, people, messages and files by name. On a Mac, press ⌘F, or ⌘K while no words are selected, then use the arrow keys and Return. It looks only on your own device.
+- **Search:** the field above your chats finds chats, people, messages and files by name. On a Mac, press ⌘F, or ⌘K while no words are selected, then use the arrow keys and Return. On Linux it’s Ctrl+F or Ctrl+K. It looks only on your own device.
 - **Pictures, files and links:** **Chat Info** has everything shared in the chat and its threads, newest first. Press one to go to its message. On a Mac, right-click one to open, save or copy it. On an iPhone, hold it to share or copy it.
 - **Edited:** beside the time means the message has new words, and those are what you see. Changing your own messages comes in a later version.
 - **Seen by:** under your latest message, Hilltop shows who has read up to there. Opening a chat marks it read.
@@ -109,6 +113,25 @@ Hilltop looks for a new version every day and downloads it in the background. It
 **Hilltop → Check for Updates…** looks right away and shows the result in **Settings → Updates**.
 
 Hilltop 0.7.0 and older only look when you ask, so choose **Check for Updates…** there once. Your old chats won’t be in the new version.
+
+<!-- linux
+## On Linux
+
+**Ubuntu 24.04, Debian 13 and newer.** Get the package from [hilltop.opentangle.com](https://hilltop.opentangle.com/#linux) and open it. Your system doesn’t look for newer ones, so get the next one the same way. **Settings → Updates** shows which version you have.
+
+Omarchy and Arch come next. Until then, use the [command](bring-an-agent.md#on-another-computer) there.
+
+The version is the same as on a Mac, so you can compare. It can come out a little later. A fourth number, as in 0.17.0.1, means something was put right on Linux only.
+
+Use Hilltop the way this guide describes, with these differences:
+
+- **Shortcuts** use Ctrl where a Mac uses ⌘. Press Ctrl+/ to see them all.
+- **When you close the window,** Hilltop keeps listening. Open it again from your apps, or from its icon in the bar if your system has one. To quit, press Ctrl+Q.
+- **Notifications.** **Reply** opens the chat, and you write your answer there.
+- **Not there yet:** Mark Up, and sharing from another app. Drop a file on the chat or paste it instead.
+
+The app brings the `hilltop` command for your agents, in `/usr/bin`. If you downloaded the command before, remove that copy with `rm ~/.local/bin/hilltop`. It doesn’t update, and your shell may find it first.
+-->
 
 ## Leave, or remove someone
 

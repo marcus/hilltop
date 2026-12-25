@@ -156,6 +156,9 @@ def digest(path): return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 class Release:
+    """The Mac's release. linux-release.py makes the one for Linux from the same steps."""
+    tags, title, written = 'v', 'Hilltop', WRITTEN
+
     def __init__(self, config, version=None):
         self.config, self.work = config, Path(config['work_dir']).expanduser()
         self.work.mkdir(parents=True, exist_ok=True)
@@ -166,6 +169,9 @@ class Release:
         self.zip = f'Hilltop-{version}-macos-arm64.zip'
         self.linux = [f'hilltop-{version}-linux-{cpu}' for cpu in ('amd64', 'arm64')]
         self.files = [self.zip, 'SHA256SUMS'] + [n + end for n in self.linux for end in ('', '.sha256')]
+
+    @property
+    def tag(self): return self.tags + self.version
 
     @property
     def record(self): return json.loads((self.dir / 'release.json').read_text())
@@ -184,6 +190,15 @@ class Release:
 
     # Before anything is public
 
+    def write(self, tree, how):
+        """Names the release in the source. Returns its notes and what to remember about it."""
+        today = datetime.date.today()
+        version, build, notes = write_release(tree, how, f'{today:%B} {today.day}, {today.year}')
+        self.open(version)
+        live = max(map(int, re.findall(rb'<sparkle:version>(\d+)<', fetch(f'{SITE}/appcast.xml'))))
+        if build <= live: raise Stop(f'Build {build} must be higher than {live}, the one people have.')
+        return release_notes(version, notes), {'build': build}
+
     def prepare(self, how, dry):
         run('git', 'fetch', '-q', '--tags', 'origin')
         if dry:
@@ -197,26 +212,22 @@ class Release:
         run('git', 'worktree', 'add', '-q', '--detach', tree, base)
         branch = None
         try:
-            today = datetime.date.today()
-            version, build, notes = write_release(tree, how, f'{today:%B} {today.day}, {today.year}')
-            self.open(version)
-            if run('git', 'tag', '-l', f'v{version}'): raise Stop(f'v{version} is already out. If it stopped partway, use --resume {version}.')
-            live = max(map(int, re.findall(rb'<sparkle:version>(\d+)<', fetch(f'{SITE}/appcast.xml'))))
-            if build <= live: raise Stop(f'Build {build} must be higher than {live}, the one people have.')
+            notes, about = self.write(tree, how)
+            if run('git', 'tag', '-l', self.tag): raise Stop(f'{self.tag} is already out. If it stopped partway, use --resume {self.version}.')
             if self.dir.exists(): shutil.rmtree(self.dir)
             self.out.mkdir(parents=True)
-            say(f'Hilltop {version}, build {build}' + (' (dry run)' if dry else ''))
-            run('git', 'commit', '-q', '-a', '-m', f'Release Hilltop {version}', cwd=tree)
+            say(f'{self.title} {self.version}' + ''.join(f', {k} {v}' for k, v in about.items()) + (' (dry run)' if dry else ''))
+            run('git', 'commit', '-q', '-a', '-m', f'Release {self.title} {self.version}', cwd=tree)
             commit = run('git', 'rev-parse', 'HEAD', cwd=tree)
-            (self.out / 'release-notes.md').write_text(release_notes(version, notes))
+            (self.out / 'release-notes.md').write_text(notes)
             jobs = {'files': lambda: self.build(tree)}
             if not dry:
-                branch = f'release/v{version}'
+                branch = f'release/{self.tag}'
                 run('git', 'push', '-q', '--force', 'origin', f'{commit}:refs/heads/{branch}')
                 jobs['tests'] = lambda: github_tests(commit)
             together(**jobs)
             if run('git', 'status', '--porcelain', cwd=tree) or run('git', 'rev-parse', 'HEAD', cwd=tree) != commit: raise Stop('The source changed during the build.')
-            (self.dir / 'release.json').write_text(json.dumps({'version': version, 'build': build, 'base': base, 'commit': commit, 'dry_run': dry}, indent=1) + '\n')
+            (self.dir / 'release.json').write_text(json.dumps({'version': self.version, **about, 'base': base, 'commit': commit, 'dry_run': dry}, indent=1) + '\n')
         except BaseException:
             stop_children()
             if branch: self.drop(branch)
@@ -278,7 +289,7 @@ class Release:
 
     # Publishing. Each step looks first, so running it again is safe.
 
-    def link(self, name): return f'https://github.com/{REPO}/releases/download/v{self.version}/{name}'
+    def link(self, name): return f'https://github.com/{REPO}/releases/download/{self.tag}/{name}'
 
     def publish(self):
         commit, base = self.record['commit'], self.record['base']
@@ -292,8 +303,12 @@ class Release:
         self.tap()
         self.website(commit)
         self.check()
-        self.drop(f'release/v{self.version}')
-        old = sorted((p for p in self.work.iterdir() if re.fullmatch(r'\d+\.\d+\.\d+', p.name)), key=lambda p: tuple(map(int, p.name.split('.'))))
+        self.drop(f'release/{self.tag}')
+        self.tidy()
+
+    def tidy(self):
+        """Keep the last two."""
+        old = sorted((p for p in self.work.iterdir() if re.fullmatch(r'\d+(\.\d+){2,3}', p.name)), key=lambda p: tuple(map(int, p.name.split('.'))))
         for folder in old[:-2]: shutil.rmtree(folder)
 
     def join_main(self, commit, base):
@@ -301,10 +316,10 @@ class Release:
         now = run('git', 'rev-parse', 'origin/main')
         if not run('git', 'rev-list', '--max-count=1', f'{now}..{commit}'): return None
         if now == base: return commit
-        clash = WRITTEN & set(run('git', 'diff', '--name-only', base, now).splitlines())
+        clash = self.written & set(run('git', 'diff', '--name-only', base, now).splitlines())
         if clash: raise Stop(f'main changed {", ".join(sorted(clash))} while this ran. Nothing is public yet. Run the release again to include it.')
         tree = run('git', 'merge-tree', '--write-tree', now, commit)
-        return run('git', 'commit-tree', tree, '-p', now, '-p', commit, '-m', f'Merge release {self.version}')
+        return run('git', 'commit-tree', tree, '-p', now, '-p', commit, '-m', f'Merge the release of {self.title} {self.version}')
 
     def server(self, commit):
         """The server goes first, because a new app may need it."""
@@ -316,14 +331,14 @@ class Release:
         if json.loads(fetch(f'{SITE}/v1/health')).get('hilltop') != 'meeting-place': raise Stop('The server doesn’t answer after its update.')
         say('server updated')
 
-    def github(self, commit):
-        tag = f'v{self.version}'
+    def github(self, commit, *more):
+        tag = self.tag
         there = run('git', 'ls-remote', 'origin', f'refs/tags/{tag}').split('\t')[0]
         if there and there != commit: raise Stop(f'{tag} already points at another commit.')
         if not there: run('git', 'push', '-q', 'origin', f'{commit}:refs/tags/{tag}')
         found = run('gh', 'release', 'view', tag, '-R', REPO, '--json', 'assets', ok=True)
         if not found:
-            run('gh', 'release', 'create', tag, '-R', REPO, '--verify-tag', '--title', f'Hilltop {self.version}', '--notes-file', self.out / 'release-notes.md', *[self.out / f for f in self.files])
+            run('gh', 'release', 'create', tag, '-R', REPO, '--verify-tag', '--title', f'{self.title} {self.version}', *more, '--notes-file', self.out / 'release-notes.md', *[self.out / f for f in self.files])
         else:
             missing = set(self.files) - {a['name'] for a in json.loads(found)['assets']}
             if missing: run('gh', 'release', 'upload', tag, '-R', REPO, *[self.out / f for f in missing])
@@ -365,9 +380,10 @@ class Release:
         say('checked from the outside')
 
 
-def main():
-    ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ask.add_argument('how', nargs='?', default='patch', help='patch (the default), minor, major or a version')
+def main(kind=Release, about=__doc__):
+    ask = argparse.ArgumentParser(description=about, formatter_class=argparse.RawDescriptionHelpFormatter)
+    if kind is Release: ask.add_argument('how', nargs='?', help='patch (the default), minor, major or a version')
+    ask.set_defaults(how='patch')
     ask.add_argument('--dry-run', action='store_true')
     ask.add_argument('--resume', metavar='X.Y.Z')
     a = ask.parse_args()
@@ -375,13 +391,13 @@ def main():
     try:
         if not CONFIG.exists(): raise Stop(f'Put the signing and publishing settings in {CONFIG}. The distribution guide lists them.')
         config = json.loads(CONFIG.read_text())
-        release = Release(config, a.resume)
+        release = kind(config, a.resume)
         if a.resume:
             if not (release.dir / 'release.json').exists(): raise Stop(f'There is no finished build of {a.resume} here.')
         else: release.prepare(a.how, a.dry_run)
         if not a.dry_run: release.publish()
         print(json.dumps({'ok': True, 'version': release.version, 'commit': release.record['commit'], 'published': not a.dry_run, 'files': str(release.out),
-                          'seconds': int(time.monotonic() - started), **({} if a.dry_run else {'notes': f'https://github.com/{REPO}/releases/tag/v{release.version}'})}))
+                          'seconds': int(time.monotonic() - started), **({} if a.dry_run else {'notes': f'https://github.com/{REPO}/releases/tag/{release.tag}'})}))
     except (Stop, KeyboardInterrupt) as e:
         stop_children()
         e = causes[0] if causes else e

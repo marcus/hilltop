@@ -21,6 +21,8 @@ Review the staged diff and commit message before committing. Deleting a file in 
 4. If the pages changed, run the [website checks](docs/guides/active/website.md) and look at them on a phone and a desktop.
 5. Run [`make release`](docs/guides/active/distribution.md#release). It builds, tests, publishes and checks what it published.
 
+The app for Linux has [a release of its own](docs/guides/active/linux-releases.md), whenever it is ready.
+
 Steps 2 and 3 are for releases that change how someone starts, joins or brings an agent.
 
 Check the complete history intended for publication, release archives and example output. Repeat the quick start in a clean environment. Document what the server, connected agents and their operators can see. State the limits of the tested configuration.

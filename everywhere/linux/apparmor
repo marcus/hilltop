@@ -1,0 +1,10 @@
+# Ubuntu lets no program make a sandbox unless a file like this one names it.
+# WebKit draws Hilltop's window inside one, and stops without it.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile hilltop /usr/bin/hilltop-desktop flags=(unconfined) {
+  userns,
+
+  include if exists <local/hilltop>
+}
