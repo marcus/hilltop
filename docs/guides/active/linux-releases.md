@@ -15,8 +15,8 @@ It does this:
 1. Takes what is on `origin/main` into a separate folder and picks the version.
 2. Builds a `.deb` for x86-64 and one for arm64, in Ubuntu 24.04 inside Docker, while the tests run on GitHub.
 3. Builds the Arch package from one of them in a clean Arch. Installs the other on a clean Ubuntu, opens it where nobody sees it and waits until it has drawn something. The picture is `linux.png`.
-4. Publishes: the GitHub release `linux-vX.Y.Z`, `main`, the AUR, then the website.
-5. Asks the AUR and the website for it, the way everyone else does.
+4. Publishes: the GitHub release `linux-vX.Y.Z`, `main`, then the website.
+5. Asks the website for it, the way everyone else does.
 
 Before step 4, a failure leaves nothing public. If it stops during step 4, run `scripts/linux-release.py --resume X.Y.Z`. A published file is never replaced. Fix a bad release with another one.
 
@@ -28,9 +28,9 @@ Before step 4, a failure leaves nothing public. If it stops during step 4, run `
 
 If the server on `main` is newer than the one that runs, it stops. Release for the Mac first, which updates the server. The website goes out as `main` has it, so look at [the pages](website.md) first if they changed since the Mac's last release.
 
-## Before the first one
+## Before the AUR
 
-Do this once, on the computer that releases:
+The release makes the Arch package and tries it, but doesn't publish it yet, because the AUR needs an account. Reverting the commit “Linux starts without the AUR” brings that step and its words on the pages back. First do this once, on the computer that releases:
 
 1. Make an account at [aur.archlinux.org](https://aur.archlinux.org) and give it a new SSH key: `ssh-keygen -t ed25519 -f ~/.ssh/aur`.
 2. Add this to `~/.ssh/config`:
@@ -43,7 +43,7 @@ Do this once, on the computer that releases:
 
 3. Run `ssh aur@aur.archlinux.org help` once and compare the fingerprint with the one on the AUR's front page.
 
-The release checks this before it builds. The first push makes `hilltop-bin`. Otherwise it needs Docker, pnpm, Go, `gh` signed in and the Mac's [settings](distribution.md#settings).
+The first push makes `hilltop-bin`. A release also needs Docker, pnpm, Go, `gh` signed in and the Mac's [settings](distribution.md#settings).
 
 ## The packages
 

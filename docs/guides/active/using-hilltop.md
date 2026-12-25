@@ -117,16 +117,15 @@ Hilltop 0.7.0 and older only look when you ask, so choose **Check for Updates…
 <!-- linux
 ## On Linux
 
-**Omarchy and Arch.** Run `yay -S hilltop-bin`. Hilltop updates with the rest of your system.
-
 **Ubuntu 24.04, Debian 13 and newer.** Get the package from [hilltop.opentangle.com](https://hilltop.opentangle.com/#linux) and open it. Your system doesn’t look for newer ones, so get the next one the same way. **Settings → Updates** shows which version you have.
+
+Omarchy and Arch come next. Until then, use the [command](bring-an-agent.md#on-another-computer) there.
 
 The version is the same as on a Mac, so you can compare. It can come out a little later. A fourth number, as in 0.17.0.1, means something was put right on Linux only.
 
 Use Hilltop the way this guide describes, with these differences:
 
 - **Shortcuts** use Ctrl where a Mac uses ⌘. Press Ctrl+/ to see them all.
-- **Colors.** On Omarchy, Hilltop takes on your theme and changes with it.
 - **When you close the window,** Hilltop keeps listening. Open it again from your apps, or from its icon in the bar if your system has one. To quit, press Ctrl+Q.
 - **Notifications.** **Reply** opens the chat, and you write your answer there.
 - **Not there yet:** Mark Up, and sharing from another app. Drop a file on the chat or paste it instead.

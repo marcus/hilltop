@@ -15,7 +15,6 @@ from pathlib import Path
 import release
 from release import REPO, SITE, Stop, digest, fetch, run, say, together
 
-AUR = 'aur@aur.archlinux.org'
 CPUS = ('amd64', 'arm64')
 PAGES = ('README.md', 'docs/guides/active/using-hilltop.md', 'docs/guides/active/bring-an-agent.md')
 
@@ -46,7 +45,6 @@ class Linux(release.Release):
     def prepare(self, how, dry):
         run('docker', 'info', timeout=30)
         if not dry:
-            run('ssh', '-o', 'BatchMode=yes', AUR, 'help', timeout=60)
             if self.config.get('server_revision'):
                 run('git', 'fetch', '-q', 'origin')
                 live = run(*self.config['server_revision'])
@@ -61,8 +59,7 @@ class Linux(release.Release):
         settings.write_text(re.sub(r'^HILLTOP_LINUX_VERSION=.*$', f'HILLTOP_LINUX_VERSION={self.version}', settings.read_text(), flags=re.M))
         for page in PAGES: (tree / page).write_text(show_linux((tree / page).read_text()))
         blob = f'https://github.com/{REPO}/blob/{self.tag}'
-        return (f'**Omarchy and Arch:** `yay -S hilltop-bin`. It updates with your system.\n\n'
-                f'**Ubuntu 24.04, Debian 13 and newer:** download `{self.debs["amd64"]}` below and open it. On an ARM computer, take `{self.debs["arm64"]}`. '
+        return (f'**Ubuntu 24.04, Debian 13 and newer:** download `{self.debs["amd64"]}` below and open it. On an ARM computer, take `{self.debs["arm64"]}`. '
                 f'To update, do the same with a newer one.\n\n[What’s new]({blob}/CHANGES.md) · [Using Hilltop]({blob}/docs/guides/active/using-hilltop.md)\n'), {}
 
     def build(self, tree):
@@ -126,21 +123,10 @@ class Linux(release.Release):
         main = self.join_main(commit, base)
         self.github(commit, '--latest=false')  # GitHub's “latest” stays the Mac's
         if main: run('git', 'push', '-q', 'origin', f'{main}:refs/heads/main'); say('main is up to date')
-        self.aur()
         self.website()
         self.check()
         self.drop(f'release/{self.tag}')
         self.tidy()
-
-    def aur(self):
-        with tempfile.TemporaryDirectory() as folder:
-            run('git', '-c', 'init.defaultBranch=master', 'clone', '-q', f'ssh://{AUR}/hilltop-bin.git', folder)
-            for file in (self.out / 'aur').iterdir(): shutil.copy2(file, folder)
-            run('git', 'add', '-A', cwd=folder)
-            if run('git', 'status', '--porcelain', cwd=folder):
-                run('git', 'commit', '-q', '-m', self.version, cwd=folder)
-                run('git', 'push', '-q', 'origin', 'HEAD:master', cwd=folder)
-        say('on the AUR')
 
     def website(self):
         """From what main says now, which may already hold a newer Mac release than this one was built beside."""
@@ -154,11 +140,6 @@ class Linux(release.Release):
 
     def check(self):
         """Look at it the way everyone else does."""
-        for _ in range(12):  # the AUR takes a moment to list a new version
-            found = json.loads(fetch('https://aur.archlinux.org/rpc/v5/info?arg[]=hilltop-bin'))['results']
-            if found and found[0]['Version'] == f'{self.version}-1': break
-            time.sleep(10)
-        else: raise Stop(f'The AUR doesn’t offer {self.version} yet.')
         if self.debs['amd64'] not in fetch(f'{SITE}/join').decode(): raise Stop(f'{SITE}/join doesn’t offer {self.version}.')
         say('checked from the outside')
 

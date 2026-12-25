@@ -192,13 +192,13 @@ class Linux(unittest.TestCase):
         self.assertIn('HILLTOP_LINUX_VERSION=1.2.3\n', (self.here / 'everywhere/linux/version.env').read_text())
         self.assertIn('HILLTOP_VERSION=1.2.3\n', self.settings.read_text())
         for page in linux.PAGES: self.assertNotRegex((self.here / page).read_text(), r'<!-- /?(no-)?linux|\n-->')
-        self.assertIn('yay -S hilltop-bin', (self.here / 'README.md').read_text())
+        self.assertIn('/#linux', (self.here / 'README.md').read_text())
 
         # The Mac's version is the same, so this one counts on. Then the Mac moves.
         self.assertEqual(self.release(), '1.2.3.1')
         self.settings.write_text('HILLTOP_VERSION=1.3.0\nHILLTOP_BUILD=43\n'); self.commit()
         self.assertEqual(self.release(), '1.3.0')
-        self.assertEqual(self.git('log', '--format=%s', 'master', cwd=self.aur).split(), ['1.3.0', '1.2.3.1', '1.2.3'])
+        self.assertEqual(self.git('tag', cwd=self.origin).split(), ['linux-v1.2.3', 'linux-v1.2.3.1', 'linux-v1.3.0'])
 
     def test_what_waits_for_the_release_is_out_of_sight(self):
         for page in linux.PAGES:

@@ -99,8 +99,8 @@ for (const [name, output, prefix] of [['index.html', 'index.html', ''], ['join.h
   assert.equal(text.includes(download), released)
   assert.equal(text.includes(files + '/$file.sha256'), released && name === 'agents.txt')
   if (!released) assert(!text.includes('github.com/'))
-  if (name.endsWith('.html')) assert.equal(text.includes(deb('amd64')) && text.includes(deb('arm64')) && text.includes('yay -S hilltop-bin'), forLinux)
-  assert.equal(/hilltop-bin|app for (<[^>]+>)?Linux/.test(text), forLinux, 'Linux in ' + name)
+  if (name.endsWith('.html')) assert.equal(text.includes(deb('amd64')) && text.includes(deb('arm64')), forLinux)
+  assert.equal(/_amd64[.]deb|app for (<[^>]+>)?Linux/.test(text), forLinux, 'Linux in ' + name)
   if (name.endsWith('.html')) {
     assert.equal(text.includes('https://testflight.apple.com/'), Boolean(testflight))
     if (testflight) assert(text.includes(`href="${testflight}"`) && text.includes('Get Hilltop on TestFlight'))

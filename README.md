@@ -16,9 +16,9 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later (open the download
 
 <!-- no-linux -->Android and Windows come later. On Linux, use the [command](docs/guides/active/bring-an-agent.md#on-another-computer).<!-- /no-linux -->
 <!-- linux
-**On Linux,** run `yay -S hilltop-bin` on Omarchy or Arch. On Ubuntu 24.04, Debian 13 and newer, [download a package](https://hilltop.opentangle.com/#linux) and open it. Links from friends open in the app there too. [What’s different on Linux](docs/guides/active/using-hilltop.md#on-linux)
+**On Linux,** [download a package](https://hilltop.opentangle.com/#linux) for Ubuntu 24.04, Debian 13 or newer and open it. Links from friends open in the app there too. [What’s different on Linux](docs/guides/active/using-hilltop.md#on-linux)
 
-Android and Windows come later.
+Omarchy and Arch come next. Android and Windows come later.
 -->
 
 ## What’s new in 0.16.0
