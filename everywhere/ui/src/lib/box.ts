@@ -80,6 +80,8 @@ export class Box {
     const t = e.inputType
     if (this.composing || e.isComposing || t.includes('omposition')) return
     e.preventDefault()
+    // The keys have done it. WebKitGTK asks as well, for what an input method wrote.
+    if (t.startsWith('history')) return
     this.do(w => {
       const some = w.from !== w.to
       if (t === 'insertText' || t === 'insertReplacementText' || t === 'insertTranspose') {
@@ -89,8 +91,6 @@ export class Box {
         const r = e.getTargetRanges()[0], words = e.dataTransfer?.getData('text/plain')
         if (r && words) { const at = this.#at(r.startContainer, r.startOffset); w.moved(at, at); w.paste(words) }
       } else if (t === 'insertParagraph' || t === 'insertLineBreak') w.newLine()
-      else if (t === 'historyUndo') w.undo()
-      else if (t === 'historyRedo') w.redo()
       else if (t.startsWith('delete') && t !== 'deleteByCut' && t !== 'deleteByDrag') {
         if (some) w.change(w.from, w.to, '')
         else { const gone = this.#target(e) ?? this.#next(t); if (gone && gone[0] < gone[1]) w.change(gone[0], gone[1], '') }
@@ -104,6 +104,8 @@ export class Box {
   }
   /** What a deletion would take, from a browser that doesn't say. */
   #next(type: string): [number, number] | undefined {
+    // With nothing there, the browser would look for it in the conversation, and scroll that.
+    if (type.includes('Forward') ? this.w.to >= this.w.length : !this.w.from) return
     getSelection()?.modify('extend', type.includes('Forward') ? 'forward' : 'backward', type.includes('Word') ? 'word' : type.includes('Line') ? 'lineboundary' : 'character')
     return this.#selection()
   }
@@ -117,8 +119,8 @@ export class Box {
     else if (ctrl && !e.altKey && k === 'z') this.do(w => w.undo())
     else if (ctrl && !e.altKey && k === 'u' && !e.shiftKey) return true
     else if (e.key === 'Enter' && !ctrl) this.do(w => w.newLine())
-    // With no letters there, the browser wouldn't say that someone wants to delete.
-    else if (e.key === 'Backspace') { let took = false; this.do(w => { took = w.unformats() }); return took }
+    // With no letters there, the browser wouldn't say that someone wants to delete, and WebKit would go on into the conversation.
+    else if (e.key === 'Backspace') { let took = false; this.do(w => { took = w.unformats() || !w.to }); return took }
     else if (e.key === 'Tab' && !ctrl && !e.altKey) { let took = false; this.do(w => { took = w.indent(e.shiftKey ? -1 : 1) }); return took }
     else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !ctrl && !e.altKey && !e.shiftKey) { let took = false; const { isInCode } = this.w; if (isInCode) this.do(w => { took = w.leaveCode(e.key === 'ArrowDown') }); return took }
     else return false
@@ -153,18 +155,19 @@ export class Box {
       const made = lines.slice(head, lines.length - foot).map((l, i) => element(l, wide[head + i]!, !same(head + i, -1), !same(head + i, 1)))
       this.#lines = [...this.#lines.slice(0, head), ...made, ...foot ? this.#lines.slice(-foot) : []]
       if (this.#keys.length) {
-        const after = el.children[this.#keys.length - foot] ?? null
-        for (let i = this.#keys.length - foot - 1; i >= head; i--) el.children[i]!.remove()
+        // The new ones come first. A box that is shorter for an instant would move the conversation.
+        const after = el.children[this.#keys.length - foot] ?? null, gone = [...el.children].slice(head, this.#keys.length - foot)
         for (const m of made) el.insertBefore(m, after)
+        for (const g of gone) g.remove()
       } else el.replaceChildren(...this.#lines)
       this.#keys = keys
     }
     if (this.#isHere) this.#select()
   }
-  /** Puts the insertion point where it belongs, unless it's there. */
+  /** Puts the insertion point where it belongs, unless it's there. It's always in a line, or an input method would write beside it. */
   #select() {
-    const { w } = this, now = this.#selection()
-    if (now && now[0] === w.from && now[1] === w.to) return
+    const { w } = this, now = this.#selection(), s = getSelection()
+    if (now && now[0] === w.from && now[1] === w.to && s!.anchorNode !== this.#el && s!.focusNode !== this.#el) return
     const a = this.#spot(w.place(w.from)), b = w.from === w.to ? a : this.#spot(w.place(w.to))
     getSelection()?.setBaseAndExtent(a[0], a[1], b[0], b[1])
   }
@@ -180,19 +183,29 @@ export class Box {
     const r = s.getRangeAt(0)
     return this.#el.contains(r.startContainer) && this.#el.contains(r.endContainer) ? [this.#at(r.startContainer, r.startOffset), this.#at(r.endContainer, r.endOffset)] : undefined
   }
+  /** The lines of the page. An input method can leave one that has lost its element, as loose words. */
+  #rows(): Node[][] {
+    const rows: Node[][] = []
+    let loose: Node[] | undefined
+    for (const n of this.#el.childNodes) if (n instanceof HTMLDivElement) { loose = undefined; rows.push([n]) } else if (loose) loose.push(n); else rows.push(loose = [n])
+    return rows
+  }
   /** The place of something in the page, counted in letters. */
   #at(node: Node, offset: number): number {
-    const all = this.#el.childNodes, size = (n: Node) => n.textContent!.length
-    let line: Node | null = node, before = 0, i = 0
-    if (node === this.#el) { for (; i < Math.min(offset, all.length); i++) before += size(all[i]!) + 1; return offset >= all.length ? Math.max(0, before - 1) : before }
-    while (line && line.parentNode !== this.#el) line = line.parentNode
-    for (; i < all.length && all[i] !== line; i++) before += size(all[i]!) + 1
-    const r = document.createRange()
-    r.setStart(line!, 0); r.setEnd(node, offset)
-    return before + r.toString().length
+    let before = 0
+    const stop = node === this.#el ? node.childNodes[offset] : node
+    for (const [i, row] of this.#rows().entries()) {
+      if (i) before++
+      for (const n of row) {
+        if (n === stop && node === this.#el) return before
+        if (n.contains(node)) { const r = document.createRange(); r.setStart(n, 0); r.setEnd(node, offset); return before + r.toString().length }
+        before += n.textContent!.length
+      }
+    }
+    return before
   }
   /** The words in the page, however an input method left them. */
-  #read(): string { return [...this.#el.childNodes].map(n => n.textContent).join('\n') }
+  #read(): string { return this.#rows().map(row => row.map(n => n.textContent).join('')).join('\n') }
   /** Keeps the insertion point in view in a box that scrolls. */
   #reveal() {
     const el = this.#el, s = getSelection()

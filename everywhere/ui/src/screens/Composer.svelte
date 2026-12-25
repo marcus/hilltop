@@ -68,6 +68,7 @@
   function key(e: KeyboardEvent) {
     // While an input method is choosing characters, Enter and the arrows are its own.
     if (!box || e.isComposing || e.keyCode === 229) return
+    box.settle(); box.look()
     const plain = !e.ctrlKey && !e.altKey && !e.metaKey, n = found.length
     if (n && plain && !e.shiftKey) {
       if (e.key === 'ArrowDown') { choice = (choice + 1) % n; e.preventDefault(); return }
@@ -97,7 +98,7 @@
       { name: 'Select All', key: 'Ctrl A', line: true, go: () => { focus(); box?.do(w => w.selectAll()) } },
     ] }
   }
-  const still = (e: PointerEvent) => e.preventDefault()
+  const still = (e: MouseEvent) => e.preventDefault()
 </script>
 
 <footer>
@@ -105,7 +106,7 @@
     <div class="names floats" role="listbox" aria-label="Members">
       {#each found as m, i (idOf(m))}
         {const f = $derived(faceOf(chat, m))}
-        <button class={{ chosen: i === choice }} role="option" aria-selected={i === choice} onpointerdown={still} onclick={() => finish(m.name)}><img src={picture(f.icon, f.kind)} alt="" decoding="sync" /><b>{m.name}</b><span>{ownership(m)}</span></button>
+        <button class={{ chosen: i === choice }} role="option" aria-selected={i === choice} onmousedown={still} onclick={() => finish(m.name)}><img src={picture(f.icon, f.kind)} alt="" decoding="sync" /><b>{m.name}</b><span>{ownership(m)}</span></button>
       {/each}
     </div>
   {/if}
@@ -119,7 +120,7 @@
       <FormatBar {on} {apply} />
       <span class="gap"></span>
       {#if !thread && canPause(chat)}<PauseAgents {chat} />{/if}
-      <button class="send" disabled={!text.trim()} onpointerdown={still} onclick={send} aria-label="Send" title="Send"><Glyph name="send" size={16} /></button>
+      <button class="send" disabled={!text.trim()} onmousedown={still} onclick={send} aria-label="Send" title="Send"><Glyph name="send" size={16} /></button>
     </div>
   </div>
   {#if thread}<label><input type="checkbox" checked={store.also.has(place)} onchange={e => { store.sendAlso(place, e.currentTarget.checked); focus() }} />Also send to chat</label>{/if}

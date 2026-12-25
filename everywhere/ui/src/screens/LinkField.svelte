@@ -24,7 +24,7 @@
 
 <svelte:window onresize={cancel} />
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="behind" onpointerdown={e => { if (e.target === e.currentTarget) { e.preventDefault(); cancel() } }} onkeydown={key}>
+<div class="behind" onmousedown={e => { if (e.target === e.currentTarget) { e.preventDefault(); cancel() } }} onkeydown={key}>
   <form class="floats" aria-label="Link" bind:this={panel} style:left="{left}px" style:top="{top}px" onsubmit={e => { e.preventDefault(); if (to) done(to) }}>
     <input bind:value={typed} placeholder="Address" aria-label="Address" spellcheck="false" autocomplete="off" />
     {#if exists}<button type="button" class="other" onclick={() => done()}>Remove</button>{/if}

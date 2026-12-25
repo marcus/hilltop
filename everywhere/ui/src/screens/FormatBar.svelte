@@ -10,7 +10,7 @@
   // 28 points for each.
   const shown = $derived<Format[]>(width >= 270 ? formats.map(f => f.of) : width >= 168 ? ['bold', 'italic', 'strikethrough', 'link', 'code'] : width >= 112 ? ['bold', 'italic', 'link'] : width >= 56 ? ['bold'] : [])
   const rest = $derived(formats.filter(f => !shown.includes(f.of))), lit = $derived(rest.find(f => on.has(f.of)))
-  const still = (e: PointerEvent) => e.preventDefault()
+  const still = (e: MouseEvent) => e.preventDefault()
   function more(e: MouseEvent) {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
     store.menu = { x: r.left, y: r.top - 4, items: rest.map((f, i) => ({ name: f.name, key: f.key, on: on.has(f.of), line: i > 0 && (f.of === 'bullets' || f.of === 'code'), go: () => apply(f.of) })) }
@@ -20,9 +20,9 @@
 <div class="bar" role="toolbar" aria-label="Formatting" bind:clientWidth={width}>
   {#each formats.filter(f => shown.includes(f.of)) as f (f.of)}
     {#if !rest.length && (f.of === 'bullets' || f.of === 'code')}<hr />{/if}
-    <button class={{ on: on.has(f.of) }} aria-pressed={on.has(f.of)} aria-label={f.name} title="{f.name} ({f.key})" onpointerdown={still} onclick={() => apply(f.of)}><Glyph name={f.icon} size={16} /></button>
+    <button class={{ on: on.has(f.of) }} aria-pressed={on.has(f.of)} aria-label={f.name} title="{f.name} ({f.key})" onmousedown={still} onclick={() => apply(f.of)}><Glyph name={f.icon} size={16} /></button>
   {/each}
-  {#if rest.length}<button class={{ on: lit }} aria-label="More Formatting" aria-haspopup="menu" title="More Formatting" onpointerdown={still} onclick={more}><Glyph name={lit?.icon ?? 'more'} size={16} /></button>{/if}
+  {#if rest.length}<button class={{ on: lit }} aria-label="More Formatting" aria-haspopup="menu" title="More Formatting" onmousedown={still} onclick={more}><Glyph name={lit?.icon ?? 'more'} size={16} /></button>{/if}
 </div>
 
 <style>

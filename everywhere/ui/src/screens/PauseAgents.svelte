@@ -8,7 +8,7 @@
   const paused = $derived(chat.agents_paused === true), action = $derived(paused ? 'Resume Agents' : 'Pause Agents')
 </script>
 
-<button class={{ paused }} title={action} aria-label={action} onpointerdown={e => e.preventDefault()} onclick={() => void store.pause(chat.id, !paused)}>
+<button class={{ paused }} title={action} aria-label={action} onmousedown={e => e.preventDefault()} onclick={() => void store.pause(chat.id, !paused)}>
   <Glyph name={paused ? 'resume' : 'pause'} />
   <!-- As wide as the longer of the two, so nothing beside it moves. -->
   <span><b class={{ away: paused }}>Pause Agents</b><b class={{ away: !paused }}>Agents Paused</b></span>

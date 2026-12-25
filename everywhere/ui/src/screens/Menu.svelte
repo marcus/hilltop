@@ -54,7 +54,7 @@
 
 <svelte:window onblur={() => (store.menu = undefined)} onresize={() => (store.menu = undefined)} />
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="behind" onpointerdown={e => { if (e.target === e.currentTarget) { e.preventDefault(); store.menu = undefined } }} oncontextmenu={e => e.preventDefault()}>
+<div class="behind" onmousedown={e => { if (e.target === e.currentTarget) { e.preventDefault(); store.menu = undefined } }} oncontextmenu={e => e.preventDefault()}>
   <div class="floats" role="menu" tabindex="-1" bind:this={panel} style:left="{left}px" style:top="{top}px" onkeydown={key}>
     {#each menu.items as item, i}{@render row(item, i === choice || i === open, check, () => over(i), () => { if (open !== i) choice = -1 })}{/each}
   </div>
