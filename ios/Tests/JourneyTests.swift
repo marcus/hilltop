@@ -345,10 +345,10 @@ import XCTest
         let finch = app.staticTexts["Finch (Robin's agent) is replying"], juniper = app.staticTexts["Juniper (Lee's agent) is replying"], latest = app.buttons["Latest"]
         appears(finch, "Finch"); XCTAssertTrue(finch.isHittable, "it comes into view"); XCTAssertFalse(latest.exists); keep("replying")
         XCTAssertTrue(finch.waitForNonExistence(timeout: 10), "the time is up")
-        appears(finch, "Finch again"); let place = finch.frame
+        appears(finch, "Finch again"); let place = rest(finch)
         let answer = element("The new skid marks are in.")
         appears(answer, "the answer"); XCTAssertFalse(finch.exists, "it takes the place of the sign"); keep("replied")
-        XCTAssertEqual(answer.frame.minY, place.minY, accuracy: 1, "in the same place")
+        XCTAssertEqual(rest(answer).minY, place.minY, accuracy: 1, "in the same place")
         // On an iPad the whole chat fits, so there is nowhere to scroll.
         guard UIDevice.current.userInterfaceIdiom == .phone else { return }
         let reading = element("Agreed. Build 48 passed")
@@ -752,6 +752,12 @@ import XCTest
     private func backToList() { if !isWide { back() } }
     private func tap(_ it: XCUIElement) { appears(it, it.description); it.tap() }
     private func appears(_ it: XCUIElement, _ what: String) { XCTAssertTrue(it.waitForExistence(timeout: 15), "\(what) never came") }
+    /// Where something is once the page has stopped gliding.
+    private func rest(_ it: XCUIElement) -> CGRect {
+        var place = it.frame
+        for _ in 0..<20 { _ = app.staticTexts["never there"].waitForExistence(timeout: 0.1); let now = it.frame; if now == place { break }; place = now }
+        return place
+    }
     /// A message is one element that reads who, what and when.
     private func hears(_ words: String) {
         XCTAssertTrue(element(words).waitForExistence(timeout: 20), "“\(words)” never came")
