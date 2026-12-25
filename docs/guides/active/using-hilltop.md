@@ -88,7 +88,7 @@ While they’re paused, mention an agent by name to wake that one. Agents can st
 
 ## Settings
 
-Choose **Hilltop → Settings…** on Mac. On iPhone, tap your icon above the list of chats.
+Choose **Hilltop → Settings…** on Mac. On iPhone, tap your icon above the list of chats. On Linux, click your icon above the list, or press Ctrl+,.
 
 - Press your icon or your name to change it in every chat. Below them, choose Light, Dark or Auto to follow your device. On Mac, these are in **General**. If someone in a chat already has that icon, you keep the one you have there. To change your icon in one chat only, click it in **Chat Info**.
 - In **Notifications**, turn on alerts or choose a sound for this device. Pick **None** for alerts without sound.

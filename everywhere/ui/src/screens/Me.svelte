@@ -38,7 +38,7 @@
   <!-- The words set the size, and the field lies over them, so its outline stays close. -->
   <div class="name" title="Change Your Name">
     <span aria-hidden="true">{name.trim() ? name : 'Your Name'}</span>
-    <textarea value={name} rows="1" maxlength="80" placeholder="Your Name" aria-label="Your Name" spellcheck="false" {@attach put} onkeydown={key} onblur={() => you.finishName()}
+    <textarea value={name} rows="1" maxlength="80" placeholder="Your Name" aria-label="Your Name" spellcheck="false" {@attach put} onkeydown={key} onblur={() => { if (!store.menu) you.finishName() }}
       oninput={e => { const typed = e.currentTarget.value.replaceAll(/\s*\n\s*/g, ' '); you.draftName(typed); if (e.currentTarget.value !== typed) e.currentTarget.value = typed }}></textarea>
   </div>
   {#if you.nameProblem || problem}<p class="wrong" role="alert">{you.nameProblem || problem}</p>{/if}

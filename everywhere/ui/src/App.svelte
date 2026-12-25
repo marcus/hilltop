@@ -2,6 +2,7 @@
   import { tick, untrack } from 'svelte'
   import { canPause, isActive, placeOf } from './lib/chats'
   import { copyMessage } from './lib/clipboard'
+  import { onlyOurMenu } from './lib/fields'
   import { search } from './lib/found.svelte'
   import { info } from './lib/info.svelte'
   import { wear } from './lib/look'
@@ -116,7 +117,7 @@
   }
 </script>
 
-<svelte:window onkeydown={key} onpointerdown={() => (pointed = true)} />
+<svelte:window onkeydown={key} oncontextmenu={onlyOurMenu} onpointerdown={() => (pointed = true)} />
 
 <div class="app">
   {#if store.phase === 'failed'}<div class="failed"><p role="alert">{store.problem}</p><button class="act first" onclick={() => void store.load()}>Try Again</button></div>

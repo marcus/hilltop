@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- On Linux, a right-click only ever shows Hilltop’s own menu. The one with **Reload** and **Inspect Element** is gone, and fields such as Search and your name have Cut, Copy and Paste.
+
 ## 0.16.2 · December 25, 2026
 
 - **Hilltop is on Linux.** On Ubuntu 24.04, Debian 13 and newer, download it from [hilltop.opentangle.com](https://hilltop.opentangle.com/#linux) and open it. On Omarchy and Arch, run `curl -fsSL https://hilltop.opentangle.com/arch.sh | bash` once, and it updates with your system. Links from friends open in the app, notifications bring you to the chat, and in Omarchy it wears your theme. You can mark up pictures, and right-click a file in your file manager and choose **Open With**, then **Hilltop**, to send it.

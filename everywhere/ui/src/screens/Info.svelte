@@ -91,7 +91,7 @@
   <header>
     {#if active}
       <div class="name">
-        {#if editing}<input bind:this={field} value={title} oninput={e => typed(e.currentTarget.value)} onkeydown={named} onblur={() => (writing = false)} placeholder="Chat name" aria-label="Chat name" spellcheck="false" autocomplete="off" />
+        {#if editing}<input bind:this={field} value={title} oninput={e => typed(e.currentTarget.value)} onkeydown={named} onblur={() => { if (!store.menu) writing = false }} placeholder="Chat name" aria-label="Chat name" spellcheck="false" autocomplete="off" />
         {:else}
           <!-- The button beside it does the same with the keyboard. -->
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
