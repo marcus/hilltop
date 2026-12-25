@@ -1,6 +1,6 @@
 # Hilltop everywhere else
 
-24 December 2026. Every source was read that day. **Stage 1 is built**, on the branch `everywhere/omarchy`, and is being tried on an Omarchy computer. Each later stage waits for its own yes.
+24 December 2026. Every source was read that day. **Stage 1 is done**: the maintainer tried it on an Omarchy computer and asked for everything the Mac has. **Stage 2 is under way.** Each later stage waits for its own yes.
 
 **Recommendation: build one Wails v3 app for Omarchy, then Windows, then Android, in that order, and skip the web.** On Linux and Windows, Wails is ready and fits what we have: it is Go, so our client goes straight in. On Android, Wails gives us a window and little else a chat app needs. There, use the same screens inside a small Kotlin shell of our own, and let one test on real phones decide whether those screens are good enough. Where one isn't, we draw that screen in Compose and keep everything else. The Mac and iPhone apps stay native, come first, and are never touched or held up by any of this.
 
@@ -84,6 +84,24 @@ Each is useful alone. We can stop after any of them. The next starts only when t
 3. **Windows.** The notifier, the tray, the Store.
 4. **Android's foundation, then a decision.** The Kotlin shell and Google push, with the same screens inside. Try it on a cheap phone and a recent one: swiping and autocorrect with formatting, a thousand messages, the back gesture, TalkBack, the largest text, opening from a notification. **A screen that still falls short after one round is drawn in Compose, and only that one.** The shell, push and client stay either way.
 5. **Android for everyone**, through Google Play.
+
+## Stage 2: everything the Mac has
+
+What a person can do in 0.16.0 on a Mac, they can do on Linux. [Using Hilltop](../../guides/active/using-hilltop.md) is the full list, and the Mac app settles any question about words, icons, order or what an action does. A part is finished when its rows are done, by pointer and by keyboard, in light and dark themes and in a narrow tile.
+
+| Part | What it brings | |
+|---|---|---|
+| **Words** | Formatting as you type and its buttons, links over selected words, pasted code, reactions with an emoji picker, the message menu, **React** and **Reply in Thread** at the bottom right, edited messages, names for links, code that folds and copies, **Pause Agents** beside Send, a thread as wide as you drag it, and how messages move | Being built |
+| **Files** | Attach, drop and paste, the tray above your words, progress, pictures in the chat and the large view, open, save and drag out, everything shared in a chat, **Mark Up**, and sending a file from the file manager | Being built |
+| **Chats** | Starting one, the welcome, inviting, bringing an agent, Chat Info, the menu on a chat in the list, a list of only icons, and search through everything said | Being built |
+| **You** | Settings, your name and icon, light, dark or the system's theme, sounds, accounts and devices, answering from a notification, and starting when you log in | Being built |
+| **Out** | A package anyone can install, updates, the join page and the guides | After the others |
+
+Different on purpose:
+
+- **Updates** come from the system's package manager, so Settings shows the version and says so.
+- **Sharing.** Linux has no share menu. **Open With → Hilltop** in the file manager does the same job.
+- **Shortcuts** use Ctrl where the Mac uses ⌘. `Super` stays the system's.
 
 ## Keeping parity
 
