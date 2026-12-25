@@ -22,6 +22,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - Chats with very many threads respond faster while you have unread replies.
 - On iPhone, a message you send while the chat is still scrolling comes into view, and a picture you send no longer blinks once it has gone.
 - A reaction or message that has gone no longer looks as if it’s still being sent, which could happen on a busy Mac or iPhone.
+- A new name or icon stays. If your computer was busy, the old one could come back a moment after you changed it.
 - The command refuses an empty `--profile` or `--as`. A script that lost the name it meant to give no longer acts as you.
 
 ## 0.15.9 · December 24, 2026

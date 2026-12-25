@@ -954,6 +954,70 @@ func TestAnOlderStateAnswerUndoesNothing(t *testing.T) {
 	}
 }
 
+// Your name is changed in one process while another is still holding an answer
+// from before. The name you chose stays, here and on the server.
+func TestAnOlderAnswerKeepsYourNewName(t *testing.T) {
+	p := newPlace(t)
+	robin, sam := p.person("Robin"), p.person("Sam")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
+	robin.Sync(ctx, "")
+	terminal := p.process(p.dirs[robin], "")
+	named := func(name, when string) {
+		t.Helper()
+		if got := must(robin.Store.Chat(chat)).Person; got != name {
+			t.Fatalf("%s: Robin is %q here, not %q", when, got, name)
+		}
+		robin.Sync(ctx, "")
+		sam.Sync(ctx, "")
+		for _, m := range must(sam.Members(chat)) {
+			if m.Name == name {
+				return
+			}
+		}
+		t.Fatalf("%s: Sam doesn't see %q: %+v", when, name, must(sam.Members(chat)))
+	}
+
+	// The listener looks at the state to send how far Robin has read. The
+	// name changes while the answer is on its way, and isn't sent yet.
+	changed := false
+	robin.HTTP = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		res, err := http.DefaultTransport.RoundTrip(r)
+		if strings.HasSuffix(r.URL.Path, "/state") && !changed {
+			changed = true
+			must(terminal.SetName("Robin R"))
+		}
+		return res, err
+	})}
+	robin.Store.Update(func(tx *sql.Tx) error {
+		tx.Exec(`UPDATE chats SET seat_ver=-1 WHERE id=?`, chat)
+		return enqueue(tx, chat, opSeat, "")
+	})
+	robin.Sync(ctx, "")
+	if !changed {
+		t.Fatal("the state was never looked at")
+	}
+	named("Robin R", "changed while sending")
+
+	// The same when the name has been sent before the answer is used.
+	ch := must(robin.Store.Chat(chat))
+	var before proto.StateResponse
+	if err := robin.in(ctx, ch, "GET", "/state", nil, &before); err != nil {
+		t.Fatal(err)
+	}
+	before.Rev++ // as if someone else's news had come first
+	terminal.HTTP = &http.Client{Transport: failing{"/state"}}
+	must(terminal.SetName("Robin S"))
+	terminal.Sync(ctx, "")
+	if ch = must(robin.Store.Chat(chat)); ch.CardDirty != 0 {
+		t.Fatal("the name was not sent")
+	}
+	if err := robin.applyState(ch, &before); err != nil {
+		t.Fatal(err)
+	}
+	named("Robin S", "changed and sent")
+}
+
 // counting counts requests and can run a check just before the first one.
 type counting struct {
 	n      atomic.Int64
