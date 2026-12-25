@@ -3,6 +3,7 @@
   import { info } from '../lib/info.svelte'
   import { people } from '../lib/people.svelte'
   import { store } from '../lib/store.svelte'
+  import { you } from '../lib/you.svelte'
   import Faces from './Faces.svelte'
 
   // Every chat and everything Hilltop can do, by typing a little of its name.
@@ -16,6 +17,7 @@
     ...(here ? [{ name: 'Chat Info', keys: 'Ctrl Alt I', go: () => info.open(true) }, { name: here.pinned_at ? 'Unpin' : 'Pin', keys: '', go: () => info.pin(here) }] : []),
     ...(here && isActive(here) ? [{ name: isUnread(here) ? 'Mark as Read' : 'Mark as Unread', keys: 'Ctrl Shift M', go: () => store.toggle(here) }] : []),
     ...(innerWidth > 640 ? [{ name: store.collapsed ? 'Expand Sidebar' : 'Collapse Sidebar', keys: 'Ctrl Alt S', go: () => { store.collapsed = !store.collapsed; store.keep() } }] : []),
+    { name: 'Settings…', keys: 'Ctrl ,', go: () => (you.settings = true) },
     { name: 'Make Text Bigger', keys: 'Ctrl +', go: () => store.resize(1) },
     { name: 'Make Text Smaller', keys: 'Ctrl −', go: () => store.resize(-1) },
     { name: 'Actual Size', keys: 'Ctrl 0', go: () => store.resize(0) },

@@ -79,7 +79,7 @@ class Store {
   unread = $derived(this.chats.filter(isUnread).length)
 
   #icon = ''
-  #profile = { name: '', icon: '' }
+  #profile = $state.raw({ name: '', icon: '' })
   #scrolledUp = new Set<string>()
   /** The notification of each chat, with the thread it was about. */
   #posted = new Map<string, string | undefined>()
@@ -181,7 +181,7 @@ class Store {
 
   #hear(e: Heard) {
     switch (e.type) {
-      case 'ready': case 'vault_changed': case 'device_removed': void this.load(); break
+      case 'ready': case 'vault_changed': void this.load(); break
       case 'message': if (e.message) this.#insert(e.message); break
       case 'reacted': {
         const m = e.message
@@ -508,10 +508,11 @@ class Store {
     }
   }
   inviterIcon(i: Invitation) { return i.inviter_icon || pick('person', (i.inviter_seat ?? i.chat) + '/', i.icons_taken ?? []) }
+  /** The one you usually have, if it's known. */
+  get myIcon() { return [this.#profile.icon, this.#icon, ...this.chats.filter(isActive).map(c => me(c)?.icon)].find(i => i) ?? '' }
   /** The one you chose for every chat, or the last you chose for any. Otherwise one that is chosen here, once. */
   usualIcon() {
-    const known = [this.#profile.icon, this.#icon, ...this.chats.filter(isActive).map(c => me(c)?.icon)].find(i => i)
-    return known ?? (this.#icon = pick('person', crypto.randomUUID(), []))
+    return this.myIcon || (this.#icon = pick('person', crypto.randomUUID(), []))
   }
 
   async join() {
@@ -533,6 +534,17 @@ class Store {
   pasted(text: string) { if (isWhole(text)) void this.open(text) }
 
   // MARK: Remembering
+
+  /** This computer was signed out, and the command has deleted the chats. Nothing from them stays, and nothing that was typed. */
+  async clear() {
+    for (const id of [...this.#posted.keys()]) this.#withdraw(id)
+    this.chats = []; this.selection = undefined; this.threads = {}; this.drafts = {}; this.names = {}; this.name = ''; this.#profile = { name: '', icon: '' }
+    for (const kept of [this.messages, this.hasEarlier, this.newFrom, this.offline, this.also, this.unreadThreads, this.opened, this.places, this.#scrolledUp, this.#toldNew, this.#told]) kept.clear()
+    this.joining = undefined; this.arriving = undefined; this.starting = false; this.newTitle = ''; this.#icon = ''; this.menu = undefined; this.jumping = false; this.listing = false; this.covering = false
+    this.built = []; this.#visits = []; this.#entering = undefined; this.#wrong('')
+    this.phase = 'ready'
+    await this.#save()
+  }
 
   resize(by: -1 | 0 | 1) { this.step = by ? Math.min(Math.max(this.step + by, -3), 8) : 0; this.keep() }
   keep() { clearTimeout(this.#saving); this.#saving = window.setTimeout(() => this.#save(), 300) }

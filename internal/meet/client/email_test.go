@@ -150,3 +150,12 @@ func TestEmailRecoveryAndChatMergeEndToEnd(t *testing.T) {
 		t.Fatalf("expected no email after removing recovery email, got %d", got)
 	}
 }
+
+func TestAServerWithoutEmailSaysSo(t *testing.T) {
+	ts, _ := newAccountServer(t)
+	c := newClientAt(t, ts.URL)
+	want := "This server does not have email recovery enabled."
+	if err := c.StartPasswordReset(ctx, "", "robin"); err == nil || err.Error() != want {
+		t.Fatalf("resetting a password: %v", err)
+	}
+}

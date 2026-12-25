@@ -48,7 +48,9 @@ public final class ChatStore {
     /// Your name and usual icon, as the command keeps them.
     public private(set) var profile = Profile(name: "", server: "")
     /// Your account and connected devices, once signed in.
-    public internal(set) var account = AccountView(signedIn: false)
+    public internal(set) var account = AccountView(signedIn: false) { didSet { if account.signedIn { leftAccount = false } } }
+    /// You signed out or deleted the account here yourself, or are about to.
+    @ObservationIgnored var leftAccount = false
     public internal(set) var devicesList: [DeviceInfo] = []
     public internal(set) var devicesLoaded = false
     public internal(set) var emailStatus: EmailStatus?
@@ -328,6 +330,8 @@ public final class ChatStore {
         case .connection(let server, let online):
             if online { offlineServers.remove(server); files.tryAgain() } else { offlineServers.insert(server) }
         case .progress(let progress): files.sent(progress)
+        // The server says so too when you sign out yourself.
+        case .deviceRemoved where leftAccount: break
         case .deviceRemoved:
             clearLocalAccountState(notice: "This device was removed from your account, and its chats were cleared.")
         case .vaultChanged:
@@ -371,6 +375,7 @@ public final class ChatStore {
         problem = nil
         accountProblem = nil
         account = AccountView(signedIn: false)
+        leftAccount = notice == nil
         devicesList = []
         devicesLoaded = false
         emailStatus = nil

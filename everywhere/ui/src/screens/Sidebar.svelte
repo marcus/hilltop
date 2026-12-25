@@ -1,10 +1,12 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { brief, isActive, isUnread, preview } from '../lib/chats'
+  import { picture } from '../lib/icons'
   import { info } from '../lib/info.svelte'
   import { people } from '../lib/people.svelte'
   import { store } from '../lib/store.svelte'
   import type { Chat } from '../lib/types'
+  import { you } from '../lib/you.svelte'
   import Faces from './Faces.svelte'
   import Glyph from './Glyph.svelte'
 
@@ -57,6 +59,7 @@
 <svelte:window onblur={unname} />
 <nav aria-label="Chats" class={{ small, alone }}>
   <div class="top">
+    <button class="you" onclick={() => (you.settings = true)} aria-label="Settings" title="Settings"><img src={picture(store.myIcon, 'person')} alt="" /></button>
     {#if !alone}<button class="round" onclick={() => { unname(); store.collapsed = !store.collapsed; store.keep() }} aria-expanded={!small} aria-label={small ? 'Expand Sidebar' : 'Collapse Sidebar'} title={small ? 'Expand Sidebar' : 'Collapse Sidebar'}><Glyph name="sidebar" /></button>{/if}
     <button class="round" onclick={() => people.begin()} aria-label="New Chat" title="New Chat"><Glyph name="compose" /></button>
   </div>
@@ -90,6 +93,7 @@
   nav { width: 264px; height: 100%; flex: none; display: flex; flex-direction: column; background: var(--sidebar); }
   .top { height: var(--header); flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 0 12px; }
   .find { flex: none; min-height: 32px; display: flex; align-items: center; gap: 8px; margin: 0 12px 8px; padding: 0 12px; border-radius: var(--pill); background: var(--field); color: var(--secondary); }
+  .you { flex: none; margin-right: auto; border-radius: 50%; } .you img { width: 36px; height: 36px; } .you:active { transform: scale(0.96); }
   .find span { flex: 1; }
   .rows { flex: 1; overflow-y: auto; padding: 4px 8px 8px; }
   .row { position: relative; width: 100%; display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 8px 12px; margin-bottom: 2px; border-radius: var(--row); }
@@ -108,7 +112,7 @@
   .alone { width: 100%; }
   /* Narrower than on the Mac, where the window's own buttons sit above the icons. */
   .small { width: 72px; }
-  .small .top { height: auto; flex-direction: column; padding: 10px 0 8px; }
+  .small .top { height: auto; flex-direction: column; padding: 10px 0 8px; } .small .you { margin-right: 0; }
   .small .rows { scrollbar-width: none; }
   .small .row { width: 56px; height: 56px; min-height: 0; justify-content: center; padding: 0; margin-bottom: 4px; }
   /* With no pin beside the icons, a line sets the pinned ones apart. */

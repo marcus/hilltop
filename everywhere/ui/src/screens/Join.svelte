@@ -1,5 +1,6 @@
 <script lang="ts">
   import { store, type Joining } from '../lib/store.svelte'
+  import { you } from '../lib/you.svelte'
   import Entry from './Entry.svelte'
   import Welcome from './Welcome.svelte'
 
@@ -28,8 +29,10 @@
   <!-- It may have been the same person on another device, who only needs to sign in here. -->
   {#if refused}
     <p class="problem" role="alert">{joining.problem}</p>
-    <p class="ask">Was that you, on another device?</p>
-    <button class="main" onclick={() => { store.joining = undefined; store.arriving = 'menu' }}>I Already Use Hilltop</button>
+    {#if !you.signedIn}
+      <p class="ask">Was that you, on another device?</p>
+      <button class="main" onclick={() => you.alreadyUse()}>I Already Use Hilltop</button>
+    {/if}
   {/if}
 </Welcome>
 

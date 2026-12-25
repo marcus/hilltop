@@ -33,7 +33,7 @@ export interface Message {
 export interface Chat {
   id: string; title: string; state: string; note?: string; members: Member[]; last?: Message
   unread: number; unread_threads?: number; pending: number; head: number; last_at?: number
-  marked_unread?: boolean; pinned_at?: number; changed?: number; agents_paused?: boolean
+  marked_unread?: boolean; pinned_at?: number; changed?: number; agents_paused?: boolean; on_other_device?: boolean
   /** Nobody has named it, so it is called after who is in it. */
   automatic_title?: boolean
 }
@@ -45,7 +45,7 @@ export interface Invitation {
   title: string; text?: string; inviter: string; inviter_icon?: string; icons_taken?: string[]; inviter_seat?: string; chat: string; own_device?: boolean
 }
 export interface Wake { title: string; reason: string; messages: Message[]; thread?: string }
-export interface Heard { type: string; chat?: string; message?: Message; view?: Chat; server?: string; online?: boolean; wake?: Wake }
+export interface Heard { type: string; chat?: string; message?: Message; view?: Chat; server?: string; online?: boolean; wake?: Wake; pairing_id?: string }
 export interface Look { theme: string; dark: boolean; colors?: Record<string, string>; round: number }
 /** Drafts are by place, which is a chat or a thread in it. */
 export interface Kept {

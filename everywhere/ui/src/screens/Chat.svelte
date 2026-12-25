@@ -40,7 +40,7 @@
   })
   // Only the one on screen follows a window that is changing its size.
   const onlyThis = () => { if (store.built.length > 1) store.built = [id] }
-  onDestroy(() => (store.built = []))
+  onDestroy(() => { store.built = []; info.close() })
 
   // The keyboard reads the thread when it's in there, or when there is one and it's nowhere else.
   let came: { chat: string; message: string } | undefined
