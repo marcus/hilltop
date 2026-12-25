@@ -1,9 +1,8 @@
 package main
 
 import (
-	"regexp"
+	"runtime"
 	"strings"
-	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
@@ -17,17 +16,15 @@ type place struct {
 
 const reply = "reply"
 
-// Where the package puts it. Wails names no icon, and Omarchy may then show an H.
-const installedIcon = "/usr/share/icons/hicolor/512x512/apps/" + appID + ".png"
-
-// Set once the service is running, because it starts with what it had last time.
-var offerReply = sync.OnceFunc(func() {
-	notifications.New().RegisterNotificationCategory(notifications.NotificationCategory{ID: reply, Actions: []notifications.NotificationAction{{ID: reply, Title: "Reply"}}})
-})
+// press is what someone did with a notification.
+type press struct {
+	place
+	Text string `json:"text,omitempty"` // what they wrote in it, where there is a field for that
+}
 
 // notices sets up notifications. One that is pressed opens what it's about,
-// with the keyboard in the message box there. Reply is the same with a name on
-// it: the notification services on Linux have no field to write in.
+// with the keyboard in the message box there. Words written in one are sent,
+// and the window stays where it is.
 func (h *Hilltop) notices() *application.Service {
 	h.posted = map[string]bool{}
 	if !notifies {
@@ -39,11 +36,27 @@ func (h *Hilltop) notices() *application.Service {
 			return
 		}
 		thread, _ := r.Response.UserInfo["thread"].(string)
-		h.send("open", place{r.Response.ID, thread})
-		h.come()
+		p := press{place{r.Response.ID, thread}, strings.TrimSpace(r.Response.UserText)}
+		h.mu.Lock()
+		h.presses = append(h.presses, p)
+		h.mu.Unlock()
+		h.send("pressed", nil)
+		if p.Text == "" {
+			h.come()
+		}
 	})
 	s := application.NewService(n)
 	return &s
+}
+
+// Pressed hands over what was pressed, once. On Windows that can be what
+// started Hilltop, before there are screens to hear it.
+func (h *Hilltop) Pressed() []press {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	all := h.presses
+	h.presses = nil
+	return append([]press{}, all...)
 }
 
 // Notify shows a chat's latest words. A chat has at most one notification.
@@ -51,14 +64,10 @@ func (h *Hilltop) Notify(chat, thread, title, text, sound string) error {
 	if !notifies {
 		return nil
 	}
-	offerReply()
 	h.mu.Lock()
 	h.posted[chat] = true
 	h.mu.Unlock()
-	err := notifications.New().SendNotificationWithActions(notifications.NotificationOptions{
-		ID: chat, Title: title, Body: plain(text), CategoryID: reply, Data: map[string]any{"thread": thread},
-		Attachments: []notifications.NotificationAttachment{{ID: "icon", Path: installedIcon}},
-	})
+	err := post(chat, thread, title, text)
 	if err == nil && sound != "" && !silenced() {
 		h.Play(sound)
 	}
@@ -72,10 +81,10 @@ func (h *Hilltop) Withdraw(chat string) error {
 	had := h.posted[chat]
 	delete(h.posted, chat)
 	h.mu.Unlock()
-	if !had {
+	if !had && runtime.GOOS != "windows" { // there it can be from before the computer was restarted
 		return nil
 	}
-	return notifications.New().RemoveNotification(chat)
+	return takeAway(chat)
 }
 
 // withdrawAll is for quitting. Nobody would be there to answer a press.
@@ -85,19 +94,6 @@ func (h *Hilltop) withdrawAll() {
 	h.posted = map[string]bool{}
 	h.mu.Unlock()
 	for chat := range posted {
-		notifications.New().RemoveNotification(chat)
+		takeAway(chat)
 	}
-}
-
-var (
-	markup = regexp.MustCompile(`<[/a-zA-Z]|&#?\w+;`)
-	escape = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
-)
-
-// plain is what people wrote, for a service that reads the body as markup.
-// Escaping alone doesn't do on Omarchy. Its service takes escapes off up to
-// three times and then lets bold and links through, so a link could say one
-// address and open another. A joiner, which has no width, keeps them words.
-func plain(text string) string {
-	return escape.Replace(markup.ReplaceAllStringFunc(text, func(m string) string { return m[:1] + "\u2060" + m[1:] }))
 }

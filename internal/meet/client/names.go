@@ -5,6 +5,7 @@ import (
 	"math"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"unicode"
 )
@@ -18,7 +19,7 @@ func FileName(name, kind string) string {
 		switch {
 		case unicode.IsSpace(r):
 			return ' ' // before unsafe, since a tab or a new line is both
-		case unsafe(r) || r == unicode.ReplacementChar || r == '/' || r == '\\' || r == ':' || unicode.Is(unicode.Cf, r):
+		case unsafe(r) || r == unicode.ReplacementChar || r == '/' || r == '\\' || r == ':' || unicode.Is(unicode.Cf, r) || runtime.GOOS == "windows" && strings.ContainsRune(`<>"|?*`, r):
 			return '_'
 		}
 		return r
@@ -29,6 +30,10 @@ func FileName(name, kind string) string {
 	name = strings.TrimRight(name, ". ")
 	if strings.Trim(name, "_. ") == "" {
 		name = "File"
+	}
+	// Windows keeps these for devices, whatever their ending is.
+	if first, _, _ := strings.Cut(name, "."); runtime.GOOS == "windows" && device.MatchString(strings.TrimSpace(first)) {
+		name = "_" + name
 	}
 	// A picture ends like one, or opening it later would be a surprise.
 	if ends := pictureTypes[kind]; ends != nil {
@@ -51,6 +56,8 @@ func FileName(name, kind string) string {
 	}
 	return stem + ext
 }
+
+var device = regexp.MustCompile(`(?i)^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[0-9¹²³])$`)
 
 // pictureTypes are the formats shown as pictures, with the endings each may
 // have. They are the ones package picture reads.

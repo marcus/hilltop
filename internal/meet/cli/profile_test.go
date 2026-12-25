@@ -13,6 +13,7 @@ import (
 func TestProfileNameKeepsBuildsApart(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("HILLTOP_HOME", "")
 	none := &args{flags: map[string]string{}}
 	if got, want := profileDir(none), filepath.Join(home, ".local", "share", "hilltop"); got != want {

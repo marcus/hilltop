@@ -94,7 +94,7 @@
 
 <svelte:window onresize={onlyThis} />
 
-<section class={{ beside, informed: informed && !narrow, covered }} style:--want={store.threadWidth ? store.threadWidth + 'px' : undefined} aria-label={chat.title} data-takes={isActive(chat) ? chat.id : undefined}>
+<section class={{ beside, informed: informed && !narrow, covered }} style:--want={store.threadWidth ? store.threadWidth + 'px' : undefined} aria-label={chat.title} data-takes={isActive(chat) ? chat.id : undefined} data-file-drop-target>
   {#if files.over === chat.id}<div class="drop"></div>{/if}
   <header>
     <button class="back round" onclick={() => (store.listing = true)} aria-label="Chats" title="Chats"><Glyph name="back" />{#if store.unread}<i></i>{/if}</button>
@@ -111,7 +111,7 @@
   {#if isActive(chat)}<Composer bind:this={composer} {chat} up={() => transcript?.step(0)} turn={by => transcript?.turn(by)} out={() => thread ? store.closeThread() : informed ? info.close() : transcript?.step(0)} />
   {:else}{#key id}<Ended {chat} />{/key}{/if}
   {#if built.some(c => store.threads[c.id])}
-    <aside class={{ narrow, off: !thread }} aria-label="Thread" data-takes={thread && isActive(chat) ? placeOf(chat.id, thread) : undefined}>
+    <aside class={{ narrow, off: !thread }} aria-label="Thread" data-takes={thread && isActive(chat) ? placeOf(chat.id, thread) : undefined} data-file-drop-target>
       {#if thread && files.over === placeOf(chat.id, thread)}<div class="drop"></div>{/if}
       {#if beside}<ThreadEdge moving={onlyThis} />{/if}
       <div class="panel">

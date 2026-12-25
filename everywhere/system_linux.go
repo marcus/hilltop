@@ -64,3 +64,7 @@ func (h *Hilltop) tray(come func()) {
 	t.SetIcon(icon).SetMenu(menu).OnClick(come)
 	t.SetLabel("Hilltop")
 }
+
+// Hyprland draws no title bar, and GTK draws the one elsewhere.
+func dress(*application.WebviewWindow, bool) {}
+func systemDark() bool                       { return false }

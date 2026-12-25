@@ -33,14 +33,6 @@ func takeAndGive(h *Hilltop, window *application.WebviewWindow) {
 	application.InvokeSync(func() { C.files_take_and_give((*C.GtkWidget)(window.NativeWindow())) })
 }
 
-// Place is somewhere in the window that files are dragged over or dropped on.
-type Place struct {
-	In    bool     `json:"in"`
-	X     float64  `json:"x"`
-	Y     float64  `json:"y"`
-	Paths []string `json:"paths,omitempty"`
-}
-
 var lastOver Place
 
 //export filesOver

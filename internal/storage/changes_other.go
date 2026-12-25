@@ -1,4 +1,4 @@
-//go:build !linux && !darwin
+//go:build !linux && !darwin && !windows
 
 package storage
 
@@ -8,5 +8,5 @@ import (
 )
 
 func observeDirectory(context.Context, string, func(), func()) error {
-	return errors.New("profile events require macOS or Linux")
+	return errors.New("profile events require macOS, Linux or Windows")
 }

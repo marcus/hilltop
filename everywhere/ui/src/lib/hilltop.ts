@@ -67,8 +67,10 @@ export const given = () => ask<string[] | null>('Given')
 export const onGiven = (f: () => void) => runtime.Events.On('given', f)
 export const onFront = (f: (front: boolean) => void) => runtime.Events.On('front', e => f(e.data as boolean))
 export const onLink = (f: (link: string) => void) => runtime.Events.On('link', e => f(e.data as string))
-/** A notification was pressed. */
-export const onOpen = (f: (to: { chat: string; thread?: string }) => void) => runtime.Events.On('open', e => f(e.data as { chat: string; thread?: string }))
+/** Notifications someone pressed, or wrote an answer in. `onPressed` says there are some, and they are handed over once. */
+export interface Pressed { chat: string; thread?: string; text?: string }
+export const pressed = () => ask<Pressed[] | null>('Pressed')
+export const onPressed = (f: () => void) => runtime.Events.On('pressed', f)
 
 // Files. Hilltop reads and writes them, and the page only draws what it is given to draw.
 type Failing<T> = T & { error?: { code: string; message: string } }
@@ -104,5 +106,12 @@ export const copyFile = (chat: string, message: string, file: string, isPicture:
 export const forgetFiles = () => ask<void>('ForgetFiles')
 export const drag = (chat: string, message: string, file: string, name: string, isPicture: boolean) => ask<void>('Drag', chat, message, file, name, isPicture)
 export const onComing = (f: (p: Progress) => void) => runtime.Events.On('coming', e => f(e.data as Progress))
-export const onOver = (f: (o: Over) => void) => runtime.Events.On('over', e => f(e.data as Over))
+export const onOver = (f: (o: Over) => void) => {
+  runtime.Events.On('over', e => f(e.data as Over))
+  // On Windows files are dragged over the page itself. On Linux the window hears of them first.
+  const files = (e: DragEvent) => e.dataTransfer?.types.includes('Files')
+  addEventListener('dragover', e => { if (files(e)) f({ in: true, x: e.clientX, y: e.clientY }) })
+  addEventListener('dragleave', e => { if (!e.relatedTarget) f({ in: false, x: 0, y: 0 }) })
+  addEventListener('drop', () => f({ in: false, x: 0, y: 0 }))
+}
 export const onDropped = (f: (o: Over) => void) => runtime.Events.On('dropped', e => f(e.data as Over))

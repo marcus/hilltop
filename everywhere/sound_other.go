@@ -1,4 +1,4 @@
-//go:build !linux || server
+//go:build (!linux && !windows) || server
 
 package main
 

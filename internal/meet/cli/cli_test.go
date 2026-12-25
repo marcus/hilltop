@@ -325,7 +325,7 @@ func TestOnePromptAnywhere(t *testing.T) {
 	for _, want := range []string{
 		`Sam is inviting you to "Maps"`, "(Sam and Wren are taken)", "' | hilltop join - --agent NAME", agentPage,
 		"Always pass --as NAME, or you'll speak as Sam", "Answer people where they asked", "--reply MESSAGE_ID",
-		"On Sam's computer, use ", " --profile " + filepath.Join(dir, "sam") + " instead of hilltop in every command.", // neither is in its usual place here
+		"On Sam's computer, use ", " --profile " + shellQuote(filepath.Join(dir, "sam")) + " instead of hilltop in every command.", // neither is in its usual place here
 	} {
 		if !strings.Contains(words, want) {
 			t.Errorf("no %q in:\n%s", want, words)
