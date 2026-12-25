@@ -130,6 +130,8 @@ public final class ChatStore {
     var unfolded: Set<String> = []
     /// The latest reaction on its way to the command.
     @ObservationIgnored var reacting: Task<Void, Never>?
+    /// The message you just reacted to, until there is news of it.
+    @ObservationIgnored var reactingTo: Message.ID?
     /// Answers from notifications on their way to the command.
     @ObservationIgnored var answering: Set<Answer.ID> = []
     /// The message box files are being chosen for, by its `place`.
@@ -310,7 +312,9 @@ public final class ChatStore {
         case .ready: await load()
         case .message(let m):
             insert(m); settle(m)
-        case .reacted(let m): replace(m)
+        case .reacted(let m):
+            if m.id == reactingTo { reactingTo = nil }
+            replace(m)
         case .changed(let chat):
             update(chat)
             if !chat.isActive { sendAnswers(to: chat.id) }
@@ -484,6 +488,12 @@ public final class ChatStore {
     func remove(_ m: Message) {
         for place in messages.keys where Self.parts(place).chat == m.chat { messages[place]?.removeAll { $0.id == m.id } }
     }
+    /// What the command answered. The listener can be faster, and then the news that a message has gone is already here.
+    func insert(answer m: Message) {
+        if m.pos == nil, messages.values.contains(where: { $0.contains { $0.id == m.id && $0.pos != nil } }) { return }
+        insert(m)
+    }
+
     func insert(_ m: Message) {
         files.arrived(m)
         let expected = m.isTalk && !messages.values.contains(where: { $0.contains { $0.id == m.id } }) && answered(by: m)
@@ -885,7 +895,7 @@ public final class ChatStore {
             let sent = carried.isEmpty ? try await source.send(text, to: chat.id, replyingTo: thread, alsoToChat: also, id: id)
                 : try await source.send(text, files: carried.map(self.place), to: chat.id, replyingTo: thread, alsoToChat: also, id: id)
             files.carry(placeholder, to: sent); drop(carried)
-            insert(sent)
+            insert(answer: sent)
             // You're now waiting for an answer, so this is when being told about one makes sense. macOS asks only once.
             if !chat.isJustYou { notifier?.ask() }
         } catch {

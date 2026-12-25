@@ -123,9 +123,11 @@ public actor SampleSource: ShareSource {
         emit(.reacted(summed(m))); _ = changed(i)
         return summed(m)
     }
-    public func react(_ emoji: String, to message: Message.ID, in chat: Chat.ID, remove: Bool) throws -> Message {
+    public func react(_ emoji: String, to message: Message.ID, in chat: Chat.ID, remove: Bool) async throws -> Message {
         try check()
-        return try react(emoji, to: message, in: chat, as: list[try index(chat)].me!, remove: remove)
+        let answer = try react(emoji, to: message, in: chat, as: list[try index(chat)].me!, remove: remove, pending: held != nil)
+        if held != nil { await withCheckedContinuation { held?.append($0) } }
+        return answer
     }
 
     private func replies(to first: Message) -> Replies? {

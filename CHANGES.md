@@ -19,6 +19,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - On the Mac, switching chats is faster and the new chat is there at once, without a fade. New messages take much less work to show, so long chats stay smooth.
 - Settings on iPhone and iPad now match the Mac. They open with your icon and name, notifications take one row, and you swipe a device or open its menu to remove it.
 - Chats with very many threads respond faster while you have unread replies.
+- A reaction or message that has gone no longer looks as if it’s still being sent, which could happen on a busy Mac or iPhone.
 - The command refuses an empty `--profile` or `--as`. A script that lost the name it meant to give no longer acts as you.
 
 ## 0.15.9 · December 24, 2026

@@ -23,7 +23,7 @@ extension ChatStore {
         if !keep.answers.contains(where: { $0.id == answer.id }) { keep.answers.append(answer); saveNow() }
         do {
             let sent = try await source.answer(answer)
-            insert(sent)
+            insert(answer: sent)
             return settle(sent)
         } catch {
             guard take(answer.id) != nil else { return true }

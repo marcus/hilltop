@@ -114,6 +114,24 @@ private actor Recorder: CommandRunner {
         XCTAssertEqual(after.compactMap(\.reactions).joined().map(\.emoji), ["👀"])
     }
 
+    /// The command's answer can come after newer news from the listener. A reaction or a message that has gone stays that way.
+    func testAnAnswerThatComesLate() async throws {
+        let (store, source) = await listening()
+        func waits() -> Bool? { store.messages["kart"]?.first { $0.id == "k5" }?.reactionsPending }
+        await source.hold(true)
+        store.react("👀", to: try XCTUnwrap(store.messages["kart"]?.first { $0.id == "k5" }))
+        await wait("it waits") { waits() == true }
+        try await source.react("👀", to: "k5", in: "kart", as: member("Sam"))
+        await wait("it has gone") { waits() == nil }
+        await source.hold(false); await store.reacting?.value
+        XCTAssertNil(waits(), "and stays gone"); XCTAssertEqual(on(store, "k5").map(\.emoji), ["👀"])
+
+        let gone = try XCTUnwrap(store.messages["kart"]?.last { $0.isTalk })
+        var late = gone; late.pos = nil; late.pending = true
+        store.insert(answer: late)
+        XCTAssertEqual(store.messages["kart"]?.first { $0.id == gone.id }?.pos, gone.pos)
+    }
+
     /// Nobody reacts in a chat that is over, or to a message the others don’t have.
     func testWhereYouCanReact() {
         var chat = Sample.kart, m = Sample.kartTalk[0]
