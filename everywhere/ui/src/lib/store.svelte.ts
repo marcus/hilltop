@@ -132,6 +132,9 @@ class Store {
   #saving = 0
   #hiding = 0
   #lastDelivery = 0
+  #hasTried!: () => void
+  /** Your chats are here, or it is clear that they can't be read. */
+  #tried = new Promise<void>(done => (this.#hasTried = done))
 
   async begin() {
     let { look, kept, link, front, version, byHand } = await hilltop.begin()
@@ -184,7 +187,7 @@ class Store {
       for (const id of this.#posted) if (!chats.some(c => c.id === id && isUnread(c))) this.#withdraw(id)
       if (!chats.some(c => c.id === this.selection)) { this.selection = this.chats[0]?.id; this.keep() }
       if (this.selection) await this.#read(this.selection)
-      this.phase = 'ready'
+      this.phase = 'ready'; this.#hasTried()
       void sharing.take()
       this.#enter()
       this.#enterThread()
@@ -193,6 +196,7 @@ class Store {
     } catch (e) {
       this.problem = hilltop.problemOf(e).message
       if (this.phase === 'loading') this.phase = 'failed'
+      this.#hasTried()
     }
   }
 
@@ -679,6 +683,8 @@ class Store {
     this.joining = { link, busy: true }
     try {
       const invitation = await hilltop.run<Invitation>(['look', '-'], link)
+      // A link can be what starts Hilltop. Whether you are in that chat is only known once your chats are here.
+      await this.#tried
       if (this.joining?.link !== link) return
       if (this.chats.some(c => c.id === invitation.chat && isActive(c))) { this.joining = undefined; this.show(invitation.chat); return }
       const taken = [...(invitation.icons_taken ?? []), this.inviterIcon(invitation)]
