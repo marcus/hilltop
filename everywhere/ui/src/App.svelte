@@ -55,7 +55,10 @@
     el?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, ...at }))
   }
 
+  /** Letters are for reading once Esc or an arrow has left the message box. After a press of the pointer they are words, and go there. */
+  let pointed = false
   function key(e: KeyboardEvent) {
+    if (/^(Esc|Tab|Arrow|Page|Home|End)/.test(e.key)) pointed = false
     if (e.key === 'ContextMenu' || e.key === 'F10' && e.shiftKey) { e.preventDefault(); askForMenu(); return }
     if (e.isComposing) return
     if (sharing.showing && !markup.open) {
@@ -65,6 +68,7 @@
     } else if (you.open && you.key(e)) return
     const k = e.key, writing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement || (e.target as HTMLElement).isContentEditable
     if (files.viewing || markup.open) return
+    if (pointed && !writing && !away && !store.helping && !e.altKey && !e.metaKey && (e.ctrlKey ? k === 'v' : k.length === 1 && !(k === ' ' && e.target instanceof HTMLButtonElement))) { chat?.write(); return }
     if (e.ctrlKey && e.shiftKey && !e.altKey && 'ib'.includes(k.toLowerCase())) people.add(k.toLowerCase() === 'i' ? 'invite' : 'agent')
     else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'a') { if (store.selected && isActive(store.selected) && !store.joining && !store.starting) files.choose(placeOf(store.selected.id, store.thread)) }
     else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'm') { if (!away && !store.helping && !you.open && !store.menu && markup.last) markup.waiting(...markup.last) }
@@ -112,7 +116,7 @@
   }
 </script>
 
-<svelte:window onkeydown={key} />
+<svelte:window onkeydown={key} onpointerdown={() => (pointed = true)} />
 
 <div class="app">
   {#if store.phase === 'failed'}<div class="failed"><p role="alert">{store.problem}</p><button class="act first" onclick={() => void store.load()}>Try Again</button></div>

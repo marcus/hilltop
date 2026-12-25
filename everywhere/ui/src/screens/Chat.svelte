@@ -5,6 +5,7 @@
   import { files } from '../lib/files.svelte'
   import { info } from '../lib/info.svelte'
   import { isEmpty, people } from '../lib/people.svelte'
+  import { stays } from '../lib/press'
   import { reactions } from '../lib/reactions.svelte'
   import { store } from '../lib/store.svelte'
   import type { Chat, Message } from '../lib/types'
@@ -99,7 +100,7 @@
     <button class="back round" onclick={() => (store.listing = true)} aria-label="Chats" title="Chats"><Glyph name="back" />{#if store.unread}<i></i>{/if}</button>
     <h1><button class="title" onmousedown={e => e.preventDefault()} onclick={e => info.toggle(!e.detail)} title={isActive(chat) ? 'Name this chat in Chat Info' : 'Chat Info'}><span class="line">{chat.title}</span>{#if isActive(chat) && chat.automatic_title}<Glyph name="pencil" size={14} />{/if}</button></h1>
     <HeaderFaces {chat} />
-    {#if isActive(chat)}<button class="round" bind:this={invite} onclick={() => (people.adding = { chat: id, kind: 'both' })} aria-haspopup="dialog" aria-label="Invite or Bring an Agent" title="Invite or Bring an Agent"><Glyph name="invite" /></button>{/if}
+    {#if isActive(chat)}<button class="round" bind:this={invite} onmousedown={stays} onclick={() => (people.adding = { chat: id, kind: 'both' })} aria-haspopup="dialog" aria-label="Invite or Bring an Agent" title="Invite or Bring an Agent"><Glyph name="invite" /></button>{/if}
     <button class={['round', { on: informed }]} onmousedown={e => e.preventDefault()} onclick={e => info.toggle(!e.detail)} aria-expanded={informed} aria-label="Chat Info" title="Chat Info"><Glyph name="info" /></button>
   </header>
   <div class="talk">
