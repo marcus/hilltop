@@ -18,16 +18,16 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later (open the download
 
 Android and Windows come later.
 
-## What’s new in 0.16.1
+## What’s new in 0.16.2
 
-- Double-clicking **Leave Chat** in Chat Info on the Mac no longer deletes the chat too, and double-clicking **Delete Chat** no longer pauses agents or sends what you were writing in the next chat.
-- Creating an account while your computer is busy no longer ends a chat you’re in, on any device.
-- Signing out on a Mac, iPhone or iPad no longer says the device was removed.
-- If a server can’t send email, a password reset says so. It used to say the server couldn’t be reached.
-- A chat you start without a connection is at the top of your chats at once, with the right time.
-- Pasting an invitation that was already used says so, on Mac, iPhone and iPad, and shows the way in if it was you on another device.
+- **Hilltop is on Linux.** On Ubuntu 24.04, Debian 13 and newer, download it from [hilltop.opentangle.com](https://hilltop.opentangle.com/#linux) and open it. On Omarchy and Arch, run `curl -fsSL https://hilltop.opentangle.com/arch.sh | bash` once, and it updates with your system. Links from friends open in the app, notifications bring you to the chat, and in Omarchy it wears your theme. You can mark up pictures, and right-click a file in your file manager and choose **Open With**, then **Hilltop**, to send it.
+- **Just the command.** `curl -fsSL https://hilltop.opentangle.com/cli.sh | bash` installs `hilltop` on a Mac or Linux without the app. Run it again to update.
+- A message that goes out while a chat is loading no longer shows twice.
+- **Share to Hilltop** no longer sends to a chat you picked and then hid by searching, on Mac, iPhone and iPad.
+- Others always see that you read a message. When two came right after each other, the second could stay unseen for them until you read or wrote something else.
+- When you write while you’re far back in a chat, or your computer wakes to many new messages, nothing in between is missing any more, on Mac, iPhone and iPad.
 
-[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.16.1) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
+[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.16.2) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
 
 ## What belongs in Hilltop
 

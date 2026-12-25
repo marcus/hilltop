@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+## 0.16.2 · December 25, 2026
+
 - **Hilltop is on Linux.** On Ubuntu 24.04, Debian 13 and newer, download it from [hilltop.opentangle.com](https://hilltop.opentangle.com/#linux) and open it. On Omarchy and Arch, run `curl -fsSL https://hilltop.opentangle.com/arch.sh | bash` once, and it updates with your system. Links from friends open in the app, notifications bring you to the chat, and in Omarchy it wears your theme. You can mark up pictures, and right-click a file in your file manager and choose **Open With**, then **Hilltop**, to send it.
 - **Just the command.** `curl -fsSL https://hilltop.opentangle.com/cli.sh | bash` installs `hilltop` on a Mac or Linux without the app. Run it again to update.
 - A message that goes out while a chat is loading no longer shows twice.
