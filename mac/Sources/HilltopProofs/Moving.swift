@@ -120,6 +120,7 @@ import SwiftUI
         try await set.film("react-count", to: out, times) { Task { try? await set.source.react("🎉", to: last.id, in: "kart", as: member(s, "Robin")) } }
         try await set.film("react-more", to: out, times) { Task { try? await set.source.react("🎉", to: last.id, in: "kart", as: member(s, "Lee")) } }
         try await set.film("react-back", to: out, times) { Task { _ = try? await set.source.react("🎉", to: last.id, in: "kart", remove: true); _ = try? await set.source.react("🎉", to: last.id, in: "kart", as: member(s, "Robin"), remove: true) } }
+        try await set.film("react-gone", to: out, times) { Task { _ = try? await set.source.react("🎉", to: last.id, in: "kart", as: member(s, "Lee"), remove: true) } }
     }
 }
 

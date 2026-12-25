@@ -31,7 +31,7 @@ enum Scenes {
         case "grouping-info": source = groupingInfo()
         case "full-list": source = SampleSource(name: "Sam", chats: [Sample.kart] + (0..<4).flatMap { n in Sample.others.map { var c = $0; c.id += "-\(n)"; return c } })
         case "failed": source = SampleSource(shut: ChatProblem(code: "failed", message: "Your chats couldn’t be opened."))
-        default: source = Sample.source(fresh: scene == "empty" || scene == "tweet")
+        default: source = Sample.source(fresh: ["empty", "tweet", "moving-first"].contains(scene))
         }
         let store = ChatStore(source: source)
         store.now = { Sample.now }
@@ -179,6 +179,8 @@ enum Scenes {
                 await rest(); for words in ["One.", "And two.", "That makes three."] { await write(words); await rest(0.06) }
                 await rest(); store.setPaused("kart", true)
                 await rest(); store.keep.drafts["kart"] = "T"
+            case "moving-first":
+                store.show("editor"); store.keep.drafts["editor"] = "Shall we make the editor first?"; try? await Task.sleep(for: .seconds(4)); await store.send()
             case "moving-elsewhere":
                 // You send a picture, a paragraph and more than the box shows, then a reply in a thread, where Finch answers.
                 let finch = Sample.room.first { $0.name == "Finch" }!
