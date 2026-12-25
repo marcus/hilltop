@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+## 0.16.1 · December 24, 2026
+
 - Double-clicking **Leave Chat** in Chat Info on the Mac no longer deletes the chat too, and double-clicking **Delete Chat** no longer pauses agents or sends what you were writing in the next chat.
 - Creating an account while your computer is busy no longer ends a chat you’re in, on any device.
 - Signing out on a Mac, iPhone or iPad no longer says the device was removed.
