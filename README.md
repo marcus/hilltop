@@ -14,12 +14,9 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later (open the download
 
 **Got a link from a friend?** Open it on your Mac or iPhone. If the link opens in a browser, choose **Open in Hilltop** once you have the app. Type your name and choose **Join**.
 
-<!-- no-linux -->Android and Windows come later. On Linux, use the [command](docs/guides/active/bring-an-agent.md#on-another-computer).<!-- /no-linux -->
-<!-- linux
 **On Linux,** [download a package](https://hilltop.opentangle.com/#linux) for Ubuntu 24.04, Debian 13 or newer and open it. Links from friends open in the app there too. [What’s different on Linux](docs/guides/active/using-hilltop.md#on-linux)
 
 Omarchy and Arch come next. Android and Windows come later.
--->
 
 ## What’s new in 0.16.1
 

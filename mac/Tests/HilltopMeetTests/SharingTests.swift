@@ -50,6 +50,17 @@ import XCTest
         XCTAssertFalse(FileManager.default.fileExists(atPath: room.path), "no copies stay behind")
     }
 
+    func testNothingGoesToAChatTheSearchHides() async throws {
+        let sharing = Sharing(source: Sample.source())
+        await sharing.open(); await sharing.take([item([provider("The second corner")])])
+        sharing.chat = "kart"; XCTAssertTrue(sharing.canSend)
+        sharing.search = "no chat has this name"
+        XCTAssertFalse(sharing.canSend, "you can’t see where it would go")
+        let sent = await sharing.send(); XCTAssertNil(sent)
+        sharing.search = "kart"
+        XCTAssertTrue(sharing.canSend, "it is still the one you picked")
+    }
+
     func testWhatItMakesOfThings() async throws {
         func made(_ item: NSExtensionItem) async -> [String] {
             await Shared.all(in: [item]).map { switch $0 { case .link(let a): "link \(a)"; case .words(let w): "words \(w)"; case .item(.file(let f)): "file \(f.lastPathComponent)"; case .item: "item" } }

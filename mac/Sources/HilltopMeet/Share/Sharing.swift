@@ -42,12 +42,14 @@ import Observation
         let q = search.trimmingCharacters(in: .whitespaces)
         return q.isEmpty ? chats : chats.filter { c in c.title.localizedCaseInsensitiveContains(q) || c.members.contains { $0.name.localizedCaseInsensitiveContains(q) } }
     }
+    /// Where it goes. Never to a chat that the search hides.
+    private var to: Chat.ID? { shown.contains { $0.id == chat } ? chat : nil }
     /// What you would press and write, for a picture of it.
     public func pick(_ chat: Chat.ID, words: String) { self.chat = chat; self.words = words }
     private var isEmpty: Bool {
         links.isEmpty && words.allSatisfy(\.isWhitespace) && store.waiting(in: Self.place).isEmpty && (store.files.adding[Self.place] ?? 0) == 0
     }
-    var canSend: Bool { chat != nil && hasAll && !isSending && !isEmpty }
+    var canSend: Bool { to != nil && hasAll && !isSending && !isEmpty }
 
     /// Without a profile there are no chats yet, and asking for them would make one.
     public func open(hasProfile: Bool = true) async {
@@ -82,7 +84,7 @@ import Observation
 
     /// Gives the message to Hilltop, which keeps it from then on, with copies of its files. Nil if that couldn't be, and then everything is still here.
     public func send() async -> Message? {
-        guard canSend, let chat else { return nil }
+        guard canSend, let to else { return nil }
         isSending = true; problem = nil; store.problem = nil
         defer { isSending = false }
         // If something turns out not to come along, the rest waits and you decide.
@@ -92,7 +94,7 @@ import Observation
         guard await store.finishMarks(in: Self.place) else { problem = store.problem; return nil }
         let words = NumberedList.sent(words, at: store.keep.lists[Self.place]).trimmingCharacters(in: .whitespacesAndNewlines)
         do {
-            return try await source.send(([words] + links).filter { !$0.isEmpty }.joined(separator: "\n"), files: store.waiting(in: Self.place).map(store.place), to: chat, replyingTo: nil, alsoToChat: false, id: id)
+            return try await source.send(([words] + links).filter { !$0.isEmpty }.joined(separator: "\n"), files: store.waiting(in: Self.place).map(store.place), to: to, replyingTo: nil, alsoToChat: false, id: id)
         } catch { problem = ChatProblem.of(error).message; return nil }
     }
 
