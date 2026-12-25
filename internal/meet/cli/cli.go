@@ -948,7 +948,7 @@ var InApp bool
 // iPhone has none that anyone else could run.
 func thisCommand(profile string) string {
 	exe, err := os.Executable()
-	if err != nil {
+	if err != nil || runtime.GOOS == "ios" {
 		return ""
 	}
 	if real, err := filepath.EvalSymlinks(exe); err == nil {
