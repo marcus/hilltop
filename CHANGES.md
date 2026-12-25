@@ -4,6 +4,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- **Hilltop is on Linux.** On Ubuntu 24.04, Debian 13 and newer, download it from [hilltop.opentangle.com](https://hilltop.opentangle.com/#linux) and open it. Links from friends open in the app, notifications bring you to the chat, and in Omarchy it wears your theme. Marking up pictures and sharing from other apps come next, and so does a package for Omarchy and Arch.
 - **Share to Hilltop** no longer sends to a chat you picked and then hid by searching, on Mac, iPhone and iPad.
 
 ## 0.16.1 · December 24, 2026
