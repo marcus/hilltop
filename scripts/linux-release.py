@@ -16,6 +16,7 @@ import release
 from release import REPO, SITE, Stop, digest, fetch, run, say, together
 
 CPUS = ('amd64', 'arm64')
+ARCH = {'x86_64': 'amd64', 'aarch64': 'arm64'}  # what Arch calls them
 PAGES = ('README.md', 'docs/guides/active/using-hilltop.md', 'docs/guides/active/bring-an-agent.md')
 
 
@@ -44,6 +45,7 @@ class Linux(release.Release):
 
     def prepare(self, how, dry):
         run('docker', 'info', timeout=30)
+        if 'arch_key' not in self.config: raise Stop('The settings need arch_key, the command that hands over the key for the Arch packages. See the guide for Linux releases.')
         if not dry:
             if self.config.get('server_revision'):
                 run('git', 'fetch', '-q', 'origin')
@@ -59,7 +61,8 @@ class Linux(release.Release):
         settings.write_text(re.sub(r'^HILLTOP_LINUX_VERSION=.*$', f'HILLTOP_LINUX_VERSION={self.version}', settings.read_text(), flags=re.M))
         for page in PAGES: (tree / page).write_text(show_linux((tree / page).read_text()))
         blob = f'https://github.com/{REPO}/blob/{self.tag}'
-        return (f'**Ubuntu 24.04, Debian 13 and newer:** download `{self.debs["amd64"]}` below and open it. On an ARM computer, take `{self.debs["arm64"]}`. '
+        return (f'**Omarchy and Arch:** `curl -fsSL {SITE}/arch.sh | bash`. It updates with your system.\n\n'
+                f'**Ubuntu 24.04, Debian 13 and newer:** download `{self.debs["amd64"]}` below and open it. On an ARM computer, take `{self.debs["arm64"]}`. '
                 f'To update, do the same with a newer one.\n\n[What’s new]({blob}/CHANGES.md) · [Using Hilltop]({blob}/docs/guides/active/using-hilltop.md)\n'), {}
 
     def build(self, tree):
@@ -79,21 +82,29 @@ class Linux(release.Release):
         together(**{cpu: lambda cpu=cpu: package(cpu) for cpu in CPUS})
         sums = {cpu: digest(self.out / name) for cpu, name in self.debs.items()}
         (self.out / 'SHA256SUMS').write_text(''.join(f'{sums[cpu]}  {self.debs[cpu]}\n' for cpu in CPUS))
-        aur = self.out / 'aur'
-        shutil.copytree(linux / 'aur', aur)
-        recipe = (aur / 'PKGBUILD').read_text().replace('@VERSION@', self.version)
+        recipe = (linux / 'arch/PKGBUILD').read_text().replace('@VERSION@', self.version)
         for cpu in CPUS: recipe = recipe.replace(f'@{cpu.upper()}@', sums[cpu])
-        (aur / 'PKGBUILD').write_text(recipe)
+        (self.out / 'PKGBUILD').write_text(recipe)
         together(arch=self.arch, trial=self.trial)
 
     def arch(self):
-        """Make the Arch package the way someone's computer will, from the file made here instead of the one on GitHub."""
-        run('docker', 'run', '--rm', '--init', '--platform', 'linux/amd64', '-v', f'{self.out}:/out', 'archlinux:base-devel', 'bash', '-euc', f'''
-            useradd -m maker; cd /home/maker; cp /out/aur/PKGBUILD /out/{self.debs['amd64']} .; chown -R maker .
-            su maker -c "makepkg --printsrcinfo > .SRCINFO && makepkg --nodeps"
-            bsdtar -tf hilltop-bin-{self.version}-1-x86_64.pkg.tar.zst; pkg/hilltop-bin/usr/bin/hilltop --help > /dev/null
-            cp .SRCINFO /out/aur/''', log=self.dir / 'arch.log')
-        say('the Arch package builds from it')
+        """Make the Arch packages from the files made here, sign them, and make the list that pacman reads."""
+        each = '\n'.join(f"""
+            mkdir {arch}; cp /out/PKGBUILD /out/{self.debs[cpu]} {arch}
+            sed 's/^CARCH=.*/CARCH={arch}/' /etc/makepkg.conf > {arch}/makepkg.conf; chown -R maker {arch}
+            (cd {arch}; su maker -c 'makepkg --config ./makepkg.conf --nodeps')
+            mkdir -p /out/arch-{arch}; cd /out/arch-{arch}; rm -f *; cp /home/maker/{arch}/{self.package(arch)} .
+            gpg --batch --detach-sign {self.package(arch)}
+            repo-add --include-sigs hilltop.db.tar.gz {self.package(arch)}
+            for list in db files; do rm hilltop.$list; mv hilltop.$list.tar.gz hilltop.$list; done
+            cd /home/maker""" for arch, cpu in ARCH.items())
+        run(*self.config['arch_key'], 'docker', 'run', '--rm', '-i', '--init', '--platform', 'linux/amd64', '-v', f'{self.out}:/out', 'archlinux:base-devel', 'bash', '-euc', f"""
+            base64 -d | gpg --batch --import
+            useradd -m maker; cd /home/maker{each}
+            x86_64/pkg/hilltop/usr/bin/hilltop --help > /dev/null""", log=self.dir / 'arch.log')
+        say('the Arch packages are made and signed')
+
+    def package(self, arch): return f'hilltop-{self.version}-1-{arch}.pkg.tar.zst'
 
     def trial(self):
         """Install the package on a clean Ubuntu, open the app where nobody sees it, and wait until it has drawn something."""
@@ -123,10 +134,27 @@ class Linux(release.Release):
         main = self.join_main(commit, base)
         self.github(commit, '--latest=false')  # GitHub's “latest” stays the Mac's
         if main: run('git', 'push', '-q', 'origin', f'{main}:refs/heads/main'); say('main is up to date')
+        together(**{arch: lambda arch=arch: self.repository(arch) for arch in ARCH})
+        say('Omarchy and Arch have it')
         self.website()
         self.check()
         self.drop(f'release/{self.tag}')
         self.tidy()
+
+    def repository(self, arch):
+        """The files of one GitHub release that stays, where pacman looks. First the package, then the list that names it."""
+        tag, made = f'arch-{arch}', self.out / f'arch-{arch}'
+        there = run('gh', 'release', 'view', tag, '-R', REPO, '--json', 'assets', ok=True)
+        if not there:
+            run('gh', 'release', 'create', tag, '-R', REPO, '--target', 'main', '--prerelease', '--latest=false', '--title', f'Hilltop for Omarchy and Arch ({arch})',
+                '--notes', f'pacman reads these files. To install Hilltop, run `curl -fsSL {SITE}/arch.sh | bash`.')
+        names = [a['name'] for a in json.loads(there)['assets']] if there else []
+        if self.package(arch) not in names: run('gh', 'release', 'upload', tag, '-R', REPO, made / self.package(arch), made / f'{self.package(arch)}.sig')
+        run('gh', 'release', 'upload', tag, '-R', REPO, '--clobber', made / 'hilltop.db', made / 'hilltop.files')
+        # Someone whose list is a little older still finds the package it names.
+        number = lambda name: tuple(map(int, name.split('-')[1].split('.')))
+        for old in sorted({n for n in names if n.endswith('.pkg.tar.zst')} - {self.package(arch)}, key=number)[:-1]:
+            for name in {old, f'{old}.sig'} & set(names): run('gh', 'release', 'delete-asset', tag, name, '-R', REPO, '--yes')
 
     def website(self):
         """From what main says now, which may already hold a newer Mac release than this one was built beside."""
@@ -140,6 +168,9 @@ class Linux(release.Release):
 
     def check(self):
         """Look at it the way everyone else does."""
+        for arch in ARCH:
+            for name in (self.package(arch), 'hilltop.db'):
+                if fetch(f'https://github.com/{REPO}/releases/download/arch-{arch}/{name}') != (self.out / f'arch-{arch}' / name).read_bytes(): raise Stop(f'{name} for {arch} on GitHub is not the file made here.')
         if self.debs['amd64'] not in fetch(f'{SITE}/join').decode(): raise Stop(f'{SITE}/join doesn’t offer {self.version}.')
         say('checked from the outside')
 

@@ -24,7 +24,7 @@ def check_feed(xml, settings):
 
 
 def check_live(site, team):
-    for path, file in {'/': 'index.html', '/join': 'join/index.html', '/agents.txt': 'agents.txt', '/appcast.xml': 'appcast.xml'}.items():
+    for path, file in {'/': 'index.html', '/join': 'join/index.html', '/agents.txt': 'agents.txt', '/arch.sh': 'arch.sh', '/appcast.xml': 'appcast.xml'}.items():
         if fetch(SITE + path) != (site / file).read_bytes(): raise Stop(f'{SITE}{path} differs from the build.')
     association = json.loads(fetch(f'{SITE}/.well-known/apple-app-site-association'))
     app = f'{team}.com.opentangle.Hilltop'

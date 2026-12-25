@@ -57,7 +57,7 @@ type Beginning struct {
 }
 
 // byHand is true on Debian and Ubuntu, where Hilltop comes as a file. On Arch
-// it comes from the AUR and updates with the system.
+// it comes from Hilltop's own repository and updates with the system.
 func byHand() bool {
 	_, err := os.Stat("/var/lib/dpkg/info/hilltop.list")
 	return err == nil

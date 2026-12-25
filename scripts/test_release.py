@@ -61,7 +61,7 @@ class Website(unittest.TestCase):
         </item></channel></rss><!-- sparkle-signatures: test -->'''
         self.config = self.tree / 'release.json'
         self.config.write_text(json.dumps({'work_dir': str(self.tree), 'sparkle_key_account': 'test', 'iphone': {'team': 'test'}, 'publish_site': ['upload']}))
-        self.pages = {'/': 'index.html', '/join': 'join/index.html', '/agents.txt': 'agents.txt', '/appcast.xml': 'appcast.xml'}
+        self.pages = {'/': 'index.html', '/join': 'join/index.html', '/agents.txt': 'agents.txt', '/arch.sh': 'arch.sh', '/appcast.xml': 'appcast.xml'}
         self.live = {'/appcast.xml': self.xml}
         for name, value in dict(ROOT=self.tree, CONFIG=self.config, run=self.command, fetch=lambda url: self.live[url.removeprefix(website.SITE)]).items():
             swap = patch.object(website, name, value)
@@ -137,10 +137,10 @@ class Linux(unittest.TestCase):
     """A whole release for Linux in a repository of its own, with a stand-in for whatever leaves this computer."""
     def setUp(self):
         folder = Path(tempfile.mkdtemp()).resolve(); self.addCleanup(shutil.rmtree, folder)
-        self.here, self.origin, self.aur = folder / 'here', folder / 'origin', folder / 'aur'
+        self.here, self.origin, self.arch = folder / 'here', folder / 'origin', {}
         sam = patch.dict(os.environ, {f'GIT_{who}_{what}': value for who in ('AUTHOR', 'COMMITTER') for what, value in (('NAME', 'Sam'), ('EMAIL', 'sam@example.org'))})
         sam.start(); self.addCleanup(sam.stop)
-        for bare, branch in {self.origin: 'main', self.aur: 'master'}.items(): self.git('init', '-q', '--bare', '-b', branch, bare, cwd=folder)
+        self.git('init', '-q', '--bare', '-b', 'main', self.origin, cwd=folder)
         self.git('init', '-q', '-b', 'main', self.here, cwd=folder)
         for path in ['README.md', 'packaging/macos/version.env', 'everywhere/linux/version.env', *linux.PAGES[1:]]:
             (self.here / path).parent.mkdir(parents=True, exist_ok=True)
@@ -152,21 +152,30 @@ class Linux(unittest.TestCase):
         self.calls, self.assets, real = [], {}, release.run
         def run(cmd, *args, cwd=self.here, **more):
             if cmd == 'git':
-                return real(cmd, *(str(self.aur) if str(a).startswith('ssh://') else a for a in args), cwd=cwd, **more)
+                return real(cmd, *args, cwd=cwd, **more)
+            if cmd == 'gh' and args[0] == 'release' and str(args[2]).startswith('arch-'):
+                here = self.arch.get(args[2])
+                if args[1] == 'view': return json.dumps({'assets': [{'name': n} for n in here]}) if here is not None else ''
+                if args[1] == 'create': self.arch[args[2]] = {}
+                if args[1] == 'upload': here.update({Path(a).name: Path(a).read_bytes() for a in args[3:] if Path(str(a)).is_file()})
+                if args[1] == 'delete-asset': del here[args[3]]
+                return ''
             self.calls.append([str(cmd), *map(str, args)])
             if cmd == 'gh' and args[1] == 'create': self.assets.update({Path(a).name: Path(a).read_bytes() for a in args if Path(str(a)).is_file() and Path(str(a)).suffix != '.md'})
             return ''
         def fetch(url):
-            if 'aur.archlinux' in url: return json.dumps({'results': [{'Version': re.search(r'pkgver=(.*)', self.git('show', 'master:PKGBUILD', cwd=self.aur))[1] + '-1'}]}).encode()
+            if '/arch-' in url: return self.arch[url.split('/')[-2]][url.rsplit('/', 1)[1]]
             return self.assets.get(url.rsplit('/', 1)[1]) or ' '.join(self.assets).encode()
         def build(made, tree):
             for name in made.files: (made.out / name).write_text(name)
-            (made.out / 'aur').mkdir(); (made.out / 'aur/PKGBUILD').write_text(f'pkgver={made.version}\n')
+            for arch in linux.ARCH:
+                (made.out / f'arch-{arch}').mkdir()
+                for name in (made.package(arch), f'{made.package(arch)}.sig', 'hilltop.db', 'hilltop.files'): (made.out / f'arch-{arch}' / name).write_text(f'{name} {made.version}')
         for where in (release, linux):
             for name, value in dict(run=run, fetch=fetch).items():
                 swap = patch.object(where, name, value); swap.start(); self.addCleanup(swap.stop)
         for swap in (patch.object(linux.Linux, 'build', build), patch.object(release, 'github_tests'), patch.object(release, 'say'), patch.object(linux, 'say')): swap.start(); self.addCleanup(swap.stop)
-        self.config = {'work_dir': str(folder / 'work')}
+        self.config = {'work_dir': str(folder / 'work'), 'arch_key': []}
 
     def git(self, *args, cwd=None): return subprocess.run(['git', *map(str, args)], cwd=cwd or self.here, check=True, capture_output=True, text=True).stdout.strip()
 
@@ -182,7 +191,7 @@ class Linux(unittest.TestCase):
     def test_from_a_dry_run_to_a_second_one(self):
         self.assertEqual(self.release(dry=True), '1.2.3')
         self.assertEqual((self.git('tag', cwd=self.origin), self.git('branch', cwd=self.origin), self.assets), ('', '* main', {}))
-        self.assertNotIn('ssh', [c[0] for c in self.calls])
+        self.assertEqual(self.arch, {})
 
         self.assertEqual(self.release(), '1.2.3')
         self.assertEqual(self.git('tag', cwd=self.origin), 'linux-v1.2.3')
@@ -199,13 +208,16 @@ class Linux(unittest.TestCase):
         self.settings.write_text('HILLTOP_VERSION=1.3.0\nHILLTOP_BUILD=43\n'); self.commit()
         self.assertEqual(self.release(), '1.3.0')
         self.assertEqual(self.git('tag', cwd=self.origin).split(), ['linux-v1.2.3', 'linux-v1.2.3.1', 'linux-v1.3.0'])
+        # pacman finds the new one, and someone with an older list the one before it.
+        self.assertEqual(sorted(self.arch['arch-aarch64']), sorted(['hilltop.db', 'hilltop.files', *(f'hilltop-{v}-1-aarch64.pkg.tar.zst{sig}' for v in ('1.2.3.1', '1.3.0') for sig in ('', '.sig'))]))
+        self.assertEqual(self.arch['arch-x86_64']['hilltop.db'], b'hilltop.db 1.3.0')
 
     def test_what_waits_for_the_release_is_out_of_sight(self):
         for page in linux.PAGES:
             text = (release.ROOT / page).read_text()
             if 'HILLTOP_LINUX_VERSION=\n' in (release.ROOT / 'everywhere/linux/version.env').read_text():
                 seen = re.sub(r'<!--.*?-->', '', text, flags=re.S)
-                self.assertNotIn('hilltop-bin', seen); self.assertNotIn('app for Linux', seen)
+                self.assertNotIn('arch.sh', seen); self.assertNotIn('app for Linux', seen)
             self.assertNotRegex(linux.show_linux(text), r'<!-- /?(no-)?linux')
 
     def test_versions(self):

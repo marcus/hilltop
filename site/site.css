@@ -105,6 +105,7 @@ details[open] summary svg { transform: rotate(180deg) }
 .two li { counter-increment: step }
 .two h2 { font-size: 24px; margin: 4px 0 16px }
 .two .cta { min-width: 232px }
+.two code { display: block; font-size: 13px }
 .two p { color: var(--muted); font-size: 16px; margin: 14px auto 0; max-width: 19em }
 .actions { display: flex; flex-wrap: wrap; gap: 14px 26px; justify-content: center; margin-bottom: 8px }
 #trouble p { color: var(--muted) }

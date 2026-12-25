@@ -95,7 +95,7 @@ What a person can do in 0.16.0 on a Mac, they can do on Linux. [Using Hilltop](.
 | **Files** | Attach, drop and paste, the tray above your words, progress, pictures in the chat and the large view, open, save and drag out, everything shared in a chat, **Mark Up**, and sending a file from the file manager | Being built |
 | **Chats** | Starting one, the welcome, inviting, bringing an agent, Chat Info, the menu on a chat in the list, a list of only icons, and search through everything said | Built |
 | **You** | Settings, your name and icon, light, dark or the system's theme, sounds, accounts and devices, answering from a notification, and starting when you log in | Built |
-| **Out** | A package anyone can install, updates, the join page and the guides | Out for Ubuntu and Debian since 0.16.1. Omarchy and Arch wait for an AUR account |
+| **Out** | A package anyone can install, updates, the join page and the guides | Out since 0.16.1, for Ubuntu and Debian and from our own repository for Omarchy and Arch. Next, ask Omarchy to take it into theirs |
 
 Different on purpose:
 

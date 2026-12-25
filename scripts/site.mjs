@@ -90,6 +90,7 @@ const render = (text, prefix = '') => {
   return (key.endsWith('preview.png') ? '' : prefix) + assets.get(key).path
 })
 }
+add('arch.sh', source('arch.sh'))
 add('manifest.json', render(source('manifest.json')))
 JSON.parse(assets.get('manifest.json').bytes)
 for (const [name, output, prefix] of [['index.html', 'index.html', ''], ['join.html', 'join/index.html', '../'], ['agents.txt', 'agents.txt', '']]) {
@@ -99,7 +100,7 @@ for (const [name, output, prefix] of [['index.html', 'index.html', ''], ['join.h
   assert.equal(text.includes(download), released)
   assert.equal(text.includes(files + '/$file.sha256'), released && name === 'agents.txt')
   if (!released) assert(!text.includes('github.com/'))
-  if (name.endsWith('.html')) assert.equal(text.includes(deb('amd64')) && text.includes(deb('arm64')), forLinux)
+  if (name.endsWith('.html')) assert.equal(text.includes(deb('amd64')) && text.includes(deb('arm64')) && text.includes('https://hilltop.opentangle.com/arch.sh | bash'), forLinux)
   assert.equal(/_amd64[.]deb|app for (<[^>]+>)?Linux/.test(text), forLinux, 'Linux in ' + name)
   if (name.endsWith('.html')) {
     assert.equal(text.includes('https://testflight.apple.com/'), Boolean(testflight))
