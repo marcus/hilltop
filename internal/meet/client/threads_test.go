@@ -519,3 +519,55 @@ func TestAMarkerStaysReadableToOlderVersions(t *testing.T) {
 		t.Fatalf("a marker from an older version: %+v", m)
 	}
 }
+
+// between does something after one of the times a store is read.
+type between struct {
+	Store
+	after int
+	do    func()
+}
+
+func (b *between) View(fn func(*sql.Tx) error) error {
+	err := b.Store.View(fn)
+	if b.after--; b.after == 0 {
+		b.do()
+	}
+	return err
+}
+
+// A message can go out while a page is being read. It is on that page once, whenever that happens.
+func TestAMessageGoesOutWhileAPageIsRead(t *testing.T) {
+	p := newPlace(t)
+	robin := p.person("Robin")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	ask := must(robin.Send(ctx, chat, "", "What comes after the editor?", ""))
+	must(robin.Send(ctx, chat, "", "Ghost laps", ask.ID))
+	last := must(robin.Send(ctx, chat, "", "Whose ghosts?", ask.ID))
+	store := robin.Store
+	defer func() { robin.Store = store }()
+	at := func(pos any) func() {
+		return func() {
+			if err := store.Update(func(tx *sql.Tx) error {
+				_, err := tx.Exec(`UPDATE entries SET pos=? WHERE id=?`, pos, last.ID)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for after := 1; after < 12; after++ {
+		for limit, want := range map[int]string{0: "What comes after the editor? | Ghost laps | Whose ghosts?", 2: "What comes after the editor? | Whose ghosts?"} {
+			at(nil)()
+			robin.Store = &between{store, after, at(last.Pos)}
+			if got := texts(must(robin.Messages(chat, 0, limit, ask.ID))); got != want {
+				t.Errorf("sent after read %d, at most %d: %q", after, limit, got)
+			}
+		}
+		at(nil)()
+		robin.Store = &between{store, after, at(last.Pos)}
+		if got := texts(must(robin.MessagesAfter(chat, "", ask.Pos, 0, ask.ID))); got != "Ghost laps | Whose ghosts?" {
+			t.Errorf("sent after read %d, on from the first: %q", after, got)
+		}
+		robin.Store = store
+	}
+}
