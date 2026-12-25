@@ -79,6 +79,21 @@ import SwiftUI
             }
         }
     }
+    if wants("short") {
+        let set = try await Stage(), s = set.store
+        try await set.source.expect(replyFrom: member(s, "Finch"), in: "kart"); try await set.settle()
+        try await set.film("answer-short", to: out, times) { Task { try? await set.source.say("Both corners hold now.", as: member(s, "Finch"), in: "kart") } }
+    }
+    if wants("late") {
+        // The news comes before the command has answered, and the answer 150 ms later.
+        let set = try await Stage(over: "*"), s = set.store, last = s.messages["kart"]!.last(where: \.isTalk)!
+        func answers() { Task { try? await Task.sleep(for: .milliseconds(150)); await set.source.hold(false) } }
+        s.keep.drafts["kart"] = "The corner is in. Try it tonight?"; try await set.settle()
+        await set.source.hold(true)
+        try await set.film("late-pick", to: out, times) { s.react("🎉", to: last, from: set.flight(to: last.id, from: CGPoint(x: 700, y: 420))); answers() }
+        try await set.settle(); await set.source.hold(true)
+        try await set.film("late-send", to: out, times) { Task { await s.send() }; answers() }
+    }
     if wants("arrive") {
         let set = try await Stage(), s = set.store
         try await set.settle()
@@ -144,7 +159,8 @@ import SwiftUI
         window.orderFrontRegardless()
         Task { [store] in await store.run() }
     }
-    func settle() async throws { try await Task.sleep(for: .milliseconds(1200)) }
+    /// Another window may cover this one, and then the list would hold still.
+    func settle() async throws { try await Task.sleep(for: .milliseconds(1200)); (list(window.contentView!) as? TalkScroll)?.movesUnseen = true }
 
     private func picture() -> CGImage? { Self.capture(.null, 1 << 3, UInt32(window.windowNumber), 1 | 1 << 3)?.takeRetainedValue() }
 
