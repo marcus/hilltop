@@ -233,6 +233,9 @@ func sumOf(path string) string {
 func (h *Hilltop) RestartToUpdate() {
 	if h.install("/OPEN") {
 		h.Quit()
+	} else if !h.leaving.Load() { // something took the installer away
+		h.updating("failed", "")
+		h.CheckForUpdate()
 	}
 }
 

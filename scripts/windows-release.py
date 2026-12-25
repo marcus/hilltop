@@ -9,7 +9,7 @@ It has the Mac's version, so people can compare. When that one is already out
 for Windows, a fourth number counts on: 0.17.0, 0.17.0.1, 0.17.0.2. Progress
 goes to standard error. The result is one JSON object on standard output.
 """
-import json, tempfile
+import json, shutil, tempfile
 from pathlib import Path
 
 import release
@@ -32,7 +32,8 @@ class Windows(release.Beside):
 
     def build(self, tree):
         """The key that signs the Mac's updates signs these too, so there is only one to look after."""
-        made, log = Path(tempfile.mkdtemp(prefix='.made-', dir=self.dir)) / 'files', self.dir / 'build.log'
+        folder = Path(tempfile.mkdtemp(prefix='.made-', dir=self.dir))
+        made, log = folder / 'files', self.dir / 'build.log'
         run(tree / 'everywhere/windows/build.sh', made, cwd=tree, env={'VERSION': self.version, 'UPDATE_KEY': self.mac.signing()['SPARKLE_PUBLIC_KEY']}, log=log)
         (made / self.setup).rename(self.out / self.setup)
         (self.out / 'SHA256SUMS').write_text(f'{digest(self.out / self.setup)}  {self.setup}\n')
@@ -42,6 +43,7 @@ class Windows(release.Beside):
         signature = run(sign, '--account', account, '-p', said)
         run(sign, '--account', account, '--verify', said, signature)
         (self.out / 'newest.json').write_text(json.dumps({'signed': said.read_text(), 'signature': signature}) + '\n')
+        shutil.rmtree(folder)
         say('the installer is made, and its update signed')
 
     def offer(self):

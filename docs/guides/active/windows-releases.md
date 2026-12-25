@@ -23,7 +23,9 @@ Before step 3, a failure leaves nothing public. If it stops during step 3, run `
 
 **The version is the Mac's**, as [on Linux](linux-releases.md#release), with a fourth number when that one is already out for Windows.
 
-**The first release** also takes what the README and two guides say about Windows out of its comments. After that, edit those pages as usual.
+**The first release** also takes what the README and two guides say about Windows out of its comments. After that, edit those pages as usual, and tell people under **Next** in `CHANGES.md`. Before it, nothing there may name the PowerShell line: the next Mac release would put it on the website, which refuses it. These are the words:
+
+> **Hilltop is on Windows 10 and 11.** Open PowerShell and run `irm https://hilltop.opentangle.com/windows.ps1 | iex`, or download the installer from [hilltop.opentangle.com](https://hilltop.opentangle.com/#windows). It has everything the Mac app has, from marking up pictures to answering in a notification, and it updates itself. It brings the `hilltop` command for your agents.
 
 It needs `makensis` (`brew install makensis`), pnpm, Go, Python, `gh` signed in and the Mac's [settings](distribution.md#settings).
 

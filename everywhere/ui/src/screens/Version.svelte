@@ -3,7 +3,7 @@
   import { store } from '../lib/store.svelte'
   import icon from '../../../icon.png'
 
-  // The same words as AppUpdate.swift.
+  // The same words as AppUpdate.swift, but an update goes in when Hilltop quits.
   const says = $derived.by(() => {
     const { state, version } = store.update
     switch (state) {
@@ -11,7 +11,7 @@
       case 'current': return 'You have the newest Hilltop.'
       case 'failed': return 'Hilltop couldn’t get the update. It will try again by itself.'
       case 'downloading': return `Downloading Hilltop ${version}…`
-      case 'ready': return `Hilltop ${version} is ready. Restart to use it now, or it will be there the next time you open Hilltop.`
+      case 'ready': return `Hilltop ${version} is ready. Restart to use it now, or it goes in when you quit Hilltop.`
       default: return 'Hilltop keeps itself up to date.'
     }
   })

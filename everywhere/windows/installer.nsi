@@ -49,7 +49,6 @@ Var Tries
   ; The copy that is running saves what is being written and quits.
   ${If} ${FileExists} "$INSTDIR\Hilltop.exe"
     DetailPrint "Closing Hilltop"
-    ExecWait '"$INSTDIR\Hilltop.exe" --quit'
     StrCpy $Tries 0
     ${Do}
       System::Call 'kernel32::OpenMutexW(i 0x100000, i 0, w "wails-app-${ID}-sim") p .r0'
@@ -57,6 +56,9 @@ Var Tries
         ${Break}
       ${EndIf}
       System::Call 'kernel32::CloseHandle(p r0)'
+      ${If} $Tries = 0
+        Exec '"$INSTDIR\Hilltop.exe" --quit' ; not waited for: one that hangs never answers
+      ${EndIf}
       IntOp $Tries $Tries + 1
       ${If} $Tries > 100 ; ten seconds
         nsExec::Exec 'taskkill /F /IM Hilltop.exe'

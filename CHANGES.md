@@ -4,7 +4,6 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
-- **Hilltop is on Windows 10 and 11.** Open PowerShell and run `irm https://hilltop.opentangle.com/windows.ps1 | iex`, or download the installer from [hilltop.opentangle.com](https://hilltop.opentangle.com/#windows). It has everything the Mac app has, from marking up pictures to answering in a notification, and it updates itself. It brings the `hilltop` command for your agents.
 - On Linux, a right-click only ever shows Hilltop’s own menu. The one with **Reload** and **Inspect Element** is gone, and fields such as Search and your name have Cut, Copy and Paste.
 
 ## 0.16.2 · December 25, 2026

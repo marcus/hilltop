@@ -11,6 +11,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 	"unsafe"
@@ -289,11 +290,12 @@ func drag(name, small string, file func() string) {
 	})
 }
 
-// openWith opens a file, or the folder it's in if opening would run it.
+// openWith opens a file, or the folder it's in if opening would run it. Windows
+// doesn't count Python, which runs once someone has installed it.
 func openWith(_ *Hilltop, path string) error {
 	kind, _ := windows.UTF16PtrFromString(filepath.Ext(path))
 	if about, err := os.Stat(path); err == nil && !about.IsDir() {
-		if yes, _, _ := isDangerous.Call(uintptr(unsafe.Pointer(kind))); yes != 0 {
+		if yes, _, _ := isDangerous.Call(uintptr(unsafe.Pointer(kind))); yes != 0 || strings.HasPrefix(strings.ToLower(filepath.Ext(path)), ".py") {
 			path = filepath.Dir(path)
 		}
 	}
