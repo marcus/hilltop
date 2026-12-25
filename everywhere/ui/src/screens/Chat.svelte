@@ -23,6 +23,8 @@
   $effect(() => store.cover(covered))
   // A thread takes its place, also when it comes with the chat you go to.
   $effect(() => { if (thread) info.close() })
+  // So does a message someone goes to, where Chat Info covers the chat.
+  $effect(() => { if (store.heading && narrow) info.close() })
   // The ways to add someone open under the header.
   $effect(() => { if (people.adding && narrow) info.close() })
   /** Closes Chat Info. The keyboard goes back to the message box if it was in there. */
