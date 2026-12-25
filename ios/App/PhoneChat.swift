@@ -77,6 +77,9 @@ struct Transcript: View {
     /// Where you were reading when you left, or when the window got another layout. It stays there until you scroll.
     @State private var goesOn: ChatStore.Reading?
     @State private var rows = Rows()
+    /// How far the end has come up under answers in all, and how much of that you have seen.
+    @State private var dropped: CGFloat = 0
+    @State private var settled: CGFloat = 0
     private static let end = "end"
     private var place: String { ChatStore.place(chat.id, thread) }
     private var talk: [Message] { store.messages[place] ?? [] }
@@ -141,10 +144,12 @@ struct Transcript: View {
                 .background { GrowsUp(ids: talk.dropFirst(thread == nil ? 0 : 1).map(\.id), rows: rows, opened: growsDown) }
                 .padding(.horizontal, 16)
                 .animation(motion.quick, value: replying.map(\.id) + newReplies.map(\.id))
+                .modifier(Settles(dropped: dropped, settled: settled))
+                // Its foot is the end, wherever the page is drawn meanwhile.
                 .id(Self.end)
             }
             // A reaction or the three dots go, and the page glides to its new end.
-            .animation(follows ? motion.slide : nil, value: [talk.reduce(0) { $0 + ($1.reactions?.count ?? 0) }, replying.count])
+            .animation(follows && !isArriving ? motion.slide : nil, value: [talk.reduce(0) { $0 + ($1.reactions?.count ?? 0) }, replying.count])
             .defaultScrollAnchor(goesOn == nil ? .bottom : .top)
             // A short thread starts under its title.
             .defaultScrollAnchor(thread == nil ? .bottom : .top, for: .alignment)
@@ -178,6 +183,12 @@ struct Transcript: View {
             }
             .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { was, now in
                 rows.screen = now; loadEarlier(); loadLater()
+                // An answer can be shorter than what it replaces. The page goes along with it from where it was, so the dots stay where they are.
+                // A scroll view's own way there has a clock of its own, and the answer would tremble.
+                if follows, isArriving, now.contentSize.height < was.contentSize.height, now.contentOffset.y < was.contentOffset.y {
+                    let all = dropped + was.contentOffset.y - now.contentOffset.y
+                    dropped = all; withAnimation(motion.slide) { settled = all }
+                }
             }
             // Someone may go while it still scrolls, or have come here with VoiceOver, or have opened a long block.
             .onDisappear { if rows.moves || follows || growsDown != nil, goesOn == nil, let screen = rows.screen { store.readingAt[place] = !hasLater && Self.isAtEnd(screen) ? nil : reading(screen) } }
@@ -390,6 +401,14 @@ private struct Lift: Identifiable {
         static var defaultValue: [Lift] { [] }
         static func reduce(value: inout [Lift], nextValue: () -> [Lift]) { value += nextValue() }
     }
+}
+
+/// Where the page was, on its way to where it is.
+private struct Settles: GeometryEffect {
+    let dropped: CGFloat
+    var settled: CGFloat
+    var animatableData: CGFloat { get { settled } set { settled = newValue } }
+    func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: 0, y: settled - dropped)) }
 }
 
 /// The list goes by under the box, so a row on its way from there is drawn over both, and its place is empty until it gets there.
