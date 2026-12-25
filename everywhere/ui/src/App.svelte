@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
-  import { placeOf } from './lib/chats'
+  import { tick, untrack } from 'svelte'
+  import { isActive, placeOf } from './lib/chats'
   import { copy } from './lib/hilltop'
+  import { info } from './lib/info.svelte'
   import { wear } from './lib/look'
   import { people } from './lib/people.svelte'
   import { store } from './lib/store.svelte'
@@ -13,7 +14,7 @@
   import Sidebar from './screens/Sidebar.svelte'
   import Start from './screens/Start.svelte'
 
-  let chat = $state<Chat>()
+  let chat = $state<Chat>(), list = $state<Sidebar>()
   const system = matchMedia('(prefers-color-scheme: dark)'), narrow = matchMedia('(max-width: 640px)'), cramped = matchMedia('(max-width: 839px)')
   let dark = $state(system.matches), tight = $state(narrow.matches), over = $state(cramped.matches)
   system.addEventListener('change', e => (dark = e.matches)); narrow.addEventListener('change', e => (tight = e.matches)); cramped.addEventListener('change', e => (over = e.matches))
@@ -31,10 +32,14 @@
     if (e.isComposing) return
     const k = e.key, writing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement
     if (e.ctrlKey && e.shiftKey && !e.altKey && 'ib'.includes(k.toLowerCase())) people.add(k.toLowerCase() === 'i' ? 'invite' : 'agent')
+    else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'm') { if (store.selected && isActive(store.selected)) store.toggle(store.selected) }
+    else if (e.ctrlKey && e.altKey && k.toLowerCase() === 'i') { if (!away && !store.jumping) { store.listing = false; info.toggle(true) } }
+    else if (e.ctrlKey && e.altKey && k.toLowerCase() === 's') { store.collapsed = !store.collapsed; store.keep() }
     else if (e.ctrlKey && !e.altKey) {
       if (k === 'k') store.jumping = !store.jumping
       else if (k === 'n') people.begin()
       else if (k === 'o') store.startJoining()
+      else if (k === 'l') { if (away || store.jumping) return; store.listing = tight; void tick().then(() => list?.focus()) }
       else if (k === 'Tab') store.move(e.shiftKey ? -1 : 1)
       else if (k === '+' || k === '=') store.resize(1)
       else if (k === '-') store.resize(-1)
@@ -70,8 +75,8 @@
   {:else if store.joining}<Join joining={store.joining} />
   {:else if isNew}<Start />
   {:else if store.phase === 'ready' && store.selected}
-    {#if !tight || store.listing && !store.starting}<Sidebar />{/if}
-    {#if store.starting}<Start />{:else if !tight || !store.listing}<Chat bind:this={chat} chat={store.selected} narrow={over} />{/if}
+    {#if !tight || store.listing && !store.starting}<Sidebar bind:this={list} alone={tight} />{/if}
+    {#if store.starting}<Start />{:else if !tight || !store.listing}<Chat bind:this={chat} chat={store.selected} narrow={store.collapsed ? tight : over} />{/if}
   {/if}
   {#if store.jumping}<Jump />{/if}
   {#if store.helping}<Shortcuts />{/if}

@@ -1,10 +1,11 @@
 import { gist } from './markdown.ts'
-import type { Chat, Member, Message } from './types'
+import type { Chat, Member, Message, Open } from './types'
 
 // How a chat and its members read. The apps say the same in Chat.swift.
 
 export const isMe = (m: { mine?: boolean; agent?: string }) => m.mine === true && !m.agent
 export const isActive = (c: Chat) => c.state === 'active'
+export const canPause = (c: Chat) => isActive(c) && (c.agents_paused === true || c.members.some(m => m.kind === 'agent'))
 export const isUnread = (c: Chat) => isActive(c) && (c.unread > 0 || c.marked_unread === true)
 export const others = (c: Chat) => c.members.filter(m => !isMe(m))
 export const me = (c: Chat) => c.members.find(isMe)
@@ -69,6 +70,23 @@ export function grouped(c: Chat): Member[][] {
   return [...groups, ...alone]
 }
 
+/** The line under a name in Chat Info. An agent under its person doesn't repeat whose it is. */
+export function about(m: Member, nested = false): string {
+  const whose = ownership(m), said = m.kind === 'person' ? [isMe(m) ? 'You' : '', m.invited_by ? `Invited by ${m.invited_by}` : ''] : [nested ? 'Agent' : whose.charAt(0).toUpperCase() + whose.slice(1), m.device_name]
+  return said.filter(s => s).join(' · ')
+}
+/** What removing someone does, naming everyone who shares their place. Nothing where you can't. */
+export function removal(c: Chat, m: Member): string | undefined {
+  if (!isActive(c)) return
+  if (m.mine && m.agent) return `Remove ${m.name}`
+  return m.can_remove ? `Remove ${list(c.members.filter(o => o.seat === m.seat).map(o => o.name))}` : undefined
+}
+export const audience = (l: Open) => l.history === 'seat' ? 'For another device' : l.for_agent ? 'For an agent' : 'For a friend'
+export function terms(l: Open, now: number): string {
+  const from = `From ${l.mine ? 'you' : l.made_by ?? 'someone'}`
+  return l.expires ? `${from}, until ${l.history === 'seat' ? until(l.expires, now) : formats.date.format(l.expires)}` : from
+}
+
 export function list(names: string[]): string { return new Intl.ListFormat('en', { type: 'conjunction' }).format(names) }
 
 const day = (t: number) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }
@@ -77,9 +95,12 @@ const formats = {
   clock: new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }),
   weekday: new Intl.DateTimeFormat(undefined, { weekday: 'long' }),
   date: new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }),
+  then: new Intl.DateTimeFormat(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' }),
   day: new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }),
 }
 export const clock = (t: number) => formats.clock.format(t)
+/** A time to come, with its day unless that is today. */
+export const until = (t: number, now: number) => sameDay(t, now) ? clock(t) : formats.then.format(t)
 export function brief(t: number, now: number): string {
   const n = daysSince(t, now)
   return n <= 0 ? clock(t) : n === 1 ? 'Yesterday' : n <= 6 ? formats.weekday.format(t) : formats.date.format(t)

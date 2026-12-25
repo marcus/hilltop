@@ -8,8 +8,9 @@ const page = 60
 const badLink = 'That isn’t a Hilltop link. Copy the whole link and try again.'
 
 export interface Joining { link: string; invitation?: Invitation; icon?: string; busy?: boolean; problem?: string; used?: boolean }
-/** `on` marks the one that is chosen, where the items are choices. */
-export interface Menu { x: number; y: number; items: { name: string; go: () => void; on?: boolean }[] }
+/** `on` marks what is chosen, `line` sets it apart from the one above, and `items` are a menu of their own. What `alert` marks can't be undone. */
+export interface Item { name: string; go?: () => void; on?: boolean; key?: string; off?: boolean; line?: boolean; items?: Item[]; alert?: boolean }
+export interface Menu { x: number; y: number; items: Item[] }
 /** What someone was reading, and how far down it was. Nothing at the end of the chat. */
 export interface Place { id: string; down: number }
 
@@ -55,6 +56,10 @@ class Store {
   /** The name of a chat that isn't there yet. */
   newTitle = $state('')
   step = $state(0)
+  /** Only the icons of the chats, in the list. */
+  collapsed = $state(false)
+  /** Names given to chats and not saved yet. */
+  names = $state<Record<string, string>>({})
   /** The window is in front, so what is on screen is being read. */
   watching = $state(false)
   now = $state(Date.now())
@@ -94,6 +99,8 @@ class Store {
     this.name = kept?.name ?? ''
     this.newTitle = kept?.newTitle ?? ''
     this.step = kept?.step ?? 0
+    this.collapsed = kept?.collapsed ?? false
+    this.names = kept?.names ?? {}
     this.#icon = kept?.icon ?? ''
     this.selection = kept?.selection
     hilltop.onLook(l => { this.look = l })
@@ -246,20 +253,21 @@ class Store {
 
   show(id: string) {
     this.joining = undefined; this.starting = false; this.jumping = false; this.listing = false; this.#wrong('')
-    if (id !== this.selection) {
-      if (this.selection) this.newFrom.delete(this.selection)
-      this.selection = id
-      this.#visits = [id, ...this.#visits.filter(o => o !== id)]
-      this.#build(id)
-      if (this.places.has(id)) this.#scrolledUp.add(id); else this.#scrolledUp.delete(id)
-      if (!this.messages.has(id)) void this.#read(id)
-      this.#enter()
-      this.#enterThread()
-      this.keep()
-    }
+    if (id !== this.selection) this.#go(id)
     const c = this.selected
     if (c?.marked_unread) void this.#change(['read', id])
     this.#looked()
+  }
+  #go(id: string) {
+    if (this.selection) this.newFrom.delete(this.selection)
+    this.selection = id
+    this.#visits = [id, ...this.#visits.filter(o => o !== id)]
+    this.#build(id)
+    if (this.places.has(id)) this.#scrolledUp.add(id); else this.#scrolledUp.delete(id)
+    if (!this.messages.has(id)) void this.#read(id)
+    this.#enter()
+    this.#enterThread()
+    this.keep()
   }
   /** The line above what is new, from how far this chat was read before now. */
   #enter() {
@@ -354,18 +362,20 @@ class Store {
     this.#scrolledUp.delete(place)
     if (place === this.selection) this.#markRead(); else if (place === this.#openPlace()) this.#markThreadRead()
   }
-  /** The thread came to lie over its chat, or to lie beside it again. */
-  cover(covering: boolean) { if (covering !== this.covering) { this.covering = covering; if (!covering) this.#markRead() } }
+  /** A thread or Chat Info came to lie over the chat, or to lie beside it again. What was said meanwhile is new now. */
+  cover(covering: boolean) { if (covering !== this.covering) { this.covering = covering; if (!covering) this.#enter() } }
   #isLooking(id: string) { return this.watching && this.selection === id && !this.joining && !this.starting && !this.listing }
   #shouldNotify(id: string) { return !this.#isLooking(id) && this.chats.some(c => c.id === id && isUnread(c)) }
   #looked() { if (this.selection && this.#isLooking(this.selection)) { this.#withdraw(this.selection); this.#markRead(); this.#markThreadRead() } }
   #withdraw(id: string) { if (this.#posted.delete(id)) void hilltop.withdraw(id) }
   #told = new Map<string, number>()
+  /** The latest reading on its way. A mark made now waits for it, or it would be taken away again. */
+  #reads?: Promise<void>
   #markRead() {
     const c = this.selected, mine = c && me(c)
-    if (!c || !mine || this.covering && this.thread || this.#scrolledUp.has(c.id) || !this.#isLooking(c.id) || !isActive(c) || !this.messages.has(c.id) || c.head <= mine.read_to || this.#told.get(c.id) === c.head) return
+    if (!c || !mine || this.covering || this.#scrolledUp.has(c.id) || !this.#isLooking(c.id) || !isActive(c) || !this.messages.has(c.id) || c.head <= mine.read_to || this.#told.get(c.id) === c.head) return
     this.#told.set(c.id, c.head)
-    void this.#change(['read', c.id, '--to', String(c.head)])
+    this.#reads = this.#change(['read', c.id, '--to', String(c.head)])
   }
   /** Reading the chat says nothing about its threads, so the open one has a mark of its own. */
   #markThreadRead() {
@@ -381,6 +391,36 @@ class Store {
       const c = await hilltop.run<Chat>(args), shown = this.chats.find(o => o.id === c.id)
       if (!this.#isOlder(c) && !(shown && shown.head > c.head)) this.chats = sorted([...this.chats.filter(o => o.id !== c.id), c])
     } catch { this.#told.delete(place) }
+  }
+
+  // MARK: The chats themselves
+
+  /** Does something to a chat and shows how it is afterwards. */
+  async act(args: string[]): Promise<boolean> {
+    this.#wrong('')
+    try {
+      await this.#reads
+      const c = await hilltop.run<Chat>(args)
+      this.#update(c)
+      if (this.messages.has(c.id)) void this.#read(c.id)
+      return true
+    } catch (e) { this.#wrong(hilltop.problemOf(e).message); return false }
+  }
+  toggle(c: Chat) { void this.act([isUnread(c) ? 'read' : 'unread', c.id]) }
+  wearIcon(id: string, icon: string) { this.#icon = icon; this.keep(); return this.act(['icon', id, icon]) }
+  /** Deletes a chat you're no longer in. Nothing from it stays here, and nothing that was typed. */
+  async forget(id: string) {
+    this.#wrong('')
+    try { await hilltop.run(['forget', id]) } catch (e) { this.#wrong(hilltop.problemOf(e).message); return }
+    this.#withdraw(id)
+    this.chats = this.chats.filter(c => c.id !== id)
+    const from = (place: string) => parts(place)[0] === id
+    for (const kept of [this.messages, this.hasEarlier, this.newFrom, this.also, this.unreadThreads, this.places, this.#scrolledUp, this.#toldNew, this.#told]) for (const place of [...kept.keys()]) if (from(place)) kept.delete(place)
+    for (const kept of [this.drafts, this.threads, this.names]) for (const place of Object.keys(kept)) if (from(place)) delete kept[place]
+    this.built = this.built.filter(o => o !== id); this.#visits = this.#visits.filter(o => o !== id)
+    // You may have gone to another chat meanwhile.
+    if (this.selection === id) { this.selection = undefined; if (this.chats[0]) this.#go(this.chats[0].id) }
+    this.keep()
   }
 
   // MARK: Writing
@@ -500,7 +540,7 @@ class Store {
   async quit() { await this.#save(); await hilltop.quit() }
   #save() {
     clearTimeout(this.#saving)
-    const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), threads: $state.snapshot(this.threads), also: [...this.also], name: this.name, newTitle: this.newTitle || undefined, icon: this.#icon || undefined, step: this.step }
+    const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), threads: $state.snapshot(this.threads), also: [...this.also], name: this.name, newTitle: this.newTitle || undefined, icon: this.#icon || undefined, step: this.step, collapsed: this.collapsed || undefined, names: $state.snapshot(this.names) }
     return hilltop.keep(kept).catch(() => {})
   }
 }
