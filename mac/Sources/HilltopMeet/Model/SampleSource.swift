@@ -35,6 +35,8 @@ public actor SampleSource: ShareSource {
     public func stall(_ id: Attachment.ID) { never.insert(id) }
 
     func fail(with problem: ChatProblem?) { failure = problem }
+    /// Said while this computer was asleep, so nothing tells the app.
+    func missed(_ messages: [Message], in chat: Chat.ID) { talk[chat, default: []] += messages }
     public func offer(_ invitation: Invitation, link: String) { invitations[link] = invitation }
     private var usedLinks: Set<String> = []
     /// Someone joins with it first.

@@ -572,9 +572,8 @@ public final class ChatStore {
                 let lead = thread == nil ? [] : Array(fresh.prefix(1)), page = fresh.dropFirst(lead.count), first = page.compactMap(\.pos).min() ?? 0
                 let since = fresh.count >= Self.page && !returning.contains(place) ? try await sinceReading(place, page, first) : nil
                 let now = (messages[place] ?? []).filter { $0.id != lead.first?.id }
-                // Earlier pages stay, as long as they still meet the newest one. On the way back from far up they don't,
-                // though something just sent or said may already be below them.
-                let meets = !returning.contains(place) && now.contains { ($0.pos ?? -1) >= first }
+                // Earlier pages stay, as long as the newest one begins among them. Something of yours can be further on already, with a gap before it.
+                let meets = now.contains { $0.id == page.first?.id }
                 let earlier = since?.messages ?? (fresh.count >= Self.page && meets ? now.filter { ($0.pos ?? .max) < first } : [])
                 // Words on their way out stay until the command returns them.
                 let freshIDs = Set(lead.map(\.id) + page.map(\.id))
@@ -606,7 +605,7 @@ public final class ChatStore {
     private func sinceReading(_ place: String, _ page: ArraySlice<Message>, _ first: Int64) async throws -> (messages: [Message], more: Bool)? {
         let (id, thread) = Self.parts(place), here = messages[place] ?? []
         guard let reading = readingAt[place]?.message, reading != thread, !page.contains(where: { $0.id == reading }),
-              !here.contains(where: { $0.id == reading }) || !here.contains(where: { $0.id != thread && $0.pos ?? -1 >= first }) else { return nil }
+              !here.contains(where: { $0.id == reading }) || !here.contains(where: { $0.id == page.first?.id }) else { return nil }
         var found: [Message] = [], more = true
         for _ in 0..<5 where more {
             let next = try await source.messages(id, thread: thread, before: found.first?.pos ?? first, limit: Self.page)

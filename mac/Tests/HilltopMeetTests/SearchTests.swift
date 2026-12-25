@@ -75,6 +75,26 @@ import XCTest
         XCTAssertNil(store.searchProblem)
     }
 
+    /// After sleep, one of your own messages can be here before the many that were said ahead of it.
+    func testNothingIsMissingBeforeYourOwnMessage() async throws {
+        let talk = TalkListTests.talk(300); var kart = Sample.kart; kart.head = 300; kart.last = talk.last
+        for reading in [nil, "k120"] {
+            let source = SampleSource(name: "Sam", chats: [kart, Sample.others[0]], messages: ["kart": Array(talk[..<150]), Sample.others[0].id: [Sample.others[0].last!]], now: { Sample.now })
+            let store = ChatStore(source: source); store.now = { Sample.now }; store.isWatching = true; store.restsOnList = true
+            await store.run(); defer { store.stop() }
+            store.selection = "kart"
+            for _ in 0..<2000 where store.messages["kart"]?.last?.id != "k150" { try? await Task.sleep(for: .milliseconds(5)) }
+            await source.missed(Array(talk[150...]), in: "kart"); store.insert(talk[299])
+            store.readingAt["kart"] = reading.map { .init(message: $0, at: 0) }
+            await store.reload("kart")
+            // One that was under way already does it again by itself.
+            for _ in 0..<2000 where store.messages["kart"]?.contains(where: { $0.id == "k299" }) != true { try? await Task.sleep(for: .milliseconds(5)) }
+            let all = store.messages["kart"]?.compactMap(\.pos) ?? []
+            XCTAssertEqual(all, Array((301 - Int64(all.count))...300), "nothing is missing")
+            if let reading { XCTAssertEqual(store.readingAt["kart"]?.message, reading); XCTAssertTrue(store.messages["kart"]!.contains { $0.id == reading }, "what you were reading stays") }
+        }
+    }
+
     /// What is said while you are far back waits below, and your own words take you to the newest.
     func testWritingAndHearingFarBack() async throws {
         let talk = TalkListTests.talk(300); var kart = Sample.kart; kart.head = 300; kart.unread = 2; kart.last = talk.last
