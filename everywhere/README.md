@@ -43,3 +43,7 @@ With `-tags server` the same app is a web page at `WAILS_SERVER_HOST` and `WAILS
 (cd ui && pnpm check && pnpm test)
 go vet . ./look && go test . ./look
 ```
+
+`ui/test/writing.json` says what typing becomes: these keys, that message. The Mac app's tests read the same file (`WritingCasesTests.swift`), so change a rule in both places and its case once.
+
+Try the message box with a real Chinese or Japanese input method after changing `ui/src/lib/box.ts`. No test here does that. The words must land in the line you are on, Enter while choosing must not send, and one Ctrl+Z must go back one step.

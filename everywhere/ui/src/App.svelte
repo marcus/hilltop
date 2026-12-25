@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { placeOf } from './lib/chats'
+  import { canPause, placeOf } from './lib/chats'
   import { copy } from './lib/hilltop'
   import { wear } from './lib/look'
   import { people } from './lib/people.svelte'
@@ -36,7 +36,7 @@
 
   function key(e: KeyboardEvent) {
     if (e.isComposing || (you.open && you.key(e))) return
-    const k = e.key, writing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement
+    const k = e.key, writing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement || (e.target as HTMLElement).isContentEditable
     if (e.ctrlKey && e.shiftKey && !e.altKey && 'ib'.includes(k.toLowerCase())) people.add(k.toLowerCase() === 'i' ? 'invite' : 'agent')
     else if (e.ctrlKey && !e.altKey) {
       if (k === 'k') store.jumping = !store.jumping
@@ -46,6 +46,7 @@
       else if (k === '+' || k === '=') store.resize(1)
       else if (k === '-') store.resize(-1)
       else if (k === '0') store.resize(0)
+      else if (k.toLowerCase() === 'p' && e.shiftKey) { if (store.selected && canPause(store.selected)) void store.pause(store.selected.id, !store.selected.agents_paused) }
       else if (k === ',') you.settings = true
       else if (k === 'q') void store.quit()
       else if (k === '/') store.helping = !store.helping

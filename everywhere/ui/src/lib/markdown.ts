@@ -15,8 +15,8 @@ export type Block =
 /** Thousands of pieces would hold up everyone's app. Beyond this a message is shown as it was written. */
 export const mostPieces = 1000, mostCells = 400
 
-const fenceOf = (line: string) => line.match(/^\s{0,3}(`{3,})[^`]*$/)?.[1]
-const headingOf = (line: string) => line.match(/^#{1,6}\s+(.+?)(?:\s+#+)?\s*$/)?.[1]
+const fenceOf = (line: string) => line.match(/^(`{3,})[^`]*$/)?.[1]
+const headingOf = (line: string) => line.match(/^#{1,6} ([^]+)$/)?.[1]
 function itemOf(line: string): Item | undefined {
   const m = line.match(/^( *)(?:([-*])|(\d+)\.) (.*)$/)
   if (!m) return
@@ -90,14 +90,14 @@ function cells(line: string): string[] {
 }
 
 export interface Span { text: string; bold?: boolean; italic?: boolean; strike?: boolean; code?: boolean; link?: string; mention?: boolean }
-interface Mark { ch: string; n: number; opens: boolean; closes: boolean }
+interface Mark { ch: string; n: number; was: number; opens: boolean; closes: boolean }
 type Token = { span: Span; mark?: undefined } | { mark: Mark; span?: undefined }
 
 const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' }
 const punctuation = /[!-/:-@[-`{-~\p{P}\p{S}]/u
 
 /** The words of a line with their formatting, before mentions and names are looked for. */
-function parse(s: string, link?: string): Span[] {
+export function inline(s: string, link?: string): Span[] {
   const tokens: Token[] = []
   let plain = ''
   const flush = () => { if (plain) tokens.push({ span: { text: plain, link } }); plain = '' }
@@ -135,23 +135,28 @@ function parse(s: string, link?: string): Span[] {
       const m = close > 0 ? s.slice(close + 1).match(/^\(\s*(?:<([^<>\n]*)>|([^\s()]*(?:\([^\s()]*\)[^\s()]*)*))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/) : null
       if (m) {
         flush()
-        const inside = parse(s.slice(at + 1, close), (m[1] ?? m[2]) || undefined)
+        const inside = inline(s.slice(at + 1, close), (m[1] ?? m[2]) || undefined)
         tokens.push(...inside.map(span => ({ span: c === '!' ? { ...span, link: undefined } : span })))
         i = close + 1 + m[0].length; continue
       }
     }
     if (c === '*' || c === '_' || c === '~') {
       const n = rest().match(c === '*' ? /^\*+/ : c === '_' ? /^_+/ : /^~+/)![0].length
-      const before = s[i - 1] ?? ' ', after = s[i + n] ?? ' '
+      // cmark looks past a ~ for what is beside a * or a _.
+      const past = c === '~' ? '' : '~'
+      let b = i - 1, a = i + n
+      while (s[b] === past) b--
+      while (s[a] === past) a++
+      const before = s[b] ?? ' ', after = s[a] ?? ' '
       const space = (x: string) => /\s/.test(x), mark = (x: string) => punctuation.test(x)
       const left = !space(after) && (!mark(after) || space(before) || mark(before)), right = !space(before) && (!mark(before) || space(after) || mark(after))
       flush()
       if (c === '~' && n > 2) tokens.push({ span: { text: s.slice(i, i + n), link } })
-      else tokens.push({ mark: { ch: c, n, opens: left && (c !== '_' || !right || mark(before)), closes: right && (c !== '_' || !left || mark(after)) } })
+      else tokens.push({ mark: { ch: c, n, was: n, opens: left && (c !== '_' || !right || mark(before)), closes: right && (c !== '_' || !left || mark(after)) } })
       i += n; continue
     }
     if (!link && /[hHwW]/.test(c) && !/[\p{L}\p{N}]/u.test(s[i - 1] ?? ' ')) {
-      const m = rest().match(/^(?:https?:\/\/|www\.)[^\s<]+/i)
+      const m = rest().match(/[\s*_~(]/.test(s[i - 1] ?? ' ') ? /^(?:https?:\/\/|www\.)[^\s<]+/i : /^https?:\/\/[^\s<]+/i)
       if (m) {
         // What ends the sentence isn't part of the address, nor a bracket that was opened before it.
         let a = m[0]
@@ -187,21 +192,33 @@ function closing(s: string, at: number): number {
   return -1
 }
 
+/** Pairs the marks the way the apps' reader does, which is cmark. */
 function emphasize(tokens: Token[], link?: string): Span[] {
+  const plain = (from: number, to: number) => { for (let i = from; i <= to; i++) { const m = tokens[i]!.mark; if (m) m.opens = m.closes = false } }
   for (let c = 0; c < tokens.length; c++) {
     const close = tokens[c]!.mark
     if (!close?.closes) continue
     for (let o = c - 1; o >= 0 && close.n > 0; o--) {
       const open = tokens[o]!.mark
       if (!open?.opens || open.ch !== close.ch || !open.n) continue
-      if (close.ch === '~' ? open.n !== close.n : (open.closes || close.opens) && (open.n + close.n) % 3 === 0 && (open.n % 3 || close.n % 3)) continue
-      const use = close.ch === '~' ? close.n : Math.min(2, open.n, close.n), style = close.ch === '~' ? 'strike' : use === 2 ? 'bold' : 'italic'
-      for (let i = o + 1; i < c; i++) {
-        const t = tokens[i]!
-        if (t.span) t.span[style] = true; else if (t.mark.n) { tokens[i] = { span: { text: t.mark.ch.repeat(t.mark.n), link, [style]: true } } }
+      if (close.ch === '~') {
+        // The nearest one is the only one it could go with.
+        if (open.n === close.n) { style(o, c, 'strike'); open.n = close.n = 0 }
+        plain(o, c)
+        break
       }
+      if ((open.closes || close.opens) && (open.was + close.was) % 3 === 0) continue
+      const use = Math.min(2, open.n, close.n)
+      style(o, c, use === 2 ? 'bold' : 'italic')
+      plain(o + 1, c - 1)
       open.n -= use; close.n -= use
       if (open.n) o++
+    }
+  }
+  function style(o: number, c: number, as: 'bold' | 'italic' | 'strike') {
+    for (let i = o + 1; i < c; i++) {
+      const t = tokens[i]!
+      if (t.span) t.span[as] = true; else if (t.mark.n) tokens[i] = { span: { text: t.mark.ch.repeat(t.mark.n), link, [as]: true } }
     }
   }
   const out: Span[] = []
@@ -217,7 +234,7 @@ function emphasize(tokens: Token[], link?: string): Span[] {
 /** The words of a line as they are shown: addresses by their names, and mentions of `names` marked. */
 export function words(text: string, names: string[] = []): Span[] {
   const out: Span[] = []
-  const spans = parse(text)
+  const spans = inline(text)
   for (let i = 0; i < spans.length; i++) {
     const s = spans[i]!
     if (!s.link) { out.push(...mentions(s, names)); continue }

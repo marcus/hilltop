@@ -5,6 +5,7 @@ import type { Chat, Member, Message } from './types'
 
 export const isMe = (m: { mine?: boolean; agent?: string }) => m.mine === true && !m.agent
 export const isActive = (c: Chat) => c.state === 'active'
+export const canPause = (c: Chat) => isActive(c) && (c.agents_paused === true || c.members.some(m => m.kind === 'agent'))
 export const isUnread = (c: Chat) => isActive(c) && (c.unread > 0 || c.marked_unread === true)
 export const others = (c: Chat) => c.members.filter(m => !isMe(m))
 export const me = (c: Chat) => c.members.find(isMe)

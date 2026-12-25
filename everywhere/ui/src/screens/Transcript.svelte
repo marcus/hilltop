@@ -41,7 +41,7 @@
   // Where someone is: at the end, or at a message that stays where it is while things around it change.
   let box = $state<HTMLElement>(), inside = $state<HTMLElement>()
   let atEnd = $state(true), under = $state(false)
-  let gliding = 0
+  let gliding = 0, put = -1
   // WebKit paints several screens' worth of anything that can scroll, which takes twice as long.
   // So a chat only starts to scroll a moment after it's on screen, or when someone turns the wheel.
   let still = $state(true)
@@ -62,7 +62,7 @@
   function settle() {
     if (!box || !shown) return
     const left = store.places.get(place)
-    if (!left) { if (!gliding) box.scrollTop = box.scrollHeight; return }
+    if (!left) { if (!gliding) { box.scrollTop = box.scrollHeight; put = box.scrollTop }; return }
     const row = box.querySelector<HTMLElement>(`[data-id="${left.id}"]`)
     if (row) box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - left.down
   }
@@ -71,6 +71,8 @@
     under = box.scrollTop > 4
     const end = box.scrollHeight - box.scrollTop - box.clientHeight <= 2
     if (gliding && !end) return
+    // Where settle() left it. Nobody went anywhere: something grew before the scrolling was heard of.
+    if (!end && atEnd && !store.places.has(place) && box.scrollTop === put) { settle(); return }
     if (end) store.places.delete(place); else mark()
     if (end !== atEnd) { atEnd = end; store.scrolled(place, end) }
   }
@@ -132,6 +134,13 @@
     if (i < 0) { by = 0; const bottom = box!.getBoundingClientRect().bottom; i = all.findLastIndex(r => r.getBoundingClientRect().top < bottom - 8) }
     if (i + by < 0 && store.hasEarlier.get(place)) { const id = all[0]?.dataset.id; await earlier(); await tick(); all = rows(); i = all.findIndex(r => r.dataset.id === id) }
     go(all[Math.min(Math.max(i + by, 0), all.length - 1)])
+  }
+  /** A page up or down, from the message box. A little of what you saw stays in sight. */
+  export function turn(by: number) {
+    if (!box) return
+    flushSync(() => (still = false))
+    box.scrollTop += by * (box.clientHeight - 96)
+    moved()
   }
   /** The message the keyboard is on, or puts it there. */
   export const on = () => box?.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.id : undefined

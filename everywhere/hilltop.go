@@ -112,6 +112,12 @@ func (h *Hilltop) Open(address string) error {
 // Copy puts words on the clipboard.
 func (h *Hilltop) Copy(text string) bool { return h.app.Clipboard.SetText(text) }
 
+// Pasted is the words on the clipboard.
+func (h *Hilltop) Pasted() string {
+	text, _ := h.app.Clipboard.Text()
+	return text
+}
+
 func profile() string {
 	if dir := os.Getenv("HILLTOP_HOME"); dir != "" {
 		return dir

@@ -8,8 +8,9 @@ const page = 60
 const badLink = 'That isn’t a Hilltop link. Copy the whole link and try again.'
 
 export interface Joining { link: string; invitation?: Invitation; icon?: string; busy?: boolean; problem?: string; used?: boolean }
-/** `on` marks the one that is chosen, where the items are choices. */
-export interface Menu { x: number; y: number; items: { name: string; go: () => void; on?: boolean }[] }
+/** `on` marks what is chosen, `line` sets it apart from the one above, and `items` are a menu of their own. */
+export interface Item { name: string; go?: () => void; on?: boolean; key?: string; off?: boolean; line?: boolean; items?: Item[] }
+export interface Menu { x: number; y: number; items: Item[] }
 /** What someone was reading, and how far down it was. Nothing at the end of the chat. */
 export interface Place { id: string; down: number }
 
@@ -381,6 +382,12 @@ class Store {
       const c = await hilltop.run<Chat>(args), shown = this.chats.find(o => o.id === c.id)
       if (!this.#isOlder(c) && !(shown && shown.head > c.head)) this.chats = sorted([...this.chats.filter(o => o.id !== c.id), c])
     } catch { this.#told.delete(place) }
+  }
+
+  /** In a chat with agents, whoever is in it can let people talk. */
+  async pause(id: string, on: boolean) {
+    this.#wrong('')
+    try { this.#update(await hilltop.run<Chat>([on ? 'pause' : 'resume', id])) } catch (e) { this.#wrong(hilltop.problemOf(e).message) }
   }
 
   // MARK: Writing
