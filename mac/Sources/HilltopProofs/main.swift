@@ -179,6 +179,11 @@ import SwiftUI
 
 @MainActor func render() async throws {
     NSApplication.shared.setActivationPolicy(.prohibited)
+    #if DEBUG
+    if let i = CommandLine.arguments.firstIndex(of: "--moving") {
+        try await moving(to: URL(fileURLWithPath: CommandLine.arguments[1]), only: CommandLine.arguments[(i + 1)...].filter { !$0.hasPrefix("--") }); exit(0)
+    }
+    #endif
     let valley = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--valley"
     let people = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--members"
     let pausing = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--paused"

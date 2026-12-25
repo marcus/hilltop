@@ -32,7 +32,7 @@ enum Scenes {
         case "grouping-info": source = groupingInfo()
         case "full-list": source = SampleSource(name: "Sam", chats: [Sample.kart] + (0..<4).flatMap { n in Sample.others.map { var c = $0; c.id += "-\(n)"; return c } })
         case "failed": source = SampleSource(shut: ChatProblem(code: "failed", message: "Your chats couldn’t be opened."))
-        default: source = Sample.source(fresh: scene == "empty" || scene == "tweet")
+        default: source = Sample.source(fresh: ["empty", "tweet", "moving-first"].contains(scene))
         }
         let store = ChatStore(source: source)
         store.now = { Sample.now }
@@ -169,6 +169,32 @@ enum Scenes {
                 try? await Task.sleep(for: .seconds(6)); try? await source.say("The new skid marks are in.", as: finch, in: "kart")
                 while store.atBottom { try? await Task.sleep(for: .milliseconds(50)) }
                 try? await Task.sleep(for: .seconds(4)); try? await source.expect(replyFrom: juniper, in: "kart", until: after(6))
+            case "moving":
+                // All that moves in a chat, two seconds apart: you send, Finch answers, you react, Robin does too, both take it back, you send three, and pause agents.
+                let finch = Sample.room.first { $0.name == "Finch" }!, robin = Sample.room.first { $0.name == "Robin" }!
+                func rest(_ seconds: Double = 2) async { try? await Task.sleep(for: .seconds(seconds)) }
+                @MainActor func write(_ words: String) async { store.keep.drafts["kart"] = words; await rest(0.06); await store.send() }
+                store.show("kart"); store.keep.drafts["kart"] = "The corner is in.\nTry it tonight?"; await rest(4); await store.send()
+                await rest(); try? await source.expect(replyFrom: finch, in: "kart")
+                await rest(); try? await source.say("Both corners hold now. I ran each of them twenty times, and the kart stays on the line at full speed.", as: finch, in: "kart")
+                guard let last = store.newest else { return }
+                await rest(); store.react("🎉", to: last)
+                await rest(); _ = try? await source.react("🎉", to: last.id, in: "kart", as: robin)
+                await rest(); store.react("🎉", to: last, remove: true); _ = try? await source.react("🎉", to: last.id, in: "kart", as: robin, remove: true)
+                await rest(); for words in ["One.", "And two.", "That makes three."] { await write(words); await rest(0.06) }
+                await rest(); store.setPaused("kart", true)
+                await rest(); store.keep.drafts["kart"] = "T"
+            case "moving-first":
+                store.show("editor"); store.keep.drafts["editor"] = "Shall we make the editor first?"; try? await Task.sleep(for: .seconds(4)); await store.send()
+            case "moving-elsewhere":
+                // You send a picture, a paragraph and more than the box shows, then a reply in a thread, where Finch answers.
+                let finch = Sample.room.first { $0.name == "Finch" }!
+                func rest(_ seconds: Double = 2) async { try? await Task.sleep(for: .seconds(seconds)) }
+                store.show("kart"); store.attach([Incoming.file(art.corner.url)]); await store.attached(); store.keep.drafts["kart"] = "The corner from above."; await rest(4); await store.send()
+                await rest(); for times in [4, 9] { store.keep.drafts["kart"] = String(repeating: "Raise the grip to 0.7 and the kart holds the line. ", count: times); await rest(); await store.send(); await rest() }
+                store.openThread("k1"); store.keep.drafts["kart/k1"] = "The corner is in. Try it tonight?"; await rest(3); await store.send(in: "k1")
+                await rest(); try? await source.expect(replyFrom: finch, in: "kart", thread: "k1")
+                await rest(); try? await source.say("Both corners hold now.", as: finch, in: "kart", replyingTo: "k1")
             case "reactions", "reactions-many", "reactions-waiting", "reactions-thread":
                 await reacted(source, many: scene == "reactions-many", waiting: scene == "reactions-waiting")
                 await store.load(); store.show("kart"); if scene == "reactions-thread" { store.openThread("k1") }

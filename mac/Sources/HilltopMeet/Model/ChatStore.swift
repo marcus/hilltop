@@ -188,7 +188,24 @@ public final class ChatStore {
     private var iconsAsked: Set<String> = []
     // Only live arrivals get a timestamp. Keep it across the handoff from
     // a local placeholder to the command's answer, never across chat switches.
-    @ObservationIgnored private(set) var arrival: (id: Message.ID, at: ContinuousClock.Instant)?
+    @ObservationIgnored private(set) var arrival: Arrival?
+    /// A message that has just come, and from where.
+    struct Arrival: Equatable {
+        enum From: Equatable {
+            case someone
+            /// The three dots that said it was coming.
+            case dots
+            /// The message box of this place, where you wrote it.
+            case box(String)
+        }
+        let id: Message.ID, at: ContinuousClock.Instant
+        var from = From.someone
+    }
+    @ObservationIgnored var thrown: Thrown?
+    /// Where the last line of what you write ends in each message box, in the window. Your words set off from there.
+    @ObservationIgnored var writtenAt: [String: CGPoint] = [:]
+    /// The same for the icon and the three dots of a reply on its way.
+    @ObservationIgnored var dotsAt: [String: DotsPlace] = [:]
     @ObservationIgnored private var lastDelivery: ContinuousClock.Instant?
     nonisolated static let page = 100
 
@@ -464,8 +481,8 @@ public final class ChatStore {
         let time = ContinuousClock.now
         defer { lastDelivery = time }
         // Don't replay a burst of messages while catching up.
-        if m.from?.isMe != true, let lastDelivery, lastDelivery.duration(to: time) < .milliseconds(200) { return }
-        arrival = (m.id, time)
+        if let lastDelivery, lastDelivery.duration(to: time) < .milliseconds(200) { return }
+        arrival = Arrival(id: m.id, at: time)
     }
 
     func remove(_ m: Message) {
@@ -483,7 +500,7 @@ public final class ChatStore {
         if m.showsInChat { insert(m, in: m.chat) }
         if m.isTalk { insert(m, in: Self.place(m.chat, m.threadID)) }
         // The icon and name are on screen already, so they don’t fade in once more.
-        if expected, arrival?.id == m.id { arrival = nil }
+        if expected, arrival?.id == m.id { arrival?.from = .dots }
     }
     private func insert(_ m: Message, in place: String) {
         // What isn't loaded is read whole when it is opened.
@@ -497,7 +514,7 @@ public final class ChatStore {
         } else {
             // It comes with the rest, once you get there.
             if hasLater[place] == true { return }
-            if m.from?.isMe != true { received(m, in: place) }
+            received(m, in: place)
             // Streamed entries normally arrive in order. Only sort if a
             // pending message or an older entry could change that order.
             if let pos = m.pos, let last = list.last?.pos, pos > last {
@@ -867,11 +884,11 @@ public final class ChatStore {
                                   replyTo: quoted.map { .init(id: $0.id, from: $0.from?.label, seat: $0.from?.seat, agent: $0.from?.agent, excerpt: $0.gist) }, thread: thread, inChat: thread == nil || also, pending: true,
                                   files: carried.isEmpty ? nil : carried.map(\.attachment), summary: Message.summary(carried.map(\.attachment)), local: true)
         for place in places {
-            received(placeholder, in: place)
             messages[place, default: []].append(placeholder)
             newFrom[place] = nil
             if hasLater[place] == true { Task { await toNewest(place) } }
         }
+        if selection == chat.id { arrival = Arrival(id: id, at: .now, from: carried.isEmpty ? .box(place) : .someone); lastDelivery = .now }
         sends[place, default: 0] += 1
         keep.drafts[place] = nil; keep.files[place] = nil; keep.alsoToChat.remove(place)
         do {

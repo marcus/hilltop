@@ -24,7 +24,7 @@ import SwiftUI
     try await shoot("several-largest-text", NSSize(width: 1728, height: 1117), text: .accessibility5)
     try await shoot("pointer", over: "k4")
     try await shoot("pointer-over-code", NSSize(width: 980, height: 1000), over: "k2")
-    try await HilltopProofs.shoot(QuickReactions { _ in }.background(Color(nsColor: .windowBackgroundColor)).modifier(Themed()), "quick-row", to: out, size: NSSize(width: 244, height: 52))
+    try await HilltopProofs.shoot(QuickReactions { _, _ in }.background(Color(nsColor: .windowBackgroundColor)).modifier(Themed()), "quick-row", to: out, size: NSSize(width: 244, height: 52))
     s.openThread("k1")
     try await shoot("thread")
     try await shoot("thread-minimum", small, over: "k7")

@@ -49,11 +49,19 @@ extension String {
     var chosenEmoji: String? { isOneEmoji ? self : nil }
 }
 
+/// An emoji you have just picked, and where it was in the window. It goes from there to its place.
+struct Thrown: Equatable {
+    let message: Message.ID, thread: Message.ID?, emoji: String, from: CGPoint, at = ContinuousClock.now
+    /// The command answers in a moment. After a longer wait nobody remembers where it was.
+    func isFor(_ message: Message.ID, _ thread: Message.ID?, _ emoji: String) -> Bool { self.message == message && self.thread == thread && self.emoji == emoji && at.duration(to: .now) < .milliseconds(600) }
+}
+
 extension ChatStore {
     /// Puts an emoji on a message as you, or takes yours off. What goes wrong shows where you did it.
-    func react(_ emoji: String, to message: Message, in thread: Message.ID? = nil, remove: Bool = false) {
+    func react(_ emoji: String, to message: Message, in thread: Message.ID? = nil, remove: Bool = false, from: CGPoint? = nil) {
         guard let chat = chats.first(where: { $0.id == message.chat }), message.canReact(in: chat) else { return }
         problem = nil
+        thrown = from.map { Thrown(message: message.id, thread: thread, emoji: emoji, from: $0) }
         // One after another, so that the last answer is the latest.
         let before = reacting
         reacting = Task {

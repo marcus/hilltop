@@ -6,7 +6,11 @@ import UIKit
 struct GrowingText: UIViewRepresentable {
     static let inset: CGFloat = 12
     /// Reaches the text view from the buttons around it.
-    @MainActor final class Box { weak var view: WritingView? }
+    @MainActor final class Box {
+        weak var view: WritingView?
+        /// As tall as it gets. There may be more words then than it shows.
+        fileprivate(set) var most = CGFloat.infinity
+    }
     @Binding var text: String
     /// The words as they are now. While SwiftUI updates the view, `text` can be older.
     var now: () -> String
@@ -68,7 +72,8 @@ struct GrowingText: UIViewRepresentable {
         let short = (view.window?.bounds.height ?? .infinity) < 700
         let lines: CGFloat = onItsSide ? (large || hasRow ? 1 : 3) : large ? (short ? 2 : 3) : 7
         let wanted = ceil(view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
-        return CGSize(width: width, height: min(wanted, line * lines + Self.inset * 2))
+        box.most = line * lines + Self.inset * 2
+        return CGSize(width: width, height: min(wanted, box.most))
     }
 
     @MainActor final class Coordinator {

@@ -7,6 +7,7 @@ struct PhoneMessage: View {
     @Environment(\.motion) private var motion
     @Environment(\.dynamicTypeSize) private var type
     @Environment(ChatStore.self) private var store: ChatStore?
+    @Environment(\.coming) private var coming
     @State private var selecting = false
     let chat: Chat, message: Message
     var now = Date()
@@ -25,14 +26,14 @@ struct PhoneMessage: View {
             // Very large text needs the whole width, so the icon moves up beside the name.
             if type.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 6) {
-                    if !continues { HStack(alignment: .top, spacing: Self.gutter) { face; VStack(alignment: .leading, spacing: 2) { name; ViewThatFits(in: .horizontal) { HStack(spacing: 8) { whose; time }.lineLimit(1); VStack(alignment: .leading, spacing: 2) { whose; time } } } } }
+                    if !continues { HStack(alignment: .top, spacing: Self.gutter) { face; VStack(alignment: .leading, spacing: 2) { name; ViewThatFits(in: .horizontal) { HStack(spacing: 8) { whose; time }.lineLimit(1); VStack(alignment: .leading, spacing: 2) { whose; time } } } }.modifier(ComesIn(.byline, coming)) }
                     words
                 }
             } else {
                 HStack(alignment: .top, spacing: Self.gutter) {
-                    if continues { Color.clear.frame(width: icon, height: 1) } else { face }
+                    if continues { Color.clear.frame(width: icon, height: 1) } else { face.modifier(ComesIn(.byline, coming)) }
                     VStack(alignment: .leading, spacing: 2) {
-                        if !continues { HStack(alignment: .firstTextBaseline, spacing: 6) { name; whose.layoutPriority(-1); time.fixedSize() }.lineLimit(1) }
+                        if !continues { HStack(alignment: .firstTextBaseline, spacing: 6) { name; whose.layoutPriority(-1); time.fixedSize() }.lineLimit(1).modifier(ComesIn(.byline, coming)) }
                         words
                     }
                 }
@@ -40,6 +41,7 @@ struct PhoneMessage: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(motion.quick, value: message.pending == true)
+        .animation(motion.slide, value: message.reactions)
         .contentShape(Rectangle()).contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12, style: .continuous))
         .gesture(TapGesture().onEnded { onOpen?() }, isEnabled: onOpen != nil)
         .contextMenu {
@@ -105,7 +107,7 @@ struct PhoneMessage: View {
     private var words: some View {
         VStack(alignment: .leading, spacing: 4) {
             if !inThread, let quoted = message.replyTo { quote(quoted) }
-            if !message.text.isEmpty { PhoneText(text: message.text, names: Array(Set((message.mentions ?? []).map(\.name) + chat.members.map(\.name)))) }
+            if !message.text.isEmpty { PhoneText(text: message.text, names: Array(Set((message.mentions ?? []).map(\.name) + chat.members.map(\.name)))).modifier(ComesIn(.words, coming)) }
             if message.files != nil { MessageFiles(message: message) }
             Outcome(message: message)
             ReactionPills(chat: chat, message: message, thread: thread)

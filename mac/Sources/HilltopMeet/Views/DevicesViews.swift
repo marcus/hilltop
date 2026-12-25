@@ -567,10 +567,10 @@ public struct AddDeviceSheet: View {
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 12) {
-                        Button(copied ? "Copied" : "Copy Pairing Link") {
+                        Button {
                             Clipboard.copy(session.url)
                             copied = true
-                        }
+                        } label: { Text("Copy Pairing Link").hidden().overlay { Text(copied ? "Copied" : "Copy Pairing Link") } }
                         .buttonStyle(ActionButton(primary: false))
                         Button("Done") {
                             store.cancelPairing()

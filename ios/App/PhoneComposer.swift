@@ -54,8 +54,13 @@ struct PhoneComposer: View {
                                 theme: theme, writing: writing, box: box, onSend: send, onPaste: paste,
                                 onFocus: focused, onLink: { link = $0 })
                         .overlay(alignment: .topLeading) {
-                            if text.wrappedValue.isEmpty, !writing.inBlock { Text(label).foregroundStyle(Color(theme.secondary)).padding(.top, GrowingText.inset).allowsHitTesting(false).accessibilityHidden(true) }
+                            if text.wrappedValue.isEmpty, !writing.inBlock { Text(label).foregroundStyle(Color(theme.secondary)).padding(.top, GrowingText.inset).allowsHitTesting(false).accessibilityHidden(true)
+                                .transition(.asymmetric(insertion: .opacity, removal: .identity)) }
                         }
+                        // Once the words that were there are on their way.
+                        .animation(motion.quick?.delay(0.08), value: store.sends[place])
+                        // A box that shows only some of the words is no place for all of them to come from.
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { f in store.writtenAt[place] = f.height > box.most - 1 ? nil : CGPoint(x: f.minX, y: f.maxY - GrowingText.inset) }
                         .padding(.leading, inOneRow ? 0 : 16).padding(.trailing, inOneRow ? 4 : 16)
                     if inOneRow {
                         if isWriting, tall == .compact {
@@ -97,8 +102,7 @@ struct PhoneComposer: View {
 
     private var sendButton: some View {
         Button(action: send) {
-            Image(systemName: "arrow.up").font(.toolSymbol).dynamicTypeSize(...DynamicTypeSize.large).foregroundStyle(Color(isEmpty ? theme.secondary : theme.onButton))
-                .frame(width: 34, height: 34).background(Color(isEmpty ? theme.control : theme.button), in: Circle())
+            SendArrow(ready: !isEmpty, size: 34).font(.toolSymbol).dynamicTypeSize(...DynamicTypeSize.large)
                 .frame(width: 46, height: 46).contentShape(Rectangle())
         }
         .buttonStyle(PressFeedback()).disabled(isEmpty).accessibilityLabel("Send")
