@@ -92,7 +92,7 @@ class Store {
     hilltop.onHeard(e => this.#hear(e))
     hilltop.onOpen(id => this.#openNotified(id))
     hilltop.onLink(l => void this.open(l))
-    const watch = () => { this.watching = front && document.hasFocus() && !document.hidden; if (this.watching) { this.now = Date.now(); this.#looked() } }
+    const watch = () => { const was = this.watching; this.watching = front && document.hasFocus() && !document.hidden; if (this.watching) { this.now = Date.now(); if (!was) this.#missed(); this.#looked() } }
     addEventListener('focus', watch); addEventListener('blur', watch); document.addEventListener('visibilitychange', watch); hilltop.onFront(f => { front = f; watch() }); watch()
     addEventListener('pagehide', () => this.#save())
     setInterval(() => { if (new Date(this.now).getDate() !== new Date().getDate()) this.now = Date.now() }, 30_000)
@@ -258,6 +258,14 @@ class Store {
     const c = this.selected, mine = c && me(c)
     if (c && mine && isActive(c) && c.unread > 0) this.#setLine(c.id, mine.read_to)
     this.#markRead()
+  }
+  /** You're back. What was said in the open chat and thread in the meantime starts below a line. Call it before that counts as read. */
+  #missed() {
+    const c = this.selected, mine = c && me(c), place = this.#openPlace()
+    if (!c || !mine || !isActive(c) || this.phase !== 'ready') return
+    if (c.unread > 0) this.#setLine(c.id, mine.read_to)
+    const replies = place ? this.messages.get(place)?.[0]?.replies : undefined
+    if (place && replies?.unread) this.#setLine(place, replies.read_to)
   }
   /** What is unread in a chat may all be in its threads. Then the chat has no line. */
   #setLine(place: string, from?: number) {
@@ -467,10 +475,12 @@ class Store {
 
   resize(by: -1 | 0 | 1) { this.step = by ? Math.min(Math.max(this.step + by, -3), 8) : 0; this.keep() }
   keep() { clearTimeout(this.#saving); this.#saving = window.setTimeout(() => this.#save(), 300) }
+  /** Quits once what was typed is safe. */
+  async quit() { await this.#save(); await hilltop.quit() }
   #save() {
     clearTimeout(this.#saving)
     const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), threads: $state.snapshot(this.threads), also: [...this.also], name: this.name, icon: this.#icon || undefined, step: this.step }
-    void hilltop.keep(kept)
+    return hilltop.keep(kept).catch(() => {})
   }
 }
 

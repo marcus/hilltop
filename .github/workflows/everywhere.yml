@@ -37,7 +37,7 @@ jobs:
           pnpm check
           pnpm test
           pnpm build
-      - run: go vet . ./look && go test ./look
+      - run: go vet . ./look && go test . ./look
       - run: go build -tags measure -o "$RUNNER_TEMP/hilltop-measure" .
       - name: Build what the Arch package holds, the way it does
         if: runner.os == 'Linux'

@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/marcus/hilltop/everywhere/look"
@@ -94,11 +95,14 @@ func behind(l look.Look) application.RGBA {
 	return application.NewRGB(r, g, b)
 }
 
+var wrapped = regexp.MustCompile(`^hilltop:/*(https?):/+`)
+
 // linkIn finds an invitation among the words Hilltop was started with. The
 // join page wraps it in hilltop: so that this app gets it and not a browser.
+// Some launchers tidy that into hilltop:///https:/ on the way.
 func linkIn(args []string) string {
 	for _, a := range args {
-		a = strings.TrimPrefix(a, "hilltop:")
+		a = wrapped.ReplaceAllString(a, "$1://")
 		if u, err := url.Parse(a); err == nil && (u.Scheme == "https" || u.Scheme == "http") && strings.Contains(u.Path, "/join") {
 			return a
 		}

@@ -157,6 +157,12 @@ func (h *Hilltop) Keep(kept string) error {
 	return err
 }
 
+// Quit ends the app, which also takes it out of the bar.
+func (h *Hilltop) Quit() {
+	h.leaving.Store(true)
+	h.app.Quit()
+}
+
 // ServiceShutdown lets go of the profile before the app ends.
 func (h *Hilltop) ServiceShutdown() error {
 	if h.stop != nil {

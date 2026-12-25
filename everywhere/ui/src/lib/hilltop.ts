@@ -36,6 +36,7 @@ export async function run<T>(args: string[], input = ''): Promise<T> {
 
 export const begin = () => ask<{ look: Look; kept: Partial<Kept> | null; link: string; front: boolean }>('Begin')
 export const keep = (kept: Kept) => ask<void>('Keep', JSON.stringify(kept))
+export const quit = () => ask<void>('Quit')
 export const openLink = (address: string) => ask<void>('Open', address)
 export const copy = (text: string) => ask<boolean>('Copy', text)
 export const notify = (chat: string, title: string, text: string) => ask<void>('Notify', chat, title, text)

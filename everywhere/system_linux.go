@@ -53,7 +53,7 @@ func (h *Hilltop) tray(come func()) {
 	menu := h.app.NewMenu()
 	menu.Add("Open Hilltop").OnClick(func(*application.Context) { come() })
 	menu.AddSeparator()
-	menu.Add("Quit Hilltop").OnClick(func(*application.Context) { h.leaving.Store(true); h.app.Quit() })
+	menu.Add("Quit Hilltop").OnClick(func(*application.Context) { h.Quit() })
 	t := h.app.SystemTray.New()
 	t.SetIcon(icon).SetMenu(menu).OnClick(come)
 	t.SetLabel("Hilltop")

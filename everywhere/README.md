@@ -41,5 +41,5 @@ With `-tags server` the same app is a web page at `WAILS_SERVER_HOST` and `WAILS
 
 ```sh
 (cd ui && pnpm check && pnpm test)
-go vet . ./look && go test ./look
+go vet . ./look && go test . ./look
 ```

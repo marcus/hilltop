@@ -12,6 +12,7 @@
     { name: 'Make Text Smaller', keys: 'Ctrl −', go: () => store.resize(-1) },
     { name: 'Actual Size', keys: 'Ctrl 0', go: () => store.resize(0) },
     { name: 'Keyboard Shortcuts', keys: 'Ctrl /', go: () => (store.helping = true) },
+    { name: 'Quit Hilltop', keys: 'Ctrl Q', go: () => void store.quit() },
   ]
   const found = $derived.by(() => {
     const t = typed.trim().toLowerCase()

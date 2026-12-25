@@ -34,6 +34,7 @@
       else if (k === '+' || k === '=') store.resize(1)
       else if (k === '-') store.resize(-1)
       else if (k === '0') store.resize(0)
+      else if (k === 'q') void store.quit()
       else if (k === '/') store.helping = !store.helping
       else return
     } else if (e.altKey && (k === 'ArrowDown' || k === 'ArrowUp')) store.move(k === 'ArrowDown' ? 1 : -1)
