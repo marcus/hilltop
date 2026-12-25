@@ -46,7 +46,7 @@
   onDestroy(() => { store.built = []; info.close() })
 
   // The keyboard reads the thread when it's in there, or when there is one and it's nowhere else.
-  let came: { chat: string; message: string } | undefined
+  let came: { chat: string; message: string; asked: number } | undefined
   const here = () => informed && narrow ? undefined : talkOf && (narrow || !transcript?.on()) ? talkOf : transcript
   /** Puts the keyboard in the message box. After a thread, back on the message it was opened from. */
   export function write() {
@@ -54,7 +54,7 @@
     if (informed && narrow) { about?.focus(); return }
     const back = came
     came = undefined
-    if (back?.chat === chat.id) transcript?.to(back.message); else composer?.focus()
+    if (back?.chat === chat.id && back.asked === store.asked) transcript?.to(back.message); else composer?.focus()
   }
   export const step = (by: number) => here()?.step(by)
   export const edge = (last: boolean) => here()?.edge(last)
@@ -63,8 +63,8 @@
     if (thread && !transcript?.on()) { write(); return }
     const message = transcript?.on(), m = store.messages.get(chat.id)?.find(m => m.id === message)
     if (!m || m.pos === undefined || !isTalk(m)) return
-    came = { chat: chat.id, message: m.id }
     store.openThread(threadOf(m))
+    came = { chat: chat.id, message: m.id, asked: store.asked }
   }
   /** Ctrl R, from anywhere: the newest thread or message, then the one before it each time. */
   export function previous() {

@@ -4,7 +4,7 @@ One app around the same client that the Mac and iPhone apps use. [The plan](../d
 
 | | |
 |---|---|
-| `main.go`, `hilltop.go`, `notices.go` | The window, what the screens can ask for, and notifications |
+| `main.go`, `hilltop.go`, `notices.go` | The window, what the screens can ask for, and notifications with **Reply** |
 | `system_linux.go`, `system_other.go` | The icon in the bar, where there is one |
 | `sound_linux.go`, `sounds/` | The sound of a notification. Hilltop plays it, because few notification services on Linux do, and not while Omarchy has been told not to disturb |
 | `look/` | Omarchy's theme and window corners, turned into the names in `Theme.swift` |
@@ -38,6 +38,8 @@ python3 scripts/sample.py /tmp/kart stop
 `HILLTOP_THEME` names a folder with `theme/colors.toml` and `theme.name` in it, and `HILLTOP_CORNERS` a number, to see a theme on any computer.
 
 **Open at Login** in Settings writes a file in `~/.config/autostart` that starts Hilltop with `--in-bar`: it listens, and there is no window until you open it. Set `XDG_CONFIG_HOME` to a folder of your own when you try it.
+
+To try notifications, run Omarchy's own service on a display and bus of your own: copy `/usr/share/omarchy/shell`, let its `shell.qml` hold nothing but `plugins/notifications`, and start it with `quickshell -p` and another `HOME`. Then `quickshell ipc -p FOLDER call notifications invokeAction 1` presses **Reply**. It has no field to write in, reads the body as markup, and leaves a card up for its eight seconds even after Hilltop has taken it back.
 
 With `-tags server` the same app is a web page at `WAILS_SERVER_HOST` and `WAILS_SERVER_PORT`, for a browser that takes pictures. With `-tags measure` it runs the script named in `HILLTOP_SCRIPT` in the real window. `scripts/switching.js` times switching chats, which has to stay under 33 ms.
 

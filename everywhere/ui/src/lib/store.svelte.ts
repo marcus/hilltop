@@ -46,7 +46,7 @@ class Store {
   problemThread = $state<string>()
   /** The thread open in each chat. */
   threads = $state<Record<string, string>>({})
-  /** Goes up each time a thread is asked for, so that its message box takes the keyboard. */
+  /** Goes up each time you ask for a thread, or press a notification, so that the message box there takes the keyboard. */
   asked = $state(0)
   /** A narrow window shows the thread over its chat, so nobody is reading the chat. */
   covering = $state(false)
@@ -98,8 +98,10 @@ class Store {
   #icon = ''
   #profile = $state.raw({ name: '', icon: '' })
   #scrolledUp = new Set<string>()
-  /** The notification of each chat, with the thread it was about. */
-  #posted = new Map<string, string | undefined>()
+  /** The chats with a notification. */
+  #posted = new Set<string>()
+  /** One after another. Otherwise one could still come after it was taken away, or two for one chat. */
+  #notices = Promise.resolve()
   /** A thread on its way to the screen, and how far the command has said what is new in each. Nothing beyond that counts as read. */
   #entering?: string
   #toldNew = new Map<string, number>()
@@ -128,7 +130,7 @@ class Store {
     this.selection = kept?.selection
     hilltop.onLook(l => { this.system = l })
     hilltop.onHeard(e => this.#hear(e))
-    hilltop.onOpen(id => this.#openNotified(id))
+    hilltop.onOpen(to => this.#openNotified(to.chat, to.thread))
     hilltop.onLink(l => void this.open(l))
     const watch = () => { const was = this.watching; this.watching = front && document.hasFocus() && !document.hidden; if (this.watching) { this.now = Date.now(); if (!was) this.#missed(); this.#looked() } }
     addEventListener('focus', watch); addEventListener('blur', watch); document.addEventListener('visibilitychange', watch); hilltop.onFront(f => { front = f; watch() }); watch()
@@ -144,6 +146,8 @@ class Store {
     try {
       const [, chats] = await Promise.all([this.#fetchProfile(), hilltop.run<Chat[]>(['chats', '--local'])])
       this.chats = sorted(chats)
+      // Read on another device while this one wasn't connected.
+      for (const id of this.#posted) if (!chats.some(c => c.id === id && isUnread(c))) this.#withdraw(id)
       if (!chats.some(c => c.id === this.selection)) this.selection = this.chats[0]?.id
       if (this.selection) await this.#read(this.selection)
       this.phase = 'ready'
@@ -223,12 +227,15 @@ class Store {
       case 'wake': {
         const w = e.wake, id = e.chat
         const said = w?.messages ?? []
-        if (!w || !id || !said.length || !this.#shouldNotify(id)) break
+        if (!w || !id || !said.length) break
         const last = said.slice(-3).map(m => m.from ? `${m.from.name}: ${says(m)}` : says(m))
-        // One sound until you look.
-        const sound = this.#posted.has(id) || this.sound === 'none' ? '' : this.sound
-        this.#posted.set(id, w.thread)
-        void hilltop.notify(id, w.title, [...(said.length > 3 ? [`${said.length - 3} earlier`] : []), ...last].join('\n'), sound)
+        this.#notice(async () => {
+          if (!this.#shouldNotify(id)) return
+          // One sound until you look.
+          const sound = this.#posted.has(id) || this.sound === 'none' ? '' : this.sound
+          this.#posted.add(id)
+          await hilltop.notify(id, w.thread ?? '', w.title, [...(said.length > 3 ? [`${said.length - 3} earlier`] : []), ...last].join('\n'), sound)
+        })
         break
       }
     }
@@ -357,14 +364,14 @@ class Store {
     if (first && !this.messages.has(place)) this.messages.set(place, [first])
     void this.#read(place)
   }
-  /** From a notification, to the chat or the thread it was about. */
-  #openNotified(id: string) {
+  /** From a notification, to the chat or the thread it was about, ready for an answer. */
+  #openNotified(id: string, thread?: string) {
     if (!this.chats.some(c => c.id === id)) return
-    const thread = this.#posted.get(id)
+    this.helping = false; this.menu = undefined
     // You asked for what was just said, and not for where you were.
     if (id !== this.selection) this.places.delete(id)
     this.show(id)
-    if (thread) this.openThread(thread); else this.closeThread()
+    if (thread) this.openThread(thread); else { this.closeThread(); this.asked++ }
   }
 
   #near() { const i = this.chats.findIndex(c => c.id === this.selection); return [1, -1, 2, -2].flatMap(by => this.chats[i + by]?.id ?? []) }
@@ -400,7 +407,8 @@ class Store {
   #isLooking(id: string) { return this.watching && this.selection === id && !this.joining && !this.starting && !this.listing }
   #shouldNotify(id: string) { return !this.#isLooking(id) && this.chats.some(c => c.id === id && isUnread(c)) }
   #looked() { if (this.selection && this.#isLooking(this.selection)) { this.#withdraw(this.selection); this.#markRead(); this.#markThreadRead() } }
-  #withdraw(id: string) { if (this.#posted.delete(id)) void hilltop.withdraw(id) }
+  #withdraw(id: string) { this.#notice(async () => { if (this.#posted.delete(id)) await hilltop.withdraw(id) }) }
+  #notice(what: () => Promise<void>) { this.#notices = this.#notices.then(what).catch(() => {}) }
   #told = new Map<string, number>()
   /** The latest reading on its way. A mark made now waits for it, or it would be taken away again. */
   #reads?: Promise<void>
@@ -584,7 +592,7 @@ class Store {
 
   /** This computer was signed out, and the command has deleted the chats. Nothing from them stays, and nothing that was typed. */
   async clear() {
-    for (const id of [...this.#posted.keys()]) this.#withdraw(id)
+    for (const id of this.#posted) this.#withdraw(id)
     this.chats = []; this.selection = undefined; this.threads = {}; this.drafts = {}; this.names = {}; this.name = ''; this.#profile = { name: '', icon: '' }
     for (const kept of [this.messages, this.hasEarlier, this.newFrom, this.offline, this.also, this.unreadThreads, this.opened, this.places, this.#scrolledUp, this.#toldNew, this.#told]) kept.clear()
     this.joining = undefined; this.arriving = undefined; this.starting = false; this.newTitle = ''; this.myName = undefined; this.#icon = ''; this.menu = undefined; this.jumping = false; this.listing = false; this.covering = false
