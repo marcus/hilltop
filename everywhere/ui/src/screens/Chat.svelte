@@ -1,15 +1,18 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte'
+  import { onDestroy, tick } from 'svelte'
   import { canReact, isActive, isTalk, placeOf, threadOf } from '../lib/chats'
   import { showChoices, type Asked } from '../lib/choices'
+  import { info } from '../lib/info.svelte'
   import { isEmpty, people } from '../lib/people.svelte'
   import { reactions } from '../lib/reactions.svelte'
   import { store } from '../lib/store.svelte'
   import type { Chat } from '../lib/types'
   import Add from './Add.svelte'
   import Composer from './Composer.svelte'
+  import Ended from './Ended.svelte'
   import Glyph from './Glyph.svelte'
   import HeaderFaces from './HeaderFaces.svelte'
+  import Info from './Info.svelte'
   import JustYou from './JustYou.svelte'
   import ThreadEdge from './ThreadEdge.svelte'
   import Transcript from './Transcript.svelte'
@@ -18,7 +21,15 @@
   const transcripts = $state<Record<string, Transcript | undefined>>({}), transcript = $derived(transcripts[chat.id])
   let composer = $state<Composer>(), replying = $state<Composer>(), close = $state<HTMLElement>()
   const thread = $derived(store.thread), beside = $derived(!!thread && !narrow), talkOf = $derived(thread ? transcripts[placeOf(chat.id, thread)] : undefined)
-  $effect(() => store.cover(!!thread && narrow))
+  const informed = $derived(info.showing), covered = $derived((!!thread || informed) && narrow)
+  let about = $state<Info>()
+  $effect(() => store.cover(covered))
+  // A thread takes its place, also when it comes with the chat you go to.
+  $effect(() => { if (thread) info.close() })
+  // The ways to add someone open under the header.
+  $effect(() => { if (people.adding && narrow) info.close() })
+  /** Closes Chat Info. The keyboard goes back to the message box if it was in there. */
+  function dismiss() { const inside = document.activeElement?.closest('aside'); info.close(); if (inside) void tick().then(write) }
   const alone = $derived(isEmpty(chat))
   let invite = $state<HTMLElement>()
 
@@ -32,14 +43,15 @@
   })
   // Only the one on screen follows a window that is changing its size.
   const onlyThis = () => { if (store.built.length > 1) store.built = [id] }
-  onDestroy(() => (store.built = []))
+  onDestroy(() => { store.built = []; info.close() })
 
   // The keyboard reads the thread when it's in there, or when there is one and it's nowhere else.
   let came: { chat: string; message: string } | undefined
-  const here = () => talkOf && (narrow || !transcript?.on()) ? talkOf : transcript
+  const here = () => informed && narrow ? undefined : talkOf && (narrow || !transcript?.on()) ? talkOf : transcript
   /** Puts the keyboard in the message box. After a thread, back on the message it was opened from. */
   export function write() {
     if (thread) { if (isActive(chat)) replying?.focus(); else close?.focus(); return }
+    if (informed && narrow) { about?.focus(); return }
     const back = came
     came = undefined
     if (back?.chat === chat.id) transcript?.to(back.message); else composer?.focus()
@@ -62,31 +74,37 @@
     if (next) store.openThread(next)
   }
   /** The message the keyboard is on, in the chat or in its thread. */
-  function focused(): Asked | undefined {
+  function focused(): Omit<Asked, 'on'> | undefined {
     const inThread = talkOf?.on(), id = inThread ?? transcript?.on(), of = inThread ? thread : undefined
     const message = store.messages.get(placeOf(chat.id, of))?.find(m => m.id === id && isTalk(m))
     return message && { chat, message, thread: of }
   }
   export function react() { const a = focused(); if (a && canReact(chat, a.message)) reactions.ask(a.message, a.thread) }
-  export function menu() { const a = focused(), r = document.activeElement?.closest('article')?.querySelector('.body')?.getBoundingClientRect(); if (a && r) showChoices(a, r.left, Math.max(r.top, 0) + 24) }
+  /** Under the name, where the message begins. Says whether the keyboard was on a message. */
+  export function menu() {
+    const on = document.activeElement, a = focused(), r = on?.closest('article')?.querySelector('.body')?.getBoundingClientRect()
+    if (a && r) showChoices({ ...a, on: on! }, r.left, Math.max(r.top, 0) + 24)
+    return !!a
+  }
 </script>
 
 <svelte:window onresize={onlyThis} />
 
-<section class={{ beside, covered: thread && narrow }} style:--want={store.threadWidth ? store.threadWidth + 'px' : undefined} aria-label={chat.title}>
+<section class={{ beside, informed: informed && !narrow, covered }} style:--want={store.threadWidth ? store.threadWidth + 'px' : undefined} aria-label={chat.title}>
   <header>
     <button class="back round" onclick={() => (store.listing = true)} aria-label="Chats" title="Chats"><Glyph name="back" />{#if store.unread}<i></i>{/if}</button>
-    <h1 class="line">{chat.title}</h1>
+    <h1><button class="title" onmousedown={e => e.preventDefault()} onclick={e => info.toggle(!e.detail)} title={isActive(chat) ? 'Name this chat in Chat Info' : 'Chat Info'}><span class="line">{chat.title}</span>{#if isActive(chat) && chat.automatic_title}<Glyph name="pencil" size={14} />{/if}</button></h1>
     <HeaderFaces {chat} />
     {#if isActive(chat)}<button class="round" bind:this={invite} onclick={() => (people.adding = { chat: id, kind: 'both' })} aria-haspopup="dialog" aria-label="Invite or Bring an Agent" title="Invite or Bring an Agent"><Glyph name="invite" /></button>{/if}
+    <button class={['round', { on: informed }]} onmousedown={e => e.preventDefault()} onclick={e => info.toggle(!e.detail)} aria-expanded={informed} aria-label="Chat Info" title="Chat Info"><Glyph name="info" /></button>
   </header>
   <div class="talk">
-    {#each built as c (c.id)}<Transcript bind:this={transcripts[c.id]} chat={c} shown={c.id === id && !alone && !(thread && narrow)} beside={!narrow && !!store.threads[c.id]} {write} />{/each}
+    {#each built as c (c.id)}<Transcript bind:this={transcripts[c.id]} chat={c} shown={c.id === id && !alone && !covered} beside={!narrow && (informed || !!store.threads[c.id])} {write} />{/each}
     {#key id}<JustYou {chat} />{/key}
   </div>
   {#if invite && people.adding?.chat === id && people.adding.kind === 'both'}{#key people.adding}<Add {chat} adding={people.adding} anchor={invite} />{/key}{/if}
-  {#if isActive(chat)}<Composer bind:this={composer} {chat} up={() => transcript?.step(0)} turn={by => transcript?.turn(by)} out={() => thread ? store.closeThread() : transcript?.step(0)} />
-  {:else}<p class="ended">{chat.note ?? 'You’re no longer in this chat.'}</p>{/if}
+  {#if isActive(chat)}<Composer bind:this={composer} {chat} up={() => transcript?.step(0)} turn={by => transcript?.turn(by)} out={() => thread ? store.closeThread() : informed ? info.close() : transcript?.step(0)} />
+  {:else}{#key id}<Ended {chat} />{/key}{/if}
   {#if built.some(c => store.threads[c.id])}
     <aside class={{ narrow, off: !thread }} aria-label="Thread">
       {#if beside}<ThreadEdge moving={onlyThis} />{/if}
@@ -103,6 +121,7 @@
       </div>
     </aside>
   {/if}
+  {#if informed}<Info bind:this={about} {chat} {narrow} done={dismiss} />{/if}
 </section>
 
 <style>
@@ -110,19 +129,22 @@
   /* From 288 to 640, with at least 320 for the chat. Half each where there's little room. */
   section { --thread: clamp(min(288px, 50%), var(--want, min(420px, 50%)), min(640px, 100% - min(320px, 50%))); }
   .beside > header { right: calc(var(--thread) + 14px); }
-  .beside > :global(footer), .beside > .ended { margin-right: var(--thread); }
+  .informed { --thread: 300px; }
+  .beside > :global(footer), .informed > :global(footer) { margin-right: var(--thread); }
   /* It has the color of the list on the other side, so code in it takes the color of the chat. */
   aside { --icon: 28px; --gutter: 10px; --side: 16px; position: absolute; z-index: 6; inset: 0 0 0 auto; width: var(--thread); }
   aside:not(.narrow) { --code: var(--page); } aside:not(.narrow) .panel { --page: var(--sidebar); }
-  .off, .covered > header, .covered > :global(footer), .covered > .ended { visibility: hidden; }
+  .off, .covered > header, .covered > :global(footer) { visibility: hidden; }
   .panel { position: relative; height: 100%; display: flex; flex-direction: column; background: var(--page); }
   aside.narrow { width: 100%; }
   header { position: absolute; z-index: 5; inset: 0 14px auto 0; height: var(--header); display: flex; align-items: center; gap: 12px; padding: 0 calc(var(--side) - 14px) 0 var(--side); pointer-events: none; }
   header > * { pointer-events: auto; }
-  h1 { flex: 1; font-size: var(--t-title); font-weight: 600; }
+  h1 { flex: 1; min-width: 0; font-size: var(--t-title); font-weight: 600; }
+  h1:has(button) { display: flex; pointer-events: none; }
+  .title { min-width: 0; height: 36px; display: flex; align-items: center; gap: 5px; margin-left: -12px; padding: 0 12px; border-radius: var(--pill); pointer-events: auto; } .title:hover { background: var(--hover); } .title > :global(svg) { color: var(--secondary); }
+  .on { color: var(--accent); }
   .back { display: none; position: relative; margin-left: -4px; }
   .back i { position: absolute; top: 1px; right: 1px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--page); }
   .talk { position: relative; flex: 1; min-height: 0; }
-  .ended { padding: 14px var(--side); color: var(--secondary); }
   @media (max-width: 640px) { .back { display: grid; } }
 </style>

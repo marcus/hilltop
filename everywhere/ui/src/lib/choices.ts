@@ -8,8 +8,8 @@ import { reactions } from './reactions.svelte'
 import { store, type Item } from './store.svelte'
 import type { Chat, Message } from './types'
 
-/** What a menu was asked for. `on` is what the pointer was on, and nothing for the keyboard. */
-export interface Asked { chat: Chat; message: Message; thread?: string; on?: Element }
+/** What a menu was asked for. `on` is what the pointer or the keyboard was on. */
+export interface Asked { chat: Chat; message: Message; thread?: string; on: Element }
 
 /** Everything there is to do with a message, in the Mac's order. Each line is one kind, and gives nothing where there is none. */
 export const choices = (a: Asked): Item[] => [
@@ -29,7 +29,7 @@ export const answerTo = (chat: Chat, m: Message, thread?: string) => !thread && 
 const answer = ({ chat, message, thread }: Asked): Item[] => { const go = answerTo(chat, message, thread); return go ? [{ name: 'Reply in Thread', go }] : [] }
 /** The words that are selected in it, or else all of them. */
 function words({ message: m, on }: Asked): Item[] {
-  const row = on?.closest('article'), some = row && selectedIn(row)
+  const row = on.closest('article'), some = row && selectedIn(row)
   return some || m.text ? [{ name: 'Copy', go: () => void (some ? some() : copyMessage(m.text)) }] : []
 }
 const codes = ({ message }: Asked): Item[] => codesIn(message.text).slice(0, 9).map((code, i, all) => ({ name: all.length === 1 ? 'Copy Code' : `Copy Code ${i + 1}`, go: () => void copy(code) }))
@@ -39,5 +39,5 @@ function links({ message }: Asked): Item[] {
   return all.length > 1 ? [{ name: 'Copy Link', items: all.map(l => ({ name: l, go: take(l) })) }] : all.map(l => ({ name: 'Copy Link', go: take(l) }))
 }
 
-/** Opens it. From the keyboard it's under the name, where the message begins. */
+/** Opens it. */
 export function showChoices(a: Asked, x: number, y: number) { const items = choices(a); if (items.length) store.menu = { x, y, items } }

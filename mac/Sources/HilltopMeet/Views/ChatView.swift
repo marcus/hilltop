@@ -466,6 +466,7 @@ private struct Ended: View {
     @Environment(\.theme) private var theme
     @Bindable var store: ChatStore
     let chat: Chat
+    @State private var since = Date.now
     var body: some View {
         // Beside a panel in a small window there's no room for both on one line.
         ViewThatFits(in: .horizontal) {
@@ -478,6 +479,9 @@ private struct Ended: View {
     private var note: some View {
         Text(chat.note ?? "You’re no longer in this chat.").font(theme.type.control).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true)
     }
-    private var delete: some View { Button("Delete Chat") { Task { await store.forget() } }.buttonStyle(ActionButton(primary: false)).fixedSize() }
+    private var delete: some View {
+        // It comes where Leave Chat just was, so the second press of a double-click does nothing.
+        Button("Delete Chat") { if Date.now.timeIntervalSince(since) > 0.7 { Task { await store.forget() } } }.buttonStyle(ActionButton(primary: false)).fixedSize()
+    }
 }
 #endif

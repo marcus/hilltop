@@ -4,6 +4,7 @@ export interface Replying { thread?: string; until: number; pending?: boolean }
 export interface Member {
   seat: string; agent?: string; name: string; label: string; icon?: string; kind: 'person' | 'agent'
   owner?: string; mine?: boolean; state: string; read_to: number; replying?: Replying[]
+  invited_by?: string; can_remove?: boolean; device_name?: string
 }
 export interface Author { seat: string; agent?: string; name: string; label: string; icon?: string; mine?: boolean }
 export interface Attachment { id: string; name: string; size: number; gone?: boolean }
@@ -35,7 +36,13 @@ export interface Chat {
   id: string; title: string; state: string; note?: string; members: Member[]; last?: Message
   unread: number; unread_threads?: number; pending: number; head: number; last_at?: number
   marked_unread?: boolean; pinned_at?: number; changed?: number; agents_paused?: boolean; on_other_device?: boolean
+  /** Nobody has named it, so it is called after who is in it. */
+  automatic_title?: boolean
 }
+/** An invitation, as `links` tells it. */
+export interface Open { id: string; history: string; state: string; expires?: number; made_by?: string; mine?: boolean; for_agent?: string }
+/** What someone is told about in a chat. */
+export interface Attention { mode: string; snooze_until?: number }
 export interface Invitation {
   title: string; text?: string; inviter: string; inviter_icon?: string; icons_taken?: string[]; inviter_seat?: string; chat: string; own_device?: boolean
 }
@@ -47,6 +54,7 @@ export type Sound = 'system' | 'chirp' | 'marimba' | 'glass' | 'pebble' | 'bell'
 /** Drafts are by place, which is a chat or a thread in it. */
 export interface Kept {
   selection?: string; drafts: Record<string, string>; threads?: Record<string, string>; also?: string[]; name: string; newTitle?: string; icon?: string; step: number
+  collapsed?: boolean; names?: Record<string, string>
   appearance?: Appearance; sound?: Sound
   /** The last emoji chosen from all of them, the color of skin, and how wide a thread is. */
   emoji?: string[]; tone?: number; threadWidth?: number

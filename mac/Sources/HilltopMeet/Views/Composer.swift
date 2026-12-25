@@ -82,7 +82,7 @@ struct Composer: View {
     }
 
     private var send: some View {
-        Button { Task { await store.send(in: thread) } } label: {
+        Button { if !store.tookPlace { Task { await store.send(in: thread) } } } label: {
             SendArrow(ready: !isEmpty, size: 28).font(theme.type.secondaryText.weight(.bold))
         }
         .buttonStyle(PressFeedback()).disabled(isEmpty).help("Send").accessibilityLabel("Send")

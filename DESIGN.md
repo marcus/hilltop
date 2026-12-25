@@ -111,7 +111,7 @@ Motion shows where something came from or where it went. It's short and can be i
 
 **Empty.** One sentence at most, and the thing to do next. The painting appears when you arrive and when you start something new. It stays out of working screens.
 
-**Trouble.** Say what happened and what to do, beside where it happened. Alerts are for choices that can't be undone. Being offline is normal: messages wait and say so.
+**Trouble.** Say what happened and what to do, beside where it happened. Alerts are for choices that can't be undone. Being offline is normal: messages wait and say so. A button that can't be undone never works on a press meant for the button that was just there: **Delete Chat** waits a moment after **Leave Chat**.
 
 ## Nothing is lost
 
