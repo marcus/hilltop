@@ -23,8 +23,6 @@ until [ -s "$work/link" ]; do kill -0 "${pids[1]}" || { cat "$work/robin.out"; e
 HILLTOP_TEAM="${HILLTOP_TEAM:-}" xcodegen generate --quiet
 xcrun simctl boot "$id" 2>/dev/null || true
 xcrun simctl bootstatus "$id" > /dev/null
-# A simulator that has never been dark doesn't turn dark when a test asks for it.
-xcrun simctl ui "$id" appearance dark; sleep 2; xcrun simctl ui "$id" appearance light; sleep 1
 xcrun simctl uninstall "$id" com.opentangle.Hilltop 2>/dev/null || true
 # A photo that says when and where it was taken, for Sam to send.
 xcrun simctl addmedia "$id" "$work/desk/windmill.jpg"

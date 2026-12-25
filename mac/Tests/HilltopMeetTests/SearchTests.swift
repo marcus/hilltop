@@ -97,4 +97,16 @@ import XCTest
         XCTAssertEqual(store.messages["kart"]?.suffix(3).map { String($0.text.prefix(4)) }, ["300.", "Is a", "I am"])
         XCTAssertNil(store.hasLater["kart"]); XCTAssertNil(store.readingAt["kart"])
     }
+
+    /// Where the words are in a message, for one that is taller than the window.
+    func testWhereTheWordsAre() throws {
+        let code = (1...60).map { "lap(\($0))" }.joined(separator: "\n")
+        let text = "# Notes\nThe corner.\n\n- One lap\n- The *wind*mill\n\n```\n\(code)\n```\n| a | b |\n|--|--|\n| gate | 2 |\n\nUnlapped. Lap it."
+        func at(_ words: String) -> SoughtPart? { SoughtPart.of(words, in: text) }
+        XCTAssertEqual(at("the corner"), SoughtPart(block: 1, part: 0)); XCTAssertEqual(at("the windmill"), SoughtPart(block: 2, item: 1, part: 0))
+        XCTAssertEqual(at("lap")?.item, 0, "the first one that begins a word")
+        let deep = try XCTUnwrap(at("lap(45)")); XCTAssertEqual(deep.block, 3); XCTAssertEqual(deep.part, 44.5 / 60, accuracy: 0.001); XCTAssertEqual(deep.folded, code, "it shows only once the code is open")
+        XCTAssertNil(at("lap(3)")?.folded); XCTAssertEqual(at("gate")?.part, 0.75); XCTAssertEqual(at("mill")?.block, 2, "inside a word when it begins none"); XCTAssertNil(at("ghost"))
+        let long = SoughtPart.of("end", in: String(repeating: "word ", count: 400) + "end"); XCTAssertEqual(try XCTUnwrap(long).part, 1, accuracy: 0.05)
+    }
 }

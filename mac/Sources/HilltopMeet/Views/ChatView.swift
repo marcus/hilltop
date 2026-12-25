@@ -10,7 +10,9 @@ struct ChatView: View {
     @Environment(\.motion) private var motion
     @State private var underHeader = false
     @State private var hoveringHeader = false
-    private var empty: Bool { chat.isJustYou && !talk.contains(where: \.isTalk) }
+    @State private var wasEmpty = false
+    private var said: Bool { talk.contains(where: \.isTalk) }
+    private var empty: Bool { chat.isJustYou && !said }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -19,17 +21,20 @@ struct ChatView: View {
                 HStack(spacing: 0) {
                     VStack(spacing: 0) {
                         ZStack {
-                            if empty {
-                                JustYou(store: store, chat: chat)
-                                    .padding(.top, Metrics.header)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            } else {
+                            if !empty {
                                 Transcript(store: store, chat: chat, topInset: Metrics.header, underHeader: $underHeader)
                                     // Your first words come from the box by themselves.
                                     .transition(talk.last?.id == store.arrival?.id ? .identity : motion.rise)
                             }
+                            if empty || wasEmpty && !said && !motion.reduced {
+                                JustYou(store: store, chat: chat)
+                                    .padding(.top, Metrics.header)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .allowsHitTesting(empty).accessibilityHidden(!empty)
+                            }
                         }
-                        .animation(motion.quick, value: empty)
+                        .animation(motion.quick, value: [empty, wasEmpty])
+                        .modifier(Meets(empty: empty, said: said, wasEmpty: $wasEmpty))
                         // Words on their way from the message box are over it.
                         .zIndex(1)
                         if chat.isActive { Composer(store: store, chat: chat.still) } else { Ended(store: store, chat: chat) }
@@ -246,6 +251,7 @@ struct TalkLine: View {
             let continues = before.map { $0.isTalk && $0.from?.id == message.from?.id && !apart && message.edited != true && message.at - $0.at < 300_000 } ?? false
             MessageRow(chat: said.chat, message: message, continues: continues, repliesToPrevious: before?.id == message.replyTo?.id, iconSize: icon, now: said.today,
                        onReply: thread == nil ? { store.reply(to: message.id) } : nil)
+                .modifier(Landed(store: store, message: message.id, place: ChatStore.place(said.chat.id, thread)))
                 .padding(.top, before == nil ? 8 : !continues ? 15 : message.files == nil && before?.files == nil ? 4 : 12)
         } else { EventRow(message: message).padding(.top, 12) }
     }
@@ -425,13 +431,17 @@ private struct JustYou: View {
     let chat: Chat
     var body: some View {
         VStack(spacing: 20) {
-            if let me = chat.me { TweetingBird(me, in: chat, size: 72) }
-            Text("It’s just you here").font(theme.type.panelTitle).multilineTextAlignment(.center)
-                .foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { actions }
-                VStack(spacing: 12) { actions }
+            Birds(chat: chat, size: 72)
+            Group {
+                Text("It’s just you here").font(theme.type.panelTitle).multilineTextAlignment(.center)
+                    .foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { actions }
+                    VStack(spacing: 12) { actions }
+                }
             }
+            // The birds stay where they are.
+            .opacity(chat.isJustYou ? 1 : 0)
         }.padding(.bottom, 20)
     }
 

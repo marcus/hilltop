@@ -90,7 +90,7 @@ private struct SharedTile: View {
     var body: some View {
         if case .file(let file) = item.what {
             let image = store.files.images[file.id]
-            Button { store.go(to: item.message) } label: {
+            Button { store.go(to: item.message, spot: item.spot) } label: {
                 Color(theme.code).aspectRatio(1, contentMode: .fit)
                     .overlay {
                         if let image { Image(decorative: image, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill).transition(.opacity) }
@@ -129,7 +129,7 @@ private struct SharedLine: View {
     #endif
 
     var body: some View {
-        Button { store.go(to: item.message) } label: {
+        Button { store.go(to: item.message, spot: item.spot) } label: {
             HStack(spacing: Self.gap) {
                 Image(systemName: item.symbol).font(theme.type.toolSymbol).foregroundStyle(Color(theme.accent)).frame(width: Self.icon).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 VStack(alignment: .leading, spacing: 2) {

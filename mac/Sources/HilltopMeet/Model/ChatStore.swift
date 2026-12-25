@@ -33,8 +33,8 @@ public final class ChatStore {
     enum Turn { case up, down, start, end }
     struct Turned: Equatable { let way: Turn, count: Int }
     private(set) var turns: [String: Turned] = [:]
-    /// The message you last went to, for its conversation to put on screen.
-    struct Landing: Equatable { let place: String, reading: Reading, count: Int }
+    /// The message you last went to, for its conversation to put on screen, and the part of it you were looking for.
+    struct Landing: Equatable { let place: String, reading: Reading, spot: SoughtPart?, count: Int, at = ContinuousClock.now }
     private(set) var landing: Landing?
     func turn(_ way: Turn, in place: String) { turns[place] = Turned(way: way, count: (turns[place]?.count ?? 0) + 1) }
     /// The first messages of threads with something new for you, in chats you have looked at.
@@ -659,16 +659,16 @@ public final class ChatStore {
     private struct Part { var messages: [Message], earlier: Bool, later: Bool }
     @ObservationIgnored private var going: Task<Void, Never>?
     /// Opens the chat at a message, or the thread it is in. One that isn't loaded comes with what was said around it, and only then does the chat open.
-    func go(to m: any Destination) {
+    func go(to m: any Destination, spot: @escaping @MainActor (Message) -> SoughtPart? = { _ in nil }) {
         guard chats.contains(where: { $0.id == m.chat }) else { return }
         going?.cancel()
         let thread = m.showsInChat ? nil : m.thread, place = Self.place(m.chat, thread)
         if let here = messages[place], here.contains(where: { $0.id == m.id }) {
-            return land(on: m, in: thread, Part(messages: here, earlier: hasEarlier[place] == true, later: hasLater[place] == true))
+            return land(on: m, spot, in: thread, Part(messages: here, earlier: hasEarlier[place] == true, later: hasLater[place] == true))
         }
         going = Task {
             let part = try? await around(m, in: thread)
-            if !Task.isCancelled { land(on: m, in: thread, part) }
+            if !Task.isCancelled { land(on: m, spot, in: thread, part) }
         }
     }
     private func around(_ m: any Destination, in thread: Message.ID?) async throws -> Part {
@@ -681,16 +681,18 @@ public final class ChatStore {
         let (lead, up, down) = try await (first, before, after)
         return Part(messages: lead + (up + down).filter { $0.id != lead.first?.id }, earlier: up.count >= half, later: down.count >= half)
     }
-    private func land(on m: any Destination, in thread: Message.ID?, _ part: Part?) {
-        let place = Self.place(m.chat, thread), found = part?.messages.contains { $0.id == m.id } == true
+    private func land(on m: any Destination, _ spot: (Message) -> SoughtPart?, in thread: Message.ID?, _ part: Part?) {
+        let place = Self.place(m.chat, thread), it = part?.messages.first { $0.id == m.id }
         // A Mac has the list of what was shared beside the chat, for the next one. An iPhone's list covers it.
         if restsOnList || thread != nil || sharedPage == nil || m.chat != selection { showsInfo = false }
         adding = nil; viewing = nil
         // Said before it opens, or it would count as read to the end.
-        if found { scrolledUp.insert(place) }
+        if it != nil { scrolledUp.insert(place) }
         show(m.chat)
         if let thread { openThread(thread) } else { closeThread() }
-        guard found, let part else { return }
+        guard let it, let part else { return }
+        let spot = spot(it)
+        if let code = spot?.folded { unfolded.insert(code) }
         messages[place] = part.messages; hasEarlier[place] = part.earlier; hasLater[place] = part.later ? true : nil
         #if os(macOS)
         let reading = Reading(message: m.id, at: 120)
@@ -698,7 +700,7 @@ public final class ChatStore {
         let reading = Reading(message: m.id, at: 0.2)
         #endif
         readingAt[place] = reading
-        landing = Landing(place: place, reading: reading, count: (landing?.count ?? 0) + 1)
+        landing = Landing(place: place, reading: reading, spot: spot, count: (landing?.count ?? 0) + 1)
     }
 
     private func opened() {

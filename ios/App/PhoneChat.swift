@@ -8,6 +8,7 @@ struct PhoneChat: View {
     @Bindable var store: ChatStore
     let id: Chat.ID
     @State private var underHeader = false
+    @State private var wasEmpty = false
 
     var body: some View {
         if let chat = store.chats.first(where: { $0.id == id }) { content(chat) } else { Color(theme.page).ignoresSafeArea() }
@@ -15,12 +16,14 @@ struct PhoneChat: View {
 
     private func content(_ chat: Chat) -> some View {
         let talk = store.messages[id] ?? []
-        let empty = chat.isJustYou && !talk.contains(where: \.isTalk)
+        let said = talk.contains(where: \.isTalk), empty = chat.isJustYou && !said
         return ZStack {
             Color(theme.page).ignoresSafeArea()
-            if empty { JustYou(store: store, chat: chat) } else { Transcript(store: store, chat: chat, underHeader: $underHeader) }
+            if !empty { Transcript(store: store, chat: chat, underHeader: $underHeader) }
+            if empty || wasEmpty && !said && !motion.reduced { JustYou(store: store, chat: chat).allowsHitTesting(empty).accessibilityHidden(!empty) }
         }
-        .animation(motion.quick, value: empty)
+        .animation(motion.quick, value: [empty, wasEmpty])
+        .modifier(Meets(empty: empty, said: said, wasEmpty: $wasEmpty))
         .safeAreaBar(edge: .bottom) {
             if chat.isActive { PhoneComposer(store: store, chat: chat) } else { Ended(store: store, chat: chat) }
         }
@@ -80,6 +83,8 @@ struct Transcript: View {
     /// How far the end has come up under answers in all, and how much of that you have seen.
     @State private var dropped: CGFloat = 0
     @State private var settled: CGFloat = 0
+    /// The message VoiceOver is at, for one you went to.
+    @AccessibilityFocusState private var heard: Message.ID?
     private static let end = "end"
     private var place: String { ChatStore.place(chat.id, thread) }
     private var talk: [Message] { store.messages[place] ?? [] }
@@ -114,7 +119,7 @@ struct Transcript: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(talk.enumerated()), id: \.element.id) { i, message in
                         let coming = Coming(store, for: message.id, in: place)
-                        let line = Line(store: store, thread: thread, icon: icon, indent: indent, said: said(talk, i, still, today, newFrom)).equatable()
+                        let line = Line(store: store, thread: thread, icon: icon, indent: indent, said: said(talk, i, still, today, newFrom), heard: $heard).equatable()
                         line
                         // More of a row is more to read. What you were at stays, and the rest comes in under it.
                         .environment(\.opensDown, .init(row: message.id) { change in goesOn = nil; follows = false; growsDown = message.id; change() })
@@ -141,6 +146,7 @@ struct Transcript: View {
                 }
                 .padding(.bottom, 12)
                 .coordinateSpace(.named(Self.page))
+                .onPreferenceChange(Landed.Place.self) { [rows] place in MainActor.assumeIsolated { rows.landed = place; bring(proxy) } }
                 .background { GrowsUp(ids: talk.dropFirst(thread == nil ? 0 : 1).map(\.id), rows: rows, opened: growsDown) }
                 .padding(.horizontal, 16)
                 .animation(motion.quick, value: replying.map(\.id) + newReplies.map(\.id))
@@ -182,7 +188,7 @@ struct Transcript: View {
                 loadEarlier(); loadLater()
             }
             .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { was, now in
-                rows.screen = now; loadEarlier(); loadLater()
+                rows.screen = now; bring(proxy); loadEarlier(); loadLater()
                 // An answer can be shorter than what it replaces. The page goes along with it from where it was, so the dots stay where they are.
                 // A scroll view's own way there has a clock of its own, and the answer would tremble.
                 if follows, isArriving, now.contentSize.height < was.contentSize.height, now.contentOffset.y < was.contentOffset.y {
@@ -197,6 +203,12 @@ struct Transcript: View {
                 guard let landing, landing.place == place else { return }
                 goesOn = landing.reading; follows = false; growsDown = nil
                 proxy.scrollTo(landing.reading.message, anchor: UnitPoint(x: 0, y: landing.reading.at))
+            }
+            // Once the search or Chat Info has gone. VoiceOver goes to what is new on the screen by itself, and then on to this.
+            .task(id: store.landing) {
+                guard let landing = store.landing, landing.place == place, landing.at.duration(to: .now) < .seconds(2) else { return }
+                try? await Task.sleep(for: .seconds(0.8))
+                if !Task.isCancelled { heard = landing.reading.message }
             }
             .onChange(of: talk.last?.id) { before, _ in
                 // More was said since than anyone would scroll back through.
@@ -243,7 +255,7 @@ struct Transcript: View {
     /// Where the messages are on the page. It changes when they are laid out, not while you scroll.
     @MainActor fileprivate final class Rows {
         var frames: [Message.ID: CGRect] = [:]
-        var loads = false
+        var loads = false, landed: Landed.Place?
         /// You sent something, and haven't touched the page since.
         var goesToEnd = false
         /// Words from the box go straight to their place when it is about to be in view. From further up they come with the page, as the rest does.
@@ -262,6 +274,20 @@ struct Transcript: View {
         let room = screen - it.row.height
         // One that starts under the top and goes on past the end is a little outside. Nearly as tall as the screen, any small change would throw it far.
         return .init(message: it.id, at: abs(room) < 1 ? 0 : min(max(it.row.minY / room, -1), 2))
+    }
+
+    /// When the beginning of a tall message shows, what you were looking for in it may not.
+    private func bring(_ proxy: ScrollViewProxy) {
+        // A chat that has only just opened learns its size later than this.
+        guard let it = rows.landed, it.count == store.landing?.count, goesOn?.message == it.message, let screen = rows.screen?.containerSize.height, let row = rows.frames[it.message] else { return }
+        let room = screen - row.height
+        guard let at = goesOn?.at, abs(room) > 1, at * room < 0 || at * room + it.down > screen * 0.8 else { return }
+        // Its beginning, unless what you were looking for is further down than that shows.
+        let top = it.down < screen * 0.7 ? screen * 0.04 : screen * 0.4 - it.down
+        guard abs(top - at * room) > 1 else { return }
+        let reading = ChatStore.Reading(message: it.message, at: top / room)
+        goesOn = reading; store.readingAt[place] = reading
+        proxy.scrollTo(it.message, anchor: UnitPoint(x: 0, y: reading.at))
     }
 
     /// Earlier messages come before you get to them, once you scroll.
@@ -321,7 +347,7 @@ private struct Line: View, Equatable {
         let second: Bool, sent: Int, firstNew: Bool, today: Date
     }
     @Environment(\.theme) private var theme
-    let store: ChatStore, thread: Message.ID?, icon: CGFloat, indent: CGFloat, said: Said
+    let store: ChatStore, thread: Message.ID?, icon: CGFloat, indent: CGFloat, said: Said, heard: AccessibilityFocusState<Message.ID?>.Binding
     nonisolated static func == (a: Line, b: Line) -> Bool { a.said == b.said && a.indent == b.indent }
 
     var body: some View {
@@ -331,6 +357,7 @@ private struct Line: View, Equatable {
             if said.firstNew { divider("New", accent: true) }
             row(said.message, said.before)
         }
+        .coordinateSpace(.named(Landed.row))
     }
 
     @ViewBuilder private func row(_ message: Message, _ before: Message?) -> some View {
@@ -341,7 +368,9 @@ private struct Line: View, Equatable {
             let canReply = thread == nil && chat.isActive && message.pos != nil
             PhoneMessage(chat: chat, message: message, now: said.today, continues: continues, icon: icon, repliesToPrevious: before?.id == message.replyTo?.id,
                          inThread: thread != nil, onOpen: canReply || thread == nil && (message.replies != nil || message.replyTo?.from != nil) ? { store.openThread(message.threadID) } : nil,
-                         onReply: canReply ? { store.reply(to: message.id) } : nil)
+                         onReply: canReply ? { store.reply(to: message.id) } : nil, heard: heard)
+                .modifier(SwipesToReply(reply: canReply ? { store.reply(to: message.id) } : nil))
+                .modifier(Landed(store: store, message: message.id, place: ChatStore.place(chat.id, thread)))
                 .padding(.top, before == nil ? 8 : continues ? 4 : 16)
         } else {
             Text(message.text).font(.secondaryText).foregroundStyle(Color(theme.secondary))
@@ -493,12 +522,16 @@ private struct JustYou: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
-                if let me = chat.me { TweetingBird(me, in: chat, size: 80) }
-                Text("It’s just you here").font(.panelTitle).foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
-                VStack(spacing: 12) {
-                    choice("Invite Someone", .invite, primary: true)
-                    choice("Bring an Agent", .agent)
-                }.frame(maxWidth: type.isAccessibilitySize ? .infinity : 220)
+                Birds(chat: chat, size: 80)
+                Group {
+                    Text("It’s just you here").font(.panelTitle).foregroundStyle(Color(theme.ink)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+                    VStack(spacing: 12) {
+                        choice("Invite Someone", .invite, primary: true)
+                        choice("Bring an Agent", .agent)
+                    }.frame(maxWidth: type.isAccessibilitySize ? .infinity : 220)
+                }
+                // The birds stay where they are.
+                .opacity(chat.isJustYou ? 1 : 0)
             }.padding(24).frame(maxWidth: .infinity)
         }
         .defaultScrollAnchor(.center, for: .alignment).scrollBounceBehavior(.basedOnSize)

@@ -128,6 +128,33 @@ import SwiftUI
         try await set.settle()
         try await set.film("fill", to: out, [0, 25, 45, 65, 85, 110, 140, 200]) { s.keep.drafts["kart"] = "T" }
     }
+    // The top of the window with the first icons, and the middle where the birds are.
+    let top = CGRect(x: 0.32, y: 0, width: 0.68, height: 0.3), page = CGRect(x: 0.32, y: 0, width: 0.68, height: 1)
+    if wants("lands") {
+        let set = try await Stage()
+        try await set.settle()
+        try await set.film("lands", to: out, [0, 60, 120, 200, 300, 400, 500, 700], part: top) { Task { try? await set.source.arrive(Member(seat: "s-mika", name: "Mika", kind: .person, invitedBy: "Robin"), in: "kart") } }
+    }
+    if wants("meet") {
+        for (name, says) in [("meet", false), ("meet-and-say", true)] {
+            let set = try await Stage(Sample.source(fresh: true)), chat = set.store.selection!, robin = Sample.room.first { $0.name == "Robin" }!
+            try await set.settle()
+            try await set.film(name, to: out, [0, 60, 150, 300, 500, 700, 900, 1100, 1300, 1500, 1600, 1800], part: page) {
+                Task { try? await set.source.arrive(robin, in: chat); if says { try? await Task.sleep(for: .milliseconds(450)); try? await set.source.say("Hi! What are we making?", as: robin, in: chat) } }
+            }
+        }
+    }
+    if wants("go") {
+        let set = try await Stage(), s = set.store
+        try await set.settle()
+        // A search finds one, and then the same one again.
+        func go(_ words: String) async { if let found = try? await set.source.search(words).messages.first { s.openFound(message: found) } }
+        for name in ["go", "go-again"] { try await set.film(name, to: out, [0, 40, 200, 700, 1200, 1350, 1500, 1800], part: page) { Task { await go("laps") } } }
+        let tall = "Notes from the long evening.\n\n" + (1...30).map { "Lap \($0) held the line, and the kart never left the road." }.joined(separator: "\n\n") + "\n\nThe windmill goes beside the last corner.\n\n" + (31...50).map { "Lap \($0) held the line, and the kart never left the road." }.joined(separator: "\n\n")
+        try await set.source.say(tall, as: member(s, "Finch"), in: "kart"); for i in 0..<6 { try await set.source.say("Good. That was \(i).", as: member(s, "Lee"), in: "kart") }
+        try await set.settle()
+        try await set.film("go-tall", to: out, [0, 40, 100, 200, 700, 1200, 1500, 1800], part: page) { Task { await go("windmill") } }
+    }
     if wants("react") {
         let set = try await Stage(), s = set.store, last = s.messages["kart"]!.last(where: \.isTalk)!
         try await set.settle()
@@ -165,7 +192,7 @@ import SwiftUI
     private func picture() -> CGImage? { Self.capture(.null, 1 << 3, UInt32(window.windowNumber), 1 | 1 << 3)?.takeRetainedValue() }
 
     /// Pictures as fast as they come, then the ones nearest to each time, beside each other.
-    func film(_ name: String, to out: URL, _ times: [Int], over: (CGImage, CGRect)? = nil, act: () -> Void) async throws {
+    func film(_ name: String, to out: URL, _ times: [Int], part from: CGRect = CGRect(x: 0.32, y: 0.4, width: 0.68, height: 0.6), over: (CGImage, CGRect)? = nil, act: () -> Void) async throws {
         guard let before = picture() else { return print("no picture") }
         var taken: [(at: Int, image: CGImage)] = []
         let start = ContinuousClock.now
@@ -178,7 +205,7 @@ import SwiftUI
         }
         let chosen = [(at: -1, image: before)] + times.dropFirst().compactMap { t in taken.min { abs($0.at - t) < abs($1.at - t) } }
         print(name, "visible:", window.occlusionState.contains(.visible), "pictures:", taken.count, chosen.map(\.at))
-        let from = CGRect(x: 0.32, y: 0.4, width: 0.68, height: 0.6), scale = CGFloat(before.width) / window.frame.width
+        let scale = CGFloat(before.width) / window.frame.width
         let all = window.frame.size, w = all.width * from.width, h = all.height * from.height, columns = 4, rows = (chosen.count + columns - 1) / columns
         let sheet = NSImage(size: NSSize(width: CGFloat(columns) * (w + 12) + 12, height: CGFloat(rows) * (h + 30) + 12), flipped: true) { sheet in
             NSColor.gray.setFill(); sheet.fill()
