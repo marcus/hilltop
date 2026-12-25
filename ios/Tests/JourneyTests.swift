@@ -75,7 +75,8 @@ import XCTest
         keep("join")
         app.buttons["Join"].tap()
         let permission = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
-        appears(permission, "notification permission once a friend can answer")
+        // A simulator that has just started takes a while to ask.
+        appears(permission, "notification permission once a friend can answer", within: 60)
         permission.buttons["Allow"].tap()
 
         // Talking, and hearing back.
@@ -232,7 +233,7 @@ import XCTest
         tap(field); field.typeText(link)
         appears(app.staticTexts["Robin invited you to Tiny Kart"], "the invitation")
         tap(name); name.typeText("Sam"); app.buttons["Join"].tap()
-        appears(springboard.alerts.firstMatch, "notification permission"); springboard.alerts.firstMatch.buttons["Allow"].tap()
+        appears(springboard.alerts.firstMatch, "notification permission", within: 60); springboard.alerts.firstMatch.buttons["Allow"].tap()
         appears(box, "the chat")
         say("Back in a minute", in: box)
         backToList()
@@ -861,7 +862,7 @@ import XCTest
     private func back() { (isWide ? app.navigationBars.buttons["BackButton"].firstMatch : app.navigationBars.buttons.element(boundBy: 0)).tap() }
     private func backToList() { if !isWide { back() } }
     private func tap(_ it: XCUIElement) { appears(it, it.description); it.tap() }
-    private func appears(_ it: XCUIElement, _ what: String) { XCTAssertTrue(it.waitForExistence(timeout: 15), "\(what) never came") }
+    private func appears(_ it: XCUIElement, _ what: String, within time: TimeInterval = 15) { XCTAssertTrue(it.waitForExistence(timeout: time), "\(what) never came") }
     /// Where something is once the page has stopped gliding.
     private func rest(_ it: XCUIElement) -> CGRect {
         var place = it.frame

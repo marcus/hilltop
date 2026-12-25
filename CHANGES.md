@@ -5,12 +5,12 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 ## Next
 
 - **Search finds what was said.** Type in the Search field to find chats, people, messages and files by name, and press a message to go to it, however far back it is. On a Mac or an iPad with a keyboard, press ⌘F or ⌘K. It looks only on your own device. The command has `hilltop search`.
-- Hilltop can now show edited messages: the latest words, with **Edited** by the time. Editing your own comes in a later version, once everyone’s app can show it.
+- **Mark up a picture** before you send it, or one somebody sent, on Mac, iPhone and iPad. Draw, point, number things, or hide what nobody should see. Numbers start a list in your message. Hold still at the end of a rough circle or arrow and it becomes a clean one.
+- **Share to Hilltop.** Choose Share in Photos, Safari or any other app on your iPhone or Mac, pick a chat, add a few words and send. You can mark up pictures on the way. On a Mac, turn it on once in Settings → General.
 - **Messages move the way you’d expect**, on Mac, iPhone and iPad. Your words lift out of the box and settle into the chat, a reaction lands in its place under the message, and the three dots turn into the reply. With Reduce Motion, everything is there at once.
 - On iPhone and iPad, **pull a message to the left to reply** in its thread.
 - When you go to a message from a search or Chat Info, it lights up for a moment, and a long one opens at the words you looked for.
 - When the first person joins your chat, your birds say hello.
-- **Share to Hilltop.** Choose Share in Photos, Safari or any other app on your iPhone or Mac, pick a chat, add a few words and send. You can mark up pictures on the way. On a Mac, turn it on once in Settings → General.
 - **Pictures, files and links in Chat Info.** Everything shared in a chat and its threads, newest first, on Mac, iPhone and iPad. Press one to go to its message. The command has `hilltop shared`.
 - Answer a message right from its notification, on your Mac and iPhone. It goes to the chat or thread it came from, and if you’re offline it waits until it can be sent.
 - A chat you come back to is where you left it. Earlier messages load by themselves as you scroll up, and on the Mac, Page Up, Page Down, Home and End work while you write.
@@ -18,10 +18,10 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - Links to GitHub read like names, such as hilltop #12, and the full address is a click or a long press away. Hilltop never visits a link to find its name. Changes to code are easy to tell apart, very long code folds with **Show All**, and code on iPhone and iPad has a Copy button.
 - Hilltop is clearer about where your chats are, on Mac, iPhone and iPad. Signing out of your only device says you’ll need your password to get them back, a username that’s taken offers **Sign In**, and an invitation you already used on another device shows the way to your chats. An invitation opened on an iPad now shows how to get the app.
 - Make text bigger or smaller on the Mac with ⌘+ and ⌘−, or from the View menu. ⌘0 goes back to the usual size. Hilltop remembers it, and what you were reading stays where it was.
-- Mark up a picture before you send it, or one somebody sent, on Mac, iPhone and iPad. Draw, point, number things, or hide what nobody should see. Numbers start a list in your message. Hold still at the end of a rough circle or arrow and it becomes a clean one.
 - **Bring an Agent** on Mac, iPhone and iPad now gives one short prompt that works for an agent on your computer, on another one or in the cloud. Each prompt is for one agent. `hilltop --help` is much shorter, with the rest under `hilltop help accounts`, `apps` and `server`.
 - On the Mac, switching chats is faster and the new chat is there at once, without a fade. New messages take much less work to show, so long chats stay smooth.
 - Settings on iPhone and iPad now match the Mac. They open with your icon and name, notifications take one row, and you swipe a device or open its menu to remove it.
+- Hilltop can now show edited messages: the latest words, with **Edited** by the time. Editing your own comes in a later version, once everyone’s app can show it.
 - Chats with very many threads respond faster while you have unread replies.
 - On iPhone, a message you send while the chat is still scrolling comes into view, and a picture you send no longer blinks once it has gone.
 - A reaction or message that has gone no longer looks as if it’s still being sent, which could happen on a busy Mac or iPhone.
