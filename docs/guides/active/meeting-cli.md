@@ -111,6 +111,8 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 
 **Profile** (`name` and `icon ICON`): `{"name","icon","server"}`, any of which may be empty. `icon` is the person's usual one. `name NAME` changes the name in every chat this person is in. `icon ICON` does the same wherever nobody else has that icon. `start` and `join` use both unless told otherwise.
 
+**Shared** (`shared`): `{"pictures":[Message],"files":[Message],"links":[Message]}`.
+
 **Found** (`search`):
 
 ```json
@@ -172,6 +174,12 @@ A message has to have every word, or words that begin with them, so `dri gri` fi
 `words` is one line around the first match, without formatting signs. Joined together its parts are that line, and those with `match` are what was found. `files` are the names of the files that matched, if any did. `in_chat` is false for a reply that shows only in `thread`. `more` says there are older ones.
 
 The profile holds an index of which words are in which message. The first search makes it, and each later one adds what has come since. If there is no room for it, the search fails with `no_search` and everything else goes on. A damaged one is made again.
+
+## What was shared
+
+`shared CHAT` lists the messages in a chat and its threads that have pictures, other files or links, newest first. A message with more than one of those is in each list. `--kind pictures`, `files` or `links` asks for one. `--limit` is how many messages of each kind, 50 unless you say otherwise. If there are that many, ask for the ones before the last with `--kind` and `--before POS`.
+
+`links` has every message that says something like a web address now, after any edits. Hilltop never visits a link to find out more.
 
 ## Reacting
 
