@@ -45,6 +45,8 @@ export const begin = () => ask<{ look: Look; kept: Partial<Kept> | null; link: s
 /** This computer, as your other devices will list it. */
 export const device = () => ask<{ name: string; kind: string }>('Device')
 export const keep = (kept: Kept) => ask<void>('Keep', JSON.stringify(kept))
+/** Only the window. Hilltop goes on listening. */
+export const closeWindow = () => ask<void>('Close')
 export const quit = () => ask<void>('Quit')
 export const openLink = (address: string) => ask<void>('Open', address)
 export const copy = (text: string) => ask<boolean>('Copy', text)

@@ -83,6 +83,7 @@
     if (e.ctrlKey && e.shiftKey && k.toLowerCase() === 'm') markUp()
     else if (e.ctrlKey && k === 's' && it) void files.save(it.file, it.message)
     else if (e.ctrlKey && k === 'c' && it) void files.copy(it.file, it.message)
+    else if (e.ctrlKey && k === 'w') void hilltop.closeWindow()
     else if (e.ctrlKey && k === 'q') void store.quit()
     else if (e.ctrlKey || e.altKey || e.metaKey) return
     else if (k === 'ArrowLeft') go(-1)

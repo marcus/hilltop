@@ -22,6 +22,7 @@ import (
 type Hilltop struct {
 	app     *application.App
 	come    func()
+	away    func()
 	inFront func() bool
 	recolor func(look.Look)
 	hands   func() // lets files be dragged in and out
@@ -226,6 +227,10 @@ func (h *Hilltop) OpenAtLogin(on bool) error {
 	}
 	return h.app.Autostart.EnableWithOptions(application.AutostartOptions{Identifier: instance(), Arguments: []string{inBar}})
 }
+
+// Close puts the window away. Hilltop goes on listening, as when the system
+// closes it.
+func (h *Hilltop) Close() { h.away() }
 
 // Quit ends the app, which also takes it out of the bar.
 func (h *Hilltop) Quit() {

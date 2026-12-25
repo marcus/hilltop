@@ -472,6 +472,16 @@ class Store {
     this.#enterThread()
     this.keep()
   }
+  /** The next thread with something new, in this chat and then in the others. */
+  async openNewReplies() {
+    const here = (this.unreadThreads.get(this.selection ?? '') ?? []).find(m => threadOf(m) !== this.thread)
+    if (here) { this.joining = undefined; this.starting = false; this.listing = false; this.openThread(threadOf(here)); return }
+    for (const c of this.chats) {
+      if (c.id === this.selection || !isActive(c) || !c.unread_threads) continue
+      const next = await hilltop.run<Message[]>(['threads', c.id, '--local']).then(all => all.find(m => m.replies?.unread), () => undefined)
+      if (next) { this.show(c.id); this.openThread(threadOf(next)); return }
+    }
+  }
   closeThread() {
     const id = this.selection
     if (!id || !this.threads[id]) return

@@ -6,6 +6,7 @@
   import { info } from './lib/info.svelte'
   import { wear } from './lib/look'
   import { files } from './lib/files.svelte'
+  import { closeWindow } from './lib/hilltop'
   import { markup } from './lib/markup.svelte'
   import { people } from './lib/people.svelte'
   import { reactions } from './lib/reactions.svelte'
@@ -60,7 +61,7 @@
     if (sharing.showing && !markup.open) {
       if (e.key === 'Escape') { e.preventDefault(); sharing.cancel(); return }
       // Nothing behind it hears a key.
-      if (!e.ctrlKey || !'q+=-0'.includes(e.key)) return
+      if (!e.ctrlKey || !'qw+=-0'.includes(e.key)) return
     } else if (you.open && you.key(e)) return
     const k = e.key, writing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement || (e.target as HTMLElement).isContentEditable
     if (files.viewing || markup.open) return
@@ -68,6 +69,7 @@
     else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'a') { if (store.selected && isActive(store.selected) && !store.joining && !store.starting) files.choose(placeOf(store.selected.id, store.thread)) }
     else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'm') { if (!away && !store.helping && !you.open && !store.menu && markup.last) markup.waiting(...markup.last) }
     else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'r') { if (store.selected && isActive(store.selected)) store.toggle(store.selected) }
+    else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 't') void store.openNewReplies()
     else if (e.ctrlKey && e.altKey && k.toLowerCase() === 'i') { if (!away) { store.listing = false; info.toggle(true) } }
     else if (e.ctrlKey && e.altKey && k.toLowerCase() === 's') { store.collapsed = !store.collapsed; store.keep() }
     else if (e.ctrlKey && !e.altKey) {
@@ -82,6 +84,7 @@
       else if (k === '0') store.resize(0)
       else if (k.toLowerCase() === 'p' && e.shiftKey) { if (store.selected && canPause(store.selected)) void store.pause(store.selected.id, !store.selected.agents_paused) }
       else if (k === ',') you.settings = true
+      else if (k === 'w') void closeWindow()
       else if (k === 'q') void store.quit()
       else if (k === '/') store.helping = !store.helping
       else return

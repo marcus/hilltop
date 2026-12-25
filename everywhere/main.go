@@ -73,7 +73,7 @@ func main() {
 			}
 		}},
 	})
-	h.app, h.come = app, come
+	h.app, h.come, h.away = app, come, func() { window.Hide() }
 	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: "Hilltop", Width: 980, Height: 680, MinWidth: 320, MinHeight: 320, URL: "/", BackgroundColour: h.behind(now),
 		Hidden: hidden,

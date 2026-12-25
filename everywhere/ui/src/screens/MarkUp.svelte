@@ -4,6 +4,7 @@
   import { files } from '../lib/files.svelte'
   import { evenly, tip } from '../lib/guess'
   import { fontOf, readyToWrite } from '../lib/ink'
+  import { closeWindow } from '../lib/hilltop'
   import type { Touch } from '../lib/marker'
   import { along, boundsOf, calm, edgeOf, far, gripsAround, gripSize, gripsOf, halo, inkOf, lettering, lineOf, partsOf, pathOf, sameRect, toward, wayOf, wordRoom, wordStep, type Mark, type Part, type Point, type Rect } from '../lib/marks'
   import { markup, tileOf, type Opened } from '../lib/markup.svelte'
@@ -166,6 +167,7 @@
     const k = e.key, m = marker, plain = !e.ctrlKey && !e.altKey && !e.metaKey, step = e.shiftKey ? 10 : 1
     e.stopPropagation()
     if (e.ctrlKey && k.toLowerCase() === 'q') { e.preventDefault(); void store.quit(); return }
+    if (e.ctrlKey && k.toLowerCase() === 'w') { e.preventDefault(); void closeWindow(); return }
     // Every other key belongs to the words. Esc finishes them, and Enter is a new line, as in any label.
     if (m?.typing) { if (k === 'Escape' && !e.isComposing) { e.preventDefault(); m.finishTyping() } return }
     e.preventDefault()
