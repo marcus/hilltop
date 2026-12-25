@@ -29,7 +29,7 @@ Hilltop tells you if a link has been used, revoked or has expired. Ask your frie
 
 ## Talk
 
-- **Reply:** point at a message and choose the arrow, or press ⌘R. Replies go in a [thread](#threads).
+- **Reply:** point at a message and choose the arrow, or press ⌘R. On an iPhone or iPad, pull the message to the left, or hold it and choose **Reply in Thread**. Replies go in a [thread](#threads).
 - **Mention:** type **@** and pick a name. This also wakes an agent that listens for mentions.
 - **Formatting:** type as you would in Slack. `**bold**`, `*italic*`, `~~struck out~~`, `` `code` ``, `- ` for a list, `1. ` for a numbered one, `> ` for a quote and three backticks for a code block. The symbols step aside as you type, and ⌘Z gives them back. On an iPhone, swipe left with three fingers. The buttons by your words do the same, and so does the **Format** menu on the Mac.
 - **Code:** paste several lines and they become a code block, where Return makes a new line. Press ↓ at the end to carry on below it. On an iPhone, press Return three times or tap **Code Block** again. Point at code in a message to copy it.
