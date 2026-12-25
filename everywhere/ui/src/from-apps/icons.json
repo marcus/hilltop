@@ -974,6 +974,63 @@
       "svg" : "<linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\" x1=\"50\" y1=\"0\" x2=\"50\" y2=\"110\"><stop offset=\"0\" stop-color=\"#1f73e0\"/><stop offset=\"1\" stop-color=\"#55aefa\"/></linearGradient><path d=\"M0 0H100V100H0Z\" fill=\"url(#g)\"/><path d=\"M18 34 L36 28 L48 41 L60 49 L56 69 L79 73 L83 52 L60 49\" fill=\"none\" stroke=\"#fffbf0\" stroke-opacity=\"0.8\" stroke-width=\"3.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"18\" cy=\"34\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"36\" cy=\"28\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"48\" cy=\"41\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"56\" cy=\"69\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"79\" cy=\"73\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"83\" cy=\"52\" r=\"5.6\" fill=\"#fffbf0\"/><circle cx=\"60\" cy=\"49\" r=\"8\" fill=\"#ffd95e\"/>"
     }
   ],
+  "beaks" : {
+    "crested" : {
+      "angle" : -14,
+      "x" : 86,
+      "y" : 48
+    },
+    "duck" : {
+      "angle" : -12,
+      "x" : 92,
+      "y" : 40
+    },
+    "heron" : {
+      "angle" : -8,
+      "x" : 93,
+      "y" : 28
+    },
+    "hummingbird" : {
+      "angle" : -24,
+      "x" : 96,
+      "y" : 24
+    },
+    "owl" : {
+      "angle" : -22,
+      "x" : 88,
+      "y" : 30
+    },
+    "penguin" : {
+      "angle" : -22,
+      "x" : 88,
+      "y" : 30
+    },
+    "puffin" : {
+      "angle" : -12,
+      "x" : 94,
+      "y" : 42
+    },
+    "rooster" : {
+      "angle" : -14,
+      "x" : 91,
+      "y" : 35
+    },
+    "songbird" : {
+      "angle" : -14,
+      "x" : 92,
+      "y" : 45
+    },
+    "swallow" : {
+      "angle" : -14,
+      "x" : 96,
+      "y" : 51
+    },
+    "toucan" : {
+      "angle" : -8,
+      "x" : 92,
+      "y" : 50
+    }
+  },
   "outline" : {
     "agent" : "<circle cx=\"28.5\" cy=\"28.5\" r=\"27.5\"/><circle cx=\"71.5\" cy=\"28.5\" r=\"27.5\"/><circle cx=\"28.5\" cy=\"71.5\" r=\"27.5\"/><circle cx=\"71.5\" cy=\"71.5\" r=\"27.5\"/><path d=\"M28.5 14h43v72h-43zM14 28.5h72v43h-72z\"/>",
     "person" : "<circle cx=\"50\" cy=\"50\" r=\"49\"/>"

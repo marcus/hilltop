@@ -15,6 +15,8 @@ export function wear(look: Look, darkSystem: boolean, step: number) {
   // In a theme with a single color, a line shows what is a link.
   const { accent, ink } = colorsOf(look, darkSystem) as { accent: string; ink: string }, part = (c: string, i: number) => parseInt(c.slice(i, i + 2), 16)
   root.style.setProperty('--link-line', [1, 3, 5].reduce((n, i) => n + Math.abs(part(accent, i) - part(ink, i)), 0) < 60 ? 'underline' : 'none')
+  // Links on the welcome painting, which has the same colors whatever the page has.
+  root.style.setProperty('--way', look.colors ? accent : darkSystem ? '#a5d3ff' : '#0d509f')
   root.style.setProperty('--round', String(look.round))
   // Reading and writing use the full size. Everything else grows more slowly.
   const text = 1.1 ** step

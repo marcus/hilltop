@@ -7,6 +7,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - **Your account and devices, in Hilltop for Linux.** Press your icon above the chats, or Ctrl+comma, for Settings. **Add a Device** shows the code for your iPhone’s camera or a link to paste on another computer, and the chats already here come along. **I Already Use Hilltop** brings your chats to this computer, with a link, your password or a code sent to your recovery email. You can change your password, remove a device you no longer have, sign out and delete your account, all by keyboard if you like.
 - Creating an account while your computer is busy no longer ends a chat you’re in, on any device.
 - If a server can’t send email, a password reset says so. It used to say the server couldn’t be reached.
+- A chat you start without a connection is at the top of your chats at once, with the right time.
+- Pasting an invitation that was already used says so, on Mac, iPhone and iPad, and shows the way in if it was you on another device.
 
 ## 0.16.0 · December 24, 2026
 

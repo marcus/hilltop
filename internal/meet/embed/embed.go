@@ -15,6 +15,8 @@ import (
 
 const name = "hilltop"
 
+func init() { cli.InApp = true }
+
 var (
 	mu          sync.Mutex
 	now, giveUp = context.WithCancel(context.Background())

@@ -63,5 +63,4 @@
   form { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 12px; }
   p { color: var(--ink); text-align: center; text-wrap: balance; } p:focus { outline: 0; } .small { font-size: var(--t-second); }
   .other { background: var(--control); color: var(--ink); font-weight: 500; }
-  .way { margin-top: 4px; font-weight: 500; color: var(--way); } .way:hover { text-decoration: underline; }
 </style>

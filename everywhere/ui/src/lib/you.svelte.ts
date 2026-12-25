@@ -1,6 +1,7 @@
 import { inOrder, nameOf, pairingIn, type Account, type Asking, type Device, type Email, type Pairing } from './devices'
 import * as hilltop from './hilltop'
 import { linkIn } from './chats'
+import { people } from './people.svelte'
 import { store } from './store.svelte'
 
 export type Sheet = { kind: 'signIn'; pair?: boolean; username?: string } | { kind: 'addDevice' | 'changePassword' | 'email' | 'signOut' | 'deleteAccount' } | { kind: 'removeDevice'; device: Device }
@@ -69,7 +70,7 @@ class You {
   key(e: KeyboardEvent): boolean {
     if (e.key === 'Escape' || e.ctrlKey && e.key === ',') { this.close(); e.preventDefault(); return true }
     if (!e.ctrlKey || e.altKey) return true
-    if (['k', 'n', '/'].includes(e.key)) { while (this.open) this.close(); return false }
+    if (['k', 'n', 'o', '/'].includes(e.key) || e.shiftKey && 'ib'.includes(e.key.toLowerCase())) { while (this.open) this.close(); return false }
     return !['+', '=', '-', '0', 'q'].includes(e.key)
   }
 
@@ -82,7 +83,7 @@ class You {
   #forget() { this.account = { signed_in: false }; this.devices = []; this.loaded = false; this.email = undefined; this.notice = ''; this.pairing = undefined; this.asking = undefined }
   /** This computer is no longer one of your devices, and the command has deleted its chats. */
   async #gone(why: string) {
-    this.stopWaiting(); this.#forget(); this.problem = ''; this.removed = why; this.sheet = undefined; this.settings = false
+    this.stopWaiting(); this.#forget(); this.problem = ''; this.removed = why; this.sheet = undefined; this.settings = false; people.adding = undefined
     await store.clear()
   }
 
