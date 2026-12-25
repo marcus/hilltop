@@ -1,16 +1,19 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { canPause, isActive, placeOf } from './lib/chats'
-  import { copy } from './lib/hilltop'
+  import { copyMessage } from './lib/clipboard'
   import { info } from './lib/info.svelte'
   import { wear } from './lib/look'
   import { people } from './lib/people.svelte'
+  import { reactions } from './lib/reactions.svelte'
   import { store } from './lib/store.svelte'
   import { you } from './lib/you.svelte'
   import AddDevice from './screens/AddDevice.svelte'
   import AlreadyUse from './screens/AlreadyUse.svelte'
   import Chat from './screens/Chat.svelte'
   import Menu from './screens/Menu.svelte'
+  import React from './screens/React.svelte'
+  import Tip from './screens/Tip.svelte'
   import Join from './screens/Join.svelte'
   import Jump from './screens/Jump.svelte'
   import Settings from './screens/Settings.svelte'
@@ -37,6 +40,7 @@
 
   /** WebKitGTK says nothing about the Menu key. So whatever has the keyboard is told here, as if by the pointer. */
   function askForMenu() {
+    if (chat?.menu()) return
     const el = document.activeElement as HTMLElement | null, r = el?.getBoundingClientRect(), at = !el?.isContentEditable && r ? { clientX: r.left + 24, clientY: r.bottom - 8 } : {}
     el?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, ...at }))
   }
@@ -52,6 +56,7 @@
     else if (e.ctrlKey && !e.altKey) {
       if (k === 'k') store.jumping = !store.jumping
       else if (k === 'n') people.begin()
+      else if (k === 'r') { if (!away && !store.jumping && !store.helping) chat?.previous() }
       else if (k === 'o') store.startJoining()
       else if (k === 'l') { if (away || store.jumping) return; store.listing = tight; void tick().then(() => list?.focus()) }
       else if (k === 'Tab') store.move(e.shiftKey ? -1 : 1)
@@ -74,12 +79,14 @@
     else if (k === 'g') chat?.edge(false)
     else if (k === 'G') chat?.edge(true)
     else if (k === 'r') chat?.reply()
+    else if (k === 'e') chat?.react()
+    else if (k === 'm') chat?.menu()
     else if (k === 'Escape' && store.thread) store.closeThread()
     else if (k === 'i' || k === 'Escape' || (k === 'Enter' && !(e.target instanceof HTMLButtonElement))) chat?.write()
     else if (k === '?') store.helping = true
     else if (k === 'y') {
       const id = (document.activeElement as HTMLElement | null)?.dataset.id, m = [store.selection ?? '', placeOf(store.selection ?? '', store.thread)].flatMap(p => store.messages.get(p) ?? []).find(m => m.id === id)
-      if (m) void copy(m.text)
+      if (m) void copyMessage(m.text)
     } else return
     e.preventDefault()
   }
@@ -102,7 +109,9 @@
   {#if you.sheet?.kind === 'signIn'}<SignIn pair={you.sheet.pair} username={you.sheet.username} />
   {:else if you.sheet?.kind === 'addDevice'}<AddDevice />
   {:else if you.sheet}<YourSheets sheet={you.sheet} />{/if}
+  {#if reactions.asking && reactions.anchor}<React asking={reactions.asking} anchor={reactions.anchor} />{/if}
   {#if store.menu}{#key store.menu}<Menu menu={store.menu} />{/key}{/if}
+  <Tip />
 </div>
 
 <style>

@@ -10,6 +10,7 @@ One app around the same client that the Mac and iPhone apps use. [The plan](../d
 | `look/` | Omarchy's theme and window corners, turned into the names in `Theme.swift` |
 | `ui/` | The screens. Every rule about chats is in the command, so they only ask, listen and draw |
 | `ui/src/from-apps/` | The icons, colors and painting. `scripts/copy-from-apps.sh` copies them and the sounds from the Mac app, which is the source |
+| `ui/src/lib/emoji.json` | Every emoji with its name and other words for it. `scripts/emoji.mjs` writes it from Unicode's own lists |
 | `linux/` | The Arch package |
 
 ## Build it
