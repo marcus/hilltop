@@ -70,17 +70,17 @@
 <section class={{ beside, informed: informed && !narrow, covered }} aria-label={chat.title}>
   <header>
     <button class="back round" onclick={() => (store.listing = true)} aria-label="Chats" title="Chats"><Glyph name="back" />{#if store.unread}<i></i>{/if}</button>
-    <h1><button class="title" onpointerdown={e => e.preventDefault()} onclick={e => info.toggle(!e.detail)} title={isActive(chat) ? 'Name this chat in Chat Info' : 'Chat Info'}><span class="line">{chat.title}</span>{#if isActive(chat) && chat.automatic_title}<Glyph name="pencil" size={14} />{/if}</button></h1>
+    <h1><button class="title" onmousedown={e => e.preventDefault()} onclick={e => info.toggle(!e.detail)} title={isActive(chat) ? 'Name this chat in Chat Info' : 'Chat Info'}><span class="line">{chat.title}</span>{#if isActive(chat) && chat.automatic_title}<Glyph name="pencil" size={14} />{/if}</button></h1>
     <HeaderFaces {chat} />
     {#if isActive(chat)}<button class="round" bind:this={invite} onclick={() => (people.adding = { chat: id, kind: 'both' })} aria-haspopup="dialog" aria-label="Invite or Bring an Agent" title="Invite or Bring an Agent"><Glyph name="invite" /></button>{/if}
-    <button class={['round', { on: informed }]} onpointerdown={e => e.preventDefault()} onclick={e => info.toggle(!e.detail)} aria-expanded={informed} aria-label="Chat Info" title="Chat Info"><Glyph name="info" /></button>
+    <button class={['round', { on: informed }]} onmousedown={e => e.preventDefault()} onclick={e => info.toggle(!e.detail)} aria-expanded={informed} aria-label="Chat Info" title="Chat Info"><Glyph name="info" /></button>
   </header>
   <div class="talk">
     {#each built as c (c.id)}<Transcript bind:this={transcripts[c.id]} chat={c} shown={c.id === id && !alone && !covered} beside={!narrow && (informed || !!store.threads[c.id])} {write} />{/each}
     {#key id}<JustYou {chat} />{/key}
   </div>
   {#if invite && people.adding?.chat === id && people.adding.kind === 'both'}{#key people.adding}<Add {chat} adding={people.adding} anchor={invite} />{/key}{/if}
-  {#if isActive(chat)}<Composer bind:this={composer} {chat} up={() => transcript?.step(0)} out={() => thread ? store.closeThread() : informed ? info.close() : transcript?.step(0)} />
+  {#if isActive(chat)}<Composer bind:this={composer} {chat} up={() => transcript?.step(0)} turn={by => transcript?.turn(by)} out={() => thread ? store.closeThread() : informed ? info.close() : transcript?.step(0)} />
   {:else}{#key id}<Ended {chat} />{/key}{/if}
   {#if built.some(c => store.threads[c.id])}
     <aside class={{ narrow, off: !thread }} aria-label="Thread">
@@ -93,7 +93,7 @@
         <div class="talk">
           {#each built.filter(c => store.threads[c.id]) as c (placeOf(c.id, store.threads[c.id]))}<Transcript bind:this={transcripts[placeOf(c.id, store.threads[c.id])]} chat={c} thread={store.threads[c.id]} shown={c.id === id} {write} />{/each}
         </div>
-        {#if thread && isActive(chat)}{#key thread}<Composer bind:this={replying} {chat} {thread} up={() => talkOf?.step(0)} out={() => store.closeThread()} />{/key}{/if}
+        {#if thread && isActive(chat)}{#key thread}<Composer bind:this={replying} {chat} {thread} up={() => talkOf?.step(0)} turn={by => talkOf?.turn(by)} out={() => store.closeThread()} />{/key}{/if}
       </div>
     </aside>
   {/if}

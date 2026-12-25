@@ -52,6 +52,5 @@
   .dots { width: 28px; height: 28px; flex: none; margin-right: -5px; display: grid; place-items: center; color: var(--secondary); } .dots:hover { background: var(--control); color: var(--ink); }
   .add { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 8px; }
   hr { width: 100%; height: 1px; border: 0; background: var(--divider); margin: 20px 0 10px; } .row ~ hr { margin: 10px 0 20px; }
-  .row { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 0; } .row > :first-child { flex: 1 0 auto; }
-  .value { color: var(--secondary); } .end { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; } .delete { color: var(--alert); }
+  .end { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; } .delete { color: var(--alert); }
 </style>

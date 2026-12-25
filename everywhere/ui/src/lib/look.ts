@@ -9,9 +9,12 @@ export function colorsOf(look: Look, darkSystem: boolean): Record<string, string
   return { ...c, onButton: '#ffffff', destructive: '#b3261e', onDestructive: '#ffffff', hover: `color-mix(in srgb, ${c.sidebar}, ${c.ink} 5%)`, selectionInk: c.ink, selectionSecondary: c.secondary, selectionAccent: c.accent }
 }
 
+/** The colors as CSS, for everything or for one picture. */
+export const cssOf = (colors: Record<string, string>) => Object.entries(colors).map(([name, value]) => ['--' + name.replace(/[A-Z]/g, c => '-' + c.toLowerCase()), value] as const)
+
 export function wear(look: Look, darkSystem: boolean, step: number) {
   const root = document.documentElement
-  for (const [name, value] of Object.entries(colorsOf(look, darkSystem))) root.style.setProperty('--' + name.replace(/[A-Z]/g, c => '-' + c.toLowerCase()), value)
+  for (const [name, value] of cssOf(colorsOf(look, darkSystem))) root.style.setProperty(name, value)
   // In a theme with a single color, a line shows what is a link.
   const { accent, ink } = colorsOf(look, darkSystem) as { accent: string; ink: string }, part = (c: string, i: number) => parseInt(c.slice(i, i + 2), 16)
   root.style.setProperty('--link-line', [1, 3, 5].reduce((n, i) => n + Math.abs(part(accent, i) - part(ink, i)), 0) < 60 ? 'underline' : 'none')

@@ -6,9 +6,10 @@ One app around the same client that the Mac and iPhone apps use. [The plan](../d
 |---|---|
 | `main.go`, `hilltop.go`, `notices.go` | The window, what the screens can ask for, and notifications |
 | `system_linux.go`, `system_other.go` | The icon in the bar, where there is one |
+| `sound_linux.go`, `sounds/` | The sound of a notification. Hilltop plays it, because few notification services on Linux do, and not while Omarchy has been told not to disturb |
 | `look/` | Omarchy's theme and window corners, turned into the names in `Theme.swift` |
 | `ui/` | The screens. Every rule about chats is in the command, so they only ask, listen and draw |
-| `ui/src/from-apps/` | The icons, colors and painting. `scripts/copy-from-apps.sh` copies them from the Mac app, which is the source |
+| `ui/src/from-apps/` | The icons, colors and painting. `scripts/copy-from-apps.sh` copies them and the sounds from the Mac app, which is the source |
 | `linux/` | The Arch package |
 
 ## Build it
@@ -35,6 +36,8 @@ python3 scripts/sample.py /tmp/kart stop
 
 `HILLTOP_THEME` names a folder with `theme/colors.toml` and `theme.name` in it, and `HILLTOP_CORNERS` a number, to see a theme on any computer.
 
+**Open at Login** in Settings writes a file in `~/.config/autostart` that starts Hilltop with `--in-bar`: it listens, and there is no window until you open it. Set `XDG_CONFIG_HOME` to a folder of your own when you try it.
+
 With `-tags server` the same app is a web page at `WAILS_SERVER_HOST` and `WAILS_SERVER_PORT`, for a browser that takes pictures. With `-tags measure` it runs the script named in `HILLTOP_SCRIPT` in the real window. `scripts/switching.js` times switching chats, which has to stay under 33 ms.
 
 ## Check it
@@ -43,3 +46,7 @@ With `-tags server` the same app is a web page at `WAILS_SERVER_HOST` and `WAILS
 (cd ui && pnpm check && pnpm test)
 go vet . ./look && go test . ./look
 ```
+
+`ui/test/writing.json` says what typing becomes: these keys, that message. The Mac app's tests read the same file (`WritingCasesTests.swift`), so change a rule in both places and its case once.
+
+Try the message box with a real Chinese or Japanese input method after changing `ui/src/lib/box.ts`. No test here does that. The words must land in the line you are on, Enter while choosing must not send, and one Ctrl+Z must go back one step.

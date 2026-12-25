@@ -6,8 +6,7 @@
   import { store } from '../lib/store.svelte'
 
   // The welcome painting. On Omarchy it is printed in the theme's own colors, from its background to its accent.
-  const system = matchMedia('(prefers-color-scheme: dark)')
-  const themed = $derived(store.look.colors), dark = $derived(themed ? store.look.dark : system.matches)
+  const themed = $derived(store.look.colors), dark = $derived(store.dark)
   let printed = $state('')
 
   const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number]
@@ -53,7 +52,9 @@
 <style>
   .valley { position: absolute; inset: 0; overflow: hidden; background: #ffe5be; }
   .dark { background: #091636; } .themed { background: var(--page); }
-  .sky { position: absolute; inset: 0 0 auto; width: 100%; height: 60%; object-fit: cover; }
+  /* The sky ends where the hills have faded in over it, so neither has an edge. */
+  .valley { --hills: max(38%, min(62%, 46vw)); }
+  .sky { position: absolute; top: 0; left: 0; width: 100%; height: calc(100% - var(--hills) * 0.78); object-fit: cover; }
   .dark .sky { opacity: 0.72; }
-  .hills { position: absolute; bottom: 0; left: 0; width: 100%; height: min(62%, 46vw); min-height: 38%; object-fit: cover; mask-image: linear-gradient(transparent, #000 22%); }
+  .hills { position: absolute; bottom: 0; left: 0; width: 100%; height: var(--hills); object-fit: cover; mask-image: linear-gradient(transparent, #000 22%); }
 </style>

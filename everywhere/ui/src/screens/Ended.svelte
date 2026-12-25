@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onlyOnce } from '../lib/press'
   import { store } from '../lib/store.svelte'
   import type { Chat } from '../lib/types'
 
@@ -6,7 +7,7 @@
   let { chat }: { chat: Chat } = $props()
   // This comes where Leave Chat and Send just were, so a press that was meant for one of them does nothing here.
   const since = performance.now()
-  const remove = () => { if (performance.now() - since > 700) void store.forget(chat.id) }
+  function remove() { if (performance.now() - since < 700) return; onlyOnce(); void store.forget(chat.id) }
 </script>
 
 <footer>

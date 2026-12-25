@@ -5,6 +5,7 @@
   import { faceOf, idOf, picture } from '../lib/icons'
   import { info, savedTitle } from '../lib/info.svelte'
   import { slide } from '../lib/motion'
+  import { onlyOnce } from '../lib/press'
   import { store, type Item } from '../lib/store.svelte'
   import type { Chat, Member, Open } from '../lib/types'
   import Glyph from './Glyph.svelte'
@@ -80,7 +81,7 @@
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
           <h2 class={{ none: !title }} title={title || undefined} onclick={rename}>{title || 'Chat name'}</h2>
         {/if}
-        <button class="tool" onpointerdown={e => e.preventDefault()} onclick={() => editing ? save() : void rename()} aria-label={editing ? 'Save Chat Name' : 'Rename Chat'} title={editing ? 'Save Chat Name' : 'Rename Chat'}><Glyph name={editing ? 'check' : 'pencil'} size={16} /></button>
+        <button class="tool" onmousedown={e => e.preventDefault()} onclick={() => editing ? save() : void rename()} aria-label={editing ? 'Save Chat Name' : 'Rename Chat'} title={editing ? 'Save Chat Name' : 'Rename Chat'}><Glyph name={editing ? 'check' : 'pencil'} size={16} /></button>
       </div>
     {:else}<h2 class="head">Chat Info</h2>{/if}
     <button class="tool" onclick={done} aria-label="Close Chat Info" title="Close Chat Info"><Glyph name="close" size={16} /></button>
@@ -104,12 +105,12 @@
     <div class="choices">
       {#if store.problem && narrow}<p class="problem" role="alert">{store.problem}</p>{/if}
       {#if canPause(chat)}
-        <button class="choice" role="switch" aria-checked={chat.agents_paused === true} title="Only a mention wakes an agent while they’re paused" onclick={() => void store.act([chat.agents_paused ? 'resume' : 'pause', id])}><Glyph name="pause" /><b>Pause Agents</b><i class={['switch', { on: chat.agents_paused }]}></i></button>
+        <button class="choice" role="switch" aria-checked={chat.agents_paused === true} title="Only a mention wakes an agent while they’re paused" onclick={() => void store.pause(id, !chat.agents_paused)}><Glyph name="pause" /><b>Pause Agents</b><i class={['switch', { on: chat.agents_paused }]}></i></button>
       {/if}
       {#if now}
         <button class="choice" onclick={notifications} aria-haspopup="menu" aria-label="Notifications: {told}"><Glyph name={snoozed || now.mode === 'nothing' ? 'bellOff' : 'bell'} /><p><b>Notifications</b><span>{told}</span></p><i><Glyph name="either" size={14} /></i></button>
       {/if}
-      <button class="leave" onclick={() => void info.leave(chat)}><Glyph name="leave" size={16} />Leave Chat</button>
+      <button class="leave" onclick={() => { onlyOnce(); void info.leave(chat) }}><Glyph name="leave" size={16} />Leave Chat</button>
     </div>
   {/if}
   {#if choosing && icon}{const mine = $derived(me(chat)!)}<IconPicker anchor={icon} current={faceOf(chat, mine).icon} taken={others(chat).map(m => m.icon)} choose={name => void store.wearIcon(id, name)} close={() => (choosing = false)} />{/if}
