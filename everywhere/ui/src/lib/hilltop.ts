@@ -1,5 +1,5 @@
 import { clean } from './markdown'
-import type { Heard, Kept, Look } from './types'
+import type { Heard, Kept, Look, Progress, WaitingFile } from './types'
 
 // The doorway to the program around the screens. Everything here has the same
 // name in hilltop.go. Another shell would replace this file and nothing else.
@@ -63,3 +63,29 @@ export const onFront = (f: (front: boolean) => void) => runtime.Events.On('front
 export const onLink = (f: (link: string) => void) => runtime.Events.On('link', e => f(e.data as string))
 /** A notification was pressed. */
 export const onOpen = (f: (to: { chat: string; thread?: string }) => void) => runtime.Events.On('open', e => f(e.data as { chat: string; thread?: string }))
+
+// Files. Hilltop reads and writes them, and the page only draws what it is given to draw.
+type Failing<T> = T & { error?: { code: string; message: string } }
+async function attempt<T>(name: string, ...args: unknown[]): Promise<T> {
+  const out = await ask<Failing<T>>(name, ...args)
+  if (out.error) throw new Problem(out.error.code, clean(out.error.message))
+  return out
+}
+export interface Seen { url: string; width: number; height: number }
+export interface Over { in: boolean; x: number; y: number; paths?: string[] }
+export const choose = () => ask<string[] | null>('Choose')
+/** The files on the clipboard, or if `pictures` a picture that is there without one. */
+export const pastedFiles = (pictures: boolean) => ask<string[] | null>('PastedFiles', pictures)
+export const takeIn = (id: string, path: string) => attempt<WaitingFile>('TakeIn', id, path)
+export const letGo = (ids: string[]) => ask<void>('LetGo', ids)
+export const stillWaiting = (files: WaitingFile[]) => ask<WaitingFile[]>('StillWaiting', files)
+export const pictureOf = (chat: string, message: string, file: string, large: boolean) => attempt<Seen>('Picture', chat, message, file, large)
+export const openFile = (chat: string, message: string, file: string) => attempt<object>('OpenFile', chat, message, file)
+export const saveFile = (chat: string, message: string, file: string) => attempt<object>('SaveFile', chat, message, file)
+export const copyFile = (chat: string, message: string, file: string, isPicture: boolean) => attempt<object>('CopyFile', chat, message, file, isPicture)
+/** For signing out: every copy that isn't in Downloads. */
+export const forgetFiles = () => ask<void>('ForgetFiles')
+export const drag = (chat: string, message: string, file: string, name: string, isPicture: boolean) => ask<void>('Drag', chat, message, file, name, isPicture)
+export const onComing = (f: (p: Progress) => void) => runtime.Events.On('coming', e => f(e.data as Progress))
+export const onOver = (f: (o: Over) => void) => runtime.Events.On('over', e => f(e.data as Over))
+export const onDropped = (f: (o: Over) => void) => runtime.Events.On('dropped', e => f(e.data as Over))

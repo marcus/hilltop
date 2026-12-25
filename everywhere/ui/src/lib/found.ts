@@ -11,7 +11,7 @@ export interface FoundMessage extends Destination {
   /** The names of the files that match. */
   files?: string[]
 }
-/** A message that can be gone to. A reply that isn't in the chat as well is in its thread. */
+/** A message that can be gone to. */
 export type Destination = Pick<Message, 'id' | 'chat' | 'pos' | 'thread' | 'in_chat'>
 
 /** Without capitals and accents, and where each letter was. */

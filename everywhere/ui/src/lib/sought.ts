@@ -1,12 +1,9 @@
 import { placeIn } from './found'
 
-/**
- * The part of a message that these words are in, as it is on screen. First where they begin a word. A file is found by its name.
- * Who wrote it and what can be pressed are not what was said.
- */
+/** The part of a message that these words are in, as it is on screen. Who wrote it, its files and what can be pressed are not what was said. */
 export function soughtIn(row: HTMLElement, words: string, begins: boolean): { line: DOMRect; part: HTMLElement } | undefined {
   const walk = document.createTreeWalker(row.querySelector('.body') ?? row, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, n =>
-    n instanceof HTMLElement && (n.tagName === 'HEADER' || n.tagName === 'BUTTON' && !n.closest('[data-file]')) ? NodeFilter.FILTER_REJECT : n instanceof Text ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP)
+    n instanceof HTMLElement && n.matches('header, button, [data-file]') ? NodeFilter.FILTER_REJECT : n instanceof Text ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP)
   const pieces: { node: Text; at: number; part: HTMLElement }[] = []
   let text = ''
   while (walk.nextNode()) {

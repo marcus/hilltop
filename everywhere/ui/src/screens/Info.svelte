@@ -6,10 +6,14 @@
   import { info, savedTitle } from '../lib/info.svelte'
   import { slide } from '../lib/motion'
   import { onlyOnce } from '../lib/press'
+  import type { SharedKind } from '../lib/shared'
+  import { shared } from '../lib/shared.svelte'
   import { store, type Item } from '../lib/store.svelte'
   import type { Chat, Member, Open } from '../lib/types'
   import Glyph from './Glyph.svelte'
   import IconPicker from './IconPicker.svelte'
+  import Shared from './Shared.svelte'
+  import SharedRow from './SharedRow.svelte'
 
   /** Who is here, the open invitations, what you're told about, and leaving. */
   let { chat, narrow, done }: { chat: Chat; narrow: boolean; done: () => void } = $props()
@@ -18,6 +22,10 @@
   const now = $derived(info.attention.get(id)), changed = $derived(chat.changed)
   $effect(() => { void changed; if (active) void info.refresh(id) })
   $effect(() => { void id; choosing = false })
+  // What was shared, which takes the place of everything else here.
+  let page = $state<SharedKind>()
+  $effect(() => { void id; page = undefined })
+  $effect(() => { void shared.refresh(chat) })
   export const focus = () => panel?.focus({ preventScroll: true })
   // The keyboard comes in when it asked for this. Over the chat there is nowhere else for it to be.
   $effect(() => { if (info.asked || narrow) untrack(() => { info.asked = false; focus() }) })
@@ -72,6 +80,14 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <aside class={{ narrow }} aria-label="Chat Info" tabindex="-1" bind:this={panel} in:slides onkeydown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done() } }}>
+  {#if page}
+  <header class="over">
+    <button class="tool" onclick={() => { page = undefined; void after(tick()) }} aria-label="Back to Chat Info" title="Back to Chat Info"><Glyph name="back" size={16} /></button>
+    <h2 class="head">{shared.title(id)}</h2>
+    <button class="tool" onclick={done} aria-label="Close Chat Info" title="Close Chat Info"><Glyph name="close" size={16} /></button>
+  </header>
+  <Shared {chat} bind:kind={page} />
+  {:else}
   <header>
     {#if active}
       <div class="name">
@@ -101,8 +117,10 @@
       {/each}
     {/if}
   </div>
-  {#if active}
+  {#if active || shared.kinds(id).length}
     <div class="choices">
+      <SharedRow {chat} open={kind => { onlyOnce(); page = kind; void after(tick()) }} />
+      {#if active}
       {#if store.problem && narrow}<p class="problem" role="alert">{store.problem}</p>{/if}
       {#if canPause(chat)}
         <button class="choice" role="switch" aria-checked={chat.agents_paused === true} title="Only a mention wakes an agent while they’re paused" onclick={() => void store.pause(id, !chat.agents_paused)}><Glyph name="pause" /><b>Pause Agents</b><i class={['switch', { on: chat.agents_paused }]}></i></button>
@@ -111,7 +129,9 @@
         <button class="choice" onclick={notifications} aria-haspopup="menu" aria-label="Notifications: {told}"><Glyph name={snoozed || now.mode === 'nothing' ? 'bellOff' : 'bell'} /><p><b>Notifications</b><span>{told}</span></p><i><Glyph name="either" size={14} /></i></button>
       {/if}
       <button class="leave" onclick={() => { onlyOnce(); void info.leave(chat) }}><Glyph name="leave" size={16} />Leave Chat</button>
+      {/if}
     </div>
+  {/if}
   {/if}
   {#if choosing && icon}{const mine = $derived(me(chat)!)}<IconPicker anchor={icon} current={faceOf(chat, mine).icon} taken={others(chat).map(m => m.icon)} choose={name => void store.wearIcon(id, name)} close={() => (choosing = false)} />{/if}
 </aside>
@@ -120,6 +140,7 @@
   aside { position: absolute; z-index: 6; inset: var(--header) 12px 12px auto; width: 288px; display: flex; flex-direction: column; overflow-y: auto; border-radius: var(--panel); background: var(--panel-color); outline: 0; --panel-color: var(--sidebar); }
   .narrow { inset: 0; width: auto; border-radius: 0; --panel-color: var(--page); }
   header { flex: none; display: flex; align-items: flex-start; gap: 6px; padding: 16px 12px 0 20px; }
+  .over { gap: 2px; padding-left: 12px; margin-bottom: 12px; }
   .name { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 4px; }
   h2 { flex: 1; min-width: 0; min-height: 28px; padding: 3px 0; font-size: var(--t-title); font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; cursor: text; }
   .none { color: var(--secondary); }

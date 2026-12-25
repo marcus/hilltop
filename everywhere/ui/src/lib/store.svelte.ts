@@ -1,8 +1,11 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
-import { isActive, isMe, isTalk, isUnread, isWhole, joined, linkIn, me, others, parts, placeOf, says, showsInChat, sorted, threadOf } from './chats'
+import { isActive, isMe, isTalk, isUnread, isWhole, joined, linkIn, me, others, parts, placeOf, says, onlyIn, sorted, threadOf } from './chats'
+import { attachmentOf, summaryOf } from './files'
+import { files, newID } from './files.svelte'
 import type { Destination } from './found'
 import { search } from './found.svelte'
 import * as hilltop from './hilltop'
+import { shared } from './shared.svelte'
 import { idOf, pick } from './icons'
 import type { Appearance, Chat, Heard, Invitation, Kept, Look, Member, Message, Sound } from './types'
 
@@ -111,6 +114,8 @@ class Store {
   #posted = new Set<string>()
   /** One after another. Otherwise one could still come after it was taken away, or two for one chat. */
   #notices = Promise.resolve()
+  /** Why a file couldn't be added to a chat you had left by then. */
+  #untold = new Map<string, { why: string; thread?: string }>()
   /** A thread on its way to the screen, and how far the command has said what is new in each. Nothing beyond that counts as read. */
   #entering?: string
   #toldNew = new Map<string, number>()
@@ -137,6 +142,9 @@ class Store {
     this.names = kept?.names ?? {}
     this.#icon = kept?.icon ?? ''
     this.selection = kept?.selection
+    files.keep = () => this.keep()
+    files.refused = (place, why) => { const [chat, thread] = parts(place); if (chat === this.selection) this.wrong(why, thread); else this.#untold.set(chat, { why, thread }) }
+    await files.begin(kept?.files)
     hilltop.onLook(l => { this.system = l })
     hilltop.onHeard(e => this.#hear(e))
     hilltop.onOpen(to => this.#openNotified(to.chat, to.thread))
@@ -155,6 +163,7 @@ class Store {
     try {
       const [, chats] = await Promise.all([this.#fetchProfile(), hilltop.run<Chat[]>(['chats', '--local'])])
       this.chats = sorted(chats)
+      void files.only(chats.map(c => c.id))
       // Read on another device while this one wasn't connected.
       for (const id of this.#posted) if (!chats.some(c => c.id === id && isUnread(c))) this.#withdraw(id)
       if (!chats.some(c => c.id === this.selection)) this.selection = this.chats[0]?.id
@@ -266,7 +275,7 @@ class Store {
    * A tall message shows the part with these words, which may also be the name of a file.
    */
   async go(m: Destination, words?: string) {
-    const run = ++this.#going, thread = m.in_chat || m.thread === m.id ? undefined : m.thread, place = placeOf(m.chat, thread)
+    const run = ++this.#going, thread = onlyIn(m), place = placeOf(m.chat, thread)
     if (!this.chats.some(c => c.id === m.chat)) return
     const has = (list?: Message[]) => list?.some(o => o.id === m.id)
     let around: { messages: Message[]; earlier: boolean; later: boolean } | undefined
@@ -306,7 +315,8 @@ class Store {
         if (this.messages.has(e.view.id)) void this.#read(e.view.id)
         if (this.threads[e.view.id]) void this.#read(placeOf(e.view.id, this.threads[e.view.id]))
         break
-      case 'connection': if (e.online) this.offline.delete(e.server ?? ''); else this.offline.add(e.server ?? ''); break
+      case 'progress': if (e.progress) files.progress(e.progress); break
+      case 'connection': if (e.online) { this.offline.delete(e.server ?? ''); files.tryAgain() } else this.offline.add(e.server ?? ''); break
       case 'wake': {
         const w = e.wake, id = e.chat
         const said = w?.messages ?? []
@@ -338,10 +348,11 @@ class Store {
   }
 
   /** Where it is said, of the places that are here. */
-  #placesOf(m: Message) { return [...(showsInChat(m) ? [m.chat] : []), ...(isTalk(m) ? [placeOf(m.chat, threadOf(m))] : [])].filter(place => this.messages.has(place)) }
+  #placesOf(m: Message) { return [...(onlyIn(m) ? [] : [m.chat]), ...(isTalk(m) ? [placeOf(m.chat, threadOf(m))] : [])].filter(place => this.messages.has(place)) }
   #insert(m: Message) {
+    files.arrived(m)
     // Their icon and name are on screen already, so they don't fade in once more.
-    const expected = this.replying(this.chats.find(c => c.id === m.chat), showsInChat(m) ? undefined : threadOf(m)).some(r => m.from && idOf(r) === idOf(m.from))
+    const expected = this.replying(this.chats.find(c => c.id === m.chat), onlyIn(m)).some(r => m.from && idOf(r) === idOf(m.from))
     for (const place of this.#placesOf(m)) {
       const now = this.messages.get(place)!, at = now.findIndex(o => o.id === m.id)
       // It comes with the rest, once you get there.
@@ -394,6 +405,8 @@ class Store {
     this.#enter()
     this.#enterThread()
     this.keep()
+    const late = this.#untold.get(id)
+    if (late) { this.#untold.delete(id); this.wrong(late.why, late.thread) }
   }
   /** The line above what is new, from how far this chat was read before now. */
   #enter() {
@@ -542,6 +555,7 @@ class Store {
   async forget(id: string) {
     this.wrong('')
     try { await hilltop.run(['forget', id]) } catch (e) { this.wrong(hilltop.problemOf(e).message); return }
+    files.forgetChat(id); this.#untold.delete(id)
     this.#withdraw(id)
     this.chats = this.chats.filter(c => c.id !== id)
     const from = (place: string) => parts(place)[0] === id
@@ -562,41 +576,49 @@ class Store {
   async send(thread?: string) {
     const c = this.selected, mine = c && me(c)
     if (!c || !isActive(c)) return
-    const place = placeOf(c.id, thread), text = this.drafts[place], also = !!thread && this.also.has(place), places = [place, ...(also ? [c.id] : [])]
-    if (!text?.trim()) return
+    const place = placeOf(c.id, thread)
+    // A picture pasted a moment ago goes with the words.
+    if (files.adding.get(place) && !await files.settled(place)) return
+    const text = this.drafts[place] ?? '', carried = files.in(place), also = !!thread && this.also.has(place), places = [place, ...(also ? [c.id] : [])]
+    if (!text.trim() && !carried.length) return
     if (!mine) { this.wrong('Your name isn’t set in this chat yet.', thread); return }
     this.wrong('')
-    const id = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('')
+    const id = newID()
     // On screen at once. The command may be waiting on a slow connection.
     const m: Message = { id, chat: c.id, at: Date.now(), kind: 'message', text, in_chat: !thread || also, pending: true, local: true, from: { seat: mine.seat, name: mine.name, label: mine.label, icon: mine.icon, mine: true } }
     const first = thread ? this.messages.get(place)?.[0] : undefined
+    if (carried.length) { m.files = carried.map(attachmentOf); m.summary = summaryOf(m.files) }
     if (thread) { m.thread = thread; if (first) m.reply_to = { id: first.id, from: first.from?.label, seat: first.from?.seat, agent: first.from?.agent, excerpt: says(first) } }
     for (const p of places) { this.newFrom.delete(p); this.#scrolledUp.delete(p); this.messages.set(p, [...(this.messages.get(p) ?? []), m]); if (this.hasLater.get(p)) void this.#meet(p, false) }
     this.sends = { places }
     this.arrival = { id, at: performance.now() }
     this.also.delete(place)
-    this.write(place, '')
+    this.write(place, ''); files.set(place, [])
     try {
-      this.#insert(await hilltop.run<Message>(['send', c.id, '-', '--id', id, ...(thread ? ['--reply', thread] : []), ...(also ? ['--also-to-chat'] : [])], text))
+      const where = [...(thread ? ['--reply', thread] : []), ...(also ? ['--also-to-chat'] : [])]
+      // With files the answer comes as soon as the command has copies of its own. The running listener does the sending.
+      this.#insert(await (carried.length ? hilltop.run<Message>(['send', c.id, '--from-json', '--local', ...where], JSON.stringify({ id, text, files: carried.map(f => f.path) }))
+        : hilltop.run<Message>(['send', c.id, '-', '--id', id, ...where], text)))
+      files.sent(carried)
     } catch (e) {
       // The words come back only if the command never accepted them.
       const waiting = places.filter(p => this.messages.get(p)?.some(o => o.id === id && o.local))
       for (const p of waiting) this.messages.set(p, this.messages.get(p)!.filter(o => o.id !== id))
-      if (waiting.length < places.length) return
+      if (waiting.length < places.length) { files.sent(carried); return }
+      files.set(place, [...carried, ...files.in(place)])
       if (also) this.also.add(place)
       this.write(place, [text, this.drafts[place] ?? ''].filter(Boolean).join('\n'))
       this.wrong(hilltop.problemOf(e).message, thread)
     }
   }
-  #inOpenThread(m: Message) { return showsInChat(m) ? undefined : threadOf(m) }
   async again(m: Message) {
-    try { this.#insert(await hilltop.run<Message>(['retry', m.chat, m.id, '--local'])) } catch (e) { this.wrong(hilltop.problemOf(e).message, this.#inOpenThread(m)) }
+    try { this.#insert(await hilltop.run<Message>(['retry', m.chat, m.id, '--local'])) } catch (e) { this.wrong(hilltop.problemOf(e).message, onlyIn(m)) }
   }
   async takeBack(m: Message) {
     try {
       await hilltop.run(['take-back', m.chat, m.id, '--local'])
       for (const place of this.#placesOf(m)) this.messages.set(place, this.messages.get(place)!.filter(o => o.id !== m.id))
-    } catch (e) { this.wrong(hilltop.problemOf(e).message, this.#inOpenThread(m)) }
+    } catch (e) { this.wrong(hilltop.problemOf(e).message, onlyIn(m)) }
   }
 
   // MARK: Starting and joining
@@ -685,7 +707,8 @@ class Store {
     this.heading = undefined; this.landed = undefined; search.clear()
     this.built = []; this.#visits = []; this.#entering = undefined; this.wrong('')
     this.phase = 'ready'
-    await this.#save()
+    shared.clear()
+    await Promise.all([files.clear(), this.#save()])
   }
 
   resize(by: -1 | 0 | 1) { this.step = by ? Math.min(Math.max(this.step + by, -3), 8) : 0; this.keep() }
@@ -694,7 +717,7 @@ class Store {
   async quit() { await this.#save(); await hilltop.quit() }
   #save() {
     clearTimeout(this.#saving)
-    const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), threads: $state.snapshot(this.threads), also: [...this.also], name: this.name, newTitle: this.newTitle || undefined, icon: this.#icon || undefined, step: this.step, appearance: this.appearance, sound: this.sound, myName: this.myName, collapsed: this.collapsed || undefined, names: $state.snapshot(this.names), emoji: this.emoji.length ? this.emoji : undefined, tone: this.tone || undefined, threadWidth: this.threadWidth }
+    const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), files: files.waiting, threads: $state.snapshot(this.threads), also: [...this.also], name: this.name, newTitle: this.newTitle || undefined, icon: this.#icon || undefined, step: this.step, appearance: this.appearance, sound: this.sound, myName: this.myName, collapsed: this.collapsed || undefined, names: $state.snapshot(this.names), emoji: this.emoji.length ? this.emoji : undefined, tone: this.tone || undefined, threadWidth: this.threadWidth }
     return hilltop.keep(kept).catch(() => {})
   }
 }

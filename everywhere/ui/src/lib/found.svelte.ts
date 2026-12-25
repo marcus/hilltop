@@ -1,5 +1,5 @@
 import { tick } from 'svelte'
-import { matching, type Found, type FoundMessage } from './found'
+import { matching, type Found } from './found'
 import * as hilltop from './hilltop'
 import { info } from './info.svelte'
 import { store } from './store.svelte'
@@ -68,11 +68,9 @@ class Search {
   move(by: number) { if (this.pick) this.#picked = this.picks[Math.min(Math.max(this.picks.indexOf(this.pick) + by, 0), this.picks.length - 1)] }
   open(id = this.pick) {
     const m = this.messages?.find(m => m.id === id)
-    if (m) this.#goTo(m); else if (id) { this.end(); store.show(id) }
-  }
-  /** The results stay, since the next one may be the right one. */
-  #goTo(m: FoundMessage) {
-    this.#picked = m.id; info.close()
+    if (!m) { if (id) { this.end(); store.show(id) } return }
+    // The results stay, since the next one may be the right one.
+    this.#picked = id; info.close()
     void store.go(m, m.words.find(w => w.match)?.text ?? m.files?.[0])
   }
 }

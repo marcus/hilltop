@@ -5,6 +5,8 @@ One app around the same client that the Mac and iPhone apps use. [The plan](../d
 | | |
 |---|---|
 | `main.go`, `hilltop.go`, `notices.go` | The window, what the screens can ask for, and notifications with **Reply** |
+| `files.go`, `waiting.go` | Pictures and files on their way in and out, and the room where a copy waits until it's sent |
+| `files_linux.go`, `files_linux.c`, `files_other.go` | The clipboard, dragging and opening, which the page can't do itself |
 | `system_linux.go`, `system_other.go` | The icon in the bar, where there is one |
 | `sound_linux.go`, `sounds/` | The sound of a notification. Hilltop plays it, because few notification services on Linux do, and not while Omarchy has been told not to disturb |
 | `look/` | Omarchy's theme and window corners, turned into the names in `Theme.swift` |

@@ -123,8 +123,9 @@
   async function land(to: Landing) {
     store.heading = undefined; gliding = 0
     const row = () => box?.querySelector<HTMLElement>(`article[data-id="${to.id}"]`), find = (begins: boolean) => { const r = row(); return r && to.words ? soughtIn(r, to.words, begins) : undefined }
-    let spot = find(true)
-    const m = talk.find(m => m.id === to.id)
+    const m = talk.find(m => m.id === to.id), file = m?.files?.find(f => f.name === to.words)
+    const its = file && row()?.querySelector<HTMLElement>(`[data-file="${file.id}"]`)
+    let spot = its ? { line: its.getBoundingClientRect(), part: its } : find(true)
     // The words may be further down in something long that shows only its beginning.
     for (let i = 0; i < 2 && !spot && m && to.words; i++) {
       for (const id of folding(m, to.words)) store.opened.add(id)
@@ -140,7 +141,7 @@
     store.landed = { ...to, at: performance.now(), part: tall && part ? { top: part.top - top, height: part.height } : undefined }
   }
 
-  export async function toEnd() {
+  async function toEnd() {
     if (!box) return
     if (hasLater) { await store.toNewest(place); await tick() }
     store.places.delete(place)
@@ -181,7 +182,7 @@
   }
   /** The message the keyboard is on, or puts it there. */
   export const on = () => box?.contains(document.activeElement) ? document.activeElement!.closest<HTMLElement>('[data-id]')?.dataset.id : undefined
-  export const to = (id: string) => go(box?.querySelector<HTMLElement>(`article[data-id="${id}"]`) ?? undefined)
+  export function to(id: string) { const row = box?.querySelector<HTMLElement>(`article[data-id="${id}"]`); go(row ?? undefined); return !!row }
   export const edge = (last: boolean) => { const all = box!.querySelectorAll<HTMLElement>('article[data-id]'); go(all[last ? all.length - 1 : 0]) }
   function go(row?: HTMLElement) {
     if (!row || !box) return

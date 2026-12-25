@@ -2,11 +2,12 @@
   import { onDestroy, tick } from 'svelte'
   import { canReact, isActive, isTalk, placeOf, threadOf } from '../lib/chats'
   import { showChoices, type Asked } from '../lib/choices'
+  import { files } from '../lib/files.svelte'
   import { info } from '../lib/info.svelte'
   import { isEmpty, people } from '../lib/people.svelte'
   import { reactions } from '../lib/reactions.svelte'
   import { store } from '../lib/store.svelte'
-  import type { Chat } from '../lib/types'
+  import type { Chat, Message } from '../lib/types'
   import Add from './Add.svelte'
   import Composer from './Composer.svelte'
   import Ended from './Ended.svelte'
@@ -26,8 +27,8 @@
   $effect(() => store.cover(covered))
   // A thread takes its place, also when it comes with the chat you go to.
   $effect(() => { if (thread) info.close() })
-  // So does a message someone goes to, where Chat Info covers the chat.
-  $effect(() => { if (store.heading && narrow) info.close() })
+  // So does a message someone goes to, where Chat Info covers the chat. The message box is there to write in a moment later.
+  $effect(() => { if (store.heading && informed && narrow) { info.close(); void tick().then(write) } })
   // The ways to add someone open under the header.
   $effect(() => { if (people.adding && narrow) info.close() })
   /** Closes Chat Info. The keyboard goes back to the message box if it was in there. */
@@ -92,7 +93,8 @@
 
 <svelte:window onresize={onlyThis} />
 
-<section class={{ beside, informed: informed && !narrow, covered }} style:--want={store.threadWidth ? store.threadWidth + 'px' : undefined} aria-label={chat.title}>
+<section class={{ beside, informed: informed && !narrow, covered }} style:--want={store.threadWidth ? store.threadWidth + 'px' : undefined} aria-label={chat.title} data-takes={isActive(chat) ? chat.id : undefined}>
+  {#if files.over === chat.id}<div class="drop"></div>{/if}
   <header>
     <button class="back round" onclick={() => (store.listing = true)} aria-label="Chats" title="Chats"><Glyph name="back" />{#if store.unread}<i></i>{/if}</button>
     <h1><button class="title" onmousedown={e => e.preventDefault()} onclick={e => info.toggle(!e.detail)} title={isActive(chat) ? 'Name this chat in Chat Info' : 'Chat Info'}><span class="line">{chat.title}</span>{#if isActive(chat) && chat.automatic_title}<Glyph name="pencil" size={14} />{/if}</button></h1>
@@ -108,7 +110,8 @@
   {#if isActive(chat)}<Composer bind:this={composer} {chat} up={() => transcript?.step(0)} turn={by => transcript?.turn(by)} out={() => thread ? store.closeThread() : informed ? info.close() : transcript?.step(0)} />
   {:else}{#key id}<Ended {chat} />{/key}{/if}
   {#if built.some(c => store.threads[c.id])}
-    <aside class={{ narrow, off: !thread }} aria-label="Thread">
+    <aside class={{ narrow, off: !thread }} aria-label="Thread" data-takes={thread && isActive(chat) ? placeOf(chat.id, thread) : undefined}>
+      {#if thread && files.over === placeOf(chat.id, thread)}<div class="drop"></div>{/if}
       {#if beside}<ThreadEdge moving={onlyThis} />{/if}
       <div class="panel">
         <header>
@@ -148,5 +151,9 @@
   .back { display: none; position: relative; margin-left: -4px; }
   .back i { position: absolute; top: 1px; right: 1px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--page); }
   .talk { position: relative; flex: 1; min-height: 0; }
+  /* Where files will go when they're let go of. */
+  .drop { position: absolute; z-index: 8; inset: 4px; pointer-events: none; border: 2px solid var(--accent); border-radius: var(--panel); background: color-mix(in srgb, var(--accent), transparent 90%); animation: over var(--quick) ease-out; }
+  .beside > .drop { right: calc(var(--thread) + 4px); } aside > .drop { border-radius: calc(16px * var(--round)); }
+  @keyframes over { from { opacity: 0; } }
   @media (max-width: 640px) { .back { display: grid; } }
 </style>

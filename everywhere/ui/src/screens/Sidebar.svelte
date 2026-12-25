@@ -28,11 +28,13 @@
   const note = $derived(search.problem || (!search.messages ? '' : !search.messages.length ? chats.length ? '' : `Nothing found for “${search.query}”.` : search.more ? 'These are the newest. Add a word to find older ones.' : ''))
   let field = $state<HTMLInputElement>()
   $effect(() => { if (search.asked && search.asked !== answered && field) { answered = search.asked; field.focus(); field.select() } })
+  /** The search first. In a narrow window the list is still there for another one. */
+  function leave() { if (!alone) search.end(); else if (search.words) { search.clear(); field?.focus() } else store.listing = false }
   function typing(e: KeyboardEvent) {
     if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') search.move(e.key === 'ArrowDown' ? 1 : -1)
     else if (e.key === 'Enter') search.open()
-    else if (e.key === 'Escape') { if (!alone) search.end(); else if (search.words) search.clear(); else store.listing = false }
+    else if (e.key === 'Escape') leave()
     else return
     e.preventDefault(); e.stopPropagation()
   }
@@ -51,8 +53,7 @@
     const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: n - 1 }[e.key]
     if (to !== undefined) row(ids[Math.min(Math.max(to, 0), n - 1)])?.focus()
     else if (c && (e.key === 'ContextMenu' || e.key === 'F10' && e.shiftKey)) { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); menu(c, r.left + 24, r.bottom - 8, true) }
-    else if (e.key === 'Escape' && finds) { if (alone) search.clear(); else search.end() }
-    else if (e.key === 'Escape' && alone) store.listing = false
+    else if (e.key === 'Escape' && (finds || alone)) leave()
     else return
     e.preventDefault(); e.stopPropagation()
   }
@@ -92,7 +93,7 @@
     <div class="find" onpointerdown={e => { if (e.target !== field && !(e.target as HTMLElement).closest('button')) { e.preventDefault(); field?.focus() } }}>
       <Glyph name="search" size={15} />
       <input bind:this={field} bind:value={search.words} onkeydown={typing} placeholder="Search" aria-label="Search" role="searchbox" spellcheck="false" autocomplete="off" aria-controls="rows" aria-activedescendant={finds && search.pick ? 'row-' + search.pick : undefined} />
-      {#if search.words}<button onclick={() => { if (alone) { search.clear(); field?.focus() } else search.end() }} aria-label="Clear Search" title="Clear Search"><Glyph name="clear" size={15} /></button>{/if}
+      {#if search.words}<button onclick={leave} aria-label="Clear Search" title="Clear Search"><Glyph name="clear" size={15} /></button>{/if}
     </div>
   {/if}
   <div class="rows" id="rows" bind:this={rows} onscroll={unname}>
