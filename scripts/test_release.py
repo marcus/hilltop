@@ -1,5 +1,5 @@
 """The release commands for the Mac and for Linux, and the website's, without building an app or publishing anything. Run: python3 -B scripts/test_release.py"""
-import importlib, json, re, shutil, subprocess, sys, tempfile, time, unittest
+import importlib, json, os, re, shutil, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).parent))
@@ -138,6 +138,8 @@ class Linux(unittest.TestCase):
     def setUp(self):
         folder = Path(tempfile.mkdtemp()).resolve(); self.addCleanup(shutil.rmtree, folder)
         self.here, self.origin, self.aur = folder / 'here', folder / 'origin', folder / 'aur'
+        sam = patch.dict(os.environ, {f'GIT_{who}_{what}': value for who in ('AUTHOR', 'COMMITTER') for what, value in (('NAME', 'Sam'), ('EMAIL', 'sam@example.org'))})
+        sam.start(); self.addCleanup(sam.stop)
         for bare, branch in {self.origin: 'main', self.aur: 'master'}.items(): self.git('init', '-q', '--bare', '-b', branch, bare, cwd=folder)
         self.git('init', '-q', '-b', 'main', self.here, cwd=folder)
         for path in ['README.md', 'packaging/macos/version.env', 'everywhere/linux/version.env', *linux.PAGES[1:]]:
@@ -166,10 +168,9 @@ class Linux(unittest.TestCase):
         for swap in (patch.object(linux.Linux, 'build', build), patch.object(release, 'github_tests'), patch.object(release, 'say'), patch.object(linux, 'say')): swap.start(); self.addCleanup(swap.stop)
         self.config = {'work_dir': str(folder / 'work')}
 
-    def git(self, *args, cwd=None): return subprocess.run(['git', '-c', 'user.name=Sam', '-c', 'user.email=sam@example.org', *map(str, args)], cwd=cwd or self.here, check=True, capture_output=True, text=True).stdout.strip()
+    def git(self, *args, cwd=None): return subprocess.run(['git', *map(str, args)], cwd=cwd or self.here, check=True, capture_output=True, text=True).stdout.strip()
 
     def commit(self):
-        for name, value in {'user.name': 'Sam', 'user.email': 'sam@example.org'}.items(): self.git('config', name, value)
         self.git('add', '-A'); self.git('commit', '-q', '-m', 'Something'); self.git('push', '-q', 'origin', 'main')
 
     def release(self, dry=False):
