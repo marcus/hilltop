@@ -76,6 +76,8 @@ export class Marker {
     const { live } = this, all = this.markup.marks
     return !live ? all : all.some(m => m.id === live.id) ? all.map(m => m.id === live.id ? live : m) : [...all, live]
   }
+  /** Where the mark that is changing, or chosen, is among them. It is painted apart from the others. */
+  get inHand() { const id = this.live?.id ?? this.chosen; return id ? this.current.findIndex(m => m.id === id) : -1 }
   mark(id?: string) { return id ? this.current.find(m => m.id === id) : undefined }
   /** With the words that are still being written. */
   get soFar(): Markup { return this.typing ? { ...this.markup, marks: this.current.filter(m => m.kind !== 'text' || m.text?.trim()) } : this.markup }

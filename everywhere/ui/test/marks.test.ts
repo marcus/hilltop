@@ -137,10 +137,15 @@ test('something taken over by the system', () => {
   assert.equal(e.markup.marks[1]!.points[0]![0], 700)
 })
 
-test('marks keep their look at any size, and a pressed one is drawn in pieces', () => {
+test('marks keep their look at any size, and a drawing grows only at its end', () => {
   for (const size of [{ w: 320, h: 200 }, { w: 8064, h: 6048 }]) near(lineOf(1) * unitFor(size) * Math.min(1, 900 / size.w, 640 / size.h), 4.5, 1)
   const p = Array.from({ length: 400 }, (_, i): Point => [40 + i * 0.8, 150 + Math.sin(i / 20) * 90])
-  assert.equal(partsOf({ ...pen(p), pressure: p.map((_, i) => 0.4 + 0.3 * Math.sin(i / 30)) }).length, 14)
+  // A step more changes only the end of it, or drawing on a large picture isn't smooth.
+  for (const pressure of [undefined, p.map((_, i) => 0.4 + 0.3 * Math.sin(i / 30))]) {
+    const [before, after] = [390, 391].map(n => partsOf({ ...pen(p.slice(0, n)), ...(pressure && { pressure: pressure.slice(0, n) }) }))
+    assert.equal(after!.length, 34)
+    assert.deepEqual(after!.filter((p, i) => p.d !== before![i]!.d || p.key !== before![i]!.key).map(p => p.key), ['edge16', 'ink16'])
+  }
   assert.ok(partsOf({ ...pen([[1.2, 2.7], [9.1, 8.2]]), kind: 'hide' })[1]!.d.startsWith('M1 2H10V9H1Z'))
 })
 

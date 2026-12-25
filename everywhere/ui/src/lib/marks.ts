@@ -123,6 +123,8 @@ export interface Part {
   line: number; filled: boolean
   /** Letters, from this point on their line. */
   words?: { text: string; at: Point; size: number; round: boolean }
+  /** Stays the same while the mark grows. */
+  key: string
 }
 const hidden = '#101418'
 const n = (v: number) => String(Math.round(v * 100) / 100), at = (p: Point) => n(p[0]) + ' ' + n(p[1])
@@ -135,7 +137,7 @@ export const pathOf = (p: Point[]) => 'M' + p.map(at).join('L')
 const edge = (m: Mark) => m.unit * (m.kind === 'number' ? 1.6 : 1.2)
 /** `label` is what a number says. A label can be without its words, while they are being written. */
 export function partsOf(m: Mark, label = 1, words = true): Part[] {
-  const all = [...inks(m, edgeOf(m.color), edge(m)), ...inks(m, m.kind === 'hide' ? hidden : inkOf[m.color])], put = (text: string, at: Point, size: number, round: boolean) => all.push({ d: '', color: edgeOf(m.color), line: 0, filled: true, words: { text, at, size, round } })
+  const all = [...inks(m, 'edge', edgeOf(m.color), edge(m)), ...inks(m, 'ink', m.kind === 'hide' ? hidden : inkOf[m.color])], put = (text: string, at: Point, size: number, round: boolean) => all.push({ d: '', key: `words${all.length}`, color: edgeOf(m.color), line: 0, filled: true, words: { text, at, size, round } })
   if (m.kind === 'number') {
     const text = String(label), size = numberSize(m.width) * m.unit * (label > 99 ? 0.8 : label > 9 ? 1.05 : 1.3), [x, y] = m.points[0]!
     put(text, [x - fonts.width(text, true) * size / 2, y + fonts.tall * size / 2], size, true)
@@ -146,15 +148,15 @@ export function partsOf(m: Mark, label = 1, words = true): Part[] {
   return all
 }
 /** Around a chosen mark. */
-export const halo = (m: Mark, color: string, wide: number) => inks(m, color, edge(m) + wide)
+export const halo = (m: Mark, color: string, wide: number) => inks(m, 'halo', color, edge(m) + wide)
 
 /** The colored part, or something larger behind it. */
-function inks(m: Mark, color: string, grown = 0): Part[] {
-  const line = lineOf(m.width) * m.unit, part = (d: string, line: number, filled = false): Part => ({ d, color, line, filled })
+function inks(m: Mark, name: string, color: string, grown = 0): Part[] {
+  const line = lineOf(m.width) * m.unit, part = (d: string, line: number, filled = false, i = 0): Part => ({ d, key: name + i, color, line, filled })
   switch (m.kind) {
-    case 'pen': return m.pressure?.length === m.points.length ? pressed(m.points, m.pressure, line, grown).map(d => part(d, 0, true)) : [part(smooth(m.points), line + 2 * grown)]
+    case 'pen': return m.pressure?.length === m.points.length ? pressed(m.points, m.pressure, line, grown).map((d, i) => part(d, 0, true, i)) : smooth(m.points).map((d, i) => part(d, line + 2 * grown, false, i))
     case 'line': return [part(shaft(m, 1), line + 2 * grown)]
-    case 'arrow': { const { d, joint, end } = head(m); return [part(shaft(m, end), line + 2 * grown), part(d, joint + 2 * grown, true)] }
+    case 'arrow': { const { d, joint, end } = head(m); return [part(shaft(m, end), line + 2 * grown), part(d, joint + 2 * grown, true, 1)] }
     case 'box': { const r = around(m.points); return [part(box(r, Math.min(line * 0.9, r.w / 2, r.h / 2)), line + 2 * grown)] }
     case 'oval': return [part(ellipse(around(m.points)), line + 2 * grown)]
     // Square corners on whole pixels, so that nothing under it shows through.
@@ -169,19 +171,25 @@ export function calm(p: Point[]): Point[] {
   for (let turn = 0; turn < 2 && p.length > 2; turn++) p = p.map((b, i) => { const a = p[i - 1], c = p[i + 1]; return a && c ? [(a[0] + 2 * b[0] + c[0]) / 4, (a[1] + 2 * b[1] + c[1]) / 4] : b })
   return p
 }
+/** A drawing is cut into runs of this many steps. Only the last run changes under a hand, so only there is anything painted again. */
+const run = 24
 /** A curve through the middle of every step. */
-function smooth(points: Point[]): string {
-  const p = calm(points)
+function smooth(points: Point[]): string[] {
+  const p = calm(points), out: string[] = []
   let d = 'M' + at(p[0]!)
-  for (let i = 1; i < p.length - 1; i++) d += `Q${at(p[i]!)} ${at(toward(p[i]!, p[i + 1]!, 0.5))}`
-  return d + 'L' + at(p.at(-1)!)
+  for (let i = 1; i < p.length - 1; i++) {
+    const to = at(toward(p[i]!, p[i + 1]!, 0.5))
+    d += `Q${at(p[i]!)} ${to}`
+    if (i % run === 0) { out.push(d); d = 'M' + to }
+  }
+  return [...out, d + 'L' + at(p.at(-1)!)]
 }
-/** Wider where a pen pressed harder: a round end at every step, and the skin between each two. In short pieces, because one long outline that crosses itself this often is slow to fill. */
+/** Wider where a pen pressed harder: a round end at every step, and the skin between each two. One long outline that crosses itself this often would be slow to fill. */
 function pressed(points: Point[], pressure: number[], line: number, grown: number): string[] {
   const p = calm(points), radius = calm(pressure.map(v => [v, 0])).map(([v]) => line / 2 * (0.55 + 1.35 * Math.max(v, 0) ** 0.8) + grown), out: string[] = []
-  for (let first = 0; first < Math.max(p.length - 1, 1); first += 64) {
+  for (let first = 0; first < Math.max(p.length - 1, 1); first += run) {
     let d = ''
-    for (let i = first; i <= Math.min(first + 64, p.length - 1); i++) {
+    for (let i = first; i <= Math.min(first + run, p.length - 1); i++) {
       const b = p[i]!, s = radius[i]!, a = p[i - 1], r = radius[i - 1]!
       d += ellipse({ x: b[0] - s, y: b[1] - s, w: 2 * s, h: 2 * s })
       if (i === first || !a || a[0] === b[0] && a[1] === b[1]) continue

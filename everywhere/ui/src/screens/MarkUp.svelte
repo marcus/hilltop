@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { flushSync, tick, untrack } from 'svelte'
+  import { flushSync, tick, untrack, type Snippet } from 'svelte'
   import { parts as inPlace } from '../lib/chats'
   import { files } from '../lib/files.svelte'
   import { evenly, tip } from '../lib/guess'
@@ -15,7 +15,7 @@
   // Draws on a picture. It grows out of the message box, or from where it was being looked at, and goes back into the message box.
   let { opened }: { opened: Opened } = $props()
   const o = untrack(() => opened), marker = $derived(o.marker)
-  let panel = $state<HTMLElement>(), stage = $state<HTMLElement>(), paper = $state<HTMLElement>(), clip = $state<HTMLElement>(), sheet = $state<HTMLElement>(), over = $state<HTMLElement>(), image = $state<HTMLImageElement>()
+  let panel = $state<HTMLElement>(), stage = $state<HTMLElement>(), paper = $state<HTMLElement>(), clip = $state<HTMLElement>(), sheet = $state<HTMLElement>(), over = $state<HTMLElement>(), image = $state<HTMLImageElement>(), copy = $state<HTMLCanvasElement>()
   let width = $state(innerWidth), height = $state(innerHeight), zoom = $state(1), inks = $state(false)
   /** Grown from its place, and no longer moving, so there can be drawing. */
   let open = $state(false), settled = $state(false), leaving = $state(false)
@@ -27,8 +27,9 @@
     void beat
     const m = marker
     if (!m) return
-    const { current, tool, chosen, typing, shown, crop, liveCrop, first, isDrawing, live, isShaping, soFar } = m
-    return { marks: current, numbers: current.filter(m => m.kind === 'number').map(m => m.id), tool, chosen, typing, shown, crop, liveCrop, first, busy: isDrawing && !!live && !isShaping, soFar }
+    const { current, inHand, markup: { marks: still }, tool, chosen, typing, shown, crop, liveCrop, first, isDrawing, live, isShaping, soFar } = m
+    const i = inHand < 0 ? current.length : inHand
+    return { marks: current, below: current.slice(0, i), held: current.slice(i, i + 1), above: current.slice(i + 1), still, numbers: current.filter(m => m.kind === 'number').map(m => m.id), tool, chosen, typing, shown, crop, liveCrop, first, busy: isDrawing && !!live && !isShaping, soFar }
   })
 
   // MARK: Where it is
@@ -40,7 +41,8 @@
   const at = $derived.by(() => {
     const room = { w: Math.max(width - 2 * side, 1), h: Math.max(height - top - bottom, 1) }, s = Math.min(room.w / shown.w, room.h / shown.h, Math.max(1, Math.min(2, 240 / Math.max(shown.w, shown.h, 1)))) * zoom
     const w = shown.w * s, h = shown.h * s
-    return { k: s, w, h, left: w <= room.w ? side + (room.w - w) / 2 : side, top: h <= room.h ? top + (room.h - h) / 2 : top, x: shown.x, y: shown.y }
+    const whole = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio // so that nothing has to be blended
+    return { k: s, w, h, left: w <= room.w ? whole(side + (room.w - w) / 2) : side, top: h <= room.h ? whole(top + (room.h - h) / 2) : top, x: shown.x, y: shown.y }
   })
   $effect(() => { if (marker) marker.beyond = (gripSize / 2 + 3) / at.k })
   $effect(() => { void width; void height; zoom = 1 })
@@ -54,6 +56,27 @@
     paper!.animate([{ left: f.left + 'px', top: f.top + 'px', width: f.w + 'px', height: f.h + 'px' }, { left: to.left + 'px', top: to.top + 'px', width: to.w + 'px', height: to.h + 'px' }], about)
     sheet.animate([{ transform: put(f, f.k / to.k) }, { transform: put(to, 1) }], about)
     over?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.8 }, { opacity: 1 }], about)
+  })
+
+  /** The size of the copy, once there is one. */
+  let copied = $state('')
+  // Where WebKit paints without the graphics card, all that is under a mark is painted again as it moves. A copy at the size
+  // it has on screen only has to be put back, and a large photo would have to be made smaller every time.
+  $effect(() => {
+    const c = copy, img = image, { size } = marker ?? {}, dense = devicePixelRatio * at.k
+    if (!c || !img || !size) return
+    let stop = false
+    const paint = async () => {
+      try { await img.decode() } catch { return }
+      const w = Math.min(Math.round(size.w * dense), img.naturalWidth), h = Math.min(Math.round(size.h * dense), img.naturalHeight)
+      if (stop || copied === `${w} ${h}`) return
+      c.width = w; c.height = h
+      const brush = c.getContext('2d')!
+      brush.imageSmoothingQuality = 'high'; brush.drawImage(img, 0, 0, w, h)
+      copied = `${w} ${h}`
+    }
+    const t = setTimeout(() => void paint(), untrack(() => copied) ? 150 : 0)
+    return () => { stop = true; clearTimeout(t) }
   })
 
   function closer(to: number, e?: { clientX: number; clientY: number }) {
@@ -208,6 +231,17 @@
   const outline = ({ x, y, w, h }: Rect) => `M${x} ${y}h${w}v${h}h${-w}Z`
 </script>
 
+{#snippet drawn(marks: Mark[])}
+  {#each marks as m (m.id)}
+    {const label = $derived(now!.first + now!.numbers.indexOf(m.id)), bare = $derived(now!.typing === m.id)}
+    <g>
+      {#if morph?.clean !== m}
+        {#if now!.chosen === m.id && now!.tool !== 'crop' && !leaving}{#each halo(m, 'var(--accent)', 2 / at.k) as p (p.key)}{@render part(p)}{/each}{/if}
+        {#each partsOf(m, label, !bare) as p (p.key)}{@render part(p)}{/each}
+      {/if}
+    </g>
+  {/each}
+{/snippet}
 {#snippet part(p: Part)}
   {#if p.words}<text transform="translate({p.words.at[0]} {p.words.at[1]}) scale({p.words.size / 100})" style:font={fontOf(100, p.words.round)} fill={p.color}>{p.words.text}</text>
   {:else}<path d={p.d} fill={p.filled ? p.color : 'none'} stroke={p.line ? p.color : 'none'} stroke-width={p.line} />{/if}
@@ -223,31 +257,30 @@
         {#if marker && now && o.picture}
           <div class="clip" bind:this={clip}>
             <div class="sheet" style:width="{marker.size.w * at.k}px" style:height="{marker.size.h * at.k}px" style:transform="translate({-shown.x * at.k}px, {-shown.y * at.k}px)" bind:this={sheet}>
-              <img src={o.picture} alt="" decoding="sync" draggable="false" bind:this={image} />
-              <svg viewBox="0 0 {marker.size.w} {marker.size.h}" preserveAspectRatio="none" aria-hidden="true">
-                {#each now.marks as m (m.id)}
-                  {const label = $derived(now.first + now.numbers.indexOf(m.id)), bare = $derived(now.typing === m.id)}
-                  <g>
-                    {#if morph?.clean !== m}
-                      {#if now.chosen === m.id && now.tool !== 'crop' && !leaving}{#each halo(m, 'var(--accent)', 2 / at.k) as p, i (i)}{@render part(p)}{/each}{/if}
-                      {#each partsOf(m, label, !bare) as p, i (i)}{@render part(p)}{/each}
-                    {/if}
-                  </g>
-                {/each}
+              <img src={o.picture} alt="" decoding="sync" draggable="false" class={{ copied }} bind:this={image} /><canvas bind:this={copy}></canvas>
+              <!-- The mark in hand is painted on its own, so the others don't have to be painted again with every step it takes. -->
+              {#snippet layer(inside: Snippet)}<svg viewBox="0 0 {marker!.size.w} {marker!.size.h}" preserveAspectRatio="none" aria-hidden="true">{@render inside()}</svg>{/snippet}
+              {#snippet below()}{@render drawn(now!.below)}{/snippet}
+              {#snippet held()}
+                {@render drawn(now!.held)}
                 {#if morph}{const m = $derived(morph.clean), line = $derived(lineOf(m.width) * m.unit)}
                   <path d={morph.d} fill="none" stroke={edgeOf(m.color)} stroke-width={line + 2.4 * m.unit} /><path d={morph.d} fill="none" stroke={inkOf[m.color]} stroke-width={line} />{/if}
-                {#if now.tool === 'crop'}
-                  {const r = $derived(now.crop)}
-                  <path class="shade" d="M0 0H{marker.size.w}V{marker.size.h}H0Z{outline(r)}" />
-                  {#if now.liveCrop}<path class="thin" d="M{r.x + r.w / 3} {r.y}v{r.h}M{r.x + r.w * 2 / 3} {r.y}v{r.h}M{r.x} {r.y + r.h / 3}h{r.w}M{r.x} {r.y + r.h * 2 / 3}h{r.w}" />{/if}
+              {/snippet}
+              {#snippet above()}
+                {@render drawn(now!.above)}
+                {#if now!.tool === 'crop'}
+                  {const r = $derived(now!.crop)}
+                  <path class="shade" d="M0 0H{marker!.size.w}V{marker!.size.h}H0Z{outline(r)}" />
+                  {#if now!.liveCrop}<path class="thin" d="M{r.x + r.w / 3} {r.y}v{r.h}M{r.x + r.w * 2 / 3} {r.y}v{r.h}M{r.x} {r.y + r.h / 3}h{r.w}M{r.x} {r.y + r.h * 2 / 3}h{r.w}" />{/if}
                   <path class="thin whole" d={outline(r)} />
                 {/if}
-              </svg>
+              {/snippet}
+              {@render layer(below)}{@render layer(held)}{#if now.above.length || now.tool === 'crop'}{@render layer(above)}{/if}
             </div>
           </div>
           <div class="over" bind:this={over}>
-            <!-- What a screen reader finds. Pressing goes to the picture itself. -->
-            {#each now.marks as m (m.id)}{const b = $derived(boundsOf(m))}
+            <!-- What a screen reader finds. Pressing goes to the picture itself. They wait for a hand to finish. -->
+            {#each now.still as m (m.id)}{const b = $derived(boundsOf(m))}
               <button class="mark" tabindex="-1" aria-label={marker.nameOf(m)} aria-pressed={now.chosen === m.id} style:left={left(b.x)} style:top={down(b.y)} style:width="{b.w * at.k}px" style:height="{b.h * at.k}px" onclick={() => { if (now.chosen === m.id) marker.editText(m.id); else marker.choose(m.id) }}></button>
             {/each}
             {#if settled && open}{#each grips as g (g.kind + g.i)}<i class={['grip', g.kind, { flat: g.kind === 'side' && g.i % 2 === 0 }]} style:left={left(g.at[0])} style:top={down(g.at[1])}></i>{/each}{/if}
@@ -276,9 +309,9 @@
   .paper { position: absolute; background: var(--code); transition: opacity var(--quick); } .gone { opacity: 0; }
   .clip { position: absolute; inset: 0; overflow: hidden; }
   .sheet { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-  .sheet img, svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .sheet img, canvas, svg { position: absolute; inset: 0; width: 100%; height: 100%; } .copied { visibility: hidden; }
   /* The picture stays as it is while the marks above it change. */
-  .sheet img, svg { will-change: transform; }
+  canvas, svg { will-change: transform; }
   .stand { width: 100%; height: 100%; object-fit: cover; }
   svg { overflow: hidden; stroke-linecap: round; stroke-linejoin: round; } /* Drawn from the letters it was measured with, whatever the zoom. */
   text { white-space: pre; text-rendering: geometricPrecision; }
