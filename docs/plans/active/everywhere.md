@@ -91,8 +91,8 @@ What a person can do in 0.16.0 on a Mac, they can do on Linux. [Using Hilltop](.
 
 | Part | What it brings | |
 |---|---|---|
-| **Words** | Formatting as you type and its buttons, links over selected words, pasted code, reactions with an emoji picker, the message menu, **React** and **Reply in Thread** at the bottom right, edited messages, names for links, code that folds and copies, **Pause Agents** beside Send, a thread as wide as you drag it, and how messages move | Being built |
-| **Files** | Attach, drop and paste, the tray above your words, progress, pictures in the chat and the large view, open, save and drag out, everything shared in a chat, **Mark Up**, and sending a file from the file manager | Being built |
+| **Words** | Formatting as you type and its buttons, links over selected words, pasted code, reactions with an emoji picker, the message menu, **React** and **Reply in Thread** at the bottom right, edited messages, names for links, code that folds and copies, **Pause Agents** beside Send, a thread as wide as you drag it, and how messages move | Built |
+| **Files** | Attach, drop and paste, the tray above your words, progress, pictures in the chat and the large view, open, save and drag out, everything shared in a chat, **Mark Up**, and sending a file from the file manager | Built |
 | **Chats** | Starting one, the welcome, inviting, bringing an agent, Chat Info, the menu on a chat in the list, a list of only icons, and search through everything said | Built |
 | **You** | Settings, your name and icon, light, dark or the system's theme, sounds, accounts and devices, answering from a notification, and starting when you log in | Built |
 | **Out** | A package anyone can install, updates, the join page and the guides | Out since 0.16.1, for Ubuntu and Debian and from our own repository for Omarchy and Arch. Next, ask Omarchy to take it into theirs |

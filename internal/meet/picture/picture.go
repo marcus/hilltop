@@ -170,19 +170,9 @@ func Render(b []byte, large bool) (out Copy, err error) {
 		return out, err
 	}
 	defer takeRoom(b, info)()
-	var src image.Image
-	switch info.Type {
-	case "image/png":
-		src, err = png.Decode(bytes.NewReader(b))
-	case "image/jpeg":
-		src, err = jpeg.Decode(bytes.NewReader(b))
-	case "image/gif":
-		src, err = gif.Decode(bytes.NewReader(b))
-	case "image/webp":
-		src, err = webp.Decode(bytes.NewReader(b))
-	}
-	if err != nil || src.Bounds().Empty() {
-		return out, errNot
+	src, err := unpack(b, info)
+	if err != nil {
+		return out, err
 	}
 	from := src.Bounds()
 	if !large {
@@ -206,6 +196,23 @@ func Render(b []byte, large bool) (out Copy, err error) {
 	}
 	out.Data = buf.Bytes()
 	return out, err
+}
+
+func unpack(b []byte, info Info) (src image.Image, err error) {
+	switch info.Type {
+	case "image/png":
+		src, err = png.Decode(bytes.NewReader(b))
+	case "image/jpeg":
+		src, err = jpeg.Decode(bytes.NewReader(b))
+	case "image/gif":
+		src, err = gif.Decode(bytes.NewReader(b))
+	case "image/webp":
+		src, err = webp.Decode(bytes.NewReader(b))
+	}
+	if err != nil || src == nil || src.Bounds().Empty() {
+		return nil, errNot
+	}
+	return src, nil
 }
 
 // crop keeps what a chat shows of a very long picture: the top of a tall one,

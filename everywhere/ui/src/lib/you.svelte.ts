@@ -79,7 +79,7 @@ class You {
   }
   /** While Settings is open the keyboard is its own. Says whether that was all there is to do with a key. */
   key(e: KeyboardEvent): boolean {
-    if (e.key === 'Escape' || e.ctrlKey && e.key === ',') { this.close(); e.preventDefault(); return true }
+    if (e.key === 'Escape' || e.ctrlKey && [',', 'w'].includes(e.key)) { this.close(); e.preventDefault(); return true }
     if (!e.ctrlKey || e.altKey) return true
     if (['k', 'n', 'o', '/'].includes(e.key) || e.shiftKey && 'ib'.includes(e.key.toLowerCase())) { while (this.open) this.close(); return false }
     return !['+', '=', '-', '0', 'q'].includes(e.key)

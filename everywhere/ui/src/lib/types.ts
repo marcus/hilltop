@@ -18,7 +18,14 @@ export interface Attachment { id: string; name: string; type?: string; size: num
 /** How much of a file has gone or come. */
 export interface Progress { message: string; file: string; done: number; total: number }
 /** A file in a message box, not sent yet. Hilltop has its own copy at `path`. */
-export interface WaitingFile { id: string; name: string; path: string; size: number; width?: number; height?: number; url?: string }
+export interface WaitingFile { id: string; name: string; path: string; size: number; width?: number; height?: number; url?: string
+  /** What was drawn on it, if anything was. The marks themselves are beside the file, with the picture as it came. */
+  marks?: Marks
+  /** Marks that couldn't be written down. It isn't sent without them, and it opens with them. */
+  unkept?: object
+}
+/** The name and shape of the picture as it came, the numbers on it and the first one's number. Not `drawn` until the file shows the marks as they are now. */
+export interface Marks { original: string; width: number; height: number; numbers: string[]; first: number; version: number; drawn: boolean }
 export interface Reaction { emoji: string; by: Author[]; mine?: boolean }
 export interface Replies { count: number; failed?: number; last_at: number; from: Author[]
   /** What you haven't read, in a thread you're part of, and the position before the first of it. */
@@ -64,7 +71,7 @@ export type Appearance = 'auto' | 'light' | 'dark'
 export type Sound = 'system' | 'chirp' | 'marimba' | 'glass' | 'pebble' | 'bell' | 'none'
 /** Drafts are by place, which is a chat or a thread in it. */
 export interface Kept {
-  selection?: string; drafts: Record<string, string>; files?: Record<string, WaitingFile[]>; threads?: Record<string, string>; also?: string[]; name: string; newTitle?: string; icon?: string; step: number
+  selection?: string; drafts: Record<string, string>; files?: Record<string, WaitingFile[]>; lists?: Record<string, number>; threads?: Record<string, string>; also?: string[]; name: string; newTitle?: string; icon?: string; step: number
   collapsed?: boolean; names?: Record<string, string>
   appearance?: Appearance; sound?: Sound
   /** The last emoji chosen from all of them, the color of skin, and how wide a thread is. */

@@ -1,4 +1,5 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
+import { sharePlace } from './chats'
 import { isPicture, waitsToBeAsked, type Viewing } from './files'
 import * as hilltop from './hilltop'
 import type { Attachment, Message, Progress, WaitingFile } from './types'
@@ -132,10 +133,10 @@ class Files {
     for (const [place, list] of Object.entries(this.waiting)) if (place.split('/')[0] === id) { this.set(place, []); void hilltop.letGo(list.map(f => f.id)) }
   }
 
-  /** Lets go of what waits for chats that aren't here any more, as when the command signed out while Hilltop was closed. */
-  async only(chats: string[]) {
-    if (!chats.length) { await this.clear(); return }
-    for (const id of new Set(Object.keys(this.waiting).map(place => place.split('/')[0]!))) if (!chats.includes(id)) this.forgetChat(id)
+  /** Lets go of what waits for chats that aren't here any more, as when the command signed out while Hilltop was closed. Someone who had none yet keeps what they were given. */
+  async only(chats: string[], hadSome: boolean) {
+    if (!chats.length && hadSome) { await this.clear(); return }
+    for (const id of new Set(Object.keys(this.waiting).map(place => place.split('/')[0]!))) if (id !== sharePlace && !chats.includes(id)) this.forgetChat(id)
   }
   /** Signing out. Nothing somebody sent or was about to send stays, here or on disk. */
   async clear() {

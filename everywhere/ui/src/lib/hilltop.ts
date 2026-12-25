@@ -1,3 +1,4 @@
+import type { Piece } from './ink'
 import { clean } from './markdown'
 import type { Heard, Kept, Look, Progress, WaitingFile } from './types'
 
@@ -44,6 +45,8 @@ export const begin = () => ask<{ look: Look; kept: Partial<Kept> | null; link: s
 /** This computer, as your other devices will list it. */
 export const device = () => ask<{ name: string; kind: string }>('Device')
 export const keep = (kept: Kept) => ask<void>('Keep', JSON.stringify(kept))
+/** Only the window. Hilltop goes on listening. */
+export const closeWindow = () => ask<void>('Close')
 export const quit = () => ask<void>('Quit')
 export const openLink = (address: string) => ask<void>('Open', address)
 export const copy = (text: string) => ask<boolean>('Copy', text)
@@ -59,6 +62,9 @@ export const withdraw = (chat: string) => ask<void>('Withdraw', chat)
 
 export const onHeard = (f: (e: Heard) => void) => runtime.Events.On('heard', e => f(cleaned(JSON.parse(e.data as string))))
 export const onLook = (f: (l: Look) => void) => runtime.Events.On('look', e => f(e.data as Look))
+/** Files that other programs opened with Hilltop. `given` says there are some, and they are handed over once. */
+export const given = () => ask<string[] | null>('Given')
+export const onGiven = (f: () => void) => runtime.Events.On('given', f)
 export const onFront = (f: (front: boolean) => void) => runtime.Events.On('front', e => f(e.data as boolean))
 export const onLink = (f: (link: string) => void) => runtime.Events.On('link', e => f(e.data as string))
 /** A notification was pressed. */
@@ -79,6 +85,17 @@ export const pastedFiles = (pictures: boolean) => ask<string[] | null>('PastedFi
 export const takeIn = (id: string, path: string) => attempt<WaitingFile>('TakeIn', id, path)
 export const letGo = (ids: string[]) => ask<void>('LetGo', ids)
 export const stillWaiting = (files: WaitingFile[]) => ask<WaitingFile[]>('StillWaiting', files)
+/** A copy of a picture somebody sent, to draw on. */
+export const takeSent = (id: string, chat: string, message: string, file: string) => attempt<WaitingFile>('TakeSent', id, chat, message, file)
+/** A waiting picture as it came, and the marks that are on it. */
+export const markUp = (file: WaitingFile) => attempt<Seen & { marks?: string }>('MarkUp', file)
+export const closeMarkUp = (id: string) => ask<void>('CloseMarkUp', id)
+export const marksOf = (file: WaitingFile) => attempt<{ marks: string }>('MarksOf', file)
+export const keepMarks = (file: WaitingFile, marks: string) => attempt<object>('KeepMarks', file, marks)
+/** Makes the file that goes. The pieces are the marks. What is hidden or cut away is taken out there. */
+export const drawMarks = (file: WaitingFile, pieces: Piece[]) => attempt<WaitingFile>('DrawMarks', file, pieces)
+export const removeMarks = (file: WaitingFile) => attempt<WaitingFile>('RemoveMarks', file)
+export const copyMarked = (file: WaitingFile, marks: string, pieces: Piece[]) => attempt<object>('CopyMarked', file, marks, pieces)
 export const pictureOf = (chat: string, message: string, file: string, large: boolean) => attempt<Seen>('Picture', chat, message, file, large)
 export const openFile = (chat: string, message: string, file: string) => attempt<object>('OpenFile', chat, message, file)
 export const saveFile = (chat: string, message: string, file: string) => attempt<object>('SaveFile', chat, message, file)

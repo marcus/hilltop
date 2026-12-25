@@ -1,12 +1,16 @@
+import { tick } from 'svelte'
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
-import { isActive, isMe, isTalk, isUnread, isWhole, joined, linkIn, me, others, parts, placeOf, says, onlyIn, sorted, threadOf } from './chats'
+import { isActive, isMe, isTalk, isUnread, isWhole, joined, linkIn, me, others, parts, placeOf, renewed, says, onlyIn, sharePlace, sorted, threadOf } from './chats'
 import { attachmentOf, summaryOf } from './files'
 import { files, newID } from './files.svelte'
 import type { Destination } from './found'
 import { search } from './found.svelte'
 import * as hilltop from './hilltop'
+import { markup } from './markup.svelte'
+import { sharing } from './share.svelte'
 import { shared } from './shared.svelte'
 import { idOf, pick } from './icons'
+import { info } from './info.svelte'
 import type { Appearance, Chat, Heard, Invitation, Kept, Look, Member, Message, Sound } from './types'
 
 const page = 60
@@ -128,6 +132,9 @@ class Store {
   #saving = 0
   #hiding = 0
   #lastDelivery = 0
+  #hasTried!: () => void
+  /** Your chats are here, or it is clear that they can't be read. */
+  #tried = new Promise<void>(done => (this.#hasTried = done))
 
   async begin() {
     let { look, kept, link, front, version, byHand } = await hilltop.begin()
@@ -140,7 +147,7 @@ class Store {
     this.sound = kept?.sound ?? 'system'
     this.myName = kept?.myName
     this.emoji = kept?.emoji ?? []; this.tone = kept?.tone ?? 0; this.threadWidth = kept?.threadWidth
-    this.drafts = kept?.drafts ?? {}
+    this.drafts = kept?.drafts ?? {}; markup.lists = kept?.lists ?? {}
     this.threads = kept?.threads ?? {}
     for (const place of kept?.also ?? []) this.also.add(place)
     this.name = kept?.name ?? ''
@@ -151,12 +158,14 @@ class Store {
     this.#icon = kept?.icon ?? ''
     this.selection = kept?.selection
     files.keep = () => this.keep()
-    files.refused = (place, why) => { const [chat, thread] = parts(place); if (chat === this.selection) this.wrong(why, thread); else this.#untold.set(chat, { why, thread }) }
+    files.refused = (place, why) => { if (place === sharePlace) { sharing.back(why); return } const [chat, thread] = parts(place); if (chat === this.selection) this.wrong(why, thread); else this.#untold.set(chat, { why, thread }) }
     await files.begin(kept?.files)
+    for (const place of Object.keys(files.waiting)) markup.draw(place)
     hilltop.onLook(l => { this.system = l })
     hilltop.onHeard(e => this.#hear(e))
     hilltop.onOpen(to => this.#openNotified(to.chat, to.thread))
     hilltop.onLink(l => void this.open(l))
+    hilltop.onGiven(() => void sharing.take())
     const watch = () => { const was = this.watching; this.watching = front && document.hasFocus() && !document.hidden; if (this.watching) { this.now = Date.now(); if (!was) this.#missed(); this.#looked() } }
     addEventListener('focus', watch); addEventListener('blur', watch); document.addEventListener('visibilitychange', watch); hilltop.onFront(f => { front = f; watch() }); watch()
     addEventListener('pagehide', () => this.#save())
@@ -171,12 +180,15 @@ class Store {
     try {
       const [, chats] = await Promise.all([this.#fetchProfile(), hilltop.run<Chat[]>(['chats', '--local'])])
       this.chats = sorted(chats)
-      void files.only(chats.map(c => c.id))
+      const had = this.selection !== undefined
+      if (had && !chats.length) sharing.clear()
+      await files.only(chats.map(c => c.id), had)
       // Read on another device while this one wasn't connected.
       for (const id of this.#posted) if (!chats.some(c => c.id === id && isUnread(c))) this.#withdraw(id)
-      if (!chats.some(c => c.id === this.selection)) this.selection = this.chats[0]?.id
+      if (!chats.some(c => c.id === this.selection)) { this.selection = this.chats[0]?.id; this.keep() }
       if (this.selection) await this.#read(this.selection)
-      this.phase = 'ready'
+      this.phase = 'ready'; this.#hasTried()
+      void sharing.take()
       this.#enter()
       this.#enterThread()
       // The others are ready before anyone goes to them.
@@ -184,6 +196,7 @@ class Store {
     } catch (e) {
       this.problem = hilltop.problemOf(e).message
       if (this.phase === 'loading') this.phase = 'failed'
+      this.#hasTried()
     }
   }
 
@@ -270,8 +283,8 @@ class Store {
   async #readPart(place: string) {
     const list = this.messages.get(place)!, lead = parts(place)[1] ? 1 : 0, first = list.slice(lead).find(m => m.pos !== undefined)?.pos
     if (first === undefined) return
-    const fresh = await this.#ask(place, Math.min(list.length - lead, 1000), '--after', String(first - 1)), end = fresh.at(-1)?.pos ?? 0
-    if (this.messages.get(place) === list) this.messages.set(place, [...list.slice(0, lead), ...fresh.filter(m => m.id !== list[0]!.id || !lead), ...list.slice(lead).filter(m => (m.pos ?? Infinity) > end)])
+    const fresh = await this.#ask(place, Math.min(list.length - lead, 1000), '--after', String(first - 1))
+    if (this.messages.get(place) === list) this.messages.set(place, renewed(place, list, fresh))
     else if (this.#reading.has(place)) this.#reading.set(place, true)
   }
   /** So that a chat or thread opens at its newest message. */
@@ -459,6 +472,16 @@ class Store {
     this.#enterThread()
     this.keep()
   }
+  /** The next thread with something new, in this chat and then in the others. */
+  async openNewReplies() {
+    const here = (this.unreadThreads.get(this.selection ?? '') ?? []).find(m => threadOf(m) !== this.thread)
+    if (here) { this.joining = undefined; this.starting = false; this.listing = false; this.openThread(threadOf(here)); return }
+    for (const c of this.chats) {
+      if (c.id === this.selection || !isActive(c) || !c.unread_threads) continue
+      const next = await hilltop.run<Message[]>(['threads', c.id, '--local']).then(all => all.find(m => m.replies?.unread), () => undefined)
+      if (next) { this.show(c.id); this.openThread(threadOf(next)); return }
+    }
+  }
   closeThread() {
     const id = this.selection
     if (!id || !this.threads[id]) return
@@ -584,24 +607,30 @@ class Store {
 
   // MARK: Writing
 
-  write(place: string, text: string) { if (text) this.drafts[place] = text; else delete this.drafts[place]; this.keep() }
+  write(place: string, text: string) { markup.wrote(place, this.drafts[place], text); if (text) this.drafts[place] = text; else delete this.drafts[place]; this.keep() }
   sendAlso(place: string, on: boolean) { if (on) this.also.add(place); else this.also.delete(place); this.keep() }
 
-  /** Sends what is written in the chat, or in one of its threads. `from` is where the last line of it ends in the window. */
-  async send(thread?: string, from?: { x: number; y: number }) {
-    const c = this.selected, mine = c && me(c)
+  /**
+   * Sends what is written in the chat, or in one of its threads. `from` is where the last line of it ends in the window.
+   * Or what came from another program, to the chat you `picked` for it.
+   */
+  async send(thread?: string, { from, picked }: { from?: { x: number; y: number }; picked?: string } = {}) {
+    const c = picked ? this.chats.find(c => c.id === picked) : this.selected, mine = c && me(c)
     if (!c || !isActive(c)) return
-    const place = placeOf(c.id, thread)
+    const to = placeOf(c.id, thread), place = picked ? sharePlace : to
     // A picture pasted a moment ago goes with the words.
     if (files.adding.get(place) && !await files.settled(place)) return
-    const text = this.drafts[place] ?? '', carried = files.in(place), also = !!thread && this.also.has(place), places = [place, ...(also ? [c.id] : [])]
+    if (files.has(place) && !await markup.finish(place)) return
+    const draft = this.drafts[place] ?? '', list = markup.lists[place], text = markup.says(place, draft), carried = files.in(place), also = !!thread && this.also.has(place), places = [to, ...(also ? [c.id] : [])]
     if (!text.trim() && !carried.length) return
-    if (!mine) { this.wrong('Your name isn’t set in this chat yet.', thread); return }
+    if (!mine) { files.refused(place, 'Your name isn’t set in this chat yet.'); return }
     this.wrong('')
+    // You see it arrive, unless you are in the middle of joining another.
+    if (picked) { sharing.close(); if (!this.joining) { this.show(c.id); void tick().then(() => { if (this.covering) { info.close(); this.closeThread() } }) } }
     const id = newID()
     // On screen at once. The command may be waiting on a slow connection.
     const m: Message = { id, chat: c.id, at: Date.now(), kind: 'message', text, in_chat: !thread || also, pending: true, local: true, from: { seat: mine.seat, name: mine.name, label: mine.label, icon: mine.icon, mine: true } }
-    const first = thread ? this.messages.get(place)?.[0] : undefined
+    const first = thread ? this.messages.get(to)?.[0] : undefined
     if (carried.length) { m.files = carried.map(attachmentOf); m.summary = summaryOf(m.files) }
     if (thread) { m.thread = thread; if (first) m.reply_to = { id: first.id, from: first.from?.label, seat: first.from?.seat, agent: first.from?.agent, excerpt: says(first) } }
     for (const p of places) { this.newFrom.delete(p); this.#scrolledUp.delete(p); this.messages.set(p, [...(this.messages.get(p) ?? []), m]); if (this.hasLater.get(p)) void this.#meet(p, false) }
@@ -622,8 +651,8 @@ class Store {
       if (waiting.length < places.length) { files.sent(carried); return }
       files.set(place, [...carried, ...files.in(place)])
       if (also) this.also.add(place)
-      this.write(place, [text, this.drafts[place] ?? ''].filter(Boolean).join('\n'))
-      this.wrong(hilltop.problemOf(e).message, thread)
+      this.write(place, [draft, this.drafts[place] ?? ''].filter(Boolean).join('\n')); if (list !== undefined) markup.lists[place] = list
+      files.refused(place, hilltop.problemOf(e).message)
     }
   }
   async again(m: Message) {
@@ -657,12 +686,15 @@ class Store {
   }
 
   async open(typed: string) {
+    sharing.stepAside()
     const link = linkIn(typed)
     if (!link) { this.joining = { link: '', problem: badLink }; return }
     this.starting = false
     this.joining = { link, busy: true }
     try {
       const invitation = await hilltop.run<Invitation>(['look', '-'], link)
+      // A link can be what starts Hilltop. Whether you are in that chat is only known once your chats are here.
+      await this.#tried
       if (this.joining?.link !== link) return
       if (this.chats.some(c => c.id === invitation.chat && isActive(c))) { this.joining = undefined; this.show(invitation.chat); return }
       const taken = [...(invitation.icons_taken ?? []), this.inviterIcon(invitation)]
@@ -722,17 +754,17 @@ class Store {
     this.heading = undefined; this.landed = undefined; search.clear()
     this.built = []; this.#visits = []; this.#entering = undefined; this.wrong('')
     this.phase = 'ready'
-    shared.clear()
+    shared.clear(); markup.clear(); sharing.clear()
     await Promise.all([files.clear(), this.#save()])
   }
 
   resize(by: -1 | 0 | 1) { this.step = by ? Math.min(Math.max(this.step + by, -3), 8) : 0; this.keep() }
   keep() { clearTimeout(this.#saving); this.#saving = window.setTimeout(() => this.#save(), 300) }
   /** Quits once what was typed is safe. */
-  async quit() { await this.#save(); await hilltop.quit() }
+  async quit() { await markup.leave(); await this.#save(); await hilltop.quit() }
   #save() {
     clearTimeout(this.#saving)
-    const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), files: files.waiting, threads: $state.snapshot(this.threads), also: [...this.also], name: this.name, newTitle: this.newTitle || undefined, icon: this.#icon || undefined, step: this.step, appearance: this.appearance, sound: this.sound, myName: this.myName, collapsed: this.collapsed || undefined, names: $state.snapshot(this.names), emoji: this.emoji.length ? this.emoji : undefined, tone: this.tone || undefined, threadWidth: this.threadWidth }
+    const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), files: files.waiting, lists: markup.lists, threads: $state.snapshot(this.threads), also: [...this.also], name: this.name, newTitle: this.newTitle || undefined, icon: this.#icon || undefined, step: this.step, appearance: this.appearance, sound: this.sound, myName: this.myName, collapsed: this.collapsed || undefined, names: $state.snapshot(this.names), emoji: this.emoji.length ? this.emoji : undefined, tone: this.tone || undefined, threadWidth: this.threadWidth }
     return hilltop.keep(kept).catch(() => {})
   }
 }

@@ -6,19 +6,24 @@
   import { info } from './lib/info.svelte'
   import { wear } from './lib/look'
   import { files } from './lib/files.svelte'
+  import { closeWindow } from './lib/hilltop'
+  import { markup } from './lib/markup.svelte'
   import { people } from './lib/people.svelte'
   import { reactions } from './lib/reactions.svelte'
+  import { sharing } from './lib/share.svelte'
   import { store } from './lib/store.svelte'
   import { you } from './lib/you.svelte'
   import AddDevice from './screens/AddDevice.svelte'
   import AlreadyUse from './screens/AlreadyUse.svelte'
   import Chat from './screens/Chat.svelte'
+  import MarkUp from './screens/MarkUp.svelte'
   import Menu from './screens/Menu.svelte'
   import React from './screens/React.svelte'
   import Tip from './screens/Tip.svelte'
   import Join from './screens/Join.svelte'
   import Pictures from './screens/Pictures.svelte'
   import Settings from './screens/Settings.svelte'
+  import Share from './screens/Share.svelte'
   import Shortcuts from './screens/Shortcuts.svelte'
   import Sidebar from './screens/Sidebar.svelte'
   import SignIn from './screens/SignIn.svelte'
@@ -38,7 +43,7 @@
   $effect(() => people.giveIcons(store.chats))
   // The message box has the keyboard whenever a chat is there to write in.
   // Only going somewhere moves it, not what arrives there.
-  $effect(() => { void store.selection; void store.thread; void store.asked; if (store.phase === 'ready' && !away && !store.helping && !you.open && !(tight && store.listing)) { const to = chat; untrack(() => to?.write()) } })
+  $effect(() => { void store.selection; void store.thread; void store.asked; if (store.phase === 'ready' && !away && !store.helping && !you.open && !sharing.showing && !(tight && store.listing)) { const to = chat; untrack(() => to?.write()) } })
 
   // Going up and down in the list is through what it shows.
   const listed = $derived(store.collapsed && !tight ? store.chats : search.chats)
@@ -50,14 +55,25 @@
     el?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, ...at }))
   }
 
+  /** Letters are for reading once Esc or an arrow has left the message box. After a press of the pointer they are words, and go there. */
+  let pointed = false
   function key(e: KeyboardEvent) {
+    if (/^(Esc|Tab|Arrow|Page|Home|End)/.test(e.key)) pointed = false
     if (e.key === 'ContextMenu' || e.key === 'F10' && e.shiftKey) { e.preventDefault(); askForMenu(); return }
-    if (e.isComposing || (you.open && you.key(e))) return
+    if (e.isComposing) return
+    if (sharing.showing && !markup.open) {
+      if (e.key === 'Escape') { e.preventDefault(); sharing.cancel(); return }
+      // Nothing behind it hears a key.
+      if (!e.ctrlKey || !'qw+=-0'.includes(e.key)) return
+    } else if (you.open && you.key(e)) return
     const k = e.key, writing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement || (e.target as HTMLElement).isContentEditable
-    if (files.viewing) return
+    if (files.viewing || markup.open) return
+    if (pointed && !writing && !away && !store.helping && !e.altKey && !e.metaKey && (e.ctrlKey ? k === 'v' : k.length === 1 && !(k === ' ' && e.target instanceof HTMLButtonElement))) { chat?.write(); return }
     if (e.ctrlKey && e.shiftKey && !e.altKey && 'ib'.includes(k.toLowerCase())) people.add(k.toLowerCase() === 'i' ? 'invite' : 'agent')
     else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'a') { if (store.selected && isActive(store.selected) && !store.joining && !store.starting) files.choose(placeOf(store.selected.id, store.thread)) }
-    else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'm') { if (store.selected && isActive(store.selected)) store.toggle(store.selected) }
+    else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'm') { if (!away && !store.helping && !you.open && !store.menu && markup.last) markup.waiting(...markup.last) }
+    else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'r') { if (store.selected && isActive(store.selected)) store.toggle(store.selected) }
+    else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 't') void store.openNewReplies()
     else if (e.ctrlKey && e.altKey && k.toLowerCase() === 'i') { if (!away) { store.listing = false; info.toggle(true) } }
     else if (e.ctrlKey && e.altKey && k.toLowerCase() === 's') { store.collapsed = !store.collapsed; store.keep() }
     else if (e.ctrlKey && !e.altKey) {
@@ -72,6 +88,7 @@
       else if (k === '0') store.resize(0)
       else if (k.toLowerCase() === 'p' && e.shiftKey) { if (store.selected && canPause(store.selected)) void store.pause(store.selected.id, !store.selected.agents_paused) }
       else if (k === ',') you.settings = true
+      else if (k === 'w') void closeWindow()
       else if (k === 'q') void store.quit()
       else if (k === '/') store.helping = !store.helping
       else return
@@ -99,7 +116,7 @@
   }
 </script>
 
-<svelte:window onkeydown={key} />
+<svelte:window onkeydown={key} onpointerdown={() => (pointed = true)} />
 
 <div class="app">
   {#if store.phase === 'failed'}<div class="failed"><p role="alert">{store.problem}</p><button class="act first" onclick={() => void store.load()}>Try Again</button></div>
@@ -111,11 +128,13 @@
     {#if store.starting}<Start />{:else if !tight || !store.listing}<Chat bind:this={chat} chat={store.selected} narrow={store.collapsed ? tight : over} />{/if}
   {/if}
   {#if files.viewing}<Pictures />{/if}
+  {#if markup.open}{#key markup.open}<MarkUp opened={markup.open} />{/key}{/if}
   {#if store.helping}<Shortcuts />{/if}
   {#if you.settings}<div class={{ under: you.sheet }}><Settings /></div>{/if}
   {#if you.sheet?.kind === 'signIn'}<SignIn pair={you.sheet.pair} username={you.sheet.username} />
   {:else if you.sheet?.kind === 'addDevice'}<AddDevice />
   {:else if you.sheet}<YourSheets sheet={you.sheet} />{/if}
+  {#if sharing.showing}<Share />{/if}
   {#if reactions.asking && reactions.anchor}<React asking={reactions.asking} anchor={reactions.anchor} />{/if}
   {#if store.menu}{#key store.menu}<Menu menu={store.menu} />{/key}{/if}
   <Tip />

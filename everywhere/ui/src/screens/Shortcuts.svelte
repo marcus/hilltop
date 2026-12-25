@@ -2,9 +2,9 @@
   import { formats } from '../lib/formats'
   import { store } from '../lib/store.svelte'
   const keys = [
-    ['Search, or go to a chat, a person or a message', 'Ctrl F  Ctrl K'], ['Next chat', 'Alt ↓'], ['Previous chat', 'Alt ↑'], ['New chat', 'Ctrl N'], ['Join with a link', 'Ctrl O'], ['Invite someone', 'Ctrl Shift I'], ['Bring an agent', 'Ctrl Shift B'], ['Pause or resume agents', 'Ctrl Shift P'], ['Chat Info', 'Ctrl Alt I'], ['Mark as read or unread', 'Ctrl Shift M'],
-    ['Go to the list', 'Ctrl L'], ['What you can do to a chat in it', 'Shift F10'], ['Only icons in the list', 'Ctrl Alt S'], ['Settings', 'Ctrl ,'], ['Text size', 'Ctrl +  −  0'], ['Quit', 'Ctrl Q'],
-    ['Send', 'Enter'], ['Attach files', 'Ctrl Shift A'], ['New line', 'Shift Enter'], ['Undo', 'Ctrl Z'], ...formats.map(f => [f.name, f.key]), ['Reply to the last message', 'Ctrl R'], ['Page through the chat', 'Page Up  Page Down'], ['Read with the keyboard', 'Esc'], ['Next message', 'J'], ['Previous message', 'K'],
+    ['Search, or go to a chat, a person or a message', 'Ctrl F  Ctrl K'], ['Next chat', 'Alt ↓'], ['Previous chat', 'Alt ↑'], ['New chat', 'Ctrl N'], ['Join with a link', 'Ctrl O'], ['Invite someone', 'Ctrl Shift I'], ['Bring an agent', 'Ctrl Shift B'], ['Pause or resume agents', 'Ctrl Shift P'], ['Chat Info', 'Ctrl Alt I'], ['Mark as read or unread', 'Ctrl Shift R'],
+    ['Go to the list', 'Ctrl L'], ['What you can do to a chat in it', 'Shift F10'], ['Only icons in the list', 'Ctrl Alt S'], ['Settings', 'Ctrl ,'], ['Text size', 'Ctrl +  −  0'], ['Close the window', 'Ctrl W'], ['Quit', 'Ctrl Q'],
+    ['Send', 'Enter'], ['Attach files', 'Ctrl Shift A'], ['Mark up a picture', 'Ctrl Shift M'], ['New line', 'Shift Enter'], ['Undo', 'Ctrl Z'], ...formats.map(f => [f.name, f.key]), ['Reply to the last message', 'Ctrl R'], ['Go to new replies', 'Ctrl Shift T'], ['Page through the chat', 'Page Up  Page Down'], ['Read with the keyboard', 'Esc'], ['Next message', 'J'], ['Previous message', 'K'],
     ['First and last message', 'G  Shift G'], ['Reply in thread', 'R'], ['React', 'E'], ['Everything else for a message', 'M'], ['Close thread', 'Esc'], ['Copy message', 'Y'], ['Back to writing', 'I'],
   ]
   const put = (el: HTMLElement) => el.focus()

@@ -6,6 +6,7 @@
   import { pasted } from '../lib/hilltop'
   import { faceOf, idOf, picture } from '../lib/icons'
   import { files } from '../lib/files.svelte'
+  import { markup } from '../lib/markup.svelte'
   import { stays } from '../lib/press'
   import { store } from '../lib/store.svelte'
   import type { Chat } from '../lib/types'
@@ -43,7 +44,7 @@
     const words = text, here = place, made = box
     // What was sent may have been nothing but a list with nothing in it.
     const { places } = store.sends
-    if (made) untrack(() => { if (here !== at || words !== shown || !words && !made.w.length && places.includes(here)) { at = here; shown = words; made.show(words) } })
+    if (made) untrack(() => { if (here !== at || words !== shown || !words && !made.w.length && places.includes(here)) { at = here; shown = words; made.show(words, markup.goOn(here)) } })
   })
 
   // Finishing a name after @.
@@ -71,7 +72,7 @@
   function send() {
     box?.settle()
     const f = field!, r = f.getBoundingClientRect(); sent = true
-    void store.send(thread, f.scrollHeight > f.clientHeight + 1 ? undefined : { x: r.left + 16, y: r.bottom - 6 })
+    void store.send(thread, { from: f.scrollHeight > f.clientHeight + 1 ? undefined : { x: r.left + 16, y: r.bottom - 6 } })
   }
   // What the box says about itself comes back once the words that were there are on their way.
   let sent = $state(false)

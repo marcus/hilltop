@@ -58,6 +58,17 @@
     bell: 'M6 10a6 6 0 0 1 12 0c0 4.500 1.800 5.700 1.800 7H4.200C4.200 15.700 6 14.500 6 10ZM10 20.500h4',
     either: 'M8 9.500l4-4 4 4M8 14.500l4 4 4-4',
     gear: 'M12 15.200a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400ZM10.300 3.500h3.400l.5 2.600 1.700 1 2.500-.9 1.700 2.900-2 1.700v2.400l2 1.700-1.700 2.900-2.500-.9-1.700 1-.5 2.600h-3.400l-.5-2.600-1.700-1-2.500.9-1.700-2.900 2-1.700v-2.400l-2-1.700 1.700-2.900 2.500.9 1.700-1Z',
+    // Marking up a picture.
+    markUp: 'M12 21.500a9.500 9.500 0 1 0 0-19 9.500 9.500 0 0 0 0 19ZM7.500 18.500 11 9.500l1-3.500 1 3.500 3.500 9M10 12.500h4',
+    pen: 'M4.500 19.500l1.200-4.700L15.800 4.700a1.800 1.800 0 0 1 2.500 0l1 1a1.800 1.800 0 0 1 0 2.500L9.200 18.300ZM5.700 14.800l3.500 3.500',
+    arrow: 'M6 18 18 6M8.500 6H18v9.500',
+    box: 'M6 4.500h12A1.500 1.500 0 0 1 19.500 6v12a1.500 1.500 0 0 1-1.500 1.500H6A1.500 1.500 0 0 1 4.500 18V6A1.500 1.500 0 0 1 6 4.500Z',
+    oval: 'M12 20.500a8.500 8.500 0 1 0 0-17 8.500 8.500 0 0 0 0 17Z',
+    letters: 'M2.500 18.500 7.500 5.500l5 13M4.300 14h6.400M21.500 11v7.500M21.500 14.700a3.300 3.800 0 1 1-6.600 0 3.300 3.800 0 1 1 6.600 0Z',
+    number: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM10.200 9.300 12.500 7.800v8.400',
+    hide: 'M5 6.500h14A1.500 1.500 0 0 1 20.500 8v8a1.500 1.500 0 0 1-1.500 1.500H5A1.500 1.500 0 0 1 3.500 16V8A1.500 1.500 0 0 1 5 6.500Z',
+    crop: 'M7 2.500V15.500A1.500 1.500 0 0 0 8.500 17H21.500M2.500 7H15.500A1.500 1.500 0 0 1 17 8.500V21.500',
+    undo: 'M8 4.500 4 8.500l4 4M4.500 8.500H14.500a5.500 5.500 0 0 1 0 11H10',
     clip: 'M19.500 11.500 12 19a4.800 4.800 0 0 1-6.800-6.800l8-8a3.200 3.200 0 0 1 4.500 4.500l-8 8a1.600 1.600 0 0 1-2.300-2.300l7.300-7.200',
     clear: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM9 9l6 6M15 9l-6 6',
     update: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 8v8M8.500 12.500 12 16l3.500-3.500',
@@ -65,6 +76,6 @@
   let { name, size = 18 }: { name: keyof typeof paths; size?: number } = $props()
 </script>
 
-<svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={paths[name]} class={{ solid: name === 'resume' }} /></svg>
+<svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={paths[name]} class={{ solid: name === 'resume', full: name === 'hide' }} /></svg>
 
-<style>svg { flex: none; display: block; } .solid { fill: currentColor; fill-rule: evenodd; stroke: none; }</style>
+<style>svg { flex: none; display: block; } .full { fill: currentColor; } .solid { fill: currentColor; fill-rule: evenodd; stroke: none; }</style>

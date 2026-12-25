@@ -19,14 +19,22 @@ export const onlyIn = (m: Pick<Message, 'thread' | 'in_chat'>) => m.in_chat === 
 export const threadOf = (m: Message) => m.thread || m.id
 /** Where something is said: a chat, or one thread in it. */
 export const placeOf = (chat: string, thread?: string) => thread ? chat + '/' + thread : chat
+/** Where files from other programs wait, until you say which chat they are for. */
+export const sharePlace = 'share'
 export function parts(place: string): [chat: string, thread?: string] { const [chat, thread] = place.split('/'); return [chat!, thread] }
 /** Messages as fetched, with the earlier ones already here as long as the two meet, and what is still on its way. */
 export function joined(place: string, now: Message[], fresh: Message[], page: number): { all: Message[]; more?: boolean } {
   // A thread's first message leads, however many replies there are between it and the newest.
   const lead = parts(place)[1] ? fresh.slice(0, 1) : [], rest = fresh.slice(lead.length), have = new Set(fresh.map(m => m.id))
   const first = Math.min(...rest.map(m => m.pos ?? Infinity)), old = now.filter(m => m.id !== lead[0]?.id)
-  const earlier = fresh.length >= page && old.some(m => (m.pos ?? -1) >= first) ? old.filter(m => (m.pos ?? Infinity) < first) : []
+  // They meet where the page begins. Something of yours can be further on already, with a gap before it.
+  const earlier = fresh.length >= page && old.some(m => m.id === rest[0]?.id) ? old.filter(m => (m.pos ?? Infinity) < first) : []
   return { all: [...lead, ...earlier, ...rest, ...old.filter(m => m.local && !have.has(m.id))], more: earlier.length ? undefined : fresh.length >= page }
+}
+/** A part of a conversation far back, with the same messages as they are now. One still on its way has no place yet, so it doesn't say how far they reach. */
+export function renewed(place: string, now: Message[], fresh: Message[]): Message[] {
+  const lead = now.slice(0, parts(place)[1] ? 1 : 0), have = new Set([...lead, ...fresh].map(m => m.id)), end = fresh.findLast(m => m.pos !== undefined)?.pos ?? 0
+  return [...lead, ...fresh.filter(m => m.id !== lead[0]?.id), ...now.slice(lead.length).filter(m => (m.pos ?? Infinity) > end && !have.has(m.id))]
 }
 export const countOf = (n: number) => n === 1 ? '1 reply' : `${n} replies`
 export function newsOf(first: Message): string {

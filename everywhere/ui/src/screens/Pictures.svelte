@@ -4,6 +4,8 @@
   import { galleryOf, stretch, type Viewing } from '../lib/files'
   import { files, ready } from '../lib/files.svelte'
   import * as hilltop from '../lib/hilltop'
+  import { markup } from '../lib/markup.svelte'
+  import { grown, still } from '../lib/motion'
   import { store } from '../lib/store.svelte'
   import Glyph from './Glyph.svelte'
   import Wait from './Wait.svelte'
@@ -43,16 +45,9 @@
 
   // It grows out of its place in the chat, from under the header, and goes back there.
   function grow(from: Viewing, back: boolean): Animation | undefined {
-    if (!from.from || store.still || !shown) return
-    const to = shown.getBoundingClientRect(), t = from.from, w = from.within ?? new DOMRect(0, 0, width, height)
-    const s = Math.max(t.width / to.width, t.height / to.height), x = t.left + t.width / 2 - (to.left + to.width / 2) * 1
+    if (!from.from || still() || !shown) return
     // A tall one shows its top in the chat.
-    const y = to.height > to.width ? t.top - to.top - (to.height - to.height * s) / 2 : t.top + t.height / 2 - (to.top + to.height / 2)
-    const cut = { left: Math.max(t.left, w.left), right: Math.min(t.right, w.right), top: Math.max(t.top, w.top), bottom: Math.min(t.bottom, w.bottom) }
-    // The part that shows, in the picture's own measure.
-    const px = to.left + to.width / 2 + x - to.width * s / 2, py = to.top + to.height / 2 + y - to.height * s / 2
-    const inset = [cut.top - py, px + to.width * s - cut.right, py + to.height * s - cut.bottom, cut.left - px].map(n => `${Math.max(n / s, 0)}px`).join(' ')
-    const small = { transform: `translate(${x}px, ${y}px) scale(${s})`, clipPath: `inset(${inset} round ${12 * store.look.round / s}px)` }, whole = { transform: 'none', clipPath: 'inset(0px round 0px)' }
+    const [small, whole] = grown(shown, from.from, from.within ?? new DOMRect(0, 0, width, height), 12 * store.look.round, shape.height > shape.width)
     return shown.animate(back ? [whole, small] : [small, whole], { duration: 240, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: back ? 'forwards' : 'none' })
   }
   $effect(() => {
@@ -80,11 +75,15 @@
     // The point under the pointer stays there.
     requestAnimationFrame(() => { if (!stage || !shown) return; const n = shown.getBoundingClientRect(); stage.scrollLeft += n.left + px * n.width - cx; stage.scrollTop += n.top + py * n.height - cy })
   }
+  /** Goes on from the picture as it shows. It isn't here while it's drawn on. */
+  function markUp() { if (it) void markup.sent(it.file, it.message, src, shown?.getBoundingClientRect()) }
   function key(e: KeyboardEvent) {
-    if (store.menu) return
+    if (store.menu || markup.open) return
     const k = e.key, onButton = e.target instanceof HTMLButtonElement
-    if (e.ctrlKey && k === 's' && it) void files.save(it.file, it.message)
+    if (e.ctrlKey && e.shiftKey && k.toLowerCase() === 'm') markUp()
+    else if (e.ctrlKey && k === 's' && it) void files.save(it.file, it.message)
     else if (e.ctrlKey && k === 'c' && it) void files.copy(it.file, it.message)
+    else if (e.ctrlKey && k === 'w') void hilltop.closeWindow()
     else if (e.ctrlKey && k === 'q') void store.quit()
     else if (e.ctrlKey || e.altKey || e.metaKey) return
     else if (k === 'ArrowLeft') go(-1)
@@ -112,7 +111,7 @@
     <div class="back"></div>
     <div class={['stage', { zoomed: zoom > 1 }]} style:top="{top}px" bind:this={stage} onclick={e => { if (!shown?.contains(e.target as Node)) close() }} onwheel={e => { if (e.ctrlKey) { e.preventDefault(); closeIn(zoom * Math.exp(-e.deltaY / 300), e) } }}>
       <div class="middle">
-        <div class="picture" bind:this={shown} style:width="{fit.width * zoom}px" style:height="{fit.height * zoom}px" ondblclick={e => closeIn(zoom > 1.01 ? 1 : closer, e)}>
+        <div class="picture" bind:this={shown} style:width="{fit.width * zoom}px" style:height="{fit.height * zoom}px" style:visibility={markup.open ? 'hidden' : undefined} ondblclick={e => closeIn(zoom > 1.01 ? 1 : closer, e)}>
           {#if src}<img {src} alt="Picture, {it.file.name}" decoding="sync" draggable="false" />{:else if problem}<p>{problem}</p>{:else}<Wait />{/if}
         </div>
       </div>
@@ -121,6 +120,7 @@
     <header>
       <div class="about"><b class="line">{it.file.name}</b>{#if state?.kind === 'failed' && src}<small class="line failed" role="alert">{state.why}</small>{:else}<small class="line">{[it.message.from && (isMe(it.message.from) ? 'You' : it.message.from.name), brief(it.message.at, store.now)].filter(Boolean).join(', ')}</small>{/if}</div>
       <div class="tools">
+        {#if markup.canMarkUp(it.file, it.message)}<button class="tool" aria-label="Mark Up" title="Mark Up (Ctrl Shift M)" onclick={markUp}><Glyph name="markUp" /></button>{/if}
         <button class="tool" aria-label="Copy" title="Copy" onclick={() => files.copy(it.file, it.message)}><Glyph name="copy" /></button>
         <button class="tool" aria-label={saved ? 'Saved to Downloads' : 'Save to Downloads'} title={saved ? 'Saved to Downloads' : 'Save to Downloads'} onclick={() => files.save(it.file, it.message)}><Glyph name={saved ? 'check' : 'save'} /></button>
         <button class="tool" aria-label="Close" title="Close" onclick={close}><Glyph name="close" /></button>
@@ -140,8 +140,8 @@
   .picture { display: grid; place-items: center; background: var(--code); will-change: transform; }
   img { width: 100%; height: 100%; } p { padding: 16px; color: var(--secondary); text-align: center; }
   header { position: absolute; inset: 0 0 auto; height: 56px; pointer-events: none; }
-  .about { height: 100%; display: grid; align-content: center; justify-items: center; gap: 1px; padding: 0 150px; }
-  .narrow .about { justify-items: start; padding: 0 132px 0 16px; }
+  .about { height: 100%; display: grid; align-content: center; justify-items: center; gap: 1px; padding: 0 190px; }
+  .narrow .about { justify-items: start; padding: 0 172px 0 16px; }
   .about > * { max-width: 100%; } b { font-weight: 500; } small { font-size: var(--t-detail); color: var(--secondary); } .failed { color: var(--alert); }
   .tools { position: absolute; right: 16px; top: 10px; display: flex; gap: 4px; pointer-events: auto; } .narrow .tools { right: 10px; }
   .tool { width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--pill); } .tool:hover { background: var(--control); }

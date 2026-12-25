@@ -22,13 +22,15 @@ import (
 type Hilltop struct {
 	app     *application.App
 	come    func()
+	away    func()
 	inFront func() bool
 	recolor func(look.Look)
 	hands   func() // lets files be dragged in and out
 	leaving atomic.Bool
 
 	mu     sync.Mutex
-	link   string // an invitation it was opened with, until the screens take it
+	link   string   // an invitation it was opened with, until the screens take it
+	given  []string // and files, the same way
 	posted map[string]bool
 	stop   context.CancelFunc
 	hush   context.CancelFunc // stops the sound that is playing
@@ -41,6 +43,7 @@ type Hilltop struct {
 	// Goes up when someone signs out. What was asked for before that isn't wanted.
 	turn    atomic.Int64
 	handing sync.Mutex // held while a copy is made for another app
+	marking sync.Mutex // held while marks are written down or drawn
 }
 
 // Beginning is what the screens need before they can show anything.
@@ -224,6 +227,10 @@ func (h *Hilltop) OpenAtLogin(on bool) error {
 	}
 	return h.app.Autostart.EnableWithOptions(application.AutostartOptions{Identifier: instance(), Arguments: []string{inBar}})
 }
+
+// Close puts the window away. Hilltop goes on listening, as when the system
+// closes it.
+func (h *Hilltop) Close() { h.away() }
 
 // Quit ends the app, which also takes it out of the bar.
 func (h *Hilltop) Quit() {

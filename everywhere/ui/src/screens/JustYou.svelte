@@ -5,6 +5,7 @@
   import { faceOf } from '../lib/icons'
   import { quick, slide, still } from '../lib/motion'
   import { isEmpty, people } from '../lib/people.svelte'
+  import { stays } from '../lib/press'
   import { store } from '../lib/store.svelte'
   import type { Chat } from '../lib/types'
   import Add from './Add.svelte'
@@ -27,7 +28,8 @@
 </script>
 
 {#if empty || meeting && !said && isActive(chat)}
-  <div class={['just', { empty }]} inert={!empty} out:fade={quick()}>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class={['just', { empty }]} inert={!empty} onmousedown={stays} out:fade={quick()}>
     <div class={['birds', { two: other }]}>
       {#if mine}{const f = $derived(faceOf(chat, mine))}<div class="mine"><Bird icon={f.icon} kind={f.kind} {size} greets={other && 0.75} /></div>{/if}
       <!-- Every bird is drawn looking to the right, and this one looks at yours. -->
@@ -39,8 +41,9 @@
         <button class={['act', { first: kind === 'invite' }]} bind:this={buttons[kind]} aria-haspopup="dialog" onclick={() => (people.adding = { chat: chat.id, kind })}>{name}</button>
       {/each}
     </div>
-    {#if empty && people.adding?.chat === chat.id && people.adding.kind !== 'both' && buttons[people.adding.kind]}{#key people.adding}<Add {chat} adding={people.adding} anchor={buttons[people.adding.kind]!} />{/key}{/if}
   </div>
+  <!-- Beside it and not in it, so that it is over the title as well. -->
+  {#if empty && people.adding?.chat === chat.id && people.adding.kind !== 'both' && buttons[people.adding.kind]}{#key people.adding}<Add {chat} adding={people.adding} anchor={buttons[people.adding.kind]!} />{/key}{/if}
 {/if}
 
 <style>
