@@ -615,6 +615,9 @@ func (c *Client) flush(ctx context.Context, id string) error {
 		if err != nil && c.refused(ctx, ch, err) {
 			return nil
 		}
+		if refusal(err) == proto.ErrNotFound {
+			return errOffline // an account is taking over the chat's seat, so this goes in a moment
+		}
 		if op == opLeave && (err == nil || refusal(err) != "") {
 			c.markVaultDirty(func(a *AccountState, ts int64) {
 				m := a.ChatMeta[ch.ID]

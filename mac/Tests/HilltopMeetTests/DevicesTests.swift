@@ -306,6 +306,13 @@ private actor RecordingRunner: CommandRunner {
         XCTAssertFalse(store.isSignedIn)
         XCTAssertTrue(store.isNew)
         XCTAssertNil(store.removalNotice)
+        // The server says so as well, a moment later.
+        await store.apply(.deviceRemoved(server: "https://chat.example.org"))
+        XCTAssertNil(store.removalNotice)
+        // Somebody else removing it is news.
+        _ = await store.createAccount(username: "sam", password: PasswordGenerator.generate())
+        await store.apply(.deviceRemoved(server: "https://chat.example.org"))
+        XCTAssertNotNil(store.removalNotice)
     }
 
     // MARK: - Words that are only said when they are true

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1386,11 +1387,23 @@ func TestAChatDoesntEndWhileAnAccountTakesItOver(t *testing.T) {
 		if err := robin.call(ctx, "GET", ts.URL, "/v1/chats/"+chat+"/state", before.Credential, nil, nil); err != nil {
 			robin.refused(ctx, before, err)
 		}
+		// What is written in that moment goes too.
+		must(robin.Send(ctx, chat, "", "lap "+strconv.Itoa(asked), ""))
 	}
 	must(robin.CreateAccount(ctx, CreateAccountOptions{Username: "robin", Password: "pw", KDF: &fastKDF}))
 	robin.Sync(ctx, "")
 	if got := must(robin.Store.Chat(chat)).State; asked != 2 || got != Active {
 		t.Fatalf("after %d looks the chat is %q", asked, got)
+	}
+	sam.Sync(ctx, "")
+	said := ""
+	for _, m := range must(sam.Messages(chat, 0, 20, "")) {
+		if m.Kind == "message" {
+			said += m.Text + ";"
+		}
+	}
+	if said != "lap 1;lap 2;" {
+		t.Fatalf("Sam has %q", said)
 	}
 	// One that really ends still does.
 	meanwhile = func() {}

@@ -39,13 +39,14 @@ class You {
   signedIn = $derived(this.account.signed_in)
   known = $derived(this.devices.length ? this.devices : [{ id: this.account.device_id ?? '', name: this.account.device_name || this.here.name, kind: this.account.device_kind || this.here.kind, last_seen_at: 0, current: true }])
   #stop?: () => void
-  #leaving = false
+  /** You signed out or deleted the account here yourself, or are about to. */
+  #left = false
 
   async begin() {
     hilltop.onHeard(e => {
       if (e.type === 'ready' || e.type === 'vault_changed') void this.refresh()
       // The server says so too when you sign out yourself.
-      else if (e.type === 'device_removed') { if (this.signedIn && !this.#leaving) void this.#gone(wasRemoved) }
+      else if (e.type === 'device_removed') { if (!this.#left) void this.#gone(wasRemoved) }
       else if (e.type === 'devices_changed') void this.#devicesChanged()
       else if (e.type === 'pairing' && e.pairing_id === this.pairing?.id) void this.poll()
     })
@@ -110,7 +111,7 @@ class You {
   }
   #device() { return { device_name: this.here.name, device_kind: this.here.kind } }
   async #signedIn(account: Account) {
-    this.account = account; this.removed = ''; store.arriving = undefined
+    this.account = account; this.#left = false; this.removed = ''; store.arriving = undefined
     await store.load()
     void this.refreshDevices(); void this.refreshEmail()
   }
@@ -121,7 +122,7 @@ class You {
     const done = await this.#do(async () => {
       try { this.account = await hilltop.run<Account>(['account', 'create', '--from-json'], JSON.stringify({ username: username.trim(), password, ...this.#device() })) }
       catch (e) { taken = hilltop.problemOf(e).code === 'username_taken'; throw e }
-      this.removed = ''
+      this.#left = false; this.removed = ''
       await Promise.all([this.refreshDevices(), this.refreshEmail()])
     })
     return done ? 'done' : taken ? 'taken' : 'failed'
@@ -132,8 +133,11 @@ class You {
   signOut() { return this.#leave(['sign-out']) }
   deleteAccount(password: string) { return this.#leave(['account', 'delete', '--from-json'], JSON.stringify({ password })) }
   async #leave(args: string[], input = '') {
-    this.#leaving = true
-    try { return await this.#do(async () => { await hilltop.run(args, input); await this.#gone('') }) } finally { this.#leaving = false }
+    if (this.busy) return false
+    this.#left = true
+    const done = await this.#do(async () => { await hilltop.run(args, input); await this.#gone('') })
+    if (!done) this.#left = false
+    return done
   }
   changePassword(password: string, new_password: string) { return this.#do(() => hilltop.run(['password', '--from-json'], JSON.stringify({ password, new_password }))) }
   removeDevice(device_id: string, password: string, new_password?: string) {
