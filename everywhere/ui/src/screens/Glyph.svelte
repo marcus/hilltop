@@ -12,11 +12,23 @@
     reply: 'M9 7 4 12l5 5M4.500 12H14a6 6 0 0 1 6 6v.5',
     file: 'M13.500 3.500H7A1.500 1.500 0 0 0 5.500 5v14A1.500 1.500 0 0 0 7 20.500h10a1.500 1.500 0 0 0 1.500-1.500V8.500ZM13.500 3.500v5h5',
     pin: 'M9 4h6M10 4v6l-3 4h10l-3-4V4M12 14v6',
+    bold: 'M7.500 5H13a3.500 3.500 0 0 1 0 7H7.500ZM7.500 12H14a3.500 3.500 0 0 1 0 7H7.500Z',
+    italic: 'M10.500 5H17M7 19h6.500M14 5l-4 14',
+    strike: 'M4 12h16M16.500 8C16 6.200 14.300 5 12 5 9.500 5 7.700 6.300 7.700 8.300c0 .8.300 1.500.8 2M7.500 16c.5 1.800 2.200 3 4.500 3 2.500 0 4.300-1.300 4.300-3.300 0-.6-.1-1.100-.4-1.500',
+    link: 'M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3A4 4 0 0 0 11 18.700l1-1',
+    bullets: 'M9.500 6H20M9.500 12H20M9.500 18H20M4.500 6v.01M4.500 12v.01M4.500 18v.01',
+    numbers: 'M10.500 6H20M10.500 12H20M10.500 18H20M4 5l1.500-1v5M3.800 15.500c0-1.800 2.900-1.800 2.900 0 0 1.300-2.900 2.300-2.900 4h3',
+    quote: 'M13 6.500h7M4 12.500h16M4 18.500h16M4.500 8.500V7.200c0-1.200.4-1.900 1.500-2.300M8.500 8.500V7.200c0-1.200.4-1.900 1.500-2.300',
+    code: 'M8 7l-5 5 5 5M16 7l5 5-5 5M13.700 5l-3.400 14',
+    braces: 'M9 4C6.800 4 6.500 5.200 6.500 6.800v2.700C6.500 11 5.800 12 4 12c1.800 0 2.500 1 2.500 2.500v2.700c0 1.600.3 2.800 2.500 2.800M15 4c2.200 0 2.500 1.200 2.500 2.800v2.700c0 1.500.7 2.500 2.500 2.500-1.800 0-2.500 1-2.500 2.500v2.700c0 1.600-.3 2.800-2.500 2.800',
+    more: 'M4.900 12a.6.6 0 1 0 1.200 0 .6.6 0 1 0-1.200 0ZM11.400 12a.6.6 0 1 0 1.200 0 .6.6 0 1 0-1.200 0ZM17.900 12a.6.6 0 1 0 1.200 0 .6.6 0 1 0-1.200 0Z',
+    pause: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM10 9v6M14 9v6',
+    resume: 'M12 21.500a9.500 9.500 0 1 0 0-19 9.500 9.500 0 0 0 0 19ZM10 8v8l6-4Z',
     offline: 'M3 3l18 18M8.500 15.500a5 5 0 0 1 5-1.200M5 12a10 10 0 0 1 4-2.500M2 8.500A15 15 0 0 1 6 6M11 5a15 15 0 0 1 11 3.500M16 10.500a10 10 0 0 1 3 1.500M12 19.500v.01',
   }
   let { name, size = 18 }: { name: keyof typeof paths; size?: number } = $props()
 </script>
 
-<svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>
+<svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={paths[name]} class={{ solid: name === 'resume' }} /></svg>
 
-<style>svg { flex: none; display: block; }</style>
+<style>svg { flex: none; display: block; } .solid { fill: currentColor; fill-rule: evenodd; stroke: none; }</style>

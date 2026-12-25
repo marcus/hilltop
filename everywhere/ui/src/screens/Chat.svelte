@@ -71,7 +71,7 @@
     <div class="alone">{#if mine}{const f = $derived(faceOf(chat, mine))}<img src={picture(f.icon, f.kind)} alt="" />{/if}<h2>It’s just you here</h2></div>
     {/if}
   </div>
-  {#if isActive(chat)}<Composer bind:this={composer} {chat} up={() => transcript?.step(0)} out={() => thread ? store.closeThread() : transcript?.step(0)} />
+  {#if isActive(chat)}<Composer bind:this={composer} {chat} up={() => transcript?.step(0)} turn={by => transcript?.turn(by)} out={() => thread ? store.closeThread() : transcript?.step(0)} />
   {:else}<p class="ended">{chat.note ?? 'You’re no longer in this chat.'}</p>{/if}
   {#if built.some(c => store.threads[c.id])}
     <aside class={{ narrow, off: !thread }} aria-label="Thread">
@@ -84,7 +84,7 @@
         <div class="talk">
           {#each built.filter(c => store.threads[c.id]) as c (placeOf(c.id, store.threads[c.id]))}<Transcript bind:this={transcripts[placeOf(c.id, store.threads[c.id])]} chat={c} thread={store.threads[c.id]} shown={c.id === id} {write} />{/each}
         </div>
-        {#if thread && isActive(chat)}{#key thread}<Composer bind:this={replying} {chat} {thread} up={() => talkOf?.step(0)} out={() => store.closeThread()} />{/key}{/if}
+        {#if thread && isActive(chat)}{#key thread}<Composer bind:this={replying} {chat} {thread} up={() => talkOf?.step(0)} turn={by => talkOf?.turn(by)} out={() => store.closeThread()} />{/key}{/if}
       </div>
     </aside>
   {/if}

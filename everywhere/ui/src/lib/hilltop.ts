@@ -39,6 +39,8 @@ export const keep = (kept: Kept) => ask<void>('Keep', JSON.stringify(kept))
 export const quit = () => ask<void>('Quit')
 export const openLink = (address: string) => ask<void>('Open', address)
 export const copy = (text: string) => ask<boolean>('Copy', text)
+/** The words on the clipboard, for Paste in a menu. A page can't look by itself. */
+export const pasted = () => ask<string>('Pasted')
 export const notify = (chat: string, title: string, text: string) => ask<void>('Notify', chat, title, text)
 export const withdraw = (chat: string) => ask<void>('Withdraw', chat)
 

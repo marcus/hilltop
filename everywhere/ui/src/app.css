@@ -19,7 +19,7 @@ input::placeholder, textarea::placeholder { color: var(--secondary); opacity: 1;
 ::selection { background: var(--selection); color: var(--selection-ink); }
 :focus { outline: 0; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-input:focus-visible, textarea:focus-visible { outline: 0; }
+input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible { outline: 0; }
 img { display: block; -webkit-user-drag: none; }
 code, pre { font-family: ui-monospace, monospace; font-variant-ligatures: none; }
 .line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

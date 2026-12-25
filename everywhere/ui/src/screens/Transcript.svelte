@@ -133,6 +133,13 @@
     if (i + by < 0 && store.hasEarlier.get(place)) { const id = all[0]?.dataset.id; await earlier(); await tick(); all = rows(); i = all.findIndex(r => r.dataset.id === id) }
     go(all[Math.min(Math.max(i + by, 0), all.length - 1)])
   }
+  /** A page up or down, from the message box. A little of what you saw stays in sight. */
+  export function turn(by: number) {
+    if (!box) return
+    flushSync(() => (still = false))
+    box.scrollTop += by * (box.clientHeight - 96)
+    moved()
+  }
   /** The message the keyboard is on, or puts it there. */
   export const on = () => box?.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.id : undefined
   export const to = (id: string) => go(box?.querySelector<HTMLElement>(`article[data-id="${id}"]`) ?? undefined)

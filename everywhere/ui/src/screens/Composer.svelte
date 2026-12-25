@@ -1,57 +1,103 @@
 <script lang="ts">
-  import { others, ownership, placeOf } from '../lib/chats'
+  import { untrack } from 'svelte'
+  import { Box } from '../lib/box'
+  import { canPause, others, ownership, placeOf } from '../lib/chats'
+  import { formats } from '../lib/formats'
+  import { pasted } from '../lib/hilltop'
   import { faceOf, idOf, picture } from '../lib/icons'
   import { store } from '../lib/store.svelte'
   import type { Chat } from '../lib/types'
+  import type { Format } from '../lib/typing'
+  import FormatBar from './FormatBar.svelte'
   import Glyph from './Glyph.svelte'
+  import LinkField from './LinkField.svelte'
+  import PauseAgents from './PauseAgents.svelte'
 
-  /** `up` goes to what was said, `out` is what Esc does. */
-  let { chat, thread, up, out }: { chat: Chat; thread?: string; up: () => void; out: () => void } = $props()
+  /** `up` goes to what was said, `out` is what Esc does, and `turn` pages through the conversation. */
+  let { chat, thread, up, out, turn }: { chat: Chat; thread?: string; up: () => void; out: () => void; turn: (by: number) => void } = $props()
   const place = $derived(placeOf(chat.id, thread)), says = $derived(thread ? 'Reply' : 'Message'), problem = $derived(store.problemIn(thread))
-  let field = $state<HTMLTextAreaElement>()
-  const text = $derived(store.drafts[place] ?? '')
-  export const focus = () => field?.focus({ preventScroll: true })
+  const text = $derived(store.drafts[place] ?? ''), paused = $derived(chat.agents_paused === true)
+  export const focus = () => box?.focus()
 
-  // It grows with the words, up to a little less than half the window.
+  // The box has the words, and the draft follows. Only someone else's change to the draft goes the other way.
+  let field = $state<HTMLElement>(), box = $state.raw<Box>()
+  let on = $state.raw(new Set<Format>()), bare = $state(true), typed = $state<string>()
+  let shown = '', at = ''
   $effect(() => {
-    void text; void store.step
-    if (!field) return
-    field.style.height = '0'
-    field.style.height = Math.min(field.scrollHeight, innerHeight * 0.4) + 'px'
+    const made = new Box(field!, changed => {
+      if (changed) store.write(at, shown = made.w.markdown)
+      const now = made.w.formats
+      if (now.size !== on.size || [...now].some(f => !on.has(f))) on = now
+      bare = !made.composing && !made.w.length && ![...now].some(f => blocks.has(f))
+      const name = made.composing ? undefined : made.w.mention?.name
+      if (name !== typed) { typed = name; choice = 0; if (name === undefined) refused = undefined }
+    })
+    box = made
+    return made.listen()
+  })
+  const blocks = new Set<Format>(['bullets', 'numbers', 'quote', 'codeBlock'])
+  $effect(() => {
+    const words = text, here = place, made = box
+    // What was sent may have been nothing but a list with nothing in it.
+    const { places } = store.sends
+    if (made) untrack(() => { if (here !== at || words !== shown || !words && !made.w.length && places.includes(here)) { at = here; shown = words; made.show(words) } })
   })
 
   // Finishing a name after @.
-  let typed = $state<string>(), choice = $state(0), refused = $state<string>()
+  let choice = $state(0), refused = $state<string>()
   const found = $derived.by(() => {
     if (typed === undefined || typed === refused) return []
     const t = typed.toLowerCase(), all = others(chat).filter(m => m.name.toLowerCase().startsWith(t))
     return all.some(m => m.name.toLowerCase() === t) ? [] : all.slice(0, 6)
   })
-  function look() {
-    const at = field && field.selectionStart === field.selectionEnd ? field.value.slice(0, field.selectionStart).match(/(?:^|[\s(])@([^\s@]*)$/)?.[1] : undefined
-    if (at !== typed) { typed = at; choice = 0; if (at === undefined) refused = undefined }
-  }
-  function finish(name: string) {
-    if (!field || typed === undefined) return
-    const end = field.selectionStart
-    field.setRangeText(name + ' ', end - typed.length, end, 'end')
-    store.write(place, field.value); look(); focus()
-  }
+  function finish(name: string) { box?.do(w => { const m = w.mention; if (m) w.insert(`@${name} `, m.from, w.to) }); focus() }
 
+  // The words a link is for stay marked while its address is typed.
+  let linking = $state.raw<{ address: string; exists: boolean; near: DOMRect }>()
+  function link() {
+    if (!box || box.composing) return
+    box.settle()
+    const { from, to } = box.w.linkTarget, here = box.w.linkHere
+    if (typeof Highlight === 'function') CSS.highlights.set('linking', new Highlight(box.range(from, to)))
+    linking = { address: here?.address ?? '', exists: !!here, near: box.rect(from, to) }
+  }
+  function linked(address?: string, take = true) { CSS.highlights?.delete('linking'); linking = undefined; if (take) box?.do(w => w.setLink(address)); focus() }
+  function apply(f: Format) { if (f === 'link') link(); else { box?.do(w => w.apply(f)); focus() } }
+
+  function send() { box?.settle(); void store.send(thread) }
   function key(e: KeyboardEvent) {
     // While an input method is choosing characters, Enter and the arrows are its own.
-    if (e.isComposing || e.keyCode === 229) return
-    if (found.length) {
-      const n = found.length
+    if (!box || e.isComposing || e.keyCode === 229) return
+    const plain = !e.ctrlKey && !e.altKey && !e.metaKey, n = found.length
+    if (n && plain && !e.shiftKey) {
       if (e.key === 'ArrowDown') { choice = (choice + 1) % n; e.preventDefault(); return }
       if (e.key === 'ArrowUp') { choice = (choice + n - 1) % n; e.preventDefault(); return }
       if (e.key === 'Enter' || e.key === 'Tab') { finish(found[choice]!.name); e.preventDefault(); return }
       if (e.key === 'Escape') { refused = typed; e.preventDefault(); e.stopPropagation(); return }
     }
-    if (e.key === 'Enter' && !e.shiftKey && !e.altKey) { e.preventDefault(); void store.send(thread); look() }
+    // A key that is held down was meant for something else.
+    if (e.key === 'Enter' && (e.ctrlKey || !e.shiftKey && !e.altKey && !box.w.isInCode)) { e.preventDefault(); if (!e.repeat) send() }
+    else if (e.key.toLowerCase() === 'k' && e.ctrlKey && !e.shiftKey && !e.altKey && (box.w.from !== box.w.to || box.w.linkHere)) { e.preventDefault(); e.stopPropagation(); link() }
+    else if (box.key(e)) { e.preventDefault(); e.stopPropagation() }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); out() }
-    else if (e.key === 'ArrowUp' && !text && !e.altKey) { e.preventDefault(); up() }
+    else if (e.key === 'ArrowUp' && !box.w.length && plain) { e.preventDefault(); up() }
+    else if ((e.key === 'PageUp' || e.key === 'PageDown') && plain) { e.preventDefault(); turn(e.key === 'PageUp' ? -1 : 1) }
   }
+  function paste(e: ClipboardEvent) { e.preventDefault(); if (e.clipboardData) box?.paste(e.clipboardData) }
+
+  function menu(e: MouseEvent) {
+    e.preventDefault()
+    if (!box) return
+    const { from, to } = box.w, some = from !== to, r = field!.getBoundingClientRect(), keys = !e.clientX && !e.clientY, act = (what: string) => () => { focus(); document.execCommand(what) }
+    store.menu = { x: keys ? r.left : e.clientX, y: keys ? r.top : e.clientY, items: [
+      { name: 'Cut', key: 'Ctrl X', off: !some, go: act('cut') }, { name: 'Copy', key: 'Ctrl C', off: !some, go: act('copy') },
+      { name: 'Paste', key: 'Ctrl V', go: async () => { const words = await pasted(); focus(); box?.pasteWords(words) } },
+      { name: 'Paste and Match Style', key: 'Ctrl Shift V', go: async () => { const words = await pasted(); focus(); box?.do(w => w.pastePlain(words)) } },
+      { name: 'Format', items: formats.map(f => ({ name: f.of === 'link' ? 'Link…' : f.name, key: f.key, on: on.has(f.of), line: f.of === 'bullets' || f.of === 'code', go: () => apply(f.of) })) },
+      { name: 'Select All', key: 'Ctrl A', line: true, go: () => { focus(); box?.do(w => w.selectAll()) } },
+    ] }
+  }
+  const still = (e: PointerEvent) => e.preventDefault()
 </script>
 
 <footer>
@@ -59,28 +105,59 @@
     <div class="names floats" role="listbox" aria-label="Members">
       {#each found as m, i (idOf(m))}
         {const f = $derived(faceOf(chat, m))}
-        <button class={{ chosen: i === choice }} role="option" aria-selected={i === choice} onpointerdown={e => e.preventDefault()} onclick={() => finish(m.name)}><img src={picture(f.icon, f.kind)} alt="" decoding="sync" /><b>{m.name}</b><span>{ownership(m)}</span></button>
+        <button class={{ chosen: i === choice }} role="option" aria-selected={i === choice} onpointerdown={still} onclick={() => finish(m.name)}><img src={picture(f.icon, f.kind)} alt="" decoding="sync" /><b>{m.name}</b><span>{ownership(m)}</span></button>
       {/each}
     </div>
   {/if}
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class={['field', { writing: store.watching }]} onclick={focus}>
-    <textarea bind:this={field} rows="1" placeholder={says} aria-label={says} value={text} oninput={() => { store.write(place, field!.value); look() }} onkeydown={key} onkeyup={look} onclick={look} onblur={() => (typed = undefined)}></textarea>
-    <button class="send" disabled={!text.trim()} onpointerdown={e => e.preventDefault()} onclick={() => store.send(thread)} aria-label="Send" title="Send"><Glyph name="send" size={16} /></button>
+  <div class={['surface', { writing: store.watching, paused }]}>
+    <!-- What goes with the message waits here, above its words: ComposerTray.swift. -->
+    <div class="words" bind:this={field} contenteditable="true" role="textbox" tabindex="0" aria-multiline="true" aria-label={says} data-says={bare ? says : undefined} spellcheck="false" onkeydown={key} onpaste={paste} oncontextmenu={menu} onblur={() => (typed = undefined)}></div>
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="tools" onclick={e => { if (e.target === e.currentTarget) focus() }}>
+      <!-- Attach Files comes first in this row. -->
+      <FormatBar {on} {apply} />
+      <span class="gap"></span>
+      {#if !thread && canPause(chat)}<PauseAgents {chat} />{/if}
+      <button class="send" disabled={!text.trim()} onpointerdown={still} onclick={send} aria-label="Send" title="Send"><Glyph name="send" size={16} /></button>
+    </div>
   </div>
   {#if thread}<label><input type="checkbox" checked={store.also.has(place)} onchange={e => { store.sendAlso(place, e.currentTarget.checked); focus() }} />Also send to chat</label>{/if}
 </footer>
+{#if linking}<LinkField {...linking} done={linked} cancel={() => linked(undefined, false)} />{/if}
 
 <style>
   footer { position: relative; padding: 4px var(--side) 16px; }
-  .field { display: flex; align-items: flex-end; gap: 8px; padding: 6px 8px 6px 16px; border-radius: var(--pill); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--outline), var(--page) 55%); cursor: text; }
+  .surface { border-radius: calc(24px * var(--round)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--outline), var(--page) 55%); }
   /* The line is only strong while someone writes here. */
   .writing:focus-within { box-shadow: inset 0 0 0 1px var(--outline); }
-  textarea { flex: 1; min-width: 0; resize: none; font-size: var(--t-message); line-height: 1.45; padding: calc((30px - 1.45em) / 2) 0; user-select: text; -webkit-user-select: text; scrollbar-width: none; }
-  .send { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: calc(15px * var(--round)); background: var(--button); color: var(--on-button); }
+  .paused, .paused:focus-within { background: color-mix(in srgb, var(--accent) 7%, transparent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .tools { container: tools / inline-size; display: flex; align-items: center; gap: 4px; padding: 0 8px 8px; font-size: var(--t-control); cursor: text; }
+  .tools > :global(*) { cursor: default; }
+  .gap { margin-left: auto; }
+  .send { width: 28px; height: 28px; flex: none; display: grid; place-items: center; margin-left: 4px; border-radius: calc(14px * var(--round)); background: var(--button); color: var(--on-button); }
   .send:disabled { background: var(--control); color: var(--secondary); }
   .send:active { transform: scale(0.96); }
+
+  /* As the words look in the message they become. In a small window it scrolls sooner, so the conversation keeps its half. */
+  .words { position: relative; max-height: min(220px, 40vh); overflow-y: auto; scrollbar-width: none; padding: 12px 16px 6px; font-size: var(--t-message); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; user-select: text; -webkit-user-select: text; tab-size: 4; }
+  .words[data-says]::before { content: attr(data-says); position: absolute; color: var(--secondary); pointer-events: none; }
+  .words :global {
+    .b { font-weight: 600; } .i { font-style: italic; } .s { text-decoration: line-through; } .a { color: var(--accent); text-decoration: var(--link-line); } .s.a { text-decoration: line-through; }
+    .c { font-family: ui-monospace, monospace; font-size: var(--t-code); background: var(--code); border-radius: calc(4px * var(--round)); padding: 1px 3px; margin: 0 -1px; }
+    .l { position: relative; }
+    .heading { font-size: var(--t-heading); font-weight: 600; } .heading .b { font-weight: 700; }
+    .bullet, .number { padding-left: calc(var(--deep) * 1.2em + var(--mark) + 8px); margin-top: 4px; } .bullet:first-child, .number:first-child { margin-top: 0; }
+    .bullet::before, .number::before { content: attr(data-mark); position: absolute; left: calc(var(--deep) * 1.2em); width: var(--mark); text-align: right; font-variant-numeric: tabular-nums; white-space: pre; color: var(--secondary); }
+    .quote { padding-left: 1.17em; color: var(--secondary); }
+    .quote.first::before { content: '“'; position: absolute; left: 0; font-size: 1.3em; line-height: 1.1; font-weight: 600; }
+    .l + .quote.first, .l + .heading.first { margin-top: 4px; }
+    .code { padding: 0 14px; font-family: ui-monospace, monospace; font-size: var(--t-code); line-height: 1.4; background: var(--code); }
+    .code.first { padding-top: 9px; border-radius: var(--block) var(--block) 0 0; } .code.last { padding-bottom: 9px; border-radius: 0 0 var(--block) var(--block); } .code.first.last { border-radius: var(--block); }
+    .l + .code.first { margin-top: 6px; } .code.last + .l { margin-top: 6px; }
+  }
+  :global(::highlight(linking)) { background-color: var(--selection); color: var(--selection-ink); }
+
   label { width: max-content; display: flex; align-items: center; gap: 7px; margin: 8px 0 -4px 4px; font-size: var(--t-second); }
   input { appearance: none; width: 15px; height: 15px; margin: 0; display: grid; place-items: center; border-radius: calc(4px * var(--round)); box-shadow: inset 0 0 0 1px var(--outline); }
   input:checked { background: var(--button); box-shadow: none; }
