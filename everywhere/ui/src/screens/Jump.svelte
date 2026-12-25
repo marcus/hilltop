@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { linkIn } from '../lib/chats'
+  import { isActive, linkIn } from '../lib/chats'
+  import { people } from '../lib/people.svelte'
   import { store } from '../lib/store.svelte'
   import Faces from './Faces.svelte'
 
@@ -7,7 +8,9 @@
   let typed = $state(''), choice = $state(0), rows = $state<HTMLElement>()
   const starts = (s: string, t: string) => s.toLowerCase().split(/\s+/).some((_, i, all) => all.slice(i).join(' ').startsWith(t))
   const deeds = [
-    { name: 'Join with a Link', keys: 'Ctrl N', go: () => store.startJoining() },
+    { name: 'New Chat', keys: 'Ctrl N', go: () => people.begin() },
+    { name: 'Join with a Link', keys: 'Ctrl O', go: () => store.startJoining() },
+    ...(store.selected && isActive(store.selected) ? [{ name: 'Invite Someone', keys: 'Ctrl Shift I', go: () => people.add('invite') }, { name: 'Bring an Agent', keys: 'Ctrl Shift B', go: () => people.add('agent') }] : []),
     { name: 'Make Text Bigger', keys: 'Ctrl +', go: () => store.resize(1) },
     { name: 'Make Text Smaller', keys: 'Ctrl −', go: () => store.resize(-1) },
     { name: 'Actual Size', keys: 'Ctrl 0', go: () => store.resize(0) },

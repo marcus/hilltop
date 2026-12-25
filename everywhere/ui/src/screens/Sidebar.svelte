@@ -1,5 +1,6 @@
 <script lang="ts">
   import { brief, isActive, isUnread, preview } from '../lib/chats'
+  import { people } from '../lib/people.svelte'
   import { store } from '../lib/store.svelte'
   import Faces from './Faces.svelte'
   import Glyph from './Glyph.svelte'
@@ -12,12 +13,12 @@
 <nav aria-label="Chats">
   <div class="top">
     <button class="find" onclick={() => (store.jumping = true)} aria-label="Jump to a Chat" title="Jump to a Chat"><Glyph name="search" size={15} /><span>Jump to…</span><kbd>Ctrl K</kbd></button>
-    <button class="round" onclick={() => store.startJoining()} aria-label="Join with a Link" title="Join with a Link"><Glyph name="plus" /></button>
+    <button class="round" onclick={() => people.begin()} aria-label="New Chat" title="New Chat"><Glyph name="compose" /></button>
   </div>
   <div class="rows" bind:this={rows}>
     {#each store.chats as chat, i (chat.id)}
       {const unread = $derived(isUnread(chat))}
-      <button class={['row', { chosen: chat.id === store.selection && !store.joining, first: i === pinned && i > 0 }]} aria-current={chat.id === store.selection ? 'true' : undefined} onclick={() => store.show(chat.id)}>
+      <button class={['row', { chosen: chat.id === store.selection && !store.starting, first: i === pinned && i > 0 }]} aria-current={chat.id === store.selection ? 'true' : undefined} onclick={() => store.show(chat.id)}>
         <span class={{ over: !isActive(chat) }}><Faces {chat} /></span>
         <span class="words">
           <span class="both"><b class="line">{chat.title}</b>{#if chat.pinned_at}<Glyph name="pin" size={11} />{/if}<time>{brief(chat.last_at ?? 0, store.now)}</time></span>

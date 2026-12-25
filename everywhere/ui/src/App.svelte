@@ -3,6 +3,7 @@
   import { placeOf } from './lib/chats'
   import { copy } from './lib/hilltop'
   import { wear } from './lib/look'
+  import { people } from './lib/people.svelte'
   import { store } from './lib/store.svelte'
   import Chat from './screens/Chat.svelte'
   import Menu from './screens/Menu.svelte'
@@ -10,6 +11,7 @@
   import Jump from './screens/Jump.svelte'
   import Shortcuts from './screens/Shortcuts.svelte'
   import Sidebar from './screens/Sidebar.svelte'
+  import Start from './screens/Start.svelte'
 
   let chat = $state<Chat>()
   const system = matchMedia('(prefers-color-scheme: dark)'), narrow = matchMedia('(max-width: 640px)'), cramped = matchMedia('(max-width: 839px)')
@@ -18,18 +20,21 @@
   $effect.pre(() => wear(store.look, dark, store.step))
   void store.begin()
 
-  // Nobody here yet: the way in is the whole window.
-  const joining = $derived(store.joining ?? (store.phase === 'ready' && !store.chats.length ? { link: '' } : undefined))
+  // Nobody here yet: the way in is the whole window. A new chat beside others leaves the list where it is.
+  const isNew = $derived(store.phase === 'ready' && !store.chats.length), away = $derived(!!store.joining || isNew || store.starting)
+  $effect(() => people.giveIcons(store.chats))
   // The message box has the keyboard whenever a chat is there to write in.
   // Only going somewhere moves it, not what arrives there.
-  $effect(() => { void store.selection; void store.thread; void store.asked; if (store.phase === 'ready' && !joining && !store.jumping && !store.helping && !(tight && store.listing)) { const to = chat; untrack(() => to?.write()) } })
+  $effect(() => { void store.selection; void store.thread; void store.asked; if (store.phase === 'ready' && !away && !store.jumping && !store.helping && !(tight && store.listing)) { const to = chat; untrack(() => to?.write()) } })
 
   function key(e: KeyboardEvent) {
     if (e.isComposing) return
     const k = e.key, writing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement
-    if (e.ctrlKey && !e.altKey) {
+    if (e.ctrlKey && e.shiftKey && !e.altKey && 'ib'.includes(k.toLowerCase())) people.add(k.toLowerCase() === 'i' ? 'invite' : 'agent')
+    else if (e.ctrlKey && !e.altKey) {
       if (k === 'k') store.jumping = !store.jumping
-      else if (k === 'n') store.startJoining()
+      else if (k === 'n') people.begin()
+      else if (k === 'o') store.startJoining()
       else if (k === 'Tab') store.move(e.shiftKey ? -1 : 1)
       else if (k === '+' || k === '=') store.resize(1)
       else if (k === '-') store.resize(-1)
@@ -40,7 +45,8 @@
     } else if (e.altKey && (k === 'ArrowDown' || k === 'ArrowUp')) store.move(k === 'ArrowDown' ? 1 : -1)
     else if (k === 'Escape' && store.helping) store.helping = false
     else if (k === 'Escape' && store.joining) store.joining = undefined
-    else if (writing || e.ctrlKey || e.altKey || e.metaKey || joining || store.jumping || store.helping) return
+    else if (k === 'Escape' && store.starting) store.starting = false
+    else if (writing || e.ctrlKey || e.altKey || e.metaKey || away || store.jumping || store.helping) return
     else if (k === 'j' || k === 'ArrowDown') void chat?.step(1)
     else if (k === 'k' || k === 'ArrowUp') void chat?.step(-1)
     else if (k === 'g') chat?.edge(false)
@@ -60,11 +66,12 @@
 <svelte:window onkeydown={key} />
 
 <div class="app">
-  {#if store.phase === 'failed'}<p class="failed" role="alert">{store.problem}</p>
-  {:else if joining}<Join {joining} />
+  {#if store.phase === 'failed'}<div class="failed"><p role="alert">{store.problem}</p><button class="act first" onclick={() => void store.load()}>Try Again</button></div>
+  {:else if store.joining}<Join joining={store.joining} />
+  {:else if isNew}<Start />
   {:else if store.phase === 'ready' && store.selected}
-    {#if !tight || store.listing}<Sidebar />{/if}
-    {#if !tight || !store.listing}<Chat bind:this={chat} chat={store.selected} narrow={over} />{/if}
+    {#if !tight || store.listing && !store.starting}<Sidebar />{/if}
+    {#if store.starting}<Start />{:else if !tight || !store.listing}<Chat bind:this={chat} chat={store.selected} narrow={over} />{/if}
   {/if}
   {#if store.jumping}<Jump />{/if}
   {#if store.helping}<Shortcuts />{/if}
@@ -73,5 +80,5 @@
 
 <style>
   .app { height: 100%; display: flex; }
-  .failed { margin: auto; max-width: 420px; padding: 24px; text-align: center; color: var(--alert); }
+  .failed { margin: auto; max-width: 420px; padding: 24px; display: grid; justify-items: center; gap: 16px; text-align: center; }
 </style>

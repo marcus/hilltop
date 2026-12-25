@@ -21,6 +21,9 @@ export function picture(name: string, kind: Kind): string {
   return url
 }
 
+/** Where the bird on an icon sings from, and which way. Nothing where there is no bird. */
+export const birdOf = (name: string): { x: number; y: number; angle: number } | undefined => (drawn.beaks as Record<string, { x: number; y: number; angle: number }>)[byName.get(name)?.subject ?? '']
+
 /** The same on every computer and in every version. FNV-1a, then Murmur3's finalizer. */
 function stableHash(s: string): bigint {
   const m = (n: bigint) => BigInt.asUintN(64, n)

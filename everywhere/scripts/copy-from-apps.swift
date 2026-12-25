@@ -57,7 +57,9 @@ let outline = [
 
 struct Drawn: Encodable { let name, kind, subject: String, hue: Int, svg: String }
 struct Picked: Encodable { let kind, id: String, taken: [String], usual, icon: String }
-struct Icons: Encodable { let outline: [String: String], unknown: String, all: [Drawn], picks: [Picked] }
+/// Where a bird sings from, and which way.
+struct Beak: Encodable { let x, y, angle: Double }
+struct Icons: Encodable { let outline: [String: String], unknown: String, all: [Drawn], picks: [Picked], beaks: [String: Beak] }
 func draw(_ paint: (GraphicsContext) -> Void) -> String { let ctx = GraphicsContext(); paint(ctx); return ctx.svg }
 
 let theme = try String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8), out = CommandLine.arguments[2]
@@ -80,4 +82,5 @@ let picks = ["Robin", "Sam", "Lee", "Wren", "Zoë 🏎️", "s1/"].flatMap { id 
         Picked(kind: kind.rawValue, id: id, taken: taken, usual: usual, icon: IconCatalog.pick(for: kind, id: id, usual: usual.isEmpty ? nil : usual, taken: taken))
     }
 }
-try encoder.encode(Icons(outline: outline, unknown: draw { IconCatalog.paint("", in: $0) }, all: all, picks: picks)).write(to: URL(fileURLWithPath: out + "/icons.json"))
+let beaks = Dictionary(uniqueKeysWithValues: BirdArt.allCases.map { ($0.rawValue, Beak(x: $0.beak.x, y: $0.beak.y, angle: $0.beak.angle)) })
+try encoder.encode(Icons(outline: outline, unknown: draw { IconCatalog.paint("", in: $0) }, all: all, picks: picks, beaks: beaks)).write(to: URL(fileURLWithPath: out + "/icons.json"))
