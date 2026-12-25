@@ -1192,7 +1192,7 @@ func (c *Client) claimSeat(ctx context.Context, ch *chatRow, acc *AccountState) 
 		return nil
 	}
 	if !isTransientClaimErr(err) {
-		c.refused(ch, err)
+		c.refused(ctx, ch, err)
 	}
 	return err
 }
