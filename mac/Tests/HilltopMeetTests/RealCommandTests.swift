@@ -94,10 +94,11 @@ import XCTest
         // Without a server it waits, and goes by itself.
         let port = address.split(separator: ":").last.map(String.init)!
         stopServer()
-        settled = await sam.send(answer(told.shown[0], "Or six"))
-        XCTAssertFalse(settled); XCTAssertEqual(sam.keep.answers.count, 1); XCTAssertEqual(told.sent.count, 2)
+        let late = answer(told.shown[0], "Or six")
+        settled = await sam.send(late)
+        XCTAssertFalse(settled); XCTAssertEqual(sam.keep.answers.count, 1); XCTAssertFalse(told.sent.contains(late.id))
         try startServer(port: port)
-        await wait("it goes later", seconds: 60) { told.sent.count == 3 && sam.keep.answers.isEmpty }
+        await wait("it goes later", seconds: 60) { told.sent.contains(late.id) && sam.keep.answers.isEmpty }
         await wait("Robin has that too", seconds: 60) { self.talk(robin).filter { $0.text == "Or six" }.count == 1 }
 
         await sam.leave()

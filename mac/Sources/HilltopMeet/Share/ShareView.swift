@@ -37,7 +37,8 @@ private struct ShareSheet: View {
     #if os(iOS)
     private var sheet: some View {
         NavigationStack {
-            page.navigationTitle("Hilltop").navigationBarTitleDisplayMode(.inline)
+            page.frame(maxWidth: .infinity, maxHeight: .infinity).background { Color(theme.sidebar).ignoresSafeArea() }
+                .navigationTitle("Hilltop").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark", role: .cancel, action: cancel).tint(Color(theme.ink)) }
                     if sharing.phase == .ready {
