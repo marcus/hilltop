@@ -81,7 +81,10 @@ func (c *Client) callRaw(ctx context.Context, epoch, method, server, path, crede
 	}
 	if res.StatusCode != 200 {
 		var pe proto.Error
-		if json.Unmarshal(b, &pe) != nil || pe.Code == "" || res.StatusCode >= 500 {
+		json.Unmarshal(b, &pe)
+		// What a server says about its email is an answer, though it is the one at fault.
+		aboutEmail := pe.Code == proto.ErrEmailUnavailable || pe.Code == proto.ErrEmailFailed
+		if pe.Code == "" || res.StatusCode >= 500 && !aboutEmail {
 			return errOffline // a proxy or a failing server, not an answer
 		}
 		if wipeOnRemoved && pe.Code == proto.ErrDeviceRemoved && c.isCurrentDeviceBearer(server, credential) {
