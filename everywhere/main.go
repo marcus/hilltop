@@ -38,6 +38,9 @@ const inBar = "--in-bar"
 // The window comes when we hear which.
 const byWindows = "-Embedding"
 
+// Said by the installer to the copy that is running, before it puts in another.
+const leave = "--quit"
+
 // The package says which version it is.
 var version string
 
@@ -45,6 +48,9 @@ var version string
 var measure func(*application.App, *application.WebviewWindow)
 
 func main() {
+	if byInstaller(os.Args[1:]) {
+		return
+	}
 	ui, err := fs.Sub(built, "ui/dist")
 	if err != nil {
 		log.Fatal(err)
@@ -77,6 +83,11 @@ func main() {
 		SingleInstance: &application.SingleInstanceOptions{UniqueID: instance(), OnSecondInstanceLaunch: func(second application.SecondInstanceData) {
 			// Opened again, from the launcher, by a link or with files. The first word is Hilltop itself.
 			args := second.Args[min(1, len(second.Args)):]
+			if slices.Contains(args, leave) {
+				h.dontInstall() // someone is
+				h.Quit()
+				return
+			}
 			if link := linkIn(args); link != "" {
 				h.send("link", link)
 			}
@@ -89,6 +100,9 @@ func main() {
 			}
 		}},
 	})
+	if slices.Contains(os.Args[1:], leave) {
+		return // none was running
+	}
 	h.app, h.come, h.away = app, come, func() { window.Hide() }
 	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: "Hilltop", Width: 980, Height: 680, MinWidth: 320, MinHeight: 320, URL: "/", BackgroundColour: h.behind(now),

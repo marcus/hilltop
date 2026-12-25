@@ -28,24 +28,27 @@ type Hilltop struct {
 	hands   func() // lets files be dragged in and out
 	leaving atomic.Bool
 
-	mu      sync.Mutex
-	link    string   // an invitation it was opened with, until the screens take it
-	given   []string // and files, the same way
-	posted  map[string]bool
-	presses []press // notifications, until the screens ask
-	stop    context.CancelFunc
-	hush    context.CancelFunc // stops the sound that is playing
-	playing []byte             // the sound itself, where the system reads it from here
-	begun   bool
+	mu        sync.Mutex
+	link      string   // an invitation it was opened with, until the screens take it
+	given     []string // and files, the same way
+	update    Update   // how far along a newer Hilltop is
+	installer string   // which puts it in
+	posted    map[string]bool
+	presses   []press // notifications, until the screens ask
+	stop      context.CancelFunc
+	hush      context.CancelFunc // stops the sound that is playing
+	playing   []byte             // the sound itself, where the system reads it from here
+	begun     bool
 	// Light, dark or whichever the system is using, as chosen in Settings.
 	appearance string
 
 	album  album
 	taking map[string]context.CancelFunc // files on their way into a message box
 	// Goes up when someone signs out. What was asked for before that isn't wanted.
-	turn    atomic.Int64
-	handing sync.Mutex // held while a copy is made for another app
-	marking sync.Mutex // held while marks are written down or drawn
+	turn     atomic.Int64
+	handing  sync.Mutex // held while a copy is made for another app
+	marking  sync.Mutex // held while marks are written down or drawn
+	checking sync.Mutex // held while we look for a newer Hilltop
 }
 
 // Beginning is what the screens need before they can show anything.
@@ -57,6 +60,7 @@ type Beginning struct {
 	Front bool `json:"front"`
 	// Empty in a copy that was built from source.
 	Version string `json:"version"`
+	Update  Update `json:"update"`
 	// The package was downloaded by hand, so nothing on this computer looks for a newer one.
 	ByHand bool `json:"byHand"`
 }
@@ -70,10 +74,10 @@ func byHand() bool {
 
 // Begin is called once each time the page loads.
 func (h *Hilltop) Begin() Beginning {
-	front := h.inFront()
+	front, update := h.inFront(), h.Updating()
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	b := Beginning{Look: look.Now(), Link: h.link, Front: front, Version: version, ByHand: byHand()}
+	b := Beginning{Look: look.Now(), Link: h.link, Front: front, Version: version, Update: update, ByHand: byHand()}
 	h.link = ""
 	if kept, err := os.ReadFile(h.keepsake()); err == nil && json.Valid(kept) {
 		b.Kept = kept
@@ -88,6 +92,7 @@ func (h *Hilltop) Begin() Beginning {
 			h.send("look", l)
 		})
 		go h.listen(ctx)
+		go h.keepUpdated(ctx)
 		h.hands()
 		prepareNotices()
 	}
@@ -239,6 +244,7 @@ func (h *Hilltop) Close() { h.away() }
 func (h *Hilltop) Quit() {
 	h.leaving.Store(true)
 	h.withdrawAll()
+	h.install() // a newer one that waits goes in now
 	h.app.Quit()
 }
 

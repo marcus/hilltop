@@ -17,3 +17,5 @@ func prepareNotices()                             {}
 
 func systemDark() bool                       { return false }
 func dress(*application.WebviewWindow, bool) {}
+
+func byInstaller([]string) bool { return false }

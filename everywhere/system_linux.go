@@ -68,3 +68,5 @@ func (h *Hilltop) tray(come func()) {
 // Hyprland draws no title bar, and GTK draws the one elsewhere.
 func dress(*application.WebviewWindow, bool) {}
 func systemDark() bool                       { return false }
+
+func byInstaller([]string) bool { return false }

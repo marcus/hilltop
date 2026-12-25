@@ -45,6 +45,8 @@ class Store {
   /** Which one this is. A copy built from source doesn't say. */
   version = ''
   byHand = false
+  readonly isWindows = navigator.userAgent.includes('Windows')
+  update = $state.raw<hilltop.Update>({ state: 'off' })
   chats = $state.raw<Chat[]>([])
   /** What was said, by place: a chat, or a thread in it. So is everything else about reading and writing. */
   messages = new SvelteMap<string, Message[]>()
@@ -137,8 +139,8 @@ class Store {
   #tried = new Promise<void>(done => (this.#hasTried = done))
 
   async begin() {
-    let { look, kept, link, front, version, byHand } = await hilltop.begin()
-    this.system = look; this.version = version; this.byHand = byHand
+    let { look, kept, link, front, version, byHand, update } = await hilltop.begin()
+    this.system = look; this.version = version; this.byHand = byHand; this.update = update
     const night = matchMedia('(prefers-color-scheme: dark)')
     const calm = matchMedia('(prefers-reduced-motion: reduce)')
     this.systemStill = calm.matches; calm.addEventListener('change', e => (this.systemStill = e.matches))
@@ -164,6 +166,7 @@ class Store {
     hilltop.onLook(l => { this.system = l })
     hilltop.onHeard(e => this.#hear(e))
     hilltop.onPressed(() => void this.#takePressed())
+    hilltop.onUpdate(u => (this.update = u))
     hilltop.onLink(l => void this.open(l))
     hilltop.onGiven(() => void sharing.take())
     const watch = () => { const was = this.watching; this.watching = front && document.hasFocus() && !document.hidden; if (this.watching) { this.now = Date.now(); if (!was) this.#missed(); this.#looked() } }
@@ -783,6 +786,7 @@ class Store {
   keep() { clearTimeout(this.#saving); this.#saving = window.setTimeout(() => this.#save(), 300) }
   /** Quits once what was typed is safe. */
   async quit() { await markup.leave(); await this.#save(); await hilltop.quit() }
+  async restartToUpdate() { await markup.leave(); await this.#save(); await hilltop.restartToUpdate() }
   #save() {
     clearTimeout(this.#saving)
     const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), files: files.waiting, lists: markup.lists, threads: $state.snapshot(this.threads), also: [...this.also], name: this.name, newTitle: this.newTitle || undefined, icon: this.#icon || undefined, step: this.step, appearance: this.appearance, sound: this.sound, myName: this.myName, collapsed: this.collapsed || undefined, names: $state.snapshot(this.names), emoji: this.emoji.length ? this.emoji : undefined, tone: this.tone || undefined, threadWidth: this.threadWidth }
