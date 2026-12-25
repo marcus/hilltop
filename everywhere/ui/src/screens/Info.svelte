@@ -9,14 +9,14 @@
   import type { SharedKind } from '../lib/shared'
   import { shared } from '../lib/shared.svelte'
   import { store, type Item } from '../lib/store.svelte'
-  import type { Chat, Member, Message, Open } from '../lib/types'
+  import type { Chat, Member, Open } from '../lib/types'
   import Glyph from './Glyph.svelte'
   import IconPicker from './IconPicker.svelte'
   import Shared from './Shared.svelte'
   import SharedRow from './SharedRow.svelte'
 
   /** Who is here, the open invitations, what you're told about, and leaving. */
-  let { chat, narrow, done, go }: { chat: Chat; narrow: boolean; done: () => void; go: (message: Message) => void } = $props()
+  let { chat, narrow, done }: { chat: Chat; narrow: boolean; done: () => void } = $props()
   let panel = $state<HTMLElement>(), icon = $state<HTMLElement>(), choosing = $state(false)
   const id = $derived(chat.id), active = $derived(isActive(chat)), links = $derived(active ? info.links.get(id) ?? [] : [])
   const now = $derived(info.attention.get(id)), changed = $derived(chat.changed)
@@ -86,7 +86,7 @@
     <h2 class="head">{shared.title(id)}</h2>
     <button class="tool" onclick={done} aria-label="Close Chat Info" title="Close Chat Info"><Glyph name="close" size={16} /></button>
   </header>
-  <Shared {chat} bind:kind={page} {go} />
+  <Shared {chat} bind:kind={page} />
   {:else}
   <header>
     {#if active}

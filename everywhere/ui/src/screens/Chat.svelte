@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte'
-  import { canReact, isActive, isTalk, placeOf, showsInChat, threadOf } from '../lib/chats'
+  import { canReact, isActive, isTalk, placeOf, threadOf } from '../lib/chats'
   import { showChoices, type Asked } from '../lib/choices'
   import { files } from '../lib/files.svelte'
   import { info } from '../lib/info.svelte'
@@ -27,6 +27,8 @@
   $effect(() => store.cover(covered))
   // A thread takes its place, also when it comes with the chat you go to.
   $effect(() => { if (thread) info.close() })
+  // So does a message someone goes to, where Chat Info covers the chat. The message box is there to write in a moment later.
+  $effect(() => { if (store.heading && informed && narrow) { info.close(); void tick().then(write) } })
   // The ways to add someone open under the header.
   $effect(() => { if (people.adding && narrow) info.close() })
   /** Closes Chat Info. The keyboard goes back to the message box if it was in there. */
@@ -66,15 +68,6 @@
     if (!m || m.pos === undefined || !isTalk(m)) return
     store.openThread(threadOf(m))
     came = { chat: chat.id, message: m.id, asked: store.asked }
-  }
-  /** Goes to a message, or to it in its thread. What is between it and what's here is fetched first. */
-  async function go(m: Message) {
-    const thread = showsInChat(m) ? undefined : threadOf(m), place = placeOf(m.chat, thread), still = () => store.selection === m.chat && store.thread === thread
-    if (thread || narrow) info.close()
-    if (thread) store.openThread(thread)
-    if (!await store.reach(place, m, still)) return
-    // A place that was only just opened is built a moment later, and its older messages after that.
-    for (let i = 0; i < 40 && still() && !transcripts[place]?.to(m.id); i++) await new Promise(done => setTimeout(done, 25))
   }
   /** Ctrl R, from anywhere: the newest thread or message, then the one before it each time. */
   export function previous() {
@@ -133,7 +126,7 @@
       </div>
     </aside>
   {/if}
-  {#if informed}<Info bind:this={about} {chat} {narrow} {go} done={dismiss} />{/if}
+  {#if informed}<Info bind:this={about} {chat} {narrow} done={dismiss} />{/if}
 </section>
 
 <style>

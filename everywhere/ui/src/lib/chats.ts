@@ -13,7 +13,8 @@ export const others = (c: Chat) => c.members.filter(m => !isMe(m))
 export const me = (c: Chat) => c.members.find(isMe)
 export const facesOf = (c: Chat) => { const o = others(c); return o.length ? o : c.members }
 export const isTalk = (m: Message) => m.kind === 'message'
-export const showsInChat = (m: Message) => !isTalk(m) || !m.thread || m.thread === m.id || m.in_chat === true
+/** The thread a reply is only in. Nothing for what the chat shows, which the command says. */
+export const onlyIn = (m: Pick<Message, 'thread' | 'in_chat'>) => m.in_chat === false ? m.thread : undefined
 /** The thread it is in. A message nobody has answered is the start of its own. */
 export const threadOf = (m: Message) => m.thread || m.id
 /** Where something is said: a chat, or one thread in it. */
