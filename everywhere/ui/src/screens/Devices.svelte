@@ -6,7 +6,7 @@
 
   const elsewhere = $derived(store.chats.some(c => c.on_other_device)), address = $derived(you.email?.email)
   $effect(() => { if (you.signedIn) { void you.refreshDevices(); void you.refreshEmail() } })
-  const choose = (d: Device, x: number, y: number) => (store.menu = { x, y, items: [{ name: 'Remove…', go: () => you.show({ kind: 'removeDevice', device: d }) }] })
+  const choose = (d: Device, x: number, y: number) => (store.menu = { x, y, items: [{ name: 'Remove…', alert: true, go: () => you.show({ kind: 'removeDevice', device: d }) }] })
 </script>
 
 <div class="page">
