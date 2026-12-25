@@ -18,6 +18,14 @@ In **Settings → Notifications**, choose **Sound** to hear the choices. The fiv
 
 macOS asks for permission after the first message you send to someone, or when the first message would notify you, whichever comes first.
 
+## The Share menu
+
+`HilltopShare` is the sheet that other apps open from their Share menu. macOS leaves it out until someone turns it on, and **Settings → General** has a **Turn On…** button while it's off.
+
+It uses the same profile and command as the app. macOS runs it only in a sandbox, so it has an exception for one folder, `~/.local/share/hilltop`, and nothing wider. It can start the command inside `Hilltop.app` only from the Applications folder, and says so anywhere else. The message and copies of its files are in the profile before the sheet closes. A running Hilltop sends it. If Hilltop isn't running, the sheet does, for as long as the other app stays open. What is left goes when Hilltop opens.
+
+Try a change to it with a copy of its own, never with the real name. `mac-share.sh --trial WORD` puts one in an app bundle you made, with another name, another bundle ID and `~/.local/share/hilltop-trial-WORD` as the only folder it can open. Put the command at `Contents/Helpers/hilltop`, sign everything, and move the app to Applications. macOS offers it in every app as soon as it's registered. Afterwards run `pluginkit -r` on the extension and delete the app and the folder.
+
 ## Files and pictures
 
 What waits in the message box is copied beside the drafts, so it survives a quit and the original can be moved or deleted. The app never decodes a picture someone else sent. The command writes a fresh copy of each, and the app draws that copy. A picture passed on from one chat to another waits in the message box under its name, and shows once it’s sent. Any other file opens in Quick Look, when someone clicks it. [Sending files](../../plans/active/files.md) has the reasons.
@@ -81,7 +89,9 @@ Run this way, Hilltop has no icon, notifications or links, and your installed co
 | `HilltopMeet/Model` | `ChatStore` holds what the views show. `CommandSource` asks the command and reads its JSON and event stream. `ProcessRunner` runs the bundled one. `SampleSource` is a made-up place to chat, for renders and tests. |
 | `HilltopMeet/Icons` | `IconCatalog.swift` lists every icon by name. Swap artwork there. An unknown name gets a gray stand-in. |
 | `HilltopMeet/Views` | The window. |
+| `HilltopMeet/Share` | The sheet for sharing from another app, the same on the iPhone. |
 | `Hilltop` | The app: menus, links and notifications. |
+| `HilltopShare` | Opens that sheet in the Mac's Share menu. |
 | `HilltopUpdating` | Talks to Sparkle. |
 | `HilltopUpdate` | Update status from a command line. |
 | `HilltopProofs` | Renders the main screens in light and dark without opening a window. |

@@ -45,7 +45,7 @@ When `automatic_title` is true, `title` shows the other members’ names or “N
 
 `changed` goes up whenever the chat changes. When two summaries cross, the one with the lower number is older.
 
-`pinned_at` is when the chat was pinned and `marked_unread` is true after `unread`. Each is left out otherwise. Both belong to this profile and are never sent. `chats` lists pinned chats first, in the order they were pinned.
+`pinned_at` is when the chat was pinned and `marked_unread` is true after `unread`. Each is left out otherwise. Both belong to this profile and are never sent. `chats` lists pinned chats first, in the order they were pinned. `chats --by-use` puts the ones you wrote in most over the last 30 days first, for picking where something goes.
 
 `agents_paused` is true while agents are paused in the chat, and left out otherwise. `pause CHAT` and `resume CHAT` change it for everyone and return the Chat. Saying what is already so changes nothing.
 
