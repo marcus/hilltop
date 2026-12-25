@@ -101,7 +101,7 @@ func TestFilesArriveWholeAndStay(t *testing.T) {
 	}
 	for _, f := range files {
 		st, _ := os.Stat(f.Path)
-		if st.Mode().Perm() != 0400 || filepath.Base(f.Path) != f.Name || !strings.HasPrefix(f.Path, p.dirs[sam]) {
+		if may := st.Mode().Perm(); may != 0400 && !(runtime.GOOS == "windows" && may&0200 == 0) || filepath.Base(f.Path) != f.Name || !strings.HasPrefix(f.Path, p.dirs[sam]) {
 			t.Errorf("kept as %s %s", st.Mode(), f.Path)
 		}
 		if mark := quarantine(f.Path); runtime.GOOS == "darwin" && !strings.HasPrefix(mark, "0081;") {

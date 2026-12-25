@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -51,6 +52,14 @@ type album struct {
 	kept    map[string]string // drawn by the command, by where it is
 	waiting map[string]string // somebody's own file, drawn when it is first asked for
 	drawn   map[string][]byte
+}
+
+// Place is somewhere in the window that files are dragged over or dropped on.
+type Place struct {
+	In    bool     `json:"in"`
+	X     float64  `json:"x"`
+	Y     float64  `json:"y"`
+	Paths []string `json:"paths,omitempty"`
 }
 
 const albumPath = "/picture/"
@@ -332,9 +341,18 @@ func (h *Hilltop) ForgetFiles() {
 	os.RemoveAll(arriving())
 }
 
+// Where Windows keeps that a file came from the internet.
+const fromElsewhere = ":Zone.Identifier"
+
 // handOut makes a copy, unless someone has signed out since the turn it was asked in.
 func (h *Hilltop) handOut(path string, turn int64) (string, error) {
-	return h.handOver(filepath.Base(path), turn, func(to string) error { _, err := copyTo(to, path, 1<<62, nil); return err })
+	return h.handOver(filepath.Base(path), turn, func(to string) error {
+		_, err := copyTo(to, path, 1<<62, nil)
+		if mark, e := os.ReadFile(path + fromElsewhere); runtime.GOOS == "windows" && e == nil {
+			os.WriteFile(to+fromElsewhere, mark, 0600)
+		}
+		return err
+	})
 }
 
 func (h *Hilltop) handOver(name string, turn int64, write func(to string) error) (string, error) {

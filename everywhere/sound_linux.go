@@ -4,16 +4,12 @@ package main
 
 import (
 	"context"
-	"embed"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 )
-
-//go:embed sounds
-var sounds embed.FS
 
 // Play plays one of Hilltop's sounds, or the system's own for a message. Few
 // notification services on Linux play any, so Hilltop does. A new one takes the

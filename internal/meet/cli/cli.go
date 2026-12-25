@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
@@ -955,19 +956,23 @@ func thisCommand(profile string) string {
 		exe = real
 	}
 	if InApp {
-		exe = filepath.Join(filepath.Dir(exe), "hilltop")
-		if runtime.GOOS == "windows" {
-			exe += ".exe"
+		if runtime.GOOS == "windows" { // where Hilltop.exe and hilltop.exe are the same name
+			exe = filepath.Join(filepath.Dir(exe), "bin", "hilltop.exe")
+		} else {
+			exe = filepath.Join(filepath.Dir(exe), "hilltop")
 		}
 		if f, err := os.Stat(exe); err != nil || f.IsDir() {
 			return ""
 		}
 	}
 	command := shellQuote(exe)
+	if usual, err := exec.LookPath("hilltop"); runtime.GOOS == "windows" && err == nil && strings.EqualFold(usual, exe) {
+		command = "hilltop" // the installer puts it where every terminal finds it
+	}
 	if abs, err := filepath.Abs(profile); err == nil && abs != usualProfile() {
 		command += " --profile " + shellQuote(abs)
 	}
-	if command == usualCommand {
+	if command == usualCommand || command == "hilltop" {
 		return ""
 	}
 	return command

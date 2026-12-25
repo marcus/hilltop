@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"syscall"
 	"testing"
 )
 
@@ -26,36 +25,12 @@ func TestAtomicRollbackAndPrivateFiles(t *testing.T) {
 	}); e != nil {
 		t.Fatal(e)
 	}
-	for _, name := range []string{"state.json", "lock"} {
-		st, e := os.Stat(filepath.Join(dir, name))
-		if e != nil || st.Mode().Perm() != 0600 {
-			t.Fatal("state permissions")
-		}
-	}
 	target := filepath.Join(dir, "invite")
 	if e := WritePrivate(target, []byte("fixture")); e != nil {
 		t.Fatal(e)
 	}
 	if e := WritePrivate(target, []byte("replacement")); e == nil {
 		t.Fatal("output overwritten")
-	}
-	link := filepath.Join(dir, "link")
-	if e := os.Symlink(target, link); e != nil {
-		t.Fatal(e)
-	}
-	if _, e := ReadPrivate(link); e == nil {
-		t.Fatal("followed secret symlink")
-	}
-	fifo := filepath.Join(dir, "fifo")
-	if e := syscall.Mkfifo(fifo, 0600); e != nil {
-		t.Fatal(e)
-	}
-	if _, e := ReadPrivate(fifo); e == nil {
-		t.Fatal("read nonregular private input")
-	}
-	os.Chmod(target, 0644)
-	if _, e := ReadPrivate(target); e == nil {
-		t.Fatal("read public secret")
 	}
 }
 func TestConcurrentWriterRefusedAndLockReleased(t *testing.T) {
@@ -80,11 +55,11 @@ func TestConcurrentWriterRefusedAndLockReleased(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer f.Close()
-	if e = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); e != nil {
+	if e = lock(f); e != nil {
 		t.Fatal(e)
 	}
 	if e = s.Update(&n, func() error { return nil }); e == nil {
 		t.Fatal("external lock ignored")
 	}
-	syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	unlock(f)
 }

@@ -1,4 +1,4 @@
-# Hilltop for Omarchy, and later Windows and Android
+# Hilltop for Linux and Windows, and later Android
 
 One app around the same client that the Mac and iPhone apps use. [The plan](../docs/plans/active/everywhere.md) says what it is for and which stage it is in. It has its own Go module, so nothing here reaches the command.
 
@@ -8,14 +8,17 @@ One app around the same client that the Mac and iPhone apps use. [The plan](../d
 | `files.go`, `waiting.go` | Pictures and files on their way in and out, and the room where a copy waits until it's sent |
 | `given.go` | Files another program opens with Hilltop, such as a file manager. They wait in a message box of their own until you pick a chat |
 | `marks.go` | Marking up a waiting picture. The screens draw the marks; what was hidden or cut away is taken out of the pixels here |
-| `files_linux.go`, `files_linux.c`, `files_other.go` | The clipboard, dragging and opening, which the page can't do itself |
-| `system_linux.go`, `system_other.go` | The icon in the bar, where there is one |
-| `sound_linux.go`, `sounds/` | The sound of a notification. Hilltop plays it, because few notification services on Linux do, and not while Omarchy has been told not to disturb |
+| `files_linux.go`, `files_linux.c`, `files_windows.go` | The clipboard, dragging and opening, which the page can't do itself |
+| `system_linux.go`, `system_windows.go` | The icon in the bar or by the clock, and whether the window is in front |
+| `notices_linux.go`, `notices_windows.go`, `com_windows.go` | How each system shows a notification and takes it back. Wails' own can't take one back on Windows |
+| `update.go`, `installed_windows.go` | On Windows, Hilltop [updates itself](../docs/guides/active/windows-releases.md#updates), and helps its installer |
+| `sound_linux.go`, `sounds/` | The sound of a notification. Hilltop plays it, because few notification services on Linux do, and not while Omarchy or Windows has been told not to disturb |
 | `look/` | Omarchy's theme and window corners, turned into the names in `Theme.swift`, and whether its animations are off |
 | `ui/` | The screens. Every rule about chats is in the command, so they only ask, listen and draw |
 | `ui/src/from-apps/` | The icons, colors and painting. `scripts/copy-from-apps.sh` copies them and the sounds from the Mac app, which is the source |
 | `ui/src/lib/emoji.json` | Every emoji with its name and other words for it. `scripts/emoji.mjs` writes it from Unicode's own lists |
 | `linux/` | What the packages for Arch, Ubuntu and Debian are made of. [How it is released](../docs/guides/active/linux-releases.md) |
+| `windows/` | The installer. [How it is released](../docs/guides/active/windows-releases.md) |
 
 ## Build it
 
@@ -26,7 +29,7 @@ You need Go and pnpm. On Arch, also `gtk4` and `webkitgtk-6.0`.
 go build -o bin/hilltop-desktop .
 ```
 
-`cd linux && makepkg` makes an Arch package with the app and the command. On Ubuntu, `linux/build.sh FOLDER hilltop.deb` makes one there.
+`cd linux && makepkg` makes an Arch package with the app and the command. On Ubuntu, `linux/build.sh FOLDER hilltop.deb` makes one there. `windows/build.sh FOLDER` makes the installer for Windows on a Mac or on Linux. `CGO_ENABLED=0 GOOS=windows go build -ldflags "-H windowsgui"` makes just the app.
 
 ## Try it with made-up people
 

@@ -1,4 +1,4 @@
-//go:build !linux || server
+//go:build (!linux && !windows) || server
 
 package main
 
@@ -9,8 +9,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// Until stage 3, Windows opens and saves files, and takes what is chosen. A
-// page with no window can't do more.
+// A page with no window opens and saves files, and takes what is chosen.
 
 func takeAndGive(*Hilltop, *application.WebviewWindow) {}
 func pastedFiles(pictures bool) []string               { return nil }

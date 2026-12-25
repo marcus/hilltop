@@ -19,6 +19,17 @@ The app for Linux installs it too, as /usr/bin/hilltop. Use that one if it is
 there. It updates with the app.
 
 <!-- /linux -->
+<!-- windows -->
+On Windows, the app brings the command. If hilltop isn't there yet, run this in
+PowerShell. It installs the app and opens it:
+
+  irm https://hilltop.opentangle.com/windows.ps1 | iex
+
+A terminal opened after that finds hilltop. In this one, it is
+%LOCALAPPDATA%\Programs\Hilltop\bin\hilltop.exe, and in Git Bash
+"$LOCALAPPDATA/Programs/Hilltop/bin/hilltop.exe".
+
+<!-- /windows -->
 <!-- preview -->
 This is a preview. Downloads for Linux appear here with the release.
 <!-- /preview -->

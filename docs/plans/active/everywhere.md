@@ -1,6 +1,6 @@
 # Hilltop everywhere else
 
-24 December 2026. Every source was read that day. **Stage 1 is done**: the maintainer tried it on an Omarchy computer and asked for everything the Mac has. **Stage 2 is under way.** Each later stage waits for its own yes.
+24 December 2026. Every source was read that day. **Stage 1 is done**: the maintainer tried it on an Omarchy computer and asked for everything the Mac has. **Stage 2 is out** since 0.16.1. **Stage 3 is under way**: on 25 December the maintainer asked for all of Windows, and for a way in that isn't the Microsoft Store.
 
 **Recommendation: build one Wails v3 app for Omarchy, then Windows, then Android, in that order, and skip the web.** On Linux and Windows, Wails is ready and fits what we have: it is Go, so our client goes straight in. On Android, Wails gives us a window and little else a chat app needs. There, use the same screens inside a small Kotlin shell of our own, and let one test on real phones decide whether those screens are good enough. Where one isn't, we draw that screen in Compose and keep everything else. The Mac and iPhone apps stay native, come first, and are never touched or held up by any of this.
 
@@ -33,9 +33,9 @@ The Java part is copied into each project for its owner to change, so all of thi
 - WebKitGTK should be good enough for a chat. NVIDIA is the worry: Wails [turns off the faster drawing path](https://github.com/wailsapp/wails/blob/v3.2.0/v3/pkg/application/application_linux.go#L25) there to avoid blank windows. So nothing in the design may depend on blur or glass.
 - **Not a terminal app, for now.** These are people who would enjoy one, and `hilltop` is already in their terminal. A full one would be a fourth set of screens, without pictures or formatting as you type. Ask the first users.
 
-**Windows.** An ordinary Windows app: its own title bar, Segoe, light and dark, and a tray icon that keeps it listening. A notification opens the right chat even after a restart, because [Wails puts the details in the notification](https://github.com/wailsapp/wails/blob/v3.2.0/v3/pkg/services/notifications/notifications_windows.go#L66). Two things there are broken for a chat app. A notification with [most emoji in it never appears](https://github.com/wailsapp/wails/issues/6637) (open since 1 December), and one can't be taken back after you read the message elsewhere. We fix both in Wails, or write our own small notifier.
+**Windows.** An ordinary Windows app: its own title bar, Segoe, light and dark, and a tray icon that keeps it listening. A notification opens the right chat even after a restart, because [Wails puts the details in the notification](https://github.com/wailsapp/wails/blob/v3.2.0/v3/pkg/services/notifications/notifications_windows.go#L66). Two things there are broken for a chat app. A notification with [most emoji in it never appears](https://github.com/wailsapp/wails/issues/6637) (open since 1 December), and one can't be taken back after you read the message elsewhere. So `notices_windows.go` shows and removes them itself, and Wails only hears the answers.
 
-- The Microsoft Store is the way in. An account is [free](https://blogs.windows.com/windowsdeveloper/2025/09/10/free-developer-registration-for-individual-developers-on-microsoft-store/), Microsoft [signs the app for nothing](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options), nobody sees a warning, and it updates itself. Invitation links open in the app. The same package carries the `hilltop` command for agents.
+- **The way in** is one line in PowerShell or an installer from our site, and Hilltop updates itself. [How that works, and what Windows says about an unsigned one](../../guides/active/windows-releases.md). The first idea was the Microsoft Store. An account is [free](https://blogs.windows.com/windowsdeveloper/2025/09/10/free-developer-registration-for-individual-developers-on-microsoft-store/), Microsoft [signs the app for nothing](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options), nobody sees a warning, and it updates itself. Invitation links open in the app. The same package carries the `hilltop` command for agents.
 
 **Android.** The iPhone app's layout with Android's manners: the back gesture, Android's share sheet, edge to edge, its own text sizes. Notifications show the real words, grouped by chat, and can be answered in place.
 
@@ -81,7 +81,7 @@ Each is useful alone. We can stop after any of them. The next starts only when t
 
      Ordinary windows meet the 33 ms. Very large ones don't, because WebKitGTK paints more slowly the more there is to paint. No window was blank or frozen, and typing Chinese and Japanese works. By the rule above that is a miss. **The maintainer chose to go on with WebKitGTK**, with the speed of very large windows as a known limit. The week of use, another graphics card and the people who choose it are still to come.
 2. **All of Hilltop on Linux.** Files, reactions, formatting, Chat Info, accounts. Published on the AUR, with a package for Ubuntu and Debian.
-3. **Windows.** The notifier, the tray, the Store.
+3. **Windows.** The notifier, the tray, files, an installer and updates. Everything Linux has comes along, since the screens are the same. Tried on Windows 11 in a virtual machine. Next, someone with a real computer.
 4. **Android's foundation, then a decision.** The Kotlin shell and Google push, with the same screens inside. Try it on a cheap phone and a recent one: swiping and autocorrect with formatting, a thousand messages, the back gesture, TalkBack, the largest text, opening from a notification. **A screen that still falls short after one round is drawn in Compose, and only that one.** The shell, push and client stay either way.
 5. **Android for everyone**, through Google Play.
 
@@ -119,7 +119,7 @@ Upkeep is one Wails update a month (they ship [every two weeks](https://github.c
 
 | | Cost | Needed |
 |---|---|---|
-| Arch User Repository, Microsoft Store, Google push | Free | Stages 2, 3, 4 |
+| Google push | Free | Stage 4 |
 | [Google Play](https://support.google.com/googleplay/android-developer/answer/6112435) | $25 once | Stage 5 |
 | Signing for a Windows download outside the Store | [About $10 a month](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options). Individuals must be in the US or Canada. Warnings still show until the app is known | Only if we want one |
 | Test devices we don't have | Depends | Stages 1, 3, 4 |
@@ -158,9 +158,10 @@ Decided on 24 December:
 - **WebKitGTK** stays, though very large windows miss the speed we aimed for. The numbers are under [stage 1](#stages).
 - **Android** uses the shared screens, to the highest standard they can reach, so it keeps sharing its code with Linux and Windows. Native screens are the exception, one at a time, where the shared one falls short on a real phone. There is no Android phone to test on yet, so nothing on Android is called finished until there is.
 
+Decided on 25 December: **Windows without the Store**, and without paying for a signature.
+
 Still open:
 
-1. Is the Microsoft Store alone enough on Windows? I'd say yes.
-2. May the server send through Google, which means a Google project tied to someone's account?
-3. Who has a Windows PC and Android phones to test on?
-4. Agree to skip the web?
+1. May the server send through Google, which means a Google project tied to someone's account?
+2. Who has Android phones to test on?
+3. Agree to skip the web?

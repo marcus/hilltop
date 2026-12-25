@@ -74,6 +74,11 @@ release:
 linux-release:
 	@python3 -B scripts/linux-release.py
 
+# And for Windows.
+.PHONY: windows-release
+windows-release:
+	@python3 -B scripts/windows-release.py
+
 # Publish just the website with the current signed update feed.
 publish-site:
 	@python3 -B scripts/publish-site.py

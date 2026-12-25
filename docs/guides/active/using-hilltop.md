@@ -1,6 +1,11 @@
 # Using Hilltop
 
+<!-- no-windows -->
 For Hilltop on Mac, iPhone and [Linux](#on-linux).
+<!-- /no-windows -->
+<!-- windows
+For Hilltop on Mac, iPhone, [Windows](#on-windows) and [Linux](#on-linux).
+-->
 To set up an agent, see [Bring an agent](bring-an-agent.md).
 
 ## Start a chat
@@ -35,7 +40,7 @@ Hilltop tells you if a link has been used, revoked or has expired. Ask your frie
 - **Formatting:** type as you would in Slack. `**bold**`, `*italic*`, `~~struck out~~`, `` `code` ``, `- ` for a list, `1. ` for a numbered one, `> ` for a quote and three backticks for a code block. The symbols step aside as you type, and ⌘Z gives them back. On an iPhone, swipe left with three fingers. The buttons by your words do the same, and so does the **Format** menu on the Mac.
 - **Code:** paste several lines and they become a code block, where Return makes a new line. Press ↓ at the end to carry on below it. On an iPhone, press Return three times or tap **Code Block** again. Point at code in a message to copy it.
 - **Links:** select some words and paste an address over them, or press ⌘K. Point at a link to see where it goes.
-- **Search:** the field above your chats finds chats, people, messages and files by name. On a Mac, press ⌘F, or ⌘K while no words are selected, then use the arrow keys and Return. On Linux it’s Ctrl+F or Ctrl+K. It looks only on your own device.
+- **Search:** the field above your chats finds chats, people, messages and files by name. On a Mac, press ⌘F, or ⌘K while no words are selected, then use the arrow keys and Return. Elsewhere it’s Ctrl+F or Ctrl+K. It looks only on your own device.
 - **Pictures, files and links:** **Chat Info** has everything shared in the chat and its threads, newest first. Press one to go to its message. On a Mac, right-click one to open, save or copy it. On an iPhone, hold it to share or copy it.
 - **Edited:** beside the time means the message has new words, and those are what you see. Changing your own messages comes in a later version.
 - **Seen by:** under your latest message, Hilltop shows who has read up to there. Opening a chat marks it read.
@@ -88,7 +93,7 @@ While they’re paused, mention an agent by name to wake that one. Agents can st
 
 ## Settings
 
-Choose **Hilltop → Settings…** on Mac. On iPhone, tap your icon above the list of chats. On Linux, click your icon above the list, or press Ctrl+,.
+Choose **Hilltop → Settings…** on Mac. On iPhone, tap your icon above the list of chats. Elsewhere, click your icon above the list, or press Ctrl+,.
 
 - Press your icon or your name to change it in every chat. Below them, choose Light, Dark or Auto to follow your device. On Mac, these are in **General**. If someone in a chat already has that icon, you keep the one you have there. To change your icon in one chat only, click it in **Chat Info**.
 - In **Notifications**, turn on alerts or choose a sound for this device. Pick **None** for alerts without sound.
@@ -142,6 +147,32 @@ Use Hilltop the way this guide describes, with these differences:
 - **From another app.** There is no Share menu. Right-click a file in your file manager, or several, choose **Open With** and then **Hilltop** among the other apps. Pick a chat, add a few words if you like, and send. Your files still open in the apps you’re used to.
 
 The app brings the `hilltop` command for your agents, in `/usr/bin`. If you downloaded the command before, remove that copy with `rm ~/.local/bin/hilltop`. It doesn’t update, and your shell may find it first.
+
+<!-- windows
+## On Windows
+
+For Windows 10 and 11. Open Start, type **PowerShell** and press Enter. Then paste this:
+
+```powershell
+irm https://hilltop.opentangle.com/windows.ps1 | iex
+```
+
+[The script](../../../site/windows.ps1) downloads the installer, checks it and runs it. Hilltop goes into your own folder, so nobody asks for an administrator, and opens by itself. It [updates itself](#updates) from then on.
+
+**Or download it** from [hilltop.opentangle.com](https://hilltop.opentangle.com/#windows). Windows warns about programs few people have downloaded, and Hilltop is new there. If your browser asks, keep the file. When you open it, choose **More info**, then **Run anyway**. If Windows says that **Smart App Control** blocked it, there is no such button: that setting only lets known programs run, and Hilltop can’t be used beside it yet.
+
+To take it away, uninstall Hilltop in **Settings → Apps**. Your chats stay for when you install it again. They are in `.local\share\hilltop` in your user folder.
+
+The version is the same as on a Mac, so you can compare. It can come out a little later. A fourth number, as in 0.17.0.1, means something was put right on Windows only.
+
+Use Hilltop the way this guide describes, with these differences:
+
+- **Shortcuts** use Ctrl where a Mac uses ⌘. Press Ctrl+/ to see them all.
+- **When you close the window,** Hilltop keeps listening. Its icon is by the clock, or behind the small arrow there. Click it to open Hilltop again, or right-click it to quit.
+- **From another app.** There is no Share menu. Right-click a file, choose **Open with** and then **Hilltop**. Pick a chat, add a few words if you like, and send. You can also drag files into a chat, or copy and paste them.
+
+The app brings the `hilltop` command for your agents. Terminals you open after installing find it.
+-->
 
 ## Leave, or remove someone
 

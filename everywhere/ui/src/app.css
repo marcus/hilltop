@@ -49,5 +49,10 @@ code, pre { font-family: ui-monospace, monospace; font-variant-ligatures: none; 
 .floats { background: var(--page); border-radius: var(--row); box-shadow: 0 0 0 1px var(--divider), 0 12px 40px rgb(0 0 0 / 0.28); }
 kbd { font: inherit; font-size: var(--t-detail); color: var(--secondary); white-space: nowrap; }
 @media (max-width: 640px) { :root { --side: 16px; } }
+/* Elsewhere a scroll bar lies over the page and is gone when nothing moves. On Windows it is thin, and there while the pointer is. */
+.windows ::-webkit-scrollbar { width: 8px; height: 8px; }
+.windows ::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 4px; background-clip: padding-box; }
+.windows :hover::-webkit-scrollbar-thumb { background-color: color-mix(in srgb, var(--ink), transparent 65%); }
+.windows ::-webkit-scrollbar-thumb:hover { border-width: 1px; background-color: color-mix(in srgb, var(--ink), transparent 45%); }
 /* Someone asked for less motion, of the system or of Omarchy. */
 .less-motion { &, & *, & ::before, ::after { animation: none !important; transition: none !important; } }

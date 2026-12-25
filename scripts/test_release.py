@@ -46,9 +46,10 @@ class Website(unittest.TestCase):
         self.settings.write_text('HILLTOP_VERSION=1.2.3\nHILLTOP_BUILD=42\n')
         (self.tree / 'scripts').mkdir()
         shutil.copy(release.ROOT / 'scripts/site.mjs', self.tree / 'scripts')
-        self.for_linux = self.tree / 'everywhere/linux/version.env'
-        self.for_linux.parent.mkdir(parents=True)
-        self.for_linux.write_text('HILLTOP_LINUX_VERSION=\n')
+        self.beside = {system: self.tree / f'everywhere/{system}/version.env' for system in ('linux', 'windows')}
+        for system, settings in self.beside.items():
+            settings.parent.mkdir(parents=True)
+            settings.write_text(f'HILLTOP_{system.upper()}_VERSION=\n')
         (self.tree / 'site').symlink_to(release.ROOT / 'site')
         (self.tree / 'docs/guides/active').mkdir(parents=True)
         (self.tree / 'CONTRIBUTING.md').touch()
@@ -61,7 +62,7 @@ class Website(unittest.TestCase):
         </item></channel></rss><!-- sparkle-signatures: test -->'''
         self.config = self.tree / 'release.json'
         self.config.write_text(json.dumps({'work_dir': str(self.tree), 'sparkle_key_account': 'test', 'iphone': {'team': 'test'}, 'publish_site': ['upload']}))
-        self.pages = {'/': 'index.html', '/join': 'join/index.html', '/agents.txt': 'agents.txt', '/arch.sh': 'arch.sh', '/cli.sh': 'cli.sh', '/appcast.xml': 'appcast.xml'}
+        self.pages = {'/': 'index.html', '/join': 'join/index.html', '/agents.txt': 'agents.txt', '/arch.sh': 'arch.sh', '/cli.sh': 'cli.sh', '/windows.ps1': 'windows.ps1', '/appcast.xml': 'appcast.xml'}
         self.live = {'/appcast.xml': self.xml}
         for name, value in dict(ROOT=self.tree, CONFIG=self.config, run=self.command, fetch=lambda url: self.live[url.removeprefix(website.SITE)]).items():
             swap = patch.object(website, name, value)
@@ -78,7 +79,7 @@ class Website(unittest.TestCase):
         elif cmd == 'upload':
             site, name = args
             self.assertRegex(name, r'^release-site-123-abcdef1-\d+$')
-            self.live.update({path: (site / file).read_bytes() for path, file in self.pages.items()})
+            self.live.update({path: (site / file).read_bytes() for path, file in self.pages.items() if (site / file).exists()})
             app = 'test.com.opentangle.Hilltop'
             self.live['/.well-known/apple-app-site-association'] = json.dumps({
                 'applinks': {'details': [{'appIDs': [app], 'components': [{'/': '/join'}]}]}, 'webcredentials': {'apps': [app]}})
@@ -120,16 +121,20 @@ class Website(unittest.TestCase):
                     self.assertEqual(b'testflight.apple.com' in self.live[page], bool(url))
                     if url: self.assertIn(url.encode(), self.live[page])
 
-    def test_the_app_for_linux_shows_once_it_is_out(self):
-        for version in ('', '1.2.2.1'):
-            with self.subTest(version=version):
-                self.for_linux.write_text(f'HILLTOP_LINUX_VERSION={version}\n')
-                website.publish(False)
-                for page, words in {'/': 'linux-v1.2.2.1/hilltop_1.2.2.1_amd64.deb', '/join': 'id="open-linux"', '/agents.txt': '/usr/bin/hilltop'}.items():
-                    self.assertEqual(words in self.live[page].decode(), bool(version), page)
-                self.assertEqual('hilltop join -' in self.live['/join'].decode(), not version)
-        self.for_linux.write_text('HILLTOP_LINUX_VERSION=soon\n')
-        with self.assertRaisesRegex(release.Stop, 'HILLTOP_LINUX_VERSION'): website.publish(True)
+    def test_an_app_beside_the_mac_shows_once_it_is_out(self):
+        for system, seen, instead in [
+            ('linux', {'/': 'linux-v1.2.2.1/hilltop_1.2.2.1_amd64.deb', '/join': 'id="open-linux"', '/agents.txt': '/usr/bin/hilltop'}, 'hilltop join -'),
+            ('windows', {'/': 'windows-v1.2.2.1/Hilltop-Setup-1.2.2.1.exe', '/join': 'id="open-windows"', '/agents.txt': 'windows.ps1 | iex', '/cli.sh': 'windows.ps1 | iex'}, 'Android and Windows come')]:
+            settings, name = self.beside[system], f'HILLTOP_{system.upper()}_VERSION'
+            for version in ('', '1.2.2.1'):
+                with self.subTest(system=system, version=version):
+                    settings.write_text(f'{name}={version}\n')
+                    website.publish(False)
+                    for page, words in seen.items(): self.assertEqual(words in self.live[page].decode(), bool(version), page)
+                    self.assertEqual(instead in self.live['/join'].decode(), not version)
+            settings.write_text(f'{name}=soon\n')
+            with self.assertRaisesRegex(release.Stop, name): website.publish(True)
+            settings.write_text(f'{name}=\n')
 
     def test_stop_if_the_feed_changes_during_the_build(self):
         with patch.object(website, 'fetch', side_effect=[self.xml, b'new feed']):
@@ -146,7 +151,7 @@ class Linux(unittest.TestCase):
         sam.start(); self.addCleanup(sam.stop)
         self.git('init', '-q', '--bare', '-b', 'main', self.origin, cwd=folder)
         self.git('init', '-q', '-b', 'main', self.here, cwd=folder)
-        for path in ['README.md', 'packaging/macos/version.env', 'everywhere/linux/version.env', *linux.PAGES[1:]]:
+        for path in ['README.md', 'packaging/macos/version.env', 'everywhere/linux/version.env', *release.Beside.pages[1:]]:
             (self.here / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(release.ROOT / path, self.here / path)
         self.settings = self.here / 'packaging/macos/version.env'
@@ -204,7 +209,7 @@ class Linux(unittest.TestCase):
         self.assertIn('--latest=false', create)
         self.assertIn('HILLTOP_LINUX_VERSION=1.2.3\n', (self.here / 'everywhere/linux/version.env').read_text())
         self.assertIn('HILLTOP_VERSION=1.2.3\n', self.settings.read_text())
-        for page in linux.PAGES: self.assertNotRegex((self.here / page).read_text(), r'<!-- /?(no-)?linux|\n-->')
+        for page in release.Beside.pages: self.assertNotRegex((self.here / page).read_text(), r'<!-- /?(no-)?linux')
         self.assertIn('/#linux', (self.here / 'README.md').read_text())
 
         # The Mac's version is the same, so this one counts on. Then the Mac moves.
@@ -217,15 +222,19 @@ class Linux(unittest.TestCase):
         self.assertEqual(self.arch['arch-x86_64']['hilltop.db'], b'hilltop.db 1.3.0')
 
     def test_what_waits_for_the_release_is_out_of_sight(self):
-        for page in linux.PAGES:
+        for page in release.Beside.pages:
             text = (release.ROOT / page).read_text()
+            if 'HILLTOP_WINDOWS_VERSION=\n' in (release.ROOT / 'everywhere/windows/version.env').read_text():
+                seen = re.sub(r'<!--.*?-->', '', text, flags=re.S)
+                self.assertNotIn('windows.ps1', seen); self.assertNotIn('On Windows', seen)
+            self.assertNotRegex(release.show(text, 'windows'), r'<!-- /?(no-)?windows')
             if 'HILLTOP_LINUX_VERSION=\n' in (release.ROOT / 'everywhere/linux/version.env').read_text():
                 seen = re.sub(r'<!--.*?-->', '', text, flags=re.S)
                 self.assertNotIn('arch.sh', seen); self.assertNotIn('app for Linux', seen)
-            self.assertNotRegex(linux.show_linux(text), r'<!-- /?(no-)?linux')
+            self.assertNotRegex(release.show(text, 'linux'), r'<!-- /?(no-)?linux')
 
     def test_versions(self):
-        self.assertEqual([linux.next_version('0.17.0', tags) for tags in ([], ['linux-v0.16.0'], ['linux-v0.17.0'], ['linux-v0.17.0', 'linux-v0.17.0.9', 'linux-v0.17.0.10'])], ['0.17.0', '0.17.0', '0.17.0.1', '0.17.0.11'])
+        self.assertEqual([release.next_version('0.17.0', tags, 'linux-v') for tags in ([], ['linux-v0.16.0'], ['linux-v0.17.0'], ['linux-v0.17.0', 'linux-v0.17.0.9', 'linux-v0.17.0.10'])], ['0.17.0', '0.17.0', '0.17.0.1', '0.17.0.11'])
 
 
 class Stopping(unittest.TestCase):

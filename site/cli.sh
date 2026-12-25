@@ -14,7 +14,8 @@ main() {
     'Linux x86_64') file=hilltop-$version-linux-amd64 sums=$file.sha256 ;;
     'Linux aarch64' | 'Linux arm64') file=hilltop-$version-linux-arm64 sums=$file.sha256 ;;
     'Darwin arm64') file=Hilltop-$version-macos-arm64.zip sums=SHA256SUMS ;;
-    *) echo 'Hilltop needs a Mac with Apple silicon, or Linux on x86-64 or ARM64.' >&2; exit 1 ;;
+<!-- windows -->    MINGW* | MSYS* | CYGWIN*) echo 'On Windows the command comes with the app. In PowerShell: irm https://hilltop.opentangle.com/windows.ps1 | iex' >&2; exit 1 ;;
+<!-- /windows -->    *) echo 'Hilltop needs a Mac with Apple silicon, or Linux on x86-64 or ARM64.' >&2; exit 1 ;;
   esac
   mkdir -p "$to"
   if [ -x "$app" ]; then

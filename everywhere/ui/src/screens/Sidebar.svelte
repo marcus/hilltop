@@ -128,6 +128,10 @@
     {/if}
   </div>
   {#if store.offline.size}<p class="offline" role="status" title={small ? 'Not connected. Trying again…' : undefined}><Glyph name="offline" size={small ? 18 : 15} /><span class={{ unseen: small }}>Not connected. Trying again…</span></p>{/if}
+  {#if store.update.state === 'ready'}
+    {#if small}<button class="round again" onclick={() => void store.restartToUpdate()} aria-label="Restart to Update Hilltop" title="Restart to Update Hilltop"><Glyph name="again" /></button>
+    {:else}<p class="update"><span>Update ready</span><button class="act" onclick={() => void store.restartToUpdate()} aria-label="Restart to update Hilltop">Restart</button></p>{/if}
+  {/if}
 </nav>
 {#if tip && small}<div class="tip floats" style:left="{tip.x}px" style:top="{tip.y}px" aria-hidden="true">{tip.title}</div>{/if}
 
@@ -135,6 +139,7 @@
 
 <style>
   nav { width: 264px; height: 100%; flex: none; display: flex; flex-direction: column; background: var(--sidebar); }
+  .update { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 10px 18px; font-size: var(--t-second); } .again { margin: 0 auto 12px; }
   .top { height: var(--header); flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 0 12px; }
   .find { flex: none; min-height: 32px; display: flex; align-items: center; gap: 8px; margin: 0 12px 8px; padding: 0 12px; border-radius: var(--pill); background: var(--field); color: var(--secondary); }
   .you { flex: none; margin-right: auto; border-radius: 50%; } .you img { width: 36px; height: 36px; } .you:active { transform: scale(0.96); }
