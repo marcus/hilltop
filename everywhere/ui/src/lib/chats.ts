@@ -30,6 +30,11 @@ export function joined(place: string, now: Message[], fresh: Message[], page: nu
   const earlier = fresh.length >= page && old.some(m => (m.pos ?? -1) >= first) ? old.filter(m => (m.pos ?? Infinity) < first) : []
   return { all: [...lead, ...earlier, ...rest, ...old.filter(m => m.local && !have.has(m.id))], more: earlier.length ? undefined : fresh.length >= page }
 }
+/** A part of a conversation far back, with the same messages as they are now. One still on its way has no place yet, so it doesn't say how far they reach. */
+export function renewed(place: string, now: Message[], fresh: Message[]): Message[] {
+  const lead = now.slice(0, parts(place)[1] ? 1 : 0), have = new Set([...lead, ...fresh].map(m => m.id)), end = fresh.findLast(m => m.pos !== undefined)?.pos ?? 0
+  return [...lead, ...fresh.filter(m => m.id !== lead[0]?.id), ...now.slice(lead.length).filter(m => (m.pos ?? Infinity) > end && !have.has(m.id))]
+}
 export const countOf = (n: number) => n === 1 ? '1 reply' : `${n} replies`
 export function newsOf(first: Message): string {
   const from = (first.replies?.from ?? []).filter(a => !isMe(a)), new_ = first.replies?.unread ?? 1

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { joined, newsOf, parts, placeOf } from '../src/lib/chats.ts'
+import { joined, newsOf, parts, placeOf, renewed } from '../src/lib/chats.ts'
 import type { Message } from '../src/lib/types.ts'
 
 const m = (pos: number | undefined, more: Partial<Message> = {}): Message => ({ id: 'm' + (pos ?? 'x'), chat: 'c', pos, at: pos ?? 99, kind: 'message', text: '', ...more })
@@ -26,6 +26,16 @@ test('a thread keeps its first message first', () => {
   assert.equal(ids(all.all), 'm1 m5 m6 m7 m8')
   // The first message alone doesn't make the two meet.
   assert.equal(ids(joined('c/m1', [m(1), m(2)], [m(1), m(7), m(8)], 3).all), 'm1 m7 m8')
+})
+
+test('a part read again has each message once', () => {
+  const waiting = m(undefined, { local: true })
+  // One still on its way comes last and has no place. What was here isn't kept a second time.
+  assert.equal(ids(renewed('c', [m(3), m(4), waiting], [m(3), m(4), waiting])), 'm3 m4 mx')
+  // What has gone goes, and what lies further on stays.
+  assert.equal(ids(renewed('c', [m(3), m(4), m(5), m(6)], [m(3), m(5)])), 'm3 m5 m6')
+  // A thread's first message stays first.
+  assert.equal(ids(renewed('c/m1', [m(1), m(5), m(6), waiting], [m(1), m(5), m(6), waiting])), 'm1 m5 m6 mx')
 })
 
 test('what is new in a thread', () => {

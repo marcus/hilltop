@@ -1,6 +1,6 @@
 import { tick } from 'svelte'
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
-import { isActive, isMe, isTalk, isUnread, isWhole, joined, linkIn, me, others, parts, placeOf, says, onlyIn, sharePlace, sorted, threadOf } from './chats'
+import { isActive, isMe, isTalk, isUnread, isWhole, joined, linkIn, me, others, parts, placeOf, renewed, says, onlyIn, sharePlace, sorted, threadOf } from './chats'
 import { attachmentOf, summaryOf } from './files'
 import { files, newID } from './files.svelte'
 import type { Destination } from './found'
@@ -283,8 +283,8 @@ class Store {
   async #readPart(place: string) {
     const list = this.messages.get(place)!, lead = parts(place)[1] ? 1 : 0, first = list.slice(lead).find(m => m.pos !== undefined)?.pos
     if (first === undefined) return
-    const fresh = await this.#ask(place, Math.min(list.length - lead, 1000), '--after', String(first - 1)), end = fresh.at(-1)?.pos ?? 0
-    if (this.messages.get(place) === list) this.messages.set(place, [...list.slice(0, lead), ...fresh.filter(m => m.id !== list[0]!.id || !lead), ...list.slice(lead).filter(m => (m.pos ?? Infinity) > end)])
+    const fresh = await this.#ask(place, Math.min(list.length - lead, 1000), '--after', String(first - 1))
+    if (this.messages.get(place) === list) this.messages.set(place, renewed(place, list, fresh))
     else if (this.#reading.has(place)) this.#reading.set(place, true)
   }
   /** So that a chat or thread opens at its newest message. */
