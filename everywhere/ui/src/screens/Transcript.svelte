@@ -202,7 +202,7 @@
   .still { overflow: hidden; }
   .inside { min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end; padding: var(--header) var(--side) 8px; position: relative; z-index: 0; }
   .inside > :global(article) { padding-right: 44px; }
-  @container (max-width: 440px) { .inside > :global(article) { padding-right: 0; } .inside > :global(article > .act) { display: none; } }
+  @container (max-width: 440px) { .inside > :global(article) { padding-right: 0; } .inside > :global(article > .answer) { display: none; } }
   .inside.thread { justify-content: flex-start; }
   .news { display: grid; justify-items: start; margin-top: 8px; padding-left: calc(var(--icon) + var(--gutter)); }
   .earlier { align-self: center; padding: 6px 12px; font-size: var(--t-second); font-weight: 500; color: var(--accent); }

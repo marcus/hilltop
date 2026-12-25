@@ -106,7 +106,7 @@
     {/if}
     {#if !thread && (message.replies?.count || message.replies?.failed)}<Summary {chat} replies={message.replies} open={() => store.openThread(threadOf(message))} />{/if}
   </div>
-  {#if over && answer}<button class="act" title="Reply in Thread" aria-label="Reply in Thread" onpointerdown={e => e.preventDefault()} onclick={answer}><Glyph name="reply" size={16} /></button>{/if}
+  {#if over && answer}<button class="answer" title="Reply in Thread" aria-label="Reply in Thread" onpointerdown={e => e.preventDefault()} onclick={answer}><Glyph name="reply" size={16} /></button>{/if}
 </article>
 
 <style>
@@ -142,8 +142,8 @@
   .reactions { margin-bottom: 4px; display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--secondary); }
   .reactions span { display: flex; align-items: center; gap: 5px; height: 20px; font-size: var(--t-control); }
   .reactions .mine { color: var(--accent); }
-  .act { position: absolute; right: 0; bottom: -2px; width: 30px; height: 28px; display: grid; place-items: center; color: var(--secondary); }
-  .act:hover { background: var(--control); color: var(--ink); }
+  .answer { position: absolute; right: 0; bottom: -2px; width: 30px; height: 28px; display: grid; place-items: center; color: var(--secondary); }
+  .answer:hover { background: var(--control); color: var(--ink); }
   .arrives { animation: arrive 0.18s ease-out; }
   @keyframes arrive { from { opacity: 0.15; transform: translateY(9px); } }
 </style>
