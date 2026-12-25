@@ -5,7 +5,7 @@
   import Glyph from './Glyph.svelte'
 
   /** Every emoji, by kind or by name. The keyboard stays in the field, and the arrows choose. */
-  let { chose }: { chose: (emoji: string) => void } = $props()
+  let { chose }: { chose: (emoji: string, on?: Element | null) => void } = $props()
   const across = 8
   let groups = $state.raw<Group[]>([]), typed = $state('')
   void import('../lib/emoji.json').then(m => (groups = m.default as unknown as Group[]))
@@ -58,7 +58,7 @@
     else return
     e.preventDefault()
   }
-  function take(e: Shown) { reactions.used(e.emoji); chose(e.emoji) }
+  function take(e: Shown) { const on = list?.querySelector('.chosen'); reactions.used(e.emoji); chose(e.emoji, on) }
   const put = (el: HTMLElement) => el.focus({ preventScroll: true })
   const still = (e: MouseEvent) => e.preventDefault()
 

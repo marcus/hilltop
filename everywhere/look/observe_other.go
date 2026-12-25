@@ -10,7 +10,7 @@ import (
 )
 
 // Omarchy is Linux. This is only for working on the screens elsewhere.
-func observe(ctx context.Context, dir string) (<-chan struct{}, error) {
+func observe(ctx context.Context, dir string, _ ...string) (<-chan struct{}, error) {
 	stirred := make(chan struct{}, 1)
 	go func() {
 		defer close(stirred)

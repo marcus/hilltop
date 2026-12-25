@@ -3,8 +3,10 @@
   import { flushSync, tick, untrack } from 'svelte'
   import { countOf, dayName, isActive, isMe, isTalk, list, others, placeOf, sameDay, threadOf } from '../lib/chats'
   import { faceOf, idOf, picture } from '../lib/icons'
+  import { Rows, still as less } from '../lib/motion'
   import { store } from '../lib/store.svelte'
   import type { Chat, Message as Said } from '../lib/types'
+  import Dots from './Dots.svelte'
   import Faces from './Faces.svelte'
   import Message from './Message.svelte'
   import Glyph from './Glyph.svelte'
@@ -42,7 +44,7 @@
   // Where someone is: at the end, or at a message that stays where it is while things around it change.
   let box = $state<HTMLElement>(), inside = $state<HTMLElement>()
   let atEnd = $state(true), under = $state(false)
-  let gliding = 0, put = -1, size = ''
+  let gliding = 0, put = -1, up = -1000, size = ''
   const sizeNow = () => box!.offsetWidth + ' ' + box!.offsetHeight
   // WebKit paints several screens' worth of anything that can scroll, which takes twice as long.
   // So a chat only starts to scroll a moment after it's on screen, or when someone turns the wheel.
@@ -53,8 +55,9 @@
     return () => clearTimeout(t)
   })
 
-  /** The first turn of the wheel counts as well. */
+  /** The first turn of the wheel counts as well. WebKit says that it scrolled a moment later, and until then nothing may take it back. */
   function turned(e: WheelEvent) {
+    if (e.deltaY < 0) { up = performance.now(); gliding = 0 }
     if (!still) return
     flushSync(() => (still = false))
     box!.scrollTop += e.deltaY
@@ -65,7 +68,12 @@
     if (!box || !shown) return
     size = sizeNow()
     const left = store.places.get(place)
-    if (!left) { if (!gliding) { box.scrollTop = box.scrollHeight; put = box.scrollTop }; return }
+    if (!left) {
+      if (gliding || performance.now() - up < 100) return
+      if (box.scrollHeight - box.scrollTop - box.clientHeight > 0.5) box.scrollTop = box.scrollHeight
+      put = box.scrollTop
+      return
+    }
     const row = box.querySelector<HTMLElement>(`[data-id="${left.id}"]`)
     if (row) box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - left.down
   }
@@ -78,7 +86,7 @@
     if (size !== sizeNow()) { settle(); return }
     // Where settle() left it. Nobody went anywhere: something grew before the scrolling was heard of.
     if (!end && atEnd && !store.places.has(place) && box.scrollTop === put) { settle(); return }
-    if (end) store.places.delete(place); else mark()
+    if (end) store.places.delete(place); else { rows?.rest(); mark() }
     if (end !== atEnd) { atEnd = end; store.scrolled(place, end) }
   }
   /** Remembers the first message that begins on screen. */
@@ -91,14 +99,37 @@
     if (row) store.places.set(place, { id: row.dataset.id!, down: row.getBoundingClientRect().top - top })
   }
 
+  // It stays set when the tint has gone.
+  const lit = $derived(store.landed?.place === place && performance.now() - store.landed.at! < 1700 ? store.landed : undefined)
+  // What was there makes room for what comes. Only at the end: further up, nothing moves under someone who is reading.
+  let here = false, over = $state<HTMLElement>(), rows: Rows | undefined, dots: { row: number; line: number } | undefined
+  $effect(() => { rows = new Rows(box!, inside!, over!) })
+  const comes = (m: Said) => { const a = store.arrival; return a?.id !== m.id || performance.now() - a.at > 180 ? undefined : a.from === 'someone' || a.from === 'dots' ? a.from : a.from.place === place ? 'box' : 'someone' }
+  $effect.pre(() => {
+    void talk; void replying; void seen; void news
+    untrack(() => {
+      if (!shown || !here || !atEnd || !box) return
+      const row = box.querySelector<HTMLElement>('.replying'), top = box.scrollTop
+      dots = row ? { row: row.offsetTop - top, line: row.querySelector('p')!.offsetTop - top } : undefined
+      rows?.look()
+    })
+  })
+  /** Once all of it is in its place, the message box as well, and before any of it is drawn. */
+  function glide() {
+    if (!shown || !atEnd || !box) { rows?.forget(); return }
+    settle()
+    const last = talk.at(-1), how = last && comes(last), row = how && box.querySelector<HTMLElement>(`article[data-id="${last!.id}"]`), from = store.arrival?.from
+    if (!row) rows?.settle(); else rows?.settle(row, how === 'dots' ? row.classList.contains('continues') ? dots?.line : dots?.row : undefined, how === 'box' && typeof from === 'object' ? from : undefined)
+  }
+
   // Coming here, new words or another width. All of it is in place before anything is drawn.
-  let here = false
   $effect(() => {
     void talk; void skipped; void replying; void seen; void from; void news
     if (!shown) { here = false; gliding = 0; return }
     untrack(() => {
       if (!here) { here = true; atEnd = !store.places.has(place) }
       settle(); under = box!.scrollTop > 4
+      queueMicrotask(glide)
     })
   })
   $effect(() => {
@@ -107,13 +138,12 @@
     return () => watch.disconnect()
   })
   // Your own words always come into view. Someone else's don't pull you away from what you're reading.
-  $effect(() => { const { places } = store.sends; untrack(() => { if (!shown || !places.includes(place)) return; store.places.delete(place); settle() }) })
+  $effect(() => { const { places } = store.sends; untrack(() => { if (!shown || !places.includes(place)) return; if (atEnd) settle(); else toEnd() }) })
 
   export function toEnd() {
     if (!box) return
     store.places.delete(place)
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (still) { settle(); return }
+    if (less()) { settle(); return }
     // From no further away than one screen, however long the chat is.
     box.scrollTop = Math.max(box.scrollTop, box.scrollHeight - box.clientHeight * 2)
     const start = box.scrollTop, since = performance.now(), run = ++gliding
@@ -175,7 +205,7 @@
         {const before = $derived(talk[skipped + i - 1])}
         {#if before && !sameDay(before.at, m.at)}<div class="divider"><span>{dayName(m.at, store.now)}</span></div>{/if}
         {#if firstNew(m, before)}<div class="divider new"><span>New</span></div>{/if}
-        {#if isTalk(m)}<Message {chat} message={m} {thread} continues={goesOn(m, before)} arrives={store.arrival?.id === m.id && performance.now() - store.arrival.at < 180} opening={() => { mark(m.id); atEnd = false }} />
+        {#if isTalk(m)}<Message {chat} message={m} {thread} continues={goesOn(m, before)} comes={comes(m)} landed={lit?.id === m.id ? lit : undefined} opening={() => { mark(m.id); atEnd = false }} />
         {:else}<p class="event" data-id={m.id}>{m.text}</p>{/if}
         {#if thread && m.id === thread}
           {const count = $derived(Math.max(m.replies?.count ?? 0, talk.length - 1 - talk.filter(o => o.failed).length))}
@@ -190,11 +220,12 @@
       {#if replying.length}
         <div class="replying" role="status">
           <Faces {chat} size={thread ? 28 : 38} only={replying} />
-          <div><b>{replying.length > 2 ? `${replying[0]!.name}, ${replying[1]!.name} and ${replying.length - 2} more` : list(replying.map(m => m.name))}</b> <span>{replying.length === 1 ? 'is replying' : 'are replying'}</span><p aria-hidden="true"><i></i><i></i><i></i></p></div>
+          <div><b>{replying.length > 2 ? `${replying[0]!.name}, ${replying[1]!.name} and ${replying.length - 2} more` : list(replying.map(m => m.name))}</b> <span>{replying.length === 1 ? 'is replying' : 'are replying'}</span><Dots /></div>
         </div>
       {/if}
     </div>
   </div>
+  <div class="lifts" bind:this={over}></div>
   {#if !atEnd}<button class={['latest', { new: unread }]} onclick={() => { toEnd(); write() }} aria-label={unread ? 'New Messages' : 'Latest'} title={unread ? 'New Messages' : 'Latest'}><Glyph name="down" size={17} /></button>{/if}
 </div>
 
@@ -202,6 +233,9 @@
   /* The others stay laid out behind this one, unpainted, so that going to them only has to paint. */
   .holder { position: absolute; inset: 0; container-type: inline-size; }
   .holder.beside { right: var(--thread); }
+  /* Your words come from the message box, which is after this. */
+  .holder:has(> .lifts > :global(*)) { z-index: 1; }
+  .lifts { position: absolute; z-index: 3; inset: 0; pointer-events: none; }
   .holder:not(.shown) { visibility: hidden; }
   /* Messages fade out under the title. Plain paint, so nothing here needs a blur. */
   .holder::before { content: ''; position: absolute; z-index: 2; inset: 0 14px auto 0; height: calc(var(--header) + 12px); pointer-events: none; opacity: 0; transition: opacity var(--quick) ease-out; background: linear-gradient(var(--page) 72%, transparent); }
@@ -209,7 +243,7 @@
   .under::before, .over::after { opacity: 1; }
   .box { height: 100%; overflow-y: auto; overflow-anchor: none; }
   .still { overflow: hidden; }
-  .inside { min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end; padding: var(--header) var(--side) 8px; position: relative; z-index: 0; }
+  .inside { min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end; padding: var(--header) var(--side) 8px; position: relative; z-index: 0; overflow: clip; }
   /* Always, so what appears beside a message never covers a word or moves one. */
   .inside > :global(article) { padding-right: 64px; } .inside.thread > :global(article) { padding-right: 32px; }
   @container (max-width: 409px) { .inside > :global(article) { padding-right: 32px; } }
@@ -225,9 +259,8 @@
   .seen img { width: 16px; height: 16px; } .seen img:first-of-type { margin-left: 2px; }
   .replying { display: flex; gap: var(--gutter); margin-top: 13px; font-size: var(--t-message); line-height: 1.45; }
   .replying b { font-weight: 600; } .replying span { font-size: var(--t-second); color: var(--secondary); }
-  .replying p { height: 1.45em; display: flex; align-items: center; gap: 4px; }
-  i { width: 5px; height: 5px; border-radius: 50%; background: var(--secondary); animation: dots 1.2s infinite; } i:nth-child(2) { animation-delay: 0.2s; } i:nth-child(3) { animation-delay: 0.4s; }
-  @keyframes dots { 0%, 60%, 100% { opacity: 0.35; } 30% { opacity: 1; } }
+  .replying, .seen { animation: appear var(--quick) ease-out; }
+  @keyframes appear { from { opacity: 0; } }
   .latest { position: absolute; z-index: 3; bottom: 10px; left: calc(50% - 18px); width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--pill); background: var(--control); box-shadow: 0 0 0 1px var(--divider), 0 2px 8px rgb(0 0 0 / 0.16); animation: rise var(--quick) ease-out; }
   .latest.new { background: var(--button); color: var(--on-button); }
   @keyframes rise { from { opacity: 0; transform: translateY(7px); } }

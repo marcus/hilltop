@@ -5,16 +5,18 @@
   import { faceOf, idOf, picture } from '../lib/icons'
   import { blocks, mostCells, mostPieces } from '../lib/markdown'
   import { reactions } from '../lib/reactions.svelte'
-  import { store } from '../lib/store.svelte'
+  import { store, type Landing } from '../lib/store.svelte'
   import type { Chat, Message } from '../lib/types'
   import Beside from './Beside.svelte'
   import Code from './Code.svelte'
+  import Dots from './Dots.svelte'
   import Glyph from './Glyph.svelte'
+  import Landed from './Landed.svelte'
   import Reactions from './Reactions.svelte'
   import Summary from './Summary.svelte'
   import Words from './Words.svelte'
 
-  let { chat, message, thread, continues, arrives, opening }: { chat: Chat; message: Message; thread?: string; continues: boolean; arrives: boolean; opening: () => void } = $props()
+  let { chat, message, thread, continues, comes, landed, opening }: { chat: Chat; message: Message; thread?: string; continues: boolean; comes?: 'someone' | 'dots' | 'box'; landed?: Landing; opening: () => void } = $props()
 
   // Nobody reads a hundred pages in a chat. The start is there, and the rest when it's asked for.
   const long = $derived(message.text.length > 20_000 && !store.opened.has(message.id))
@@ -48,9 +50,11 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<article class={{ continues, arrives }} data-id={message.id} tabindex="-1" onmousedown={pressed} oncontextmenu={e => { e.preventDefault(); keepSelected(); showChoices({ chat, message, thread, on: e.target as Element }, e.clientX, e.clientY) }} onpointerenter={() => (over = true)} onpointerleave={() => (over = false)} onfocusin={() => (on = true)} onfocusout={() => (on = false)} aria-label="{mine ? 'You' : message.from?.label ?? 'Former member'}, {clock(message.at)}{message.edited ? ', Edited' : ''}">
+<article class={[comes, { continues }]} data-id={message.id} tabindex="-1" onmousedown={pressed} oncontextmenu={e => { e.preventDefault(); keepSelected(); showChoices({ chat, message, thread, on: e.target as Element }, e.clientX, e.clientY) }} onpointerenter={() => (over = true)} onpointerleave={() => (over = false)} onfocusin={() => (on = true)} onfocusout={() => (on = false)} aria-label="{mine ? 'You' : message.from?.label ?? 'Former member'}, {clock(message.at)}{message.edited ? ', Edited' : ''}">
+  {#if landed}{#key landed}<Landed {landed} />{/key}{/if}
   {#if !continues}<img class="face" src={picture(face.icon, face.kind)} alt="" decoding="sync" />{/if}
   <div class="body">
+    {#if comes === 'dots'}<div class="was"><Dots moving={false} /></div>{/if}
     {#if !continues}
       <header>
         <b class={{ mine }}>{mine ? 'You' : message.from?.name ?? 'Former member'}</b>
@@ -121,6 +125,11 @@
   .file span { color: var(--ink); } small { font-size: var(--t-detail); }
   .failed { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: var(--t-second); color: var(--alert); } .failed button { color: var(--accent); }
   .waiting { font-size: var(--t-second); color: var(--secondary); }
-  .arrives { animation: arrive 0.18s ease-out; }
-  @keyframes arrive { from { opacity: 0.15; transform: translateY(9px); } }
+  /* What wasn't there fades in. Your words were, in the box, and so were an icon and a name with three dots under it. */
+  .someone, .box .face, .box header { animation: appear 0.24s ease-out; }
+  .dots .body > :global(:not(header, .was)) { animation: appear 0.16s ease-out 0.08s backwards; }
+  /* The dots come to rest on the line, and then the words are there. */
+  .was { position: absolute; top: calc(2px + 1.45em + 2px); opacity: 0; animation: rest 0.16s ease-out; } .continues .was { top: 2px; }
+  @keyframes appear { from { opacity: 0; } }
+  @keyframes rest { from { opacity: 0.7; transform: translateY(-5px); } }
 </style>

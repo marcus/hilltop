@@ -11,8 +11,13 @@ export interface Joining { link: string; invitation?: Invitation; icon?: string;
 /** `on` marks what is chosen, `line` sets it apart from the one above, and `items` are a menu of their own. What `alert` marks can't be undone. */
 export interface Item { name: string; go?: () => void; on?: boolean; key?: string; off?: boolean; line?: boolean; items?: Item[]; alert?: boolean }
 export interface Menu { x: number; y: number; items: Item[] }
+/** A message that has just come, and from where: out of the box of a place, in place of the three dots, or from someone. */
+export interface Arrival { id: string; at: number; from: 'someone' | 'dots' | { place: string; x: number; y: number } }
 /** What someone was reading, and how far down it was. Nothing at the end of the chat. */
 export interface Place { id: string; down: number }
+
+/** The message someone went to, with the words they were looking for. `at` is when it came into view, and `part` is where the words are in a tall one. */
+export interface Landing { place: string; id: string; words?: string; at?: number; part?: { top: number; height: number } }
 
 /**
  * What is on screen. Every rule about chats is in the command. This asks, listens and remembers, the way ChatStore.swift does.
@@ -22,8 +27,11 @@ class Store {
   /** How this computer looks, and what you chose in Settings instead. */
   system = $state.raw<Look>({ theme: '', dark: false, round: 1 })
   systemDark = $state(false)
+  systemStill = $state(false)
   appearance = $state<Appearance>('auto')
   look = $derived<Look>(this.appearance === 'auto' ? this.system : { theme: '', dark: this.appearance === 'dark', round: this.system.round })
+  /** Less motion was asked for. Omarchy says so in the look, and other systems tell the page. */
+  still = $derived(this.system.still || this.systemStill)
   dark = $derived(this.look.colors || this.appearance !== 'auto' ? this.look.dark : this.systemDark)
   sound = $state<Sound>('system')
   /** Which one this is. A copy built from source doesn't say. */
@@ -34,6 +42,8 @@ class Store {
   hasEarlier = new SvelteMap<string, boolean>()
   /** Below this position things are new, for the line above them. */
   newFrom = new SvelteMap<string, number>()
+  /** The message someone has just come to. It can light up for a moment. */
+  landed = $state.raw<Landing>()
   offline = new SvelteSet<string>()
   selection = $state<string>()
   joining = $state.raw<Joining>()
@@ -74,7 +84,7 @@ class Store {
   watching = $state(false)
   now = $state(Date.now())
   /** The live message that fades in. */
-  arrival = $state.raw<{ id: string; at: number }>()
+  arrival = $state.raw<Arrival>()
   sends = $state.raw<{ places: string[] }>({ places: [] })
   /** Long code and messages that were opened, until Hilltop quits. */
   opened = new SvelteSet<string>()
@@ -113,6 +123,8 @@ class Store {
     let { look, kept, link, front, version } = await hilltop.begin()
     this.system = look; this.version = version
     const night = matchMedia('(prefers-color-scheme: dark)')
+    const calm = matchMedia('(prefers-reduced-motion: reduce)')
+    this.systemStill = calm.matches; calm.addEventListener('change', e => (this.systemStill = e.matches))
     this.systemDark = night.matches; night.addEventListener('change', e => (this.systemDark = e.matches))
     this.appearance = kept?.appearance ?? 'auto'
     this.sound = kept?.sound ?? 'system'
@@ -257,25 +269,31 @@ class Store {
   /** Where it is said, of the places that are here. */
   #placesOf(m: Message) { return [...(showsInChat(m) ? [m.chat] : []), ...(isTalk(m) ? [placeOf(m.chat, threadOf(m))] : [])].filter(place => this.messages.has(place)) }
   #insert(m: Message) {
-    // Their icon and name are on screen already, so they don't fade in once more.
-    const expected = this.replying(this.chats.find(c => c.id === m.chat), showsInChat(m) ? undefined : threadOf(m)).some(r => m.from && idOf(r) === idOf(m.from))
+    const said = this.#answered(m)
     for (const place of this.#placesOf(m)) {
       const now = this.messages.get(place)!, at = now.findIndex(o => o.id === m.id)
       this.messages.set(place, order(at >= 0 ? now.with(at, m) : [...now, m]))
-      if (at < 0 && !expected) this.#arrive(m, place)
+      if (at < 0) this.#arrive(m, place, said)
     }
   }
 
   /** The same message, with something about it changed. */
   replace(m: Message) { for (const place of this.#placesOf(m)) this.messages.set(place, this.messages.get(place)!.map(o => o.id === m.id && !o.local ? m : o)) }
 
-  #arrive(m: Message, place: string) {
+  /** A message takes the place of the sign that it was coming, in one step. The command says the same a moment later. */
+  #answered(m: Message) {
+    const c = this.chats.find(c => c.id === m.chat), who = c?.members.find(o => m.from && idOf(o) === idOf(m.from)), left = who?.replying?.filter(r => r.thread ? r.thread !== threadOf(m) : !showsInChat(m))
+    if (!c || !who?.replying || left!.length === who.replying.length) return false
+    this.chats = this.chats.map(o => o === c ? { ...c, members: c.members.map(o => o === who ? { ...who, replying: left } : o) } : o)
+    return true
+  }
+  #arrive(m: Message, place: string, said: boolean) {
     if (place !== this.selection && place !== this.#openPlace() || this.#scrolledUp.has(place) || this.joining || this.starting) return
     const at = performance.now(), last = this.#lastDelivery
     this.#lastDelivery = at
     // A burst of messages while catching up isn't played one by one.
     if (this.arrival?.id !== m.id && m.from && !isMe(m.from) && at - last < 200) return
-    this.arrival = { id: m.id, at }
+    this.arrival = { id: m.id, at, from: said ? 'dots' : 'someone' }
   }
 
   /** Who has a reply on its way to the chat, or to a thread in it. */
@@ -471,8 +489,8 @@ class Store {
   write(place: string, text: string) { if (text) this.drafts[place] = text; else delete this.drafts[place]; this.keep() }
   sendAlso(place: string, on: boolean) { if (on) this.also.add(place); else this.also.delete(place); this.keep() }
 
-  /** Sends what is written in the chat, or in one of its threads. */
-  async send(thread?: string) {
+  /** Sends what is written in the chat, or in one of its threads. `from` is where the last line of it ends in the window. */
+  async send(thread?: string, from?: { x: number; y: number }) {
     const c = this.selected, mine = c && me(c)
     if (!c || !isActive(c)) return
     const place = placeOf(c.id, thread), text = this.drafts[place], also = !!thread && this.also.has(place), places = [place, ...(also ? [c.id] : [])]
@@ -486,7 +504,7 @@ class Store {
     if (thread) { m.thread = thread; if (first) m.reply_to = { id: first.id, from: first.from?.label, seat: first.from?.seat, agent: first.from?.agent, excerpt: says(first) } }
     for (const p of places) { this.newFrom.delete(p); this.#scrolledUp.delete(p); this.messages.set(p, [...(this.messages.get(p) ?? []), m]) }
     this.sends = { places }
-    this.arrival = { id, at: performance.now() }
+    this.arrival = { id, at: performance.now(), from: from ? { place, ...from } : 'someone' }
     this.also.delete(place)
     this.write(place, '')
     try {
