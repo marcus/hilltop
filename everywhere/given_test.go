@@ -3,11 +3,15 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 )
 
 func TestFilesAreFilesAndNothingElseIs(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Open With is only on Linux so far, and these are its paths")
+	}
 	dir := t.TempDir()
 	for _, name := range []string{"-odd.png", "a.png"} {
 		os.WriteFile(filepath.Join(dir, name), nil, 0600)
