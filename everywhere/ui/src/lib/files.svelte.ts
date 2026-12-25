@@ -40,6 +40,8 @@ class Files {
   #running = 0
   #visible = new Map<string, number>()
   #offline = new Map<string, Want>()
+  /** Goes up when someone signs out. Nothing that arrives after that is kept. */
+  #signedOut = 0
 
   async begin(kept: Record<string, WaitingFile[]> = {}) {
     hilltop.onComing(p => { if (this.states.get(p.file)?.kind === 'loading') this.states.set(p.file, { kind: 'loading', done: fraction(p) }) })
@@ -62,9 +64,9 @@ class Files {
 
   /** Adds files to the message being written. They are copied now, so it doesn't matter what happens to them afterwards. */
   attach(place: string, paths: string[] | Promise<string[] | null>) {
-    const before = this.#copying.get(place), turn = this.#turn.get(place) ?? 0, count = Array.isArray(paths) ? paths.length : 1
+    const before = this.#copying.get(place), turn = this.#turn.get(place) ?? 0, was = this.#signedOut, count = Array.isArray(paths) ? paths.length : 1
     if (!count) return
-    const add = (n: number) => this.adding.set(place, Math.max(0, (this.adding.get(place) ?? 0) + n)), current = () => (this.#turn.get(place) ?? 0) === turn
+    const add = (n: number) => this.adding.set(place, Math.max(0, (this.adding.get(place) ?? 0) + n)), current = () => (this.#turn.get(place) ?? 0) === turn && was === this.#signedOut
     add(count)
     const work = (async () => {
       await before
@@ -125,8 +127,22 @@ class Files {
   }
   /** They are in the conversation now. The picture there may still be this one for a moment. */
   sent(files: WaitingFile[]) { if (files.length) setTimeout(() => void hilltop.letGo(files.map(f => f.id)), 15_000) }
+  /** Its chat was deleted. In one you left, what waits stays. */
   forgetChat(id: string) {
     for (const [place, list] of Object.entries(this.waiting)) if (place.split('/')[0] === id) { this.set(place, []); void hilltop.letGo(list.map(f => f.id)) }
+  }
+
+  /** Lets go of what waits for chats that aren't here any more, as when the command signed out while Hilltop was closed. */
+  async only(chats: string[]) {
+    if (!chats.length) { await this.clear(); return }
+    for (const id of new Set(Object.keys(this.waiting).map(place => place.split('/')[0]!))) if (!chats.includes(id)) this.forgetChat(id)
+  }
+  /** Signing out. Nothing somebody sent or was about to send stays, here or on disk. */
+  async clear() {
+    this.#signedOut++
+    this.waiting = {}; this.viewing = undefined; this.over = undefined; this.#queue = []
+    for (const kept of [this.adding, this.states, this.shown, this.sending, this.saved, this.#copying, this.#turn, this.#onTheWay, this.#refusals, this.#visible, this.#offline]) kept.clear()
+    await hilltop.forgetFiles().catch(() => {})
   }
 
   // MARK: Pictures on screen
@@ -147,12 +163,13 @@ class Files {
       const want = this.#queue.pop()!, id = want.file.id
       if (!want.asked && !this.#visible.has(id)) { this.states.delete(id); continue }
       this.#running++
+      const was = this.#signedOut
       void (async () => {
         try {
           const { url } = await hilltop.pictureOf(want.message.chat, want.message.id, id, false)
           await ready(url)
-          this.shown.set(id, url); this.states.delete(id)
-        } catch (e) { this.#fail(want, e) }
+          if (was === this.#signedOut) { this.shown.set(id, url); this.states.delete(id) }
+        } catch (e) { if (was === this.#signedOut) this.#fail(want, e) }
         this.#running--
         this.#next()
       })()
@@ -184,7 +201,8 @@ class Files {
   async #do(file: Attachment, message: Message, act: () => Promise<unknown>): Promise<boolean> {
     if (this.states.get(file.id)?.kind === 'loading') return false
     this.states.set(file.id, { kind: 'loading' })
-    try { await act(); this.states.delete(file.id); return true } catch (e) { this.#fail({ file, message, asked: true }, e); return false }
+    const was = this.#signedOut
+    try { await act(); this.states.delete(file.id); return true } catch (e) { if (was === this.#signedOut) this.#fail({ file, message, asked: true }, e); return false }
   }
   open(file: Attachment, m: Message) { return this.#do(file, m, () => hilltop.openFile(m.chat, m.id, file.id)) }
   copy(file: Attachment, m: Message) { return this.#do(file, m, () => hilltop.copyFile(m.chat, m.id, file.id, isPicture(file))) }

@@ -24,9 +24,17 @@ var (
 
 // Run runs one command and returns everything it printed.
 func Run(argv []string, input string) []byte {
+	return RunUntil(context.Background(), argv, input)
+}
+
+// RunUntil is Run for a command that may wait a long time for someone, such as
+// for the approval of another device. The end of stop makes it give up.
+func RunUntil(stop context.Context, argv []string, input string) []byte {
 	mu.Lock()
-	ctx := now
+	ctx, cancel := context.WithCancel(now)
 	mu.Unlock()
+	defer cancel()
+	defer context.AfterFunc(stop, cancel)()
 	var out bytes.Buffer
 	cli.Run(ctx, name, argv, strings.NewReader(input), &out, io.Discard)
 	return out.Bytes()

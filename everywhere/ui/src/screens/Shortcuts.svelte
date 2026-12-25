@@ -1,7 +1,7 @@
 <script lang="ts">
   import { store } from '../lib/store.svelte'
   const keys = [
-    ['Jump to a chat', 'Ctrl K'], ['Next chat', 'Alt ↓'], ['Previous chat', 'Alt ↑'], ['New chat', 'Ctrl N'], ['Join with a link', 'Ctrl O'], ['Invite someone', 'Ctrl Shift I'], ['Bring an agent', 'Ctrl Shift B'], ['Text size', 'Ctrl +  −  0'], ['Quit', 'Ctrl Q'],
+    ['Jump to a chat', 'Ctrl K'], ['Next chat', 'Alt ↓'], ['Previous chat', 'Alt ↑'], ['New chat', 'Ctrl N'], ['Join with a link', 'Ctrl O'], ['Invite someone', 'Ctrl Shift I'], ['Bring an agent', 'Ctrl Shift B'], ['Settings', 'Ctrl ,'], ['Text size', 'Ctrl +  −  0'], ['Quit', 'Ctrl Q'],
     ['Send', 'Enter'], ['Attach files', 'Ctrl Shift A'], ['New line', 'Shift Enter'], ['Read with the keyboard', 'Esc'], ['Next message', 'J'], ['Previous message', 'K'],
     ['First and last message', 'G  Shift G'], ['Reply in thread', 'R'], ['Close thread', 'Esc'], ['Copy message', 'Y'], ['Back to writing', 'I'],
   ]

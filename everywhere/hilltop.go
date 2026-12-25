@@ -35,6 +35,9 @@ type Hilltop struct {
 
 	album  album
 	taking map[string]context.CancelFunc // files on their way into a message box
+	// Goes up when someone signs out. What was asked for before that isn't wanted.
+	turn    atomic.Int64
+	handing sync.Mutex // held while a copy is made for another app
 }
 
 // Beginning is what the screens need before they can show anything.
@@ -72,7 +75,10 @@ func (h *Hilltop) Begin() Beginning {
 
 // Run is the command, with the arguments and input anyone else would give it.
 func (h *Hilltop) Run(args []string, input string) json.RawMessage {
-	out := command.Run(append([]string{"--json"}, args...), input)
+	return answer(command.Run(append([]string{"--json"}, args...), input))
+}
+
+func answer(out []byte) json.RawMessage {
 	if !json.Valid(out) {
 		return json.RawMessage(`{"error":{"code":"unreadable","message":"Hilltop couldn’t finish that. Try again."}}`)
 	}
@@ -124,7 +130,7 @@ func profile() string {
 
 // instance names the running copy for this profile. A test with a profile of
 // its own never talks to the app someone is using.
-func (h *Hilltop) instance() string {
+func instance() string {
 	if os.Getenv("HILLTOP_HOME") == "" {
 		return appID
 	}

@@ -6,14 +6,20 @@
   import { files } from './lib/files.svelte'
   import { people } from './lib/people.svelte'
   import { store } from './lib/store.svelte'
+  import { you } from './lib/you.svelte'
+  import AddDevice from './screens/AddDevice.svelte'
+  import AlreadyUse from './screens/AlreadyUse.svelte'
   import Chat from './screens/Chat.svelte'
   import Menu from './screens/Menu.svelte'
   import Join from './screens/Join.svelte'
   import Jump from './screens/Jump.svelte'
   import Pictures from './screens/Pictures.svelte'
+  import Settings from './screens/Settings.svelte'
   import Shortcuts from './screens/Shortcuts.svelte'
   import Sidebar from './screens/Sidebar.svelte'
+  import SignIn from './screens/SignIn.svelte'
   import Start from './screens/Start.svelte'
+  import YourSheets from './screens/YourSheets.svelte'
 
   let chat = $state<Chat>()
   const system = matchMedia('(prefers-color-scheme: dark)'), narrow = matchMedia('(max-width: 640px)'), cramped = matchMedia('(max-width: 839px)')
@@ -21,16 +27,17 @@
   system.addEventListener('change', e => (dark = e.matches)); narrow.addEventListener('change', e => (tight = e.matches)); cramped.addEventListener('change', e => (over = e.matches))
   $effect.pre(() => wear(store.look, dark, store.step))
   void store.begin()
+  void you.begin()
 
   // Nobody here yet: the way in is the whole window. A new chat beside others leaves the list where it is.
   const isNew = $derived(store.phase === 'ready' && !store.chats.length), away = $derived(!!store.joining || isNew || store.starting)
   $effect(() => people.giveIcons(store.chats))
   // The message box has the keyboard whenever a chat is there to write in.
   // Only going somewhere moves it, not what arrives there.
-  $effect(() => { void store.selection; void store.thread; void store.asked; if (store.phase === 'ready' && !away && !store.jumping && !store.helping && !(tight && store.listing)) { const to = chat; untrack(() => to?.write()) } })
+  $effect(() => { void store.selection; void store.thread; void store.asked; if (store.phase === 'ready' && !away && !store.jumping && !store.helping && !you.open && !(tight && store.listing)) { const to = chat; untrack(() => to?.write()) } })
 
   function key(e: KeyboardEvent) {
-    if (e.isComposing) return
+    if (e.isComposing || (you.open && you.key(e))) return
     const k = e.key, writing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement
     if (files.viewing) return
     if (e.ctrlKey && e.shiftKey && !e.altKey && 'ib'.includes(k.toLowerCase())) people.add(k.toLowerCase() === 'i' ? 'invite' : 'agent')
@@ -43,12 +50,14 @@
       else if (k === '+' || k === '=') store.resize(1)
       else if (k === '-') store.resize(-1)
       else if (k === '0') store.resize(0)
+      else if (k === ',') you.settings = true
       else if (k === 'q') void store.quit()
       else if (k === '/') store.helping = !store.helping
       else return
     } else if (e.altKey && (k === 'ArrowDown' || k === 'ArrowUp')) store.move(k === 'ArrowDown' ? 1 : -1)
     else if (k === 'Escape' && store.helping) store.helping = false
     else if (k === 'Escape' && store.joining) store.joining = undefined
+    else if (k === 'Escape' && store.arriving && isNew) { you.stopWaiting(); store.arriving = undefined }
     else if (k === 'Escape' && store.starting) store.starting = false
     else if (writing || e.ctrlKey || e.altKey || e.metaKey || away || store.jumping || store.helping) return
     else if (k === 'j' || k === 'ArrowDown') void chat?.step(1)
@@ -72,6 +81,7 @@
 <div class="app">
   {#if store.phase === 'failed'}<div class="failed"><p role="alert">{store.problem}</p><button class="act first" onclick={() => void store.load()}>Try Again</button></div>
   {:else if store.joining}<Join joining={store.joining} />
+  {:else if isNew && store.arriving}<AlreadyUse />
   {:else if isNew}<Start />
   {:else if store.phase === 'ready' && store.selected}
     {#if !tight || store.listing && !store.starting}<Sidebar />{/if}
@@ -80,10 +90,16 @@
   {#if files.viewing}<Pictures />{/if}
   {#if store.jumping}<Jump />{/if}
   {#if store.helping}<Shortcuts />{/if}
+  {#if you.settings}<div class={{ under: you.sheet }}><Settings /></div>{/if}
+  {#if you.sheet?.kind === 'signIn'}<SignIn pair={you.sheet.pair} username={you.sheet.username} />
+  {:else if you.sheet?.kind === 'addDevice'}<AddDevice />
+  {:else if you.sheet}<YourSheets sheet={you.sheet} />{/if}
   {#if store.menu}{#key store.menu}<Menu menu={store.menu} />{/key}{/if}
 </div>
 
 <style>
   .app { height: 100%; display: flex; }
+  /* One sheet at a time. This one is there again when the other closes. */
+  .under { display: none; }
   .failed { margin: auto; max-width: 420px; padding: 24px; display: grid; justify-items: center; gap: 16px; text-align: center; }
 </style>

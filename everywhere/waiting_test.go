@@ -128,3 +128,47 @@ func TestOnlyFreshPicturesAreServed(t *testing.T) {
 		}
 	}
 }
+
+func TestSigningOutLeavesNoFilesBehind(t *testing.T) {
+	h, from := shelf(t)
+	path := write(t, filepath.Join(from, "corner.png"), pixels(80, 50))
+	f := h.TakeIn(id1, path)
+	turn := h.turn.Load()
+	if _, err := h.handOut(path, turn); err != nil {
+		t.Fatal(err)
+	}
+	seen := h.album.add(&h.album.kept, "sent-small", path)
+	land(pixels(4, 4))
+	// One that is still on its way in. It's too large to be done by then.
+	big := filepath.Join(from, "big.bin")
+	write(t, big, nil)
+	os.Truncate(big, 90<<20)
+	late := make(chan WaitingFile)
+	go func() { late <- h.TakeIn(id2, big) }()
+	for on := false; !on; {
+		h.mu.Lock()
+		on = h.taking[id2] != nil
+		h.mu.Unlock()
+	}
+
+	h.ForgetFiles()
+	if f := <-late; f.Problem == nil {
+		t.Error("a file came in after signing out")
+	}
+	if _, err := h.handOut(path, turn); err == nil {
+		t.Error("a file asked for before signing out was handed out after it")
+	}
+	for _, dir := range []string{room(), outbox(), arriving()} {
+		if left, _ := os.ReadDir(dir); len(left) != 0 {
+			t.Errorf("%s still has %v", dir, left)
+		}
+	}
+	for _, url := range []string{f.URL, seen} {
+		if h.album.find(strings.TrimPrefix(url, albumPath)) != nil {
+			t.Errorf("%s can still be drawn", url)
+		}
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Error("the original went too")
+	}
+}

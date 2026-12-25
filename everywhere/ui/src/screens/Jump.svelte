@@ -3,6 +3,7 @@
   import { files } from '../lib/files.svelte'
   import { people } from '../lib/people.svelte'
   import { store } from '../lib/store.svelte'
+  import { you } from '../lib/you.svelte'
   import Faces from './Faces.svelte'
 
   // Every chat and everything Hilltop can do, by typing a little of its name.
@@ -12,6 +13,7 @@
     { name: 'New Chat', keys: 'Ctrl N', go: () => people.begin() },
     { name: 'Join with a Link', keys: 'Ctrl O', go: () => store.startJoining() },
     ...(store.selected && isActive(store.selected) ? [{ name: 'Attach Files…', keys: 'Ctrl Shift A', go: () => files.choose(placeOf(store.selection!, store.thread)) }, { name: 'Invite Someone', keys: 'Ctrl Shift I', go: () => people.add('invite') }, { name: 'Bring an Agent', keys: 'Ctrl Shift B', go: () => people.add('agent') }] : []),
+    { name: 'Settings…', keys: 'Ctrl ,', go: () => (you.settings = true) },
     { name: 'Make Text Bigger', keys: 'Ctrl +', go: () => store.resize(1) },
     { name: 'Make Text Smaller', keys: 'Ctrl −', go: () => store.resize(-1) },
     { name: 'Actual Size', keys: 'Ctrl 0', go: () => store.resize(0) },

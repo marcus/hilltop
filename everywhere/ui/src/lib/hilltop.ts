@@ -5,7 +5,7 @@ import type { Heard, Kept, Look, Progress, WaitingFile } from './types'
 // name in hilltop.go. Another shell would replace this file and nothing else.
 
 interface Runtime {
-  Call: { ByName(name: string, ...args: unknown[]): Promise<unknown> }
+  Call: { ByName(name: string, ...args: unknown[]): Promise<unknown> & { cancel(): void } }
   Events: { On(name: string, heard: (event: { data: unknown }) => void): () => void }
 }
 // @ts-expect-error The app serves it.
@@ -28,13 +28,21 @@ function cleaned<T>(value: T): T {
 }
 
 /** Runs the command and gives what it prints, or throws what it says went wrong. */
-export async function run<T>(args: string[], input = ''): Promise<T> {
-  const out = await ask<T & { error?: { code: string; message: string } }>('Run', args, input)
+export const run = <T>(args: string[], input = '') => answer<T>(ask('Run', args, input))
+/** Runs one that waits for another device. Stopping it ends the command too, and the answer never comes. */
+export function wait<T>(args: string[], input: string) {
+  const call = runtime.Call.ByName('main.Hilltop.Wait', args, input)
+  return { answer: answer<T>(call), stop: () => call.cancel() }
+}
+async function answer<T>(call: Promise<unknown>): Promise<T> {
+  const out = await call as T & { error?: { code: string; message: string } }
   if (out && !Array.isArray(out) && out.error) throw new Problem(out.error.code, out.error.message)
   return cleaned(out)
 }
 
 export const begin = () => ask<{ look: Look; kept: Partial<Kept> | null; link: string; front: boolean }>('Begin')
+/** This computer, as your other devices will list it. */
+export const device = () => ask<{ name: string; kind: string }>('Device')
 export const keep = (kept: Kept) => ask<void>('Keep', JSON.stringify(kept))
 export const quit = () => ask<void>('Quit')
 export const openLink = (address: string) => ask<void>('Open', address)
@@ -66,6 +74,8 @@ export const pictureOf = (chat: string, message: string, file: string, large: bo
 export const openFile = (chat: string, message: string, file: string) => attempt<object>('OpenFile', chat, message, file)
 export const saveFile = (chat: string, message: string, file: string) => attempt<object>('SaveFile', chat, message, file)
 export const copyFile = (chat: string, message: string, file: string, isPicture: boolean) => attempt<object>('CopyFile', chat, message, file, isPicture)
+/** For signing out: every copy that isn't in Downloads. */
+export const forgetFiles = () => ask<void>('ForgetFiles')
 export const drag = (chat: string, message: string, file: string, name: string, isPicture: boolean) => ask<void>('Drag', chat, message, file, name, isPicture)
 export const onComing = (f: (p: Progress) => void) => runtime.Events.On('coming', e => f(e.data as Progress))
 export const onOver = (f: (o: Over) => void) => runtime.Events.On('over', e => f(e.data as Over))

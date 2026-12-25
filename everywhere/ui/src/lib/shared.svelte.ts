@@ -13,6 +13,9 @@ const page = 60
 class Shared {
   lists = new SvelteMap<string, SharedList>()
   #reading = new Set<string>()
+  #signedOut = 0
+
+  clear() { this.#signedOut++; this.lists.clear() }
 
   kinds(chat: string): SharedKind[] { const l = this.lists.get(chat); return l ? sharedKinds.filter(k => l.parts[k].items.length) : [] }
   title(chat: string) { return titleOfShared(this.kinds(chat)) }
@@ -21,11 +24,12 @@ class Shared {
   async refresh(chat: Chat) {
     if (this.#reading.has(chat.id) || this.lists.get(chat.id)?.head === chat.head) return
     this.#reading.add(chat.id)
+    const was = this.#signedOut
     try {
       const had = this.lists.get(chat.id), limit = Math.min(Math.max(page, ...Object.values(had?.parts ?? {}).map(p => p.read)), 1000)
       const all = await this.#ask(chat.id, limit), parts = {} as Record<SharedKind, Part>
       for (const kind of sharedKinds) parts[kind] = await this.#part(kind, all[kind], limit, chat.id)
-      this.lists.set(chat.id, { head: chat.head, parts })
+      if (was === this.#signedOut) this.lists.set(chat.id, { head: chat.head, parts })
     } catch { /* The next change tries again. */ } finally { this.#reading.delete(chat.id) }
   }
   /** On from the oldest one that is listed. */
@@ -34,8 +38,8 @@ class Shared {
     if (!part || before === undefined || this.#reading.has(chat)) return
     this.#reading.add(chat)
     try {
-      const more = await this.#part(kind, (await this.#ask(chat, page, kind, before))[kind], page, chat), now = this.lists.get(chat)!
-      this.lists.set(chat, { ...now, parts: { ...now.parts, [kind]: { items: [...part.items, ...more.items], read: part.read + more.read, before: more.before } } })
+      const more = await this.#part(kind, (await this.#ask(chat, page, kind, before))[kind], page, chat), now = this.lists.get(chat)
+      if (now) this.lists.set(chat, { ...now, parts: { ...now.parts, [kind]: { items: [...part.items, ...more.items], read: part.read + more.read, before: more.before } } })
     } catch { /* Scrolling on tries again. */ } finally { this.#reading.delete(chat) }
   }
   #ask(chat: string, limit: number, kind?: SharedKind, before?: number) {

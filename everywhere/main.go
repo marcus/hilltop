@@ -46,7 +46,7 @@ func main() {
 		Name: "Hilltop", Description: "Chat with people and agents", Icon: icon, Services: services,
 		Assets: application.AssetOptions{Handler: h.album.serve(application.BundledAssetFileServer(ui)), DisableLogging: true},
 		Linux:  application.LinuxOptions{ApplicationID: appID, DisableQuitOnLastWindowClosed: true},
-		SingleInstance: &application.SingleInstanceOptions{UniqueID: h.instance(), OnSecondInstanceLaunch: func(second application.SecondInstanceData) {
+		SingleInstance: &application.SingleInstanceOptions{UniqueID: instance(), OnSecondInstanceLaunch: func(second application.SecondInstanceData) {
 			// Opened again, from the launcher or by a link.
 			if link := linkIn(second.Args); link != "" {
 				h.send("link", link)

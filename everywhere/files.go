@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/png"
 	"net/http"
@@ -69,6 +70,12 @@ func (a *album) forget(id string) {
 	defer a.mu.Unlock()
 	delete(a.waiting, id)
 	delete(a.drawn, id)
+}
+
+func (a *album) clear() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.kept, a.waiting, a.drawn = nil, nil, nil
 }
 
 // find gives a picture's copy.
@@ -139,10 +146,10 @@ func (h *Hilltop) follow(out any, args ...string) *Problem {
 		last = bytes.Clone(line)
 	}, func() { close(ended) })
 	<-ended
-	return answer(last, out)
+	return read(last, out)
 }
 
-func answer(line []byte, out any) *Problem {
+func read(line []byte, out any) *Problem {
 	var failed struct {
 		Error *Problem `json:"error"`
 	}
@@ -162,7 +169,11 @@ func (h *Hilltop) Picture(chat, message, file string, large bool) Seen {
 	if large {
 		size = "large"
 	}
+	turn := h.turn.Load()
 	p, c := h.fresh(chat, message, file, size)
+	if p == nil && turn != h.turn.Load() {
+		p = unfinished()
+	}
 	if p != nil {
 		return Seen{Outcome: Outcome{p}}
 	}
@@ -209,11 +220,12 @@ var programs = strings.Fields(`.desktop .appimage .run .bin .sh .bash .zsh .fish
 
 // OpenFile opens a copy in whatever this computer uses for that kind of file.
 func (h *Hilltop) OpenFile(chat, message, file string) Outcome {
+	turn := h.turn.Load()
 	path, p := h.original(chat, message, file)
 	if p != nil {
 		return Outcome{p}
 	}
-	out, err := handOut(path)
+	out, err := h.handOut(path, turn)
 	if err == nil {
 		if slices.Contains(programs, strings.ToLower(filepath.Ext(out))) {
 			out = filepath.Dir(out)
@@ -229,6 +241,7 @@ func (h *Hilltop) OpenFile(chat, message, file string) Outcome {
 // CopyFile puts a file on the clipboard, to paste into a folder. A picture can
 // also be pasted into a document.
 func (h *Hilltop) CopyFile(chat, message, file string, isPicture bool) Outcome {
+	turn := h.turn.Load()
 	path, p := h.original(chat, message, file)
 	if p != nil {
 		return Outcome{p}
@@ -239,7 +252,7 @@ func (h *Hilltop) CopyFile(chat, message, file string, isPicture bool) Outcome {
 			pixels = asPNG(fresh.Path)
 		}
 	}
-	out, err := handOut(path)
+	out, err := h.handOut(path, turn)
 	if err != nil || !copyFile(out, pixels) {
 		return Outcome{unfinished()}
 	}
@@ -265,7 +278,7 @@ func asPNG(path string) []byte {
 
 // Drag is called when the pointer leaves with a file, to a folder or another app.
 func (h *Hilltop) Drag(chat, message, file, name string, isPicture bool) {
-	small := ""
+	small, turn := "", h.turn.Load()
 	if isPicture {
 		h.album.mu.Lock()
 		small = h.album.kept[file+"-small"]
@@ -276,7 +289,7 @@ func (h *Hilltop) Drag(chat, message, file, name string, isPicture bool) {
 		if p != nil {
 			return ""
 		}
-		out, _ := handOut(path)
+		out, _ := h.handOut(path, turn)
 		return out
 	})
 }
@@ -288,10 +301,38 @@ func outbox() string {
 	if err != nil {
 		cache = os.TempDir()
 	}
-	return filepath.Join(cache, "hilltop", "files")
+	name := "hilltop"
+	if os.Getenv("HILLTOP_HOME") != "" {
+		name = instance() // signing out of a test never touches somebody's own
+	}
+	return filepath.Join(cache, name, "files")
 }
 
-func handOut(path string) (string, error) {
+// ForgetFiles is for signing out. What waits in the message boxes, every
+// picture and every copy handed out goes, and so does what is still on its way.
+// What someone saved to Downloads is theirs.
+func (h *Hilltop) ForgetFiles() {
+	h.turn.Add(1)
+	h.mu.Lock()
+	for _, stop := range h.taking {
+		stop()
+	}
+	os.RemoveAll(room())
+	h.album.clear()
+	h.mu.Unlock()
+	h.handing.Lock()
+	defer h.handing.Unlock()
+	os.RemoveAll(outbox())
+	os.RemoveAll(arriving())
+}
+
+// handOut makes a copy, unless someone has signed out since the turn it was asked in.
+func (h *Hilltop) handOut(path string, turn int64) (string, error) {
+	h.handing.Lock()
+	defer h.handing.Unlock()
+	if turn != h.turn.Load() {
+		return "", errors.New("signed out")
+	}
 	if err := os.MkdirAll(outbox(), 0700); err != nil {
 		return "", err
 	}

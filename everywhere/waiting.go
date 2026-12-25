@@ -56,6 +56,12 @@ func (h *Hilltop) TakeIn(id, path string) WaitingFile {
 	h.mu.Unlock()
 	f, err := take(ctx, id, path)
 	h.mu.Lock()
+	if err == nil {
+		err = ctx.Err() // it was finished, and still nobody wants it
+	}
+	if err == nil {
+		h.show(&f)
+	}
 	delete(h.taking, id)
 	h.mu.Unlock()
 	if filepath.Dir(filepath.Dir(path)) == arriving() {
@@ -69,7 +75,6 @@ func (h *Hilltop) TakeIn(id, path string) WaitingFile {
 		}
 		return WaitingFile{ID: id, Outcome: Outcome{p}}
 	}
-	h.show(&f)
 	return f
 }
 
