@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte'
+  import { canReact, isActive, isTalk, placeOf, showsInChat, threadOf } from '../lib/chats'
+  import { showChoices, type Asked } from '../lib/choices'
   import { files } from '../lib/files.svelte'
-  import { isActive, isTalk, placeOf, showsInChat, threadOf } from '../lib/chats'
   import { info } from '../lib/info.svelte'
   import { isEmpty, people } from '../lib/people.svelte'
+  import { reactions } from '../lib/reactions.svelte'
   import { store } from '../lib/store.svelte'
   import type { Chat, Message } from '../lib/types'
   import Add from './Add.svelte'
@@ -13,6 +15,7 @@
   import HeaderFaces from './HeaderFaces.svelte'
   import Info from './Info.svelte'
   import JustYou from './JustYou.svelte'
+  import ThreadEdge from './ThreadEdge.svelte'
   import Transcript from './Transcript.svelte'
 
   let { chat, narrow }: { chat: Chat; narrow: boolean } = $props()
@@ -73,11 +76,31 @@
     // A place that was only just opened is built a moment later, and its older messages after that.
     for (let i = 0; i < 40 && still() && !transcripts[place]?.to(m.id); i++) await new Promise(done => setTimeout(done, 25))
   }
+  /** Ctrl R, from anywhere: the newest thread or message, then the one before it each time. */
+  export function previous() {
+    if (!isActive(chat)) return
+    const all = [...new Set((store.messages.get(chat.id) ?? []).filter(m => isTalk(m) && m.pos !== undefined).map(threadOf).reverse())]
+    const next = all[all.indexOf(thread ?? '') + 1]
+    if (next) store.openThread(next)
+  }
+  /** The message the keyboard is on, in the chat or in its thread. */
+  function focused(): Omit<Asked, 'on'> | undefined {
+    const inThread = talkOf?.on(), id = inThread ?? transcript?.on(), of = inThread ? thread : undefined
+    const message = store.messages.get(placeOf(chat.id, of))?.find(m => m.id === id && isTalk(m))
+    return message && { chat, message, thread: of }
+  }
+  export function react() { const a = focused(); if (a && canReact(chat, a.message)) reactions.ask(a.message, a.thread) }
+  /** Under the name, where the message begins. Says whether the keyboard was on a message. */
+  export function menu() {
+    const on = document.activeElement, a = focused(), r = on?.closest('article')?.querySelector('.body')?.getBoundingClientRect()
+    if (a && r) showChoices({ ...a, on: on! }, r.left, Math.max(r.top, 0) + 24)
+    return !!a
+  }
 </script>
 
 <svelte:window onresize={onlyThis} />
 
-<section class={{ beside, informed: informed && !narrow, covered }} aria-label={chat.title} data-takes={isActive(chat) ? chat.id : undefined}>
+<section class={{ beside, informed: informed && !narrow, covered }} style:--want={store.threadWidth ? store.threadWidth + 'px' : undefined} aria-label={chat.title} data-takes={isActive(chat) ? chat.id : undefined}>
   {#if files.over === chat.id}<div class="drop"></div>{/if}
   <header>
     <button class="back round" onclick={() => (store.listing = true)} aria-label="Chats" title="Chats"><Glyph name="back" />{#if store.unread}<i></i>{/if}</button>
@@ -96,6 +119,7 @@
   {#if built.some(c => store.threads[c.id])}
     <aside class={{ narrow, off: !thread }} aria-label="Thread" data-takes={thread && isActive(chat) ? placeOf(chat.id, thread) : undefined}>
       {#if thread && files.over === placeOf(chat.id, thread)}<div class="drop"></div>{/if}
+      {#if beside}<ThreadEdge moving={onlyThis} />{/if}
       <div class="panel">
         <header>
           {#if narrow}<button class="round" bind:this={close} onclick={() => store.closeThread()} aria-label="Back to Chat" title="Back to Chat"><Glyph name="back" /></button>{/if}
@@ -114,8 +138,8 @@
 
 <style>
   section { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; background: var(--page); position: relative; }
-  /* Half each where there's little room. */
-  section { --thread: min(420px, 50%); }
+  /* From 288 to 640, with at least 320 for the chat. Half each where there's little room. */
+  section { --thread: clamp(min(288px, 50%), var(--want, min(420px, 50%)), min(640px, 100% - min(320px, 50%))); }
   .beside > header { right: calc(var(--thread) + 14px); }
   .informed { --thread: 300px; }
   .beside > :global(footer), .informed > :global(footer) { margin-right: var(--thread); }
@@ -128,7 +152,7 @@
   header { position: absolute; z-index: 5; inset: 0 14px auto 0; height: var(--header); display: flex; align-items: center; gap: 12px; padding: 0 calc(var(--side) - 14px) 0 var(--side); pointer-events: none; }
   header > * { pointer-events: auto; }
   h1 { flex: 1; min-width: 0; font-size: var(--t-title); font-weight: 600; }
-  h1:has(button) { display: flex; pointer-events: none; }
+  h1:has(button) { display: flex; min-width: min(128px, 40%); pointer-events: none; }
   .title { min-width: 0; height: 36px; display: flex; align-items: center; gap: 5px; margin-left: -12px; padding: 0 12px; border-radius: var(--pill); pointer-events: auto; } .title:hover { background: var(--hover); } .title > :global(svg) { color: var(--secondary); }
   .on { color: var(--accent); }
   .back { display: none; position: relative; margin-left: -4px; }

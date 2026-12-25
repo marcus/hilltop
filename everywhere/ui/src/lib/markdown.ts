@@ -278,6 +278,13 @@ export function gist(text: string): string {
 
 export const codesIn = (text: string) => text.includes('```') ? blocks(text).flatMap(b => b.kind === 'code' ? [b.code] : []) : []
 
+/** The address of every link in it once, in the order they come. */
+export function linksIn(text: string): string[] {
+  if (!/:\/\/|www\.|@|\]\(/.test(text)) return []
+  const lines = blocks(text).flatMap(b => b.kind === 'list' ? b.items.map(i => i.text) : b.kind === 'table' ? [...b.header, ...b.rows.flat()] : b.kind === 'code' ? [] : [b.text])
+  return [...new Set(lines.flatMap(l => inline(l).flatMap(s => s.link && opens(s.link) ? [s.link] : [])))]
+}
+
 /** Where a tooltip says the links go, unless the words already do. */
 export const placesOf = (spans: Span[]) => {
   const links = spans.filter((s, i) => s.link && spans[i - 1]?.link !== s.link && s.text !== shown(s.link))
