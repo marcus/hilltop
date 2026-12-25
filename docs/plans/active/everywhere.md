@@ -80,7 +80,7 @@ Each is useful alone. We can stop after any of them. The next starts only when t
      | All of a 6K screen | 64 to 71 ms | about 120 ms | 153 ms |
 
      Ordinary windows meet the 33 ms. Very large ones don't, because WebKitGTK paints more slowly the more there is to paint. No window was blank or frozen, and typing Chinese and Japanese works. By the rule above that is a miss. **The maintainer chose to go on with WebKitGTK**, with the speed of very large windows as a known limit. The week of use, another graphics card and the people who choose it are still to come.
-2. **All of Hilltop on Linux.** Files, reactions, formatting, Chat Info, accounts. Published on the AUR, with an AppImage for other systems.
+2. **All of Hilltop on Linux.** Files, reactions, formatting, Chat Info, accounts. Published on the AUR, with a package for Ubuntu and Debian.
 3. **Windows.** The notifier, the tray, the Store.
 4. **Android's foundation, then a decision.** The Kotlin shell and Google push, with the same screens inside. Try it on a cheap phone and a recent one: swiping and autocorrect with formatting, a thousand messages, the back gesture, TalkBack, the largest text, opening from a notification. **A screen that still falls short after one round is drawn in Compose, and only that one.** The shell, push and client stay either way.
 5. **Android for everyone**, through Google Play.
@@ -99,7 +99,7 @@ What a person can do in 0.16.0 on a Mac, they can do on Linux. [Using Hilltop](.
 
 Different on purpose:
 
-- **Updates** come from the system's package manager, so Settings shows the version and says so.
+- **Updates** come from the system's package manager on Arch, so Settings shows the version and says so. On Ubuntu and Debian the package is a file from the website, and Settings says that too.
 - **Sharing.** Linux has no share menu. **Open With → Hilltop** in the file manager does the same job.
 - **Shortcuts** use Ctrl where the Mac uses ⌘. `Super` stays the system's.
 

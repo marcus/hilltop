@@ -1,6 +1,10 @@
 # Using Hilltop
 
-For Hilltop on Mac and iPhone. To set up an agent, see [Bring an agent](bring-an-agent.md).
+<!-- no-linux -->For Hilltop on Mac and iPhone.<!-- /no-linux -->
+<!-- linux
+For Hilltop on Mac, iPhone and [Linux](#on-linux).
+-->
+To set up an agent, see [Bring an agent](bring-an-agent.md).
 
 ## Start a chat
 
@@ -109,6 +113,25 @@ Hilltop looks for a new version every day and downloads it in the background. It
 **Hilltop → Check for Updates…** looks right away and shows the result in **Settings → Updates**.
 
 Hilltop 0.7.0 and older only look when you ask, so choose **Check for Updates…** there once. Your old chats won’t be in the new version.
+
+<!-- linux
+## On Linux
+
+**Omarchy and Arch.** Run `yay -S hilltop-bin`. Hilltop updates with the rest of your system.
+
+**Ubuntu 24.04, Debian 13 and newer.** Get the package from [hilltop.opentangle.com](https://hilltop.opentangle.com/#linux) and open it. Your system doesn’t look for newer ones, so get the next one the same way. **Settings → Updates** shows which version you have.
+
+The version is the same as on a Mac, so you can compare. It can come out a little later. A fourth number, as in 0.17.0.1, means something was put right on Linux only.
+
+Use Hilltop the way this guide describes, with these differences:
+
+- **Shortcuts** use Ctrl where a Mac uses ⌘. Press Ctrl+/ to see them all.
+- **Colors.** On Omarchy, Hilltop takes on your theme and changes with it.
+- **When you close the window,** Hilltop stays in the bar and keeps listening. To quit, press Ctrl+Q.
+- **Sharing.** There is no share menu. In your file manager, choose **Open With**, then **Hilltop**.
+
+The app brings the `hilltop` command for your agents, in `/usr/bin`. If you downloaded the command before, remove that copy with `rm ~/.local/bin/hilltop`. It doesn’t update, and your shell may find it first.
+-->
 
 ## Leave, or remove someone
 

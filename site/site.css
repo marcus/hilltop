@@ -49,7 +49,6 @@ footer span { margin-right: auto }
 .cta.alt { color: var(--brand); background: var(--paper); border-color: color-mix(in srgb, var(--brand) 28%, transparent); box-shadow: 0 6px 16px #0d413414 }
 .cta.alt:hover { filter: none; background: color-mix(in srgb, var(--brand) 7%, var(--paper)); border-color: color-mix(in srgb, var(--brand) 48%, transparent) }
 .hero-actions { display: inline-flex; flex-direction: column; align-items: stretch; gap: 12px; max-width: 100% }
-.hero-actions[data-platform="iphone"] { flex-direction: column-reverse }
 
 /* The sky fades into the illustrated valley. */
 .sky {
@@ -94,6 +93,7 @@ summary::-webkit-details-marker { display: none }
 summary svg { margin-left: auto; color: var(--brand) }
 details[open] summary svg { transform: rotate(180deg) }
 .questions code { display: block }
+.questions button + p { margin-top: 18px }
 .questions p { color: var(--muted); font-size: 17px; margin-bottom: 16px }
 
 /* The page a friend's link opens. */

@@ -25,6 +25,13 @@ if (testflight && !/^https:\/\/testflight\.apple\.com\/join\/[A-Za-z0-9_-]+$/.te
   console.error('HILLTOP_TESTFLIGHT_URL must be blank or a public https://testflight.apple.com/join/ link')
   process.exit(1)
 }
+// The app for Linux has a release of its own. The pages say nothing about it until there is one.
+const linux = projectText('everywhere/linux/version.env').match(/^HILLTOP_LINUX_VERSION=(.*)$/m)[1]
+if (!/^(\d+(\.\d+){2,3})?$/.test(linux)) {
+  console.error('HILLTOP_LINUX_VERSION must be blank or a version')
+  process.exit(1)
+}
+const deb = cpu => `https://github.com/marcus/hilltop/releases/download/linux-v${linux}/hilltop_${linux}_${cpu}.deb`
 const tag = `https://github.com/marcus/hilltop/releases/tag/v${version}`
 const files = `https://github.com/marcus/hilltop/releases/download/v${version}`
 const download = `${files}/Hilltop-${version}-macos-arm64.zip`
@@ -49,13 +56,14 @@ function add(name, bytes, file = name) {
 const shared = ['icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'favicon.ico', 'valley.webp', 'site.css', 'home.js', 'join.js', 'preview.png', 'join-light.webp', 'join-dark.webp']
 for (const name of shared) add(name, source(name))
 assert(!/border-(left|inline-start)\s*:/.test(String(source('site.css'))), 'Use spacing instead of accent stripes')
-const sections = new Set([mode, testflight ? 'testflight' : 'no-testflight'])
+const forLinux = released && linux !== ''
+const sections = new Set([mode, testflight ? 'testflight' : 'no-testflight', forLinux ? 'linux' : 'no-linux'])
 const render = (text, prefix = '') => {
   let out = String(text), prev
   do {
     prev = out
     out = out.replace(
-      /<!-- (release|preview|testflight|no-testflight) -->([\s\S]*?)<!-- \/\1 -->/g,
+      /<!-- (release|preview|testflight|no-testflight|linux|no-linux) -->([\s\S]*?)<!-- \/\1 -->/g,
       (_, section, body) => sections.has(section) ? body : ''
     )
   } while (out !== prev)
@@ -74,6 +82,8 @@ const render = (text, prefix = '') => {
   if (key === 'news') return html(news)
   if (key === 'version') return version
   if (key === 'testflight') return testflight
+  if (key === 'linux') return linux
+  if (key.startsWith('deb:')) return deb(key.slice(4))
   if (key === 'download') return download
   if (key === 'files') return files
   assert(assets.has(key), 'Unknown asset ' + key)
@@ -84,11 +94,13 @@ add('manifest.json', render(source('manifest.json')))
 JSON.parse(assets.get('manifest.json').bytes)
 for (const [name, output, prefix] of [['index.html', 'index.html', ''], ['join.html', 'join/index.html', '../'], ['agents.txt', 'agents.txt', '']]) {
   const text = render(source(name), prefix).replace(/\n{4,}/g, '\n\n\n')
-  assert(!text.includes('{{') && !/<!-- \/?(release|preview|testflight|no-testflight) -->/.test(text), 'Unfinished template in ' + name)
+  assert(!text.includes('{{') && !/<!-- \/?(release|preview|testflight|no-testflight|linux|no-linux) -->/.test(text), 'Unfinished template in ' + name)
   assert(!text.includes('\u2014'), 'No em dashes in ' + name)
   assert.equal(text.includes(download), released)
   assert.equal(text.includes(files + '/$file.sha256'), released && name === 'agents.txt')
   if (!released) assert(!text.includes('github.com/'))
+  if (name.endsWith('.html')) assert.equal(text.includes(deb('amd64')) && text.includes(deb('arm64')) && text.includes('yay -S hilltop-bin'), forLinux)
+  assert.equal(/hilltop-bin|app for (<[^>]+>)?Linux/.test(text), forLinux, 'Linux in ' + name)
   if (name.endsWith('.html')) {
     assert.equal(text.includes('https://testflight.apple.com/'), Boolean(testflight))
     if (testflight) assert(text.includes(`href="${testflight}"`) && text.includes('Get Hilltop on TestFlight'))
@@ -148,6 +160,10 @@ function checkJoin(script, html) {
   assert.equal(phone.includes('<ol class="two">'), Boolean(testflight))
   assert.equal(phone.includes('Get Hilltop on TestFlight'), Boolean(testflight))
   assert.equal(phone.includes('in TestFlight'), !testflight)
+  const desk = html.split('data-for="linux"')[1].split('data-for=')[0]
+  assert.equal(desk.includes('id="open-linux"'), forLinux)
+  assert.equal(desk.includes('hilltop join -'), !forLinux)
+  assert(desk.includes('data-copy-link'))
   const place = runInNewContext(script.slice(script.indexOf('function place'), script.indexOf('// Built again')) + ';place')
   const link = '#' + 'aB3_-'.repeat(8) + 'xyz', mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'
   for (const [hash, agent, touch, want] of [

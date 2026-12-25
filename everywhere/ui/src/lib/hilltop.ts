@@ -40,7 +40,7 @@ async function answer<T>(call: Promise<unknown>): Promise<T> {
   return cleaned(out)
 }
 
-export const begin = () => ask<{ look: Look; kept: Partial<Kept> | null; link: string; front: boolean; version: string }>('Begin')
+export const begin = () => ask<{ look: Look; kept: Partial<Kept> | null; link: string; front: boolean; version: string; byHand: boolean }>('Begin')
 /** This computer, as your other devices will list it. */
 export const device = () => ask<{ name: string; kind: string }>('Device')
 export const keep = (kept: Kept) => ask<void>('Keep', JSON.stringify(kept))

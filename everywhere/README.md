@@ -13,7 +13,7 @@ One app around the same client that the Mac and iPhone apps use. [The plan](../d
 | `ui/` | The screens. Every rule about chats is in the command, so they only ask, listen and draw |
 | `ui/src/from-apps/` | The icons, colors and painting. `scripts/copy-from-apps.sh` copies them and the sounds from the Mac app, which is the source |
 | `ui/src/lib/emoji.json` | Every emoji with its name and other words for it. `scripts/emoji.mjs` writes it from Unicode's own lists |
-| `linux/` | The Arch package |
+| `linux/` | What the packages for Arch, Ubuntu and Debian are made of. [How it is released](../docs/guides/active/linux-releases.md) |
 
 ## Build it
 
@@ -24,7 +24,7 @@ You need Go and pnpm. On Arch, also `gtk4` and `webkitgtk-6.0`.
 go build -o bin/hilltop-desktop .
 ```
 
-`cd linux && makepkg` makes a package with the app and the command.
+`cd linux && makepkg` makes an Arch package with the app and the command. On Ubuntu, `linux/build.sh FOLDER hilltop.deb` makes one there.
 
 ## Try it with made-up people
 

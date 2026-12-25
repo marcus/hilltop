@@ -14,6 +14,11 @@ The Mac app includes the command:
 
   /Applications/Hilltop.app/Contents/Helpers/hilltop
 
+<!-- linux -->
+The app for Linux installs it too, as /usr/bin/hilltop. Use that one if it is
+there. It updates with the app.
+
+<!-- /linux -->
 <!-- preview -->
 This is a preview. Downloads for Linux appear here with the release.
 <!-- /preview -->
