@@ -8,6 +8,7 @@ arch=(x86_64 aarch64)
 url='https://github.com/marcus/hilltop'
 license=(MIT)
 depends=(gtk4 webkitgtk-6.0)
+optdepends=('pipewire: sounds for notifications' 'sound-theme-freedesktop: the usual sound for a message')
 makedepends=(go nodejs pnpm)
 options=(!debug)
 
@@ -16,7 +17,7 @@ build() {
   . ../packaging/macos/version.env
   local flags="-s -w -X github.com/marcus/hilltop/internal/meet/client.DefaultServer=$HILLTOP_SERVER"
   (cd ui && pnpm install --frozen-lockfile && pnpm build)
-  go build -trimpath -buildvcs=false -ldflags "$flags" -o "$srcdir/hilltop-desktop" .
+  go build -trimpath -buildvcs=false -ldflags "$flags -X main.version=$HILLTOP_VERSION" -o "$srcdir/hilltop-desktop" .
   cd .. && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "$flags" -o "$srcdir/hilltop" ./cmd/hilltop
 }
 

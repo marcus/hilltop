@@ -40,7 +40,12 @@ export interface Invitation {
 export interface Wake { title: string; reason: string; messages: Message[]; thread?: string }
 export interface Heard { type: string; chat?: string; message?: Message; view?: Chat; server?: string; online?: boolean; wake?: Wake; pairing_id?: string }
 export interface Look { theme: string; dark: boolean; colors?: Record<string, string>; round: number }
+export type Appearance = 'auto' | 'light' | 'dark'
+export type Sound = 'system' | 'chirp' | 'marimba' | 'glass' | 'pebble' | 'bell' | 'none'
 /** Drafts are by place, which is a chat or a thread in it. */
 export interface Kept {
   selection?: string; drafts: Record<string, string>; threads?: Record<string, string>; also?: string[]; name: string; newTitle?: string; icon?: string; step: number
+  appearance?: Appearance; sound?: Sound
+  /** A new name of yours, not used yet. */
+  myName?: string
 }

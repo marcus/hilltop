@@ -30,7 +30,10 @@ type Hilltop struct {
 	link   string // an invitation it was opened with, until the screens take it
 	posted map[string]bool
 	stop   context.CancelFunc
+	hush   context.CancelFunc // stops the sound that is playing
 	begun  bool
+	// Light, dark or whichever the system is using, as chosen in Settings.
+	appearance string
 }
 
 // Beginning is what the screens need before they can show anything.
@@ -40,6 +43,8 @@ type Beginning struct {
 	Link string          `json:"link"`
 	// Whether the window has the keyboard. WebKitGTK says so of a window nobody has seen yet.
 	Front bool `json:"front"`
+	// Empty in a copy that was built from source.
+	Version string `json:"version"`
 }
 
 // Begin is called once each time the page loads.
@@ -47,11 +52,12 @@ func (h *Hilltop) Begin() Beginning {
 	front := h.inFront()
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	b := Beginning{Look: look.Now(), Link: h.link, Front: front}
+	b := Beginning{Look: look.Now(), Link: h.link, Front: front, Version: version}
 	h.link = ""
 	if kept, err := os.ReadFile(h.keepsake()); err == nil && json.Valid(kept) {
 		b.Kept = kept
 	}
+	h.appearance = appearanceIn(b.Kept)
 	if !h.begun {
 		h.begun = true
 		ctx, stop := context.WithCancel(context.Background())
@@ -140,6 +146,9 @@ func (h *Hilltop) Keep(kept string) error {
 	if !json.Valid([]byte(kept)) {
 		return errors.New("not JSON")
 	}
+	if h.chose(appearanceIn([]byte(kept))) {
+		h.recolor(look.Now())
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if err := os.MkdirAll(profile(), 0700); err != nil {
@@ -158,6 +167,39 @@ func (h *Hilltop) Keep(kept string) error {
 		err = os.Rename(f.Name(), h.keepsake())
 	}
 	return err
+}
+
+func appearanceIn(kept []byte) string {
+	var k struct{ Appearance string }
+	json.Unmarshal(kept, &k)
+	return k.Appearance
+}
+
+func (h *Hilltop) chose(appearance string) (changed bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	changed = h.appearance != appearance
+	h.appearance = appearance
+	return changed
+}
+
+// AtLogin says whether Hilltop opens when this person logs in, or nothing
+// where it can't.
+func (h *Hilltop) AtLogin() *bool {
+	on, err := h.app.Autostart.IsEnabled()
+	if err != nil {
+		return nil
+	}
+	return &on
+}
+
+// OpenAtLogin adds it to what opens at login, or takes it out. It opens in the
+// bar, without a window.
+func (h *Hilltop) OpenAtLogin(on bool) error {
+	if !on {
+		return h.app.Autostart.Disable()
+	}
+	return h.app.Autostart.EnableWithOptions(application.AutostartOptions{Identifier: h.instance(), Arguments: []string{inBar}})
 }
 
 // Quit ends the app, which also takes it out of the bar.

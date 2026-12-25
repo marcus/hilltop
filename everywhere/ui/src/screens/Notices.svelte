@@ -1,0 +1,20 @@
+<script lang="ts">
+  import { play } from '../lib/hilltop'
+  import { store } from '../lib/store.svelte'
+  import type { Sound } from '../lib/types'
+  import Glyph from './Glyph.svelte'
+
+  const names: Record<Sound, string> = { system: 'System Default', chirp: 'Chirp', marimba: 'Marimba', glass: 'Glass', pebble: 'Pebble', bell: 'Bell', none: 'None' }
+  function choose(sound: Sound) { store.sound = sound; store.keep(); if (sound !== 'none') void play(sound) }
+  function open(e: MouseEvent & { currentTarget: HTMLElement }) {
+    const r = e.currentTarget.getBoundingClientRect()
+    store.menu = { x: r.right - 168, y: r.bottom + 4, items: (Object.keys(names) as Sound[]).map(s => ({ name: names[s], on: s === store.sound, go: () => choose(s) })) }
+  }
+</script>
+
+<div class="row"><span>Sound</span><button class="act pop" aria-haspopup="menu" aria-label="Sound: {names[store.sound]}" onclick={open}>{names[store.sound]}<Glyph name="either" size={14} /></button></div>
+<p class="small">Set notifications for each chat in Chat Info.</p>
+
+<style>
+  .pop { display: flex; align-items: center; gap: 8px; padding-right: 10px; } p { margin-top: 12px; }
+</style>

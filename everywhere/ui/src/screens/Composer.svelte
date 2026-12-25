@@ -12,12 +12,13 @@
   const text = $derived(store.drafts[place] ?? '')
   export const focus = () => field?.focus({ preventScroll: true })
 
-  // It grows with the words, up to a little less than half the window.
+  // It grows with the words, up to a little less than half the window. One that opened in the bar has no size until it's seen.
+  let wide = $state(0), tall = $state(0)
   $effect(() => {
-    void text; void store.step
+    void text; void store.step; void wide
     if (!field) return
     field.style.height = '0'
-    field.style.height = Math.min(field.scrollHeight, innerHeight * 0.4) + 'px'
+    field.style.height = Math.min(field.scrollHeight, tall * 0.4) + 'px'
   })
 
   // Finishing a name after @.
@@ -54,6 +55,7 @@
   }
 </script>
 
+<svelte:window bind:innerWidth={wide} bind:innerHeight={tall} />
 <footer>
   {#if found.length}
     <div class="names floats" role="listbox" aria-label="Members">
