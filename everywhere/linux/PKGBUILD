@@ -1,5 +1,5 @@
 # Makes a package from this copy of the source: cd everywhere/linux && makepkg
-# People get hilltop-bin from the AUR instead. See aur/PKGBUILD.
+# People get the one that arch/PKGBUILD makes, from Hilltop's own repository. It takes this one's place.
 pkgname=hilltop
 pkgver=$(. "$startdir/../../packaging/macos/version.env" && echo "$HILLTOP_VERSION")
 pkgrel=1

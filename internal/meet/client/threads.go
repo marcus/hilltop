@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -435,6 +436,10 @@ func (c *Client) MessagesAs(ref, as string, before int64, limit int, thread stri
 	if err != nil {
 		return nil, err
 	}
+	if slices.ContainsFunc(ms, func(w Message) bool { return has(sent, w.ID) }) {
+		// One went out between the two reads, and now it has a place.
+		return c.MessagesAs(ref, as, before, limit, thread)
+	}
 	ms = append(ms, sent...)
 	if thread != "" && before == math.MaxInt64 && len(ms) == limit {
 		first, err := c.list(ref, as, where+`AND `+opensSQL, args...)
@@ -469,12 +474,21 @@ func (c *Client) MessagesAfter(ref, as string, after int64, limit int, thread st
 		}
 		where, args = `AND kind='message' AND thread=? `, []any{thread}
 	}
-	ms, err := c.list(ref, as, where+`AND pos>? ORDER BY pos LIMIT ?`, append(args[:len(args):len(args)], after, limit)...)
-	if err != nil || len(ms) == limit {
-		return ms, err
+	// Those still waiting are read first. One that goes out meanwhile is then in both, and its place counts.
+	waiting, err := c.list(ref, as, where+`AND pos IS NULL ORDER BY at LIMIT ?`, append(args[:len(args):len(args)], limit)...)
+	if err != nil {
+		return nil, err
 	}
-	waiting, err := c.list(ref, as, where+`AND pos IS NULL ORDER BY at LIMIT ?`, append(args, limit-len(ms))...)
-	return append(ms, waiting...), err
+	ms, err := c.list(ref, as, where+`AND pos>? ORDER BY pos LIMIT ?`, append(args, after, limit)...)
+	if err != nil {
+		return nil, err
+	}
+	waiting = slices.DeleteFunc(waiting, func(w Message) bool { return has(ms, w.ID) })
+	return append(ms, waiting[:min(len(waiting), limit-len(ms))]...), nil
+}
+
+func has(ms []Message, id string) bool {
+	return slices.ContainsFunc(ms, func(m Message) bool { return m.ID == id })
 }
 
 // list is query for one member, with the replies to each message.

@@ -33,6 +33,7 @@ The names of keys and the commands that reach your own server stay out of this r
 | `work_dir` | Where builds go. The last two releases are kept. |
 | `sign_identity`, `notary_profile`, `sparkle_key_account` | The names from [Before the first signed release](#before-the-first-signed-release). |
 | `publish_site` | A command that takes a folder and a name, puts that folder online and checks it. |
+| `arch_key` | Only for [the Linux app](linux-releases.md#the-key). A command that starts the one after it with the signing key, in base64, on its standard input. |
 | `server_revision`, `deploy_server` | Optional. One prints the commit the server runs. The other takes a Linux command and a commit, and goes back to the old one if the new one doesn’t answer. |
 
 Commands are lists, such as `["python3", "/path/to/publish.py"]`. It also needs `gh` signed in and a way to push to this repository and the tap.

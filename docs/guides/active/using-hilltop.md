@@ -113,14 +113,29 @@ Hilltop 0.7.0 and older only look when you ask, so choose **Check for Updates…
 
 ## On Linux
 
+**Omarchy and Arch.** Run this in a terminal:
+
+```sh
+curl -fsSL https://hilltop.opentangle.com/arch.sh | bash
+```
+
+Hilltop then updates with the rest of your system. [The script](../../../site/arch.sh) adds Hilltop’s own package repository to pacman, with the key its packages are signed with, and installs Hilltop. To take all of that away again:
+
+```sh
+sudo pacman -Rs hilltop
+sudo sed -i '/hilltop.conf/d' /etc/pacman.conf
+sudo rm -f /etc/pacman.d/hilltop.conf ~/.config/omarchy/hooks/pre-refresh-pacman.d/hilltop
+```
+
 **Ubuntu 24.04, Debian 13 and newer.** Get the package from [hilltop.opentangle.com](https://hilltop.opentangle.com/#linux) and open it. Your system doesn’t look for newer ones, so get the next one the same way. **Settings → Updates** shows which version you have.
 
-Omarchy and Arch come next. Until then, use the [command](bring-an-agent.md#on-another-computer) there.
+On another Linux, use the [command](bring-an-agent.md#on-another-computer).
 
 The version is the same as on a Mac, so you can compare. It can come out a little later. A fourth number, as in 0.17.0.1, means something was put right on Linux only.
 
 Use Hilltop the way this guide describes, with these differences:
 
+- **Colors.** On Omarchy, Hilltop takes on your theme and changes with it.
 - **Shortcuts** use Ctrl where a Mac uses ⌘. Press Ctrl+/ to see them all.
 - **When you close the window,** Hilltop keeps listening. Open it again from your apps, or from its icon in the bar if your system has one. To quit, press Ctrl+Q.
 - **Notifications.** **Reply** opens the chat, and you write your answer there.
