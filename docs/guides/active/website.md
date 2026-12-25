@@ -27,6 +27,8 @@ To refresh the picture, run `swift run --package-path mac HilltopProofs "$render
 
 For new wording or a public iPhone invitation, leave the Mac version and build alone. When the TestFlight link is public, set `HILLTOP_TESTFLIGHT_URL` in `packaging/macos/version.env` to the full `https://testflight.apple.com/join/…` URL. The iPhone question and the join page will link to it. Leave the value blank to show the TestFlight note instead. Preview both pages before you publish.
 
+What the pages say about the app for Linux works the same way, between `<!-- linux -->` marks. They show once `everywhere/linux/version.env` has a version, which only a [Linux release](linux-releases.md) writes.
+
 From the release Mac, with the usual [release settings](distribution.md#settings) in `~/.config/hilltop/release.json`, run:
 
 ```sh

@@ -2,6 +2,7 @@
   import { tick, untrack } from 'svelte'
   import { canPause, isActive, placeOf } from './lib/chats'
   import { copyMessage } from './lib/clipboard'
+  import { search } from './lib/found.svelte'
   import { info } from './lib/info.svelte'
   import { wear } from './lib/look'
   import { files } from './lib/files.svelte'
@@ -18,7 +19,6 @@
   import React from './screens/React.svelte'
   import Tip from './screens/Tip.svelte'
   import Join from './screens/Join.svelte'
-  import Jump from './screens/Jump.svelte'
   import Pictures from './screens/Pictures.svelte'
   import Settings from './screens/Settings.svelte'
   import Shortcuts from './screens/Shortcuts.svelte'
@@ -40,7 +40,10 @@
   $effect(() => people.giveIcons(store.chats))
   // The message box has the keyboard whenever a chat is there to write in.
   // Only going somewhere moves it, not what arrives there.
-  $effect(() => { void store.selection; void store.thread; void store.asked; if (store.phase === 'ready' && !away && !store.jumping && !store.helping && !you.open && !(tight && store.listing)) { const to = chat; untrack(() => to?.write()) } })
+  $effect(() => { void store.selection; void store.thread; void store.asked; if (store.phase === 'ready' && !away && !store.helping && !you.open && !(tight && store.listing)) { const to = chat; untrack(() => to?.write()) } })
+
+  // Going up and down in the list is through what it shows.
+  const listed = $derived(store.collapsed && !tight ? store.chats : search.chats)
 
   /** WebKitGTK says nothing about the Menu key. So whatever has the keyboard is told here, as if by the pointer. */
   function askForMenu() {
@@ -56,17 +59,17 @@
     if (files.viewing || markup.open) return
     if (e.ctrlKey && e.shiftKey && !e.altKey && 'ib'.includes(k.toLowerCase())) people.add(k.toLowerCase() === 'i' ? 'invite' : 'agent')
     else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'a') { if (store.selected && isActive(store.selected) && !store.joining && !store.starting) files.choose(placeOf(store.selected.id, store.thread)) }
-    else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'm') { if (!away && !store.jumping && !store.helping && !you.open && !store.menu && markup.last) markup.waiting(...markup.last) }
+    else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'm') { if (!away && !store.helping && !you.open && !store.menu && markup.last) markup.waiting(...markup.last) }
     else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'r') { if (store.selected && isActive(store.selected)) store.toggle(store.selected) }
-    else if (e.ctrlKey && e.altKey && k.toLowerCase() === 'i') { if (!away && !store.jumping) { store.listing = false; info.toggle(true) } }
+    else if (e.ctrlKey && e.altKey && k.toLowerCase() === 'i') { if (!away) { store.listing = false; info.toggle(true) } }
     else if (e.ctrlKey && e.altKey && k.toLowerCase() === 's') { store.collapsed = !store.collapsed; store.keep() }
     else if (e.ctrlKey && !e.altKey) {
-      if (k === 'k') store.jumping = !store.jumping
+      if (k === 'k' || k === 'f') search.begin(tight)
       else if (k === 'n') people.begin()
-      else if (k === 'r') { if (!away && !store.jumping && !store.helping) chat?.previous() }
+      else if (k === 'r') { if (!away && !store.helping) chat?.previous() }
       else if (k === 'o') store.startJoining()
-      else if (k === 'l') { if (away || store.jumping) return; store.listing = tight; void tick().then(() => list?.focus()) }
-      else if (k === 'Tab') store.move(e.shiftKey ? -1 : 1)
+      else if (k === 'l') { if (away) return; store.listing = tight; void tick().then(() => list?.focus()) }
+      else if (k === 'Tab') store.move(e.shiftKey ? -1 : 1, listed)
       else if (k === '+' || k === '=') store.resize(1)
       else if (k === '-') store.resize(-1)
       else if (k === '0') store.resize(0)
@@ -75,12 +78,12 @@
       else if (k === 'q') void store.quit()
       else if (k === '/') store.helping = !store.helping
       else return
-    } else if (e.altKey && (k === 'ArrowDown' || k === 'ArrowUp')) store.move(k === 'ArrowDown' ? 1 : -1)
+    } else if (e.altKey && (k === 'ArrowDown' || k === 'ArrowUp')) store.move(k === 'ArrowDown' ? 1 : -1, listed)
     else if (k === 'Escape' && store.helping) store.helping = false
     else if (k === 'Escape' && store.joining) store.joining = undefined
     else if (k === 'Escape' && store.arriving && isNew) { you.stopWaiting(); store.arriving = undefined }
     else if (k === 'Escape' && store.starting) store.starting = false
-    else if (writing || e.ctrlKey || e.altKey || e.metaKey || away || store.jumping || store.helping) return
+    else if (writing || e.ctrlKey || e.altKey || e.metaKey || away || store.helping) return
     else if (k === 'j' || k === 'ArrowDown') void chat?.step(1)
     else if (k === 'k' || k === 'ArrowUp') void chat?.step(-1)
     else if (k === 'g') chat?.edge(false)
@@ -112,7 +115,6 @@
   {/if}
   {#if files.viewing}<Pictures />{/if}
   {#if markup.open}{#key markup.open}<MarkUp opened={markup.open} />{/key}{/if}
-  {#if store.jumping}<Jump />{/if}
   {#if store.helping}<Shortcuts />{/if}
   {#if you.settings}<div class={{ under: you.sheet }}><Settings /></div>{/if}
   {#if you.sheet?.kind === 'signIn'}<SignIn pair={you.sheet.pair} username={you.sheet.username} />

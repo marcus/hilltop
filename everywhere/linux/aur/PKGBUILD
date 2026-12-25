@@ -1,0 +1,26 @@
+# Maintainer: Hilltop contributors <https://github.com/marcus/hilltop>
+# Hilltop's own release writes this file. Send changes to everywhere/linux/aur in its repository.
+pkgname=hilltop-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Chat with people and agents'
+arch=(x86_64 aarch64)
+url='https://hilltop.opentangle.com'
+license=(MIT)
+depends=(gtk4 webkitgtk-6.0)
+optdepends=('pipewire: sounds for notifications' 'sound-theme-freedesktop: the usual sound for a message')
+provides=("hilltop=$pkgver")
+conflicts=(hilltop)
+options=(!strip !debug)
+source_x86_64=("https://github.com/marcus/hilltop/releases/download/linux-v$pkgver/hilltop_${pkgver}_amd64.deb")
+source_aarch64=("https://github.com/marcus/hilltop/releases/download/linux-v$pkgver/hilltop_${pkgver}_arm64.deb")
+sha256sums_x86_64=(@AMD64@)
+sha256sums_aarch64=(@ARM64@)
+
+package() {
+  bsdtar -xf data.tar.xz -C "$pkgdir" ./usr
+  mkdir "$pkgdir/usr/share/licenses"
+  mv "$pkgdir/usr/share/doc/hilltop" "$pkgdir/usr/share/licenses/$pkgname"
+  rmdir "$pkgdir/usr/share/doc"
+  mv "$pkgdir/usr/share/licenses/$pkgname/"{copyright,LICENSE}
+}

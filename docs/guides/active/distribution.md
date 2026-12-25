@@ -2,6 +2,8 @@
 
 Hilltop supports Apple silicon and macOS 14 or later. The app contains its matching command.
 
+The app for Linux has [its own release](linux-releases.md).
+
 ## Release
 
 Add a line under **Next** in [CHANGES.md](../../../CHANGES.md) with each change someone would notice. When `main` holds what you want people to have:

@@ -2,8 +2,10 @@
   import { copied } from '../lib/clipboard'
   import { flushSync, tick, untrack } from 'svelte'
   import { countOf, dayName, isActive, isMe, isTalk, list, others, placeOf, sameDay, threadOf } from '../lib/chats'
+  import { folding } from '../lib/found'
   import { faceOf, idOf, picture } from '../lib/icons'
-  import { store } from '../lib/store.svelte'
+  import { soughtIn } from '../lib/sought'
+  import { store, type Landing } from '../lib/store.svelte'
   import type { Chat, Message as Said } from '../lib/types'
   import Faces from './Faces.svelte'
   import Message from './Message.svelte'
@@ -17,19 +19,21 @@
   const from = $derived(store.newFrom.get(place))
   // The newest messages come first, so that a chat is there at once. The ones above follow a moment later.
   let whole = $state(false)
-  const skipped = $derived(whole || store.places.has(place) ? 0 : Math.max(0, talk.length - 24))
+  const heading = $derived(store.heading?.place === place ? store.heading : undefined), hasLater = $derived(!!store.hasLater.get(place))
+  const skipped = $derived(whole || heading || store.places.has(place) ? 0 : Math.max(0, talk.length - 24))
   $effect(() => {
     if (untrack(() => whole)) return
     let later = 0
     const wait = shown ? 30 : 200, frame = requestAnimationFrame(() => { later = window.setTimeout(() => (whole = true), wait) })
     return () => { cancelAnimationFrame(frame); clearTimeout(later) }
   })
-  const replying = $derived(store.replying(chat, thread))
+  // What belongs at the end waits for the end.
+  const replying = $derived(hasLater ? [] : store.replying(chat, thread))
   // The newest few threads with something new. The last message says so itself.
-  const news = $derived(thread || !isActive(chat) ? [] : (store.unreadThreads.get(chat.id) ?? []).filter(m => threadOf(m) !== store.threads[chat.id] && m.id !== talk.findLast(isTalk)?.id).slice(0, 3))
+  const news = $derived(thread || hasLater || !isActive(chat) ? [] : (store.unreadThreads.get(chat.id) ?? []).filter(m => threadOf(m) !== store.threads[chat.id] && m.id !== talk.findLast(isTalk)?.id).slice(0, 3))
   const unread = $derived(thread ? !!talk[0]?.replies?.unread : chat.unread > 0)
   const seen = $derived.by(() => {
-    if (thread && talk.length < 2) return []
+    if (hasLater || thread && talk.length < 2) return []
     const last = talk.findLast(isTalk)
     if (!last?.from?.mine || !last.seen_by_refs) return []
     const ids = new Set(last.seen_by_refs.map(idOf))
@@ -72,7 +76,7 @@
   function moved() {
     if (!box || !shown) return
     under = box.scrollTop > 4
-    const end = box.scrollHeight - box.scrollTop - box.clientHeight <= 2
+    const left = box.scrollHeight - box.scrollTop - box.clientHeight, end = left <= 2 && !hasLater
     if (gliding && !end) return
     // WebKit scrolled it because the window has another size. Nobody went anywhere.
     if (size !== sizeNow()) { settle(); return }
@@ -80,7 +84,12 @@
     if (!end && atEnd && !store.places.has(place) && box.scrollTop === put) { settle(); return }
     if (end) store.places.delete(place); else mark()
     if (end !== atEnd) { atEnd = end; store.scrolled(place, end) }
+    // What comes next is there before anyone gets to it, either way. In a thread the first message stays, so there it's asked for.
+    if (hasLater && left < box.clientHeight * 2) void fetch(() => store.later(place))
+    else if (!thread && !end && !skipped && box.scrollTop < box.clientHeight && store.hasEarlier.get(place)) void fetch(() => store.earlier(place))
   }
+  let fetching = false
+  async function fetch(more: () => Promise<void>) { if (fetching) return; fetching = true; try { await more() } catch { /* Scrolling on tries again. */ } finally { fetching = false } }
   /** Remembers the first message that begins on screen. */
   function mark(id?: string) {
     const top = box!.getBoundingClientRect().top, rows = box!.querySelectorAll<HTMLElement>('[data-id]')
@@ -109,8 +118,32 @@
   // Your own words always come into view. Someone else's don't pull you away from what you're reading.
   $effect(() => { const { places } = store.sends; untrack(() => { if (!shown || !places.includes(place)) return; store.places.delete(place); settle() }) })
 
-  export function toEnd() {
+  // Someone was sent to a message, which is loaded by now. It begins near the top, with a little of what came before, and always at the same height.
+  $effect(() => { const to = heading; if (to && shown) untrack(() => void land(to)) })
+  async function land(to: Landing) {
+    store.heading = undefined; gliding = 0
+    const row = () => box?.querySelector<HTMLElement>(`article[data-id="${to.id}"]`), find = (begins: boolean) => { const r = row(); return r && to.words ? soughtIn(r, to.words, begins) : undefined }
+    const m = talk.find(m => m.id === to.id), file = m?.files?.find(f => f.name === to.words)
+    const its = file && row()?.querySelector<HTMLElement>(`[data-file="${file.id}"]`)
+    let spot = its ? { line: its.getBoundingClientRect(), part: its } : find(true)
+    // The words may be further down in something long that shows only its beginning.
+    for (let i = 0; i < 2 && !spot && m && to.words; i++) {
+      for (const id of folding(m, to.words)) store.opened.add(id)
+      await tick()
+      spot = find(true)
+    }
+    spot ??= find(false)
+    const it = row()
+    if (!it || !box || !shown) return
+    const top = it.getBoundingClientRect().top, deep = spot ? spot.line.top - top : 0, part = spot?.part.getBoundingClientRect(), tall = it.offsetHeight > 400
+    store.places.set(place, { id: to.id, down: deep + 120 > box.clientHeight - 60 ? box.clientHeight * 0.4 - deep : 120 })
+    settle(); moved()
+    store.landed = { ...to, at: performance.now(), part: tall && part ? { top: part.top - top, height: part.height } : undefined }
+  }
+
+  async function toEnd() {
     if (!box) return
+    if (hasLater) { await store.toNewest(place); await tick() }
     store.places.delete(place)
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
     if (still) { settle(); return }

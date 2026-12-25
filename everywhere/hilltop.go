@@ -53,6 +53,15 @@ type Beginning struct {
 	Front bool `json:"front"`
 	// Empty in a copy that was built from source.
 	Version string `json:"version"`
+	// The package was downloaded by hand, so nothing on this computer looks for a newer one.
+	ByHand bool `json:"byHand"`
+}
+
+// byHand is true on Debian and Ubuntu, where Hilltop comes as a file. On Arch
+// it comes from the AUR and updates with the system.
+func byHand() bool {
+	_, err := os.Stat("/var/lib/dpkg/info/hilltop.list")
+	return err == nil
 }
 
 // Begin is called once each time the page loads.
@@ -60,7 +69,7 @@ func (h *Hilltop) Begin() Beginning {
 	front := h.inFront()
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	b := Beginning{Look: look.Now(), Link: h.link, Front: front, Version: version}
+	b := Beginning{Look: look.Now(), Link: h.link, Front: front, Version: version, ByHand: byHand()}
 	h.link = ""
 	if kept, err := os.ReadFile(h.keepsake()); err == nil && json.Valid(kept) {
 		b.Kept = kept
