@@ -23,6 +23,7 @@ enum Scenes {
         case "sharing", "search-file", "picture", "waiting", "adding", "markup", "markup-numbers", "markup-back": source = Sample.sharing(corner: art.corner, three: art.three)
         case "sharing-thread", "waiting-thread": source = Sample.sharingInAThread(corner: art.corner, three: art.three)
         case "shapes": source = Sample.shapes(wide: art.wide, tall: art.tall, small: art.small, white: art.white, many: [art.corner] + art.three)
+        case "shared", "shared-files", "shared-links", "shared-info": source = Sample.plenty([art.corner, art.tall, art.white] + art.three)
         case "picture-tall": source = Sample.tall(art.tall)
         case "troubles": source = Sample.troubles(corner: art.corner, other: art.three[0], damaged: art.torn)
         case "formatted": source = formatted()
@@ -115,6 +116,10 @@ enum Scenes {
                 if scene == "search-off" { await source.stopSearch("Search isn’t available right now. This device may be full.") }
                 store.search = ["search": "the", "search-file": "laps.csv", "search-nothing": "windmill"][scene] ?? "tiny"
             case "info": store.show("kart"); _ = await store.makeLink(sharingEverything: false); store.showsInfo = true
+            case "shared", "shared-files", "shared-links", "shared-info":
+                store.show("kart"); store.showsInfo = true
+                while store.shared["kart"] == nil { try? await Task.sleep(for: .milliseconds(20)) }
+                try? await Task.sleep(for: .milliseconds(600)); store.sharedPage = ["shared": .pictures, "shared-files": .files, "shared-links": .links][scene]
             case "grouping-info": store.show("kart"); store.showsInfo = true
             case "add-offline": store.show("kart"); await store.apply(.connection(server: "https://chat.example.org", online: false)); try? await Task.sleep(for: .milliseconds(300)); store.adding = .both
             case "add": store.show("kart"); try? await Task.sleep(for: .milliseconds(300)); store.adding = .both

@@ -117,7 +117,7 @@ private struct PictureTile: View {
 }
 
 /// Loads what is on screen. An iPhone's chat makes all its rows at once, so there a picture has to say when it can be seen.
-private struct OnScreen: ViewModifier {
+struct OnScreen: ViewModifier {
     let change: (Bool) -> Void
     func body(content: Content) -> some View {
         #if os(iOS)

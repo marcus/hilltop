@@ -175,6 +175,12 @@ public actor SampleSource: ShareSource {
         }.sorted { $0.at > $1.at }
         return Found(messages: Array(all.prefix(50)), more: all.count > 50)
     }
+    public func shared(in chat: Chat.ID, _ kind: SharedKind?, before: Int64?, limit: Int) -> SharedMessages {
+        let sent = (talk[chat] ?? []).filter { $0.isTalk && $0.pos.map { $0 < before ?? .max } == true }.reversed()
+        func some(_ one: SharedKind, _ has: (Message) -> Bool) -> [Message] { kind == nil || kind == one ? Array(sent.filter(has).prefix(limit)) : [] }
+        return SharedMessages(pictures: some(.pictures) { !$0.pictures.isEmpty }, files: some(.files) { $0.files?.contains { !$0.isPicture } == true },
+                              links: some(.links) { $0.text.contains("://") || $0.text.contains("www.") })
+    }
     /// Why search doesn't work, if it doesn't.
     private var unsearchable: ChatProblem?
     public func stopSearch(_ why: String) { unsearchable = ChatProblem(code: "no_search", message: why) }

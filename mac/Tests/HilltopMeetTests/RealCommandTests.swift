@@ -193,6 +193,9 @@ import XCTest
         XCTAssertEqual(found.messages.map(\.line), ["The drift grip is 0.7"])
         XCTAssertEqual(found.messages.first?.words.filter { $0.match == true }.map(\.text), ["dri", "gri"])
         XCTAssertEqual(found.messages.first?.from.isMe, true); XCTAssertEqual(found.messages.first?.title, "Tiny Kart"); XCTAssertEqual(found.messages.first?.inChat, true)
+        try run("Robin", ["send", chat, "See https://example.org/plan"])
+        let shared = try await robin.source.shared(in: chat, .links, before: nil, limit: 60)
+        XCTAssertEqual(shared.links.map(\.text), ["See https://example.org/plan"]); XCTAssertEqual(shared.pictures + shared.files, [])
         robin.stop()
     }
 
