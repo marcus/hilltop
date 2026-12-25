@@ -69,6 +69,11 @@ ios-check:
 release:
 	@./scripts/release.py $(V)
 
+# The same for Linux, in its own time.
+.PHONY: linux-release
+linux-release:
+	@python3 -B scripts/linux-release.py
+
 # Publish just the website with the current signed update feed.
 publish-site:
 	@python3 -B scripts/publish-site.py

@@ -1,5 +1,5 @@
 # Makes a package from this copy of the source: cd everywhere/linux && makepkg
-# It isn't on the AUR yet, so there is no download to check.
+# People get hilltop-bin from the AUR instead. See aur/PKGBUILD.
 pkgname=hilltop
 pkgver=$(. "$startdir/../../packaging/macos/version.env" && echo "$HILLTOP_VERSION")
 pkgrel=1
@@ -13,20 +13,14 @@ makedepends=(go nodejs pnpm)
 options=(!debug)
 
 build() {
-  cd "$startdir/.."
-  . ../packaging/macos/version.env
-  local flags="-s -w -X github.com/marcus/hilltop/internal/meet/client.DefaultServer=$HILLTOP_SERVER"
-  (cd ui && pnpm install --frozen-lockfile && pnpm build)
-  go build -trimpath -buildvcs=false -ldflags "$flags -X main.version=$HILLTOP_VERSION" -o "$srcdir/hilltop-desktop" .
-  cd .. && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "$flags" -o "$srcdir/hilltop" ./cmd/hilltop
+  rm -rf "$srcdir/out"
+  VERSION=$pkgver "$startdir/build.sh" "$srcdir/out"
 }
 
 package() {
-  cd "$startdir"
-  # The command comes along, for agents on the same computer.
-  install -Dm755 -t "$pkgdir/usr/bin" "$srcdir/hilltop-desktop" "$srcdir/hilltop"
-  install -Dm644 -t "$pkgdir/usr/share/applications" com.marcusvorwaller.hilltop.desktop
-  install -Dm644 ../icon.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/com.marcusvorwaller.hilltop.png"
-  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" ../../LICENSE ../THIRD_PARTY_NOTICES.md
-  install -Dm644 ../../THIRD_PARTY_NOTICES.md "$pkgdir/usr/share/licenses/$pkgname/THIRD_PARTY_NOTICES-command.md"
+  cp -r "$srcdir/out/usr" "$pkgdir"
+  mkdir "$pkgdir/usr/share/licenses"
+  mv "$pkgdir/usr/share/doc/hilltop" "$pkgdir/usr/share/licenses/$pkgname"
+  rmdir "$pkgdir/usr/share/doc"
+  mv "$pkgdir/usr/share/licenses/$pkgname/"{copyright,LICENSE}
 }
