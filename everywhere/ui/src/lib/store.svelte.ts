@@ -306,7 +306,8 @@ class Store {
     const c = this.chats.find(c => c.id === m.chat), who = c?.members.find(o => m.from && idOf(o) === idOf(m.from)), left = who?.replying?.filter(r => r.thread ? r.thread !== threadOf(m) : !showsInChat(m))
     if (!c || !who?.replying || left!.length === who.replying.length) return false
     this.chats = this.chats.map(o => o === c ? { ...c, members: c.members.map(o => o === who ? { ...who, replying: left } : o) } : o)
-    return true
+    // While someone else is still replying, the dots stay theirs.
+    return !this.replying(this.chats.find(o => o.id === c.id), showsInChat(m) ? undefined : threadOf(m)).length
   }
   #arrive(m: Message, place: string, said: boolean) {
     if (place !== this.selection && place !== this.#openPlace() || this.#scrolledUp.has(place) || this.joining || this.starting) return

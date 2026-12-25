@@ -116,10 +116,11 @@
   })
   /** Once all of it is in its place, the message box as well, and before any of it is drawn. */
   function glide() {
-    if (!shown || !atEnd || !box) { rows?.forget(); return }
+    if (!rows?.looked) return
+    if (!shown || !atEnd || !box) { rows.forget(); return }
     settle()
     const last = talk.at(-1), how = last && comes(last), row = how && box.querySelector<HTMLElement>(`article[data-id="${last!.id}"]`), from = store.arrival?.from
-    if (!row) rows?.settle(); else rows?.settle(row, how === 'dots' ? row.classList.contains('continues') ? dots?.line : dots?.row : undefined, how === 'box' && typeof from === 'object' ? from : undefined)
+    if (!row) rows.settle(); else rows.settle(row, how === 'dots' ? row.classList.contains('continues') ? dots?.line : dots?.row : undefined, how === 'box' && typeof from === 'object' ? from : undefined)
   }
 
   // Coming here, new words or another width. All of it is in place before anything is drawn.

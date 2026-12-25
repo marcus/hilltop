@@ -43,6 +43,10 @@ export class Box {
     // Words dragged within the box would come twice.
     el.addEventListener('dragstart', e => e.preventDefault(), on)
     document.addEventListener('selectionchange', () => { if (this.#isHere && !this.composing && !this.#ahead) this.look() }, on)
+    // WebKit writes where the insertion point is, even when a button has the keyboard. So it doesn't stay behind, and is back when you are.
+    // When the whole window is left, the box still has the keyboard.
+    el.addEventListener('blur', () => { if (!this.#isHere && this.#selection()) getSelection()!.removeAllRanges() }, on)
+    el.addEventListener('focus', () => { if (!this.composing) this.#select() }, on)
     return () => stop.abort()
   }
   get #isHere() { return document.activeElement === this.#el }
@@ -83,7 +87,6 @@ export class Box {
     // The keys have done it. WebKitGTK asks as well, for what an input method wrote.
     if (t.startsWith('history')) return
     this.do(w => {
-      const some = w.from !== w.to
       if (t === 'insertText' || t === 'insertReplacementText' || t === 'insertTranspose') {
         const [from, to] = t === 'insertText' ? [w.from, w.to] : this.#target(e) ?? [w.from, w.to]
         w.change(from, to, e.data ?? e.dataTransfer?.getData('text/plain') ?? '')
@@ -92,8 +95,8 @@ export class Box {
         if (r && words) { const at = this.#at(r.startContainer, r.startOffset); w.moved(at, at); w.paste(words) }
       } else if (t === 'insertParagraph' || t === 'insertLineBreak') w.newLine()
       else if (t.startsWith('delete') && t !== 'deleteByCut' && t !== 'deleteByDrag') {
-        if (some) w.change(w.from, w.to, '')
-        else { const gone = this.#target(e) ?? this.#next(t); if (gone && gone[0] < gone[1]) w.change(gone[0], gone[1], '') }
+        const gone = w.from !== w.to ? [w.from, w.to] as const : this.#target(e)
+        if (gone) w.change(...gone, '')
       }
     })
   }
@@ -101,13 +104,6 @@ export class Box {
     const r = e.getTargetRanges()[0]
     if (!r || r.startContainer === r.endContainer && r.startOffset === r.endOffset) return
     return [this.#at(r.startContainer, r.startOffset), this.#at(r.endContainer, r.endOffset)]
-  }
-  /** What a deletion would take, from a browser that doesn't say. */
-  #next(type: string): [number, number] | undefined {
-    // With nothing there, the browser would look for it in the conversation, and scroll that.
-    if (type.includes('Forward') ? this.w.to >= this.w.length : !this.w.from) return
-    getSelection()?.modify('extend', type.includes('Forward') ? 'forward' : 'backward', type.includes('Word') ? 'word' : type.includes('Line') ? 'lineboundary' : 'character')
-    return this.#selection()
   }
   /** The keys that write, once whoever is above has had theirs. True when it was one of them. */
   key(e: KeyboardEvent): boolean {

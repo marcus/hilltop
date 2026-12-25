@@ -50,4 +50,4 @@ code, pre { font-family: ui-monospace, monospace; font-variant-ligatures: none; 
 kbd { font: inherit; font-size: var(--t-detail); color: var(--secondary); white-space: nowrap; }
 @media (max-width: 640px) { :root { --side: 16px; } }
 /* Someone asked for less motion, of the system or of Omarchy. */
-.still { &, & *, & ::before, ::after { animation: none !important; transition: none !important; } }
+.less-motion { &, & *, & ::before, ::after { animation: none !important; transition: none !important; } }

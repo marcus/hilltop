@@ -1,7 +1,7 @@
 import { cubicOut } from 'svelte/easing'
 
 // The times in Theme.swift. With less motion asked for, everything is there at once: wear() in look.ts says so, and app.css stops the rest.
-export const still = () => document.documentElement.classList.contains('still')
+export const still = () => document.documentElement.classList.contains('less-motion')
 export const quick = () => ({ duration: still() ? 0 : 160, easing: cubicOut })
 export const slide = () => ({ duration: still() ? 0 : 240, easing: cubicOut })
 
@@ -47,11 +47,14 @@ export class Rows {
   /** Before something changes. */
   look() { if (!still()) this.#was ??= this.#places() }
   forget() { this.#was = undefined }
+  get looked() { return !!this.#was }
   /** Afterwards. `row` is the message that has just come, `dots` how far down the reply was on its way, and `box` where the words were written. */
   settle(row?: HTMLElement, dots?: number, box?: { x: number; y: number }) {
     const was = this.#was, now = was && this.#places(), high = this.box.clientHeight
     this.#was = undefined
     if (!was || !now) return
+    // It was there already, and only something about it changed.
+    if (row && was.has(row)) row = undefined
     let room = 0
     for (const [el, at] of [...now].reverse()) {
       const before = was.get(el)
@@ -59,7 +62,7 @@ export class Rows {
       const by = el === row && dots !== undefined ? dots - at : room
       // More than a window is another part of the chat, not a move.
       if (Math.abs(by) < 0.5 || Math.abs(by) > high) continue
-      if (!(el === row && box)) comes(el, 0, by)
+      if (el !== row || !box) comes(el, 0, by)
       const lifted = this.#lifted.get(el)
       if (lifted) { lifted.style.top = parseFloat(lifted.style.top) - by + 'px'; comes(lifted, 0, by) }
     }

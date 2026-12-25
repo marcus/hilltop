@@ -14,7 +14,7 @@ export const cssOf = (colors: Record<string, string>) => Object.entries(colors).
 
 export function wear(look: Look, darkSystem: boolean, step: number, still: boolean) {
   const root = document.documentElement
-  root.classList.toggle('still', still)
+  root.classList.toggle('less-motion', still)
   for (const [name, value] of cssOf(colorsOf(look, darkSystem))) root.style.setProperty(name, value)
   // In a theme with a single color, a line shows what is a link.
   const { accent, ink } = colorsOf(look, darkSystem) as { accent: string; ink: string }, part = (c: string, i: number) => parseInt(c.slice(i, i + 2), 16)

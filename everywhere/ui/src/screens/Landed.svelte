@@ -13,6 +13,6 @@
   div { position: absolute; z-index: -1; left: -10px; right: -10px; background: var(--selection); border-radius: var(--row); opacity: 0; animation: leave 0.6s ease-out backwards; pointer-events: none; }
   @keyframes leave { from { opacity: 0.6; } }
   /* It says where you are, so with less motion it still shows, and is gone at once. */
-  :global(.still) div { animation: stays 1ms step-end backwards !important; }
+  :global(.less-motion) div { animation: stays 1ms step-end 1.1s backwards !important; }
   @keyframes stays { from { opacity: 0.6; } }
 </style>

@@ -42,9 +42,8 @@
   $effect(() => { if (!it) files.viewing = undefined })
 
   // It grows out of its place in the chat, from under the header, and goes back there.
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
   function grow(from: Viewing, back: boolean): Animation | undefined {
-    if (!from.from || still || !shown) return
+    if (!from.from || store.still || !shown) return
     const to = shown.getBoundingClientRect(), t = from.from, w = from.within ?? new DOMRect(0, 0, width, height)
     const s = Math.max(t.width / to.width, t.height / to.height), x = t.left + t.width / 2 - (to.left + to.width / 2) * 1
     // A tall one shows its top in the chat.

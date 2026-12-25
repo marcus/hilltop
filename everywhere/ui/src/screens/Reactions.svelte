@@ -1,6 +1,7 @@
 <script lang="ts">
   import { canReact, isActive, isMe, list } from '../lib/chats'
   import { fly, still } from '../lib/motion'
+  import { stays } from '../lib/press'
   import { reactions } from '../lib/reactions.svelte'
   import type { Chat, Message, Reaction } from '../lib/types'
 
@@ -39,7 +40,7 @@
 {#if all.length || waits && slow}
   <div class="reactions" bind:this={row}>
     {#each all as r (r.emoji)}
-      <button class={{ mine: r.mine }} title={names(r)} aria-label={spoken(r)} aria-pressed={r.mine === true} aria-disabled={!can} onmousedown={e => e.preventDefault()} onclick={() => { if (can) reactions.toggle(r, message, thread) }}><span>{r.emoji}</span>{#if r.by.length > 1}<b>{r.by.length}</b>{/if}</button>
+      <button class={{ mine: r.mine }} title={names(r)} aria-label={spoken(r)} aria-pressed={r.mine === true} aria-disabled={!can} onmousedown={stays} onclick={() => { if (can) reactions.toggle(r, message, thread) }}><span>{r.emoji}</span>{#if r.by.length > 1}<b>{r.by.length}</b>{/if}</button>
     {/each}
     {#if waits && slow}<span>Waiting to send</span>{/if}
   </div>

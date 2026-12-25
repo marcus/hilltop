@@ -16,7 +16,7 @@
 </script>
 
 <Popover {anchor} label="React" width={asking.all ? 320 : 228} close={() => reactions.close()}>
-  {#if asking.all}<EmojiPicker chose={(e, on) => reactions.chose(e, on)} />
+  {#if asking.all}<EmojiPicker />
   {:else}
     <div class="row" role="toolbar" aria-label="Emoji" tabindex="-1" onkeydown={key}>
       {#each quick as e, i}<button data-first={i ? undefined : ''} title="React {e}" aria-label="React {e}" onclick={o => reactions.chose(e, o.currentTarget)}>{e}</button>{/each}

@@ -6,6 +6,7 @@
   import { pasted } from '../lib/hilltop'
   import { faceOf, idOf, picture } from '../lib/icons'
   import { files } from '../lib/files.svelte'
+  import { stays } from '../lib/press'
   import { store } from '../lib/store.svelte'
   import type { Chat } from '../lib/types'
   import type { Format } from '../lib/typing'
@@ -31,14 +32,13 @@
       if (changed) store.write(at, shown = made.w.markdown)
       const now = made.w.formats
       if (now.size !== on.size || [...now].some(f => !on.has(f))) on = now
-      bare = !made.composing && !made.w.length && ![...now].some(f => blocks.has(f))
+      bare = !made.composing && !made.w.length && made.w.lines[0]!.block.kind === 'text'
       const name = made.composing ? undefined : made.w.mention?.name
       if (name !== typed) { typed = name; choice = 0; if (name === undefined) refused = undefined }
     })
     box = made
     return made.listen()
   })
-  const blocks = new Set<Format>(['bullets', 'numbers', 'quote', 'codeBlock'])
   $effect(() => {
     const words = text, here = place, made = box
     // What was sent may have been nothing but a list with nothing in it.
@@ -109,7 +109,6 @@
       { name: 'Select All', key: 'Ctrl A', line: true, go: () => { focus(); box?.do(w => w.selectAll()) } },
     ] }
   }
-  const still = (e: MouseEvent) => e.preventDefault()
 </script>
 
 <footer>
@@ -117,7 +116,7 @@
     <div class="names floats" role="listbox" aria-label="Members">
       {#each found as m, i (idOf(m))}
         {const f = $derived(faceOf(chat, m))}
-        <button class={{ chosen: i === choice }} role="option" aria-selected={i === choice} onmousedown={still} onclick={() => finish(m.name)}><img src={picture(f.icon, f.kind)} alt="" decoding="sync" /><b>{m.name}</b><span>{ownership(m)}</span></button>
+        <button class={{ chosen: i === choice }} role="option" aria-selected={i === choice} onmousedown={stays} onclick={() => finish(m.name)}><img src={picture(f.icon, f.kind)} alt="" decoding="sync" /><b>{m.name}</b><span>{ownership(m)}</span></button>
       {/each}
     </div>
   {/if}
@@ -131,7 +130,7 @@
       <FormatBar {on} {apply} />
       <span class="gap"></span>
       {#if !thread && canPause(chat)}<PauseAgents {chat} />{/if}
-      {#key place}<button class="send" disabled={!text.trim() && !files.has(place)} onmousedown={still} onclick={send} aria-label="Send" title="Send"><Glyph name="send" size={16} /></button>{/key}
+      {#key place}<button class="send" disabled={!text.trim() && !files.has(place)} onmousedown={stays} onclick={send} aria-label="Send" title="Send"><Glyph name="send" size={16} /></button>{/key}
     </div>
   </div>
   {#if thread}<label><input type="checkbox" checked={store.also.has(place)} onchange={e => { store.sendAlso(place, e.currentTarget.checked); focus() }} />Also send to chat</label>{/if}
