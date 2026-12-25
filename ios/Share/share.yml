@@ -1,4 +1,4 @@
-# Hilltop in the share sheet. It has a file of its own so that a release can leave it out: scripts/testflight.py --without-share.
+# Hilltop in the share sheet. It has a file of its own so that a release can leave it out: take “iphone” out of HILLTOP_SHARE in packaging/macos/version.env.
 targets:
   Hilltop:
     dependencies:
