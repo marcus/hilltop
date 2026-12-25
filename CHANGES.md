@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+## 0.16.0 · December 24, 2026
+
 - **Search finds what was said.** Type in the Search field to find chats, people, messages and files by name, and press a message to go to it, however far back it is. On a Mac or an iPad with a keyboard, press ⌘F or ⌘K. It looks only on your own device. The command has `hilltop search`.
 - **Mark up a picture** before you send it, or one somebody sent, on Mac, iPhone and iPad. Draw, point, number things, or hide what nobody should see. Numbers start a list in your message. Hold still at the end of a rough circle or arrow and it becomes a clean one.
 - **Share to Hilltop.** Choose Share in Photos, Safari or any other app on your iPhone or Mac, pick a chat, add a few words and send. You can mark up pictures on the way. On a Mac, turn it on once in Settings → General.
