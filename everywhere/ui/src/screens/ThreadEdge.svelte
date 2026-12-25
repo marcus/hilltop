@@ -14,7 +14,13 @@
     const to = from.wide + from.x - e.clientX
     cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { if (from) set(to) })
   }
-  function drop() { if (!from) return; cancelAnimationFrame(frame); from = undefined; if (now) keep() }
+  /** Where it was let go counts, also when that wasn't drawn yet. A press that went nowhere changes nothing. */
+  function drop(e: PointerEvent) {
+    if (!from) return
+    cancelAnimationFrame(frame)
+    if (e.type === 'pointerup' && e.clientX !== from.x) set(from.wide + from.x - e.clientX)
+    from = undefined; if (now) keep()
+  }
   function key(e: KeyboardEvent) {
     const by = e.key === 'ArrowLeft' ? 24 : e.key === 'ArrowRight' ? -24 : 0
     if (!by || e.ctrlKey || e.altKey) return

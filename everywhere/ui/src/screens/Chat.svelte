@@ -140,7 +140,7 @@
   header { position: absolute; z-index: 5; inset: 0 14px auto 0; height: var(--header); display: flex; align-items: center; gap: 12px; padding: 0 calc(var(--side) - 14px) 0 var(--side); pointer-events: none; }
   header > * { pointer-events: auto; }
   h1 { flex: 1; min-width: 0; font-size: var(--t-title); font-weight: 600; }
-  h1:has(button) { display: flex; pointer-events: none; }
+  h1:has(button) { display: flex; min-width: min(128px, 40%); pointer-events: none; }
   .title { min-width: 0; height: 36px; display: flex; align-items: center; gap: 5px; margin-left: -12px; padding: 0 12px; border-radius: var(--pill); pointer-events: auto; } .title:hover { background: var(--hover); } .title > :global(svg) { color: var(--secondary); }
   .on { color: var(--accent); }
   .back { display: none; position: relative; margin-left: -4px; }
