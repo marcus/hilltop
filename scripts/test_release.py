@@ -52,7 +52,7 @@ class Website(unittest.TestCase):
         (self.tree / 'site').symlink_to(release.ROOT / 'site')
         (self.tree / 'docs/guides/active').mkdir(parents=True)
         (self.tree / 'CONTRIBUTING.md').touch()
-        for guide in ['using-hilltop', 'bring-an-agent']: (self.tree / f'docs/guides/active/{guide}.md').touch()
+        for guide in ['using-hilltop', 'bring-an-agent', 'meeting-cli']: (self.tree / f'docs/guides/active/{guide}.md').touch()
         (self.tree / 'CHANGES.md').write_text('## 1.2.3 · January 2, 2027\n\nRelease.\n')
         (self.tree / 'README.md').write_text('## What’s new in 1.2.3\n\nRelease.\n\n[Release notes](https://github.com/marcus/hilltop/releases/tag/v1.2.3)\n')
         self.xml = b'''<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item>
@@ -61,7 +61,7 @@ class Website(unittest.TestCase):
         </item></channel></rss><!-- sparkle-signatures: test -->'''
         self.config = self.tree / 'release.json'
         self.config.write_text(json.dumps({'work_dir': str(self.tree), 'sparkle_key_account': 'test', 'iphone': {'team': 'test'}, 'publish_site': ['upload']}))
-        self.pages = {'/': 'index.html', '/join': 'join/index.html', '/agents.txt': 'agents.txt', '/arch.sh': 'arch.sh', '/appcast.xml': 'appcast.xml'}
+        self.pages = {'/': 'index.html', '/join': 'join/index.html', '/agents.txt': 'agents.txt', '/arch.sh': 'arch.sh', '/cli.sh': 'cli.sh', '/appcast.xml': 'appcast.xml'}
         self.live = {'/appcast.xml': self.xml}
         for name, value in dict(ROOT=self.tree, CONFIG=self.config, run=self.command, fetch=lambda url: self.live[url.removeprefix(website.SITE)]).items():
             swap = patch.object(website, name, value)
@@ -105,7 +105,11 @@ class Website(unittest.TestCase):
             with self.assertRaisesRegex(release.Stop, 'Apple association'): website.publish(False)
 
     def test_iphone_link_on_both_pages(self):
-        for url in ('', 'https://testflight.apple.com/join/Sample42', 'https://testflight.apple.com.example/join/Sample42'):
+        # The homepage shows the link as a code too, and that is a picture of one link.
+        drawn = (release.ROOT / 'site/testflight.svg').read_text().split('data-opens="')[1].split('"')[0]
+        self.settings.write_text('HILLTOP_VERSION=1.2.3\nHILLTOP_BUILD=42\nHILLTOP_TESTFLIGHT_URL=https://testflight.apple.com/join/Sample42\n')
+        with self.assertRaisesRegex(release.Stop, 'testflight.svg'): website.publish(True)
+        for url in ('', drawn, 'https://testflight.apple.com.example/join/Sample42'):
             with self.subTest(url=url):
                 self.settings.write_text(f'HILLTOP_VERSION=1.2.3\nHILLTOP_BUILD=42\nHILLTOP_TESTFLIGHT_URL={url}\n')
                 if '.example' in url:

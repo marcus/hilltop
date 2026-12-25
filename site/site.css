@@ -48,7 +48,82 @@ footer span { margin-right: auto }
 .cta:hover { filter: brightness(1.1) }
 .cta.alt { color: var(--brand); background: var(--paper); border-color: color-mix(in srgb, var(--brand) 28%, transparent); box-shadow: 0 6px 16px #0d413414 }
 .cta.alt:hover { filter: none; background: color-mix(in srgb, var(--brand) 7%, var(--paper)); border-color: color-mix(in srgb, var(--brand) 48%, transparent) }
-.hero-actions { display: inline-flex; flex-direction: column; align-items: stretch; gap: 12px; max-width: 100% }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+
+/* One way to get Hilltop for whoever is looking, and the others as icons. */
+.get { --spring: linear(0, .009, .035 2.1%, .141, .281 6.7%, .723 12.9%, .938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, .991, .977 51%, .974 53.8%, .975 57.1%, .997 69.8%, 1.003 76.9%, 1.004 83.8%, 1); position: relative; padding-top: 6px }
+.get .cta { position: relative; overflow: hidden; padding: 18px 34px 18px 28px; font-size: 20px; box-shadow: 0 1px 0 #fff3 inset, 0 10px 26px -6px #0d413466; transition: transform .6s var(--spring), box-shadow .25s; -webkit-tap-highlight-color: transparent }
+.get .cta::before { content: ""; position: absolute; inset: 0; background: radial-gradient(130px circle at var(--x, 50%) var(--y, 0%), #fff4, transparent 72%); opacity: 0; transition: opacity .3s }
+.get .cta > * { position: relative }
+.get .cta i, .command i { display: grid; flex: none }
+.get .cta i svg, .command i svg { grid-area: 1 / 1; width: 1.25em; height: 1.25em; transition: opacity .2s, transform .6s var(--spring) }
+.get i svg + svg { opacity: 0; transform: scale(.3) rotate(-35deg) }
+.done i svg:first-child { opacity: 0; transform: translateY(60%) scale(.6) }
+.done i svg + svg { opacity: 1; transform: none }
+.says { display: inline-grid }
+.says span { grid-area: 1 / 1; transition: opacity .25s, transform .6s var(--spring) }
+.says span + span, .done .says span:first-child { opacity: 0; transform: translateY(70%) }
+.done .says span:first-child { transform: translateY(-70%) }
+.done .says span + span { opacity: 1; transform: none }
+.get .cta:active { transform: scale(.965); transition-duration: .12s }
+
+.ways { display: flex; justify-content: center; align-items: flex-end; gap: clamp(10px, 2.6vw, 22px); margin-top: 30px }
+.way { --near: 0; display: grid; justify-items: center; gap: 9px; width: 84px; color: var(--muted); font-size: 14px; font-weight: 560; text-decoration: none; -webkit-tap-highlight-color: transparent }
+.way i { display: grid; place-items: center; width: 68px; height: 68px; border-radius: 21px; color: var(--brand); background: color-mix(in srgb, var(--paper) 82%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 9%, transparent), 0 8px 20px -8px #0d413440; transform-origin: 50% 100%; transform: scale(calc(1 + var(--near) * .2)); transition: transform .16s ease-out, background .2s, box-shadow .2s }
+.way svg { width: 38px; height: 38px; overflow: visible }
+.way:hover, .way:focus-visible, .way[aria-expanded="true"] { color: var(--ink) }
+.way:hover i, .way:focus-visible i, .way[aria-expanded="true"] i { background: var(--paper); box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 16%, transparent), 0 16px 28px -10px #0d413466 }
+.way:focus-visible { outline: 0 }
+.way:focus-visible i { outline: 3px solid var(--gold); outline-offset: 4px }
+.way:active i { transform: scale(.93); transition-duration: .08s }
+.way svg * { transform-box: fill-box; transform-origin: 50% 50% }
+.way .bubble { transform-origin: 15% 100%; transform: scale(0); transition: transform .2s }
+.hero .note { display: grid; margin: 18px auto 0; color: var(--muted); font-size: 15px; min-height: 1.5em }
+.note span { grid-area: 1 / 1; transition: opacity .2s, transform .3s ease-out }
+.note span + span, .note.says-more span:first-child { opacity: 0; transform: translateY(5px); pointer-events: none }
+.note.says-more span + span { opacity: 1; transform: none }
+
+/* What opens under an icon. */
+.panel { position: absolute; z-index: 2; top: var(--under, calc(100% - 26px)); left: 50%; width: min(480px, 100%); padding: 24px 26px; margin-left: calc(min(480px, 100%) / -2); text-align: left; background: var(--paper); border-radius: 26px; box-shadow: 0 34px 70px -22px #0d413470, 0 6px 20px #0d413418, 0 0 0 1px #325b5014; visibility: hidden; opacity: 0; transform: translateY(-10px) scale(.94); transform-origin: var(--at, 50%) 0; transition: transform .16s ease-in, opacity .14s, visibility 0s .16s }
+.panel.open, html:not(.js) .panel:target { visibility: visible; opacity: 1; transform: none; transition: transform .55s var(--spring), opacity .16s, visibility 0s }
+.panel:focus { outline: 0 }
+.panel { scroll-margin-top: 600px }
+.js .panel::before { content: ""; position: absolute; top: -7px; left: var(--at, 50%); width: 20px; height: 20px; margin-left: -10px; background: var(--paper); border-radius: 5px; transform: rotate(45deg) }
+.panel h2 { font-size: 18px; font-weight: 640; letter-spacing: -.015em; line-height: 1.3 }
+.panel p { margin: 10px 0 0; font-size: 15.5px; color: var(--muted) }
+.panel p + h2 { margin-top: 24px }
+.command { width: 100%; margin-top: 10px; padding: 12px 14px; gap: 12px; justify-content: space-between; text-align: left; color: var(--brand); background: var(--wash); border-radius: 13px; transition: background .2s }
+.command:hover { background: color-mix(in srgb, var(--brand) 13%, var(--paper)) }
+.command code { color: var(--ink); font-size: 13px; font-weight: 450; line-height: 1.5; cursor: text }
+.scan { display: flex; gap: 22px; align-items: center }
+.code { width: 148px; height: 148px; flex: none; margin: -4px 0 -4px -4px }
+
+@media (hover: hover) {
+  .get .cta:hover { filter: none; transform: translateY(-2px); box-shadow: 0 1px 0 #fff3 inset, 0 18px 34px -8px #0d413480 }
+  .get .cta:hover::before { opacity: 1 }
+  .get .cta:hover:active { transform: scale(.965) }
+}
+/* Each has its own way of saying hello. */
+.way:hover .bubble, .way:focus-visible .bubble, [aria-expanded="true"] .bubble { transform: none; transition: transform .7s var(--spring) .12s }
+@media (prefers-reduced-motion: no-preference) {
+  .get .cta:hover i svg:first-child { animation: fall .55s cubic-bezier(.3, 0, .2, 1) }
+  [data-way="iphone"]:hover .body { animation: buzz .42s linear }
+  [data-way="linux"]:hover .body { transform-origin: 50% 100%; animation: waddle .9s ease-in-out }
+  [data-way="linux"]:hover .left { transform-origin: 100% 0; animation: flap .3s ease-in-out 3 alternate }
+  [data-way="linux"]:hover .right { transform-origin: 0 0; animation: flap .3s ease-in-out 3 alternate reverse }
+  [data-way="terminal"] .cursor { animation: blink 1.1s step-end infinite }
+  [data-way="terminal"]:hover .prompt { animation: nudge .5s ease-out }
+  [data-way="terminal"]:hover .cursor { transform-origin: 0 50%; animation: type .8s steps(5) }
+  .way:hover .eyes { animation: wink .5s .35s ease-in-out }
+}
+@keyframes fall { 40% { transform: translateY(75%); opacity: 0 } 41% { transform: translateY(-75%); opacity: 0 } }
+@keyframes buzz { 15%, 55% { transform: rotate(-7deg) } 35%, 75% { transform: rotate(7deg) } }
+@keyframes waddle { 20%, 60% { transform: rotate(-9deg) } 40%, 80% { transform: rotate(9deg) } }
+@keyframes flap { to { transform: rotate(38deg) } }
+@keyframes blink { 50% { opacity: 0 } }
+@keyframes nudge { 40% { transform: translateX(14%) } }
+@keyframes type { from { transform: scaleX(.05) } to { transform: none } }
+@keyframes wink { 50% { transform: scaleY(.1) } }
 
 /* The sky fades into the illustrated valley. */
 .sky {
@@ -59,6 +134,26 @@ footer span { margin-right: auto }
 .hero { position: relative; z-index: 1; text-align: center; padding-top: clamp(44px, 8vh, 90px) }
 .hero > p, .hero [data-for] > p { margin: 20px auto 28px; max-width: 29em; font-size: clamp(18px, 1.7vw, 21px); color: var(--muted); text-wrap: balance }
 .valley { display: block; width: 100%; height: 42vw; max-height: 720px; object-fit: cover; object-position: 50% 80%; margin-top: -4vw; -webkit-mask-image: linear-gradient(transparent, #0002 8%, #0008 20%, #000d 32%, black 42%); mask-image: linear-gradient(transparent, #0002 8%, #0008 20%, #000d 32%, black 42%); pointer-events: none }
+/* On the homepage the letter is loose, and can leave the painting. */
+.valley.scene { position: relative; margin-top: -8vw; -webkit-mask-image: none; mask-image: none; --lift: calc(.8 * (min(42vw, 720px) - 56.25vw)) }
+.painting { position: absolute; inset: 0; overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #0002 8%, #0008 20%, #000d 32%, black 42%); mask-image: linear-gradient(transparent, #0002 8%, #0008 20%, #000d 32%, black 42%) }
+.painting img, .scene > svg { position: absolute; top: var(--lift); left: 0; width: 100%; height: auto; aspect-ratio: 16 / 9; overflow: visible }
+.scene svg .letter { pointer-events: auto; cursor: grab; touch-action: none; -webkit-tap-highlight-color: transparent }
+.held, .held * { cursor: grabbing !important }
+.letter image, .flight { animation: there .2s .45s both }
+@keyframes there { from { opacity: 0 } }
+.letter image { filter: drop-shadow(0 7px 7px #7a4a1a40) }
+.glow { opacity: var(--glow-now, 0); transition: opacity .9s }
+.home.lit .glow { opacity: 1; transition-duration: .18s }
+.smoke > * { opacity: 0; transform-box: fill-box; transform-origin: 50% 100% }
+@media (prefers-reduced-motion: no-preference) {
+  .bob { animation: bob 5s ease-in-out infinite alternate }
+  .home.lit .smoke > * { animation: puff 2.1s ease-out both }
+  .home.lit .smoke > :nth-child(2) { animation-delay: .28s }
+  .home.lit .smoke > :nth-child(3) { animation-delay: .56s }
+}
+@keyframes bob { from { transform: translateY(-4px) rotate(-1.2deg) } to { transform: translateY(5px) rotate(1.6deg) } }
+@keyframes puff { from { opacity: 0; transform: scale(.3) } 18% { opacity: .95 } to { opacity: 0; transform: translate(16px, -92px) scale(1.9) } }
 
 .showcase { display: grid; gap: 7%; grid-template-columns: 1fr 1.15fr; align-items: center; padding-block: 96px }
 .showcase p { font-size: 19px }
@@ -112,12 +207,13 @@ details[open] summary svg { transform: rotate(180deg) }
 #trouble button { margin-top: 4px }
 .join .hero p.note { font-size: 16px; margin: 16px auto 0; max-width: 33em }
 
-@media (min-width: 1600px) { .valley { object-position: 50% 62% } }
+@media (min-width: 1600px) { .valley { object-position: 50% 62% } .valley.scene { --lift: calc(.62 * (min(42vw, 720px) - 56.25vw)); margin-top: calc(13.67vw - 400px) } }
 @media (max-width: 780px) {
   header { padding-top: calc(env(safe-area-inset-top) + 14px) }
   .brand { font-size: 21px }
   .brand img { width: 32px; height: 32px }
   .valley { height: auto; margin-top: 0 }
+  .valley.scene { height: 56.25vw; margin-top: -3vw; --lift: 0px }
   .showcase, .how ol { grid-template-columns: 1fr; gap: 34px }
   .showcase, .how, .questions { padding-block: 58px }
   .how h2, .questions h2 { text-align: left }
@@ -130,7 +226,11 @@ details[open] summary svg { transform: rotate(180deg) }
   .join .valley { height: 52vw }
 }
 @media (max-width: 480px) {
-  .hero-actions .cta { font-size: 17px; padding-inline: 22px }
+  .get .cta { font-size: 18px; padding: 17px 26px 17px 20px }
+  .way { width: 76px }
+  .panel { padding: 20px }
+  .scan { gap: 16px }
+  .code { width: 116px; height: 116px }
   nav a[href*="github.com"] { display: none }
   footer { flex-wrap: wrap; gap: 4px 22px }
   footer span { width: 100% }

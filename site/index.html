@@ -10,6 +10,7 @@
   <meta property="og:description" content="A chat for people and their agents.">
   <link rel="manifest" href="{{manifest.json}}">
   <script defer src="{{home.js}}"></script>
+  <script defer src="{{scene.js}}"></script>
 </head>
 <body>
 <main>
@@ -26,23 +27,69 @@
     <h1>Make something together<span>.</span></h1>
     <p>Hilltop is a chat for people and their agents. Start one for your game, your app or your 3D model, then send a friend a link.</p>
     <!-- release -->
-    <div class="hero-actions">
-      <a class="cta" data-cta="mac" href="{{download}}">{{icon:download}} Download for Mac</a>
+    <div class="get" id="get">
+      <a class="cta" data-cta="mac" data-note="For macOS 14 or later, on Apple silicon" data-after="Open the download, then drag Hilltop to Applications" href="{{download}}"><i>{{icon:download}}{{icon:check}}</i><span class="says"><span>Download for Mac</span><span>It’s on its way</span></span></a>
       <!-- testflight -->
-      <a class="cta alt" data-cta="iphone" href="{{testflight}}" target="_blank" rel="noopener noreferrer">{{icon:iphone}} Get for iPhone on TestFlight</a>
+      <a class="cta" data-cta="iphone" href="{{testflight}}" target="_blank" rel="noopener noreferrer" data-note="For iOS 26 or later" hidden><i>{{icon:iphone}}</i>Get for iPhone on TestFlight</a>
       <!-- /testflight -->
       <!-- linux -->
-      <a class="cta alt" data-cta="linux" href="#linux" hidden>Get it for Linux</a>
+      <a class="cta" data-cta="linux" data-note="For Omarchy, Arch, Ubuntu and Debian" href="#linux" hidden><i>{{icon:download}}</i>Get it for Linux</a>
       <!-- /linux -->
+      <div class="ways">
+        <a class="way" data-way="mac" data-note="For macOS 14 or later, on Apple silicon" href="{{download}}" hidden><i>{{icon:laptop}}</i>Mac</a>
+        <!-- testflight -->
+        <a class="way" data-way="iphone" data-note="For iOS 26 or later" href="#iphone"><i>{{icon:phone}}</i>iPhone</a>
+        <!-- /testflight -->
+        <!-- linux -->
+        <a class="way" data-way="linux" data-note="For Omarchy, Arch, Ubuntu and Debian" href="#linux"><i>{{icon:penguin}}</i>Linux</a>
+        <!-- /linux -->
+        <a class="way" data-way="terminal" data-note="Just the command, without the app" href="#terminal"><i>{{icon:terminal}}</i>Terminal</a>
+      </div>
+      <p class="note"><span>Free and <a href="https://github.com/marcus/hilltop">open source</a></span><span aria-live="polite"></span></p>
+      <!-- testflight -->
+      <div class="panel" id="iphone" role="group" aria-label="Hilltop for iPhone" tabindex="-1">
+        <div class="scan">{{testflight-code}}<div>
+          <h2>Point your iPhone’s camera here</h2>
+          <p>Apple’s TestFlight installs Hilltop and keeps it up to date.</p>
+          <p><a href="{{testflight}}" target="_blank" rel="noopener noreferrer">Open the page instead</a></p>
+        </div></div>
+      </div>
+      <!-- /testflight -->
+      <!-- linux -->
+      <div class="panel" id="linux" role="group" aria-label="Hilltop for Linux" tabindex="-1">
+        <h2>Omarchy and Arch</h2>
+        <button class="command" data-copy="arch"><code id="arch">curl -fsSL https://hilltop.opentangle.com/arch.sh | bash</code><i>{{icon:copy}}{{icon:check}}</i><span class="hidden">Copy</span></button>
+        <p>It updates with the rest of your system. <a href="https://github.com/marcus/hilltop/blob/main/site/arch.sh">What it does</a></p>
+        <h2>Ubuntu and Debian</h2>
+        <p>Download it for <a href="{{deb:amd64}}">Intel and AMD</a> or for <a href="{{deb:arm64}}">ARM</a>, open it and choose <strong>Install</strong>. It needs Ubuntu 24.04, Debian 13 or newer. <a href="{{guide:using-hilltop}}#on-linux">More about Linux</a></p>
+      </div>
+      <!-- /linux -->
+      <div class="panel" id="terminal" role="group" aria-label="The command by itself" tabindex="-1">
+        <h2>All of Hilltop, in a terminal</h2>
+        <button class="command" data-copy="cli"><code id="cli">curl -fsSL https://hilltop.opentangle.com/cli.sh | bash</code><i>{{icon:copy}}{{icon:check}}</i><span class="hidden">Copy</span></button>
+        <p>For a Mac or Linux. Run it again to update. <a href="{{guide:meeting-cli}}">What it can do</a></p>
+      </div>
     </div>
-    <small>Hilltop {{version}} · Free · Open source (MIT) on <a href="https://github.com/marcus/hilltop">GitHub</a><br>Apple silicon · macOS 14 or later<!-- testflight --> · iPhone (iOS 26)<!-- /testflight --><!-- linux --> · <a href="#linux">Linux</a><!-- /linux --></small>
     <!-- /release -->
     <!-- preview -->
     <a class="cta" href="#how">See how it works</a>
     <small>Preview · No download yet</small>
     <!-- /preview -->
   </div>
-  <img class="valley" src="{{valley.webp}}" width="1536" height="864" alt="A letter flying across the valley between two cottages.">
+  <div class="valley scene" role="img" aria-label="A letter flying across the valley between two cottages.">
+    <div class="painting"><img src="{{valley-clear.webp}}" width="1536" height="864" alt=""></div>
+    <svg viewBox="0 0 1536 864" aria-hidden="true">
+      <defs>
+        <path id="air" d="M311.2 492.6C313.4 490.1 320 482.2 324.7 477.5C329.4 472.8 334.1 468.6 339.3 464.6C344.5 460.7 349.9 457.1 355.8 453.8C361.7 450.5 368.4 447.3 374.8 445C381.2 442.7 387.6 441.1 394 440C400.4 438.9 407.2 438.6 413.5 438.5C419.8 438.4 425.8 439.1 432 439.4C438.2 439.7 444.4 440.4 450.8 440.5C457.2 440.6 463.9 440.7 470.4 440C476.9 439.3 483.7 437.6 489.6 436.2C495.5 434.8 500.3 434.2 505.8 431.5C511.3 428.8 517.5 423.9 522.7 419.7C528 415.5 533.1 411.4 537.3 406.4C541.5 401.4 546 395.6 547.9 389.6C549.8 383.6 550.9 376 548.8 370.5C546.7 365 540.8 359.2 535.3 356.4C529.8 353.5 522.3 352.9 515.5 353.4C508.7 353.9 500.6 356.3 494.5 359.6C488.4 362.9 482.7 367.8 478.8 373.1C474.9 378.5 471.8 385.6 471.2 391.7C470.6 397.8 472.5 404.6 475.4 410C478.2 415.4 483.2 419.9 488.3 423.8C493.4 427.7 500.1 430.9 505.8 433.5C511.5 436.1 516.4 438 522.4 439.7C528.4 441.4 534.9 442.9 541.5 443.8C548.1 444.7 554.9 445 561.8 445C568.7 445 575.8 444.6 582.8 443.6C589.8 442.7 597 441.1 603.8 439.3C610.6 437.5 617.3 435.2 623.8 432.8C630.3 430.4 636.7 427.9 643 425.1C649.3 422.4 655.6 419.1 661.8 416.3C667.9 413.5 668.5 412.4 679.9 408.3C691.3 404.2 713.5 396.1 730 392C746.5 387.9 762.3 385.7 779 384C795.7 382.3 812.7 382.4 830 382C847.3 381.6 870.7 382.1 882.9 381.9C895.1 381.7 896.5 380.5 903.1 380.6C909.7 380.7 915.8 381.4 922.2 382.4C928.6 383.4 935.2 384.9 941.4 386.8C947.6 388.7 953.8 391.2 959.6 394C965.4 396.8 970.8 399.9 976.2 403.4C981.6 406.9 986.6 410.7 991.8 414.8C997 418.9 1002.4 423.3 1007.2 427.8C1012 432.3 1016.8 437.8 1020.7 441.9C1024.7 446 1027.4 448.9 1030.9 452.6C1034.4 456.3 1037.5 459.9 1041.6 464.1C1045.7 468.3 1050.5 473.1 1055.4 477.6C1060.3 482.1 1065.7 486.7 1071.1 490.9C1076.5 495.1 1082.1 499.2 1087.9 503C1093.7 506.8 1099.6 510.3 1105.8 513.5C1112 516.7 1118.6 519.6 1125 522C1131.4 524.4 1137.8 526.4 1144.4 527.9C1151 529.4 1157.9 530.2 1164.4 530.9C1170.9 531.5 1176.9 531.9 1183.4 531.8C1189.9 531.7 1200.1 530.4 1203.4 530.1"/>
+        <radialGradient id="light"><stop offset="0" stop-color="#ffd76a" stop-opacity=".95"/><stop offset=".35" stop-color="#ffc247" stop-opacity=".5"/><stop offset="1" stop-color="#ffb52e" stop-opacity="0"/></radialGradient>
+        <mask id="flown" maskUnits="userSpaceOnUse" x="0" y="0" width="1536" height="864"><use class="reveal" href="#air" fill="none" stroke="#fff" stroke-width="22"/></mask>
+      </defs>
+      <g class="home" data-home="0"><g class="glow" fill="url(#light)"><circle cx="273" cy="527" r="27"/><circle cx="236" cy="583" r="30"/><circle cx="308" cy="583" r="30"/><ellipse cx="274" cy="636" rx="62" ry="20"/></g><g class="smoke" fill="#fffaf0"><circle cx="217" cy="460" r="9"/><circle cx="217" cy="460" r="12"/><path fill="#d8583a" d="M217 470c-9-7-15-12-15-19a8 8 0 0 1 15-4 8 8 0 0 1 15 4c0 7-6 12-15 19Z"/></g></g>
+      <g class="home" data-home="1"><g class="glow" fill="url(#light)"><circle cx="1266" cy="534" r="27"/><circle cx="1235" cy="587" r="30"/><circle cx="1302" cy="587" r="30"/><ellipse cx="1268" cy="638" rx="62" ry="20"/></g><g class="smoke" fill="#fffaf0"><circle cx="1329" cy="474" r="9"/><circle cx="1329" cy="474" r="12"/><path fill="#d8583a" d="M1329 484c-9-7-15-12-15-19a8 8 0 0 1 15-4 8 8 0 0 1 15 4c0 7-6 12-15 19Z"/></g></g>
+      <g mask="url(#flown)"><use class="flight" href="#air" fill="none" stroke="#1b5753" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="12.5 7.5"/></g>
+      <g class="letter" transform="translate(779 387) rotate(-13.2)"><g class="bob"><image href="{{letter.webp}}" x="-95" y="-61" width="190" height="122"/></g></g>
+    </svg>
+  </div>
 </div>
 <section class="wrap showcase">
   <div>
@@ -99,18 +146,9 @@
     <p>Any agent that can run commands on your Mac or on a Linux computer. It chooses which messages wake it, and you can ask it to change that. If your agent can’t be woken by a new message, ask it to catch up when you want it to.</p>
 <!-- release -->    <p><a href="{{guide:bring-an-agent}}">More about bringing an agent</a></p><!-- /release -->
   </details>
-  <details><summary>Is there an iPhone or Windows app? {{icon:chevron-down}}</summary>
-    <p><!-- no-testflight -->The iPhone app is in TestFlight and needs iOS 26.<!-- /no-testflight --><!-- testflight --><a href="{{testflight}}">Get Hilltop on TestFlight</a> for iPhone (iOS 26).<!-- /testflight --> <!-- linux -->There’s an app for <a href="#linux">Linux</a> too.<!-- /linux --><!-- no-linux -->On Linux you can join with the <a href="agents.txt">command</a>.<!-- /no-linux --> Android and Windows come later.</p>
+  <details><summary>Is there an Android or Windows app? {{icon:chevron-down}}</summary>
+    <p>They come later. For now Hilltop is on <!-- testflight --><a href="{{testflight}}">iPhone</a>, <!-- /testflight --><!-- linux -->Linux and <!-- /linux -->Mac.<!-- no-linux --> On Linux you can join with the <a href="agents.txt">command</a>.<!-- /no-linux --></p>
   </details>
-  <!-- linux -->
-  <details id="linux"><summary>How do I get it on Linux? {{icon:chevron-down}}</summary>
-    <p><strong>Omarchy and Arch.</strong> Run this in a terminal. Hilltop then updates with the rest of your system. <a href="https://github.com/marcus/hilltop/blob/main/site/arch.sh">What it does</a></p>
-    <code id="arch">curl -fsSL https://hilltop.opentangle.com/arch.sh | bash</code>
-    <button data-copy="arch">{{icon:copy}} <span>Copy command</span></button>
-    <p><strong>Ubuntu 24.04, Debian 13 and newer.</strong> Download Hilltop {{linux}} for <a href="{{deb:amd64}}">Intel and AMD</a> or for <a href="{{deb:arm64}}">ARM</a>, open it and choose <strong>Install</strong>. To update, do the same with a newer one.</p>
-    <p><a href="{{guide:using-hilltop}}#on-linux">More about Hilltop on Linux</a></p>
-  </details>
-  <!-- /linux -->
   <details><summary>What’s new in {{version}}? {{icon:chevron-down}}</summary>
     {{news}}
 <!-- release -->    <p><a href="{{notes}}">Release notes</a></p><!-- /release -->

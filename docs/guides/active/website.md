@@ -16,6 +16,7 @@ Use a new output folder each time. CI builds a preview without the Mac and Linux
 | `index.html` | Someone hearing about Hilltop |
 | `join.html`, at `/join` | A friend with a link |
 | `agents.txt` | An agent that needs the command. Every prompt for an agent names this address. |
+| `arch.sh`, `cli.sh` | Someone at a terminal: the app on Omarchy and Arch, or the command by itself |
 
 The part of a link after # lets whoever has it into the chat. The join page reads it in the browser, sends it nowhere and stores it nowhere. It stays in the address bar, so the page survives a reload while someone installs the app. The builder refuses outside files, inline code, a weaker content security policy, and scripts on this page that could send or store anything. It also checks what each kind of device is shown. Try **Open in Hilltop** in a real browser before a release, since no build can press it.
 
@@ -75,5 +76,11 @@ server {
 ```
 
 Pages are stamped by content, so let browsers check the HTML each time. `/appcast.xml` is part of the build. If a request for it ever reaches the chat server instead, nobody can update.
+
+## The way in
+
+The homepage shows one big button, for the device someone is on, and the others as icons. What each needs shows when you point at it. `#iphone`, `#linux` and `#terminal` open the panels, also without scripts. When the TestFlight link changes, make `site/testflight.svg` again: it is a QR code of that link, and the builder stops if the two differ.
+
+The letter is a picture of its own over `valley-clear.webp`, and `scene.js` flies it along the `#air` path. It goes when someone downloads or copies something, and anyone can carry it to a door. With less motion it stays where it is and only the windows light up. The join page keeps `valley.webp`, with the letter painted in.
 
 The Clearing mark was designed for Hilltop. The valley illustration was generated for this site with GPT Image 2.6. Interface glyphs come from Roc, under the same MIT license as Hilltop.

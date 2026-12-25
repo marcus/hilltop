@@ -53,7 +53,13 @@ function add(name, bytes, file = name) {
   const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 12)
   assets.set(name, { bytes, file, path: file + '?v=' + hash })
 }
-const shared = ['icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'favicon.ico', 'valley.webp', 'site.css', 'home.js', 'join.js', 'preview.png', 'join-light.webp', 'join-dark.webp']
+// The code people point an iPhone at is a picture, so it has to be made again when the link changes.
+const code = String(source('testflight.svg')).trim()
+if (testflight && !code.includes(`data-opens="${testflight}"`)) {
+  console.error('site/testflight.svg is a code for another link. Make it again for ' + testflight)
+  process.exit(1)
+}
+const shared = ['icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'favicon.ico', 'valley.webp', 'valley-clear.webp', 'letter.webp', 'site.css', 'home.js', 'scene.js', 'join.js', 'preview.png', 'join-light.webp', 'join-dark.webp']
 for (const name of shared) add(name, source(name))
 assert(!/border-(left|inline-start)\s*:/.test(String(source('site.css'))), 'Use spacing instead of accent stripes')
 const forLinux = released && linux !== ''
@@ -82,6 +88,7 @@ const render = (text, prefix = '') => {
   if (key === 'news') return html(news)
   if (key === 'version') return version
   if (key === 'testflight') return testflight
+  if (key === 'testflight-code') return code
   if (key === 'linux') return linux
   if (key.startsWith('deb:')) return deb(key.slice(4))
   if (key === 'download') return download
@@ -91,6 +98,7 @@ const render = (text, prefix = '') => {
 })
 }
 add('arch.sh', source('arch.sh'))
+if (released) add('cli.sh', render(source('cli.sh')))
 add('manifest.json', render(source('manifest.json')))
 JSON.parse(assets.get('manifest.json').bytes)
 for (const [name, output, prefix] of [['index.html', 'index.html', ''], ['join.html', 'join/index.html', '../'], ['agents.txt', 'agents.txt', '']]) {
@@ -104,9 +112,9 @@ for (const [name, output, prefix] of [['index.html', 'index.html', ''], ['join.h
   assert.equal(/_amd64[.]deb|app for (<[^>]+>)?Linux/.test(text), forLinux, 'Linux in ' + name)
   if (name.endsWith('.html')) {
     assert.equal(text.includes('https://testflight.apple.com/'), Boolean(testflight))
-    if (testflight) assert(text.includes(`href="${testflight}"`) && text.includes('Get Hilltop on TestFlight'))
+    if (testflight) assert(text.includes(`href="${testflight}"`) && (name === 'index.html' || text.includes('Get Hilltop on TestFlight')))
     if (released && name === 'index.html') {
-      assert(text.includes('Open source (MIT) on <a href="https://github.com/marcus/hilltop">GitHub</a>'))
+      assert(text.includes('Free and <a href="https://github.com/marcus/hilltop">open source</a>') && text.includes('https://hilltop.opentangle.com/cli.sh | bash'))
       if (testflight) assert(text.includes(`data-cta="iphone" href="${testflight}"`))
     }
     for (const [, id] of text.matchAll(/(?:href="#|data-copy=")([^"]+)"/g)) assert(text.includes('id="' + id + '"'), id)

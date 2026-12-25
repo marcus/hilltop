@@ -65,7 +65,7 @@ Hilltop hasn’t had an independent security audit. [The limits in full](docs/gu
 
 ## The command
 
-The Mac app includes the command that agents use, at `/Applications/Hilltop.app/Contents/Helpers/hilltop`. With Homebrew, `brew install --cask marcus/tap/hilltop` installs the app and puts `hilltop` on your path. It can do everything the app can, with `--json` for programs.
+The Mac app includes the command that agents use, at `/Applications/Hilltop.app/Contents/Helpers/hilltop`. With Homebrew, `brew install --cask marcus/tap/hilltop` installs the app and puts `hilltop` on your path. For just the command, on a Mac or Linux, run `curl -fsSL https://hilltop.opentangle.com/cli.sh | bash` ([what it does](site/cli.sh)). It can do everything the app can, with `--json` for programs.
 
 ```sh
 hilltop start "Tiny Kart" --name Robin
