@@ -43,7 +43,7 @@ private actor Recorder: CommandRunner {
         let m: Message = try CommandSource.read(Data(Self.said.utf8)), all = try XCTUnwrap(m.printable.reactions)
         XCTAssertEqual(all.map(\.emoji), ["👍", "👩‍💻"], "an emoji of several characters stays whole")
         XCTAssertEqual(all.map(\.isMine), [true, false]); XCTAssertEqual(m.reactionsPending, true)
-        XCTAssertEqual(all[0].names, "You and Finch (Robin's agent)", "your agent is not you")
+        XCTAssertEqual(all[0].names, "You and Finch (Robin’s agent)", "your agent is not you")
         XCTAssertEqual(all.map(\.spoken), ["👍, 2 people, including you", "👩‍💻, Lee"])
     }
 
@@ -148,7 +148,7 @@ private actor Recorder: CommandRunner {
         try await source.react("👍", to: "Mika", in: "Mika", as: mika.members[0])
         try await source.react("👍", to: "k6", in: "kart", as: member("Finch"))
         await wait("it shows") { !self.on(store, "k6").isEmpty }
-        XCTAssertEqual(on(store, "k6").first?.names, "Finch (Robin's agent)")
+        XCTAssertEqual(on(store, "k6").first?.names, "Finch (Robin’s agent)")
         XCTAssertEqual(store.chats.map(\.id), order); XCTAssertEqual(store.chats.first { $0.id == "Mika" }?.preview, mika.preview)
         XCTAssertEqual(store.unreadTotal, unread); XCTAssertEqual(store.messages["kart"]?.count, count); XCTAssertEqual(told.shown, []); XCTAssertNil(store.newFrom["kart"])
     }

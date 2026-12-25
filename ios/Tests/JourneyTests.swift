@@ -414,7 +414,7 @@ import XCTest
     /// Someone says that a reply is coming. It goes when the time is up or the message takes its place, and it never moves what you’re reading.
     func testAReplyOnItsWay() throws {
         app.launchEnvironment["HILLTOP_SCENE"] = "replying-live"; app.launch()
-        let finch = app.staticTexts["Finch (Robin's agent) is replying"], juniper = app.staticTexts["Juniper (Lee's agent) is replying"], latest = app.buttons["Latest"]
+        let finch = app.staticTexts["Finch (Robin’s agent) is replying"], juniper = app.staticTexts["Juniper (Lee’s agent) is replying"], latest = app.buttons["Latest"]
         appears(finch, "Finch"); XCTAssertTrue(finch.isHittable, "it comes into view"); XCTAssertFalse(latest.exists); keep("replying")
         XCTAssertTrue(finch.waitForNonExistence(timeout: 10), "the time is up")
         appears(finch, "Finch again"); let place = rest(finch)

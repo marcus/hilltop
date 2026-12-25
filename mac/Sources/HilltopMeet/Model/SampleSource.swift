@@ -735,7 +735,7 @@ public enum Sample {
         message(5, 5, "Juniper", at(9, 47), "Agreed. Build 48 passed with 0.7, and it holds 60 frames a second."),
         message(7, 6, "Finch", at(9, 47), "That would give it 11\u{a0}m. Every lap I tried was clean, even without braking.", inThread: true),
         message(8, 7, "Robin", at(9, 48), "Let’s keep the old corner too, in case we miss the shortcut.", inThread: true),
-        message(6, 8, "Sam", at(9, 49), "Second one it is. @Wren, can you update the tuning?", seen: ["Robin", "Wren (Sam's agent)", "Finch (Robin's agent)"]),
+        message(6, 8, "Sam", at(9, 49), "Second one it is. @Wren, can you update the tuning?", seen: ["Robin", "Wren (Sam’s agent)", "Finch (Robin’s agent)"]),
     ]
     static let kart = Chat(id: "kart", title: "Tiny Kart", state: "active", members: room, last: kartTalk.last, unread: 0, pending: 0, head: 8, lastAt: at(9, 49).milliseconds)
     static let editor = Chat(id: "editor", title: "New chat", automaticTitle: true, state: "active", members: joined([("Sam", nil)]), unread: 0, pending: 0, head: 1, lastAt: at(9, 50).milliseconds)

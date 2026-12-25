@@ -413,7 +413,7 @@ import XCTest
         await settle(window)
         let all = (list.documentView?.accessibilityChildren() as? [NSAccessibilityElement] ?? []), labels = all.map { $0.accessibilityLabel() ?? $0.accessibilityValue() as? String ?? "" }
         let message = try XCTUnwrap(labels.firstIndex { $0.contains("Lap 2 slides") }, "\(labels)")
-        XCTAssertEqual(Array(labels.dropFirst(message + 1).prefix(2)), ["👍, 2 people, including you", "🎉, Finch (Robin's agent)"], "\(labels)")
+        XCTAssertEqual(Array(labels.dropFirst(message + 1).prefix(2)), ["👍, 2 people, including you", "🎉, Finch (Robin’s agent)"], "\(labels)")
         let thumb = try XCTUnwrap(all.first { $0.accessibilityLabel()?.hasPrefix("👍") == true })
         XCTAssertEqual(thumb.accessibilityRole(), .button); XCTAssertEqual(thumb.accessibilityHelp(), "Robin and You")
         XCTAssertTrue(thumb.accessibilityPerformPress())
