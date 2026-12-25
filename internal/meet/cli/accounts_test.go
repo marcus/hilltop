@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/marcus/hilltop/internal/meet/client"
 	"github.com/marcus/hilltop/internal/meet/server"
@@ -126,9 +127,9 @@ func TestAccountsCLIFlowAndSecretSafety(t *testing.T) {
 		joinDone <- o
 	}()
 
-	// Wait briefly until pair status reports requested.
+	// Wait for pair status to report requested, however busy the machine is.
 	var st client.PairingStatusView
-	for range 50 {
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
 		code, out, _ = runCLI(t, p1, "", "pair", "status", sess.ID, "--json")
 		if code == 0 {
 			json.Unmarshal([]byte(out), &st)
