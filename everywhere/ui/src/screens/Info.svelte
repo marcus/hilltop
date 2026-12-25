@@ -96,7 +96,7 @@
     {#if links.length}
       <h3 class="head">Open invitations</h3>
       {#each links as l (l.id)}
-        <div class="link"><p><b>{audience(l)}</b><span>{terms(l, store.now)}</span></p>{#if l.mine}<button class="revoke" onclick={e => revoke(e, l)} aria-label="Revoke Invitation">Revoke</button>{/if}</div>
+        <div class="open"><p><b>{audience(l)}</b><span>{terms(l, store.now)}</span></p>{#if l.mine}<button class="revoke" onclick={e => revoke(e, l)} aria-label="Revoke Invitation">Revoke</button>{/if}</div>
       {/each}
     {/if}
   </div>
@@ -130,14 +130,14 @@
   /* What goes under the choices fades out, and isn't cut. */
   .people::before, .people::after { content: ''; position: sticky; z-index: 1; flex: none; height: 16px; pointer-events: none; }
   .people::before { top: -16px; margin: -16px 0 -18px; background: linear-gradient(var(--panel-color), transparent); } .people::after { bottom: -16px; margin: -18px 0 -16px; background: linear-gradient(transparent, var(--panel-color)); }
-  .head + .group, .head + .link { margin-top: -4px; }
+  .head + .group, .head + .open { margin-top: -4px; }
   .member { display: flex; align-items: center; gap: 11px; } .member img { width: 36px; height: 36px; flex: none; }
   .nested { gap: 10px; } .nested img { width: 28px; height: 28px; }
   .mine { flex: none; border-radius: 50%; } .mine:hover { box-shadow: 0 0 0 2px var(--panel-color), 0 0 0 4px var(--outline); }
   .agents { position: relative; display: grid; gap: 6px; margin-top: 6px; padding-left: 32px; }
   .agents::before { content: ''; position: absolute; left: 17.25px; top: 3px; bottom: 3px; width: 1.5px; border-radius: 1px; background: var(--secondary); opacity: 0.24; }
   p { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; } b { font-weight: 500; } p span:not(.unseen) { font-size: var(--t-second); color: var(--secondary); }
-  .link { display: flex; align-items: center; gap: 8px; } .link + .link { margin-top: -6px; }
+  .open { display: flex; align-items: center; gap: 8px; } .open + .open { margin-top: -6px; }
   .revoke { flex: none; min-height: 28px; padding: 0 8px; font-size: var(--t-second); font-weight: 500; color: var(--accent); } .revoke:hover { background: var(--hover); }
   .choices { flex: none; display: grid; gap: 4px; padding: 8px 12px 16px; }
   .choice { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 4px 8px; } .choice:hover { background: var(--hover); } .choice > b { flex: 1; } .choice > i { flex: none; color: var(--secondary); }
