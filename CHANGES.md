@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- A chat you start without a connection is at the top of your chats at once, with the right time.
+
 ## 0.16.0 · December 24, 2026
 
 - **Search finds what was said.** Type in the Search field to find chats, people, messages and files by name, and press a message to go to it, however far back it is. On a Mac or an iPad with a keyboard, press ⌘F or ⌘K. It looks only on your own device. The command has `hilltop search`.

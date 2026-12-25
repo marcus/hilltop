@@ -44,7 +44,7 @@
 {/if}
 
 <style>
-  .faces { display: flex; gap: 10px; } .faces span { display: flex; align-items: center; gap: 2px; }
+  .faces { display: flex; gap: 10px; pointer-events: auto; } .faces span { display: flex; align-items: center; gap: 2px; }
   img { width: 24px; height: 24px; transition: scale var(--quick) ease-out; } .agent { width: 20px; height: 20px; } .shown { scale: 1.12; }
   .tip { position: fixed; z-index: 8; translate: -50% 0; width: max-content; max-width: 180px; padding: 9px 14px; display: grid; gap: 2px; text-align: center; overflow-wrap: anywhere; pointer-events: none; }
   b { font-weight: 600; } .tip span { font-size: var(--t-second); color: var(--secondary); }

@@ -30,12 +30,11 @@
   function key(e: KeyboardEvent) {
     if (e.isComposing) return
     const k = e.key, writing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement
-    if (e.ctrlKey && !e.altKey) {
+    if (e.ctrlKey && e.shiftKey && !e.altKey && 'ib'.includes(k.toLowerCase())) people.add(k.toLowerCase() === 'i' ? 'invite' : 'agent')
+    else if (e.ctrlKey && !e.altKey) {
       if (k === 'k') store.jumping = !store.jumping
       else if (k === 'n') people.begin()
       else if (k === 'o') store.startJoining()
-      else if (k === 'I') people.add('invite')
-      else if (k === 'B') people.add('agent')
       else if (k === 'Tab') store.move(e.shiftKey ? -1 : 1)
       else if (k === '+' || k === '=') store.resize(1)
       else if (k === '-') store.resize(-1)
