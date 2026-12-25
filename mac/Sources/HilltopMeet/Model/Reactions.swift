@@ -58,7 +58,12 @@ extension ChatStore {
         let before = reacting
         reacting = Task {
             await before?.value
-            do { replace(try await source.react(emoji, to: message.id, in: chat.id, remove: remove)) } catch {
+            reactingTo = message.id
+            do {
+                let answer = try await source.react(emoji, to: message.id, in: chat.id, remove: remove)
+                // The listener can be faster, and then its news is newer than this answer.
+                if reactingTo == message.id { replace(answer) }
+            } catch {
                 if selection == chat.id { problem = ChatProblem.of(error).message; problemThread = thread }
             }
         }

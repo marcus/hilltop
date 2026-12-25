@@ -92,7 +92,7 @@ extension ChatStore {
 
     func sendAgain(_ message: Message) {
         problem = nil
-        Task { do { insert(try await source.retry(message.id, in: message.chat)) } catch { tell(error, about: message) } }
+        Task { do { insert(answer: try await source.retry(message.id, in: message.chat)) } catch { tell(error, about: message) } }
     }
     func delete(unsent message: Message) {
         problem = nil
