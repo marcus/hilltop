@@ -62,7 +62,8 @@ import XCTest
         if let draft { store.keep.drafts["kart"] = draft }
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: MainWindow(store: store).frame(maxWidth: .infinity, maxHeight: .infinity))
+        // GitHub's Macs have Reduce Motion on.
+        window.contentView = NSHostingView(rootView: MainWindow(store: store).frame(maxWidth: .infinity, maxHeight: .infinity).environment(\._accessibilityReduceMotion, false))
         await settle(window); return (store, window, source)
     }
     /// Until nothing has moved for a while, looking each time.
