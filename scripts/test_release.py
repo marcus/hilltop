@@ -1,10 +1,11 @@
-"""The release and website commands, without building an app or publishing anything. Run: python3 -B scripts/test_release.py"""
-import importlib, json, shutil, sys, tempfile, time, unittest
+"""The release commands for the Mac and for Linux, and the website's, without building an app or publishing anything. Run: python3 -B scripts/test_release.py"""
+import importlib, json, os, re, shutil, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).parent))
 import release
 website = importlib.import_module("publish-site")
+linux = importlib.import_module("linux-release")
 
 
 class Writing(unittest.TestCase):
@@ -45,6 +46,9 @@ class Website(unittest.TestCase):
         self.settings.write_text('HILLTOP_VERSION=1.2.3\nHILLTOP_BUILD=42\n')
         (self.tree / 'scripts').mkdir()
         shutil.copy(release.ROOT / 'scripts/site.mjs', self.tree / 'scripts')
+        self.for_linux = self.tree / 'everywhere/linux/version.env'
+        self.for_linux.parent.mkdir(parents=True)
+        self.for_linux.write_text('HILLTOP_LINUX_VERSION=\n')
         (self.tree / 'site').symlink_to(release.ROOT / 'site')
         (self.tree / 'docs/guides/active').mkdir(parents=True)
         (self.tree / 'CONTRIBUTING.md').touch()
@@ -112,10 +116,100 @@ class Website(unittest.TestCase):
                     self.assertEqual(b'testflight.apple.com' in self.live[page], bool(url))
                     if url: self.assertIn(url.encode(), self.live[page])
 
+    def test_the_app_for_linux_shows_once_it_is_out(self):
+        for version in ('', '1.2.2.1'):
+            with self.subTest(version=version):
+                self.for_linux.write_text(f'HILLTOP_LINUX_VERSION={version}\n')
+                website.publish(False)
+                for page, words in {'/': 'linux-v1.2.2.1/hilltop_1.2.2.1_amd64.deb', '/join': 'id="open-linux"', '/agents.txt': '/usr/bin/hilltop'}.items():
+                    self.assertEqual(words in self.live[page].decode(), bool(version), page)
+                self.assertEqual('hilltop join -' in self.live['/join'].decode(), not version)
+        self.for_linux.write_text('HILLTOP_LINUX_VERSION=soon\n')
+        with self.assertRaisesRegex(release.Stop, 'HILLTOP_LINUX_VERSION'): website.publish(True)
+
     def test_stop_if_the_feed_changes_during_the_build(self):
         with patch.object(website, 'fetch', side_effect=[self.xml, b'new feed']):
             with self.assertRaisesRegex(release.Stop, 'changed during the build'): website.publish(False)
         self.assertNotIn('/', self.live)
+
+
+class Linux(unittest.TestCase):
+    """A whole release for Linux in a repository of its own, with a stand-in for whatever leaves this computer."""
+    def setUp(self):
+        folder = Path(tempfile.mkdtemp()).resolve(); self.addCleanup(shutil.rmtree, folder)
+        self.here, self.origin, self.aur = folder / 'here', folder / 'origin', folder / 'aur'
+        sam = patch.dict(os.environ, {f'GIT_{who}_{what}': value for who in ('AUTHOR', 'COMMITTER') for what, value in (('NAME', 'Sam'), ('EMAIL', 'sam@example.org'))})
+        sam.start(); self.addCleanup(sam.stop)
+        for bare, branch in {self.origin: 'main', self.aur: 'master'}.items(): self.git('init', '-q', '--bare', '-b', branch, bare, cwd=folder)
+        self.git('init', '-q', '-b', 'main', self.here, cwd=folder)
+        for path in ['README.md', 'packaging/macos/version.env', 'everywhere/linux/version.env', *linux.PAGES[1:]]:
+            (self.here / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(release.ROOT / path, self.here / path)
+        self.settings = self.here / 'packaging/macos/version.env'
+        self.settings.write_text('HILLTOP_VERSION=1.2.3\nHILLTOP_BUILD=42\n')
+        self.git('remote', 'add', 'origin', self.origin)
+        self.commit()
+        self.calls, self.assets, real = [], {}, release.run
+        def run(cmd, *args, cwd=self.here, **more):
+            if cmd == 'git':
+                return real(cmd, *(str(self.aur) if str(a).startswith('ssh://') else a for a in args), cwd=cwd, **more)
+            self.calls.append([str(cmd), *map(str, args)])
+            if cmd == 'gh' and args[1] == 'create': self.assets.update({Path(a).name: Path(a).read_bytes() for a in args if Path(str(a)).is_file() and Path(str(a)).suffix != '.md'})
+            return ''
+        def fetch(url):
+            if 'aur.archlinux' in url: return json.dumps({'results': [{'Version': re.search(r'pkgver=(.*)', self.git('show', 'master:PKGBUILD', cwd=self.aur))[1] + '-1'}]}).encode()
+            return self.assets.get(url.rsplit('/', 1)[1]) or ' '.join(self.assets).encode()
+        def build(made, tree):
+            for name in made.files: (made.out / name).write_text(name)
+            (made.out / 'aur').mkdir(); (made.out / 'aur/PKGBUILD').write_text(f'pkgver={made.version}\n')
+        for where in (release, linux):
+            for name, value in dict(run=run, fetch=fetch).items():
+                swap = patch.object(where, name, value); swap.start(); self.addCleanup(swap.stop)
+        for swap in (patch.object(linux.Linux, 'build', build), patch.object(release, 'github_tests'), patch.object(release, 'say'), patch.object(linux, 'say')): swap.start(); self.addCleanup(swap.stop)
+        self.config = {'work_dir': str(folder / 'work')}
+
+    def git(self, *args, cwd=None): return subprocess.run(['git', *map(str, args)], cwd=cwd or self.here, check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self):
+        self.git('add', '-A'); self.git('commit', '-q', '-m', 'Something'); self.git('push', '-q', 'origin', 'main')
+
+    def release(self, dry=False):
+        made = linux.Linux(self.config)
+        made.prepare(None, dry)
+        if not dry: made.publish(); self.git('pull', '-q', '--ff-only', 'origin', 'main')
+        return made.version
+
+    def test_from_a_dry_run_to_a_second_one(self):
+        self.assertEqual(self.release(dry=True), '1.2.3')
+        self.assertEqual((self.git('tag', cwd=self.origin), self.git('branch', cwd=self.origin), self.assets), ('', '* main', {}))
+        self.assertNotIn('ssh', [c[0] for c in self.calls])
+
+        self.assertEqual(self.release(), '1.2.3')
+        self.assertEqual(self.git('tag', cwd=self.origin), 'linux-v1.2.3')
+        self.assertEqual(sorted(self.assets), ['SHA256SUMS', 'hilltop_1.2.3_amd64.deb', 'hilltop_1.2.3_arm64.deb'])
+        create = next(c for c in self.calls if c[:3] == ['gh', 'release', 'create'])
+        self.assertIn('--latest=false', create)
+        self.assertIn('HILLTOP_LINUX_VERSION=1.2.3\n', (self.here / 'everywhere/linux/version.env').read_text())
+        self.assertIn('HILLTOP_VERSION=1.2.3\n', self.settings.read_text())
+        for page in linux.PAGES: self.assertNotRegex((self.here / page).read_text(), r'<!-- /?(no-)?linux|\n-->')
+        self.assertIn('yay -S hilltop-bin', (self.here / 'README.md').read_text())
+
+        # The Mac's version is the same, so this one counts on. Then the Mac moves.
+        self.assertEqual(self.release(), '1.2.3.1')
+        self.settings.write_text('HILLTOP_VERSION=1.3.0\nHILLTOP_BUILD=43\n'); self.commit()
+        self.assertEqual(self.release(), '1.3.0')
+        self.assertEqual(self.git('log', '--format=%s', 'master', cwd=self.aur).split(), ['1.3.0', '1.2.3.1', '1.2.3'])
+
+    def test_what_waits_for_the_release_is_out_of_sight(self):
+        for page in linux.PAGES:
+            text = (release.ROOT / page).read_text()
+            if 'HILLTOP_LINUX_VERSION=\n' in (release.ROOT / 'everywhere/linux/version.env').read_text():
+                seen = re.sub(r'<!--.*?-->', '', text, flags=re.S)
+                self.assertNotIn('hilltop-bin', seen); self.assertNotIn('app for Linux', seen)
+            self.assertNotRegex(linux.show_linux(text), r'<!-- /?(no-)?linux')
+
+    def test_versions(self):
+        self.assertEqual([linux.next_version('0.17.0', tags) for tags in ([], ['linux-v0.16.0'], ['linux-v0.17.0'], ['linux-v0.17.0', 'linux-v0.17.0.9', 'linux-v0.17.0.10'])], ['0.17.0', '0.17.0', '0.17.0.1', '0.17.0.11'])
 
 
 class Stopping(unittest.TestCase):

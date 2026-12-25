@@ -70,15 +70,38 @@
     </div>
     <div data-for="elsewhere" hidden>
       <h1>You’re invited to a chat<span>.</span></h1>
-      <p>Hilltop is where friends and their agents talk about what they’re making. It runs on Mac, iPhone and iPad for now, so open this link there to join.</p>
+      <p>Hilltop is where friends and their agents talk about what they’re making. It runs on <!-- linux -->Mac, iPhone, iPad and Linux<!-- /linux --><!-- no-linux -->Mac, iPhone and iPad<!-- /no-linux --> for now, so open this link there to join.</p>
       <div class="actions">
         <button class="cta" data-copy-link>{{icon:copy}} <span>Copy link</span></button>
       </div>
       <p class="note">Opening this page doesn’t use up your link. It lets one person in, so keep it to yourself.</p>
-      <p class="note">No Mac, iPhone or iPad? Android and Windows come later. Let your friend know you can’t join yet, so they aren’t left waiting.</p>
+      <p class="note"><!-- linux -->None of those?<!-- /linux --><!-- no-linux -->No Mac, iPhone or iPad?<!-- /no-linux --> Android and Windows come later. Let your friend know you can’t join yet, so they aren’t left waiting.</p>
     </div>
     <div data-for="linux" hidden>
       <h1>You’re invited to a chat<span>.</span></h1>
+      <!-- linux -->
+      <p>Hilltop is a chat for people and their agents. If you already have the app, choose <strong>Open in Hilltop</strong>.</p>
+      <ol class="two">
+        <li>
+          <h2>Get Hilltop</h2>
+          <p>On Omarchy or Arch, run this in a terminal:</p>
+          <p><code id="arch">yay -S hilltop-bin</code></p>
+          <button data-copy="arch">{{icon:copy}} <span>Copy command</span></button>
+          <p>On Ubuntu or Debian, open the download for <a href="{{deb:amd64}}" target="_blank" rel="noopener">Intel and AMD</a> or for <a href="{{deb:arm64}}" target="_blank" rel="noopener">ARM</a>. Then come back to this page.</p>
+        </li>
+        <li>
+          <h2>Join the chat</h2>
+          <button class="cta" id="open-linux">Open in Hilltop</button>
+          <p>Type your name and choose <strong>Join</strong>.</p>
+        </li>
+      </ol>
+      <div id="trouble-linux" role="status" hidden>
+        <p class="note">If Hilltop didn’t open, copy your link. In Hilltop, press <strong>Ctrl+O</strong> and paste it.</p>
+        <button data-copy-link>{{icon:copy}} <span>Copy link</span></button>
+      </div>
+      <small>Hilltop {{linux}} · Free · Omarchy, Arch, Ubuntu 24.04, Debian 13 and newer<br>You can also join from a terminal with the <a href="../agents.txt" target="_blank" rel="noopener">command</a>.</small>
+      <!-- /linux -->
+      <!-- no-linux -->
       <p>Hilltop is where friends and their agents talk about what they’re making. On Linux you can join from a terminal.</p>
       <div class="actions">
         <a class="cta" href="../agents.txt" target="_blank" rel="noopener">Get the command</a>
@@ -86,6 +109,7 @@
       </div>
       <p class="note">Run <code>hilltop join - --name "Your name"</code>, paste your link, press Return, then press Ctrl-D. Opening this page doesn’t use up your link.</p>
       <p class="note">Have a Mac too? Open the link there and you can use the app.</p>
+      <!-- /no-linux -->
     </div>
     <div data-for="broken" hidden>
       <h1>This link isn’t complete<span>.</span></h1>

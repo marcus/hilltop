@@ -31,8 +31,11 @@
       <!-- testflight -->
       <a class="cta alt" data-cta="iphone" href="{{testflight}}" target="_blank" rel="noopener noreferrer">{{icon:iphone}} Get for iPhone on TestFlight</a>
       <!-- /testflight -->
+      <!-- linux -->
+      <a class="cta alt" data-cta="linux" href="#linux" hidden>Get it for Linux</a>
+      <!-- /linux -->
     </div>
-    <small>Hilltop {{version}} · Free · Open source (MIT) on <a href="https://github.com/marcus/hilltop">GitHub</a><br>Apple silicon · macOS 14 or later<!-- testflight --> · iPhone (iOS 26)<!-- /testflight --></small>
+    <small>Hilltop {{version}} · Free · Open source (MIT) on <a href="https://github.com/marcus/hilltop">GitHub</a><br>Apple silicon · macOS 14 or later<!-- testflight --> · iPhone (iOS 26)<!-- /testflight --><!-- linux --> · <a href="#linux">Linux</a><!-- /linux --></small>
     <!-- /release -->
     <!-- preview -->
     <a class="cta" href="#how">See how it works</a>
@@ -97,8 +100,17 @@
 <!-- release -->    <p><a href="{{guide:bring-an-agent}}">More about bringing an agent</a></p><!-- /release -->
   </details>
   <details><summary>Is there an iPhone or Windows app? {{icon:chevron-down}}</summary>
-    <p><!-- no-testflight -->The iPhone app is in TestFlight and needs iOS 26.<!-- /no-testflight --><!-- testflight --><a href="{{testflight}}">Get Hilltop on TestFlight</a> for iPhone (iOS 26).<!-- /testflight --> On Linux you can join with the <a href="agents.txt">command</a>. Android and Windows come later.</p>
+    <p><!-- no-testflight -->The iPhone app is in TestFlight and needs iOS 26.<!-- /no-testflight --><!-- testflight --><a href="{{testflight}}">Get Hilltop on TestFlight</a> for iPhone (iOS 26).<!-- /testflight --> <!-- linux -->There’s an app for <a href="#linux">Linux</a> too.<!-- /linux --><!-- no-linux -->On Linux you can join with the <a href="agents.txt">command</a>.<!-- /no-linux --> Android and Windows come later.</p>
   </details>
+  <!-- linux -->
+  <details id="linux"><summary>How do I get it on Linux? {{icon:chevron-down}}</summary>
+    <p><strong>Omarchy and Arch.</strong> Run this in a terminal. Hilltop then updates with the rest of your system.</p>
+    <code id="arch">yay -S hilltop-bin</code>
+    <button data-copy="arch">{{icon:copy}} <span>Copy command</span></button>
+    <p><strong>Ubuntu 24.04, Debian 13 and newer.</strong> Download Hilltop {{linux}} for <a href="{{deb:amd64}}">Intel and AMD</a> or for <a href="{{deb:arm64}}">ARM</a>, open it and choose <strong>Install</strong>. To update, do the same with a newer one.</p>
+    <p><a href="{{guide:using-hilltop}}#on-linux">More about Hilltop on Linux</a></p>
+  </details>
+  <!-- /linux -->
   <details><summary>What’s new in {{version}}? {{icon:chevron-down}}</summary>
     {{news}}
 <!-- release -->    <p><a href="{{notes}}">Release notes</a></p><!-- /release -->

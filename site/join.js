@@ -23,28 +23,27 @@ function show() {
 show()
 addEventListener('hashchange', show)
 
-document.getElementById('open').addEventListener('click', () => {
-  // A browser doesn't say whether the app opened, so the other way in is always offered.
-  document.getElementById('trouble').hidden = false
-  location.href = 'hilltop:' + invitation()
-})
-document.getElementById('open-iphone').addEventListener('click', () => {
-  document.getElementById('trouble-iphone').hidden = false
-  location.href = 'hilltop:' + invitation()
-})
+for (const kind of ['', '-iphone', '-linux']) {
+  document.getElementById('open' + kind)?.addEventListener('click', () => {
+    // A browser doesn't say whether the app opened, so the other way in is always offered.
+    document.getElementById('trouble' + kind).hidden = false
+    location.href = 'hilltop:' + invitation()
+  })
+}
 document.getElementById('download')?.addEventListener('click', () => {
   document.getElementById('after-download').textContent =
     'Downloading. Open the download, drag Hilltop to Applications and open it. Keep this page open and come back for step 2.'
 })
 
-for (const button of document.querySelectorAll('[data-copy-link]')) {
+for (const button of document.querySelectorAll('[data-copy-link], [data-copy]')) {
   const label = button.querySelector('span'), before = label.textContent
   label.setAttribute('aria-live', 'polite')
   button.addEventListener('click', async () => {
     try {
-      await navigator.clipboard.writeText(invitation())
+      const text = button.dataset.copy ? document.getElementById(button.dataset.copy).textContent : invitation()
+      await navigator.clipboard.writeText(text)
       label.textContent = 'Copied'
-    } catch { label.textContent = 'Copy it from the address bar' }
+    } catch { label.textContent = button.dataset.copy ? 'Select it to copy it' : 'Copy it from the address bar' }
     setTimeout(() => { label.textContent = before }, 4000)
   })
 }

@@ -35,6 +35,7 @@ class Store {
   sound = $state<Sound>('system')
   /** Which one this is. A copy built from source doesn't say. */
   version = ''
+  byHand = false
   chats = $state.raw<Chat[]>([])
   /** What was said, by place: a chat, or a thread in it. So is everything else about reading and writing. */
   messages = new SvelteMap<string, Message[]>()
@@ -124,8 +125,8 @@ class Store {
   #lastDelivery = 0
 
   async begin() {
-    let { look, kept, link, front, version } = await hilltop.begin()
-    this.system = look; this.version = version
+    let { look, kept, link, front, version, byHand } = await hilltop.begin()
+    this.system = look; this.version = version; this.byHand = byHand
     const night = matchMedia('(prefers-color-scheme: dark)')
     this.systemDark = night.matches; night.addEventListener('change', e => (this.systemDark = e.matches))
     this.appearance = kept?.appearance ?? 'auto'
