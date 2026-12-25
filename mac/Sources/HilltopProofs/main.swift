@@ -200,11 +200,15 @@ import SwiftUI
     let buttons = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--beside"
     let sizes = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--text-size"
     let project = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--talk"
+    let sharing = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--share"
     let searches = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--search"
-    guard CommandLine.arguments.count == 2 || project || searches || sizes || marking || buttons || valley || people || pausing || files || threading || words || coming || emoji || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --paused | --files | --markup | --threads | --writing | --replying | --reacting | --beside | --devices | --device-link | --layout | --text-size | --talk | --search]"); exit(2) }
+    let shared = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--shared"
+    guard CommandLine.arguments.count == 2 || shared || sharing || project || searches || sizes || marking || buttons || valley || people || pausing || files || threading || words || coming || emoji || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --paused | --files | --markup | --threads | --writing | --replying | --reacting | --beside | --devices | --device-link | --layout | --text-size | --talk | --search | --share | --shared]"); exit(2) }
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
+    if sharing { try await renderSharing(to: out); exit(0) }
+    if shared { try await renderShared(to: out); exit(0) }
     if people { try await members(to: out); exit(0) }
     if groupFlag { try await grouping(to: out); exit(0) }
     if pausing { try await paused(to: out); exit(0) }

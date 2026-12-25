@@ -66,7 +66,9 @@ make mac-local
 
 Use Xcode, Go from `go.mod` and system Ruby. Sparkle is pinned to **2.11.0**. `mac/Package.resolved` pins its source, and `version.env` the checksum of its tools. The first command downloads those into a new folder and checks them. A local package has an ad hoc signature and never updates itself. It isn't for giving to others.
 
-`mac-package.sh` also accepts programs that are already built, with `--app-binary`, `--helper-binary`, `--updater-binary` and `--sparkle-framework`. It refuses anything that isn't arm64, needs a newer macOS than 14.0, links an unexpected library or contains a path from the build computer.
+The package has the share extension in `Contents/PlugIns` when `HILLTOP_SHARE` in `version.env` says `mac`. It needs no profile from Apple. Take the word out to release without it.
+
+`mac-package.sh` also accepts programs that are already built, with `--app-binary`, `--helper-binary`, `--updater-binary`, `--sparkle-framework` and, if you want it, `--share-binary`. It refuses anything that isn't arm64, needs a newer macOS than 14.0, links an unexpected library or contains a path from the build computer.
 
 Both packages build in the server from `HILLTOP_SERVER` in `version.env`. A plain `go build` has none.
 

@@ -261,6 +261,62 @@ import XCTest
         XCTAssertEqual(times("Answered from the notification"), times("Back in a minute"), "it's there once")
     }
 
+    /// A photo and a page go into a chat from their own apps, while Hilltop is closed.
+    func testSharingFromAnotherApp() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let given = ProcessInfo.processInfo.environment, springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        guard let link = given["HILLTOP_LINK"], let server = given["HILLTOP_USE_SERVER"] else { throw XCTSkip("Run this with scripts/live-check.sh") }
+        app.launchEnvironment["HILLTOP_USE_SERVER"] = server
+        app.launch()
+        tap(app.buttons["Have a link? Join a chat"])
+        let field = app.textFields["Paste your link"], name = app.textFields["Your name"], box = app.textViews["message"]
+        tap(field); field.typeText(link)
+        appears(app.staticTexts["Robin invited you to Tiny Kart"], "the invitation")
+        tap(name); name.typeText("Sam"); app.buttons["Join"].tap()
+        if springboard.alerts.firstMatch.waitForExistence(timeout: 5) { springboard.alerts.firstMatch.buttons["Allow"].tap() }
+        appears(box, "the chat")
+        app.terminate()
+
+        let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
+        photos.launch()
+        let photo = photos.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo, July 04'")).firstMatch, button = photos.buttons["Share"].firstMatch
+        // Photos opens where it was left, and that can be this photo.
+        for _ in 0..<2 where !button.waitForExistence(timeout: 3) {
+            appears(photo, "the photo"); photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            // The first time, a page about what's new covers everything. A test can't see its button.
+            if !button.waitForExistence(timeout: 5) { photos.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.925)).tap() }
+        }
+        tap(button)
+        share(photos, words: "From the photos", "share-photo")
+
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        safari.launch(); safari.open(URL(string: server)!)
+        keep("safari", of: XCUIScreen.main.screenshot())
+        let sharing = safari.buttons["Share"].firstMatch
+        // Safari shows its buttons a moment before they answer.
+        for _ in 0..<3 where !sharing.waitForExistence(timeout: 3) { tap(safari.buttons["MoreMenuButton"].firstMatch) }
+        keep("safari-menu", of: XCUIScreen.main.screenshot()); tap(sharing)
+        share(safari, words: "A page", "share-page")
+
+        app.launchEnvironment["HILLTOP_USE_SERVER"] = nil
+        app.launch()
+        if !box.waitForExistence(timeout: 3) { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tiny Kart. '")).firstMatch.tap() }
+        hears("From the photos"); hears("with the place, with the time"); hears("A page"); keep("after-sharing")
+    }
+
+    /// Picks Hilltop in the share sheet that is coming, adds words and sends. The only chat there is needs no picking.
+    private func share(_ from: XCUIApplication, words: String, _ name: String) {
+        let hilltop = from.cells.matching(NSPredicate(format: "label == 'Hilltop'")).firstMatch
+        _ = hilltop.waitForExistence(timeout: 10); keep(name + "-menu", of: XCUIScreen.main.screenshot())
+        tap(hilltop)
+        let message = from.textFields["Message"].firstMatch
+        appears(message, "the sheet"); keep(name, of: XCUIScreen.main.screenshot())
+        message.tap(); message.typeText(words); keep(name + "-words", of: XCUIScreen.main.screenshot())
+        from.buttons["Send"].tap()
+        XCTAssertTrue(message.waitForNonExistence(timeout: 10), "the sheet goes")
+    }
+
     /// Formatting shows as you type, also from the buttons above the keyboard, and goes with the message.
     func testFormattingShowsAsYouWrite() throws {
         app.launchEnvironment["HILLTOP_SCENE"] = "chat"; app.launch()
@@ -288,6 +344,22 @@ import XCTest
         app.buttons["Send"].tap()
         hears("Move the gate"); wrote("", "the box empties")
         XCTAssertTrue(bold.wait(for: \.isSelected, toEqual: false, timeout: 5), "nothing is on in an empty box"); keep("written")
+    }
+
+    /// A picture in Chat Info goes to its message, in its thread or a long way back.
+    func testGoingToWhatWasShared() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        app.launchEnvironment["HILLTOP_SCENE"] = "shared-info"; app.launch()
+        let row = app.buttons["Pictures, Files and Links"], tiles = app.buttons.matching(NSPredicate(format: "label MATCHES '^[a-z]+[.]png, .*'")), title = app.navigationBars["Pictures, Files and Links"]
+        tap(row); appears(title, "the page"); keep("shared")
+        tiles.firstMatch.tap()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5), "Chat Info goes"); appears(element("The corner on lap 115"), "its message"); appears(app.navigationBars["Thread"], "its thread"); keep("shared-thread")
+        app.navigationBars.buttons.firstMatch.tap()
+        tap(app.buttons["Chat Info"].firstMatch); appears(app.navigationBars["Chat Info"], "the front of Chat Info"); tap(row); appears(title, "the page")
+        for _ in 0..<6 { app.swipeUp(velocity: .fast) }
+        let last = tiles.element(boundBy: tiles.count - 1); appears(last, "the oldest"); last.tap()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5), "Chat Info goes"); let first = element("The corner on lap 1."); appears(first, "the first message"); XCTAssertTrue(first.isHittable); keep("shared-far")
     }
 
     /// What you send comes into view. If you scroll up while it's still going, you stay there when it has gone and when someone answers.

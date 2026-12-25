@@ -191,6 +191,33 @@ func TestSearchFindsFilesByName(t *testing.T) {
 	}
 }
 
+// One odd message, which a member with a changed client can send, leaves search
+// working for everything else: when it arrives, and when the index is made.
+func TestSearchPastAnOddMessage(t *testing.T) {
+	p := newPlace(t)
+	robin, sam, chat := p.two()
+	find := func(words string, want int) {
+		t.Helper()
+		if f, err := sam.Search(ctx, words, "", 0); err != nil || len(f.Messages) != want {
+			t.Errorf("%s: %+v, %v", words, f, err)
+		}
+	}
+	must(robin.Send(ctx, chat, "", "The banana corner", ""))
+	sam.Sync(ctx, chat)
+	find("banana", 1)
+	for _, files := range []any{[]any{"laps", 7, nil, []any{1}}, map[string]any{"a": "laps"}, "laps", 7} {
+		p.forge(robin, chat, map[string]any{"kind": "message", "text": "odd", "attachments": files})
+	}
+	must(robin.Send(ctx, chat, "", "A cherry corner", ""))
+	sam.Sync(ctx, chat)
+	find("cherry", 1)
+	find("corner", 2)
+	if err := sam.Store.Update(func(tx *sql.Tx) error { _, err := tx.Exec(`DROP TABLE said`); return err }); err != nil {
+		t.Fatal(err)
+	}
+	find("corner", 2)
+}
+
 // Whatever happens to the index, the chat opens and a message is saved. The
 // next search makes the index again.
 func TestADamagedIndexLosesNoMessage(t *testing.T) {

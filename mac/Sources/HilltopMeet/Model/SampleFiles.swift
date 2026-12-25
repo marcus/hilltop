@@ -35,6 +35,25 @@ extension Sample {
         ], Dictionary(uniqueKeysWithValues: [("corner", corner)] + zip(shots.map(\.id), three)))
     }
 
+    /// Weeks of pictures, files and links, some of them in a thread.
+    public static func plenty(_ drawings: [Drawing]) -> SampleSource {
+        let people = ["Robin", "Lee", "Finch", "Juniper", "Sam"], names = ["laps-build-48.csv", "kart-wheels.blend", "drift.lua", "Playtest notes from the second week of December.pdf", "engine.wav"]
+        var pictures: [String: Drawing] = [:]
+        let talk = (1...120).map { i -> Message in
+            let from = people[i % people.count], minute = 40 - (120 - i) * 400
+            switch i % 6 {
+            case 1:
+                let some = (0...(i % 3)).map { k in picture("d\(i)-\(k)", drawings[(i / 6 + k) % drawings.count]) }
+                for (k, p) in some.enumerated() { pictures[p.id] = drawings[(i / 6 + k) % drawings.count] }
+                return said(Int64(i), from, minute, "The corner on lap \(i).", some, in: i % 4 == 3 ? "p\(i - 1)" : nil)
+            case 3: return said(Int64(i), from, minute, "", [file("f\(i)", names[i / 6 % names.count], 48_200)])
+            case 5: return said(Int64(i), from, minute, linksTalk[i / 6 % linksTalk.count].1, [])
+            default: return said(Int64(i), from, minute, "Lap \(i) was clean.", [])
+            }
+        }
+        return source(talk, pictures)
+    }
+
     /// The same in a thread, and one that couldn't be sent.
     public static func sharingInAThread(corner: Drawing, three: [Drawing]) -> SampleSource {
         let shots = three.enumerated().map { picture("s\($0)", $1) }

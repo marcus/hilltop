@@ -102,7 +102,7 @@ struct PhoneMessage: View {
             Text(ownership).font(.secondaryText).foregroundStyle(Color(theme.secondary))
         }
     }
-    private var time: some View { Text(ChatTime.clock(message.date)).font(.detail).foregroundStyle(Color(theme.secondary)) }
+    private var time: some View { Text(message.when.joined(separator: "  ")).font(.detail).foregroundStyle(Color(theme.secondary)) }
 
     private var words: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -137,7 +137,7 @@ struct PhoneMessage: View {
         return [file.isPicture ? "Picture" : nil, file.name, why].compactMap { $0 }.joined(separator: ", ")
     }
     private var spoken: String {
-        var parts = [isMe ? "You" : message.from?.label ?? "", ChatTime.clock(message.date)]
+        var parts = [isMe ? "You" : message.from?.label ?? ""] + message.when
         if !inThread, let quoted = message.replyTo { parts += ["replying to " + (chat.replyAuthorName(for: quoted) ?? "an earlier message"), quoted.excerpt.map(MessageBlock.spoken) ?? ""] }
         parts += [MessageBlock.spoken(message.text)] + (message.files ?? []).map(spoken)
         if message.pending == true { parts.append("Waiting to send") }

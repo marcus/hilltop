@@ -326,7 +326,7 @@ private struct Line: View, Equatable {
         if message.isTalk {
             // Someone going on keeps their name, unless it is the reply under the message that started the thread.
             let chat = said.chat, apart = thread == nil ? message.replyTo != nil || before?.replies != nil : said.second
-            let continues = before.map { $0.isTalk && $0.from?.id == message.from?.id && !apart && message.at - $0.at < 300_000 } ?? false
+            let continues = before.map { $0.isTalk && $0.from?.id == message.from?.id && !apart && message.edited != true && message.at - $0.at < 300_000 } ?? false
             let canReply = thread == nil && chat.isActive && message.pos != nil
             PhoneMessage(chat: chat, message: message, now: said.today, continues: continues, icon: icon, repliesToPrevious: before?.id == message.replyTo?.id,
                          inThread: thread != nil, onOpen: canReply || thread == nil && (message.replies != nil || message.replyTo?.from != nil) ? { store.openThread(message.threadID) } : nil,

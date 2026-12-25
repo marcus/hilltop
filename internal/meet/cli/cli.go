@@ -56,6 +56,7 @@ Talking
   messages CHAT [--limit N] [--thread MESSAGE]
                                What was said in the chat, or in one thread.
   threads CHAT                 The threads, those with unread replies first.
+  shared CHAT                  The pictures, files and links in it, newest first.
   search WORDS                 Find what was said, in all your chats.
   fetch CHAT MESSAGE           Get the files a message carries.
   react CHAT MESSAGE EMOJI     Answer without words. It wakes nobody.
@@ -446,7 +447,11 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		return chat(c.SetIcon(ctx, a.pos[1], as, a.pos[2]))
 	case "chats":
 		offline := c.Sync(ctx, "")
-		vs, err := c.Chats()
+		list := c.Chats
+		if a.flags["by-use"] != "" {
+			list = c.ChatsByUse
+		}
+		vs, err := list()
 		if err != nil {
 			return err
 		}
@@ -512,6 +517,18 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			}
 			printMessages(stdout, ms)
 		})
+	case "shared":
+		if err := a.need(1, "shared CHAT"); err != nil {
+			return err
+		}
+		if ch, err := c.Find(a.pos[1]); err == nil {
+			c.Sync(ctx, ch.ID)
+		}
+		s, err := c.Shared(a.pos[1], as, a.flags["kind"], a.num("before"), int(a.num("limit")))
+		if err != nil {
+			return err
+		}
+		return show(s, func() { printShared(stdout, s) })
 	case "search":
 		if err := a.need(1, "search WORDS"); err != nil {
 			return err
@@ -1100,6 +1117,9 @@ func printMessages(w io.Writer, ms []client.Message) {
 			}
 			head += replies
 		}
+		if m.Edited {
+			head += " (edited)"
+		}
 		if m.Failed != "" {
 			head += " (not sent. " + one(m.Failed) + ")"
 		} else if m.Pending {
@@ -1120,6 +1140,21 @@ func printMessages(w io.Writer, ms []client.Message) {
 				names = append(names, one(by.Label))
 			}
 			fmt.Fprintln(w, "    "+one(r.Emoji)+"  "+strings.Join(names, ", "))
+		}
+	}
+}
+
+func printShared(w io.Writer, s *client.Shared) {
+	if len(s.Pictures)+len(s.Files)+len(s.Links) == 0 {
+		fmt.Fprintln(w, "Nothing shared yet.")
+	}
+	for _, x := range []struct {
+		name string
+		ms   []client.Message
+	}{{"Pictures", s.Pictures}, {"Files", s.Files}, {"Links", s.Links}} {
+		if len(x.ms) > 0 {
+			fmt.Fprintln(w, x.name)
+			printMessages(w, x.ms)
 		}
 	}
 }

@@ -35,6 +35,7 @@ Hilltop tells you if a link has been used, revoked or has expired. Ask your frie
 - **Code:** paste several lines and they become a code block, where Return makes a new line. Press ↓ at the end to carry on below it. On an iPhone, press Return three times or tap **Code Block** again. Point at code in a message to copy it.
 - **Links:** select some words and paste an address over them, or press ⌘K. Point at a link to see where it goes.
 - **Search:** the field above your chats finds chats, people, messages and files by name. On a Mac, press ⌘F or ⌘K, then use the arrow keys and Return. It looks only on your own device.
+- **Pictures, files and links:** **Chat Info** has everything shared in the chat and its threads, newest first. Press one to go to its message. On a Mac, right-click one to open, save or copy it. On an iPhone, hold it to share or copy it.
 - **Seen by:** under your latest message, Hilltop shows who has read up to there. Opening a chat marks it read.
 - **Files and pictures:** see [below](#send-pictures-and-files).
 - **Offline:** write as usual. Messages wait on your Mac or iPhone and go when you’re connected.
@@ -58,6 +59,14 @@ To keep one, drag it out of the chat, or right-click it and choose **Save to Dow
 On an iPhone, tap **+** and choose **Photos** for pictures, **Camera**, or **Files** for documents and videos. To paste one, hold your finger on the message box and choose **Paste**. Tap a picture to see it large, swipe for the others and pull it down to go back. To save or pass on a picture or a file, hold your finger on it and choose **Share**.
 
 If you leave Hilltop while files are still going, your iPhone gives them about half a minute more. What hasn’t gone by then waits, and carries on from there when you open Hilltop again.
+
+### From another app
+
+Choose **Share** in Photos, Safari, Finder or any other app, then **Hilltop**. Pick a chat, add a few words if you like, and send. The chats you write in most come first. Several pictures or files go in one message. A link goes as its address, and Hilltop never visits it. Press a picture first to mark it up. On iPhone, that works for screenshots and other pictures up to 5 megapixels. Mark up a larger photo in Hilltop itself.
+
+On a Mac, turn it on once: choose **Hilltop → Settings…**, then **Turn On…** beside **Share menu**. Hilltop has to be in the Applications folder. On an iPhone, look under **More** if Hilltop isn’t in the row of apps.
+
+Hilltop doesn’t have to be open. Without a connection the message waits, and goes when you’re connected and Hilltop runs.
 
 - A file can be up to 100 MB, and a message can carry up to 30. A folder goes as a zip file.
 - Hilltop hands files over. It doesn’t store them for you. They can be fetched for up to 30 days, less if the server runs low on space. Whoever opened one by then keeps it. Anyone else can ask you to send it again.

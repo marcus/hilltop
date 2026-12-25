@@ -2,8 +2,8 @@ import XCTest
 @testable import HilltopMeet
 
 @MainActor private final class Told: Notifying {
-    var shown: [Notice] = [], sent: [Answer] = [], notSent: [String?] = []
-    func sent(_ answer: Answer) { sent.append(answer) }
+    var shown: [Notice] = [], sent: [Message.ID] = [], notSent: [String?] = []
+    func sent(_ message: Message.ID) { sent.append(message) }
     func notSent(_ answer: Answer, why: String?) { notSent.append(why) }
     func ask() {}
     func show(_ notice: Notice) { shown.append(notice) }
@@ -94,10 +94,11 @@ import XCTest
         // Without a server it waits, and goes by itself.
         let port = address.split(separator: ":").last.map(String.init)!
         stopServer()
-        settled = await sam.send(answer(told.shown[0], "Or six"))
-        XCTAssertFalse(settled); XCTAssertEqual(sam.keep.answers.count, 1); XCTAssertEqual(told.sent.count, 2)
+        let late = answer(told.shown[0], "Or six")
+        settled = await sam.send(late)
+        XCTAssertFalse(settled); XCTAssertEqual(sam.keep.answers.count, 1); XCTAssertFalse(told.sent.contains(late.id))
         try startServer(port: port)
-        await wait("it goes later", seconds: 60) { told.sent.count == 3 && sam.keep.answers.isEmpty }
+        await wait("it goes later", seconds: 60) { told.sent.contains(late.id) && sam.keep.answers.isEmpty }
         await wait("Robin has that too", seconds: 60) { self.talk(robin).filter { $0.text == "Or six" }.count == 1 }
 
         await sam.leave()
@@ -192,6 +193,9 @@ import XCTest
         XCTAssertEqual(found.messages.map(\.line), ["The drift grip is 0.7"])
         XCTAssertEqual(found.messages.first?.words.filter { $0.match == true }.map(\.text), ["dri", "gri"])
         XCTAssertEqual(found.messages.first?.from.isMe, true); XCTAssertEqual(found.messages.first?.title, "Tiny Kart"); XCTAssertEqual(found.messages.first?.inChat, true)
+        try run("Robin", ["send", chat, "See https://example.org/plan"])
+        let shared = try await robin.source.shared(in: chat, .links, before: nil, limit: 60)
+        XCTAssertEqual(shared.links.map(\.text), ["See https://example.org/plan"]); XCTAssertEqual(shared.pictures + shared.files, [])
         robin.stop()
     }
 

@@ -106,8 +106,8 @@ struct MessageRow: View {
     private var names: [String] { Array(Set((message.mentions ?? []).map(\.name) + chat.members.map(\.name))) }
     private var ownership: String? { chat.members.first { $0.id == message.from?.id }?.ownership ?? (message.from?.agent == nil ? nil : "agent") }
 
-    private var spoken: String {
-        var parts = [message.from?.isMe == true ? "You" : message.from?.label ?? "", ChatTime.clock(message.date)]
+    var spoken: String {
+        var parts = [message.from?.isMe == true ? "You" : message.from?.label ?? ""] + message.when
         if let r = message.replyTo, onReply != nil {
             parts.append("replying to " + (chat.replyAuthorName(for: r) ?? "an earlier message"))
             if let excerpt = r.excerpt { parts.append(MessageBlock.spoken(excerpt)) }
@@ -119,7 +119,7 @@ struct MessageRow: View {
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
-    private var time: some View { Text(ChatTime.clock(message.date)).font(theme.type.detail) }
+    private var time: some View { Text(message.when.joined(separator: "  ")).font(theme.type.detail) }
     private var byline: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             // Your own name is blue. Same size and weight as everyone's, and easy to find while scrolling.

@@ -28,6 +28,7 @@ var boolFlags = map[string]bool{
 	"password-stdin": true,
 	"progress":       true,
 	"also-to-chat":   true,
+	"by-use":         true,
 	"publish":        true,
 	"background":     true,
 	"remove":         true,
@@ -296,9 +297,11 @@ not allowed.`,
 Set your usual icon across chats, or set the icon for one chat or agent.`,
 	},
 	"chats": {
-		help: `Usage: PROG chats [--local] [--json]
+		flags: []string{"by-use"},
+		help: `Usage: PROG chats [--by-use] [--local] [--json]
 
-List your chats with unread counts.`,
+List your chats with unread counts. --by-use puts the ones you wrote in most
+over the last 30 days first.`,
 	},
 	"chat": {
 		help: `Usage: PROG chat CHAT [--local] [--json]
@@ -323,6 +326,17 @@ position, such as one that search found.`,
 		help: `Usage: PROG threads CHAT [--limit N] [--as AGENT]
 
 List threads in a chat, with unread threads first.`,
+	},
+	"shared": {
+		flags: []string{"kind", "before", "limit"},
+		help: `Usage: PROG shared CHAT [--kind pictures|files|links] [--before POS] [--limit N] [--as AGENT]
+
+List the messages in a chat and its threads that have pictures, other files or
+links, newest first. A link counts if the message says it now, after any edits.
+Hilltop never visits one.
+  --kind KIND   Only pictures, files or links.
+  --before POS  Only messages before this position, to read on.
+  --limit N     At most this many of each kind (default 50).`,
 	},
 	"search": {
 		flags: []string{"limit"},

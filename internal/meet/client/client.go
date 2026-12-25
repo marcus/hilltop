@@ -104,7 +104,7 @@ type Body struct {
 }
 
 // kinds are the posts this version knows.
-var kinds = []string{"message", "title", "agent", "pause", "react"}
+var kinds = []string{"message", "title", "agent", "pause", "react", "edit"}
 
 // kindsSQL lists them for a statement.
 var kindsSQL = `('` + strings.Join(kinds, `','`) + `')`

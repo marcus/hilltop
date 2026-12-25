@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- macOS runs a share extension only inside a sandbox. -->
+  <key>com.apple.security.app-sandbox</key><true/>
+  <!-- To send what was shared. -->
+  <key>com.apple.security.network.client</key><true/>
+  <!-- Your chats are in this folder, and the app and the command that share them have no sandbox. The extension reads the list of chats there and
+       leaves the message there, so that it's kept when there is no network. That one folder, and nothing wider. -->
+  <key>com.apple.security.temporary-exception.files.home-relative-path.read-write</key>
+  <array><string>/.local/share/hilltop/</string></array>
+</dict>
+</plist>

@@ -6,11 +6,12 @@ source "$root/packaging/macos/version.env"
 fail() { echo "mac-package: $*" >&2; exit 2; }
 usage() {
     cat <<'HELP'
-usage: mac-package.sh local|release [--output DIR] [--app-binary FILE --helper-binary FILE --updater-binary FILE --sparkle-framework DIR]
+usage: mac-package.sh local|release [--output DIR] [--app-binary FILE --helper-binary FILE --updater-binary FILE --sparkle-framework DIR [--share-binary FILE]]
 local: ad hoc signature, private local testing only, never publishable.
 release: Developer ID signing, notarization, staple and Gatekeeper checks.
 Release requires externally supplied SIGN_IDENTITY and NOTARY_PROFILE.
 VERSION and BUILD_NUMBER override the defaults from packaging/macos/version.env.
+HILLTOP_SHARE in version.env says whether it's in the Share menu. Programs that are already built are, with --share-binary.
 Output directory must not exist. Final stdout is JSON; build diagnostics use stderr.
 HELP
 }
@@ -18,7 +19,7 @@ HELP
 mode=${1:-}; [[ $# -gt 0 ]] && shift
 case "$mode" in local|release) ;; *) usage >&2; exit 2 ;; esac
 output="$root/dist/mac-$mode"
-app_binary= helper_binary= updater_binary= sparkle_framework=
+app_binary= helper_binary= updater_binary= sparkle_framework= share_binary=
 while [[ $# -gt 0 ]]; do
     [[ $# -ge 2 ]] || fail "missing value for $1"
     case "$1" in
@@ -26,6 +27,7 @@ while [[ $# -gt 0 ]]; do
         --app-binary) app_binary=$2 ;;
         --helper-binary) helper_binary=$2 ;;
         --updater-binary) updater_binary=$2 ;;
+        --share-binary) share_binary=$2 ;;
         --sparkle-framework) sparkle_framework=$2 ;;
         *) fail "unknown option $1" ;;
     esac
@@ -37,6 +39,7 @@ version=${VERSION:-$HILLTOP_VERSION}; build=${BUILD_NUMBER:-$HILLTOP_BUILD}
 [[ "$(uname -s)" == Darwin ]] || fail 'macOS is required'
 if [[ -n "$app_binary" || -n "$helper_binary" ]]; then
     [[ -f "$app_binary" && -x "$app_binary" && -f "$helper_binary" && -x "$helper_binary" && -x "$updater_binary" && -d "$sparkle_framework" ]] || fail 'provide all three executable inputs and the matching Sparkle framework'
+    [[ -z "$share_binary" || -x "$share_binary" ]] || fail 'the share extension program is missing'
 fi
 sign=(--force --sign -)
 if [[ "$mode" == release ]]; then
@@ -60,14 +63,18 @@ server="-X github.com/marcus/hilltop/internal/meet/client.DefaultServer=$HILLTOP
 if [[ -z "$app_binary" ]]; then
     [[ -f "$root/mac/Package.swift" ]] || fail 'missing mac/Package.swift'
     export MACOSX_DEPLOYMENT_TARGET=14.0
-    opts=(--package-path "$root/mac" --scratch-path "$root/mac/.build/packaging" -c release -debug-info-format none --arch arm64 --jobs 2 --product Hilltop
+    opts=(--package-path "$root/mac" --scratch-path "$root/mac/.build/packaging" -c release -debug-info-format none --arch arm64 --jobs 2
         -Xswiftc -debug-prefix-map -Xswiftc "$root=/source"
         -Xswiftc -file-prefix-map -Xswiftc "$root=/source")
     export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
     # Swift Build can stamp the deployment target as the SDK, putting AppKit
     # in compatibility mode even on Macs that support Liquid Glass.
     opts+=(-Xlinker -platform_version -Xlinker macos -Xlinker "$MACOSX_DEPLOYMENT_TARGET" -Xlinker "$(xcrun --sdk macosx --show-sdk-version)")
-    swift build --disable-keychain --disable-netrc "${opts[@]}" >&2
+    swift build --disable-keychain --disable-netrc "${opts[@]}" --product Hilltop >&2
+    if [[ " $HILLTOP_SHARE " == *' mac '* ]]; then
+        swift build --disable-keychain --disable-netrc "${opts[@]}" --product HilltopShare >&2
+        share_binary="$(swift build --disable-keychain --disable-netrc "${opts[@]}" --show-bin-path)/HilltopShare"
+    fi
     swift build --disable-keychain --disable-netrc --package-path "$root/mac" --scratch-path "$root/mac/.build/packaging" -c release -debug-info-format none --arch arm64 --jobs 2 --product HilltopUpdate \
         -Xswiftc -debug-prefix-map -Xswiftc "$root=/source" -Xswiftc -file-prefix-map -Xswiftc "$root=/source" >&2
     bindir=$(swift build --disable-keychain --disable-netrc "${opts[@]}" --show-bin-path)
@@ -86,13 +93,21 @@ mkdir -p "$contents/MacOS" "$contents/Helpers" "$contents/Resources" "$contents/
 install -m 755 "$app_binary" "$contents/MacOS/Hilltop"
 install -m 755 "$helper_binary" "$contents/Helpers/hilltop"
 install -m 755 "$updater_binary" "$contents/MacOS/HilltopUpdate"
+programs=(MacOS/Hilltop MacOS/HilltopUpdate Helpers/hilltop)
+share_plist=
+"$root/scripts/mac-icon.sh" "$work/icon" >/dev/null
+if [[ -n "$share_binary" ]]; then
+    share_plist=$("$root/scripts/mac-share.sh" --binary "$share_binary" --app "$app" --version "$version" --build "$build" --icon "$work/icon/Hilltop.icns")
+    mv "$share_plist" "$work/share.entitlements"; share_plist="$work/share.entitlements"
+    programs+=(PlugIns/HilltopShare.appex/Contents/MacOS/HilltopShare)
+fi
 [[ $(plutil -extract CFBundleShortVersionString raw "$sparkle_framework/Resources/Info.plist") == "$SPARKLE_VERSION" ]] || fail 'Sparkle framework version mismatch'
 # The caller must use the checksum-verified upstream distribution, including for prebuilt products.
 "$root/scripts/mac-verify-sparkle.sh" "$sparkle_framework" >&2
 ditto "$sparkle_framework" "$contents/Frameworks/Sparkle.framework"
 cp "$root/packaging/macos/Sparkle-LICENSE" "$contents/Resources/Sparkle-LICENSE"
 # Copy only reviewed products and the pinned framework, never a build tree or private state.
-for binary in "$contents/MacOS/Hilltop" "$contents/MacOS/HilltopUpdate" "$contents/Helpers/hilltop"; do
+for binary in "${programs[@]/#/$contents/}"; do
     [[ "$(lipo -archs "$binary")" == arm64 ]] || fail 'all executables must be macOS arm64 only'
     otool -l "$binary" | awk '
       /LC_BUILD_VERSION/ { active=1 }
@@ -124,7 +139,6 @@ if [[ -n ${SPARKLE_PUBLIC_KEY:-} ]]; then
 fi
 if [[ "$mode" == release ]]; then plutil -replace HilltopUpdatesEnabled -bool true "$contents/Info.plist"; fi
 plutil -lint "$contents/Info.plist" >&2
-"$root/scripts/mac-icon.sh" "$work/icon" >/dev/null
 cp "$root/mac/Sources/HilltopMeet/Sounds/"hilltop-*.caf "$contents/Resources/"
 cp "$work/icon/Hilltop.icns" "$root/mac/Sources/HilltopMeet/Art/"{valley,sky}-{day,night}.webp "$contents/Resources/"
 entitlements_plist=
@@ -171,6 +185,7 @@ done < <(find "$contents/Frameworks" -type f -print0)
 while IFS= read -r -d '' nested; do codesign "${sign[@]}" "$nested" >&2; done < <(find "$contents/Frameworks" -depth -type d \( -name '*.xpc' -o -name '*.app' -o -name '*.framework' \) -print0)
 codesign "${sign[@]}" "$contents/MacOS/HilltopUpdate" >&2
 codesign "${sign[@]}" --identifier com.opentangle.Hilltop.helper "$contents/Helpers/hilltop" >&2
+[[ -z "$share_plist" ]] || codesign "${sign[@]}" --entitlements "$share_plist" "$contents/PlugIns/HilltopShare.appex" >&2
 if [[ -n "$entitlements_plist" ]]; then
     codesign "${sign[@]}" --entitlements "$entitlements_plist" "$app" >&2
 else
@@ -196,7 +211,7 @@ archive="$work/ready/$stem.zip"
 ditto -c -k --norsrc --keepParent "$app" "$archive"
 ditto -x -k "$archive" "$work/unpacked"
 unpacked="$work/unpacked/Hilltop.app/Contents"
-for executable in "$unpacked/MacOS/Hilltop" "$unpacked/MacOS/HilltopUpdate" "$unpacked/Helpers/hilltop"; do
+for executable in "${programs[@]/#/$unpacked/}"; do
     [[ $(stat -f '%Lp' "$executable") == 755 ]] || fail 'archive executable permissions changed'
 done
 [[ $(stat -f '%Lp' "$unpacked/_CodeSignature/CodeResources") == 644 ]] || fail 'signature must be readable'

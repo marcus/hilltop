@@ -37,7 +37,7 @@ Open the link from a second profile with `HILLTOP_HOME=/tmp/sam bin/hilltop join
  "unread":2,"pending":0,"head":14,"last_at":1797622469460,"changed":31,"offline":false}
 ```
 
-`head` is the position of the newest entry, not counting reactions after it.
+`head` is the position of the newest entry, not counting reactions and edits after it.
 
 When `automatic_title` is true, `title` shows the other members’ names or “New chat” while you’re alone. It changes as members come and go. Use the ID in commands. Only a title someone chose goes in a link. For an unnamed chat, `look` returns an empty `title` and text like “Robin invited you to a chat”.
 
@@ -45,7 +45,7 @@ When `automatic_title` is true, `title` shows the other members’ names or “N
 
 `changed` goes up whenever the chat changes. When two summaries cross, the one with the lower number is older.
 
-`pinned_at` is when the chat was pinned and `marked_unread` is true after `unread`. Each is left out otherwise. Both belong to this profile and are never sent. `chats` lists pinned chats first, in the order they were pinned.
+`pinned_at` is when the chat was pinned and `marked_unread` is true after `unread`. Each is left out otherwise. Both belong to this profile and are never sent. `chats` lists pinned chats first, in the order they were pinned. `chats --by-use` puts the ones you wrote in most over the last 30 days first, for picking where something goes.
 
 `agents_paused` is true while agents are paused in the chat, and left out otherwise. `pause CHAT` and `resume CHAT` change it for everyone and return the Chat. Saying what is already so changes nothing.
 
@@ -73,7 +73,7 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 ```json
 {"id":"…","chat":"…","pos":12,"at":1797622469460,"kind":"message",
  "from":{"seat":"…","agent":"","name":"Sam","label":"Sam","icon":"bird-2","mine":false},
- "text":"…","mentions":[Author],"reply_to":{"id":"…","from":"Robin","seat":"…","agent":"","excerpt":"…"},
+ "text":"…","edited":true,"mentions":[Author],"reply_to":{"id":"…","from":"Robin","seat":"…","agent":"","excerpt":"…"},
  "thread":"…","in_chat":true,"replies":{"count":3,"last_at":1797622510022,"from":[Author],"unread":2,"read_to":15},
  "pending":false,"failed":"","seen_by":["Robin"],"seen_by_refs":[{"seat":"…"}],
  "reactions":[{"emoji":"👍","by":[Author],"mine":true}],"reactions_pending":false,
@@ -87,6 +87,8 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 `replies` is on a thread’s first message, in `messages` and `threads`, in a `reacted` event and in what `react` returns. `from` has up to three authors, the latest first. `failed` counts replies from this computer that could not be sent, which `count` leaves out. `unread` counts what this member hasn’t read, when the thread is theirs. `read_to` is the position before the first of those. For someone who can’t see a thread’s first message, the first reply they can see takes its place and is `in_chat`. [Threads](../../plans/active/threads.md) explains the rules.
 
 `kind` is `message`, `joined`, `left`, `removed`, `title`, `agent`, `pause`, `unknown` or `unverified`. Every kind has `text` ready to show, such as "Lee joined, invited by Sam", "Robin paused agents" or "Update Hilltop to see this". A message waiting to be sent has `pending` and no `pos`. `failed` says why one could not be sent. `retry` tries again and `take-back` drops it.
+
+`edited` is true when the writer has changed the words since, and left out otherwise. `text` and `mentions` are the latest, also in `reply_to.excerpt`, `last`, wakes and `search`. An edit isn’t in `messages` or `catch-up` by itself, is never unread and wakes nobody. `listen` gives a `reacted` event.
 
 `reactions` are the emoji on a message, the first put there first, and is left out when there are none. `by` has who, as in `from`, also those who have left. `mine` is true when the member asking is one of them: the one named with `--as`, or the person. A person and their agent react apart, so `mine` inside `by` only says that it was someone on this computer. `reactions_pending` is true while a reaction put on or taken off here is waiting to be sent, and left out otherwise. See [Reacting](#reacting).
 
@@ -108,6 +110,8 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 **Catch-up:** `{"chat","title","as","messages":[Message],"more":false,"read_to":14}`, with `agents_paused` as in a Chat.
 
 **Profile** (`name` and `icon ICON`): `{"name","icon","server"}`, any of which may be empty. `icon` is the person's usual one. `name NAME` changes the name in every chat this person is in. `icon ICON` does the same wherever nobody else has that icon. `start` and `join` use both unless told otherwise.
+
+**Shared** (`shared`): `{"pictures":[Message],"files":[Message],"links":[Message]}`.
 
 **Found** (`search`):
 
@@ -149,7 +153,7 @@ An app draws a picture from `fetch CHAT MESSAGE FILE --preview small`, never fro
 |---|---|
 | `ready` | Attached. Load what you show now, then apply the events that follow. Sent once. |
 | `message` | `{chat, message}`. An entry arrived or was sent. Apply by `id`. |
-| `reacted` | `{chat, message}`. The reactions to a message changed. `message` is the whole message as it is now, `replies` included, the same as `messages` gives it. Replace it by `id` where it’s shown. A field that’s left out is empty, so without `reactions` it has none. It can be an old one, so don’t add it where it isn’t. A `changed` event follows. |
+| `reacted` | `{chat, message}`. The reactions to a message changed, or its words did. `message` is the whole message as it is now, `replies` included, the same as `messages` gives it. Replace it by `id` where it’s shown. A field that’s left out is empty, so without `reactions` it has none. It can be an old one, so don’t add it where it isn’t. A `changed` event follows. |
 | `changed` | `{chat, view}`. Anything else about a chat changed. `view` is its new Chat. |
 | `progress` | `{chat, progress:{message, file, done, total}}`. How much of a file has gone, at most ten times a second. |
 | `connection` | `{server, online}`. The first result for each server is always sent, then every change. |
@@ -170,6 +174,12 @@ A message has to have every word, or words that begin with them, so `dri gri` fi
 `words` is one line around the first match, without formatting signs. Joined together its parts are that line, and those with `match` are what was found. `files` are the names of the files that matched, if any did. `in_chat` is false for a reply that shows only in `thread`. `more` says there are older ones.
 
 The profile holds an index of which words are in which message. The first search makes it, and each later one adds what has come since. If there is no room for it, the search fails with `no_search` and everything else goes on. A damaged one is made again.
+
+## What was shared
+
+`shared CHAT` lists the messages in a chat and its threads that have pictures, other files or links, newest first. A message with more than one of those is in each list. `--kind pictures`, `files` or `links` asks for one. `--limit` is how many messages of each kind, 50 unless you say otherwise. If there are that many, ask for the ones before the last with `--kind` and `--before POS`.
+
+`links` has every message that says something like a web address now, after any edits. Hilltop never visits a link to find out more.
 
 ## Reacting
 

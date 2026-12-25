@@ -31,15 +31,15 @@ struct PhoneInfo: View {
                     if chat.isActive { name }
                     members
                     if !links.isEmpty { invitations }
-                    if chat.isActive {
-                        if chat.canPauseAgents || store.permission != nil {
-                            VStack(alignment: .leading, spacing: 8) {
-                                if chat.canPauseAgents { pause }
-                                if store.permission != nil { notifications }
-                            }
+                    let choices = chat.isActive && (chat.canPauseAgents || store.permission != nil)
+                    if choices || store.shared[chat.id]?.kinds.isEmpty == false {
+                        VStack(alignment: .leading, spacing: 8) {
+                            SharedRow(store: store, chat: chat)
+                            if chat.isActive, chat.canPauseAgents { pause }
+                            if chat.isActive, store.permission != nil { notifications }
                         }
-                        leave
                     }
+                    if chat.isActive { leave }
                 }
                 .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             }
@@ -47,6 +47,11 @@ struct PhoneInfo: View {
             .background(Color(theme.page)).modifier(SolidEdges(page: Color(theme.page)))
             .navigationTitle("Chat Info").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close Chat Info", systemImage: "xmark", role: .close) { dismiss() }.tint(Color(theme.ink)) } }
+            .navigationDestination(isPresented: Binding { store.sharedPage != nil } set: { if !$0 { store.sharedPage = nil } }) {
+                SharedInChat(store: store, chat: chat)
+                    .background(Color(theme.page)).modifier(SolidEdges(page: Color(theme.page)))
+                    .navigationTitle(store.shared[chat.id]?.title ?? "").navigationBarTitleDisplayMode(.inline)
+            }
             .navigationDestination(for: Page.self) { _ in
                 IconGrid(current: chat.me?.icon, taken: Set(chat.others.compactMap(\.icon))) { icon in Task { await store.setIcon(icon) } }
             }

@@ -32,6 +32,14 @@ On a server with [push delivery](../../plans/active/ios.md#notifications), the i
 
 The simulator and servers without push still show notifications while the app is open. For a device build, enable Push Notifications on the app and give both the app and its notification extension access to the same app group. Debug uses the APNs sandbox. TestFlight uses production.
 
+## The share sheet
+
+`ios/Share` is an extension that shows the sheet from `mac/Sources/HilltopMeet/Share`. It uses the same profile as the app, through the app group, and works while Hilltop is closed. The message is saved before the sheet goes. It then has about half a minute to send, and a notification says so if that isn't enough.
+
+iOS stops a share extension that uses more than about 120 MB, and the simulator doesn't. So a picture over 5 megapixels can't be marked up there, and one that has to be converted gets smaller. After a change to pictures, look at the extension's memory with `footprint` while you share a 48-megapixel photo. `ONLY=testSharingFromAnotherApp ios/scripts/live-check.sh` shares from Photos and Safari.
+
+## Scenes for Settings
+
 Use `HILLTOP_SCENE=settings` for the form, `settings-devices-in` for it with an account, `empty` to watch the bird or `tweet` for a still picture mid-hop.
 
 ## Check it
@@ -46,8 +54,8 @@ A build for your own team and server passes its own values to `xcodebuild`. With
 
 | Setting | |
 |---|---|
-| `HILLTOP_BUNDLE_ID` | The app's identifier. The notification extension adds `.notifications`. |
-| `HILLTOP_APP_GROUP` | The app group both share. It has to belong to your team. |
+| `HILLTOP_BUNDLE_ID` | The app's identifier. The notification extension adds `.notifications` and the share sheet `.share`. |
+| `HILLTOP_APP_GROUP` | The app group that all three share. It has to belong to your team. |
 | `HILLTOP_LINK_HOST` | The host whose links open the app. |
 | `HILLTOP_NAME` | The name under the icon. |
 | `HILLTOP_SERVER` | Where new chats start. |
@@ -75,4 +83,4 @@ These stay out of the repository, under `iphone` in `~/.config/hilltop/release.j
 | `credentials` | Optional. A command that runs another with `APP_STORE_CONNECT_KEY_ID` and `APP_STORE_CONNECT_ISSUER_ID` set. |
 | `lock` | A file that keeps two releases on one Mac from running at once. |
 
-It uses **Hilltop App Store** for the app and **Hilltop Notifications App Store** for the extension. It creates missing profiles and replaces invalid ones. `--dry-run` does that too, because it signs the same way. It never touches a certificate, a key or another app's profile.
+It uses **Hilltop App Store** for the app, **Hilltop Notifications App Store** for its notifications and **Hilltop Share App Store** for the share sheet. Each identifier needs the app group chosen by hand on Apple's site, and the script says so when it isn't. To leave the share sheet out, take `iphone` out of `HILLTOP_SHARE` in `packaging/macos/version.env`. It creates missing profiles and replaces invalid ones. `--dry-run` does that too, because it signs the same way. It never touches a certificate, a key or another app's profile.

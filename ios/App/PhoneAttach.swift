@@ -56,13 +56,6 @@ struct AddFiles: View {
 
 /// Things that take a moment to get here. Each starts on its way at once, and they are added in the order they were chosen.
 enum PickedFiles {
-    /// A folder of its own, so a file keeps its name.
-    static func folder() throws -> URL {
-        let folder = FileShelf.arriving.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
-    }
-
     private static func coming(orElse problem: String, _ arrive: @escaping @Sendable () async throws -> URL?) -> Incoming {
         let coming = Task.detached(priority: .userInitiated) {
             do { if let url = try await arrive() { return url } } catch {}
@@ -81,20 +74,13 @@ enum PickedFiles {
         static var transferRepresentation: some TransferRepresentation {
             FileRepresentation(importedContentType: .image) { try take($0) }
         }
-        private static func take(_ received: ReceivedTransferredFile) throws -> Chosen { Chosen(url: try keep(received.file, as: received.file.lastPathComponent)) }
-    }
-
-    /// What the system hands over is gone again a moment later.
-    static func keep(_ file: URL, as name: String) throws -> URL {
-        let folder = try folder(), url = folder.appendingPathComponent(name)
-        do { try FileManager.default.copyItem(at: file, to: url) } catch { try? FileManager.default.removeItem(at: folder); throw error }
-        return url
+        private static func take(_ received: ReceivedTransferredFile) throws -> Chosen { Chosen(url: try Landing.keep(received.file, as: received.file.lastPathComponent)) }
     }
 
     /// A photo taken just now. It says when, the right way up, and nothing else.
     static func shot(_ photo: UIImage, at time: Date) -> Incoming {
         coming(orElse: "Hilltop couldn’t keep that photo. Check that your iPhone isn’t full and try again.") {
-            let url = try folder().appendingPathComponent("Photo.jpg"), taken = DateFormatter()
+            let url = try Landing.folder().appendingPathComponent("Photo.jpg"), taken = DateFormatter()
             taken.locale = Locale(identifier: "en_US_POSIX"); taken.dateFormat = "yyyy:MM:dd HH:mm:ss"
             guard let image = photo.cgImage, let out = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
             let turn: CGImagePropertyOrientation = switch photo.imageOrientation {
@@ -134,33 +120,8 @@ enum PickedFiles {
         let isAddress = !words.contains(where: \.isWhitespace) && URL(string: words)?.scheme != nil
         guard words.isEmpty || isAddress else { return [] }
         return board.itemProviders.compactMap { item in
-            form(item.registeredTypeIdentifiers).map { arriving(item, $0, as: name(item.suggestedName ?? "", $0)) }
+            form(item.registeredTypeIdentifiers).map { Landing.file(item, $0) }
         }
-    }
-
-    /// The other app may have given it any name, such as the title of a page.
-    private static func name(_ given: String, _ type: UTType) -> String {
-        let words = given.components(separatedBy: CharacterSet(charactersIn: "/:").union(.controlCharacters)).joined(separator: "-")
-            .trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: ".")))
-        let name = words.isEmpty ? type.conforms(to: .image) ? "Picture" : "File" : words, ending = (name as NSString).pathExtension
-        // What follows a dot isn't always an ending.
-        if !ending.isEmpty, name.utf8.count < 200, UTType(filenameExtension: ending)?.conforms(to: type) == true { return name }
-        return "\(name.prefix(60)).\(type.preferredFilenameExtension ?? "")"
-    }
-
-    /// Asked for while the paste is going on. Later, iOS would want to know whether that is all right.
-    private static func arriving(_ item: NSItemProvider, _ type: UTType, as name: String) -> Incoming {
-        let (files, coming) = AsyncStream<URL?>.makeStream()
-        _ = item.loadFileRepresentation(forTypeIdentifier: type.identifier) { file, _ in
-            let url = file.flatMap { try? PickedFiles.keep($0, as: name) }
-            if case .terminated = coming.yield(url), let url { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-            coming.finish()
-        }
-        let arrive: @Sendable () async throws -> URL = {
-            for await url in files { if let url { return url } }
-            throw ChatProblem(code: "no_file", message: "Hilltop can’t read \(name.printable()).")
-        }
-        return type.conforms(to: .image) ? .photo(arrive) : .later(arrive)
     }
 }
 
