@@ -75,9 +75,13 @@ import UserNotifications
     /// Sends what you wrote in a notification.
     func answer(_ answer: Answer) async { await store?.send(answer) }
 
-    public func sent(_ answer: Answer) { center.removeDeliveredNotifications(withIdentifiers: ["answer " + answer.id]) }
+    public func sent(_ message: Message.ID) { Self.takeBack(notSent: message) }
+    public func notSent(_ answer: Answer, why: String?) { Self.post(notSent: answer, why: why, sound: store?.keep.notificationSound ?? .system) }
 
-    public func notSent(_ answer: Answer, why: String?) {
+    static func takeBack(notSent id: Message.ID) { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["answer " + id]) }
+
+    /// Also from the share sheet, which is gone by then.
+    static func post(notSent answer: Answer, why: String?, sound: NotificationSound) {
         let content = UNMutableNotificationContent(), words = MessageBlock.gist(answer.text, summary: nil)
         content.title = answer.title
         content.body = (why == nil ? "Not sent yet" : "Not sent") + ": “\(words.count > 120 ? words.prefix(120) + "…" : words)”\n" + (why ?? "Open Hilltop to send it.")
@@ -85,8 +89,8 @@ import UserNotifications
         content.userInfo["answer"] = answer.chat
         if why == nil { content.userInfo["waiting"] = answer.chat }
         if let thread = answer.thread { content.userInfo["thread"] = thread }
-        content.sound = store?.keep.notificationSound.sound
-        center.add(UNNotificationRequest(identifier: "answer " + answer.id, content: content, trigger: nil))
+        content.sound = sound.sound
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "answer " + answer.id, content: content, trigger: nil))
     }
 
     public func looked(at chat: Chat.ID) {

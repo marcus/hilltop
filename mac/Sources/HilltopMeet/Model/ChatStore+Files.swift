@@ -23,7 +23,14 @@ extension ChatStore {
     public func attach(_ items: [Incoming], in thread: Message.ID? = nil) {
         guard let chat = selected, chat.isActive, !items.isEmpty else { return items.forEach(WaitingRoom.turnAway) }
         problem = nil; browsing = false
-        let id = Self.place(chat.id, thread), before = files.copying[id], room = room
+        take(items, into: Self.place(chat.id, thread)) { [self] why in
+            if selection == chat.id { problem = why; problemThread = thread } else { files.untold[chat.id] = (why, thread) }
+        }
+    }
+
+    /// Adds files to what waits in a message box, one after another. `refused` hears why one couldn't be.
+    func take(_ items: [Incoming], into id: String, refused: @escaping @MainActor (String) -> Void) {
+        let before = files.copying[id], room = room
         files.adding[id, default: 0] += items.count
         files.copying[id] = Task {
             await withTaskCancellationHandler { await before?.value } onCancel: { before?.cancel() }
@@ -41,8 +48,7 @@ extension ChatStore {
                 } catch {
                     if Task.isCancelled { continue }
                     files.refused[id, default: 0] += 1
-                    let why = ChatProblem.of(error).message
-                    if selection == chat.id { problem = why; problemThread = thread } else { files.untold[chat.id] = (why, thread) }
+                    refused(ChatProblem.of(error).message)
                 }
                 files.adding[id, default: 1] -= 1
             }

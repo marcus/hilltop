@@ -7,6 +7,7 @@ let package = Package(
     products: [
         .executable(name: "Hilltop", targets: ["Hilltop"]),
         .executable(name: "HilltopUpdate", targets: ["HilltopUpdate"]),
+        .executable(name: "HilltopShare", targets: ["HilltopShare"]),
     ],
     dependencies: [
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.0"),
@@ -21,6 +22,9 @@ let package = Package(
         .executableTarget(name: "Hilltop", dependencies: ["HilltopMeet", "HilltopUpdating"],
                           linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
         .executableTarget(name: "HilltopUpdate"),
+        // Share to Hilltop. scripts/mac-share.sh makes an extension of it.
+        .executableTarget(name: "HilltopShare", dependencies: ["HilltopMeet"],
+                          linkerSettings: [.unsafeFlags(["-Xlinker", "-e", "-Xlinker", "_NSExtensionMain", "-Xlinker", "-application_extension"])]),
         .executableTarget(name: "HilltopProofs", dependencies: ["HilltopMeet"]),
         .testTarget(name: "HilltopMeetTests", dependencies: ["HilltopMeet"]),
     ]

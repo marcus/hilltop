@@ -443,3 +443,43 @@ func TestListenOnceAndTimeout(t *testing.T) {
 		t.Fatalf("streaming listen --wakes --timeout output unexpected: %q", out)
 	}
 }
+
+// Where you share something, the chats you write in most come first. What
+// other chats received, or what an agent wrote, says nothing about that.
+func TestChatsByUse(t *testing.T) {
+	profile := filepath.Join(t.TempDir(), "sam")
+	run := func(args ...string) string {
+		t.Helper()
+		var out bytes.Buffer
+		if code := Run(context.Background(), "hilltop", append([]string{"--profile", profile, "--json", "--local"}, args...), strings.NewReader(""), &out, &out); code != 0 {
+			t.Fatalf("%q: %s", args, out.String())
+		}
+		return out.String()
+	}
+	titles := func(args ...string) string {
+		var chats []struct{ Title string }
+		if err := json.Unmarshal([]byte(run(args...)), &chats); err != nil {
+			t.Fatal(err)
+		}
+		var all []string
+		for _, c := range chats {
+			all = append(all, c.Title)
+		}
+		return strings.Join(all, " ")
+	}
+	run("server", "use", "http://127.0.0.1:1")
+	run("name", "Sam")
+	for _, title := range []string{"Maps", "Music", "Karts"} {
+		run("start", title)
+	}
+	run("bring", "Maps", "--agent", "Wren")
+	run("send", "Maps", "Mine", "--as", "Wren")
+	run("send", "Maps", "Mine too", "--as", "Wren")
+	run("send", "Karts", "One")
+	if got := titles("chats", "--by-use"); got != "Karts Maps Music" {
+		t.Errorf("by use: %s", got)
+	}
+	if got := titles("chats"); got != "Maps Music Karts" {
+		t.Errorf("as they are: %s", got)
+	}
+}

@@ -76,6 +76,14 @@ public protocol ChatSource: FileSource {
     func events() -> AsyncStream<ChatEvent>
 }
 
+/// What sharing from another app needs besides. Only the command and the samples have it.
+public protocol ShareSource: ChatSource {
+    /// Those you write in most come first.
+    func chatsByUse() async throws -> [Chat]
+    /// Sends what waits, and gives back this message as it is then.
+    func carryOn(_ message: Message) async throws -> Message
+}
+
 public extension ChatSource {
     func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool) async throws -> Message {
         try await send(text, to: chat, replyingTo: replyingTo, alsoToChat: alsoToChat, id: nil)

@@ -3,11 +3,11 @@ import XCTest
 @testable import HilltopMeet
 
 @MainActor private final class Told: Notifying {
-    var sent: [Answer] = [], notSent: [(answer: Answer, why: String?)] = []
+    var sent: [Message.ID] = [], notSent: [(answer: Answer, why: String?)] = []
     func ask() {}
     func show(_ notice: Notice) {}
     func clear(_ chat: Chat.ID) {}
-    func sent(_ answer: Answer) { sent.append(answer) }
+    func sent(_ message: Message.ID) { sent.append(message) }
     func notSent(_ answer: Answer, why: String?) { notSent.append((answer, why)) }
 }
 
@@ -38,7 +38,7 @@ import XCTest
         XCTAssertEqual(last?.text, "In five minutes"); XCTAssertEqual(last?.id, answer.id)
         let kart = try await source.chats().first { $0.id == "kart" }
         XCTAssertEqual(kart?.isUnread, false)
-        XCTAssertEqual(told.sent.map(\.id), [answer.id])
+        XCTAssertEqual(told.sent, [answer.id])
         XCTAssertTrue(store.keep.answers.isEmpty)
         XCTAssertEqual(store.keep.drafts["kart"], "Half a thought", "what was in the message box stays there")
 

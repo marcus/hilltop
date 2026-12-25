@@ -28,6 +28,7 @@ var boolFlags = map[string]bool{
 	"password-stdin": true,
 	"progress":       true,
 	"also-to-chat":   true,
+	"by-use":         true,
 	"publish":        true,
 	"background":     true,
 	"remove":         true,
@@ -296,9 +297,11 @@ not allowed.`,
 Set your usual icon across chats, or set the icon for one chat or agent.`,
 	},
 	"chats": {
-		help: `Usage: PROG chats [--local] [--json]
+		flags: []string{"by-use"},
+		help: `Usage: PROG chats [--by-use] [--local] [--json]
 
-List your chats with unread counts.`,
+List your chats with unread counts. --by-use puts the ones you wrote in most
+over the last 30 days first.`,
 	},
 	"chat": {
 		help: `Usage: PROG chat CHAT [--local] [--json]

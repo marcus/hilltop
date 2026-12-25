@@ -59,6 +59,14 @@ On an iPhone, tap **+** and choose **Photos** for pictures, **Camera**, or **Fil
 
 If you leave Hilltop while files are still going, your iPhone gives them about half a minute more. What hasn’t gone by then waits, and carries on from there when you open Hilltop again.
 
+### From another app
+
+Choose **Share** in Photos, Safari, Finder or any other app, then **Hilltop**. Pick a chat, add a few words if you like, and send. The chats you write in most come first. Several pictures or files go in one message. A link goes as its address, and Hilltop never visits it. Press a picture first to mark it up. On iPhone, that works for screenshots and other pictures up to 5 megapixels. Mark up a larger photo in Hilltop itself.
+
+On a Mac, turn it on once: choose **Hilltop → Settings…**, then **Turn On…** beside **Share menu**. Hilltop has to be in the Applications folder. On an iPhone, look under **More** if Hilltop isn’t in the row of apps.
+
+Hilltop doesn’t have to be open. Without a connection the message waits, and goes when you’re connected and Hilltop runs.
+
 - A file can be up to 100 MB, and a message can carry up to 30. A folder goes as a zip file.
 - Hilltop hands files over. It doesn’t store them for you. They can be fetched for up to 30 days, less if the server runs low on space. Whoever opened one by then keeps it. Anyone else can ask you to send it again.
 - A moving GIF shows its first frame in the chat. Open the saved file to see it move.
