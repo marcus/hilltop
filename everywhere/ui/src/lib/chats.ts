@@ -27,7 +27,8 @@ export function joined(place: string, now: Message[], fresh: Message[], page: nu
   // A thread's first message leads, however many replies there are between it and the newest.
   const lead = parts(place)[1] ? fresh.slice(0, 1) : [], rest = fresh.slice(lead.length), have = new Set(fresh.map(m => m.id))
   const first = Math.min(...rest.map(m => m.pos ?? Infinity)), old = now.filter(m => m.id !== lead[0]?.id)
-  const earlier = fresh.length >= page && old.some(m => (m.pos ?? -1) >= first) ? old.filter(m => (m.pos ?? Infinity) < first) : []
+  // They meet where the page begins. Something of yours can be further on already, with a gap before it.
+  const earlier = fresh.length >= page && old.some(m => m.id === rest[0]?.id) ? old.filter(m => (m.pos ?? Infinity) < first) : []
   return { all: [...lead, ...earlier, ...rest, ...old.filter(m => m.local && !have.has(m.id))], more: earlier.length ? undefined : fresh.length >= page }
 }
 /** A part of a conversation far back, with the same messages as they are now. One still on its way has no place yet, so it doesn't say how far they reach. */

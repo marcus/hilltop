@@ -17,6 +17,9 @@ test('a fetched page joins what is here', () => {
   assert.deepEqual([ids(joined('c', [m(1), m(2), m(3), waiting], [m(3), m(4)], 2).all), joined('c', [m(1), m(2), m(3)], [m(3), m(4)], 2).more], ['m1 m2 m3 m4 mx', undefined])
   // With a gap between them, only the page is certain.
   assert.deepEqual([ids(joined('c', [m(1), m(2)], [m(5), m(6)], 2).all), joined('c', [m(1), m(2)], [m(5), m(6)], 2).more], ['m5 m6', true])
+  // Your own message may be here before the page is, and is no sign that nothing is missing.
+  assert.deepEqual([ids(joined('c', [m(1), m(2), m(7)], [m(6), m(7)], 2).all), joined('c', [m(1), m(2), m(7)], [m(6), m(7)], 2).more], ['m6 m7', true])
+  assert.equal(ids(joined('c/m1', [m(1), m(2), m(8)], [m(1), m(7), m(8)], 3).all), 'm1 m7 m8')
   // What is no longer in a whole short chat goes.
   assert.equal(ids(joined('c', [m(1), m(2)], [m(2)], 5).all), 'm2')
 })
