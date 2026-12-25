@@ -5,6 +5,7 @@
   import { info } from './lib/info.svelte'
   import { wear } from './lib/look'
   import { files } from './lib/files.svelte'
+  import { markup } from './lib/markup.svelte'
   import { people } from './lib/people.svelte'
   import { reactions } from './lib/reactions.svelte'
   import { store } from './lib/store.svelte'
@@ -12,6 +13,7 @@
   import AddDevice from './screens/AddDevice.svelte'
   import AlreadyUse from './screens/AlreadyUse.svelte'
   import Chat from './screens/Chat.svelte'
+  import MarkUp from './screens/MarkUp.svelte'
   import Menu from './screens/Menu.svelte'
   import React from './screens/React.svelte'
   import Tip from './screens/Tip.svelte'
@@ -51,10 +53,11 @@
     if (e.key === 'ContextMenu' || e.key === 'F10' && e.shiftKey) { e.preventDefault(); askForMenu(); return }
     if (e.isComposing || (you.open && you.key(e))) return
     const k = e.key, writing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement || (e.target as HTMLElement).isContentEditable
-    if (files.viewing) return
+    if (files.viewing || markup.open) return
     if (e.ctrlKey && e.shiftKey && !e.altKey && 'ib'.includes(k.toLowerCase())) people.add(k.toLowerCase() === 'i' ? 'invite' : 'agent')
     else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'a') { if (store.selected && isActive(store.selected) && !store.joining && !store.starting) files.choose(placeOf(store.selected.id, store.thread)) }
-    else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'm') { if (store.selected && isActive(store.selected)) store.toggle(store.selected) }
+    else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'm') { if (!away && !store.jumping && !store.helping && !you.open && !store.menu && markup.last) markup.waiting(...markup.last) }
+    else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'r') { if (store.selected && isActive(store.selected)) store.toggle(store.selected) }
     else if (e.ctrlKey && e.altKey && k.toLowerCase() === 'i') { if (!away && !store.jumping) { store.listing = false; info.toggle(true) } }
     else if (e.ctrlKey && e.altKey && k.toLowerCase() === 's') { store.collapsed = !store.collapsed; store.keep() }
     else if (e.ctrlKey && !e.altKey) {
@@ -108,6 +111,7 @@
     {#if store.starting}<Start />{:else if !tight || !store.listing}<Chat bind:this={chat} chat={store.selected} narrow={store.collapsed ? tight : over} />{/if}
   {/if}
   {#if files.viewing}<Pictures />{/if}
+  {#if markup.open}{#key markup.open}<MarkUp opened={markup.open} />{/key}{/if}
   {#if store.jumping}<Jump />{/if}
   {#if store.helping}<Shortcuts />{/if}
   {#if you.settings}<div class={{ under: you.sheet }}><Settings /></div>{/if}

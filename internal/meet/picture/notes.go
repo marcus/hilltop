@@ -135,39 +135,49 @@ func webpNotes(b []byte, want note) []byte {
 	return nil
 }
 
-// orientation reads the one EXIF field that matters here. 1 is the right way
-// up, and the answer for anything unclear.
+// orientation reads the EXIF field that matters for drawing. 1 is the right
+// way up, and the answer for anything unclear.
 func orientation(tiff []byte) int {
-	if len(tiff) < 8 {
-		return 1
+	kind, value, order := field(tiff, 0, 0x0112)
+	if kind == 3 {
+		if v := int(order.Uint16(value)); v >= 1 && v <= 8 {
+			return v
+		}
 	}
-	var order binary.ByteOrder
+	return 1
+}
+
+// field finds one EXIF field in the list that starts at a place, or in the
+// first list when that is 0. It gives the field's kind and its four bytes.
+func field(tiff []byte, at int64, want uint16) (kind uint16, value []byte, order binary.ByteOrder) {
+	if len(tiff) < 8 {
+		return
+	}
 	switch string(tiff[:4]) {
 	case "II*\x00":
 		order = binary.LittleEndian
 	case "MM\x00*":
 		order = binary.BigEndian
 	default:
-		return 1
+		return
 	}
-	at := int64(order.Uint32(tiff[4:]))
+	if at == 0 {
+		at = int64(order.Uint32(tiff[4:]))
+	}
 	if at < 8 || at+2 > int64(len(tiff)) {
-		return 1
+		return
 	}
 	fields := int64(order.Uint16(tiff[at:]))
 	for i := range fields {
 		f := at + 2 + i*12
 		if f+12 > int64(len(tiff)) {
-			return 1
+			return
 		}
-		if order.Uint16(tiff[f:]) == 0x0112 {
-			if v := int(order.Uint16(tiff[f+8:])); order.Uint16(tiff[f+2:]) == 3 && v >= 1 && v <= 8 {
-				return v
-			}
-			return 1
+		if order.Uint16(tiff[f:]) == want {
+			return order.Uint16(tiff[f+2:]), tiff[f+8 : f+12], order
 		}
 	}
-	return 1
+	return
 }
 
 // passes counts how often a JPEG is drawn over, up to one more than is

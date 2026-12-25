@@ -70,6 +70,7 @@ func (a *album) forget(id string) {
 	defer a.mu.Unlock()
 	delete(a.waiting, id)
 	delete(a.drawn, id)
+	delete(a.drawn, id+toDrawOn)
 }
 
 func (a *album) clear() {
@@ -101,12 +102,17 @@ func (a *album) find(id string) []byte {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.waiting[id] == waiting {
-		if a.drawn == nil {
-			a.drawn = map[string][]byte{}
-		}
-		a.drawn[id] = c.Data
+		a.keep(id, c.Data)
 	}
 	return c.Data
+}
+
+// keep needs the lock.
+func (a *album) keep(id string, data []byte) {
+	if a.drawn == nil {
+		a.drawn = map[string][]byte{}
+	}
+	a.drawn[id] = data
 }
 
 // serve answers for pictures and leaves the rest to the screens.
@@ -328,6 +334,10 @@ func (h *Hilltop) ForgetFiles() {
 
 // handOut makes a copy, unless someone has signed out since the turn it was asked in.
 func (h *Hilltop) handOut(path string, turn int64) (string, error) {
+	return h.handOver(filepath.Base(path), turn, func(to string) error { _, err := copyTo(to, path, 1<<62, nil); return err })
+}
+
+func (h *Hilltop) handOver(name string, turn int64, write func(to string) error) (string, error) {
 	h.handing.Lock()
 	defer h.handing.Unlock()
 	if turn != h.turn.Load() {
@@ -340,8 +350,8 @@ func (h *Hilltop) handOut(path string, turn int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	to := filepath.Join(folder, filepath.Base(path))
-	if _, err := copyTo(to, path, 1<<62, nil); err != nil {
+	to := filepath.Join(folder, name)
+	if err := write(to); err != nil {
 		os.RemoveAll(folder)
 		return "", err
 	}

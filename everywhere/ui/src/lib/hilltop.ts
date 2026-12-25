@@ -1,3 +1,4 @@
+import type { Piece } from './ink'
 import { clean } from './markdown'
 import type { Heard, Kept, Look, Progress, WaitingFile } from './types'
 
@@ -79,6 +80,17 @@ export const pastedFiles = (pictures: boolean) => ask<string[] | null>('PastedFi
 export const takeIn = (id: string, path: string) => attempt<WaitingFile>('TakeIn', id, path)
 export const letGo = (ids: string[]) => ask<void>('LetGo', ids)
 export const stillWaiting = (files: WaitingFile[]) => ask<WaitingFile[]>('StillWaiting', files)
+/** A copy of a picture somebody sent, to draw on. */
+export const takeSent = (id: string, chat: string, message: string, file: string) => attempt<WaitingFile>('TakeSent', id, chat, message, file)
+/** A waiting picture as it came, and the marks that are on it. */
+export const markUp = (file: WaitingFile) => attempt<Seen & { marks?: string }>('MarkUp', file)
+export const closeMarkUp = (id: string) => ask<void>('CloseMarkUp', id)
+export const marksOf = (file: WaitingFile) => attempt<{ marks: string }>('MarksOf', file)
+export const keepMarks = (file: WaitingFile, marks: string) => attempt<object>('KeepMarks', file, marks)
+/** Makes the file that goes. The pieces are the marks. What is hidden or cut away is taken out there. */
+export const drawMarks = (file: WaitingFile, pieces: Piece[]) => attempt<WaitingFile>('DrawMarks', file, pieces)
+export const removeMarks = (file: WaitingFile) => attempt<WaitingFile>('RemoveMarks', file)
+export const copyMarked = (file: WaitingFile, marks: string, pieces: Piece[]) => attempt<object>('CopyMarked', file, marks, pieces)
 export const pictureOf = (chat: string, message: string, file: string, large: boolean) => attempt<Seen>('Picture', chat, message, file, large)
 export const openFile = (chat: string, message: string, file: string) => attempt<object>('OpenFile', chat, message, file)
 export const saveFile = (chat: string, message: string, file: string) => attempt<object>('SaveFile', chat, message, file)

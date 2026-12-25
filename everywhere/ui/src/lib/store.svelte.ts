@@ -3,6 +3,7 @@ import { isActive, isMe, isTalk, isUnread, isWhole, joined, linkIn, me, others, 
 import { attachmentOf, summaryOf } from './files'
 import { files, newID } from './files.svelte'
 import * as hilltop from './hilltop'
+import { markup } from './markup.svelte'
 import { shared } from './shared.svelte'
 import { idOf, pick } from './icons'
 import type { Appearance, Chat, Heard, Invitation, Kept, Look, Member, Message, Sound } from './types'
@@ -123,7 +124,7 @@ class Store {
     this.sound = kept?.sound ?? 'system'
     this.myName = kept?.myName
     this.emoji = kept?.emoji ?? []; this.tone = kept?.tone ?? 0; this.threadWidth = kept?.threadWidth
-    this.drafts = kept?.drafts ?? {}
+    this.drafts = kept?.drafts ?? {}; markup.lists = kept?.lists ?? {}
     this.threads = kept?.threads ?? {}
     for (const place of kept?.also ?? []) this.also.add(place)
     this.name = kept?.name ?? ''
@@ -492,7 +493,7 @@ class Store {
 
   // MARK: Writing
 
-  write(place: string, text: string) { if (text) this.drafts[place] = text; else delete this.drafts[place]; this.keep() }
+  write(place: string, text: string) { markup.wrote(place, this.drafts[place], text); if (text) this.drafts[place] = text; else delete this.drafts[place]; this.keep() }
   sendAlso(place: string, on: boolean) { if (on) this.also.add(place); else this.also.delete(place); this.keep() }
 
   /** Sends what is written in the chat, or in one of its threads. */
@@ -502,7 +503,8 @@ class Store {
     const place = placeOf(c.id, thread)
     // A picture pasted a moment ago goes with the words.
     if (files.adding.get(place) && !await files.settled(place)) return
-    const text = this.drafts[place] ?? '', carried = files.in(place), also = !!thread && this.also.has(place), places = [place, ...(also ? [c.id] : [])]
+    if (files.has(place) && !await markup.finish(place)) return
+    const draft = this.drafts[place] ?? '', list = markup.lists[place], text = markup.says(place, draft), carried = files.in(place), also = !!thread && this.also.has(place), places = [place, ...(also ? [c.id] : [])]
     if (!text.trim() && !carried.length) return
     if (!mine) { this.wrong('Your name isn’t set in this chat yet.', thread); return }
     this.wrong('')
@@ -530,7 +532,7 @@ class Store {
       if (waiting.length < places.length) { files.sent(carried); return }
       files.set(place, [...carried, ...files.in(place)])
       if (also) this.also.add(place)
-      this.write(place, [text, this.drafts[place] ?? ''].filter(Boolean).join('\n'))
+      this.write(place, [draft, this.drafts[place] ?? ''].filter(Boolean).join('\n')); if (list !== undefined) markup.lists[place] = list
       this.wrong(hilltop.problemOf(e).message, thread)
     }
   }
@@ -631,17 +633,17 @@ class Store {
     this.joining = undefined; this.arriving = undefined; this.starting = false; this.newTitle = ''; this.myName = undefined; this.#icon = ''; this.menu = undefined; this.jumping = false; this.listing = false; this.covering = false
     this.built = []; this.#visits = []; this.#entering = undefined; this.wrong('')
     this.phase = 'ready'
-    shared.clear()
+    shared.clear(); markup.clear()
     await Promise.all([files.clear(), this.#save()])
   }
 
   resize(by: -1 | 0 | 1) { this.step = by ? Math.min(Math.max(this.step + by, -3), 8) : 0; this.keep() }
   keep() { clearTimeout(this.#saving); this.#saving = window.setTimeout(() => this.#save(), 300) }
   /** Quits once what was typed is safe. */
-  async quit() { await this.#save(); await hilltop.quit() }
+  async quit() { await markup.leave(); await this.#save(); await hilltop.quit() }
   #save() {
     clearTimeout(this.#saving)
-    const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), files: files.waiting, threads: $state.snapshot(this.threads), also: [...this.also], name: this.name, newTitle: this.newTitle || undefined, icon: this.#icon || undefined, step: this.step, appearance: this.appearance, sound: this.sound, myName: this.myName, collapsed: this.collapsed || undefined, names: $state.snapshot(this.names), emoji: this.emoji.length ? this.emoji : undefined, tone: this.tone || undefined, threadWidth: this.threadWidth }
+    const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), files: files.waiting, lists: markup.lists, threads: $state.snapshot(this.threads), also: [...this.also], name: this.name, newTitle: this.newTitle || undefined, icon: this.#icon || undefined, step: this.step, appearance: this.appearance, sound: this.sound, myName: this.myName, collapsed: this.collapsed || undefined, names: $state.snapshot(this.names), emoji: this.emoji.length ? this.emoji : undefined, tone: this.tone || undefined, threadWidth: this.threadWidth }
     return hilltop.keep(kept).catch(() => {})
   }
 }

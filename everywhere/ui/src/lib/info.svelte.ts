@@ -47,7 +47,7 @@ class Info {
     const active = isActive(c), here = c.id === store.selection, key = (k: string) => here ? k : undefined
     return [
       { name: c.pinned_at ? 'Unpin' : 'Pin', go: () => this.pin(c) },
-      ...(active ? [{ name: isUnread(c) ? 'Mark as Read' : 'Mark as Unread', key: key('Ctrl Shift M'), go: () => store.toggle(c) }] : []),
+      ...(active ? [{ name: isUnread(c) ? 'Mark as Read' : 'Mark as Unread', key: key('Ctrl Shift R'), go: () => store.toggle(c) }] : []),
       { name: 'Chat Info', key: key('Ctrl Alt I'), go: () => { store.show(c.id); this.open(byKeyboard) } },
       ...(active ? [{ name: 'Invite', key: key('Ctrl Shift I'), go: () => people.invite(c.id) }] : []),
       active ? { name: 'Leave Chat', line: true, alert: true, go: () => void this.leave(c) } : { name: 'Delete Chat', line: true, alert: true, go: () => void store.forget(c.id) },

@@ -41,6 +41,7 @@ type Hilltop struct {
 	// Goes up when someone signs out. What was asked for before that isn't wanted.
 	turn    atomic.Int64
 	handing sync.Mutex // held while a copy is made for another app
+	marking sync.Mutex // held while marks are written down or drawn
 }
 
 // Beginning is what the screens need before they can show anything.

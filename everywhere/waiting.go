@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 
 	"github.com/marcus/hilltop/internal/meet/client"
 	"github.com/marcus/hilltop/internal/meet/picture"
@@ -34,6 +36,11 @@ type WaitingFile struct {
 	Width  int    `json:"width,omitempty"` // of a picture, the right way up
 	Height int    `json:"height,omitempty"`
 	URL    string `json:"url,omitempty"`
+	// What was drawn on it, if anything was. See marks.go.
+	Marks *Marks `json:"marks,omitempty"`
+	// Marks that couldn't be written down. It isn't sent without them, and it
+	// opens with them.
+	Unkept json.RawMessage `json:"unkept,omitempty"`
 	Outcome
 }
 
@@ -81,6 +88,9 @@ func (h *Hilltop) TakeIn(id, path string) WaitingFile {
 func (h *Hilltop) show(f *WaitingFile) {
 	if f.Width > 0 {
 		f.URL = h.album.add(&h.album.waiting, f.ID, f.Path)
+		if about, err := os.Stat(f.Path); err == nil {
+			f.URL += "?" + strconv.FormatInt(about.ModTime().UnixNano(), 36) // drawn on, it is another picture
+		}
 	}
 }
 
@@ -296,6 +306,7 @@ func (h *Hilltop) StillWaiting(files []WaitingFile) []WaitingFile {
 		if !plainID.MatchString(f.ID) {
 			continue
 		}
+		f.findMarks()
 		f.Path = filepath.Join(room(), f.ID, filepath.Base(f.Name))
 		if about, err := os.Stat(f.Path); err != nil || !about.Mode().IsRegular() {
 			continue

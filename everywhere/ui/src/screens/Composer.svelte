@@ -6,6 +6,7 @@
   import { pasted } from '../lib/hilltop'
   import { faceOf, idOf, picture } from '../lib/icons'
   import { files } from '../lib/files.svelte'
+  import { markup } from '../lib/markup.svelte'
   import { store } from '../lib/store.svelte'
   import type { Chat } from '../lib/types'
   import type { Format } from '../lib/typing'
@@ -43,7 +44,7 @@
     const words = text, here = place, made = box
     // What was sent may have been nothing but a list with nothing in it.
     const { places } = store.sends
-    if (made) untrack(() => { if (here !== at || words !== shown || !words && !made.w.length && places.includes(here)) { at = here; shown = words; made.show(words) } })
+    if (made) untrack(() => { if (here !== at || words !== shown || !words && !made.w.length && places.includes(here)) { at = here; shown = words; made.show(words, markup.goOn(here)) } })
   })
 
   // Finishing a name after @.
