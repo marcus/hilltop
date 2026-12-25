@@ -1,12 +1,16 @@
 <script lang="ts">
-  import { clock, isActive, isMe, list, ownership, threadOf } from '../lib/chats'
+  import { clock, isMe, ownership, threadOf } from '../lib/chats'
+  import { keepSelected, pressed } from '../lib/clipboard'
+  import { showChoices } from '../lib/choices'
   import { faceOf, idOf, picture } from '../lib/icons'
-  import { copy } from '../lib/hilltop'
   import { blocks, mostCells, mostPieces } from '../lib/markdown'
+  import { reactions } from '../lib/reactions.svelte'
   import { store } from '../lib/store.svelte'
   import type { Chat, Message } from '../lib/types'
+  import Beside from './Beside.svelte'
   import Code from './Code.svelte'
   import Glyph from './Glyph.svelte'
+  import Reactions from './Reactions.svelte'
   import Summary from './Summary.svelte'
   import Words from './Words.svelte'
 
@@ -30,25 +34,9 @@
     const m = r.seat ? chat.members.find(m => idOf(m) === r.seat + '/' + (r.agent ?? '')) : chat.members.find(m => m.label === r.from)
     return m ? isMe(m) ? 'You' : m.name : r.from
   })
-  // What the server doesn't have yet can't be answered.
-  const answer = $derived(!thread && isActive(chat) && message.pos !== undefined ? () => store.openThread(threadOf(message)) : undefined)
-  let over = $state(false)
+  // The pointer is on it, or the keyboard is.
+  let over = $state(false), on = $state(false)
   const size = (n: number) => n < 1000 ? `${n} bytes` : n < 1e6 ? `${Math.round(n / 1000)} KB` : `${(n / 1e6).toFixed(1)} MB`
-
-  /** Right-clicking gives what can be copied here. In the message box the system's own menu stays. */
-  function menu(e: MouseEvent) {
-    e.preventDefault()
-    const picked = getSelection()?.toString(), on = e.target as HTMLElement
-    const link = on.closest<HTMLAnchorElement>('a[href]')?.getAttribute('href'), code = on.closest('.block')?.querySelector<HTMLElement>('.copy')
-    const items = [
-      ...(answer ? [{ name: 'Reply in Thread', go: answer }] : []),
-      ...(picked ? [{ name: 'Copy', go: () => void copy(picked) }] : []),
-      ...(link ? [{ name: 'Copy Link', go: () => void copy(link) }] : []),
-      ...(code ? [{ name: 'Copy Code', go: () => code.click() }] : []),
-      ...(message.text ? [{ name: 'Copy Message', go: () => void copy(message.text) }] : []),
-    ]
-    if (items.length) store.menu = { x: e.clientX, y: e.clientY, items }
-  }
 
   // Waiting is only worth a word when it takes a moment.
   let slow = $state(false)
@@ -59,14 +47,15 @@
   })
 </script>
 
-<article class={{ continues, arrives }} data-id={message.id} tabindex="-1" oncontextmenu={menu} onpointerenter={() => (over = true)} onpointerleave={() => (over = false)} aria-label="{mine ? 'You' : message.from?.label ?? 'Former member'}, {clock(message.at)}">
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<article class={{ continues, arrives }} data-id={message.id} tabindex="-1" onmousedown={pressed} oncontextmenu={e => { e.preventDefault(); keepSelected(); showChoices({ chat, message, thread, on: e.target as Element }, e.clientX, e.clientY) }} onpointerenter={() => (over = true)} onpointerleave={() => (over = false)} onfocusin={() => (on = true)} onfocusout={() => (on = false)} aria-label="{mine ? 'You' : message.from?.label ?? 'Former member'}, {clock(message.at)}{message.edited ? ', Edited' : ''}">
   {#if !continues}<img class="face" src={picture(face.icon, face.kind)} alt="" decoding="sync" />{/if}
   <div class="body">
     {#if !continues}
       <header>
         <b class={{ mine }}>{mine ? 'You' : message.from?.name ?? 'Former member'}</b>
         {#if whose}<span class="whose">{whose}</span>{/if}
-        <time>{clock(message.at)}</time>
+        <time>{clock(message.at)}{#if message.edited}<span>Edited</span>{/if}</time>
         {#if message.reply_to && !thread}<button class="quote line" title="Open Thread" onclick={() => store.openThread(threadOf(message))}><Glyph name="reply" size={12} /><span class="line">{quoted ?? 'Earlier message'}{#if quoted && message.reply_to.excerpt}<em>{message.reply_to.excerpt}</em>{/if}</span></button>{/if}
       </header>
     {/if}
@@ -95,12 +84,10 @@
     {#if message.failed}
       <div class="failed"><span>Not sent. {message.failed}</span><button onclick={() => store.again(message)}>Try Again</button><button onclick={() => store.takeBack(message)}>Delete</button></div>
     {:else if slow}<div class="waiting">Waiting to send</div>{/if}
-    {#if message.reactions?.length}
-      <div class="reactions">{#each message.reactions as r (r.emoji)}<span class={{ mine: r.mine }} title={list(r.by.map(a => isMe(a) ? 'You' : a.name))}>{r.emoji}{#if r.by.length > 1}<small>{r.by.length}</small>{/if}</span>{/each}</div>
-    {/if}
+    <Reactions {chat} {message} {thread} />
     {#if !thread && (message.replies?.count || message.replies?.failed)}<Summary {chat} replies={message.replies} open={() => store.openThread(threadOf(message))} />{/if}
   </div>
-  {#if over && answer}<button class="act" title="Reply in Thread" aria-label="Reply in Thread" onmousedown={e => e.preventDefault()} onclick={answer}><Glyph name="reply" size={16} /></button>{/if}
+  {#if over || on || reactions.isFor(message, thread)}<Beside {chat} {message} {thread} />{/if}
 </article>
 
 <style>
@@ -109,14 +96,14 @@
   /* The one the keyboard is on. Wider than the words, so they don't move. */
   article:focus::before { content: ''; position: absolute; inset: -4px -10px; background: var(--code); border-radius: var(--row); z-index: -1; }
   article:focus { outline: 0; }
-  article:focus :global(.block) { background: color-mix(in srgb, var(--code), var(--ink) 6%); }
+  article:focus :global(:is(.block, .reactions button:not(.mine))) { background: color-mix(in srgb, var(--code), var(--ink) 6%); }
   .face { width: var(--icon); height: var(--icon); flex: none; margin-top: 2px; }
   .body { flex: 1; min-width: 0; display: grid; gap: 7px; justify-items: stretch; align-content: start; }
-  header { display: flex; align-items: baseline; gap: 6px; margin-bottom: -5px; min-width: 0; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-bottom: -5px; min-width: 0; }
   header b { font-weight: 600; white-space: nowrap; }
   header .mine { color: var(--accent); }
   .whose { font-size: var(--t-second); color: var(--secondary); white-space: nowrap; }
-  time { font-size: var(--t-detail); color: var(--secondary); white-space: nowrap; }
+  time { font-size: var(--t-detail); color: var(--secondary); white-space: nowrap; } time span { margin-left: 6px; }
   .quote { display: flex; align-items: center; gap: 4px; align-self: center; font-size: var(--t-second); color: var(--secondary); max-width: 320px; }
   .quote em { font-style: normal; margin-left: 5px; }
   .huge { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -134,11 +121,6 @@
   .file span { color: var(--ink); } small { font-size: var(--t-detail); }
   .failed { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: var(--t-second); color: var(--alert); } .failed button { color: var(--accent); }
   .waiting { font-size: var(--t-second); color: var(--secondary); }
-  .reactions { margin-bottom: 4px; display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--secondary); }
-  .reactions span { display: flex; align-items: center; gap: 5px; height: 20px; font-size: var(--t-control); }
-  .reactions .mine { color: var(--accent); }
-  .act { position: absolute; right: 0; bottom: -2px; width: 30px; height: 28px; display: grid; place-items: center; color: var(--secondary); }
-  .act:hover { background: var(--control); color: var(--ink); }
   .arrives { animation: arrive 0.18s ease-out; }
   @keyframes arrive { from { opacity: 0.15; transform: translateY(9px); } }
 </style>

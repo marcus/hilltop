@@ -1122,6 +1122,8 @@ public final class ChatStore {
             member.isMyAgent ? try await source.dismiss(agent: member.agent ?? member.name, from: chat.id) : try await source.remove(seat: member.seat, from: chat.id)
         }
     }
+    /// The open chat just took the place of one that was deleted. The second press of a double-click on Delete Chat isn't meant for Pause Agents or Send.
+    private(set) var tookPlace = false
     /// Deletes the open chat, or another one in the list without going to it.
     public func forget(_ id: Chat.ID? = nil) async {
         guard let id = id ?? selection, let chat = chats.first(where: { $0.id == id }), !chat.isActive else { return }
@@ -1132,7 +1134,11 @@ public final class ChatStore {
             for place in keep.files.keys where Self.parts(place).chat == chat.id { drop(waiting(in: place)); keep.files[place] = nil }
             keep.threads[chat.id] = nil; keep.replies[chat.id] = nil; keep.nameDrafts[chat.id] = nil
             // You may have gone to another chat meanwhile.
-            if selection == chat.id { selection = restsOnList ? nil : chats.first?.id }
+            if selection == chat.id {
+                selection = restsOnList ? nil : chats.first?.id
+                tookPlace = true
+                Task { try? await Task.sleep(for: .milliseconds(700)); tookPlace = false }
+            }
         } catch { problem = ChatProblem.of(error).message }
     }
 
