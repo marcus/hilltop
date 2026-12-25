@@ -2,7 +2,7 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity'
 import { isActive, isMe, isTalk, isUnread, isWhole, joined, linkIn, me, others, parts, placeOf, says, showsInChat, sorted, threadOf } from './chats'
 import * as hilltop from './hilltop'
 import { idOf, pick } from './icons'
-import type { Chat, Heard, Invitation, Kept, Look, Member, Message } from './types'
+import type { Appearance, Chat, Heard, Invitation, Kept, Look, Member, Message, Sound } from './types'
 
 const page = 60
 const badLink = 'That isn’t a Hilltop link. Copy the whole link and try again.'
@@ -19,7 +19,15 @@ export interface Place { id: string; down: number }
  */
 class Store {
   phase = $state<'loading' | 'ready' | 'failed'>('loading')
-  look = $state.raw<Look>({ theme: '', dark: false, round: 1 })
+  /** How this computer looks, and what you chose in Settings instead. */
+  system = $state.raw<Look>({ theme: '', dark: false, round: 1 })
+  systemDark = $state(false)
+  appearance = $state<Appearance>('auto')
+  look = $derived<Look>(this.appearance === 'auto' ? this.system : { theme: '', dark: this.appearance === 'dark', round: this.system.round })
+  dark = $derived(this.look.colors || this.appearance !== 'auto' ? this.look.dark : this.systemDark)
+  sound = $state<Sound>('system')
+  /** Which one this is. A copy built from source doesn't say. */
+  version = ''
   chats = $state.raw<Chat[]>([])
   /** What was said, by place: a chat, or a thread in it. So is everything else about reading and writing. */
   messages = new SvelteMap<string, Message[]>()
@@ -56,6 +64,8 @@ class Store {
   /** The name of a chat that isn't there yet. */
   newTitle = $state('')
   step = $state(0)
+  /** A new name of yours that isn't used yet. */
+  myName = $state<string>()
   /** The window is in front, so what is on screen is being read. */
   watching = $state(false)
   now = $state(Date.now())
@@ -87,8 +97,13 @@ class Store {
   #lastDelivery = 0
 
   async begin() {
-    let { look, kept, link, front } = await hilltop.begin()
-    this.look = look
+    let { look, kept, link, front, version } = await hilltop.begin()
+    this.system = look; this.version = version
+    const night = matchMedia('(prefers-color-scheme: dark)')
+    this.systemDark = night.matches; night.addEventListener('change', e => (this.systemDark = e.matches))
+    this.appearance = kept?.appearance ?? 'auto'
+    this.sound = kept?.sound ?? 'system'
+    this.myName = kept?.myName
     this.drafts = kept?.drafts ?? {}
     this.threads = kept?.threads ?? {}
     for (const place of kept?.also ?? []) this.also.add(place)
@@ -97,7 +112,7 @@ class Store {
     this.step = kept?.step ?? 0
     this.#icon = kept?.icon ?? ''
     this.selection = kept?.selection
-    hilltop.onLook(l => { this.look = l })
+    hilltop.onLook(l => { this.system = l })
     hilltop.onHeard(e => this.#hear(e))
     hilltop.onOpen(id => this.#openNotified(id))
     hilltop.onLink(l => void this.open(l))
@@ -113,9 +128,7 @@ class Store {
 
   async load() {
     try {
-      const [profile, chats] = await Promise.all([hilltop.run<{ name: string; icon?: string }>(['name']), hilltop.run<Chat[]>(['chats', '--local'])])
-      this.#profile = { name: profile.name, icon: profile.icon ?? '' }
-      if (profile.name && !this.name) this.name = profile.name
+      const [, chats] = await Promise.all([this.#fetchProfile(), hilltop.run<Chat[]>(['chats', '--local'])])
       this.chats = sorted(chats)
       if (!chats.some(c => c.id === this.selection)) this.selection = this.chats[0]?.id
       if (this.selection) await this.#read(this.selection)
@@ -129,6 +142,14 @@ class Store {
       if (this.phase === 'loading') this.phase = 'failed'
     }
   }
+
+  async #fetchProfile() {
+    const { name, icon = '' } = await hilltop.run<{ name: string; icon?: string }>(['name'])
+    // A name being typed to join or start with stays as it is.
+    if (name && (!this.name || name !== this.#profile.name && !this.joining && !this.starting)) this.name = name
+    this.#profile = { name, icon }
+  }
+  async refreshProfile() { try { await this.#fetchProfile() } catch { /* It stays as it was. */ } }
 
   #reading = new Map<string, boolean>()
   /** Fetches the newest page. Overlapping requests for one place become one more afterwards. */
@@ -194,8 +215,10 @@ class Store {
         const said = w?.messages ?? []
         if (!w || !id || !said.length || !this.#shouldNotify(id)) break
         const last = said.slice(-3).map(m => m.from ? `${m.from.name}: ${says(m)}` : says(m))
+        // One sound until you look.
+        const sound = this.#posted.has(id) || this.sound === 'none' ? '' : this.sound
         this.#posted.set(id, w.thread)
-        void hilltop.notify(id, w.title, [...(said.length > 3 ? [`${said.length - 3} earlier`] : []), ...last].join('\n'))
+        void hilltop.notify(id, w.title, [...(said.length > 3 ? [`${said.length - 3} earlier`] : []), ...last].join('\n'), sound)
         break
       }
     }
@@ -205,6 +228,9 @@ class Store {
   #update(c: Chat) {
     if (this.#isOlder(c)) return
     if (!isUnread(c)) this.#withdraw(c.id)
+    // Your own name or icon changed, perhaps from a command line.
+    const mine = me(c), was = this.chats.find(o => o.id === c.id)
+    if (mine && was && (mine.name !== me(was)?.name || mine.icon !== me(was)?.icon)) void this.refreshProfile()
     this.chats = sorted([...this.chats.filter(o => o.id !== c.id), c])
     this.selection ??= c.id
     this.#hideReplyingOnTime()
@@ -475,6 +501,18 @@ class Store {
     }
   }
   inviterIcon(i: Invitation) { return i.inviter_icon || pick('person', (i.inviter_seat ?? i.chat) + '/', i.icons_taken ?? []) }
+  get profile() { return this.#profile }
+  /** Your name in every chat, and in any you start or join later. */
+  async setName(name: string) {
+    await hilltop.run(['name', '--local', '--', name])
+    this.#profile = { ...this.#profile, name }; this.name = name
+    await this.load()
+  }
+  async setIcon(icon: string) {
+    await hilltop.run(['icon', '--local', '--', icon])
+    this.#profile = { ...this.#profile, icon }
+    await this.load()
+  }
   /** The one you usually have, if it's known. */
   get myIcon() { return [this.#profile.icon, this.#icon, ...this.chats.filter(isActive).map(c => me(c)?.icon)].find(i => i) ?? '' }
   /** The one you chose for every chat, or the last you chose for any. Otherwise one that is chosen here, once. */
@@ -507,7 +545,7 @@ class Store {
     for (const id of [...this.#posted.keys()]) this.#withdraw(id)
     this.chats = []; this.selection = undefined; this.threads = {}; this.drafts = {}; this.name = ''; this.#profile = { name: '', icon: '' }
     for (const kept of [this.messages, this.hasEarlier, this.newFrom, this.offline, this.also, this.unreadThreads, this.opened, this.places, this.#scrolledUp, this.#toldNew, this.#told]) kept.clear()
-    this.joining = undefined; this.arriving = undefined; this.starting = false; this.newTitle = ''; this.#icon = ''; this.menu = undefined; this.jumping = false; this.listing = false; this.covering = false
+    this.joining = undefined; this.arriving = undefined; this.starting = false; this.newTitle = ''; this.myName = undefined; this.#icon = ''; this.menu = undefined; this.jumping = false; this.listing = false; this.covering = false
     this.built = []; this.#visits = []; this.#entering = undefined; this.#wrong('')
     this.phase = 'ready'
     await this.#save()
@@ -519,7 +557,7 @@ class Store {
   async quit() { await this.#save(); await hilltop.quit() }
   #save() {
     clearTimeout(this.#saving)
-    const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), threads: $state.snapshot(this.threads), also: [...this.also], name: this.name, newTitle: this.newTitle || undefined, icon: this.#icon || undefined, step: this.step }
+    const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), threads: $state.snapshot(this.threads), also: [...this.also], name: this.name, newTitle: this.newTitle || undefined, icon: this.#icon || undefined, step: this.step, appearance: this.appearance, sound: this.sound, myName: this.myName }
     return hilltop.keep(kept).catch(() => {})
   }
 }

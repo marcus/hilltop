@@ -20,10 +20,10 @@
   import YourSheets from './screens/YourSheets.svelte'
 
   let chat = $state<Chat>()
-  const system = matchMedia('(prefers-color-scheme: dark)'), narrow = matchMedia('(max-width: 640px)'), cramped = matchMedia('(max-width: 839px)')
-  let dark = $state(system.matches), tight = $state(narrow.matches), over = $state(cramped.matches)
-  system.addEventListener('change', e => (dark = e.matches)); narrow.addEventListener('change', e => (tight = e.matches)); cramped.addEventListener('change', e => (over = e.matches))
-  $effect.pre(() => wear(store.look, dark, store.step))
+  const narrow = matchMedia('(max-width: 640px)'), cramped = matchMedia('(max-width: 839px)')
+  let tight = $state(narrow.matches), over = $state(cramped.matches)
+  narrow.addEventListener('change', e => (tight = e.matches)); cramped.addEventListener('change', e => (over = e.matches))
+  $effect.pre(() => wear(store.look, store.dark, store.step))
   void store.begin()
   void you.begin()
 

@@ -1,6 +1,11 @@
 package main
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/marcus/hilltop/everywhere/look"
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
 
 func TestTheLinkItWasOpenedWith(t *testing.T) {
 	const link = "https://chat.example.org/join#abc_DEF-123"
@@ -12,6 +17,27 @@ func TestTheLinkItWasOpenedWith(t *testing.T) {
 	for _, arg := range []string{"--help", "hilltop:", "file:///join", "https://example.org/"} {
 		if got := linkIn([]string{arg}); got != "" {
 			t.Errorf("%s gave %q", arg, got)
+		}
+	}
+}
+
+// A light window that opens on a dark theme would flash, and the other way round.
+func TestWhatShowsBeforeTheFirstPicture(t *testing.T) {
+	theme := look.Look{Theme: "x", Dark: true, Colors: map[string]string{"page": "#102030"}}
+	for _, c := range []struct {
+		kept string
+		look look.Look
+		want application.RGBA
+	}{
+		{`{}`, theme, application.NewRGB(16, 32, 48)},
+		{`{"appearance":"auto"}`, theme, application.NewRGB(16, 32, 48)},
+		{`{"appearance":"light"}`, theme, application.NewRGB(255, 255, 255)},
+		{`{"appearance":"dark"}`, look.Look{}, application.NewRGB(21, 25, 31)},
+		{`{"appearance":"auto"}`, look.Look{}, application.NewRGB(255, 255, 255)},
+	} {
+		h := Hilltop{appearance: appearanceIn([]byte(c.kept))}
+		if got := h.behind(c.look); got != c.want {
+			t.Errorf("%s: %v, not %v", c.kept, got, c.want)
 		}
 	}
 }

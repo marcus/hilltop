@@ -40,7 +40,7 @@ async function answer<T>(call: Promise<unknown>): Promise<T> {
   return cleaned(out)
 }
 
-export const begin = () => ask<{ look: Look; kept: Partial<Kept> | null; link: string; front: boolean }>('Begin')
+export const begin = () => ask<{ look: Look; kept: Partial<Kept> | null; link: string; front: boolean; version: string }>('Begin')
 /** This computer, as your other devices will list it. */
 export const device = () => ask<{ name: string; kind: string }>('Device')
 export const keep = (kept: Kept) => ask<void>('Keep', JSON.stringify(kept))
@@ -49,7 +49,12 @@ export const openLink = (address: string) => ask<void>('Open', address)
 export const copy = (text: string) => ask<boolean>('Copy', text)
 /** The words on the clipboard, for Paste in a menu. A page can't look by itself. */
 export const pasted = () => ask<string>('Pasted')
-export const notify = (chat: string, title: string, text: string) => ask<void>('Notify', chat, title, text)
+/** `sound` is empty for none. */
+export const notify = (chat: string, title: string, text: string, sound: string) => ask<void>('Notify', chat, title, text, sound)
+export const play = (sound: string) => ask<void>('Play', sound)
+/** Nothing where Hilltop can't open at login. */
+export const atLogin = () => ask<boolean | null>('AtLogin')
+export const openAtLogin = (on: boolean) => ask<void>('OpenAtLogin', on)
 export const withdraw = (chat: string) => ask<void>('Withdraw', chat)
 
 export const onHeard = (f: (e: Heard) => void) => runtime.Events.On('heard', e => f(cleaned(JSON.parse(e.data as string))))

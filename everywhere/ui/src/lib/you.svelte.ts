@@ -5,6 +5,7 @@ import { people } from './people.svelte'
 import { store } from './store.svelte'
 
 export type Sheet = { kind: 'signIn'; pair?: boolean; username?: string } | { kind: 'addDevice' | 'changePassword' | 'email' | 'signOut' | 'deleteAccount' } | { kind: 'removeDevice'; device: Device }
+export type Tab = 'general' | 'notifications' | 'devices' | 'updates'
 interface SignedIn { account: Account }
 const wasRemoved = 'This device was removed from your account, and its chats were cleared.'
 
@@ -33,6 +34,12 @@ class You {
   /** Waiting for the approval of another device. */
   waiting = $state(false)
   settings = $state(false)
+  /** The page Settings is on. It opens where you left it. */
+  tab = $state<Tab>('general')
+  /** What is wrong with the name you're changing to. */
+  nameProblem = $state('')
+  /** You typed in the name just now. One left over from before you quit waits for you, and isn't used until you say so. */
+  #named = false
   sheet = $state.raw<Sheet>()
 
   offline = $derived(store.offline.size > 0)
@@ -74,6 +81,26 @@ class You {
     if (['k', 'n', 'o', '/'].includes(e.key) || e.shiftKey && 'ib'.includes(e.key.toLowerCase())) { while (this.open) this.close(); return false }
     return !['+', '=', '-', '0', 'q'].includes(e.key)
   }
+
+  // MARK: Your name
+
+  draftName(name?: string) {
+    const draft = name === store.profile.name ? undefined : name
+    if (draft === store.myName) return
+    store.myName = draft; this.#named = draft !== undefined; this.nameProblem = ''
+    store.keep()
+  }
+  async useName() {
+    const draft = store.myName, name = draft?.trim()
+    if (draft === undefined) return
+    this.#named = false
+    // You may have typed on while it was saved.
+    const done = () => { if (store.myName === draft) { store.myName = undefined; store.keep() } }
+    if (!name || name === store.profile.name) return done()
+    try { await store.setName(name); done() } catch (e) { if (store.myName === draft) this.nameProblem = hilltop.problemOf(e).message }
+  }
+  /** When you leave the field or close Settings. */
+  finishName() { if (this.#named) void this.useName() }
 
   // MARK: Your account
 
