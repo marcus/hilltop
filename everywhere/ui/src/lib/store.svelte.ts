@@ -29,6 +29,10 @@ class Store {
   offline = new SvelteSet<string>()
   selection = $state<string>()
   joining = $state.raw<Joining>()
+  /** Naming a new chat. */
+  starting = $state(false)
+  /** Where someone is who has used Hilltop before, on the way in. */
+  arriving = $state<'menu' | 'pair' | 'signIn' | 'forgot'>()
   problem = $state('')
   /** The thread it went wrong in, if it did. */
   problemThread = $state<string>()
@@ -49,6 +53,8 @@ class Store {
   menu = $state.raw<Menu>()
   drafts = $state<Record<string, string>>({})
   name = $state('')
+  /** The name of a chat that isn't there yet. */
+  newTitle = $state('')
   step = $state(0)
   /** The window is in front, so what is on screen is being read. */
   watching = $state(false)
@@ -69,7 +75,7 @@ class Store {
   unread = $derived(this.chats.filter(isUnread).length)
 
   #icon = ''
-  #profile = { name: '', icon: '' }
+  #profile = $state.raw({ name: '', icon: '' })
   #scrolledUp = new Set<string>()
   /** The notification of each chat, with the thread it was about. */
   #posted = new Map<string, string | undefined>()
@@ -87,6 +93,7 @@ class Store {
     this.threads = kept?.threads ?? {}
     for (const place of kept?.also ?? []) this.also.add(place)
     this.name = kept?.name ?? ''
+    this.newTitle = kept?.newTitle ?? ''
     this.step = kept?.step ?? 0
     this.#icon = kept?.icon ?? ''
     this.selection = kept?.selection
@@ -168,7 +175,7 @@ class Store {
 
   #hear(e: Heard) {
     switch (e.type) {
-      case 'ready': case 'vault_changed': case 'device_removed': void this.load(); break
+      case 'ready': case 'vault_changed': void this.load(); break
       case 'message': if (e.message) this.#insert(e.message); break
       case 'reacted': {
         const m = e.message
@@ -217,7 +224,7 @@ class Store {
   }
 
   #arrive(m: Message, place: string) {
-    if (place !== this.selection && place !== this.#openPlace() || this.#scrolledUp.has(place) || this.joining) return
+    if (place !== this.selection && place !== this.#openPlace() || this.#scrolledUp.has(place) || this.joining || this.starting) return
     const at = performance.now(), last = this.#lastDelivery
     this.#lastDelivery = at
     // A burst of messages while catching up isn't played one by one.
@@ -239,7 +246,7 @@ class Store {
   // MARK: Going somewhere
 
   show(id: string) {
-    this.joining = undefined; this.jumping = false; this.listing = false; this.#wrong('')
+    this.joining = undefined; this.starting = false; this.jumping = false; this.listing = false; this.#wrong('')
     if (id !== this.selection) {
       if (this.selection) this.newFrom.delete(this.selection)
       this.selection = id
@@ -350,7 +357,7 @@ class Store {
   }
   /** The thread came to lie over its chat, or to lie beside it again. */
   cover(covering: boolean) { if (covering !== this.covering) { this.covering = covering; if (!covering) this.#markRead() } }
-  #isLooking(id: string) { return this.watching && this.selection === id && !this.joining && !this.listing }
+  #isLooking(id: string) { return this.watching && this.selection === id && !this.joining && !this.starting && !this.listing }
   #shouldNotify(id: string) { return !this.#isLooking(id) && this.chats.some(c => c.id === id && isUnread(c)) }
   #looked() { if (this.selection && this.#isLooking(this.selection)) { this.#withdraw(this.selection); this.#markRead(); this.#markThreadRead() } }
   #withdraw(id: string) { if (this.#posted.delete(id)) void hilltop.withdraw(id) }
@@ -429,21 +436,38 @@ class Store {
     } catch (e) { this.#wrong(hilltop.problemOf(e).message, this.#inOpenThread(m)) }
   }
 
-  // MARK: Joining
+  // MARK: Starting and joining
 
+  beginStarting() { this.jumping = false; this.joining = undefined; this.starting = this.chats.length > 0 }
   startJoining() { this.jumping = false; this.joining = { link: '' } }
+  /** The first name you give is yours everywhere. After that, another one is only for the chat you give it to. */
+  async introduce(name: string) {
+    if (this.#profile.name && this.chats.some(isActive)) return
+    await hilltop.run(['name', '--local', '--', name])
+    this.#profile.name = name
+  }
+  /** Goes into a chat you have just started or joined. */
+  async enter(c: Chat) {
+    this.#update(c)
+    await this.#read(c.id)
+    if (this.#profile.name) this.name = this.#profile.name
+    this.arriving = undefined
+    this.show(c.id)
+    this.keep()
+  }
 
   async open(typed: string) {
     this.jumping = false
     const link = linkIn(typed)
     if (!link) { this.joining = { link: '', problem: badLink }; return }
+    this.starting = false
     this.joining = { link, busy: true }
     try {
       const invitation = await hilltop.run<Invitation>(['look', '-'], link)
       if (this.joining?.link !== link) return
       if (this.chats.some(c => c.id === invitation.chat && isActive(c))) { this.joining = undefined; this.show(invitation.chat); return }
       const taken = [...(invitation.icons_taken ?? []), this.inviterIcon(invitation)]
-      this.joining = { link, invitation, icon: pick('person', link, taken, this.#usualIcon()) }
+      this.joining = { link, invitation, icon: pick('person', link, taken, this.usualIcon()) }
     } catch (e) {
       if (this.joining?.link !== link) return
       const p = hilltop.problemOf(e)
@@ -451,9 +475,11 @@ class Store {
     }
   }
   inviterIcon(i: Invitation) { return i.inviter_icon || pick('person', (i.inviter_seat ?? i.chat) + '/', i.icons_taken ?? []) }
-  #usualIcon() {
-    const known = [this.#profile.icon, this.#icon, ...this.chats.filter(isActive).map(c => me(c)?.icon)].find(i => i)
-    return known ?? (this.#icon = pick('person', crypto.randomUUID(), []))
+  /** The one you usually have, if it's known. */
+  get myIcon() { return [this.#profile.icon, this.#icon, ...this.chats.filter(isActive).map(c => me(c)?.icon)].find(i => i) ?? '' }
+  /** The one you chose for every chat, or the last you chose for any. Otherwise one that is chosen here, once. */
+  usualIcon() {
+    return this.myIcon || (this.#icon = pick('person', crypto.randomUUID(), []))
   }
 
   async join() {
@@ -461,17 +487,12 @@ class Store {
     if (!j?.invitation || j.busy || (!name && !own)) return
     this.joining = { ...j, busy: true, problem: undefined }
     try {
-      // The first name you give is yours everywhere. After that, another one is only for the chat you give it to.
-      if (!own && (!this.#profile.name || !this.chats.some(isActive))) { await hilltop.run(['name', '--local', '--', name]); this.#profile.name = name }
+      if (!own) await this.introduce(name)
       let c = await hilltop.run<Chat>(own ? ['join', '-'] : ['join', '-', '--name=' + name, '--icon', j.icon!], j.link)
       // The invitation may be days old. Go by who is here now.
       const taken = others(c).flatMap(m => m.icon ?? []), mine = me(c)
       if (!own && taken.includes(j.icon!)) c = await hilltop.run<Chat>(['icon', c.id, pick('person', mine ? idOf(mine) : name, taken)]).catch(() => c)
-      this.#update(c)
-      await this.#read(c.id)
-      this.joining = undefined
-      this.show(c.id)
-      this.keep()
+      await this.enter(c)
     } catch (e) {
       const p = hilltop.problemOf(e)
       this.joining = p.code === 'link_used' ? { link: j.link, problem: p.message, used: true } : { ...j, busy: false, problem: p.message }
@@ -481,13 +502,24 @@ class Store {
 
   // MARK: Remembering
 
+  /** This computer was signed out, and the command has deleted the chats. Nothing from them stays, and nothing that was typed. */
+  async clear() {
+    for (const id of [...this.#posted.keys()]) this.#withdraw(id)
+    this.chats = []; this.selection = undefined; this.threads = {}; this.drafts = {}; this.name = ''; this.#profile = { name: '', icon: '' }
+    for (const kept of [this.messages, this.hasEarlier, this.newFrom, this.offline, this.also, this.unreadThreads, this.opened, this.places, this.#scrolledUp, this.#toldNew, this.#told]) kept.clear()
+    this.joining = undefined; this.arriving = undefined; this.starting = false; this.newTitle = ''; this.#icon = ''; this.menu = undefined; this.jumping = false; this.listing = false; this.covering = false
+    this.built = []; this.#visits = []; this.#entering = undefined; this.#wrong('')
+    this.phase = 'ready'
+    await this.#save()
+  }
+
   resize(by: -1 | 0 | 1) { this.step = by ? Math.min(Math.max(this.step + by, -3), 8) : 0; this.keep() }
   keep() { clearTimeout(this.#saving); this.#saving = window.setTimeout(() => this.#save(), 300) }
   /** Quits once what was typed is safe. */
   async quit() { await this.#save(); await hilltop.quit() }
   #save() {
     clearTimeout(this.#saving)
-    const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), threads: $state.snapshot(this.threads), also: [...this.also], name: this.name, icon: this.#icon || undefined, step: this.step }
+    const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), threads: $state.snapshot(this.threads), also: [...this.also], name: this.name, newTitle: this.newTitle || undefined, icon: this.#icon || undefined, step: this.step }
     return hilltop.keep(kept).catch(() => {})
   }
 }

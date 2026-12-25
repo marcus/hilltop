@@ -464,6 +464,8 @@ private struct Join: View {
                     } else { Proceed(title: "Open", ready: true, action: open) }
                 }
             }
+            // The field makes room for why, and for another link.
+            .onChange(of: joining.used) { _, used in if used { pasted = "" } }
         }
     }
     private func join() {

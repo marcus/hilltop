@@ -462,7 +462,7 @@ func (c *Client) uploadOne(ctx context.Context, ch *chatRow, entry string, a Att
 		if refusal(err) == proto.ErrDeviceRemoved {
 			return "", err
 		}
-		if c.refused(ch, err) {
+		if c.refused(ctx, ch, err) {
 			return "", context.Canceled // no longer in the chat, so nothing waits
 		}
 		return fileRefusal(err)

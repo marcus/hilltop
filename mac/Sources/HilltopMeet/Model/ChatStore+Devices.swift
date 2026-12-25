@@ -229,10 +229,12 @@ extension ChatStore {
         accountProblem = nil
         defer { accountBusy = false }
         do {
+            leftAccount = true
             let res = try await source.signOut()
             clearLocalAccountState(notice: nil)
             return res
         } catch {
+            leftAccount = false
             if error is CancellationError || Task.isCancelled { return nil }
             accountProblem = ChatProblem.of(error).message
             return nil
@@ -294,10 +296,12 @@ extension ChatStore {
         accountProblem = nil
         defer { accountBusy = false }
         do {
+            leftAccount = true
             try await source.deleteAccount(password: password)
             clearLocalAccountState(notice: nil)
             return true
         } catch {
+            leftAccount = false
             if error is CancellationError || Task.isCancelled { return false }
             accountProblem = ChatProblem.of(error).message
             return false

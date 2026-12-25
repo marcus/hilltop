@@ -4,6 +4,12 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- Creating an account while your computer is busy no longer ends a chat you’re in, on any device.
+- Signing out on a Mac, iPhone or iPad no longer says the device was removed.
+- If a server can’t send email, a password reset says so. It used to say the server couldn’t be reached.
+- A chat you start without a connection is at the top of your chats at once, with the right time.
+- Pasting an invitation that was already used says so, on Mac, iPhone and iPad, and shows the way in if it was you on another device.
+
 ## 0.16.0 · December 24, 2026
 
 - **Search finds what was said.** Type in the Search field to find chats, people, messages and files by name, and press a message to go to it, however far back it is. On a Mac or an iPad with a keyboard, press ⌘F or ⌘K. It looks only on your own device. The command has `hilltop search`.

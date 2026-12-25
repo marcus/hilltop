@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import HilltopMeet
 
@@ -305,6 +306,13 @@ private actor RecordingRunner: CommandRunner {
         XCTAssertFalse(store.isSignedIn)
         XCTAssertTrue(store.isNew)
         XCTAssertNil(store.removalNotice)
+        // The server says so as well, a moment later.
+        await store.apply(.deviceRemoved(server: "https://chat.example.org"))
+        XCTAssertNil(store.removalNotice)
+        // Somebody else removing it is news.
+        _ = await store.createAccount(username: "sam", password: PasswordGenerator.generate())
+        await store.apply(.deviceRemoved(server: "https://chat.example.org"))
+        XCTAssertNotNil(store.removalNotice)
     }
 
     // MARK: - Words that are only said when they are true
@@ -394,6 +402,30 @@ private actor RecordingRunner: CommandRunner {
         store.alreadyUse()
         XCTAssertNil(store.joining)
         XCTAssertTrue(store.pendingPairingSheet)
+    }
+
+    @MainActor func testAUsedLinkYouPastedSaysWhy() async throws {
+        let source = SampleSource(), link = "https://chat.example.org/join#" + String(repeating: "k", count: 43)
+        await source.use(link: link)
+        let store = ChatStore(source: source)
+        await store.load()
+        store.joining = .init(link: "")
+        struct Screen: View { let store: ChatStore; var body: some View { if let joining = store.joining { JoinView(store: store, joining: joining) } } }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 560), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Screen(store: store))
+        defer { window.close() }
+        func field(_ view: NSView?) -> NSTextField? { view.flatMap { v in (v as? NSTextField).flatMap { $0.isEditable ? $0 : nil } ?? v.subviews.lazy.compactMap { field($0) }.first } }
+        func until(_ done: () -> Bool) async throws { for _ in 0..<200 where !done() { try await Task.sleep(for: .milliseconds(20)) } }
+        try await until { field(window.contentView) != nil }
+        let box = try XCTUnwrap(field(window.contentView))
+        window.makeFirstResponder(box)
+        try XCTUnwrap(box.currentEditor() as? NSTextView).insertText(link, replacementRange: NSRange(location: 0, length: 0))
+        try await until { store.joining?.used == true }
+        XCTAssertEqual(store.joining?.used, true)
+        // The reason takes the place of the link.
+        try await until { field(window.contentView)?.stringValue == "" }
+        XCTAssertEqual(field(window.contentView)?.stringValue, "")
     }
 
     func testMemberDeviceNameDecodingAndPrintableSanitization() throws {

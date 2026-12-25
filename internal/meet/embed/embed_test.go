@@ -1,10 +1,14 @@
 package embed
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -185,5 +189,103 @@ func TestCommandsDoNotShareConnections(t *testing.T) {
 	ask(t, profile, "Hello", "send", "--", chat.ID, "-")
 	if count() == before {
 		t.Fatal("the second command used the first one's connection")
+	}
+}
+
+// On Linux the app is hilltop-desktop, which an agent can't use. The command is installed beside it.
+func TestTheAgentPromptNamesTheCommandAndNotTheApp(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the command isn't beside the app there yet")
+	}
+	db, err := server.Open(filepath.Join(t.TempDir(), "server"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s, err := server.New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	web := httptest.NewServer(s.Handler())
+	defer web.Close()
+	profile := filepath.Join(t.TempDir(), "profile")
+	ask(t, profile, "", "server", "use", web.URL)
+	ask(t, profile, "", "start", "--name=Robin", "--", "Tiny Kart")
+	prompt := func() string {
+		var out struct{ Prompt string }
+		if err := json.Unmarshal(Run([]string{"--profile", profile, "--json", "prompt", "Tiny Kart"}, ""), &out); err != nil || out.Prompt == "" {
+			t.Fatalf("no prompt: %v", err)
+		}
+		return out.Prompt
+	}
+
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exe, err = filepath.EvalSymlinks(exe); err != nil {
+		t.Fatal(err)
+	}
+	if p := prompt(); strings.Contains(p, filepath.Base(exe)) || strings.Contains(p, "computer, use") {
+		t.Fatalf("the app offers itself as the command:\n%s", p)
+	}
+	beside := filepath.Join(filepath.Dir(exe), "hilltop")
+	if err := os.WriteFile(beside, nil, 0755); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(beside)
+	if p := prompt(); !strings.Contains(p, "On Robin's computer, use "+beside) {
+		t.Fatalf("the prompt doesn't name %s:\n%s", beside, p)
+	}
+}
+
+// Someone who stops waiting for their other device isn't signed in later, when
+// the approval comes after all.
+func TestGivingUpOnOneCommand(t *testing.T) {
+	db, err := server.Open(filepath.Join(t.TempDir(), "server"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s, err := server.New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	web := httptest.NewServer(s.Handler())
+	defer web.Close()
+
+	desk, laptop := filepath.Join(t.TempDir(), "desk"), filepath.Join(t.TempDir(), "laptop")
+	ask(t, desk, "", "server", "use", web.URL)
+	if a := ask(t, desk, `{"username":"robin","password":"four small karts"}`, "account", "create", "--from-json"); a.Error != nil {
+		t.Fatalf("create: %+v", a.Error)
+	}
+	var pairing struct{ ID, URL string }
+	if err := json.Unmarshal(Run([]string{"--profile", desk, "--json", "pair", "start"}, ""), &pairing); err != nil || pairing.URL == "" {
+		t.Fatalf("pair start: %+v %v", pairing, err)
+	}
+	stop, giveUp := context.WithCancel(context.Background())
+	ended := make(chan []byte)
+	go func() {
+		ended <- RunUntil(stop, []string{"--profile", laptop, "--json", "pair", "join", "-"}, pairing.URL)
+	}()
+	var status struct{ State string }
+	for late := time.Now().Add(20 * time.Second); status.State != "requested"; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(late) {
+			t.Fatal("never asked for approval")
+		}
+		_ = json.Unmarshal(Run([]string{"--profile", desk, "--json", "pair", "status", "-"}, pairing.ID), &status)
+	}
+	giveUp()
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("still waiting")
+	}
+	ask(t, desk, pairing.ID, "pair", "approve", "-")
+	var account struct {
+		SignedIn bool `json:"signed_in"`
+	}
+	if err := json.Unmarshal(Run([]string{"--profile", laptop, "--json", "account"}, ""), &account); err != nil || account.SignedIn {
+		t.Fatalf("signed in after giving up: %+v %v", account, err)
 	}
 }
