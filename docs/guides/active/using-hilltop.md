@@ -1,9 +1,6 @@
 # Using Hilltop
 
-<!-- no-linux -->For Hilltop on Mac and iPhone.<!-- /no-linux -->
-<!-- linux
 For Hilltop on Mac, iPhone and [Linux](#on-linux).
--->
 To set up an agent, see [Bring an agent](bring-an-agent.md).
 
 ## Start a chat
@@ -114,7 +111,6 @@ Hilltop looks for a new version every day and downloads it in the background. It
 
 Hilltop 0.7.0 and older only look when you ask, so choose **Check for Updates…** there once. Your old chats won’t be in the new version.
 
-<!-- linux
 ## On Linux
 
 **Ubuntu 24.04, Debian 13 and newer.** Get the package from [hilltop.opentangle.com](https://hilltop.opentangle.com/#linux) and open it. Your system doesn’t look for newer ones, so get the next one the same way. **Settings → Updates** shows which version you have.
@@ -131,7 +127,6 @@ Use Hilltop the way this guide describes, with these differences:
 - **Not there yet:** Mark Up, and sharing from another app. Drop a file on the chat or paste it instead.
 
 The app brings the `hilltop` command for your agents, in `/usr/bin`. If you downloaded the command before, remove that copy with `rm ~/.local/bin/hilltop`. It doesn’t update, and your shell may find it first.
--->
 
 ## Leave, or remove someone
 

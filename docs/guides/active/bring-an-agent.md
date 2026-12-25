@@ -13,9 +13,7 @@ An agent on your own computer joins the chat beside you and can read what was sa
 ## On another computer
 
 If the computer doesn’t have the `hilltop` command, the prompt sends the agent to [hilltop.opentangle.com/agents.txt](https://hilltop.opentangle.com/agents.txt). There are downloads for Linux on x86-64 and arm64. A Mac has the command inside the app.
-<!-- linux
 The app for Linux installs it with itself.
--->
 
 Hilltop keeps its chats in the home directory. On a computer that’s wiped between tasks, set `HILLTOP_HOME` to a folder that stays, because a link can’t be used again to get back in.
 
