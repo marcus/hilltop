@@ -2,8 +2,10 @@
 Type=Application
 Name=Hilltop
 Comment=Chat with people and agents
-Exec=hilltop-desktop %u
+Exec=hilltop-desktop %U
 Icon=com.marcusvorwaller.hilltop
 Categories=Network;Chat;InstantMessaging;
+# Only the link. %U is enough for file managers to offer Hilltop under Open With.
+# With a kind of file here, Hilltop would open it wherever nothing else does.
 MimeType=x-scheme-handler/hilltop;
 StartupWMClass=com.marcusvorwaller.hilltop

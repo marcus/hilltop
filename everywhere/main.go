@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"os"
 	"regexp"
-	"slices"
 	"strings"
 
 	"github.com/marcus/hilltop/everywhere/look"
@@ -43,7 +42,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	h := &Hilltop{link: linkIn(os.Args[1:])}
+	here, _ := os.Getwd()
+	h := &Hilltop{link: linkIn(os.Args[1:]), given: filesIn(os.Args[1:], here)}
+	hidden := staysInBar(os.Args[1:], h.given)
 	kept, _ := os.ReadFile(h.keepsake())
 	h.appearance = appearanceIn(kept)
 	now := look.Now()
@@ -58,11 +59,16 @@ func main() {
 		Assets: application.AssetOptions{Handler: h.album.serve(application.BundledAssetFileServer(ui)), DisableLogging: true},
 		Linux:  application.LinuxOptions{ApplicationID: appID, DisableQuitOnLastWindowClosed: true},
 		SingleInstance: &application.SingleInstanceOptions{UniqueID: instance(), OnSecondInstanceLaunch: func(second application.SecondInstanceData) {
-			// Opened again, from the launcher or by a link.
-			if link := linkIn(second.Args); link != "" {
+			// Opened again, from the launcher, by a link or with files. The first word is Hilltop itself.
+			args := second.Args[min(1, len(second.Args)):]
+			if link := linkIn(args); link != "" {
 				h.send("link", link)
 			}
-			if !slices.Contains(second.Args, inBar) {
+			files := filesIn(args, second.WorkingDir)
+			if len(files) > 0 {
+				h.give(files)
+			}
+			if !staysInBar(args, files) {
 				come()
 			}
 		}},
@@ -70,7 +76,7 @@ func main() {
 	h.app, h.come = app, come
 	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: "Hilltop", Width: 980, Height: 680, MinWidth: 320, MinHeight: 320, URL: "/", BackgroundColour: h.behind(now),
-		Hidden: slices.Contains(os.Args[1:], inBar),
+		Hidden: hidden,
 		// A tile has no title bar. Hyprland moves and closes it.
 		Frameless: now.Theme != "", DefaultContextMenuDisabled: true,
 		Linux: application.LinuxWindow{Icon: icon},
@@ -124,6 +130,9 @@ var wrapped = regexp.MustCompile(`^hilltop:/*(https?):/+`)
 // Some launchers tidy that into hilltop:///https:/ on the way.
 func linkIn(args []string) string {
 	for _, a := range args {
+		if a == "--" {
+			break // only files after this
+		}
 		a = wrapped.ReplaceAllString(a, "$1://")
 		if u, err := url.Parse(a); err == nil && (u.Scheme == "https" || u.Scheme == "http") && strings.Contains(u.Path, "/join") {
 			return a

@@ -60,6 +60,9 @@ export const withdraw = (chat: string) => ask<void>('Withdraw', chat)
 
 export const onHeard = (f: (e: Heard) => void) => runtime.Events.On('heard', e => f(cleaned(JSON.parse(e.data as string))))
 export const onLook = (f: (l: Look) => void) => runtime.Events.On('look', e => f(e.data as Look))
+/** Files that other programs opened with Hilltop. `given` says there are some, and they are handed over once. */
+export const given = () => ask<string[] | null>('Given')
+export const onGiven = (f: () => void) => runtime.Events.On('given', f)
 export const onFront = (f: (front: boolean) => void) => runtime.Events.On('front', e => f(e.data as boolean))
 export const onLink = (f: (link: string) => void) => runtime.Events.On('link', e => f(e.data as string))
 /** A notification was pressed. */

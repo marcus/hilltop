@@ -28,7 +28,8 @@ type Hilltop struct {
 	leaving atomic.Bool
 
 	mu     sync.Mutex
-	link   string // an invitation it was opened with, until the screens take it
+	link   string   // an invitation it was opened with, until the screens take it
+	given  []string // and files, the same way
 	posted map[string]bool
 	stop   context.CancelFunc
 	hush   context.CancelFunc // stops the sound that is playing

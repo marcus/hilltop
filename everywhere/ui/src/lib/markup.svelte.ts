@@ -247,7 +247,7 @@ class MarkingUp {
     await Promise.all(files.in(place).map(f => this.#drawing.get(f.id)))
     // One that is being drawn on isn't sent.
     if (this.open?.place === place) return false
-    const wrong = (why: string) => { store.wrong(why, parts(place)[1]); return false }, unkept = files.in(place).find(f => f.unkept)
+    const wrong = (why: string) => { files.refused(place, why); return false }, unkept = files.in(place).find(f => f.unkept)
     if (unkept) return wrong(`Hilltop couldn’t keep the marks on ${name(unkept)}, so it wasn’t sent. Open it and press Done to try again, or take the picture out.`)
     const left = files.in(place).find(f => f.marks && !f.marks.drawn)
     return left ? wrong(this.#why.get(left.id) ?? `Hilltop couldn’t finish the marks on ${name(left)}. Check that your disk isn’t full and try again.`) : true

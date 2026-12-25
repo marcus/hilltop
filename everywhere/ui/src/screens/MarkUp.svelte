@@ -1,6 +1,6 @@
 <script lang="ts">
   import { flushSync, tick, untrack, type Snippet } from 'svelte'
-  import { parts as inPlace } from '../lib/chats'
+  import { parts as inPlace, sharePlace } from '../lib/chats'
   import { files } from '../lib/files.svelte'
   import { evenly, tip } from '../lib/guess'
   import { fontOf, readyToWrite } from '../lib/ink'
@@ -112,7 +112,7 @@
     return () => { if (before?.isConnected && panel?.contains(document.activeElement)) before.focus({ preventScroll: true }) }
   })
   // Its chat was left or deleted, or somebody signed out.
-  $effect(() => { if (store.selection !== inPlace(o.place)[0]) untrack(() => void markup.leave()) })
+  $effect(() => { if (o.place !== sharePlace && store.selection !== inPlace(o.place)[0]) untrack(() => void markup.leave()) })
 
   async function close() {
     if (!open || leaving) return

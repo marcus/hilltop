@@ -6,6 +6,7 @@ One app around the same client that the Mac and iPhone apps use. [The plan](../d
 |---|---|
 | `main.go`, `hilltop.go`, `notices.go` | The window, what the screens can ask for, and notifications with **Reply** |
 | `files.go`, `waiting.go` | Pictures and files on their way in and out, and the room where a copy waits until it's sent |
+| `given.go` | Files another program opens with Hilltop, such as a file manager. They wait in a message box of their own until you pick a chat |
 | `marks.go` | Marking up a waiting picture. The screens draw the marks; what was hidden or cut away is taken out of the pixels here |
 | `files_linux.go`, `files_linux.c`, `files_other.go` | The clipboard, dragging and opening, which the page can't do itself |
 | `system_linux.go`, `system_other.go` | The icon in the bar, where there is one |

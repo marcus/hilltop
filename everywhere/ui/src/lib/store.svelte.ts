@@ -1,13 +1,16 @@
+import { tick } from 'svelte'
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
-import { isActive, isMe, isTalk, isUnread, isWhole, joined, linkIn, me, others, parts, placeOf, says, onlyIn, sorted, threadOf } from './chats'
+import { isActive, isMe, isTalk, isUnread, isWhole, joined, linkIn, me, others, parts, placeOf, says, onlyIn, sharePlace, sorted, threadOf } from './chats'
 import { attachmentOf, summaryOf } from './files'
 import { files, newID } from './files.svelte'
 import type { Destination } from './found'
 import { search } from './found.svelte'
 import * as hilltop from './hilltop'
 import { markup } from './markup.svelte'
+import { sharing } from './share.svelte'
 import { shared } from './shared.svelte'
 import { idOf, pick } from './icons'
+import { info } from './info.svelte'
 import type { Appearance, Chat, Heard, Invitation, Kept, Look, Member, Message, Sound } from './types'
 
 const page = 60
@@ -145,13 +148,14 @@ class Store {
     this.#icon = kept?.icon ?? ''
     this.selection = kept?.selection
     files.keep = () => this.keep()
-    files.refused = (place, why) => { const [chat, thread] = parts(place); if (chat === this.selection) this.wrong(why, thread); else this.#untold.set(chat, { why, thread }) }
+    files.refused = (place, why) => { if (place === sharePlace) { sharing.back(why); return } const [chat, thread] = parts(place); if (chat === this.selection) this.wrong(why, thread); else this.#untold.set(chat, { why, thread }) }
     await files.begin(kept?.files)
     for (const place of Object.keys(files.waiting)) markup.draw(place)
     hilltop.onLook(l => { this.system = l })
     hilltop.onHeard(e => this.#hear(e))
     hilltop.onOpen(to => this.#openNotified(to.chat, to.thread))
     hilltop.onLink(l => void this.open(l))
+    hilltop.onGiven(() => void sharing.take())
     const watch = () => { const was = this.watching; this.watching = front && document.hasFocus() && !document.hidden; if (this.watching) { this.now = Date.now(); if (!was) this.#missed(); this.#looked() } }
     addEventListener('focus', watch); addEventListener('blur', watch); document.addEventListener('visibilitychange', watch); hilltop.onFront(f => { front = f; watch() }); watch()
     addEventListener('pagehide', () => this.#save())
@@ -166,12 +170,15 @@ class Store {
     try {
       const [, chats] = await Promise.all([this.#fetchProfile(), hilltop.run<Chat[]>(['chats', '--local'])])
       this.chats = sorted(chats)
-      void files.only(chats.map(c => c.id))
+      const had = this.selection !== undefined
+      if (had && !chats.length) sharing.clear()
+      await files.only(chats.map(c => c.id), had)
       // Read on another device while this one wasn't connected.
       for (const id of this.#posted) if (!chats.some(c => c.id === id && isUnread(c))) this.#withdraw(id)
-      if (!chats.some(c => c.id === this.selection)) this.selection = this.chats[0]?.id
+      if (!chats.some(c => c.id === this.selection)) { this.selection = this.chats[0]?.id; this.keep() }
       if (this.selection) await this.#read(this.selection)
       this.phase = 'ready'
+      void sharing.take()
       this.#enter()
       this.#enterThread()
       // The others are ready before anyone goes to them.
@@ -575,22 +582,24 @@ class Store {
   write(place: string, text: string) { markup.wrote(place, this.drafts[place], text); if (text) this.drafts[place] = text; else delete this.drafts[place]; this.keep() }
   sendAlso(place: string, on: boolean) { if (on) this.also.add(place); else this.also.delete(place); this.keep() }
 
-  /** Sends what is written in the chat, or in one of its threads. */
-  async send(thread?: string) {
-    const c = this.selected, mine = c && me(c)
+  /** Sends what is written in the chat, or in one of its threads. Or what came from another program, to the chat you picked for it. */
+  async send(thread?: string, picked?: string) {
+    const c = picked ? this.chats.find(c => c.id === picked) : this.selected, mine = c && me(c)
     if (!c || !isActive(c)) return
-    const place = placeOf(c.id, thread)
+    const to = placeOf(c.id, thread), place = picked ? sharePlace : to
     // A picture pasted a moment ago goes with the words.
     if (files.adding.get(place) && !await files.settled(place)) return
     if (files.has(place) && !await markup.finish(place)) return
-    const draft = this.drafts[place] ?? '', list = markup.lists[place], text = markup.says(place, draft), carried = files.in(place), also = !!thread && this.also.has(place), places = [place, ...(also ? [c.id] : [])]
+    const draft = this.drafts[place] ?? '', list = markup.lists[place], text = markup.says(place, draft), carried = files.in(place), also = !!thread && this.also.has(place), places = [to, ...(also ? [c.id] : [])]
     if (!text.trim() && !carried.length) return
-    if (!mine) { this.wrong('Your name isn’t set in this chat yet.', thread); return }
+    if (!mine) { files.refused(place, 'Your name isn’t set in this chat yet.'); return }
     this.wrong('')
+    // You see it arrive, unless you are in the middle of joining another.
+    if (picked) { sharing.close(); if (!this.joining) { this.show(c.id); void tick().then(() => { if (this.covering) { info.close(); this.closeThread() } }) } }
     const id = newID()
     // On screen at once. The command may be waiting on a slow connection.
     const m: Message = { id, chat: c.id, at: Date.now(), kind: 'message', text, in_chat: !thread || also, pending: true, local: true, from: { seat: mine.seat, name: mine.name, label: mine.label, icon: mine.icon, mine: true } }
-    const first = thread ? this.messages.get(place)?.[0] : undefined
+    const first = thread ? this.messages.get(to)?.[0] : undefined
     if (carried.length) { m.files = carried.map(attachmentOf); m.summary = summaryOf(m.files) }
     if (thread) { m.thread = thread; if (first) m.reply_to = { id: first.id, from: first.from?.label, seat: first.from?.seat, agent: first.from?.agent, excerpt: says(first) } }
     for (const p of places) { this.newFrom.delete(p); this.#scrolledUp.delete(p); this.messages.set(p, [...(this.messages.get(p) ?? []), m]); if (this.hasLater.get(p)) void this.#meet(p, false) }
@@ -612,7 +621,7 @@ class Store {
       files.set(place, [...carried, ...files.in(place)])
       if (also) this.also.add(place)
       this.write(place, [draft, this.drafts[place] ?? ''].filter(Boolean).join('\n')); if (list !== undefined) markup.lists[place] = list
-      this.wrong(hilltop.problemOf(e).message, thread)
+      files.refused(place, hilltop.problemOf(e).message)
     }
   }
   async again(m: Message) {
@@ -646,6 +655,7 @@ class Store {
   }
 
   async open(typed: string) {
+    sharing.stepAside()
     const link = linkIn(typed)
     if (!link) { this.joining = { link: '', problem: badLink }; return }
     this.starting = false
@@ -711,7 +721,7 @@ class Store {
     this.heading = undefined; this.landed = undefined; search.clear()
     this.built = []; this.#visits = []; this.#entering = undefined; this.wrong('')
     this.phase = 'ready'
-    shared.clear(); markup.clear()
+    shared.clear(); markup.clear(); sharing.clear()
     await Promise.all([files.clear(), this.#save()])
   }
 

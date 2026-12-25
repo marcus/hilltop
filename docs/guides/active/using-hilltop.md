@@ -128,7 +128,7 @@ Use Hilltop the way this guide describes, with these differences:
 - **Shortcuts** use Ctrl where a Mac uses ⌘. Press Ctrl+/ to see them all.
 - **When you close the window,** Hilltop keeps listening. Open it again from your apps, or from its icon in the bar if your system has one. To quit, press Ctrl+Q.
 - **Notifications.** **Reply** opens the chat, and you write your answer there.
-- **Not there yet:** Mark Up, and sharing from another app. Drop a file on the chat or paste it instead.
+- **From another app.** There is no Share menu. Right-click a file in your file manager, or several, choose **Open With** and then **Hilltop** among the other apps. Pick a chat, add a few words if you like, and send. Your files still open in the apps you’re used to.
 
 The app brings the `hilltop` command for your agents, in `/usr/bin`. If you downloaded the command before, remove that copy with `rm ~/.local/bin/hilltop`. It doesn’t update, and your shell may find it first.
 -->

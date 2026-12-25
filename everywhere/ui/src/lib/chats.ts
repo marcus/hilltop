@@ -19,6 +19,8 @@ export const onlyIn = (m: Pick<Message, 'thread' | 'in_chat'>) => m.in_chat === 
 export const threadOf = (m: Message) => m.thread || m.id
 /** Where something is said: a chat, or one thread in it. */
 export const placeOf = (chat: string, thread?: string) => thread ? chat + '/' + thread : chat
+/** Where files from other programs wait, until you say which chat they are for. */
+export const sharePlace = 'share'
 export function parts(place: string): [chat: string, thread?: string] { const [chat, thread] = place.split('/'); return [chat!, thread] }
 /** Messages as fetched, with the earlier ones already here as long as the two meet, and what is still on its way. */
 export function joined(place: string, now: Message[], fresh: Message[], page: number): { all: Message[]; more?: boolean } {
