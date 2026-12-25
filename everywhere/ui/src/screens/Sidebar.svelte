@@ -56,6 +56,8 @@
     else return
     e.preventDefault(); e.stopPropagation()
   }
+  /** The keyboard goes to the message box, also when this chat is open already. */
+  function open(c: Chat) { if (finds) search.open(c.id); else { store.show(c.id); store.asked++ } }
   function menu(c: Chat, x: number, y: number, byKeyboard: boolean) { tip = undefined; store.menu = { x, y, items: info.choices(c, byKeyboard) } }
   // A chat that was deleted from here leaves the keyboard on the one that takes its place.
   let on: { id: string; i: number } | undefined
@@ -100,7 +102,7 @@
       {const who = $derived(finds ? matching(chat, search.query)?.join(', ') || undefined : undefined)}
       <button class={['row', { chosen: chat.id === marked, first: !finds && i === pinned && i > 0 }]} id="row-{chat.id}" data-row={chat.id} tabindex={chat.id === stop ? 0 : -1}
         aria-current={chat.id === marked ? 'true' : undefined} aria-label={small ? `${chat.title}. ${preview(chat)}${unread ? '. Unread' : ''}${chat.pinned_at ? '. Pinned' : ''}` : undefined}
-        onclick={() => finds ? search.open(chat.id) : store.show(chat.id)} onkeydown={e => key(e, chat.id, chat)} oncontextmenu={e => { e.preventDefault(); menu(chat, e.clientX, e.clientY, false) }}
+        onclick={() => open(chat)} onkeydown={e => key(e, chat.id, chat)} oncontextmenu={e => { e.preventDefault(); menu(chat, e.clientX, e.clientY, false) }}
         onfocus={e => { at = chat.id; on = { id: chat.id, i }; if (finds) search.choose(chat.id); if (e.currentTarget.matches(':focus-visible')) name(chat, e.currentTarget, true) }} onblur={() => { on = undefined; at = undefined; unname() }}
         onpointerenter={e => name(chat, e.currentTarget, false)} onpointerleave={unname}>
         <span class={{ over: !isActive(chat) }}><Faces {chat} /></span>
