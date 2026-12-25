@@ -6,6 +6,8 @@ import type { Chat, Member, Message } from './types'
 export const isMe = (m: { mine?: boolean; agent?: string }) => m.mine === true && !m.agent
 export const isActive = (c: Chat) => c.state === 'active'
 export const canPause = (c: Chat) => isActive(c) && (c.agents_paused === true || c.members.some(m => m.kind === 'agent'))
+/** What the server doesn't have yet can't be answered. */
+export const canReact = (c: Chat, m: Message) => isActive(c) && isTalk(m) && m.pos !== undefined
 export const isUnread = (c: Chat) => isActive(c) && (c.unread > 0 || c.marked_unread === true)
 export const others = (c: Chat) => c.members.filter(m => !isMe(m))
 export const me = (c: Chat) => c.members.find(isMe)

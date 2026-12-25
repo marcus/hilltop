@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { copied } from '../lib/clipboard'
   import { flushSync, tick, untrack } from 'svelte'
   import { countOf, dayName, isActive, isMe, isTalk, list, others, placeOf, sameDay, threadOf } from '../lib/chats'
   import { faceOf, idOf, picture } from '../lib/icons'
@@ -35,7 +36,7 @@
     return others(chat).filter(m => ids.has(idOf(m)))
   })
   // Someone going on keeps their name, unless it's the reply under the message that started the thread.
-  const goesOn = (m: Said, before?: Said) => !!before && (thread ? before.id !== thread : !m.reply_to && !before.replies) && isTalk(before) && !!m.from && !!before.from && idOf(before.from) === idOf(m.from) && m.at - before.at < 300_000 && sameDay(m.at, before.at) && !firstNew(m, before)
+  const goesOn = (m: Said, before?: Said) => !!before && (thread ? before.id !== thread : !m.reply_to && !before.replies) && isTalk(before) && !m.edited && !!m.from && !!before.from && idOf(before.from) === idOf(m.from) && m.at - before.at < 300_000 && sameDay(m.at, before.at) && !firstNew(m, before)
   const firstNew = (m: Said, before?: Said) => from !== undefined && !!before && !(thread && before.id === thread) && (m.pos ?? 0) > from && (before.pos ?? Infinity) <= from
 
   // Where someone is: at the end, or at a message that stays where it is while things around it change.
@@ -143,7 +144,7 @@
     moved()
   }
   /** The message the keyboard is on, or puts it there. */
-  export const on = () => box?.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.id : undefined
+  export const on = () => box?.contains(document.activeElement) ? document.activeElement!.closest<HTMLElement>('[data-id]')?.dataset.id : undefined
   export const to = (id: string) => go(box?.querySelector<HTMLElement>(`article[data-id="${id}"]`) ?? undefined)
   export const edge = (last: boolean) => { const all = box!.querySelectorAll<HTMLElement>('article[data-id]'); go(all[last ? all.length - 1 : 0]) }
   function go(row?: HTMLElement) {
@@ -163,7 +164,7 @@
 
 <div class={['holder', { shown, under, beside, over: !atEnd }]}>
   <div class={['box', { still }]} bind:this={box} onscroll={moved} onwheel={turned} role="log" aria-label={thread ? 'Replies' : 'Messages'}>
-    <div class={['inside', { thread }]} bind:this={inside}>
+    <div class={['inside', { thread }]} bind:this={inside} oncopy={copied}>
       {#snippet more()}{#if !skipped && store.hasEarlier.get(place)}<button class="earlier" onclick={earlier}>{thread ? 'Show Earlier Replies' : 'Show Earlier Messages'}</button>{/if}{/snippet}
       {#if !thread}{@render more()}{/if}
       {#each skipped ? talk.slice(skipped) : talk as m, i (m.id)}
@@ -205,8 +206,9 @@
   .box { height: 100%; overflow-y: auto; overflow-anchor: none; }
   .still { overflow: hidden; }
   .inside { min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end; padding: var(--header) var(--side) 8px; position: relative; z-index: 0; }
-  .inside > :global(article) { padding-right: 44px; }
-  @container (max-width: 440px) { .inside > :global(article) { padding-right: 0; } .inside > :global(article > .act) { display: none; } }
+  /* Always, so what appears beside a message never covers a word or moves one. */
+  .inside > :global(article) { padding-right: 64px; } .inside.thread > :global(article) { padding-right: 32px; }
+  @container (max-width: 409px) { .inside > :global(article) { padding-right: 32px; } }
   .inside.thread { justify-content: flex-start; }
   .news { display: grid; justify-items: start; margin-top: 8px; padding-left: calc(var(--icon) + var(--gutter)); }
   .earlier { align-self: center; padding: 6px 12px; font-size: var(--t-second); font-weight: 500; color: var(--accent); }

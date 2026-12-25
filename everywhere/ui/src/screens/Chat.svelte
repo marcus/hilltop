@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import { isActive, isTalk, placeOf, threadOf } from '../lib/chats'
+  import { canReact, isActive, isTalk, placeOf, threadOf } from '../lib/chats'
+  import { showChoices, type Asked } from '../lib/choices'
   import { isEmpty, people } from '../lib/people.svelte'
+  import { reactions } from '../lib/reactions.svelte'
   import { store } from '../lib/store.svelte'
   import type { Chat } from '../lib/types'
   import Add from './Add.svelte'
@@ -9,6 +11,7 @@
   import Glyph from './Glyph.svelte'
   import HeaderFaces from './HeaderFaces.svelte'
   import JustYou from './JustYou.svelte'
+  import ThreadEdge from './ThreadEdge.svelte'
   import Transcript from './Transcript.svelte'
 
   let { chat, narrow }: { chat: Chat; narrow: boolean } = $props()
@@ -51,11 +54,26 @@
     came = { chat: chat.id, message: m.id }
     store.openThread(threadOf(m))
   }
+  /** Ctrl R, from anywhere: the newest thread or message, then the one before it each time. */
+  export function previous() {
+    if (!isActive(chat)) return
+    const all = [...new Set((store.messages.get(chat.id) ?? []).filter(m => isTalk(m) && m.pos !== undefined).map(threadOf).reverse())]
+    const next = all[all.indexOf(thread ?? '') + 1]
+    if (next) store.openThread(next)
+  }
+  /** The message the keyboard is on, in the chat or in its thread. */
+  function focused(): Asked | undefined {
+    const inThread = talkOf?.on(), id = inThread ?? transcript?.on(), of = inThread ? thread : undefined
+    const message = store.messages.get(placeOf(chat.id, of))?.find(m => m.id === id && isTalk(m))
+    return message && { chat, message, thread: of }
+  }
+  export function react() { const a = focused(); if (a && canReact(chat, a.message)) reactions.ask(a.message, a.thread) }
+  export function menu() { const a = focused(), r = document.activeElement?.closest('article')?.querySelector('.body')?.getBoundingClientRect(); if (a && r) showChoices(a, r.left, Math.max(r.top, 0) + 24) }
 </script>
 
 <svelte:window onresize={onlyThis} />
 
-<section class={{ beside, covered: thread && narrow }} aria-label={chat.title}>
+<section class={{ beside, covered: thread && narrow }} style:--want={store.threadWidth ? store.threadWidth + 'px' : undefined} aria-label={chat.title}>
   <header>
     <button class="back round" onclick={() => (store.listing = true)} aria-label="Chats" title="Chats"><Glyph name="back" />{#if store.unread}<i></i>{/if}</button>
     <h1 class="line">{chat.title}</h1>
@@ -71,6 +89,7 @@
   {:else}<p class="ended">{chat.note ?? 'You’re no longer in this chat.'}</p>{/if}
   {#if built.some(c => store.threads[c.id])}
     <aside class={{ narrow, off: !thread }} aria-label="Thread">
+      {#if beside}<ThreadEdge moving={onlyThis} />{/if}
       <div class="panel">
         <header>
           {#if narrow}<button class="round" bind:this={close} onclick={() => store.closeThread()} aria-label="Back to Chat" title="Back to Chat"><Glyph name="back" /></button>{/if}
@@ -88,8 +107,8 @@
 
 <style>
   section { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; background: var(--page); position: relative; }
-  /* Half each where there's little room. */
-  section { --thread: min(420px, 50%); }
+  /* From 288 to 640, with at least 320 for the chat. Half each where there's little room. */
+  section { --thread: clamp(min(288px, 50%), var(--want, min(420px, 50%)), min(640px, 100% - min(320px, 50%))); }
   .beside > header { right: calc(var(--thread) + 14px); }
   .beside > :global(footer), .beside > .ended { margin-right: var(--thread); }
   /* It has the color of the list on the other side, so code in it takes the color of the chat. */

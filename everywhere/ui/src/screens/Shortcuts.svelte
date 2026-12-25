@@ -3,8 +3,8 @@
   import { store } from '../lib/store.svelte'
   const keys = [
     ['Jump to a chat', 'Ctrl K'], ['Next chat', 'Alt ↓'], ['Previous chat', 'Alt ↑'], ['New chat', 'Ctrl N'], ['Join with a link', 'Ctrl O'], ['Invite someone', 'Ctrl Shift I'], ['Bring an agent', 'Ctrl Shift B'], ['Pause or resume agents', 'Ctrl Shift P'], ['Settings', 'Ctrl ,'], ['Text size', 'Ctrl +  −  0'], ['Quit', 'Ctrl Q'],
-    ['Send', 'Enter'], ['New line', 'Shift Enter'], ['Undo', 'Ctrl Z'], ...formats.map(f => [f.name, f.key]), ['Page through the chat', 'Page Up  Page Down'], ['Read with the keyboard', 'Esc'], ['Next message', 'J'], ['Previous message', 'K'],
-    ['First and last message', 'G  Shift G'], ['Reply in thread', 'R'], ['Close thread', 'Esc'], ['Copy message', 'Y'], ['Back to writing', 'I'],
+    ['Send', 'Enter'], ['New line', 'Shift Enter'], ['Undo', 'Ctrl Z'], ...formats.map(f => [f.name, f.key]), ['Reply to the last message', 'Ctrl R'], ['Page through the chat', 'Page Up  Page Down'], ['Read with the keyboard', 'Esc'], ['Next message', 'J'], ['Previous message', 'K'],
+    ['First and last message', 'G  Shift G'], ['Reply in thread', 'R'], ['React', 'E'], ['Everything else for a message', 'M'], ['Close thread', 'Esc'], ['Copy message', 'Y'], ['Back to writing', 'I'],
   ]
   const put = (el: HTMLElement) => el.focus()
 </script>

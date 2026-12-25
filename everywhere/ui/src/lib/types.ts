@@ -20,9 +20,11 @@ export interface Message {
   /** `message`, or something that happened such as `joined`. */
   kind: string
   from?: Author; text: string
+  /** Its words are not what they were at first. */
+  edited?: boolean
   mentions?: Author[]; reply_to?: { id: string; from?: string; seat?: string; agent?: string; excerpt?: string }
   thread?: string; in_chat?: boolean
-  replies?: Replies; reactions?: Reaction[]
+  replies?: Replies; reactions?: Reaction[]; reactions_pending?: boolean
   pending?: boolean; failed?: string
   seen_by_refs?: { seat: string; agent?: string }[]
   files?: Attachment[]; summary?: string
@@ -46,6 +48,8 @@ export type Sound = 'system' | 'chirp' | 'marimba' | 'glass' | 'pebble' | 'bell'
 export interface Kept {
   selection?: string; drafts: Record<string, string>; threads?: Record<string, string>; also?: string[]; name: string; newTitle?: string; icon?: string; step: number
   appearance?: Appearance; sound?: Sound
+  /** The last emoji chosen from all of them, the color of skin, and how wide a thread is. */
+  emoji?: string[]; tone?: number; threadWidth?: number
   /** A new name of yours, not used yet. */
   myName?: string
 }
