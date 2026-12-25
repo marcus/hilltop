@@ -57,6 +57,8 @@ class You {
       else if (e.type === 'devices_changed') void this.#devicesChanged()
       else if (e.type === 'pairing' && e.pairing_id === this.pairing?.id) void this.poll()
     })
+    // You asked for a chat, so nothing stays over it.
+    hilltop.onOpen(() => { while (this.open) this.close(); people.adding = undefined })
     this.here = await hilltop.device()
     await this.refresh()
   }
