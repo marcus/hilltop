@@ -137,6 +137,7 @@ class Store {
     files.keep = () => this.keep()
     files.refused = (place, why) => { const [chat, thread] = parts(place); if (chat === this.selection) this.wrong(why, thread); else this.#untold.set(chat, { why, thread }) }
     await files.begin(kept?.files)
+    for (const place of Object.keys(files.waiting)) markup.draw(place)
     hilltop.onLook(l => { this.system = l })
     hilltop.onHeard(e => this.#hear(e))
     hilltop.onOpen(to => this.#openNotified(to.chat, to.thread))

@@ -136,7 +136,7 @@ class MarkingUp {
     if (opened.isSettled || !file?.marks) return true
     opened.isSettled = true
     if (isPlain(marker.markup)) {
-      if (opened.sent) { const was = this.numbers(place); files.set(place, files.in(place).filter(f => f.id !== file.id)); this.#renumber(place, was); opened.file = { ...file, marks: undefined } } else await this.#putBack(file, place)
+      if (opened.sent) { const was = this.numbers(place); files.set(place, files.in(place).filter(f => f.id !== file.id)); this.#renumber(place, was); this.draw(place); opened.file = { ...file, marks: undefined } } else await this.#putBack(file, place)
     } else {
       const was = this.numbers(place), { w, h } = marker.area
       this.#change(file.id, place, { width: Math.max(Math.round(w), 1), height: Math.max(Math.round(h), 1), marks: { ...file.marks, numbers: marker.numbers } })
@@ -144,7 +144,7 @@ class MarkingUp {
       // The message box shows it at once. The file that goes takes a moment longer.
       const still = picture && await stillOf(picture, marker.markup, marker.first, marker.size, 1200)
       if (still) { await ready(still); this.#show(file.id, still) }
-      this.#draw(place)
+      this.draw(place)
     }
     this.#follow(opened)
     opened.shape = { w: opened.file?.width ?? opened.shape.w, h: opened.file?.height ?? opened.shape.h }
@@ -186,7 +186,7 @@ class MarkingUp {
       if (plain.url) await ready(plain.url)
       this.#change(file.id, place, { ...plain, marks: undefined, unkept: undefined })
       this.#show(file.id)
-      this.#renumber(place, was)
+      this.#renumber(place, was); this.draw(place)
     } catch (e) { files.refused(place, hilltop.problemOf(e).message) }
   }
   #now(file: WaitingFile, place: string) { return files.in(place).find(f => f.id === file.id) ?? file }
@@ -195,7 +195,7 @@ class MarkingUp {
 
   /** All the numbers on what waits in a message box, in order. They carry on from one picture to the next, so 2 means one thing. */
   numbers(place: string) { return files.in(place).flatMap(f => f.marks?.numbers ?? []) }
-  takeOut(file: WaitingFile, place: string) { const was = this.numbers(place); files.detach(place, file); this.#renumber(place, was); this.#show(file.id) }
+  takeOut(file: WaitingFile, place: string) { const was = this.numbers(place); files.detach(place, file); this.#renumber(place, was); this.draw(place); this.#show(file.id) }
   #renumber(place: string, was: string[]) {
     let first = 1
     for (const { id, marks } of files.in(place)) {
@@ -222,7 +222,7 @@ class MarkingUp {
   // MARK: The files
 
   /** Draws the marks into the files that go, wherever they have changed. */
-  #draw(place: string) {
+  draw(place: string) {
     for (const { id, marks } of files.in(place)) if (marks && !marks.drawn) this.#drawing.set(id, (this.#drawing.get(id) ?? Promise.resolve()).then(() => this.#drawOne(id, place)))
   }
   async #drawOne(id: string, place: string) {
@@ -243,7 +243,7 @@ class MarkingUp {
 
   /** Whether every picture that waits shows its marks. One that doesn't stays, because what should be hidden would still be in it. */
   async finish(place: string): Promise<boolean> {
-    this.#draw(place)
+    this.draw(place)
     await Promise.all(files.in(place).map(f => this.#drawing.get(f.id)))
     // One that is being drawn on isn't sent.
     if (this.open?.place === place) return false

@@ -191,6 +191,12 @@ func TestStoppingAfterTheFirstMark(t *testing.T) {
 	if len(again) != 1 || again[0].Marks == nil || again[0].Marks.Drawn {
 		t.Fatalf("%+v", again)
 	}
+	// The box knew the marks, and not the last of them.
+	f = again[0]
+	f.Marks.Drawn = true
+	if again = (&Hilltop{}).StillWaiting([]WaitingFile{f}); again[0].Marks.Drawn {
+		t.Fatal("taken as finished")
+	}
 	h.ForgetFiles()
 	if out := h.KeepMarks(f, hiding(100, 80, 220, 140)); out.Problem == nil {
 		t.Fatal("written after signing out")

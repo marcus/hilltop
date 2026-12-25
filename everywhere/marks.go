@@ -185,10 +185,13 @@ func (f *WaitingFile) findMarks() {
 			f.Marks.Numbers = m.numbers()
 		}
 	}
+	// Something may have been hidden after the box last heard of it, so the file
+	// is always made again before it goes.
+	f.Marks.Drawn = false
 	// Drawn into, it can have another ending.
 	for _, isJPEG := range []bool{true, false} {
 		if _, err := os.Stat(filepath.Join(f.folder(), filepath.Base(f.Name))); err != nil {
-			f.Name, f.Marks.Drawn = ending(kept[0].Name(), isJPEG), false
+			f.Name = ending(kept[0].Name(), isJPEG)
 		}
 	}
 }
