@@ -653,7 +653,8 @@ func (c *Client) flush(ctx context.Context, id string) error {
 			if problem != "" && op == opLink {
 				tx.Exec(`UPDATE links SET state='expired', secret=NULL WHERE chat=? AND id=?`, ch.ID, ref)
 			}
-			_, err := tx.Exec(`DELETE FROM outbox WHERE n=?`, n)
+			// A seat that changed while it was sent has another ref by now, and goes again.
+			_, err := tx.Exec(`DELETE FROM outbox WHERE n=? AND ref=?`, n, ref)
 			touch(tx, ch.ID)
 			return err
 		}); err != nil {

@@ -572,8 +572,9 @@ public final class ChatStore {
                 let lead = thread == nil ? [] : Array(fresh.prefix(1)), page = fresh.dropFirst(lead.count), first = page.compactMap(\.pos).min() ?? 0
                 let since = fresh.count >= Self.page && !returning.contains(place) ? try await sinceReading(place, page, first) : nil
                 let now = (messages[place] ?? []).filter { $0.id != lead.first?.id }
-                // Earlier pages stay, as long as they still meet the newest one.
-                let meets = now.contains { ($0.pos ?? -1) >= first }
+                // Earlier pages stay, as long as they still meet the newest one. On the way back from far up they don't,
+                // though something just sent or said may already be below them.
+                let meets = !returning.contains(place) && now.contains { ($0.pos ?? -1) >= first }
                 let earlier = since?.messages ?? (fresh.count >= Self.page && meets ? now.filter { ($0.pos ?? .max) < first } : [])
                 // Words on their way out stay until the command returns them.
                 let freshIDs = Set(lead.map(\.id) + page.map(\.id))
