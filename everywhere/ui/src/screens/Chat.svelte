@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte'
-  import { canReact, isActive, isTalk, placeOf, threadOf } from '../lib/chats'
+  import { canReact, isActive, isTalk, placeOf, showsInChat, threadOf } from '../lib/chats'
   import { showChoices, type Asked } from '../lib/choices'
+  import { files } from '../lib/files.svelte'
   import { info } from '../lib/info.svelte'
   import { isEmpty, people } from '../lib/people.svelte'
   import { reactions } from '../lib/reactions.svelte'
   import { store } from '../lib/store.svelte'
-  import type { Chat } from '../lib/types'
+  import type { Chat, Message } from '../lib/types'
   import Add from './Add.svelte'
   import Composer from './Composer.svelte'
   import Ended from './Ended.svelte'
@@ -66,6 +67,15 @@
     store.openThread(threadOf(m))
     came = { chat: chat.id, message: m.id, asked: store.asked }
   }
+  /** Goes to a message, or to it in its thread. What is between it and what's here is fetched first. */
+  async function go(m: Message) {
+    const thread = showsInChat(m) ? undefined : threadOf(m), place = placeOf(m.chat, thread), still = () => store.selection === m.chat && store.thread === thread
+    if (thread || narrow) info.close()
+    if (thread) store.openThread(thread)
+    if (!await store.reach(place, m, still)) return
+    // A place that was only just opened is built a moment later, and its older messages after that.
+    for (let i = 0; i < 40 && still() && !transcripts[place]?.to(m.id); i++) await new Promise(done => setTimeout(done, 25))
+  }
   /** Ctrl R, from anywhere: the newest thread or message, then the one before it each time. */
   export function previous() {
     if (!isActive(chat)) return
@@ -90,7 +100,8 @@
 
 <svelte:window onresize={onlyThis} />
 
-<section class={{ beside, informed: informed && !narrow, covered }} style:--want={store.threadWidth ? store.threadWidth + 'px' : undefined} aria-label={chat.title}>
+<section class={{ beside, informed: informed && !narrow, covered }} style:--want={store.threadWidth ? store.threadWidth + 'px' : undefined} aria-label={chat.title} data-takes={isActive(chat) ? chat.id : undefined}>
+  {#if files.over === chat.id}<div class="drop"></div>{/if}
   <header>
     <button class="back round" onclick={() => (store.listing = true)} aria-label="Chats" title="Chats"><Glyph name="back" />{#if store.unread}<i></i>{/if}</button>
     <h1><button class="title" onmousedown={e => e.preventDefault()} onclick={e => info.toggle(!e.detail)} title={isActive(chat) ? 'Name this chat in Chat Info' : 'Chat Info'}><span class="line">{chat.title}</span>{#if isActive(chat) && chat.automatic_title}<Glyph name="pencil" size={14} />{/if}</button></h1>
@@ -106,7 +117,8 @@
   {#if isActive(chat)}<Composer bind:this={composer} {chat} up={() => transcript?.step(0)} turn={by => transcript?.turn(by)} out={() => thread ? store.closeThread() : informed ? info.close() : transcript?.step(0)} />
   {:else}{#key id}<Ended {chat} />{/key}{/if}
   {#if built.some(c => store.threads[c.id])}
-    <aside class={{ narrow, off: !thread }} aria-label="Thread">
+    <aside class={{ narrow, off: !thread }} aria-label="Thread" data-takes={thread && isActive(chat) ? placeOf(chat.id, thread) : undefined}>
+      {#if thread && files.over === placeOf(chat.id, thread)}<div class="drop"></div>{/if}
       {#if beside}<ThreadEdge moving={onlyThis} />{/if}
       <div class="panel">
         <header>
@@ -121,7 +133,7 @@
       </div>
     </aside>
   {/if}
-  {#if informed}<Info bind:this={about} {chat} {narrow} done={dismiss} />{/if}
+  {#if informed}<Info bind:this={about} {chat} {narrow} {go} done={dismiss} />{/if}
 </section>
 
 <style>
@@ -146,5 +158,9 @@
   .back { display: none; position: relative; margin-left: -4px; }
   .back i { position: absolute; top: 1px; right: 1px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--page); }
   .talk { position: relative; flex: 1; min-height: 0; }
+  /* Where files will go when they're let go of. */
+  .drop { position: absolute; z-index: 8; inset: 4px; pointer-events: none; border: 2px solid var(--accent); border-radius: var(--panel); background: color-mix(in srgb, var(--accent), transparent 90%); animation: over var(--quick) ease-out; }
+  .beside > .drop { right: calc(var(--thread) + 4px); } aside > .drop { border-radius: calc(16px * var(--round)); }
+  @keyframes over { from { opacity: 0; } }
   @media (max-width: 640px) { .back { display: grid; } }
 </style>

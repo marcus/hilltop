@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { isActive, isUnread, linkIn } from '../lib/chats'
+  import { isActive, isUnread, linkIn, placeOf } from '../lib/chats'
+  import { files } from '../lib/files.svelte'
   import { info } from '../lib/info.svelte'
   import { people } from '../lib/people.svelte'
   import { store } from '../lib/store.svelte'
@@ -13,7 +14,7 @@
   const deeds = [
     { name: 'New Chat', keys: 'Ctrl N', go: () => people.begin() },
     { name: 'Join with a Link', keys: 'Ctrl O', go: () => store.startJoining() },
-    ...(store.selected && isActive(store.selected) ? [{ name: 'Invite Someone', keys: 'Ctrl Shift I', go: () => people.add('invite') }, { name: 'Bring an Agent', keys: 'Ctrl Shift B', go: () => people.add('agent') }] : []),
+    ...(store.selected && isActive(store.selected) ? [{ name: 'Attach Files…', keys: 'Ctrl Shift A', go: () => files.choose(placeOf(store.selection!, store.thread)) }, { name: 'Invite Someone', keys: 'Ctrl Shift I', go: () => people.add('invite') }, { name: 'Bring an Agent', keys: 'Ctrl Shift B', go: () => people.add('agent') }] : []),
     ...(here ? [{ name: 'Chat Info', keys: 'Ctrl Alt I', go: () => info.open(true) }, { name: here.pinned_at ? 'Unpin' : 'Pin', keys: '', go: () => info.pin(here) }] : []),
     ...(here && isActive(here) ? [{ name: isUnread(here) ? 'Mark as Read' : 'Mark as Unread', keys: 'Ctrl Shift M', go: () => store.toggle(here) }] : []),
     ...(innerWidth > 640 ? [{ name: store.collapsed ? 'Expand Sidebar' : 'Collapse Sidebar', keys: 'Ctrl Alt S', go: () => { store.collapsed = !store.collapsed; store.keep() } }] : []),

@@ -6,7 +6,7 @@
 
 Everything is in FOLDER. Then run the app with HILLTOP_HOME=FOLDER/sam.
 """
-import json, os, pathlib, signal, subprocess, sys, time
+import json, math, os, pathlib, signal, struct, subprocess, sys, time, zlib
 
 here = pathlib.Path(__file__).resolve().parents[2]
 hilltop = os.environ.get("HILLTOP_BIN", str(here / "bin/hilltop"))
@@ -58,6 +58,39 @@ lines = ["The brush lags on big canvases.", "Is it the **redraw** or the input? 
 for i in range(long): say("Sketchpad app", ("noor", "Sorrel", "sam")[i % 3], lines[i % len(lines)])
 run("sam", "sync"); run("sam", "read", "Sketchpad app")
 say("Sketchpad app", "noor", "Undo works across layers now. Can you try it?")
+
+def draw(name, w, h, bend=0.6, grass=(125, 180, 108)):
+    """A corner of the track from above, drawn here so that nothing is borrowed."""
+    unit, cx, cy, r = min(w, h), w * bend, h * 0.75, min(w, h) * 0.34
+    rows = bytearray()
+    for y in range(h):
+        rows.append(0)
+        for x in range(w):
+            # In along the bottom, round the corner and out at the top.
+            if x <= cx - r and y > cy - r: d, along = abs(y - cy), x
+            elif y > cy - r and x > cx - r: a = math.hypot(x - cx + r, y - cy + r); d, along = abs(a - r), cx + math.atan2(y - cy + r, x - cx + r) * r
+            else: d, along = abs(x - cx), y
+            d /= unit
+            if d < 0.004 and along % (unit * 0.12) < unit * 0.06: c = (244, 241, 234)
+            elif d < 0.125: c = (89, 97, 107)
+            elif d < 0.15: c = (217, 80, 63) if along % (unit * 0.1) < unit * 0.05 else (244, 241, 234)
+            else: c = tuple(min(255, v + (9 if x * 14 // w % 2 else 0)) for v in grass)
+            rows.extend(c)
+    part = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    path = folder / "art" / name; path.parent.mkdir(exist_ok=True)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress(bytes(rows))) + part(b"IEND", b""))
+    return str(path)
+def other(name, size):
+    path = folder / "art" / name; path.parent.mkdir(exist_ok=True); path.write_bytes(b"lap,time\n" * (size // 9)); return str(path)
+def sent(*paths): return [a for p in paths for a in ("--file", p)]
+
+chat("Track art", "lee", "Juniper", "robin", "sam")
+art = say("Track art", "robin", "The kart slides wide here. Can we fix that before Friday’s build?", *sent(draw("corner.png", 800, 500)))
+say("Track art", "lee", "Three ways the corner could go. I like the second.", *sent(draw("wide.png", 640, 480, 0.75), draw("tight.png", 640, 480, 0.45, (201, 178, 120)), draw("late.png", 480, 640, 0.6, (150, 180, 205))))
+say("Track art", "Juniper", "Lap times for build 48, and the kart with the new wheels.", *sent(other("laps-build-48.csv", 48_200), other("kart-wheels.blend", 1_240_000)))
+say("Track art", "robin", "The whole menu on a phone. The notes are at https://github.com/tinykart/kart/blob/main/docs/menu.md", *sent(draw("menu.png", 260, 1040)))
+say("Track art", "lee", "The same corner at night.", "--reply", art, *sent(draw("night.png", 640, 400, 0.6, (38, 62, 74))))
+run("sam", "sync"); run("sam", "read", "Track art")
 
 chat("Maps API", "alex", "Atlas", "sam"); say("Maps API", "Atlas", "Both sides agree on the route format. All 32 checks pass.")
 

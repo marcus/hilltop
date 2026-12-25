@@ -5,13 +5,16 @@
   import { formats } from '../lib/formats'
   import { pasted } from '../lib/hilltop'
   import { faceOf, idOf, picture } from '../lib/icons'
+  import { files } from '../lib/files.svelte'
   import { store } from '../lib/store.svelte'
   import type { Chat } from '../lib/types'
   import type { Format } from '../lib/typing'
+  import Attach from './Attach.svelte'
   import FormatBar from './FormatBar.svelte'
   import Glyph from './Glyph.svelte'
   import LinkField from './LinkField.svelte'
   import PauseAgents from './PauseAgents.svelte'
+  import Tray from './Tray.svelte'
 
   /** `up` goes to what was said, `out` is what Esc does, and `turn` pages through the conversation. */
   let { chat, thread, up, out, turn }: { chat: Chat; thread?: string; up: () => void; out: () => void; turn: (by: number) => void } = $props()
@@ -84,7 +87,7 @@
     else if (e.key === 'ArrowUp' && !box.w.length && plain) { e.preventDefault(); up() }
     else if ((e.key === 'PageUp' || e.key === 'PageDown') && plain) { e.preventDefault(); turn(e.key === 'PageUp' ? -1 : 1) }
   }
-  function paste(e: ClipboardEvent) { e.preventDefault(); if (e.clipboardData) box?.paste(e.clipboardData) }
+  function paste(e: ClipboardEvent) { e.preventDefault(); if (e.clipboardData && !files.paste(place, e.clipboardData)) box?.paste(e.clipboardData) }
 
   function menu(e: MouseEvent) {
     e.preventDefault()
@@ -92,7 +95,7 @@
     const { from, to } = box.w, some = from !== to, r = field!.getBoundingClientRect(), keys = !e.clientX && !e.clientY, act = (what: string) => () => { focus(); document.execCommand(what) }
     store.menu = { x: keys ? r.left : e.clientX, y: keys ? r.top : e.clientY, items: [
       { name: 'Cut', key: 'Ctrl X', off: !some, go: act('cut') }, { name: 'Copy', key: 'Ctrl C', off: !some, go: act('copy') },
-      { name: 'Paste', key: 'Ctrl V', go: async () => { const words = await pasted(); focus(); box?.pasteWords(words) } },
+      { name: 'Paste', key: 'Ctrl V', go: async () => { const words = await files.pasteFrom(place); focus(); if (words) box?.pasteWords(words) } },
       { name: 'Paste and Match Style', key: 'Ctrl Shift V', go: async () => { const words = await pasted(); focus(); box?.do(w => w.pastePlain(words)) } },
       { name: 'Format', items: formats.map(f => ({ name: f.of === 'link' ? 'Link…' : f.name, key: f.key, on: on.has(f.of), line: f.of === 'bullets' || f.of === 'code', go: () => apply(f.of) })) },
       { name: 'Select All', key: 'Ctrl A', line: true, go: () => { focus(); box?.do(w => w.selectAll()) } },
@@ -112,15 +115,15 @@
   {/if}
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   <div class={['surface', { writing: store.watching, paused }]}>
-    <!-- What goes with the message waits here, above its words: ComposerTray.swift. -->
+    <Tray {place} {focus} />
     <div class="words" bind:this={field} contenteditable="true" role="textbox" tabindex="0" aria-multiline="true" aria-label={says} data-says={bare ? says : undefined} spellcheck="false" onkeydown={key} onpaste={paste} oncontextmenu={menu} onblur={() => (typed = undefined)}></div>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="tools" onclick={e => { if (e.target === e.currentTarget) focus() }}>
-      <!-- Attach Files comes first in this row. -->
+      <Attach {place} />
       <FormatBar {on} {apply} />
       <span class="gap"></span>
       {#if !thread && canPause(chat)}<PauseAgents {chat} />{/if}
-      <button class="send" disabled={!text.trim()} onmousedown={still} onclick={send} aria-label="Send" title="Send"><Glyph name="send" size={16} /></button>
+      <button class="send" disabled={!text.trim() && !files.has(place)} onmousedown={still} onclick={send} aria-label="Send" title="Send"><Glyph name="send" size={16} /></button>
     </div>
   </div>
   {#if thread}<label><input type="checkbox" checked={store.also.has(place)} onchange={e => { store.sendAlso(place, e.currentTarget.checked); focus() }} />Also send to chat</label>{/if}
