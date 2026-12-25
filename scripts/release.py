@@ -156,7 +156,7 @@ def digest(path): return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 class Release:
-    """The Mac's release. linux-release.py makes the one for Linux from the same steps."""
+    """The Mac's release."""
     tags, title, written = 'v', 'Hilltop', WRITTEN
 
     def __init__(self, config, version=None):
@@ -377,6 +377,81 @@ class Release:
         for page, words in {'/': self.link(self.zip), '/join': self.link(self.zip), '/agents.txt': self.version}.items():
             if words not in fetch(SITE + page).decode(): raise Stop(f'{SITE}{page} doesn’t show {self.version}.')
         if json.loads(fetch(f'{SITE}/v1/health')).get('hilltop') != 'meeting-place': raise Stop('The server doesn’t answer.')
+        say('checked from the outside')
+
+
+def next_version(mac, tags, start):
+    if start + mac not in tags: return mac
+    return f'{mac}.{max([int(t.rsplit(".", 1)[1]) for t in tags if re.fullmatch(rf"{start}{re.escape(mac)}[.][0-9]+", t)], default=0) + 1}'
+
+
+def show(text, system):
+    """What a page says about the app for a system that has none yet waits in a comment. This takes it out, and what it replaces away."""
+    text = re.sub(rf'<!-- no-{system} -->.*?<!-- /no-{system} -->\n?', '', text, flags=re.S)
+    return re.sub(rf'<!-- {system}\n(.*?)\n-->', r'\1', text, flags=re.S)
+
+
+class Beside(Release):
+    """The app for another system. It has the Mac's version, so people can compare, and goes out in its own time.
+    When that version is already out there, a fourth number counts on: 0.17.0, 0.17.0.1, 0.17.0.2."""
+    system, pages = '', ('README.md', 'docs/guides/active/using-hilltop.md', 'docs/guides/active/bring-an-agent.md')
+
+    def __init__(self, config, version=None):
+        self.mac = Release(config)
+        super().__init__({**config, 'work_dir': str(Path(config['work_dir']) / self.system)}, version)
+
+    def prepare(self, how, dry):
+        if not dry and self.config.get('server_revision'):
+            run('git', 'fetch', '-q', 'origin')
+            live = run(*self.config['server_revision'])
+            if run('git', 'diff', '--name-only', live, 'origin/main', '--', 'internal/meet/server', 'internal/meet/proto'):
+                raise Stop('The server is older than main. Release for the Mac first, which updates it.')
+        super().prepare(how, dry)
+
+    def write(self, tree, how):
+        mac = re.search(r'^HILLTOP_VERSION=(.+)$', (tree / 'packaging/macos/version.env').read_text(), re.M)[1]
+        self.open(next_version(mac, run('git', 'tag', '-l', self.tags + '*').split(), self.tags))
+        settings, name = tree / f'everywhere/{self.system}/version.env', f'HILLTOP_{self.system.upper()}_VERSION'
+        settings.write_text(re.sub(rf'^{name}=.*$', f'{name}={self.version}', settings.read_text(), flags=re.M))
+        for page in self.pages: (tree / page).write_text(show((tree / page).read_text(), self.system))
+        blob = f'https://github.com/{REPO}/blob/{self.tag}'
+        return f'{self.words()}\n\n[What’s new]({blob}/CHANGES.md) · [Using Hilltop]({blob}/docs/guides/active/using-hilltop.md)\n', {}
+
+    # Publishing. Each step looks first, so running it again is safe.
+
+    def publish(self):
+        commit, base = self.record['commit'], self.record['base']
+        if self.record['dry_run']: raise Stop('That was a dry run. Run a release without --dry-run.')
+        run('git', 'fetch', '-q', '--tags', 'origin')
+        if not run('git', 'cat-file', '-t', commit, ok=True): raise Stop('The release commit is missing from this checkout.')
+        main = self.join_main(commit, base)
+        self.github(commit, '--latest=false')  # GitHub's “latest” stays the Mac's
+        if main: run('git', 'push', '-q', 'origin', f'{main}:refs/heads/main'); say('main is up to date')
+        self.offer()
+        self.website()
+        self.check()
+        self.drop(f'release/{self.tag}')
+        self.tidy()
+
+    def stays(self, tag, title, notes):
+        """The files in a GitHub release that stays at one address, for programs that look there."""
+        there = run('gh', 'release', 'view', tag, '-R', REPO, '--json', 'assets', ok=True)
+        if not there: run('gh', 'release', 'create', tag, '-R', REPO, '--target', 'main', '--prerelease', '--latest=false', '--title', title, '--notes', notes)
+        return [a['name'] for a in json.loads(there)['assets']] if there else []
+
+    def website(self):
+        """From what main says now, which may already hold a newer Mac release than this one was built beside."""
+        if self.files[0] in fetch(f'{SITE}/join').decode(): return say('the website has it')
+        run('git', 'fetch', '-q', 'origin')
+        folder = Path(tempfile.mkdtemp(prefix='.tree-', dir=self.work)); tree = folder / 'hilltop'
+        run('git', 'worktree', 'add', '-q', '--detach', tree, 'origin/main')
+        try: run(sys.executable, '-B', tree / 'scripts/publish-site.py', cwd=tree, log=self.dir / 'website.log')
+        finally: run('git', 'worktree', 'remove', '--force', tree, ok=True); shutil.rmtree(folder, ignore_errors=True)
+        say('website published')
+
+    def check(self):
+        """Look at it the way everyone else does."""
+        if self.files[0] not in fetch(f'{SITE}/join').decode(): raise Stop(f'{SITE}/join doesn’t offer {self.version}.')
         say('checked from the outside')
 
 

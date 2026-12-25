@@ -8,7 +8,7 @@ function place(hash, agent, touch) {
   if (/Android|Mobile/.test(agent)) return 'elsewhere'
   // An iPad calls itself a Mac, but no Mac has a touchscreen.
   if (/Macintosh/.test(agent)) return touch > 1 ? 'iphone' : 'mac'
-  return /Linux|X11/.test(agent) ? 'linux' : 'elsewhere'
+  return /Windows NT/.test(agent) ? 'windows' : /Linux|X11/.test(agent) ? 'linux' : 'elsewhere'
 }
 
 // Built again from its parts, so anything a message app added before the # is left behind.
@@ -16,14 +16,15 @@ const invitation = () => location.origin + '/join' + location.hash
 
 const title = document.title
 function show() {
-  const found = place(location.hash, navigator.userAgent, navigator.maxTouchPoints)
+  let found = place(location.hash, navigator.userAgent, navigator.maxTouchPoints)
+  if (!document.querySelector(`[data-for="${found}"]`)) found = 'elsewhere'
   for (const part of document.querySelectorAll('[data-for]')) part.hidden = part.dataset.for !== found
   document.title = found === 'broken' ? 'This link isn’t complete · Hilltop' : title
 }
 show()
 addEventListener('hashchange', show)
 
-for (const kind of ['', '-iphone', '-linux']) {
+for (const kind of ['', '-iphone', '-linux', '-windows']) {
   document.getElementById('open' + kind)?.addEventListener('click', () => {
     // A browser doesn't say whether the app opened, so the other way in is always offered.
     document.getElementById('trouble' + kind).hidden = false

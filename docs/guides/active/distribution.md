@@ -2,7 +2,7 @@
 
 Hilltop supports Apple silicon and macOS 14 or later. The app contains its matching command.
 
-The app for Linux has [its own release](linux-releases.md).
+The apps for [Linux](linux-releases.md) and [Windows](windows-releases.md) have their own releases.
 
 ## Release
 

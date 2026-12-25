@@ -25,12 +25,18 @@ if (testflight && !/^https:\/\/testflight\.apple\.com\/join\/[A-Za-z0-9_-]+$/.te
   console.error('HILLTOP_TESTFLIGHT_URL must be blank or a public https://testflight.apple.com/join/ link')
   process.exit(1)
 }
-// The app for Linux has a release of its own. The pages say nothing about it until there is one.
+// The apps for Linux and Windows have releases of their own. The pages say nothing about one until it is out.
 const linux = projectText('everywhere/linux/version.env').match(/^HILLTOP_LINUX_VERSION=(.*)$/m)[1]
 if (!/^(\d+(\.\d+){2,3})?$/.test(linux)) {
   console.error('HILLTOP_LINUX_VERSION must be blank or a version')
   process.exit(1)
 }
+const windows = projectText('everywhere/windows/version.env').match(/^HILLTOP_WINDOWS_VERSION=(.*)$/m)[1]
+if (!/^(\d+(\.\d+){2,3})?$/.test(windows)) {
+  console.error('HILLTOP_WINDOWS_VERSION must be blank or a version')
+  process.exit(1)
+}
+const setup = `https://github.com/marcus/hilltop/releases/download/windows-v${windows}/Hilltop-Setup-${windows}.exe`
 const deb = cpu => `https://github.com/marcus/hilltop/releases/download/linux-v${linux}/hilltop_${linux}_${cpu}.deb`
 const tag = `https://github.com/marcus/hilltop/releases/tag/v${version}`
 const files = `https://github.com/marcus/hilltop/releases/download/v${version}`
@@ -62,14 +68,14 @@ if (testflight && !code.includes(`data-opens="${testflight}"`)) {
 const shared = ['icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'favicon.ico', 'valley.webp', 'valley-clear.webp', 'letter.webp', 'site.css', 'home.js', 'scene.js', 'join.js', 'preview.png', 'join-light.webp', 'join-dark.webp']
 for (const name of shared) add(name, source(name))
 assert(!/border-(left|inline-start)\s*:/.test(String(source('site.css'))), 'Use spacing instead of accent stripes')
-const forLinux = released && linux !== ''
-const sections = new Set([mode, testflight ? 'testflight' : 'no-testflight', forLinux ? 'linux' : 'no-linux'])
+const forLinux = released && linux !== '', forWindows = released && windows !== ''
+const sections = new Set([mode, testflight ? 'testflight' : 'no-testflight', forLinux ? 'linux' : 'no-linux', forWindows ? 'windows' : 'no-windows'])
 const render = (text, prefix = '') => {
   let out = String(text), prev
   do {
     prev = out
     out = out.replace(
-      /<!-- (release|preview|testflight|no-testflight|linux|no-linux) -->([\s\S]*?)<!-- \/\1 -->/g,
+      /<!-- (release|preview|testflight|no-testflight|linux|no-linux|windows|no-windows) -->([\s\S]*?)<!-- \/\1 -->/g,
       (_, section, body) => sections.has(section) ? body : ''
     )
   } while (out !== prev)
@@ -91,6 +97,8 @@ const render = (text, prefix = '') => {
   if (key === 'testflight-code') return code
   if (key === 'linux') return linux
   if (key.startsWith('deb:')) return deb(key.slice(4))
+  if (key === 'windows') return windows
+  if (key === 'setup') return setup
   if (key === 'download') return download
   if (key === 'files') return files
   assert(assets.has(key), 'Unknown asset ' + key)
@@ -98,18 +106,21 @@ const render = (text, prefix = '') => {
 })
 }
 add('arch.sh', source('arch.sh'))
+if (forWindows) add('windows.ps1', source('windows.ps1'))
 if (released) add('cli.sh', render(source('cli.sh')))
 add('manifest.json', render(source('manifest.json')))
 JSON.parse(assets.get('manifest.json').bytes)
 for (const [name, output, prefix] of [['index.html', 'index.html', ''], ['join.html', 'join/index.html', '../'], ['agents.txt', 'agents.txt', '']]) {
   const text = render(source(name), prefix).replace(/\n{4,}/g, '\n\n\n')
-  assert(!text.includes('{{') && !/<!-- \/?(release|preview|testflight|no-testflight|linux|no-linux) -->/.test(text), 'Unfinished template in ' + name)
+  assert(!text.includes('{{') && !/<!-- \/?(release|preview|(no-)?(testflight|linux|windows)) -->/.test(text), 'Unfinished template in ' + name)
   assert(!text.includes('\u2014'), 'No em dashes in ' + name)
   assert.equal(text.includes(download), released)
   assert.equal(text.includes(files + '/$file.sha256'), released && name === 'agents.txt')
   if (!released) assert(!text.includes('github.com/'))
   if (name.endsWith('.html')) assert.equal(text.includes(deb('amd64')) && text.includes(deb('arm64')) && text.includes('https://hilltop.opentangle.com/arch.sh | bash'), forLinux)
   assert.equal(/_amd64[.]deb|app for (<[^>]+>)?Linux/.test(text), forLinux, 'Linux in ' + name)
+  if (name.endsWith('.html')) assert.equal(text.includes(setup), forWindows)
+  assert.equal(text.includes('https://hilltop.opentangle.com/windows.ps1 | iex'), forWindows, 'Windows in ' + name)
   if (name.endsWith('.html')) {
     assert.equal(text.includes('https://testflight.apple.com/'), Boolean(testflight))
     if (testflight) assert(text.includes(`href="${testflight}"`) && (name === 'index.html' || text.includes('Get Hilltop on TestFlight')))
@@ -173,6 +184,7 @@ function checkJoin(script, html) {
   assert.equal(desk.includes('id="open-linux"'), forLinux)
   assert.equal(desk.includes('hilltop join -'), !forLinux)
   assert(desk.includes('data-copy-link'))
+  assert.equal(html.includes('id="open-windows"'), forWindows)
   const place = runInNewContext(script.slice(script.indexOf('function place'), script.indexOf('// Built again')) + ';place')
   const link = '#' + 'aB3_-'.repeat(8) + 'xyz', mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'
   for (const [hash, agent, touch, want] of [
@@ -181,11 +193,12 @@ function checkJoin(script, html) {
     [link, 'Mozilla/5.0 (iPad; CPU OS 27_0 like Mac OS X) Mobile/15E148', 5, 'iphone'], // one asked for the mobile site
     [link, 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X)', 5, 'iphone'],
     [link, 'Mozilla/5.0 (Linux; Android 17; Pixel 11)', 5, 'elsewhere'],
-    [link, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 0, 'elsewhere'],
+    [link, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 0, 'windows'],
+    [link, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 10, 'windows'], // one with a touchscreen
     [link, 'Mozilla/5.0 (X11; Linux x86_64)', 0, 'linux'],
     ['', mac, 0, 'broken'], [link.slice(0, 30), mac, 0, 'broken'], [link + '&x=1', mac, 0, 'broken']
   ]) {
     assert.equal(place(hash, agent, touch), want, agent + ' ' + hash)
-    assert(html.includes('data-for="' + want + '"'))
+    assert(html.includes('data-for="' + (want === 'windows' && !forWindows ? 'elsewhere' : want) + '"'))
   }
 }

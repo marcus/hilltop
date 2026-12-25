@@ -16,7 +16,14 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later (open the download
 
 **On Linux,** run `curl -fsSL https://hilltop.opentangle.com/arch.sh | bash` on Omarchy or Arch ([what it does](site/arch.sh)). On Ubuntu 24.04, Debian 13 and newer, [download a package](https://hilltop.opentangle.com/#linux) and open it. Links from friends open in the app there too. [What’s different on Linux](docs/guides/active/using-hilltop.md#on-linux)
 
+<!-- no-windows -->
 Android and Windows come later.
+<!-- /no-windows -->
+<!-- windows
+**On Windows 10 and 11,** open PowerShell and run `irm https://hilltop.opentangle.com/windows.ps1 | iex` ([what it does](site/windows.ps1)), or [download the installer](https://hilltop.opentangle.com/#windows). Links from friends open in the app, and it updates itself. [What’s different on Windows](docs/guides/active/using-hilltop.md#on-windows)
+
+Android comes later.
+-->
 
 ## What’s new in 0.16.2
 

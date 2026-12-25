@@ -36,7 +36,7 @@ A release also needs Docker, pnpm, Go, `gh` signed in and the rest of the settin
 
 ## The packages
 
-Everything is in `everywhere/linux`. `build.sh` builds the app and the command and lays them out. A `.deb` holds that, and `aur/PKGBUILD` takes the same files out of the `.deb`.
+Everything is in `everywhere/linux`. `build.sh` builds the app and the command and lays them out. A `.deb` holds that, and `arch/PKGBUILD` takes the same files out of the `.deb`.
 
 **Omarchy and Arch.** `arch/PKGBUILD` takes our built files out of the `.deb`, so installing takes seconds. The packages live in two GitHub releases that stay, `arch-x86_64` and `arch-aarch64`, with the list that pacman reads. A release adds the new package, replaces the list and keeps the package before it. `site/arch.sh` is what people run once, and Hilltop then updates with the system. If GitHub can't be reached, pacman says so and the update has to be run again.
 

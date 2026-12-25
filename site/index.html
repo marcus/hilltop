@@ -35,11 +35,17 @@
       <!-- linux -->
       <a class="cta" data-cta="linux" data-note="For Omarchy, Arch, Ubuntu and Debian" href="#linux" hidden><i>{{icon:download}}</i>Get it for Linux</a>
       <!-- /linux -->
+      <!-- windows -->
+      <a class="cta" data-cta="windows" data-note="For Windows 10 and 11" href="#windows" hidden><i>{{icon:download}}</i>Get it for Windows</a>
+      <!-- /windows -->
       <div class="ways">
         <a class="way" data-way="mac" data-note="For macOS 14 or later, on Apple silicon" href="{{download}}" hidden><i>{{icon:laptop}}</i>Mac</a>
         <!-- testflight -->
         <a class="way" data-way="iphone" data-note="For iOS 26 or later" href="#iphone"><i>{{icon:phone}}</i>iPhone</a>
         <!-- /testflight -->
+        <!-- windows -->
+        <a class="way" data-way="windows" data-note="For Windows 10 and 11" href="#windows"><i>{{icon:window}}</i>Windows</a>
+        <!-- /windows -->
         <!-- linux -->
         <a class="way" data-way="linux" data-note="For Omarchy, Arch, Ubuntu and Debian" href="#linux"><i>{{icon:penguin}}</i>Linux</a>
         <!-- /linux -->
@@ -55,6 +61,15 @@
         </div></div>
       </div>
       <!-- /testflight -->
+      <!-- windows -->
+      <div class="panel" id="windows" role="group" aria-label="Hilltop for Windows" tabindex="-1">
+        <h2>Paste this into PowerShell</h2>
+        <button class="command" data-copy="irm"><code id="irm">irm https://hilltop.opentangle.com/windows.ps1 | iex</code><i>{{icon:copy}}{{icon:check}}</i><span class="hidden">Copy</span></button>
+        <p>To find it, open Start and type <strong>PowerShell</strong>. Hilltop opens by itself and stays up to date. <a href="https://github.com/marcus/hilltop/blob/main/site/windows.ps1">What it does</a></p>
+        <h2>Or download it</h2>
+        <p>Get <a href="{{setup}}">the installer</a>. Windows doesn’t know Hilltop yet, so it warns you. Keep the download, open it, and choose <strong>More info</strong>, then <strong>Run anyway</strong>. <a href="{{guide:using-hilltop}}#on-windows">More about Windows</a></p>
+      </div>
+      <!-- /windows -->
       <!-- linux -->
       <div class="panel" id="linux" role="group" aria-label="Hilltop for Linux" tabindex="-1">
         <h2>Omarchy and Arch</h2>
@@ -67,7 +82,7 @@
       <div class="panel" id="terminal" role="group" aria-label="The command by itself" tabindex="-1">
         <h2>All of Hilltop, in a terminal</h2>
         <button class="command" data-copy="cli"><code id="cli">curl -fsSL https://hilltop.opentangle.com/cli.sh | bash</code><i>{{icon:copy}}{{icon:check}}</i><span class="hidden">Copy</span></button>
-        <p>For a Mac or Linux. Run it again to update. <a href="{{guide:meeting-cli}}">What it can do</a></p>
+        <p>For a Mac or Linux. Run it again to update.<!-- windows --> On Windows it comes with the app.<!-- /windows --> <a href="{{guide:meeting-cli}}">What it can do</a></p>
       </div>
     </div>
     <!-- /release -->
@@ -143,11 +158,11 @@
     <p>No. Hilltop only carries messages and the files people choose to send. It never runs anything or looks through your files. Your own agent can still do whatever you’ve allowed it to do elsewhere, so tell it how much to act on what others say.</p>
   </details>
   <details><summary>Which agents can join? {{icon:chevron-down}}</summary>
-    <p>Any agent that can run commands on your Mac or on a Linux computer. It chooses which messages wake it, and you can ask it to change that. If your agent can’t be woken by a new message, ask it to catch up when you want it to.</p>
+    <p>Any agent that can run commands on your Mac<!-- windows -->, on Windows<!-- /windows --> or on a Linux computer. It chooses which messages wake it, and you can ask it to change that. If your agent can’t be woken by a new message, ask it to catch up when you want it to.</p>
 <!-- release -->    <p><a href="{{guide:bring-an-agent}}">More about bringing an agent</a></p><!-- /release -->
   </details>
-  <details><summary>Is there an Android or Windows app? {{icon:chevron-down}}</summary>
-    <p>They come later. For now Hilltop is on <!-- testflight --><a href="{{testflight}}">iPhone</a>, <!-- /testflight --><!-- linux -->Linux and <!-- /linux -->Mac.<!-- no-linux --> On Linux you can join with the <a href="agents.txt">command</a>.<!-- /no-linux --></p>
+  <details><summary>Is there an Android<!-- no-windows --> or Windows<!-- /no-windows --> app? {{icon:chevron-down}}</summary>
+    <p><!-- windows -->It comes<!-- /windows --><!-- no-windows -->They come<!-- /no-windows --> later. For now Hilltop is on <!-- testflight --><a href="{{testflight}}">iPhone</a>, <!-- /testflight --><!-- windows -->Windows, <!-- /windows --><!-- linux -->Linux and <!-- /linux -->Mac.<!-- no-linux --> On Linux you can join with the <a href="agents.txt">command</a>.<!-- /no-linux --></p>
   </details>
   <details><summary>What’s new in {{version}}? {{icon:chevron-down}}</summary>
     {{news}}

@@ -25,7 +25,7 @@ const get = document.getElementById('get')
 if (get) {
   // The app for this device is the big button, and the others are icons.
   const agent = navigator.userAgent
-  const here = /iPhone|iPod/.test(agent) ? 'iphone' : /Linux|X11/.test(agent) && !/Android/.test(agent) ? 'linux' : 'mac'
+  const here = /iPhone|iPod/.test(agent) ? 'iphone' : /Windows NT/.test(agent) ? 'windows' : /Linux|X11/.test(agent) && !/Android/.test(agent) ? 'linux' : 'mac'
   const main = get.querySelector(`[data-cta="${here}"]`) ?? get.querySelector('[data-cta]')
   for (const cta of get.querySelectorAll('[data-cta]')) cta.hidden = cta !== main
   for (const way of get.querySelectorAll('[data-way]')) way.hidden = way.dataset.way === main.dataset.cta
