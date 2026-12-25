@@ -85,6 +85,7 @@ type Message struct {
 	Kind     string   `json:"kind"` // message, joined, left, removed, title, agent, pause, unknown, unverified
 	From     *Author  `json:"from,omitempty"`
 	Text     string   `json:"text"`
+	Edited   bool     `json:"edited,omitempty"` // Text is not what it said at first
 	Mentions []Author `json:"mentions,omitempty"`
 	ReplyTo  *Reply   `json:"reply_to,omitempty"`
 	// Thread is the ID of the thread's first message, which is this one's own
@@ -403,16 +404,16 @@ func (c *Client) mentions(tx *sql.Tx, ch *chatRow, text string) (out []Ref, unkn
 }
 
 type entryRow struct {
-	id, kind, seat, agent, by, body, failed, thread string
+	id, kind, seat, agent, by, body, edit, failed, thread string
 	pos                                             sql.NullInt64
 	wasPos, at                                      int64
 	opens, inChat                                   bool
 }
 
-const entryCols = `id, kind, seat, agent, by, body, failed, thread, pos, was_pos, at, ` + opensSQL + `, ` + inChatSQL
+const entryCols = `id, kind, seat, agent, by, body, COALESCE(` + editSQL + `, ''), failed, thread, pos, was_pos, at, ` + opensSQL + `, ` + inChatSQL
 
 func scanEntry(row interface{ Scan(...any) error }, more ...any) (e entryRow, err error) {
-	err = row.Scan(append([]any{&e.id, &e.kind, &e.seat, &e.agent, &e.by, &e.body, &e.failed, &e.thread, &e.pos, &e.wasPos, &e.at, &e.opens, &e.inChat}, more...)...)
+	err = row.Scan(append([]any{&e.id, &e.kind, &e.seat, &e.agent, &e.by, &e.body, &e.edit, &e.failed, &e.thread, &e.pos, &e.wasPos, &e.at, &e.opens, &e.inChat}, more...)...)
 	return
 }
 
@@ -428,10 +429,8 @@ func excerpt(s string) string {
 func (m Message) InThread() bool { return m.Thread != "" && m.Thread != m.ID }
 
 func (r *roster) message(tx *sql.Tx, e entryRow) Message {
-	m := Message{ID: e.id, Chat: r.ch.ID, Pos: max(e.pos.Int64, 0), At: e.at, Kind: e.kind, InChat: e.inChat, opens: e.opens, Pending: !e.pos.Valid, Failed: e.failed}
-	var b Body
-	json.Unmarshal([]byte(e.body), &b)
-	who := r.seatLabel(e.seat)
+	m := Message{ID: e.id, Chat: r.ch.ID, Pos: max(e.pos.Int64, 0), At: e.at, Kind: e.kind, InChat: e.inChat, Edited: e.edit != "", opens: e.opens, Pending: !e.pos.Valid, Failed: e.failed}
+	b, who := e.said(), r.seatLabel(e.seat)
 	switch e.kind {
 	case "message":
 		m.From, m.Text, m.Thread = r.author(e.seat, e.agent), b.shown(), b.Thread
@@ -442,11 +441,8 @@ func (r *roster) message(tx *sql.Tx, e entryRow) Message {
 		}
 		if b.ReplyTo != "" {
 			m.ReplyTo = &Reply{ID: b.ReplyTo}
-			var seat, agent, body string
-			if tx.QueryRow(`SELECT seat, agent, body FROM entries WHERE chat=? AND id=?`, r.ch.ID, b.ReplyTo).Scan(&seat, &agent, &body) == nil {
-				var t Body
-				json.Unmarshal([]byte(body), &t)
-				m.ReplyTo.From, m.ReplyTo.Seat, m.ReplyTo.Agent, m.ReplyTo.Excerpt = r.author(seat, agent).Label, seat, agent, t.quoted()
+			if to, err := scanEntry(tx.QueryRow(`SELECT `+entryCols+` FROM entries WHERE chat=? AND id=?`, r.ch.ID, b.ReplyTo)); err == nil {
+				m.ReplyTo.From, m.ReplyTo.Seat, m.ReplyTo.Agent, m.ReplyTo.Excerpt = r.author(to.seat, to.agent).Label, to.seat, to.agent, to.said().quoted()
 			}
 		}
 		if e.pos.Valid && e.pos.Int64 > 0 {
@@ -666,8 +662,8 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 			v.LastAt = e.at
 		}
 		// An app reads on when the chat has gone further than its person has read.
-		// Reactions are nothing to read, so those at the end don't count.
-		if err := tx.QueryRow(`SELECT MAX(pos) FROM entries WHERE chat=?1 `+quietSQL+`HAVING MAX(pos)>0 AND EXISTS (SELECT 1 FROM entries WHERE chat=?1 AND pos=?2 AND kind='react')`, ch.ID, ch.Cursor).Scan(&v.Head); err != nil && err != sql.ErrNoRows {
+		// Reactions and edits are nothing to read, so those at the end don't count.
+		if err := tx.QueryRow(`SELECT MAX(pos) FROM entries WHERE chat=?1 `+quietSQL+`HAVING MAX(pos)>0 AND EXISTS (SELECT 1 FROM entries WHERE chat=?1 AND pos=?2 AND kind IN `+silentKinds+`)`, ch.ID, ch.Cursor).Scan(&v.Head); err != nil && err != sql.ErrNoRows {
 			return err
 		}
 		tx.QueryRow(`SELECT pinned FROM chats WHERE id=?`, ch.ID).Scan(&v.PinnedAt)
