@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { isActive, linkIn } from '../lib/chats'
+  import { isActive, isUnread, linkIn } from '../lib/chats'
+  import { info } from '../lib/info.svelte'
   import { people } from '../lib/people.svelte'
   import { store } from '../lib/store.svelte'
   import { you } from '../lib/you.svelte'
@@ -8,10 +9,14 @@
   // Every chat and everything Hilltop can do, by typing a little of its name.
   let typed = $state(''), choice = $state(0), rows = $state<HTMLElement>()
   const starts = (s: string, t: string) => s.toLowerCase().split(/\s+/).some((_, i, all) => all.slice(i).join(' ').startsWith(t))
+  const here = store.selected
   const deeds = [
     { name: 'New Chat', keys: 'Ctrl N', go: () => people.begin() },
     { name: 'Join with a Link', keys: 'Ctrl O', go: () => store.startJoining() },
     ...(store.selected && isActive(store.selected) ? [{ name: 'Invite Someone', keys: 'Ctrl Shift I', go: () => people.add('invite') }, { name: 'Bring an Agent', keys: 'Ctrl Shift B', go: () => people.add('agent') }] : []),
+    ...(here ? [{ name: 'Chat Info', keys: 'Ctrl Alt I', go: () => info.open(true) }, { name: here.pinned_at ? 'Unpin' : 'Pin', keys: '', go: () => info.pin(here) }] : []),
+    ...(here && isActive(here) ? [{ name: isUnread(here) ? 'Mark as Read' : 'Mark as Unread', keys: 'Ctrl Shift M', go: () => store.toggle(here) }] : []),
+    ...(innerWidth > 640 ? [{ name: store.collapsed ? 'Expand Sidebar' : 'Collapse Sidebar', keys: 'Ctrl Alt S', go: () => { store.collapsed = !store.collapsed; store.keep() } }] : []),
     { name: 'Settings…', keys: 'Ctrl ,', go: () => (you.settings = true) },
     { name: 'Make Text Bigger', keys: 'Ctrl +', go: () => store.resize(1) },
     { name: 'Make Text Smaller', keys: 'Ctrl −', go: () => store.resize(-1) },

@@ -38,6 +38,9 @@ class People {
     this.adding = { chat: c.id, kind: isEmpty(c) ? kind : 'both' }
   }
 
+  /** From the list, to that chat. */
+  invite(chat: string) { store.show(chat); this.adding = { chat, kind: 'both' } }
+
   /** Nothing is made until someone asks to copy it. */
   link = (chat: string, everything: boolean) => hilltop.run<Link>(['invite', chat, '--history', everything ? 'all' : 'now'])
   prompt = async (chat: string) => (await hilltop.run<{ prompt: string }>(['prompt', chat])).prompt

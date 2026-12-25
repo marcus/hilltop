@@ -27,10 +27,10 @@
   const check = $derived(menu.items.some(i => i.on !== undefined))
   function go(item?: Item) { if (!item || item.off || item.items) return; store.menu = undefined; void tick().then(() => item.go?.()) }
   function over(i: number) { choice = i; if (open !== i) { open = menu.items[i]?.items ? i : -1; choice2 = -1 } }
-  /** The next one that can be chosen. */
+  /** The next one that can be chosen. What can't be undone comes last, and is only reached by going down to it, never by going up from the top. */
   function next(items: Item[], from: number, by: number) {
     const n = items.length
-    for (let i = 1; i <= n; i++) { const at = (from < 0 && by < 0 ? n - i : from + by * i + n * n) % n; if (!items[at]!.off) return at }
+    for (let i = 1; i <= n; i++) { const at = (from < 0 && by < 0 ? n - i : from + by * i + n * n) % n; if (!items[at]!.off && !(items[at]!.alert && by < 0 && (from < 0 || at > from))) return at }
     return from
   }
   function key(e: KeyboardEvent) {
@@ -47,7 +47,7 @@
 
 {#snippet row(item: Item, chosen: boolean, checks: boolean, over: () => void, out: () => void)}
   {#if item.line}<hr />{/if}
-  <button class={{ chosen }} role={item.on === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={item.on} aria-haspopup={item.items ? 'menu' : undefined} disabled={item.off} tabindex="-1" onpointermove={over} onpointerleave={out} onclick={() => go(item)}>
+  <button class={{ chosen, alert: item.alert }} role={item.on === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={item.on} aria-haspopup={item.items ? 'menu' : undefined} disabled={item.off} tabindex="-1" onpointermove={over} onpointerleave={out} onclick={() => go(item)}>
     {#if checks}<i>{#if item.on}<Glyph name="check" size={14} />{/if}</i>{/if}{item.name}{#if item.key}<kbd>{item.key}</kbd>{/if}{#if item.items}<kbd class="more"><Glyph name="back" size={12} /></kbd>{/if}
   </button>
 {/snippet}
@@ -69,7 +69,7 @@
   .behind { position: fixed; z-index: 30; inset: 0; }
   .floats { position: absolute; min-width: 168px; max-height: calc(100% - 16px); overflow-y: auto; padding: 4px; outline: 0; }
   button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 0 10px; border-radius: var(--item); white-space: nowrap; }
-  button:disabled { color: var(--secondary); }
+  button:disabled { color: var(--secondary); } .alert { color: var(--alert); } .alert.chosen { color: var(--selection-ink); }
   i { width: 14px; } kbd { margin-left: auto; padding-left: 20px; } .more { transform: scaleX(-1); padding: 0 20px 0 0; }
   hr { height: 1px; margin: 4px 10px; border: 0; background: var(--divider); }
 </style>

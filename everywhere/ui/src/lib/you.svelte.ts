@@ -1,6 +1,7 @@
 import { inOrder, nameOf, pairingIn, type Account, type Asking, type Device, type Email, type Pairing } from './devices'
 import * as hilltop from './hilltop'
 import { linkIn } from './chats'
+import { info } from './info.svelte'
 import { people } from './people.svelte'
 import { store } from './store.svelte'
 
@@ -58,7 +59,7 @@ class You {
       else if (e.type === 'pairing' && e.pairing_id === this.pairing?.id) void this.poll()
     })
     // You asked for a chat, so nothing stays over it.
-    hilltop.onOpen(() => { while (this.open) this.close(); people.adding = undefined })
+    hilltop.onOpen(() => { while (this.open) this.close(); people.adding = undefined; if (store.covering) info.close() })
     this.here = await hilltop.device()
     await this.refresh()
   }
