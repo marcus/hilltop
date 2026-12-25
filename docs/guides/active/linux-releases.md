@@ -20,7 +20,7 @@ It does this:
 
 Before step 4, a failure leaves nothing public. If it stops during step 4, run `scripts/linux-release.py --resume X.Y.Z`. A published file is never replaced. Fix a bad release with another one.
 
-`scripts/linux-release.py --dry-run` does steps 1 to 3 with your own last commit and without GitHub. The first one takes about seven minutes on a Mac, most of it on the x86-64 build.
+`scripts/linux-release.py --dry-run` does steps 1 to 3 with your own last commit and without GitHub. The first one takes about seven minutes on a Mac, and later ones a little over one.
 
 **The version is the Mac's**, from `packaging/macos/version.env`, so that people can compare. If that one is already out for Linux, a fourth number counts on: 0.17.0, 0.17.0.1, 0.17.0.2. It is built from `main`, so it can hold a little more than the Mac's.
 
