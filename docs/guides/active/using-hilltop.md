@@ -35,6 +35,7 @@ Hilltop tells you if a link has been used, revoked or has expired. Ask your frie
 - **Code:** paste several lines and they become a code block, where Return makes a new line. Press ↓ at the end to carry on below it. On an iPhone, press Return three times or tap **Code Block** again. Point at code in a message to copy it.
 - **Links:** select some words and paste an address over them, or press ⌘K. Point at a link to see where it goes.
 - **Search:** the field above your chats finds chats, people, messages and files by name. On a Mac, press ⌘F or ⌘K, then use the arrow keys and Return. It looks only on your own device.
+- **Pictures, files and links:** **Chat Info** has everything shared in the chat and its threads, newest first. Press one to go to its message. On a Mac, right-click one to open, save or copy it. On an iPhone, hold it to share or copy it.
 - **Seen by:** under your latest message, Hilltop shows who has read up to there. Opening a chat marks it read.
 - **Files and pictures:** see [below](#send-pictures-and-files).
 - **Offline:** write as usual. Messages wait on your Mac or iPhone and go when you’re connected.

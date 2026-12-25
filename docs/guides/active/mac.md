@@ -149,4 +149,4 @@ for time in light dark; do
 done
 ```
 
-The first command renders five window sizes. The second shows member labels and Chat Info with two, six and twelve members. `--paused` shows agents paused. `--writing` shows formatting in the message box and in messages. `--files` shows pictures and files: in the chat, waiting in the message box, large, and when something goes wrong. After updating the join pictures, [preview the website](website.md).
+The first command renders five window sizes. The second shows member labels and Chat Info with two, six and twelve members. `--paused` shows agents paused. `--writing` shows formatting in the message box and in messages. `--files` shows pictures and files: in the chat, waiting in the message box, large, and when something goes wrong. `--shared` shows what was shared, in Chat Info. After updating the join pictures, [preview the website](website.md).

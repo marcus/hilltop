@@ -346,6 +346,22 @@ import XCTest
         XCTAssertTrue(bold.wait(for: \.isSelected, toEqual: false, timeout: 5), "nothing is on in an empty box"); keep("written")
     }
 
+    /// A picture in Chat Info goes to its message, in its thread or a long way back.
+    func testGoingToWhatWasShared() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        app.launchEnvironment["HILLTOP_SCENE"] = "shared-info"; app.launch()
+        let row = app.buttons["Pictures, Files and Links"], tiles = app.buttons.matching(NSPredicate(format: "label MATCHES '^[a-z]+[.]png, .*'")), title = app.navigationBars["Pictures, Files and Links"]
+        tap(row); appears(title, "the page"); keep("shared")
+        tiles.firstMatch.tap()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5), "Chat Info goes"); appears(element("The corner on lap 115"), "its message"); appears(app.navigationBars["Thread"], "its thread"); keep("shared-thread")
+        app.navigationBars.buttons.firstMatch.tap()
+        tap(app.buttons["Chat Info"].firstMatch); appears(app.navigationBars["Chat Info"], "the front of Chat Info"); tap(row); appears(title, "the page")
+        for _ in 0..<6 { app.swipeUp(velocity: .fast) }
+        let last = tiles.element(boundBy: tiles.count - 1); appears(last, "the oldest"); last.tap()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5), "Chat Info goes"); let first = element("The corner on lap 1."); appears(first, "the first message"); XCTAssertTrue(first.isHittable); keep("shared-far")
+    }
+
     /// What you send comes into view. If you scroll up while it's still going, you stay there when it has gone and when someone answers.
     func testYouStayWhereYouReadWhileSomethingGoes() throws {
         XCUIDevice.shared.orientation = .portrait

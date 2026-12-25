@@ -84,7 +84,7 @@ func TestPrintedTextCannotDriveATerminal(t *testing.T) {
 	store.Close()
 
 	for _, args := range [][]string{
-		{"chats"}, {"chat", chat}, {"messages", chat}, {"catch-up", chat, "--peek"}, {"members", chat}, {"threads", chat},
+		{"chats"}, {"chat", chat}, {"messages", chat}, {"catch-up", chat, "--peek"}, {"members", chat}, {"threads", chat}, {"shared", chat},
 		{"links", chat}, {"invite", chat}, {"prompt", chat}, {"wake", chat, "--as", "Scout" + hostile},
 		{"send", chat, "x", "--as", "Nobody" + hostile}, // an error that repeats what it was given
 	} {

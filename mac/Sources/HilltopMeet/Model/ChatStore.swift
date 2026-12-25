@@ -105,7 +105,12 @@ public final class ChatStore {
     public var starting = false { didSet { if !starting { looked() } } }
     public private(set) var isStarting = false
     /// One panel at a time, so this closes a thread.
-    public var showsInfo = false { didSet { if showsInfo { if let id = selection, keep.threads[id] != nil { keep.threads[id] = nil }; refreshLinks(); refreshAttention() } } }
+    public var showsInfo = false { didSet { if showsInfo { if !oldValue { sharedPage = nil }; if let id = selection, keep.threads[id] != nil { keep.threads[id] = nil }; refreshLinks(); refreshAttention(); refreshShared() } } }
+    /// What was shared in each chat, once its Chat Info has been open.
+    var shared: [Chat.ID: SharedList] = [:]
+    @ObservationIgnored var readingShared: Set<Chat.ID> = []
+    /// The page of it that Chat Info shows. Nil is Chat Info itself.
+    public var sharedPage: SharedKind?
     public var adding: AddPopover?
     /// Where you're writing now, for the Format menu.
     public internal(set) var formatting: Writing?
@@ -333,6 +338,7 @@ public final class ChatStore {
         unreadThreads = [:]
         links = [:]
         attention = [:]
+        shared = [:]
         selection = nil
         showsInfo = false
         adding = nil
@@ -400,7 +406,7 @@ public final class ChatStore {
         // The first chat can come from a command line while the window is still greeting you.
         if selection == nil, !restsOnList { selection = chat.id }
         giveIcons()
-        if showsInfo, chat.id == selection { refreshLinks(); refreshAttention() }
+        if showsInfo, chat.id == selection { refreshLinks(); refreshAttention(); refreshShared() }
         if chat.id == selection { markMissed(); markRead() }
     }
 
@@ -626,10 +632,10 @@ public final class ChatStore {
     private struct Part { var messages: [Message], earlier: Bool, later: Bool }
     @ObservationIgnored private var going: Task<Void, Never>?
     /// Opens the chat at a message, or the thread it is in. One that isn't loaded comes with what was said around it, and only then does the chat open.
-    func go(to m: FoundMessage) {
+    func go(to m: any Destination) {
         guard chats.contains(where: { $0.id == m.chat }) else { return }
         going?.cancel()
-        let thread = m.inChat ? nil : m.thread, place = Self.place(m.chat, thread)
+        let thread = m.showsInChat ? nil : m.thread, place = Self.place(m.chat, thread)
         if let here = messages[place], here.contains(where: { $0.id == m.id }) {
             return land(on: m, in: thread, Part(messages: here, earlier: hasEarlier[place] == true, later: hasLater[place] == true))
         }
@@ -638,7 +644,7 @@ public final class ChatStore {
             if !Task.isCancelled { land(on: m, in: thread, part) }
         }
     }
-    private func around(_ m: FoundMessage, in thread: Message.ID?) async throws -> Part {
+    private func around(_ m: any Destination, in thread: Message.ID?) async throws -> Part {
         let half = Self.page / 2
         // Still waiting to go, so it is at the end.
         guard let pos = m.pos else { let all = try await source.messages(m.chat, thread: thread, before: nil, limit: Self.page); return Part(messages: all, earlier: all.count >= Self.page, later: false) }
@@ -648,9 +654,11 @@ public final class ChatStore {
         let (lead, up, down) = try await (first, before, after)
         return Part(messages: lead + (up + down).filter { $0.id != lead.first?.id }, earlier: up.count >= half, later: down.count >= half)
     }
-    private func land(on m: FoundMessage, in thread: Message.ID?, _ part: Part?) {
+    private func land(on m: any Destination, in thread: Message.ID?, _ part: Part?) {
         let place = Self.place(m.chat, thread), found = part?.messages.contains { $0.id == m.id } == true
-        showsInfo = false; adding = nil; viewing = nil
+        // A Mac has the list of what was shared beside the chat, for the next one. An iPhone's list covers it.
+        if restsOnList || thread != nil || sharedPage == nil || m.chat != selection { showsInfo = false }
+        adding = nil; viewing = nil
         // Said before it opens, or it would count as read to the end.
         if found { scrolledUp.insert(place) }
         show(m.chat)
@@ -668,7 +676,7 @@ public final class ChatStore {
 
     private func opened() {
         if restsOnList { writing = nil }
-        problem = nil; adding = nil; viewing = nil; choosing = nil
+        problem = nil; adding = nil; viewing = nil; choosing = nil; sharedPage = nil
         going?.cancel()
         if let late = selection.flatMap({ files.untold.removeValue(forKey: $0) }) { problem = late.why; problemThread = late.thread }
         arrival = nil; lastDelivery = nil
@@ -676,7 +684,7 @@ public final class ChatStore {
         starting = false
         keep.selection = id
         if let chat = selected, let me = chat.me, chat.unread > 0 { newFrom[id] = me.readTo } else { newFrom[id] = nil }
-        if thread != nil { showsInfo = false; enter(again: true) } else if showsInfo { refreshLinks(); refreshAttention() }
+        if thread != nil { showsInfo = false; enter(again: true) } else if showsInfo { refreshLinks(); refreshAttention(); refreshShared() }
         if messages[id] == nil || newFrom[id] != nil { Task { await reload(id) } } else { markRead() }
     }
 

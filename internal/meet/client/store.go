@@ -118,6 +118,7 @@ func OpenProfile(dir string) (Store, error) {
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_unthreaded ON entries(chat) WHERE also<0 AND reply_to<>''`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_by ON entries(chat, seat, agent, thread) WHERE kind='message'`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_mentions ON entries(chat) WHERE kind='message' AND instr(body, '"mentions":')>0`)
+	db.Exec(`CREATE INDEX IF NOT EXISTS entries_files ON entries(chat, pos) WHERE ` + carriesSQL)
 	_ = os.Chmod(path, 0600)
 	s := &sqlStore{db, dir}
 	if err := reopen(s); err != nil {

@@ -4,6 +4,7 @@ import SwiftUI
 /// Who is here, any open invitations, and leaving.
 struct InfoPanel: View {
     @Environment(\.theme) private var theme
+    @Environment(\.motion) private var motion
     @Bindable var store: ChatStore
     let chat: Chat
     private var title: Binding<String> {
@@ -15,6 +16,30 @@ struct InfoPanel: View {
     @FocusState private var editing: Bool
 
     var body: some View {
+        ZStack {
+            if store.sharedPage == nil { front.transition(.move(edge: .leading)) } else { shared.transition(.move(edge: .trailing)) }
+        }
+        .animation(motion.slide, value: store.sharedPage == nil)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Color(theme.sidebar), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(.trailing, 12).padding(.bottom, 12).frame(width: Metrics.panel)
+        .accessibilityElement(children: .contain).accessibilityLabel("Chat Info")
+    }
+
+    private var shared: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 2) {
+                ToolButton("Back to Chat Info", symbol: "chevron.backward") { store.sharedPage = nil }
+                heading(store.shared[chat.id]?.title ?? "")
+                Spacer(minLength: 0)
+                ToolButton("Close Chat Info", symbol: "xmark") { store.showsInfo = false }
+            }
+            .padding(.horizontal, 12).padding(.top, 16)
+            SharedInChat(store: store, chat: chat)
+        }
+    }
+
+    private var front: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 6) {
                 if chat.isActive { name } else { heading("Chat Info") }
@@ -30,25 +55,25 @@ struct InfoPanel: View {
                 .padding(.horizontal, 20).padding(.vertical, SoftEdge.height).frame(maxWidth: .infinity, alignment: .leading)
             }
             .overlay(alignment: .top) { SoftEdge(.top) }.overlay(alignment: .bottom) { SoftEdge(.bottom) }
-            if chat.isActive {
+            if chat.isActive || store.shared[chat.id]?.kinds.isEmpty == false {
                 VStack(alignment: .leading, spacing: 12) {
-                    if chat.canPauseAgents { PauseAgents(store: store, chat: chat) }
-                    notifications
-                    Button(role: .destructive) { Task { await store.leave() } } label: {
-                        Label("Leave Chat", systemImage: "rectangle.portrait.and.arrow.right")
-                            .font(theme.type.button).foregroundStyle(Color(theme.alert))
-                            .frame(maxWidth: .infinity, minHeight: 34)
-                            .background(Color(theme.page), in: Capsule())
-                            .contentShape(Capsule())
+                    SharedRow(store: store, chat: chat)
+                    if chat.isActive {
+                        if chat.canPauseAgents { PauseAgents(store: store, chat: chat) }
+                        notifications
+                        Button(role: .destructive) { Task { await store.leave() } } label: {
+                            Label("Leave Chat", systemImage: "rectangle.portrait.and.arrow.right")
+                                .font(theme.type.button).foregroundStyle(Color(theme.alert))
+                                .frame(maxWidth: .infinity, minHeight: 34)
+                                .background(Color(theme.page), in: Capsule())
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 16)
             }
         }
-        .background(Color(theme.sidebar), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .padding(.trailing, 12).padding(.bottom, 12).frame(width: Metrics.panel)
-        .accessibilityElement(children: .contain).accessibilityLabel("Chat Info")
     }
 
     private var links: [InviteLink] { chat.isActive ? store.links[chat.id] ?? [] : [] }
