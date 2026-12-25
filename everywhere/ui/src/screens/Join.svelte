@@ -1,6 +1,7 @@
 <script lang="ts">
   import { picture } from '../lib/icons'
   import { store, type Joining } from '../lib/store.svelte'
+  import { you } from '../lib/you.svelte'
   import Glyph from './Glyph.svelte'
   import Valley from './Valley.svelte'
 
@@ -30,6 +31,8 @@
       {/if}
     {/if}
     {#if joining.problem}<p class="problem" role="alert">{joining.problem}</p>{/if}
+    {#if you.removed && !invitation && !joining.problem}<p>{you.removed}</p>{/if}
+    {#if !you.signedIn && (joining.used || !invitation && !store.chats.length)}<button type="button" class="link" onclick={() => you.alreadyUse()}>I Already Use Hilltop</button>{/if}
   </form>
 </main>
 

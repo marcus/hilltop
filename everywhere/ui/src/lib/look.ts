@@ -3,9 +3,10 @@ import type { Look } from './types'
 
 /** Every color on screen, by the names in Theme.swift. Omarchy's come from hilltop, and Clear Day is Hilltop's own. */
 export function colorsOf(look: Look, darkSystem: boolean): Record<string, string> {
-  if (look.colors) return look.colors
+  // A theme's red is one that can be read on its page, so the page can be read on it.
+  if (look.colors) return { ...look.colors, destructive: look.colors.alert!, onDestructive: look.colors.page! }
   const c = darkSystem ? clearDay.dark : clearDay.light
-  return { ...c, onButton: '#ffffff', hover: `color-mix(in srgb, ${c.sidebar}, ${c.ink} 5%)`, selectionInk: c.ink, selectionSecondary: c.secondary, selectionAccent: c.accent }
+  return { ...c, onButton: '#ffffff', destructive: '#b3261e', onDestructive: '#ffffff', hover: `color-mix(in srgb, ${c.sidebar}, ${c.ink} 5%)`, selectionInk: c.ink, selectionSecondary: c.secondary, selectionAccent: c.accent }
 }
 
 export function wear(look: Look, darkSystem: boolean, step: number) {

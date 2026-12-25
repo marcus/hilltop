@@ -4,6 +4,10 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- **Your account and devices, in Hilltop for Linux.** Press your icon above the chats, or Ctrl+comma, for Settings. **Add a Device** shows the code for your iPhone’s camera or a link to paste on another computer, and the chats already here come along. **I Already Use Hilltop** brings your chats to this computer, with a link, your password or a code sent to your recovery email. You can change your password, remove a device you no longer have, sign out and delete your account, all by keyboard if you like.
+- Creating an account while your computer is busy no longer ends a chat you’re in, on any device.
+- If a server can’t send email, a password reset says so. It used to say the server couldn’t be reached.
+
 ## 0.16.0 · December 24, 2026
 
 - **Search finds what was said.** Type in the Search field to find chats, people, messages and files by name, and press a message to go to it, however far back it is. On a Mac or an iPad with a keyboard, press ⌘F or ⌘K. It looks only on your own device. The command has `hilltop search`.

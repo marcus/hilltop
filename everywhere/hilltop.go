@@ -67,7 +67,10 @@ func (h *Hilltop) Begin() Beginning {
 
 // Run is the command, with the arguments and input anyone else would give it.
 func (h *Hilltop) Run(args []string, input string) json.RawMessage {
-	out := command.Run(append([]string{"--json"}, args...), input)
+	return answer(command.Run(append([]string{"--json"}, args...), input))
+}
+
+func answer(out []byte) json.RawMessage {
 	if !json.Valid(out) {
 		return json.RawMessage(`{"error":{"code":"unreadable","message":"Hilltop couldn’t finish that. Try again."}}`)
 	}

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { brief, isActive, isUnread, preview } from '../lib/chats'
   import { store } from '../lib/store.svelte'
+  import { picture } from '../lib/icons'
+  import { you } from '../lib/you.svelte'
   import Faces from './Faces.svelte'
   import Glyph from './Glyph.svelte'
 
@@ -11,6 +13,7 @@
 
 <nav aria-label="Chats">
   <div class="top">
+    <button class="you" onclick={() => (you.settings = true)} aria-label="Settings" title="Settings"><img src={picture(store.myIcon, 'person')} alt="" /></button>
     <button class="find" onclick={() => (store.jumping = true)} aria-label="Jump to a Chat" title="Jump to a Chat"><Glyph name="search" size={15} /><span>Jump to…</span><kbd>Ctrl K</kbd></button>
     <button class="round" onclick={() => store.startJoining()} aria-label="Join with a Link" title="Join with a Link"><Glyph name="plus" /></button>
   </div>
@@ -32,6 +35,7 @@
 <style>
   nav { width: 264px; height: 100%; flex: none; display: flex; flex-direction: column; background: var(--sidebar); }
   .top { height: var(--header); flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; }
+  .you { flex: none; border-radius: 50%; } .you img { width: 36px; height: 36px; } .you:active { transform: scale(0.96); }
   .find { flex: 1; min-width: 0; height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: var(--pill); background: var(--field); color: var(--secondary); }
   .find span { flex: 1; }
   .rows { flex: 1; overflow-y: auto; padding: 4px 8px 8px; }
