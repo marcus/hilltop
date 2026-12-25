@@ -7,10 +7,14 @@
   }
   /** Lets a file be dragged away, to a folder or another app. */
   export const dragged = (file: Attachment, message: Message) => ({
-    // The keyboard stays where it was.
-    onmousedown: (e: MouseEvent) => e.preventDefault(),
-    onpointerdown: (e: PointerEvent) => { if (e.button === 0 && !message.local && !file.gone) void hilltop.grip(message.chat, message.id, file.id, file.name, isPicture(file)) },
-    onpointerup: () => void hilltop.grip(),
+    onmousedown: (e: MouseEvent) => {
+      // The keyboard stays where it was.
+      e.preventDefault()
+      if (e.button !== 0 || message.local || file.gone) return
+      const stop = new AbortController(), { signal } = stop
+      addEventListener('mousemove', to => { if (!to.buttons) stop.abort(); else if (Math.hypot(to.x - e.x, to.y - e.y) > 6) { stop.abort(); void hilltop.drag(message.chat, message.id, file.id, file.name, isPicture(file)) } }, { signal })
+      addEventListener('mouseup', () => stop.abort(), { signal })
+    },
   })
 </script>
 <script lang="ts">

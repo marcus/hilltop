@@ -24,7 +24,6 @@ var (
 	hands   *Hilltop
 	pastes  = map[C.guint]chan []string{}
 	offered = map[C.guint]func() string{}
-	held    C.guint // what the pointer is on, until it is dragged away
 	count   C.guint
 	handsMu sync.Mutex
 )
@@ -113,31 +112,19 @@ func copyFile(path string, png []byte) bool {
 	return true
 }
 
-func grip(name, small string, file func() string) {
+func drag(name, small string, file func() string) {
 	handsMu.Lock()
-	id := C.guint(0)
-	delete(offered, held)
-	if file != nil {
-		count++
-		id = count
-		offered[id] = sync.OnceValue(file) // whoever it's dropped on may ask twice
-	}
-	held = id
+	count++
+	id := count
+	clear(offered)                     // one at a time
+	offered[id] = sync.OnceValue(file) // whoever it's dropped on may ask twice
 	handsMu.Unlock()
 	application.InvokeAsync(func() {
 		p, n := C.CString(small), C.CString(name)
 		defer C.free(unsafe.Pointer(p))
 		defer C.free(unsafe.Pointer(n))
-		C.files_grip(id, p, n)
+		C.files_drag(id, p, n)
 	})
-}
-
-//export fileLeaves
-func fileLeaves() {
-	handsMu.Lock()
-	held = 0
-	handsMu.Unlock()
-	hands.send("leaves", nil)
 }
 
 //export fileWanted

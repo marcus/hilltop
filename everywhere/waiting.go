@@ -334,6 +334,10 @@ func (h *Hilltop) Pasted() []string { return pasted() }
 
 // Choose opens the file browser. Nothing chosen gives nothing.
 func (h *Hilltop) Choose() []string {
-	chosen, _ := h.app.Dialog.OpenFile().SetTitle("Attach Files").CanChooseFiles(true).PromptForMultipleSelection()
+	ask := h.app.Dialog.OpenFile().SetTitle("Attach Files").CanChooseFiles(true)
+	if all := h.app.Window.GetAll(); len(all) > 0 {
+		ask.AttachToWindow(all[0])
+	}
+	chosen, _ := ask.PromptForMultipleSelection()
 	return chosen
 }

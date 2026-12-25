@@ -263,20 +263,15 @@ func asPNG(path string) []byte {
 	return out.Bytes()
 }
 
-// Grip is called as the pointer goes down on a file, so that it can be dragged
-// away. Let go of with an empty one.
-func (h *Hilltop) Grip(chat, message, file, name string, isPicture bool) {
-	if file == "" {
-		grip("", "", nil)
-		return
-	}
+// Drag is called when the pointer leaves with a file, to a folder or another app.
+func (h *Hilltop) Drag(chat, message, file, name string, isPicture bool) {
 	small := ""
 	if isPicture {
 		h.album.mu.Lock()
 		small = h.album.kept[file+"-small"]
 		h.album.mu.Unlock()
 	}
-	grip(name, small, func() string {
+	drag(name, small, func() string {
 		path, p := h.original(chat, message, file)
 		if p != nil {
 			return ""

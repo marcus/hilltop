@@ -150,46 +150,61 @@ void files_copy(const char* path, const void* png, gsize length) {
 	g_object_unref(one);
 }
 
-// What the pointer went down on. Nothing else in the page can be dragged this way.
-static struct { guint id; char* picture; char* name; } held;
-void files_grip(guint id, const char* picture, const char* name) {
-	g_free(held.picture); g_free(held.name);
-	held.id = id; held.picture = g_strdup(picture); held.name = g_strdup(name);
-}
-static GdkContentProvider* prepare(GtkDragSource* source, double x, double y, gpointer nothing) {
-	if (!held.id) return NULL;
-	Handed* h = g_object_new(handed_get_type(), NULL);
-	h->id = held.id;
-	return GDK_CONTENT_PROVIDER(h);
-}
-static void begun(GtkDragSource* source, GdkDrag* drag, gpointer web) {
-	GdkPaintable* icon = NULL;
-	if (*held.picture) {
-		GdkTexture* t = gdk_texture_new_from_filename(held.picture, NULL);
-		if (t) {
-			double w = gdk_texture_get_width(t), h = gdk_texture_get_height(t), s = MIN(1, 160 / MAX(w, h));
-			GtkSnapshot* snap = gtk_snapshot_new();
-			gtk_snapshot_append_texture(snap, t, &GRAPHENE_RECT_INIT(0, 0, w * s, h * s));
-			icon = gtk_snapshot_free_to_paintable(snap, NULL);
-			g_object_unref(t);
-		}
-	} else {
-		char* type = g_content_type_guess(held.name, NULL, 0, NULL); GIcon* kind = g_content_type_get_icon(type);
-		icon = GDK_PAINTABLE(gtk_icon_theme_lookup_by_gicon(gtk_icon_theme_get_for_display(gdk_display_get_default()), kind, 48, gtk_widget_get_scale_factor(web), GTK_TEXT_DIR_NONE, 0));
-		g_object_unref(kind); g_free(type);
+// The page says when a file is dragged away. WebKit takes the press for itself, so GTK's own way to notice never does.
+static GtkWidget* web;
+// WebKit never hears that the button came up, and would miss the next press.
+static void drag_over(GdkDrag* drag, gboolean taken) {
+	gdk_drag_drop_done(drag, taken); g_object_unref(drag);
+	GListModel* all = gtk_widget_observe_controllers(web);
+	for (guint i = 0; i < g_list_model_get_n_items(all); i++) {
+		GtkEventController* c = g_list_model_get_item(all, i);
+		if (GTK_IS_GESTURE(c)) gtk_event_controller_reset(c);
+		g_object_unref(c);
 	}
-	if (icon) { gtk_drag_source_set_icon(source, icon, 12, 12); g_object_unref(icon); }
-	held.id = 0;
-	fileLeaves();
+	g_object_unref(all);
+}
+static void drag_ended(GdkDrag* drag, gpointer nothing) { drag_over(drag, TRUE); }
+static void drag_stopped(GdkDrag* drag, GdkDragCancelReason why, gpointer nothing) { drag_over(drag, FALSE); }
+static GdkPaintable* drag_picture(const char* picture, const char* name) {
+	GdkTexture* t = *picture ? gdk_texture_new_from_filename(picture, NULL) : NULL;
+	if (!t) {
+		char* type = g_content_type_guess(name, NULL, 0, NULL); GIcon* kind = g_content_type_get_icon(type);
+		GdkPaintable* icon = GDK_PAINTABLE(gtk_icon_theme_lookup_by_gicon(gtk_icon_theme_get_for_display(gdk_display_get_default()), kind, 48, gtk_widget_get_scale_factor(web), GTK_TEXT_DIR_NONE, 0));
+		g_object_unref(kind); g_free(type);
+		return icon;
+	}
+	double w = gdk_texture_get_width(t), h = gdk_texture_get_height(t), s = MIN(1, 160 / MAX(w, h));
+	GtkSnapshot* snap = gtk_snapshot_new();
+	gtk_snapshot_append_texture(snap, t, &GRAPHENE_RECT_INIT(0, 0, w * s, h * s));
+	g_object_unref(t);
+	return gtk_snapshot_free_to_paintable(snap, NULL);
+}
+void files_drag(guint id, const char* picture, const char* name) {
+	GdkSurface* surface = web && gtk_widget_get_mapped(web) ? gtk_native_get_surface(gtk_widget_get_native(web)) : NULL;
+	GdkDevice* pointer = gdk_seat_get_pointer(gdk_display_get_default_seat(gdk_display_get_default()));
+	// Someone may have let go already.
+	GdkModifierType down = 0;
+	if (surface && pointer) gdk_surface_get_device_position(surface, pointer, NULL, NULL, &down);
+	if (!(down & GDK_BUTTON1_MASK)) return;
+	Handed* h = g_object_new(handed_get_type(), NULL);
+	h->id = id;
+	GdkDrag* drag = gdk_drag_begin(surface, pointer, GDK_CONTENT_PROVIDER(h), GDK_ACTION_COPY, 0, 0);
+	g_object_unref(h);
+	if (!drag) return;
+	g_signal_connect(drag, "dnd-finished", G_CALLBACK(drag_ended), NULL);
+	g_signal_connect(drag, "cancel", G_CALLBACK(drag_stopped), NULL);
+	GdkPaintable* icon = drag_picture(picture, name);
+	gtk_drag_icon_set_from_paintable(drag, icon, 12, 12);
+	g_object_unref(icon);
 }
 
 static GtkWidget* find_web(GtkWidget* from) {
 	if (g_strcmp0(G_OBJECT_TYPE_NAME(from), "WebKitWebView") == 0) return from;
-	for (GtkWidget* c = gtk_widget_get_first_child(from); c; c = gtk_widget_get_next_sibling(c)) { GtkWidget* web = find_web(c); if (web) return web; }
+	for (GtkWidget* c = gtk_widget_get_first_child(from); c; c = gtk_widget_get_next_sibling(c)) { GtkWidget* found = find_web(c); if (found) return found; }
 	return NULL;
 }
 void files_take_and_give(GtkWidget* window) {
-	GtkWidget* web = find_web(window);
+	web = find_web(window);
 	if (!web) return;
 	GtkDropTargetAsync* target = gtk_drop_target_async_new(NULL, GDK_ACTION_COPY);
 	gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(target), GTK_PHASE_CAPTURE);
@@ -199,10 +214,4 @@ void files_take_and_give(GtkWidget* window) {
 	g_signal_connect(target, "drag-leave", G_CALLBACK(left), NULL);
 	g_signal_connect(target, "drop", G_CALLBACK(dropped), NULL);
 	gtk_widget_add_controller(web, GTK_EVENT_CONTROLLER(target));
-	GtkDragSource* source = gtk_drag_source_new();
-	gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(source), GTK_PHASE_CAPTURE);
-	gtk_drag_source_set_actions(source, GDK_ACTION_COPY);
-	g_signal_connect(source, "prepare", G_CALLBACK(prepare), NULL);
-	g_signal_connect(source, "drag-begin", G_CALLBACK(begun), web);
-	gtk_widget_add_controller(web, GTK_EVENT_CONTROLLER(source));
 }

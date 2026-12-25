@@ -15,7 +15,7 @@ import (
 func takeAndGive(*Hilltop, *application.WebviewWindow) {}
 func pasted() []string                                 { return nil }
 func copyFile(string, []byte) bool                     { return false }
-func grip(name, small string, file func() string)      {}
+func drag(name, small string, file func() string)      {}
 func open(h *Hilltop, path string) error               { return h.app.Browser.OpenFile(path) }
 
 func downloads() string {
