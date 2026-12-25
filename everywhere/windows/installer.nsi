@@ -27,6 +27,7 @@ BrandingText " "
 ChangeUI all "${NSISDIR}/Contrib/UIs/sdbarker_tiny.exe" ; just the bar
 Caption "Hilltop"
 UninstallCaption "Hilltop"
+UninstallText "This takes Hilltop off this computer. Your chats stay, for when you install it again." " "
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
 AutoCloseWindow true
@@ -174,15 +175,28 @@ SectionEnd
 
 ; Chats stay, as they do when you put the Mac app in the Trash.
 Section un.Hilltop
+  SetAutoClose true
   SetShellVarContext current
   !insertmacro Leave
   ExecWait '"$INSTDIR\Hilltop.exe" --removed'
+  nsExec::Exec 'taskkill /F /IM hilltop.exe' ; an agent that is listening
+  Pop $0
+  Sleep 300
   Delete "$SMPROGRAMS\Hilltop.lnk"
   DeleteRegKey HKCU "Software\Classes\hilltop"
   DeleteRegKey HKCU "Software\Classes\Applications\Hilltop.exe"
   DeleteRegKey HKCU "Software\Classes\*\OpenWithList\Hilltop.exe"
   DeleteRegKey HKCU "${REMOVE}"
-  RMDir /r "$LOCALAPPDATA\hilltop"
+  StrCpy $Tries 0 ; what draws the pages lets go of its files a moment later
+  ${Do}
+    RMDir /r "$LOCALAPPDATA\hilltop"
+    IntOp $Tries $Tries + 1
+    ${IfNot} ${FileExists} "$LOCALAPPDATA\hilltop\*.*"
+    ${OrIf} $Tries > 20
+      ${Break}
+    ${EndIf}
+    Sleep 250
+  ${Loop}
   Delete "$INSTDIR\bin\hilltop.exe*"
   RMDir "$INSTDIR\bin"
   Delete "$INSTDIR\Hilltop.exe*"

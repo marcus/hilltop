@@ -191,21 +191,38 @@ func notifier() (*com, error) {
 }
 
 func takeAway(chat string) error {
-	m, err := factory(manager, managerRemembers)
+	shown, err := shown()
 	if err != nil {
 		return err
 	}
-	defer m.release()
-	history, err := m.get(6)
-	if err != nil {
-		return err
-	}
-	defer history.release()
+	defer shown.release()
 	tag, group, app := words(chat), words(noticeGroup), words(noticeApp)
 	defer deleteString.Call(tag)
 	defer deleteString.Call(group)
 	defer deleteString.Call(app)
-	return history.call(8, tag, group, app)
+	return shown.call(8, tag, group, app)
+}
+
+// takeAllAway is for when Hilltop is uninstalled. They would open nothing.
+func takeAllAway() error {
+	shown, err := shown()
+	if err != nil {
+		return err
+	}
+	defer shown.release()
+	app := words(noticeApp)
+	defer deleteString.Call(app)
+	return shown.call(12, app)
+}
+
+// shown is the list Windows keeps of notifications nobody has dealt with.
+func shown() (*com, error) {
+	m, err := factory(manager, managerRemembers)
+	if err != nil {
+		return nil, err
+	}
+	defer m.release()
+	return m.get(6)
 }
 
 // silenced is true while Windows has been told not to disturb, or not to show

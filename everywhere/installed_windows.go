@@ -27,6 +27,7 @@ func byInstaller(args []string) bool {
 	}
 	commandOnPath(filepath.Join(filepath.Dir(exe), "bin"), args[0] == "--installed")
 	if args[0] == "--removed" {
+		takeAllAway()
 		if run, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Run`, registry.SET_VALUE); err == nil {
 			run.DeleteValue(appID)
 			run.Close()
