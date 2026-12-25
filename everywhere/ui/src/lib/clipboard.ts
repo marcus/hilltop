@@ -17,7 +17,7 @@ async function put(plain: string, give: (board: DataTransfer) => void) {
 export const copyMessage = (markdown: string) => put(plainOf(markdown), board => fill(board, markdown))
 
 /** A link that reads as a name here is copied as its address. */
-function spelledOut(range: Range): { plain: string; html: string } | undefined {
+function spelledOut(range: Range): { plain: string; html: string } {
   const of = range.commonAncestorContainer, root = of instanceof Element ? of : of.parentElement!
   const named = [...(root.closest('a') ? [] : root.querySelectorAll<HTMLAnchorElement>('a[href]'))].filter(a => a.firstChild && range.comparePoint(a.firstChild, 0) === 0 && range.comparePoint(a.firstChild, a.textContent!.length) === 0 && nameOf(a.getAttribute('href')!) === a.textContent)
   const names = named.map(a => a.firstChild!.nodeValue!)
@@ -34,7 +34,7 @@ const picked = () => { const s = getSelection(); return s?.rangeCount && !s.isCo
 export function selectedIn(row: Element): (() => Promise<void>) | undefined {
   const range = picked()
   if (!range?.intersectsNode(row)) return
-  const { plain, html } = spelledOut(range)!
+  const { plain, html } = spelledOut(range)
   return plain.trim() ? () => put(plain, board => { board.setData('text/plain', plain); board.setData('text/html', html) }) : undefined
 }
 /** WebKit selects the word under a right-click, and Copy would then take only that. So what was selected before stays, and nothing else. */
@@ -50,6 +50,6 @@ export function keepSelected() {
 export function copied(e: ClipboardEvent) {
   const range = picked()
   if (!range || !e.clipboardData) return
-  const { plain, html } = spelledOut(range)!
+  const { plain, html } = spelledOut(range)
   e.preventDefault(); e.clipboardData.setData('text/plain', plain); e.clipboardData.setData('text/html', html)
 }

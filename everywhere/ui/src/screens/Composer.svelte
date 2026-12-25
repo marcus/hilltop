@@ -6,6 +6,7 @@
   import { pasted } from '../lib/hilltop'
   import { faceOf, idOf, picture } from '../lib/icons'
   import { files } from '../lib/files.svelte'
+  import { stays } from '../lib/press'
   import { store } from '../lib/store.svelte'
   import type { Chat } from '../lib/types'
   import type { Format } from '../lib/typing'
@@ -31,14 +32,13 @@
       if (changed) store.write(at, shown = made.w.markdown)
       const now = made.w.formats
       if (now.size !== on.size || [...now].some(f => !on.has(f))) on = now
-      bare = !made.composing && !made.w.length && ![...now].some(f => blocks.has(f))
+      bare = !made.composing && !made.w.length && made.w.lines[0]!.block.kind === 'text'
       const name = made.composing ? undefined : made.w.mention?.name
       if (name !== typed) { typed = name; choice = 0; if (name === undefined) refused = undefined }
     })
     box = made
     return made.listen()
   })
-  const blocks = new Set<Format>(['bullets', 'numbers', 'quote', 'codeBlock'])
   $effect(() => {
     const words = text, here = place, made = box
     // What was sent may have been nothing but a list with nothing in it.
@@ -67,7 +67,15 @@
   function linked(address?: string, take = true) { CSS.highlights?.delete('linking'); linking = undefined; if (take) box?.do(w => w.setLink(address)); focus() }
   function apply(f: Format) { if (f === 'link') link(); else { box?.do(w => w.apply(f)); focus() } }
 
-  function send() { box?.settle(); void store.send(thread) }
+  /** Your words set off from where the last line of them ends. A box that shows only some of them is no place for all to come from. */
+  function send() {
+    box?.settle()
+    const f = field!, r = f.getBoundingClientRect(); sent = true
+    void store.send(thread, f.scrollHeight > f.clientHeight + 1 ? undefined : { x: r.left + 16, y: r.bottom - 6 })
+  }
+  // What the box says about itself comes back once the words that were there are on their way.
+  let sent = $state(false)
+  $effect(() => { void place; if (text) sent = false })
   function key(e: KeyboardEvent) {
     // While an input method is choosing characters, Enter and the arrows are its own.
     if (!box || e.isComposing || e.keyCode === 229) return
@@ -101,7 +109,6 @@
       { name: 'Select All', key: 'Ctrl A', line: true, go: () => { focus(); box?.do(w => w.selectAll()) } },
     ] }
   }
-  const still = (e: MouseEvent) => e.preventDefault()
 </script>
 
 <footer>
@@ -109,21 +116,21 @@
     <div class="names floats" role="listbox" aria-label="Members">
       {#each found as m, i (idOf(m))}
         {const f = $derived(faceOf(chat, m))}
-        <button class={{ chosen: i === choice }} role="option" aria-selected={i === choice} onmousedown={still} onclick={() => finish(m.name)}><img src={picture(f.icon, f.kind)} alt="" decoding="sync" /><b>{m.name}</b><span>{ownership(m)}</span></button>
+        <button class={{ chosen: i === choice }} role="option" aria-selected={i === choice} onmousedown={stays} onclick={() => finish(m.name)}><img src={picture(f.icon, f.kind)} alt="" decoding="sync" /><b>{m.name}</b><span>{ownership(m)}</span></button>
       {/each}
     </div>
   {/if}
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   <div class={['surface', { writing: store.watching, paused }]}>
     <Tray {place} {focus} />
-    <div class="words" bind:this={field} contenteditable="true" role="textbox" tabindex="0" aria-multiline="true" aria-label={says} data-says={bare ? says : undefined} spellcheck="false" onkeydown={key} onpaste={paste} oncontextmenu={menu} onblur={() => (typed = undefined)}></div>
+    <div class={['words', { sent }]} bind:this={field} contenteditable="true" role="textbox" tabindex="0" aria-multiline="true" aria-label={says} data-says={bare ? says : undefined} spellcheck="false" onkeydown={key} onpaste={paste} oncontextmenu={menu} onblur={() => (typed = undefined)}></div>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="tools" onclick={e => { if (e.target === e.currentTarget) focus() }}>
       <Attach {place} />
       <FormatBar {on} {apply} />
       <span class="gap"></span>
       {#if !thread && canPause(chat)}<PauseAgents {chat} />{/if}
-      <button class="send" disabled={!text.trim() && !files.has(place)} onmousedown={still} onclick={send} aria-label="Send" title="Send"><Glyph name="send" size={16} /></button>
+      {#key place}<button class="send" disabled={!text.trim() && !files.has(place)} onmousedown={stays} onclick={send} aria-label="Send" title="Send"><Glyph name="send" size={16} /></button>{/key}
     </div>
   </div>
   {#if thread}<label><input type="checkbox" checked={store.also.has(place)} onchange={e => { store.sendAlso(place, e.currentTarget.checked); focus() }} />Also send to chat</label>{/if}
@@ -139,13 +146,17 @@
   .tools { container: tools / inline-size; display: flex; align-items: center; gap: 4px; padding: 0 8px 8px; font-size: var(--t-control); cursor: text; }
   .tools > :global(*) { cursor: default; }
   .gap { margin-left: auto; }
-  .send { width: 28px; height: 28px; flex: none; display: grid; place-items: center; margin-left: 4px; border-radius: calc(14px * var(--round)); background: var(--button); color: var(--on-button); }
-  .send:disabled { background: var(--control); color: var(--secondary); }
+  .send { width: 28px; height: 28px; flex: none; display: grid; place-items: center; margin-left: 4px; border-radius: calc(14px * var(--round)); position: relative; background: var(--control); color: var(--on-button); transition: color 0.24s ease-out; }
+  /* Fills from the middle once there is something to send. */
+  .send::before { content: ''; position: absolute; inset: 0; background: var(--button); border-radius: inherit; transition: scale 0.24s ease-out; } .send > :global(*) { position: relative; }
+  .send:disabled { color: var(--secondary); } .send:disabled::before { scale: 0; }
   .send:active { transform: scale(0.96); }
 
   /* As the words look in the message they become. In a small window it scrolls sooner, so the conversation keeps its half. */
   .words { position: relative; max-height: min(220px, 40vh); overflow-y: auto; scrollbar-width: none; padding: 12px 16px 6px; font-size: var(--t-message); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; user-select: text; -webkit-user-select: text; tab-size: 4; }
   .words[data-says]::before { content: attr(data-says); position: absolute; color: var(--secondary); pointer-events: none; }
+  .sent[data-says]::before { animation: appear 0.16s ease-out 0.08s backwards; }
+  @keyframes appear { from { opacity: 0; } }
   .words :global {
     .b { font-weight: 600; } .i { font-style: italic; } .s { text-decoration: line-through; } .a { color: var(--accent); text-decoration: var(--link-line); } .s.a { text-decoration: line-through; }
     .c { font-family: ui-monospace, monospace; font-size: var(--t-code); background: var(--code); border-radius: calc(4px * var(--round)); padding: 1px 3px; margin: 0 -1px; }

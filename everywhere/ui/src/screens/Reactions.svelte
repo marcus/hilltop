@@ -1,5 +1,7 @@
 <script lang="ts">
   import { canReact, isActive, isMe, list } from '../lib/chats'
+  import { fly, still } from '../lib/motion'
+  import { stays } from '../lib/press'
   import { reactions } from '../lib/reactions.svelte'
   import type { Chat, Message, Reaction } from '../lib/types'
 
@@ -13,12 +15,32 @@
   /** Agents with whose they are. */
   const names = (r: Reaction) => list(r.by.map(a => isMe(a) ? 'You' : a.label))
   const spoken = (r: Reaction) => r.by.length === 1 ? `${r.emoji}, ${r.mine ? 'you' : names(r)}` : `${r.emoji}, ${r.by.length} people${r.mine ? ', including you' : ''}`
+
+  // History is already there. After that, one that was picked flies to its place, any other grows in it, and a number goes up or down.
+  let row = $state<HTMLElement>(), had: Map<string, number> | undefined
+  $effect(() => {
+    const was = had
+    had = new Map(all.map(r => [r.emoji, r.by.length]))
+    if (!was || still()) return
+    for (const [i, r] of all.entries()) {
+      const before = was.get(r.emoji), now = r.by.length, pill = row?.children[i], emoji = pill?.firstElementChild as HTMLElement | undefined
+      if (before === now || !pill || !emoji) continue
+      const from = reactions.caught(message, thread, r.emoji), up = before === undefined || now > before
+      if (before === undefined) pill.animate([{ opacity: 0, transform: 'scale(0.6)', transformOrigin: 'left' }, { transformOrigin: 'left' }], { duration: 240, easing: 'ease-out' })
+      else pill.querySelector('b')?.animate([{ opacity: 0, transform: `translateY(${up ? 8 : -8}px)` }, {}], { duration: 160, easing: 'ease-out' })
+      if (!from) continue
+      // Nothing waits there for the first one.
+      if (before === undefined) emoji.animate([{ opacity: 0 }, { opacity: 0 }], 320)
+      // Its place is known once the conversation has made room.
+      queueMicrotask(() => fly(emoji, from))
+    }
+  })
 </script>
 
 {#if all.length || waits && slow}
-  <div class="reactions">
+  <div class="reactions" bind:this={row}>
     {#each all as r (r.emoji)}
-      <button class={{ mine: r.mine }} title={names(r)} aria-label={spoken(r)} aria-pressed={r.mine === true} aria-disabled={!can} onmousedown={e => e.preventDefault()} onclick={() => { if (can) reactions.toggle(r, message, thread) }}>{r.emoji}{#if r.by.length > 1}<b>{r.by.length}</b>{/if}</button>
+      <button class={{ mine: r.mine }} title={names(r)} aria-label={spoken(r)} aria-pressed={r.mine === true} aria-disabled={!can} onmousedown={stays} onclick={() => { if (can) reactions.toggle(r, message, thread) }}><span>{r.emoji}</span>{#if r.by.length > 1}<b>{r.by.length}</b>{/if}</button>
     {/each}
     {#if waits && slow}<span>Waiting to send</span>{/if}
   </div>
@@ -31,5 +53,5 @@
   /* Yours has an outline as well, so nobody has to tell the colors apart. */
   .mine { background: var(--selection); box-shadow: inset 0 0 0 1px var(--accent); }
   b { font-size: var(--t-second); font-weight: 500; font-variant-numeric: tabular-nums; color: var(--secondary); } .mine b { font-weight: 600; color: var(--selection-accent); }
-  span { padding-left: 4px; font-size: var(--t-second); color: var(--secondary); }
+  .reactions > span { padding-left: 4px; font-size: var(--t-second); color: var(--secondary); }
 </style>

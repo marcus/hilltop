@@ -9,7 +9,7 @@ One app around the same client that the Mac and iPhone apps use. [The plan](../d
 | `files_linux.go`, `files_linux.c`, `files_other.go` | The clipboard, dragging and opening, which the page can't do itself |
 | `system_linux.go`, `system_other.go` | The icon in the bar, where there is one |
 | `sound_linux.go`, `sounds/` | The sound of a notification. Hilltop plays it, because few notification services on Linux do, and not while Omarchy has been told not to disturb |
-| `look/` | Omarchy's theme and window corners, turned into the names in `Theme.swift` |
+| `look/` | Omarchy's theme and window corners, turned into the names in `Theme.swift`, and whether its animations are off |
 | `ui/` | The screens. Every rule about chats is in the command, so they only ask, listen and draw |
 | `ui/src/from-apps/` | The icons, colors and painting. `scripts/copy-from-apps.sh` copies them and the sounds from the Mac app, which is the source |
 | `ui/src/lib/emoji.json` | Every emoji with its name and other words for it. `scripts/emoji.mjs` writes it from Unicode's own lists |

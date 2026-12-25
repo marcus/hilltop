@@ -59,7 +59,7 @@ export interface Invitation {
 }
 export interface Wake { title: string; reason: string; messages: Message[]; thread?: string }
 export interface Heard { type: string; chat?: string; message?: Message; view?: Chat; server?: string; online?: boolean; wake?: Wake; pairing_id?: string; progress?: Progress }
-export interface Look { theme: string; dark: boolean; colors?: Record<string, string>; round: number }
+export interface Look { theme: string; dark: boolean; colors?: Record<string, string>; round: number; still?: boolean }
 export type Appearance = 'auto' | 'light' | 'dark'
 export type Sound = 'system' | 'chirp' | 'marimba' | 'glass' | 'pebble' | 'bell' | 'none'
 /** Drafts are by place, which is a chat or a thread in it. */

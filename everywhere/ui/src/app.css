@@ -49,4 +49,5 @@ code, pre { font-family: ui-monospace, monospace; font-variant-ligatures: none; 
 .floats { background: var(--page); border-radius: var(--row); box-shadow: 0 0 0 1px var(--divider), 0 12px 40px rgb(0 0 0 / 0.28); }
 kbd { font: inherit; font-size: var(--t-detail); color: var(--secondary); white-space: nowrap; }
 @media (max-width: 640px) { :root { --side: 16px; } }
-@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+/* Someone asked for less motion, of the system or of Omarchy. */
+.less-motion { &, & *, & ::before, ::after { animation: none !important; transition: none !important; } }

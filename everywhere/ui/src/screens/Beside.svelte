@@ -1,6 +1,7 @@
 <script lang="ts">
   import { canReact } from '../lib/chats'
   import { answerTo } from '../lib/choices'
+  import { stays } from '../lib/press'
   import { reactions } from '../lib/reactions.svelte'
   import type { Chat, Message } from '../lib/types'
   import Glyph from './Glyph.svelte'
@@ -8,15 +9,14 @@
   /** What people do most, where you finish reading. The margin is kept free for it, so it never covers a word. */
   let { chat, message, thread }: { chat: Chat; message: Message; thread?: string } = $props()
   const answer = $derived(answerTo(chat, message, thread)), asked = $derived(reactions.isFor(message, thread))
-  const still = (e: MouseEvent) => e.preventDefault()
   // The emoji open from here, also when they were asked for in the menu.
   let button = $state<HTMLElement>()
   $effect(() => { if (asked && button) reactions.anchor = button })
 </script>
 
 <div class="beside"><div>
-  {#if canReact(chat, message)}<button class={{ asked }} bind:this={button} title="React" aria-label="React" aria-haspopup="dialog" tabindex="-1" onmousedown={still} onclick={() => reactions.ask(message, thread)}><Glyph name="smile" size={16} /></button>{/if}
-  {#if answer}<button class="answer" title="Reply in Thread" aria-label="Reply in Thread" tabindex="-1" onmousedown={still} onclick={answer}><Glyph name="reply" size={16} /></button>{/if}
+  {#if canReact(chat, message)}<button class={{ asked }} bind:this={button} title="React" aria-label="React" aria-haspopup="dialog" tabindex="-1" onmousedown={stays} onclick={() => reactions.ask(message, thread)}><Glyph name="smile" size={16} /></button>{/if}
+  {#if answer}<button class="answer" title="Reply in Thread" aria-label="Reply in Thread" tabindex="-1" onmousedown={stays} onclick={answer}><Glyph name="reply" size={16} /></button>{/if}
 </div></div>
 
 <style>

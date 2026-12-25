@@ -1,11 +1,11 @@
 <script lang="ts">
   import { find, toned, type Emoji, type Group } from '../lib/emoji'
+  import { stays } from '../lib/press'
   import { reactions } from '../lib/reactions.svelte'
   import { store } from '../lib/store.svelte'
   import Glyph from './Glyph.svelte'
 
   /** Every emoji, by kind or by name. The keyboard stays in the field, and the arrows choose. */
-  let { chose }: { chose: (emoji: string) => void } = $props()
   const across = 8
   let groups = $state.raw<Group[]>([]), typed = $state('')
   void import('../lib/emoji.json').then(m => (groups = m.default as unknown as Group[]))
@@ -58,9 +58,8 @@
     else return
     e.preventDefault()
   }
-  function take(e: Shown) { reactions.used(e.emoji); chose(e.emoji) }
+  function take(e: Shown) { const on = list?.querySelector('.chosen'); reactions.used(e.emoji); reactions.chose(e.emoji, on) }
   const put = (el: HTMLElement) => el.focus({ preventScroll: true })
-  const still = (e: MouseEvent) => e.preventDefault()
 
   const tones = ['Yellow', 'Light', 'Medium Light', 'Medium', 'Medium Dark', 'Dark']
   function choose(e: MouseEvent) {
@@ -79,7 +78,7 @@
       <div class="row" role="presentation" style:top="{r.top}px" style:height="{r.tall}px">
         {#if r.name}<h3>{r.name}</h3>{/if}
         {#each r.list as e, c}
-          <button class={{ chosen: r.i === row && c === col }} id={r.i === row && c === col ? 'emoji-chosen' : undefined} role="option" aria-selected={r.i === row && c === col} tabindex="-1" title={e.name} aria-label={e.name} style:width="{cell}px" onmousedown={still} onpointermove={() => { row = r.i; col = c }} onclick={() => take(e)}>{e.emoji}</button>
+          <button class={{ chosen: r.i === row && c === col }} id={r.i === row && c === col ? 'emoji-chosen' : undefined} role="option" aria-selected={r.i === row && c === col} tabindex="-1" title={e.name} aria-label={e.name} style:width="{cell}px" onmousedown={stays} onpointermove={() => { row = r.i; col = c }} onclick={() => take(e)}>{e.emoji}</button>
         {/each}
       </div>
     {/each}
@@ -88,7 +87,7 @@
 </div>
 <div class="kinds" role="toolbar" aria-label="Kinds of Emoji">
   {#each typed.trim() ? groups : kinds as k (k.name)}
-    <button class={{ on: !typed.trim() && k.name === here }} title={k.name} aria-label={k.name} onmousedown={still} onclick={() => { typed = ''; requestAnimationFrame(() => { list!.scrollTop = rows.find(r => r.name === k.name)?.top ?? 0 }) }}>
+    <button class={{ on: !typed.trim() && k.name === here }} title={k.name} aria-label={k.name} onmousedown={stays} onclick={() => { typed = ''; requestAnimationFrame(() => { list!.scrollTop = rows.find(r => r.name === k.name)?.top ?? 0 }) }}>
       {#if k.name === 'Recent'}<Glyph name="clock" size={16} />{:else}<span>{marks[k.name]}</span>{/if}
     </button>
   {/each}

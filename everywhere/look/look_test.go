@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -60,6 +61,31 @@ func TestAThemeThatIsReadableKeepsItsColors(t *testing.T) {
 	}
 	if _, _, ok := palette("[general]\nimport = []\n"); ok {
 		t.Fatal("made colors out of nothing")
+	}
+}
+
+func TestAnimationsTurnedOffInOmarchy(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in for hyprctl is a shell script")
+	}
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	for _, x := range []struct {
+		says  string
+		round float64
+		still bool
+	}{
+		{`{"option": "decoration:rounding", "int": 6, "set": true }{"option": "animations:enabled", "bool": false, "set": true }`, 0.5, true},
+		{`{"option": "decoration:rounding", "int": 0, "set": true }{"option": "animations:enabled", "bool": true, "set": true }`, 0, false},
+		// Before Hyprland had true and false.
+		{`{"option": "decoration:rounding", "int": 0}{"option": "animations:enabled", "int": 1}`, 0, false},
+		{`{"option": "decoration:rounding", "int": 0}{"option": "animations:enabled", "int": 0}`, 0, true},
+		{"", 0, false},
+	} {
+		os.WriteFile(filepath.Join(dir, "hyprctl"), []byte("#!/bin/sh\necho '"+x.says+"'\n"), 0700)
+		if round, still := windows(); round != x.round || still != x.still {
+			t.Errorf("%s: %v %v", x.says, round, still)
+		}
 	}
 }
 
