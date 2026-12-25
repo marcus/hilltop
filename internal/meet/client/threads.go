@@ -352,9 +352,31 @@ func (r *roster) replies(tx *sql.Tx, who string, ms []Message) error {
 }
 
 // Threads lists the first message of each thread, those with unread replies
-// first and then the latest.
+// first and then the latest. It chooses them before it works out what each one
+// shows, which takes much longer.
 func (c *Client) Threads(ref, as string, limit int) ([]Message, error) {
-	ms, err := c.list(ref, as, `AND kind='message' AND `+opensSQL+` AND EXISTS (SELECT 1 FROM entries x WHERE x.chat=entries.chat AND x.thread=entries.thread AND x.id<>entries.id AND x.kind='message')`)
+	if limit <= 0 {
+		limit = 50
+	}
+	ch, err := c.Find(ref)
+	if err != nil {
+		return nil, err
+	}
+	var reader reader
+	if err := c.Store.View(func(tx *sql.Tx) error {
+		r, err := c.loadRoster(tx, ch)
+		if err == nil {
+			who, _ := actor(tx, ch, strings.TrimSpace(as))
+			reader = readerOf(tx, r, who)
+		}
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	ms, err := c.list(ch.ID, as, `AND kind='message' AND `+opensSQL+` AND thread IN (
+		SELECT thread FROM entries WHERE chat=@chat AND kind='message' AND thread<>'' GROUP BY thread HAVING COUNT(*)>1
+		ORDER BY thread IN (SELECT thread FROM entries WHERE chat=@chat AND NOT `+opensSQL+` `+othersSQL+unreadSQL+theirsSQL+`) DESC, MAX(COALESCE(pos, 1e15)) DESC LIMIT @limit)`,
+		reader.with(sql.Named("limit", limit))...)
 	if err != nil {
 		return nil, err
 	}
@@ -365,10 +387,7 @@ func (c *Client) Threads(ref, as string, limit int) ([]Message, error) {
 		}
 		return a.LastAt > b.LastAt
 	})
-	if limit <= 0 {
-		limit = 50
-	}
-	return ms[:min(limit, len(ms))], nil
+	return ms, nil
 }
 
 // Messages returns up to limit messages as the person sees them.

@@ -8,6 +8,7 @@ struct CodeBlock: View {
     let code: String
     let language: String
     @State private var hovering = false
+    @Environment(\.previewControls) private var preview
     @State private var copied = false
     /// Folding has to save more than a few lines.
     static let most = 30, first = 20
@@ -67,7 +68,7 @@ struct CodeBlock: View {
 
     #if os(macOS)
     @ViewBuilder private var copy: some View {
-        if hovering || copied {
+        if hovering || copied || preview == "*" {
             let label = copied ? "Copied" : "Copy Code"
             ToolButton(label, symbol: copied ? "checkmark" : "doc.on.doc", action: take)
                 .overlay { Label(text: label).allowsHitTesting(false).accessibilityHidden(true) }
@@ -85,7 +86,7 @@ struct CodeBlock: View {
     private var copy: some View {
         Button(action: take) {
             Image(systemName: copied ? "checkmark" : "doc.on.doc").font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(theme.secondary))
-                .contentTransition(.symbolEffect(.replace)).frame(width: 44, height: 44).contentShape(Rectangle())
+                .modifier(Becomes(value: copied)).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .background(LinearGradient(stops: [.init(color: Color(theme.code).opacity(0), location: 0), .init(color: Color(theme.code), location: 0.3)], startPoint: .leading, endPoint: .trailing))

@@ -15,8 +15,7 @@ struct MessageText: View {
     var body: some View {
         let blocks = MessageBlock.parse(text)
         Group {
-            // As it was written, when drawing all of it would hold up the app.
-            if blocks.reduce(0, { $0 + $1.pieces }) > MessageBlock.mostPieces { Text(text).fixedSize(horizontal: false, vertical: true) } else { drawn(blocks) }
+            if MessageBlock.areDrawn(blocks) { drawn(blocks) } else { Text(text).fixedSize(horizontal: false, vertical: true).isSpot(block: 0) }
         }
         .font(theme.type.message).foregroundStyle(Color(theme.ink)).textSelection(.enabled)
         .environment(\.openURL, OpenURLAction { Links.opens($0) ? .systemAction : .discarded })
@@ -24,8 +23,8 @@ struct MessageText: View {
 
     private func drawn(_ blocks: [MessageBlock]) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                switch block {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { i, block in
+                Group { switch block {
                 case .heading(let t): Words(text: t, names: names).font(theme.type.heading)
                 case .paragraph(let t): Words(text: t, names: names)
                 case .quote(let t):
@@ -36,17 +35,17 @@ struct MessageText: View {
                 case .list(let items):
                     let widest = items.map(\.marker.count).max() ?? 1
                     VStack(alignment: .leading, spacing: 4) {
-                        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                        ForEach(Array(items.enumerated()), id: \.offset) { n, item in
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 Text(item.marker).monospacedDigit().foregroundStyle(Color(theme.secondary)).frame(width: CGFloat(widest) * 9 * scale, alignment: .trailing)
                                 Words(text: item.text, names: names)
-                            }.padding(.leading, CGFloat(item.depth) * 16 * scale)
+                            }.padding(.leading, CGFloat(item.depth) * 16 * scale).isSpot(block: i, item: n)
                         }
                     }
                 case .code(let code, let language): CodeBlock(code: code, language: language)
                 case .table(let table) where table.cells > MessageBlock.mostCells: CodeBlock(code: table.typed, language: "text")
                 case .table(let table): MessageTable(table: table, names: names)
-                }
+                } }.isSpot(block: i)
             }
         }
     }

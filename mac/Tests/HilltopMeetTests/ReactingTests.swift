@@ -43,7 +43,7 @@ private actor Recorder: CommandRunner {
         let m: Message = try CommandSource.read(Data(Self.said.utf8)), all = try XCTUnwrap(m.printable.reactions)
         XCTAssertEqual(all.map(\.emoji), ["👍", "👩‍💻"], "an emoji of several characters stays whole")
         XCTAssertEqual(all.map(\.isMine), [true, false]); XCTAssertEqual(m.reactionsPending, true)
-        XCTAssertEqual(all[0].names, "You and Finch (Robin's agent)", "your agent is not you")
+        XCTAssertEqual(all[0].names, "You and Finch (Robin’s agent)", "your agent is not you")
         XCTAssertEqual(all.map(\.spoken), ["👍, 2 people, including you", "👩‍💻, Lee"])
     }
 
@@ -114,6 +114,24 @@ private actor Recorder: CommandRunner {
         XCTAssertEqual(after.compactMap(\.reactions).joined().map(\.emoji), ["👀"])
     }
 
+    /// The command's answer can come after newer news from the listener. A reaction or a message that has gone stays that way.
+    func testAnAnswerThatComesLate() async throws {
+        let (store, source) = await listening()
+        func waits() -> Bool? { store.messages["kart"]?.first { $0.id == "k5" }?.reactionsPending }
+        await source.hold(true)
+        store.react("👀", to: try XCTUnwrap(store.messages["kart"]?.first { $0.id == "k5" }))
+        await wait("it waits") { waits() == true }
+        try await source.react("👀", to: "k5", in: "kart", as: member("Sam"))
+        await wait("it has gone") { waits() == nil }
+        await source.hold(false); await store.reacting?.value
+        XCTAssertNil(waits(), "and stays gone"); XCTAssertEqual(on(store, "k5").map(\.emoji), ["👀"])
+
+        let gone = try XCTUnwrap(store.messages["kart"]?.last { $0.isTalk })
+        var late = gone; late.pos = nil; late.pending = true
+        store.insert(answer: late)
+        XCTAssertEqual(store.messages["kart"]?.first { $0.id == gone.id }?.pos, gone.pos)
+    }
+
     /// Nobody reacts in a chat that is over, or to a message the others don’t have.
     func testWhereYouCanReact() {
         var chat = Sample.kart, m = Sample.kartTalk[0]
@@ -130,7 +148,7 @@ private actor Recorder: CommandRunner {
         try await source.react("👍", to: "Mika", in: "Mika", as: mika.members[0])
         try await source.react("👍", to: "k6", in: "kart", as: member("Finch"))
         await wait("it shows") { !self.on(store, "k6").isEmpty }
-        XCTAssertEqual(on(store, "k6").first?.names, "Finch (Robin's agent)")
+        XCTAssertEqual(on(store, "k6").first?.names, "Finch (Robin’s agent)")
         XCTAssertEqual(store.chats.map(\.id), order); XCTAssertEqual(store.chats.first { $0.id == "Mika" }?.preview, mika.preview)
         XCTAssertEqual(store.unreadTotal, unread); XCTAssertEqual(store.messages["kart"]?.count, count); XCTAssertEqual(told.shown, []); XCTAssertNil(store.newFrom["kart"])
     }

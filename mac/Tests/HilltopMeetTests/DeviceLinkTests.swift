@@ -28,7 +28,7 @@ import XCTest
         XCTAssertEqual(chat.seenBy(for: bothSams)?.map(\.id), [otherSam.id, thirdSam.id])
 
         // Fallback to seenBy labels when seenByRefs is nil (older helper/fixtures).
-        let legacy = Message(id: "m3", chat: "c", pos: 3, at: 3, kind: "message", text: "Hi", seenBy: ["Finch (Robin's agent)"])
+        let legacy = Message(id: "m3", chat: "c", pos: 3, at: 3, kind: "message", text: "Hi", seenBy: ["Finch (Robin’s agent)"])
         XCTAssertEqual(chat.seenBy(for: legacy)?.map(\.id), [finchRobin.id])
 
         // Empty seenByRefs returns [] and does NOT fall back to seenBy labels.
@@ -45,13 +45,13 @@ import XCTest
         let robin = Member(seat: "seat-r", name: "Robin", icon: "bird-1", kind: .person, mine: false)
         let chatWithRobin = Chat(id: "c", title: "Tiny Kart", state: "active", members: [me, robin, finchRobin, finchLee], unread: 0, pending: 0, head: 1)
         let onlyAgent = Message(id: "m6", chat: "c", pos: 6, at: 6, kind: "message", text: "Hi",
-                                seenBy: ["Finch (Robin's agent)"], seenByRefs: [.init(seat: finchRobin.seat, agent: finchRobin.agent)])
+                                seenBy: ["Finch (Robin’s agent)"], seenByRefs: [.init(seat: finchRobin.seat, agent: finchRobin.agent)])
         XCTAssertEqual(chatWithRobin.seenBy(for: onlyAgent)?.map(\.id), [finchRobin.id])
 
         // Duplicate agent names are qualified in the Seen by tooltip/VoiceOver list.
         let list = chat.seenByList(for: [finchRobin, finchLee])
-        XCTAssertTrue(list.contains("Finch (Robin's agent)"))
-        XCTAssertTrue(list.contains("Finch (Lee's agent)"))
+        XCTAssertTrue(list.contains("Finch (Robin’s agent)"))
+        XCTAssertTrue(list.contains("Finch (Lee’s agent)"))
     }
 
     func testReplyAuthorDisambiguatesDuplicateNames() {
@@ -69,7 +69,7 @@ import XCTest
         XCTAssertEqual(chat.replyAuthorName(for: replyToMe), "You")
 
         // Reply to your own agent shows the agent's name ("Finch"), NOT "You".
-        let replyToMyAgent = Message.Reply(id: "m2a", from: "Finch (Sam's agent)", seat: me.seat, agent: "Finch", excerpt: "Agent message")
+        let replyToMyAgent = Message.Reply(id: "m2a", from: "Finch (Sam’s agent)", seat: me.seat, agent: "Finch", excerpt: "Agent message")
         XCTAssertEqual(chat.replyAuthorName(for: replyToMyAgent), "Finch")
 
         // Reply to a former member who shared your name still shows "Sam", never "You".

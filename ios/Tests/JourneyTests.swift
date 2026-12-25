@@ -75,7 +75,8 @@ import XCTest
         keep("join")
         app.buttons["Join"].tap()
         let permission = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
-        appears(permission, "notification permission once a friend can answer")
+        // A simulator that has just started takes a while to ask.
+        appears(permission, "notification permission once a friend can answer", within: 60)
         permission.buttons["Allow"].tap()
 
         // Talking, and hearing back.
@@ -232,7 +233,7 @@ import XCTest
         tap(field); field.typeText(link)
         appears(app.staticTexts["Robin invited you to Tiny Kart"], "the invitation")
         tap(name); name.typeText("Sam"); app.buttons["Join"].tap()
-        appears(springboard.alerts.firstMatch, "notification permission"); springboard.alerts.firstMatch.buttons["Allow"].tap()
+        appears(springboard.alerts.firstMatch, "notification permission", within: 60); springboard.alerts.firstMatch.buttons["Allow"].tap()
         appears(box, "the chat")
         say("Back in a minute", in: box)
         backToList()
@@ -259,6 +260,62 @@ import XCTest
         hears("Answered from the notification"); hears("Got your answer"); keep("after-answering")
         func times(_ words: String) -> Int { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND NOT label BEGINSWITH 'Tiny Kart. '", words)).count }
         XCTAssertEqual(times("Answered from the notification"), times("Back in a minute"), "it's there once")
+    }
+
+    /// A photo and a page go into a chat from their own apps, while Hilltop is closed.
+    func testSharingFromAnotherApp() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let given = ProcessInfo.processInfo.environment, springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        guard let link = given["HILLTOP_LINK"], let server = given["HILLTOP_USE_SERVER"] else { throw XCTSkip("Run this with scripts/live-check.sh") }
+        app.launchEnvironment["HILLTOP_USE_SERVER"] = server
+        app.launch()
+        tap(app.buttons["Have a link? Join a chat"])
+        let field = app.textFields["Paste your link"], name = app.textFields["Your name"], box = app.textViews["message"]
+        tap(field); field.typeText(link)
+        appears(app.staticTexts["Robin invited you to Tiny Kart"], "the invitation")
+        tap(name); name.typeText("Sam"); app.buttons["Join"].tap()
+        if springboard.alerts.firstMatch.waitForExistence(timeout: 5) { springboard.alerts.firstMatch.buttons["Allow"].tap() }
+        appears(box, "the chat")
+        app.terminate()
+
+        let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
+        photos.launch()
+        let photo = photos.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo, July 04'")).firstMatch, button = photos.buttons["Share"].firstMatch
+        // Photos opens where it was left, and that can be this photo.
+        for _ in 0..<2 where !button.waitForExistence(timeout: 3) {
+            appears(photo, "the photo"); photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            // The first time, a page about what's new covers everything. A test can't see its button.
+            if !button.waitForExistence(timeout: 5) { photos.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.925)).tap() }
+        }
+        tap(button)
+        share(photos, words: "From the photos", "share-photo")
+
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        safari.launch(); safari.open(URL(string: server)!)
+        keep("safari", of: XCUIScreen.main.screenshot())
+        let sharing = safari.buttons["Share"].firstMatch
+        // Safari shows its buttons a moment before they answer.
+        for _ in 0..<3 where !sharing.waitForExistence(timeout: 3) { tap(safari.buttons["MoreMenuButton"].firstMatch) }
+        keep("safari-menu", of: XCUIScreen.main.screenshot()); tap(sharing)
+        share(safari, words: "A page", "share-page")
+
+        app.launchEnvironment["HILLTOP_USE_SERVER"] = nil
+        app.launch()
+        if !box.waitForExistence(timeout: 3) { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tiny Kart. '")).firstMatch.tap() }
+        hears("From the photos"); hears("with the place, with the time"); hears("A page"); keep("after-sharing")
+    }
+
+    /// Picks Hilltop in the share sheet that is coming, adds words and sends. The only chat there is needs no picking.
+    private func share(_ from: XCUIApplication, words: String, _ name: String) {
+        let hilltop = from.cells.matching(NSPredicate(format: "label == 'Hilltop'")).firstMatch
+        _ = hilltop.waitForExistence(timeout: 10); keep(name + "-menu", of: XCUIScreen.main.screenshot())
+        tap(hilltop)
+        let message = from.textFields["Message"].firstMatch
+        appears(message, "the sheet"); keep(name, of: XCUIScreen.main.screenshot())
+        message.tap(); message.typeText(words); keep(name + "-words", of: XCUIScreen.main.screenshot())
+        from.buttons["Send"].tap()
+        XCTAssertTrue(message.waitForNonExistence(timeout: 10), "the sheet goes")
     }
 
     /// Formatting shows as you type, also from the buttons above the keyboard, and goes with the message.
@@ -288,6 +345,60 @@ import XCTest
         app.buttons["Send"].tap()
         hears("Move the gate"); wrote("", "the box empties")
         XCTAssertTrue(bold.wait(for: \.isSelected, toEqual: false, timeout: 5), "nothing is on in an empty box"); keep("written")
+    }
+
+    /// A picture in Chat Info goes to its message, in its thread or a long way back.
+    func testGoingToWhatWasShared() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        app.launchEnvironment["HILLTOP_SCENE"] = "shared-info"; app.launch()
+        let row = app.buttons["Pictures, Files and Links"], tiles = app.buttons.matching(NSPredicate(format: "label MATCHES '^[a-z]+[.]png, .*'")), title = app.navigationBars["Pictures, Files and Links"]
+        tap(row); appears(title, "the page"); keep("shared")
+        tiles.firstMatch.tap()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5), "Chat Info goes"); appears(element("The corner on lap 115"), "its message"); appears(app.navigationBars["Thread"], "its thread"); keep("shared-thread")
+        app.navigationBars.buttons.firstMatch.tap()
+        tap(app.buttons["Chat Info"].firstMatch); appears(app.navigationBars["Chat Info"], "the front of Chat Info"); tap(row); appears(title, "the page")
+        for _ in 0..<6 { app.swipeUp(velocity: .fast) }
+        let last = tiles.element(boundBy: tiles.count - 1); appears(last, "the oldest"); last.tap()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5), "Chat Info goes"); let first = element("The corner on lap 1."); appears(first, "the first message"); XCTAssertTrue(first.isHittable); keep("shared-far")
+    }
+
+    /// Pulling a message to the left opens its thread to reply. Everything else a finger does there goes on as before.
+    func testPullingAMessageToReply() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        app.launchEnvironment["HILLTOP_SCENE"] = "moving-code"; app.launch()
+        let message = element("Try it with the wide one"), code = element("sideways"), box = app.textViews["message"], reply = app.textViews["reply"]
+        func drag(_ it: XCUIElement, from x: Double, by dx: CGFloat, _ dy: CGFloat = 0, hold: Double = 0.05, up: CGFloat = 0.5) {
+            let start = it.coordinate(withNormalizedOffset: CGVector(dx: x, dy: up)); start.press(forDuration: hold, thenDragTo: start.withOffset(CGVector(dx: dx, dy: dy)), withVelocity: 300, thenHoldForDuration: 0.1)
+        }
+        func stays(_ what: String) { XCTAssertFalse(reply.waitForExistence(timeout: 1), what); XCTAssertTrue(box.exists, what); XCTAssertFalse(app.buttons["Reply in Thread"].exists, what) }
+        appears(message, "the chat"); let place = message.frame
+        drag(message, from: 0.7, by: -35); stays("not far enough"); XCTAssertEqual(rest(message), place, "it springs back")
+        drag(message, from: 0.4, by: 120); stays("the other way"); XCTAssertEqual(rest(message), place)
+        drag(message, from: 0.7, by: -60, 120); stays("a scroll that leans to the left"); if !isPad { XCTAssertGreaterThan(rest(message).minY, place.minY + 40, "the page went along") }; app.swipeUp()
+        drag(code, from: 0.8, by: -200, up: 0.8); stays("code scrolls sideways"); drag(code, from: 0.8, by: -200, up: 0.8); stays("also at its end")
+        message.press(forDuration: 1); appears(app.buttons["Reply in Thread"], "the menu"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap(); XCTAssertTrue(app.buttons["Reply in Thread"].waitForNonExistence(timeout: 5))
+        drag(message, from: 0.9, by: -160); appears(reply, "its thread"); appears(app.keyboards.firstMatch, "the keyboard, to reply"); keep("pulled")
+        XCTAssertTrue(element("Try it with the wide one").exists)
+        // In a thread there is nothing further to open.
+        drag(element("Try it with the wide one"), from: 0.9, by: -160); XCTAssertTrue(app.navigationBars["Thread"].exists)
+        back(); appears(box, "the chat"); XCTAssertEqual(rest(message).minX, place.minX, "in its place")
+        guard !isWide else { return }
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.4)); edge.press(forDuration: 0.05, thenDragTo: edge.withOffset(CGVector(dx: 300, dy: 0)))
+        appears(app.navigationBars["Chats"], "the list, from the edge")
+    }
+
+    /// A message taller than the screen shows the words you looked for.
+    func testGoingToWordsFarDownInAMessage() throws {
+        try XCTSkipIf(isPad, "nearly all of it fits there")
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        app.launchEnvironment["HILLTOP_SCENE"] = "tall"; app.launch()
+        let found = app.buttons.matching(NSPredicate(format: "label CONTAINS 'The windmill goes'")).firstMatch
+        tap(found); let tall = element("The windmill goes"); appears(tall, "the message")
+        let row = rest(tall), middle = app.frame.height * 0.45; keep("tall")
+        XCTAssertLessThan(row.minY, -200, "its beginning is above"); XCTAssertEqual((middle - row.minY) / row.height, 0.45, accuracy: 0.2, "the line shows, \(row)")
     }
 
     /// What you send comes into view. If you scroll up while it's still going, you stay there when it has gone and when someone answers.
@@ -342,13 +453,13 @@ import XCTest
     /// Someone says that a reply is coming. It goes when the time is up or the message takes its place, and it never moves what you’re reading.
     func testAReplyOnItsWay() throws {
         app.launchEnvironment["HILLTOP_SCENE"] = "replying-live"; app.launch()
-        let finch = app.staticTexts["Finch (Robin's agent) is replying"], juniper = app.staticTexts["Juniper (Lee's agent) is replying"], latest = app.buttons["Latest"]
+        let finch = app.staticTexts["Finch (Robin’s agent) is replying"], juniper = app.staticTexts["Juniper (Lee’s agent) is replying"], latest = app.buttons["Latest"]
         appears(finch, "Finch"); XCTAssertTrue(finch.isHittable, "it comes into view"); XCTAssertFalse(latest.exists); keep("replying")
         XCTAssertTrue(finch.waitForNonExistence(timeout: 10), "the time is up")
-        appears(finch, "Finch again"); let place = finch.frame
+        appears(finch, "Finch again"); let place = rest(finch)
         let answer = element("The new skid marks are in.")
         appears(answer, "the answer"); XCTAssertFalse(finch.exists, "it takes the place of the sign"); keep("replied")
-        XCTAssertEqual(answer.frame.minY, place.minY, accuracy: 1, "in the same place")
+        XCTAssertEqual(rest(answer).minY, place.minY, accuracy: 1, "in the same place")
         // On an iPad the whole chat fits, so there is nowhere to scroll.
         guard UIDevice.current.userInterfaceIdiom == .phone else { return }
         let reading = element("Agreed. Build 48 passed")
@@ -491,10 +602,10 @@ import XCTest
     /// The title of a chat or thread is left out. It is glass on purpose, and messages pass behind it.
     func testNothingShowsBehindTitles() throws {
         XCUIDevice.shared.orientation = .portrait
-        defer { XCUIDevice.shared.appearance = .light }
         var wrong: [String] = []
         for (look, size) in [(XCUIDevice.Appearance.light, "L"), (.dark, "AccessibilityXXXL")] {
-            XCUIDevice.shared.appearance = look
+            // Hilltop's own setting. A simulator that has never been dark doesn't turn dark when a test asks for it.
+            app.launchEnvironment["HILLTOP_LOOK"] = look == .dark ? "dark" : "light"
             for scene in ["many", "thread-long", "full-list", "long-info", "settings"] {
                 app.launchEnvironment["HILLTOP_SCENE"] = scene
                 app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
@@ -542,11 +653,15 @@ import XCTest
             _ = app.staticTexts["never there"].waitForExistence(timeout: 1)
             let shot = app.screenshot(), above = CGRect(x: 16, y: box.frame.minY - 100, width: app.frame.width - 32, height: 80)
             keep("keyboard-\(scene)", of: shot)
-            XCTAssertGreaterThan(Self.inked(shot.image, in: above), 0.02, "\(scene): nothing shows above the keyboard")
+            // A short thread starts under its title, and on a tall phone it ends before it gets to the keyboard.
+            if scene == "thread" {
+                let last = element("Let’s keep the old corner").frame
+                XCTAssertGreaterThan(last.minY, 100, "\(scene): the last reply is under the title"); XCTAssertLessThan(last.maxY, box.frame.minY, "\(scene): the last reply is under the box")
+            } else { XCTAssertGreaterThan(Self.inked(shot.image, in: above), 0.02, "\(scene): nothing shows above the keyboard") }
         }
     }
 
-    /// A new simulator can take a while to change, or never do it. The margin at the left shows only page.
+    /// The margin at the left shows only page.
     private func turns(_ look: XCUIDevice.Appearance) -> Bool {
         let margin = CGRect(x: 2, y: app.frame.midY, width: 8, height: 8), until = Date(timeIntervalSinceNow: 10)
         repeat {
@@ -747,7 +862,13 @@ import XCTest
     private func back() { (isWide ? app.navigationBars.buttons["BackButton"].firstMatch : app.navigationBars.buttons.element(boundBy: 0)).tap() }
     private func backToList() { if !isWide { back() } }
     private func tap(_ it: XCUIElement) { appears(it, it.description); it.tap() }
-    private func appears(_ it: XCUIElement, _ what: String) { XCTAssertTrue(it.waitForExistence(timeout: 15), "\(what) never came") }
+    private func appears(_ it: XCUIElement, _ what: String, within time: TimeInterval = 15) { XCTAssertTrue(it.waitForExistence(timeout: time), "\(what) never came") }
+    /// Where something is once the page has stopped gliding.
+    private func rest(_ it: XCUIElement) -> CGRect {
+        var place = it.frame
+        for _ in 0..<20 { _ = app.staticTexts["never there"].waitForExistence(timeout: 0.1); let now = it.frame; if now == place { break }; place = now }
+        return place
+    }
     /// A message is one element that reads who, what and when.
     private func hears(_ words: String) {
         XCTAssertTrue(element(words).waitForExistence(timeout: 20), "“\(words)” never came")

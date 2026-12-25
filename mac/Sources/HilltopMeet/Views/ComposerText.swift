@@ -5,6 +5,7 @@ import SwiftUI
 /// The text area of the composer. Return sends, Shift-Return or Option-Return starts a new line. In a block of code
 /// Return starts a new line too, and Command-Return sends from anywhere. The text is Markdown, which nobody sees.
 struct ComposerText: NSViewRepresentable {
+    static let tallest: CGFloat = 220
     @Binding var text: String
     /// The words as they are now. While SwiftUI updates the view, `text` can be older.
     var now: () -> String
@@ -174,7 +175,7 @@ struct ComposerText: NSViewRepresentable {
             guard let manager = view.layoutManager, let container = view.textContainer else { return }
             manager.ensureLayout(for: container)
             let line = manager.defaultLineHeight(for: parent.theme.type.writing.message)
-            let h = min(ceil(max(manager.usedRect(for: container).height, line) + 2 * view.textContainerInset.height), 220)
+            let h = min(ceil(max(manager.usedRect(for: container).height, line) + 2 * view.textContainerInset.height), ComposerText.tallest)
             if abs(parent.height - h) > 0.5 { parent.height = h }
         }
 

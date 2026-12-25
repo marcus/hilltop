@@ -11,10 +11,11 @@ struct MessageFiles: View {
             VStack(alignment: .leading, spacing: 4) {
                 if !pictures.isEmpty {
                     MosaicLayout(shapes: pictures.map(\.shape)) {
-                        ForEach(pictures) { PictureTile(store: store, file: $0, message: message) }
+                        // What you sent is another file once it has gone. It is the same picture, in the same place.
+                        ForEach(pictures) { PictureTile(store: store, file: $0, message: message).transition(.identity) }
                     }
                 }
-                ForEach(rows) { FileRow(store: store, file: $0, message: message) }
+                ForEach(rows) { FileRow(store: store, file: $0, message: message).transition(.identity) }
             }
             .padding(.top, message.text.isEmpty ? 0 : 4)
         }
@@ -40,7 +41,11 @@ extension EnvironmentValues {
     @Entry var listEdges: ListEdges? = nil
 }
 /// Where the list around a picture is in the window, when it isn't a scroll view of SwiftUI's.
-@MainActor final class ListEdges { var frame: () -> CGRect? = { nil } }
+@MainActor final class ListEdges {
+    var frame: () -> CGRect? = { nil }
+    /// A place on the screen, in the window, for something that flies from there to a message.
+    var flight: (_ to: String, _ from: CGPoint) -> CGPoint? = { _, _ in nil }
+}
 
 /// One picture. Its place is kept from the start, so nothing moves when it arrives.
 private struct PictureTile: View {
@@ -117,7 +122,7 @@ private struct PictureTile: View {
 }
 
 /// Loads what is on screen. An iPhone's chat makes all its rows at once, so there a picture has to say when it can be seen.
-private struct OnScreen: ViewModifier {
+struct OnScreen: ViewModifier {
     let change: (Bool) -> Void
     func body(content: Content) -> some View {
         #if os(iOS)

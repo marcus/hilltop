@@ -16,6 +16,9 @@ public struct Replying: Codable, Equatable, Sendable {
     func isAnswered(by m: Message) -> Bool { thread.map { $0 == m.threadID } ?? m.showsInChat }
 }
 
+/// How far down an icon and three dots are.
+struct DotsPlace: Equatable { var row = 0.0 as CGFloat, line = 0.0 as CGFloat }
+
 extension Chat {
     /// Who else has a reply on its way to the chat, or to one thread, in the order they joined.
     /// One the others can't see yet isn't shown here either.

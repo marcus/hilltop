@@ -429,15 +429,17 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 		// Several processes fetch state and may apply their answers in any
 		// order. An answer older than one already applied would undo what
 		// the newer one said, so it is dropped.
-		var rev, cardDirty int64
+		var rev, cardDirty, seatVer int64
 		var epoch string
-		if err := tx.QueryRow(`SELECT rev, epoch, card_dirty FROM chats WHERE id=?`, ch.ID).Scan(&rev, &epoch, &cardDirty); err != nil {
+		if err := tx.QueryRow(`SELECT rev, epoch, card_dirty, seat_ver FROM chats WHERE id=?`, ch.ID).Scan(&rev, &epoch, &cardDirty, &seatVer); err != nil {
 			return err
 		}
 		// Whether a person sits at this seat is settled even by an answer that
-		// says nothing new, since this version may be the first to look.
+		// says nothing new, since this version may be the first to look. An
+		// answer from before this seat was last sent has an old card, which
+		// would take back a name or icon just chosen.
 		var own *Card
-		if st.Rev >= rev && (epoch == "" || st.Epoch == epoch) {
+		if st.Rev >= rev && st.SeatVer >= seatVer && (epoch == "" || st.Epoch == epoch) {
 			for _, s := range seats {
 				var rc Card
 				if s.ID == ch.Seat && s.card != "" && json.Unmarshal([]byte(s.card), &rc) == nil {
@@ -529,7 +531,7 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 		for _, id := range stale {
 			tx.Exec(`UPDATE links SET state='expired', secret=NULL WHERE chat=? AND id=?`, ch.ID, id)
 		}
-		_, err = tx.Exec(`UPDATE chats SET rev=?, eldest=?, from_pos=?, seat_ver=?, changed=changed+1 WHERE id=?`, st.Rev, st.Eldest, st.From, st.SeatVer, ch.ID)
+		_, err = tx.Exec(`UPDATE chats SET rev=?, eldest=?, from_pos=?, seat_ver=MAX(seat_ver, ?), changed=changed+1 WHERE id=?`, st.Rev, st.Eldest, st.From, st.SeatVer, ch.ID)
 		return err
 	})
 }
@@ -666,7 +668,7 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 		for _, a := range files {
 			ids = append(ids, a.ID)
 		}
-		return c.in(ctx, ch, "POST", "/log", proto.PostRequest{ID: ref, Body: sealed, Files: ids, Silent: b.Kind == "react"}, nil)
+		return c.in(ctx, ch, "POST", "/log", proto.PostRequest{ID: ref, Body: sealed, Files: ids, Silent: b.Kind == "react" || b.Kind == "edit"}, nil)
 	case opSeat:
 		return c.sendSeat(ctx, ch)
 	case opLink:
@@ -723,7 +725,7 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 // position wins) and reconciles remote card state and agents without clobbering
 // another device's newer card on marker-only updates.
 func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
-	reconcileRemote := func(row *chatRow, st *proto.StateResponse, includeCard bool) error {
+	reconcileRemote := func(row *chatRow, st *proto.StateResponse) error {
 		var remoteMarker map[string]marks
 		var remoteCard *Card
 		for _, s := range st.Seats {
@@ -752,11 +754,20 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 					return err
 				}
 			}
+			// Another process may have changed the card, or sent it, while this
+			// answer was on its way.
+			var cardDirty, seatVer int64
+			if err := tx.QueryRow(`SELECT card_dirty, seat_ver FROM chats WHERE id=?`, row.ID).Scan(&cardDirty, &seatVer); err != nil {
+				return err
+			}
+			if seatVer != row.SeatVer && seatVer > st.SeatVer {
+				return nil
+			}
 			if remoteCard != nil {
 				if err := c.settlePersonTx(tx, row.ID, row.Seat, remoteCard); err != nil {
 					return err
 				}
-				if !includeCard {
+				if cardDirty == 0 {
 					syncRemoteOwnCardTx(tx, row.ID, row.Seat, remoteCard)
 				} else {
 					mergeRemoteCardAgentsTx(tx, row.ID, row.Seat, remoteCard)
@@ -782,7 +793,7 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 			if gerr := c.in(ctx, ch, "GET", "/state", nil, &st); gerr != nil {
 				return gerr
 			}
-			if uerr := reconcileRemote(ch, &st, sendCard); uerr != nil {
+			if uerr := reconcileRemote(ch, &st); uerr != nil {
 				return uerr
 			}
 			ch, err = c.Store.Chat(ch.ID)
@@ -849,7 +860,7 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 		if gerr := c.in(ctx, ch, "GET", "/state", nil, &st); gerr != nil {
 			return gerr
 		}
-		if uerr := reconcileRemote(ch, &st, sendCard); uerr != nil {
+		if uerr := reconcileRemote(ch, &st); uerr != nil {
 			return uerr
 		}
 	}
@@ -1170,7 +1181,7 @@ func (c *Client) recover(ctx context.Context, ch *chatRow) (base int64, err erro
 				return err
 			}
 		}
-		_, err := tx.Exec(`UPDATE chats SET cursor=MAX(?, ?), epoch=?, rev=-1, changed=changed+1 WHERE id=?`, base, st.From-1, st.Epoch, ch.ID)
+		_, err := tx.Exec(`UPDATE chats SET cursor=MAX(?, ?), epoch=?, rev=-1, seat_ver=-1, changed=changed+1 WHERE id=?`, base, st.From-1, st.Epoch, ch.ID)
 		return err
 	})
 }

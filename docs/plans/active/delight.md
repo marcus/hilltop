@@ -1,6 +1,6 @@
 # Making Hilltop a delight
 
-Approved 24 December 2026. Wave 1 is under way. Each wave is released when the maintainer says so.
+Approved 24 December 2026. Everything here is out in 0.16.0 except editing your own message: 0.16.0 shows edits, and the release after it lets people make them.
 
 The [design guide](../../../DESIGN.md) already describes the app we want. This plan closes the distance between that and the app on screen, then adds a few moments people will remember. It covers the Mac, iPhone and iPad.
 

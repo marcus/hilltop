@@ -9,6 +9,8 @@ struct HeaderMembers: View {
     @Environment(\.controlActiveState) private var activity
     @State private var hovered: Member.ID?
     @State private var visible: Member.ID?
+    /// Everyone who has been here since this was made. Nil until then.
+    @State private var known: Set<Member.ID>?
     let chat: Chat
 
     /// The first eight, counting people and agents alike.
@@ -34,6 +36,7 @@ struct HeaderMembers: View {
         }
         .animation(motion.quick, value: visible != nil)
         .animation(motion.quick, value: groups)
+        .onChange(of: chat.members.map(\.id), initial: true) { _, now in known = (known ?? []).union(now) }
         .task(id: hovered) {
             // The label stays while the pointer crosses the space between two groups.
             if visible == nil || hovered == nil {
@@ -46,7 +49,7 @@ struct HeaderMembers: View {
 
     private func face(_ member: Member, size: CGFloat) -> some View {
         let showing = member.id == (offscreen ? preview : visible)
-        return ZStack { MemberIcon(member, in: chat, size: size) }
+        return ZStack { MemberIcon(member, in: chat, size: size).modifier(LandsOnce(isNew: known?.contains(member.id) == false)) }
             .frame(width: size, height: 30).contentShape(Rectangle())
             .scaleEffect(showing && !motion.reduced ? 1.12 : 1)
             .onHover { inside in
@@ -63,7 +66,7 @@ struct HeaderMembers: View {
                         .transition(.opacity)
                 }
             }
-            .transition(motion.rise)
+            .transition(motion.reduced ? .identity : .opacity.combined(with: .offset(y: -10)))
     }
 }
 

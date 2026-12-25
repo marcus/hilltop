@@ -31,8 +31,10 @@ struct FileChoices: View {
             Button("Reply in Thread", systemImage: "arrowshape.turn.up.left") { store.reply(to: message.id) }
         }
         if message.failed?.isEmpty == false { Unsent(store: store, message: message) }
+        #if !SHARING
         Button("Share", systemImage: "square.and.arrow.up") { store.share(file, of: message) }
         if file.isPicture { Button("Copy", systemImage: "doc.on.doc") { store.copy(file, of: message) } }
+        #endif
     }
 }
 
@@ -45,6 +47,8 @@ struct Unsent: View {
     }
 }
 
+// The share extension has no chats on screen, and iOS gives it no window to look through.
+#if !SHARING
 extension ChatStore {
     /// iOS's own sheet, which can save a picture to Photos and any file to Files.
     func share(_ file: Attachment, of message: Message) {
@@ -70,4 +74,5 @@ extension ChatStore {
         }
     }
 }
+#endif
 #endif

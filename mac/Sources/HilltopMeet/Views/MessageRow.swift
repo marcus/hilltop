@@ -7,6 +7,8 @@ struct MessageRow: View {
     @Environment(ChatStore.self) private var store: ChatStore?
     @Environment(\.inThread) private var thread
     @Environment(\.narrow) private var narrow
+    @Environment(\.coming) private var coming
+    @Environment(\.listEdges) private var edges
     let chat: Chat
     let message: Message
     /// Follows another message from the same member, so the icon and name are left out.
@@ -23,12 +25,12 @@ struct MessageRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Metrics.gutter) {
-            if continues { Color.clear.frame(width: iconSize, height: 1) } else { MemberIcon(author: message.from, in: chat, size: iconSize) }
+            if continues { Color.clear.frame(width: iconSize, height: 1) } else { MemberIcon(author: message.from, in: chat, size: iconSize).modifier(ComesIn(.byline, coming)) }
             VStack(alignment: .leading, spacing: 4) {
-                if !continues { byline }
+                if !continues { byline.modifier(ComesIn(.byline, coming)) }
                 Group {
-                    if !message.text.isEmpty { MessageText(text: message.text, names: names) }
-                    if message.files != nil { MessageFiles(message: message).alignmentGuide(.lastTextBaseline) { $0.height - 12 } }
+                    if !message.text.isEmpty { MessageText(text: message.text, names: names).modifier(ComesIn(.words, coming)) }
+                    if message.files != nil { MessageFiles(message: message).isSpot(block: nil).alignmentGuide(.lastTextBaseline) { $0.height - 12 } }
                     Outcome(message: message)
                     ReactionPills(chat: chat, message: message, thread: thread)
                     if let replies = message.replies, let onReply { ThreadSummary(chat: chat, replies: replies, now: now, open: onReply) }
@@ -39,6 +41,7 @@ struct MessageRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .animation(motion.quick, value: message.pending == true)
+        .animation(motion.slide, value: message.reactions)
         .overlay(alignment: Alignment(horizontal: .trailing, vertical: .lastTextBaseline)) {
             if hovering || reacting || choosing != nil || preview == message.id || preview == "*" { controls }
         }
@@ -83,9 +86,9 @@ struct MessageRow: View {
             if canReact, let store {
                 ToolButton("React", symbol: "face.smiling") { reacting = true }
                     .popover(isPresented: $reacting, arrowEdge: .bottom) {
-                        QuickReactions { emoji in
+                        QuickReactions { emoji, place in
                             reacting = false
-                            if let emoji { store.react(emoji, to: message, in: thread) } else { store.choose(for: message, in: thread) }
+                            if let emoji { store.react(emoji, to: message, in: thread, from: place.flatMap { edges?.flight(message.id, $0) }) } else { store.choose(for: message, in: thread) }
                         }.modifier(Themed())
                     }
                     // Each time of asking has its own, and gets only its own answer.
@@ -103,8 +106,8 @@ struct MessageRow: View {
     private var names: [String] { Array(Set((message.mentions ?? []).map(\.name) + chat.members.map(\.name))) }
     private var ownership: String? { chat.members.first { $0.id == message.from?.id }?.ownership ?? (message.from?.agent == nil ? nil : "agent") }
 
-    private var spoken: String {
-        var parts = [message.from?.isMe == true ? "You" : message.from?.label ?? "", ChatTime.clock(message.date)]
+    var spoken: String {
+        var parts = [message.from?.isMe == true ? "You" : message.from?.label ?? ""] + message.when
         if let r = message.replyTo, onReply != nil {
             parts.append("replying to " + (chat.replyAuthorName(for: r) ?? "an earlier message"))
             if let excerpt = r.excerpt { parts.append(MessageBlock.spoken(excerpt)) }
@@ -116,7 +119,7 @@ struct MessageRow: View {
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
-    private var time: some View { Text(ChatTime.clock(message.date)).font(theme.type.detail) }
+    private var time: some View { Text(message.when.joined(separator: "  ")).font(theme.type.detail) }
     private var byline: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             // Your own name is blue. Same size and weight as everyone's, and easy to find while scrolling.

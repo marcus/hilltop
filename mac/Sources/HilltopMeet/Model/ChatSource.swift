@@ -17,6 +17,8 @@ public protocol ChatSource: FileSource {
     func threads(in chat: Chat.ID) async throws -> [Message]
     /// Messages that have every word, or words that begin with them, on this device only. The words are never sent anywhere.
     func search(_ words: String) async throws -> Found
+    /// Messages in the chat and its threads with something shared, newest first: up to `limit` of each kind, or of one.
+    func shared(in chat: Chat.ID, _ kind: SharedKind?, before: Int64?, limit: Int) async throws -> SharedMessages
     /// A reply shows in its thread, and in the chat too if you say so.
     func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?) async throws -> Message
     /// Sends what was written in a notification, and marks what it answers read. Asking again sends nothing twice.
@@ -74,6 +76,14 @@ public protocol ChatSource: FileSource {
 
     /// What changes, for as long as the stream is held. It ends if the connection to the command is lost.
     func events() -> AsyncStream<ChatEvent>
+}
+
+/// What sharing from another app needs besides. Only the command and the samples have it.
+public protocol ShareSource: ChatSource {
+    /// Those you write in most come first.
+    func chatsByUse() async throws -> [Chat]
+    /// Sends what waits, and gives back this message as it is then.
+    func carryOn(_ message: Message) async throws -> Message
 }
 
 public extension ChatSource {

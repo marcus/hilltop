@@ -26,7 +26,15 @@ public struct WaitingFile: Codable, Identifiable, Equatable, Sendable {
         /// The file shows the marks as they are now. Until it does, it can't be sent.
         var drawn = false
     }
-    var canMarkUp: Bool { width != nil }
+    var canMarkUp: Bool {
+        guard let width, let height else { return false }
+        #if SHARING
+        // iOS stops a share extension at about 120 MB, and drawing takes 12 bytes for each pixel. A screenshot fits, a photo doesn't.
+        return width * height <= 5_000_000
+        #else
+        return width * height > 0
+        #endif
+    }
     var isMarked: Bool { marks != nil || unkept != nil }
 
     var attachment: Attachment {
@@ -53,6 +61,12 @@ enum WaitingRoom {
     /// A folder this large isn't worth compressing to find out.
     private static let largestFolder: Int64 = 1 << 30
     private static let largestPicture = 50_000_000
+    /// The longest side of a picture that is made again. The share sheet has little memory for it.
+    #if SHARING
+    private static let longestSide = 2048
+    #else
+    private static let longestSide = 8000
+    #endif
 
     static func place(_ file: WaitingFile, in room: URL) -> URL { room.appendingPathComponent(file.id).appendingPathComponent(file.name) }
 
@@ -186,7 +200,7 @@ enum WaitingRoom {
         guard let source, let about = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let w = about[kCGImagePropertyPixelWidth] as? Int, let h = about[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0, w <= 200_000_000 / h,
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                                                                          kCGImageSourceThumbnailMaxPixelSize: min(max(w, h), 8000)] as CFDictionary),
+                                                                          kCGImageSourceThumbnailMaxPixelSize: min(max(w, h), longestSide)] as CFDictionary),
               let out = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil) else { return false }
         var keep: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.9]
         if let taken = (about[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifDateTimeOriginal] as? String {

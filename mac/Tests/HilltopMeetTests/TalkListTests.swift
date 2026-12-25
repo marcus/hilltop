@@ -62,7 +62,8 @@ import XCTest
         if let draft { store.keep.drafts["kart"] = draft }
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: MainWindow(store: store).frame(maxWidth: .infinity, maxHeight: .infinity))
+        // GitHub's Macs have Reduce Motion on.
+        window.contentView = NSHostingView(rootView: MainWindow(store: store).frame(maxWidth: .infinity, maxHeight: .infinity).environment(\._accessibilityReduceMotion, false))
         await settle(window); return (store, window, source)
     }
     /// Until nothing has moved for a while, looking each time.
@@ -413,7 +414,7 @@ import XCTest
         await settle(window)
         let all = (list.documentView?.accessibilityChildren() as? [NSAccessibilityElement] ?? []), labels = all.map { $0.accessibilityLabel() ?? $0.accessibilityValue() as? String ?? "" }
         let message = try XCTUnwrap(labels.firstIndex { $0.contains("Lap 2 slides") }, "\(labels)")
-        XCTAssertEqual(Array(labels.dropFirst(message + 1).prefix(2)), ["👍, 2 people, including you", "🎉, Finch (Robin's agent)"], "\(labels)")
+        XCTAssertEqual(Array(labels.dropFirst(message + 1).prefix(2)), ["👍, 2 people, including you", "🎉, Finch (Robin’s agent)"], "\(labels)")
         let thumb = try XCTUnwrap(all.first { $0.accessibilityLabel()?.hasPrefix("👍") == true })
         XCTAssertEqual(thumb.accessibilityRole(), .button); XCTAssertEqual(thumb.accessibilityHelp(), "Robin and You")
         XCTAssertTrue(thumb.accessibilityPerformPress())
@@ -467,6 +468,45 @@ import XCTest
         let reading = try place(chat)
         store.keep.drafts["kart/k1"] = "Clean on the third lap."; await store.send(in: "k1"); await settle(window)
         XCTAssertEqual(below(thread), 0, accuracy: 0.5); XCTAssertNil(wrong(thread)); XCTAssertNil(moved(reading, chat))
+        window.contentView = nil
+    }
+
+    /// Whatever moves goes one way, to where it belongs, and one who scrolls away in the middle has the conversation to themselves.
+    func testWhatMovesEndsInItsPlace() async throws {
+        let (store, window, source) = try await open(Self.talk(20), NSSize(width: 760, height: 520)), list = try list(window)
+        list.movesUnseen = true
+        let robin = try XCTUnwrap(Sample.room.first { $0.name == "Robin" })
+        func send(_ words: String) async { store.keep.drafts["kart"] = words; window.layoutIfNeeded(); await store.send() }
+        /// Where a message is on screen, each time it is somewhere else, until everything is still.
+        func path(_ id: String) async -> [CGFloat] {
+            var all: [CGFloat] = []
+            await settle(window, still: .milliseconds(300)) {
+                list.needsLayout = true; window.layoutIfNeeded()
+                if let at = list.rowFrames[id].map({ $0.minY - list.contentView.bounds.minY }), at != all.last { all.append(at) }
+            }
+            return all
+        }
+        func ends(_ what: String, line: UInt = #line) { XCTAssertNil(wrong(list), what, line: line); XCTAssertEqual(below(list), 0, accuracy: 0.5, what, line: line); XCTAssertTrue(list.clipsToBounds, what, line: line) }
+
+        for words in ["One.", "And two.\nWith another line.", "That makes three."] { await send(words); try await Task.sleep(for: .milliseconds(30)); list.needsLayout = true; window.layoutIfNeeded() }
+        let sent = await path("k20"), last = try XCTUnwrap(store.messages["kart"]?.last?.id)
+        XCTAssertGreaterThan(sent.count, 4, "it goes there step by step"); XCTAssertEqual(sent, sent.sorted(by: >), "and never back"); ends("three quickly")
+
+        // A reaction makes room, and gives it back. Taken back in the middle, it turns around.
+        let was = try XCTUnwrap(shown(list).first { $0.id == "k20" }).at.minY
+        try await source.react("🎉", to: last, in: "kart", as: robin); while store.messages["kart"]?.last?.reactions == nil { await Task.yield() }
+        window.layoutIfNeeded(); try await Task.sleep(for: .milliseconds(60)); list.needsLayout = true; window.layoutIfNeeded()
+        try await source.react("🎉", to: last, in: "kart", as: robin, remove: true); while store.messages["kart"]?.last?.reactions?.isEmpty == false { await Task.yield() }
+        let back = await path("k20")
+        XCTAssertEqual(try XCTUnwrap(back.last), was, accuracy: 0.5); XCTAssertLessThan(try XCTUnwrap(back.max()), was + 1); ends("taken back")
+
+        await send("One more.")
+        window.layoutIfNeeded(); try await Task.sleep(for: .milliseconds(40)); list.needsLayout = true; window.layoutIfNeeded()
+        for _ in 0..<4 { try wheel(list, 100) }
+        for _ in 0..<100 where below(list) < 300 { try await Task.sleep(for: .milliseconds(2)) }
+        let reading = try place(list); var seen = Set<String>()
+        await settle(window, still: .milliseconds(300)) { list.needsLayout = true; window.layoutIfNeeded(); if let moved = moved(reading, list) { seen.insert(moved) } }
+        XCTAssertEqual(seen, [], "scrolled away in the middle"); XCTAssertNil(wrong(list)); XCTAssertFalse(store.atBottom); XCTAssertTrue(list.clipsToBounds)
         window.contentView = nil
     }
 
@@ -751,6 +791,28 @@ import XCTest
             XCTAssertEqual(shown(list).last { $0.id != "end" }?.id, "k500", name); XCTAssertEqual(below(list), 0, accuracy: 1, name); XCTAssertNil(wrong(list), name)
             window.contentView = nil
         }
+    }
+
+    /// A message taller than the window shows the words you looked for. One that fits begins where it always does, and once you scroll nothing takes you back.
+    func testGoingToWordsFarDownInAMessage() async throws {
+        var talk = Self.talk(40)
+        talk[20].text = (1...40).map { "Lap \($0) held the line." }.joined(separator: "\n\n") + "\n\nThe windmill.\n\n```\n" + (1...80).map { "gate(\($0))" }.joined(separator: "\n") + "\n```"
+        let (store, window, _) = try await open(talk, NSSize(width: 1000, height: 640)), list = try list(window)
+        func go(_ words: String) async throws -> CGRect {
+            store.openFound(message: FoundMessage(chat: "kart", title: "Tiny Kart", id: "k21", pos: 21, at: 0, from: Sample.kartTalk[0].from!, inChat: true, words: [.init(text: "… "), .init(text: words, match: true)])); await settle(window, still: .milliseconds(150)); XCTAssertNil(wrong(list), words)
+            return try XCTUnwrap(shown(list).first { $0.id == "k21" }, words).at
+        }
+        let start = try await go("Lap 1"), room = list.contentView.bounds.height
+        XCTAssertEqual(start.minY, 120, accuracy: 1, "its beginning")
+        for (words, part) in [("windmill", 0.3...0.95), ("gate(70)", 0.6...0.98)] {
+            for _ in 0..<2 {
+                let row = try await go(words)
+                XCTAssertLessThan(row.minY, -200, words); XCTAssertGreaterThan(row.maxY, room * 0.4, words)
+                XCTAssertTrue(part.contains((room * 0.4 - row.minY) / row.height), "\(words) at \((room * 0.4 - row.minY) / row.height)")
+                try wheel(list, 90); await settle(window); XCTAssertEqual(try XCTUnwrap(shown(list).first { $0.id == "k21" }).at.minY, row.minY + 90, accuracy: 1, "you scrolled, and stay there")
+            }
+        }
+        window.contentView = nil
     }
 
     /// Pictures load when they come near. Looked at closely, one grows out from under the title, so it has to know where the list begins.

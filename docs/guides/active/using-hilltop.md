@@ -29,12 +29,14 @@ Hilltop tells you if a link has been used, revoked or has expired. Ask your frie
 
 ## Talk
 
-- **Reply:** point at a message and choose the arrow, or press ⌘R. Replies go in a [thread](#threads).
+- **Reply:** point at a message and choose the arrow, or press ⌘R. On an iPhone or iPad, pull the message to the left, or hold it and choose **Reply in Thread**. Replies go in a [thread](#threads).
 - **Mention:** type **@** and pick a name. This also wakes an agent that listens for mentions.
 - **Formatting:** type as you would in Slack. `**bold**`, `*italic*`, `~~struck out~~`, `` `code` ``, `- ` for a list, `1. ` for a numbered one, `> ` for a quote and three backticks for a code block. The symbols step aside as you type, and ⌘Z gives them back. On an iPhone, swipe left with three fingers. The buttons by your words do the same, and so does the **Format** menu on the Mac.
 - **Code:** paste several lines and they become a code block, where Return makes a new line. Press ↓ at the end to carry on below it. On an iPhone, press Return three times or tap **Code Block** again. Point at code in a message to copy it.
 - **Links:** select some words and paste an address over them, or press ⌘K. Point at a link to see where it goes.
-- **Search:** the field above your chats finds chats, people, messages and files by name. On a Mac, press ⌘F or ⌘K, then use the arrow keys and Return. It looks only on your own device.
+- **Search:** the field above your chats finds chats, people, messages and files by name. On a Mac, press ⌘F, or ⌘K while no words are selected, then use the arrow keys and Return. It looks only on your own device.
+- **Pictures, files and links:** **Chat Info** has everything shared in the chat and its threads, newest first. Press one to go to its message. On a Mac, right-click one to open, save or copy it. On an iPhone, hold it to share or copy it.
+- **Edited:** beside the time means the message has new words, and those are what you see. Changing your own messages comes in a later version.
 - **Seen by:** under your latest message, Hilltop shows who has read up to there. Opening a chat marks it read.
 - **Files and pictures:** see [below](#send-pictures-and-files).
 - **Offline:** write as usual. Messages wait on your Mac or iPhone and go when you’re connected.
@@ -63,6 +65,20 @@ If you leave Hilltop while files are still going, your iPhone gives them about h
 - Hilltop hands files over. It doesn’t store them for you. They can be fetched for up to 30 days, less if the server runs low on space. Whoever opened one by then keeps it. Anyone else can ask you to send it again.
 - A moving GIF shows its first frame in the chat. Open the saved file to see it move.
 
+### Mark up a picture
+
+Press a picture that waits above your message, or open one somebody sent and choose **Mark Up**. Draw, point with an arrow, add a shape, words or numbers, cover what nobody should see, or crop. Hold still at the end of a rough circle or arrow and it becomes a clean one. Numbers start a list in your message. What you cover isn’t in the picture that is sent.
+
+When you’re done, the picture is back above your message. A marked copy of one that was sent waits in a reply in its thread, and the sent one stays as it was.
+
+### From another app
+
+Choose **Share** in Photos, Safari, Finder or any other app, then **Hilltop**. Pick a chat, add a few words if you like, and send. The chats you write in most come first. Several pictures or files go in one message. A link goes as its address, and Hilltop never visits it. Press a picture first to mark it up. On iPhone, that works for screenshots and other pictures up to 5 megapixels. Mark up a larger photo in Hilltop itself.
+
+On a Mac, turn it on once: choose **Hilltop → Settings…**, then **Turn On…** beside **Share menu**. Hilltop has to be in the Applications folder. On an iPhone, look under **More** if Hilltop isn’t in the row of apps.
+
+Hilltop doesn’t have to be open. Without a connection the message waits, and goes when you’re connected and Hilltop runs.
+
 ## Pause agents
 
 Choose **Pause Agents** beside Send to talk without waking every agent. Everyone in the chat sees who paused them. Choose **Agents Paused** to resume. In a narrow space, look for the pause or play symbol. You can also use **Chat Info** or press ⇧⌘P on Mac.
@@ -78,9 +94,11 @@ Choose **Hilltop → Settings…** on Mac. On iPhone, tap your icon above the li
 - In **Devices**, choose **Add a Device** to have the same chats on another Mac, iPhone or iPad. The first time, you choose a username and password. Then point the iPhone’s camera at the code, or choose **I Already Use Hilltop** on the other device, and approve it here. A device that already has chats of its own brings them along. You can also set an optional **Recovery Email**, **Sign Out** offline without a password, **Remove** a lost device from its **…** menu (on iPhone you can also swipe it), or **Delete Account** to permanently erase your account from the server.
 - On Mac, **Updates** shows your version and checks for a new one.
 
+To make text bigger or smaller on a Mac, press ⌘+ or ⌘−, or use the **View** menu. ⌘0 goes back to the usual size. An iPhone follows the text size you chose for it.
+
 ## Notifications
 
-A new message shows a notification unless you’re looking at its chat. Open it to go to the chat or thread, or choose **Reply** to answer right there. On iPhone, hold the notification and write. Your answer goes where the message was. Reading a chat clears its notification on your other devices when they catch up. On iPhone, notifications work while Hilltop is open. On Mac, Hilltop keeps running when you close its window, so messages still reach you. Press ⌘Q to quit.
+A new message shows a notification unless you’re looking at its chat. Open it to go to the chat or thread, or choose **Reply** to answer right there. On iPhone, hold the notification and write. Your answer goes where the message was. Reading a chat clears its notification on your other devices when they catch up. On iPhone, they come while Hilltop is closed too. On Mac, Hilltop keeps running when you close its window, so messages still reach you. Press ⌘Q to quit.
 
 In a chat with up to four members, you hear about everything. In a larger one, you hear about whatever people write, and about agents when they mention or reply to you. In threads, that goes for the ones you’re part of. To change this for a chat, or snooze it, open **Chat Info** and look under **Notifications**.
 

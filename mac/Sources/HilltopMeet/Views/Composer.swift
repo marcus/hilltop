@@ -45,8 +45,13 @@ struct Composer: View {
                     // In a small window it scrolls sooner, so the conversation keeps its half.
                     .frame(minHeight: min(height, names.isEmpty ? 80 : max(40, theme.type.textSize * 1.3 + 20)), maxHeight: height)
                     .background(alignment: .topLeading) {
-                        if text.wrappedValue.isEmpty, !writing.inBlock { Text(label).font(theme.type.message).foregroundStyle(Color(theme.secondary)).padding(.top, 12).accessibilityHidden(true) }
+                        if text.wrappedValue.isEmpty, !writing.inBlock { Text(label).font(theme.type.message).foregroundStyle(Color(theme.secondary)).padding(.top, 12).accessibilityHidden(true)
+                            .transition(.asymmetric(insertion: .opacity, removal: .identity)) }
                     }
+                    // Once the words that were there are on their way.
+                    .animation(motion.quick?.delay(0.08), value: store.sends[place])
+                    // A box that shows only some of the words is no place for all of them to come from.
+                    .onGeometryChange(for: CGPoint?.self) { [height] in let f = $0.frame(in: .global); return f.height >= ComposerText.tallest - 1 || f.height < height - 1 ? nil : CGPoint(x: f.minX, y: f.maxY - 10) } action: { store.writtenAt[place] = $0 }
                     .padding(.horizontal, 16)
                 HStack(spacing: 4) {
                     AttachButton(store: store, place: place)
@@ -78,8 +83,7 @@ struct Composer: View {
 
     private var send: some View {
         Button { Task { await store.send(in: thread) } } label: {
-            Image(systemName: "arrow.up").font(theme.type.secondaryText.weight(.bold)).foregroundStyle(Color(isEmpty ? theme.secondary : theme.onButton))
-                .frame(width: 28, height: 28).background(Color(isEmpty ? theme.control : theme.button), in: Circle())
+            SendArrow(ready: !isEmpty, size: 28).font(theme.type.secondaryText.weight(.bold))
         }
         .buttonStyle(PressFeedback()).disabled(isEmpty).help("Send").accessibilityLabel("Send")
     }

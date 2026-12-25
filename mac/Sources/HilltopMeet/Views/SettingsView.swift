@@ -217,12 +217,27 @@ private struct AppearancePicture: View {
 // MARK: You
 
 private struct General: View {
+    @Environment(\.theme) private var theme
     let store: ChatStore
 
     var body: some View {
         You(store: store)
         AppearanceChoice(choice: Bindable(store).keep.appearance).padding(.top, 28)
+        Group {
+            // Once it's on there is nothing left to do here.
+            if store.shareMenu == false {
+                SettingsRow(title: "Share menu") {
+                    Text("Off").foregroundStyle(Color(theme.secondary))
+                    Button("Turn On…") { ShareMenu.openSettings() }
+                }
+                .padding(.top, 24)
+            }
+        }
+        .onAppear(perform: look)
+        // You come back from System Settings, where it was just turned on.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in look() }
     }
+    private func look() { if let on = ShareMenu.isOn { store.shareMenu = on } }
 }
 
 /// Your icon and name, everywhere you are. Press either to change it. One chat's icon can still be changed in its Chat Info.

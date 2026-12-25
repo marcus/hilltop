@@ -1,7 +1,7 @@
 import Foundation
 
 /// A made-up place to chat, held in memory. Renders and tests use it. Sam is the reader.
-public actor SampleSource: ChatSource {
+public actor SampleSource: ShareSource {
     public var me: Profile
     var list: [Chat]
     var talk: [Chat.ID: [Message]]
@@ -123,9 +123,11 @@ public actor SampleSource: ChatSource {
         emit(.reacted(summed(m))); _ = changed(i)
         return summed(m)
     }
-    public func react(_ emoji: String, to message: Message.ID, in chat: Chat.ID, remove: Bool) throws -> Message {
+    public func react(_ emoji: String, to message: Message.ID, in chat: Chat.ID, remove: Bool) async throws -> Message {
         try check()
-        return try react(emoji, to: message, in: chat, as: list[try index(chat)].me!, remove: remove)
+        let answer = try react(emoji, to: message, in: chat, as: list[try index(chat)].me!, remove: remove, pending: held != nil)
+        if held != nil { await withCheckedContinuation { held?.append($0) } }
+        return answer
     }
 
     private func replies(to first: Message) -> Replies? {
@@ -175,6 +177,12 @@ public actor SampleSource: ChatSource {
         }.sorted { $0.at > $1.at }
         return Found(messages: Array(all.prefix(50)), more: all.count > 50)
     }
+    public func shared(in chat: Chat.ID, _ kind: SharedKind?, before: Int64?, limit: Int) -> SharedMessages {
+        let sent = (talk[chat] ?? []).filter { $0.isTalk && $0.pos.map { $0 < before ?? .max } == true }.reversed()
+        func some(_ one: SharedKind, _ has: (Message) -> Bool) -> [Message] { kind == nil || kind == one ? Array(sent.filter(has).prefix(limit)) : [] }
+        return SharedMessages(pictures: some(.pictures) { !$0.pictures.isEmpty }, files: some(.files) { $0.files?.contains { !$0.isPicture } == true },
+                              links: some(.links) { $0.text.contains("://") || $0.text.contains("www.") })
+    }
     /// Why search doesn't work, if it doesn't.
     private var unsearchable: ChatProblem?
     public func stopSearch(_ why: String) { unsearchable = ChatProblem(code: "no_search", message: why) }
@@ -216,6 +224,8 @@ public actor SampleSource: ChatSource {
         if held != nil { await withCheckedContinuation { held?.append($0) } }
         return sent
     }
+    public func chatsByUse() async throws -> [Chat] { try check(); return try chats() }
+    public func carryOn(_ message: Message) async throws -> Message { try check(); return message }
     public func answer(_ answer: Answer) async throws -> Message {
         try check()
         if let sent = talk[answer.chat]?.first(where: { $0.id == answer.id }) { return sent }
@@ -227,6 +237,7 @@ public actor SampleSource: ChatSource {
     }
     public func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id chosenID: Message.ID?) async throws -> Message {
         try check()
+        if let sent = talk[chat]?.first(where: { $0.id == chosenID }) { return sent }
         let i = try index(chat), m = list[i].me!
         var carried: [Attachment] = []
         for url in files {
@@ -724,7 +735,7 @@ public enum Sample {
         message(5, 5, "Juniper", at(9, 47), "Agreed. Build 48 passed with 0.7, and it holds 60 frames a second."),
         message(7, 6, "Finch", at(9, 47), "That would give it 11\u{a0}m. Every lap I tried was clean, even without braking.", inThread: true),
         message(8, 7, "Robin", at(9, 48), "Let’s keep the old corner too, in case we miss the shortcut.", inThread: true),
-        message(6, 8, "Sam", at(9, 49), "Second one it is. @Wren, can you update the tuning?", seen: ["Robin", "Wren (Sam's agent)", "Finch (Robin's agent)"]),
+        message(6, 8, "Sam", at(9, 49), "Second one it is. @Wren, can you update the tuning?", seen: ["Robin", "Wren (Sam’s agent)", "Finch (Robin’s agent)"]),
     ]
     static let kart = Chat(id: "kart", title: "Tiny Kart", state: "active", members: room, last: kartTalk.last, unread: 0, pending: 0, head: 8, lastAt: at(9, 49).milliseconds)
     static let editor = Chat(id: "editor", title: "New chat", automaticTitle: true, state: "active", members: joined([("Sam", nil)]), unread: 0, pending: 0, head: 1, lastAt: at(9, 50).milliseconds)

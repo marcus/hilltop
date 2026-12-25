@@ -12,7 +12,7 @@ It needs iOS 26.
 
 ## Where things are kept
 
-Everything lives in the app group `group.com.opentangle.Hilltop`, so the app and its notification extension share one profile. The command makes the profile folder itself, readable only by the app.
+Everything lives in the app group `group.com.opentangle.Hilltop`, so the app, its notification extension and its share sheet share one profile. The command makes the profile folder itself, readable only by the app.
 
 iOS stops an app soon after it leaves the screen, and ends one that still holds a lock on a shared file. So the app stops listening, saves what you were writing and lets anything you started finish, such as a message you just sent. Then it starts nothing new until you return. If iOS runs out of patience first, the command gives up, and a message that didn't get through goes out when you come back. The first answer after that brings everything said in between.
 

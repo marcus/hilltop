@@ -2,8 +2,8 @@ import XCTest
 @testable import HilltopMeet
 
 @MainActor private final class Told: Notifying {
-    var shown: [Notice] = [], sent: [Answer] = [], notSent: [String?] = []
-    func sent(_ answer: Answer) { sent.append(answer) }
+    var shown: [Notice] = [], sent: [Message.ID] = [], notSent: [String?] = []
+    func sent(_ message: Message.ID) { sent.append(message) }
     func notSent(_ answer: Answer, why: String?) { notSent.append(why) }
     func ask() {}
     func show(_ notice: Notice) { shown.append(notice) }
@@ -94,10 +94,11 @@ import XCTest
         // Without a server it waits, and goes by itself.
         let port = address.split(separator: ":").last.map(String.init)!
         stopServer()
-        settled = await sam.send(answer(told.shown[0], "Or six"))
-        XCTAssertFalse(settled); XCTAssertEqual(sam.keep.answers.count, 1); XCTAssertEqual(told.sent.count, 2)
+        let late = answer(told.shown[0], "Or six")
+        settled = await sam.send(late)
+        XCTAssertFalse(settled); XCTAssertEqual(sam.keep.answers.count, 1); XCTAssertFalse(told.sent.contains(late.id))
         try startServer(port: port)
-        await wait("it goes later", seconds: 60) { told.sent.count == 3 && sam.keep.answers.isEmpty }
+        await wait("it goes later", seconds: 60) { told.sent.contains(late.id) && sam.keep.answers.isEmpty }
         await wait("Robin has that too", seconds: 60) { self.talk(robin).filter { $0.text == "Or six" }.count == 1 }
 
         await sam.leave()
@@ -192,6 +193,9 @@ import XCTest
         XCTAssertEqual(found.messages.map(\.line), ["The drift grip is 0.7"])
         XCTAssertEqual(found.messages.first?.words.filter { $0.match == true }.map(\.text), ["dri", "gri"])
         XCTAssertEqual(found.messages.first?.from.isMe, true); XCTAssertEqual(found.messages.first?.title, "Tiny Kart"); XCTAssertEqual(found.messages.first?.inChat, true)
+        try run("Robin", ["send", chat, "See https://example.org/plan"])
+        let shared = try await robin.source.shared(in: chat, .links, before: nil, limit: 60)
+        XCTAssertEqual(shared.links.map(\.text), ["See https://example.org/plan"]); XCTAssertEqual(shared.pictures + shared.files, [])
         robin.stop()
     }
 
@@ -286,7 +290,7 @@ import XCTest
         await wait("Robin sees Sam's") { on(robin) == ["👍 Sam"] }
         await wait("and it has gone") { on(sam) == ["👍 You, mine"] && self.talk(sam).first { $0.id == friday.id }?.reactionsPending != true }
         try run("Robin", ["react", chat, friday.id, "🎉", "--as", "Finch"])
-        await wait("an agent's says whose it is") { [robin, sam].allSatisfy { on($0).last == "🎉 Finch (Robin's agent)" } }
+        await wait("an agent's says whose it is") { [robin, sam].allSatisfy { on($0).last == "🎉 Finch (Robin’s agent)" } }
         // The heart is one emoji, with or without the sign that asks for color.
         try run("Robin", ["react", chat, friday.id, "❤"])
         await wait("a heart") { on(sam).last == "❤ Robin" }
@@ -294,7 +298,7 @@ import XCTest
         await wait("one heart with two people") { on(robin).last == "❤️ You and Sam, mine" && on(robin).count == 3 }
         func press(_ store: ChatStore, _ i: Int) { let m = talk(store).first { $0.id == friday.id }!; store.toggle(m.reactions![i], on: m) }
         press(sam, 0); await wait("Sam's is off again") { [robin, sam].allSatisfy { on($0).count == 2 } }
-        press(robin, 1); await wait("and Robin's heart") { on(sam) == ["🎉 Finch (Robin's agent)", "❤️ You, mine"] }
+        press(robin, 1); await wait("and Robin's heart") { on(sam) == ["🎉 Finch (Robin’s agent)", "❤️ You, mine"] }
         sam.react("ab", to: friday)
         await wait("the command says what isn't one") { sam.problem == "A reaction is exactly one emoji, such as 👍." }
         XCTAssertEqual(robin.selected?.lastAt, order); XCTAssertEqual(told.shown.count, heard); XCTAssertEqual(robin.selected?.unread, 0)

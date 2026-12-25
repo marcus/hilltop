@@ -23,7 +23,7 @@ extension ChatStore {
         if !keep.answers.contains(where: { $0.id == answer.id }) { keep.answers.append(answer); saveNow() }
         do {
             let sent = try await source.answer(answer)
-            insert(sent)
+            insert(answer: sent)
             return settle(sent)
         } catch {
             guard take(answer.id) != nil else { return true }
@@ -45,11 +45,15 @@ extension ChatStore {
 
     /// It has gone, or it never will. In the chat it says so under the message, so you hear about it only if you're elsewhere.
     @discardableResult func settle(_ message: Message) -> Bool {
-        guard let answer = keep.answers.first(where: { $0.id == message.id }) else { return true }
+        guard let answer = keep.answers.first(where: { $0.id == message.id }) else {
+            // The share sheet may have told you that this one was still waiting.
+            if message.from?.isMe == true, message.pos != nil { notifier?.sent(message.id) }
+            return true
+        }
         let why = message.failed ?? ""
         guard message.pos != nil || !why.isEmpty else { return false }
         _ = take(answer.id); saveNow()
-        if why.isEmpty { notifier?.sent(answer) } else if !isLooking(at: answer.chat) { notifier?.notSent(answer, why: why) }
+        if why.isEmpty { notifier?.sent(answer.id) } else if !isLooking(at: answer.chat) { notifier?.notSent(answer, why: why) }
         return true
     }
 

@@ -1,6 +1,6 @@
 # Hilltop everywhere else
 
-24 December 2026. Every source was read that day. **Stage 1 is approved** and starts when the first wave of [the delight plan](delight.md) has landed. Each later stage waits for its own yes.
+24 December 2026. Every source was read that day. **Stage 1 is built**, on the branch `everywhere/omarchy`, and is being tried on an Omarchy computer. Each later stage waits for its own yes.
 
 **Recommendation: build one Wails v3 app for Omarchy, then Windows, then Android, in that order, and skip the web.** On Linux and Windows, Wails is ready and fits what we have: it is Go, so our client goes straight in. On Android, Wails gives us a window and little else a chat app needs. There, use the same screens inside a small Kotlin shell of our own, and let one test on real phones decide whether those screens are good enough. Where one isn't, we draw that screen in Compose and keep everything else. The Mac and iPhone apps stay native, come first, and are never touched or held up by any of this.
 

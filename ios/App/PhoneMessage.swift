@@ -7,6 +7,7 @@ struct PhoneMessage: View {
     @Environment(\.motion) private var motion
     @Environment(\.dynamicTypeSize) private var type
     @Environment(ChatStore.self) private var store: ChatStore?
+    @Environment(\.coming) private var coming
     @State private var selecting = false
     let chat: Chat, message: Message
     var now = Date()
@@ -19,20 +20,22 @@ struct PhoneMessage: View {
     /// Opens the message's thread to read, and to reply. Nil where there is none to open.
     var onOpen: (() -> Void)?
     var onReply: (() -> Void)?
+    /// The message VoiceOver goes to.
+    var heard: AccessibilityFocusState<Message.ID?>.Binding
 
     var body: some View {
         Group {
             // Very large text needs the whole width, so the icon moves up beside the name.
             if type.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 6) {
-                    if !continues { HStack(alignment: .top, spacing: Self.gutter) { face; VStack(alignment: .leading, spacing: 2) { name; ViewThatFits(in: .horizontal) { HStack(spacing: 8) { whose; time }.lineLimit(1); VStack(alignment: .leading, spacing: 2) { whose; time } } } } }
+                    if !continues { HStack(alignment: .top, spacing: Self.gutter) { face; VStack(alignment: .leading, spacing: 2) { name; ViewThatFits(in: .horizontal) { HStack(spacing: 8) { whose; time }.lineLimit(1); VStack(alignment: .leading, spacing: 2) { whose; time } } } }.modifier(ComesIn(.byline, coming)) }
                     words
                 }
             } else {
                 HStack(alignment: .top, spacing: Self.gutter) {
-                    if continues { Color.clear.frame(width: icon, height: 1) } else { face }
+                    if continues { Color.clear.frame(width: icon, height: 1) } else { face.modifier(ComesIn(.byline, coming)) }
                     VStack(alignment: .leading, spacing: 2) {
-                        if !continues { HStack(alignment: .firstTextBaseline, spacing: 6) { name; whose.layoutPriority(-1); time.fixedSize() }.lineLimit(1) }
+                        if !continues { HStack(alignment: .firstTextBaseline, spacing: 6) { name; whose.layoutPriority(-1); time.fixedSize() }.lineLimit(1).modifier(ComesIn(.byline, coming)) }
                         words
                     }
                 }
@@ -40,6 +43,7 @@ struct PhoneMessage: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(motion.quick, value: message.pending == true)
+        .animation(motion.slide, value: message.reactions)
         .contentShape(Rectangle()).contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12, style: .continuous))
         .gesture(TapGesture().onEnded { onOpen?() }, isEnabled: onOpen != nil)
         .contextMenu {
@@ -54,7 +58,7 @@ struct PhoneMessage: View {
             }
         }
         .sheet(isPresented: $selecting) { SelectText(text: message.text) }
-        .accessibilityElement(children: .ignore).modifier(Says { spoken }).accessibilityAddTraits(.isStaticText)
+        .accessibilityElement(children: .ignore).modifier(Says { spoken }).accessibilityAddTraits(.isStaticText).accessibilityFocused(heard, equals: message.id)
         .accessibilityAction { if opensItsFile, let file = message.files?.first { open(file) } else { onOpen?() } }
         .accessibilityHint(opensItsFile ? "Opens it" : message.replies != nil && onOpen != nil ? "Opens the thread" : "")
         .accessibilityActions {
@@ -100,13 +104,13 @@ struct PhoneMessage: View {
             Text(ownership).font(.secondaryText).foregroundStyle(Color(theme.secondary))
         }
     }
-    private var time: some View { Text(ChatTime.clock(message.date)).font(.detail).foregroundStyle(Color(theme.secondary)) }
+    private var time: some View { Text(message.when.joined(separator: "  ")).font(.detail).foregroundStyle(Color(theme.secondary)) }
 
     private var words: some View {
         VStack(alignment: .leading, spacing: 4) {
             if !inThread, let quoted = message.replyTo { quote(quoted) }
-            if !message.text.isEmpty { PhoneText(text: message.text, names: Array(Set((message.mentions ?? []).map(\.name) + chat.members.map(\.name)))) }
-            if message.files != nil { MessageFiles(message: message) }
+            if !message.text.isEmpty { PhoneText(text: message.text, names: Array(Set((message.mentions ?? []).map(\.name) + chat.members.map(\.name)))).modifier(ComesIn(.words, coming)) }
+            if message.files != nil { MessageFiles(message: message).isSpot(block: nil) }
             Outcome(message: message)
             ReactionPills(chat: chat, message: message, thread: thread)
             if !inThread, let replies = message.replies { ThreadSummary(chat: chat, replies: replies, now: now) { onOpen?() } }
@@ -135,7 +139,7 @@ struct PhoneMessage: View {
         return [file.isPicture ? "Picture" : nil, file.name, why].compactMap { $0 }.joined(separator: ", ")
     }
     private var spoken: String {
-        var parts = [isMe ? "You" : message.from?.label ?? "", ChatTime.clock(message.date)]
+        var parts = [isMe ? "You" : message.from?.label ?? ""] + message.when
         if !inThread, let quoted = message.replyTo { parts += ["replying to " + (chat.replyAuthorName(for: quoted) ?? "an earlier message"), quoted.excerpt.map(MessageBlock.spoken) ?? ""] }
         parts += [MessageBlock.spoken(message.text)] + (message.files ?? []).map(spoken)
         if message.pending == true { parts.append("Waiting to send") }
@@ -185,16 +189,15 @@ struct PhoneText: View {
     var body: some View {
         let blocks = MessageBlock.parse(text)
         Group {
-            // As it was written, when drawing all of it would hold up the app.
-            if blocks.reduce(0, { $0 + $1.pieces }) > MessageBlock.mostPieces { Text(text).fixedSize(horizontal: false, vertical: true) } else { drawn(blocks) }
+            if MessageBlock.areDrawn(blocks) { drawn(blocks) } else { Text(text).fixedSize(horizontal: false, vertical: true).isSpot(block: 0) }
         }
         .font(.message).foregroundStyle(Color(theme.ink))
     }
 
     private func drawn(_ blocks: [MessageBlock]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                switch block {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { i, block in
+                Group { switch block {
                 case .heading(let t): line(t).font(.heading)
                 case .paragraph(let t): line(t)
                 case .quote(let t):
@@ -205,17 +208,17 @@ struct PhoneText: View {
                 case .list(let items):
                     let widest = CGFloat(items.map(\.marker.count).max() ?? 1)
                     VStack(alignment: .leading, spacing: 6) {
-                        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                        ForEach(Array(items.enumerated()), id: \.offset) { n, item in
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 Text(item.marker).monospacedDigit().foregroundStyle(Color(theme.secondary)).frame(width: widest * digit, alignment: .trailing)
                                 line(item.text)
-                            }.padding(.leading, CGFloat(item.depth) * 16)
+                            }.padding(.leading, CGFloat(item.depth) * 16).isSpot(block: i, item: n)
                         }
                     }
                 case .code(let code, let language): CodeBlock(code: code, language: language)
                 case .table(let table) where table.cells > MessageBlock.mostCells: CodeBlock(code: table.typed, language: "text")
                 case .table(let table): MessageTable(table: table, names: names)
-                }
+                } }.isSpot(block: i)
             }
         }
     }

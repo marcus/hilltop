@@ -1,0 +1,49 @@
+# Hilltop in the share sheet. It has a file of its own so that a release can leave it out: take “iphone” out of HILLTOP_SHARE in packaging/macos/version.env.
+targets:
+  Hilltop:
+    dependencies:
+      - target: HilltopShare
+        embed: true
+  HilltopShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Share
+        excludes: [share.yml]
+      - path: Shared
+      - path: App/PrivacyInfo.xcprivacy
+      - path: ../mac/Sources/HilltopMeet
+        name: Shared
+        excludes: [Art, Sounds]
+    dependencies: [{ target: Command }]
+    settings:
+      groups: [LinkedCommand]
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(HILLTOP_BUNDLE_ID).share
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_ENTITLEMENTS: Share/HilltopShare.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) SHARING
+      configs:
+        Release: { CODE_SIGN_STYLE: Manual, PROVISIONING_PROFILE_SPECIFIER: Hilltop Share App Store }
+    info:
+      path: Share/Info.plist
+      properties:
+        # The name under the icon in the share sheet.
+        CFBundleDisplayName: $(HILLTOP_NAME)
+        HilltopAppGroup: $(HILLTOP_APP_GROUP)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareController
+          NSExtensionAttributes:
+            # As many as go in one message.
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 10
+              NSExtensionActivationSupportsImageWithMaxCount: 30
+              NSExtensionActivationSupportsMovieWithMaxCount: 30
+              NSExtensionActivationSupportsFileWithMaxCount: 30

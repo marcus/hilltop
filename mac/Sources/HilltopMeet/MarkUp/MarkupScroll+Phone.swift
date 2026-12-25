@@ -32,6 +32,9 @@ final class MarkupScroll: UIScrollView, UIScrollViewDelegate, UITextViewDelegate
         center.addObserver(self, selector: #selector(keyboardMoved), name: UIResponder.keyboardWillHideNotification, object: nil)
         // A Pencil only ever draws, also on a picture that is zoomed in or under a resting palm.
         for g in gestures { g.allowedTouchTypes.removeAll { $0.intValue == UITouch.TouchType.pencil.rawValue } }
+        #if SHARING
+        addGestureRecognizer(Claim())
+        #endif
         fingers()
         center.addObserver(self, selector: #selector(fingers), name: UIScene.didActivateNotification, object: nil)
     }
@@ -168,6 +171,18 @@ final class MarkupScroll: UIScrollView, UIScrollViewDelegate, UITextViewDelegate
     private func reveal() {
         guard let words, !keyboard.isEmpty else { return }
         scrollRectToVisible(words.frame.insetBy(dx: -16, dy: -16), animated: stage.moves)
+    }
+
+    /// In the share sheet, a line drawn downward would pull the sheet along. This takes every touch here for the picture first.
+    private final class Claim: UIGestureRecognizer {
+        init() { super.init(target: nil, action: nil); cancelsTouchesInView = false; delaysTouchesEnded = false }
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { if state == .possible { state = .began } }
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) { state = .changed }
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { if numberOfTouches <= touches.count { state = .ended } }
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { state = .cancelled }
+        // Two fingers still move and zoom the picture.
+        override func canPrevent(_ other: UIGestureRecognizer) -> Bool { other.view !== view }
+        override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
     }
 
     private final class Paper: UIView { override var isAccessibilityElement: Bool { get { false } set {} } }

@@ -1,7 +1,7 @@
 #if DEBUG
 import UIKit
 
-/// Made-up chats for pictures and checks. `HILLTOP_SCENE` picks one when the app opens.
+/// Made-up chats for pictures and checks. `HILLTOP_SCENE` picks one when the app opens, and `HILLTOP_LOOK` light or dark, whatever the simulator is.
 enum Scenes {
     /// Settings is longer than a phone, and its devices are at the end.
     @MainActor static func showEndOfForm() {
@@ -23,6 +23,7 @@ enum Scenes {
         case "sharing", "search-file", "picture", "waiting", "adding", "markup", "markup-numbers", "markup-back": source = Sample.sharing(corner: art.corner, three: art.three)
         case "sharing-thread", "waiting-thread": source = Sample.sharingInAThread(corner: art.corner, three: art.three)
         case "shapes": source = Sample.shapes(wide: art.wide, tall: art.tall, small: art.small, white: art.white, many: [art.corner] + art.three)
+        case "shared", "shared-files", "shared-links", "shared-info": source = Sample.plenty([art.corner, art.tall, art.white] + art.three)
         case "picture-tall": source = Sample.tall(art.tall)
         case "troubles": source = Sample.troubles(corner: art.corner, other: art.three[0], damaged: art.torn)
         case "formatted": source = formatted()
@@ -31,12 +32,13 @@ enum Scenes {
         case "grouping-info": source = groupingInfo()
         case "full-list": source = SampleSource(name: "Sam", chats: [Sample.kart] + (0..<4).flatMap { n in Sample.others.map { var c = $0; c.id += "-\(n)"; return c } })
         case "failed": source = SampleSource(shut: ChatProblem(code: "failed", message: "Your chats couldn’t be opened."))
-        default: source = Sample.source(fresh: scene == "empty" || scene == "tweet")
+        default: source = Sample.source(fresh: ["empty", "tweet", "moving-first", "moving-meet"].contains(scene))
         }
         let store = ChatStore(source: source)
         store.now = { Sample.now }
         store.restsOnList = true
         store.keep.icon = "bird-3"
+        store.keep.appearance = ProcessInfo.processInfo.environment["HILLTOP_LOOK"].flatMap(Appearance.init) ?? .auto
         if !newcomer { store.keep.name = "Sam" }
         if scene == "settings-name-waiting" { store.keep.myName = "Samantha" }
         // Closed with a chat open. The chat is there as soon as the list is.
@@ -115,6 +117,10 @@ enum Scenes {
                 if scene == "search-off" { await source.stopSearch("Search isn’t available right now. This device may be full.") }
                 store.search = ["search": "the", "search-file": "laps.csv", "search-nothing": "windmill"][scene] ?? "tiny"
             case "info": store.show("kart"); _ = await store.makeLink(sharingEverything: false); store.showsInfo = true
+            case "shared", "shared-files", "shared-links", "shared-info":
+                store.show("kart"); store.showsInfo = true
+                while store.shared["kart"] == nil { try? await Task.sleep(for: .milliseconds(20)) }
+                try? await Task.sleep(for: .milliseconds(600)); store.sharedPage = ["shared": .pictures, "shared-files": .files, "shared-links": .links][scene]
             case "grouping-info": store.show("kart"); store.showsInfo = true
             case "add-offline": store.show("kart"); await store.apply(.connection(server: "https://chat.example.org", online: false)); try? await Task.sleep(for: .milliseconds(300)); store.adding = .both
             case "add": store.show("kart"); try? await Task.sleep(for: .milliseconds(300)); store.adding = .both
@@ -164,6 +170,48 @@ enum Scenes {
                 try? await Task.sleep(for: .seconds(6)); try? await source.say("The new skid marks are in.", as: finch, in: "kart")
                 while store.atBottom { try? await Task.sleep(for: .milliseconds(50)) }
                 try? await Task.sleep(for: .seconds(4)); try? await source.expect(replyFrom: juniper, in: "kart", until: after(6))
+            case "moving":
+                // All that moves in a chat, two seconds apart: you send, Finch answers, you react, Robin does too, both take it back, you send three, and pause agents.
+                let finch = Sample.room.first { $0.name == "Finch" }!, robin = Sample.room.first { $0.name == "Robin" }!
+                func rest(_ seconds: Double = 2) async { try? await Task.sleep(for: .seconds(seconds)) }
+                @MainActor func write(_ words: String) async { store.keep.drafts["kart"] = words; await rest(0.06); await store.send() }
+                store.show("kart"); store.keep.drafts["kart"] = "The corner is in.\nTry it tonight?"; await rest(4); await store.send()
+                await rest(); try? await source.expect(replyFrom: finch, in: "kart")
+                await rest(); try? await source.say("Both corners hold now. I ran each of them twenty times, and the kart stays on the line at full speed.", as: finch, in: "kart")
+                guard let last = store.newest else { return }
+                await rest(); store.react("🎉", to: last)
+                await rest(); _ = try? await source.react("🎉", to: last.id, in: "kart", as: robin)
+                await rest(); store.react("🎉", to: last, remove: true); _ = try? await source.react("🎉", to: last.id, in: "kart", as: robin, remove: true)
+                await rest(); for words in ["One.", "And two.", "That makes three."] { await write(words); await rest(0.06) }
+                await rest(); store.setPaused("kart", true)
+                await rest(); store.keep.drafts["kart"] = "T"
+            case "moving-first":
+                store.show("editor"); store.keep.drafts["editor"] = "Shall we make the editor first?"; try? await Task.sleep(for: .seconds(4)); await store.send()
+            case "moving-meet":
+                // Robin is the first to join.
+                store.show("editor"); try? await Task.sleep(for: .seconds(4)); try? await source.arrive(Sample.room.first { $0.name == "Robin" }!, in: "editor")
+            case "moving-go", "tall":
+                // You go to something short, to the same again, and to a line far down in something long.
+                let finch = Sample.room.first { $0.name == "Finch" }!
+                func laps(_ n: ClosedRange<Int>) -> String { n.map { "Lap \($0) held the line, and the kart never left the road." }.joined(separator: "\n\n") }
+                try? await source.say(laps(1...30) + "\n\nThe windmill goes beside the last corner.\n\n" + laps(31...50) + "\n\n```\n" + (1...60).map { "gate(\($0))" }.joined(separator: "\n") + "\n```", as: finch, in: "kart")
+                for i in 1...8 { try? await source.say("Good. That was number \(i).", as: Sample.room.first { $0.name == "Lee" }!, in: "kart") }
+                if scene == "tall" { store.search = "windmill"; break }
+                store.show("kart"); try? await Task.sleep(for: .seconds(4))
+                for words in ["replayed", "replayed", "windmill"] { if let found = try? await source.search(words).messages.first { store.openFound(message: found) }; try? await Task.sleep(for: .seconds(3)) }
+            case "moving-code":
+                // Something to pull, and code that scrolls sideways.
+                for text in ["```\nlet sideways = \"\(String(repeating: "a long line that goes on, ", count: 8))\"\nlet lap = 1\n```", "Try it with the wide one first, and then with the old corner. I can compare them tonight."] { try? await source.say(text, as: Sample.room.first { $0.name == "Lee" }!, in: "kart") }
+                store.show("kart")
+            case "moving-elsewhere":
+                // You send a picture, a paragraph and more than the box shows, then a reply in a thread, where Finch answers.
+                let finch = Sample.room.first { $0.name == "Finch" }!
+                func rest(_ seconds: Double = 2) async { try? await Task.sleep(for: .seconds(seconds)) }
+                store.show("kart"); store.attach([Incoming.file(art.corner.url)]); await store.attached(); store.keep.drafts["kart"] = "The corner from above."; await rest(4); await store.send()
+                await rest(); for times in [4, 9] { store.keep.drafts["kart"] = String(repeating: "Raise the grip to 0.7 and the kart holds the line. ", count: times); await rest(); await store.send(); await rest() }
+                store.openThread("k1"); store.keep.drafts["kart/k1"] = "The corner is in. Try it tonight?"; await rest(3); await store.send(in: "k1")
+                await rest(); try? await source.expect(replyFrom: finch, in: "kart", thread: "k1")
+                await rest(); try? await source.say("Both corners hold now.", as: finch, in: "kart", replyingTo: "k1")
             case "reactions", "reactions-many", "reactions-waiting", "reactions-thread":
                 await reacted(source, many: scene == "reactions-many", waiting: scene == "reactions-waiting")
                 await store.load(); store.show("kart"); if scene == "reactions-thread" { store.openThread("k1") }

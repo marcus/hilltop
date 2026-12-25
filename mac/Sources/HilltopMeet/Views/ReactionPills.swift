@@ -25,14 +25,14 @@ struct ReactionPills: View {
             Wrapping(gap: Self.gap, between: Self.between) {
                 ForEach(reactions) { one in
                     pill(one).anchorPreference(key: ReactionPlaces.self, value: .bounds) { [one.emoji: $0] }
-                        .transition(.asymmetric(insertion: .opacity, removal: .identity))
+                        .transition(.asymmetric(insertion: appears(thrown(one.emoji)), removal: .identity))
                 }
                 if waits, slow || offscreen {
                     Text("Waiting to send").font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)).padding(.leading, 4).frame(minHeight: Self.target)
                         .transition(.asymmetric(insertion: .opacity, removal: .identity))
                 }
             }
-            .animation(motion.quick, value: reactions)
+            .animation(motion.slide, value: reactions)
             .animation(motion.quick, value: waits && slow)
             // The room a finger needs is more than what shows.
             .padding(.vertical, (Self.height - Self.target) / 3)
@@ -42,8 +42,14 @@ struct ReactionPills: View {
                 try? await Task.sleep(for: .milliseconds(600))
                 if !Task.isCancelled { slow = true }
             }
+            .transition(.asymmetric(insertion: appears(reactions.lazy.compactMap { thrown($0.emoji) }.first), removal: .identity))
         }
     }
+
+    /// The one you picked, on its way here.
+    private func thrown(_ emoji: String) -> Thrown? { store?.thrown.flatMap { $0.isFor(message.id, thread, emoji) ? $0 : nil } }
+    /// One that flies here was there all along, so only what it lands on appears.
+    private func appears(_ thrown: Thrown?) -> AnyTransition { motion.reduced || thrown != nil ? .identity : .scale(scale: 0.6, anchor: .leading).combined(with: .opacity) }
 
     @ViewBuilder private func pill(_ one: Message.Reaction) -> some View {
         Group {
@@ -65,19 +71,60 @@ struct ReactionPills: View {
 
     private func face(_ one: Message.Reaction) -> some View {
         HStack(spacing: 4) {
-            Text(one.emoji).font(theme.type.control)
+            Lands(emoji: one.emoji, by: one.by.count, thrown: thrown(one.emoji))
             if one.by.count > 1 {
                 Text("\(one.by.count)").font(theme.type.secondaryText.weight(one.isMine ? .semibold : .medium)).monospacedDigit()
-                    .foregroundStyle(Color(one.isMine ? theme.accent : theme.secondary)).contentTransition(.identity)
+                    .foregroundStyle(Color(one.isMine ? theme.accent : theme.secondary)).contentTransition(motion.reduced ? .identity : .numericText(value: Double(one.by.count)))
             }
         }
         .lineLimit(1).fixedSize().padding(.horizontal, 8).padding(.vertical, 2).frame(minWidth: Self.target, minHeight: Self.height)
         .background {
-            Capsule().fill(Color(one.isMine ? theme.accent : theme.code))
-            if one.isMine { Capsule().fill(Color(theme.selection)).padding(1) }
+            ZStack {
+                Capsule().fill(Color(one.isMine ? theme.selection : theme.code))
+                Capsule().strokeBorder(Color(theme.accent)).opacity(one.isMine ? 1 : 0)
+            }
+            .modifier(Awaits(waits: one.by.count == 1 && thrown(one.emoji) != nil))
         }
         // On an iPhone the room for a finger keeps the lines apart, and in very large text this does.
         .padding(.vertical, (4 - Self.between) / 2).frame(minHeight: Self.target).contentShape(Rectangle())
+    }
+}
+
+/// The emoji under a message. The one you picked flies here from where it was, also to one that others have put here.
+private struct Lands: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.motion) private var motion
+    let emoji: String, by: Int, thrown: Thrown?
+    @State private var flies: Thrown?
+    @State private var there = false
+    init(emoji: String, by: Int, thrown: Thrown?) { self.emoji = emoji; self.by = by; self.thrown = thrown; _flies = State(initialValue: thrown) }
+
+    var body: some View {
+        let words = Text(emoji).font(theme.type.control), flying = flies != nil && !motion.reduced
+        // Nothing waits here for the first one.
+        words.opacity(flying && by == 1 ? 0 : 1)
+            .overlay {
+                if let flies, !motion.reduced {
+                    // The size it was picked at.
+                    words.scaleEffect(there ? 1 : 1.4).visualEffect { [there, from = flies.from] view, place in
+                        let here = place.frame(in: .global)
+                        return view.offset(x: there ? 0 : from.x - here.midX, y: there ? 0 : from.y - here.midY)
+                    }
+                    .onAppear { withAnimation(motion.grow) { there = true } completion: { if self.flies == flies { self.flies = nil } } }
+                    .id(flies.at)
+                }
+            }
+            .onChange(of: by) { if let thrown, thrown != flies { there = false; flies = thrown } }
+    }
+}
+
+/// Appears while an emoji is on its way to it.
+private struct Awaits: ViewModifier {
+    @Environment(\.motion) private var motion
+    @State private var shown: Bool
+    init(waits: Bool) { _shown = State(initialValue: !waits) }
+    func body(content: Content) -> some View {
+        content.scaleEffect(shown || motion.reduced ? 1 : 0.6, anchor: .leading).opacity(shown || motion.reduced ? 1 : 0).onAppear { if !shown { withAnimation(motion.slide) { shown = true } } }
     }
 }
 
@@ -124,6 +171,8 @@ struct SpokenReactions: ViewModifier {
                         Color.clear.frame(width: place.width, height: place.height)
                             .accessibilityElement().accessibilityLabel(one.spoken).accessibilityAddTraits(can ? .isButton : .isStaticText)
                             .accessibilityAddTraits(one.isMine ? .isSelected : [])
+                            // After the message, also while it makes room for them.
+                            .accessibilitySortPriority(-1)
                             .accessibilityAction { if can { store?.toggle(one, on: message, in: thread) } }
                             #if os(macOS)
                             .help(one.names)
@@ -164,25 +213,36 @@ struct ReactMenu: View {
 /// The few that people use most, in a row, then the system's own for the rest.
 public struct QuickReactions: View {
     @Environment(\.theme) private var theme
-    /// Nil for more.
-    let chose: (String?) -> Void
-    public init(chose: @escaping (String?) -> Void) { self.chose = chose }
+    /// Nil for more. With where the emoji is on the screen.
+    let chose: (String?, CGPoint?) -> Void
+    public init(chose: @escaping (String?, CGPoint?) -> Void) { self.chose = chose }
 
     public var body: some View {
         HStack(spacing: 4) {
-            ForEach(Message.quickEmoji, id: \.self) { emoji in Choice(name: "React \(emoji)", action: { chose(emoji) }) { Text(emoji).font(theme.type.panelTitle) } }
-            Choice(name: "More Emoji", action: { chose(nil) }) { Image(systemName: "ellipsis").font(theme.type.toolSymbol).foregroundStyle(Color(theme.secondary)) }
+            ForEach(Message.quickEmoji, id: \.self) { emoji in Choice(name: "React \(emoji)", action: { chose(emoji, $0) }) { Text(emoji).font(theme.type.panelTitle) } }
+            Choice(name: "More Emoji", action: { chose(nil, $0) }) { Image(systemName: "ellipsis").font(theme.type.toolSymbol).foregroundStyle(Color(theme.secondary)) }
         }.padding(8)
     }
 
+    /// Where a view is on the screen. The row of emoji is in a window of its own.
+    @MainActor private final class Spot {
+        weak var view: NSView?
+        var onScreen: CGPoint? { view.flatMap { view in view.window.map { $0.convertPoint(toScreen: view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)) } } }
+        struct Marks: NSViewRepresentable {
+            let spot: Spot
+            func makeNSView(context: Context) -> NSView { let view = NSView(); spot.view = view; return view }
+            func updateNSView(_ view: NSView, context: Context) {}
+        }
+    }
     private struct Choice<Face: View>: View {
         @Environment(\.theme) private var theme
-        let name: String, action: () -> Void
+        let name: String, action: (CGPoint?) -> Void
         @ViewBuilder let face: Face
         @State private var hovering = false
+        @State private var spot = Spot()
         var body: some View {
-            Button(action: action) {
-                face.frame(minWidth: 32, minHeight: 32).background(Color(theme.control).opacity(hovering ? 1 : 0), in: Circle()).contentShape(Rectangle())
+            Button { action(spot.onScreen) } label: {
+                face.background { Spot.Marks(spot: spot) }.frame(minWidth: 32, minHeight: 32).background(Color(theme.control).opacity(hovering ? 1 : 0), in: Circle()).contentShape(Rectangle())
             }
             .buttonStyle(PressFeedback()).onHover { hovering = $0 }.help(name).accessibilityLabel(name)
         }
