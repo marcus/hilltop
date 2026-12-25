@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -64,6 +65,9 @@ func TestAThemeThatIsReadableKeepsItsColors(t *testing.T) {
 }
 
 func TestAnimationsTurnedOffInOmarchy(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in for hyprctl is a shell script")
+	}
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
 	for _, x := range []struct {
