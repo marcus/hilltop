@@ -110,7 +110,7 @@ Today, one feature costs the client plus Swift screens, much of them shared by M
 - **Mac and iPhone go first.** A feature ships there when it's ready. It then gets one td issue for `everywhere`, and one table in the docs shows what is missing where. Nobody waits.
 - **Aim to be one release behind, not level.** If the table grows for two releases, stop adding platforms until it shrinks.
 - **Copied one way, by a script:** the colors in `Theme`, the birds and sky icons drawn in Swift, the sounds, the welcome art and the Tiny Kart samples. The apps are the source.
-- **The one rule living in Swift** is how typing becomes formatting (`Typing.swift`, `MessageBlock.swift`). Write its cases out as a file of "typed this, got that" and test the TypeScript against it.
+- **The one rule living in Swift** is how typing becomes formatting (`Typing.swift`, `MessageBlock.swift`). Its cases are in `everywhere/ui/test/writing.json`, and both the Mac app's tests and the TypeScript's read them.
 - **May differ on purpose:** window frames, menus, shortcuts, fonts, themes on Omarchy, how a notification looks. **May not:** words, icons, what each action does, the order of things in Chat Info, never losing a draft.
 
 Upkeep is one Wails update a month (they ship [every two weeks](https://github.com/wailsapp/wails/releases)), a look at each system before a release, and yearly Android target changes. Someone has to own a Windows PC, an Omarchy computer and two Android phones.
