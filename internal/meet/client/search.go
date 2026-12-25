@@ -34,10 +34,12 @@ CREATE TRIGGER unsaid_gone AFTER DELETE ON entries BEGIN INSERT INTO unsaid VALU
 CREATE TRIGGER unsaid_changed AFTER UPDATE OF kind, body ON entries WHEN old.kind<>new.kind OR old.body<>new.body BEGIN INSERT INTO unsaid VALUES(new.rowid); END;
 `
 
-// wordsSQL is what can be found in a message: what it says, and what its files are called.
-const wordsSQL = `(COALESCE(json_extract(body, '$.text'), '') || COALESCE((SELECT group_concat(' ' || json_extract(value, '$.name'), '') FROM json_each(body, '$.attachments')), ''))`
+// wordsSQL is what can be found in a message: what it says now, and what its files are called.
+const wordsSQL = `(COALESCE(json_extract(` + editSQL + `, '$.text'), json_extract(body, '$.text'), '') || COALESCE((SELECT group_concat(' ' || json_extract(value, '$.name'), '') FROM json_each(body, '$.attachments')), ''))`
 
+// An edit changes what its message says.
 const catchUpSQL = `
+INSERT INTO unsaid SELECT m.rowid FROM unsaid JOIN entries e ON e.rowid=entry AND e.kind='edit' JOIN entries m ON m.chat=e.chat AND m.id=e.reply_to;
 DELETE FROM said WHERE rowid IN (SELECT entry FROM unsaid);
 INSERT INTO said(rowid, words) SELECT rowid, ` + wordsSQL + ` FROM entries WHERE rowid IN (SELECT entry FROM unsaid) AND kind='message' AND json_valid(body);
 DELETE FROM unsaid;
@@ -185,9 +187,7 @@ func (c *Client) Search(ctx context.Context, words, as string, limit int) (*Foun
 				out.More = true
 				break
 			}
-			var b Body
-			json.Unmarshal([]byte(e.body), &b)
-			r := rosters[chat]
+			b, r := e.said(), rosters[chat]
 			out.Messages = append(out.Messages, FoundMessage{Chat: chat, Title: r.displayTitle(), ID: e.id, Pos: max(e.pos.Int64, 0), At: e.at,
 				From: r.author(e.seat, e.agent), Thread: e.thread, InChat: e.inChat, Words: q.around(b.Text), Files: q.files(b)})
 		}

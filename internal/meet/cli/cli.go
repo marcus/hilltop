@@ -1100,6 +1100,9 @@ func printMessages(w io.Writer, ms []client.Message) {
 			}
 			head += replies
 		}
+		if m.Edited {
+			head += " (edited)"
+		}
 		if m.Failed != "" {
 			head += " (not sent. " + one(m.Failed) + ")"
 		} else if m.Pending {

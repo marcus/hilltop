@@ -22,7 +22,7 @@ import (
 //
 //	ready           the stream is attached; load what you show, then apply events
 //	message         an entry arrived or was sent
-//	reacted         the reactions to a message changed; Message is all of it as it is now
+//	reacted         the reactions to a message or its words changed; Message is all of it as it is now
 //	changed         something else about a chat changed; View is its new summary
 //	connection      a server became reachable or unreachable
 //	wake            an agent or the person should look at a chat (only with
@@ -875,6 +875,7 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 		reason, where := "", entryRow{}
 		var hits []Message
 		for _, e := range es {
+			// Whom it mentioned at first. An edit wakes nobody.
 			var b Body
 			json.Unmarshal([]byte(e.body), &b)
 			why := "message"

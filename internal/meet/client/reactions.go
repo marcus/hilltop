@@ -28,9 +28,13 @@ const (
 	emojiBytes = 64
 )
 
-// quietSQL leaves out reactions, wherever an entry of any kind counts as
-// something that happened.
-const quietSQL = `AND kind<>'react' `
+// silentKinds are the entries that only say something about a message: a reaction
+// to it, or its new words.
+const silentKinds = `('react','edit')`
+
+// quietSQL leaves those out, wherever an entry of any kind counts as something
+// that happened.
+const quietSQL = `AND kind NOT IN ` + silentKinds + ` `
 
 // Reaction is one emoji on a message and who put it there, the first of them
 // first. Mine is true when the member asking is one of them.
@@ -248,19 +252,19 @@ func (c *Client) wholeMessage(chat, as, id string) (*Message, error) {
 	return &ms[0], err
 }
 
-// heldSQL is true for a reaction in the outbox x whose message has not gone
-// yet. It waits for that, however long its files take or until someone tries it
+// heldSQL is true for a reaction or an edit in the outbox x whose message has not
+// gone yet. It waits for that, however long its files take or until someone tries it
 // again, so nobody gets a reaction to something that may never come.
 const heldSQL = `(x.op='post' AND EXISTS (SELECT 1 FROM entries r JOIN entries m ON m.chat=r.chat AND m.id=r.reply_to
-	WHERE r.chat=x.chat AND r.id=x.ref AND r.kind='react' AND m.pos IS NULL AND (m.failed<>''
+	WHERE r.chat=x.chat AND r.id=x.ref AND r.kind IN ` + silentKinds + ` AND m.pos IS NULL AND (m.failed<>''
 		OR EXISTS (SELECT 1 FROM uploads u WHERE u.chat=m.chat AND u.entry=m.id)
 		OR EXISTS (SELECT 1 FROM outbox w WHERE w.chat=m.chat AND w.op='post' AND w.ref=m.id))))`
 
 // dropReactions takes away those still waiting in a chat that has ended. They
 // will never go, so nobody should see them here.
-const dropReactions = `DELETE FROM entries WHERE chat=? AND kind='react' AND pos IS NULL`
+const dropReactions = `DELETE FROM entries WHERE chat=? AND kind IN ` + silentKinds + ` AND pos IS NULL`
 
-// reactedSince lists the messages whose reactions a listener has not told of:
+// reactedSince lists the messages whose reactions or words a listener has not told of:
 // those in entries after a position, those now waiting to be sent, and those that
 // were and never went. waiting has the ones that wait now, by entry, for the
 // next time.
@@ -272,7 +276,9 @@ func (c *Client) reactedSince(chat string, pos int64, was map[string]string) (me
 		}
 	}
 	err = c.Store.View(func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT id, reply_to, pos IS NULL FROM entries WHERE chat=? AND kind='react' AND failed='' AND (pos IS NULL OR pos>?) ORDER BY pos IS NULL, pos, rowid`, chat, pos)
+		// Each kind has an index of its own.
+		const since = `SELECT id, reply_to, pos, rowid FROM entries WHERE chat=?1 AND failed='' AND (pos IS NULL OR pos>?2) AND kind=`
+		rows, err := tx.Query(`SELECT id, reply_to, pos IS NULL FROM (`+since+`'react' UNION ALL `+since+`'edit') ORDER BY pos IS NULL, pos, rowid`, chat, pos)
 		if err != nil {
 			return err
 		}

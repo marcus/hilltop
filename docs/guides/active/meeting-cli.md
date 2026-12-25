@@ -37,7 +37,7 @@ Open the link from a second profile with `HILLTOP_HOME=/tmp/sam bin/hilltop join
  "unread":2,"pending":0,"head":14,"last_at":1797622469460,"changed":31,"offline":false}
 ```
 
-`head` is the position of the newest entry, not counting reactions after it.
+`head` is the position of the newest entry, not counting reactions and edits after it.
 
 When `automatic_title` is true, `title` shows the other members’ names or “New chat” while you’re alone. It changes as members come and go. Use the ID in commands. Only a title someone chose goes in a link. For an unnamed chat, `look` returns an empty `title` and text like “Robin invited you to a chat”.
 
@@ -73,7 +73,7 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 ```json
 {"id":"…","chat":"…","pos":12,"at":1797622469460,"kind":"message",
  "from":{"seat":"…","agent":"","name":"Sam","label":"Sam","icon":"bird-2","mine":false},
- "text":"…","mentions":[Author],"reply_to":{"id":"…","from":"Robin","seat":"…","agent":"","excerpt":"…"},
+ "text":"…","edited":true,"mentions":[Author],"reply_to":{"id":"…","from":"Robin","seat":"…","agent":"","excerpt":"…"},
  "thread":"…","in_chat":true,"replies":{"count":3,"last_at":1797622510022,"from":[Author],"unread":2,"read_to":15},
  "pending":false,"failed":"","seen_by":["Robin"],"seen_by_refs":[{"seat":"…"}],
  "reactions":[{"emoji":"👍","by":[Author],"mine":true}],"reactions_pending":false,
@@ -87,6 +87,8 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 `replies` is on a thread’s first message, in `messages` and `threads`, in a `reacted` event and in what `react` returns. `from` has up to three authors, the latest first. `failed` counts replies from this computer that could not be sent, which `count` leaves out. `unread` counts what this member hasn’t read, when the thread is theirs. `read_to` is the position before the first of those. For someone who can’t see a thread’s first message, the first reply they can see takes its place and is `in_chat`. [Threads](../../plans/active/threads.md) explains the rules.
 
 `kind` is `message`, `joined`, `left`, `removed`, `title`, `agent`, `pause`, `unknown` or `unverified`. Every kind has `text` ready to show, such as "Lee joined, invited by Sam", "Robin paused agents" or "Update Hilltop to see this". A message waiting to be sent has `pending` and no `pos`. `failed` says why one could not be sent. `retry` tries again and `take-back` drops it.
+
+`edited` is true when the writer has changed the words since, and left out otherwise. `text` and `mentions` are the latest, also in `reply_to.excerpt`, `last`, wakes and `search`. An edit isn’t in `messages` or `catch-up` by itself, is never unread and wakes nobody. `listen` gives a `reacted` event.
 
 `reactions` are the emoji on a message, the first put there first, and is left out when there are none. `by` has who, as in `from`, also those who have left. `mine` is true when the member asking is one of them: the one named with `--as`, or the person. A person and their agent react apart, so `mine` inside `by` only says that it was someone on this computer. `reactions_pending` is true while a reaction put on or taken off here is waiting to be sent, and left out otherwise. See [Reacting](#reacting).
 
@@ -149,7 +151,7 @@ An app draws a picture from `fetch CHAT MESSAGE FILE --preview small`, never fro
 |---|---|
 | `ready` | Attached. Load what you show now, then apply the events that follow. Sent once. |
 | `message` | `{chat, message}`. An entry arrived or was sent. Apply by `id`. |
-| `reacted` | `{chat, message}`. The reactions to a message changed. `message` is the whole message as it is now, `replies` included, the same as `messages` gives it. Replace it by `id` where it’s shown. A field that’s left out is empty, so without `reactions` it has none. It can be an old one, so don’t add it where it isn’t. A `changed` event follows. |
+| `reacted` | `{chat, message}`. The reactions to a message changed, or its words did. `message` is the whole message as it is now, `replies` included, the same as `messages` gives it. Replace it by `id` where it’s shown. A field that’s left out is empty, so without `reactions` it has none. It can be an old one, so don’t add it where it isn’t. A `changed` event follows. |
 | `changed` | `{chat, view}`. Anything else about a chat changed. `view` is its new Chat. |
 | `progress` | `{chat, progress:{message, file, done, total}}`. How much of a file has gone, at most ten times a second. |
 | `connection` | `{server, online}`. The first result for each server is always sent, then every change. |
