@@ -80,9 +80,9 @@ const (
 	// Asks open at once, in all and from one address.
 	Asks           = 4096
 	AsksPerAddress = 32
-	// Pieces waiting for the other side at once, in all and from one address.
-	// One transfer has 8 at each end.
-	MeetingAtOnce           = 512
+	// Pieces waiting for the other side at once, in all and from one address,
+	// at each end. One transfer has 8.
+	MeetingAtOnce           = 1024
 	MeetingAtOncePerAddress = 64
 	// How long an ask waits for someone who has the file.
 	TakeTime = 10 * time.Second

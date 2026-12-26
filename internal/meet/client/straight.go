@@ -216,6 +216,8 @@ func (c *Client) receive(ctx context.Context, f found, tell func(Progress)) (str
 		next = total
 	} else if err == nil && st.Size() < f.a.Size {
 		next = int(st.Size() / proto.PieceBytes)
+	} else if dst.Truncate(0) != nil { // no part of this file is that long
+		return "", errNoRoomHere
 	}
 	if _, err := io.CopyN(h, dst, min(int64(next)*proto.PieceBytes, f.a.Size)); err != nil {
 		return "", errNoRoomHere

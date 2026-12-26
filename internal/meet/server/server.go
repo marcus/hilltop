@@ -46,20 +46,20 @@ type Server struct {
 	// SignupHandler. Joining with a link is unchanged.
 	Closed bool
 
-	epoch      string
-	hub        hub
-	transfers  transfers
-	pieces     gate
-	asks       asks
-	meeting    gate // pieces waiting for the other side
-	mailMu     sync.Mutex
-	mailClosed bool
-	mailWG     sync.WaitGroup
-	mailSem    chan struct{}
-	mailCtx    context.Context
-	mailCancel context.CancelFunc
-	mu         sync.Mutex
-	rates      map[string]*rate
+	epoch           string
+	hub             hub
+	transfers       transfers
+	pieces          gate
+	asks            asks
+	giving, getting gate // apart, so that many who wait leave room for the one who gives
+	mailMu          sync.Mutex
+	mailClosed      bool
+	mailWG          sync.WaitGroup
+	mailSem         chan struct{}
+	mailCtx         context.Context
+	mailCancel      context.CancelFunc
+	mu              sync.Mutex
+	rates           map[string]*rate
 }
 
 func New(store Store) (*Server, error) {
