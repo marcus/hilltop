@@ -400,8 +400,16 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 			c.give(curCtx, ask)
 		}()
 	}
-	going.Add(1)
-	go func() { defer going.Done(); c.dropGiven() }()
+	var dropped time.Time
+	dropOld := func() {
+		if time.Since(dropped) < 24*time.Hour {
+			return
+		}
+		dropped = time.Now()
+		going.Add(1)
+		go func() { defer going.Done(); c.dropGiven() }()
+	}
+	dropOld()
 	startUploads := func() {
 		for _, u := range c.waitingUploads() {
 			ch, err := c.Store.Chat(u[0])
@@ -607,6 +615,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 			}
 		case <-tick.C:
 			startUploads()
+			dropOld()
 			worked := false
 			for id, r := range retry {
 				ch, err := c.Store.Chat(id)

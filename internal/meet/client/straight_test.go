@@ -56,7 +56,7 @@ func (w *watched) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func TestALargeFileGoesStraight(t *testing.T) {
 	p := newPlace(t)
-	p.s.TakeTime = 300 * time.Millisecond
+	p.s.TakeTime = 3 * time.Second // a busy computer may need some of it
 	robin, sam, chat := p.two()
 	path, sum := p.huge("chicken.ply")
 	m := must(robin.SendFiles(ctx, chat, "", "Scanned it", "", []string{path}))

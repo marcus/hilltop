@@ -128,6 +128,12 @@ func (s *Server) givePiece(w http.ResponseWriter, r *http.Request) {
 		s.reply(w, nil, err)
 		return
 	}
+	if !s.meeting.enter(s.address(r), MeetingAtOnce, MeetingAtOncePerAddress) {
+		w.Header().Set("Connection", "close") // the piece wasn't read
+		s.reply(w, nil, refuse(proto.ErrLimited))
+		return
+	}
+	defer s.meeting.leave(s.address(r))
 	late := time.NewTimer(s.MeetTime)
 	defer late.Stop()
 	for {
@@ -187,6 +193,11 @@ func (s *Server) getGiven(w http.ResponseWriter, r *http.Request) {
 		s.reply(w, nil, err)
 		return
 	}
+	if !s.meeting.enter(s.address(r), MeetingAtOnce, MeetingAtOncePerAddress) {
+		s.reply(w, nil, refuse(proto.ErrLimited))
+		return
+	}
+	defer s.meeting.leave(s.address(r))
 	mine := &waiter{piece: make(chan []byte, 1)} // whoever hands over never waits
 	s.asks.mu.Lock()
 	x, err := s.asks.find(chat, id)

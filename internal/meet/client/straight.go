@@ -21,7 +21,7 @@ import (
 // gives it, piece by piece. The server passes on what it can't read.
 
 // atOnce is the most pieces on their way together. One at a time would spend
-// most of it waiting for the far side. Whoever gives begins with two and adds
+// most of it waiting for the far side. Whoever gives begins with one and adds
 // one whenever a piece went quickly, so that a slow connection finishes some
 // instead of being late with all.
 const (
@@ -118,7 +118,7 @@ func (c *Client) give(ctx context.Context, ask proto.Ask) {
 	if c.in(ctx, ch, "POST", at+"/take", nil, nil) != nil {
 		return // someone else gives it
 	}
-	room := roomFor(2)
+	room := roomFor(1)
 	var more atomic.Int32
 	inOrder(ctx, room, ask.Next, proto.Pieces(a.Size), func(ctx context.Context, n int) ([]byte, error) {
 		from := int64(n) * proto.PieceBytes
@@ -134,7 +134,7 @@ func (c *Client) give(ctx context.Context, ask proto.Ask) {
 			// It waits there until the other side is ready for this piece.
 			began := time.Now()
 			_, err := c.piece(ctx, ch, "PUT", at, n, sealed, func(int64) {})
-			if err == nil && time.Since(began) < quickly && more.Add(1) <= atOnce-2 {
+			if err == nil && time.Since(began) < quickly && more.Add(1) < atOnce {
 				room <- struct{}{}
 			}
 			if refusal(err) != proto.ErrNotYet {
@@ -198,37 +198,32 @@ func inOrder(ctx context.Context, room chan struct{}, from, to int, do func(cont
 }
 
 // receive gets a file from whoever has it. What has come stays when it stops
-// halfway, and the next try carries on from there.
+// halfway, and the next try carries on from there, also in another process. Two
+// at once write the same pieces in the same places.
 func (c *Client) receive(ctx context.Context, f found, tell func(Progress)) (string, error) {
-	tmp, err := c.staging(f.ch.ID)
-	if err != nil {
+	folder := c.fileFolder(f.ch.ID)
+	part := filepath.Join(folder, ".part-"+f.a.ref)
+	if os.MkdirAll(folder, 0700) != nil {
 		return "", errNoRoomHere
 	}
-	defer os.RemoveAll(tmp)
-	path, part := filepath.Join(tmp, "kept", f.a.Name), filepath.Join(c.fileFolder(f.ch.ID), ".part-"+f.a.ref)
-	os.Rename(part, path) // ours alone while we are at it
-	dst, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0600)
+	dst, err := os.OpenFile(part, os.O_RDWR|os.O_CREATE, 0600)
 	if err != nil {
 		return "", errNoRoomHere
 	}
 	defer dst.Close()
-	next, h := 0, sha256.New()
-	if st, err := dst.Stat(); err == nil && st.Size() < f.a.Size {
+	next, total, h := 0, proto.Pieces(f.a.Size), sha256.New()
+	if st, err := dst.Stat(); err == nil && st.Size() == f.a.Size {
+		next = total
+	} else if err == nil && st.Size() < f.a.Size {
 		next = int(st.Size() / proto.PieceBytes)
 	}
-	have := int64(next) * proto.PieceBytes
-	if _, err := io.CopyN(h, dst, have); err != nil || dst.Truncate(have) != nil {
+	if _, err := io.CopyN(h, dst, min(int64(next)*proto.PieceBytes, f.a.Size)); err != nil {
 		return "", errNoRoomHere
-	}
-	keep := func() {
-		if dst.Close(); next > 0 {
-			os.Rename(path, part)
-		}
 	}
 	say := func() {
 		tell(Progress{Message: f.message, File: f.a.ref, Done: min(int64(next)*proto.PieceBytes, f.a.Size), Total: f.a.Size})
 	}
-	total, moved := proto.Pieces(f.a.Size), time.Time{}
+	moved := time.Time{}
 	for next < total {
 		var ask proto.Ask
 		err := c.in(ctx, f.ch, "POST", "/asks", proto.AskFile{File: f.a.ID, Next: next}, &ask)
@@ -252,7 +247,7 @@ func (c *Client) receive(ctx context.Context, f found, tell func(Progress)) (str
 					return plain, nil
 				}
 			}, func(plain []byte) error {
-				if _, err := dst.Write(plain); err != nil {
+				if _, err := dst.WriteAt(plain, int64(next)*proto.PieceBytes); err != nil {
 					return errNoRoomHere
 				}
 				h.Write(plain)
@@ -272,7 +267,6 @@ func (c *Client) receive(ctx context.Context, f found, tell func(Progress)) (str
 			wait = true
 		}
 		if !wait || ctx.Err() != nil || time.Since(moved) > patience {
-			keep()
 			if code := refusal(err); code == proto.ErrNotYet || code == proto.ErrFileGone {
 				err = &proto.Error{Code: proto.ErrNobody}
 			}
@@ -283,17 +277,44 @@ func (c *Client) receive(ctx context.Context, f found, tell func(Progress)) (str
 		case <-time.After(time.Second):
 		}
 	}
-	if string(h.Sum(nil)) != string(f.a.SHA256) {
-		return "", errDamaged
-	}
+	whole := string(h.Sum(nil)) == string(f.a.SHA256)
 	if dst.Close() != nil {
 		return "", errNoRoomHere
 	}
-	done, err := c.settleFile(tmp, f.ch.ID, f.a)
+	if !whole {
+		os.Remove(part)
+		return "", errDamaged
+	}
+	done, err := c.settlePart(part, f.ch.ID, f.a)
+	if done == "" {
+		return "", err
+	}
+	c.Store.Update(func(tx *sql.Tx) error { touch(tx, f.ch.ID); return nil })
+	return done, nil
+}
+
+func (c *Client) settlePart(part, chat string, a Attachment) (string, error) {
+	tmp, err := c.staging(chat)
 	if err != nil {
 		return "", errNoRoomHere
 	}
-	c.Store.Update(func(tx *sql.Tx) error { touch(tx, f.ch.ID); return nil })
+	defer os.RemoveAll(tmp)
+	path := filepath.Join(tmp, "kept", a.Name)
+	if os.Rename(part, path) != nil {
+		// Another process was first, or on Windows still has it open.
+		if have := c.kept(chat, a); have != "" {
+			os.Remove(part)
+			return have, nil
+		}
+		if copyFile(path, part) != nil {
+			return "", errNoRoomHere
+		}
+		os.Remove(part)
+	}
+	done, err := c.settleFile(tmp, chat, a)
+	if err != nil {
+		return "", errNoRoomHere
+	}
 	return done, nil
 }
 

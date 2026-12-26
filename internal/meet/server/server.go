@@ -51,6 +51,7 @@ type Server struct {
 	transfers  transfers
 	pieces     gate
 	asks       asks
+	meeting    gate // pieces waiting for the other side
 	mailMu     sync.Mutex
 	mailClosed bool
 	mailWG     sync.WaitGroup

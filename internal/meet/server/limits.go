@@ -78,8 +78,12 @@ const (
 	// Everyone together, in a day. A stranger could otherwise run up a bill.
 	PassedBytesPerDay = 100 << 30
 	// Asks open at once, in all and from one address.
-	Asks           = 256
+	Asks           = 4096
 	AsksPerAddress = 32
+	// Pieces waiting for the other side at once, in all and from one address.
+	// One transfer has 8 at each end.
+	MeetingAtOnce           = 512
+	MeetingAtOncePerAddress = 64
 	// How long an ask waits for someone who has the file.
 	TakeTime = 10 * time.Second
 	// How long one request waits for the other side. Shorter than a proxy does.
