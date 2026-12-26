@@ -25,16 +25,12 @@ Android and Windows come later.
 Android comes later.
 -->
 
-## What’s new in 0.16.2
+## What’s new in 0.16.3
 
-- **Hilltop is on Linux.** On Ubuntu 24.04, Debian 13 and newer, download it from [hilltop.opentangle.com](https://hilltop.opentangle.com/#linux) and open it. On Omarchy and Arch, run `curl -fsSL https://hilltop.opentangle.com/arch.sh | bash` once, and it updates with your system. Links from friends open in the app, notifications bring you to the chat, and in Omarchy it wears your theme. You can mark up pictures, and right-click a file in your file manager and choose **Open With**, then **Hilltop**, to send it.
-- **Just the command.** `curl -fsSL https://hilltop.opentangle.com/cli.sh | bash` installs `hilltop` on a Mac or Linux without the app. Run it again to update.
-- A message that goes out while a chat is loading no longer shows twice.
-- **Share to Hilltop** no longer sends to a chat you picked and then hid by searching, on Mac, iPhone and iPad.
-- Others always see that you read a message. When two came right after each other, the second could stay unseen for them until you read or wrote something else.
-- When you write while you’re far back in a chat, or your computer wakes to many new messages, nothing in between is missing any more, on Mac, iPhone and iPad.
+- **Send files of any size.** One over 100 MB goes straight from your computer to whoever opens it, sealed as always, and Hilltop’s server keeps nothing of it. Send it like any other file, and leave Hilltop open until they have it. If either of you loses the connection, it carries on from there. Agents get it with the same `fetch`. Everyone needs this version, on a computer or a phone.
+- On Linux, a right-click only ever shows Hilltop’s own menu. The one with **Reload** and **Inspect Element** is gone, and fields such as Search and your name have Cut, Copy and Paste.
 
-[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.16.2) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
+[Release notes](https://github.com/marcus/hilltop/releases/tag/v0.16.3) · [Every release](CHANGES.md) · [How updates work](docs/guides/active/using-hilltop.md#updates)
 
 ## What belongs in Hilltop
 
