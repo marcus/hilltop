@@ -61,7 +61,7 @@ func (b Body) files() (out []Attachment, more bool) {
 	seen := map[string]bool{}
 	for _, raw := range b.Attachments {
 		var a Attachment
-		if json.Unmarshal(raw, &a) != nil || !proto.ValidID(a.ID, 16) || len(a.Key) != 32 || len(a.SHA256) != 32 || a.Size < 0 || a.Size > proto.FileBytes || seen[a.ID] || len(out) == proto.MessageFiles {
+		if json.Unmarshal(raw, &a) != nil || !proto.ValidID(a.ID, 16) || len(a.Key) != 32 || len(a.SHA256) != 32 || a.Size < 0 || a.Size > proto.StraightBytes || seen[a.ID] || len(out) == proto.MessageFiles {
 			more = true
 			continue
 		}
@@ -70,7 +70,7 @@ func (b Body) files() (out []Attachment, more bool) {
 		if !kindOfFile.MatchString(a.Type) {
 			a.Type = ""
 		}
-		if pictureTypes[a.Type] == nil || !picture.Fits(a.Width, a.Height) {
+		if a.straight() || pictureTypes[a.Type] == nil || !picture.Fits(a.Width, a.Height) {
 			a.Width, a.Height = 0, 0
 		}
 		a.Name = FileName(a.Name, a.Type)
@@ -80,6 +80,9 @@ func (b Body) files() (out []Attachment, more bool) {
 }
 
 func (a Attachment) isPicture() bool { return a.Width > 0 }
+
+// straight is true for a file too large for the server to keep. See straight.go.
+func (a Attachment) straight() bool { return a.Size > proto.FileBytes }
 
 // File is a file as every front end sees it.
 type File struct {
@@ -98,6 +101,9 @@ type File struct {
 	// is no copy here.
 	Expires int64 `json:"expires,omitempty"`
 	Gone    bool  `json:"gone,omitempty"`
+	// Straight means the server doesn't keep it. It comes from a computer that
+	// has it, while Hilltop runs there.
+	Straight bool `json:"straight,omitempty"`
 }
 
 // summary says what a message carries, for a list, a notification or a quote.
@@ -150,7 +156,7 @@ func (c *Client) kept(chat string, a Attachment) string {
 }
 
 func (c *Client) fileView(chat string, a Attachment, at int64, sent bool) File {
-	f := File{ID: a.ref, Name: a.Name, Type: a.Type, Size: a.Size, Picture: a.isPicture(), Width: a.Width, Height: a.Height, Path: c.kept(chat, a)}
+	f := File{ID: a.ref, Name: a.Name, Type: a.Type, Size: a.Size, Picture: a.isPicture(), Width: a.Width, Height: a.Height, Path: c.kept(chat, a), Straight: a.straight()}
 	if sent {
 		f.Expires = at + (proto.FileDays * 24 * time.Hour).Milliseconds()
 		f.Gone = f.Path == "" && f.Expires <= c.now()
@@ -166,9 +172,13 @@ func (c *Client) staging(chat string) (string, error) {
 		return "", err
 	}
 	// Whatever an interrupted process left behind.
-	if old, err := filepath.Glob(filepath.Join(dir, ".new-*")); err == nil {
+	for _, left := range []struct {
+		name string
+		days time.Duration
+	}{{".new-*", 1}, {".part-*", proto.FileDays}} {
+		old, _ := filepath.Glob(filepath.Join(dir, left.name))
 		for _, o := range old {
-			if st, err := os.Stat(o); err == nil && time.Since(st.ModTime()) > 24*time.Hour {
+			if st, err := os.Stat(o); err == nil && time.Since(st.ModTime()) > left.days*24*time.Hour {
 				os.RemoveAll(o)
 			}
 		}
@@ -232,8 +242,8 @@ func (c *Client) keepOne(chat, path string) (a Attachment, err error) {
 		return a, fail("folder", name+" is a folder. Compress it, then send that.")
 	} else if !st.Mode().IsRegular() {
 		return a, noFile
-	} else if st.Size() > proto.FileBytes {
-		return a, tooLarge(name, st.Size())
+	} else if st.Size() > proto.StraightBytes {
+		return a, fail("too_large", name+" is too large. Hilltop sends files up to 1 TB.")
 	}
 	src, err := os.Open(path)
 	if err != nil {
@@ -248,23 +258,17 @@ func (c *Client) keepOne(chat, path string) (a Attachment, err error) {
 	a = Attachment{ID: cryptokit.ID(), Key: cryptokit.Random(32)}
 	// The name may gain an ending once it is known to be a picture.
 	draft := filepath.Join(tmp, "draft")
-	dst, err := os.OpenFile(draft, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil {
+	if copyFile(draft, path) != nil {
 		return a, errNoRoomHere
 	}
 	h := sha256.New()
-	a.Size, err = io.Copy(io.MultiWriter(dst, h), io.LimitReader(src, proto.FileBytes+1))
-	if e := dst.Close(); err == nil {
-		err = e
-	}
-	if err != nil {
+	if a.Size, err = hashInto(h, draft); err != nil {
 		return a, errNoRoomHere
 	}
-	if a.Size > proto.FileBytes { // it grew
-		return a, tooLarge(name, a.Size)
-	}
 	a.SHA256 = h.Sum(nil)
-	a.Type, a.Width, a.Height = describe(draft, name)
+	if a.Type, a.Width, a.Height = describe(draft, name); a.straight() {
+		a.Width, a.Height = 0, 0
+	}
 	a.Name = FileName(name, a.Type)
 	a = a.refer()
 	if err := os.Rename(draft, filepath.Join(tmp, "kept", a.Name)); err != nil {
@@ -277,10 +281,6 @@ func (c *Client) keepOne(chat, path string) (a Attachment, err error) {
 }
 
 var errNoRoomHere = fail("no_room_here", "Hilltop couldn’t make a copy of the file. Check that there’s room for it and try again.")
-
-func tooLarge(name string, size int64) error {
-	return fail("too_large", fmt.Sprintf("%s is %s. Hilltop sends files up to %d MB.", name, SizeText(size), proto.FileBytes>>20))
-}
 
 // describe says what a file is. A picture is recognized by what is in it.
 // Anything else goes by its ending, which only tells a reader what to expect.
@@ -445,8 +445,12 @@ func (c *Client) uploadOne(ctx context.Context, ch *chatRow, entry string, a Att
 		return "The file is no longer here.", nil
 	}
 	defer f.Close()
-	limit, err := c.takesFiles(ctx, ch.Server)
+	limit, straight, err := c.takesFiles(ctx, ch.Server)
 	switch {
+	case err == nil && a.straight() && straight:
+		// It goes when someone opens it.
+		tell(Progress{Message: entry, File: a.ref, Done: a.Size, Total: a.Size})
+		return "", nil
 	case err != nil:
 		return "", err
 	case limit == 0:
@@ -485,7 +489,7 @@ func (c *Client) uploadOne(ctx context.Context, ch *chatRow, entry string, a Att
 		sent := func(part int64) {
 			tell(Progress{Message: entry, File: a.ref, Done: min(from+part, from+int64(k)), Total: a.Size})
 		}
-		if _, err := c.piece(ctx, ch, "PUT", a.ID, n, sealed, sent); err != nil {
+		if _, err := c.piece(ctx, ch, "PUT", "/files/"+a.ID, n, sealed, sent); err != nil {
 			if c.refusedThirdPartyRotated(ctx, ch, err) {
 				return "", errOffline
 			}
@@ -517,32 +521,31 @@ func fileRefusal(err error) (problem string, again error) {
 	return "", errOffline
 }
 
-// takesFiles asks a server how large a file it takes. One from before files
-// takes none.
-func (c *Client) takesFiles(ctx context.Context, server string) (int64, error) {
+// takesFiles asks a server how large a file it takes, and whether it passes
+// larger ones on. One from before files takes none.
+func (c *Client) takesFiles(ctx context.Context, server string) (limit int64, straight bool, err error) {
 	c.mu.Lock()
-	limit, known := c.takes[server]
+	h, known := c.takes[server]
 	c.mu.Unlock()
 	if known {
-		return limit, nil
+		return h.Files, h.Straight, nil
 	}
-	var h proto.Health
 	if err := c.call(ctx, "GET", server, "/v1/health", "", nil, &h); err != nil {
-		return 0, errOffline
+		return 0, false, errOffline
 	}
-	if h.Files > 0 { // otherwise look again next time, as it may be updated
+	if h.Files > 0 && h.Straight { // otherwise look again next time, as it may be updated
 		c.mu.Lock()
-		c.takes[server] = h.Files
+		c.takes[server] = h
 		c.mu.Unlock()
 	}
-	return h.Files, nil
+	return h.Files, h.Straight, nil
 }
 
 // pieceTime is how long one piece may take each way.
 const pieceTime = 2 * time.Minute
 
 // piece moves one sealed piece, and tries again if the connection drops.
-func (c *Client) piece(ctx context.Context, ch *chatRow, method, id string, n int, sealed []byte, moved func(int64)) (got []byte, err error) {
+func (c *Client) piece(ctx context.Context, ch *chatRow, method, at string, n int, sealed []byte, moved func(int64)) (got []byte, err error) {
 	for try := range 3 {
 		if try > 0 {
 			select {
@@ -551,7 +554,7 @@ func (c *Client) piece(ctx context.Context, ch *chatRow, method, id string, n in
 			case <-time.After(time.Duration(try) * 700 * time.Millisecond):
 			}
 		}
-		if got, err = c.pieceOnce(ctx, ch, method, id, n, sealed, moved); err != errOffline {
+		if got, err = c.pieceOnce(ctx, ch, method, at, n, sealed, moved); err != errOffline {
 			return got, err
 		}
 	}
@@ -572,14 +575,14 @@ func (c *counted) Read(p []byte) (int, error) {
 	return k, err
 }
 
-func (c *Client) pieceOnce(ctx context.Context, ch *chatRow, method, id string, n int, sealed []byte, moved func(int64)) ([]byte, error) {
+func (c *Client) pieceOnce(ctx context.Context, ch *chatRow, method, at string, n int, sealed []byte, moved func(int64)) ([]byte, error) {
 	pctx, cancel := context.WithTimeout(ctx, pieceTime)
 	defer cancel()
 	var body io.Reader
 	if sealed != nil {
 		body = &counted{r: bytes.NewReader(sealed), moved: moved}
 	}
-	req, err := http.NewRequestWithContext(pctx, method, ch.Server+"/v1/chats/"+ch.ID+"/files/"+id+"/"+strconv.Itoa(n), body)
+	req, err := http.NewRequestWithContext(pctx, method, ch.Server+"/v1/chats/"+ch.ID+at+"/"+strconv.Itoa(n), body)
 	if err != nil {
 		return nil, errOffline
 	}
@@ -776,6 +779,7 @@ type found struct {
 	ch      *chatRow
 	message string
 	from    string
+	mine    bool
 	at      int64
 	sent    bool
 	a       Attachment
@@ -803,14 +807,14 @@ func (c *Client) findFiles(ctx context.Context, ref, message, which string) (out
 	if len(files) == 0 {
 		return nil, fail("no_files", "That message has no files.")
 	}
-	from := "them"
+	from, mine := "them", false
 	if m.From != nil {
-		from = m.From.Name
+		from, mine = m.From.Name, m.From.Mine
 	}
 	number, _ := strconv.Atoi(which)
 	for i, a := range files {
 		if which == "" || a.ref == which || number == i+1 && len(which) < 4 || a.Name == which {
-			out = append(out, found{ch, id, from, m.At, m.Pos > 0, a})
+			out = append(out, found{ch, id, from, mine, m.At, m.Pos > 0, a})
 		}
 	}
 	if len(out) == 0 {
@@ -860,11 +864,15 @@ func (c *Client) fetch(ctx context.Context, f found, tell func(Progress)) (strin
 		return "", fail(f.ch.State, stateText(f.ch.State))
 	}
 	again := fail("file_gone", "Ask "+f.from+" to send it again.")
-	path, err := c.download(ctx, f, tell)
+	get := c.download
+	if f.a.straight() {
+		get = c.receive
+	}
+	path, err := get(ctx, f, tell)
 	if refusal(err) == proto.ErrRestored { // put the chat right first
 		c.Sync(ctx, f.ch.ID)
 		if f.ch, err = c.active(f.ch.ID); err == nil {
-			path, err = c.download(ctx, f, tell)
+			path, err = get(ctx, f, tell)
 		}
 	}
 	var told *Error
@@ -873,8 +881,14 @@ func (c *Client) fetch(ctx context.Context, f found, tell func(Progress)) (strin
 		return path, nil
 	case errors.As(err, &told):
 		return "", err
-	case code == proto.ErrFileGone:
+	case code == proto.ErrFileGone && !f.a.straight():
 		return "", again
+	case code == proto.ErrNobody && f.mine:
+		return "", fail("nobody", "The other computer isn’t connected. Try again later.")
+	case code == proto.ErrNobody:
+		return "", fail("nobody", f.from+" isn’t connected. Try again later.")
+	case code == proto.ErrDayFull:
+		return "", fail("day_full", "The server has passed on all it can today. Try again tomorrow.")
 	case code == proto.ErrDeviceRemoved:
 		return "", accountRefusal(err)
 	case code == proto.ErrRemoved || code == proto.ErrLeft:
@@ -901,7 +915,7 @@ func (c *Client) download(ctx context.Context, f found, tell func(Progress)) (st
 	h := sha256.New()
 	for n := range proto.Pieces(f.a.Size) {
 		from := int64(n) * proto.PieceBytes
-		sealed, err := c.piece(ctx, f.ch, "GET", f.a.ID, n, nil, func(part int64) {
+		sealed, err := c.piece(ctx, f.ch, "GET", "/files/"+f.a.ID, n, nil, func(part int64) {
 			tell(Progress{Message: f.message, File: f.a.ref, Done: min(from+part, f.a.Size), Total: f.a.Size})
 		})
 		if err != nil {
@@ -934,11 +948,6 @@ func (c *Client) download(ctx context.Context, f found, tell func(Progress)) (st
 
 // saveCopy writes a copy into a folder someone chose, and never over anything.
 func saveCopy(path, dir, name string) (string, error) {
-	src, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer src.Close()
 	ext := filepath.Ext(name)
 	stem := strings.TrimSuffix(name, ext)
 	for n := 1; n < 10000; n++ {
@@ -946,19 +955,15 @@ func saveCopy(path, dir, name string) (string, error) {
 		if n > 1 {
 			to = filepath.Join(dir, fmt.Sprintf("%s %d%s", stem, n, ext))
 		}
-		dst, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+		err := copyFile(to, path)
 		if os.IsExist(err) {
 			continue
 		}
-		if err != nil {
-			return "", err
-		}
-		err = markDownloaded(to)
 		if err == nil {
-			_, err = io.Copy(dst, src)
+			err = os.Chmod(to, 0644)
 		}
-		if e := dst.Close(); err == nil {
-			err = e
+		if err == nil {
+			err = markDownloaded(to)
 		}
 		if err != nil {
 			os.Remove(to)

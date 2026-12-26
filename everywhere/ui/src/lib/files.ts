@@ -14,10 +14,17 @@ export function sizeText(n: number): string {
   return n === 0 ? 'Zero KB' : n === 1 ? '1 byte' : n < 1000 ? `${n} bytes` : n < 999.5e3 ? `${Math.round(n / 1e3)} KB` : n < 999.95e6 ? `${cut(n / 1e6, 1)} MB` : `${cut(n / 1e9, 2)} GB`
 }
 
+/** Its size, and where it comes from when that isn't the server. */
+export function aboutOf(f: Attachment, m: Message): string {
+  const size = sizeText(f.size)
+  if (!f.straight || m.local || (f.path && !m.from?.mine)) return size
+  return f.path ? `${size}, goes while Hilltop is open` : `${size}, straight from ${m.from?.mine ? 'where you sent it' : m.from?.name ?? 'them'}`
+}
+
 const kinds: [string[], string][] = [
   [['png', 'jpg', 'jpeg', 'gif', 'webp', 'heic', 'tif', 'tiff', 'psd', 'svg', 'bmp'], 'photo'],
   [['zip', 'gz', 'tgz', '7z', 'rar', 'xz', 'dmg', 'pkg'], 'zip'],
-  [['blend', 'stl', 'obj', 'fbx', 'glb', 'gltf', 'usdz', 'step', '3mf'], 'cube'],
+  [['blend', 'stl', 'obj', 'fbx', 'glb', 'gltf', 'usdz', 'step', '3mf', 'ply'], 'cube'],
   [['swift', 'go', 'py', 'js', 'ts', 'c', 'h', 'cpp', 'rs', 'rb', 'lua', 'gd', 'sh', 'json', 'html', 'css'], 'code'],
   [['csv', 'xlsx', 'numbers'], 'table'],
   [['pdf', 'txt', 'md', 'rtf', 'doc', 'docx', 'pages'], 'text'],

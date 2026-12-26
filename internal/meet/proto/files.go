@@ -18,8 +18,12 @@ const (
 	PieceBytes = 1 << 20
 	// PieceExtra is what sealing adds to a piece: a nonce and a tag.
 	PieceExtra = 12 + 16
-	// FileBytes is the largest file that can be sent.
+	// FileBytes is the largest file the server keeps. A larger one goes straight
+	// from whoever has it to whoever opens it, and the server only passes it on.
 	FileBytes = 100 << 20
+	// StraightBytes is the largest that goes straight. More than that is no file
+	// but someone making things up.
+	StraightBytes = 1 << 40
 	// MessageFiles is the most files one message carries.
 	MessageFiles = 30
 	// FileDays is how long the server keeps a file after it is sent.
@@ -35,7 +39,28 @@ const (
 	ErrFilesFull = "files_full"
 	// This chat holds as many files as one chat may.
 	ErrChatFilesFull = "chat_files_full"
+	// Nobody who has the file is connected.
+	ErrNobody = "nobody"
+	// No piece came or went for a while. Ask for it again.
+	ErrNotYet = "not_yet"
+	// The server has passed on as much as it may today.
+	ErrDayFull = "day_full"
 )
+
+// AskFile asks everyone in the chat for a file the server doesn't keep, from
+// piece Next on. Whoever has it takes the ask and gives the pieces, which are
+// sealed like any other file's.
+type AskFile struct {
+	File string `json:"file"`
+	Next int    `json:"next"`
+}
+
+// Ask is one that was made. Streams tell everyone in the chat.
+type Ask struct {
+	ID   string `json:"id"`
+	Chat string `json:"chat"`
+	AskFile
+}
 
 // BeginFile reserves room for a file. Size is the file's own size, before
 // sealing. Repeating it says how far an interrupted upload got.
@@ -56,8 +81,10 @@ type Health struct {
 	Hilltop  string `json:"hilltop"`
 	Protocol int    `json:"protocol"`
 	Files    int64  `json:"files,omitempty"`
-	Accounts int    `json:"accounts,omitempty"`
-	Email    bool   `json:"email,omitempty"`
+	// Straight means it passes on larger ones without keeping them.
+	Straight bool `json:"straight,omitempty"`
+	Accounts int  `json:"accounts,omitempty"`
+	Email    bool `json:"email,omitempty"`
 	// Push lists the push environments it can send to: production or sandbox.
 	Push []string `json:"push,omitempty"`
 }

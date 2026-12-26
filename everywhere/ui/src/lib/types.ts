@@ -14,6 +14,8 @@ export interface Attachment { id: string; name: string; type?: string; size: num
   path?: string
   /** The server has let go of it, and there is no copy here. */
   gone?: boolean
+  /** Too large for the server to keep. It comes from a computer that has it. */
+  straight?: boolean
 }
 /** How much of a file has gone or come. */
 export interface Progress { message: string; file: string; done: number; total: number }

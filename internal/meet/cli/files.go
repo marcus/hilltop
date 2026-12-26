@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,7 +17,7 @@ import (
 
 // moving is how long a command may take that carries files. Each piece has a
 // limit of its own, so this only ends one that would never finish.
-const moving = time.Hour
+const moving = 24 * time.Hour
 
 // what reads the message to send: its text, the paths of its files, and an optional ID.
 func what(a *args, stdin io.Reader) (text string, files []string, id string, err error) {
@@ -98,6 +99,8 @@ func said(w io.Writer, m *client.Message) {
 		fmt.Fprintln(w, "Waiting to send. It will go when the server can be reached, after any files you sent before it.")
 	case m.Pending:
 		fmt.Fprintln(w, "Waiting to send. It will go when the server can be reached.")
+	case slices.ContainsFunc(m.Files, func(f client.File) bool { return f.Straight }):
+		fmt.Fprintln(w, "Sent. A file over 100 MB goes straight from this computer when someone opens it, while Hilltop or `listen` runs here.")
 	case !m.InChat:
 		fmt.Fprintln(w, "Sent in the thread.")
 	case m.ReplyTo != nil:
@@ -120,6 +123,8 @@ func printFiles(w io.Writer, m client.Message) {
 			line += ", at " + one(f.Path)
 		case f.Gone:
 			line += ", no longer on the server"
+		case f.Straight:
+			line += ", straight from a computer that has it"
 		}
 		fmt.Fprintln(w, line)
 	}

@@ -549,11 +549,8 @@ func TestWhenThereIsNoRoom(t *testing.T) {
 func TestWhatCannotBeSent(t *testing.T) {
 	p := newPlace(t)
 	robin, _, chat := p.two()
-	huge := p.file("film.mov", nil)
-	os.Truncate(huge, proto.FileBytes+1)
 	good := p.file("a.txt", []byte("a"))
 	for _, x := range []struct{ path, code, says string }{
-		{huge, "too_large", "film.mov is 104.9 MB. Hilltop sends files up to 100 MB."},
 		{t.TempDir(), "folder", "is a folder. Compress it, then send that."},
 		{good + "x", "no_file", "Hilltop can’t read a.txtx."},
 		{"/dev/null", "no_file", "can’t read null"},

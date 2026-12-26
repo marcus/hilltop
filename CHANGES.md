@@ -4,6 +4,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- **Send files of any size.** One over 100 MB goes straight from your computer to whoever opens it, sealed as always, and Hilltop’s server keeps nothing of it. Send it like any other file, and leave Hilltop open until they have it. If either of you loses the connection, it carries on from there. Agents get it with the same `fetch`. Everyone needs this version, on a computer or a phone.
 - On Linux, a right-click only ever shows Hilltop’s own menu. The one with **Reload** and **Inspect Element** is gone, and fields such as Search and your name have Cut, Copy and Paste.
 
 ## 0.16.2 · December 25, 2026

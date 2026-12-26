@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { sizeText, symbolOf } from '../lib/files'
+  import { aboutOf, symbolOf } from '../lib/files'
   import { files } from '../lib/files.svelte'
   import type { Attachment, Message } from '../lib/types'
   import Glyph from './Glyph.svelte'
@@ -10,7 +10,7 @@
   let { file, message }: { file: Attachment; message: Message } = $props()
   const how = $derived(files.states.get(file.id)), done = $derived(files.saved.has(file.id))
   const gone = $derived(how?.kind === 'gone' ? how.why : file.gone ? `Ask ${message.from?.name ?? 'them'} to send it again.` : undefined), failed = $derived(how?.kind === 'failed' ? how.why : undefined)
-  const going = $derived(message.pending && !message.failed), detail = $derived(gone ?? failed ?? (done ? 'Saved to Downloads' : sizeText(file.size)))
+  const going = $derived(message.pending && !message.failed), detail = $derived(gone ?? failed ?? (done ? 'Saved to Downloads' : aboutOf(file, message)))
   // A file is known by its ending, so a long name gives way in the middle.
   const cut = $derived(file.name.length > 12 ? file.name.length - 8 : file.name.length)
 </script>

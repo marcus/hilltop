@@ -33,6 +33,8 @@ type Server struct {
 	Blobs                   Blobs
 	FilesSpace, DiskReserve int64
 	PieceTime               time.Duration
+	// TakeTime and MeetTime, for files passed straight on, default to theirs.
+	TakeTime, MeetTime time.Duration
 	// Mailer sends optional verification and password-reset emails. Nil disables
 	// email recovery cleanly.
 	Mailer Mailer
@@ -48,6 +50,7 @@ type Server struct {
 	hub        hub
 	transfers  transfers
 	pieces     gate
+	asks       asks
 	mailMu     sync.Mutex
 	mailClosed bool
 	mailWG     sync.WaitGroup
@@ -65,7 +68,7 @@ func New(store Store) (*Server, error) {
 	}
 	mailCtx, mailCancel := context.WithCancel(context.Background())
 	s := &Server{Store: store, Now: time.Now, epoch: epoch, rates: map[string]*rate{}, StreamsPerAddress: StreamsPerAddress, BodyTime: BodyTime,
-		Blobs: store.Blobs(), FilesSpace: FilesSpace, DiskReserve: DiskReserve, PieceTime: PieceTime,
+		Blobs: store.Blobs(), FilesSpace: FilesSpace, DiskReserve: DiskReserve, PieceTime: PieceTime, TakeTime: TakeTime, MeetTime: MeetTime,
 		mailSem: make(chan struct{}, MaxConcurrentResetEmails), mailCtx: mailCtx, mailCancel: mailCancel}
 	s.hub.chats, s.hub.accounts, s.hub.addresses = map[string]map[*listener]chatSub{}, map[string]map[*listener]string{}, map[string]int{}
 	return s, nil
@@ -76,7 +79,7 @@ func (s *Server) now() int64 { return s.Now().UnixMilli() }
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) {
-		h := proto.Health{Hilltop: "meeting-place", Protocol: 1, Accounts: 1, Email: s.Mailer != nil, Push: s.Push.Environments()}
+		h := proto.Health{Hilltop: "meeting-place", Protocol: 1, Accounts: 1, Email: s.Mailer != nil, Push: s.Push.Environments(), Straight: true}
 		if s.FilesSpace > 0 {
 			h.Files = FileBytes
 		}
@@ -128,6 +131,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/chats/{chat}/files", s.beginFile)
 	mux.HandleFunc("PUT /v1/chats/{chat}/files/{file}/{n}", s.putPiece)
 	mux.HandleFunc("GET /v1/chats/{chat}/files/{file}/{n}", s.getPiece)
+	mux.HandleFunc("POST /v1/chats/{chat}/asks", s.askFile)
+	mux.HandleFunc("POST /v1/chats/{chat}/asks/{ask}/take", s.takeAsk)
+	mux.HandleFunc("PUT /v1/chats/{chat}/asks/{ask}/{n}", s.givePiece)
+	mux.HandleFunc("GET /v1/chats/{chat}/asks/{ask}/{n}", s.getGiven)
 	mux.HandleFunc("POST /v1/stream", s.stream)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set(proto.EpochHeader, s.epoch)
@@ -190,13 +197,13 @@ func status(code string) int {
 		return http.StatusNotFound
 	case proto.ErrRemoved, proto.ErrLeft, proto.ErrForbidden, proto.ErrDeviceRemoved:
 		return http.StatusForbidden
-	case proto.ErrLinkUsed, proto.ErrLinkRevoked, proto.ErrLinkExpired, proto.ErrFileGone, proto.ErrPairingExpired, proto.ErrPairingUsed:
+	case proto.ErrLinkUsed, proto.ErrLinkRevoked, proto.ErrLinkExpired, proto.ErrFileGone, proto.ErrPairingExpired, proto.ErrPairingUsed, proto.ErrNobody:
 		return http.StatusGone
-	case proto.ErrConflict, proto.ErrRestored, proto.ErrUsernameTaken, proto.ErrStale, proto.ErrDevicesFull, proto.ErrEmailTaken:
+	case proto.ErrConflict, proto.ErrRestored, proto.ErrUsernameTaken, proto.ErrStale, proto.ErrDevicesFull, proto.ErrEmailTaken, proto.ErrNotYet:
 		return http.StatusConflict
 	case proto.ErrTooLarge, proto.ErrFull, proto.ErrFilesFull, proto.ErrChatFilesFull:
 		return http.StatusRequestEntityTooLarge
-	case proto.ErrLimited:
+	case proto.ErrLimited, proto.ErrDayFull:
 		return http.StatusTooManyRequests
 	case proto.ErrBadRequest, proto.ErrInvalidCode:
 		return http.StatusBadRequest
@@ -617,6 +624,15 @@ func (h *hub) notify(c Change) {
 	}
 }
 
+// ask tells everyone in the chat that someone wants a file.
+func (h *hub) ask(a proto.Ask) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for l := range h.chats[a.Chat] {
+		h.push(l, proto.StreamEvent{Asks: []proto.Ask{a}})
+	}
+}
+
 func (h *hub) notifyAccount(accountID string, ev proto.AccountChange) {
 	if accountID == "" {
 		return
@@ -785,6 +801,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 					break
 				}
 				out.Chats = append(out.Chats, more.Chats...)
+				out.Asks = append(out.Asks, more.Asks...)
 				if more.Account != nil {
 					if out.Account == nil {
 						out.Account = more.Account

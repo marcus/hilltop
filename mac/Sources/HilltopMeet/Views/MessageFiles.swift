@@ -194,7 +194,7 @@ private struct FileRow: View {
     private var name: String { type.isAccessibilitySize ? file.name.replacingOccurrences(of: ".", with: "\u{200B}.") : file.name }
     private var isLoading: Bool { if case .loading = state { return true }; return false }
     private var failed: String? { if case .failed(let why) = state { return why }; return nil }
-    private var detail: String { gone ?? failed ?? (store.files.saved.contains(file.id) ? "Saved to Downloads" : file.sizeText) }
+    private var detail: String { gone ?? failed ?? (store.files.saved.contains(file.id) ? "Saved to Downloads" : file.about(in: message)) }
 }
 
 /// Offscreen proofs have no pointer. This draws what one would bring out.

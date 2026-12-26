@@ -183,6 +183,7 @@ type StreamEvent struct {
 	Epoch   string         `json:"epoch,omitempty"`
 	Chats   []ChatChange   `json:"chats,omitempty"`
 	Account *AccountChange `json:"account,omitempty"`
+	Asks    []Ask          `json:"asks,omitempty"`
 }
 type ChatChange struct {
 	Chat string `json:"chat"`

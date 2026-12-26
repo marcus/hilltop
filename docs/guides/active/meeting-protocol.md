@@ -90,9 +90,11 @@ A reader checks every piece, the size and the hash before it keeps anything, and
 
 The server deletes a file 30 days after its post, and all of a chat's files with the chat. Files are not in snapshots, so after a restore they have gone too. Each of these reads as `file_gone`, which never means anything about the chat.
 
+**A file over 100 MB never goes to the server first.** Its message is posted at once, and `files` in the post leaves it out. A reader who wants it makes an ask. Every connected client in the chat hears of it, and one that has the file takes the ask and gives the pieces, sealed as above. The reader asks for several at a time and checks each one, then the hash. If pieces stop coming, make a new ask from the first one that is missing. An ask is forgotten a minute after anyone last wanted a piece. Nothing of it is written down.
+
 ## Operations
 
-A refusal is a non-200 answer `{"error":"<code>"}`. Codes: `not_found`, `removed`, `left`, `link_used`, `link_revoked`, `link_expired`, `forbidden`, `conflict`, `too_large`, `chat_full`, `rate_limited`, `bad_request`, `restored`, `file_gone`, `files_full`, `chat_files_full`, `device_removed`, `no_match`, `username_taken`, `stale`, `pairing_expired`, `pairing_used`, `devices_full`, `email_unavailable`, `email_taken`, `invalid_code`, `email_failed`.
+A refusal is a non-200 answer `{"error":"<code>"}`. Codes: `not_found`, `removed`, `left`, `link_used`, `link_revoked`, `link_expired`, `forbidden`, `conflict`, `too_large`, `chat_full`, `rate_limited`, `bad_request`, `restored`, `file_gone`, `files_full`, `chat_files_full`, `nobody`, `not_yet`, `day_full`, `device_removed`, `no_match`, `username_taken`, `stale`, `pairing_expired`, `pairing_used`, `devices_full`, `email_unavailable`, `email_taken`, `invalid_code`, `email_failed`.
 
 Any request about a chat from a caller with no seat in it gets the same `not_found`, whether or not the chat exists. A seat that left or was removed gets `left` or `removed`. A valid bearer token for a revoked device gets `403 device_removed`.
 
@@ -108,7 +110,11 @@ Any request about a chat from a caller with no seat in it gets the same `not_fou
 | `POST /v1/chats/{chat}/files` `{id, size}` | Starts an upload and returns `{next}`, the first piece the server needs. Repeating it finds where to carry on. `files_full` and `chat_files_full` mean there is no room. Messages still go. |
 | `PUT /v1/chats/{chat}/files/{file}/{n}` | Takes sealed piece `n` as raw bytes, in order. Returns `{next}`. |
 | `GET /v1/chats/{chat}/files/{file}/{n}` | Returns sealed piece `n` as raw bytes to a seat that may read the post. |
-| `GET /v1/health` | Returns `{hilltop, protocol, files?, accounts?, email?, push?}`. `files` is the largest file this server takes, in bytes. `accounts: 1` means the server supports accounts, devices, vault and QR pairing. `email: true` means email recovery is configured. `push` lists the [push](#push-notifications) environments this server can send to, such as `["production"]`. |
+| `POST /v1/chats/{chat}/asks` `{file, next}` | Asks everyone in the chat for a file the server doesn't keep, from piece `next` on. Returns `{id, chat, file, next}`, and streams get the same in `asks`. `day_full` means the server has passed on all it may today. |
+| `POST /v1/chats/{chat}/asks/{ask}/take` | The first seat to take an ask gives the file. The others get `conflict`. |
+| `PUT /v1/chats/{chat}/asks/{ask}/{n}` | Gives sealed piece `n`. It waits up to 25 seconds until the piece is wanted, then answers `not_yet`. Send several at once. |
+| `GET /v1/chats/{chat}/asks/{ask}/{n}` | Returns sealed piece `n` to the seat that asked. `nobody` means that no one took the ask within 10 seconds, and `not_yet` that nothing came for 25. |
+| `GET /v1/health` | Returns `{hilltop, protocol, files?, straight?, accounts?, email?, push?}`. `files` is the largest file this server takes, in bytes. `straight: true` means it passes larger ones on. `accounts: 1` means the server supports accounts, devices, vault and QR pairing. `email: true` means email recovery is configured. `push` lists the [push](#push-notifications) environments this server can send to, such as `["production"]`. |
 | `GET /v1/chats/{chat}/state` | Returns `{epoch, prev_epoch, base, head, rev, seat, seat_ver?, from, eldest, seats, links}`. |
 | `PUT /v1/chats/{chat}/seat` `{card?, marker?, on?}` | Replaces the caller's card or marker. When `on` is given and does not match the seat's `ver`, fails with `409 stale`. Returns `{ver}`. |
 | `PUT /v1/chats/{chat}/seats/{seat}/claim` `{sig}` | Signed by the seat's Ed25519 key (`hilltop/m1/claim`, chat, seat, account ID), attaches an existing single-device seat to the caller's account. Idempotent for the same account. |

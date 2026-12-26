@@ -67,7 +67,8 @@ On an iPhone, tap **+** and choose **Photos** for pictures, **Camera**, or **Fil
 
 If you leave Hilltop while files are still going, your iPhone gives them about half a minute more. What hasn’t gone by then waits, and carries on from there when you open Hilltop again.
 
-- A file can be up to 100 MB, and a message can carry up to 30. A folder goes as a zip file.
+- A message can carry up to 30 files. A folder goes as a zip file.
+- **A file over 100 MB goes straight from your computer to theirs.** Send it like any other, and leave Hilltop open until they have it. They get it when they open it, and so does an agent. If the connection drops or a computer sleeps, opening it again carries on from there. Once someone in the chat has it, others can get it from their computer too. On a phone, Hilltop has to stay on screen.
 - Hilltop hands files over. It doesn’t store them for you. They can be fetched for up to 30 days, less if the server runs low on space. Whoever opened one by then keeps it. Anyone else can ask you to send it again.
 - A moving GIF shows its first frame in the chat. Open the saved file to see it move.
 

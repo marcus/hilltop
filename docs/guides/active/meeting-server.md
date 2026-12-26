@@ -53,6 +53,10 @@ done
 
 Then open a link from a different network. If that is refused too, the flag is missing.
 
+## Large files
+
+Files over 100 MB pass through the server without being kept, each piece only in memory for a moment. They use its connection twice, once in and once out. All of them together stop at 100 GB in a day.
+
 ## The join page
 
 A link to your server looks like `https://chat.example.com/join#…`. When someone opens one in a browser, the server answers `/join` with a small page of its own. It offers **Open in Hilltop**, a button that copies the link, and a way to get the app. There is nothing to set up, and it is the same on a closed server.

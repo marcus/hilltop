@@ -358,7 +358,9 @@ process list.
   PROG send CHAT --from-json [--as AGENT] [--reply ID [--also-to-chat]]
 
 Send Markdown to a chat or thread. TEXT of - reads standard input.
-  --file PATH     Attach a file or picture (up to 100 MB; repeatable).
+  --file PATH     Attach a file or picture (repeatable). One over 100 MB goes
+                  straight from this computer to whoever opens it, while
+                  Hilltop or listen runs here.
   --id ID         Optional client-chosen message ID (32 hex digits). Sending the
                   same one again changes nothing and returns the message.
   --reply ID      Answer a message in its thread.
@@ -395,7 +397,10 @@ is dropped if that takes longer than 75 seconds.
 
 Download the files a message carries and print where they are. FILE is one
 file's number or name. A copy stays in the profile. --to puts another in a
-folder of yours, never over anything. The server keeps files for 30 days.
+folder of yours, never over anything. The server keeps files for 30 days. One
+over 100 MB ("straight" in JSON) comes from a computer that has it instead, so
+Hilltop has to run there. If nobody has it right now, the code is nobody. What
+had come of one that broke off is kept, and the next fetch carries on.
 --preview makes a fresh copy of a picture, safe to draw. --progress prints
 {"progress":{…}} lines first.`,
 	},

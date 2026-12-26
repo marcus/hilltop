@@ -16,6 +16,7 @@ import (
 
 	"github.com/marcus/hilltop/internal/meet/client"
 	"github.com/marcus/hilltop/internal/meet/picture"
+	"github.com/marcus/hilltop/internal/meet/proto"
 )
 
 // Marking up a picture. The screens know what a mark looks like, and draw it.
@@ -292,7 +293,7 @@ func (h *Hilltop) KeepMarks(f WaitingFile, marks string) Outcome {
 			if os.Mkdir(kept, 0700) != nil && !isFolder(kept) {
 				return Outcome{noRoom}
 			}
-			_, err := copyTo(half, filepath.Join(f.folder(), filepath.Base(f.Name)), largestFile+1, nil)
+			_, err := copyTo(half, filepath.Join(f.folder(), filepath.Base(f.Name)), nil)
 			if err == nil {
 				err = os.Rename(half, f.source())
 			}
@@ -353,7 +354,7 @@ func (h *Hilltop) DrawMarks(f WaitingFile, pieces []Piece) WaitingFile {
 	}
 	isJPEG, taken := info.Type == "image/jpeg", picture.Taken(original)
 	out, err := picture.Encode(img, isJPEG, taken)
-	if err == nil && !isJPEG && len(out) > largestFile {
+	if err == nil && !isJPEG && len(out) > proto.FileBytes { // so that the server keeps it
 		isJPEG = true
 		out, err = picture.Encode(img, isJPEG, taken)
 	}

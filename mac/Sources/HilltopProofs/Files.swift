@@ -53,7 +53,7 @@ import HilltopMeet
     let torn = art.appendingPathComponent("torn.png")
     try Data("torn".utf8).write(to: torn)
     let troubles = await store(Sample.troubles(corner: corner, other: three[0], damaged: Sample.Drawing(name: "torn.png", url: torn, width: 1200, height: 900)))
-    troubles.openRow("stuckfile")
-    try await shot(troubles, "6-troubles", NSSize(width: 980, height: 1180))
+    troubles.openRow("stuckfile"); troubles.openRow("away")
+    try await shot(troubles, "6-troubles", NSSize(width: 980, height: 1420))
     try await shot(troubles, "6-troubles-smallest", smallest)
 }

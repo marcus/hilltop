@@ -14,12 +14,21 @@ public struct Attachment: Codable, Identifiable, Equatable, Sendable {
     public var path: String?
     /// The server has let go of it, and there is no copy here.
     public var gone: Bool?
+    /// Too large for the server to keep. It comes from a computer that has it.
+    public var straight: Bool?
 
     public var isPicture: Bool { picture == true && shape.width > 0 && shape.height > 0 }
     var shape: CGSize { CGSize(width: width ?? 0, height: height ?? 0) }
     var sizeText: String { Self.sizeText(size) }
     /// The way the Finder writes it.
     static func sizeText(_ size: Int64) -> String { ByteCountFormatter.string(fromByteCount: size, countStyle: .file) }
+
+    /// Its size, and where it comes from when that isn't the server.
+    func about(in message: Message) -> String {
+        let mine = message.from?.mine == true
+        if straight != true || message.isPlaceholder || path != nil && !mine { return sizeText }
+        return path != nil ? "\(sizeText), goes while Hilltop is open" : "\(sizeText), straight from \(mine ? "where you sent it" : message.from?.name ?? "them")"
+    }
 
     /// Larger pictures wait until someone asks for them.
     static let loadsItself: Int64 = 20_000_000
@@ -36,7 +45,7 @@ public struct Attachment: Codable, Identifiable, Equatable, Sendable {
         }
         switch ending {
         case "zip", "gz", "tgz", "7z", "rar", "xz", "dmg", "pkg": return "doc.zipper"
-        case "blend", "stl", "obj", "fbx", "glb", "gltf", "usdz", "step", "3mf": return "cube"
+        case "blend", "stl", "obj", "fbx", "glb", "gltf", "usdz", "step", "3mf", "ply": return "cube"
         case "swift", "go", "py", "js", "ts", "c", "h", "cpp", "rs", "rb", "lua", "gd", "sh", "json", "html", "css": return "chevron.left.forwardslash.chevron.right"
         case "csv", "xlsx", "numbers": return "tablecells"
         case "pdf", "txt", "md", "rtf", "doc", "docx", "pages": return "doc.text"

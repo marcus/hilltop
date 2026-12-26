@@ -21,12 +21,6 @@ import (
 // quit and whatever happens to the original: <profile>/waiting/<id>/<name>.
 // The same rules as WaitingFile.swift.
 
-const (
-	largestFile = 100 << 20
-	// A folder this large isn't worth compressing to find out.
-	largestFolder = 1 << 30
-)
-
 // WaitingFile is a file in a message box, not sent yet.
 type WaitingFile struct {
 	ID     string `json:"id"`
@@ -113,24 +107,17 @@ func take(ctx context.Context, id, path string) (WaitingFile, error) {
 		}
 		f.Name = name + ".zip"
 		f.Path = filepath.Join(folder, f.Name)
-		if weight(ctx, path) > largestFolder {
-			return f, &Problem{"too_large", name + " is too large. Hilltop sends files up to 100 MB."}
-		}
 		f.Size, err = compress(ctx, f.Path, path, name)
 	case !about.Mode().IsRegular():
 		return f, unreadable
-	case about.Size() > largestFile:
-		return f, tooLarge(name, about.Size())
 	default:
 		f.Name = name
 		f.Path = filepath.Join(folder, f.Name)
-		f.Size, err = copyTo(f.Path, path, largestFile+1, ctx)
+		f.Size, err = copyTo(f.Path, path, ctx)
 	}
 	switch {
 	case ctx.Err() != nil:
 		return f, ctx.Err()
-	case f.Size > largestFile:
-		return f, tooLarge(f.Name, f.Size)
 	case errors.Is(err, errWriting):
 		return f, noRoom
 	case err != nil:
@@ -146,10 +133,6 @@ func take(ctx context.Context, id, path string) (WaitingFile, error) {
 }
 
 var noRoom = &Problem{"no_room_here", "Hilltop couldn’t make a copy of the file. Check that there’s room for it and try again."}
-
-func tooLarge(name string, size int64) *Problem {
-	return &Problem{"too_large", name + " is " + client.SizeText(size) + ". Hilltop sends files up to 100 MB."}
-}
 
 var errWriting = errors.New("couldn't write")
 
@@ -177,7 +160,7 @@ func (r reads) Read(p []byte) (int, error) {
 	return r.Reader.Read(p)
 }
 
-func copyTo(to, from string, most int64, ctx context.Context) (int64, error) {
+func copyTo(to, from string, ctx context.Context) (int64, error) {
 	src, err := os.Open(from)
 	if err != nil {
 		return 0, err
@@ -187,27 +170,11 @@ func copyTo(to, from string, most int64, ctx context.Context) (int64, error) {
 	if err != nil {
 		return 0, errWriting
 	}
-	n, err := io.Copy(writes{dst}, reads{io.LimitReader(src, most), ctx})
+	n, err := io.Copy(writes{dst}, reads{src, ctx})
 	if dst.Close() != nil && err == nil {
 		err = errWriting
 	}
 	return n, err
-}
-
-func weight(ctx context.Context, folder string) (total int64) {
-	filepath.WalkDir(folder, func(_ string, f fs.DirEntry, err error) error {
-		if err != nil || !f.Type().IsRegular() {
-			return ctx.Err()
-		}
-		if info, err := f.Info(); err == nil {
-			total += info.Size()
-		}
-		if total > largestFolder {
-			return fs.SkipAll
-		}
-		return ctx.Err()
-	})
-	return
 }
 
 // compress writes a zip with the folder in it. A link stays a link, so nothing

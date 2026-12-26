@@ -695,7 +695,9 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 		var ids []string
 		files, _ := b.files()
 		for _, a := range files {
-			ids = append(ids, a.ID)
+			if !a.straight() {
+				ids = append(ids, a.ID)
+			}
 		}
 		return c.in(ctx, ch, "POST", "/log", proto.PostRequest{ID: ref, Body: sealed, Files: ids, Silent: b.Kind == "react" || b.Kind == "edit"}, nil)
 	case opSeat:
