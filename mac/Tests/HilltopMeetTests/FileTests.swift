@@ -68,10 +68,7 @@ import XCTest
     }
 
     func testWhatCannotBeAdded() async throws {
-        let store = await ready(), large = try write("film.mov", Data())
-        let handle = try FileHandle(forWritingTo: large); try handle.truncate(atOffset: 100 << 20 + 1); try handle.close()
-        store.attach([.file(large)]); await store.attached()
-        XCTAssertEqual(store.problem, "film.mov is 104.9 MB. Hilltop sends files up to 100 MB.")
+        let store = await ready()
         store.attach([.file(folder.appendingPathComponent("nothing.txt"))]); await store.attached()
         XCTAssertEqual(store.problem, "Hilltop can’t read nothing.txt.")
         let small = try write("a.txt", Data("a".utf8))
@@ -79,6 +76,19 @@ import XCTest
         XCTAssertEqual(store.waiting(in: "kart").count, 30)
         XCTAssertEqual(store.problem, "Send up to 30 files at a time.")
         XCTAssertEqual(left(in: store).count, 30, "nothing is left of what was refused")
+    }
+
+    func testWhereALargeFileComesFrom() throws {
+        func about(_ from: String, _ file: String) throws -> String {
+            let message = try CommandSource.decoder().decode(Message.self, from: Data(#"{"id":"1","chat":"kart","pos":4,"at":1,"kind":"message","from":\#(from),"text":"","in_chat":true,"files":[{"id":"2","name":"chicken.ply","size":1200000000\#(file)}]}"#.utf8))
+            return message.files![0].about(in: message)
+        }
+        let max = #"{"seat":"a","name":"Max","label":"Max"}"#, me = #"{"seat":"b","name":"Sam","label":"Sam","mine":true}"#
+        XCTAssertEqual(try about(max, #","straight":true"#), "1.2 GB, straight from Max")
+        XCTAssertEqual(try about(max, #","straight":true,"path":"/x""#), "1.2 GB")
+        XCTAssertEqual(try about(me, #","straight":true,"path":"/x""#), "1.2 GB, goes while Hilltop is open")
+        XCTAssertEqual(try about(me, #","straight":true"#), "1.2 GB, straight from where you sent it")
+        XCTAssertEqual(try about(max, ""), "1.2 GB")
     }
 
     /// A folder, or a document that is secretly one, goes as a single compressed file.

@@ -57,9 +57,6 @@ public enum Incoming: Sendable {
 /// Takes copies of what someone adds. Slow disks and large folders happen here, away from the main thread.
 enum WaitingRoom {
     static let most = 30
-    static let largest: Int64 = 100 << 20
-    /// A folder this large isn't worth compressing to find out.
-    private static let largestFolder: Int64 = 1 << 30
     private static let largestPicture = 50_000_000
     /// The longest side of a picture that is made again. The share sheet has little memory for it.
     #if SHARING
@@ -127,7 +124,6 @@ enum WaitingRoom {
                 } else if !own { throw unreadable(file.name) }
             }
             file.size = Int64(try here.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
-            guard file.size <= largest else { throw tooLarge(file.name, file.size) }
             if let shape = shape(of: here) { file.width = shape.width; file.height = shape.height }
             return file
         } catch {
@@ -140,10 +136,8 @@ enum WaitingRoom {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let url = url.resolvingSymlinksInPath(), name = url.lastPathComponent
-        guard let about = try? url.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey, .fileSizeKey]), about.isDirectory == true || about.isRegularFile == true else { throw unreadable(name) }
+        guard let about = try? url.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey]), about.isDirectory == true || about.isRegularFile == true else { throw unreadable(name) }
         let isFolder = about.isDirectory == true
-        if isFolder, weight(of: url) > largestFolder { throw ChatProblem(code: "too_large", message: "\(name.printable()) is too large. Hilltop sends files up to 100 MB.") }
-        if let size = about.fileSize, !isFolder, size > largest { throw tooLarge(name, Int64(size)) }
         let target = isFolder ? name + ".zip" : name
         var problem: NSError?, failed: Error?
         // Compresses a folder, and waits for a file that is still in iCloud.
@@ -154,20 +148,7 @@ enum WaitingRoom {
         return target
     }
 
-    private static func weight(of folder: URL) -> Int64 {
-        var total: Int64 = 0
-        for case let url as URL in FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey]) ?? .init() {
-            total += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
-            if total > largestFolder { break }
-        }
-        return total
-    }
-
     private static func unreadable(_ name: String) -> ChatProblem { ChatProblem(code: "no_file", message: "Hilltop can’t read \(name.printable()).") }
-    private static func tooLarge(_ name: String, _ size: Int64) -> ChatProblem {
-        ChatProblem(code: "too_large", message: "\(name.printable()) is \(Attachment.sizeText(size)). Hilltop sends files up to 100 MB.")
-    }
-
     // MARK: Pictures. These are files you chose, opened by the system as anywhere else.
 
     /// The command marks what it fetches as downloaded, by Hilltop. Copies keep the mark.

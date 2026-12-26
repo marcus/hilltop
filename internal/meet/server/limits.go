@@ -72,6 +72,26 @@ const (
 	PiecesAtOncePerAddress = 32
 )
 
+// Files passed straight on. Nothing of them is kept, so only the connection is
+// used up.
+const (
+	// Everyone together, in a day. A stranger could otherwise run up a bill.
+	PassedBytesPerDay = 100 << 30
+	// Asks open at once, in all and from one address.
+	Asks           = 4096
+	AsksPerAddress = 32
+	// Pieces waiting for the other side at once, in all and from one address,
+	// at each end. One transfer has 8.
+	MeetingAtOnce           = 1024
+	MeetingAtOncePerAddress = 64
+	// How long an ask waits for someone who has the file.
+	TakeTime = 10 * time.Second
+	// How long one request waits for the other side. Shorter than a proxy does.
+	MeetTime = 25 * time.Second
+	// An ask nobody has come back to.
+	AskLife = time.Minute
+)
+
 // Accounts, devices, vault and QR pairing.
 const (
 	// One address registering accounts in bulk.

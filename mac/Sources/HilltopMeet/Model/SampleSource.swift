@@ -279,6 +279,7 @@ public actor SampleSource: ShareSource {
         if never.contains(file) { progress(0.4); try await Task.sleep(for: .seconds(3600)) }
         guard let url = shelf[file] else {
             let from = talk.values.joined().first { $0.id == message }?.from?.name ?? "them"
+            if file == "away" { throw ChatProblem(code: "nobody", message: "\(from) isn’t connected. Try again later.") }
             throw ChatProblem(code: "file_gone", message: "Ask \(from) to send it again.")
         }
         return url

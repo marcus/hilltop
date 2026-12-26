@@ -15,6 +15,7 @@ extension Sample {
                        thread: thread, inChat: thread == nil, pending: pending ? true : nil, failed: failed, files: files.isEmpty ? nil : files, summary: Message.summary(files))
     }
     private static func file(_ id: String, _ name: String, _ size: Int64, gone: Bool = false) -> Attachment { Attachment(id: id, name: name, size: size, gone: gone ? true : nil) }
+    private static func straight(_ id: String, _ name: String, _ size: Int64, here: Bool = false) -> Attachment { var f = file(id, name, size); f.straight = true; f.path = here ? "/sample/\(name)" : nil; return f }
     private static func picture(_ id: String, _ d: Drawing, size: Int64 = 482_113) -> Attachment {
         Attachment(id: id, name: d.name, type: "image/png", size: size, picture: true, width: d.width, height: d.height)
     }
@@ -86,6 +87,8 @@ extension Sample {
             said(1, "Robin", 38, "", [picture("stuck", corner), picture("large", other, size: 24_600_000)]),
             said(2, "Lee", 41, "", [picture("expired", other), picture("damaged", damaged)]),
             said(3, "Juniper", 42, "", [file("old", "laps-build-31.csv", 48_200, gone: true), file("stuckfile", "kart-wheels.blend", 12_400_000)]),
+            said(6, "Lee", 43, "", [straight("scan", "windmill-scan.ply", 1_240_000_000), straight("away", "whole-track.mov", 6_800_000_000)]),
+            said(7, "Sam", 44, "", [straight("ours", "kart-turntable.mov", 412_000_000, here: true)]),
             said(4, "Sam", 45, "Here’s the new corner.", [picture("mine", corner)], failed: "There’s no room for more files right now. Try again in a day or two."),
             said(5, "Sam", 46, "", [file("going", "skid-marks.zip", 64_000_000)], pending: true),
         ], ["mine": corner, "damaged": damaged], stalled: ["stuck", "stuckfile"])

@@ -63,10 +63,7 @@ func TestWhatWaitsIsACopyAndIsStillThereNextTime(t *testing.T) {
 
 func TestWhatCannotBeAdded(t *testing.T) {
 	h, from := shelf(t)
-	big := write(t, filepath.Join(from, "film.mov"), nil)
-	os.Truncate(big, largestFile+1)
 	for path, want := range map[string]string{
-		big:                                "film.mov is 104.9 MB. Hilltop sends files up to 100 MB.",
 		filepath.Join(from, "nothing.txt"): "Hilltop can’t read nothing.txt.",
 	} {
 		if f := h.TakeIn(id1, path); f.Problem == nil || f.Problem.Message != want {

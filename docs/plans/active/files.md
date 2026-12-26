@@ -21,9 +21,20 @@ Drag a file into the chat, paste it, or choose **+**. It goes with your message.
 ## Keeping it a meeting place
 
 - Only a seat in the chat can fetch a file, under the same history rule as messages. There are no public links. That is the main protection against using Hilltop to host files for strangers.
-- Limit the size of a file (about 100 MB to start), the total held for a chat and uploads by network address. Normal use never meets these. A full disk must not stop messages.
+- The server keeps files up to 100 MB. Larger ones [go straight](#larger-files-go-straight). Limit the total held for a chat and uploads by network address. Normal use never meets these. A full disk must not stop messages.
 - The server can't read files, so it can't scan them. What an operator can do about a report is delete a chat's files.
 - No folders, file library, versions, sync or shared editing.
+
+## Larger files go straight
+
+The maintainer asked for this on 26 December 2026, when a 3D scan was too large: the server shouldn't store more, and it should take no extra step.
+
+- **It is the same file in the same message.** Anything over 100 MB just isn't uploaded. Nobody chooses, types a code or approves.
+- **Whoever has it gives it.** When someone opens it, their Hilltop asks the chat. The sender's computer answers, or anyone's who already got it, if Hilltop or `listen` runs there. The server passes sealed pieces from one to the other and holds each only for that moment.
+- **Why through the server** and not from computer to computer: that fails between many homes and makes Windows and macOS ask about firewalls and the local network. Magic Wormhole needs a code to introduce two strangers, and here they already share a chat.
+- **It carries on.** What has come is kept when it breaks off.
+- **The sender's own copy goes after 30 days,** like any file. On a Mac's disk it takes no room until the original changes.
+- **One limit:** the server passes on 100 GB a day for everyone together, so that a stranger can't run up a bill.
 
 ## Safety
 

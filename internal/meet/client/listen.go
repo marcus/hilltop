@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/marcus/hilltop/internal/cryptokit"
@@ -97,6 +98,7 @@ type streamMsg struct {
 	online  bool
 	changes []proto.ChatChange
 	account *proto.AccountChange
+	asks    []proto.Ask
 }
 
 type seen struct {
@@ -383,6 +385,31 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		_ = c.wipeLocal(nil)
 		return out(Event{Type: "device_removed", Server: server})
 	}
+	// Files that go straight are given beside everything else too.
+	var giving atomic.Int32
+	startGiving := func(ask proto.Ask) {
+		if giving.Add(1) > 8 {
+			giving.Add(-1)
+			return // someone else may have it, or they ask again
+		}
+		curCtx := uctx
+		going.Add(1)
+		go func() {
+			defer going.Done()
+			defer giving.Add(-1)
+			c.give(curCtx, ask)
+		}()
+	}
+	var dropped time.Time
+	dropOld := func() {
+		if time.Since(dropped) < 24*time.Hour {
+			return
+		}
+		dropped = time.Now()
+		going.Add(1)
+		go func() { defer going.Done(); c.dropGiven() }()
+	}
+	dropOld()
 	startUploads := func() {
 		for _, u := range c.waitingUploads() {
 			ch, err := c.Store.Chat(u[0])
@@ -521,6 +548,9 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 					}
 				}
 			}
+			for _, ask := range m.asks {
+				startGiving(ask)
+			}
 			for _, ch := range m.changes {
 				if ch.Gone == proto.ErrDeviceRemoved {
 					if acc := c.loadAccount(); acc != nil && acc.HomeServer == m.server {
@@ -585,6 +615,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 			}
 		case <-tick.C:
 			startUploads()
+			dropOld()
 			worked := false
 			for id, r := range retry {
 				ch, err := c.Store.Chat(id)
@@ -771,7 +802,7 @@ func (c *Client) stream(ctx context.Context, server string, chats []proto.Stream
 					ev.Chats = []proto.ChatChange{}
 				}
 				if !ev.Ready {
-					send(streamMsg{online: true, changes: ev.Chats, account: ev.Account})
+					send(streamMsg{online: true, changes: ev.Chats, account: ev.Account, asks: ev.Asks})
 				} else if len(ev.Chats) > 0 {
 					send(streamMsg{online: true, changes: ev.Chats})
 				}

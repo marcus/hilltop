@@ -101,7 +101,7 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
  "picture":true,"width":1600,"height":1000,"path":"/…/corner.png","expires":1800214469460,"gone":false}
 ```
 
-`path` is the copy on this computer, once there is one. `expires` is when the server lets go of the file. `gone` means it has, and there is no copy here. `name` has been cleaned and is safe to show and to write.
+`path` is the copy on this computer, once there is one. `expires` is when the server lets go of the file. `gone` means it has, and there is no copy here. `straight` is true for a file over 100 MB, which the server never keeps, and left out otherwise. `name` has been cleaned and is safe to show and to write.
 
 **Link** (`invite`, `device-link`, `links`, `revoke`): `{"id","url","history","state","expires","made_by","mine","used_by","pending"}`. `url` is present only for an open link made on this installation. `history` is `now`, `all`, or `seat` (a 10-minute one-time link from `device-link` that opens your unclaimed seat on another device).
 
@@ -140,6 +140,8 @@ hilltop fetch "Tiny Kart" 3fa9c2d1 2 --to ~/Downloads
 If the server won’t take a file, `send` and `retry` exit 1 and still print the message. `failed` says why.
 
 `fetch` prints one path per line. The copy in the profile is read-only, stays after the server's is gone, and goes with `forget`. Both it and any copy made with `--to` are marked as downloaded on a Mac, so macOS checks them before they can run.
+
+A file over 100 MB goes straight between computers. Its message is sent at once, and the file goes when somebody fetches it, from any computer in the chat that has it and has `listen` running. The server passes it on and keeps none of it. If nobody who has it is connected, `fetch` exits 1 with the code `nobody`: try again later. If the connection breaks halfway, `fetch` waits two minutes for it to come back, and the next `fetch` carries on from where it stopped.
 
 An app draws a picture from `fetch CHAT MESSAGE FILE --preview small`, never from the file itself. The command decodes the picture in its own process, with limits, and writes a fresh copy holding nothing but pixels, at most 1,200 a side. A picture more than three times as long as it is wide is cut to that shape. `--preview large` is the whole picture, for a closer look. Both return `{"file","path","width","height","original"}`, where `original` is the file itself, for saving or opening. PNG, JPEG, GIF and WebP are pictures. Anything else is a file.
 

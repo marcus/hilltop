@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { rowsOf, single, sizeText, summaryOf, symbolOf } from '../src/lib/files.ts'
+import { aboutOf, rowsOf, single, sizeText, summaryOf, symbolOf } from '../src/lib/files.ts'
+import type { Message } from '../src/lib/types.ts'
 
 const f = (name: string, more = {}) => ({ id: name, name, size: 1, ...more })
 
@@ -17,4 +18,13 @@ test('what a file is', () => {
   assert.deepEqual([f('lap.MOV', { type: 'video/quicktime' }), f('laps.csv'), f('kart.blend'), f('drift.lua'), f('notes'), f('scan.heic'), f('.zip')].map(symbolOf), ['film', 'table', 'cube', 'code', 'file', 'photo', 'file'])
   const picture = { picture: true, width: 4, height: 3 }
   assert.deepEqual([summaryOf([f('a', picture)]), summaryOf([f('a.csv')]), summaryOf([f('a', picture), f('b', picture)]), summaryOf([f('a', picture), f('b')])], ['Picture', 'a.csv', '2 pictures', '2 files'])
+})
+
+test('where a large file comes from', () => {
+  const about = (mine: boolean, f: object) => aboutOf({ id: '1', name: 'chicken.ply', size: 1.2e9, ...f }, { from: { name: 'Max', mine } } as Message)
+  assert.equal(about(false, { straight: true }), '1.2 GB, straight from Max')
+  assert.equal(about(false, { straight: true, path: '/x' }), '1.2 GB')
+  assert.equal(about(true, { straight: true, path: '/x' }), '1.2 GB, goes while Hilltop is open')
+  assert.equal(about(true, { straight: true }), '1.2 GB, straight from where you sent it')
+  assert.equal(about(false, {}), '1.2 GB')
 })

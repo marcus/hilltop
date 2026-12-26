@@ -432,7 +432,7 @@ func (s *Server) putPiece(w http.ResponseWriter, r *http.Request) {
 		s.reply(w, nil, err)
 		return
 	}
-	if !s.pieces.enter(s.address(r)) {
+	if !s.pieces.enter(s.address(r), PiecesAtOnce, PiecesAtOncePerAddress) {
 		s.reply(w, nil, refuse(proto.ErrLimited))
 		return
 	}
@@ -641,10 +641,10 @@ type gate struct {
 	addresses map[string]int
 }
 
-func (g *gate) enter(address string) bool {
+func (g *gate) enter(address string, most, each int) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.open >= PiecesAtOnce || g.addresses[address] >= PiecesAtOncePerAddress {
+	if g.open >= most || g.addresses[address] >= each {
 		return false
 	}
 	if g.addresses == nil {

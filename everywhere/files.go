@@ -347,7 +347,7 @@ const fromElsewhere = ":Zone.Identifier"
 // handOut makes a copy, unless someone has signed out since the turn it was asked in.
 func (h *Hilltop) handOut(path string, turn int64) (string, error) {
 	return h.handOver(filepath.Base(path), turn, func(to string) error {
-		_, err := copyTo(to, path, 1<<62, nil)
+		_, err := copyTo(to, path, nil)
 		if mark, e := os.ReadFile(path + fromElsewhere); runtime.GOOS == "windows" && e == nil {
 			os.WriteFile(to+fromElsewhere, mark, 0600)
 		}
