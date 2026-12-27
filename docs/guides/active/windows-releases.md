@@ -23,10 +23,6 @@ Before step 3, a failure leaves nothing public. If it stops during step 3, run `
 
 **The version is the Mac's**, as [on Linux](linux-releases.md#release), with a fourth number when that one is already out for Windows.
 
-**The first release** also takes what the README and two guides say about Windows out of its comments. After that, edit those pages as usual, and tell people under **Next** in `CHANGES.md`. Before it, nothing there may name the PowerShell line: the next Mac release would put it on the website, which refuses it. These are the words:
-
-> **Hilltop is on Windows 10 and 11.** Open PowerShell and run `irm https://hilltop.opentangle.com/windows.ps1 | iex`, or download the installer from [hilltop.opentangle.com](https://hilltop.opentangle.com/#windows). It has everything the Mac app has, from marking up pictures to answering in a notification, and it updates itself. It brings the `hilltop` command for your agents.
-
 It needs `makensis` (`brew install makensis`), pnpm, Go, Python, `gh` signed in and the Mac's [settings](distribution.md#settings).
 
 ## Updates
@@ -53,7 +49,7 @@ There is one build, for x86-64. Windows 11 on ARM can run those too, and nobody 
 
 The installer isn't signed, because that costs money each month. Downloaded with a browser, it gets a warning in the browser and a second one from SmartScreen when it is opened. A file that PowerShell fetches doesn't carry the mark that causes them, so the one line on the website installs without a question. **Smart App Control**, which some new Windows 11 computers have on, blocks every unsigned program, however it came.
 
-- **[SignPath Foundation](https://signpath.org/)** signs open source programs for nothing. It asks for a project that is already released and used, so apply after the first release. The installer and both programs have to be signed, and each release approved by hand.
+- **[SignPath Foundation](https://signpath.org/)** signs open source programs for nothing. It asks for a project that is already released and used, and Hilltop is both since 26 December 2026. The installer and both programs have to be signed, and each release approved by hand.
 - **The Microsoft Store** would sign it too. The maintainer decided against it on 25 December 2026.
 
 ## Try it

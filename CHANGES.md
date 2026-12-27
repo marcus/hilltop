@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- **Hilltop is on Windows 10 and 11.** Open PowerShell and run `irm https://hilltop.opentangle.com/windows.ps1 | iex`, or download the installer from [hilltop.opentangle.com](https://hilltop.opentangle.com/#windows). It has everything the Mac app has, from marking up pictures to answering in a notification, and it updates itself. It brings the `hilltop` command for your agents.
+
 ## 0.16.3 · December 26, 2026
 
 - **Send files of any size.** One over 100 MB goes straight from your computer to whoever opens it, sealed as always, and Hilltop’s server keeps nothing of it. Send it like any other file, and leave Hilltop open until they have it. If either of you loses the connection, it carries on from there. Agents get it with the same `fetch`. Everyone needs this version, on a computer or a phone.
