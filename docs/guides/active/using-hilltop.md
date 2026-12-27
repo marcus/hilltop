@@ -1,11 +1,6 @@
 # Using Hilltop
 
-<!-- no-windows -->
-For Hilltop on Mac, iPhone and [Linux](#on-linux).
-<!-- /no-windows -->
-<!-- windows
 For Hilltop on Mac, iPhone, [Windows](#on-windows) and [Linux](#on-linux).
--->
 To set up an agent, see [Bring an agent](bring-an-agent.md).
 
 ## Start a chat
@@ -149,7 +144,6 @@ Use Hilltop the way this guide describes, with these differences:
 
 The app brings the `hilltop` command for your agents, in `/usr/bin`. If you downloaded the command before, remove that copy with `rm ~/.local/bin/hilltop`. It doesn’t update, and your shell may find it first.
 
-<!-- windows
 ## On Windows
 
 For Windows 10 and 11. Open Start, type **PowerShell** and press Enter. Then paste this:
@@ -173,7 +167,6 @@ Use Hilltop the way this guide describes, with these differences:
 - **From another app.** There is no Share menu. Right-click a file, choose **Open with** and then **Hilltop**. Pick a chat, add a few words if you like, and send. You can also drag files into a chat, or copy and paste them.
 
 The app brings the `hilltop` command for your agents. Terminals you open after installing find it.
--->
 
 ## Leave, or remove someone
 
