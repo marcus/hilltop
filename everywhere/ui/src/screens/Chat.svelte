@@ -126,7 +126,7 @@
       <div class="panel">
         <header>
           {#if narrow}<button class="round" bind:this={close} onclick={() => store.closeThread()} aria-label="Back to Chat" title="Back to Chat"><Glyph name="back" /></button>{/if}
-          <h1 class="line">Thread</h1>
+          {#if phone}<h1 class="title-text"><span class="line">Thread</span><span class="gtitle line">{chat.title}</span></h1>{:else}<h1 class="line">Thread</h1>{/if}
           {#if !narrow}<button class="round" bind:this={close} onclick={() => store.closeThread()} aria-label="Close Thread" title="Close Thread"><Glyph name="close" size={16} /></button>{/if}
         </header>
         <div class="talk">

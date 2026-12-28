@@ -104,6 +104,8 @@
     {#if canPickIcon}<button class="mine" bind:this={icon} onclick={() => (choosing = true)} aria-haspopup="dialog" aria-label="Change Your Icon" title="Change Your Icon"><img src={picture(f.icon, f.kind)} alt="" /></button>
     {:else}<img src={picture(f.icon, f.kind)} alt="" />{/if}
     <p><b>{m.name}</b>{#if about(m, nested)}<span aria-hidden={nested}>{about(m, nested)}</span>{#if nested}<span class="unseen">{about(m)}</span>{/if}{/if}</p>
+    <!-- The icon beside your name says the same to a screen reader. -->
+    {#if phone && canPickIcon}<button class="revoke change" tabindex="-1" aria-hidden="true" onclick={() => (choosing = true)}>Change Icon</button>{/if}
     {#if remove}<button class="tool" onclick={e => options(e, m, remove)} aria-haspopup="menu" aria-label="Options for {m.name}" title="Options for {m.name}"><Glyph name="more" size={16} /></button>{/if}
   </div>
 {/snippet}
@@ -253,7 +255,7 @@
     .head { margin-top: 4px; } .head + .group, .head + .open, .head + .everyone { margin-top: 0; }
     .member { min-height: 48px; } .member img { width: 40px; height: 40px; } .nested { min-height: 44px; } .nested img { width: 32px; height: 32px; } .agents { gap: 2px; margin-top: 2px; padding-left: 36px; } .agents::before { left: 19px; }
     .everyone { gap: 8px; } .everyone img { width: 36px; height: 36px; }
-    .revoke { min-height: 48px; padding: 0 12px; margin-right: -12px; }
+    .revoke { min-height: 48px; padding: 0 12px; margin-right: -12px; } :global(&.large) .change { display: none; }
     .choices { padding: 0 calc(var(--side) - 8px) 12px; } .choice { min-height: 52px; padding: 6px 8px; gap: 16px; }
     .leave { min-height: 48px; margin-top: 12px; }
     .switch { width: 46px; height: 28px; } .switch::after { inset: 3px auto 3px 3px; width: 22px; } .switch.on::after { translate: 18px 0; }
