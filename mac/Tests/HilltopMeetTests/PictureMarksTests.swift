@@ -242,8 +242,9 @@ import XCTest
         store.attach([.file(try picture("photo.jpg", .jpeg))]); await store.attached()
         let editor = try await open(0, in: store)
         number(editor, 60, 60); number(editor, 300, 200)
-        // Quit in the middle of it.
+        // Quit in the middle of it. A real quit ends the drawing too, but here it would go on in the folder the next one draws in.
         store.stop()
+        for file in store.waiting(in: "kart") { await store.files.drawing[file.id]?.value }
         let again = await ready()
         XCTAssertEqual(again.keep.drafts["kart"], "1. \n2. ")
         let after = try await open(0, in: again)

@@ -1035,8 +1035,8 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 	err = c.Store.Update(func(tx *sql.Tx) error {
 		var oldEpoch, oldState string
 		var oldCursor, oldChanged int64
-		if tx.QueryRow(`SELECT epoch, state, cursor, changed FROM chats WHERE id=?`, ch.ID).Scan(&oldEpoch, &oldState, &oldCursor, &oldChanged) == nil {
-			ch.Changed = oldChanged + 1 // it only goes up, so an app knows this is the newer one
+		if tx.QueryRow(`SELECT epoch, state, cursor, (SELECT SUM(changed) FROM chats WHERE id=?1 OR grp=?1) FROM chats WHERE id=?1`, ch.ID).Scan(&oldEpoch, &oldState, &oldCursor, &oldChanged) == nil {
+			ch.Changed = oldChanged + 1 // it only goes up, a group's sum too, so an app knows this is the newer one
 			if oldState == Lost {
 				// Keep the old epoch and position so the next sync gives the
 				// server back what it forgot.

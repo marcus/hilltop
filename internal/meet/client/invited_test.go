@@ -50,7 +50,7 @@ func TestAcceptAgainAfterALostAnswer(t *testing.T) {
 		}
 		return res, err
 	})
-	if _, err := phone.Accept(ctx, id, "", ""); code(err) != "offline" {
+	if _, err := phone.Accept(ctx, id, "", ""); code(err) != "offline" || strings.Contains(err.Error(), "link") {
 		t.Fatalf("the answer that got lost: %v", err)
 	}
 	undo()

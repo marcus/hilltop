@@ -335,6 +335,8 @@ func (c *Client) Accept(ctx context.Context, id, name, icon string) (*ChatView, 
 			return nil, errNoInvitation
 		case "already_here":
 			c.forgetInvitation(i.ID)
+		case "offline":
+			return nil, fail("offline", "Hilltop could not reach the server. Check your connection and try again. The invitation is still good.")
 		}
 	}
 	if err != nil {
