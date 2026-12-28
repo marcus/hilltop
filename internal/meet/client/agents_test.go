@@ -215,7 +215,10 @@ func TestBringAnAgentFromAnotherDevice(t *testing.T) {
 	if w := there.next(5 * time.Second); w == nil || w.Chat != empty || texts(w.Messages) != "@Scout are you up?" {
 		t.Fatalf("the Mac's Scout woke for %+v", w)
 	}
-	eventually(t, "Scout is there", func() bool { phone.Sync(ctx, ""); return !strings.Contains(who(phone, empty), "waits") })
+	eventually(t, "Scout is there", func() bool {
+		phone.Sync(ctx, "")
+		return strings.Contains(listed(phone), `Scout on "Mac" here=false in 2`)
+	})
 	must(phone.Send(ctx, empty, "", "@Scout and now?", ""))
 	if w := there.next(5 * time.Second); w == nil {
 		t.Fatal("the Mac's Scout slept on")
