@@ -485,3 +485,21 @@ func TestAListenerHearsOfGroups(t *testing.T) {
 	sam.Leave(ctx, sound)
 	next("the end of it", func(g *GroupView) bool { return g.State == Gone && g.ID == groupID(general) })
 }
+
+func TestAGroupYouComeBackToIsTheNewerOne(t *testing.T) {
+	p := newPlace(t)
+	general, all := p.meet("Robin", "Sam")
+	robin, sam := all[0], all[1]
+	for _, title := range []string{"Sound", "Ideas"} {
+		must(robin.StartIn(ctx, general, Starting{Title: title, Unlisted: title == "Ideas", With: []string{"Sam"}}))
+	}
+	sam.Sync(ctx, "")
+	in := must(sam.Groups())[0]
+	must(sam.Leave(ctx, groupID(general)))
+	left := must(sam.Groups())[0]
+	must(sam.Join(ctx, p.invite(robin, general, ""), "", "", ""))
+	back := must(sam.Groups())[0]
+	if in.Changed >= left.Changed || left.Changed >= back.Changed {
+		t.Errorf("in %d, left %d, back %d", in.Changed, left.Changed, back.Changed)
+	}
+}
