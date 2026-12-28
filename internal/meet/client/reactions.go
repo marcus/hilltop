@@ -29,12 +29,12 @@ const (
 )
 
 // silentKinds are the entries that only say something about a message: a reaction
-// to it, or its new words.
-const silentKinds = `('react','edit')`
+// to it, its new words, or that it is deleted.
+const silentKinds = `('react','edit','delete')`
 
 // quietSQL leaves those out, wherever an entry of any kind counts as something
-// that happened.
-const quietSQL = `AND kind NOT IN ` + silentKinds + ` `
+// that happened, and deleted messages that nobody answered.
+const quietSQL = `AND kind NOT IN ` + silentKinds + ` AND (kind<>'deleted' OR EXISTS (SELECT 1 FROM entries d WHERE d.chat=entries.chat AND d.thread=entries.id AND d.id<>entries.id AND d.kind='message')) `
 
 // Reaction is one emoji on a message and who put it there, the first of them
 // first. Mine is true when the member asking is one of them.
@@ -180,7 +180,7 @@ func (c *Client) React(ctx context.Context, ref, as, message, emoji string, remo
 // the message as it is now. what makes the entry, or none when there is nothing
 // to say.
 func (c *Client) say(ctx context.Context, ref, as, message string, what func(tx *sql.Tx, ch *chatRow, who, id string) (*Body, error)) (*Message, error) {
-	ch, err := c.active(ref)
+	ch, err := c.writable(ctx, ref, as)
 	if err != nil {
 		return nil, err
 	}
@@ -206,6 +206,10 @@ func (c *Client) say(ctx context.Context, ref, as, message string, what func(tx 
 		if !strings.HasPrefix(id, strings.ToLower(message)) {
 			// The first message of a thread is not here, and a reply stands in for
 			// it. That one was not meant.
+			return errNoMessage
+		}
+		var kind string
+		if tx.QueryRow(`SELECT kind FROM entries WHERE chat=? AND id=?`, ch.ID, id).Scan(&kind); kind == deletedKind {
 			return errNoMessage
 		}
 		b, err := what(tx, ch, who, id)
@@ -292,7 +296,7 @@ func (c *Client) reactedSince(chat string, pos int64, was map[string]string) (me
 	err = c.Store.View(func(tx *sql.Tx) error {
 		// Each kind has an index of its own.
 		const since = `SELECT id, reply_to, pos, rowid FROM entries WHERE chat=?1 AND failed='' AND (pos IS NULL OR pos>?2) AND kind=`
-		rows, err := tx.Query(`SELECT id, reply_to, pos IS NULL FROM (`+since+`'react' UNION ALL `+since+`'edit') ORDER BY pos IS NULL, pos, rowid`, chat, pos)
+		rows, err := tx.Query(`SELECT id, reply_to, pos IS NULL FROM (`+since+`'react' UNION ALL `+since+`'edit' UNION ALL `+since+`'delete') ORDER BY pos IS NULL, pos, rowid`, chat, pos)
 		if err != nil {
 			return err
 		}

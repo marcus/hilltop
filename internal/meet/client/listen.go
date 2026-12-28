@@ -25,6 +25,7 @@ import (
 //	message         an entry arrived or was sent
 //	reacted         the reactions to a message or its words changed; Message is all of it as it is now
 //	changed         something else about a chat changed; View is its new summary
+//	group           a group or something in it changed; Group is how it is now
 //	connection      a server became reachable or unreachable
 //	wake            an agent or the person should look at a chat (only with
 //	                ListenOptions.As or Me)
@@ -34,13 +35,14 @@ import (
 //	pairing         another device requested QR pairing approval
 //	devices_changed the account's active device list changed
 type Event struct {
-	Type    string    `json:"type"`
-	Chat    string    `json:"chat,omitempty"`
-	Message *Message  `json:"message,omitempty"`
-	View    *ChatView `json:"view,omitempty"`
-	Server  string    `json:"server,omitempty"`
-	Online  *bool     `json:"online,omitempty"`
-	Wake    *Wake     `json:"wake,omitempty"`
+	Type    string     `json:"type"`
+	Chat    string     `json:"chat,omitempty"`
+	Message *Message   `json:"message,omitempty"`
+	View    *ChatView  `json:"view,omitempty"`
+	Group   *GroupView `json:"group,omitempty"`
+	Server  string     `json:"server,omitempty"`
+	Online  *bool      `json:"online,omitempty"`
+	Wake    *Wake      `json:"wake,omitempty"`
 
 	Progress   *Progress `json:"progress,omitempty"`
 	PairingID  string    `json:"pairing_id,omitempty"`
@@ -53,6 +55,7 @@ type Wake struct {
 	Chat     string    `json:"chat,omitempty"`
 	Agent    string    `json:"agent,omitempty"`
 	Title    string    `json:"title"`
+	Group    string    `json:"group_title,omitempty"`
 	Reason   string    `json:"reason"` // joined, mention, reply, thread or message
 	Messages []Message `json:"messages"`
 	// Context carries a few preceding messages from the same chat or thread.
@@ -125,6 +128,10 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 			return err
 		}
 		emitted[ch.ID] = seen{ch.Cursor, ch.Changed, waiting}
+	}
+	groups := toldGroups{}
+	if _, err := c.changedGroups(groups, nil); err != nil {
+		return err
 	}
 	if opt.As != "" {
 		found := false
@@ -308,6 +315,18 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 				}
 			}
 		}
+		if opt.WakesOnly {
+			return nil
+		}
+		changed, err := c.changedGroups(groups, online)
+		if err != nil {
+			return err
+		}
+		for i := range changed {
+			if err := out(Event{Type: "group", Group: &changed[i]}); err != nil {
+				return err
+			}
+		}
 		return nil
 	}
 
@@ -378,6 +397,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		clear(resend)
 		clear(retry)
 		clear(emitted)
+		clear(groups)
 		rotRetry = again{}
 		pushRetry, reading = again{}, readWatch{}
 		lastDevicesRev = 0
@@ -568,6 +588,9 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 				c.Store.View(func(tx *sql.Tx) error {
 					return tx.QueryRow(`SELECT (SELECT COUNT(*) FROM outbox WHERE chat=?1) + (SELECT COUNT(*) FROM uploads WHERE chat=?1 AND state='sent')`, ch.Chat).Scan(&queued)
 				})
+				if ch.Chats != 0 && ch.Chats != local.GroupRev {
+					ch.Rev = -1 // the state says which chats there are now
+				}
 				if ch.Gone != "" || ch.Head > local.Cursor || ch.Rev != local.Rev || queued > 0 || local.Epoch != c.epoch(m.server) || (local.Person == "" && c.loadAccount() != nil) {
 					if try(ch.Chat, ch.Rev) {
 						if err := wipeRemoved(m.server); err != nil {
@@ -881,7 +904,7 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 					name:   name,
 					token:  token,
 					joined: true,
-					wake:   &Wake{Chat: ch.ID, Agent: name, Title: r.displayTitle(), Reason: "joined", Messages: []Message{}, Context: ctxMsgs, Next: next, AgentsPaused: pauses.latest().On},
+					wake:   &Wake{Chat: ch.ID, Agent: name, Title: r.displayTitle(), Group: r.groupTitle(tx), Reason: "joined", Messages: []Message{}, Context: ctxMsgs, Next: next, AgentsPaused: pauses.latest().On},
 				}
 			}
 			return nil
@@ -922,6 +945,9 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 				if m.Seat == ch.Seat && m.Agent == name {
 					why = "mention"
 				}
+			}
+			if name == "" && b.Everyone {
+				why = "mention"
 			}
 			if why == "message" && b.ReplyTo != "" {
 				if tx.QueryRow(`SELECT COUNT(*) FROM entries WHERE chat=? AND id=? AND seat=? AND agent=?`, ch.ID, b.ReplyTo, ch.Seat, name).Scan(&n); n > 0 {
@@ -980,7 +1006,7 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 1 {
-			w := &Wake{Chat: ch.ID, Agent: name, Title: r.displayTitle(), Reason: reason, Messages: hits, Next: next, AgentsPaused: pauses.latest().On}
+			w := &Wake{Chat: ch.ID, Agent: name, Title: r.displayTitle(), Group: r.groupTitle(tx), Reason: reason, Messages: hits, Next: next, AgentsPaused: pauses.latest().On}
 			if where.thread != where.id {
 				w.Thread = where.thread
 			}

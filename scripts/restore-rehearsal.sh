@@ -81,7 +81,7 @@ as sam bring "$CHAT" --agent Scout > /dev/null
 # itself and ends with this script.
 "$BIN" --profile "$WORK/sam" listen --as Scout --wakes --wake-delay 300ms > "$WORK/wakes" 2>&1 &
 PIDS+=("$!")
-wait_for "$WORK/wakes" '"reason":"joined"'
+wait_for "$WORK/wakes" '"type":"ready"'
 as robin send "$CHAT" "one" > /dev/null
 as sam send "$CHAT" "two" > /dev/null
 as lee send "$CHAT" "three" > /dev/null

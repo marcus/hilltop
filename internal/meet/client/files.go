@@ -524,21 +524,27 @@ func fileRefusal(err error) (problem string, again error) {
 // takesFiles asks a server how large a file it takes, and whether it passes
 // larger ones on. One from before files takes none.
 func (c *Client) takesFiles(ctx context.Context, server string) (limit int64, straight bool, err error) {
+	h, err := c.health(ctx, server)
+	return h.Files, h.Straight, err
+}
+
+// health asks a server what it can do.
+func (c *Client) health(ctx context.Context, server string) (h proto.Health, err error) {
 	c.mu.Lock()
 	h, known := c.takes[server]
 	c.mu.Unlock()
 	if known {
-		return h.Files, h.Straight, nil
+		return h, nil
 	}
 	if err := c.call(ctx, "GET", server, "/v1/health", "", nil, &h); err != nil {
-		return 0, false, errOffline
+		return proto.Health{}, errOffline
 	}
-	if h.Files > 0 && h.Straight { // otherwise look again next time, as it may be updated
+	if h.Files > 0 && h.Straight && h.Groups > 0 { // otherwise look again next time, as it may be updated
 		c.mu.Lock()
 		c.takes[server] = h
 		c.mu.Unlock()
 	}
-	return h.Files, h.Straight, nil
+	return h, nil
 }
 
 // pieceTime is how long one piece may take each way.

@@ -237,7 +237,7 @@ export function words(text: string, names: string[] = []): Span[] {
   const spans = inline(text)
   for (let i = 0; i < spans.length; i++) {
     const s = spans[i]!
-    if (!s.link) { out.push(...mentions(s, names, spans[i - 1]?.text.at(-1), spans[i + 1]?.text[0])); continue }
+    if (!s.link) { out.push(...mentions(s, names, spans[i - 1]?.code ? undefined : spans[i - 1]?.text.at(-1), spans[i + 1]?.code ? undefined : spans[i + 1]?.text[0])); continue }
     const from = i
     while (spans[i + 1]?.link === s.link) i++
     const part = spans.slice(from, i + 1), said = part.map(p => p.text).join('')

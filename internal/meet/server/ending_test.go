@@ -52,9 +52,11 @@ func (w *world) snapshot(dir string) (restore func()) {
 			w.t.Fatal(err)
 		}
 		w.t.Cleanup(func() { db.Close() })
+		now := w.s.Now
 		if w.s, err = New(db); err != nil {
 			w.t.Fatal(err)
 		}
+		w.s.Now = now
 		h := httptest.NewServer(w.s.Handler())
 		w.t.Cleanup(h.Close)
 		w.url = h.URL
@@ -359,7 +361,7 @@ func TestARemovalGivenBackCanEndTheChat(t *testing.T) {
 	}
 	sig, _ := proto.SignEnd(guest.private, guest.chat, guest.id, robin.id)
 	removal := proto.Entry{ID: cryptokit.ID(), Kind: proto.Removed, Seat: robin.id, By: guest.id, At: 1, Sig: sig}
-	c, err := w.s.Store.Replay(guest.chat, guest.cred, []proto.Entry{removal}, 1)
+	c, err := w.s.Store.Replay(guest.chat, guest.cred, proto.ReplayRequest{Entries: []proto.Entry{removal}}, 1)
 	if err != nil || !c.Deleted { // its files go with it
 		t.Errorf("the chat is over: %v %v", c.Deleted, err)
 	}

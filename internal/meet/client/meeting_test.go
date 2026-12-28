@@ -1336,6 +1336,25 @@ func TestAMentionFindsSomeoneWhoJustJoined(t *testing.T) {
 	}
 }
 
+// A name counts where the apps show it as one: not in an address, and not in code.
+func TestWhatIsAMention(t *testing.T) {
+	p := newPlace(t)
+	robin := p.person("Robin")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(robin.Bring(ctx, chat, "Wren", ""))
+	for text, want := range map[string]bool{
+		"@Wren hi": true, "Hi @wren.": true, "(@Wren)": true, "**@Wren**": true, "Robin/@Wren": true, "One\n@Wren": true, "é @Wren": true,
+		"sam@wren.example": false, "7@Wren": false, "é@Wren": false, "@Wrens": false,
+		"Use `@wren/tools`": false, "`` a ` @Wren ``": false, "`one\n@Wren`": false, "> `one\n> @Wren`": false,
+		"`a` @Wren `b`": true, "`a`@Wren": true, "Not closed ` @Wren": true, "\\`@Wren\\`": true, "`one\n\n@Wren`": true, "- `one\n- @Wren`": true, "# `one\n@Wren`": true,
+		"```\n@Wren\n```": false, "```sh\nnpm i @wren/tools\n```\n@Wren": true, "````\n```\n@Wren\n````": false, "```\nnever closed\n@Wren": false, "```@Wren```": false, "Like ``` this\n@Wren": true,
+	} {
+		if m := must(robin.Send(ctx, chat, "", text, "")); (len(m.Mentions) == 1) != want {
+			t.Errorf("%q: %+v", text, m.Mentions)
+		}
+	}
+}
+
 func TestChatNamedAfterItsMembers(t *testing.T) {
 	p := newPlace(t)
 	robin, sam := p.person("Robin"), p.person("Sam")

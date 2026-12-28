@@ -153,16 +153,30 @@ func (c *Client) Sync(ctx context.Context, chat string) (offline bool) {
 
 // end records that this seat's place is over and drops what was waiting.
 func (c *Client) end(chat, state string) error {
-	return c.Store.Update(func(tx *sql.Tx) error {
-		tx.Exec(`DELETE FROM outbox WHERE chat=?`, chat)
-		tx.Exec(`DELETE FROM uploads WHERE chat=?`, chat)
-		if _, err := tx.Exec(dropReactions, chat); err != nil {
+	return c.Store.Update(func(tx *sql.Tx) error { return endTx(tx, chat, state) })
+}
+
+// endTx is end, and with a group's first chat the others end too.
+func endTx(tx *sql.Tx, chat, state string) error {
+	ids, err := idsOf(tx, `SELECT id FROM chats WHERE id=?1 OR (grp=?1 AND state IN ('active','leaving'))`, chat)
+	if err != nil {
+		return err
+	}
+	tx.Exec(`UPDATE chats SET group_rev=? WHERE id=? AND `+firstSQL, overAsGroup, chat) // before nothing shows that it was one
+	tx.Exec(`DELETE FROM around WHERE grp=?`, chat)
+	tx.Exec(`UPDATE chats SET changed=changed+1 WHERE id=(SELECT grp FROM chats WHERE id=?)`, chat)
+	for _, id := range ids {
+		tx.Exec(`DELETE FROM outbox WHERE chat=?`, id)
+		tx.Exec(`DELETE FROM uploads WHERE chat=?`, id)
+		if _, err := tx.Exec(dropReactions, id); err != nil {
 			return err
 		}
-		tx.Exec(`UPDATE links SET state='revoked', secret=NULL WHERE chat=? AND state='open'`, chat)
-		_, err := tx.Exec(`UPDATE chats SET state=?, changed=changed+1 WHERE id=?`, state, chat)
-		return err
-	})
+		tx.Exec(`UPDATE links SET state='revoked', secret=NULL WHERE chat=? AND state='open'`, id)
+		if _, err := tx.Exec(`UPDATE chats SET state=?, changed=changed+1 WHERE id=?`, state, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // refused handles a chat-level refusal and reports whether it was one.
@@ -253,6 +267,18 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 	c.Store.View(func(tx *sql.Tx) error {
 		return tx.QueryRow(`SELECT COUNT(*) FROM outbox WHERE chat=? AND op=?`, id, opCreate).Scan(&pendingCreate)
 	})
+	// Who is in a group comes before who is in its chats, and what a restored
+	// server forgot of it too.
+	if ch.Group != "" {
+		if first, err := c.Store.Chat(ch.Group); err == nil && first.Epoch != c.epoch(ch.Server) {
+			if err := c.syncChat(ctx, first.ID, -1); err != nil {
+				return err
+			}
+			if ch, err = c.Store.Chat(id); err != nil || (ch.State != Active && ch.State != Leaving) {
+				return err
+			}
+		}
+	}
 	recovering, base := false, int64(0)
 	if now := c.epoch(ch.Server); ch.Epoch == "" || pendingCreate > 0 {
 		ch.Epoch = now
@@ -325,10 +351,21 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 			}
 			return err
 		}
+		if ch.Group != "" && !st.In {
+			return c.end(ch.ID, notIn(ch, &st))
+		}
 		if err := c.applyState(ch, &st); err != nil {
 			return err
 		}
 		news = true
+		if ch, err = c.Store.Chat(id); err != nil {
+			return err
+		}
+		if ch.Group == "" && st.Chats != ch.GroupRev {
+			if err := c.syncGroup(ctx, id); err != nil {
+				return err
+			}
+		}
 	}
 	if news {
 		if err := c.passPauseOn(ch); err != nil {
@@ -372,7 +409,7 @@ func (c *Client) apply(ch *chatRow, entries []proto.Entry) error {
 			r.b, r.kind = openBody(ch, e)
 			plain, _ := json.Marshal(r.b)
 			r.body = string(plain)
-		} else if (e.Kind == proto.Left && !proto.EndSigned(e.Sig, ch.ID, e.Seat, e.Seat)) || (e.Kind == proto.Removed && !proto.EndSigned(e.Sig, ch.ID, e.By, e.Seat)) {
+		} else if !ch.vouched(e) {
 			r.kind = "unverified"
 		}
 		r.wire, _ = json.Marshal(e)
@@ -401,6 +438,9 @@ func (c *Client) apply(ch *chatRow, entries []proto.Entry) error {
 				})
 			}
 			cursor = r.e.Pos
+		}
+		if err := takeDeleted(tx, ch.ID); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(`UPDATE chats SET cursor=?, changed=changed+1 WHERE id=?`, cursor, ch.ID); err != nil {
 			return err
@@ -446,6 +486,12 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 		if st.Rev >= rev && st.SeatVer >= seatVer && (epoch == "" || st.Epoch == epoch) {
 			for _, s := range seats {
 				var rc Card
+				if s.ID == ch.Seat && s.Card == nil && cardDirty == 0 && ch.Group != "" {
+					// Someone put this seat here. Now it says who sits there.
+					if err := enqueueCardSeat(tx, ch.ID); err != nil {
+						return err
+					}
+				}
 				if s.ID == ch.Seat && s.card != "" && json.Unmarshal([]byte(s.card), &rc) == nil {
 					if err := c.settlePersonTx(tx, ch.ID, ch.Seat, &rc); err != nil {
 						return err
@@ -491,10 +537,10 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 			if err := hearReplying(tx, ch.ID, s.ID, openedMarks([]byte(s.marker)), c.now()); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(`INSERT INTO members(chat, seat, card, marker, invited_by, joined, state) VALUES(?,?,?,?,?,?,?)
+			if _, err := tx.Exec(`INSERT INTO members(chat, seat, card, marker, invited_by, joined, state, place) VALUES(?,?,?,?,?,?,?,?)
 				ON CONFLICT(chat, seat) DO UPDATE SET card=CASE WHEN excluded.card='' THEN members.card ELSE excluded.card END,
-				marker=excluded.marker, invited_by=excluded.invited_by, joined=excluded.joined, state=excluded.state`,
-				ch.ID, s.ID, s.card, s.marker, s.InvitedBy, s.Joined, s.State); err != nil {
+				marker=excluded.marker, invited_by=excluded.invited_by, joined=excluded.joined, state=excluded.state, place=excluded.place`,
+				ch.ID, s.ID, s.card, s.marker, s.InvitedBy, s.Joined, s.State, s.Place); err != nil {
 				return err
 			}
 		}
@@ -535,6 +581,10 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 		for _, id := range stale {
 			tx.Exec(`UPDATE links SET state='expired', secret=NULL WHERE chat=? AND id=?`, ch.ID, id)
 		}
+		if n := len(st.Places); n > 0 {
+			chain, _ := json.Marshal(st.Places)
+			tx.Exec(`UPDATE chats SET place=?, places=? WHERE id=?`, st.Places[n-1].ID, string(chain), ch.ID)
+		}
 		_, err = tx.Exec(`UPDATE chats SET rev=?, eldest=?, from_pos=?, seat_ver=MAX(seat_ver, ?), changed=changed+1 WHERE id=?`, st.Rev, st.Eldest, st.From, st.SeatVer, ch.ID)
 		return err
 	})
@@ -551,7 +601,7 @@ func (c *Client) nextToSend(chat string) (n int64, op, ref string, ok bool) {
 			SELECT 1 AS turn, n AS place, n, op, ref FROM outbox x WHERE chat=?1 AND op<>'leave' AND NOT `+heldSQL+`
 			UNION ALL SELECT 2, u.rowid, 0, 'post', u.entry FROM uploads u JOIN entries e ON e.chat=u.chat AND e.id=u.entry WHERE u.chat=?1 AND u.state='sent'
 				AND NOT EXISTS(SELECT 1 FROM uploads w JOIN entries b ON b.chat=w.chat AND b.id=w.entry WHERE w.chat=?1 AND w.state='waiting' AND w.rowid<u.rowid AND b.agent=e.agent)
-			UNION ALL SELECT 3, n, n, op, ref FROM outbox WHERE chat=?1 AND op='leave' AND NOT EXISTS(SELECT 1 FROM uploads WHERE chat=?1 AND state='waiting')
+			UNION ALL SELECT 3, n, n, op, ref FROM outbox WHERE chat=?1 AND op='leave' AND NOT EXISTS(SELECT 1 FROM uploads WHERE state='waiting' AND (chat=?1 OR chat IN (SELECT id FROM chats WHERE grp=?1)))
 		) ORDER BY turn, place LIMIT 1`, chat).Scan(&n, &op, &ref)
 	}) == nil
 	return
@@ -649,6 +699,9 @@ func (c *Client) seal(ch *chatRow, purpose, id string, plain []byte) (proto.Seal
 func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 	switch op {
 	case opCreate:
+		if ch.Group != "" {
+			return c.sendStart(ctx, ch)
+		}
 		var card []byte
 		c.Store.View(func(tx *sql.Tx) error { card, _ = json.Marshal(ownCard(tx, ch)); return nil })
 		sealed, err := c.seal(ch, proto.ForCard, "", card)
@@ -678,14 +731,19 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 				ids = append(ids, a.ID)
 			}
 		}
-		return c.in(ctx, ch, "POST", "/log", proto.PostRequest{ID: ref, Body: sealed, Files: ids, Silent: b.Kind == "react" || b.Kind == "edit"}, nil)
+		return c.in(ctx, ch, "POST", "/log", proto.PostRequest{ID: ref, Body: sealed, Files: ids, Silent: b.Kind == "react" || b.Kind == "edit" || b.Kind == "delete"}, nil)
 	case opSeat:
 		return c.sendSeat(ctx, ch)
+	case opPlace:
+		return c.sendPlace(ctx, ch, ref)
+	case opAbout:
+		return c.sendAbout(ctx, ch)
 	case opLink:
 		var secret []byte
-		var history string
+		var history, enter string
+		var group bool // only where whoever joins sees another chat
 		if c.Store.View(func(tx *sql.Tx) error {
-			return tx.QueryRow(`SELECT secret, history FROM links WHERE chat=? AND id=? AND state='open'`, ch.ID, ref).Scan(&secret, &history)
+			return tx.QueryRow(`SELECT secret, history, enter, EXISTS(SELECT 1 FROM around WHERE grp=?1) FROM links WHERE chat=?1 AND id=?2 AND state='open'`, ch.ID, ref).Scan(&secret, &history, &enter, &group)
 		}) != nil || secret == nil {
 			return nil
 		}
@@ -693,7 +751,7 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 		if err != nil {
 			return nil
 		}
-		n := proto.Note{Key: ch.Key, KeyNumber: ch.KeyNumber, Title: c.title(ch.ID), Inviter: inviterName(c, ch), InviterIcon: ch.Icon, InviterSeat: ch.Seat}
+		n := proto.Note{Key: ch.Key, KeyNumber: ch.KeyNumber, Title: c.title(ch.ID), Inviter: inviterName(c, ch), InviterIcon: ch.Icon, InviterSeat: ch.Seat, Group: group, Enter: enter}
 		if history == "seat" {
 			n.Device = true
 			n.SeatPrivate = ch.SeatPrivate
@@ -718,6 +776,14 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 		target := ch.Seat
 		if op == opRemove {
 			target = ref
+		}
+		if ch.Group != "" {
+			return c.sendEndPlace(ctx, ch, target)
+		}
+		if op == opLeave {
+			if err := c.flushBeside(ctx, ch); err != nil {
+				return err
+			}
 		}
 		sig, err := proto.SignEnd(ch.SeatPrivate, ch.ID, ch.Seat, target)
 		if err != nil {
@@ -888,6 +954,12 @@ func (c *Client) settlePersonTx(tx *sql.Tx, chatID, seatID string, rc *Card) err
 	}
 	if err != nil {
 		return err
+	}
+	if ch.CardDirty == 0 && !introduced(tx, ch, *rc) {
+		if err := enqueueCardSeat(tx, chatID); err != nil {
+			return err
+		}
+		ch.CardDirty++
 	}
 	switch {
 	case ch.Person == "" && rc.Person != "":
@@ -1084,7 +1156,7 @@ func (c *Client) refusedThirdPartyRotated(ctx context.Context, ch *chatRow, err 
 	}
 	if cur := c.loadAccount(); cur != nil {
 		for _, p := range cur.PendingRotations {
-			if p.Chat == ch.ID {
+			if p.Chat == ch.first() {
 				return true
 			}
 		}
@@ -1115,7 +1187,13 @@ func (c *Client) recover(ctx context.Context, ch *chatRow) (base int64, err erro
 	var st proto.StateResponse
 	bearer := c.chatBearer(ch)
 	err = c.call(ctx, "GET", ch.Server, "/v1/chats/"+ch.ID+"/state", bearer, nil, &st)
-	if refusal(err) == proto.ErrNotFound && ch.Creator {
+	if ch.Group != "" && (refusal(err) != "" || err == nil && !st.In) {
+		// The chat, or this seat's place in it, is newer than the snapshot.
+		if err = c.startAgain(ctx, ch); err == nil {
+			err = c.call(ctx, "GET", ch.Server, "/v1/chats/"+ch.ID+"/state", bearer, nil, &st)
+		}
+	}
+	if refusal(err) == proto.ErrNotFound && ch.Creator && ch.Group == "" {
 		// The chat itself is newer than the snapshot. Whoever started it
 		// starts it again and gives back everything.
 		if err = c.send(ctx, ch, opCreate, ""); err == nil {
@@ -1137,7 +1215,7 @@ func (c *Client) recover(ctx context.Context, ch *chatRow) (base int64, err erro
 		if len(batch) == 0 {
 			return nil
 		}
-		err := c.call(ctx, "POST", ch.Server, "/v1/chats/"+ch.ID+"/replay", bearer, proto.ReplayRequest{Entries: batch}, nil)
+		err := c.call(ctx, "POST", ch.Server, "/v1/chats/"+ch.ID+"/replay", bearer, proto.ReplayRequest{Entries: batch, Boxes: c.boxes(ch, batch)}, nil)
 		batch, size = nil, 0
 		if c.refusedThirdPartyRotated(ctx, ch, err) {
 			return errOffline
@@ -1194,7 +1272,7 @@ func (c *Client) recover(ctx context.Context, ch *chatRow) (base int64, err erro
 				return err
 			}
 		}
-		_, err := tx.Exec(`UPDATE chats SET cursor=MAX(?, ?), epoch=?, rev=-1, seat_ver=-1, changed=changed+1 WHERE id=?`, base, st.From-1, st.Epoch, ch.ID)
+		_, err := tx.Exec(`UPDATE chats SET cursor=MAX(?, ?), epoch=?, rev=-1, seat_ver=-1, group_rev=CASE WHEN group_rev<>0 THEN -1 ELSE 0 END, changed=changed+1 WHERE id=?`, base, st.From-1, st.Epoch, ch.ID)
 		return err
 	})
 }
@@ -1207,7 +1285,7 @@ func (c *Client) recover(ctx context.Context, ch *chatRow) (base int64, err erro
 // there, so there is room.
 func (c *Client) settle(ch *chatRow, base int64) {
 	c.Store.Update(func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT id FROM entries WHERE chat=? AND pos IS NULL AND was_pos>0 AND kind IN `+kindsSQL+`
+		rows, err := tx.Query(`SELECT id FROM entries WHERE chat=? AND pos IS NULL AND was_pos>0 AND (kind='deleted' OR kind IN `+kindsSQL+`)
 			AND id NOT IN (SELECT ref FROM outbox WHERE chat=?) ORDER BY was_pos`, ch.ID, ch.ID)
 		if err != nil {
 			return err

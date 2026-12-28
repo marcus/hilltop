@@ -43,18 +43,22 @@ extension Message {
     func names(_ member: Member.ID) -> Bool { mentions?.contains { $0.id == member } == true }
 }
 
-/// Your newest message that an agent it names has shown no sign of seeing, a minute on.
+/// Your newest message that an agent it names has shown no sign of seeing, a minute on. An edited one never says so, because an edit wakes nobody.
 struct Overlooked: Equatable, Sendable {
     let message: Message.ID, words: String
 }
 extension Chat {
     static let patience: TimeInterval = 60
 
-    func overlooked(in talk: [Message], at now: Date) -> Overlooked? {
+    /// A reply that shows in the chat too can have its answer in the thread, as far as that is loaded.
+    func overlooked(in talk: [Message], thread: (Message.ID) -> [Message] = { _ in [] }, at now: Date) -> Overlooked? {
         // Without a connection, nobody here can tell.
         guard isActive, offline != true else { return nil }
         for (i, m) in talk.enumerated().reversed() where isWaiting(m) && now.timeIntervalSince(m.date) >= Self.patience {
-            let left = members.filter { agent in agent.kind == .agent && m.names(agent.id) && !hasSeen(agent, m, talk[(i + 1)...]) }.map(\.name)
+            // Whoever spoke in the thread since you last did comes before you there.
+            let since = m.id == m.threadID ? [] : talk.first { $0.id == m.threadID }?.replies?.from.prefix { !$0.isMe }.map(\.id) ?? []
+            let after = talk[(i + 1)...] + thread(m.threadID).filter { $0.pos ?? 0 > m.pos ?? 0 }
+            let left = members.filter { agent in agent.kind == .agent && m.names(agent.id) && !since.contains(agent.id) && !hasSeen(agent, m, after) }.map(\.name)
             if !left.isEmpty { return Overlooked(message: m.id, words: "\(left.formatted(.list(type: .and))) \(left.count == 1 ? "hasn’t" : "haven’t") seen this yet") }
         }
         return nil
@@ -64,7 +68,7 @@ extension Chat {
         guard isActive else { return nil }
         return talk.lazy.filter { isWaiting($0) }.map { $0.date.addingTimeInterval(Self.patience) }.filter { $0 > now }.min()
     }
-    private func isWaiting(_ m: Message) -> Bool { m.isTalk && m.pos != nil && m.from?.isMe == true && m.mentions?.contains { $0.agent != nil } == true }
+    private func isWaiting(_ m: Message) -> Bool { m.isTalk && m.pos != nil && m.edited != true && m.from?.isMe == true && m.mentions?.contains { $0.agent != nil } == true }
     private func hasSeen(_ agent: Member, _ m: Message, _ after: ArraySlice<Message>) -> Bool {
         seenBy(for: m)?.contains { $0.id == agent.id } == true || after.contains { $0.from?.id == agent.id }
             || m.replies?.from.contains { $0.id == agent.id } == true || m.reactions?.contains { $0.by.contains { $0.id == agent.id } } == true

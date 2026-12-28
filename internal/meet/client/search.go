@@ -100,16 +100,19 @@ type Found struct {
 	More     bool           `json:"more"`     // there are older ones: ask for more, or for something closer
 }
 
-// FoundChat is a chat whose title matches, or someone in it does.
+// FoundChat is a chat whose title matches, or someone in it does. A group that
+// matches is found as its first chat.
 type FoundChat struct {
 	Chat    string   `json:"chat"`
 	Title   string   `json:"title"`
+	Group   string   `json:"group_title,omitempty"`
 	Members []Author `json:"members,omitempty"` // those who match
 }
 
 type FoundMessage struct {
 	Chat   string  `json:"chat"`
 	Title  string  `json:"title"`
+	Group  string  `json:"group_title,omitempty"`
 	ID     string  `json:"id"`
 	Pos    int64   `json:"pos,omitempty"`
 	At     int64   `json:"at"`
@@ -145,7 +148,7 @@ func (c *Client) Search(ctx context.Context, words, as string, limit int) (*Foun
 	out := &Found{}
 	err = c.indexed(func(tx *sql.Tx) error {
 		*out = Found{Chats: []FoundChat{}, Messages: []FoundMessage{}}
-		rosters, ids := map[string]*roster{}, []string{}
+		rosters, groups, ids := map[string]*roster{}, map[string]string{}, []string{}
 		var noAgent error
 		for _, ch := range chats {
 			if ch.State != Active {
@@ -162,7 +165,8 @@ func (c *Client) Search(ctx context.Context, words, as string, limit int) (*Foun
 				return err
 			}
 			rosters[ch.ID], ids = r, append(ids, ch.ID)
-			if found, ok := q.chat(r); ok {
+			groups[ch.ID] = r.groupTitle(tx)
+			if found, ok := q.chat(r, groups[ch.ID]); ok {
 				out.Chats = append(out.Chats, found)
 			}
 		}
@@ -189,7 +193,7 @@ func (c *Client) Search(ctx context.Context, words, as string, limit int) (*Foun
 				break
 			}
 			b, r := e.said(), rosters[chat]
-			out.Messages = append(out.Messages, FoundMessage{Chat: chat, Title: r.displayTitle(), ID: e.id, Pos: max(e.pos.Int64, 0), At: e.at,
+			out.Messages = append(out.Messages, FoundMessage{Chat: chat, Title: r.displayTitle(), Group: groups[chat], ID: e.id, Pos: max(e.pos.Int64, 0), At: e.at,
 				From: r.author(e.seat, e.agent), Thread: e.thread, InChat: e.inChat, Words: q.around(b.Text), Files: q.files(b)})
 		}
 		return rows.Err()
@@ -250,9 +254,9 @@ func (q query) sql() (string, []any) {
 	return `said JOIN entries ON entries.rowid=said.rowid WHERE said MATCH ?`, []any{strings.Join(match, " ")}
 }
 
-func (q query) chat(r *roster) (f FoundChat, ok bool) {
-	f.Chat, f.Title = r.ch.ID, r.displayTitle()
-	ok = q.all(f.Title)
+func (q query) chat(r *roster, group string) (f FoundChat, ok bool) {
+	f.Chat, f.Title, f.Group = r.ch.ID, r.displayTitle(), group
+	ok = q.all(f.Title) || r.ch.Group == "" && group != "" && q.all(group)
 	for _, m := range r.members() {
 		if m.State == "in" && q.all(m.Name) {
 			f.Members, ok = append(f.Members, *r.author(m.Seat, m.Agent)), true

@@ -106,7 +106,7 @@ struct Transcript: View {
         let hasLater = store.hasLater[place] == true, replying = hasLater ? [] : replying, seen = hasLater ? [] : seenBy ?? [], newReplies = hasLater ? [] : newReplies
         let hasEarlier = store.hasEarlier[place] == true, newFrom = store.newFrom[place]
         let lead: [TalkLine.What] = topInset > 0 ? [.top(topInset)] : []
-        let _ = looks, now = store.now(), overlooked = hasLater ? nil : chat.overlooked(in: talk, at: now), editing = store.keep.edits[place]?.message
+        let _ = looks, now = store.now(), overlooked = hasLater ? nil : chat.overlooked(in: talk, thread: { store.messages[ChatStore.place(chat.id, $0)] ?? [] }, at: now), editing = store.keep.edits[place]?.message
         let still = chat.still, today = Calendar.current.startOfDay(for: store.now())
         TalkList(rows: lead.map(\.id) + talk.map(\.id) + ["end"],
                  loose: ["top", "end"], fromTop: thread != nil, goesOn: hasLater,

@@ -34,8 +34,21 @@ func (c *Client) Edit(ctx context.Context, ref, as, message, text string) (*Mess
 			return nil, nil
 		}
 		mentions, _ := c.mentions(tx, ch, text)
-		return &Body{Kind: "edit", Text: text, Mentions: mentions}, nil
+		return &Body{Kind: "edit", Text: text, Mentions: mentions, Everyone: forEveryone(text)}, nil
 	})
+}
+
+// A message can also be taken back by whoever wrote it. That is an entry of kind
+// delete, which travels as an edit does. Once it is here the message is of kind
+// deleted: it is never unread, found or counted, and shows only where someone
+// answered it, without its words.
+const deletedKind = "deleted"
+
+// takeDeleted marks the messages whose writer has deleted them.
+func takeDeleted(tx *sql.Tx, chat string) error {
+	_, err := tx.Exec(`UPDATE entries SET kind='deleted' WHERE chat=?1 AND kind='message' AND id IN (SELECT reply_to FROM entries WHERE chat=?1 AND kind='delete')
+		AND EXISTS (SELECT 1 FROM entries d WHERE d.chat=?1 AND d.kind='delete' AND d.reply_to=entries.id AND d.seat=entries.seat AND d.agent=entries.agent AND d.failed='')`, chat)
+	return err
 }
 
 // editSQL is the entry with a message's latest words, or NULL. Only its writer's
@@ -51,7 +64,7 @@ func (e entryRow) said() (b Body) {
 	if e.edit != "" {
 		var now Body
 		json.Unmarshal([]byte(e.edit), &now)
-		b.Text, b.Mentions = now.Text, now.Mentions
+		b.Text, b.Mentions, b.Everyone = now.Text, now.Mentions, now.Everyone
 	}
 	return
 }

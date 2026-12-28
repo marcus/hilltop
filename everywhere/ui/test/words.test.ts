@@ -47,6 +47,7 @@ test('mentions', () => {
   assert.equal(short(words('@Mary Ann and `@Sam`', ['Mary', 'Mary Ann', 'Sam'])), '{@:@Mary Ann} and {c:@Sam}')
   assert.equal(short(words('sam@wren.example and foo@wren and @wrenly and `@wren/tools` and @wren/tools', ['Wren'])), 'sam@wren.example>mailto:sam@wren.example< and foo@wren and @wrenly and {c:@wren/tools} and @wren/tools')
   assert.equal(short(words('(@Wren) **@Wren**', ['Wren'])), '({@:@Wren}) {b@:@Wren}')
+  assert.equal(short(words('`a`@Sam, 7@Sam and @Sams', ['Sam'])), '{c:a}{@:@Sam}, 7@Sam and @Sams')
 })
 
 test('blocks', () => {

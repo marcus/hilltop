@@ -32,6 +32,7 @@ var boolFlags = map[string]bool{
 	"publish":        true,
 	"background":     true,
 	"remove":         true,
+	"unlisted":       true,
 }
 
 var valueFlags = map[string]bool{
@@ -66,6 +67,9 @@ var valueFlags = map[string]bool{
 	"token":       true,
 	"env":         true,
 	"tag":         true,
+	"in":          true,
+	"with":        true,
+	"group-title": true,
 }
 
 // topics are what `help TOPIC` says about something that isn't one command.
@@ -264,11 +268,59 @@ server run.`,
 Delete the files sent in one chat. CHAT is its ID.`,
 	},
 	"start": {
-		flags: []string{"name", "icon", "server"},
-		help: `Usage: PROG start [TITLE] [--name NAME] [--icon ICON] [--server URL]
+		flags: []string{"name", "icon", "server", "in", "unlisted", "with", "group-title"},
+		help: `Usage:
+  PROG start [TITLE] [--name NAME] [--icon ICON] [--server URL]
+  PROG start TITLE --in CHAT [--unlisted] [--with NAME]... [--as AGENT]
+  PROG start --in GROUP --with NAME...
 
 Open a new chat. You can name it later with rename. Agents there wait for their
-name. PROG resume --help says how to change that.`,
+name. PROG resume --help says how to change that.
+
+With --in it stands beside a chat you are in, or in its group. The first one
+beside a chat makes the two a group: the group takes the chat's title, and the
+chat becomes General with everyone and everything still in it. That first time
+needs a connection.
+  --in CHAT         A chat, or a group.
+  --unlisted        Only who is in it knows of it. Otherwise it is open: everyone
+                    in the group can find it, read it and join.
+  --with NAME       Someone of the group who is in it from the start (repeatable).
+                    Without a TITLE the chat is unlisted, and with one person it
+                    is the one you already have with them, if there is one.
+  --group-title T   What to call the group, when CHAT has no title.`,
+	},
+	"groups": {
+		help: `Usage: PROG groups [--local] [--json]
+
+List your groups. A group is several chats with the same people around them.
+Everyone in it is in its first chat, General.`,
+	},
+	"group": {
+		help: `Usage: PROG group GROUP [--json]
+
+Show one group and the chats in it that you are in. GROUP can also be any chat
+of the group.`,
+	},
+	"browse": {
+		help: `Usage: PROG browse GROUP [--json]
+
+List the open chats of a group and who is in them, also those you aren't in. You
+can read one with messages, and join it with enter.`,
+	},
+	"enter": {
+		help: `Usage: PROG enter CHAT [--as AGENT]
+
+Join an open chat of a group you are in. Everything said there so far is yours to
+read. Sending a message to one joins it too. An agent comes in with its person.`,
+	},
+	"add": {
+		flags: []string{"history"},
+		help: `Usage: PROG add CHAT NAME... [--history now|all]
+
+Put people of the group in a chat of it, at once, also while they are offline.
+NAME is a name in the group, or a seat as members shows it. In an unlisted chat
+they read what is said from now on, or with all everything so far. PROG invite
+brings someone into the group.`,
 	},
 	"look": {
 		help: `Usage: PROG look LINK
@@ -295,7 +347,7 @@ not allowed.`,
   PROG icon ICON
   PROG icon CHAT ICON [--as AGENT]
 
-Set your usual icon across chats, or set the icon for one chat or agent.`,
+Set your usual icon across chats, or set the icon for one chat, group or agent.`,
 	},
 	"chats": {
 		flags: []string{"by-use"},
@@ -318,7 +370,9 @@ Send anything waiting in the profile and fetch updates from every server.`,
 		flags: []string{"limit", "before", "after", "thread"},
 		help: `Usage: PROG messages CHAT [--limit N] [--before POS | --after POS] [--thread ID] [--as AGENT]
 
-Read messages in a chat, with thread reply counts. With --thread and the ID of
+Read messages in a chat, with thread reply counts. An open chat you aren't in is
+read from the server, and nothing of it is kept. chat, members, threads, shared
+and fetch do the same. With --thread and the ID of
 any message in it, read that whole thread. --before and --after read on from a
 position, such as one that search found.`,
 	},
@@ -446,12 +500,12 @@ Mark a chat unread to come back to later.`,
 	"pin": {
 		help: `Usage: PROG pin CHAT
 
-Keep a chat at the top of your list.`,
+Keep a chat or a group at the top of your list.`,
 	},
 	"unpin": {
 		help: `Usage: PROG unpin CHAT
 
-Stop pinning a chat.`,
+Stop pinning a chat or a group.`,
 	},
 	"pause": {
 		help: `Usage: PROG pause CHAT [--as AGENT]
@@ -479,7 +533,9 @@ List members, whose agent each agent is, and how far each has read.`,
 		help: `Usage: PROG invite CHAT [--history now|all]
 
 Create a one-use link (valid for 14 days) for one person or one agent on its
-own computer. now shares messages from when they join; all shares history.`,
+own computer. now shares messages from when they join; all shares history.
+For a chat in a group the link is to the group, and leads into that chat if it is
+open. To an unlisted one, people come with add.`,
 	},
 	"device-link": {
 		help: `Usage: PROG device-link CHAT [--json]
@@ -491,7 +547,8 @@ account (use pair start instead) or on an agent-only seat.`,
 	"links": {
 		help: `Usage: PROG links CHAT
 
-Show open invite links and finished links you made.`,
+Show open invite links and finished links you made. The links of a chat in a
+group are the group's.`,
 	},
 	"revoke": {
 		help: `Usage: PROG revoke CHAT LINK
@@ -501,22 +558,24 @@ Cancel an open invite link you made.`,
 	"rename": {
 		help: `Usage: PROG rename CHAT TITLE
 
-Change a chat's title.`,
+Change the title of a chat or a group.`,
 	},
 	"leave": {
 		help: `Usage: PROG leave CHAT
 
-Leave a chat. The conversation carries on without you.`,
+Leave a chat. The conversation carries on without you. Leaving a group leaves
+every chat in it.`,
 	},
 	"remove": {
 		help: `Usage: PROG remove CHAT MEMBER
 
-Remove a member from a chat. Only the longest-standing member can.`,
+Remove a member from a chat. Only the longest-standing member can. Removing
+someone from a group removes them from every chat in it.`,
 	},
 	"forget": {
 		help: `Usage: PROG forget CHAT
 
-Delete your local copy of a chat you are no longer in.`,
+Delete your local copy of a chat or a group you are no longer in.`,
 	},
 	"bring": {
 		flags: []string{"agent", "icon"},
@@ -727,7 +786,7 @@ them. Messages close together make one wake. Where agents wait for their name,
 only a mention wakes one. Elsewhere, joining wakes it once too.
 See PROG wake --help for what wakes it.
 
-Without --wakes it prints every event: ready, message, reacted, changed,
+Without --wakes it prints every event: ready, message, reacted, changed, group,
 connection and progress. It keeps the profile current and sends waiting files.
   --as AGENT        Emit wakes for this agent (or set HILLTOP_AS).
   --wakes           Emit only wakes (and ready, unless --once is set).
