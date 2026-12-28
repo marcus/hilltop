@@ -328,7 +328,7 @@ func TestWhatNotifiesInAGroup(t *testing.T) {
 	if v := must(sam.Chat(sound)); v.UnreadThreads != 1 {
 		t.Errorf("%+v", v)
 	}
-	must(robin.Send(ctx, sound, "", "Mail everyone@example.com or @everyones", ""))
+	must(robin.Send(ctx, sound, "", "Mail sam@everyone.example, @everyones or `@everyone`", ""))
 	expect(t, "Sam, of a word like it", wakes(""), "")
 	must(sam.Wake(sound, "", "nothing", 0))
 	must(robin.Send(ctx, sound, "", "@everyone!", ""))

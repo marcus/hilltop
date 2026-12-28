@@ -59,6 +59,11 @@ func fetch(ctx context.Context, c *client.Client, a *args, stdout io.Writer, sho
 	if err := a.need(2, "fetch CHAT MESSAGE [FILE] [--to DIR]"); err != nil {
 		return err
 	}
+	c, done, err := c.Reading(ctx, a.pos[1])
+	if err != nil {
+		return err
+	}
+	defer done()
 	which := strings.Join(a.pos[3:], " ")
 	var tell func(client.Progress)
 	if a.flags["progress"] != "" {

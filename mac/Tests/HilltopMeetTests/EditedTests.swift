@@ -38,6 +38,25 @@ import XCTest
         XCTAssertEqual(store.messages["kart"]?.last?.text, "The second one."); XCTAssertEqual(store.keep.edits["kart"]?.text, "The third one.")
     }
 
+    /// Another edit doesn't cost you the words of one you haven't saved.
+    func testUnsavedWordsWait() async throws {
+        let source = Sample.source(), store = await open(source), a = try XCTUnwrap(store.messages["kart"]?.last)
+        store.keep.drafts["kart"] = "Later, then."; await store.send(); let b = try XCTUnwrap(store.messages["kart"]?.last); XCTAssertNotEqual(a.id, b.id)
+        store.edit(a); store.keep.edits["kart"]?.text = "The second one."
+        store.edit(b); XCTAssertEqual(store.keep.edits["kart"]?.text, "Later, then."); store.cancelEdit(in: "kart")
+        store.edit(a); XCTAssertEqual(store.keep.edits["kart"]?.text, "The second one.")
+        store.cancelEdit(in: "kart"); store.edit(a); XCTAssertEqual(store.keep.edits["kart"]?.text, a.text, "you let go of these")
+        // Nothing changed, so nothing waits.
+        store.edit(b); XCTAssertTrue(store.keep.unsaved.isEmpty)
+        // One that wasn't taken while you were at the next.
+        await source.fail(with: ChatProblem(code: "failed", message: "Try again."))
+        store.keep.edits["kart"]?.text = "Tomorrow."; store.saveEdit(in: "kart"); store.edit(a)
+        await wait("it says why") { store.problem == "Try again." }
+        store.edit(b); XCTAssertEqual(store.keep.edits["kart"]?.text, "Tomorrow.")
+        // They are still there the next time, like a draft.
+        store.edit(a); let again = try JSONDecoder().decode(Keepsake.self, from: JSONEncoder().encode(store.keep)); XCTAssertEqual(again.unsaved, store.keep.unsaved)
+    }
+
     func testOnlyYourOwnWords() async {
         let store = await open(Sample.source())
         store.edit(Sample.kartTalk[0]); XCTAssertTrue(store.keep.edits.isEmpty)

@@ -386,13 +386,13 @@ func (c *Client) StartIn(ctx context.Context, ref string, s Starting) (*ChatView
 	return c.chatView(id, offline)
 }
 
-// group finds the first chat of a group by the group's ID, or by any chat in it.
+// group is first for a group this profile is still in.
 func (c *Client) group(ref string) (*chatRow, error) {
-	ch, err := c.active(ref)
-	if err == nil && ch.Group != "" {
-		ch, err = c.active(ch.Group)
+	ch, err := c.first(ref)
+	if err != nil {
+		return nil, err
 	}
-	return ch, err
+	return c.active(ch.ID)
 }
 
 // groups says whether a chat can have others beside it, which its server has to
