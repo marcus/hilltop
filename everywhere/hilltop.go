@@ -43,6 +43,7 @@ type Hilltop struct {
 	appearance string
 
 	album  album
+	stage  stage
 	taking map[string]context.CancelFunc // files on their way into a message box
 	// Goes up when someone signs out. What was asked for before that isn't wanted.
 	turn     atomic.Int64

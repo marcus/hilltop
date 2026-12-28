@@ -3,7 +3,9 @@
   import { files } from '../lib/files.svelte'
   import { clean } from '../lib/markdown'
   import { isMarked, markup } from '../lib/markup.svelte'
+  import { previews } from '../lib/previews.svelte'
   import { store } from '../lib/store.svelte'
+  import { plays, spoken } from '../lib/previews'
   import type { WaitingFile } from '../lib/types'
   import Glyph from './Glyph.svelte'
   import Wait from './Wait.svelte'
@@ -11,6 +13,8 @@
   /** What goes with the message being written, above its words. `focus` puts the keyboard back in the box. */
   let { place, focus }: { place: string; focus: () => void } = $props()
   const waiting = $derived(files.in(place)), adding = $derived((files.adding.get(place) ?? 0) > 0)
+  const words = $derived(store.drafts[place] ?? ''), page = $derived(previews.at(place, words))
+  $effect(() => previews.look(place, words))
   // Only if a copy is slow, such as a large folder.
   let slow = $state(false)
   $effect(() => {
@@ -32,8 +36,8 @@
   }
 </script>
 
-{#if waiting.length || slow}
-  <div class="tray" role="group" aria-label="Files to send" bind:this={row} onwheel={e => { if (!e.deltaX) row!.scrollLeft += e.deltaY }}>
+{#if waiting.length || slow || page}
+  <div class="tray" role="group" aria-label="Goes along" bind:this={row} onwheel={e => { if (!e.deltaX) row!.scrollLeft += e.deltaY }}>
     {#each waiting as f (f.id)}
       <div class="waits">
         <!-- It is one picture. While it's drawn on, its place here is empty. The pencil says that it can be pressed. -->
@@ -43,6 +47,12 @@
       </div>
     {/each}
     {#if slow}<div class="waits"><div class="adding" role="img" aria-label="Adding"><Wait after={0} /></div>{@render cross('Stop Adding', 'Stop Adding', () => { files.stopAdding(place); focus() })}</div>{/if}
+    {#if page}
+      <div class="waits"><div class="page" role="img" aria-label={spoken(page)} title={page.url}>
+        {#if page.picture}<span class="face">{#if files.shown.get(page.picture.id)}<img src={files.shown.get(page.picture.id)} alt="" decoding="sync" />{/if}{#if plays(page)}<i class="plays"><Glyph name="play" size={14} /></i>{/if}</span>{/if}
+        <span class="says"><b>{page.title || page.host || page.url}</b>{#if page.title && page.host}<small class="line">{page.host}</small>{/if}</span>
+      </div>{@render cross('Remove Preview', 'Remove Preview', () => { previews.takeOff(place); focus() })}</div>
+    {/if}
   </div>
 {/if}
 {#snippet cross(label: string, title: string, press: () => void)}<button class="cross" aria-label={label} {title} onclick={e => { e.stopPropagation(); press() }}><i><svg viewBox="0 0 10 10" width="8" height="8"><path d="M1.500 1.500l7 7M8.500 1.500l-7 7" /></svg></i></button>{/snippet}
@@ -56,6 +66,10 @@
   .picture::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink), transparent 92%); }
   .file { display: flex; align-items: center; gap: 8px; padding: 0 16px 0 12px; color: var(--accent); }
   .file span { max-width: calc(var(--tall) * 140 / 64); display: grid; gap: 2px; } b { font-size: var(--t-second); font-weight: 500; color: var(--ink); } small { font-size: var(--t-detail); color: var(--secondary); }
+  .page { height: 100%; display: flex; overflow: hidden; border-radius: var(--row); background: var(--code); }
+  .face { position: relative; width: var(--tall); flex: none; background: var(--control); } .face img { width: 100%; height: 100%; object-fit: cover; }
+  .plays { position: absolute; inset: 0; margin: auto; width: 28px; height: 28px; background: rgb(0 0 0 / 0.6); color: #fff; box-shadow: none; }
+  .says { align-self: center; max-width: calc(var(--tall) * 200 / 64); padding: 0 16px 0 12px; display: grid; gap: 2px; } .says b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.3; }
   .adding { width: var(--tall); display: grid; place-items: center; }
   .away { opacity: 0; } .pencil { position: absolute; left: -4px; bottom: -4px; pointer-events: none; }
   .cross { position: absolute; top: -8px; right: -8px; padding: 4px; border-radius: 50%; }

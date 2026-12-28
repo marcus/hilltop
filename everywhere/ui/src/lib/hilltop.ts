@@ -1,6 +1,6 @@
 import type { Piece } from './ink'
 import { clean } from './markdown'
-import type { Heard, Kept, Look, Progress, WaitingFile } from './types'
+import type { Heard, Kept, LinkPreview, Look, Progress, WaitingFile } from './types'
 
 // The doorway to the program around the screens. Everything here has the same
 // name in hilltop.go. Another shell would replace this file and nothing else.
@@ -114,6 +114,10 @@ export const drawMarks = (file: WaitingFile, pieces: Piece[]) => attempt<Waiting
 export const removeMarks = (file: WaitingFile) => attempt<WaitingFile>('RemoveMarks', file)
 export const copyMarked = (file: WaitingFile, marks: string, pieces: Piece[]) => attempt<object>('CopyMarked', file, marks, pieces)
 export const pictureOf = (chat: string, message: string, file: string, large: boolean) => attempt<Seen>('Picture', chat, message, file, large)
+/** What would go with a message that says this. */
+export const previewOf = (text: string, typing: boolean) => answer<{ preview: LinkPreview | null }>(ask('Preview', text, typing))
+/** The page on this computer that holds a site's player. */
+export const playerAt = (address: string) => ask<string>('Player', address)
 export const openFile = (chat: string, message: string, file: string) => attempt<object>('OpenFile', chat, message, file)
 export const saveFile = (chat: string, message: string, file: string) => attempt<object>('SaveFile', chat, message, file)
 export const copyFile = (chat: string, message: string, file: string, isPicture: boolean) => attempt<object>('CopyFile', chat, message, file, isPicture)
