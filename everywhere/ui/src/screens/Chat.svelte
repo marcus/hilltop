@@ -99,7 +99,7 @@
   {#if files.over === chat.id}<div class="drop"></div>{/if}
   <header>
     <button class="back round" onclick={() => (store.listing = true)} aria-label="Chats" title="Chats"><Glyph name="back" />{#if store.unread}<i></i>{/if}</button>
-    <h1><button class="title" onmousedown={e => e.preventDefault()} onclick={e => info.toggle(!e.detail)} title={isActive(chat) && !chat.direct ? 'Name this chat in Chat Info' : 'Chat Info'}><span class="line">{chat.title}</span>{#if group}<span class="gtitle line">{group.title}</span>{/if}{#if isActive(chat) && chat.automatic_title && !chat.direct}<Glyph name="pencil" size={14} />{/if}</button></h1>
+    <h1><button class="title" onmousedown={e => e.preventDefault()} onclick={e => info.toggle(!e.detail)} title={isActive(chat) && !chat.direct ? 'Name this chat in Chat Info' : 'Chat Info'}><span class="title-text"><span class="line">{chat.title}</span>{#if group}<span class="gtitle line">{group.title}</span>{/if}</span>{#if isActive(chat) && chat.automatic_title && !chat.direct}<Glyph name="pencil" size={14} />{/if}</button></h1>
     <HeaderFaces {chat} />
     {#if isActive(chat)}<button class="round" bind:this={invite} onmousedown={stays} onclick={() => (people.adding = { chat: id, kind: 'both' })} aria-haspopup="dialog" aria-label="Invite or Bring an Agent" title="Invite or Bring an Agent"><Glyph name="invite" /></button>
     {:else if isOpenChat(chat)}<button class="act first join-open" onclick={() => void store.joinOpen()}>Join</button>{/if}
@@ -149,7 +149,8 @@
   header > * { pointer-events: auto; }
   h1 { flex: 1; min-width: 0; font-size: var(--t-title); font-weight: 600; }
   h1:has(button) { display: flex; min-width: min(128px, 40%); pointer-events: none; }
-  .title { min-width: 0; height: 36px; display: flex; align-items: baseline; gap: 6px; margin-left: -12px; padding: 0 12px; border-radius: var(--pill); pointer-events: auto; } .title:hover { background: var(--hover); } .title > :global(svg) { color: var(--secondary); align-self: center; }
+  .title { min-width: 0; height: 36px; display: flex; align-items: center; gap: 6px; margin-left: -12px; padding: 0 12px; border-radius: var(--pill); pointer-events: auto; } .title:hover { background: var(--hover); } .title > :global(svg) { color: var(--secondary); flex: none; }
+  .title-text { min-width: 0; display: flex; align-items: baseline; gap: 6px; }
   .gtitle { font-size: var(--t-second); font-weight: 400; color: var(--secondary); }
   .join-open { min-height: 36px; height: 36px; padding: 0 16px; }
   .on { color: var(--accent); }

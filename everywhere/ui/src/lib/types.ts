@@ -65,6 +65,8 @@ export interface Chat {
   marked_unread?: boolean; pinned_at?: number; changed?: number; agents_paused?: boolean; offline?: boolean; on_other_device?: boolean
   /** The group it belongs to, if any. */
   group?: string
+  /** The group's title, when the command includes it. */
+  group_title?: string
   /** Open to anyone in its group. */
   listed?: boolean
   /** An unlisted chat of two people without a chosen title. */

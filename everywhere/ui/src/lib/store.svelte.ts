@@ -422,6 +422,15 @@ class Store {
   }
 
   #updateGroup(g: ChatGroup) {
+    if (g.state === 'gone') {
+      this.groups = this.groups.filter(o => o.id !== g.id)
+      this.folded.delete(g.id)
+      this.openChats.delete(g.id)
+      if (this.startingIn === g.id) this.startingIn = undefined
+      if (this.browsingIn === g.id) this.browsingIn = undefined
+      if (this.leavingGroup?.id === g.id) this.leavingGroup = undefined
+      return
+    }
     const i = this.groups.findIndex(o => o.id === g.id)
     if (i < 0) { this.groups = [...this.groups, g]; return }
     const was = this.groups[i]!.changed
@@ -443,8 +452,15 @@ class Store {
     }
   }
 
-  /** The same message, with something about it changed. */
-  replace(m: Message) { for (const place of this.#placesOf(m)) this.messages.set(place, this.messages.get(place)!.map(o => o.id === m.id && !o.local ? m : o)) }
+  /** The same message, with something about it changed. A deleted one leaves unless it has replies. */
+  replace(m: Message) {
+    for (const place of this.#placesOf(m)) {
+      const now = this.messages.get(place)!
+      this.messages.set(place, m.deleted && !m.replies?.count
+        ? now.filter(o => o.id !== m.id || o.local)
+        : now.map(o => o.id === m.id && !o.local ? m : o))
+    }
+  }
 
   /** A message takes the place of the sign that it was coming, in one step. The command says the same a moment later. */
   #answered(m: Message) {

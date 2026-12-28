@@ -204,7 +204,7 @@
         {#if c}
           <button class={['row', 'found', { chosen: found.id === marked }]} id="row-{found.id}" data-row={found.id} tabindex={found.id === stop ? 0 : -1} aria-current={found.id === marked ? 'true' : undefined}
             onclick={() => search.open(found.id)} onkeydown={e => key(e, found.id)} onfocus={() => { at = found.id; search.choose(found.id) }} onblur={() => (at = undefined)}>
-            <FoundRow {found} chat={c} group={store.groupOf(c)?.title} stacks={large} />
+            <FoundRow {found} chat={c} group={store.groupOf(c)?.title ?? found.group_title} stacks={large} />
           </button>
         {/if}
       {/each}
@@ -236,9 +236,9 @@
   .rows { flex: 1; overflow-y: auto; padding: 4px 8px 8px; }
 
   /* Group heading: folds on press, shows chevron and options on hover (or always when narrow/folded). */
-  .group-head { display: flex; align-items: center; min-height: 32px; padding-left: 12px; margin-bottom: 2px; }
+  .group-head { display: flex; align-items: center; min-height: 32px; margin-bottom: 2px; }
   .group-head.topgap { margin-top: 12px; }
-  .fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 32px; border-radius: var(--item); }
+  .fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px 0 12px; border-radius: var(--item); }
   .fold:focus-visible { outline-offset: -2px; }
   .gtitle { font-size: var(--t-control); font-weight: 600; color: var(--ink); }
   .chev { flex: none; display: grid; place-items: center; color: var(--secondary); opacity: 0; transition: transform var(--quick) ease-out, opacity var(--quick) ease-out; }

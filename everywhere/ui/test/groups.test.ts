@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { aloneHeading, canAddChat, cannotAdd, chatsInGroup, emptyNewChat, groupLetters, isNewChatOpen, isNewChatReady, isWholeGroup, memberAddress, openChatMembers, orderedGroups, removalFrom, settleNewChat, sidebarLines } from '../src/lib/groups.ts'
+import { aloneHeading, canAddChat, cannotAdd, chatsInGroup, emptyNewChat, groupLetters, isNewChatOpen, isNewChatReady, isStranded, isWholeGroup, memberAddress, openChatMembers, orderedGroups, removalFrom, settleNewChat, sidebarLines, stranded } from '../src/lib/groups.ts'
 import type { Chat, ChatGroup, Member } from '../src/lib/types.ts'
 
 const sam: Member = { seat: 's1', name: 'Sam', label: 'Sam', kind: 'person', mine: true, state: 'in', read_to: 5 }
@@ -69,10 +69,20 @@ test('new chat defaults open/unlisted and drops stranded agents', () => {
   const forcedUnlisted = settleNewChat({ ...onlyFinch, chosen: false }, onlyFinch, all)
   assert.deepEqual(forcedUnlisted.people, [])
 
+  // Your own agent is never stranded in a new chat because you are always in it.
+  assert.equal(isStranded(all, wren, ['s2/', 's3/']), false)
+  assert.deepEqual(stranded(all, ['s1/Wren', 's2/Finch', 's3/']).map(m => m.name), ['Finch'])
+  assert.deepEqual(stranded(all, ['s2/Finch', 's2/']).map(m => m.name), [])
+  // An agent on its own computer matches its human uniquely by owner name.
+  const remote: Member = { seat: 's99', agent: 'Pip', name: 'Pip', label: 'Pip (Robin’s agent)', kind: 'agent', owner: 'Robin', state: 'in', read_to: 5 }
+  assert.equal(isStranded([...all, remote], remote, ['s3/']), true)
+  assert.equal(isStranded([...all, remote], remote, ['s2/']), false)
+
   // Cannot add Finch to an unlisted chat without Robin.
   const unlisted = chat('c-u', 'Track ideas', { group: kart.id, members: [sam, lee] })
   assert.equal(cannotAdd(finch, unlisted, all, []), 'Only with Robin')
   assert.equal(cannotAdd(finch, unlisted, all, ['s2/']), undefined)
+  assert.equal(cannotAdd(wren, unlisted, all, []), undefined)
 })
 
 test('group helpers: letters, whole group, removal, browse members, address clash', () => {

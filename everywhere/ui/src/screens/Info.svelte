@@ -17,7 +17,7 @@
   import Shared from './Shared.svelte'
   import SharedRow from './SharedRow.svelte'
 
-  /** Who is here, the open invitations, what you're told about, and leaving — for a chat or its group. */
+  /** Who is here, the open invitations, what you're told about, and leaving, for a chat or its group. */
   let { chat, narrow, done }: { chat: Chat; narrow: boolean; done: () => void } = $props()
   let panel = $state<HTMLElement>(), icon = $state<HTMLElement>(), inviteBtn = $state<HTMLElement>(), choosing = $state(false), inviting = $state(false)
 
@@ -206,10 +206,10 @@
   .glink:hover { text-decoration: underline; text-underline-offset: 2px; }
   .head { font-size: var(--t-second); font-weight: 600; line-height: 1.35; color: var(--secondary); cursor: default; } h2.head { padding-top: 6px; }
   .tool { flex: none; width: 28px; height: 28px; display: grid; place-items: center; color: var(--secondary); border-radius: var(--item); } .tool:hover { background: var(--hover); }
-  .people { flex: 1 0 auto; height: 0; min-height: 132px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; padding: 16px 12px 16px 20px; }
+  .people { flex: 1 0 auto; height: 0; min-height: 132px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 12px 12px 14px 20px; }
   /* What goes under the choices fades out, and isn't cut. */
-  .people::before, .people::after { content: ''; position: sticky; z-index: 1; flex: none; height: 16px; pointer-events: none; }
-  .people::before { top: -16px; margin: -16px 0 -18px; background: linear-gradient(var(--panel-color), transparent); } .people::after { bottom: -16px; margin: -18px 0 -16px; background: linear-gradient(transparent, var(--panel-color)); }
+  .people::before, .people::after { content: ''; position: sticky; z-index: 1; flex: none; height: 12px; pointer-events: none; }
+  .people::before { top: -12px; margin: -12px 0 -14px; background: linear-gradient(var(--panel-color), transparent); } .people::after { bottom: -14px; margin: -14px 0 -14px; height: 14px; background: linear-gradient(transparent, var(--panel-color)); }
   .head + .group, .head + .open, .head + .everyone { margin-top: -4px; }
   .everyone { display: flex; flex-wrap: wrap; gap: 6px; padding-right: 8px; }
   .everyone img { width: 28px; height: 28px; flex: none; }
@@ -221,13 +221,13 @@
   p { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; } b { font-weight: 500; } p span:not(.unseen) { font-size: var(--t-second); color: var(--secondary); }
   .open { display: flex; align-items: center; gap: 8px; } .open + .open { margin-top: -6px; }
   .revoke { flex: none; min-height: 28px; padding: 0 8px; font-size: var(--t-second); font-weight: 500; color: var(--accent); } .revoke:hover { background: var(--hover); }
-  .choices { flex: none; display: grid; gap: 4px; padding: 8px 12px 16px; }
-  .choice { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 4px 8px; } .choice:hover { background: var(--hover); } .choice > b { flex: 1; } .choice > i { flex: none; color: var(--secondary); }
+  .choices { flex: none; display: grid; gap: 2px; padding: 6px 12px 14px; }
+  .choice { display: flex; align-items: center; gap: 12px; min-height: 34px; padding: 4px 8px; } .choice:hover { background: var(--hover); } .choice > b { flex: 1; } .choice > i { flex: none; color: var(--secondary); }
   .choice > :global(svg) { margin-left: 2px; }
   .switch { position: relative; width: 32px; height: 18px; border-radius: var(--pill); background: var(--outline); transition: background var(--quick); }
   .switch::after { content: ''; position: absolute; inset: 2px auto 2px 2px; width: 14px; border-radius: inherit; background: var(--page); transition: translate var(--quick); }
   .switch.on { background: var(--accent); } .switch.on::after { translate: 14px 0; }
-  .leave { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; margin: 8px 8px 0; font-weight: 500; color: var(--alert); border-radius: var(--pill); background: var(--page); }
+  .leave { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; margin: 6px 8px 0; font-weight: 500; color: var(--alert); border-radius: var(--pill); background: var(--page); }
   .narrow .leave { background: var(--control); } .leave:hover { background: color-mix(in srgb, var(--page), var(--ink) 8%); }
   .problem { padding: 0 8px 4px; font-size: var(--t-second); color: var(--alert); }
 </style>

@@ -35,17 +35,25 @@ export const peopleFirst = (members: Member[]) => [
 ]
 export const groupOthers = (g: ChatGroup) => peopleFirst(g.members.filter(m => !isMe(m)))
 
-/** Agents among `picked` whose human is neither in `picked` nor already in `beside`. */
-export function stranded(all: Member[], picked: string[], beside: Member[] = []): Member[] {
-  const seats = new Set([
-    ...beside.filter(m => m.kind === 'person').map(m => m.seat),
-    ...all.filter(m => m.kind === 'person' && picked.includes(idOf(m))).map(m => m.seat),
-  ])
-  return all.filter(m => m.kind === 'agent' && picked.includes(idOf(m)) && !seats.has(m.seat))
+/** The person an agent belongs to. One on its own computer has its own seat and only names them. */
+export function humanOf(all: Member[], agent: Member): Member | undefined {
+  const people = all.filter(m => m.kind === 'person')
+  const bySeat = people.find(m => m.seat === agent.seat)
+  if (bySeat) return bySeat
+  const named = agent.owner ? people.filter(m => m.name === agent.owner) : []
+  return named.length === 1 ? named[0] : undefined
 }
+/** Whether adding `m` would leave an agent without its human in an unlisted chat. Your own agents are never stranded. */
 export function isStranded(all: Member[], m: Member, picked: string[], beside: Member[] = []): boolean {
   if (m.kind !== 'agent') return false
-  return stranded(all, [...picked, idOf(m)], beside).some(a => idOf(a) === idOf(m))
+  const human = humanOf(all, m)
+  if (!human) return false
+  const id = idOf(human)
+  return !isMe(human) && !picked.includes(id) && !beside.some(o => idOf(o) === id)
+}
+/** Agents among `picked` whose human is neither you, nor in `picked`, nor already in `beside`. */
+export function stranded(all: Member[], picked: string[], beside: Member[] = []): Member[] {
+  return all.filter(m => picked.includes(idOf(m)) && isStranded(all, m, picked, beside))
 }
 export const onlyWith = (m: Member) => `Only with ${m.owner ?? 'their person'}`
 export function cannotAdd(m: Member, chat: Chat, all: Member[], picked: string[]): string | undefined {
