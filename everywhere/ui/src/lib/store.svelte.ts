@@ -1,6 +1,6 @@
 import { tick } from 'svelte'
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
-import { isActive, isMe, isTalk, isUnread, isWhole, joined, linkIn, me, others, parts, placeOf, renewed, says, onlyIn, sharePlace, sorted, threadOf } from './chats'
+import { canEdit, isActive, isBlankDraft, isMe, isTalk, isUnread, isUntouchedName, isWhole, joined, lastToSpeak, linkIn, me, names, nextDraft, others, parts, placeOf, renewed, says, onlyIn, sharePlace, sorted, threadOf } from './chats'
 import { attachmentOf, summaryOf } from './files'
 import { files, newID } from './files.svelte'
 import type { Destination } from './found'
@@ -11,7 +11,7 @@ import { sharing } from './share.svelte'
 import { shared } from './shared.svelte'
 import { idOf, pick } from './icons'
 import { info } from './info.svelte'
-import type { Appearance, Chat, Heard, Invitation, Kept, Look, Member, Message, Sound } from './types'
+import type { Appearance, Author, Chat, Edit, Heard, Invitation, Kept, Look, Member, Message, Sound } from './types'
 
 const page = 60
 const badLink = 'That isn’t a Hilltop link. Copy the whole link and try again.'
@@ -84,6 +84,10 @@ class Store {
   helping = $state(false)
   menu = $state.raw<Menu>()
   drafts = $state<Record<string, string>>({})
+  /** The agent's name a thread's box began with. Empty once you've taken it out, and gone once you've sent something. */
+  named = $state<Record<string, string>>({})
+  /** New words for messages you have sent, not saved yet. */
+  edits = $state<Record<string, Edit>>({})
   name = $state('')
   /** The name of a chat that isn't there yet. */
   newTitle = $state('')
@@ -149,7 +153,7 @@ class Store {
     this.sound = kept?.sound ?? 'system'
     this.myName = kept?.myName
     this.emoji = kept?.emoji ?? []; this.tone = kept?.tone ?? 0; this.threadWidth = kept?.threadWidth
-    this.drafts = kept?.drafts ?? {}; markup.lists = kept?.lists ?? {}
+    this.drafts = kept?.drafts ?? {}; this.named = kept?.named ?? {}; this.edits = kept?.edits ?? {}; markup.lists = kept?.lists ?? {}
     this.threads = kept?.threads ?? {}
     for (const place of kept?.also ?? []) this.also.add(place)
     this.name = kept?.name ?? ''
@@ -236,7 +240,7 @@ class Store {
       }
     } while (this.#reading.get(place))
     this.#reading.delete(place)
-    if (this.#entering === place) this.#entering = undefined
+    if (this.#entering === place) { this.#entering = undefined; this.#putName(place) }
     if (place === this.selection) this.#markRead()
     else if (place === this.#openPlace()) this.#markThreadRead()
     if (!thread) await this.#readThreads(id)
@@ -333,7 +337,7 @@ class Store {
   #hear(e: Heard) {
     switch (e.type) {
       case 'ready': case 'vault_changed': void this.load(); break
-      case 'message': if (e.message) this.#insert(e.message); break
+      case 'message': if (e.message) { this.#insert(e.message); this.#answeredInThread(e.message) } break
       case 'reacted': if (e.message) { if (e.message.id === this.reactingTo) this.reactingTo = undefined; this.replace(e.message) } break
       case 'changed':
         if (!e.view) break
@@ -467,15 +471,20 @@ class Store {
 
   #openPlace() { return this.selection && this.thread ? placeOf(this.selection, this.thread) : undefined }
   /** Opens a thread beside its chat, with its message box ready. It starts at the newest reply. */
-  openThread(thread: string, at?: Place) {
+  openThread(thread: string, at?: Place, answering?: Author) {
     const id = this.selection
     if (!id) return
     this.asked++; this.wrong('')
-    if (this.threads[id] === thread) return
+    if (this.threads[id] === thread) { this.#putName(placeOf(id, thread), answering); return }
     if (at) this.places.set(placeOf(id, thread), at); else this.#forgetPart(placeOf(id, thread))
     this.threads[id] = thread
-    this.#enterThread()
+    this.#enterThread(answering)
     this.keep()
+  }
+  /** Opens a message's thread, or starts one, ready to answer it. */
+  replyTo(m: Message) {
+    // With replies under it, you go on from the last of them.
+    this.openThread(threadOf(m), undefined, m.from?.agent && !m.replies ? m.from : undefined)
   }
   /** The next thread with something new, in this chat and then in the others. */
   async openNewReplies() {
@@ -496,7 +505,7 @@ class Store {
     // What was said in the chat while the thread covered it is new now.
     if (this.covering) { this.covering = false; this.#enter() }
   }
-  #enterThread() {
+  #enterThread(answering?: Author) {
     const id = this.selection, place = this.#openPlace()
     if (!id || !place) return
     if (this.places.has(place)) this.#scrolledUp.add(place); else this.#scrolledUp.delete(place)
@@ -505,6 +514,7 @@ class Store {
     // The message you point at is there at once.
     const first = this.messages.get(id)?.find(m => m.id === this.thread)
     if (first && !this.messages.has(place)) this.messages.set(place, [first])
+    this.#forgetName(place); this.#putName(place, answering)
     void this.#read(place)
   }
   /** From a notification, to the chat or the thread it was about, ready for an answer. */
@@ -609,8 +619,8 @@ class Store {
       return true
     } catch (e) { this.wrong(hilltop.problemOf(e).message); return false }
   }
-  /** In a chat with agents, whoever is in it can let people talk. */
-  pause(id: string, on: boolean) { return this.act([on ? 'pause' : 'resume', id]) }
+  /** Has agents wait for their name, for everyone in the chat, or lets them answer without it. */
+  pause(id: string, on: boolean) { return this.act([on ? 'pause' : 'resume', id, '--local']) }
   toggle(c: Chat) { void this.act([isUnread(c) ? 'read' : 'unread', c.id]) }
   wearIcon(id: string, icon: string) { this.#icon = icon; this.keep(); return this.act(['icon', id, icon]) }
   /** Deletes a chat you're no longer in. Nothing from it stays here, and nothing that was typed. */
@@ -622,7 +632,7 @@ class Store {
     this.chats = this.chats.filter(c => c.id !== id)
     const from = (place: string) => parts(place)[0] === id
     for (const kept of [this.messages, this.hasEarlier, this.hasLater, this.newFrom, this.also, this.unreadThreads, this.places, this.#scrolledUp, this.#toldNew, this.#told]) for (const place of [...kept.keys()]) if (from(place)) kept.delete(place)
-    for (const kept of [this.drafts, this.threads, this.names]) for (const place of Object.keys(kept)) if (from(place)) delete kept[place]
+    for (const kept of [this.drafts, this.named, this.edits, this.threads, this.names]) for (const place of Object.keys(kept)) if (from(place)) delete kept[place]
     this.built = this.built.filter(o => o !== id); this.#visits = this.#visits.filter(o => o !== id)
     // You may have gone to another chat meanwhile.
     if (this.selection === id) { this.selection = undefined; if (this.chats[0]) this.#go(this.chats[0].id) }
@@ -631,8 +641,88 @@ class Store {
 
   // MARK: Writing
 
-  write(place: string, text: string) { markup.wrote(place, this.drafts[place], text); if (text) this.drafts[place] = text; else delete this.drafts[place]; this.keep() }
+  /** Nothing is there to send. The name alone isn't, as long as it is the one that was put there. */
+  isBlank(place: string) { return isBlankDraft(this.drafts[place], this.named[place]) && !files.has(place) && !files.adding.get(place) }
+  /** One that was put there earlier and left alone makes way for whoever spoke last. */
+  #forgetName(place: string) { if (isUntouchedName(this.drafts[place], this.named[place])) { delete this.drafts[place]; delete this.named[place] } }
+  /** Only in an empty box, and only once for each answer. */
+  #putName(place: string, answering?: Author) {
+    const chat = this.selected
+    if (place !== this.#openPlace() || !chat || !isActive(chat) || chat.agents_paused !== true) return
+    if (this.named[place] !== undefined || this.drafts[place] !== undefined || !this.isBlank(place)) return
+    const who = answering ?? lastToSpeak(this.messages.get(place))
+    if (!who?.agent) return
+    const agent = chat.members.find(m => idOf(m) === idOf(who))
+    if (!agent) return
+    this.named[place] = '@' + agent.name
+    this.drafts[place] = '@' + agent.name + ' '
+    this.keep()
+  }
+  /** An agent you had named has answered in the open thread, so what you say next is probably for it too. */
+  #answeredInThread(m: Message) {
+    const place = placeOf(m.chat, threadOf(m))
+    if (!isTalk(m) || !m.from?.agent) return
+    const lastMine = this.messages.get(place)?.findLast(o => isTalk(o) && o.from && isMe(o.from))
+    if (lastMine && names(lastMine, idOf(m.from))) this.#putName(place, m.from)
+  }
+
+  /** What someone types. The name goes whole when they begin to delete it. */
+  write(place: string, text: string) {
+    const { draft, named } = nextDraft(this.drafts[place], this.named[place], text)
+    markup.wrote(place, this.drafts[place], draft)
+    if (draft) this.drafts[place] = draft; else delete this.drafts[place]
+    if (named !== undefined) this.named[place] = named
+    this.keep()
+  }
   sendAlso(place: string, on: boolean) { if (on) this.also.add(place); else this.also.delete(place); this.keep() }
+
+  // MARK: Editing
+
+  edit(m: Message, thread?: string) {
+    const c = this.chats.find(o => o.id === m.chat)
+    if (!c || !canEdit(c, m)) return
+    const place = placeOf(m.chat, thread)
+    this.wrong('')
+    if (this.edits[place]?.message !== m.id) { this.edits[place] = { message: m.id, text: m.text }; this.keep() }
+    this.asked++
+  }
+  /** The last thing you said in the chat or the thread. False if there is nothing to edit. */
+  editLast(thread?: string): boolean {
+    const c = this.selected
+    if (!c) return false
+    const last = this.messages.get(placeOf(c.id, thread))?.findLast(m => canEdit(c, m))
+    if (!last) return false
+    this.edit(last, thread)
+    return true
+  }
+  writeEdit(place: string, text: string) {
+    const e = this.edits[place]
+    if (!e || e.text === text) return
+    this.edits[place] = { ...e, text }
+    this.keep()
+  }
+  cancelEdit(place: string) {
+    if (!this.edits[place]) return
+    delete this.edits[place]
+    this.asked++
+    this.keep()
+  }
+  async saveEdit(place: string) {
+    const edit = this.edits[place]
+    if (!edit || !edit.text.trim()) return
+    const [chat, thread] = parts(place), was = this.messages.get(place)?.find(m => m.id === edit.message)
+    this.wrong(''); delete this.edits[place]; this.asked++; this.keep()
+    if (was && edit.text === was.text) return
+    // On screen at once, and as it was if the command doesn't take it.
+    if (was) this.replace({ ...was, text: edit.text, edited: true })
+    try {
+      this.replace(await hilltop.run<Message>(['edit', chat, edit.message, '-', '--local'], edit.text))
+    } catch (e) {
+      if (was) this.replace(was)
+      if (!this.edits[place]) { this.edits[place] = edit; this.keep() }
+      if (this.selection === chat) this.wrong(hilltop.problemOf(e).message, thread)
+    }
+  }
 
   /**
    * Sends what is written in the chat, or in one of its threads. `from` is where the last line of it ends in the window.
@@ -646,7 +736,7 @@ class Store {
     if (files.adding.get(place) && !await files.settled(place)) return
     if (files.has(place) && !await markup.finish(place)) return
     const draft = this.drafts[place] ?? '', list = markup.lists[place], text = markup.says(place, draft), carried = files.in(place), also = !!thread && this.also.has(place), places = [to, ...(also ? [c.id] : [])]
-    if (!text.trim() && !carried.length) return
+    if (this.isBlank(place) || !text.trim() && !carried.length) return
     if (!mine) { files.refused(place, 'Your name isn’t set in this chat yet.'); return }
     this.wrong('')
     // You see it arrive, unless you are in the middle of joining another.
@@ -661,7 +751,7 @@ class Store {
     this.sends = { places }
     this.arrival = { id, at: performance.now(), from: from && !carried.length ? { place, ...from } : 'someone' }
     this.also.delete(place)
-    this.write(place, ''); files.set(place, [])
+    delete this.named[place]; this.write(place, ''); files.set(place, [])
     try {
       const where = [...(thread ? ['--reply', thread] : []), ...(also ? ['--also-to-chat'] : [])]
       // With files the answer comes as soon as the command has copies of its own. The running listener does the sending.
@@ -772,7 +862,7 @@ class Store {
   /** This computer was signed out, and the command has deleted the chats. Nothing from them stays, and nothing that was typed. */
   async clear() {
     for (const id of this.#posted) this.#withdraw(id)
-    this.chats = []; this.selection = undefined; this.threads = {}; this.drafts = {}; this.names = {}; this.name = ''; this.#profile = { name: '', icon: '' }
+    this.chats = []; this.selection = undefined; this.threads = {}; this.drafts = {}; this.named = {}; this.edits = {}; this.names = {}; this.name = ''; this.#profile = { name: '', icon: '' }
     for (const kept of [this.messages, this.hasEarlier, this.hasLater, this.newFrom, this.offline, this.also, this.unreadThreads, this.opened, this.places, this.#scrolledUp, this.#toldNew, this.#told]) kept.clear()
     this.joining = undefined; this.arriving = undefined; this.starting = false; this.newTitle = ''; this.myName = undefined; this.#icon = ''; this.menu = undefined; this.listing = false; this.covering = false
     this.heading = undefined; this.landed = undefined; search.clear()
@@ -789,7 +879,8 @@ class Store {
   async restartToUpdate() { await markup.leave(); await this.#save(); await hilltop.restartToUpdate() }
   #save() {
     clearTimeout(this.#saving)
-    const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), files: files.waiting, lists: markup.lists, threads: $state.snapshot(this.threads), also: [...this.also], name: this.name, newTitle: this.newTitle || undefined, icon: this.#icon || undefined, step: this.step, appearance: this.appearance, sound: this.sound, myName: this.myName, collapsed: this.collapsed || undefined, names: $state.snapshot(this.names), emoji: this.emoji.length ? this.emoji : undefined, tone: this.tone || undefined, threadWidth: this.threadWidth }
+    const named = $state.snapshot(this.named), edits = $state.snapshot(this.edits)
+    const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), named: Object.keys(named).length ? named : undefined, edits: Object.keys(edits).length ? edits : undefined, files: files.waiting, lists: markup.lists, threads: $state.snapshot(this.threads), also: [...this.also], name: this.name, newTitle: this.newTitle || undefined, icon: this.#icon || undefined, step: this.step, appearance: this.appearance, sound: this.sound, myName: this.myName, collapsed: this.collapsed || undefined, names: $state.snapshot(this.names), emoji: this.emoji.length ? this.emoji : undefined, tone: this.tone || undefined, threadWidth: this.threadWidth }
     return hilltop.keep(kept).catch(() => {})
   }
 }

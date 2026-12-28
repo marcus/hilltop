@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { about, audience, canPause, grouped, isActive, isMe, me, others, removal, terms, until } from '../lib/chats'
+  import { about, audience, grouped, hasAgents, isActive, isMe, me, others, removal, terms, until } from '../lib/chats'
   import { faceOf, idOf, picture } from '../lib/icons'
   import { info, savedTitle } from '../lib/info.svelte'
   import { slide } from '../lib/motion'
@@ -122,8 +122,8 @@
       <SharedRow {chat} open={kind => { onlyOnce(); page = kind; void after(tick()) }} />
       {#if active}
       {#if store.problem && narrow}<p class="problem" role="alert">{store.problem}</p>{/if}
-      {#if canPause(chat)}
-        <button class="choice" role="switch" aria-checked={chat.agents_paused === true} title="Only a mention wakes an agent while they’re paused" onclick={() => void store.pause(id, !chat.agents_paused)}><Glyph name="pause" /><b>Pause Agents</b><i class={['switch', { on: chat.agents_paused }]}></i></button>
+      {#if hasAgents(chat)}
+        <button class="choice" role="switch" aria-checked={chat.agents_paused === true} onclick={() => void store.pause(id, !chat.agents_paused)}><Glyph name="pause" /><b>Agents Wait for Their Name</b><i class={['switch', { on: chat.agents_paused }]}></i></button>
       {/if}
       {#if now}
         <button class="choice" onclick={notifications} aria-haspopup="menu" aria-label="Notifications: {told}"><Glyph name={snoozed || now.mode === 'nothing' ? 'bellOff' : 'bell'} /><p><b>Notifications</b><span>{told}</span></p><i><Glyph name="either" size={14} /></i></button>

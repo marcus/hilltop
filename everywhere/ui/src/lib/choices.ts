@@ -1,4 +1,4 @@
-import { canReact, isActive, threadOf } from './chats'
+import { canEdit, canReact, isActive, placeOf } from './chats'
 import { copyMessage, selectedIn } from './clipboard'
 import { quick } from './emoji'
 import { files } from './files.svelte'
@@ -18,6 +18,7 @@ export function choices(a: Asked): Item[] {
   return own.length ? own : [
     ...react(a),
     ...answer(a),
+    ...edit(a),
     ...words(a),
     ...codes(a),
     ...links(a),
@@ -34,8 +35,9 @@ const react = ({ chat, message: m, thread }: Asked): Item[] => canReact(chat, m)
   { name: 'More Emoji…', line: true, go: () => reactions.ask(m, thread, true) },
 ] }] : []
 /** Opens the thread of a message. What the server doesn't have yet can't be answered, and in a thread you're there already. */
-export const answerTo = (chat: Chat, m: Message, thread?: string) => !thread && isActive(chat) && m.pos !== undefined ? () => store.openThread(threadOf(m)) : undefined
+export const answerTo = (chat: Chat, m: Message, thread?: string) => !thread && isActive(chat) && m.pos !== undefined ? () => store.replyTo(m) : undefined
 const answer = ({ chat, message, thread }: Asked): Item[] => { const go = answerTo(chat, message, thread); return go ? [{ name: 'Reply in Thread', go }] : [] }
+const edit = ({ chat, message, thread }: Asked): Item[] => canEdit(chat, message) && store.edits[placeOf(chat.id, thread)]?.message !== message.id ? [{ name: 'Edit', go: () => store.edit(message, thread) }] : []
 /** The words that are selected in it, or else all of them. */
 function words({ message: m, on }: Asked): Item[] {
   const row = on.closest('article'), some = row && selectedIn(row)

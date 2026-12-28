@@ -1,7 +1,7 @@
 <script lang="ts">
   import { copied } from '../lib/clipboard'
   import { flushSync, tick, untrack } from 'svelte'
-  import { countOf, dayName, isActive, isMe, isTalk, list, others, placeOf, sameDay, threadOf } from '../lib/chats'
+  import { countOf, dayName, isActive, isMe, isTalk, list, looksAgain, others, overlooked, placeOf, sameDay, threadOf } from '../lib/chats'
   import { folding } from '../lib/found'
   import { faceOf, idOf, picture } from '../lib/icons'
   import { Rows, still as less } from '../lib/motion'
@@ -40,6 +40,20 @@
     if (!last?.from?.mine || !last.seen_by_refs) return []
     const ids = new Set(last.seen_by_refs.map(idOf))
     return others(chat).filter(m => ids.has(idOf(m)))
+  })
+  // Looks once more when a message has waited a minute for an agent it names. No event comes then.
+  let clock = $state(Date.now())
+  const isOffline = $derived(chat.offline === true || (chat.server ? store.offline.has(chat.server) : store.offline.size > 0))
+  const unseen = $derived(hasLater ? undefined : overlooked(chat, talk, Math.max(clock, store.now), isOffline))
+  const editing = $derived(store.edits[place]?.message)
+  $effect(() => {
+    void talk; void chat; void isOffline
+    const now = Date.now()
+    clock = now
+    const next = looksAgain(chat, talk, now)
+    if (next === undefined) return
+    const t = setTimeout(() => (clock = Date.now()), Math.max(0, next - now) + 100)
+    return () => clearTimeout(t)
   })
   // Someone going on keeps their name, unless it's the reply under the message that started the thread.
   const goesOn = (m: Said, before?: Said) => !!before && (thread ? before.id !== thread : !m.reply_to && !before.replies) && isTalk(before) && !m.edited && !!m.from && !!before.from && idOf(before.from) === idOf(m.from) && m.at - before.at < 300_000 && sameDay(m.at, before.at) && !firstNew(m, before)
@@ -115,7 +129,7 @@
   $effect(() => { rows = new Rows(box!, inside!, over!) })
   const comes = (m: Said) => { const a = store.arrival; return a?.id !== m.id || performance.now() - a.at > 180 ? undefined : a.from === 'someone' || a.from === 'dots' ? a.from : a.from.place === place ? 'box' : 'someone' }
   $effect.pre(() => {
-    void talk; void replying; void seen; void news
+    void talk; void replying; void seen; void news; void unseen; void editing
     untrack(() => {
       if (!shown || !here || !atEnd || heading || hasLater || !box) return
       const row = box.querySelector<HTMLElement>('.replying'), top = box.scrollTop
@@ -134,7 +148,7 @@
 
   // Coming here, new words or another width. All of it is in place before anything is drawn.
   $effect(() => {
-    void talk; void skipped; void replying; void seen; void from; void news
+    void talk; void skipped; void replying; void seen; void from; void news; void unseen; void editing
     if (!shown) { here = false; gliding = 0; return }
     untrack(() => {
       if (!here) { here = true; atEnd = !store.places.has(place) }
@@ -211,6 +225,27 @@
     box.scrollTop += by * (box.clientHeight - 96)
     moved()
   }
+  // When editing starts on a message that isn't on screen, bring it into view.
+  $effect(() => {
+    const id = editing
+    if (!id || !shown) return
+    untrack(() => {
+      void tick().then(() => {
+        const row = box?.querySelector<HTMLElement>(`article[data-id="${id}"]`)
+        if (!row || !box) return
+        const r = row.getBoundingClientRect(), b = box.getBoundingClientRect()
+        if (r.top < b.top + 60) { box.scrollTop -= b.top + 60 - r.top; moved() }
+        else if (r.bottom > b.bottom - 12) { box.scrollTop += r.bottom - (b.bottom - 12); moved() }
+      })
+    })
+  })
+  export function focusEdit(): boolean {
+    const el = box?.querySelector<HTMLElement>('.edit [contenteditable]')
+    if (!el) return false
+    el.focus({ preventScroll: true })
+    return true
+  }
+
   /** The message the keyboard is on, or puts it there. */
   export const on = () => box?.contains(document.activeElement) ? document.activeElement!.closest<HTMLElement>('[data-id]')?.dataset.id : undefined
   export function to(id: string) { const row = box?.querySelector<HTMLElement>(`article[data-id="${id}"]`); go(row ?? undefined); return !!row }
@@ -239,7 +274,7 @@
         {const before = $derived(talk[skipped + i - 1])}
         {#if before && !sameDay(before.at, m.at)}<div class="divider"><span>{dayName(m.at, store.now)}</span></div>{/if}
         {#if firstNew(m, before)}<div class="divider new"><span>New</span></div>{/if}
-        {#if isTalk(m)}<Message {chat} message={m} {thread} continues={goesOn(m, before)} comes={comes(m)} landed={lit?.id === m.id ? lit : undefined} opening={() => { mark(m.id); atEnd = false }} />
+        {#if isTalk(m)}<Message {chat} message={m} {thread} continues={goesOn(m, before)} comes={comes(m)} landed={lit?.id === m.id ? lit : undefined} editing={editing === m.id} unseen={unseen?.message === m.id ? unseen.words : undefined} opening={() => { mark(m.id); atEnd = false }} {turn} />
         {:else}<p class="event" data-id={m.id}>{m.text}</p>{/if}
         {#if thread && m.id === thread}
           {const count = $derived(Math.max(m.replies?.count ?? 0, talk.length - 1 - talk.filter(o => o.failed).length))}

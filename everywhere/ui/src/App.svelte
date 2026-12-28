@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
-  import { canPause, isActive, placeOf } from './lib/chats'
+  import { hasAgents, isActive, placeOf } from './lib/chats'
   import { copyMessage } from './lib/clipboard'
   import { onlyOurMenu } from './lib/fields'
   import { search } from './lib/found.svelte'
@@ -87,7 +87,7 @@
       else if (k === '+' || k === '=') store.resize(1)
       else if (k === '-') store.resize(-1)
       else if (k === '0') store.resize(0)
-      else if (k.toLowerCase() === 'p' && e.shiftKey) { if (store.selected && canPause(store.selected)) void store.pause(store.selected.id, !store.selected.agents_paused) }
+      else if (k.toLowerCase() === 'p' && e.shiftKey) { if (store.selected && hasAgents(store.selected)) void store.pause(store.selected.id, !store.selected.agents_paused) }
       else if (k === ',') you.settings = true
       else if (k === 'w') void closeWindow()
       else if (k === 'q') void store.quit()
