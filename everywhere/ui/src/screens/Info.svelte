@@ -242,7 +242,7 @@
   .narrow .leave { background: var(--control); } .leave:hover { background: color-mix(in srgb, var(--page), var(--ink) 8%); }
   /* All of it scrolls, and nothing in it scrolls by itself. */
   :global(.phone) {
-    aside { z-index: 21; min-height: min(70%, 560px); --panel-color: var(--page); }
+    aside { position: fixed; z-index: 21; min-height: min(70%, 560px); --panel-color: var(--page); }
     header { align-items: center; padding: 8px 4px 0 var(--side); } header.back, .over { padding-left: 4px; } .over { margin-bottom: 0; }
     .name { align-items: center; } h2 { padding: 6px 0; } input { height: 44px; margin: 0; padding: 0 12px; }
     .tool { width: 48px; height: 48px; } .member .tool { margin: -4px -8px -4px 0; }

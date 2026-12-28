@@ -57,6 +57,6 @@
   .well::after { border: 1.5px solid var(--outline); } .well.on::after { border: 2px solid var(--accent); }
   .space { width: 6px; } .gap { width: 16px; } .act { height: 36px; min-height: 36px; padding: 0 16px; }
   .come { animation: come var(--quick) ease-out; } @keyframes come { from { opacity: 0; } }
-  :global(.phone) .cell { height: 48px; width: 48px; } :global(.phone) .narrow { justify-self: center; } :global(.phone) .narrow .cell { flex: 1 1 36px; min-width: 0; } :global(.phone) .narrow :is(.wide, .row) { min-width: 0; grid-template-columns: minmax(0, 1fr); } :global(.phone) .narrow .apart:first-child .glass .cell { flex: none; width: 48px; } :global(.phone) .act { height: 48px; min-height: 48px; font-size: 16px; } :global(.phone) :is(.ink.on, .well)::after { inset: auto; width: 32px; height: 32px; }
+  :global(.phone) .cell { height: 48px; width: 48px; } :global(.phone) .narrow { justify-self: center; } :global(.phone) .narrow .cell { flex: 1 1 36px; min-width: 0; } :global(.phone) .narrow :is(.wide, .row) { min-width: 0; grid-template-columns: minmax(0, 1fr); } :global(.phone) .narrow .well { flex: none; } :global(.phone) .narrow .apart:first-child .glass .cell { flex: none; width: 48px; } :global(.phone) .act { height: 48px; min-height: 48px; font-size: 16px; } :global(.phone) :is(.ink.on, .well)::after { inset: auto; width: 32px; height: 32px; }
   :global(.phone) .glass { --round: 1.2; }
 </style>
