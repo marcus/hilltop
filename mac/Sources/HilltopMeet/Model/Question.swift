@@ -28,6 +28,7 @@ public struct Question: Codable, Equatable, Sendable {
         public var text: String?
         public var pass: Bool?
         public var at: Int64
+        fileprivate enum CodingKeys: String, CodingKey { case from, choices, text, pass, at }
         public var id: String { from.id }
         var words: String { text ?? "" }
     }
@@ -38,6 +39,7 @@ public struct Question: Codable, Equatable, Sendable {
         public var choices: [Int]?
         public var text: String?
         public var at: Int64
+        fileprivate enum CodingKeys: String, CodingKey { case by, choices, text, at }
         var words: String { text ?? "" }
     }
 
@@ -206,4 +208,34 @@ struct Answering: Codable, Equatable, Sendable {
     var closes: Bool?
     var words: String { (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
     var isNothing: Bool { choices == nil && text == nil && closes == nil }
+}
+
+// MARK: As the command has it
+
+/// The command counts choices from 1, as people do. Here they are places in the list.
+private extension KeyedDecodingContainer {
+    func places(_ key: Key) throws -> [Int]? { try decodeIfPresent([Int].self, forKey: key)?.map { $0 - 1 } }
+}
+private extension KeyedEncodingContainer {
+    mutating func encode(places: [Int]?, _ key: Key) throws { try encodeIfPresent(places?.map { $0 + 1 }, forKey: key) }
+}
+extension Question.Answer {
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(from: try c.decode(Author.self, forKey: .from), choices: try c.places(.choices), text: try c.decodeIfPresent(String.self, forKey: .text), pass: try c.decodeIfPresent(Bool.self, forKey: .pass), at: try c.decode(Int64.self, forKey: .at))
+    }
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(from, forKey: .from); try c.encode(places: choices, .choices); try c.encodeIfPresent(text, forKey: .text); try c.encodeIfPresent(pass, forKey: .pass); try c.encode(at, forKey: .at)
+    }
+}
+extension Question.Closing {
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(by: try c.decode(Author.self, forKey: .by), choices: try c.places(.choices), text: try c.decodeIfPresent(String.self, forKey: .text), at: try c.decode(Int64.self, forKey: .at))
+    }
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(by, forKey: .by); try c.encode(places: choices, .choices); try c.encodeIfPresent(text, forKey: .text); try c.encode(at, forKey: .at)
+    }
 }

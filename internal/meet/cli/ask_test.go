@@ -50,7 +50,7 @@ func TestQuestionCommands(t *testing.T) {
 	}
 	id := m.ID[:8]
 	get(&m, "robin", "By *night*.\n\nAnd wet.", "answer", "Maps", id, "--choice", "old", "-")
-	if a := m.Question.Mine; a == nil || a.Choices[0] != 1 || a.Text != "By *night*.\n\nAnd wet." {
+	if a := m.Question.Mine; a == nil || a.Choices[0] != 2 || a.Text != "By *night*.\n\nAnd wet." {
 		t.Fatalf("%+v", a)
 	}
 	if _, out := run("sam", "", "messages", "Maps"); !strings.Contains(out, "    1 of 1 answered\n    Robin: 2. Old Town  “By *night*.\n      \n      And wet.”") {

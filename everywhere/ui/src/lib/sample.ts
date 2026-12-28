@@ -94,17 +94,17 @@ function makeSeed(kind: SampleKind): State {
       if (q.waiting) chats.at(-1)!.asks = { message: `${id}-2`, title: q.title, from: authorOf(who), count: 1 }
     }
     ask('look', 'Tiny Kart', look({ waiting: true }), looks(), {}, 1)
-    ask('answered', 'Answered', look({ answers: [answer(robin, [0]), answer(finch, [2]), answer(sam, [0], 'With bolder shapes, please.')], mine: answer(sam, [0], 'With bolder shapes, please.') }, [[robin, sam], [], [finch]]), looks())
-    ask('decided', 'Decided', look({ answers: [answer(robin, [0]), answer(sam, [0]), answer(finch, [2])], closed: { by: authorOf(wren), choices: [0], text: 'The bold shapes go on the menu.', at: at(11, 0) } }, [[robin, sam], [], [finch]]), looks())
+    ask('answered', 'Answered', look({ answers: [answer(robin, [1]), answer(finch, [3]), answer(sam, [1], 'With bolder shapes, please.')], mine: answer(sam, [1], 'With bolder shapes, please.') }, [[robin, sam], [], [finch]]), looks())
+    ask('decided', 'Decided', look({ answers: [answer(robin, [1]), answer(sam, [1]), answer(finch, [3])], closed: { by: authorOf(wren), choices: [1], text: 'The bold shapes go on the menu.', at: at(11, 0) } }, [[robin, sam], [], [finch]]), looks())
     ask('saves', 'Without pictures', { title: 'Can I move the save files?', body: 'They would go from `~/kart` to `~/.local/share/kart`. Old saves come along.', asked: 1, answered: 0, for: by(sam), waiting: true, can_close: true, choices: [{ text: 'Move them', suggested: true }, { text: 'Keep them where they are' }] })
-    ask('tracks', 'Several', { title: 'Which tracks go in the first test?', several: true, asked: 2, answered: 1, for: by(sam, robin), waiting: true, answers: [answer(robin, [0, 2])], choices: [{ text: 'Harbor', about: 'Finished', by: by(robin) }, { text: 'Old Town', about: 'Finished' }, { text: 'Night Pass', about: 'The lights still flicker', by: by(robin) }] })
+    ask('tracks', 'Several', { title: 'Which tracks go in the first test?', several: true, asked: 2, answered: 1, for: by(sam, robin), waiting: true, answers: [answer(robin, [1, 3])], choices: [{ text: 'Harbor', about: 'Finished', by: by(robin) }, { text: 'Old Town', about: 'Finished' }, { text: 'Night Pass', about: 'The lights still flicker', by: by(robin) }] })
     ask('words', 'In your own words', { title: 'What should the last corner be called?', body: 'It’s the tight one by the lighthouse. The name goes on the sign.', asked: 3, answered: 1, waiting: true, answers: [answer(robin, undefined, 'Keeper’s Bend')] })
-    ask('dropped', 'Closed with words', { title: 'Can I move the save files?', asked: 2, answered: 1, answers: [answer(robin, [1])], closed: { by: authorOf(wren), text: 'Robin moved them already, so this isn’t needed any more.', at: at(11, 0) }, choices: [{ text: 'Move them', suggested: true }, { text: 'Keep them where they are', by: by(robin) }] })
+    ask('dropped', 'Closed with words', { title: 'Can I move the save files?', asked: 2, answered: 1, answers: [answer(robin, [2])], closed: { by: authorOf(wren), text: 'Robin moved them already, so this isn’t needed any more.', at: at(11, 0) }, choices: [{ text: 'Move them', suggested: true }, { text: 'Keep them where they are', by: by(robin) }] })
     ask('several-pictures', 'Several with pictures', look({ several: true, waiting: true, for: undefined }, [[robin], [robin], []]), looks())
-    ask('yours', 'Asked by you', { ...look({ can_close: true, for: by(robin, finch), asked: 2, answers: [answer(robin, [1])] }, [[], [robin], []]) }, looks(), {}, 0, sam)
+    ask('yours', 'Asked by you', { ...look({ can_close: true, for: by(robin, finch), asked: 2, answers: [answer(robin, [2])] }, [[], [robin], []]) }, looks(), {}, 0, sam)
     const long = 'I would keep the old colors, because people know the kart by them, and change only the outlines.\n\n1. The body stays `#e2553f`\n2. The wheels get a lighter rim\n3. The driver’s scarf follows the wind\n\nWe tried the darker red in spring and nobody could find the kart on the night track. The lighter rim does more for that than any color.\n\nIf there is time, the menu could have the same outlines.'
     ask('much', 'Far too much', { title: 'How should the kart handle when it leaves the road, now that the grass, the sand and the water all slow it down by a different amount?', body: 'Before and after:\n\n![Before](file:pixel-800x500) ![After](file:painterly-800x500)\n\n| Ground | Now | Then |\n|---|---:|---:|\n| Grass | 40% | 60% |\n| Sand | 20% | 45% |\n\n```lua\nif ground.kind == "sand" then\n    kart.speed = kart.speed * 0.45\nend\n```\n\nThe menu on a phone:\n\n![The menu on a phone](file:menu-390x844)\n\nThe whole lap is in ![One lap](file:lap-1x1).', asked: 12, answered: 9, waiting: true, for: by(sam, robin, finch, mina, lee, kit, juniper, noor, mika), otherwise: 'I keep it as it is.', can_close: true,
-      answers: [answer(robin, [0], long), answer(finch, [0]), answer(mina, [0], 'Yes'), answer(lee, [0])],
+      answers: [answer(robin, [1], long), answer(finch, [1]), answer(mina, [1], 'Yes'), answer(lee, [1])],
       choices: [{ text: 'Slow it down by the **same amount** everywhere, so that leaving the road costs the same on every track and nobody has to learn three kinds of ground', about: 'One line in `ground.lua`. See https://github.com/tinykart/kart/pull/31.', suggested: true, by: by(robin, finch, mina, lee, kit) }, { text: 'Keep three amounts', about: 'As it is now.\n\nThe sand on Harbor would need a sign.' }, { text: 'Neither' }] },
       [file('pixel-800x500'), file('painterly-800x500'), file('menu-390x844'), file('lap-1x1', true, { name: 'one-lap.mp4', type: 'video/mp4', picture: undefined, width: undefined, height: undefined, size: 8_400_000 }), file('flat-800x500', false)])
     ask('phones', 'Tall pictures', { title: 'Which menu?', asked: 5, answered: 0, waiting: true, choices: [{ text: 'With the kart on top', file: 'menu-390x844' }, { text: 'With the track behind it, and the name in the corner', file: 'painterly-390x844', about: 'Two days more' }, { text: 'Only words', file: 'flat-390x844' }, { text: 'As it is', file: 'pixel-390x844' }] }, [file('menu-390x844'), file('painterly-390x844'), file('flat-390x844'), file('pixel-390x844')])
@@ -182,7 +182,7 @@ export function runSample(args: string[], input = ''): unknown {
   const s = getState(), cmd = args[0], pos: string[] = [], flags: Record<string, string> = {}, picks: number[] = []
   for (let i = 1; i < args.length; i++) {
     const a = args[i]!
-    if (a.startsWith('--')) { const eq = a.indexOf('='); if (eq > 0) flags[a.slice(2, eq)] = a.slice(eq + 1); else if (a === '--choice') picks.push(Number(args[++i]) - 1); else if (!['local', 'unlisted', 'also-to-chat', 'from-json', 'pass', 'take-back'].includes(a.slice(2))) flags[a.slice(2)] = args[++i] ?? 'true' }
+    if (a.startsWith('--')) { const eq = a.indexOf('='); if (eq > 0) flags[a.slice(2, eq)] = a.slice(eq + 1); else if (a === '--choice') picks.push(Number(args[++i])); else if (!['local', 'unlisted', 'also-to-chat', 'from-json', 'pass', 'take-back'].includes(a.slice(2))) flags[a.slice(2)] = args[++i] ?? 'true' }
     else pos.push(a)
   }
   const chat = (id: string) => s.chats.find(c => c.id === id) ?? s.elsewhere.find(c => c.id === id)
@@ -237,7 +237,7 @@ export function runSample(args: string[], input = ''): unknown {
       else {
         q.answers = (q.answers ?? []).filter(a => !isMe(a.from)); q.mine = undefined
         if (!args.includes('--take-back')) { q.mine = { from, choices: picks, text: input || undefined, pass: args.includes('--pass') || undefined, at: Date.now() }; q.answers.push(q.mine) }
-        for (const [i, o] of (q.choices ?? []).entries()) o.by = [...(o.by ?? []).filter(a => !isMe(a)), ...(q.mine?.choices?.includes(i) ? [from] : [])]
+        for (const [i, o] of (q.choices ?? []).entries()) o.by = [...(o.by ?? []).filter(a => !isMe(a)), ...(q.mine?.choices?.includes(i + 1) ? [from] : [])]
         q.answered += Number(!!q.mine) - Number(!!had)
       }
       q.waiting = !q.mine && !q.closed; if (q.closed) q.can_close = undefined

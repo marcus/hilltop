@@ -69,9 +69,11 @@ export function namesIn(names: string[], most = 4): { name?: string; between: st
     return { name, between: more && last ? ` and ${more} others` : last ? '' : !more && i === some.length - 2 ? ' and ' : ', ' }
   })
 }
+/** Which choices those are in the list. The command counts them from 1. */
+export const chosenIn = (a?: { choices?: number[] }) => (a?.choices ?? []).map(n => n - 1)
 /** How a closed question ended, before the words that go with it. A choice that is a whole sentence isn't said again: it has the check. */
 export function wentWith(q: Question): string {
-  const names = (q.closed?.choices ?? []).flatMap(i => q.choices?.[i] ? [said(q.choices[i].text).replace(/[.\s]+$/, '')] : []), all = list(names)
+  const names = chosenIn(q.closed).flatMap(i => q.choices?.[i] ? [said(q.choices[i].text).replace(/[.\s]+$/, '')] : []), all = list(names)
   return !names.length ? q.closed?.text ? '' : 'Closed' : all.length > 80 ? 'Decided.' : `Went with ${all}.`
 }
 /** On a button. */
@@ -83,14 +85,14 @@ export const chooses = (text: string) => { const name = said(text); return name.
 export interface Given { choices: number[]; text: string }
 const same = (a: number[], b: number[]) => a.length === b.length && a.every(i => b.includes(i))
 /** The marks as they are now, sent or not. */
-export const marksOf = (q: Question, d?: AnswerDraft) => d?.choices ?? (d?.closes ? [] : q.mine?.choices ?? [])
+export const marksOf = (q: Question, d?: AnswerDraft) => d?.choices ?? (d?.closes ? [] : chosenIn(q.mine))
 
 /** A press on a choice. It answers at once where one can be chosen, and otherwise leaves a mark. */
 export function press(q: Question, d: AnswerDraft | undefined, i: number): { draft?: AnswerDraft; given?: Given } {
   const marks = marksOf(q, d), on = marks.includes(i)
   if (q.several || d?.closes) {
     const choices = on ? marks.filter(o => o !== i) : q.several ? [...marks, i].sort((a, b) => a - b) : [i]
-    const draft: AnswerDraft = { ...d, choices: !d?.closes && same(choices, q.mine?.choices ?? []) ? undefined : choices }
+    const draft: AnswerDraft = { ...d, choices: !d?.closes && same(choices, chosenIn(q.mine)) ? undefined : choices }
     return { draft }
   }
   const text = d?.text ?? q.mine?.text ?? ''
@@ -102,7 +104,7 @@ export function press(q: Question, d: AnswerDraft | undefined, i: number): { dra
 export function toSend(q: Question, d?: AnswerDraft): Given | undefined {
   const choices = marksOf(q, d), text = (d?.text ?? (d?.closes ? '' : q.mine?.text) ?? '').trim()
   if (d?.closes) return choices.length || text ? { choices, text } : undefined
-  return d && (!same(choices, q.mine?.choices ?? []) || text !== (q.mine?.text ?? '')) ? { choices, text } : undefined
+  return d && (!same(choices, chosenIn(q.mine)) || text !== (q.mine?.text ?? '')) ? { choices, text } : undefined
 }
 export function commandFor(m: Message, g: Given, closes = false): string[] {
   const nothing = !g.choices.length && !g.text.trim()

@@ -1586,7 +1586,7 @@ func printAnswers(w io.Writer, q *client.Question) {
 	say := func(who string, choices []int, text string) {
 		var said []string
 		for _, i := range choices {
-			said = append(said, fmt.Sprintf("%d. %s", i+1, one(q.Choices[i].Text)))
+			said = append(said, fmt.Sprintf("%d. %s", i, one(q.Choices[i-1].Text)))
 		}
 		if text != "" {
 			said = append(said, "“"+text+"”")

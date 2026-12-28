@@ -65,6 +65,7 @@ export interface Question {
 /** `file` is the ID of one of the message's files, and `by` who chose it. */
 export interface Choice { text: string; about?: string; file?: string; suggested?: boolean; by?: Author[] }
 /** What someone said to it. Choices count from 0. */
+/** Choices count from 1, as in the command. */
 export interface Answer { from: Author; choices?: number[]; text?: string; pass?: boolean; at: number }
 export interface Closing { by: Author; choices?: number[]; text?: string; at: number }
 /** An answer on its way: words, and marks where several can be chosen. The field is open while there is a `text`, also an empty one. With `closes` it's how your question ends. */

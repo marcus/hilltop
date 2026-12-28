@@ -136,7 +136,7 @@ func TestAskAnswerClose(t *testing.T) {
 
 	must(wren.CloseQuestion(ctx, chat, "Wren", m.ID, Given{Choices: []int{0}, Text: "Bold shapes go on the menu."}))
 	at = p.question(sam, chat, "", m.ID)
-	if at.Closed == nil || at.Closed.By.Name != "Wren" || !slices.Equal(at.Closed.Choices, []int{0}) || at.Waiting || at.CanClose || must(sam.Chat(chat)).Asks != nil {
+	if at.Closed == nil || at.Closed.By.Name != "Wren" || !slices.Equal(at.Closed.Choices, []int{1}) || at.Waiting || at.CanClose || must(sam.Chat(chat)).Asks != nil {
 		t.Fatalf("%+v", at)
 	}
 	if err := second(sam.Answer(ctx, chat, "", m.ID, Given{Choices: []int{0}})); code(err) != "closed" {

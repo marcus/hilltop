@@ -58,6 +58,14 @@ type given struct {
 
 func (g given) none() bool { return len(g.Choices) == 0 && g.Text == "" && !g.Pass }
 
+// numbers are its choices as people and the command count them, from 1.
+func (g given) numbers() (out []int) {
+	for _, i := range g.Choices {
+		out = append(out, i+1)
+	}
+	return out
+}
+
 func (g given) same(o given) bool {
 	return slices.Equal(g.Choices, o.Choices) && g.Text == o.Text && g.Pass == o.Pass
 }
@@ -97,7 +105,7 @@ type Choice struct {
 // Answer is what one member said to it.
 type Answer struct {
 	From    Author `json:"from"`
-	Choices []int  `json:"choices,omitempty"` // from 0
+	Choices []int  `json:"choices,omitempty"` // from 1, as --choice takes them
 	Text    string `json:"text,omitempty"`
 	Pass    bool   `json:"pass,omitempty"`
 	At      int64  `json:"at"`
@@ -106,7 +114,7 @@ type Answer struct {
 // Closing is how a question ended.
 type Closing struct {
 	By      Author `json:"by"`
-	Choices []int  `json:"choices,omitempty"`
+	Choices []int  `json:"choices,omitempty"` // from 1
 	Text    string `json:"text,omitempty"`
 	At      int64  `json:"at"`
 }
@@ -287,7 +295,7 @@ func (r *roster) question(tx *sql.Tx, m *Message, e entryRow, b Body) {
 	}
 	for _, who := range s.who {
 		g, from := s.what[who], *r.author(who.Seat, who.Agent)
-		a := Answer{From: from, Choices: g.Choices, Text: g.Text, Pass: g.Pass, At: s.at[who]}
+		a := Answer{From: from, Choices: g.numbers(), Text: g.Text, Pass: g.Pass, At: s.at[who]}
 		v.Answers = append(v.Answers, a)
 		if who == me {
 			v.Mine = &a
@@ -297,7 +305,7 @@ func (r *roster) question(tx *sql.Tx, m *Message, e entryRow, b Body) {
 		}
 	}
 	if s.closed != nil {
-		v.Closed = &Closing{By: *r.author(s.by.Seat, s.by.Agent), Choices: s.closed.Choices, Text: s.closed.Text, At: s.when}
+		v.Closed = &Closing{By: *r.author(s.by.Seat, s.by.Agent), Choices: s.closed.numbers(), Text: s.closed.Text, At: s.when}
 	} else {
 		v.CanClose = me == asker || me.Seat == asker.Seat && me.Agent == ""
 		v.Waiting = r.ch.State == Active && slices.Contains(whom, me) && s.waits(tx, r.ch.ID, m.ID, me)

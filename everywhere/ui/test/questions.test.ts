@@ -12,12 +12,12 @@ const asked = (question: Question, more: Partial<Message> = {}): Message => ({ i
 test('a press answers, takes the words along, and takes an answer back without losing them', () => {
   assert.deepEqual(press(look(), undefined, 1), { given: { choices: [1], text: '' } })
   assert.deepEqual(press(look(), { text: 'but bolder' }, 1).given, { choices: [1], text: 'but bolder' })
-  const mine = { from: sam, choices: [0], text: 'but bolder', at: 0 }
+  const mine = { from: sam, choices: [1], text: 'but bolder', at: 0 }
   assert.deepEqual(press(look({ mine }), undefined, 1).given, { choices: [1], text: 'but bolder' })
   assert.deepEqual(press(look({ mine }), undefined, 0), { given: { choices: [], text: '' }, draft: { text: 'but bolder' } })
 })
 test('where several can be chosen, a press only marks', () => {
-  const q = look({ several: true, mine: { from: sam, choices: [0], at: 0 } }), one = press(q, undefined, 1)
+  const q = look({ several: true, mine: { from: sam, choices: [1], at: 0 } }), one = press(q, undefined, 1)
   assert.deepEqual(one, { draft: { choices: [0, 1] } })
   assert.deepEqual(toSend(q, one.draft), { choices: [0, 1], text: '' })
   const back = press(q, one.draft, 1)
@@ -27,7 +27,7 @@ test('where several can be chosen, a press only marks', () => {
   assert.deepEqual(commandFor(asked(q), toSend(q, press(q, undefined, 0).draft)!), ['answer', 'c', 'q', '--local', '--take-back'])
 })
 test('closing never answers, and starts without your own marks', () => {
-  const q = look({ mine: { from: sam, choices: [0], text: 'mine', at: 0 }, can_close: true })
+  const q = look({ mine: { from: sam, choices: [1], text: 'mine', at: 0 }, can_close: true })
   assert.equal(toSend(q, { closes: true, text: '' }), undefined)
   const d = press(q, { closes: true, text: 'Done.' }, 1)
   assert.equal(d.given, undefined)
@@ -35,11 +35,11 @@ test('closing never answers, and starts without your own marks', () => {
 })
 test('the foot says whom it is for, and then how many answered', () => {
   assert.deepEqual(footOf(look()), { before: 'For ', names: ['you', 'Robin'], after: '. ', otherwise: 'I start on Painterly.' })
-  const answers = [{ from: robin, choices: [0], at: 0 }]
+  const answers = [{ from: robin, choices: [1], at: 0 }]
   assert.equal(footOf(look({ answered: 1, answers })).otherwise, undefined)
   assert.equal(footOf(look({ answered: 1, answers, several: true })).before, 'Choose as many as you like · 1 of 2 answered')
   assert.equal(footOf(look({ answered: 1, answers, mine: { from: sam, pass: true, at: 0 } })).before, 'You passed · 1 of 2 answered')
-  assert.equal(footOf(look({ asked: 1, answered: 1, mine: { from: sam, choices: [0], at: 0 } })).before, '')
+  assert.equal(footOf(look({ asked: 1, answered: 1, mine: { from: sam, choices: [1], at: 0 } })).before, '')
   assert.equal(footOf(look({ for: undefined })).before, 'For everyone')
   const text = (names: string[]) => namesIn(names).map(n => n.name + n.between).join('')
   assert.equal(text(['you', 'Robin', 'Finch']), 'you, Robin and Finch')
@@ -52,7 +52,7 @@ test('a chat opens at what it asks, unless something in it is new', () => {
   assert.ok(!asksAt({ ...c, unread: 1 }) && !asksAt({ ...c, marked_unread: true }) && !asksAt({ ...c, asks: undefined }))
 })
 test('how it ended', () => {
-  assert.equal(wentWith(look({ closed: { by: wren, choices: [0], at: 0 } })), 'Went with Painterly.')
+  assert.equal(wentWith(look({ closed: { by: wren, choices: [1], at: 0 } })), 'Went with Painterly.')
   assert.equal(wentWith(look({ closed: { by: wren, text: 'Not needed.', at: 0 } })), '')
 })
 test('pictures stay among the words, and none is lost in a list or a table', () => {

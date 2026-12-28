@@ -7,7 +7,7 @@
   import { blocks, said } from '../lib/markdown'
   import { phone } from '../lib/phone'
   import { stays } from '../lib/press'
-  import { canAnswer, footOf, marksOf, namesIn, toSend, wentWith, type Placed } from '../lib/questions'
+  import { chosenIn, canAnswer, footOf, marksOf, namesIn, toSend, wentWith, type Placed } from '../lib/questions'
   import { questions } from '../lib/questions.svelte'
   import { store } from '../lib/store.svelte'
   import type { Attachment, Chat, Choice, Message, Question } from '../lib/types'
@@ -24,7 +24,7 @@
   let { chat, message, question: q, thread, names, opening, turn }: { chat: Chat; message: Message; question: Question; thread?: string; names: string[]; opening: () => void; turn: (by: number) => void } = $props()
 
   const can = $derived(canAnswer(chat, message)), draft = $derived(can ? questions.draft(message) : undefined), ending = $derived(draft?.closes === true)
-  const choices = $derived(q.choices ?? []), marks = $derived(q.closed ? q.closed.choices ?? [] : marksOf(q, draft))
+  const choices = $derived(q.choices ?? []), marks = $derived(q.closed ? chosenIn(q.closed) : marksOf(q, draft))
   const many = $derived(q.several === true), asker = $derived(!message.from ? undefined : isMe(message.from) ? 'You suggest' : `${message.from.name} suggests`)
   const fileOf = (id?: string) => message.files?.find(f => f.id === id)
   const shows = (f?: Attachment) => f && isPicture(f) && !f.gone ? f : undefined

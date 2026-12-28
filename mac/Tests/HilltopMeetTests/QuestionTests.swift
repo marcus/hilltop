@@ -34,7 +34,7 @@ private actor Recorder: CommandRunner {
      "files":[{"id":"f1","name":"painterly.png","type":"image/png","size":9,"picture":true,"width":16,"height":10,"placed":true},{"id":"f2","name":"notes.txt","type":"text/plain","size":9}],
      "question":{"title":"Which look?","body":"See ![all](file:f1).","choices":[{"text":"**Painterly**","about":"A week","file":"f1","suggested":true,"by":[{"seat":"s2","name":"Robin","label":"Robin"}]},{"text":"Pixel"}],"several":true,
       "for":[{"seat":"s1","name":"Sam","label":"Sam","mine":true},{"seat":"s2","name":"Robin","label":"Robin"}],"asked":2,"answered":1,"otherwise":"I start on Painterly.",
-      "answers":[{"from":{"seat":"s2","name":"Robin","label":"Robin"},"choices":[0],"text":"Bold shapes","at":2}],"waiting":true,"pending":true,"can_close":true}}
+      "answers":[{"from":{"seat":"s2","name":"Robin","label":"Robin"},"choices":[1],"text":"Bold shapes","at":2}],"waiting":true,"pending":true,"can_close":true}}
     """##
 
     func testReadingWhatTheCommandSays() throws {
@@ -46,6 +46,9 @@ private actor Recorder: CommandRunner {
         XCTAssertTrue(q.introduced.hasPrefix("Question: Which look? See "), q.introduced)
         let closed: Question = try CommandSource.read(Data(#"{"title":"Now?","asked":1,"answered":0,"closed":{"by":{"seat":"s1","agent":"Wren","name":"Wren","label":"Wren"},"text":"Not needed","at":5}}"#.utf8))
         XCTAssertFalse(closed.isOpen); XCTAssertEqual(closed.ending, "Not needed")
+        // The command counts choices from 1.
+        let went: Question = try CommandSource.read(Data(#"{"title":"Which?","choices":[{"text":"A"},{"text":"B"}],"asked":1,"answered":0,"closed":{"by":{"seat":"s1","name":"Sam","label":"Sam"},"choices":[2],"at":5}}"#.utf8))
+        XCTAssertEqual(went.closed?.choices, [1]); XCTAssertEqual(try JSONDecoder().decode(Question.self, from: JSONEncoder().encode(went)), went)
         let chat: Chat = try CommandSource.read(Data(#"{"id":"kart","title":"Tiny Kart","state":"active","members":[],"unread":0,"pending":0,"head":3,"asks":{"message":"m1","title":"Which look?","from":{"seat":"s1","agent":"Wren","name":"Wren","label":"Wren"},"count":1}}"#.utf8))
         XCTAssertEqual(chat.line, "Asks you: Which look?")
     }
