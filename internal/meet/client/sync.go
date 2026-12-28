@@ -453,6 +453,9 @@ func (c *Client) apply(ch *chatRow, entries []proto.Entry) error {
 			}
 			cursor = r.e.Pos
 		}
+		if err := c.deleteLate(tx, ch); err != nil {
+			return err
+		}
 		if files, err = takeDeleted(tx, ch.ID); err != nil {
 			return err
 		}

@@ -3,6 +3,8 @@ package server
 import (
 	"database/sql"
 	"strings"
+
+	"github.com/marcus/hilltop/internal/meet/proto"
 )
 
 // An agent on a computer of its own has a seat of its own, and leaves with its
@@ -15,6 +17,8 @@ func migrateAgents(db *sql.DB) error {
 		`ALTER TABLE seats ADD COLUMN agent INTEGER NOT NULL DEFAULT 0`,
 		// The seat whose ending brought this one along.
 		`ALTER TABLE log ADD COLUMN after TEXT NOT NULL DEFAULT ''`,
+		// The seat that went on for the one that ended here, for a replay.
+		`ALTER TABLE log ADD COLUMN goes_on TEXT NOT NULL DEFAULT ''`,
 	} {
 		if _, err := db.Exec(stmt); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 			return err
@@ -137,10 +141,19 @@ func endAgents(tx *sql.Tx, x groupChat, person, by string, at int64, c Change) (
 	return c, nil
 }
 
-// goesOn gives a person's agents to another seat of theirs, for when they give
-// up this one and stay.
-func goesOn(tx *sql.Tx, chat, seat, in string) error {
-	_, err := tx.Exec(`UPDATE seats SET invited_by=?1 WHERE chat=?2 AND invited_by=?3 AND agent=1 AND id<>?1
-		AND EXISTS(SELECT 1 FROM seats WHERE chat=?2 AND id=?1 AND state='in')`, in, chat, seat)
-	return err
+// giveUp ends a seat of someone who stays on another seat of theirs, which gets
+// their agents. The log says so, since a restored server may have to do it over.
+func giveUp(tx *sql.Tx, chat, seat, in string, sig []byte, at int64) (c Change, err error) {
+	if !proto.ValidID(in, 32) {
+		return c, refuse(proto.ErrBadRequest)
+	}
+	if _, err := tx.Exec(`UPDATE seats SET invited_by=?1 WHERE chat=?2 AND invited_by=?3 AND agent=1 AND id<>?1
+		AND EXISTS(SELECT 1 FROM seats WHERE chat=?2 AND id=?1 AND state='in')`, in, chat, seat); err != nil {
+		return c, err
+	}
+	if c, err = end(tx, chat, seat, seat, sig, at); err != nil {
+		return c, err
+	}
+	_, err = tx.Exec(`UPDATE log SET goes_on=? WHERE chat=? AND seat=? AND kind='left'`, in, chat, seat)
+	return c, err
 }

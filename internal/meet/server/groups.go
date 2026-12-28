@@ -266,7 +266,7 @@ func placed(places []proto.Place) (seats []string) {
 
 // give lets seats in as by, who reads from the given time. Someone who is in
 // already stays as they are. An agent runs on its human's computer, so it is in
-// an unlisted chat only with them.
+// an unlisted chat only with them, and reads from no earlier.
 func give(tx *sql.Tx, x groupChat, by string, from int64, places []proto.Place, now int64) error {
 	if !validBoxes(x, places) {
 		return refuse(proto.ErrBadRequest)
@@ -303,7 +303,12 @@ func give(tx *sql.Tx, x groupChat, by string, from int64, places []proto.Place, 
 		return nil
 	}
 	for _, seat := range let {
-		if human := humanOf(tx, x, seat); human != "" && stateIn(tx, x.id, human) != "in" {
+		human, good := humanOf(tx, x, seat), false
+		if human == "" {
+			continue
+		}
+		tx.QueryRow(`SELECT h.state='in' AND h.since<=a.since FROM seats h JOIN seats a ON a.chat=h.chat AND a.id=? WHERE h.chat=? AND h.id=?`, seat, x.id, human).Scan(&good)
+		if !good {
 			return refuse(proto.ErrBadRequest)
 		}
 	}

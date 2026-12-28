@@ -834,7 +834,7 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 		}
 		v.Title, v.AgentsPaused = r.displayTitle(), agentsPaused(tx, ch.ID)
 		if r.group {
-			v.Group, v.GroupTitle, v.Listed, v.Direct = groupID(ch.first()), r.groupTitle(tx), ch.Open, r.direct()
+			v.Group, v.GroupTitle, v.Listed, v.Direct = groupID(ch.first()), r.groupTitle(tx), ch.Open || ch.Group == "", r.direct()
 			v.AutomaticTitle = v.AutomaticTitle && ch.Group != ""
 		}
 		for _, m := range r.members() {

@@ -344,7 +344,44 @@ func TestDeletingOnAnOlderServer(t *testing.T) {
 	if _, err := robin.Delete(ctx, chat, "", m.ID); code(err) != "old_server" {
 		t.Errorf("deleting: %v", err)
 	}
+	// Out of reach, nothing here knows that server to do it.
+	old.Close()
+	robin.Store.Update(func(tx *sql.Tx) error { _, err := tx.Exec(`DELETE FROM config WHERE key LIKE 'deletes:%'`); return err })
+	if _, err := robin.Delete(ctx, chat, "", m.ID); code(err) != "offline" {
+		t.Errorf("deleting offline: %v", err)
+	}
 	if got := texts(must(robin.Messages(chat, 0, 0, ""))); got != "Oops" {
 		t.Errorf("it says %q", got)
+	}
+}
+
+// Sam edits a message on the phone, offline, and deletes it on the Mac.
+func TestAnEditThatComesAfterTheDeleting(t *testing.T) {
+	p := newPlace(t)
+	robin, mac, phone, chat := p.twoAccounts()
+	must(mac.Join(ctx, p.invite(robin, chat, "all"), "", "", ""))
+	m := must(mac.Send(ctx, chat, "", "The hairpin", ""))
+	syncAll(robin, mac, phone)
+	phone.Local = true
+	edit(phone, chat, "", m.ID, "The chicane")
+	phone.Local = false
+	was := edits(phone, chat, m.ID)
+	must(mac.Delete(ctx, chat, "", m.ID))
+	syncAll(phone, mac, phone, mac, robin)
+	if len(was) != 1 || len(p.rows(`SELECT id FROM log WHERE chat=? AND id=?`, chat, was[0])) != 1 {
+		t.Fatalf("the edit never went: %v", was)
+	}
+	if p.full(chat, was[0], m.ID) != 0 {
+		t.Error("the server keeps the words")
+	}
+	for _, c := range []*Client{robin, mac, phone} {
+		if strings.Contains(remembers(c, chat), "chicane") || reads(c, chat) != "" {
+			t.Errorf("someone keeps them: %q", reads(c, chat))
+		}
+	}
+	n := len(p.rows(`SELECT id FROM log WHERE chat=?`, chat))
+	syncAll(mac, phone, mac, phone)
+	if now := len(p.rows(`SELECT id FROM log WHERE chat=?`, chat)); now != n {
+		t.Errorf("they go on deleting it, %d and then %d", n, now)
 	}
 }

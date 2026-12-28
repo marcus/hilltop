@@ -795,6 +795,17 @@ func (c *Client) sendPlace(ctx context.Context, ch *chatRow, who placing, sealed
 		}
 		if p.Since = st.Now; who.All && len(st.Places) > 0 {
 			p.Since = st.Places[len(st.Places)-1].Since // all that whoever adds them can see
+			var human string
+			c.Store.View(func(tx *sql.Tx) error {
+				by, cards, err := invitations(tx, ch.Group)
+				human = humanAt(by, cards, who.Seat)
+				return err
+			})
+			for _, s := range st.Seats {
+				if s.ID == human { // and an agent, no more than its human
+					p.Since = max(p.Since, s.Since)
+				}
+			}
 		}
 		if p.Box = sealed; p.Box == nil {
 			return nil

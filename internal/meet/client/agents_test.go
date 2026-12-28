@@ -322,6 +322,10 @@ func TestWhetherSomethingListens(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(t, "answering", who(app, chat), "Robin, Sam, Scout")
+	other := p.listen(sam, "Scout") // which doesn't take turns
+	other.cancel()
+	<-other.done
+	expect(t, "still answering", who(app, chat), "Robin, Sam, Scout")
 	late := app.Now
 	app.Now = func() time.Time { return late().Add(backWithin) }
 	expect(t, "never came back", who(app, chat), "Robin, Sam, Scout listening=false")
@@ -548,4 +552,62 @@ func TestAnAgentIsNeverInAnUnlistedChatWithoutItsHuman(t *testing.T) {
 		wren.Sync(ctx, "")
 		expect(t, "Wren has", reads(wren, chat), LeftIt)
 	})
+}
+
+// The restored server still has the seat that Sam's laptop gave up, and Wren as
+// that one's.
+func TestAnAgentStaysWhenASignInIsForgotten(t *testing.T) {
+	for _, first := range []string{"Robin", "Wren", "Sam"} {
+		t.Run(first+" first", func(t *testing.T) {
+			p := newPlace(t)
+			chat, all := p.meet("Robin")
+			mac, laptop, wren := p.person("Sam"), p.person("Sam"), p.person("")
+			for _, c := range []*Client{mac, laptop} {
+				must(c.Join(ctx, p.invite(all[0], chat, "all"), "", "", ""))
+			}
+			must(wren.Join(ctx, p.invite(laptop, chat, "all"), "", "Wren", ""))
+			p.account(mac, "sam")
+			robin := all[0]
+			paint := must(robin.StartIn(ctx, chat, Starting{Title: "Paint", Unlisted: true, With: []string{seatHere(laptop, chat), "Wren"}})).ID
+			syncAll(robin, mac, laptop, wren)
+			old := p.snapshot()
+			must(laptop.SignIn(ctx, SignInOptions{Username: "sam", Password: "pw", Server: p.url, DeviceName: "Laptop"}))
+			expect(t, "before", names(robin, chat), "Robin, Sam, Wren")
+			syncAll(mac, wren)
+			p.restore(old)
+			order := map[string][]*Client{"Robin": {robin, wren, mac}, "Wren": {wren, mac, robin}, "Sam": {mac, robin, wren}}[first]
+			syncAll(order...)
+			syncAll(order...)
+			expect(t, "Tiny Kart", names(robin, chat), "Robin, Sam, Wren")
+			expect(t, "Paint", names(robin, paint), "Robin, Wren, Sam")
+			must(mac.Leave(ctx, groupID(chat)))
+			expect(t, "without Sam", names(robin, chat), "Robin")
+		})
+	}
+}
+
+func seatHere(c *Client, chat string) string { return must(c.Store.Chat(chat)).Seat }
+
+// Wren runs on Sam's computer, and reads no more than Sam can.
+func TestAnAgentReadsNoMoreThanItsHuman(t *testing.T) {
+	p := newPlace(t)
+	chat, all := p.meet("Robin", "Sam")
+	robin, sam, wren := all[0], all[1], p.person("")
+	must(wren.Join(ctx, p.invite(sam, chat, "all"), "", "Wren", ""))
+	robin.Sync(ctx, "")
+	paint := must(robin.StartIn(ctx, chat, Starting{Title: "Paint", Unlisted: true})).ID
+	must(robin.Send(ctx, paint, "", "Before Sam", ""))
+	must(robin.Add(ctx, paint, []string{"Sam"}, false))
+	must(robin.Send(ctx, paint, "", "After Sam", ""))
+	must(robin.Add(ctx, paint, []string{"Wren"}, true))
+	syncAll(sam, wren)
+	expect(t, "Sam", reads(sam, paint), "After Sam")
+	expect(t, "Wren", reads(wren, paint), "After Sam")
+
+	both := must(robin.StartIn(ctx, chat, Starting{Title: "Both", Unlisted: true})).ID
+	must(robin.Send(ctx, both, "", "At the start", ""))
+	must(robin.Add(ctx, both, []string{"Wren", "Sam"}, true))
+	syncAll(sam, wren)
+	expect(t, "Sam, with all", reads(sam, both), "At the start")
+	expect(t, "Wren, with all", reads(wren, both), "At the start")
 }
