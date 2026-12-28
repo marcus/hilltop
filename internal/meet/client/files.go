@@ -104,6 +104,8 @@ type File struct {
 	// Straight means the server doesn't keep it. It comes from a computer that
 	// has it, while Hilltop runs there.
 	Straight bool `json:"straight,omitempty"`
+	// Placed means the message's question shows it where it belongs.
+	Placed bool `json:"placed,omitempty"`
 }
 
 // summary says what a message carries, for a list, a notification or a quote.

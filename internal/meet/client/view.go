@@ -47,6 +47,8 @@ type ChatView struct {
 	GroupTitle string `json:"group_title,omitempty"`
 	Listed     bool   `json:"listed,omitempty"`
 	Direct     bool   `json:"direct,omitempty"`
+	// Asks is the newest question that waits for this person's answer.
+	Asks *Asks `json:"asks,omitempty"`
 }
 
 type Member struct {
@@ -129,6 +131,9 @@ type Message struct {
 	Fetch   string `json:"fetch,omitempty"`
 	// Preview is what a link in Text leads to, by the word of whoever sent it.
 	Preview *LinkPreview `json:"preview,omitempty"`
+	// Question is the card to show in place of Text, which says the same in words.
+	// Files that are on the card have Placed.
+	Question *Question `json:"question,omitempty"`
 }
 
 // Opened is an open chat of the group that someone started.
@@ -447,6 +452,9 @@ func (r *roster) carry(m *Message, b Body) {
 
 // quoted is what a reply shows of the message it answers.
 func (b Body) quoted() string {
+	if q := b.question(); q != nil {
+		return excerpt(q.Title)
+	}
 	if s := b.shown(); s != "" {
 		return excerpt(s)
 	}
@@ -617,6 +625,7 @@ func (r *roster) message(tx *sql.Tx, e entryRow) Message {
 		m.From, m.Text, m.Thread, m.Everyone = r.author(e.seat, e.agent), b.shown(), b.Thread, b.Everyone
 		r.carry(&m, b)
 		m.Preview = b.card().view()
+		r.question(tx, &m, e, b)
 		if r.asking != "" {
 			m.Preview.brief()
 		}
@@ -883,6 +892,10 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 		tx.QueryRow(`SELECT (SELECT COUNT(*) FROM outbox x WHERE chat=?1 AND op='post' AND NOT `+heldSQL+`) + (SELECT COUNT(*) FROM uploads WHERE chat=?1 AND state<>'failed')`, ch.ID).Scan(&v.Pending)
 		if ch.State == Open { // nobody reads on in a chat they only look into
 			v.Agents, v.Unread, v.UnreadThreads = []string{}, 0, 0
+		}
+		if ch.State == Active {
+			v.Asks, err = r.waitsFor(tx, who)
+			return err
 		}
 		return nil
 	})

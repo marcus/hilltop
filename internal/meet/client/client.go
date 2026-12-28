@@ -113,7 +113,10 @@ type Body struct {
 	Chat        string            `json:"chat,omitempty"`     // the one that was started, called Title
 	Everyone    bool              `json:"everyone,omitempty"` // Text has @everyone in it
 	Attachments []json.RawMessage `json:"attachments,omitempty"`
-	Preview     json.RawMessage   `json:"preview,omitempty"` // of a link in Text: see linkCard
+	Preview     json.RawMessage   `json:"preview,omitempty"`   // of a link in Text: see linkCard
+	Questions   json.RawMessage   `json:"questions,omitempty"` // which Text says in words: see card
+	Answer      *given            `json:"answer,omitempty"`    // to the question in ReplyTo
+	Closes      *given            `json:"closes,omitempty"`    // that question, and how it ended
 }
 
 // kinds are the posts this version knows.
@@ -1153,6 +1156,8 @@ type Extra struct {
 	AlsoToChat bool     // shows a reply in the chat too
 	Files      []string // the paths of files to send with it
 	NoPreview  bool     // its links go without a preview
+
+	ask *Ask // see Ask
 }
 
 // SendWith is Send with everything a message can have.
@@ -1248,7 +1253,11 @@ func (c *Client) SendWith(ctx context.Context, ref, as, text string, x Extra) (*
 			}
 		}
 		clearMark(tx, ch.ID, who)
-		b.Mentions, _ = c.mentions(tx, ch, text)
+		if b.Mentions, _ = c.mentions(tx, ch, text); x.ask != nil {
+			if err := c.putQuestion(tx, ch, who, x.ask, files, &b); err != nil {
+				return err
+			}
+		}
 		id, err = c.postWithID(tx, ch, b, x.ID, waits)
 		return err
 	})

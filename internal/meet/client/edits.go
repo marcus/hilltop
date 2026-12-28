@@ -32,6 +32,9 @@ func (c *Client) Edit(ctx context.Context, ref, as, message, text string) (*Mess
 		if e.seat != ch.Seat || e.agent != who {
 			return nil, fail("not_yours", "Only whoever wrote a message can edit it.")
 		}
+		if e.said().question() != nil {
+			return nil, fail("is_question", "A question can't be edited, because answers refer to it. Delete it and ask again.")
+		}
 		if e.said().Text == text {
 			return nil, nil
 		}

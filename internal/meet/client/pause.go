@@ -203,23 +203,34 @@ func (c *Client) Pause(ctx context.Context, ref, as string, on bool) (*ChatView,
 // as they came, so now they can be shown. That version may still be running
 // beside this one, and can be the first to store an entry at any time.
 func reopen(s Store) error {
-	type entry struct{ chat, wire string }
+	type entry struct {
+		chat, wire, body string
+		again            bool // it was read before, and may say no more now
+	}
 	var found []entry
+	once := false
 	err := s.View(func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT chat, wire FROM entries WHERE kind='unknown' AND wire<>'' AND json_extract(body,'$.kind') IN ` + kindsSQL + `
-			UNION ALL SELECT chat, wire FROM entries WHERE also<0 AND reply_to<>'' AND wire<>''`)
+		// A question from before the update shows its words, which begin in bold.
+		// Those are looked at once. After that an answer leads to its question.
+		tx.QueryRow(`SELECT NOT EXISTS (SELECT 1 FROM config WHERE key=?)`, questionsReadConfig).Scan(&once)
+		rows, err := tx.Query(`SELECT chat, wire, body, 0 FROM entries WHERE kind='unknown' AND wire<>'' AND json_extract(body,'$.kind') IN `+kindsSQL+`
+			UNION ALL SELECT chat, wire, body, 0 FROM entries WHERE also<0 AND reply_to<>'' AND wire<>''
+			UNION ALL SELECT chat, wire, body, 1 FROM entries WHERE `+halfReadSQL+`
+			UNION ALL SELECT m.chat, m.wire, m.body, 1 FROM entries a JOIN entries m ON m.chat=a.chat AND m.id=a.reply_to
+				WHERE a.kind='react' AND a.wire<>'' AND instr(a.body,'"emoji":')=0 AND instr(a.body,'"answer":')=0 AND instr(a.body,'"closes":')=0 AND m.kind='message' AND m.wire<>''
+			UNION ALL SELECT chat, wire, body, 1 FROM entries WHERE ? AND kind='message' AND wire<>'' AND instr(body,'"text":"**')>0`, once)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var e entry
-			rows.Scan(&e.chat, &e.wire)
+			rows.Scan(&e.chat, &e.wire, &e.body, &e.again)
 			found = append(found, e)
 		}
 		return rows.Err()
 	})
-	if err != nil || len(found) == 0 {
+	if err != nil || len(found) == 0 && !once {
 		return err
 	}
 	chats, err := s.Chats()
@@ -228,6 +239,11 @@ func reopen(s Store) error {
 	}
 	files := map[string][]Attachment{}
 	err = s.Update(func(tx *sql.Tx) (err error) {
+		if once {
+			if _, err := tx.Exec(`INSERT OR REPLACE INTO config(key, value) VALUES(?, '1')`, questionsReadConfig); err != nil {
+				return err
+			}
+		}
 		for _, ch := range chats {
 			opened := false
 			for _, x := range found {
@@ -240,6 +256,9 @@ func reopen(s Store) error {
 					continue
 				}
 				body, _ := json.Marshal(b)
+				if x.again && string(body) == x.body {
+					continue
+				}
 				if _, err := tx.Exec(`UPDATE entries SET kind=?, agent=?, thread=?, reply_to=?, also=?, body=? WHERE chat=? AND id=?`,
 					kind, b.Agent, b.Thread, b.ReplyTo, b.AlsoToChat, string(body), ch.ID, e.ID); err != nil {
 					return err

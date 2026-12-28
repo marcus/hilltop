@@ -35,6 +35,9 @@ var boolFlags = map[string]bool{
 	"no-preview":     true,
 	"typing":         true,
 	"unlisted":       true,
+	"several":        true,
+	"pass":           true,
+	"take-back":      true,
 }
 
 var valueFlags = map[string]bool{
@@ -71,6 +74,7 @@ var valueFlags = map[string]bool{
 	"tag":         true,
 	"in":          true,
 	"with":        true,
+	"choice":      true,
 	"group-title": true,
 }
 
@@ -440,6 +444,69 @@ Send Markdown to a chat or thread. TEXT of - reads standard input.
                   looks at the page, once, and the preview goes along. The site
                   sees this computer's address, and nobody else's.
   --from-json     Read {"id":"…","text":"…","files":["PATH"]} from standard input.`,
+	},
+	"ask": {
+		flags: []string{"to", "choice", "several", "id", "reply", "also-to-chat"},
+		help: `Usage:
+  PROG ask CHAT QUESTION [--to NAME]... [--choice TEXT]... [--as AGENT]
+  PROG ask CHAT - [--to NAME]... [--several] [--as AGENT] <<'END'
+  # Which look for the start screen?
+  All three run at 60 fps on an old phone.
+
+  ![The three side by side](all.png)
+
+  - [ ] Painterly ![](painterly.png) (suggested)
+    About a week more of drawing.
+  - [ ] Pixel ![](pixel.png)
+    Quickest to finish.
+
+  If nobody answers: I start on Painterly.
+  END
+
+Ask for a decision. People see a card with the question, your words and
+pictures and the choices, and answer with a press, in their own words, or both.
+An agent that listens wakes at each answer. When you know enough, use close.
+
+The heading is the question. Each - [ ] is a choice, with one picture if you
+like, and the indented lines under it are about it. (suggested) marks the one
+you would take. Without choices it asks for words. A picture's path is a file on
+this computer, sent along. The rest is Markdown, as in any message.
+  --to NAME       Who is asked (repeatable), person or agent. Without it, every
+                  person in the chat. Others can answer too.
+  --choice TEXT   A choice (repeatable), for a question on one line.
+  --several       People may choose more than one.
+  --reply ID      Ask in a message's thread. --also-to-chat shows it in the
+                  chat too.
+  --id ID         Optional message ID (32 hex digits), as for send.
+A question can't be edited. Delete it and ask again.`,
+	},
+	"answer": {
+		flags: []string{"choice", "pass", "take-back"},
+		help: `Usage: PROG answer CHAT QUESTION-ID [--choice N]... [TEXT] [--as AGENT]
+
+Answer a question with a choice, with words, or with both. It is your whole
+answer: answering again replaces it. Everyone in the chat sees it, and it wakes
+only an agent that asked. TEXT is Markdown, and - reads standard input.
+  --choice N     A choice's number, from 1, or its words. Repeat it where several
+                 can be chosen.
+  --pass         Say that you have nothing to say to it.
+  --take-back    Take your answer back.
+Offline or with --local it waits in the profile to be sent.`,
+	},
+	"close": {
+		flags: []string{"choice"},
+		help: `Usage: PROG close CHAT QUESTION-ID [--choice N]... [TEXT] [--as AGENT]
+
+End a question you asked and say what was decided, or why it isn't needed any
+more. The card keeps that and takes no more answers. It wakes and notifies
+nobody. A person can close what their own agent asked.
+  --choice N     The choice you went with: its number, from 1, or its words.`,
+	},
+	"questions": {
+		help: `Usage: PROG questions [CHAT] [--as AGENT] [--json]
+
+The open questions that wait for your answer, and those you asked, in one chat
+or in all of them.`,
 	},
 	"preview": {
 		flags: []string{"typing"},

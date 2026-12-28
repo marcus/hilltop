@@ -79,7 +79,7 @@ func memoryStore(dir string) (Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // each connection has a memory of its own
-	if _, err := db.Exec(schema + uploadSchema + previewSchema); err != nil {
+	if _, err := db.Exec(schema + uploadSchema + previewSchema + questionSchema); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -103,7 +103,7 @@ func OpenProfile(dir string) (Store, error) {
 		return nil, errors.New("cannot open the profile")
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema + uploadSchema + previewSchema); err != nil {
+	if _, err := db.Exec(schema + uploadSchema + previewSchema + questionSchema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("cannot prepare the profile: %w", err)
 	}

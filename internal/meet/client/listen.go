@@ -62,7 +62,7 @@ type Wake struct {
 	Agent    string    `json:"agent,omitempty"`
 	Title    string    `json:"title"`
 	Group    string    `json:"group_title,omitempty"`
-	Reason   string    `json:"reason"` // joined, mention, reply, thread or message
+	Reason   string    `json:"reason"` // joined, mention, reply, thread, answer or message
 	Messages []Message `json:"messages"`
 	// Context carries a few preceding messages from the same chat or thread.
 	Context []Message `json:"context,omitempty"`
@@ -1073,6 +1073,19 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 			}
 			hits = append(hits, r.message(tx, e))
 		}
+		if name != "" && r.wakeMode(mode) != "nothing" {
+			// Answers to its own questions, also while agents wait for their name.
+			qs, err := r.answersTo(tx, name, cursor, ch.Cursor, oldWake)
+			if err != nil {
+				return err
+			}
+			for _, e := range qs {
+				if rank[reason] < rank["mention"] || reason == "" {
+					reason, where = "answer", e
+				}
+				hits = append(hits, r.message(tx, e))
+			}
+		}
 		if len(hits) == 0 {
 			// Nothing here concerns this member. Do not look at it again.
 			_, err := tx.Exec(`UPDATE agents SET wake_cursor=? WHERE chat=? AND name=? AND wake_cursor<?`, ch.Cursor, ch.ID, name, ch.Cursor)
@@ -1123,6 +1136,11 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 				}
 			} else if name != "" {
 				w.Answer = "send " + ch.ID + " --as " + quote(name)
+			}
+			if m := r.message(tx, where); reason == "answer" {
+				w.Answer = "close " + ch.ID + " " + where.id + " --as " + quote(name)
+			} else if name != "" && m.Question != nil && m.Question.Waiting {
+				w.Answer = "answer " + ch.ID + " " + where.id + " --as " + quote(name)
 			}
 			before := where.pos.Int64
 			skip := make(map[string]bool, len(hits))
