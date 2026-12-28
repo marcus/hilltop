@@ -25,7 +25,7 @@ Everything a seat writes is sealed with the chat key (AES-256-GCM) and signed by
 
 Opened, a seat's writings are:
 
-- **Entry body:** `{"kind":"message","agent":"Scout","text":"…","mentions":[{"seat":"…","agent":"…"}],"reply_to":"<entry id>","thread":"<entry id>","also_to_chat":true,"sent":<ms>}`. `agent` is empty when the seat's person wrote it. `thread` is the first message's ID, on that message and on every reply. `also_to_chat` is there only on a reply that shows in the chat as well. Other kinds are `title` (`title`), `agent` (`name`, `action` of `brought` or `dismissed`), `pause` (`action` of `paused` or `resumed`), `react` (see [Reactions](#reactions)), `edit` (see [Edits](#edits)), `delete` (see [Deleted messages](#deleted-messages)) and `opened` (`chat` and `title` of an open chat that the writer started [beside this one](#groups)). `everyone` is true on a message with @everyone in it. It notifies each person in the chat and never wakes an agent. The latest `pause` says whether agents wait for their name (`paused`) or not (`resumed`). `attachments` lists its [files](#files). A reader skips kinds it does not know.
+- **Entry body:** `{"kind":"message","agent":"Scout","text":"…","mentions":[{"seat":"…","agent":"…"}],"reply_to":"<entry id>","thread":"<entry id>","also_to_chat":true,"sent":<ms>}`. `agent` is empty when the seat's person wrote it. `thread` is the first message's ID, on that message and on every reply. `also_to_chat` is there only on a reply that shows in the chat as well. Other kinds are `title` (`title`), `agent` (`name`, `action` of `brought`, `dismissed` or [`added`](#agents)), `pause` (`action` of `paused` or `resumed`), `react` (see [Reactions](#reactions)), `edit` (see [Edits](#edits)), `delete` (see [Deleting](#deleting)) and `opened` (`chat` and `title` of an open chat that the writer started [beside this one](#groups)). `everyone` is true on a message with @everyone in it. It notifies each person in the chat and never wakes an agent. The latest `pause` says whether agents wait for their name (`paused`) or not (`resumed`). `attachments` lists its [files](#files). A reader skips kinds it does not know.
 - **Card:** `{"person":"Sam","owner":"","agents":["Scout"],"icons":{"":"bird-2","Scout":"comet-1"},"pause":{"on":true,"at":<ms>},"key":"…","contact":"…"}`. `key` and `contact` are X25519 public keys. Things for this seat alone are sealed to `key`, whose private half is HKDF-SHA256 of the seat's private key with the context `hilltop/m1/seat-key`, so whoever has the seat has it. `contact` is the same wherever this person is, so an app knows that Robin in two groups is one Robin. With an account it comes from the `vault_key` with the context `hilltop/m1/contact`. `owner` names whose agents these are when no person sits at the seat. Icon names are opaque. `pause` repeats the latest `pause` entry the seat knows of, with its time. Someone who can see no such entry, because they joined later, goes by the newest one on any card, and puts it on their own. Whoever starts a chat has `on` with an `at` of 1 on their card, so a new chat begins with it and any `pause` entry is later.
 - **Marker:** `{"":12,"Scout":15,"@":{"":{"chat":14,"threads":{"<entry id>":13}}}}`. Each member of the seat has read everything up to the position beside their name. Under `@`, which no name can contain, `chat` says how far they have read in the chat alone and `threads` how far in single threads, newest first and at most 200. Either is left out when it adds nothing. Beside them, `replying` says that the member is writing a reply: `[{"after_pos":14,"at":<ms>},{"thread":"<entry id>","after_pos":13,"at":<ms>}]`, with at most one item for the chat and one for each thread, which goes by its first message’s ID. `after_pos` is how far the member had read there, their own messages included, and `at` is when they said it, by their own clock. A reader shows it only while the member has no message in that place after `after_pos`, `at` is within 75 seconds of the reader’s clock, and the reader first got it less than 75 seconds ago. A sign with an earlier `at` than one the reader already has for that member and place is taken for a replay and not shown, so a member whose clock is corrected backwards may not be seen replying by those who heard the later `at`, until a sign with a later `at` comes or their clocks are 75 seconds past it. The 75 seconds from first getting it go by the reader’s wall clock and by what the reader’s profile still holds, so they aren’t a promise in three cases: the reader’s clock is set back, the profile’s copy of the chat was erased by forgetting the chat or signing out and it joins again, or the same member says it from two devices of one account when one clock is at least 75 seconds ahead of the other. Of two with the same `at`, the one with the larger `after_pos` holds and lasts no longer than the first. A seat sends the same `at` again with a larger `after_pos` when a message it had written before that reaches the log only afterwards. The seat leaves out what is over when it next writes its marker. A reader skips fields it does not know.
 
@@ -59,9 +59,19 @@ Like a reaction, an edit is not a message. It is never listed or unread, wakes a
 
 Versions from 0.16.0 to 0.16.3 read edits and don’t make them. A client from before them, up to 0.15.9, treats one as it would a reaction it doesn’t know: a line with “Update Hilltop to see this”, the chat moved up its list, nothing unread and nobody woken. The message keeps its old words there until the client is updated.
 
-## Deleted messages
+## Deleting
 
-`{"kind":"delete","agent":"Finch","reply_to":"<entry id>","sent":<ms>}`, posted with `silent`, takes back the message in `reply_to`. Only one by the message's writer counts, by the same rule as for an [edit](#edits), and nothing undoes it. A reader no longer shows its words, files or reactions, lists it, counts it as unread or notifies anyone of it. If it has replies, “Message deleted” stands in its place. The server keeps the sealed entry, which it can't read. A client from before this shows “Update Hilltop to see this” and still has the message.
+Whoever wrote a message can delete it. That is a post of its own, posted with `silent` and `deletes`:
+
+```json
+{"kind":"delete","agent":"Finch","reply_to":"<entry id>","sent":<ms>}
+```
+
+`reply_to` is the message. `deletes`, which the server reads, lists the IDs of the message’s entry and of its edits. The server drops the bodies of those that the same seat posted, and their files. They keep their ID and their place in the log, so positions stay whole. It can’t tell a message from an edit.
+
+A reader takes the word of a `delete` entry only from the message’s writer: the same seat and the same `agent`. It then forgets the words of the message and its edits, its files and the ciphertext it had kept. The message is no longer listed, unread, counted or found, and wakes nobody. Where someone answered it in its thread, it stays above the answers as “Message deleted”. A post that comes without a body is read as deleted. Like an edit, a `delete` is never listed or unread, and wakes and notifies nobody.
+
+After a restore, a reader gives back a deleted post without its body and the `delete` entry with its `deletes`. The server then drops the words again, also when someone who hasn’t heard of it gives them back later. A backup made before a message was deleted has it, sealed, for as long as the backup is kept.
 
 ## Links
 
@@ -114,6 +124,43 @@ For that to hold, everything that happens in the chats of one group has a later 
 
 `chats` in the first chat's `state` and on the stream goes up when the chats that a seat may know of change: one was started, renamed or ended, or the seat was given a place. Each seat has its own count, so nobody can tell from theirs that something happened in an unlisted chat. When it differs from the `rev` of the last list, fetch the list again.
 
+## Agents
+
+An agent mostly shares the seat of its person, whose card names it. One with a computer of its own has its own seat, and its card has no `person`. It belongs to whoever made its link, or to the person of the agent that did.
+
+**With its person.** The server is told that a seat is an agent’s, by `agent` when it joins and with its card after that, and `invited_by` says whose. When a person’s seat ends, those of their agents end in the same step, and when a place of theirs in a chat of a group ends, so do their agents’ places there. Such an entry has `after`, the seat it left with, and no `sig`. A reader takes it only for a seat whose card has no person. An agent that ends takes nobody along. Someone who gives up one of two seats of theirs, as when they sign in, names the other in `goes_on`, and their agents are that seat’s from then on.
+
+**Adding one.** The computer an agent lives on is the only one that can put it in a chat. To ask for it, post this where its person’s seat is, or give them a place first:
+
+```json
+{"kind":"agent","name":"Scout","action":"added","seat":"<its person's seat>","id":"…","sent":<ms>}
+```
+
+`id` is there when its person asks for one on another of their devices. It is the first 8 bytes of the SHA-256 of the device’s ID, a newline and the name in lower case. The computer where the agent lives answers by putting it on the card. Until then, everyone shows it as waiting. A `dismissed` from its own seat takes the request back. An agent on a seat of its own only needs a place, and is waiting until its card is there.
+
+## Invitations by username
+
+Someone with an account can be invited by username, by someone else with an account on the same server. The inviter's client makes a link like any other, then seals `{"secret":"<the link's>","title":"…","from":"Robin"}` to the invited account's contact key and leaves it with the server. The box is an ephemeral X25519 key, HKDF-SHA256 and AES-256-GCM, bound to `hilltop/m1/invitation/<link id>`.
+
+The contact key's private half is HKDF-SHA256 of the `vault_key` with the context `hilltop/m1/contact`, so every device of an account can open the box and a new password changes nothing. An account is open to invitations while the server has the public half. A client gives it when it makes an account. An account from an older client has none, and its person is asked once. One that an agent makes has none either. Invitations are between people, so the client refuses them where no person is.
+
+- **What the server learns.** Which account asked which other one for which chat, and when. Not the link, the title or a name.
+- **What a dishonest server could do.** It says which key belongs to a username. It could give its own, open the invitation and use the link in it, and so read that chat. It could also make up an invitation. A link sent privately has neither weakness, so it stays the stricter way in.
+- **One answer.** `no_user` means that nobody has the name or that they aren't open to invitations, and both count alike against the limit. That a name is taken can still be learned by trying to make an account with it.
+- **Ignoring** is remembered for that account and chat, and nobody there can ask again. It holds also for one that had ended before the device heard. The link no longer opens, though its state stays `open`, and the server answers as if the invitation had been left, so nobody is told. Coming in by a link forgets it.
+- **The end.** An invitation goes when its link is used, revoked or expired, with its maker's seat, device or account, and in a restore. When a newer one for the same chat takes its place, or the account gets a seat there another way, its link is revoked, so that a device which hasn’t heard can’t take a second seat.
+- **After a restore** `rev` is a million higher. A client that had last heard that its account was closed, and now hears that it is open, closes it again. A client never opens one that way.
+
+| Request | Does |
+|---|---|
+| `POST /v1/usernames/find` `{username, chat}` | Returns `{contact}`, the key to seal to, `no_user`, or `already_in` when they have a seat there. Needs a seat of the caller's account in the chat. |
+| `POST /v1/chats/{chat}/invitations` `{id, username, box}` | Leaves an invitation. `id` is an open link of the caller's to this chat. |
+| `GET /v1/invitations` | Returns `{rev, open?, chosen?, invitations: [{id, username, box, at, expires}]}`. `username` is the inviter's by the server's record. `chosen` is missing until the account has been opened or closed. |
+| `PUT /v1/invitations` `{contact?}` | Opens the account with its public contact key, or closes it without one. Returns the same as `GET`. |
+| `POST /v1/invitations/{id}/ignore` | Turns one down. |
+
+The stream's `account` has `invitations_rev`, which is `rev`. It changes whenever any of this does.
+
 ## Files
 
 A message names its files in `attachments`:
@@ -137,7 +184,7 @@ The server deletes a file 30 days after its post, and all of a chat's files with
 
 ## Operations
 
-A refusal is a non-200 answer `{"error":"<code>"}`. Codes: `not_found`, `removed`, `left`, `link_used`, `link_revoked`, `link_expired`, `forbidden`, `conflict`, `too_large`, `chat_full`, `rate_limited`, `bad_request`, `restored`, `file_gone`, `files_full`, `chat_files_full`, `nobody`, `not_yet`, `day_full`, `device_removed`, `no_match`, `username_taken`, `stale`, `pairing_expired`, `pairing_used`, `devices_full`, `email_unavailable`, `email_taken`, `invalid_code`, `email_failed`.
+A refusal is a non-200 answer `{"error":"<code>"}`. Codes: `not_found`, `removed`, `left`, `link_used`, `link_revoked`, `link_expired`, `forbidden`, `conflict`, `too_large`, `chat_full`, `rate_limited`, `bad_request`, `restored`, `file_gone`, `files_full`, `chat_files_full`, `nobody`, `not_yet`, `day_full`, `device_removed`, `no_match`, `username_taken`, `stale`, `pairing_expired`, `pairing_used`, `devices_full`, `email_unavailable`, `email_taken`, `invalid_code`, `email_failed`, `no_user`, `already_in`.
 
 Any request about a chat from a caller with no seat in it gets the same `not_found`, whether or not the chat exists. A seat that left or was removed gets `left` or `removed`. A valid bearer token for a revoked device gets `403 device_removed`.
 
@@ -151,9 +198,9 @@ Any request about a chat from a caller with no seat in it gets the same `not_fou
 | `POST /v1/chats/{chat}/places` `{places}` | Lets seats of the group into a chat beside its first, or the caller into an open one. |
 | `PUT /v1/chats/{chat}/about` `{about}` | Replaces what an open chat says of itself, after it was renamed. |
 | `POST /v1/links/{id}/look` `{proof}` | Returns `{chat, note, expires}` for an open link. |
-| `POST /v1/links/{id}/join` `{proof, seat, credential_hash, card}` | Spends the link and creates the seat in one transaction, returning `{chat, from, invited_by}`. With a device bearer token, attaches the seat to that account. For `history: "seat"`, verifies `seat` and `credential_hash` match the maker's active unclaimed seat, marks the link used without creating a new seat or join entry, and returns `{chat, from, invited_by}`. |
+| `POST /v1/links/{id}/join` `{proof, seat, credential_hash, card, agent?}` | Spends the link and creates the seat in one transaction, returning `{chat, from, invited_by}`. `agent: true` says that only [agents](#agents) sit there. With a device bearer token, attaches the seat to that account. For `history: "seat"`, verifies `seat` and `credential_hash` match the maker's active unclaimed seat, marks the link used without creating a new seat or join entry, and returns `{chat, from, invited_by}`. |
 | `GET /v1/chats/{chat}/log?after=N` | Returns `{head, entries}`: up to 500 entries after position N, never earlier than the caller may read. |
-| `POST /v1/chats/{chat}/log` `{id, body, files?, silent?}` | Appends a post. `id` is 16 random bytes in hex. The same ID from the same seat returns its position again. The IDs of endings are refused with `conflict`. `files` lists the files it carries, up to 30. With `silent: true` it is sent no [push](#push-notifications). Streams hear of it as ever. |
+| `POST /v1/chats/{chat}/log` `{id, body, files?, silent?, deletes?}` | Appends a post. `id` is 16 random bytes in hex. The same ID from the same seat returns its position again. The IDs of endings are refused with `conflict`. `files` lists the files it carries, up to 30. With `silent: true` it is sent no [push](#push-notifications). Streams hear of it as ever. `deletes` lists earlier posts of this seat that lose their body and files, and this post is taken also when the chat is `full`. |
 | `POST /v1/chats/{chat}/files` `{id, size}` | Starts an upload and returns `{next}`, the first piece the server needs. Repeating it finds where to carry on. `files_full` and `chat_files_full` mean there is no room. Messages still go. |
 | `PUT /v1/chats/{chat}/files/{file}/{n}` | Takes sealed piece `n` as raw bytes, in order. Returns `{next}`. |
 | `GET /v1/chats/{chat}/files/{file}/{n}` | Returns sealed piece `n` as raw bytes to a seat that may read the post. |
@@ -161,14 +208,14 @@ Any request about a chat from a caller with no seat in it gets the same `not_fou
 | `POST /v1/chats/{chat}/asks/{ask}/take` | The first seat to take an ask gives the file. The others get `conflict`. |
 | `PUT /v1/chats/{chat}/asks/{ask}/{n}` | Gives sealed piece `n`. It waits up to 25 seconds until the piece is wanted, then answers `not_yet`. Send several at once. |
 | `GET /v1/chats/{chat}/asks/{ask}/{n}` | Returns sealed piece `n` to the seat that asked. `nobody` means that no one took the ask within 10 seconds, and `not_yet` that nothing came for 25. |
-| `GET /v1/health` | Returns `{hilltop, protocol, files?, straight?, accounts?, groups?, email?, push?}`. `files` is the largest file this server takes, in bytes. `straight: true` means it passes larger ones on. `accounts: 1` means the server supports accounts, devices, vault and QR pairing. `groups: 1` means it can keep [chats beside one another](#groups). `email: true` means email recovery is configured. `push` lists the [push](#push-notifications) environments this server can send to, such as `["production"]`. |
-| `GET /v1/chats/{chat}/state` | Returns `{epoch, prev_epoch, base, head, rev, seat, seat_ver?, from, eldest, seats, links, chats?}`. For a chat beside the first one of a group it also has `{group, starter, open?, in?, now, places}`. `places` are the caller's own and those it rests on, back to the starter's, which is what to keep for after a [restore](#restores). |
-| `PUT /v1/chats/{chat}/seat` `{card?, marker?, on?}` | Replaces the caller's card or marker. When `on` is given and does not match the seat's `ver`, fails with `409 stale`. Returns `{ver}`. |
+| `GET /v1/health` | Returns `{hilltop, protocol, files?, straight?, accounts?, groups?, invitations?, deletes?, email?, push?}`. `files` is the largest file this server takes, in bytes. `straight: true` means it passes larger ones on. `accounts: 1` means the server supports accounts, devices, vault and QR pairing. `groups: 1` means it can keep [chats beside one another](#groups). `invitations: 1` means people can be [invited by username](#invitations-by-username). `deletes: 1` means a post can [delete](#deleting) earlier ones. `email: true` means email recovery is configured. `push` lists the [push](#push-notifications) environments this server can send to, such as `["production"]`. |
+| `GET /v1/chats/{chat}/state` | Returns `{epoch, prev_epoch, base, head, rev, seat, seat_ver?, from, eldest, seats, links, chats?, agent?}`. `agent` is what the server has been told of the caller's seat. For a chat beside the first one of a group it also has `{group, starter, open?, in?, now, places}`. `places` are the caller's own and those it rests on, back to the starter's, which is what to keep for after a [restore](#restores). |
+| `PUT /v1/chats/{chat}/seat` `{card?, agent?, marker?, on?}` | Replaces the caller's card or marker. `agent` says whether only [agents](#agents) sit there. When `on` is given and does not match the seat's `ver`, fails with `409 stale`. Returns `{ver}`. |
 | `PUT /v1/chats/{chat}/seats/{seat}/claim` `{sig}` | Signed by the seat's Ed25519 key (`hilltop/m1/claim`, chat, seat, account ID), attaches an existing single-device seat to the caller's account. Idempotent for the same account. |
 | `PUT /v1/chats/{chat}/seat-credential` `{credential_hash, sig}` | Signed by the seat's Ed25519 key (`hilltop/m1/rotate-cred`, chat, seat, new credential hash), rotates a seat's per-seat credential hash and closes streams using the old credential. |
-| `POST /v1/chats/{chat}/seats/{seat}/end` `{sig, place?}` | Leaves (own seat) or removes (another's, only by `eldest`). `sig` signs `hilltop/m1/end`, the chat, the actor and the target. The entry's ID is the first 16 bytes of the SHA-256 of `hilltop/m1/end-id`, the chat and the seat, or a random one if something has that. In a chat beside the first one of a group, `sig` signs the [end of `place`](#places) instead, and the entry has `place`. |
+| `POST /v1/chats/{chat}/seats/{seat}/end` `{sig, place?, goes_on?}` | Leaves (own seat) or removes (another's, only by `eldest`). Their [agents](#agents) go too. `sig` signs `hilltop/m1/end`, the chat, the actor and the target. The entry's ID is the first 16 bytes of the SHA-256 of `hilltop/m1/end-id`, the chat and the seat, or a random one if something has that. In a chat beside the first one of a group, `sig` signs the [end of `place`](#places) instead, and the entry has `place`. |
 | `POST /v1/chats/{chat}/replay` `{entries, start?, places?, boxes?}` | After a restore, gives back entries the server forgot. The rest is for a chat beside the first one of a group: `start` is what started it, without `card` and `place`, `places` are as in `state`, and `boxes` has the box for each seat of an unlisted one. |
-| `POST /v1/stream` `{chats:[{chat, credential}], account_device?}` | Streams chat and optional account changes (`vault_ver`, `devices_rev`, `pairing`, `gone`). |
+| `POST /v1/stream` `{chats:[{chat, credential}], account_device?}` | Streams chat and optional account changes (`vault_ver`, `devices_rev`, `invitations_rev`, `pairing`, `gone`). |
 
 ## Accounts, devices, vault and QR pairing
 
@@ -178,14 +225,14 @@ Usernames are 3 to 30 lowercase ASCII characters from `a-z0-9._-`. Passwords are
 
 | Request | Does |
 |---|---|
-| `POST /v1/accounts` `{username, salt, kdf, proof, wrapped_vault_key, vault?, device_name?, device_kind?}` | Creates an account and its first device. Returns `{account_id, username, device_id, device_token, wrapped_vault_key, vault?, vault_ver, devices_rev}`. |
+| `POST /v1/accounts` `{username, salt, kdf, proof, wrapped_vault_key, vault?, device_name?, device_kind?, contact?}` | Creates an account and its first device. `contact` opens it to [invitations](#invitations-by-username). Returns `{account_id, username, device_id, device_token, wrapped_vault_key, vault?, vault_ver, devices_rev}`. |
 | `GET /v1/accounts/login-params?username=…` | Returns `{salt, kdf}` for stretching the password. Unknown usernames receive deterministic fake values. |
 | `POST /v1/accounts/login` `{username, proof, device_name?, device_kind?}` | Registers a new device on the account and returns the same response as account creation. Unknown usernames and wrong passwords both return `401 no_match`. |
 | `GET /v1/devices` | Lists active devices for the caller's account (`{devices, devices_rev}`). |
 | `DELETE /v1/devices/current` | Passwordless self sign-out. Revokes the current device, closes its open links and closes its open streams immediately. |
 | `DELETE /v1/devices/{id}` `{proof, new_password?}` | Removes another device (requiring the current password proof) and optionally updates the password verifier and wrapped `vault_key` in the same transaction (also clearing any pending reset codes or tokens). Closes its open links and streams immediately. |
 | `PUT /v1/accounts/password` `{proof, salt, kdf, new_proof, wrapped_vault_key}` | Changes the account password after verifying the current proof. Clears any pending reset codes or tokens. |
-| `DELETE /v1/accounts/current` `{proof}` | Permanently deletes the account after verifying the current password proof. Removes the account, username, recovery email, vault, devices, pairing sessions and pending email codes; revokes open links created by the account's devices; disconnects all signed-in devices; and unlinks account seats while keeping chats intact for other members. |
+| `DELETE /v1/accounts/current` `{proof}` | Permanently deletes the account after verifying the current password proof. Removes the account, username, recovery email, vault, devices, pairing sessions, pending email codes, and invitations to and from it; revokes open links created by the account's devices; disconnects all signed-in devices; and unlinks account seats while keeping chats intact for other members. |
 | `GET /v1/accounts/email` | Returns `{email?, enabled}`: the account's verified recovery email (if set) and whether email sending is configured on the server. |
 | `POST /v1/accounts/email/start` `{email}` | Emails a fresh 6-digit verification code (10-minute expiry). Returns `409 email_taken` if another account owns the email, `503 email_unavailable` if email is disabled, or `502 email_failed` if delivery fails. |
 | `POST /v1/accounts/email/confirm` `{email, code, vault_key}` | Checks the 6-digit code (SHA-256 hashed, max 5 failed attempts, 10-minute expiry), saves the normalized `email` and 32-byte `recovery_vault_key`, deletes pending codes, and returns `{email}`. Returns `400 invalid_code` on wrong/expired code. |
@@ -231,10 +278,12 @@ The tag is 16 random bytes in hex. The phone chooses one for each chat and finds
 |---|---|
 | `PUT /v1/chats/{chat}/push` `{token, environment, tag, snooze_until?}` | Sets the calling device's push address for this chat. `environment` is `production` or `sandbox`. Nothing is sent before `snooze_until`, in Unix milliseconds. Returns `{push}`, which is whether this server can send there. |
 | `DELETE /v1/chats/{chat}/push` | Takes it back. |
-| `PUT /v1/devices/current/push` `{token, environment}` | Sets where an account's device is told that its person read something on another one. Returns `{push}`. |
+| `PUT /v1/devices/current/push` `{token, environment, tag?}` | Sets where an account's device is told that its person read something on another one, and with a `tag`, that someone invited them. Returns `{push}`. |
 | `DELETE /v1/devices/current/push` | Takes it back. |
 | `PUT /v1/devices/current/read-mark` `{marker, epoch}` | Replaces the calling device's sealed read mark, up to 64 KiB, and sends a background push to the account's other devices. Refused with `restored` unless `epoch` is the server's. |
 | `GET /v1/accounts/read-marks` | Returns `{epoch, marks: [{device_id, marker, updated_at}]}` from the account's other devices. |
+
+A push about an [invitation](#invitations-by-username) is the same, with the tag the phone gave for its account. Apple can't tell the two apart. The phone then asks for its invitations.
 
 A client gives its address only to a server whose `push` lists its environment. It sends it again when the address, the snooze, the seat's credential or the epoch changes. For a chat whose person chooses to be notified of nothing, it sends a `snooze_until` that never comes.
 
@@ -264,4 +313,4 @@ In the other chats of a group a join can be proved, because a place is signed. A
 
 ## Limits
 
-Every limit is in `internal/meet/server/limits.go` beside the abuse it prevents. New chats, failed link attempts and open streams are counted by network address. An IPv6 network of the size one connection gets (a /64) counts as one. A request body must arrive within 30 seconds, and a piece of a file within two minutes. A file can be up to 100 MiB. Each chat has a storage ceiling, and files have room of their own that can never crowd out messages. None is a cap on members, agents or chats.
+Every limit is in `internal/meet/server/limits.go` beside the abuse it prevents. New chats, failed link attempts and open streams are counted by network address. Usernames asked for are counted by account. An IPv6 network of the size one connection gets (a /64) counts as one. A request body must arrive within 30 seconds, and a piece of a file within two minutes. A file can be up to 100 MiB. Each chat has a storage ceiling, and files have room of their own that can never crowd out messages. None is a cap on members, agents or chats.

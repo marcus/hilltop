@@ -159,6 +159,14 @@ expect "Sam sees the new words" "$(as sam messages "$CHAT" --thread "$ANSWER" --
 expect "Sam can't edit Robin's" "$(as sam edit "$CHAT" "$TYPO" "Mine now" --json | get 'd["error"]["code"]')" "not_yours"
 expect "Rover has nothing to read" "$(as rover catch-up "$CHAT" --peek --json | get 'len(d["messages"])')" "0"
 
+say "Robin deletes a message. It is gone for everyone"
+OOPS=$(as robin send "$CHAT" "Wrong chat, sorry" --json | get 'd["id"]')
+as sam sync
+expect "Sam can't delete Robin's" "$(as sam delete "$CHAT" "$OOPS" --json | get 'd["error"]["code"]')" "not_yours"
+as robin delete "$CHAT" "$OOPS"
+expect "Sam doesn't find it any more" "$(as sam search "wrong chat" --json | get 'len(d["messages"])')" "0"
+expect "Rover still has nothing to read" "$(as rover catch-up "$CHAT" --peek --json | get 'len(d["messages"])')" "0"
+
 say "Robin sends a picture and a file. Rover gets them"
 python3 - "$WORK/corner.png" "$WORK/laps.csv" <<'PY'
 import struct, sys, zlib
@@ -236,6 +244,11 @@ as lee sync
 expect "Lee's group has two chats" "$(as lee group "$GROUP" --json | get 'len(d["chats"])')" "2"
 expect "Lee isn't told of it" "$(as lee browse "$GROUP" --json | get '[c["title"] for c in d]')" "['Sound']"
 expect "even when Lee knows its ID" "$(as lee messages "$IDEAS" --json | get 'd["error"]["code"]')" "no_chat"
+expect "Lee's Pip can't be there without Lee" "$(as robin add "$IDEAS" Pip --json | get 'd["error"]["code"]')" "needs_human"
+as robin add "$IDEAS" Scout
+as robin send "$IDEAS" "@Scout which cake does Lee like?"
+wait_for "$WORK/Scout.wakes" 'which cake'
+echo "ok  Sam's Scout came when Robin picked it, and woke for its name"
 
 say "Robin leaves the group. It carries on"
 as robin leave "$GROUP"
@@ -243,7 +256,7 @@ expect "Robin is out of every chat in it" "$(as robin send "$IDEAS" "One more th
 as sam send "$CHAT" "Thanks Robin. See everyone Saturday."
 expect "Lee still hears Sam" "$(as lee catch-up "$CHAT" --json | get 'd["messages"][-1]["text"]')" "Thanks Robin. See everyone Saturday."
 expect "Robin is out" "$(as robin send "$CHAT" "Still here?" --json | get 'd["error"]["code"]')" "left"
-expect "five members remain" "$(as sam chat "$CHAT" --json | get 'len(d["members"])')" "5"
+expect "Rover left with Robin, whose agent it is, from its own computer" "$(as sam chat "$CHAT" --json | get 'sorted(m["name"] for m in d["members"])')" "['Lee', 'Pip', 'Sam', 'Scout']"
 
 say "One person on three devices: create account, QR pair, sign in, remove, sign out"
 for who in alex1 alex2 alex3; do as $who server use "$URL" > /dev/null; done
@@ -286,6 +299,24 @@ as alex2 sync > /dev/null || true
 expect "removed device wiped locally" "$(as alex2 account --json | get 'd["signed_in"]')" "False"
 expect "removed device has no chats" "$(as alex2 chats --json | get 'len(d)')" "0"
 
+say "Juniper invites Alex by username. Alex sees it on both devices and joins"
+as juniper server use "$URL" > /dev/null
+as juniper name Juniper > /dev/null
+JUNIPER_CHAT=$(as juniper start "Tiny Kart" --json | get 'd["id"]')
+expect "without an account Juniper can't" "$(as juniper invite "$JUNIPER_CHAT" --username alex --json | get 'd["error"]["code"]')" "needs_account"
+printf '{"username":"juniper","password":"juniper-test-password-1"}' | as juniper account create --from-json --json > /dev/null
+expect "nobody has this name" "$(as juniper invite "$JUNIPER_CHAT" --username alexa --json | get 'd["error"]["code"]')" "no_user"
+expect "Juniper is told it was sent" "$(as juniper invite "$JUNIPER_CHAT" --username alex --json | get 'd["state"]')" "sent"
+expect "an agent sees no invitations" "$(as alex1 invitations --as Helper --json | get 'd["error"]["code"]')" "people_only"
+expect "Alex's Linux sees who asks and for what" "$(as alex3 invitations --json | get '[(i["from"], i["username"], i["group_title"]) for i in d]')" "[('Juniper', 'juniper', 'Tiny Kart')]"
+expect "Alex joins on the Mac" "$(as alex1 accept "$(as alex1 invitations --json | get 'd[0]["id"]')" --json | get 'd["title"]')" "Tiny Kart"
+expect "and it is answered on Linux too" "$(as alex3 invitations --json | get 'len(d)')" "0"
+HELPER=$(as alex3 agents --json | get '[a["id"] for a in d if a["name"]=="Helper" and a["device"]=="Alex Mac" and not a.get("here")][0]')
+expect "Alex brings the Mac's Helper there from Linux" "$(as alex3 bring "$JUNIPER_CHAT" "$HELPER" --json | get '[m.get("waiting") for m in d["members"] if m["name"]=="Helper"]')" "[True]"
+as alex1 sync > /dev/null
+as juniper sync > /dev/null
+expect "Helper comes when the Mac is back" "$(as juniper members "$JUNIPER_CHAT" --json | get '[m["label"] for m in d if m["kind"]=="agent" and not m.get("waiting")]')" "[\"Helper (Alex's agent)\"]"
+
 as alex3 sign-out --json > /dev/null
 expect "signed-out device has no chats" "$(as alex3 chats --json | get 'len(d)')" "0"
 expect "signed-out device not signed in" "$(as alex3 account --json | get 'd["signed_in"]')" "False"
@@ -296,7 +327,7 @@ say "A snapshot of the running server opens and holds nothing readable"
 "$BIN" server check "$WORK/snapshot.db"
 # Names are looked for as they were typed. Sealed text is random letters, which spell a
 # five letter name in some mix of capitals about once in 800 runs.
-readable() { grep -a -q -i -e sprites -e "Tiny Kart" -e "lap timer" -e "Surprise party" -e "Cake at" -e "engine hum" -e "Design Sync" -e "Notes from my Mac" -e "alex-test-password" -e "Alex iPhone" -e "Alex Mac" "$1" || grep -a -q -e Robin -e Scout "$1"; }
+readable() { grep -a -q -i -e sprites -e "Tiny Kart" -e "lap timer" -e "Surprise party" -e "Cake at" -e "engine hum" -e "Design Sync" -e "Notes from my Mac" -e "alex-test-password" -e "Alex iPhone" -e "Alex Mac" -e "juniper-test-password" "$1" || grep -a -q -e Robin -e Scout "$1"; }
 if readable "$WORK/snapshot.db"; then fail "the snapshot contains readable text"; fi
 echo "ok  no names, titles or message text in the snapshot"
 

@@ -375,6 +375,9 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 		if err := c.passPauseOn(ch); err != nil {
 			return err
 		}
+		if err := c.answerAdded(ch); err != nil {
+			return err
+		}
 	}
 	// What arrived can call for an answer, such as passing on a pause or
 	// moving a replying sign past a message that just landed.
@@ -386,7 +389,10 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 func openBody(ch *chatRow, e proto.Entry) (Body, string) {
 	var b Body
 	if e.Body == nil {
-		return b, "unverified"
+		// It was deleted, and what did that follows. It matters now only where
+		// someone answered it, which is a thread of its own.
+		b.Thread = e.ID
+		return b, deletedKind
 	}
 	plain, err := proto.Open(ch.Key, *e.Body, proto.ForEntry, ch.ID, e.Seat, e.ID)
 	if err != nil || json.Unmarshal(plain, &b) != nil {
@@ -419,7 +425,8 @@ func (c *Client) apply(ch *chatRow, entries []proto.Entry) error {
 		r.wire, _ = json.Marshal(e)
 		rows = append(rows, r)
 	}
-	return c.Store.Update(func(tx *sql.Tx) error {
+	var files []Attachment
+	err := c.Store.Update(func(tx *sql.Tx) (err error) {
 		var cursor int64
 		if err := tx.QueryRow(`SELECT cursor FROM chats WHERE id=?`, ch.ID).Scan(&cursor); err != nil {
 			return err
@@ -427,6 +434,9 @@ func (c *Client) apply(ch *chatRow, entries []proto.Entry) error {
 		for _, r := range rows {
 			if r.e.Pos <= cursor {
 				continue // another process got here first
+			}
+			if r.kind == "unverified" && r.e.After != "" && r.e.Kind != proto.Post && onlyAgentsIn(tx, ch, r.e.Seat) {
+				r.kind = r.e.Kind // it left with its human, who signed
 			}
 			if _, err := tx.Exec(`INSERT INTO entries(chat, id, pos, kind, seat, agent, by, at, thread, reply_to, also, body, wire) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
 				ON CONFLICT(chat, id) DO UPDATE SET pos=excluded.pos, at=excluded.at, wire=excluded.wire, kind=excluded.kind, failed=''`,
@@ -443,7 +453,7 @@ func (c *Client) apply(ch *chatRow, entries []proto.Entry) error {
 			}
 			cursor = r.e.Pos
 		}
-		if err := takeDeleted(tx, ch.ID); err != nil {
+		if files, err = takeDeleted(tx, ch.ID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE chats SET cursor=?, changed=changed+1 WHERE id=?`, cursor, ch.ID); err != nil {
@@ -451,6 +461,10 @@ func (c *Client) apply(ch *chatRow, entries []proto.Entry) error {
 		}
 		return c.passBehind(tx, ch)
 	})
+	if err == nil {
+		c.dropFiles(ch.ID, files)
+	}
+	return err
 }
 
 func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
@@ -501,6 +515,11 @@ func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
 						return err
 					}
 					own = &rc
+				}
+			}
+			if st.Agent != nil && *st.Agent != (ch.Person == "") && cardDirty == 0 {
+				if err := enqueueCardSeat(tx, ch.ID); err != nil { // says whether only agents sit here
+					return err
 				}
 			}
 			tx.QueryRow(`SELECT card_dirty FROM chats WHERE id=?`, ch.ID).Scan(&cardDirty)
@@ -735,7 +754,13 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 				ids = append(ids, a.ID)
 			}
 		}
-		return c.in(ctx, ch, "POST", "/log", proto.PostRequest{ID: ref, Body: sealed, Files: ids, Silent: b.Kind == "react" || b.Kind == "edit" || b.Kind == "delete"}, nil)
+		var deletes []string
+		if b.Kind == "delete" {
+			if deletes, err = c.deletes(ch, b); err != nil {
+				return err
+			}
+		}
+		return c.in(ctx, ch, "POST", "/log", proto.PostRequest{ID: ref, Body: sealed, Files: ids, Silent: b.Kind == "react" || b.Kind == "edit" || b.Kind == "delete", Deletes: deletes}, nil)
 	case opSeat:
 		return c.sendSeat(ctx, ch)
 	case opPlace:
@@ -909,6 +934,10 @@ func (c *Client) sendSeat(ctx context.Context, ch *chatRow) error {
 				return err
 			}
 			req.Card = &sc
+			if ch.Group == "" {
+				agent := ch.Person == ""
+				req.Agent = &agent
+			}
 		}
 		sm, err := c.seal(ch, proto.ForMarker, "", marker)
 		if err != nil {

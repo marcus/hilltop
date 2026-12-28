@@ -62,6 +62,10 @@ func pushCommand(ctx context.Context, c *client.Client, a *args, stdout io.Write
 				fmt.Fprintln(stdout, "This device was removed from the account.")
 			case !v.Found:
 				fmt.Fprintln(stdout, "No chat here has that tag.")
+			case len(v.Invitations) > 0:
+				for _, i := range v.Invitations {
+					fmt.Fprintln(stdout, invited(i))
+				}
 			case v.Wake != nil:
 				fmt.Fprintf(stdout, "%s: %d new.\n", one(v.Title), len(v.Wake.Messages))
 			case v.ShouldNotify:

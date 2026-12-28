@@ -74,6 +74,14 @@ func TestGroupsFromTheCommand(t *testing.T) {
 	// Sam's profile has not heard of any of it yet, and asks before it says so.
 	says("Louder, @everyone", "sam", "messages", "Sound")
 
+	// Robin's agent goes where Robin is, and others can take it along.
+	says("Wren (here), in 2 chats  ", "robin", "agents")
+	says("Track ideas in Tiny Kart: 4 members", "robin", "bring", "Track ideas", "Wren")
+	says("You have no agent called Pip", "robin", "bring", "Track ideas", "Pip")
+	run("sam", "start", "Pits", "--in", "Tiny Kart", "--unlisted")
+	says("Wren can only be in an unlisted chat with Robin", "sam", "add", "Pits", "Wren")
+	says("Pits in Tiny Kart: 3 members", "sam", "add", "Pits", "Wren", "Robin")
+	says("Wren (Robin's agent), comes when its computer is on", "sam", "members", "Pits")
 	says("Trailer in Tiny Kart: 1 member", "sam", "start", "Trailer", "--in", "Tiny Kart")
 	says("Trailer in Tiny Kart: 2 members", "sam", "add", "Trailer", "Lee", "--history", "all")
 	says("Trailer in Tiny Kart: 3 members", "robin", "enter", "Trailer")
@@ -86,7 +94,7 @@ func TestGroupsFromTheCommand(t *testing.T) {
 	for _, args := range [][]string{{"rename", "Tiny Kart", "Kart Racer"}, {"icon", "Kart Racer", "bird-3"}, {"pin", "Kart Racer"}, {"unpin", sound.Group}, {"remove", "Kart Racer", "Sam"}} {
 		g = client.GroupView{}
 		as(&g, "robin", args...)
-		if g.ID != sound.Group || g.Title != "Kart Racer" || len(g.Chats) != 5 || (args[0] == "pin") != (g.PinnedAt != 0) {
+		if g.ID != sound.Group || g.Title != "Kart Racer" || len(g.Chats) != 6 || (args[0] == "pin") != (g.PinnedAt != 0) {
 			t.Errorf("%q answered %+v", args, g)
 		}
 	}

@@ -141,7 +141,9 @@ func OpenProfile(dir string) (Store, error) {
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_files ON entries(chat, pos) WHERE ` + carriesSQL)
 	addGroupColumns(db) // profiles made before groups
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_everyone ON entries(chat) WHERE kind='message' AND instr(body, '"everyone":')>0`)
+	db.Exec(`CREATE INDEX IF NOT EXISTS entries_agent ON entries(chat) WHERE kind='agent'`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_delete ON entries(chat, reply_to) WHERE kind='delete'`)
+	db.Exec(`CREATE INDEX IF NOT EXISTS entries_deleted ON entries(chat) WHERE kind='deleted'`)
 	_ = os.Chmod(path, 0600)
 	s := &sqlStore{db, dir}
 	if err := reopen(s); err != nil {
@@ -160,7 +162,8 @@ func OpenProfile(dir string) (Store, error) {
 func addGroupColumns(db *sql.DB) {
 	for _, col := range []string{`chats ADD COLUMN grp TEXT NOT NULL DEFAULT ''`, `chats ADD COLUMN starter TEXT NOT NULL DEFAULT ''`, `chats ADD COLUMN open INTEGER NOT NULL DEFAULT 0`,
 		`chats ADD COLUMN place TEXT NOT NULL DEFAULT ''`, `chats ADD COLUMN places TEXT NOT NULL DEFAULT ''`, `chats ADD COLUMN group_rev INTEGER NOT NULL DEFAULT 0`,
-		`chats ADD COLUMN group_pinned INTEGER NOT NULL DEFAULT 0`, `members ADD COLUMN place TEXT NOT NULL DEFAULT ''`, `links ADD COLUMN enter TEXT NOT NULL DEFAULT ''`} {
+		`chats ADD COLUMN group_pinned INTEGER NOT NULL DEFAULT 0`, `members ADD COLUMN place TEXT NOT NULL DEFAULT ''`, `links ADD COLUMN enter TEXT NOT NULL DEFAULT ''`,
+		`links ADD COLUMN for_username TEXT NOT NULL DEFAULT ''`} {
 		db.Exec(`ALTER TABLE ` + col)
 	}
 	db.Exec(`CREATE INDEX IF NOT EXISTS chats_grp ON chats(grp) WHERE grp<>''`)

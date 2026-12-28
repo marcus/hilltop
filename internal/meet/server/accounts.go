@@ -222,7 +222,8 @@ func (d *DB) CreateAccount(r proto.CreateAccountRequest, now int64) (res proto.A
 	if !proto.ValidUsername(r.Username) ||
 		!ok ||
 		len(r.Vault) > VaultBytes ||
-		!validDeviceMeta(r.DeviceName, r.DeviceKind) {
+		!validDeviceMeta(r.DeviceName, r.DeviceKind) ||
+		len(r.Contact) > 0 && !validContact(r.Contact) {
 		return res, refuse(proto.ErrBadRequest)
 	}
 	accountID := cryptokit.ID()
@@ -238,8 +239,8 @@ func (d *DB) CreateAccount(r proto.CreateAccountRequest, now int64) (res proto.A
 		if tx.QueryRow(`SELECT COUNT(*) FROM accounts WHERE username=?`, r.Username).Scan(&exists); exists > 0 {
 			return refuse(proto.ErrUsernameTaken)
 		}
-		if _, err := tx.Exec(`INSERT INTO accounts(id,username,salt,kdf,proof_hash,wrapped_vault_key,vault,vault_ver,devices_rev,created_at) VALUES(?,?,?,?,?,?,?,?,1,?)`,
-			accountID, r.Username, r.Salt, kdf, proofHash, r.WrappedVaultKey, nullableBytes(r.Vault), vaultVer, now); err != nil {
+		if _, err := tx.Exec(`INSERT INTO accounts(id,username,salt,kdf,proof_hash,wrapped_vault_key,vault,vault_ver,devices_rev,created_at,contact,contact_chosen) VALUES(?,?,?,?,?,?,?,?,1,?,?,?)`,
+			accountID, r.Username, r.Salt, kdf, proofHash, r.WrappedVaultKey, nullableBytes(r.Vault), vaultVer, now, nullableBytes(r.Contact), len(r.Contact) > 0); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`INSERT INTO devices(id,account_id,token_hash,name,kind,created_at,last_seen_at,revoked_at) VALUES(?,?,?,?,?,?,?,0)`,

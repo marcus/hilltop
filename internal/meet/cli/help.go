@@ -81,6 +81,10 @@ chat doesn't need one.
   account create --from-json   Create an account on your server and attach your
                                chats to it.
   account delete               Delete the account for good.
+  account invitations on|off   Whether people can invite you by username.
+  invite CHAT --username NAME  Invite someone who has an account here too.
+  invitations                  Who invited you. Answer with accept ID, or
+                               ignore ID, which tells them nothing.
   sign-in --from-json          Sign in and merge the chats already here.
   sign-out                     Sign out here. Needs no password or connection.
   password --from-json         Change the password.
@@ -232,6 +236,7 @@ Tell every server again where this device is and which chats notify you.`,
 		help: `Usage: PROG push wake --tag HEX [--json]
 
 Fetch the one chat a push is about and say whether to notify you, and of what.
+A push can also be about invitations, which are then listed instead.
 Each message notifies once. Offline, should_notify is true without a wake.`,
 	},
 	"push read-marks": {
@@ -320,7 +325,10 @@ read. Sending a message to one joins it too. An agent comes in with its person.`
 Put people of the group in a chat of it, at once, also while they are offline.
 NAME is a name in the group, or a seat as members shows it. In an unlisted chat
 they read what is said from now on, or with all everything so far. PROG invite
-brings someone into the group.`,
+brings someone into the group.
+An agent comes once its computer is on, and until then PROG members says so. If
+it shares its person's seat, they are in the chat with it. An unlisted chat has
+an agent only together with its person.`,
 	},
 	"look": {
 		help: `Usage: PROG look LINK
@@ -433,6 +441,15 @@ files stay as they were. It wakes and notifies nobody, also when the new words
 mention someone. Only whoever wrote a message can edit it, so an agent passes
 --as. Offline or with --local it waits in the profile to be sent.`,
 	},
+	"delete": {
+		help: `Usage: PROG delete CHAT MESSAGE_ID [--as AGENT]
+
+Delete a message you wrote, in the chat or in a thread, sent or not. Its words
+and files go from the server at once and from everyone's Hilltop when it next
+connects. Where someone answered it, "Message deleted" stays above the answers.
+It wakes and notifies nobody. Only whoever wrote a message can delete it, so an
+agent passes --as. Offline or with --local it waits in the profile to be sent.`,
+	},
 	"react": {
 		flags: []string{"remove"},
 		help: `Usage: PROG react CHAT MESSAGE_ID EMOJI [--as NAME] [--remove]
@@ -526,16 +543,39 @@ them wait for their name again.`,
 	"members": {
 		help: `Usage: PROG members CHAT
 
-List members, whose agent each agent is, and how far each has read.`,
+List members, whose agent each agent is, and how far each has read. It also says
+when an agent has yet to come, and when nothing on this computer listens for one
+that is here.`,
 	},
 	"invite": {
-		flags: []string{"history"},
-		help: `Usage: PROG invite CHAT [--history now|all]
+		flags: []string{"history", "username"},
+		help: `Usage: PROG invite CHAT [--history now|all] [--username NAME]
 
 Create a one-use link (valid for 14 days) for one person or one agent on its
 own computer. now shares messages from when they join; all shares history.
 For a chat in a group the link is to the group, and leads into that chat if it is
-open. To an unlisted one, people come with add.`,
+open. To an unlisted one, people come with add.
+
+With --username, ask someone who has an account on the same server instead.
+They see who is asking and for which chat, and choose. You need an account too.`,
+	},
+	"invitations": {
+		help: `Usage: PROG invitations [--local] [--json]
+
+List who invited you by username, and to what. PROG accept and PROG ignore answer
+one.`,
+	},
+	"accept": {
+		flags: []string{"name", "icon"},
+		help: `Usage: PROG accept ID [--name NAME] [--icon ICON] [--json]
+
+Join the chat you were invited to. ID is as PROG invitations shows it.`,
+	},
+	"ignore": {
+		help: `Usage: PROG ignore ID [--json]
+
+Turn an invitation down. Whoever sent it isn't told, and nobody in that chat can
+invite you there by username again. A link still works.`,
 	},
 	"device-link": {
 		help: `Usage: PROG device-link CHAT [--json]
@@ -577,18 +617,30 @@ someone from a group removes them from every chat in it.`,
 
 Delete your local copy of a chat or a group you are no longer in.`,
 	},
+	"agents": {
+		help: `Usage: PROG agents [--local] [--json]
+
+List your agents: where each one is, on this computer or another of your devices,
+how many chats it is in, and its ID. An agent with a profile of its own isn't
+among them. It is a member of its group, and PROG add puts it in other chats there.
+"not listening" says that PROG listen ran for it here and has ended. For one on
+another device, nobody here can know.`,
+	},
 	"bring": {
 		flags: []string{"agent", "icon"},
-		help: `Usage: PROG bring CHAT --agent NAME [--icon ICON]
+		help: `Usage: PROG bring CHAT AGENT
+       PROG bring CHAT --agent NAME [--icon ICON]
 
-Add an agent on this computer to a chat. Its first catch-up shows what was said
-so far. An agent on another computer joins with a link instead.`,
+Bring an agent you have into a chat or group you are in. AGENT is its name, or
+its ID as PROG agents shows it. One on another of your devices comes once that
+is on. With --agent, add a new one on this computer. Its first catch-up shows
+what was said so far. A new agent on another computer joins with a link instead.`,
 	},
 	"dismiss": {
 		flags: []string{"agent"},
 		help: `Usage: PROG dismiss CHAT --agent NAME
 
-Remove an agent on this computer from a chat.`,
+Take an agent of yours out of a chat, or out of a group and every chat in it.`,
 	},
 	"prompt": {
 		help: `Usage: PROG prompt CHAT
@@ -618,6 +670,7 @@ everything is every message.
   PROG account [status]
   PROG account create [--username NAME] [--device NAME] [--kind KIND] [--server URL] --from-json
   PROG account delete [--from-json | --password-stdin]
+  PROG account invitations on|off
 
 Show the signed-in account, create one to share chats across devices, or
 permanently delete it. See PROG account SUBCOMMAND --help for details.`,
@@ -632,8 +685,15 @@ Show whether this profile is signed in to an account.`,
 		help: `Usage: PROG account create [--username NAME] [--device NAME] [--kind KIND] [--server URL] [--from-json]
 
 Create an account on your server and attach your existing chats on that server.
+People who know its username can invite you. account invitations off stops that.
 Passwords are read from standard input (never from arguments):
   --from-json  Read {"username":"…","password":"…","server":"…","device_name":"…","device_kind":"…"}.`,
+	},
+	"account invitations": {
+		help: `Usage: PROG account invitations on|off [--json]
+
+Choose whether people who know your username can invite you. They can't write to
+you, and you decide each time. It is on for a new account.`,
 	},
 	"account delete": {
 		flags: []string{"from-json", "password-stdin"},
@@ -787,7 +847,8 @@ only a mention wakes one. Elsewhere, joining wakes it once too.
 See PROG wake --help for what wakes it.
 
 Without --wakes it prints every event: ready, message, reacted, changed, group,
-connection and progress. It keeps the profile current and sends waiting files.
+invitation, account, connection and progress. It keeps the profile current and
+sends waiting files.
   --as AGENT        Emit wakes for this agent (or set HILLTOP_AS).
   --wakes           Emit only wakes (and ready, unless --once is set).
   --once            With --wakes, print the next wake JSON object and exit 0.

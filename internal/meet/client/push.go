@@ -61,6 +61,8 @@ type PushWakeView struct {
 	UnreadTotal   int   `json:"unread_total"` // in every chat, for the badge
 	DeviceRemoved bool  `json:"device_removed"`
 	Offline       bool  `json:"offline,omitempty"`
+	// Invitations are the new ones, when the push is about those and no chat.
+	Invitations []InvitationView `json:"invitations,omitempty"`
 }
 
 // ReadMarksView says what the person has read on their other devices.
@@ -302,7 +304,7 @@ func (c *Client) setPushSent(chat, was, is string) (ok bool) {
 }
 
 // reconcileDevicePush does the same for the address where an account's device
-// hears what its person read elsewhere.
+// hears what its person read elsewhere, and of invitations to them.
 func (c *Client) reconcileDevicePush(ctx context.Context, reg pushRegistration, can func(string) ([]string, bool)) error {
 	acc, has := c.loadAccount(), c.Store.Config(pushDeviceConfig)
 	if acc == nil || reg.Token == "" && has == "" {
@@ -312,9 +314,17 @@ func (c *Client) reconcileDevicePush(ctx context.Context, reg pushRegistration, 
 	if !ok {
 		return nil
 	}
-	want := ""
+	want, tag := "", ""
 	if reg.Token != "" && slices.Contains(envs, reg.Environment) {
-		b, _ := json.Marshal([]any{reg, acc.DeviceToken, c.epoch(acc.HomeServer)})
+		if h, err := c.health(ctx, acc.HomeServer); err != nil {
+			return err
+		} else if h.Invitations > 0 { // one that learns this later is told then
+			var err error
+			if tag, err = c.pushDeviceTag(); err != nil {
+				return err
+			}
+		}
+		b, _ := json.Marshal([]any{reg, acc.DeviceToken, c.epoch(acc.HomeServer), tag})
 		want = cryptokit.Hash(string(b))
 	}
 	if want == has {
@@ -325,13 +335,27 @@ func (c *Client) reconcileDevicePush(ctx context.Context, reg pushRegistration, 
 		if want == "" {
 			err = c.call(ctx, "DELETE", acc.HomeServer, "/v1/devices/current/push", acc.DeviceToken, nil, nil)
 		} else {
-			err = c.call(ctx, "PUT", acc.HomeServer, "/v1/devices/current/push", acc.DeviceToken, proto.PutDevicePush{Token: reg.Token, Environment: reg.Environment}, nil)
+			err = c.call(ctx, "PUT", acc.HomeServer, "/v1/devices/current/push", acc.DeviceToken, proto.PutDevicePush{Token: reg.Token, Environment: reg.Environment, Tag: tag}, nil)
 		}
 		if err != nil {
 			return err
 		}
 	}
 	return c.Store.SetConfig(pushDeviceConfig, want)
+}
+
+// pushDeviceTag is what a push about an invitation carries, to tell it from one
+// about a chat. It is as random as those.
+func (c *Client) pushDeviceTag() (tag string, err error) {
+	err = c.Store.Update(func(tx *sql.Tx) error {
+		if tx.QueryRow(`SELECT value FROM config WHERE key=?`, pushDeviceTagConfig).Scan(&tag); tag != "" {
+			return nil
+		}
+		tag = cryptokit.ID()
+		_, err := tx.Exec(`INSERT INTO config VALUES(?,?)`, pushDeviceTagConfig, tag)
+		return err
+	})
+	return
 }
 
 // pushResult sums up where things stand. A server that is out of reach is not
@@ -395,6 +419,9 @@ func (c *Client) stopPushes(ctx context.Context, chats []*chatRow) {
 func (c *Client) PushWake(ctx context.Context, tag string) (*PushWakeView, error) {
 	if !proto.ValidPushTag(tag) {
 		return nil, fail("bad_tag", "A push tag is 32 lowercase hex digits.")
+	}
+	if tag == c.Store.Config(pushDeviceTagConfig) {
+		return c.invitationWake(ctx, &PushWakeView{})
 	}
 	var id string
 	if c.Store.View(func(tx *sql.Tx) error { return tx.QueryRow(`SELECT id FROM chats WHERE push_tag=?`, tag).Scan(&id) }) != nil {

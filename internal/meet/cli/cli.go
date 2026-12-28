@@ -43,8 +43,11 @@ Getting in
   start [TITLE] [--name NAME]  Open a chat.
   invite CHAT [--history now|all]
                                Make a link for one person or one agent.
+                               --username NAME asks someone with an account.
   prompt CHAT                  Make a link, in words to paste into an agent.
   bring CHAT --agent NAME      Add another agent on this computer.
+  agents                       Your agents, on all your devices.
+  bring CHAT AGENT             Bring one of those into a chat or group.
   dismiss CHAT --agent NAME    Take it out again.
 
 Talking
@@ -56,6 +59,7 @@ Talking
                                --reply answers in the thread of that message.
   edit CHAT MESSAGE TEXT       Change the words of a message of yours. TEXT of -
                                reads standard input. It wakes nobody.
+  delete CHAT MESSAGE          Delete a message of yours, for everyone.
   messages CHAT [--limit N] [--thread MESSAGE]
                                What was said in the chat, or in one thread.
   threads CHAT                 The threads, those with unread replies first.
@@ -92,7 +96,7 @@ Groups, which are several chats with the same people around them
   groups                       Your groups.
   browse GROUP                 Its open chats. messages reads one you aren't in.
   enter CHAT                   Join an open chat. Sending to it does that too.
-  add CHAT NAME...             Put people of the group in a chat.
+  add CHAT NAME...             Put people and agents of the group in a chat.
 invite, links, members, rename, icon, pin, leave, remove and forget work on a
 GROUP as they do on a chat.
 
@@ -332,7 +336,7 @@ func usualProfile() string {
 }
 
 // onChat are the commands whose first argument is a chat or a group.
-var onChat = strings.Fields("add bring browse catch-up chat device-link dismiss edit enter fetch forget group invite leave links members messages pause pin prompt react read remove rename replying resume retry revoke send shared take-back threads unpin unread wake")
+var onChat = strings.Fields("add bring browse catch-up chat delete device-link dismiss edit enter fetch forget group invite leave links members messages pause pin prompt react read remove rename replying resume retry revoke send shared take-back threads unpin unread wake")
 
 func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.Writer) error {
 	cmd := a.pos[0]
@@ -730,6 +734,15 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			return err
 		}
 		return show(m, func() { fmt.Fprintln(stdout, "That message now says:"); printMessages(stdout, []client.Message{*m}) })
+	case "delete":
+		if len(a.pos) != 3 {
+			return usage("Usage: delete CHAT MESSAGE_ID [--as AGENT].")
+		}
+		m, err := c.Delete(ctx, a.pos[1], as, a.pos[2])
+		if err != nil {
+			return err
+		}
+		return show(m, func() { fmt.Fprintln(stdout, "That message is deleted.") })
 	case "react":
 		if len(a.pos) != 4 {
 			return usage("Usage: react CHAT MESSAGE_ID EMOJI [--as NAME] [--remove].")
@@ -868,6 +881,8 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 				}
 				if m.State != "in" {
 					line += " [" + one(m.State) + "]"
+				} else if m.Waiting {
+					line += ", comes when its computer is on"
 				} else {
 					line += fmt.Sprintf(", read to %d", m.ReadTo)
 					for _, r := range m.Replying {
@@ -879,13 +894,19 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 							line += " (waiting to send)"
 						}
 					}
+					if m.Listening != nil && !*m.Listening {
+						line += ", not listening"
+					}
 				}
 				fmt.Fprintln(stdout, line+"  seat "+short(m.Seat))
 			}
 		})
 	case "invite":
-		if err := a.need(1, "invite CHAT [--history now|all]"); err != nil {
+		if err := a.need(1, "invite CHAT [--history now|all] [--username NAME]"); err != nil {
 			return err
+		}
+		if a.seen["username"] {
+			return inviteUserCommand(ctx, c, a, as, stdout, show)
 		}
 		l, err := c.Invite(ctx, a.pos[1], a.flags["history"], "")
 		if err != nil {
@@ -913,6 +934,11 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		ls, err := c.Links(a.pos[1])
 		if err != nil {
 			return err
+		}
+		if as != "" { // whom a person invited by username is between them
+			for i := range ls {
+				ls[i].ForUsername = ""
+			}
 		}
 		return show(ls, func() {
 			if len(ls) == 0 {
@@ -948,8 +974,13 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			return err
 		}
 		return whole(func(ref string) (*client.ChatView, error) { return c.Remove(ctx, ref, strings.Join(a.pos[2:], " ")) })
+	case "invitations", "accept", "ignore":
+		return invitationCommand(ctx, c, a, as, stdout, show)
 	case "account":
-		return accountCommand(ctx, c, a, stdin, stdout, show)
+		if len(a.pos) > 1 && a.pos[1] == "invitations" {
+			return invitationCommand(ctx, c, a, as, stdout, show)
+		}
+		return accountCommand(ctx, c, a, as, stdin, stdout, show)
 	case "devices":
 		return devicesCommand(ctx, c, stdout, show)
 	case "sign-in":
@@ -976,7 +1007,37 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			return err
 		}
 		return show(map[string]bool{"forgotten": true}, func() { fmt.Fprintln(stdout, "Forgotten.") })
+	case "agents":
+		c.Sync(ctx, "")
+		mine, err := c.Agents()
+		if err != nil {
+			return err
+		}
+		return show(mine, func() {
+			if len(mine) == 0 {
+				fmt.Fprintln(stdout, "No agents yet. `prompt CHAT` prints what to give one.")
+			}
+			for _, x := range mine {
+				line := one(x.Name)
+				if x.Here {
+					line += " (here)"
+				} else if x.Device != "" {
+					line += " on " + one(x.Device)
+				}
+				line += ", in " + count(len(x.Chats), "chat")
+				if x.Listening != nil && !*x.Listening {
+					line += ", not listening"
+				}
+				fmt.Fprintln(stdout, line+"  "+x.ID)
+			}
+		})
 	case "bring", "dismiss":
+		if cmd == "bring" && len(a.pos) > 2 && a.flags["agent"] == "" {
+			if a.flags["icon"] != "" {
+				return usage("An agent you have keeps its icon. --icon goes with --agent.")
+			}
+			return chat(c.BringMine(ctx, a.pos[1], strings.Join(a.pos[2:], " ")))
+		}
 		if err := a.need(1, cmd+" CHAT --agent NAME"); err != nil || a.flags["agent"] == "" {
 			return usage("Usage: " + cmd + " CHAT --agent NAME.")
 		}
@@ -1449,6 +1510,10 @@ func printLink(w io.Writer, l client.LinkView) {
 		what := "from now on"
 		if l.History == "all" {
 			what = "everything so far"
+		}
+		if l.ForUsername != "" {
+			fmt.Fprintf(w, "%s sent to %s, until %s. Shares %s.\n", short(l.ID), one(l.ForUsername), time.UnixMilli(l.Expires).Format("2 January"), what)
+			return
 		}
 		fmt.Fprintf(w, "%s\n  Works once, until %s. Shares %s. Private: send it only to who it is for.\n", l.URL, time.UnixMilli(l.Expires).Format("2 January"), what)
 	default:

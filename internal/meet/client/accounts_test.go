@@ -1437,7 +1437,7 @@ func TestRemovingADeviceSettlesWhenAChatElsewhereHasEnded(t *testing.T) {
 		must(c.SignIn(ctx, SignInOptions{Username: "robin", Password: "pw"}))
 	}
 	ch := must(mac.Store.Chat(chat))
-	mac.endSeatDirect(ctx, mac.loadAccount(), ch.Server, ch.ID, ch.Seat, ch.SeatPrivate, ch.Credential)
+	mac.endSeatDirect(ctx, mac.loadAccount(), ch.Server, ch.ID, ch.Seat, ch.SeatPrivate, ch.Credential, "")
 	for _, c := range []*Client{mac, phone} {
 		c.Sync(ctx, "")
 		if state := must(c.Store.Chat(chat)).State; state != Gone {

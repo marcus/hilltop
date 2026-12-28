@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -42,6 +43,7 @@ type Store interface {
 	FileStore
 	PushStore
 	GroupStore
+	InvitationStore
 	Close() error
 }
 
@@ -109,6 +111,18 @@ func Open(dir string) (*DB, error) {
 		return nil, fmt.Errorf("cannot migrate accounts schema: %w", err)
 	}
 	if err := migrateGroups(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("cannot prepare the server database: %w", err)
+	}
+	if err := migrateInvitations(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("cannot prepare the server database: %w", err)
+	}
+	if err := migrateDeletes(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("cannot prepare the server database: %w", err)
+	}
+	if err := migrateAgents(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("cannot prepare the server database: %w", err)
 	}
@@ -255,7 +269,7 @@ func appendLog(tx *sql.Tx, chat string, e proto.Entry, bumpRev bool) (int64, err
 	if err != nil {
 		return 0, err
 	}
-	_, err = tx.Exec(`INSERT INTO log(chat,pos,id,kind,seat,by,at,body,sig,since,place) VALUES(?,?,?,?,?,?,?,?,?,?,?)`, chat, pos, e.ID, e.Kind, e.Seat, e.By, e.At, body, e.Sig, e.Since, e.Place)
+	_, err = tx.Exec(`INSERT INTO log(chat,pos,id,kind,seat,by,at,body,sig,since,place,after) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, chat, pos, e.ID, e.Kind, e.Seat, e.By, e.At, body, e.Sig, e.Since, e.Place, e.After)
 	return pos, err
 }
 
@@ -533,7 +547,7 @@ func (d *DB) join(id string, r proto.JoinRequest, bearer string, now int64) (res
 			}
 		}
 		card, _ := json.Marshal(r.Card)
-		if _, err := tx.Exec(`INSERT INTO seats(chat,id,cred_hash,from_pos,invited_by,joined,card,state,account_id,chats) VALUES(?1,?,?,?,?,?,?,'in',?,EXISTS(SELECT 1 FROM chats WHERE grp=?1 AND open=1))`, l.chat, r.Seat, r.CredentialHash, from, l.madeBy, pos, card, accountID); err != nil {
+		if _, err := tx.Exec(`INSERT INTO seats(chat,id,cred_hash,from_pos,invited_by,joined,card,state,account_id,agent,chats) VALUES(?1,?,?,?,?,?,?,'in',?,?,EXISTS(SELECT 1 FROM chats WHERE grp=?1 AND open=1))`, l.chat, r.Seat, r.CredentialHash, from, l.madeBy, pos, card, accountID, r.Agent); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE links SET state='used', used_by=?, note=NULL WHERE id=?`, r.Seat, id); err != nil {
@@ -547,16 +561,18 @@ func (d *DB) join(id string, r proto.JoinRequest, bearer string, now int64) (res
 	return
 }
 
-const entryCols = `pos,id,kind,seat,by,at,body,sig,since,place`
+const entryCols = `pos,id,kind,seat,by,at,body,sig,since,place,deletes,after`
 
 func scanEntries(rows *sql.Rows) (out []proto.Entry, size int, err error) {
 	defer rows.Close()
 	for rows.Next() {
 		var e proto.Entry
 		var body []byte
-		if err := rows.Scan(&e.Pos, &e.ID, &e.Kind, &e.Seat, &e.By, &e.At, &body, &e.Sig, &e.Since, &e.Place); err != nil {
+		var deletes string
+		if err := rows.Scan(&e.Pos, &e.ID, &e.Kind, &e.Seat, &e.By, &e.At, &body, &e.Sig, &e.Since, &e.Place, &deletes, &e.After); err != nil {
 			return nil, 0, err
 		}
+		e.Deletes = strings.Fields(deletes)
 		if len(body) > 0 {
 			e.Body = new(proto.Sealed)
 			if json.Unmarshal(body, e.Body) != nil {
@@ -598,9 +614,10 @@ func (d *DB) Log(chat, cred string, after int64) (r proto.LogResponse, err error
 }
 
 func (d *DB) Post(chat, cred string, r proto.PostRequest, now int64) (pos int64, c Change, err error) {
-	if !proto.ValidID(r.ID, 16) || !validSealed(r.Body, EntryBytes) {
+	if !proto.ValidID(r.ID, 16) || !validSealed(r.Body, EntryBytes) || !validDeletes(r.Deletes) {
 		return 0, c, refuse(proto.ErrBadRequest)
 	}
+	var gone []fileRef
 	err = d.tx(func(tx *sql.Tx) error {
 		s, err := member(tx, chat, cred)
 		if err != nil {
@@ -622,12 +639,20 @@ func (d *DB) Post(chat, cred string, r proto.PostRequest, now int64) (pos int64,
 			return refuse(proto.ErrConflict)
 		}
 		var used int64
-		if tx.QueryRow(`SELECT bytes FROM chats WHERE id=?`, chat).Scan(&used); used+int64(len(r.Body.C)) > ChatBytes {
+		if tx.QueryRow(`SELECT bytes FROM chats WHERE id=?`, chat).Scan(&used); used+int64(len(r.Body.C)) > ChatBytes && len(r.Deletes) == 0 {
 			return refuse(proto.ErrFull)
+		}
+		if deletedAlready(tx, chat, s.id, r.ID) {
+			pos, err = appendLog(tx, chat, proto.Entry{ID: r.ID, Kind: proto.Post, Seat: s.id, At: nextAt(tx, chat, now)}, false)
+			c = heads(tx, chat)
+			return err
 		}
 		pos, err = appendLog(tx, chat, proto.Entry{ID: r.ID, Kind: proto.Post, Seat: s.id, At: nextAt(tx, chat, now), Body: &r.Body}, false)
 		if err == nil {
 			err = attach(tx, chat, s.id, pos, now, r.Files)
+		}
+		if err == nil && len(r.Deletes) > 0 {
+			gone, err = deletePosts(tx, chat, s.id, r.ID, r.Deletes)
 		}
 		c = heads(tx, chat)
 		if err == nil && !r.Silent {
@@ -635,6 +660,7 @@ func (d *DB) Post(chat, cred string, r proto.PostRequest, now int64) (pos int64,
 		}
 		return err
 	})
+	d.dropBlobs(gone, err)
 	return
 }
 
@@ -672,7 +698,7 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 				}
 			}
 		} else {
-			tx.QueryRow(`SELECT chats FROM seats WHERE chat=? AND id=?`, chat, s.id).Scan(&r.Chats)
+			tx.QueryRow(`SELECT chats, agent FROM seats WHERE chat=? AND id=?`, chat, s.id).Scan(&r.Chats, &r.Agent)
 		}
 		// Seats that ended before this one could see are none of its business.
 		rows, err := tx.Query(`SELECT id, card, marker, invited_by, joined, state, ver, place FROM seats WHERE chat=? AND (state='in' OR ended>=?) ORDER BY joined`, chat, s.from)
@@ -736,6 +762,11 @@ func (d *DB) PutSeat(chat, cred string, r proto.PutSeat) (ver int64, c Change, e
 				return err
 			}
 		}
+		if r.Agent != nil {
+			if _, err := tx.Exec(`UPDATE seats SET agent=? WHERE chat=? AND id=?`, *r.Agent, chat, s.id); err != nil {
+				return err
+			}
+		}
 		if r.Marker != nil {
 			if !validSealed(*r.Marker, MarkerBytes) || !proto.Signed(*r.Marker, proto.ForMarker, chat, s.id, "") {
 				return refuse(proto.ErrBadRequest)
@@ -793,10 +824,40 @@ func endingID(tx *sql.Tx, chat, target string) string {
 // end closes target's seat. Its open links close with it, since nobody could
 // revoke them afterwards. When no seat is left the chat's data is deleted. In
 // the first chat of a group it closes the seat's place in each of the others.
+// Agents on seats of their own leave with their human.
 func end(tx *sql.Tx, chat, target, by string, sig []byte, at int64) (c Change, err error) {
 	x := inGroup(tx, chat)
+	agents, err := agentsOf(tx, x, target)
+	if err != nil {
+		return c, err
+	}
+	if c, err = endOne(tx, x, target, by, "", sig, at); err != nil {
+		return c, err
+	}
+	for _, a := range agents {
+		if c.Deleted {
+			break
+		}
+		who := by
+		if by == target {
+			who = a
+		}
+		ended, more, why := c.Ended, c.More, c.Reason
+		if c, err = endOne(tx, x, a, who, target, nil, at); err != nil {
+			return c, err
+		}
+		if c.Ended, c.More = append(ended, c.Ended...), append(more, c.More...); !c.Deleted {
+			c.Reason = why
+		}
+	}
+	return c, nil
+}
+
+// endOne ends one seat. after is the one it leaves with, if it is an agent's.
+func endOne(tx *sql.Tx, x groupChat, target, by, after string, sig []byte, at int64) (c Change, err error) {
+	chat := x.id
 	var more []Change
-	e := proto.Entry{Kind: proto.Left, Seat: target, At: at, Sig: sig}
+	e := proto.Entry{Kind: proto.Left, Seat: target, At: at, Sig: sig, After: after}
 	if x.group != "" {
 		e.ID = cryptokit.ID() // it can come back, so an ending goes by its place
 		tx.QueryRow(`SELECT place FROM seats WHERE chat=? AND id=?`, chat, target).Scan(&e.Place)
@@ -819,7 +880,7 @@ func end(tx *sql.Tx, chat, target, by string, sig []byte, at int64) (c Change, e
 			return c, err
 		}
 		for _, id := range chats {
-			ch, err := end(tx, id, target, by, sig, at)
+			ch, err := endOne(tx, inGroup(tx, id), target, by, after, sig, at)
 			if err != nil {
 				return c, err
 			}
@@ -903,6 +964,11 @@ func (d *DB) EndSeat(chat, cred, target string, r proto.EndRequest, now int64) (
 		} else if !proto.EndSigned(r.Sig, chat, s.id, target) {
 			return refuse(proto.ErrBadRequest)
 		}
+		if r.GoesOn != "" && target == s.id && inGroup(tx, chat).group == "" {
+			if err := goesOn(tx, chat, target, r.GoesOn); err != nil {
+				return err
+			}
+		}
 		c, err = end(tx, chat, target, s.id, r.Sig, nextAt(tx, chat, now))
 		return err
 	})
@@ -933,7 +999,11 @@ func (d *DB) ended(c Change, err error) {
 // not have removed before. A removal also ends whoever that seat let in since
 // the restore. A join cannot be proved again and is skipped. In a chat beside
 // others a place can be, so it comes back.
+//
+// A post that was deleted has no words to sign. It comes back empty, to keep its
+// place, and whatever deleted it deletes it again.
 func (d *DB) Replay(chat, cred string, r proto.ReplayRequest, now int64) (c Change, err error) {
+	var gone []fileRef
 	err = d.tx(func(tx *sql.Tx) error {
 		_, prev := epochs(tx)
 		x := inGroup(tx, chat)
@@ -989,18 +1059,28 @@ func (d *DB) Replay(chat, cred string, r proto.ReplayRequest, now int64) (c Chan
 			var ch Change
 			switch {
 			case e.Kind == proto.Post:
-				if e.Body == nil || !validSealed(*e.Body, EntryBytes) || !proto.Signed(*e.Body, proto.ForEntry, chat, e.Seat, e.ID) {
+				if e.Body != nil && (!validSealed(*e.Body, EntryBytes) || !proto.Signed(*e.Body, proto.ForEntry, chat, e.Seat, e.ID)) || endings[e.ID] {
 					continue
 				}
-				if endings[e.ID] || taken(tx, chat, e.ID) {
-					continue
+				if !taken(tx, chat, e.ID) {
+					body := e.Body
+					if body != nil && deletedAlready(tx, chat, e.Seat, e.ID) {
+						body = nil
+					}
+					var used int64
+					if tx.QueryRow(`SELECT bytes FROM chats WHERE id=?`, chat).Scan(&used); body != nil && used+int64(len(body.C)) > ChatBytes {
+						return refuse(proto.ErrFull)
+					}
+					if _, err := appendLog(tx, chat, proto.Entry{ID: e.ID, Kind: proto.Post, Seat: e.Seat, At: at, Body: body}, false); err != nil {
+						return err
+					}
 				}
-				var used int64
-				if tx.QueryRow(`SELECT bytes FROM chats WHERE id=?`, chat).Scan(&used); used+int64(len(e.Body.C)) > ChatBytes {
-					return refuse(proto.ErrFull)
-				}
-				if _, err := appendLog(tx, chat, proto.Entry{ID: e.ID, Kind: proto.Post, Seat: e.Seat, At: at, Body: e.Body}, false); err != nil {
-					return err
+				if e.Body != nil && len(e.Deletes) > 0 && validDeletes(e.Deletes) {
+					files, err := deletePosts(tx, chat, e.Seat, e.ID, e.Deletes)
+					if err != nil {
+						return err
+					}
+					gone = append(gone, files...)
 				}
 			case x.group != "" && e.Kind == proto.Joined:
 				if err := letIn(e); err != nil {
@@ -1061,6 +1141,7 @@ func (d *DB) Replay(chat, cred string, r proto.ReplayRequest, now int64) (c Chan
 		return nil
 	})
 	d.ended(c, err)
+	d.dropBlobs(gone, err)
 	return
 }
 
@@ -1099,6 +1180,10 @@ func endAll(tx *sql.Tx, chat string, rows *sql.Rows, err error, c Change, now in
 	}
 	ended, more := c.Ended, c.More
 	for _, x := range all {
+		var in bool // an agent may have gone with its human by now
+		if tx.QueryRow(`SELECT state='in' FROM seats WHERE chat=? AND id=?`, chat, x[0]).Scan(&in); !in {
+			continue
+		}
 		if c, err = end(tx, chat, x[0], x[1], nil, nextAt(tx, chat, now)); err != nil {
 			return c, err
 		}
@@ -1294,6 +1379,13 @@ func Restore(dir string, snapshot io.Reader) (Report, error) {
 			var hasReadMarks bool
 			if hasReadMarks, err = hasColumn(tx, "read_marks", "device_id"); err == nil && hasReadMarks {
 				_, err = tx.Exec(`DELETE FROM read_marks`)
+			}
+		}
+		if err == nil {
+			// What a device saw since the snapshot may have had the same number.
+			var hasInvitations bool
+			if hasInvitations, err = hasColumn(tx, "accounts", "invitations_rev"); err == nil && hasInvitations {
+				_, err = tx.Exec(`UPDATE accounts SET invitations_rev=invitations_rev+?`, proto.RestoredInvitations)
 			}
 		}
 		if err == nil {

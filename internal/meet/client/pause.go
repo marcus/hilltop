@@ -226,7 +226,8 @@ func reopen(s Store) error {
 	if err != nil {
 		return err
 	}
-	return s.Update(func(tx *sql.Tx) error {
+	files := map[string][]Attachment{}
+	err = s.Update(func(tx *sql.Tx) (err error) {
 		for _, ch := range chats {
 			opened := false
 			for _, x := range found {
@@ -248,7 +249,7 @@ func reopen(s Store) error {
 			if !opened {
 				continue
 			}
-			if err := takeDeleted(tx, ch.ID); err != nil {
+			if files[ch.ID], err = takeDeleted(tx, ch.ID); err != nil {
 				return err
 			}
 			touch(tx, ch.ID)
@@ -260,4 +261,11 @@ func reopen(s Store) error {
 		}
 		return nil
 	})
+	if err == nil {
+		c := &Client{Store: s}
+		for chat, gone := range files {
+			c.dropFiles(chat, gone)
+		}
+	}
+	return err
 }

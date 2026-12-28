@@ -34,6 +34,9 @@ import (
 //	vault_changed   the account vault was updated and reconciled
 //	pairing         another device requested QR pairing approval
 //	devices_changed the account's active device list changed
+//	invitation      someone invited this person by username, or an invitation
+//	                was answered or ended; Invitation says which
+//	account         whether the account is open to invitations changed
 type Event struct {
 	Type    string     `json:"type"`
 	Chat    string     `json:"chat,omitempty"`
@@ -48,6 +51,9 @@ type Event struct {
 	PairingID  string    `json:"pairing_id,omitempty"`
 	DevicesRev int64     `json:"devices_rev,omitempty"`
 	VaultVer   int64     `json:"vault_ver,omitempty"`
+
+	Invitation *InvitationView `json:"invitation,omitempty"`
+	Account    *AccountView    `json:"account,omitempty"`
 }
 
 // Wake tells an agent why to look and at what, or a person when Agent is empty.
@@ -121,6 +127,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 	if err != nil {
 		return err
 	}
+	onceDone := false
 	emitted := map[string]seen{}
 	for _, ch := range chats {
 		_, waiting, err := c.reactedSince(ch.ID, ch.Cursor, nil)
@@ -133,6 +140,8 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 	if _, err := c.changedGroups(groups, nil); err != nil {
 		return err
 	}
+	invited := toldInvitations{}
+	invited.news(c)
 	if opt.As != "" {
 		found := false
 		c.Store.View(func(tx *sql.Tx) error {
@@ -144,6 +153,11 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		if !found {
 			return fail("no_agent", "No agent called "+opt.As+" is in any chat from this computer. Join or `bring` it first.")
 		}
+		if err := c.Store.Update(func(tx *sql.Tx) error { return c.moveHere(tx, opt.As) }); err != nil {
+			return err
+		}
+		done := c.listening(opt.As)
+		defer func() { done(onceDone || ctx.Err() == context.DeadlineExceeded) }()
 	}
 	if opt.Me && len(chats) > 0 {
 		if err := c.Store.Update(func(tx *sql.Tx) error {
@@ -327,6 +341,14 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 				return err
 			}
 		}
+		if opt.As != "" {
+			return nil // invitations are between people
+		}
+		for _, e := range invited.news(c) {
+			if err := out(e); err != nil {
+				return err
+			}
+		}
 		return nil
 	}
 
@@ -337,7 +359,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		pause time.Duration
 	}
 	retry := map[string]again{}
-	var rotRetry again
+	var rotRetry, inviteRetry again
 	// Where phones are told, and what the person has read for their other
 	// devices, go out beside everything else.
 	pushDue, pushRetry := true, again{}
@@ -398,7 +420,8 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		clear(retry)
 		clear(emitted)
 		clear(groups)
-		rotRetry = again{}
+		invited = toldInvitations{}
+		rotRetry, inviteRetry = again{}, again{}
 		pushRetry, reading = again{}, readWatch{}
 		lastDevicesRev = 0
 		uctx, halt = context.WithCancel(ctx)
@@ -453,6 +476,8 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		}
 	}
 
+	ears := ears{}
+	ears.listen(c)
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	version := c.Store.Version()
@@ -461,7 +486,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		if dirty {
 			reconcile()
 			if err := report(); err != nil {
-				if errors.Is(err, errOnceDone) {
+				if onceDone = errors.Is(err, errOnceDone); onceDone {
 					return nil
 				}
 				return err
@@ -545,6 +570,18 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 									continue
 								}
 							}
+						}
+					}
+					if ac.InvitationsRev > 0 && ac.InvitationsRev != acc.InvitationsRev {
+						err := c.fetchInvitations(ctx)
+						if refusal(err) == proto.ErrDeviceRemoved {
+							if err := wipeRemoved(m.server); err != nil {
+								return err
+							}
+							continue
+						}
+						if inviteRetry = (again{}); err != nil {
+							inviteRetry = again{time.Now().Add(time.Second), time.Second}
 						}
 					}
 					if ac.Pairing != "" {
@@ -669,6 +706,19 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 				}
 				worked = true
 			}
+			if acc := c.loadAccount(); acc != nil && inviteRetry.pause > 0 && online[acc.HomeServer] && !time.Now().Before(inviteRetry.at) {
+				if err := c.fetchInvitations(ctx); refusal(err) == proto.ErrDeviceRemoved {
+					if err := wipeRemoved(acc.HomeServer); err != nil {
+						return err
+					}
+					continue
+				} else if err != nil {
+					pause := min(inviteRetry.pause*2, 5*time.Minute)
+					inviteRetry = again{time.Now().Add(pause), pause}
+				} else {
+					inviteRetry, worked = again{}, true
+				}
+			}
 			if pushDue && !time.Now().Before(pushRetry.at) {
 				acc := c.loadAccount()
 				err := c.reconcilePush(ctx, "", func(server string) bool { return online[server] })
@@ -699,6 +749,9 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 					}
 					reading.done(err)
 				}
+			}
+			if !opt.WakesOnly && ears.listen(c) {
+				worked = true
 			}
 			if v := c.Store.Version(); v != version {
 				version, pushDue = v, true
@@ -854,13 +907,13 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 	nowMS := now.UnixMilli()
 	claimUntil := now.Add(wakeClaimLease).UnixMilli()
 	err = c.Store.Update(func(tx *sql.Tx) error {
-		var name, mode, activeClaim string
+		var name, mode, activeClaim, device string
 		var snooze, cursor, oldWake, activeClaimUntil int64
 		var joined bool
 		if err := wakeRow(tx, ch, as); err != nil {
 			return err
 		}
-		if tx.QueryRow(`SELECT name, mode, snooze_until, wake_cursor, old_wake, join_wake, wake_claim, wake_claim_until FROM agents WHERE chat=? AND name=? COLLATE NOCASE`, ch.ID, as).Scan(&name, &mode, &snooze, &cursor, &oldWake, &joined, &activeClaim, &activeClaimUntil) != nil {
+		if tx.QueryRow(`SELECT name, mode, snooze_until, wake_cursor, old_wake, join_wake, wake_claim, wake_claim_until, device_id FROM agents WHERE chat=? AND name=? COLLATE NOCASE`, ch.ID, as).Scan(&name, &mode, &snooze, &cursor, &oldWake, &joined, &activeClaim, &activeClaimUntil, &device) != nil || name != "" && namesake(tx, name, device) {
 			return nil
 		}
 		if cursor == fromJoining {

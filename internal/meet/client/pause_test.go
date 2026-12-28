@@ -185,7 +185,7 @@ func TestNewcomersKnowAgentsArePaused(t *testing.T) {
 	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
 	must(robin.Pause(ctx, chat, "", false)) // agents wake as they each choose
 	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
-	first, second := p.invite(robin, chat, "now"), p.invite(sam, chat, "now") // from before the pause
+	first, second := p.invite(sam, chat, "now"), p.invite(sam, chat, "now") // from before the pause
 	must(robin.Pause(ctx, chat, "", true))
 
 	if v := must(rover.Join(ctx, first, "", "Rover", "")); !v.AgentsPaused || lines(rover, chat) != "" {
