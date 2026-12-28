@@ -1,0 +1,65 @@
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputFile
+import org.gradle.api.tasks.TaskAction
+
+// Build-time version, update and Google Play switches. Kept out of build.gradle
+// so changes here stay separate from the shell.
+def isPlay = providers.gradleProperty('play').map { it.toBoolean() }.getOrElse(false)
+def appVersion = providers.gradleProperty('versionName').getOrElse('')
+def appBuild = providers.gradleProperty('versionCode').map { it.toInteger() }.getOrElse(1)
+def updateKey = isPlay ? '' : providers.gradleProperty('updateKey').getOrElse('')
+def newestUrl = isPlay ? '' : providers.gradleProperty('newest').getOrElse('')
+
+android {
+    defaultConfig {
+        versionCode = appBuild
+        versionName = appVersion ?: 'dev'
+    }
+}
+
+tasks.named('screens') {
+    onlyIf { providers.gradleProperty('screens').getOrElse('') != 'ready' }
+}
+
+tasks.named('client', Exec) {
+    environment 'APP_VERSION', appVersion
+    environment 'UPDATE_KEY', updateKey
+    environment 'NEWEST', newestUrl
+}
+
+abstract class DirectUpdateManifest extends DefaultTask {
+    @InputFile abstract RegularFileProperty getMergedManifest()
+    @OutputFile abstract RegularFileProperty getUpdatedManifest()
+
+    @TaskAction void add() {
+        def text = mergedManifest.get().asFile.text
+        def permissions = '''    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+'''
+        def receiver = '''        <receiver android:name="com.opentangle.hilltop.UpdateReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+'''
+        text = text.replaceFirst('<application', permissions + '    <application')
+        text = text.replaceFirst('</application>', receiver + '    </application>')
+        updatedManifest.get().asFile.text = text
+    }
+}
+
+if (!isPlay) {
+    def mergedManifest = Class.forName(
+        'com.android.build.api.artifact.SingleArtifact$MERGED_MANIFEST',
+        true,
+        androidComponents.class.classLoader
+    ).INSTANCE
+    androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+        def task = tasks.register("${variant.name}DirectUpdateManifest", DirectUpdateManifest)
+        variant.artifacts.use(task)
+            .wiredWithFiles({ it.mergedManifest }, { it.updatedManifest })
+            .toTransform(mergedManifest)
+    }
+}

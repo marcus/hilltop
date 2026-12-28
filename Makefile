@@ -79,6 +79,11 @@ linux-release:
 windows-release:
 	@python3 -B scripts/windows-release.py
 
+# And for Android.
+.PHONY: android-release
+android-release:
+	@python3 -B scripts/android-release.py
+
 # Publish just the website with the current signed update feed.
 publish-site:
 	@python3 -B scripts/publish-site.py
