@@ -8,7 +8,7 @@ One app around the same client that the Mac and iPhone apps use. [The plan](../d
 | `shared/client.go`, `shared/files.go`, `shared/waiting.go` | The command, drafts, pictures and files on their way in and out, and the room where a copy waits until it's sent |
 | `given.go` | Files another program opens with Hilltop, such as a file manager. They wait in a message box of their own until you pick a chat |
 | `shared/marks.go` | Marking up a waiting picture. The screens draw the marks; what was hidden or cut away is taken out of the pixels here |
-| `shared/previews.go`, `previews.go`, `videos_linux.go` | The page behind a link before it's sent, and the page around a site's player. YouTube and Vimeo play in a frame that this computer serves, which can't reach Hilltop |
+| `shared/previews.go`, `previews.go`, `videos_linux.go` | The page behind a link before it’s sent. Linux and Windows put a local page around YouTube and Vimeo. Android uses the player directly in a frame. Neither frame can call Hilltop |
 | `files_linux.go`, `files_linux.c`, `files_windows.go` | The clipboard, dragging and opening, which the page can't do itself |
 | `system_linux.go`, `system_windows.go` | The icon in the bar or by the clock, and whether the window is in front |
 | `notices_linux.go`, `notices_windows.go`, `com_windows.go` | How each system shows a notification and takes it back. Wails' own can't take one back on Windows |
@@ -65,7 +65,7 @@ With `-tags server` the same app is a web page at `WAILS_SERVER_HOST` and `WAILS
 
 ## Android emulator
 
-Use Android 10 or newer with a current System WebView. This debug build runs the desktop app’s screens and Go command. The Android runtime supplies the two calls in `/wails/runtime.js` from the APK. The only page that can call Go is the main frame at the app’s own origin. Links open outside the app. The page’s policy and the shell both have to allow a video frame.
+Use Android 10 or newer with a current Android System WebView. The screens need Chromium 110 or later. This debug build runs the desktop app’s screens and Go command. The Android runtime supplies the two calls in `/wails/runtime.js` from the APK. The only page that can call Go is the main frame at the app’s own origin. Links open outside the app. A video connects to its site only after you tap Play. Back leaves full screen first.
 
 Go starts once per process. The listener runs while the screen is open. Stopping also cancels downloads and commands waiting on the network. A final draft save can still come in. The profile lives in `noBackupFilesDir/profile`.
 
@@ -137,14 +137,14 @@ For the invitation page at `https://hilltop.opentangle.com/join`, Android checks
 
 The app asks about notifications when a new chat has someone else in it, or from **Settings → Notifications**. The Go client decides what to announce. A background reply goes straight into its outbox before Android schedules the network work. The notification sounds come from `sounds/`, copied by `scripts/copy-from-apps.sh`. Android controls whether a channel makes a sound and whether the launcher shows a number or a dot.
 
-Push is off without a Firebase project. To turn it on, set all four Gradle properties in your own Gradle settings. These come from the Android app’s Firebase configuration. The server’s service account key stays on the server.
+Push is off without a Firebase project. To turn it on, set all four Gradle properties in your own Gradle settings. Release builds take the corresponding public values from the environment or `android/version.env`. These come from the Android app’s Firebase configuration. The server’s service account key stays on the server.
 
-| Gradle property | Firebase value |
-|---|---|
-| `fcmProject` | Project ID |
-| `fcmApp` | Mobile SDK app ID |
-| `fcmKey` | Android API key |
-| `fcmSender` | Project number |
+| Gradle property | Release setting | Firebase value |
+|---|---|---|
+| `fcmProject` | `FCM_PROJECT` | Project ID |
+| `fcmApp` | `FCM_APP` | Mobile SDK app ID |
+| `fcmKey` | `FCM_KEY` | Android API key |
+| `fcmSender` | `FCM_SENDER` | Project number |
 
 The [push protocol](../docs/guides/active/meeting-protocol.md#push-notifications) describes the two data fields. On a **debug** emulator, adb can hand those fields to the same receiver without contacting Google. Use a test server advertising Android push with delivery pointed at a local stand-in. The sample server alone does not advertise push. After granting notification permission, register the emulator’s test address. Then leave the app, send a message and pass the test delivery’s tag as `$tag`.
 

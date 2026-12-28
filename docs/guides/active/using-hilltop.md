@@ -213,7 +213,7 @@ The app brings the `hilltop` command for your agents. Terminals you open after i
 
 For Android 10 and later. Download Hilltop from [hilltop.opentangle.com](https://hilltop.opentangle.com/#android) and open it. Because it comes from a website, Android asks once to allow your browser to install apps in Settings, then tap **Install**.
 
-Links from friends open straight into Hilltop. It checks for a newer version each day and downloads it in the background. Tap **Restart** under your chats, or **Restart to Update** in **Settings → Updates**, to put it in. Android asks once to allow Hilltop to install apps; after the first update, Android 12 and later can update Hilltop in the background when you leave the app.
+Links from friends open straight into Hilltop. It checks for a newer version each day and downloads it in the background. Tap **Restart** under your chats, or **Restart to Update** in **Settings → Updates**, to put it in. Android asks once to allow Hilltop to install apps. Open Hilltop again from its icon or the **Hilltop is updated** notification. After the first update, Android 12 and later can update Hilltop in the background when you leave the app.
 
 The version is the same as on a Mac, so you can compare. It can come out a little later. A fourth number, as in 0.17.0.1, means something was put right on Android only.
 -->

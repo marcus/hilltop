@@ -45,7 +45,7 @@ Store `cat key.pem cert.pem | base64` in your keychain or encrypted store, never
 
 Hilltop looks at `newest.json` in the GitHub release `android`, which stays, when it opens and once a day. The file names the newest version, where its APK is and its SHA-256. It is signed with the Mac’s Sparkle key, whose public half the build puts into the app.
 
-A newer APK is downloaded to the app’s cache, checked against its SHA-256 and offered as **Update ready** and **Restart to Update**. When someone presses it, Android asks once to allow Hilltop to install apps in Settings, then confirms the update. On Android 12 and later, once Hilltop has installed its own update once, Android lets it update itself in the background when you leave the app.
+A newer APK is downloaded to the app’s cache, checked against its SHA-256 and offered as **Update ready** and **Restart to Update**. When someone presses it, Android asks once to allow Hilltop to install apps in Settings, then confirms the update. If notifications are on, tap **Hilltop is updated** to open the app again. After the first update, Android 12 and later can install updates in the background when you leave the app. Hilltop skips that opportunity while you’re picking or transferring a file or sending a message. A background update posts no notification.
 
 ## Outside Google Play, and from 2027
 
