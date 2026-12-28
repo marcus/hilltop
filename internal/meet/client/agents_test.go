@@ -7,9 +7,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/marcus/hilltop/internal/cryptokit"
+	"github.com/marcus/hilltop/internal/meet/proto"
 )
 
 // who lists the members of a chat who are in it, with what is known of agents.
@@ -439,5 +443,109 @@ func TestBringAnAgentWhoseDeviceIsGone(t *testing.T) {
 		phone.Sync(ctx, "")
 		_, err := phone.BringMine(ctx, maps, "Scout")
 		return err == nil && who(phone, maps) == "Sam, Scout"
+	})
+}
+
+// Wren has a computer of its own, and Sam is its human. It is in an unlisted
+// chat only while Sam is.
+func TestAnAgentIsNeverInAnUnlistedChatWithoutItsHuman(t *testing.T) {
+	begin := func(t *testing.T) (p *place, robin, sam, wren *Client, chat string) {
+		p = newPlace(t)
+		chat, all := p.meet("Robin", "Sam")
+		robin, sam, wren = all[0], all[1], p.person("")
+		must(wren.Join(ctx, p.invite(sam, chat, "all"), "", "Wren", ""))
+		syncAll(all...)
+		return
+	}
+	paint := func(robin, sam *Client, chat string) string {
+		id := must(robin.StartIn(ctx, chat, Starting{Title: "Paint", Unlisted: true, With: []string{"Sam"}})).ID
+		sam.Sync(ctx, "")
+		must(sam.Leave(ctx, id))
+		return id
+	}
+	t.Run("added after Sam left", func(t *testing.T) {
+		_, robin, sam, wren, chat := begin(t)
+		id := paint(robin, sam, chat)
+		if _, err := robin.Add(ctx, id, []string{"Wren"}, false); code(err) != "needs_human" {
+			t.Errorf("adding Wren: %v", err)
+		}
+		// An app that hasn't heard finds out from the server.
+		if err := robin.Store.Update(func(tx *sql.Tx) error {
+			tx.Exec(`UPDATE members SET state='in' WHERE chat=? AND seat=?`, id, must(sam.Store.Chat(chat)).Seat)
+			ch, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=?`, id))
+			if err != nil {
+				return err
+			}
+			return robin.putIn(tx, ch, []string{"Wren"}, false)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		expect(t, "Paint", names(robin, id), "Robin")
+		wren.Sync(ctx, "")
+		expect(t, "Wren has", reads(wren, id), "nothing")
+	})
+	t.Run("started by Wren", func(t *testing.T) {
+		_, robin, sam, wren, chat := begin(t)
+		if _, err := wren.StartIn(ctx, chat, Starting{Title: "Paint", Unlisted: true, With: []string{"Robin"}}); code(err) != "needs_human" {
+			t.Errorf("without Sam: %v", err)
+		}
+		if _, err := wren.StartIn(ctx, chat, Starting{With: []string{"Robin"}}); code(err) != "needs_human" {
+			t.Errorf("with Robin alone: %v", err)
+		}
+		id := must(wren.StartIn(ctx, chat, Starting{Title: "Paint", Unlisted: true, With: []string{"Robin", "Sam"}})).ID
+		syncAll(robin, sam)
+		expect(t, "with Sam", who(robin, id), "Wren, Sam, Robin")
+		must(wren.Send(ctx, id, "", "Hello", ""))
+		sam.Sync(ctx, "")
+		expect(t, "Sam reads", reads(sam, id), "Hello")
+		must(sam.Leave(ctx, id))
+		expect(t, "without Sam", names(robin, id), "Robin")
+
+		// Nor when its app is one that doesn't ask.
+		first := must(wren.Store.Chat(chat))
+		a := about{Key: cryptokit.Random(cryptokit.KeySize), Title: "Alone"}
+		ch := beside(first, a, proto.ChatIn(chat, first.Seat, false, proto.KeyID(a.Key)), first.Seat, false, wren.now())
+		if err := wren.sendStart(ctx, ch); refusal(err) != proto.ErrBadRequest {
+			t.Errorf("starting it alone: %v", err)
+		}
+	})
+	t.Run("Sam left before the server knew", func(t *testing.T) {
+		p, robin, sam, wren, chat := begin(t)
+		lee := p.person("Lee")
+		must(lee.Join(ctx, p.invite(robin, chat, "all"), "", "", ""))
+		old := func(w *Client) (undo func()) { // as an older version, which doesn't say what it is
+			return through(w, func(r *http.Request, next func() (*http.Response, error)) (*http.Response, error) {
+				if r.Method == "PUT" && strings.HasSuffix(r.URL.Path, "/seat") {
+					return nil, io.ErrUnexpectedEOF
+				}
+				return next()
+			})
+		}
+		forget := func() {
+			db := must(sql.Open("sqlite", "file:"+filepath.Join(p.dir, "server.db")+"?_pragma=busy_timeout(5000)"))
+			defer db.Close()
+			must(db.Exec(`UPDATE seats SET agent=0`))
+		}
+		undo := old(wren)
+		id := must(robin.StartIn(ctx, chat, Starting{Title: "Paint", Unlisted: true, With: []string{"Sam", "Wren"}})).ID
+		syncAll(sam, wren)
+		forget()
+		must(sam.Leave(ctx, id))
+		expect(t, "it stays on", names(robin, id), "Robin, Wren")
+		undo()
+		wren.Sync(ctx, "")
+		expect(t, "Paint", names(robin, id), "Robin")
+		expect(t, "how it reads", ending(robin, id, 2), "Sam left | Wren (Sam's agent) left")
+		expect(t, "Tiny Kart", names(robin, chat), "Robin, Sam, Wren, Lee")
+
+		undo = old(wren)
+		forget()
+		must(sam.Leave(ctx, chat))
+		expect(t, "it stays on there too", names(robin, chat), "Robin, Wren, Lee")
+		undo()
+		wren.Sync(ctx, "")
+		expect(t, "in the end", names(robin, chat), "Robin, Lee")
+		wren.Sync(ctx, "")
+		expect(t, "Wren has", reads(wren, chat), LeftIt)
 	})
 }

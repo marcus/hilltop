@@ -44,6 +44,9 @@ type StartChat struct {
 	About *Sealed `json:"about,omitempty"`
 	Card  *Sealed `json:"card,omitempty"`  // the starter's, there
 	Place *Place  `json:"place,omitempty"` // the starter's own
+	// Human is, for an unlisted chat that an agent on a seat of its own starts,
+	// the place it gives its human, without whom it can't be there.
+	Human *Place `json:"human,omitempty"`
 }
 
 type PlacesRequest struct {

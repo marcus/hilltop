@@ -702,6 +702,9 @@ func (c *Client) flush(ctx context.Context, id string) error {
 			} else if problem == "" && op == opPost {
 				tx.Exec(`DELETE FROM uploads WHERE chat=? AND entry=?`, ch.ID, ref)
 			}
+			if problem != "" && op == opPlace {
+				tx.Exec(`UPDATE chats SET rev=-1 WHERE id=?`, ch.ID) // so look who is there after all
+			}
 			if problem != "" && op == opLink {
 				tx.Exec(`UPDATE links SET state='expired', secret=NULL WHERE chat=? AND id=?`, ch.ID, ref)
 			}
