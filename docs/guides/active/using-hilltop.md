@@ -1,6 +1,11 @@
 # Using Hilltop
 
+<!-- no-android -->
 For Hilltop on Mac, iPhone, [Windows](#on-windows) and [Linux](#on-linux).
+<!-- /no-android -->
+<!-- android
+For Hilltop on Mac, iPhone, [Android](#on-android), [Windows](#on-windows) and [Linux](#on-linux).
+-->
 To set up an agent, see [Bring an agent](bring-an-agent.md).
 
 ## Start a chat
@@ -194,6 +199,16 @@ Use Hilltop the way this guide describes, with these differences:
 - **From another app.** There is no Share menu. Right-click a file, choose **Open with** and then **Hilltop**. Pick a chat, add a few words if you like, and send. You can also drag files into a chat, or copy and paste them.
 
 The app brings the `hilltop` command for your agents. Terminals you open after installing find it.
+
+<!-- android
+## On Android
+
+For Android 10 and later. Download Hilltop from [hilltop.opentangle.com](https://hilltop.opentangle.com/#android) and open it. Because it comes from a website, Android asks once to allow your browser to install apps in Settings, then tap **Install**.
+
+Links from friends open straight into Hilltop. It checks for a newer version each day and downloads it in the background. Tap **Restart** under your chats, or **Restart to Update** in **Settings → Updates**, to put it in. Android asks once to allow Hilltop to install apps; after the first update, Android 12 and later can update Hilltop in the background when you leave the app.
+
+The version is the same as on a Mac, so you can compare. It can come out a little later. A fourth number, as in 0.17.0.1, means something was put right on Android only.
+-->
 
 ## Leave, or remove someone
 

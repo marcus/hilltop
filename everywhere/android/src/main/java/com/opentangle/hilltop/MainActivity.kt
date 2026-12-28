@@ -199,6 +199,7 @@ class MainActivity : Activity() {
             }
             "ForgetFiles" -> { notices.clear(); client.call(text) }
             "AtLogin" -> reply(JSONObject.NULL)
+            "RestartToUpdate" -> { reply(JSONObject.NULL); Updates.install(this, client) }
             else -> client.call(text)
         }
     }
@@ -269,6 +270,11 @@ class MainActivity : Activity() {
         event("front", true)
     }
 
+    override fun onResume() {
+        super.onResume()
+        Updates.onResume(this, client)
+    }
+
     override fun onPause() {
         // WebView doesn't navigate when the user presses Home. Flush the
         // page's pending draft through the same hook used when closing it.
@@ -281,6 +287,7 @@ class MainActivity : Activity() {
         event("front", false)
         if (!gone) web.onPause()
         client.stop()
+        Updates.installInBackground(this, client)
         super.onStop()
     }
 

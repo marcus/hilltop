@@ -46,3 +46,5 @@ tasks.register('client', Exec) {
 }
 
 tasks.named('preBuild') { dependsOn 'icon', 'screens', 'client' }
+
+apply from: 'release.gradle'

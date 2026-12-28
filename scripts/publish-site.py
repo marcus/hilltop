@@ -7,7 +7,7 @@
 import argparse, json, re, sys, tempfile, time, xml.etree.ElementTree as ET
 from pathlib import Path
 
-from release import CONFIG, ROOT, SITE, Release, Stop, fetch, run, say, stop_children
+from release import CONFIG, ROOT, SITE, Release, Stop, android_fingerprints, fetch, run, say, stop_children
 
 
 def check_feed(xml, settings):
@@ -23,9 +23,10 @@ def check_feed(xml, settings):
     return live, int(number)
 
 
-def check_live(site, team):
+def check_live(site, team, android_sha256=()):
     pages = {'/': 'index.html', '/join': 'join/index.html', '/agents.txt': 'agents.txt', '/arch.sh': 'arch.sh', '/cli.sh': 'cli.sh', '/appcast.xml': 'appcast.xml'}
     if (site / 'windows.ps1').exists(): pages['/windows.ps1'] = 'windows.ps1'
+    if (site / '.well-known/assetlinks.json').exists(): pages['/.well-known/assetlinks.json'] = '.well-known/assetlinks.json'
     for path, file in pages.items():
         if fetch(SITE + path) != (site / file).read_bytes(): raise Stop(f'{SITE}{path} differs from the build.')
     association = json.loads(fetch(f'{SITE}/.well-known/apple-app-site-association'))
@@ -34,7 +35,19 @@ def check_live(site, team):
     joins = any(app in d.get('appIDs', []) and {'/': '/join'} in d.get('components', []) for d in links)
     if not joins or app not in association.get('webcredentials', {}).get('apps', []):
         raise Stop('The Apple association file must cover Hilltop invitations and passwords.')
-    say('checked the pages, feed and Apple association from the outside')
+    if android_sha256:
+        assetlinks = json.loads(fetch(f'{SITE}/.well-known/assetlinks.json'))
+        want = {s.upper() for s in android_sha256}
+        ok = any(
+            'delegate_permission/common.handle_all_urls' in entry.get('relation', [])
+            and entry.get('target', {}).get('namespace') == 'android_app'
+            and entry.get('target', {}).get('package_name') == 'com.opentangle.hilltop'
+            and want <= {f.upper() for f in entry.get('target', {}).get('sha256_cert_fingerprints', [])}
+            for entry in assetlinks
+        )
+        if not ok:
+            raise Stop('The Android asset links file must cover Hilltop with the signing fingerprint.')
+    say('checked the pages, feed and app associations from the outside')
 
 
 def publish(dry):
@@ -48,8 +61,10 @@ def publish(dry):
         feed.write_bytes(xml)
         if not CONFIG.exists(): raise Stop(f'Put the release settings in {CONFIG}. The distribution guide lists them.')
         config = json.loads(CONFIG.read_text())
+        fingerprints = android_fingerprints(config)
+        site_env = {'HILLTOP_ANDROID_SHA256': ','.join(fingerprints)} if fingerprints else None
         run(Release(config).tools() / 'bin/sign_update', '--account', config['sparkle_key_account'], '--verify', feed)
-        run('node', 'scripts/site.mjs', 'release', site, feed)
+        run('node', 'scripts/site.mjs', 'release', site, feed, **({'env': site_env} if site_env else {}))
         say('checked the signed feed and built the website')
         if not dry:
             team = config['iphone']['team']
@@ -57,7 +72,7 @@ def publish(dry):
             if run('git', 'status', '--porcelain') or run('git', 'rev-parse', 'HEAD') != commit: raise Stop('The source changed during the build.')
             if fetch(f'{SITE}/appcast.xml') != xml: raise Stop('The live feed changed during the build. Check the release before trying again.')
             run(*config['publish_site'], site, name)
-            check_live(site, team)
+            check_live(site, team, fingerprints)
     return {'ok': True, 'version': version, 'build': build, 'commit': commit, 'published': not dry}
 
 

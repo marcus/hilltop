@@ -155,6 +155,12 @@ def github_tests(commit):
 def digest(path): return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def android_fingerprints(config):
+    raw = config.get('android_sha256')
+    if not raw: return []
+    return [raw] if isinstance(raw, str) else list(raw)
+
+
 class Release:
     """The Mac's release."""
     tags, title, written = 'v', 'Hilltop', WRITTEN
@@ -253,7 +259,8 @@ class Release:
                 feed=lambda: run(scripts / 'mac-appcast.sh', '--archive', archive, '--tools', self.tools(), '--output', made / 'feed', cwd=tree, env=env, log=logs / 'feed.log'),
                 cask=lambda: run(scripts / 'mac-cask.sh', '--archive', archive, '--homepage', SITE + '/', '--url', self.link(self.zip), '--output', made / 'cask/hilltop.rb', cwd=tree, log=logs / 'cask.log'),
                 trial=lambda: self.trial(archive, tree))
-            run('node', scripts / 'site.mjs', 'release', self.out / 'site', made / 'feed/appcast.xml', cwd=tree, log=logs / 'site.log')
+            site_env = {'HILLTOP_ANDROID_SHA256': ','.join(android_fingerprints(self.config))} if android_fingerprints(self.config) else None
+            run('node', scripts / 'site.mjs', 'release', self.out / 'site', made / 'feed/appcast.xml', cwd=tree, env=site_env, log=logs / 'site.log')
 
         together(mac=mac, linux=lambda: run(scripts / 'linux-package.sh', made / 'linux', cwd=tree, log=logs / 'linux.log'))
         for source in [archive, made / 'mac/SHA256SUMS', made / 'feed/appcast.xml', made / 'cask/hilltop.rb', *(made / 'linux').iterdir()]: shutil.copy2(source, self.out)

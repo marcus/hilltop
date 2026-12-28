@@ -28,7 +28,7 @@ To refresh the picture, run `swift run --package-path mac HilltopProofs "$render
 
 For new wording or a public iPhone invitation, leave the Mac version and build alone. When the TestFlight link is public, set `HILLTOP_TESTFLIGHT_URL` in `packaging/macos/version.env` to the full `https://testflight.apple.com/join/…` URL. The iPhone question and the join page will link to it. Leave the value blank to show the TestFlight note instead. Preview both pages before you publish.
 
-What the pages say about the app for Linux works the same way, between `<!-- linux -->` marks. They show once `everywhere/linux/version.env` has a version, which only a [Linux release](linux-releases.md) writes. `<!-- windows -->` marks and [Windows releases](windows-releases.md) go together the same way.
+What the pages say about the app for Linux works the same way, between `<!-- linux -->` marks. They show once `everywhere/linux/version.env` has a version, which only a [Linux release](linux-releases.md) writes. `<!-- windows -->` marks and [Windows releases](windows-releases.md), and `<!-- android -->` marks and [Android releases](android-releases.md), go together the same way.
 
 From the release Mac, with the usual [release settings](distribution.md#settings) in `~/.config/hilltop/release.json`, run:
 
@@ -38,7 +38,7 @@ scripts/publish-site.py --dry-run
 
 This checks the live feed’s signature, version, build and Mac download against this checkout and builds the release site in a temporary folder. It works with edits in progress and publishes nothing.
 
-Once the changes are committed and any app release has finished, run `make publish-site` from the clean, updated checkout. It repeats those checks, makes sure the feed hasn’t changed, and passes the site with the unchanged feed to `publish_site`. The publisher supplies Apple’s association file from the iPhone settings. The command checks the public homepage, `/join`, `/agents.txt`, `/appcast.xml` and `/.well-known/apple-app-site-association`. Progress goes to standard error and the result is JSON on standard output.
+Once the changes are committed and any app release has finished, run `make publish-site` from the clean, updated checkout. It repeats those checks, makes sure the feed hasn’t changed, and passes the site with the unchanged feed to `publish_site`. The publisher supplies Apple’s association file from the iPhone settings. When `android_sha256` is set, the build also writes `/.well-known/assetlinks.json` for Android App Links. The command checks the public homepage, `/join`, `/agents.txt`, `/appcast.xml`, `/.well-known/apple-app-site-association` and, when configured, `/.well-known/assetlinks.json`. Progress goes to standard error and the result is JSON on standard output.
 
 ## Serve it
 
@@ -79,7 +79,7 @@ Pages are stamped by content, so let browsers check the HTML each time. `/appcas
 
 ## The way in
 
-The homepage shows one big button, for the device someone is on, and the others as icons. What each needs shows when you point at it. `#iphone`, `#windows`, `#linux` and `#terminal` open the panels, also without scripts. When the TestFlight link changes, make `site/testflight.svg` again: it is a QR code of that link, and the builder stops if the two differ.
+The homepage shows one big button, for the device someone is on, and the others as icons. What each needs shows when you point at it. `#iphone`, `#android`, `#windows`, `#linux` and `#terminal` open the panels, also without scripts. When the TestFlight link changes, make `site/testflight.svg` again: it is a QR code of that link, and the builder stops if the two differ.
 
 The letter is a picture of its own over `valley-clear.webp`, and `scene.js` flies it along the `#air` path. It goes when someone downloads or copies something, and anyone can carry it to a door. With less motion it stays where it is and only the windows light up. The join page keeps `valley.webp`, with the letter painted in.
 

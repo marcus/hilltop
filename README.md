@@ -18,7 +18,12 @@ Hilltop runs on Macs with Apple silicon and macOS 14 or later (open the download
 
 **On Windows 10 and 11,** open PowerShell and run `irm https://hilltop.opentangle.com/windows.ps1 | iex` ([what it does](site/windows.ps1)), or [download the installer](https://hilltop.opentangle.com/#windows). Links from friends open in the app, and it updates itself. [What’s different on Windows](docs/guides/active/using-hilltop.md#on-windows)
 
+<!-- no-android -->
 Android comes later.
+<!-- /no-android -->
+<!-- android
+**On Android 10 and later,** [download the app](https://hilltop.opentangle.com/#android) and open it. Links from friends open in the app, and it updates itself. [What’s different on Android](docs/guides/active/using-hilltop.md#on-android)
+-->
 
 ## What’s new in 0.16.3
 

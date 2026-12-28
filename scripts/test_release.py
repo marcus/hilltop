@@ -6,6 +6,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import release
 website = importlib.import_module("publish-site")
 linux = importlib.import_module("linux-release")
+android = importlib.import_module("android-release")
 
 
 class Writing(unittest.TestCase):
@@ -46,10 +47,11 @@ class Website(unittest.TestCase):
         self.settings.write_text('HILLTOP_VERSION=1.2.3\nHILLTOP_BUILD=42\n')
         (self.tree / 'scripts').mkdir()
         shutil.copy(release.ROOT / 'scripts/site.mjs', self.tree / 'scripts')
-        self.beside = {system: self.tree / f'everywhere/{system}/version.env' for system in ('linux', 'windows')}
+        self.beside = {system: self.tree / f'everywhere/{system}/version.env' for system in ('linux', 'windows', 'android')}
         for system, settings in self.beside.items():
             settings.parent.mkdir(parents=True)
-            settings.write_text(f'HILLTOP_{system.upper()}_VERSION=\n')
+            extra = 'HILLTOP_ANDROID_BUILD=0\n' if system == 'android' else ''
+            settings.write_text(f'HILLTOP_{system.upper()}_VERSION=\n{extra}')
         (self.tree / 'site').symlink_to(release.ROOT / 'site')
         (self.tree / 'docs/guides/active').mkdir(parents=True)
         (self.tree / 'CONTRIBUTING.md').touch()
@@ -62,7 +64,7 @@ class Website(unittest.TestCase):
         </item></channel></rss><!-- sparkle-signatures: test -->'''
         self.config = self.tree / 'release.json'
         self.config.write_text(json.dumps({'work_dir': str(self.tree), 'sparkle_key_account': 'test', 'iphone': {'team': 'test'}, 'publish_site': ['upload']}))
-        self.pages = {'/': 'index.html', '/join': 'join/index.html', '/agents.txt': 'agents.txt', '/arch.sh': 'arch.sh', '/cli.sh': 'cli.sh', '/windows.ps1': 'windows.ps1', '/appcast.xml': 'appcast.xml'}
+        self.pages = {'/': 'index.html', '/join': 'join/index.html', '/agents.txt': 'agents.txt', '/arch.sh': 'arch.sh', '/cli.sh': 'cli.sh', '/windows.ps1': 'windows.ps1', '/appcast.xml': 'appcast.xml', '/.well-known/assetlinks.json': '.well-known/assetlinks.json'}
         self.live = {'/appcast.xml': self.xml}
         for name, value in dict(ROOT=self.tree, CONFIG=self.config, run=self.command, fetch=lambda url: self.live[url.removeprefix(website.SITE)]).items():
             swap = patch.object(website, name, value)
@@ -70,12 +72,12 @@ class Website(unittest.TestCase):
         tools = patch.object(release.Release, 'tools', return_value=self.tree)
         tools.start(); self.addCleanup(tools.stop)
 
-    def command(self, cmd, *args):
+    def command(self, cmd, *args, **kw):
         if cmd == 'git': return 'abcdef123' if args[0] == 'rev-parse' else ''
         if cmd == self.tree / 'bin/sign_update':
             self.assertEqual(args[-2], '--verify')
             self.assertEqual(args[-1].read_bytes(), self.xml)
-        elif cmd == 'node': release.run(cmd, *args, cwd=self.tree)
+        elif cmd == 'node': release.run(cmd, *args, cwd=self.tree, **kw)
         elif cmd == 'upload':
             site, name = args
             self.assertRegex(name, r'^release-site-123-abcdef1-\d+$')
@@ -105,6 +107,17 @@ class Website(unittest.TestCase):
         with patch.object(website, 'fetch', lambda url: b'{}' if '/.well-known/' in url else fetch(url)):
             with self.assertRaisesRegex(release.Stop, 'Apple association'): website.publish(False)
 
+    def test_android_assetlinks_from_settings(self):
+        fp = ':'.join(['AA'] * 32)
+        self.config.write_text(json.dumps({'work_dir': str(self.tree), 'sparkle_key_account': 'test', 'iphone': {'team': 'test'}, 'publish_site': ['upload'], 'android_sha256': fp}))
+        website.publish(False)
+        links = json.loads(self.live['/.well-known/assetlinks.json'])
+        self.assertEqual(links[0]['target']['package_name'], 'com.opentangle.hilltop')
+        self.assertEqual(links[0]['target']['sha256_cert_fingerprints'], [fp])
+        fetch = website.fetch
+        with patch.object(website, 'fetch', lambda url: b'[]' if 'assetlinks.json' in url else fetch(url)):
+            with self.assertRaisesRegex(release.Stop, 'assetlinks.json|Android asset links'): website.publish(False)
+
     def test_iphone_link_on_both_pages(self):
         # The homepage shows the link as a code too, and that is a picture of one link.
         drawn = (release.ROOT / 'site/testflight.svg').read_text().split('data-opens="')[1].split('"')[0]
@@ -124,17 +137,19 @@ class Website(unittest.TestCase):
     def test_an_app_beside_the_mac_shows_once_it_is_out(self):
         for system, seen, instead in [
             ('linux', {'/': 'linux-v1.2.2.1/hilltop_1.2.2.1_amd64.deb', '/join': 'id="open-linux"', '/agents.txt': '/usr/bin/hilltop'}, 'hilltop join -'),
-            ('windows', {'/': 'windows-v1.2.2.1/Hilltop-Setup-1.2.2.1.exe', '/join': 'id="open-windows"', '/agents.txt': 'windows.ps1 | iex', '/cli.sh': 'windows.ps1 | iex'}, 'Android and Windows come')]:
+            ('windows', {'/': 'windows-v1.2.2.1/Hilltop-Setup-1.2.2.1.exe', '/join': 'id="open-windows"', '/agents.txt': 'windows.ps1 | iex', '/cli.sh': 'windows.ps1 | iex'}, 'Android and Windows come'),
+            ('android', {'/': 'android-v1.2.2.1/Hilltop-1.2.2.1.apk', '/join': 'id="open-android"'}, 'Android and Windows come')]:
             settings, name = self.beside[system], f'HILLTOP_{system.upper()}_VERSION'
+            extra = 'HILLTOP_ANDROID_BUILD=0\n' if system == 'android' else ''
             for version in ('', '1.2.2.1'):
                 with self.subTest(system=system, version=version):
-                    settings.write_text(f'{name}={version}\n')
+                    settings.write_text(f'{name}={version}\n{extra}')
                     website.publish(False)
                     for page, words in seen.items(): self.assertEqual(words in self.live[page].decode(), bool(version), page)
                     self.assertEqual(instead in self.live['/join'].decode(), not version)
-            settings.write_text(f'{name}=soon\n')
+            settings.write_text(f'{name}=soon\n{extra}')
             with self.assertRaisesRegex(release.Stop, name): website.publish(True)
-            settings.write_text(f'{name}=\n')
+            settings.write_text(f'{name}=\n{extra}')
 
     def test_stop_if_the_feed_changes_during_the_build(self):
         with patch.object(website, 'fetch', side_effect=[self.xml, b'new feed']):
@@ -232,9 +247,122 @@ class Linux(unittest.TestCase):
                 seen = re.sub(r'<!--.*?-->', '', text, flags=re.S)
                 self.assertNotIn('arch.sh', seen); self.assertNotIn('app for Linux', seen)
             self.assertNotRegex(release.show(text, 'linux'), r'<!-- /?(no-)?linux')
+            if 'HILLTOP_ANDROID_VERSION=\n' in (release.ROOT / 'everywhere/android/version.env').read_text():
+                seen = re.sub(r'<!--.*?-->', '', text, flags=re.S)
+                self.assertNotIn('/#android', seen); self.assertNotIn('On Android', seen)
+            self.assertNotRegex(release.show(text, 'android'), r'<!-- /?(no-)?android')
 
     def test_versions(self):
         self.assertEqual([release.next_version('0.17.0', tags, 'linux-v') for tags in ([], ['linux-v0.16.0'], ['linux-v0.17.0'], ['linux-v0.17.0', 'linux-v0.17.0.9', 'linux-v0.17.0.10'])], ['0.17.0', '0.17.0', '0.17.0.1', '0.17.0.11'])
+
+
+class Android(unittest.TestCase):
+    """A whole release for Android in a repository of its own, including resuming after a stop halfway."""
+    def setUp(self):
+        folder = Path(tempfile.mkdtemp()).resolve(); self.addCleanup(shutil.rmtree, folder)
+        self.here, self.origin, self.releases, self.site_has = folder / 'here', folder / 'origin', {}, set()
+        sam = patch.dict(os.environ, {f'GIT_{who}_{what}': value for who in ('AUTHOR', 'COMMITTER') for what, value in (('NAME', 'Sam'), ('EMAIL', 'sam@example.org'))})
+        sam.start(); self.addCleanup(sam.stop)
+        self.git('init', '-q', '--bare', '-b', 'main', self.origin, cwd=folder)
+        self.git('init', '-q', '-b', 'main', self.here, cwd=folder)
+        for path in ['README.md', 'packaging/macos/version.env', 'everywhere/android/version.env', *release.Beside.pages[1:]]:
+            (self.here / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(release.ROOT / path, self.here / path)
+        self.settings = self.here / 'packaging/macos/version.env'
+        self.settings.write_text('HILLTOP_VERSION=1.2.3\nHILLTOP_BUILD=42\n')
+        (self.here / 'everywhere/android/version.env').write_text('HILLTOP_ANDROID_VERSION=\nHILLTOP_ANDROID_BUILD=0\n')
+        self.git('remote', 'add', 'origin', self.origin)
+        self.commit()
+        self.calls, self.stop_at_offer, real = [], False, release.run
+
+        def run(cmd, *args, cwd=self.here, **more):
+            if cmd == 'git':
+                return real(cmd, *args, cwd=cwd, **more)
+            self.calls.append([str(cmd), *map(str, args)])
+            if cmd == 'gh' and args[0] == 'release':
+                action, tag = args[1], str(args[2])
+                if action == 'view':
+                    return json.dumps({'assets': [{'name': n} for n in self.releases[tag]]}) if tag in self.releases else ''
+                if action == 'create':
+                    self.releases[tag] = {Path(a).name: Path(a).read_bytes() for a in args[3:] if Path(str(a)).is_file() and Path(str(a)).suffix != '.md'}
+                if action == 'upload':
+                    if tag == android.NEWEST and self.stop_at_offer:
+                        raise release.Stop('Network cut before upload')
+                    self.releases.setdefault(tag, {}).update({Path(a).name: Path(a).read_bytes() for a in args[3:] if Path(str(a)).is_file()})
+                return ''
+            if str(cmd) == sys.executable and any('publish-site.py' in str(a) for a in args):
+                v = re.search(r'^HILLTOP_ANDROID_VERSION=(.+)$', (self.here / 'everywhere/android/version.env').read_text(), re.M)
+                # publish-site runs from origin/main worktree
+                for a in args:
+                    if str(a).endswith('publish-site.py'):
+                        v = re.search(r'^HILLTOP_ANDROID_VERSION=(.+)$', (Path(a).parent.parent / 'everywhere/android/version.env').read_text(), re.M)
+                if v: self.site_has.add(f'Hilltop-{v[1]}.apk')
+                return ''
+            return ''
+
+        def fetch(url):
+            if url.endswith('/join'):
+                return ' '.join(sorted(self.site_has)).encode()
+            tag, name = url.split('/')[-2:]
+            return self.releases[tag][name]
+
+        def build(made, tree):
+            for name in made.files: (made.out / name).write_text(f'{name} {made.version} build {made.build_number}')
+            (made.out / 'newest.json').write_text(json.dumps({'signed': made.version, 'signature': 'sig'}))
+
+        for where in (release, android):
+            for name, value in dict(run=run, fetch=fetch).items():
+                swap = patch.object(where, name, value); swap.start(); self.addCleanup(swap.stop)
+        for swap in (patch.object(android.Android, 'build', build), patch.object(release, 'github_tests'), patch.object(release, 'say'), patch.object(android, 'say')):
+            swap.start(); self.addCleanup(swap.stop)
+        self.config = {'work_dir': str(folder / 'work'), 'android_key': ['true']}
+
+    def git(self, *args, cwd=None): return subprocess.run(['git', *map(str, args)], cwd=cwd or self.here, check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self):
+        self.git('add', '-A'); self.git('commit', '-q', '-m', 'Something'); self.git('push', '-q', 'origin', 'main')
+
+    def release(self, dry=False):
+        made = android.Android(self.config)
+        made.prepare(None, dry)
+        if not dry: made.publish(); self.git('pull', '-q', '--ff-only', 'origin', 'main')
+        return made
+
+    def test_dry_run_release_resume_and_version_code_rises(self):
+        dry = self.release(dry=True)
+        self.assertEqual((dry.version, dry.build_number), ('1.2.3', 1))
+        self.assertEqual((self.git('tag', cwd=self.origin), self.releases, self.site_has), ('', {}, set()))
+
+        # Stop halfway while publishing, then resume.
+        self.stop_at_offer = True
+        first = android.Android(self.config)
+        first.prepare(None, False)
+        with self.assertRaisesRegex(release.Stop, 'Network cut'): first.publish()
+        self.assertIn('android-v1.2.3', self.releases)
+        self.assertNotIn('newest.json', self.releases.get('android', {}))
+
+        self.stop_at_offer = False
+        resumed = android.Android(self.config, '1.2.3')
+        resumed.publish()
+        self.git('pull', '-q', '--ff-only', 'origin', 'main')
+        self.assertEqual(self.git('tag', cwd=self.origin), 'android-v1.2.3')
+        self.assertEqual(sorted(self.releases['android-v1.2.3']), ['Hilltop-1.2.3.apk', 'SHA256SUMS'])
+        self.assertIn('newest.json', self.releases['android'])
+        self.assertIn('Hilltop-1.2.3.apk', self.site_has)
+        env_text = (self.here / 'everywhere/android/version.env').read_text()
+        self.assertIn('HILLTOP_ANDROID_VERSION=1.2.3\n', env_text)
+        self.assertIn('HILLTOP_ANDROID_BUILD=1\n', env_text)
+        for page in release.Beside.pages: self.assertNotRegex((self.here / page).read_text(), r'<!-- /?(no-)?android')
+        self.assertIn('/#android', (self.here / 'README.md').read_text())
+
+        # Same Mac version -> fourth number counts on, build number rises to 2.
+        second = self.release()
+        self.assertEqual((second.version, second.build_number), ('1.2.3.1', 2))
+        # Mac moves -> Android matches, build number rises to 3.
+        self.settings.write_text('HILLTOP_VERSION=1.3.0\nHILLTOP_BUILD=43\n'); self.commit()
+        third = self.release()
+        self.assertEqual((third.version, third.build_number), ('1.3.0', 3))
+        self.assertIn('HILLTOP_ANDROID_BUILD=3\n', (self.here / 'everywhere/android/version.env').read_text())
 
 
 class Stopping(unittest.TestCase):
