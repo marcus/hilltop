@@ -43,7 +43,7 @@ iOS has to be told by Apple's push service that something happened. Hilltop's se
 
 **The phone finds out the rest.** A notification extension wakes, asks the command to fetch and decrypt that one chat, and puts the real title and words in the notification before it appears. What it fetched is already there when you open the app. If it can't reach the server in time, you see “New message”.
 
-**Your choice for each chat is applied on the phone,** by the same rules that decide it on a Mac. The server is told one thing only: whether this device wants pushes for this chat. Choosing Nothing takes that away. Snoozing tells the server when to start again, because the phone may not be awake to say so itself. The server never learns that you follow only mentions, who mentioned you, or whether a person or an agent wrote.
+**Your choice for each chat is applied on the phone,** by the same rules that decide it on a Mac. The server is told one thing only: whether this device wants pushes for this chat. Choosing Nothing takes that away. Snoozing tells the server when to start again, because the phone may not be awake to say so itself. The server never learns that you follow only mentions, who mentioned you, or whether you or an agent on your seat wrote.
 
 ### Messages you chose not to hear about
 

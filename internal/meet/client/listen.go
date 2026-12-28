@@ -127,6 +127,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 	if err != nil {
 		return err
 	}
+	onceDone := false
 	emitted := map[string]seen{}
 	for _, ch := range chats {
 		_, waiting, err := c.reactedSince(ch.ID, ch.Cursor, nil)
@@ -152,6 +153,11 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		if !found {
 			return fail("no_agent", "No agent called "+opt.As+" is in any chat from this computer. Join or `bring` it first.")
 		}
+		if err := c.Store.Update(func(tx *sql.Tx) error { return c.moveHere(tx, opt.As) }); err != nil {
+			return err
+		}
+		done := c.listening(opt.As)
+		defer func() { done(onceDone || ctx.Err() == context.DeadlineExceeded) }()
 	}
 	if opt.Me && len(chats) > 0 {
 		if err := c.Store.Update(func(tx *sql.Tx) error {
@@ -470,6 +476,8 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		}
 	}
 
+	ears := ears{}
+	ears.listen(c)
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	version := c.Store.Version()
@@ -478,7 +486,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		if dirty {
 			reconcile()
 			if err := report(); err != nil {
-				if errors.Is(err, errOnceDone) {
+				if onceDone = errors.Is(err, errOnceDone); onceDone {
 					return nil
 				}
 				return err
@@ -742,6 +750,9 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 					reading.done(err)
 				}
 			}
+			if !opt.WakesOnly && ears.listen(c) {
+				worked = true
+			}
 			if v := c.Store.Version(); v != version {
 				version, pushDue = v, true
 				reading.look(c)
@@ -896,13 +907,13 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 	nowMS := now.UnixMilli()
 	claimUntil := now.Add(wakeClaimLease).UnixMilli()
 	err = c.Store.Update(func(tx *sql.Tx) error {
-		var name, mode, activeClaim string
+		var name, mode, activeClaim, device string
 		var snooze, cursor, oldWake, activeClaimUntil int64
 		var joined bool
 		if err := wakeRow(tx, ch, as); err != nil {
 			return err
 		}
-		if tx.QueryRow(`SELECT name, mode, snooze_until, wake_cursor, old_wake, join_wake, wake_claim, wake_claim_until FROM agents WHERE chat=? AND name=? COLLATE NOCASE`, ch.ID, as).Scan(&name, &mode, &snooze, &cursor, &oldWake, &joined, &activeClaim, &activeClaimUntil) != nil {
+		if tx.QueryRow(`SELECT name, mode, snooze_until, wake_cursor, old_wake, join_wake, wake_claim, wake_claim_until, device_id FROM agents WHERE chat=? AND name=? COLLATE NOCASE`, ch.ID, as).Scan(&name, &mode, &snooze, &cursor, &oldWake, &joined, &activeClaim, &activeClaimUntil, &device) != nil || name != "" && namesake(tx, name, device) {
 			return nil
 		}
 		if cursor == fromJoining {

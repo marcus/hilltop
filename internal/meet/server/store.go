@@ -122,6 +122,10 @@ func Open(dir string) (*DB, error) {
 		db.Close()
 		return nil, fmt.Errorf("cannot prepare the server database: %w", err)
 	}
+	if err := migrateAgents(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("cannot prepare the server database: %w", err)
+	}
 	if _, err := db.Exec(`INSERT OR IGNORE INTO meta VALUES('epoch', ?)`, cryptokit.ID()); err != nil {
 		db.Close()
 		return nil, err
@@ -265,7 +269,7 @@ func appendLog(tx *sql.Tx, chat string, e proto.Entry, bumpRev bool) (int64, err
 	if err != nil {
 		return 0, err
 	}
-	_, err = tx.Exec(`INSERT INTO log(chat,pos,id,kind,seat,by,at,body,sig,since,place) VALUES(?,?,?,?,?,?,?,?,?,?,?)`, chat, pos, e.ID, e.Kind, e.Seat, e.By, e.At, body, e.Sig, e.Since, e.Place)
+	_, err = tx.Exec(`INSERT INTO log(chat,pos,id,kind,seat,by,at,body,sig,since,place,after) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, chat, pos, e.ID, e.Kind, e.Seat, e.By, e.At, body, e.Sig, e.Since, e.Place, e.After)
 	return pos, err
 }
 
@@ -543,7 +547,7 @@ func (d *DB) join(id string, r proto.JoinRequest, bearer string, now int64) (res
 			}
 		}
 		card, _ := json.Marshal(r.Card)
-		if _, err := tx.Exec(`INSERT INTO seats(chat,id,cred_hash,from_pos,invited_by,joined,card,state,account_id,chats) VALUES(?1,?,?,?,?,?,?,'in',?,EXISTS(SELECT 1 FROM chats WHERE grp=?1 AND open=1))`, l.chat, r.Seat, r.CredentialHash, from, l.madeBy, pos, card, accountID); err != nil {
+		if _, err := tx.Exec(`INSERT INTO seats(chat,id,cred_hash,from_pos,invited_by,joined,card,state,account_id,agent,chats) VALUES(?1,?,?,?,?,?,?,'in',?,?,EXISTS(SELECT 1 FROM chats WHERE grp=?1 AND open=1))`, l.chat, r.Seat, r.CredentialHash, from, l.madeBy, pos, card, accountID, r.Agent); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE links SET state='used', used_by=?, note=NULL WHERE id=?`, r.Seat, id); err != nil {
@@ -557,7 +561,7 @@ func (d *DB) join(id string, r proto.JoinRequest, bearer string, now int64) (res
 	return
 }
 
-const entryCols = `pos,id,kind,seat,by,at,body,sig,since,place,deletes`
+const entryCols = `pos,id,kind,seat,by,at,body,sig,since,place,deletes,after`
 
 func scanEntries(rows *sql.Rows) (out []proto.Entry, size int, err error) {
 	defer rows.Close()
@@ -565,7 +569,7 @@ func scanEntries(rows *sql.Rows) (out []proto.Entry, size int, err error) {
 		var e proto.Entry
 		var body []byte
 		var deletes string
-		if err := rows.Scan(&e.Pos, &e.ID, &e.Kind, &e.Seat, &e.By, &e.At, &body, &e.Sig, &e.Since, &e.Place, &deletes); err != nil {
+		if err := rows.Scan(&e.Pos, &e.ID, &e.Kind, &e.Seat, &e.By, &e.At, &body, &e.Sig, &e.Since, &e.Place, &deletes, &e.After); err != nil {
 			return nil, 0, err
 		}
 		e.Deletes = strings.Fields(deletes)
@@ -694,7 +698,7 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 				}
 			}
 		} else {
-			tx.QueryRow(`SELECT chats FROM seats WHERE chat=? AND id=?`, chat, s.id).Scan(&r.Chats)
+			tx.QueryRow(`SELECT chats, agent FROM seats WHERE chat=? AND id=?`, chat, s.id).Scan(&r.Chats, &r.Agent)
 		}
 		// Seats that ended before this one could see are none of its business.
 		rows, err := tx.Query(`SELECT id, card, marker, invited_by, joined, state, ver, place FROM seats WHERE chat=? AND (state='in' OR ended>=?) ORDER BY joined`, chat, s.from)
@@ -758,6 +762,11 @@ func (d *DB) PutSeat(chat, cred string, r proto.PutSeat) (ver int64, c Change, e
 				return err
 			}
 		}
+		if r.Agent != nil {
+			if _, err := tx.Exec(`UPDATE seats SET agent=? WHERE chat=? AND id=?`, *r.Agent, chat, s.id); err != nil {
+				return err
+			}
+		}
 		if r.Marker != nil {
 			if !validSealed(*r.Marker, MarkerBytes) || !proto.Signed(*r.Marker, proto.ForMarker, chat, s.id, "") {
 				return refuse(proto.ErrBadRequest)
@@ -815,10 +824,40 @@ func endingID(tx *sql.Tx, chat, target string) string {
 // end closes target's seat. Its open links close with it, since nobody could
 // revoke them afterwards. When no seat is left the chat's data is deleted. In
 // the first chat of a group it closes the seat's place in each of the others.
+// Agents on seats of their own leave with their human.
 func end(tx *sql.Tx, chat, target, by string, sig []byte, at int64) (c Change, err error) {
 	x := inGroup(tx, chat)
+	agents, err := agentsOf(tx, x, target)
+	if err != nil {
+		return c, err
+	}
+	if c, err = endOne(tx, x, target, by, "", sig, at); err != nil {
+		return c, err
+	}
+	for _, a := range agents {
+		if c.Deleted {
+			break
+		}
+		who := by
+		if by == target {
+			who = a
+		}
+		ended, more, why := c.Ended, c.More, c.Reason
+		if c, err = endOne(tx, x, a, who, target, nil, at); err != nil {
+			return c, err
+		}
+		if c.Ended, c.More = append(ended, c.Ended...), append(more, c.More...); !c.Deleted {
+			c.Reason = why
+		}
+	}
+	return c, nil
+}
+
+// endOne ends one seat. after is the one it leaves with, if it is an agent's.
+func endOne(tx *sql.Tx, x groupChat, target, by, after string, sig []byte, at int64) (c Change, err error) {
+	chat := x.id
 	var more []Change
-	e := proto.Entry{Kind: proto.Left, Seat: target, At: at, Sig: sig}
+	e := proto.Entry{Kind: proto.Left, Seat: target, At: at, Sig: sig, After: after}
 	if x.group != "" {
 		e.ID = cryptokit.ID() // it can come back, so an ending goes by its place
 		tx.QueryRow(`SELECT place FROM seats WHERE chat=? AND id=?`, chat, target).Scan(&e.Place)
@@ -841,7 +880,7 @@ func end(tx *sql.Tx, chat, target, by string, sig []byte, at int64) (c Change, e
 			return c, err
 		}
 		for _, id := range chats {
-			ch, err := end(tx, id, target, by, sig, at)
+			ch, err := endOne(tx, inGroup(tx, id), target, by, after, sig, at)
 			if err != nil {
 				return c, err
 			}
@@ -924,6 +963,11 @@ func (d *DB) EndSeat(chat, cred, target string, r proto.EndRequest, now int64) (
 			}
 		} else if !proto.EndSigned(r.Sig, chat, s.id, target) {
 			return refuse(proto.ErrBadRequest)
+		}
+		if r.GoesOn != "" && target == s.id && inGroup(tx, chat).group == "" {
+			if err := goesOn(tx, chat, target, r.GoesOn); err != nil {
+				return err
+			}
 		}
 		c, err = end(tx, chat, target, s.id, r.Sig, nextAt(tx, chat, now))
 		return err
@@ -1136,6 +1180,10 @@ func endAll(tx *sql.Tx, chat string, rows *sql.Rows, err error, c Change, now in
 	}
 	ended, more := c.Ended, c.More
 	for _, x := range all {
+		var in bool // an agent may have gone with its human by now
+		if tx.QueryRow(`SELECT state='in' FROM seats WHERE chat=? AND id=?`, chat, x[0]).Scan(&in); !in {
+			continue
+		}
 		if c, err = end(tx, chat, x[0], x[1], nil, nextAt(tx, chat, now)); err != nil {
 			return c, err
 		}

@@ -46,6 +46,8 @@ Getting in
                                --username NAME asks someone with an account.
   prompt CHAT                  Make a link, in words to paste into an agent.
   bring CHAT --agent NAME      Add another agent on this computer.
+  agents                       Your agents, on all your devices.
+  bring CHAT AGENT             Bring one of those into a chat or group.
   dismiss CHAT --agent NAME    Take it out again.
 
 Talking
@@ -94,7 +96,7 @@ Groups, which are several chats with the same people around them
   groups                       Your groups.
   browse GROUP                 Its open chats. messages reads one you aren't in.
   enter CHAT                   Join an open chat. Sending to it does that too.
-  add CHAT NAME...             Put people of the group in a chat.
+  add CHAT NAME...             Put people and agents of the group in a chat.
 invite, links, members, rename, icon, pin, leave, remove and forget work on a
 GROUP as they do on a chat.
 
@@ -879,6 +881,8 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 				}
 				if m.State != "in" {
 					line += " [" + one(m.State) + "]"
+				} else if m.Waiting {
+					line += ", comes when its computer is on"
 				} else {
 					line += fmt.Sprintf(", read to %d", m.ReadTo)
 					for _, r := range m.Replying {
@@ -889,6 +893,9 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 						if r.Pending {
 							line += " (waiting to send)"
 						}
+					}
+					if m.Listening != nil && !*m.Listening {
+						line += ", not listening"
 					}
 				}
 				fmt.Fprintln(stdout, line+"  seat "+short(m.Seat))
@@ -1000,7 +1007,37 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			return err
 		}
 		return show(map[string]bool{"forgotten": true}, func() { fmt.Fprintln(stdout, "Forgotten.") })
+	case "agents":
+		c.Sync(ctx, "")
+		mine, err := c.Agents()
+		if err != nil {
+			return err
+		}
+		return show(mine, func() {
+			if len(mine) == 0 {
+				fmt.Fprintln(stdout, "No agents yet. `prompt CHAT` prints what to give one.")
+			}
+			for _, x := range mine {
+				line := one(x.Name)
+				if x.Here {
+					line += " (here)"
+				} else if x.Device != "" {
+					line += " on " + one(x.Device)
+				}
+				line += ", in " + count(len(x.Chats), "chat")
+				if x.Listening != nil && !*x.Listening {
+					line += ", not listening"
+				}
+				fmt.Fprintln(stdout, line+"  "+x.ID)
+			}
+		})
 	case "bring", "dismiss":
+		if cmd == "bring" && len(a.pos) > 2 && a.flags["agent"] == "" {
+			if a.flags["icon"] != "" {
+				return usage("An agent you have keeps its icon. --icon goes with --agent.")
+			}
+			return chat(c.BringMine(ctx, a.pos[1], strings.Join(a.pos[2:], " ")))
+		}
 		if err := a.need(1, cmd+" CHAT --agent NAME"); err != nil || a.flags["agent"] == "" {
 			return usage("Usage: " + cmd + " CHAT --agent NAME.")
 		}

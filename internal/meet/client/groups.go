@@ -396,11 +396,11 @@ func (c *Client) StartIn(ctx context.Context, ref string, s Starting) (*ChatView
 			return err
 		}
 		if s.Title == "" {
-			seats, err := c.pickAll(tx, ch, s.With)
+			seats, agents, err := c.pickAll(tx, ch, s.With)
 			if err != nil {
 				return err
 			}
-			if len(seats) == 1 {
+			if len(seats) == 1 && len(agents) == 0 {
 				if there, err := c.direct(tx, first, seats[0]); err != nil || there != "" {
 					id = there
 					return err
@@ -482,7 +482,7 @@ type placing struct {
 
 // putIn queues members of the group for a chat. They show there at once.
 func (c *Client) putIn(tx *sql.Tx, ch *chatRow, members []string, all bool) error {
-	seats, err := c.pickAll(tx, ch, members)
+	seats, agents, err := c.pickAll(tx, ch, members)
 	if err != nil {
 		return err
 	}
@@ -495,37 +495,61 @@ func (c *Client) putIn(tx *sql.Tx, ch *chatRow, members []string, all bool) erro
 			return err
 		}
 	}
+	for _, a := range agents {
+		if err := c.addAgent(tx, ch, a); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
-// pickAll finds the seats of members of the group who can be put in a chat. It
-// leaves out this one.
-func (c *Client) pickAll(tx *sql.Tx, ch *chatRow, members []string) (seats []string, err error) {
+// pickAll finds the seats of members of the group who can be put in a chat, and
+// the agents who share a seat with their person. It leaves out this seat.
+func (c *Client) pickAll(tx *sql.Tx, ch *chatRow, members []string) (seats []string, agents []Ref, err error) {
 	first, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=?`, ch.Group))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	r, err := c.loadRoster(tx, first)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	by, cards, err := invitations(tx, first.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	var picked []*Member
 	for _, m := range members {
 		who, err := pick(r.members(), m)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
+		picked = append(picked, who)
 		if who.Agent != "" && r.cards[who.Seat].Person != "" {
-			return nil, fail("needs_human", who.Name+" is on "+who.Owner+"'s computer, so only "+who.Owner+" can bring it here.")
+			agents = append(agents, Ref{Seat: who.Seat, Agent: who.Agent})
 		}
 		if who.Seat == ch.Seat || slices.Contains(seats, who.Seat) {
 			continue
 		}
 		if !ch.Open && len(r.cards[who.Seat].Key) == 0 {
-			return nil, fail("needs_update", who.Label+" has to update Hilltop before they can be in an unlisted chat.")
+			return nil, nil, fail("needs_update", who.Label+" has to update Hilltop before they can be in an unlisted chat.")
 		}
 		seats = append(seats, who.Seat)
 	}
-	return seats, nil
+	if ch.Open {
+		return seats, agents, nil
+	}
+	for _, who := range picked { // an agent runs on its human's computer, who could read it all
+		human := humanAt(by, cards, who.Seat)
+		if who.Agent == "" || human == "" || human == ch.Seat || slices.ContainsFunc(picked, func(m *Member) bool { return m.Agent == "" && m.Seat == human }) {
+			continue
+		}
+		var in bool
+		if tx.QueryRow(`SELECT state='in' FROM members WHERE chat=? AND seat=?`, ch.ID, human).Scan(&in); !in {
+			return nil, nil, fail("needs_human", who.Name+" can only be in an unlisted chat with "+cards[human].Person+". Add them both.")
+		}
+	}
+	return seats, agents, nil
 }
 
 // pick finds a member by name, by seat, or by SEAT:AGENT.

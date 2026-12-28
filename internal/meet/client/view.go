@@ -1,6 +1,7 @@
 package client
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/hex"
@@ -63,6 +64,11 @@ type Member struct {
 	CanRemove  bool   `json:"can_remove,omitempty"` // this installation may remove them
 	DeviceID   string `json:"device_id,omitempty"`  // which device runs this agent (when signed in)
 	DeviceName string `json:"device_name,omitempty"`
+	// Waiting is an agent that was added and whose computer hasn't answered.
+	// Listening says whether anything on this computer listens for one that is
+	// here, and is left out when nobody can know.
+	Waiting   bool  `json:"waiting,omitempty"`
+	Listening *bool `json:"listening,omitempty"`
 	// Contact is the same for one person in every group they are in.
 	Contact string `json:"contact,omitempty"`
 	// Replying is where they have said a reply is coming, while it still is.
@@ -150,6 +156,8 @@ type roster struct {
 	cards        map[string]Card
 	rows         []memberRow
 	agentDevices map[string][2]string // lower agent name -> [device_id, device_name]
+	device       string               // this one, when signed in
+	waiting      map[Ref]string       // agents whose computers have yet to answer, and where, if it is known
 	replying     map[Ref][]Replying
 	group        bool // whether other chats stand beside this one
 	contacts     map[string][]byte
@@ -164,10 +172,13 @@ type memberRow struct {
 }
 
 func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
-	r := &roster{c: c, ch: ch, cards: map[string]Card{}, agentDevices: map[string][2]string{}}
+	r := &roster{c: c, ch: ch, cards: map[string]Card{}, agentDevices: map[string][2]string{}, waiting: map[Ref]string{}}
+	if acc, _ := loadAccountTx(tx); acc != nil {
+		r.device = acc.DeviceID
+	}
 	r.asking, _ = actor(tx, ch, "") // unless someone else is named
 	r.group = ch.Group != "" || hasOthers(tx, ch.ID)
-	if arows, err := tx.Query(`SELECT name, device_id, device_name FROM agents WHERE chat=? AND name<>'' AND (device_id<>'' OR device_name<>'')`, ch.ID); err == nil {
+	if arows, err := tx.Query(`SELECT name, device_id, device_name FROM agents WHERE chat=? AND name<>''`, ch.ID); err == nil {
 		for arows.Next() {
 			var name, devID, devName string
 			arows.Scan(&name, &devID, &devName)
@@ -192,6 +203,10 @@ func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
 		}
 		if json.Unmarshal([]byte(card), &m.card); borrowed && m.card.Person != "" {
 			m.card.Agents = nil // they are in the group, and not here
+		} else if borrowed {
+			for _, a := range m.card.Agents {
+				r.waiting[Ref{Seat: m.seat, Agent: a}] = ""
+			}
 		}
 		m.marks = openedMarks([]byte(marker))
 		r.cards[m.seat] = m.card
@@ -200,6 +215,8 @@ func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	rows.Close()
+	r.expect(tx)
 	if ch.State == Active { // nothing more is heard from a chat that is over here
 		if r.replying, err = c.coming(tx, ch.ID); err != nil {
 			return nil, err
@@ -367,9 +384,11 @@ func (r *roster) members() []Member {
 		for _, a := range m.card.Agents {
 			mem := Member{Seat: m.seat, Agent: a, Name: a, Label: agentLabel(m.card, a), Icon: m.card.Icons[a], Kind: "agent", Owner: owner, Mine: mine,
 				State: m.state, InvitedBy: by, ReadTo: m.marks[a].chat(), marks: m.marks[a], CanRemove: can && !mine && m.state == "in"}
-			if mine {
-				if dev, ok := r.agentDevices[strings.ToLower(a)]; ok {
-					mem.DeviceID, mem.DeviceName = dev[0], dev[1]
+			device, waiting := r.waiting[Ref{Seat: m.seat, Agent: a}]
+			if mem.Waiting = waiting && m.state == "in"; mine {
+				dev, here := r.agentDevices[strings.ToLower(a)]
+				if mem.DeviceID, mem.DeviceName = dev[0], cmp.Or(dev[1], device); here && !mem.Waiting && (dev[0] == "" || dev[0] == r.device) {
+					mem.Listening = r.c.heard(a)
 				}
 			}
 			out = append(out, mem)
@@ -647,7 +666,9 @@ func (r *roster) message(tx *sql.Tx, e entryRow) Message {
 	case "agent":
 		m.From = r.author(e.seat, "")
 		label := agentLabel(r.cards[e.seat], b.Name)
-		if b.Action == "dismissed" {
+		if b.Action == "added" {
+			m.Kind, m.Text = "added", who+" added "+agentLabel(r.cards[b.Seat], b.Name)
+		} else if b.Action == "dismissed" {
 			m.Text = label + " left"
 		} else {
 			m.Text = label + " joined"

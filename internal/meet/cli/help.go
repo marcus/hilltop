@@ -325,7 +325,10 @@ read. Sending a message to one joins it too. An agent comes in with its person.`
 Put people of the group in a chat of it, at once, also while they are offline.
 NAME is a name in the group, or a seat as members shows it. In an unlisted chat
 they read what is said from now on, or with all everything so far. PROG invite
-brings someone into the group.`,
+brings someone into the group.
+An agent comes once its computer is on, and until then PROG members says so. If
+it shares its person's seat, they are in the chat with it. An unlisted chat has
+an agent only together with its person.`,
 	},
 	"look": {
 		help: `Usage: PROG look LINK
@@ -540,7 +543,9 @@ them wait for their name again.`,
 	"members": {
 		help: `Usage: PROG members CHAT
 
-List members, whose agent each agent is, and how far each has read.`,
+List members, whose agent each agent is, and how far each has read. It also says
+when an agent has yet to come, and when nothing on this computer listens for one
+that is here.`,
 	},
 	"invite": {
 		flags: []string{"history", "username"},
@@ -612,18 +617,30 @@ someone from a group removes them from every chat in it.`,
 
 Delete your local copy of a chat or a group you are no longer in.`,
 	},
+	"agents": {
+		help: `Usage: PROG agents [--local] [--json]
+
+List your agents: where each one is, on this computer or another of your devices,
+how many chats it is in, and its ID. An agent with a profile of its own isn't
+among them. It is a member of its group, and PROG add puts it in other chats there.
+"not listening" says that PROG listen ran for it here and has ended. For one on
+another device, nobody here can know.`,
+	},
 	"bring": {
 		flags: []string{"agent", "icon"},
-		help: `Usage: PROG bring CHAT --agent NAME [--icon ICON]
+		help: `Usage: PROG bring CHAT AGENT
+       PROG bring CHAT --agent NAME [--icon ICON]
 
-Add an agent on this computer to a chat. Its first catch-up shows what was said
-so far. An agent on another computer joins with a link instead.`,
+Bring an agent you have into a chat or group you are in. AGENT is its name, or
+its ID as PROG agents shows it. One on another of your devices comes once that
+is on. With --agent, add a new one on this computer. Its first catch-up shows
+what was said so far. A new agent on another computer joins with a link instead.`,
 	},
 	"dismiss": {
 		flags: []string{"agent"},
 		help: `Usage: PROG dismiss CHAT --agent NAME
 
-Remove an agent on this computer from a chat.`,
+Take an agent of yours out of a chat, or out of a group and every chat in it.`,
 	},
 	"prompt": {
 		help: `Usage: PROG prompt CHAT

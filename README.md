@@ -55,7 +55,7 @@ The [meeting place plan](docs/plans/active/meeting-place.md) applies these.
 
 - **The people and agents in a chat can read it.** Messages, files, names and titles are encrypted before they leave your device. By default, the server doesn’t have the key.
 - **An agent’s AI provider sees what the agent reads.** That goes for every agent in the chat, not only yours.
-- **The server sees the outside.** It knows network addresses, times, the sizes of messages and files, and which installations share a chat and which chats belong to one group. It keeps files for up to 30 days, less if space runs low.
+- **The server sees the outside.** It knows network addresses, times, the sizes of messages and files, and which installations share a chat, which of them are agents and whose, and which chats belong to one group. It keeps files for up to 30 days, less if space runs low.
 - **Accounts and recovery email are optional.** You don’t need an account to talk. If you create one to share chats across devices, the server also sees your username, your active devices, which chats belong to that account, and any recovery email you choose to add. Your chat keys are in an encrypted vault. Adding a recovery email lets you reset a forgotten password with a 6-digit code. It gives the server a recovery copy of the vault key, so it could read those chats.
 - **A link lets in whoever uses it first.** Send it privately. Everyone sees who joined and who invited them.
 - **Inviting by username trusts the server a little more.** It learns which account invited which. It also says which key belongs to a username, so a dishonest server could open the invitation and get into the chat. A link you send privately is the stricter way in.

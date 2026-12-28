@@ -102,7 +102,9 @@ type Body struct {
 	Sent        int64             `json:"sent,omitempty"`
 	Title       string            `json:"title,omitempty"`
 	Name        string            `json:"name,omitempty"`
-	Action      string            `json:"action,omitempty"`   // brought or dismissed, paused or resumed, added or removed
+	Action      string            `json:"action,omitempty"`   // brought, dismissed or added, paused or resumed, added or removed
+	Seat        string            `json:"seat,omitempty"`     // whose agent Name is, when it was added
+	ID          string            `json:"id,omitempty"`       // which of that person's agents, when they added it themselves
 	Emoji       string            `json:"emoji,omitempty"`    // what is put on the message in ReplyTo, or taken off
 	Chat        string            `json:"chat,omitempty"`     // the one that was started, called Title
 	Everyone    bool              `json:"everyone,omitempty"` // Text has @everyone in it
@@ -1018,7 +1020,7 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 		bearer = ""
 	}
 	var res proto.JoinResponse
-	err = c.call(ctx, "POST", server, "/v1/links/"+id+"/join", bearer, proto.JoinRequest{Proof: proof, Seat: seat, CredentialHash: cryptokit.Hash(p.Credential), Card: sealed}, &res)
+	err = c.call(ctx, "POST", server, "/v1/links/"+id+"/join", bearer, proto.JoinRequest{Proof: proof, Seat: seat, CredentialHash: cryptokit.Hash(p.Credential), Card: sealed, Agent: agent != ""}, &res)
 	if err != nil {
 		if _, refused := err.(*proto.Error); refused {
 			c.forgetJoin(id)
@@ -1375,35 +1377,20 @@ func (c *Client) bring(ctx context.Context, ch *chatRow, agent, icon, link strin
 				}
 			}
 		}
-		devID, devName := "", ""
-		if acc, _ := loadAccountTx(tx); acc != nil {
-			devID, devName = acc.DeviceID, acc.DeviceName
-		}
-		res, err := tx.Exec(`INSERT OR IGNORE INTO agents(chat, name, icon, wake_cursor, device_id, device_name) VALUES(?,?,?,?,?,?)`, ch.ID, agent, icon, ch.Cursor, devID, devName)
-		if err != nil {
+		return c.inGroupToo(tx, ch, func(ch *chatRow) error {
+			fresh, err := c.seatAgent(tx, ch, agent, icon, ch.Cursor)
+			if err != nil || !fresh {
+				return err
+			}
+			_, err = c.post(tx, ch, Body{Kind: "agent", Name: agent, Action: "brought"})
 			return err
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return nil // already here
-		}
-		// Leave the read mark at 0 so the agent's first catch-up shows what was said so far;
-		// wake_cursor stays at ch.Cursor so earlier messages don't wake it.
-		c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
-			key := vaultAgentKey(ch.ID, agent)
-			delete(a.AgentTombstones, key)
-			a.AgentMeta[key] = ts
 		})
-		if err := saveOwnCard(tx, ch); err != nil {
-			return err
-		}
-		if err := enqueueCardSeat(tx, ch.ID); err != nil {
-			return err
-		}
-		_, err = c.post(tx, ch, Body{Kind: "agent", Name: agent, Action: "brought"})
-		return err
 	})
 	if err != nil {
 		return nil, err
+	}
+	if ch.Group != "" {
+		c.Sync(ctx, ch.Group)
 	}
 	return c.chatView(ch.ID, c.Sync(ctx, ch.ID))
 }
@@ -1461,7 +1448,8 @@ func (c *Client) SetIcon(ctx context.Context, ref, as, icon string) (*ChatView, 
 	return c.chatView(ch.ID, c.Sync(ctx, ch.ID))
 }
 
-// Dismiss takes one of this seat's agents out of the chat.
+// Dismiss takes one of this seat's agents out of the chat, or out of a group and
+// every chat in it.
 func (c *Client) Dismiss(ctx context.Context, ref, agent string) (*ChatView, error) {
 	ch, err := c.active(ref)
 	if err != nil {
@@ -1470,6 +1458,13 @@ func (c *Client) Dismiss(ctx context.Context, ref, agent string) (*ChatView, err
 	err = c.Store.Update(func(tx *sql.Tx) error {
 		who, err := actor(tx, ch, agent)
 		if err != nil || who == "" {
+			// One that was added and has yet to come can be taken back.
+			for _, x := range addedAgents(tx, ch.ID) {
+				if x.seat == ch.Seat && strings.EqualFold(x.name, agent) {
+					_, err := c.post(tx, ch, Body{Kind: "agent", Name: x.name, Action: "dismissed"})
+					return err
+				}
+			}
 			return fail("no_agent", "No agent called "+agent+" is in this chat from this computer.")
 		}
 		if ch.Person == "" && len(localAgents(tx, ch.ID)) == 1 {
@@ -1496,6 +1491,24 @@ func (c *Client) Dismiss(ctx context.Context, ref, agent string) (*ChatView, err
 	})
 	if err != nil {
 		return nil, err
+	}
+	if ch.Group == "" { // whoever isn't in the group isn't in its chats
+		var beside []string
+		c.Store.View(func(tx *sql.Tx) (err error) {
+			beside, err = idsOf(tx, `SELECT id FROM chats WHERE grp=? AND state='active'`, ch.ID)
+			return
+		})
+		for _, id := range beside {
+			_, err := c.Dismiss(ctx, id, agent)
+			if told, ok := err.(*Error); ok && told.Code == "last_member" {
+				_, err = c.Leave(ctx, id)
+			} else if ok && told.Code == "no_agent" {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+		}
 	}
 	return c.chatView(ch.ID, c.Sync(ctx, ch.ID))
 }

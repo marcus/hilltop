@@ -244,6 +244,11 @@ as lee sync
 expect "Lee's group has two chats" "$(as lee group "$GROUP" --json | get 'len(d["chats"])')" "2"
 expect "Lee isn't told of it" "$(as lee browse "$GROUP" --json | get '[c["title"] for c in d]')" "['Sound']"
 expect "even when Lee knows its ID" "$(as lee messages "$IDEAS" --json | get 'd["error"]["code"]')" "no_chat"
+expect "Lee's Pip can't be there without Lee" "$(as robin add "$IDEAS" Pip --json | get 'd["error"]["code"]')" "needs_human"
+as robin add "$IDEAS" Scout
+as robin send "$IDEAS" "@Scout which cake does Lee like?"
+wait_for "$WORK/Scout.wakes" 'which cake'
+echo "ok  Sam's Scout came when Robin picked it, and woke for its name"
 
 say "Robin leaves the group. It carries on"
 as robin leave "$GROUP"
@@ -251,7 +256,7 @@ expect "Robin is out of every chat in it" "$(as robin send "$IDEAS" "One more th
 as sam send "$CHAT" "Thanks Robin. See everyone Saturday."
 expect "Lee still hears Sam" "$(as lee catch-up "$CHAT" --json | get 'd["messages"][-1]["text"]')" "Thanks Robin. See everyone Saturday."
 expect "Robin is out" "$(as robin send "$CHAT" "Still here?" --json | get 'd["error"]["code"]')" "left"
-expect "five members remain" "$(as sam chat "$CHAT" --json | get 'len(d["members"])')" "5"
+expect "Rover left with Robin, whose agent it is, from its own computer" "$(as sam chat "$CHAT" --json | get 'sorted(m["name"] for m in d["members"])')" "['Lee', 'Pip', 'Sam', 'Scout']"
 
 say "One person on three devices: create account, QR pair, sign in, remove, sign out"
 for who in alex1 alex2 alex3; do as $who server use "$URL" > /dev/null; done
@@ -306,6 +311,11 @@ expect "an agent sees no invitations" "$(as alex1 invitations --as Helper --json
 expect "Alex's Linux sees who asks and for what" "$(as alex3 invitations --json | get '[(i["from"], i["username"], i["group_title"]) for i in d]')" "[('Juniper', 'juniper', 'Tiny Kart')]"
 expect "Alex joins on the Mac" "$(as alex1 accept "$(as alex1 invitations --json | get 'd[0]["id"]')" --json | get 'd["title"]')" "Tiny Kart"
 expect "and it is answered on Linux too" "$(as alex3 invitations --json | get 'len(d)')" "0"
+HELPER=$(as alex3 agents --json | get '[a["id"] for a in d if a["name"]=="Helper" and a["device"]=="Alex Mac" and not a.get("here")][0]')
+expect "Alex brings the Mac's Helper there from Linux" "$(as alex3 bring "$JUNIPER_CHAT" "$HELPER" --json | get '[m.get("waiting") for m in d["members"] if m["name"]=="Helper"]')" "[True]"
+as alex1 sync > /dev/null
+as juniper sync > /dev/null
+expect "Helper comes when the Mac is back" "$(as juniper members "$JUNIPER_CHAT" --json | get '[m["label"] for m in d if m["kind"]=="agent" and not m.get("waiting")]')" "[\"Helper (Alex's agent)\"]"
 
 as alex3 sign-out --json > /dev/null
 expect "signed-out device has no chats" "$(as alex3 chats --json | get 'len(d)')" "0"

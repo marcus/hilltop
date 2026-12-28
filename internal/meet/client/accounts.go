@@ -1101,7 +1101,7 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 			if !remoteProbe.reached || remoteProbe.alive {
 				_ = c.syncChat(ctx, lc.ID, -1)
 				if c.handOver(ctx, &chatRow{ID: rc.ID, Server: rc.Server, Key: rc.Key, KeyNumber: rc.KeyNumber, Seat: rc.Seat, SeatPrivate: rc.SeatPrivate, Credential: rc.Credential, Epoch: c.epoch(rc.Server)}, lc.Seat) {
-					c.endSeatDirect(ctx, acc, rc.Server, rc.ID, rc.Seat, rc.SeatPrivate, rc.Credential)
+					c.endSeatDirect(ctx, acc, rc.Server, rc.ID, rc.Seat, rc.SeatPrivate, rc.Credential, lc.Seat)
 				}
 			}
 		} else {
@@ -1180,7 +1180,7 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 					c.markUnclaimed(lc.ID, false)
 				}
 				if moved {
-					c.endSeatDirect(ctx, acc, dupServer, lc.ID, dupSeat, dupPriv, dupCred)
+					c.endSeatDirect(ctx, acc, dupServer, lc.ID, dupSeat, dupPriv, dupCred, rc.Seat)
 				}
 				_ = c.syncChat(ctx, lc.ID, -1)
 			}
@@ -1264,7 +1264,8 @@ func (c *Client) claimSeat(ctx context.Context, ch *chatRow, acc *AccountState) 
 	return err
 }
 
-func (c *Client) endSeatDirect(ctx context.Context, acc *AccountState, server, chatID, seatID string, seatPriv []byte, cred string) {
+// endSeatDirect gives up a seat whose person goes on in another one.
+func (c *Client) endSeatDirect(ctx context.Context, acc *AccountState, server, chatID, seatID string, seatPriv []byte, cred, goesOn string) {
 	sig, err := proto.SignEnd(seatPriv, chatID, seatID, seatID)
 	if err != nil {
 		return
@@ -1272,13 +1273,13 @@ func (c *Client) endSeatDirect(ctx context.Context, acc *AccountState, server, c
 	if acc != nil && acc.HomeServer == server {
 		_, devID, sec, _ := proto.ParseBearer(acc.DeviceToken)
 		if devID != "" && sec != "" {
-			if err := c.call(ctx, "POST", server, "/v1/chats/"+chatID+"/seats/"+seatID+"/end", proto.FormatSeatToken(devID, sec, seatID), proto.EndRequest{Sig: sig}, nil); err == nil {
+			if err := c.call(ctx, "POST", server, "/v1/chats/"+chatID+"/seats/"+seatID+"/end", proto.FormatSeatToken(devID, sec, seatID), proto.EndRequest{Sig: sig, GoesOn: goesOn}, nil); err == nil {
 				return
 			}
 		}
 	}
 	if cred != "" {
-		_ = c.call(ctx, "POST", server, "/v1/chats/"+chatID+"/seats/"+seatID+"/end", cred, proto.EndRequest{Sig: sig}, nil)
+		_ = c.call(ctx, "POST", server, "/v1/chats/"+chatID+"/seats/"+seatID+"/end", cred, proto.EndRequest{Sig: sig, GoesOn: goesOn}, nil)
 	}
 }
 

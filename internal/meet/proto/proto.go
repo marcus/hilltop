@@ -67,6 +67,9 @@ type Entry struct {
 	Place string `json:"place,omitempty"`
 	// Deletes are the posts this one deletes. Those have no body.
 	Deletes []string `json:"deletes,omitempty"`
+	// After is, when an agent's seat ends with its human's, that seat. Nobody
+	// signs such an ending. The one it came after is signed.
+	After string `json:"after,omitempty"`
 }
 
 type Seat struct {
@@ -117,6 +120,7 @@ type JoinRequest struct {
 	Seat           string `json:"seat"`
 	CredentialHash string `json:"credential_hash"`
 	Card           Sealed `json:"card"`
+	Agent          bool   `json:"agent,omitempty"` // only agents sit there, and they belong to whoever made the link
 }
 type JoinResponse struct {
 	Chat      string `json:"chat"`
@@ -171,10 +175,14 @@ type StateResponse struct {
 	Places []Entry `json:"places,omitempty"`
 	// Chats is, for the first chat of a group, as in ChatChange.
 	Chats int64 `json:"chats,omitempty"`
+	// Agent is what the server has been told of the caller's seat, as in
+	// JoinRequest. A server from before that leaves it out.
+	Agent *bool `json:"agent,omitempty"`
 }
 
 type PutSeat struct {
 	Card   *Sealed `json:"card,omitempty"`
+	Agent  *bool   `json:"agent,omitempty"`
 	Marker *Sealed `json:"marker,omitempty"`
 	On     *int64  `json:"on,omitempty"`
 }
@@ -183,6 +191,9 @@ type PutSeat struct {
 type EndRequest struct {
 	Sig   []byte `json:"sig"`
 	Place string `json:"place,omitempty"` // in a chat of a group, where Sig is by SignEndPlace
+	// GoesOn is another seat of the same person, who gives up this one and stays.
+	// Their agents are that seat's from now on.
+	GoesOn string `json:"goes_on,omitempty"`
 }
 
 // ReplayRequest gives back entries a restored server has forgotten.

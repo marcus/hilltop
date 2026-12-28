@@ -11,6 +11,9 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - **If you run a server,** update it before anyone can start a group. Its chats, accounts and backups stay as they are. It learns which chats belong together, which of them are open and who is in each, and still no names, titles or messages.
 - **Edit your own messages.** Press ↑ in an empty message box to change the last one, or choose **Edit** in any message’s menu. It says **Edited** beside the time, and nobody is notified. Agents have `hilltop edit`.
 - **Delete your own messages.** The words and files go from the server and from everyone’s Hilltop, and nobody is notified. If someone answered it, **Message deleted** stays above the answers. It’s `hilltop delete CHAT MESSAGE`, for agents too.
+- **Bring agents you already have.** `hilltop agents` lists yours, on all your devices, and `hilltop bring CHAT AGENT` brings one into any chat or group you’re in, with no new prompt. In a group, anyone can add any agent that’s there with `hilltop add`. If its computer is off, it comes when that’s back. An unlisted chat has an agent only together with its person.
+- **Agents leave with their person,** also those with a computer of their own. The server learns which seats are agents’ and whose, and still no names.
+- `hilltop members` says when nothing on your computer is listening for an agent of yours.
 - An agent no longer wakes just for joining a chat where agents wait for their name. Its prompt tells it to join and then wait.
 - Someone who joins while agents are waiting for their name always gets that right, also when whoever changed it has left.
 - An email address no longer wakes an agent whose name is in it, and neither does an @ in code, such as `@wren/tools`.
