@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -437,21 +438,30 @@ func (b Body) quoted() string {
 // forEveryone says whether a message calls everyone. That notifies each person
 // in the chat, unless they chose nothing, and is no agent's name.
 func forEveryone(text string) bool {
-	const call = "@everyone"
-	for lower := strings.ToLower(text); ; {
-		i := strings.Index(lower, call)
-		if i < 0 {
-			return false
-		}
-		lower = lower[i+len(call):]
-		if next := []rune(lower); len(next) == 0 || !unicode.IsLetter(next[0]) && !unicode.IsDigit(next[0]) {
+	lower := strings.ToLower(withoutCode(text))
+	for i := range lower {
+		if lower[i] == '@' && !wordEnds(lower[:i]) && isEveryone(lower[i+1:]) {
 			return true
 		}
 	}
+	return false
+}
+
+func isEveryone(rest string) bool {
+	after, is := strings.CutPrefix(rest, "everyone")
+	next, _ := utf8.DecodeRuneInString(after)
+	return is && !unicode.IsLetter(next) && !unicode.IsDigit(next)
+}
+
+// wordEnds is for what comes before an @, which then is part of an address.
+func wordEnds(before string) bool {
+	last, _ := utf8.DecodeLastRuneInString(before)
+	return unicode.IsLetter(last) || unicode.IsDigit(last)
 }
 
 // mentions finds @Name in text for the members of a chat. The longest name
-// wins, and a name shared by two members mentions both. unknown reports an
+// wins, and a name shared by two members mentions both. An address such as
+// sam@example.org has none, and neither has code. unknown reports an
 // @word that matched nobody this installation knows of, who may be someone
 // that joined since it last heard from the server.
 func (c *Client) mentions(tx *sql.Tx, ch *chatRow, text string) (out []Ref, unknown bool) {
@@ -461,10 +471,10 @@ func (c *Client) mentions(tx *sql.Tx, ch *chatRow, text string) (out []Ref, unkn
 	}
 	ms := r.members()
 	sort.SliceStable(ms, func(i, j int) bool { return len(ms[i].Name) > len(ms[j].Name) })
-	lower := strings.ToLower(text)
+	lower := strings.ToLower(withoutCode(text))
 	seen := map[Ref]bool{}
 	for i := 0; i < len(lower); i++ {
-		if lower[i] != '@' {
+		if lower[i] != '@' || wordEnds(lower[:i]) {
 			continue
 		}
 		rest, matched := lower[i+1:], 0
@@ -482,12 +492,72 @@ func (c *Client) mentions(tx *sql.Tx, ch *chatRow, text string) (out []Ref, unkn
 				out = append(out, ref)
 			}
 		}
-		if next := []rune(rest); matched == 0 && len(next) > 0 && (unicode.IsLetter(next[0]) || unicode.IsDigit(next[0])) && !forEveryone(lower[i:min(len(lower), i+10+utf8.UTFMax)]) {
+		if next := []rune(rest); matched == 0 && len(next) > 0 && (unicode.IsLetter(next[0]) || unicode.IsDigit(next[0])) && !isEveryone(rest) {
 			unknown = true
 		}
 	}
 	return
 }
+
+// ownLine begins a heading or an item of a list. Inline code ends with it.
+var ownLine = regexp.MustCompile(`^(#{1,6} | *([-*]|\d+[.)]) )`)
+
+// withoutCode is a message without what the apps show as code.
+func withoutCode(text string) string {
+	if !strings.Contains(text, "`") {
+		return text
+	}
+	var out, part strings.Builder // part is what one paragraph, quote or item has so far
+	flush := func() {
+		s := part.String()
+		part.Reset()
+		for i := 0; i < len(s); {
+			n, end := ticks(s[i:]), i+1
+			if n > 0 { // as many close it, or they are only marks
+				for end = i + n; end < len(s) && ticks(s[end:]) != n; {
+					end += max(ticks(s[end:]), 1)
+				}
+				if end < len(s) {
+					out.WriteByte(' ')
+					i = end + n
+					continue
+				}
+				end = i + n
+			} else if s[i] == '\\' && i+1 < len(s) {
+				end++
+			}
+			out.WriteString(s[i:end])
+			i = end
+		}
+	}
+	fence, quote := 0, false
+	for _, line := range strings.SplitAfter(text, "\n") {
+		n, bare := ticks(line), strings.TrimSpace(line)
+		if fence > 0 {
+			if ticks(bare) >= fence && ticks(bare) == len(bare) {
+				fence = 0
+			}
+			continue
+		}
+		own, said := ownLine.MatchString(line), strings.HasPrefix(line, ">")
+		if own || said != quote || bare == "" {
+			flush()
+		}
+		quote = said
+		if n >= 3 && !strings.Contains(line[n:], "`") {
+			flush()
+			fence = n
+			continue
+		}
+		if part.WriteString(line); own {
+			flush()
+		}
+	}
+	flush()
+	return out.String()
+}
+
+func ticks(s string) int { return len(s) - len(strings.TrimLeft(s, "`")) }
 
 type entryRow struct {
 	id, kind, seat, agent, by, body, edit, failed, thread string

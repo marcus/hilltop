@@ -392,3 +392,34 @@ func TestAnotherDeviceKeepsHowTheChatBegan(t *testing.T) {
 		t.Fatalf("Sam joins: %+v", v)
 	}
 }
+
+// Two people can ask for it while one of them is offline. Whoever joined between
+// the two sees only the second, and knows from joining that it was on before.
+func TestAskingTwiceIsNotTurningItOn(t *testing.T) {
+	p := newPlace(t)
+	robin, sam, rover := p.person("Robin"), p.person("Sam"), p.person("")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(robin.Pause(ctx, chat, "", false))
+	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
+	p.down.Store(true)
+	must(sam.Pause(ctx, chat, "", true))
+	p.down.Store(false)
+	must(robin.Pause(ctx, chat, "", true))
+	must(rover.Join(ctx, p.invite(robin, chat, "now"), "", "Rover", ""))
+	must(rover.Wake(chat, "", "everything", 0))
+	must(robin.Send(ctx, chat, "", "During", ""))
+	sam.Sync(ctx, chat)
+	robin.Sync(ctx, chat)
+	must(robin.Pause(ctx, chat, "", false))
+	must(robin.Send(ctx, chat, "", "After", ""))
+	w := p.listen(rover, "Rover").next(4 * time.Second)
+	if w != nil && w.Reason == "joined" {
+		t.Fatal("this is about messages, and joining came first")
+	}
+	if got := lines(rover, chat); got != "Sam asked agents to wait for their name | Robin let agents answer without their name" {
+		t.Fatalf("Rover sees %q", got)
+	}
+	if w == nil || texts(w.Messages) != "After" {
+		t.Fatalf("Rover woke for %+v", w)
+	}
+}

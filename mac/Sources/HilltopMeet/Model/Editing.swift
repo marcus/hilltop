@@ -17,8 +17,21 @@ extension ChatStore {
         guard let chat = chats.first(where: { $0.id == m.chat }), m.canEdit(in: chat) else { return }
         let place = Self.place(m.chat, thread)
         problem = nil
-        if keep.edits[place]?.message != m.id { keep.edits[place] = Edit(message: m.id, text: m.text) }
+        if keep.edits[place]?.message != m.id {
+            if let other = keep.edits[place] { setAside(other, in: place) }
+            keep.edits[place] = keep.unsaved[place]?.first { $0.message == m.id } ?? Edit(message: m.id, text: m.text)
+            forget(m.id, in: place)
+        }
         asked += 1
+    }
+    /// Words you haven't saved wait while you edit another message.
+    private func setAside(_ edit: Edit, in place: String) {
+        forget(edit.message, in: place)
+        if !edit.isBlank, messages[place]?.first(where: { $0.id == edit.message })?.text != edit.text { keep.unsaved[place, default: []].append(edit) }
+    }
+    private func forget(_ message: Message.ID, in place: String) {
+        keep.unsaved[place]?.removeAll { $0.message == message }
+        if keep.unsaved[place]?.isEmpty == true { keep.unsaved[place] = nil }
     }
     /// The last thing you said in the chat or the thread. False if there is nothing to edit.
     @discardableResult public func editLast(in thread: Message.ID? = nil) -> Bool {
@@ -41,7 +54,7 @@ extension ChatStore {
         Task {
             do { replace(try await source.edit(edit.text, message: edit.message, in: chat)) } catch {
                 if let was { replace(was) }
-                if keep.edits[place] == nil { keep.edits[place] = edit }
+                if keep.edits[place] == nil { keep.edits[place] = edit } else if keep.edits[place]?.message != edit.message { setAside(edit, in: place) }
                 if selection == chat { problem = ChatProblem.of(error).message; problemThread = thread }
             }
         }

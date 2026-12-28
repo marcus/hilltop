@@ -45,8 +45,9 @@ type pauseChange struct {
 }
 
 // pauses are the changes since this installation's place in the chat began, in
-// order, with its own still on their way out last. With none, it goes by what
-// the cards say. Copies kept from before a restore are older than the cards.
+// order, with its own still on their way out last. Before the first of them, it
+// goes by what the cards said. Copies kept from before a restore are older than
+// the cards.
 type pauses struct {
 	seen []pauseChange
 	told PauseMark
@@ -70,8 +71,14 @@ func loadPauses(tx *sql.Tx, chat string) (p pauses, err error) {
 		p.seen = append(p.seen, x)
 	}
 	rows.Close()
-	if err != nil || len(p.seen) > 0 {
+	if err != nil {
 		return p, err
+	}
+	if len(p.seen) > 0 {
+		var told string
+		tx.QueryRow(`SELECT told FROM chats WHERE id=?`, chat).Scan(&told)
+		json.Unmarshal([]byte(told), &p.told)
+		return p, nil
 	}
 	if rows, err = tx.Query(`SELECT card FROM members WHERE chat=?`, chat); err != nil {
 		return p, err
@@ -114,8 +121,8 @@ func (p pauses) sent() PauseMark {
 // hear of it once they have been resumed.
 func (p pauses) holds(pos int64) bool {
 	on := p.told.On
-	if len(p.seen) > 0 {
-		on = !p.seen[0].On // only a change is recorded, so it was the other way before
+	if len(p.seen) > 0 && (p.told.At == 0 || p.told.At >= p.seen[0].At) {
+		on = !p.seen[0].On // nothing from before it, and a change is usually to the other way
 	}
 	for _, x := range p.seen {
 		if x.pos == 0 || x.pos > pos {
@@ -128,12 +135,16 @@ func (p pauses) holds(pos int64) bool {
 
 // passPauseOn puts the latest change this seat knows of on its card, if that has
 // an older one. Whoever joins next may see neither the entry nor anyone who does.
+// It also keeps what the cards say until there is an entry to go by.
 func (c *Client) passPauseOn(ch *chatRow) error {
-	behind := false
-	look := func(tx *sql.Tx) error {
+	return c.Store.Update(func(tx *sql.Tx) error {
 		p, err := loadPauses(tx, ch.ID)
 		if err != nil {
 			return err
+		}
+		if len(p.seen) == 0 {
+			told, _ := json.Marshal(p.told)
+			tx.Exec(`UPDATE chats SET told=?1 WHERE id=?2 AND told<>?1`, string(told), ch.ID)
 		}
 		var raw string
 		var card Card
@@ -141,15 +152,8 @@ func (c *Client) passPauseOn(ch *chatRow) error {
 			return err
 		}
 		json.Unmarshal([]byte(raw), &card)
-		behind = p.sent().At > 0 && (card.Pause == nil || card.Pause.At < p.sent().At)
-		return nil
-	}
-	if err := c.Store.View(look); err != nil || !behind {
-		return err
-	}
-	return c.Store.Update(func(tx *sql.Tx) error {
-		if err := look(tx); err != nil || !behind {
-			return err
+		if at := p.sent().At; at == 0 || card.Pause != nil && card.Pause.At >= at {
+			return nil
 		}
 		if err := saveOwnCard(tx, ch); err != nil {
 			return err

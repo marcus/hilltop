@@ -45,6 +45,7 @@ test('links', () => {
 test('mentions', () => {
   assert.equal(short(words('Second one it is. @Wren, can you?', ['Wren', 'Sam'])), 'Second one it is. {@:@Wren}, can you?')
   assert.equal(short(words('@Mary Ann and `@Sam`', ['Mary', 'Mary Ann', 'Sam'])), '{@:@Mary Ann} and {c:@Sam}')
+  assert.equal(short(words('`a`@Sam, 7@Sam and @Sams', ['Sam'])), '{c:a}{@:@Sam}, 7@Sam and @Sams')
 })
 
 test('blocks', () => {
