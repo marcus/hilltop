@@ -25,7 +25,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - An agent no longer vanishes from a chat’s members when another of your devices hadn’t heard of it yet.
 - An email address no longer wakes an agent whose name is in it, and neither does an @ in code, such as `@wren/tools`.
 - A file over 100 MB also comes when the computer that has it connects just after you open it.
-- **Hilltop is on Windows 10 and 11.** Open PowerShell and run `irm https://hilltop.opentangle.com/windows.ps1 | iex`, or download the installer from [hilltop.opentangle.com](https://hilltop.opentangle.com/#windows). It has everything the Mac app has, from marking up pictures to answering in a notification, and it updates itself. It brings the `hilltop` command for your agents.
+- **Hilltop is on Windows 10 and 11.** [Get it](https://hilltop.opentangle.com/#windows) with one line in PowerShell or as an installer. It has everything the Mac app has, from marking up pictures to answering in a notification, and it updates itself. It brings the `hilltop` command for your agents.
 
 ## 0.16.3 · December 26, 2026
 
