@@ -8,7 +8,7 @@ import { search } from './found.svelte'
 import { chatsInGroup, emptyNewChat, isNewChatEmpty, isNewChatOpen, isNewChatReady, memberAddress, myAgentsOutside, openChatAsChat, orderedGroups, settleNewChat, sidebarLines } from './groups'
 import * as hilltop from './hilltop'
 import { invitationLine, invitationTitle, isInvitationGone } from './invitations'
-import { applyInvitationGone, hasActiveChat, hasActiveModal, isLookingAtChat, keptFileChats, pruneOpenPlaces, resolveChat, Revision, settleLooking, shouldWithdrawOnDelete } from './live'
+import { applyInvitationGone, hasActiveChat, hasActiveModal, isLookingAtChat, keptFileChats, pruneOpenPlaces, resolveChat, Revision, settleLooking, shouldWithdrawOnDelete, takePendingNotice, type PendingNotice } from './live'
 import { markup } from './markup.svelte'
 import { sharing } from './share.svelte'
 import { shared } from './shared.svelte'
@@ -179,6 +179,8 @@ class Store {
   #invitesRev = new Revision()
   #agentsRev = new Revision()
   #openChatsRev = new Revision()
+  /** A notification tapped before its chat arrived in this run. */
+  #pendingNotice?: PendingNotice
   /** One after another. Otherwise one could still come after it was taken away, or two for one chat. */
   #notices = Promise.resolve()
   /** Why a file couldn't be added to a chat you had left by then. */
@@ -280,6 +282,7 @@ class Store {
         void this.refreshAgents()
         void sharing.take()
         void this.#takePressed()
+        this.#openPendingNotice()
         this.#enter()
         this.#enterThread()
         // The others are ready before anyone goes to them.
@@ -482,6 +485,7 @@ class Store {
     this.chats = sorted([...this.chats.filter(o => o.id !== c.id), c])
     this.selection ??= c.id
     this.#hideReplyingOnTime()
+    this.#openPendingNotice()
     if (c.id === this.selection) { this.#markRead(); this.#markThreadRead() }
   }
 
@@ -545,8 +549,10 @@ class Store {
     if (!m.deleted) return
     this.#quote(m)
     shared.forget(m.chat)
+    if (info.showing && this.selection === m.chat) { const c = this.chat(m.chat); if (c) void shared.refresh(c) }
     search.forget(m.chat, m.id)
-    if (shouldWithdrawOnDelete(this.#posted, m.chat, m.id)) this.#withdraw(m.chat)
+    const c = this.chats.find(o => o.id === m.chat)
+    if (shouldWithdrawOnDelete(this.#posted, m.chat, m.id, !!c && isUnread(c))) this.#withdraw(m.chat, !this.#posted.has(m.chat))
     let dirty = false
     for (const [place, id] of Object.entries(this.editing)) {
       if (id === m.id && parts(place)[0] === m.chat) { discardEdit(this.editing, this.editDrafts, place); dirty = true }
@@ -612,10 +618,17 @@ class Store {
 
   // MARK: Going somewhere
 
+  #dismissModals() {
+    this.startingIn = undefined; this.browsingIn = undefined; this.leavingGroup = undefined; this.deleting = undefined
+    this.helping = false; this.menu = undefined
+  }
   show(id: string) {
+    this.#pendingNotice = undefined
     this.joining = undefined; this.starting = false; this.listing = false; this.wrong('')
     if (this.looking && this.looking.id !== id) this.looking = undefined
     if (id !== this.selection) this.#go(id)
+    // Clear modal dialogs only after selection moved, so the chat behind them is never marked read.
+    this.#dismissModals()
     const c = this.selected
     if (c?.group) { this.lastGroup = c.group; this.keep() }
     if (c?.marked_unread) void this.#change(['read', id])
@@ -732,10 +745,20 @@ class Store {
       void hilltop.notify(chat, where ?? '', title, `Not sent: “${text.length > 120 ? text.slice(0, 120) + '…' : text}”\n${message}`, this.sound === 'none' ? '' : this.sound)
     }
   }
+  #openPendingNotice() {
+    const p = takePendingNotice(this.#pendingNotice, this.chats)
+    if (!p) return
+    this.#pendingNotice = undefined
+    this.#openNotified(p.chat, p.thread)
+  }
   #openNotified(id: string, thread?: string) {
-    if (!this.chats.some(c => c.id === id)) return
+    if (!this.chats.some(c => c.id === id)) {
+      this.#pendingNotice = { chat: id, thread }
+      void this.load()
+      return
+    }
+    this.#pendingNotice = undefined
     this.notified()
-    this.helping = false; this.menu = undefined
     // You asked for what was just said, and not for where you were.
     if (id !== this.selection) this.#forgetPart(id)
     this.show(id)
@@ -789,7 +812,7 @@ class Store {
     this.#looked()
   }
   #looked() { if (this.selection && this.#isLooking(this.selection)) { this.#withdraw(this.selection); this.#markRead(); this.#markThreadRead() } }
-  #withdraw(id: string) { this.#notice(async () => { if (this.#posted.delete(id)) await hilltop.withdraw(id) }) }
+  #withdraw(id: string, force = false) { this.#notice(async () => { if (this.#posted.delete(id) || force) await hilltop.withdraw(id) }) }
   #notice(what: () => Promise<void>) { this.#notices = this.#notices.then(what).catch(() => {}) }
   #told = new Map<string, number>()
   /** The latest reading on its way. A mark made now waits for it, or it would be taken away again. */
@@ -888,7 +911,7 @@ class Store {
         ...(title ? ['--', title] : []),
       ]
       const c = await hilltop.run<Chat>(args)
-      delete this.newChats[place]; this.startingIn = undefined
+      delete this.newChats[place]
       await this.refreshGroups()
       await this.enter(c)
     } catch (e) { this.wrong(hilltop.problemOf(e).message) }
@@ -1047,10 +1070,10 @@ class Store {
     } catch (e) { if (this.#openChatsRev.isFresh(at) && this.browsingIn === groupId) this.wrong(hilltop.problemOf(e).message) }
   }
   visitOpen(open: OpenChat, group: ChatGroup) {
-    this.browsingIn = undefined
     if (hasActiveChat(this.chats, open.id)) { this.show(open.id); return }
     const c = openChatAsChat(open, group)
     this.looking = c
+    this.#forgetPart(c.id); this.messages.delete(c.id)
     this.show(c.id)
     void this.#read(c.id)
   }
@@ -1059,6 +1082,7 @@ class Store {
     const g = this.groupOf(this.chat(fromChatId))
     if (!g) return
     this.looking = openChatAsChat({ id: opened.chat, title: opened.title }, g)
+    this.#forgetPart(opened.chat); this.messages.delete(opened.chat)
     this.show(opened.chat)
     void this.#read(opened.chat)
     void this.refreshOpenChats(g.id).then(() => {
@@ -1322,12 +1346,16 @@ class Store {
     await this.#read(c.id)
     if (this.#profile.name) this.name = this.#profile.name
     this.arriving = undefined
+    if (info.showsGroup) info.close()
     this.show(c.id)
     this.keep()
   }
 
   async open(typed: string) {
+    this.#pendingNotice = undefined
     sharing.stepAside()
+    this.notified()
+    this.#dismissModals()
     const link = linkIn(typed)
     if (!link) { this.joining = { link: '', problem: badLink }; return }
     this.starting = false
@@ -1376,6 +1404,7 @@ class Store {
       // The invitation may be days old. Go by who is here now.
       const taken = others(c).flatMap(m => m.icon ?? []), mine = me(c)
       if (!own && taken.includes(j.icon!)) c = await hilltop.run<Chat>(['icon', c.id, pick('person', mine ? idOf(mine) : name, taken)]).catch(() => c)
+      if (c.group) await this.refreshGroups()
       await this.enter(c)
     } catch (e) {
       if (this.joining?.link !== j.link) return
@@ -1393,7 +1422,7 @@ class Store {
     for (const id of [...this.#posted.keys()]) this.#withdraw(id)
     this.groups = []; this.chats = []; this.agents = []; this.looking = undefined; this.selection = undefined; this.threads = {}; this.drafts = {}; this.named = {}; this.editing = {}; this.editDrafts = {}; this.newChats = {}; this.lastGroup = undefined; this.names = {}; this.#openPlaces = {}; this.name = ''; this.#profile = { name: '', icon: '' }
     for (const kept of [this.messages, this.hasEarlier, this.hasLater, this.newFrom, this.offline, this.also, this.unreadThreads, this.opened, this.places, this.folded, this.openChats, this.#scrolledUp, this.#toldNew, this.#told]) kept.clear()
-    this.joining = undefined; this.arriving = undefined; this.starting = false; this.startingIn = undefined; this.browsingIn = undefined; this.leavingGroup = undefined; this.deleting = undefined; this.newTitle = ''; this.myName = undefined; this.#icon = ''; this.menu = undefined; this.listing = false; this.covering = false
+    this.joining = undefined; this.arriving = undefined; this.starting = false; this.#dismissModals(); this.#pendingNotice = undefined; this.newTitle = ''; this.myName = undefined; this.#icon = ''; this.listing = false; this.covering = false
     this.forgetInvitations(); this.#ignoring.clear(); this.accepting = undefined
     this.heading = undefined; this.landed = undefined; search.clear()
     this.built = []; this.#visits = []; this.#entering = undefined; this.wrong('')

@@ -58,9 +58,16 @@ export function withoutFoundMessage(found: Found | undefined, chatId: string, me
   if (!found || !found.messages.some(m => m.chat === chatId && m.id === messageId)) return found
   return { ...found, messages: found.messages.filter(m => !(m.chat === chatId && m.id === messageId)) }
 }
-export function shouldWithdrawOnDelete(posted: Map<string, Set<string>>, chatId: string, messageId: string): boolean {
+/** Withdraws when this run posted that message, or when the chat is unread with a notification possibly left over from an earlier run. */
+export function shouldWithdrawOnDelete(posted: Map<string, Set<string>>, chatId: string, messageId: string, unread = false): boolean {
   const ids = posted.get(chatId)
-  return !!ids && ids.has(messageId)
+  return ids ? ids.has(messageId) : unread
+}
+
+// A notification pressed for a chat not yet loaded in the list waits until that chat arrives.
+export interface PendingNotice { chat: string; thread?: string }
+export function takePendingNotice(pending: PendingNotice | undefined, chats: Chat[]): PendingNotice | undefined {
+  return pending && chats.some(c => c.id === pending.chat) ? pending : undefined
 }
 
 // Resolving an open-chat preview over a retained left chat.

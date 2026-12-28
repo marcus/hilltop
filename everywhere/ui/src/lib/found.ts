@@ -33,9 +33,10 @@ export function placeIn(text: string, words: string, begins = false): [from: num
     if (!begins || !/[\p{L}\p{N}]$/u.test(all.out.slice(Math.max(0, at - 2), at))) return [all.from[at]!, all.from[at + sought.length]!]
 }
 
-/** Nothing when a chat doesn't match. Otherwise who does, or nobody when it is the title. */
-export function matching(c: Chat, query: string): string[] | undefined {
+/** Nothing when a chat doesn't match. Otherwise who does, or nobody when it is the title or group title. */
+export function matching(c: Chat, query: string, groupTitle = c.group_title): string[] | undefined {
   if (placeIn(c.title, query)) return []
+  if (groupTitle && placeIn(groupTitle, query)) return []
   const who = c.members.filter(m => placeIn(m.name, query))
   return who.length ? who.map(m => isMe(m) ? 'You' : m.name) : undefined
 }

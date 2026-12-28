@@ -2,6 +2,7 @@
   import { sharePlace as place } from '../lib/chats'
   import { markup } from '../lib/markup.svelte'
   import { sharing } from '../lib/share.svelte'
+  import { store } from '../lib/store.svelte'
   import Faces from './Faces.svelte'
   import Glyph from './Glyph.svelte'
   import Panel from './Panel.svelte'
@@ -42,8 +43,9 @@
       <div class="list" role="listbox" aria-label="Chats" tabindex="0" aria-activedescendant={sharing.chat ? 'to-' + sharing.chat : undefined} bind:this={list} onkeydown={inList}>
         {#each sharing.shown as c (c.id)}
           {const chosen = $derived(c.id === sharing.chat)}
+          {const group = $derived(c.group_title ?? store.groupOf(c)?.title)}
           <!-- svelte-ignore a11y_click_events_have_key_events -->
-          <div class={['to', { chosen }]} id="to-{c.id}" role="option" tabindex="-1" aria-selected={chosen} onclick={() => sharing.pick(c.id)}><Faces chat={c} size={32} /><b>{c.title}</b>{#if chosen}<Glyph name="check" size={16} />{/if}</div>
+          <div class={['to', { chosen }]} id="to-{c.id}" role="option" tabindex="-1" aria-selected={chosen} onclick={() => sharing.pick(c.id)}><Faces chat={c} size={32} /><span class="label"><b>{c.title}</b>{#if group}<small>{group}</small>{/if}</span>{#if chosen}<Glyph name="check" size={16} />{/if}</div>
         {/each}
       </div>
     {/if}
@@ -63,6 +65,8 @@
   input { flex: 1; min-width: 0; height: 32px; color: var(--ink); user-select: text; -webkit-user-select: text; }
   .list { flex: 0 1 auto; min-height: 96px; max-height: 320px; margin: 0 -8px; padding: 2px 0; overflow-y: auto; border-radius: var(--row); } .list:focus { outline: 0; } .list:focus-visible:not(:has(.chosen)), .list:focus-visible .chosen { outline: 2px solid var(--accent); outline-offset: -2px; }
   .to { min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 6px 12px 6px 8px; margin-bottom: 2px; border-radius: var(--row); cursor: default; } .to:not(.chosen):hover { background: var(--hover); } .chosen { background: var(--selection); }
-  .to b { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+  .to .label { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; }
+  .to b { flex: 0 1 auto; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+  .to small { flex: 0 1 auto; min-width: 0; font-size: var(--t-second); color: var(--secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ends { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 </style>
