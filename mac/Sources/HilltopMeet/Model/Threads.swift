@@ -59,8 +59,8 @@ extension ChatStore {
         guard let chat = selection else { return }
         let message = messages[chat]?.first { $0.id == id }, thread = message?.threadID ?? id
         replying = thread
-        // With replies under it, you go on from the last of them.
-        openThread(thread, answering: message?.from?.agent != nil && message?.replies == nil ? message?.from : nil)
+        // With replies under it, or after your own words, you go on from the last of them.
+        openThread(thread, answering: message?.replies == nil && message?.from?.isMe != true ? message?.from : nil)
     }
 
     /// Opens the newest message's thread, then the one before it each time it is asked again.
