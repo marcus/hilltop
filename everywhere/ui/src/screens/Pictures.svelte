@@ -8,7 +8,7 @@
   import * as hilltop from '../lib/hilltop'
   import { markup } from '../lib/markup.svelte'
   import { grown, still } from '../lib/motion'
-  import { phone } from '../lib/phone'
+  import { android, phone } from '../lib/phone'
   import { room } from '../lib/room.svelte'
   import { store } from '../lib/store.svelte'
   import Glyph from './Glyph.svelte'
@@ -175,6 +175,7 @@
       <div class="about"><b class="line">{it.file.name}</b>{#if state?.kind === 'failed' && src}<small class="line failed" role="alert">{state.why}</small>{:else}<small class="line">{[it.message.from && (isMe(it.message.from) ? 'You' : it.message.from.name), brief(it.message.at, store.now)].filter(Boolean).join(', ')}</small>{/if}</div>
       <div class="tools">
         {#if markup.canMarkUp(it.file, it.message)}<button class="tool" aria-label="Mark Up" title="Mark Up (Ctrl Shift M)" onclick={markUp}><Glyph name="markUp" /></button>{/if}
+        {#if android}<button class="tool" aria-label="Share" title="Share" onclick={() => files.share(it.file, it.message)}><Glyph name="share" /></button>{/if}
         <button class="tool" aria-label="Copy" title="Copy" onclick={() => files.copy(it.file, it.message)}><Glyph name="copy" /></button>
         <button class="tool" aria-label={saved ? 'Saved to Downloads' : 'Save to Downloads'} title={saved ? 'Saved to Downloads' : 'Save to Downloads'} onclick={() => files.save(it.file, it.message)}><Glyph name={saved ? 'check' : 'save'} /></button>
         <button class="tool" aria-label="Close" title="Close" onclick={close}><Glyph name="close" /></button>

@@ -25,6 +25,7 @@ import org.json.JSONObject
 
 class MainActivity : Activity() {
     private val client get() = application as Client
+    private val files by lazy { Files(this, client) }
     private lateinit var web: WebView
     private var invitation = ""
     private var gone = false
@@ -36,7 +37,7 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        if (state == null) take(intent)
+        if (state == null) take(intent) else files.restore(state)
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         else window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
             View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
@@ -83,8 +84,20 @@ class MainActivity : Activity() {
         take(intent)
     }
 
+    override fun onSaveInstanceState(state: Bundle) {
+        files.save(state)
+        super.onSaveInstanceState(state)
+    }
+
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onActivityResult(request: Int, status: Int, intent: Intent?) {
+        super.onActivityResult(request, status, intent)
+        files.result(request, status, intent)
+    }
+
     private fun take(intent: Intent) {
-        if (intent.action == Intent.ACTION_VIEW && intent.scheme == "hilltop") {
+        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) files.take(intent)
+        if (intent.action == Intent.ACTION_VIEW && intent.scheme in setOf("hilltop", "https")) {
             invitation = client.link(intent.dataString.orEmpty())
             deliver()
         }
@@ -96,7 +109,7 @@ class MainActivity : Activity() {
         invitation = ""
     }
 
-    private fun event(name: String, value: Any) {
+    fun event(name: String, value: Any?) {
         client.page?.invoke(JSONObject().put("event", name).put("data", value).toString())
     }
 
@@ -127,7 +140,13 @@ class MainActivity : Activity() {
             }
             "Pasted" -> reply(getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text?.toString().orEmpty())
             "Close", "Quit" -> { reply(JSONObject.NULL); moveTaskToBack(true) }
-            "AtLogin", "Given", "Pressed", "Choose", "PastedFiles", "Notify", "Withdraw", "Play" -> reply(JSONObject.NULL)
+            "Given" -> reply(files.given())
+            "GivenText" -> reply(files.givenText())
+            "Choose" -> files.choose(::reply)
+            "PastedFiles" -> reply(files.pasted())
+            "TakeIn" -> files.import(args.getString(0), args.getString(1), ::reply)
+            "HandOut" -> files.handOut(args.getString(0), args.getString(1), ::reply)
+            "AtLogin", "Pressed", "Notify", "Withdraw", "Play" -> reply(JSONObject.NULL)
             else -> client.call(text)
         }
     }

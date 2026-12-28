@@ -1,0 +1,27 @@
+// Firebase's public app settings. A build without them needs no project.
+def settings = [project_id:'fcmProject', google_app_id:'fcmApp', google_api_key:'fcmKey', gcm_defaultSenderId:'fcmSender']
+def configured = settings.values().every { providers.gradleProperty(it).orNull }
+
+android {
+    buildFeatures { resValues = true }
+    defaultConfig {
+        if (configured) {
+            settings.each { name, key -> resValue 'string', name, providers.gradleProperty(key).get() }
+        }
+    }
+    sourceSets.main.res.srcDir 'build/phone'
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.19.1'
+    implementation 'androidx.work:work-runtime:2.11.2'
+    implementation 'com.google.firebase:firebase-messaging:26.0.3'
+}
+
+// Use the very same artwork and sounds as the screens and desktop player.
+tasks.register('phoneResources', Copy) {
+    into 'build/phone/raw'
+    from '../sounds'
+    from '../ui/src/from-apps/icons.json'
+}
+tasks.named('preBuild') { dependsOn 'phoneResources' }

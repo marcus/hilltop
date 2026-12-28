@@ -78,6 +78,7 @@ export const withdraw = (chat: string) => ask<void>('Withdraw', chat)
 export const onHeard = (f: (e: Heard) => void) => runtime.Events.On('heard', e => f(cleaned(JSON.parse(e.data as string))))
 export const onLook = (f: (l: Look) => void) => runtime.Events.On('look', e => f(e.data as Look))
 /** Files that other programs opened with Hilltop. `given` says there are some, and they are handed over once. */
+export const givenText = () => ask<string>('GivenText')
 export const given = () => ask<string[] | null>('Given')
 export const onGiven = (f: () => void) => runtime.Events.On('given', f)
 export const onFront = (f: (front: boolean) => void) => runtime.Events.On('front', e => f(e.data as boolean))
@@ -115,6 +116,7 @@ export const removeMarks = (file: WaitingFile) => attempt<WaitingFile>('RemoveMa
 export const copyMarked = (file: WaitingFile, marks: string, pieces: Piece[]) => attempt<object>('CopyMarked', file, marks, pieces)
 export const pictureOf = (chat: string, message: string, file: string, large: boolean) => attempt<Seen>('Picture', chat, message, file, large)
 export const openFile = (chat: string, message: string, file: string) => attempt<object>('OpenFile', chat, message, file)
+export const shareFile = (chat: string, message: string, file: string) => attempt<object>('ShareFile', chat, message, file)
 export const saveFile = (chat: string, message: string, file: string) => attempt<object>('SaveFile', chat, message, file)
 export const copyFile = (chat: string, message: string, file: string, isPicture: boolean) => attempt<object>('CopyFile', chat, message, file, isPicture)
 /** For signing out: every copy that isn't in Downloads. */

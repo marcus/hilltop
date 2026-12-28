@@ -44,6 +44,16 @@ func room() string { return filepath.Join(profile(), "waiting") }
 
 // TakeIn copies a file, or a folder as a zip, for the message being written.
 func (h *Client) TakeIn(id, path string) WaitingFile {
+	return takeIn(h, id, path, nil)
+}
+
+// TakeStream copies an Android content provider's file straight into the waiting
+// room. It may be a pipe, and its display name is not a path on this device.
+func TakeStream(h *Client, id, name string, src io.Reader) WaitingFile {
+	return takeIn(h, id, filepath.Base(name), src)
+}
+
+func takeIn(h *Client, id, path string, src io.Reader) WaitingFile {
 	if !plainID.MatchString(id) {
 		return WaitingFile{Outcome: Outcome{unfinished()}}
 	}
@@ -55,7 +65,7 @@ func (h *Client) TakeIn(id, path string) WaitingFile {
 	}
 	h.taking[id] = stop
 	h.mu.Unlock()
-	f, err := take(ctx, id, path)
+	f, err := take(ctx, id, path, src)
 	h.mu.Lock()
 	if err == nil {
 		err = ctx.Err() // it was finished, and still nobody wants it
@@ -65,7 +75,7 @@ func (h *Client) TakeIn(id, path string) WaitingFile {
 	}
 	delete(h.taking, id)
 	h.mu.Unlock()
-	if filepath.Dir(filepath.Dir(path)) == arriving() {
+	if src == nil && filepath.Dir(filepath.Dir(path)) == arriving() {
 		os.RemoveAll(filepath.Dir(path)) // a picture from the clipboard, and only ours
 	}
 	if err != nil {
@@ -88,7 +98,7 @@ func (h *Client) show(f *WaitingFile) {
 	}
 }
 
-func take(ctx context.Context, id, path string) (WaitingFile, error) {
+func take(ctx context.Context, id, path string, src io.Reader) (WaitingFile, error) {
 	f := WaitingFile{ID: id}
 	folder := filepath.Join(room(), id)
 	name := client.FileName(filepath.Base(path), "")
@@ -97,10 +107,18 @@ func take(ctx context.Context, id, path string) (WaitingFile, error) {
 		return f, noRoom
 	}
 	// Looked at before it is opened, because opening a pipe would wait.
-	about, err := os.Stat(path)
+	var about os.FileInfo
+	var err error
+	if src == nil {
+		about, err = os.Stat(path)
+	}
 	switch {
 	case err != nil:
 		return f, unreadable
+	case src != nil:
+		f.Name = name
+		f.Path = filepath.Join(folder, f.Name)
+		f.Size, err = copyStream(f.Path, src, ctx)
 	case about.IsDir():
 		if real, err := filepath.EvalSymlinks(path); err == nil {
 			path = real
@@ -166,6 +184,10 @@ func copyTo(to, from string, ctx context.Context) (int64, error) {
 		return 0, err
 	}
 	defer src.Close()
+	return copyStream(to, src, ctx)
+}
+
+func copyStream(to string, src io.Reader, ctx context.Context) (int64, error) {
 	dst, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
 	if err != nil {
 		return 0, errWriting

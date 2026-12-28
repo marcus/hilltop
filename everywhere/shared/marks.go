@@ -412,6 +412,10 @@ func (h *Client) RemoveMarks(f WaitingFile) WaitingFile {
 
 // CopyMarked puts the picture on the clipboard as it looks now.
 func (h *Client) CopyMarked(f WaitingFile, marks string, pieces []Piece) Outcome {
+	return CopyMarkedTo(h, f, marks, pieces, h.CopyPath)
+}
+
+func CopyMarkedTo(h *Client, f WaitingFile, marks string, pieces []Piece, copyPath func(string, []byte) bool) Outcome {
 	turn := h.turn.Load()
 	m, err := readMarkup([]byte(marks))
 	if !plainID.MatchString(f.ID) || err != nil {
@@ -430,7 +434,7 @@ func (h *Client) CopyMarked(f WaitingFile, marks string, pieces []Piece) Outcome
 		return Outcome{unfinished()}
 	}
 	path, err := h.handOver(ending(filepath.Base(f.source()), false), turn, func(to string) error { return os.WriteFile(to, out, 0600) })
-	if err != nil || !h.CopyPath(path, out) {
+	if err != nil || !copyPath(path, out) {
 		return Outcome{unfinished()}
 	}
 	return Outcome{}

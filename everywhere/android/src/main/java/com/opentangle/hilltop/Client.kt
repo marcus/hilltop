@@ -30,6 +30,8 @@ class Client : Application() {
     fun start() = queue.execute { exchange("start") }
     fun stop() = queue.execute { exchange("stop") }
     fun call(text: String) = queue.execute { exchange("call", text.toByteArray()) }
+    val files = Executors.newFixedThreadPool(2)
+    fun importFile(data: String) = exchange("import", data.toByteArray()).decodeToString()
     fun image(id: String) = exchange("image", id.toByteArray())
     fun link(address: String) = exchange("link", address.toByteArray()).decodeToString()
 }

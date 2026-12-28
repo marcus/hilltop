@@ -11,7 +11,7 @@ interface Metrics {
   scale: number
 }
 
-const android = typeof window !== 'undefined' && 'HilltopPhone' in window
+export const android = typeof window !== 'undefined' && 'HilltopPhone' in window
 export const phone = android || (typeof window !== 'undefined' &&
   (/Android|iPhone|iPad/.test(navigator.userAgent) || new URLSearchParams(location.search).has('phone')))
 

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"sync"
 
 	"github.com/marcus/hilltop/everywhere/shared"
@@ -58,6 +59,11 @@ func exchange(action string, data []byte) []byte {
 		os.Setenv("TMPDIR", dirs[1])
 	case "start":
 		if active == nil {
+			// Finish creating the database before the listener and first
+			// screen both try to open a brand new profile.
+			if _, err := os.Stat(filepath.Join(os.Getenv("HILLTOP_HOME"), "hilltop.db")); os.IsNotExist(err) {
+				client.Run([]string{"chats", "--local"}, "")
+			}
 			active, stop = context.WithCancel(context.Background())
 			running.Go(func() { shared.Listen(active, emit) })
 		}
@@ -70,6 +76,17 @@ func exchange(action string, data []byte) []byte {
 		}
 	case "next":
 		return <-outgoing
+	case "import":
+		var source struct {
+			ID, Name string
+			FD       int
+		}
+		if json.Unmarshal(data, &source) != nil {
+			return message(failed)
+		}
+		file := os.NewFile(uintptr(source.FD), source.Name)
+		defer file.Close()
+		return message(shared.TakeStream(&client, source.ID, source.Name, file))
 	case "image":
 		return shared.Image(&client, string(data))
 	case "link":
@@ -150,6 +167,23 @@ func (r request) call(ctx context.Context) any {
 	case "StillWaiting":
 		if r.args(&files) {
 			return client.StillWaiting(files)
+		}
+	case "Export":
+		if r.args(&chat, &messageID, &fileID) {
+			path, p := shared.Export(&client, chat, messageID, fileID)
+			if p != nil {
+				return shared.Outcome{Problem: p}
+			}
+			return path
+		}
+	case "CopyMarked":
+		if r.args(&f, &marks, &pieces) {
+			var path string
+			out := shared.CopyMarkedTo(&client, f, marks, pieces, func(name string, _ []byte) bool { path = name; return true })
+			if out.Problem != nil {
+				return out
+			}
+			return path
 		}
 	case "Picture":
 		if r.args(&chat, &messageID, &fileID, &large) {

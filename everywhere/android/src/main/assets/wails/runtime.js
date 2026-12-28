@@ -16,12 +16,20 @@ HilltopPhone.onmessage = message => {
 
 export const Call = {
   ByName(name, ...args) {
+    const method = name.slice('main.Hilltop.'.length)
+    if (['OpenFile', 'ShareFile', 'CopyFile', 'SaveFile', 'CopyMarked'].includes(method)) {
+      const file = method === 'CopyMarked' ? invoke(method, args) : invoke('Export', args.slice(0, 3))
+      return file.then(path => typeof path === 'string' ? invoke('HandOut', [method, path]) : path)
+    }
+    return invoke(method, args)
+  }
+}
+function invoke(method, args) {
     const id = crypto.randomUUID()
     const result = new Promise(resolve => pending.set(id, resolve))
-    send(id, name.slice('main.Hilltop.'.length), args)
+    send(id, method, args)
     result.cancel = () => { if (pending.delete(id)) send(id, 'Cancel', []) }
     return result
-  }
 }
 export const Events = {
   On(name, f) {

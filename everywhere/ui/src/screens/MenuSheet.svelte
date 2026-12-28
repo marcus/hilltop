@@ -11,7 +11,7 @@
   const symbols: Record<string, Symbol> = {
     'Reply in Thread': 'reply', Edit: 'pencil', Copy: 'copy', 'Copy Code': 'code', 'Select Text': 'text', 'Copy Link': 'link', Delete: 'trash', Remove: 'trash', 'Remove Marks': 'undo', 'Mark Up': 'markUp',
     Pin: 'pin', Unpin: 'pin', 'Pin Group': 'pin', 'Unpin Group': 'pin', 'Mark as Read': 'check', 'Mark as Unread': 'dot', 'Chat Info': 'info', 'Group Info': 'info', Invite: 'invite', Join: 'plus', 'Add a Chat': 'chatPlus', 'New Chat': 'compose', 'Browse Chats': 'hash',
-    'Leave Chat': 'leave', 'Leave Group': 'leave', 'Delete Chat': 'trash', 'Delete Group': 'trash', Open: 'eye', 'Save to Downloads': 'save', 'Copy Picture': 'copy',
+    'Leave Chat': 'leave', 'Leave Group': 'leave', 'Delete Chat': 'trash', 'Delete Group': 'trash', Open: 'eye', Share: 'share', 'Save to Downloads': 'save', 'Copy Picture': 'copy',
   }
   // The few emoji people use most stand in a row above everything else, as they do on an iPhone.
   const emoji = $derived(menu.items.find(i => i.items?.[0]?.name === quick[0])?.items)

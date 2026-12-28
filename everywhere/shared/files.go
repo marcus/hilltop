@@ -253,22 +253,31 @@ var programs = strings.Fields(`.desktop .appimage .run .bin .sh .bash .zsh .fish
 
 // OpenFile opens a copy in whatever this computer uses for that kind of file.
 func (h *Client) OpenFile(chat, message, file string) Outcome {
-	turn := h.turn.Load()
-	path, p := h.original(chat, message, file)
+	out, p := Export(h, chat, message, file)
 	if p != nil {
 		return Outcome{p}
 	}
-	out, err := h.handOut(path, turn)
-	if err == nil {
-		if slices.Contains(programs, strings.ToLower(filepath.Ext(out))) {
-			out = filepath.Dir(out)
-		}
-		err = h.OpenPath(out)
+	if slices.Contains(programs, strings.ToLower(filepath.Ext(out))) {
+		out = filepath.Dir(out)
 	}
-	if err != nil {
+	if h.OpenPath(out) != nil {
 		return Outcome{&Problem{"not_opened", "Nothing here opens this file. Save it to Downloads instead."}}
 	}
 	return Outcome{}
+}
+
+// Export gives the shell a copy it may share with another app.
+func Export(h *Client, chat, message, file string) (string, *Problem) {
+	turn := h.turn.Load()
+	path, p := h.original(chat, message, file)
+	if p != nil {
+		return "", p
+	}
+	out, err := h.handOut(path, turn)
+	if err != nil {
+		return "", unfinished()
+	}
+	return out, nil
 }
 
 // CopyFile puts a file on the clipboard, to paste into a folder. A picture can
@@ -333,6 +342,9 @@ func Outbox() string {
 	cache, err := os.UserCacheDir()
 	if err != nil {
 		cache = os.TempDir()
+	}
+	if runtime.GOOS == "android" {
+		return filepath.Join(cache, "handoff", "files")
 	}
 	name := "hilltop"
 	if os.Getenv("HILLTOP_HOME") != "" {

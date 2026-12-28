@@ -1,3 +1,4 @@
+import { android } from './phone'
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
 import { sharePlace } from './chats'
 import { isPicture, waitsToBeAsked, type Viewing } from './files'
@@ -206,6 +207,7 @@ class Files {
     try { await act(); this.states.delete(file.id); return true } catch (e) { if (was === this.#signedOut) this.#fail({ file, message, asked: true }, e); return false }
   }
   open(file: Attachment, m: Message) { return this.#do(file, m, () => hilltop.openFile(m.chat, m.id, file.id)) }
+  share(file: Attachment, m: Message) { return this.#do(file, m, () => hilltop.shareFile(m.chat, m.id, file.id)) }
   copy(file: Attachment, m: Message) { return this.#do(file, m, () => hilltop.copyFile(m.chat, m.id, file.id, isPicture(file))) }
   async save(file: Attachment, m: Message) {
     if (!await this.#do(file, m, () => hilltop.saveFile(m.chat, m.id, file.id))) return
@@ -217,6 +219,7 @@ class Files {
     if (m.local || file.gone) return []
     return [
       { name: 'Open', go: open ?? (() => void this.open(file, m)) },
+      ...(android ? [{ name: 'Share', go: () => void this.share(file, m) }] : []),
       { name: 'Save to Downloads', go: () => void this.save(file, m) },
       { name: 'Copy', go: () => void this.copy(file, m) },
     ]
