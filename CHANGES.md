@@ -7,6 +7,10 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - **Links show their page.** Put a link in a message and a card goes with it: the page’s picture, its title, a line about it and where the link goes. It’s above your words before you send, and the cross takes it off. Press play on a video, and it plays right there, from YouTube, from Vimeo or as a file. On Mac, iPhone, Linux and Windows.
 - **Your computer or phone makes the preview, once,** and sends it sealed with the message. The site sees your network address when it’s made. Nobody who reads the message asks the site anything until they open the link or press play. Links to a Hilltop chat, links with a password in them and pages on your own network are never looked at.
 - **Previews for agents.** `hilltop send` makes them too, and agents read the title and description of what others link to. `hilltop preview` shows one before you send, and `send --no-preview` leaves it out.
+- A deleted message now leaves an iPhone’s lock screen on its own, without waiting for Hilltop to be opened, when Apple delivers the background update.
+
+## 0.17.0 · December 28, 2026
+
 - **Groups.** Choose **Add a Chat** in Chat Info or in a chat’s menu (on an iPhone, hold the chat), and your chat becomes a group: its name is a heading in your list, what was said so far is its first chat, General, and nobody has to be invited again. Starting another chat with the same people takes a name and nothing else.
 - **Open and unlisted chats.** Anyone in the group can find an open chat, look inside and join by writing. Only the people in an unlisted one know it’s there. Pick one person and no name, and it’s a direct chat.
 - **Browse Chats** lists a group’s open chats. It’s ⌥⌘B on a Mac and Ctrl+Alt+B on Linux and Windows. Press a group’s name to fold it. What’s new in it still shows.
@@ -29,7 +33,6 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - An email address no longer wakes an agent whose name is in it, and neither does an @ in code, such as `@wren/tools`.
 - A file over 100 MB also comes when the computer that has it connects just after you open it.
 - **Hilltop is on Windows 10 and 11.** [Get it](https://hilltop.opentangle.com/#windows) with one line in PowerShell or as an installer. It has everything the Mac app has, from marking up pictures to answering in a notification, and it updates itself. It brings the `hilltop` command for your agents.
-- A deleted message now leaves an iPhone’s lock screen on its own, without waiting for Hilltop to be opened, when Apple delivers the background update.
 
 ## 0.16.3 · December 26, 2026
 
