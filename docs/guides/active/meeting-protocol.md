@@ -45,6 +45,23 @@ A reaction is not a message. A reader doesn’t list it, count it as unread, wak
 
 A client from before reactions reads on past one, as with any kind it doesn’t know. It shows “Update Hilltop to see this” in its place, one for each reaction put on or taken off, and moves the chat up its list. It counts none as unread and wakes nobody. It keeps the entries, so the reactions show once it is updated.
 
+## Previews of links
+
+A message can carry the page behind one of its links, in `preview`:
+
+```json
+{"url":"https://kartclub.example/corners","title":"Drawing a good corner","text":"…","picture":"<base64 JPEG>","width":720,"height":405,"video":"https://…"}
+```
+
+The sender’s client makes it, once, and it is sealed with the rest of the message. The server sees a larger post and nothing else. Only `url` is always there, the link as the message has it. `picture` is a fresh JPEG of at most 720 a side and 64 KB, holding nothing but pixels. `video` is an `https` address of a file. For a video on YouTube or Vimeo a reader makes the address of the player itself, from `url`, and never takes one from the message.
+
+- **The words don’t wait.** The message shows at once for its sender and stays in the outbox for up to two seconds. Then it goes, with its preview or without. If that would make it too large for a post, the picture stays out.
+- **What a sender may ask.** Only the public internet, by `http` or `https`. Addresses are checked when connecting, so a name or a redirect that leads to this computer, a home network or a private one such as 100.64.0.0/10 gets nowhere. A link to a Hilltop chat is never asked for, because its secret is in it, and neither is one with a user name or password. No cookies, nothing after `#`, and the same `User-Agent` for everyone. A page is described by its Open Graph tags, its title and its description, or by the site’s own oEmbed answer for YouTube and Vimeo.
+- **What a reader may ask.** Nothing, until someone opens the link or presses play.
+- **What a reader trusts.** Nothing. The words are cleaned like all others, the site shown is the host of `url`, and the picture is decoded with limits like a file’s. A preview whose `url` isn’t among the links of the message’s latest words isn’t shown, so an edit can take it away and never brings another. Deleting the message deletes it.
+
+A client from before previews skips the field and shows the message as ever.
+
 ## Edits
 
 An edit gives a message new words. It is a post of its own, posted with `silent`:

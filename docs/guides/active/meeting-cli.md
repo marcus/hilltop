@@ -91,8 +91,12 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
  "thread":"…","in_chat":true,"replies":{"count":3,"last_at":1797622510022,"from":[Author],"unread":2,"read_to":15},
  "pending":false,"failed":"","seen_by":["Robin"],"seen_by_refs":[{"seat":"…"}],
  "reactions":[{"emoji":"👍","by":[Author],"mine":true}],"reactions_pending":false,
- "files":[File],"summary":"2 pictures","fetch":"fetch CHAT MESSAGE"}
+ "files":[File],"summary":"2 pictures","fetch":"fetch CHAT MESSAGE",
+ "preview":{"url":"https://…","host":"kartclub.example","title":"…","text":"…",
+  "picture":{"id":"…","width":720,"height":405},"video":"https://…","player":"https://…"}}
 ```
+
+`preview` is the page behind a link in `text`, as whoever sent it saw it. See [Previews of links](#previews-of-links).
 
 `seen_by_refs` matches `seen_by` one for one with `{seat, agent?}` so apps can tell two members with the same name apart. `reply_to.seat` and `reply_to.agent` do the same for the quoted author.
 
@@ -196,6 +200,22 @@ An app draws a picture from `fetch CHAT MESSAGE FILE --preview small`, never fro
 
 `--progress` prints `{"progress":{"message","file","done","total"}}` lines before the answer. `send CHAT --from-json` reads `{"text":"…","files":["PATH"]}` from standard input, which keeps names out of the process list.
 
+## Previews of links
+
+```sh
+hilltop send "Tiny Kart" "This corner: https://kartclub.example/corners"
+hilltop send "Tiny Kart" "https://kartclub.example/corners" --no-preview
+hilltop preview "This corner: https://kartclub.example/corners" --json
+```
+
+`send` looks at the first link in the words that has something to show, once, and the preview goes sealed inside the message. The site sees this computer’s address, and nobody else’s until they open the link. If the page takes more than two seconds, the message goes without. With `--local`, the running `listen` does it, and the message shows at once. `edit` never makes one. An edit that takes the link away takes the preview with it.
+
+`preview TEXT` returns `{"preview":…}`, what would go with a message that says TEXT, or null. `-` reads standard input. `send` uses that same one for an hour without asking the site again. `--typing` leaves out a link at the very end, which may not be finished. `picture.path` is there only in this answer.
+
+In a Message, `host` is where the link goes. Everything else is the sender’s word, cleaned like any text. Draw `picture` with `fetch CHAT MESSAGE PICTURE_ID --preview small`, which needs no connection. `video` is a file and `player` a page that plays one, for YouTube and Vimeo. Both ask the site, so load them only when someone presses play. `catch-up` and an agent’s `listen` give only `url`, `title` and `text`.
+
+It never looks at a link to a Hilltop chat, one with a user name or password in it, or anything that isn’t on the public internet, also not after a redirect. It sends no cookies and nothing after `#`.
+
 ## The event stream
 
 `hilltop listen` prints one JSON object per line until it is interrupted. With `--until-eof` it also stops when its standard input closes, so an app that dies leaves nothing running.
@@ -235,7 +255,7 @@ The profile holds an index of which words are in which message. The first search
 
 `shared CHAT` lists the messages in a chat and its threads that have pictures, other files or links, newest first. A message with more than one of those is in each list. `--kind pictures`, `files` or `links` asks for one. `--limit` is how many messages of each kind, 50 unless you say otherwise. If there are that many, ask for the ones before the last with `--kind` and `--before POS`.
 
-`links` has every message that says something like a web address now, after any edits. Hilltop never visits a link to find out more.
+`links` has every message that says something like a web address now, after any edits. It says what the links are and asks no site about them.
 
 ## Reacting
 
