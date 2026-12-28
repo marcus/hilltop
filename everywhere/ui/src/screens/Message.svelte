@@ -147,7 +147,9 @@
     article { user-select: none; -webkit-user-select: none; margin-top: 14px; } article.continues { margin-top: 2px; }
     article:focus:not(:focus-visible)::before { display: none; }
     article:active:not(:has(:is(button, a, .edit):active)) { opacity: 0.72; transition: opacity 0.12s ease-out 0.08s; }
-    .table { touch-action: pan-x pan-y; } .quote { max-width: 100%; min-height: 32px; margin: -6px 0; }
+    header b { white-space: normal; overflow-wrap: anywhere; }
+    /* It goes sideways before it breaks a word. */
+    .table { touch-action: pan-x pan-y; } .table :global(*) { overflow-wrap: break-word; } .quote { max-width: 100%; min-height: 32px; margin: -6px 0; }
     .failed button, .all { min-height: 48px; margin: -8px 0; padding: 0 4px; }
   }
   /* With very large words they get the whole width, and the icon stands beside the name. */
