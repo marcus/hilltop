@@ -138,3 +138,84 @@ func TestForgettingOnEveryDevice(t *testing.T) {
 	}
 	has("")
 }
+
+// The group is on another server than Sam's account. Sam's other devices are in
+// it and in its chats all the same.
+func TestAGroupOnAnotherServer(t *testing.T) {
+	home, _ := newAccountServer(t)
+	p := newPlace(t)
+	general, all := p.meet("Robin")
+	robin := all[0]
+	mac, phone := newClientAt(t, home.URL), newClientAt(t, home.URL)
+	mac.SetName("Sam")
+	must(mac.CreateAccount(ctx, CreateAccountOptions{Username: "sam", Password: "pw", Server: home.URL, DeviceName: "Mac", KDF: &fastKDF}))
+	must(phone.SignIn(ctx, SignInOptions{Username: "sam", Password: "pw", Server: home.URL, DeviceName: "Phone"}))
+	must(mac.Join(ctx, p.invite(robin, general, "all"), "", "", ""))
+	ideas := must(robin.StartIn(ctx, general, Starting{Title: "Ideas", Unlisted: true, With: []string{"Sam"}})).ID
+	must(robin.Send(ctx, ideas, "", "one", ""))
+	syncAll(mac, phone, robin)
+	expect(t, "Sam's phone in Ideas", reads(phone, ideas), "one")
+	sound := must(phone.StartIn(ctx, general, Starting{Title: "Sound"})).ID
+	must(phone.Send(ctx, sound, "", "hum", ""))
+	must(phone.Send(ctx, ideas, "", "two", ""))
+	syncAll(mac, phone, robin)
+	expect(t, "Sam's Mac in Ideas", reads(mac, ideas), "one | two")
+	expect(t, "Sam's Mac in Sound", reads(mac, sound), "hum")
+	// A device that is taken off the account is out of all of it, and the
+	// others stay in.
+	must(mac.RemoveDevice(ctx, RemoveDeviceOptions{DeviceID: phone.Account().DeviceID, Password: "pw"}))
+	was := must(phone.Store.Chat(ideas))
+	if err := phone.call(ctx, "GET", was.Server, "/v1/chats/"+ideas+"/log?after=0", was.Credential, nil, nil); refusal(err) == "" {
+		t.Errorf("the removed phone still reads Ideas: %v", err)
+	}
+	must(mac.Send(ctx, ideas, "", "three", ""))
+	robin.Sync(ctx, "")
+	expect(t, "Robin in Ideas", reads(robin, ideas), "one | two | three")
+}
+
+// A new name reaches every chat of a group. What someone has read, looks for
+// and was sent is the same in each as in any chat.
+func TestAChatInAGroupIsLikeAnyOther(t *testing.T) {
+	p := newPlace(t)
+	p.enablePush() // devices tell each other what was read only where a phone can hear it
+	general, all := p.meet("Robin", "Sam")
+	robin, sam := all[0], all[1]
+	p.account(sam, "sam")
+	ideas := must(robin.StartIn(ctx, general, Starting{Title: "Ideas", Unlisted: true, With: []string{"Sam"}})).ID
+	path, sum := p.huge("engine.wav")
+	m := must(robin.SendFiles(ctx, ideas, "", "A hum for later", "", []string{path}))
+	must(robin.Send(ctx, ideas, "", "And a squeak", ""))
+	sam.Sync(ctx, "")
+	phone := p.signIn("sam")
+	phone.Sync(ctx, "")
+
+	found := must(sam.Search(ctx, "squeak", "", 0))
+	if len(found.Messages) != 1 || found.Messages[0].Chat != ideas || found.Messages[0].Group != "Tiny Kart" {
+		t.Errorf("found %+v", found)
+	}
+	if s := must(sam.Shared(ideas, "", "", 0, 0)); len(s.Files) != 1 {
+		t.Errorf("shared: %+v", s)
+	}
+	p.listen(robin, "")
+	files, err := sam.Fetch(ctx, ideas, m.ID, "", "", nil)
+	same(t, files, err, sum)
+
+	if v := must(phone.Chat(ideas)); v.Unread != 2 {
+		t.Errorf("the phone has %d unread", v.Unread)
+	}
+	must(sam.CatchUp(ctx, ideas, "", false, 0))
+	must(sam.PublishReadMark(ctx))
+	must(phone.SyncReadMarks(ctx))
+	if v := must(phone.Chat(ideas)); v.Unread != 0 {
+		t.Errorf("read on the Mac, and the phone has %d unread", v.Unread)
+	}
+
+	must(robin.SetName("Robin B"))
+	must(robin.SetUsualIcon("fox-2"))
+	syncAll(robin, sam)
+	for _, id := range []string{general, ideas} {
+		v := must(sam.Chat(id))
+		expect(t, "who is in "+v.Title, people(v), "Robin B, Sam")
+		expect(t, "Robin's icon in "+v.Title, v.Members[0].Icon, "fox-2")
+	}
+}
