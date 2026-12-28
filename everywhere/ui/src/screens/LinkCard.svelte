@@ -54,7 +54,8 @@
 </div>
 
 <style>
-  .card { width: 320px; max-width: 100%; overflow: hidden; border-radius: var(--row); background: var(--code); }
+  /* The next message keeps its distance, so its words don’t read as this card’s. */
+  .card { width: 320px; max-width: 100%; margin-bottom: 6px; overflow: hidden; border-radius: var(--row); background: var(--code); }
   .stage { position: relative; background: var(--control); }
   .stage button { position: relative; display: block; width: 100%; height: 100%; } iframe, video { display: block; width: 100%; height: 100%; border: 0; background: #000; }
   img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: come var(--quick) ease-out; } .tall { object-position: top; }

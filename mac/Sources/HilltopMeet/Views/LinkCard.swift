@@ -34,7 +34,7 @@ struct MessageLink: View {
         }
         .background(Color(theme.code)).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .frame(maxWidth: widest, alignment: .leading)
-        .help(preview.url).padding(.top, 4)
+        .help(preview.url).padding(.top, 4).padding(.bottom, 6)
         .modifier(OnScreen { on in
             if let file = preview.picture?.file { if on { store?.files.show(file, of: message, in: thread) } else { store?.files.hide(file, in: thread) } }
             if !on, isPlaying { store?.playing = nil }
