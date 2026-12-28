@@ -137,4 +137,4 @@ Someone who didn't build it checks each one against the last section of the desi
 
 ## Not in this plan
 
-Deleting a sent message, link previews that fetch a page, voice, themes, and anything that adds a step before talking.
+Voice, themes, and anything that adds a step before talking.

@@ -1,6 +1,6 @@
 # Hilltop everywhere else
 
-24 December 2026. Every source was read that day. **Stage 1 is done**: the maintainer tried it on an Omarchy computer and asked for everything the Mac has. **Stage 2 is out** since 0.16.1. **Stage 3 is under way**: on 25 December the maintainer asked for all of Windows, and for a way in that isn't the Microsoft Store.
+24 December 2026. Every source was read that day. **Stage 1 is done**: the maintainer tried it on an Omarchy computer and asked for everything the Mac has. **Stage 2 is out** since 0.16.1. **Stage 3 is under way**: on 25 December the maintainer asked for all of Windows, and for a way in that isn't the Microsoft Store. **Stage 4 is under way**: on 28 December they asked for [all of Android](android.md).
 
 **Recommendation: build one Wails v3 app for Omarchy, then Windows, then Android, in that order, and skip the web.** On Linux and Windows, Wails is ready and fits what we have: it is Go, so our client goes straight in. On Android, Wails gives us a window and little else a chat app needs. There, use the same screens inside a small Kotlin shell of our own, and let one test on real phones decide whether those screens are good enough. Where one isn't, we draw that screen in Compose and keep everything else. The Mac and iPhone apps stay native, come first, and are never touched or held up by any of this.
 
