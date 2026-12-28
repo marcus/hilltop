@@ -307,6 +307,9 @@ func (c *Client) StartIn(ctx context.Context, ref string, s Starting) (*ChatView
 	ch := beside(first, a, id, first.Seat, !s.Unlisted, c.now())
 	ch.Eldest, ch.Creator, ch.Place = ch.Seat, true, id
 	if err := c.Store.Update(func(tx *sql.Tx) error {
+		if err := begin(tx, ch); err != nil {
+			return err
+		}
 		if err := sit(tx, ch); err != nil {
 			return err
 		}

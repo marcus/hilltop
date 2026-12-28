@@ -517,9 +517,9 @@ func (r *roster) message(tx *sql.Tx, e entryRow) Message {
 			m.Text = label + " joined"
 		}
 	case "pause":
-		did := " resumed agents"
+		did := " let agents answer without their name"
 		if b.Action == paused {
-			did = " paused agents"
+			did = " asked agents to wait for their name"
 		}
 		m.From = r.author(e.seat, e.agent)
 		m.Text = m.From.Label + did
@@ -599,7 +599,7 @@ type CatchUp struct {
 	More     bool      `json:"more"` // there is more unread: run it again
 	ReadTo   int64     `json:"read_to"`
 	Offline  bool      `json:"offline,omitempty"`
-	// While agents are paused in the chat, only a mention wakes one.
+	// While agents wait for their name in the chat, only a mention wakes one.
 	AgentsPaused bool `json:"agents_paused,omitempty"`
 }
 

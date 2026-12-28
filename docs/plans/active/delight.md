@@ -1,6 +1,6 @@
 # Making Hilltop a delight
 
-Approved 24 December 2026. Everything here is out in 0.16.0 except editing your own message: 0.16.0 shows edits, and the release after it lets people make them.
+Approved 24 December 2026. Everything here is out in 0.16.0 except editing your own message. 0.16.0 shows edits, and the release after 0.16.3 lets people make them.
 
 The [design guide](../../../DESIGN.md) already describes the app we want. This plan closes the distance between that and the app on screen, then adds a few moments people will remember. It covers the Mac, iPhone and iPad.
 
@@ -54,7 +54,7 @@ Springs that can be interrupted, and stillness with Reduce Motion. Each one show
 - **Reacting.** The emoji travels from the picker to its place under the message, and the count rolls.
 - **Replying.** The three dots settle into the first line of the reply.
 - **Jumping.** Going to a message, from a reply or a search, tints it briefly so your eye lands on it.
-- **Small changes in place.** Pause becomes Resume, Copy becomes a check, and Send fills with blue as you start to write. Nothing changes width.
+- **Small changes in place.** Copy becomes a check, and Send fills with blue as you start to write. Nothing changes width.
 - **iPhone.** Swipe a message to the left to reply in its thread, with a light tap when it catches.
 
 ### 3. Talking about a project

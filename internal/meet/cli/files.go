@@ -41,12 +41,18 @@ func what(a *args, stdin io.Reader) (text string, files []string, id string, err
 			return "", nil, "", err
 		}
 	}
-	text = strings.Join(a.pos[2:], " ")
-	if text == "-" {
-		b, err := io.ReadAll(io.LimitReader(stdin, 1<<20))
-		return string(b), a.files, "", err
+	text, err = words(a.pos[2:], stdin)
+	return text, a.files, "", err
+}
+
+// words is a message's text as given, or from standard input when that is -.
+func words(given []string, stdin io.Reader) (string, error) {
+	text := strings.Join(given, " ")
+	if text != "-" {
+		return text, nil
 	}
-	return text, a.files, "", nil
+	b, err := io.ReadAll(io.LimitReader(stdin, 1<<20))
+	return string(b), err
 }
 
 func fetch(ctx context.Context, c *client.Client, a *args, stdout io.Writer, show func(any, func()) error) error {

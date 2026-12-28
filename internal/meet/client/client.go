@@ -127,7 +127,7 @@ type Card struct {
 	// Icons maps a member to a short icon name an app draws, such as
 	// "bird-3". The key is an agent's name, or empty for the person.
 	Icons map[string]string `json:"icons,omitempty"`
-	// Pause is whether agents are paused, for those who joined since.
+	// Pause is whether agents wait for their name, for those who joined since.
 	Pause *PauseMark `json:"pause,omitempty"`
 	// Key is what things for this seat alone are sealed to, as SeatKey makes it,
 	// and Contact is the same wherever this person is. See introduce.
@@ -481,6 +481,9 @@ func (c *Client) Start(ctx context.Context, title, name, icon, server string) (*
 		Credential: cryptokit.Token(), Title: title, Person: name, Icon: icon, Creator: true, Eldest: seat, State: Active, Created: c.now(), SeatVer: -1}
 	err = c.Store.Update(func(tx *sql.Tx) error {
 		if err := insertChat(tx, ch); err != nil {
+			return err
+		}
+		if err := begin(tx, ch); err != nil {
 			return err
 		}
 		if err := saveOwnCard(tx, ch); err != nil {
@@ -1122,6 +1125,9 @@ func (c *Client) SendFiles(ctx context.Context, ref, as, text, reply string, pat
 	return c.SendWith(ctx, ref, as, text, Extra{Reply: reply, Files: paths})
 }
 
+// maxText is how many bytes of words one message can have.
+const maxText = 512 << 10
+
 // Extra is what a message can have besides its words.
 type Extra struct {
 	ID         string   // optional 16-byte hex message ID chosen by the caller. Repeating it sends nothing twice
@@ -1146,7 +1152,7 @@ func (c *Client) SendWith(ctx context.Context, ref, as, text string, x Extra) (*
 	} else if strings.TrimSpace(text) == "" {
 		return nil, fail("empty", "There is nothing to send.")
 	}
-	if len(text) > 512<<10 {
+	if len(text) > maxText {
 		return nil, fail("too_long", "This message is longer than 512 KB. Send it in parts.")
 	}
 	if reply != "" {
@@ -1649,7 +1655,7 @@ type WakeView struct {
 	Agent       string `json:"agent,omitempty"`
 	Mode        string `json:"mode"`
 	SnoozeUntil int64  `json:"snooze_until,omitempty"`
-	// While agents are paused in the chat, only a mention wakes one.
+	// While agents wait for their name in the chat, only a mention wakes one.
 	AgentsPaused bool `json:"agents_paused,omitempty"`
 }
 

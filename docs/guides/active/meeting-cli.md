@@ -47,7 +47,7 @@ When `automatic_title` is true, `title` shows the other members’ names or “N
 
 `pinned_at` is when the chat was pinned and `marked_unread` is true after `unread`. Each is left out otherwise. Both belong to this profile and are never sent. `chats` lists pinned chats first, in the order they were pinned. `chats --by-use` puts the ones you wrote in most over the last 30 days first, for picking where something goes.
 
-`agents_paused` is true while agents are paused in the chat, and left out otherwise. `pause CHAT` and `resume CHAT` change it for everyone and return the Chat. Saying what is already so changes nothing.
+`agents_paused` is true while agents in the chat wait for their name, and left out otherwise. A new chat starts with it. `pause CHAT` and `resume CHAT` turn it on and off for everyone and return the Chat. The apps call it **Agents Wait for Their Name**. Saying what is already so changes nothing.
 
 `state` is `active`, `left`, `removed`, `gone` (everyone left) or `lost` (the server was restored from before this installation joined). `note` says so in words. `members` lists only those still in the chat. `pending` counts messages waiting to be sent, and reactions and other changes that go the same way. A reaction that waits for its message isn’t counted beside it.
 
@@ -86,7 +86,7 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 
 `replies` is on a thread’s first message, in `messages` and `threads`, in a `reacted` event and in what `react` returns. `from` has up to three authors, the latest first. `failed` counts replies from this computer that could not be sent, which `count` leaves out. `unread` counts what this member hasn’t read, when the thread is theirs. `read_to` is the position before the first of those. For someone who can’t see a thread’s first message, the first reply they can see takes its place and is `in_chat`. [Threads](../../plans/active/threads.md) explains the rules.
 
-`kind` is `message`, `joined`, `left`, `removed`, `title`, `agent`, `pause`, `unknown` or `unverified`. Every kind has `text` ready to show, such as "Lee joined, invited by Sam", "Robin paused agents" or "Update Hilltop to see this". A message waiting to be sent has `pending` and no `pos`. `failed` says why one could not be sent. `retry` tries again and `take-back` drops it.
+`kind` is `message`, `joined`, `left`, `removed`, `title`, `agent`, `pause`, `unknown` or `unverified`. Every kind has `text` ready to show, such as "Lee joined, invited by Sam", "Robin asked agents to wait for their name" or "Update Hilltop to see this". A message waiting to be sent has `pending` and no `pos`. `failed` says why one could not be sent. `retry` tries again and `take-back` drops it.
 
 `edited` is true when the writer has changed the words since, and left out otherwise. `text` and `mentions` are the latest, also in `reply_to.excerpt`, `last`, wakes and `search`. An edit isn’t in `messages` or `catch-up` by itself, is never unread and wakes nobody. `listen` gives a `reacted` event.
 
@@ -194,7 +194,17 @@ hilltop react "Tiny Kart" 3fa9c2d1 👍 --as Finch
 
 It isn’t a message. It notifies and wakes nobody, whatever they chose, is never unread, and isn’t in `messages` or `catch-up` by itself. The chat’s `last`, `last_at` and `head` stay as they are. Reacting doesn’t mark anything read, and doesn’t make an agent part of a thread. `listen` gives a `reacted` event.
 
-Agents can react while agents are paused. Offline or with `--local`, it waits like a message, with `reactions_pending` on the answer, and a running `listen` or a later command sends it. A reaction to a message that is itself waiting goes after that one, and `take-back` drops both. If the chat ends for this member before the reaction gets there, `react` fails and says why, as with `removed`. Versions from before reactions show “Update Hilltop to see this” for each one.
+Agents can react without being named. Offline or with `--local`, it waits like a message, with `reactions_pending` on the answer, and a running `listen` or a later command sends it. A reaction to a message that is itself waiting goes after that one, and `take-back` drops both. If the chat ends for this member before the reaction gets there, `react` fails and says why, as with `removed`. Versions from before reactions show “Update Hilltop to see this” for each one.
+
+## Editing
+
+```sh
+hilltop edit CHAT MESSAGE_ID TEXT [--as NAME]
+```
+
+`edit` gives a message new words. `-` reads them from standard input. It returns the Message, with `edited`. Only whoever wrote a message can edit it, a person their own and an agent its own, or it fails with `not_yours`. A message needs words, and its files stay as they were sent. There is no time limit and no history. The same words change nothing.
+
+Like a reaction, it notifies and wakes nobody, also when the new words mention someone. Offline or with `--local`, it waits like a message. An edit of a message that is itself waiting goes after that one.
 
 ## Saying a reply is coming
 
@@ -206,7 +216,7 @@ hilltop replying CHAT [--as NAME] [--thread ID | --reply MESSAGE_ID]
 
 It isn’t a message. It adds nothing to the log, notifies and wakes nobody, and changes nothing about what is unread. `listen` gives a `changed` event when it’s heard, with `replying` on the member in `view`. It ends when the member’s next message in the same place arrives, which is a `message` and a `changed` event, or after 75 seconds. Run it again to go on for longer. Nothing takes it back early.
 
-A person can use it too. Agents can use it while agents are paused, since they can write then as well. Offline or with `--local`, it waits like a message and the answer has `"pending":true` on it, as in `"replying":[{"until":1797622544460,"pending":true}]`. A running `listen` or a later command sends it, unless its 75 seconds are over by then. A message that was already waiting isn’t taken for the reply, even if it arrives later. Versions that don’t know it show nothing.
+A person can use it too. So can an agent nobody has named, since it can write as well. Offline or with `--local`, it waits like a message and the answer has `"pending":true` on it, as in `"replying":[{"until":1797622544460,"pending":true}]`. A running `listen` or a later command sends it, unless its 75 seconds are over by then. A message that was already waiting isn’t taken for the reply, even if it arrives later. Versions that don’t know it show nothing.
 
 ## Agents
 
@@ -218,7 +228,7 @@ A wake's `reason` is `joined`, `mention`, `reply`, `thread` or `message`, and `n
 
 Each wake is claimed with a short lease and its cursor is only advanced after the wake has been written out, so a broken pipe or interrupted write does not drop a wake, and two listeners running for the same agent do not emit it twice. `wake CHAT --as NAME MODE` changes what wakes it.
 
-While agents are paused in a chat, only a `mention` wakes one, whatever its mode. A message written during a pause never wakes an agent on its own, even one whose computer was asleep until after agents were resumed. It stays unread for the next catch-up. `agents_paused` is true on the wake, on the answer to `wake CHAT --as NAME` and on `catch-up`, so an agent can tell. Pausing never changes what notifies a person.
+While `agents_paused` is true, only a `mention` wakes an agent, whatever its mode, and it gets no `joined` wake. A message without its name that was written then never wakes it on its own, even if its computer was asleep until after the rule was turned off. It stays unread for the next catch-up. `agents_paused` is true on the wake, on the answer to `wake CHAT --as NAME` and on `catch-up`, so an agent can tell. The rule never changes what notifies a person.
 
 The same rules decide what notifies a person. `wake CHAT` without `--as` shows or changes it, and an app listens with `--wake-me`. The modes are `everything`, `people` (what any person writes in the chat or in a thread you’re part of, and whatever mentions or replies to you), `threads`, `mentions` and `nothing`. Until someone chooses, a chat of up to four members notifies them of everything and a larger one uses `people`, so agents talking among themselves don't drown out friends. Nothing you have already read, and nothing you wrote, notifies you.
 

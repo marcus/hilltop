@@ -3,6 +3,7 @@ package client
 import (
 	"bytes"
 	"database/sql"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -21,10 +22,71 @@ func lines(c *Client, chat string) string {
 	return strings.Join(out, " | ")
 }
 
+// A new chat starts with agents waiting for their name, and says nothing about
+// it. Nobody has to have been there from the start to know.
+func TestANewChatWaitsForNames(t *testing.T) {
+	p := newPlace(t)
+	robin, sam, rover := p.person("Robin"), p.person("Sam"), p.person("")
+	// Whoever starts it may have a clock that is ahead of everyone's.
+	robin.Now = func() time.Time { return time.Now().Add(2 * time.Minute) }
+	v := must(robin.Start(ctx, "Tiny Kart", "", "", ""))
+	chat := v.ID
+	if !v.AgentsPaused || lines(robin, chat) != "" {
+		t.Fatalf("a new chat: %+v", v)
+	}
+	must(robin.Bring(ctx, chat, "Finch", ""))
+	for i := range 6 {
+		must(robin.Send(ctx, chat, "", fmt.Sprintf("Lap %d", i+1), ""))
+	}
+	link := p.invite(robin, chat, "all")
+	if v := must(sam.Join(ctx, link, "", "", "")); !v.AgentsPaused {
+		t.Fatal("Sam was not told")
+	}
+	must(rover.Join(ctx, p.invite(sam, chat, "all"), "", "Rover", ""))
+	must(rover.Wake(chat, "", "everything", 0))
+	finch, wakes := p.listen(p.process(p.dirs[robin], ""), "Finch"), p.listen(rover, "Rover")
+	none := func(why string) {
+		t.Helper()
+		for _, l := range []*listener{finch, wakes} {
+			if w := l.next(700 * time.Millisecond); w != nil {
+				t.Fatalf("%s woke %s: %s %q", why, w.Agent, w.Reason, texts(w.Messages))
+			}
+		}
+	}
+	none("joining")
+	theirs := must(rover.Send(ctx, chat, "", "Build 48 passed.", ""))
+	must(sam.Send(ctx, chat, "", "Good. What changed?", theirs.ID))
+	none("a reply in its own thread")
+
+	must(sam.Send(ctx, chat, "", "@Rover any laps left?", ""))
+	w := wakes.next(4 * time.Second)
+	if w == nil || w.Reason != "mention" || texts(w.Messages) != "@Rover any laps left?" || texts(w.Context) != "Lap 3 | Lap 4 | Lap 5 | Lap 6 | Build 48 passed." {
+		t.Fatalf("called by name: %+v", w)
+	}
+
+	// Turning it off is a change like any other, and outranks how it began for
+	// someone who only has the cards to go by.
+	if v := must(sam.Pause(ctx, chat, "", false)); v.AgentsPaused || lines(sam, chat) != "Sam let agents answer without their name" {
+		t.Fatalf("turned off: %v, %q", v.AgentsPaused, lines(sam, chat))
+	}
+	lee := p.person("Lee")
+	if v := must(lee.Join(ctx, p.invite(sam, chat, "now"), "", "", "")); v.AgentsPaused {
+		t.Fatal("Lee was told that agents still wait")
+	}
+	must(sam.Send(ctx, chat, "", "Anyone up for a race?", ""))
+	if w := wakes.next(4 * time.Second); w == nil || texts(w.Messages) != "Anyone up for a race?" {
+		t.Fatalf("after turning it off: %+v", w)
+	}
+}
+
+// began is the line in the chats here that begin with the rule turned off.
+const began = "Robin let agents answer without their name | "
+
 func TestPausedAgentsWakeOnlyForTheirName(t *testing.T) {
 	p := newPlace(t)
 	robin := p.person("Robin")
 	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(robin.Pause(ctx, chat, "", false)) // agents wake as they each choose
 	sam := p.person("Sam")
 	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
 	must(sam.Bring(ctx, chat, "Wren", ""))
@@ -57,7 +119,7 @@ func TestPausedAgentsWakeOnlyForTheirName(t *testing.T) {
 	must(robin.Send(ctx, chat, "", "This one was good though", answer.ID))
 	none("a message and a reply while paused")
 	gets(me, "message", "Off topic: lunch? | This one was good though", true)
-	if !must(sam.Chat(chat)).AgentsPaused || lines(sam, chat) != "Robin paused agents" {
+	if !must(sam.Chat(chat)).AgentsPaused || lines(sam, chat) != "Robin asked agents to wait for their name" {
 		t.Fatalf("Sam sees %q", lines(sam, chat))
 	}
 
@@ -86,7 +148,7 @@ func TestPausedAgentsWakeOnlyForTheirName(t *testing.T) {
 	if up := must(sam.CatchUp(ctx, chat, "Wren", false, 0)); up.AgentsPaused || texts(up.Messages) != "Tacos it is. | Back to the kart." {
 		t.Fatalf("Wren catches up after: %+v", up)
 	}
-	if got := lines(robin, chat); got != "Robin paused agents | Sam resumed agents" {
+	if got := lines(robin, chat); got != began+"Robin asked agents to wait for their name | Sam let agents answer without their name" {
 		t.Fatalf("lines: %q", got)
 	}
 }
@@ -97,6 +159,7 @@ func TestAPauseSleptThroughStillCounts(t *testing.T) {
 	p := newPlace(t)
 	robin, rover := p.person("Robin"), p.person("")
 	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(robin.Pause(ctx, chat, "", false)) // agents wake as they each choose
 	must(rover.Join(ctx, p.invite(robin, chat, "now"), "", "Rover", ""))
 	must(rover.Wake(chat, "", "everything", 0))
 	l := p.listen(rover, "Rover")
@@ -120,6 +183,7 @@ func TestNewcomersKnowAgentsArePaused(t *testing.T) {
 	p := newPlace(t)
 	robin, sam, rover, lee := p.person("Robin"), p.person("Sam"), p.person(""), p.person("Lee")
 	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(robin.Pause(ctx, chat, "", false)) // agents wake as they each choose
 	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
 	first, second := p.invite(robin, chat, "now"), p.invite(sam, chat, "now") // from before the pause
 	must(robin.Pause(ctx, chat, "", true))
@@ -129,9 +193,6 @@ func TestNewcomersKnowAgentsArePaused(t *testing.T) {
 	}
 	must(rover.Wake(chat, "", "everything", 0))
 	l := p.listen(rover, "Rover")
-	if w := l.next(3 * time.Second); w == nil || w.Reason != "joined" || !w.AgentsPaused {
-		t.Fatalf("joining: %+v", w)
-	}
 	must(robin.Send(ctx, chat, "", "Just us for a moment", ""))
 	if w := l.next(700 * time.Millisecond); w != nil {
 		t.Fatalf("woken while paused: %+v", w)
@@ -164,6 +225,7 @@ func TestNewcomersAreNotMisledByAClock(t *testing.T) {
 	robin, sam, rover := p.person("Robin"), p.person("Sam"), p.person("")
 	robin.Now = func() time.Time { return time.Now().Add(2 * time.Minute) }
 	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(robin.Pause(ctx, chat, "", false)) // agents wake as they each choose
 	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
 	must(robin.Pause(ctx, chat, "", true))
 	must(sam.Pause(ctx, chat, "", false))
@@ -195,6 +257,7 @@ func TestAnOldPauseDoesNotOutliveARestore(t *testing.T) {
 	p := newPlace(t)
 	robin, rover := p.person("Robin"), p.person("")
 	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(robin.Pause(ctx, chat, "", false)) // agents wake as they each choose
 	var snap bytes.Buffer
 	if err := server.Snapshot(p.dir, &snap); err != nil {
 		t.Fatal(err)
@@ -214,7 +277,7 @@ func TestAnOldPauseDoesNotOutliveARestore(t *testing.T) {
 	}
 	must(robin.Pause(ctx, chat, "", false))
 	rover.Sync(ctx, chat)
-	if v := must(rover.Join(ctx, p.invite(robin, chat, "now"), "", "Rover", "")); v.AgentsPaused || lines(rover, chat) != "Robin paused agents" {
+	if v := must(rover.Join(ctx, p.invite(robin, chat, "now"), "", "Rover", "")); v.AgentsPaused || lines(rover, chat) != "Robin asked agents to wait for their name" {
 		t.Fatalf("Rover is back: paused %v, %q", v.AgentsPaused, lines(rover, chat))
 	}
 }
@@ -223,6 +286,7 @@ func TestPausingOfflineAndAtOnce(t *testing.T) {
 	p := newPlace(t)
 	robin, sam := p.person("Robin"), p.person("Sam")
 	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(robin.Pause(ctx, chat, "", false)) // agents wake as they each choose
 	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
 	p.down.Store(true)
 	if v := must(robin.Pause(ctx, chat, "", true)); !v.AgentsPaused || !v.Offline {
@@ -237,7 +301,7 @@ func TestPausingOfflineAndAtOnce(t *testing.T) {
 	}
 	// Whichever reached the chat last holds, for both of them.
 	a, b := must(robin.Chat(chat)), must(sam.Chat(chat))
-	if a.AgentsPaused || b.AgentsPaused || lines(robin, chat) != "Robin paused agents | Sam paused agents | Sam resumed agents" {
+	if a.AgentsPaused || b.AgentsPaused || lines(robin, chat) != began+"Robin asked agents to wait for their name | Sam asked agents to wait for their name | Sam let agents answer without their name" {
 		t.Fatalf("Robin %v, Sam %v, %q", a.AgentsPaused, b.AgentsPaused, lines(robin, chat))
 	}
 }
@@ -249,6 +313,7 @@ func TestAnUpdateOpensWhatItNowKnows(t *testing.T) {
 	p := newPlace(t)
 	robin := p.person("Robin")
 	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(robin.Pause(ctx, chat, "", false)) // agents wake as they each choose
 	must(robin.Pause(ctx, chat, "", true))
 	older := p.process(p.dirs[robin], "")
 	store := func() {
@@ -264,17 +329,66 @@ func TestAnUpdateOpensWhatItNowKnows(t *testing.T) {
 		t.Fatal("the older version is not imitated")
 	}
 	updated := p.process(p.dirs[robin], "")
-	if !must(updated.Chat(chat)).AgentsPaused || lines(updated, chat) != "Robin paused agents" {
+	if !must(updated.Chat(chat)).AgentsPaused || lines(updated, chat) != began+"Robin asked agents to wait for their name" {
 		t.Fatalf("after the update: %q", lines(updated, chat))
 	}
 
 	p.listen(updated, "")
 	store()
 	for range 250 {
-		if must(updated.Chat(chat)).AgentsPaused && lines(updated, chat) == "Robin paused agents" {
+		if must(updated.Chat(chat)).AgentsPaused && lines(updated, chat) == began+"Robin asked agents to wait for their name" {
 			return
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatalf("beside an older version: %q", lines(updated, chat))
+}
+
+// Whoever hears of a pause only from a card passes it on as well, without doing
+// anything else first. Everyone who saw it happen may be gone by the time the
+// next one joins.
+func TestAPauseIsPassedOnFromCardToCard(t *testing.T) {
+	p := newPlace(t)
+	robin, sam, lee := p.person("Robin"), p.person("Sam"), p.person("Lee")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(robin.Pause(ctx, chat, "", false))
+	first := p.invite(robin, chat, "now")
+	must(robin.Pause(ctx, chat, "", true))
+	if v := must(sam.Join(ctx, first, "", "", "")); !v.AgentsPaused || lines(sam, chat) != "" {
+		t.Fatalf("Sam was not told: %+v", v)
+	}
+	second := p.invite(sam, chat, "now")
+	must(robin.Leave(ctx, chat))
+	if v := must(lee.Join(ctx, second, "", "Juniper", "")); !v.AgentsPaused {
+		t.Fatal("Lee's agent was not told")
+	}
+	before := must(sam.Chat(chat)).Changed
+	for range 3 {
+		sam.Sync(ctx, chat)
+		lee.Sync(ctx, chat)
+	}
+	settled := must(sam.Chat(chat)).Changed
+	sam.Sync(ctx, chat)
+	if now := must(sam.Chat(chat)).Changed; now != settled {
+		t.Fatalf("passing it on never ends: %d, %d, %d", before, settled, now)
+	}
+}
+
+// With only its starter there, a chat's one card says that agents wait. Another
+// device of theirs may change its icon before it has read that card.
+func TestAnotherDeviceKeepsHowTheChatBegan(t *testing.T) {
+	p := newPlace(t)
+	robin, sam := p.person("Robin"), p.person("Sam")
+	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	phone := p.person("Robin")
+	must(phone.Join(ctx, must(robin.DeviceLink(ctx, chat)).URL, "", "", ""))
+	phone.Store.Update(func(tx *sql.Tx) error {
+		tx.Exec(`UPDATE members SET card='{"person":"Robin"}'`)
+		_, err := tx.Exec(`UPDATE chats SET seat_ver=-1`)
+		return err
+	})
+	must(phone.SetIcon(ctx, chat, "", "bird-5"))
+	if v := must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", "")); !v.AgentsPaused || v.Members[0].Icon != "bird-5" {
+		t.Fatalf("Sam joins: %+v", v)
+	}
 }

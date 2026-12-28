@@ -55,7 +55,7 @@ import SwiftUI
     try await shoot(MainWindow(store: laps), "message-formatted-300", to: out, size: NSSize(width: 908, height: 680))
 }
 
-/// Files waiting and agents paused, with Chat Info or a thread open, in the sizes that leave the least room.
+/// Files waiting and agents that answer by themselves, with Chat Info or a thread open, in the sizes that leave the least room.
 @MainActor private func everything(to out: URL, _ smallest: NSSize) async throws {
     let art = FileManager.default.temporaryDirectory.appendingPathComponent("hilltop-proof-writing-\(ProcessInfo.processInfo.processIdentifier)")
     try FileManager.default.createDirectory(at: art, withIntermediateDirectories: true)
@@ -65,7 +65,7 @@ import SwiftUI
     try Data("Raise the grip to 0.7\n".utf8).write(to: notes)
 
     let s = await store(Sample.source())
-    s.setPaused("kart", true)
+    s.setPaused("kart", false)
     try await Task.sleep(for: .milliseconds(100))
     await s.load()
     for thread in [nil, "k1"] { s.attach([.file(corner.url), .file(night.url), .file(notes)], in: thread) }

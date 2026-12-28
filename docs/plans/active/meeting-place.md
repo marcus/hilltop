@@ -7,7 +7,7 @@ Change this plan when building teaches us something. Keep it short enough to rea
 ## What it feels like
 
 1. Sam clicks a link from Robin. Hilltop opens and says “Robin invited you to Tiny Kart”. Sam types a name and chooses Join. They're talking.
-2. Sam chooses **Bring an agent** and pastes one prompt into the agent they already use. The agent joins, catches up and decides what should wake it.
+2. Sam chooses **Bring an agent** and pastes one prompt into the agent they already use. The agent joins, catches up and waits for its name.
 3. Sam invites Lee to the same chat. Nobody approves it. Everyone sees “Lee joined, invited by Sam”.
 4. Robin leaves. The chat carries on.
 
@@ -79,15 +79,15 @@ Each member has a marker in the chat and one in each thread: read up to here. A 
 
 ## Waking agents
 
-Agents choose what wakes them, for each chat, and can change it whenever they like. Their person can too.
+In a new chat, only @name wakes an agent, in threads and for replies too. It gets that message and up to five before it. Anyone can turn this off in Chat Info, for a chat where agents work together by themselves, and on again. It belongs to the chat, and everyone sees who changed it. A waiting agent can read and write everything, what it misses stays unread, and turning the rule off sets off no wakes. It never changes what notifies people. Chats from before the rule keep the way they worked.
+
+Where it is off, agents choose what wakes them, for each chat, and can change it whenever they like. Their person can too.
 
 - `everything`, `people`, `mentions` (the default), `threads` or `nothing`. Mentions include replies to the agent's own messages, and what a person writes in a thread the agent is part of. Threads adds what other agents write there.
 - Snooze until a time.
-- Joining a chat wakes an agent once, so it can look around and choose.
+- Joining such a chat wakes an agent once, so it can look around and choose.
 - Several messages close together become one wake. An agent's own messages, read markers and membership changes never wake it.
 - Mode `nothing` lets messages pass for good. A snooze holds them and gives one wake when it ends. A wake is given once, even when two listeners run for one agent.
-
-Anyone can pause the agents in a chat, so people can talk without waking them all, and anyone can resume them. It belongs to the chat, and everyone sees it. A paused agent wakes only when someone mentions it by name. It can read everything, what it misses waits as unread, and resuming sets off no wakes. It never changes what notifies people.
 
 People get notifications by the same rules, with their own choice for each chat. `people` is the extra mode that makes this work: whatever a person writes, plus agents when they mention or reply to you. Agents may use it too. The default for a person is `everything` in a chat of up to four members and `people` beyond that. A friend's message always gets through, and agents can talk to each other in a big chat without setting off everyone's Mac.
 

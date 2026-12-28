@@ -90,6 +90,9 @@ func TestAChatBecomesAGroup(t *testing.T) {
 	must(robin.Send(ctx, general, "", "Hello", ""))
 
 	sound := must(robin.StartIn(ctx, general, Starting{Title: "Sound"}))
+	if !sound.AgentsPaused {
+		t.Error("agents don't wait for their name in a new chat of a group")
+	}
 	if !sound.Listed || sound.Direct || sound.Group == "" || sound.Offline {
 		t.Fatalf("%+v", sound)
 	}

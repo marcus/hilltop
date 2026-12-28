@@ -16,12 +16,14 @@ struct Composer: View {
     @State private var dismissed: String?
     @State private var writing = Writing()
 
-    private var text: Binding<String> { Binding { store.keep.drafts[place] ?? "" } set: { store.keep.drafts[place] = $0.isEmpty ? nil : $0 } }
+    private var text: Binding<String> { Binding { store.keep.drafts[place] ?? "" } set: { store.write($0, in: place) } }
     private var place: String { ChatStore.place(chat.id, thread) }
-    private var isEmpty: Bool { text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && store.waiting(in: place).isEmpty && (store.files.adding[place] ?? 0) == 0 }
+    private var isEmpty: Bool { store.isBlank(in: place) }
+    /// Its words have a box of their own, which has the keyboard then.
+    private var isEditing: Bool { store.keep.edits[place].map { edit in store.messages[place]?.contains { $0.id == edit.message } == true } ?? false }
     private var label: String { thread == nil ? "Message" : "Reply" }
     /// The thread's message box has the keyboard while it is open.
-    private var focus: AnyHashable? { store.browsing || store.viewing != nil || store.marking != nil || store.thread != thread ? nil : AnyHashable([place, "\(store.asked)", "\(store.waiting(in: place).count)"]) }
+    private var focus: AnyHashable? { store.browsing || store.viewing != nil || store.marking != nil || store.thread != thread || isEditing ? nil : AnyHashable([place, "\(store.asked)", "\(store.waiting(in: place).count)"]) }
 
     private var names: [Member] {
         guard let mention, mention != dismissed else { return [] }
@@ -57,12 +59,12 @@ struct Composer: View {
                     AttachButton(store: store, place: place)
                     FormatBar(writing: writing)
                     Spacer(minLength: 0)
-                    if chat.canPauseAgents, thread == nil { AgentButton(store: store, chat: chat) }
+                    if chat.canHushAgents, thread == nil { HushAgents(store: store, chat: chat) }
                     send.padding(.leading, 4)
                 }
                 .padding(.horizontal, 8).padding(.bottom, 8)
             }
-            .modifier(ComposerSurface(paused: chat.agentsPaused == true))
+            .modifier(ComposerSurface())
             if thread != nil { AlsoToChat(store: store, place: place) }
         }
         .padding(.horizontal, thread == nil ? Metrics.side : Metrics.threadSide).padding(.top, 8).padding(.bottom, thread == nil ? 16 : 12)
@@ -90,7 +92,7 @@ struct Composer: View {
 
     private func key(_ key: ComposerText.MenuKey) -> Bool {
         let names = names
-        guard !names.isEmpty else { return false }
+        guard !names.isEmpty else { return key == .up && isEmpty && !writing.inBlock && store.editLast(in: thread) }
         switch key {
         case .up: choice = (choice - 1 + names.count) % names.count
         case .down: choice = (choice + 1) % names.count

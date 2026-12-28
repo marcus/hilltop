@@ -2,7 +2,6 @@ package client
 
 import (
 	"bytes"
-	"database/sql"
 	"fmt"
 	"strings"
 	"testing"
@@ -11,19 +10,8 @@ import (
 	"github.com/marcus/hilltop/internal/meet/server"
 )
 
-// edit changes the words of a message, as the next version will offer. Nothing
-// but these tests can.
-func edit(c *Client, chat, as, id, text string) {
-	ch := must(c.Store.Chat(chat))
-	if err := c.Store.Update(func(tx *sql.Tx) error {
-		mentions, _ := c.mentions(tx, ch, text)
-		_, err := c.post(tx, ch, Body{Kind: "edit", Agent: as, ReplyTo: id, Text: text, Mentions: mentions})
-		return err
-	}); err != nil {
-		panic(err)
-	}
-	c.Sync(ctx, chat)
-}
+// edit changes the words of a message.
+func edit(c *Client, chat, as, id, text string) { must(c.Edit(ctx, chat, as, id, text)) }
 
 func says(t *testing.T, c *Client, chat, id, want string) {
 	t.Helper()
@@ -86,10 +74,22 @@ func TestOnlyTheWritersEditsCount(t *testing.T) {
 	robins := must(robin.Send(ctx, chat, "", "Robin's", ""))
 	sams := must(sam.Send(ctx, chat, "", "Sam's", ""))
 	finchs := must(sam.Send(ctx, chat, "Finch", "Finch's", ""))
-	edit(sam, chat, "", robins.ID, "changed")
-	edit(sam, chat, "Finch", sams.ID, "changed")
-	edit(sam, chat, "", finchs.ID, "changed")
-	edit(robin, chat, "", finchs.ID, "changed")
+	for _, x := range []struct {
+		c      *Client
+		as, id string
+	}{{sam, "", robins.ID}, {sam, "Finch", sams.ID}, {sam, "", finchs.ID}, {robin, "", finchs.ID}} {
+		if _, err := x.c.Edit(ctx, chat, x.as, x.id, "changed"); code(err) != "not_yours" {
+			t.Fatalf("editing someone else's: %v", err)
+		}
+		// A version that asks nobody.
+		p.forge(x.c, chat, Body{Kind: "edit", Agent: x.as, ReplyTo: x.id, Text: "changed"})
+	}
+	if _, err := sam.Edit(ctx, chat, "", sams.ID, " \n"); code(err) != "empty" {
+		t.Fatalf("editing the words away: %v", err)
+	}
+	if m := must(sam.Edit(ctx, chat, "", sams.ID, "Sam's")); m.Edited {
+		t.Fatal("the same words count as an edit")
+	}
 	for _, b := range []any{Body{Kind: "edit", ReplyTo: sams.ID, Text: " \n"}, map[string]any{"kind": "edit", "reply_to": sams.ID}, map[string]any{"kind": "edit"}} {
 		p.forge(sam, chat, b)
 	}
@@ -149,6 +149,7 @@ func TestAnEditWakesNobody(t *testing.T) {
 	p := pushPlace(t)
 	robin, sam := p.person("Robin"), p.person("Sam")
 	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(robin.Pause(ctx, chat, "", false)) // agents wake as they each choose
 	must(sam.Join(ctx, p.invite(robin, chat, "all"), "", "", ""))
 	must(robin.Bring(ctx, chat, "Juniper", ""))
 	must(robin.RegisterPush(ctx, phoneToken, "production"))

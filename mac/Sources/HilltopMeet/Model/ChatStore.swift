@@ -121,7 +121,7 @@ public final class ChatStore {
     /// The thread it went wrong in, if it did.
     public internal(set) var problemThread: Message.ID?
     /// Goes up each time a thread is asked for, so that its message box takes the keyboard even if it was open already.
-    public private(set) var asked = 0
+    public internal(set) var asked = 0
     /// The thread you chose to reply in. On an iPhone only that one opens with the keyboard up, since you may be there to read.
     @ObservationIgnored var replying: Message.ID?
     /// The window is in front, so what is on screen is being read.
@@ -313,7 +313,7 @@ public final class ChatStore {
         switch event {
         case .ready: await load()
         case .message(let m):
-            insert(m); settle(m)
+            insert(m); settle(m); answeredInThread(m)
         case .reacted(let m):
             if m.id == reactingTo { reactingTo = nil }
             replace(m)
@@ -389,7 +389,7 @@ public final class ChatStore {
         removalNotice = notice
         profile = Profile(name: "", server: profile.server)
         keep.selection = nil
-        keep.drafts = [:]
+        keep.drafts = [:]; keep.named = [:]; keep.edits = [:]
         keep.answers = []
         keep.files = [:]
         keep.threads = [:]
@@ -595,7 +595,7 @@ public final class ChatStore {
             }
         } while reloadAgain.contains(place)
         reloading.remove(place); returning.remove(place)
-        if entering == place { entering = nil }
+        if entering == place { entering = nil; putName(in: place) }
         if place == selection { setLine(in: place); markMissed(); markRead() } else if place == openPlace { markMissedReplies(); markThreadRead() }
         if thread == nil { await refreshThreads(id) }
     }
@@ -723,13 +723,14 @@ public final class ChatStore {
     }
 
     /// Opens a thread beside the chat, with its message box ready.
-    public func openThread(_ id: Message.ID) {
+    public func openThread(_ id: Message.ID) { openThread(id, answering: nil) }
+    func openThread(_ id: Message.ID, answering: Author?) {
         guard let chat = selection else { return }
         browsing = false; showsInfo = false; problem = nil
         asked += 1
-        guard keep.threads[chat] != id else { return }
+        guard keep.threads[chat] != id else { return putName(in: Self.place(chat, id), answering: answering) }
         keep.threads[chat] = id
-        enter()
+        enter(answering: answering)
     }
     public func closeThread() {
         guard let chat = selection, keep.threads[chat] != nil else { return }
@@ -746,12 +747,13 @@ public final class ChatStore {
     func closePanel() { closeThread(); showsInfo = false }
 
     /// A thread you open starts at its newest reply. One that comes back with its chat is where you left it.
-    private func enter(again: Bool = false) {
+    private func enter(again: Bool = false, answering: Author? = nil) {
         guard let place = openPlace, let chat = selection else { return }
         if !again { readingAt[place] = nil; forgetPart(place) }
         newFrom[place] = nil; entering = place; choosing = nil
         // The message you point at is there at once.
         if messages[place] == nil, let first = messages[chat]?.first(where: { $0.id == thread }) { messages[place] = [first] }
+        forgetName(in: place); putName(in: place, answering: answering)
         Task { await reload(place) }
     }
 
@@ -881,7 +883,7 @@ public final class ChatStore {
         await files.copying[place]?.value
         guard files.refused[place] == refused, await finishMarks(in: place), marking?.place != place else { return }
         let draft = keep.drafts[place] ?? "", list = keep.lists[place], carried = waiting(in: place), text = NumberedList.sent(draft, at: list), also = thread != nil && keep.alsoToChat.contains(place)
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !carried.isEmpty else { return }
+        guard !isBlank(in: place) else { return }
         problem = nil
         // On screen at once. The command may be waiting on a slow connection.
         let quoted = thread == nil ? nil : messages[place]?.first, places = also ? [place, chat.id] : [place]
@@ -897,7 +899,7 @@ public final class ChatStore {
         }
         if selection == chat.id { arrival = Arrival(id: id, at: .now, from: carried.isEmpty ? .box(place) : .someone); lastDelivery = .now }
         sends[place, default: 0] += 1
-        keep.drafts[place] = nil; keep.files[place] = nil; keep.alsoToChat.remove(place)
+        keep.drafts[place] = nil; keep.named[place] = nil; keep.files[place] = nil; keep.alsoToChat.remove(place)
         do {
             let sent = carried.isEmpty ? try await source.send(text, to: chat.id, replyingTo: thread, alsoToChat: also, id: id)
                 : try await source.send(text, files: carried.map(self.place), to: chat.id, replyingTo: thread, alsoToChat: also, id: id)
@@ -1122,7 +1124,7 @@ public final class ChatStore {
             member.isMyAgent ? try await source.dismiss(agent: member.agent ?? member.name, from: chat.id) : try await source.remove(seat: member.seat, from: chat.id)
         }
     }
-    /// The open chat just took the place of one that was deleted. The second press of a double-click on Delete Chat isn't meant for Pause Agents or Send.
+    /// The open chat just took the place of one that was deleted. The second press of a double-click on Delete Chat isn't meant for what is beside Send, or Send itself.
     private(set) var tookPlace = false
     /// Deletes the open chat, or another one in the list without going to it.
     public func forget(_ id: Chat.ID? = nil) async {
@@ -1130,7 +1132,7 @@ public final class ChatStore {
         do {
             try await source.forget(chat.id)
             chats.removeAll { $0.id == chat.id }; drop(chat.id)
-            for place in keep.drafts.keys where Self.parts(place).chat == chat.id { keep.drafts[place] = nil; keep.alsoToChat.remove(place) }
+            for place in Set(keep.drafts.keys).union(keep.named.keys).union(keep.edits.keys) where Self.parts(place).chat == chat.id { keep.drafts[place] = nil; keep.named[place] = nil; keep.edits[place] = nil; keep.alsoToChat.remove(place) }
             for place in keep.files.keys where Self.parts(place).chat == chat.id { drop(waiting(in: place)); keep.files[place] = nil }
             keep.threads[chat.id] = nil; keep.replies[chat.id] = nil; keep.nameDrafts[chat.id] = nil
             // You may have gone to another chat meanwhile.

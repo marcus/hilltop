@@ -110,11 +110,17 @@ import SwiftUI
             try await set.film(name, to: out, [0, 40, 90, 140, 190, 260, 340, 600], over: popover) { s.react("🎉", to: last, from: set.flight(to: last.id, from: at)) }
         }
     }
-    if wants("pause") {
+    if wants("hush") {
+        let set = try await Stage(), s = set.store
+        s.setPaused("kart", false); try await Task.sleep(for: .milliseconds(200)); await s.load(); try await set.settle()
+        try await set.film("hush", to: out, times) { set.click(590, 478) }
+    }
+    if wants("edit") {
         let set = try await Stage(), s = set.store
         try await set.settle()
-        try await set.film("pause", to: out, times) { set.click(590, 478) }
-        _ = s
+        try await set.film("edit", to: out, times) { s.editLast() }
+        s.keep.edits["kart"]?.text = "The second one. @Wren, can you update the tuning?"; try await set.settle()
+        try await set.film("edit-save", to: out, times) { s.saveEdit(in: "kart") }
     }
     if wants("copy") {
         // Not the clipboard of whoever is at this Mac.

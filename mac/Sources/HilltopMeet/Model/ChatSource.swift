@@ -25,12 +25,14 @@ public protocol ChatSource: FileSource {
     func answer(_ answer: Answer) async throws -> Message
     /// Puts an emoji on a message as you, or takes yours off. It gives back the whole message as it is then.
     func react(_ emoji: String, to message: Message.ID, in chat: Chat.ID, remove: Bool) async throws -> Message
+    /// New words for a message of yours. It gives back the whole message, as a reaction does.
+    func edit(_ text: String, message: Message.ID, in chat: Chat.ID) async throws -> Message
     /// Up to a position, as messages are seen in the chat. Nil is everything, threads included, and takes an unread mark away too.
     func read(_ chat: Chat.ID, to position: Int64?) async throws -> Chat
     func read(thread: Message.ID, in chat: Chat.ID, to position: Int64) async throws -> Chat
     func markUnread(_ chat: Chat.ID) async throws -> Chat
     func pin(_ chat: Chat.ID, _ on: Bool) async throws -> Chat
-    /// Pauses agents for everyone in the chat, or resumes them.
+    /// Has agents wait for their name, for everyone in the chat, or not.
     func pause(_ chat: Chat.ID, _ on: Bool) async throws -> Chat
 
     func start(_ title: String, name: String, icon: String) async throws -> Chat
