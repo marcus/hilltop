@@ -108,6 +108,10 @@ const (
 	// Request body limit for vault writes and account creation (base64 expands
 	// a 2 MiB vault to ~2.7 MiB in JSON).
 	AccountRequestBytes = 4 << 20
+	// Usernames one account asks for in an hour, to look for them or to invite.
+	// Trying names to see who is there, or pestering people. An invitation from
+	// an app takes two or three, so inviting a whole team at once is fine.
+	UsernamesPerHour = 120
 	// Active (non-revoked) devices per account.
 	MaxDevicesPerAccount = 64
 	// QR pairing sessions expire quickly.

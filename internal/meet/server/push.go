@@ -13,7 +13,8 @@ import (
 
 // chat_push is where one device hears about one chat. device_id is empty for a
 // seat without an account. device_push is where an account device hears that
-// its person read something elsewhere, and read_marks is what each one said.
+// its person read something elsewhere, and with a tag, that someone invited them.
+// read_marks is what each one said.
 const pushSchema = `
 CREATE TABLE IF NOT EXISTS chat_push(chat TEXT NOT NULL, seat TEXT NOT NULL, device_id TEXT NOT NULL DEFAULT '', token TEXT NOT NULL, environment TEXT NOT NULL,
   tag TEXT NOT NULL, snooze_until INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, PRIMARY KEY(chat, seat, device_id));
@@ -42,8 +43,9 @@ type PushStore interface {
 	ForgetPushToken(token, environment string, until int64) error
 }
 
-// PushTarget is one push for one device. Without a Chat it is a background
-// push, saying that the device's person read something elsewhere.
+// PushTarget is one push for one device. Without a Chat it is about the account:
+// with a Tag someone invited its person, and without one it is a background
+// push, saying that they read something elsewhere.
 type PushTarget struct {
 	Chat, Seat, DeviceID    string
 	Token, Environment, Tag string
@@ -114,7 +116,7 @@ func pushTargets(tx *sql.Tx, q string, args ...any) (out []PushTarget, err error
 func (d *DB) PutDevicePush(bearer string, r proto.PutDevicePush, now int64) error {
 	token, okToken := proto.PushToken(r.Token)
 	env, okEnv := proto.PushEnvironment(r.Environment)
-	if !okToken || !okEnv {
+	if !okToken || !okEnv || r.Tag != "" && !proto.ValidPushTag(r.Tag) {
 		return refuse(proto.ErrBadRequest)
 	}
 	return d.tx(func(tx *sql.Tx) error {
@@ -123,7 +125,7 @@ func (d *DB) PutDevicePush(bearer string, r proto.PutDevicePush, now int64) erro
 			return err
 		}
 		touchDevice(tx, dev, now)
-		_, err = tx.Exec(`INSERT OR REPLACE INTO device_push(device_id,account_id,token,environment,updated_at) VALUES(?,?,?,?,?)`, dev.id, dev.accountID, token, env, now)
+		_, err = tx.Exec(`INSERT OR REPLACE INTO device_push(device_id,account_id,token,environment,updated_at,tag) VALUES(?,?,?,?,?,?)`, dev.id, dev.accountID, token, env, now, r.Tag)
 		return err
 	})
 }
@@ -194,7 +196,7 @@ func (d *DB) ReadMarks(bearer string, now int64) (res proto.ReadMarksResponse, e
 
 func (d *DB) PushWanted(t PushTarget, now int64) (yes bool) {
 	if t.Chat == "" {
-		d.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM device_push WHERE device_id=? AND token=? AND environment=?)`, t.DeviceID, t.Token, t.Environment).Scan(&yes)
+		d.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM device_push WHERE device_id=?1 AND token=?2 AND environment=?3 AND (?4='' OR tag=?4))`, t.DeviceID, t.Token, t.Environment, t.Tag).Scan(&yes)
 		return
 	}
 	d.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM chat_push WHERE chat=? AND seat=? AND device_id=? AND token=? AND environment=? AND tag=? AND (snooze_until<=? OR ?))`,
@@ -320,7 +322,7 @@ func (p *PushDispatcher) deliver(key pushKey) {
 	if !p.store.PushWanted(t, started) {
 		return
 	}
-	push := Push{Token: t.Token, Environment: t.Environment, Tag: t.Tag, Background: t.Chat == ""}
+	push := Push{Token: t.Token, Environment: t.Environment, Tag: t.Tag, Background: t.Chat == "" && t.Tag == ""}
 	switch d := p.apns.Send(p.ctx, push); d.Outcome {
 	case PushDead:
 		if err := p.store.ForgetPushToken(t.Token, t.Environment, started); err != nil {

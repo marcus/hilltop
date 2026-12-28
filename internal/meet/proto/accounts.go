@@ -27,10 +27,12 @@ const (
 
 // AccountChange reports account-level changes on /v1/stream.
 type AccountChange struct {
-	VaultVer   int64  `json:"vault_ver,omitempty"`
-	DevicesRev int64  `json:"devices_rev,omitempty"`
-	Pairing    string `json:"pairing,omitempty"` // pairing ID that received a request
-	Gone       string `json:"gone,omitempty"`    // device_removed or not_found
+	VaultVer   int64 `json:"vault_ver,omitempty"`
+	DevicesRev int64 `json:"devices_rev,omitempty"`
+	// InvitationsRev is InvitationsResponse.Rev. A server from before has none.
+	InvitationsRev int64  `json:"invitations_rev,omitempty"`
+	Pairing        string `json:"pairing,omitempty"` // pairing ID that received a request
+	Gone           string `json:"gone,omitempty"`    // device_removed or not_found
 }
 
 // PutSeatResponse returns the seat's new optimistic concurrency version.
@@ -48,6 +50,8 @@ type CreateAccountRequest struct {
 	Vault           []byte `json:"vault,omitempty"`
 	DeviceName      []byte `json:"device_name,omitempty"`
 	DeviceKind      string `json:"device_kind,omitempty"`
+	// Contact is the public contact key, which opens the account to invitations.
+	Contact []byte `json:"contact,omitempty"`
 }
 
 // LoginParamsResponse gives the salt and Argon2id params needed to stretch a

@@ -95,7 +95,7 @@ The person then signs in from their own device at the public address and changes
 
 ## What it holds
 
-The database holds sealed messages, sealed names, hashed credentials, and optional accounts with their active devices, password verifiers, sealed vaults, and short-lived QR pairing and email verification records. It holds no chat keys and no plaintext passwords. Unless a person opts in to email recovery, it holds no plaintext vault keys either; when they verify a recovery email, it stores a recovery copy of their vault key so a 6-digit email code can restore their chats. Whoever has it learns which seats share a chat, which chats make up a group, which of those are open, which devices and chats belong to an account, any verified recovery emails, sizes and times, and nothing that was said. All account, device, and recovery state lives in the same single `server.db` snapshot. Restores clear all pending email codes and reset tokens along with pairing sessions. They also clear read marks, which devices send again.
+The database holds sealed messages, sealed names, hashed credentials, and optional accounts with their active devices, password verifiers, sealed vaults, and short-lived QR pairing and email verification records. It holds no chat keys and no plaintext passwords. Unless a person opts in to email recovery, it holds no plaintext vault keys either; when they verify a recovery email, it stores a recovery copy of their vault key so a 6-digit email code can restore their chats. Whoever has it learns which seats share a chat, which of them are only an agent's and whose, which chats make up a group, which of those are open, which devices and chats belong to an account, any verified recovery emails, sizes and times, and nothing that was said. All account, device, and recovery state lives in the same single `server.db` snapshot. Restores clear all pending email codes and reset tokens along with pairing sessions. They also clear read marks, which devices send again.
 
 ## Email recovery (optional)
 
@@ -201,6 +201,7 @@ Know these limits:
 - Until the first app that saw a removal reconnects, the restored server does not know about it, and a removed seat that kept its credential could read and post in that chat, or in all the chats of a group. The removal is replayed before any later message, so nothing said after the removal is exposed. Anyone the removed person let in meanwhile goes with them. This window is the price of hourly snapshots. Shorter intervals shrink the chance, and continuous replication of the database would close it.
 - A member who left after the snapshot and whose app never runs again is shown as a member until another app that saw them leave reconnects.
 - Messages that no surviving app holds are gone.
+- An invitation that someone ignored after the snapshot is forgotten, so that group can invite them again. If they turned invitations off after it, they are open to them until one of their devices connects and turns them off again.
 - Files are not in the snapshot. Whoever opened one still has it. Anyone else is told to ask the sender for it again.
 
 [Rehearse a restore](server-backups.md#rehearse) before relying on it.

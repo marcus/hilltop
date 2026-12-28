@@ -26,7 +26,7 @@ func readJSONStdin(stdin io.Reader, dst any, what string) error {
 	return nil
 }
 
-func accountCommand(ctx context.Context, c *client.Client, a *args, stdin io.Reader, stdout io.Writer, show func(any, func()) error) error {
+func accountCommand(ctx context.Context, c *client.Client, a *args, as string, stdin io.Reader, stdout io.Writer, show func(any, func()) error) error {
 	if len(a.pos) == 1 || a.pos[1] == "status" {
 		v := c.Account()
 		return show(v, func() {
@@ -39,6 +39,7 @@ func accountCommand(ctx context.Context, c *client.Client, a *args, stdin io.Rea
 				line += " (" + one(v.DeviceName) + ")"
 			}
 			fmt.Fprintln(stdout, line+".")
+			invitationsLine(stdout, v)
 			if v.PendingRotations > 0 {
 				fmt.Fprintf(stdout, "%d third-party chat(s) waiting to rotate credentials.\n", v.PendingRotations)
 			}
@@ -70,7 +71,7 @@ func accountCommand(ctx context.Context, c *client.Client, a *args, stdin io.Rea
 		})
 	}
 	if a.pos[1] != "create" {
-		return usage("Usage: account [status | create [--username NAME] [--device NAME] [--kind KIND] [--server URL] --from-json | delete [--from-json | --password-stdin]].")
+		return usage("Usage: account [status | create [--username NAME] [--device NAME] [--kind KIND] [--server URL] --from-json | delete [--from-json | --password-stdin] | invitations on|off].")
 	}
 	var in struct {
 		Username   string `json:"username"`
@@ -114,12 +115,16 @@ func accountCommand(ctx context.Context, c *client.Client, a *args, stdin io.Rea
 		Server:     in.Server,
 		DeviceName: in.DeviceName,
 		DeviceKind: in.DeviceKind,
+		ForAgent:   as != "",
 	})
 	if err != nil {
 		return err
 	}
 	return show(v, func() {
 		fmt.Fprintf(stdout, "Created account %s on %s.\n", one(v.Username), one(v.HomeServer))
+		if v.OpenToInvitations != nil && *v.OpenToInvitations {
+			fmt.Fprintln(stdout, "People who know that username can invite you. Turn that off with `account invitations off`.")
+		}
 	})
 }
 

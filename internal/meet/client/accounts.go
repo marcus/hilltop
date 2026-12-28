@@ -64,6 +64,11 @@ type AccountState struct {
 	PendingRotations []VaultPendingRotation   `json:"pending_rotations,omitempty"`
 	UnclaimedChats   map[string]bool          `json:"unclaimed_chats,omitempty"`
 	TwoSeats         map[string]bool          `json:"two_seats,omitempty"` // chats with one seat here and another in the vault, until oneSeat is through
+
+	// What the home server last said about invitations by username.
+	InvitationsRev    int64 `json:"invitations_rev,omitempty"`
+	OpenToInvitations bool  `json:"open_to_invitations,omitempty"`
+	AskInvitations    bool  `json:"ask_invitations,omitempty"`
 }
 
 func (acc *AccountState) isDirty() bool {
@@ -89,6 +94,12 @@ type AccountView struct {
 	VaultVer         int64  `json:"vault_ver,omitempty"`
 	DevicesRev       int64  `json:"devices_rev,omitempty"`
 	PendingRotations int    `json:"pending_rotations,omitempty"`
+	// OpenToInvitations is whether others can invite this account by username,
+	// and left out on a server that doesn't know invitations.
+	// AskInvitations is true until its person has chosen, for an account made
+	// before that could be done.
+	OpenToInvitations *bool `json:"open_to_invitations,omitempty"`
+	AskInvitations    bool  `json:"ask_invitations,omitempty"`
 }
 
 // CreateAccountOptions configures account creation on a home server.
@@ -98,6 +109,7 @@ type CreateAccountOptions struct {
 	Server     string
 	DeviceName string
 	DeviceKind string
+	ForAgent   bool                 // an agent makes it, so nobody can invite it by username
 	KDF        *cryptokit.KDFParams // optional override (tests); nil uses cryptokit.DefaultKDF
 }
 
@@ -228,7 +240,7 @@ func (acc *AccountState) view() AccountView {
 	if acc == nil || acc.AccountID == "" {
 		return AccountView{}
 	}
-	return AccountView{
+	v := AccountView{
 		SignedIn:         true,
 		AccountID:        acc.AccountID,
 		Username:         acc.Username,
@@ -239,7 +251,12 @@ func (acc *AccountState) view() AccountView {
 		VaultVer:         acc.VaultVer,
 		DevicesRev:       acc.DevicesRev,
 		PendingRotations: len(acc.PendingRotations),
+		AskInvitations:   acc.AskInvitations,
 	}
+	if acc.InvitationsRev > 0 {
+		v.OpenToInvitations = &acc.OpenToInvitations
+	}
+	return v
 }
 
 func loadAccountTx(tx *sql.Tx) (*AccountState, error) {
@@ -452,7 +469,7 @@ func (c *Client) wipeLocal(pendingRev *PendingRevocation) error {
 		}
 		for _, q := range []string{
 			// The phone's push address stays, for whoever starts or signs in next.
-			`DELETE FROM config WHERE key IN ('account','name','icon','` + contactConfig + `','` + pushDeviceConfig + `','` + readGenConfig + `','` + readSentConfig + `')`,
+			`DELETE FROM config WHERE key IN ('account','name','icon','` + contactConfig + `','` + invitationsConfig + `','` + pushDeviceTagConfig + `','` + pushDeviceConfig + `','` + readGenConfig + `','` + readSentConfig + `')`,
 			`DELETE FROM config WHERE key LIKE 'join:%'`,
 			`DELETE FROM config WHERE key LIKE 'pairing:%'`,
 		} {
@@ -700,8 +717,16 @@ func (c *Client) CreateAccount(ctx context.Context, opts CreateAccountOptions) (
 		return nil, err
 	}
 
+	var contact []byte // opens it to invitations, which are for people
+	if !opts.ForAgent && !c.onlyAgents() {
+		if contact, err = cryptokit.Public(proto.ContactKey(vaultKey)); err != nil {
+			return nil, err
+		}
+	}
+
 	var auth proto.AccountAuthResponse
 	err = c.call(ctx, "POST", homeServer, "/v1/accounts", "", proto.CreateAccountRequest{
+		Contact:         contact,
 		Username:        username,
 		Salt:            salt,
 		KDF:             kdf.Encode(),
@@ -783,6 +808,7 @@ func (c *Client) CreateAccount(ctx context.Context, opts CreateAccountOptions) (
 		return nil, accountRefusal(err)
 	}
 	c.reconcilePush(ctx, "", nil)
+	c.fetchInvitations(ctx) // a listener asks again if this gets no answer
 	v := c.Account()
 	return &v, nil
 }
@@ -996,6 +1022,7 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 	_, _ = c.pushVault(ctx)
 
 	c.Sync(ctx, "")
+	c.fetchInvitations(ctx)
 	res.Account = c.Account()
 	return res, nil
 }
@@ -1103,7 +1130,7 @@ func (c *Client) oneSeat(ctx context.Context, acc *AccountState, lc *chatRow, va
 		for id := range moved {
 			_ = c.syncChat(ctx, id, -1)
 		}
-		if there.alive && !c.endSeatDirect(ctx, acc, rc.Server, rc.ID, rc.Seat, rc.SeatPrivate, rc.Credential) {
+		if there.alive && !c.endSeatDirect(ctx, acc, rc.Server, rc.ID, rc.Seat, rc.SeatPrivate, rc.Credential, lc.Seat) {
 			return false
 		}
 		return c.Store.Update(func(tx *sql.Tx) error {
@@ -1138,7 +1165,7 @@ func (c *Client) oneSeat(ctx context.Context, acc *AccountState, lc *chatRow, va
 		}
 		return rows.Err()
 	})
-	if here.alive && !c.endSeatDirect(ctx, acc, lc.Server, lc.ID, lc.Seat, lc.SeatPrivate, lc.Credential) {
+	if here.alive && !c.endSeatDirect(ctx, acc, lc.Server, lc.ID, lc.Seat, lc.SeatPrivate, lc.Credential, rc.Seat) {
 		return false
 	}
 	var folders []string
@@ -1244,14 +1271,15 @@ func (c *Client) claimSeat(ctx context.Context, ch *chatRow, acc *AccountState) 
 	return err
 }
 
-// endSeatDirect ends a seat and reports whether the server has heard of it.
-func (c *Client) endSeatDirect(ctx context.Context, acc *AccountState, server, chatID, seatID string, seatPriv []byte, cred string) bool {
+// endSeatDirect gives up a seat whose person goes on in another one, and reports
+// whether the server has heard of it.
+func (c *Client) endSeatDirect(ctx context.Context, acc *AccountState, server, chatID, seatID string, seatPriv []byte, cred, goesOn string) bool {
 	sig, err := proto.SignEnd(seatPriv, chatID, seatID, seatID)
 	if err != nil {
 		return true
 	}
 	end := func(bearer string) error {
-		return c.call(ctx, "POST", server, "/v1/chats/"+chatID+"/seats/"+seatID+"/end", bearer, proto.EndRequest{Sig: sig}, nil)
+		return c.call(ctx, "POST", server, "/v1/chats/"+chatID+"/seats/"+seatID+"/end", bearer, proto.EndRequest{Sig: sig, GoesOn: goesOn}, nil)
 	}
 	if acc != nil && acc.HomeServer == server {
 		_, devID, sec, _ := proto.ParseBearer(acc.DeviceToken)

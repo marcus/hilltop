@@ -28,10 +28,11 @@ type PutChatPush struct {
 }
 
 // PutDevicePush sets where the calling account device hears that its person
-// has read something on another one.
+// has read something on another one, and with a Tag, that someone invited them.
 type PutDevicePush struct {
 	Token       string `json:"token"`
 	Environment string `json:"environment"`
+	Tag         string `json:"tag,omitempty"`
 }
 
 // PushResponse says whether this server can send to that environment.

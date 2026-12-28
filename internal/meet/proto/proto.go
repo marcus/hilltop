@@ -65,6 +65,11 @@ type Entry struct {
 	// and Since is part of it. An ending names the place it ends.
 	Since int64  `json:"since,omitempty"`
 	Place string `json:"place,omitempty"`
+	// Deletes are the posts this one deletes. Those have no body.
+	Deletes []string `json:"deletes,omitempty"`
+	// After is, when an agent's seat ends with its human's, that seat. Nobody
+	// signs such an ending. The one it came after is signed.
+	After string `json:"after,omitempty"`
 }
 
 type Seat struct {
@@ -115,6 +120,7 @@ type JoinRequest struct {
 	Seat           string `json:"seat"`
 	CredentialHash string `json:"credential_hash"`
 	Card           Sealed `json:"card"`
+	Agent          bool   `json:"agent,omitempty"` // only agents sit there, and they belong to whoever made the link
 }
 type JoinResponse struct {
 	Chat      string `json:"chat"`
@@ -131,6 +137,9 @@ type PostRequest struct {
 	// Silent sends no push for this post. Open streams still hear of it. A server
 	// from before this ignores it.
 	Silent bool `json:"silent,omitempty"`
+	// Deletes are the IDs of earlier posts of this seat, whose bodies and files
+	// go. They stay in the log without them.
+	Deletes []string `json:"deletes,omitempty"`
 }
 type PostResponse struct {
 	Pos int64 `json:"pos"`
@@ -166,10 +175,14 @@ type StateResponse struct {
 	Places []Entry `json:"places,omitempty"`
 	// Chats is, for the first chat of a group, as in ChatChange.
 	Chats int64 `json:"chats,omitempty"`
+	// Agent is what the server has been told of the caller's seat, as in
+	// JoinRequest. A server from before that leaves it out.
+	Agent *bool `json:"agent,omitempty"`
 }
 
 type PutSeat struct {
 	Card   *Sealed `json:"card,omitempty"`
+	Agent  *bool   `json:"agent,omitempty"`
 	Marker *Sealed `json:"marker,omitempty"`
 	On     *int64  `json:"on,omitempty"`
 }
@@ -178,6 +191,9 @@ type PutSeat struct {
 type EndRequest struct {
 	Sig   []byte `json:"sig"`
 	Place string `json:"place,omitempty"` // in a chat of a group, where Sig is by SignEndPlace
+	// GoesOn is another seat of the same person, who gives up this one and stays.
+	// Their agents are that seat's from now on.
+	GoesOn string `json:"goes_on,omitempty"`
 }
 
 // ReplayRequest gives back entries a restored server has forgotten.

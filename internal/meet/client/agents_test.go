@@ -1,0 +1,324 @@
+package client
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+)
+
+// who lists the members of a chat who are in it, with what is known of agents.
+func who(c *Client, chat string) string {
+	var out []string
+	for _, m := range must(c.Members(chat)) {
+		if m.State != "in" {
+			continue
+		}
+		s := m.Name
+		if m.Waiting {
+			s += " waits"
+		}
+		if m.Listening != nil {
+			s += fmt.Sprintf(" listening=%v", *m.Listening)
+		}
+		out = append(out, s)
+	}
+	return strings.Join(out, ", ")
+}
+
+// ending is the last of what a chat shows, lines and all.
+func ending(c *Client, chat string, n int) string {
+	var out []string
+	for _, m := range must(c.Messages(chat, 0, n, "")) {
+		out = append(out, m.Text)
+	}
+	return strings.Join(out, " | ")
+}
+
+func listed(c *Client) string {
+	var out []string
+	for _, a := range must(c.Agents()) {
+		out = append(out, fmt.Sprintf("%s on %q here=%v in %d", a.Name, a.Device, a.Here, len(a.Chats)))
+	}
+	return strings.Join(out, ", ")
+}
+
+// Wren and Finch each have a computer of their own. Sam invited Wren, who
+// invited Finch, and also Lee, who is a person and nobody's.
+func TestAnAgentLeavesWithItsHuman(t *testing.T) {
+	p := newPlace(t)
+	chat, all := p.meet("Robin", "Sam")
+	robin, sam := all[0], all[1]
+	wren, finch, lee := p.person(""), p.person(""), p.person("Lee")
+	undo := through(wren, func(r *http.Request, next func() (*http.Response, error)) (*http.Response, error) {
+		if strings.HasSuffix(r.URL.Path, "/join") { // as an older version joins
+			b, _ := io.ReadAll(r.Body)
+			b = bytes.Replace(b, []byte(`,"agent":true`), nil, 1)
+			r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(b)), int64(len(b))
+		}
+		return next()
+	})
+	must(wren.Join(ctx, p.invite(sam, chat, "all"), "", "Wren", ""))
+	undo()
+	must(finch.Join(ctx, p.invite(wren, chat, "all"), "", "Finch", ""))
+	must(lee.Join(ctx, p.invite(wren, chat, "all"), "", "", ""))
+	syncAll(all...)
+	if got := p.rows(`SELECT agent FROM seats ORDER BY joined`); strings.Join(got, "") != "00110" {
+		t.Fatalf("the server knows of agents: %v", got)
+	}
+
+	kart := must(robin.StartIn(ctx, chat, Starting{Title: "Paint", Unlisted: true, With: []string{"Sam", "Wren", "Finch"}})).ID
+	sound := must(robin.StartIn(ctx, chat, Starting{Title: "Sound", With: []string{"Wren"}})).ID
+	expect(t, "Paint at first", who(robin, kart), "Robin, Sam, Wren waits, Finch waits")
+	syncAll(robin, sam, wren, finch)
+	expect(t, "Paint", who(robin, kart), "Robin, Sam, Wren, Finch")
+	must(sam.Leave(ctx, kart))
+	syncAll(robin, wren, finch)
+	expect(t, "Paint without Sam", who(robin, kart), "Robin")
+	expect(t, "how it reads", ending(robin, kart, 3), "Sam left | Wren (Sam's agent) left | Finch (Sam's agent) left")
+	expect(t, "Wren has", reads(wren, kart), LeftIt)
+	expect(t, "Tiny Kart", who(robin, chat), "Robin, Sam, Wren, Finch, Lee")
+
+	// Wren goes alone, and Finch is still Sam's.
+	must(wren.Leave(ctx, groupID(chat)))
+	expect(t, "without Wren", names(robin, chat), "Robin, Sam, Finch, Lee")
+	old := p.snapshot()
+	must(sam.Leave(ctx, groupID(chat)))
+	expect(t, "without Sam", names(robin, chat), "Robin, Lee")
+	expect(t, "Sound", names(robin, sound), "Robin")
+	finch.Sync(ctx, "")
+	expect(t, "Finch has", reads(finch, chat), LeftIt)
+
+	// A restored server hears of both again.
+	p.restore(old)
+	expect(t, "after a restore", names(robin, chat), "Robin, Lee")
+	if got := p.rows(`SELECT state FROM seats WHERE chat=? ORDER BY joined`, chat); strings.Join(got, " ") != "in left left left in" {
+		t.Fatalf("seats: %v", got)
+	}
+}
+
+// Signing in gives up one of two seats of the same person, who stays, and so do
+// their agents.
+func TestAgentsStayWhenTheirHumanSignsIn(t *testing.T) {
+	for _, first := range []string{"Mac", "Laptop"} {
+		t.Run(first+" first", func(t *testing.T) {
+			p := newPlace(t)
+			chat, all := p.meet("Robin")
+			mac, laptop, wren := p.person("Sam"), p.person("Sam"), p.person("")
+			seats := []*Client{mac, laptop}
+			if first == "Laptop" {
+				seats = []*Client{laptop, mac}
+			}
+			for _, c := range seats {
+				must(c.Join(ctx, p.invite(all[0], chat, "all"), "", "", ""))
+			}
+			must(wren.Join(ctx, p.invite(seats[1], chat, "all"), "", "Wren", "")) // of the seat given up
+			p.account(mac, "sam")
+			must(laptop.SignIn(ctx, SignInOptions{Username: "sam", Password: "pw", Server: p.url, DeviceName: "Laptop"}))
+			expect(t, "still there", names(all[0], chat), "Robin, Sam, Wren")
+			mac.Sync(ctx, "")
+			must(mac.Leave(ctx, chat))
+			expect(t, "gone", names(all[0], chat), "Robin")
+		})
+	}
+}
+
+// Robin adds Scout while Sam's computer is off.
+func TestAddAnAgentWhoseComputerIsOff(t *testing.T) {
+	p := newPlace(t)
+	chat, all := p.meet("Robin", "Sam", "Lee")
+	robin, sam, lee := all[0], all[1], all[2]
+	must(sam.Bring(ctx, chat, "Scout", "comet-1"))
+	must(sam.Bring(ctx, chat, "Pip", ""))
+	syncAll(all...)
+
+	paint := must(robin.StartIn(ctx, chat, Starting{Title: "Paint", Unlisted: true})).ID
+	if _, err := robin.Add(ctx, paint, []string{"Scout"}, false); code(err) != "needs_human" {
+		t.Fatalf("without Sam: %v", err)
+	}
+	must(robin.Add(ctx, paint, []string{"Scout", "Sam", "Lee"}, false))
+	must(robin.Add(ctx, paint, []string{"Scout"}, false)) // once is enough
+	must(robin.Send(ctx, paint, "", "Hello all", ""))
+	must(robin.Send(ctx, paint, "", "@Scout which red?", ""))
+	lee.Sync(ctx, "")
+	for _, c := range []*Client{robin, lee} {
+		expect(t, "Paint", who(c, paint), "Robin, Sam, Scout waits, Lee")
+	}
+	expect(t, "how it reads", ending(robin, paint, 3), "Robin added Scout (Sam's agent) | Hello all | @Scout which red?")
+
+	l := p.listen(sam, "Scout")
+	if w := l.next(5 * time.Second); w == nil || w.Reason != "mention" || texts(w.Messages) != "@Scout which red?" {
+		t.Fatalf("Scout woke for %+v", w)
+	}
+	eventually(t, "Scout is there", func() bool { robin.Sync(ctx, ""); return who(robin, paint) == "Robin, Sam, Scout, Lee" })
+	if m := must(robin.Members(paint))[2]; m.Icon != "comet-1" {
+		t.Errorf("Scout has %q", m.Icon)
+	}
+	if w := l.next(time.Second); w != nil {
+		t.Fatalf("Scout woke again for %+v", w)
+	}
+
+	// Sam takes Scout out, and out it stays.
+	must(sam.Dismiss(ctx, paint, "Scout"))
+	syncAll(all...)
+	expect(t, "without Scout", who(robin, paint), "Robin, Sam, Lee")
+	must(robin.Add(ctx, paint, []string{"Pip"}, false))
+	must(sam.Dismiss(ctx, chat, "Pip")) // out of the group, so out of what it was added to
+	syncAll(all...)
+	expect(t, "without Pip", who(robin, paint), "Robin, Sam, Lee")
+	expect(t, "Tiny Kart", who(robin, chat), "Robin, Sam, Scout, Lee")
+}
+
+// Sam has a Scout on the Mac and another on the phone, and brings each from
+// the other.
+func TestBringAnAgentFromAnotherDevice(t *testing.T) {
+	p := newPlace(t)
+	mac := p.person("Sam")
+	p.account(mac, "sam")
+	phone := p.signIn("sam")
+	first := must(mac.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(mac.Bring(ctx, first, "Scout", "comet-1"))
+	other := must(phone.Start(ctx, "Maps", "", "", "")).ID
+	must(phone.Bring(ctx, other, "Scout", ""))
+	must(phone.Bring(ctx, other, "Pip", ""))
+	syncAll(mac, phone)
+	expect(t, "on the Mac", listed(mac), `Scout on "Mac" here=true in 1, Pip on "Phone" here=false in 1, Scout on "Phone" here=false in 1`)
+
+	empty := must(phone.Start(ctx, "Paint", "", "", "")).ID
+	if _, err := phone.BringMine(ctx, empty, "scout"); code(err) != "ambiguous" {
+		t.Fatalf("two Scouts: %v", err)
+	}
+	if _, err := phone.BringMine(ctx, empty, "Wren"); code(err) != "no_agent" {
+		t.Fatalf("no Wren: %v", err)
+	}
+	var id string
+	for _, a := range must(phone.Agents()) {
+		if a.Name == "Scout" && !a.Here {
+			id = a.ID
+		}
+	}
+	must(phone.BringMine(ctx, empty, id))
+	must(phone.BringMine(ctx, empty, "Pip"))
+	must(phone.Send(ctx, empty, "", "@Scout are you up?", ""))
+	expect(t, "before the Mac is on", who(phone, empty), "Sam, Pip, Scout waits")
+	if m := must(phone.Members(empty))[2]; m.DeviceName != "Mac" || m.Icon != "comet-1" || !m.Mine {
+		t.Errorf("Scout is %+v", m)
+	}
+
+	// The Scout that lives here isn't the one that was asked.
+	here := p.listen(phone, "Scout")
+	there := p.listen(mac, "Scout")
+	if w := there.next(5 * time.Second); w == nil || w.Chat != empty || texts(w.Messages) != "@Scout are you up?" {
+		t.Fatalf("the Mac's Scout woke for %+v", w)
+	}
+	eventually(t, "Scout is there", func() bool {
+		phone.Sync(ctx, "")
+		return strings.Contains(listed(phone), `Scout on "Mac" here=false in 2`)
+	})
+	must(phone.Send(ctx, empty, "", "@Scout and now?", ""))
+	if w := there.next(5 * time.Second); w == nil {
+		t.Fatal("the Mac's Scout slept on")
+	}
+	if w := here.next(time.Second); w != nil {
+		t.Fatalf("the phone's Scout woke for %+v", w)
+	}
+
+	// Into a chat of a group is into the group.
+	sound := must(phone.StartIn(ctx, other, Starting{Title: "Sound"})).ID
+	must(phone.BringMine(ctx, sound, "Pip"))
+	if _, err := phone.BringMine(ctx, sound, id); code(err) != "name_taken" {
+		t.Fatalf("two Scouts in one chat: %v", err)
+	}
+	must(mac.Bring(ctx, first, "Finch", ""))
+	phone.Sync(ctx, "")
+	must(phone.BringMine(ctx, sound, "Finch"))
+	mac.Sync(ctx, "")
+	syncAll(phone, mac)
+	for _, chat := range []string{other, sound} {
+		if got := who(phone, chat); !strings.Contains(got, "Finch") || strings.Contains(got, "waits") {
+			t.Errorf("Finch isn't there: %s", got)
+		}
+	}
+}
+
+// Signing out and in again makes this computer a new device, and Scout still
+// lives on it.
+func TestAnAgentLivesWhereItListens(t *testing.T) {
+	p := newPlace(t)
+	mac := p.person("Sam")
+	p.account(mac, "sam")
+	phone := p.signIn("sam")
+	chat := must(mac.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(mac.Bring(ctx, chat, "Scout", ""))
+	phone.Sync(ctx, "")
+	must(mac.SignOut(ctx))
+	must(mac.SignIn(ctx, SignInOptions{Username: "sam", Password: "pw", Server: p.url, DeviceName: "Mac"}))
+	expect(t, "at first", listed(mac), `Scout on "Mac" here=false in 1`)
+	p.listen(mac, "Scout")
+	expect(t, "listening", listed(mac), `Scout on "Mac" here=true in 1`)
+	other := must(phone.Start(ctx, "Maps", "", "", "")).ID
+	eventually(t, "Scout comes", func() bool {
+		phone.Sync(ctx, "")
+		phone.BringMine(ctx, other, "Scout")
+		return who(phone, other) == "Sam, Scout"
+	})
+}
+
+func TestWhetherSomethingListens(t *testing.T) {
+	p := newPlace(t)
+	chat, all := p.meet("Robin", "Sam")
+	robin, sam := all[0], all[1]
+	must(sam.Bring(ctx, chat, "Scout", ""))
+	robin.Sync(ctx, "")
+	app := p.process(sam.Store.Dir(), "")
+	seen := make(chan string, 64)
+	lctx, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		app.Listen(lctx, ListenOptions{}, func(e Event) error {
+			if e.Type == "changed" {
+				seen <- who(app, chat)
+			}
+			return nil
+		})
+	}()
+	defer func() { stop(); <-done }()
+	tells := func(want string) {
+		t.Helper()
+		for {
+			select {
+			case got := <-seen:
+				if got == want {
+					return
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatalf("the app never heard %q, and now it is %q", want, who(app, chat))
+			}
+		}
+	}
+	expect(t, "before anything listens", who(app, chat), "Robin, Sam, Scout")
+	time.Sleep(200 * time.Millisecond)
+	l := p.listen(sam, "scout")
+	expect(t, "listening", who(app, chat), "Robin, Sam, Scout listening=true")
+	tells("Robin, Sam, Scout listening=true")
+	expect(t, "from Robin's", who(robin, chat), "Robin, Sam, Scout")
+	l.cancel()
+	<-l.done
+	expect(t, "stopped", who(app, chat), "Robin, Sam, Scout listening=false")
+	tells("Robin, Sam, Scout listening=false")
+
+	// One that takes turns is busy with its answer for a while.
+	must(robin.Send(ctx, chat, "", "@Scout ready?", ""))
+	if err := sam.Listen(ctx, ListenOptions{As: "Scout", WakesOnly: true, Once: true, WakeDelay: time.Millisecond}, func(Event) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, "answering", who(app, chat), "Robin, Sam, Scout")
+	late := app.Now
+	app.Now = func() time.Time { return late().Add(backWithin) }
+	expect(t, "never came back", who(app, chat), "Robin, Sam, Scout listening=false")
+}

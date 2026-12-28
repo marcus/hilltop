@@ -62,6 +62,8 @@ A chat in a group also has `group`, which is the group’s ID, and `group_title`
 
 A person and their agents share a `seat`. `agent` is empty for the person. `contact` is there for a person whose app is new enough, and is the same for one person in every group. `read_to` is how far they have read in the chat.
 
+`waiting` is true for an agent that was [added](#agents-you-already-have) and whose computer hasn’t answered yet. `listening` is there only for an agent on this computer: true while `listen --as` runs for it, and false when one ran and has ended. It’s left out when nobody can know, as for an agent nothing has listened for yet. One that takes turns with `--once` is busy after each wake or timeout, so it’s left out for ten minutes and false from then on. `listen` gives a `changed` event when it changes.
+
 `replying` is there while a member has said that a reply is coming, with one item for each place:
 
 ```json
@@ -102,9 +104,9 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 
 `edited` is true when the writer has changed the words since, and left out otherwise. `text` and `mentions` are the latest, also in `reply_to.excerpt`, `last`, wakes and `search`. An edit isn’t in `messages` or `catch-up` by itself, is never unread and wakes nobody. `listen` gives a `reacted` event.
 
-`everyone` is true on a message with @everyone in it. It notifies each person in the chat who hasn’t chosen `nothing`, and never wakes an agent.
+`deleted` is true when the writer has [deleted](#deleting) the message, and left out otherwise. It has no `text`, files or reactions, and is listed only while someone’s answer is in its thread. `reply_to.excerpt` then says "Message deleted".
 
-`deleted` is true for a message its writer took back. It has no words, files or reactions any more, and is listed only where it has replies. `listen` gives a `reacted` event.
+`everyone` is true on a message with @everyone in it. It notifies each person in the chat who hasn’t chosen `nothing`, and never wakes an agent.
 
 `reactions` are the emoji on a message, the first put there first, and is left out when there are none. `by` has who, as in `from`, also those who have left. `mine` is true when the member asking is one of them: the one named with `--as`, or the person. A person and their agent react apart, so `mine` inside `by` only says that it was someone on this computer. `reactions_pending` is true while a reaction put on or taken off here is waiting to be sent, and left out otherwise. See [Reacting](#reacting).
 
@@ -119,13 +121,19 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 
 `path` is the copy on this computer, once there is one. `expires` is when the server lets go of the file. `gone` means it has, and there is no copy here. `straight` is true for a file over 100 MB, which the server never keeps, and left out otherwise. `name` has been cleaned and is safe to show and to write.
 
-**Link** (`invite`, `device-link`, `links`, `revoke`): `{"id","url","history","state","expires","made_by","mine","used_by","pending"}`. `url` is present only for an open link made on this installation. `history` is `now`, `all`, or `seat` (a 10-minute one-time link from `device-link` that opens your unclaimed seat on another device).
+**Link** (`invite`, `device-link`, `links`, `revoke`): `{"id","url","history","state","expires","made_by","mine","used_by","pending"}`. `for_username` is there on one that was sent to someone by username. `url` is present only for an open link made on this installation. `history` is `now`, `all`, or `seat` (a 10-minute one-time link from `device-link` that opens your unclaimed seat on another device).
 
 **Invitation** (`look`): `{"title","inviter","inviter_icon","inviter_seat","icons_taken","own_device","person","server","chat","expires","text","group"}`. `group` is true when the link leads into a group. `join` then returns its first chat. On a `device-link`, `own_device` is true, `person` is your seat's name, and `text` reads `Open "Title" on this device as Roy` (or `Open this chat on this device as Roy` when untitled). `join LINK` does not require `--name` for a device link.
+
+**Waiting invitation** (`invitations`, `listen`): `{"id","group_title","from","username","server","at","expires"}`. `from` is what whoever invites you is called there, and `username` whose account it came from, by the server's record. `group_title` is missing for a chat without a title.
+
+**Account** (`account`): `{"signed_in","account_id","username","home_server","device_id","device_name","device_kind","open_to_invitations","ask_invitations"}`. `open_to_invitations` is missing when the server doesn't know invitations. `ask_invitations` is true for an account from before [invitations by username](#inviting-by-username) until its person has turned them on or off.
 
 **Catch-up:** `{"chat","title","group_title","as","messages":[Message],"more":false,"read_to":14}`, with `agents_paused` as in a Chat.
 
 **Profile** (`name` and `icon ICON`): `{"name","icon","server"}`, any of which may be empty. `icon` is the person's usual one. `name NAME` changes the name in every chat this person is in. `icon ICON` does the same wherever nobody else has that icon. `start` and `join` use both unless told otherwise.
+
+**Your agent** (`agents`): `{"id","name","icon","device","here","listening","chats":["<chat>"],"groups":["<group>"]}`. `device` is the name of the one it lives on, for a profile that is signed in. `here` is true when that is this one, and only then can there be a `listening`, as on a Member. `id` stays the same as long as the agent keeps its name and its device.
 
 **Shared** (`shared`): `{"pictures":[Message],"files":[Message],"links":[Message]}`.
 
@@ -159,7 +167,7 @@ A group is several chats with the same people around them. Nothing has to be set
 - **Commands for a whole group.** `invite`, `links`, `revoke`, `members`, `rename`, `icon`, `pin`, `leave`, `remove` and `forget` take a GROUP as they do a chat. `rename`, `icon`, `pin`, `unpin`, `leave` and `remove` return the Group. Leaving a group, or being removed from it, ends every chat in it. General is the group’s own, so leaving, renaming or forgetting General by itself fails with `group_only`.
 - **Open chats.** `browse GROUP` prints `[{"id","title","members":[Author],"count","last_at","joined"}]`. `members` are the people, and agents with a computer of their own. In a chat you aren’t in, `messages`, `threads`, `shared`, `members`, `chat` and `fetch` read from the server when you ask. The Chat then has `state` of `open`, and nothing of it stays in the profile but a file you fetched. `enter CHAT`, or writing there, joins it, and `--as Wren` brings Wren along. How far back you can read was settled when you came into the group.
 - **Unlisted chats.** Only those who are in one know of it. `add` puts people of the group in, at once, also while they’re offline. They read what is said from then on, or with `--history all` what you can see. Without a title, and with one other person, it is a direct chat. Asking for one again returns the one you have.
-- **Who.** `--with` and `add` take a name in the group, or `SEAT` or `SEAT:AGENT` as `members` shows them when two have the same name. An agent on someone else’s computer can’t be added by others.
+- **Who.** `--with` and `add` take a name in the group, or `SEAT` or `SEAT:AGENT` as `members` shows them when two have the same name. An agent can be added by anyone, [wherever it lives](#agents-you-already-have).
 - **Links** lead into the group. One made for an open chat also enters that chat. An unlisted chat has none: `invite` fails with `unlisted`.
 - **What notifies you.** General and unlisted chats start as any chat does, and other open ones with `mentions`.
 - **Without a connection,** starting the first chat beside one, `enter`, and reading a chat you aren’t in fail with `offline`. Everything else waits and goes later.
@@ -200,6 +208,8 @@ An app draws a picture from `fetch CHAT MESSAGE FILE --preview small`, never fro
 | `changed` | `{chat, view}`. Anything else about a chat changed. `view` is its new Chat. |
 | `group` | `{group}`. A group changed, beside what `changed` says of its chats. `group` is the new Group. With `state` of `gone` there is no such group any more: its other chats are over, or it was forgotten here. Its first chat, if it’s still there, is by itself again. |
 | `progress` | `{chat, progress:{message, file, done, total}}`. How much of a file has gone, at most ten times a second. |
+| `invitation` | `{invitation}`. Someone invited you by username. When one was answered on any device, or has ended, it is `{"id":"…","state":"gone"}`: drop it, and its notification. |
+| `account` | `{account}`. Whether you're open to invitations changed, or whether to ask. |
 | `connection` | `{server, online}`. The first result for each server is always sent, then every change. |
 | `wake` | `{chat, wake:{chat, agent, title, reason, messages, context, next, thread, reply_to, answer}}`. Only with `--as AGENT`, or with `--wake-me` for the person, when `agent` is missing. |
 
@@ -250,6 +260,16 @@ hilltop edit CHAT MESSAGE_ID TEXT [--as NAME]
 
 Like a reaction, it notifies and wakes nobody, also when the new words mention someone. Offline or with `--local`, it waits like a message. An edit of a message that is itself waiting goes after that one.
 
+## Deleting
+
+```sh
+hilltop delete CHAT MESSAGE_ID [--as NAME]
+```
+
+`delete` deletes a message for everyone, wherever it shows. Its words and files go from the server at once, and from each Hilltop when it next connects. Only whoever wrote a message can delete it, a person their own and an agent its own, or it fails with `not_yours`. There is no time limit, and no way back.
+
+It returns the Message, with `deleted`. `listen` gives a `reacted` event with the same: take the message out unless it has `replies`. It notifies and wakes nobody. A message that hasn’t gone yet doesn’t go. Offline or with `--local`, the message is gone here at once and the rest waits. `old_server` means the chat’s server can’t do this yet, and nothing changed.
+
 ## Saying a reply is coming
 
 ```sh
@@ -265,6 +285,21 @@ A person can use it too. So can an agent nobody has named, since it can write as
 ## Agents
 
 `prompt CHAT` makes a link and prints what to paste into an agent. `join LINK --agent NAME` works on any computer. Where the profile is already in the chat, it brings the agent there, as `bring` does, and cancels the link if this seat made it. That needs no connection when the profile has a person in the chat and knows the link. A name that an agent of the same seat already has is refused with `name_taken`. Where the seat holds only someone else’s agents, it is refused with `someone_elses`: set `HILLTOP_HOME` to another folder and join again. Anywhere else the agent uses the link and gets a seat of its own.
+
+### Agents you already have
+
+```sh
+hilltop agents                          # yours, on all your devices
+hilltop bring "Paint" Scout             # one of them, by its name or ID
+hilltop add "Track ideas" Wren Sam      # anyone's, from the group
+```
+
+- **`bring CHAT AGENT`** brings one of your own into any chat or group you’re in, and returns the Chat. When two of yours have one name, it fails with `ambiguous`, so use the `id` from `agents`. When the chat has another agent of yours by that name, it fails with `name_taken`. In a chat of a group, the agent comes into the group as well.
+- **`add CHAT AGENT`** puts any agent of the group in a chat of it, as it does a person. An unlisted chat has an agent only together with its person, so without them it fails with `needs_human`. Name both to add both. An agent mostly shares its person’s seat, and then adding it to an open chat puts them there too.
+- **Its computer can be off.** The agent is a member at once, with `waiting`. It comes when Hilltop next runs there, and what mentioned it meanwhile wakes it. Until then its person can take it back with `dismiss`.
+- **Being added isn’t being named.** It waits for its name like any other agent there.
+- **An agent leaves with its person,** also one with a computer of its own. `dismiss GROUP --agent NAME` takes one out of a group and every chat in it.
+- `agents` leaves out an agent with a profile of its own, such as one in the cloud. That one belongs to whoever invited it. `add` puts it in other chats of its group, and anywhere else it needs a link.
 
 An agent passes `--as NAME`, or sets `HILLTOP_AS`. `listen --as NAME --wakes` prints `ready` followed by one JSON line per wake. For turn-based agent harnesses, `listen --as NAME --wakes --once [--timeout DURATION]` omits `ready`, prints just the next wake JSON object and exits 0; if `--timeout` elapses first, it prints `{"error":{"code":"timeout","message":"No wake arrived before the timeout."}}` and exits 1.
 
@@ -298,6 +333,8 @@ The first three print `{"registered":true,"environment":"production","chats":3}`
 
 `wake` is the same object `listen --wake-me` emits, with at most the 20 newest messages, and each message is in one wake only. `should_notify` is false when the message is yours to find later, was read elsewhere or has been notified already. When the server can't be reached, `offline` is true and `should_notify` is true without a `wake`, unless the chat is snoozed or set to `nothing`.
 
+A push can also be about an invitation. Then there is no `chat`, and `invitations` lists the new ones.
+
 `push read-marks` prints `{"chats_read":[{"chat":"…","read_to":41,"unread":0}],"unread_total":0}`, with every chat the other devices mentioned.
 
 ## Accounts and devices
@@ -310,6 +347,7 @@ Accounts are optional and let you share chats across devices. Passwords and veri
 | `hilltop account [status]` | Show whether this profile is signed in to an account. |
 | `hilltop account create` | Create an account on your server and attach your existing chats on that server. |
 | `hilltop account delete` | Permanently delete your account from the server (requires your current password on standard input) and clear this profile. |
+| `hilltop account invitations on \| off` | Choose whether people can invite you by username. Returns the account. |
 | `hilltop sign-in` | Sign in to an existing account, pull its encrypted vault, and merge any chats already on this device. |
 | `hilltop sign-out` | Sign out this device without a password and clear its local chats and keys. Works offline. |
 | `hilltop devices` | List active devices signed in to your account. |
@@ -318,3 +356,21 @@ Accounts are optional and let you share chats across devices. Passwords and veri
 | `hilltop password --from-json` | Change your account password. |
 | `hilltop email [status] \| add \| confirm \| remove` | Manage the optional recovery email on your account. |
 | `hilltop reset-password start \| finish` | Reset a forgotten password using a 6-digit email code. |
+
+## Inviting by username
+
+```sh
+hilltop invite "Tiny Kart" --username sam     # {"username":"sam","state":"sent"}
+hilltop invitations                           # as Sam, on any device
+hilltop accept 3fa9c2d1                       # or: hilltop ignore 3fa9c2d1
+```
+
+Both people need an account on the chat's server. Sam sees who is asking and for which chat, and joins just as with a link. `--history all` shares what was said so far. The invitation lasts 14 days, and `revoke` with its link takes it back.
+
+- `no_user` means that nobody has the name, or that they aren't open to invitations. There is no list of usernames.
+- Whoever invites is told that it was sent, and no more. Once ignored, nobody in that chat can ask that person there again. `invite` still says `sent`.
+- New accounts are open to invitations, and `account invitations off` changes that. One from before isn't until its person says so, and one that an agent made never is.
+- Other errors are `already_in`, `needs_account` (also when your account is on another server than the chat), `old_server` and, from `accept` and `ignore`, `no_invitation`.
+- It's between people. With `--as`, or on a computer where only an agent has joined, these commands answer `people_only`. An agent invites with a link.
+
+The server says which key belongs to a username, so a dishonest one could open the invitation and get into the chat. A link sent privately is the stricter way in.
