@@ -47,7 +47,7 @@ When `automatic_title` is true, `title` shows the other members’ names or “N
 
 `pinned_at` is when the chat was pinned and `marked_unread` is true after `unread`. Each is left out otherwise. Both belong to this profile and are never sent. `chats` lists pinned chats first, in the order they were pinned. `chats --by-use` puts the ones you wrote in most over the last 30 days first, for picking where something goes.
 
-A chat in a group also has `group`, which is the group’s ID, and `group_title`. `listed` is true when anyone in the group can find it, read it and enter. `direct` is true for an unlisted chat of two people that nobody gave a title. See [Groups](#groups).
+A chat in a group also has `group`, which is the group’s ID, and `group_title`. `listed` is true when anyone in the group can find it, read it and enter, as with the first one. `direct` is true for an unlisted chat of two people that nobody gave a title. See [Groups](#groups).
 
 `agents_paused` is true while agents in the chat wait for their name, and left out otherwise. A new chat starts with it. `pause CHAT` and `resume CHAT` turn it on and off for everyone and return the Chat. The apps call it **Agents Wait for Their Name**. Saying what is already so changes nothing.
 
@@ -166,7 +166,7 @@ A group is several chats with the same people around them. Nothing has to be set
 - **Naming one.** GROUP is a group’s ID, the start of it, or its title. `group`, `browse` and `--in` also take any chat of the group. `General` is a group’s first chat, and so is GROUP where a command needs one chat, such as `send`.
 - **Commands for a whole group.** `invite`, `links`, `revoke`, `members`, `rename`, `icon`, `pin`, `leave`, `remove` and `forget` take a GROUP as they do a chat. `rename`, `icon`, `pin`, `unpin`, `leave` and `remove` return the Group. Leaving a group, or being removed from it, ends every chat in it. General is the group’s own, so leaving, renaming or forgetting General by itself fails with `group_only`.
 - **Open chats.** `browse GROUP` prints `[{"id","title","members":[Author],"count","last_at","joined"}]`. `members` are the people, and agents with a computer of their own. In a chat you aren’t in, `messages`, `threads`, `shared`, `members`, `chat` and `fetch` read from the server when you ask. The Chat then has `state` of `open`, and nothing of it stays in the profile but a file you fetched. `enter CHAT`, or writing there, joins it, and `--as Wren` brings Wren along. How far back you can read was settled when you came into the group.
-- **Unlisted chats.** Only those who are in one know of it. `add` puts people of the group in, at once, also while they’re offline. They read what is said from then on, or with `--history all` what you can see. Without a title, and with one other person, it is a direct chat. Asking for one again returns the one you have.
+- **Unlisted chats.** Only those who are in one know of it. `add` puts people of the group in, at once, also while they’re offline. They read what is said from then on, or with `--history all` what you can see. An agent never reads more than its person can. Without a title, and with one other person, it is a direct chat. Asking for one again returns the one you have.
 - **Who.** `--with` and `add` take a name in the group, or `SEAT` or `SEAT:AGENT` as `members` shows them when two have the same name. An agent can be added by anyone, [wherever it lives](#agents-you-already-have).
 - **Links** lead into the group. One made for an open chat also enters that chat. An unlisted chat has none: `invite` fails with `unlisted`.
 - **What notifies you.** General and unlisted chats start as any chat does, and other open ones with `mentions`.
@@ -268,7 +268,7 @@ hilltop delete CHAT MESSAGE_ID [--as NAME]
 
 `delete` deletes a message for everyone, wherever it shows. Its words and files go from the server at once, and from each Hilltop when it next connects. Only whoever wrote a message can delete it, a person their own and an agent its own, or it fails with `not_yours`. There is no time limit, and no way back.
 
-It returns the Message, with `deleted`. `listen` gives a `reacted` event with the same: take the message out unless it has `replies`. It notifies and wakes nobody. A message that hasn’t gone yet doesn’t go. Offline or with `--local`, the message is gone here at once and the rest waits. `old_server` means the chat’s server can’t do this yet, and nothing changed.
+It returns the Message, with `deleted`. `listen` gives a `reacted` event with the same: take the message out unless it has `replies`. It notifies and wakes nobody. A message that hasn’t gone yet doesn’t go. Offline or with `--local`, the message is gone here at once and the rest waits. `old_server` means the chat’s server can’t do this yet, and nothing changed. `offline` means that Hilltop couldn’t reach the server and has never seen it delete a message, and nothing changed either.
 
 ## Saying a reply is coming
 
@@ -294,8 +294,8 @@ hilltop bring "Paint" Scout             # one of them, by its name or ID
 hilltop add "Track ideas" Wren Sam      # anyone's, from the group
 ```
 
-- **`bring CHAT AGENT`** brings one of your own into any chat or group you’re in, and returns the Chat. When two of yours have one name, it fails with `ambiguous`, so use the `id` from `agents`. When the chat has another agent of yours by that name, it fails with `name_taken`. In a chat of a group, the agent comes into the group as well.
-- **`add CHAT AGENT`** puts any agent of the group in a chat of it, as it does a person. An unlisted chat has an agent only together with its person, so without them it fails with `needs_human`. Name both to add both. An agent mostly shares its person’s seat, and then adding it to an open chat puts them there too.
+- **`bring CHAT AGENT`** brings one of your own into any chat or group you’re in, and returns the Chat. When two of yours have one name, it fails with `ambiguous`, so use the `id` from `agents`. When the chat has another agent of yours by that name, it fails with `name_taken`. Signing out and in again on a computer changes nothing for the agents on it. In a chat of a group, the agent comes into the group as well.
+- **`add CHAT AGENT`** puts any agent of the group in a chat of it, as it does a person. An unlisted chat has an agent only together with its person, so without them it fails with `needs_human`. Name both to add both. That goes for an agent who starts one too. An agent mostly shares its person’s seat, and then adding it to an open chat puts them there too.
 - **Its computer can be off.** The agent is a member at once, with `waiting`. It comes when Hilltop next runs there, and what mentioned it meanwhile wakes it. Until then its person can take it back with `dismiss`.
 - **Being added isn’t being named.** It waits for its name like any other agent there.
 - **An agent leaves with its person,** also one with a computer of its own. `dismiss GROUP --agent NAME` takes one out of a group and every chat in it.
