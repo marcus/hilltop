@@ -27,6 +27,9 @@ const (
 	pushWakeMessages = 20
 	// A read mark stays below the server's limit once sealed.
 	readMarkPlain = 60 << 10
+	// The snooze of a chat whose person chose nothing. The server keeps the
+	// address, so that a new chat beside it can still reach the phone.
+	forever = 1 << 53
 )
 
 type pushRegistration struct {
@@ -153,7 +156,7 @@ func (c *Client) PushChanged(ctx context.Context, chat string) { c.reconcilePush
 // pushPlan is what one chat's server should have and what it last took.
 type pushPlan struct {
 	ch        *chatRow
-	off       bool
+	off       bool // the person chose nothing
 	snooze    int64
 	tag       string
 	want, has string
@@ -182,8 +185,10 @@ func (c *Client) pushPlans(only string) (reg pushRegistration, plans []pushPlan,
 			if p.tag == "" {
 				p.tag = cryptokit.ID()
 			}
-			p.off = reg.Token == "" || mode == "nothing"
-			if !p.off {
+			if p.off = mode == "nothing"; p.off {
+				p.snooze = forever
+			}
+			if reg.Token != "" {
 				b, _ := json.Marshal([]any{reg, p.ch.Server, bearerFor(acc, p.ch), p.ch.Epoch, p.tag, p.snooze})
 				p.want = cryptokit.Hash(string(b))
 			}
@@ -244,7 +249,7 @@ func (c *Client) reconcilePush(ctx context.Context, only string, reach func(serv
 		if len(envs) == 0 && p.has != "" {
 			c.setPushSent(p.ch.ID, p.has, "") // it can hold nothing to take back
 		}
-		if len(envs) == 0 || !p.off && !slices.Contains(envs, reg.Environment) {
+		if len(envs) == 0 || reg.Token != "" && !slices.Contains(envs, reg.Environment) {
 			continue
 		}
 		claim := pushUnknown + cryptokit.ID()
@@ -259,7 +264,7 @@ func (c *Client) reconcilePush(ctx context.Context, only string, reach func(serv
 		}); err != nil {
 			return err
 		}
-		if p.off {
+		if reg.Token == "" {
 			err = c.in(ctx, p.ch, "DELETE", "/push", nil, nil)
 		} else {
 			err = c.in(ctx, p.ch, "PUT", "/push", proto.PutChatPush{Token: reg.Token, Environment: reg.Environment, Tag: p.tag, SnoozeUntil: p.snooze}, nil)
@@ -344,8 +349,11 @@ func (c *Client) pushResult(err error) (*PushView, error) {
 		c.mu.Lock()
 		envs, known := c.pushes[p.ch.Server]
 		c.mu.Unlock()
+		none := v.Registered && known && !slices.Contains(envs, reg.Environment)
 		switch {
-		case v.Registered && !p.off && known && !slices.Contains(envs, reg.Environment):
+		case none && p.off:
+			v.Off++
+		case none:
 			v.Unavailable++
 		case p.want != p.has:
 			v.Waiting++
@@ -388,13 +396,39 @@ func (c *Client) PushWake(ctx context.Context, tag string) (*PushWakeView, error
 	if !proto.ValidPushTag(tag) {
 		return nil, fail("bad_tag", "A push tag is 32 lowercase hex digits.")
 	}
-	v := &PushWakeView{}
 	var id string
 	if c.Store.View(func(tx *sql.Tx) error { return tx.QueryRow(`SELECT id FROM chats WHERE push_tag=?`, tag).Scan(&id) }) != nil {
-		v.UnreadTotal = c.unreadTotal()
-		return v, nil
+		return &PushWakeView{UnreadTotal: c.unreadTotal()}, nil
 	}
-	v.Found, v.Chat = true, id
+	v, err := c.pushWake(ctx, id)
+	if err != nil || v.Wake != nil || v.Offline || v.DeviceRemoved {
+		return v, err
+	}
+	// It may be about a chat beside this one that the server has not been told
+	// of from here, or that this phone has only now heard of.
+	var beside []string
+	if err := c.Store.View(func(tx *sql.Tx) (err error) {
+		beside, err = idsOf(tx, `SELECT id FROM chats WHERE grp=? AND state=? AND person<>'' AND push_sent='' ORDER BY created, rowid`, id, Active)
+		return
+	}); err != nil {
+		return nil, err
+	}
+	for _, id := range beside {
+		if new, err := c.pushWake(ctx, id); err != nil {
+			return nil, err
+		} else if new.Wake != nil && v.Wake == nil {
+			v = new
+		}
+		c.reconcilePush(ctx, id, nil)
+		if v.Wake != nil {
+			break // each of the others has a push of its own
+		}
+	}
+	return v, nil
+}
+
+func (c *Client) pushWake(ctx context.Context, id string) (*PushWakeView, error) {
+	v := &PushWakeView{Found: true, Chat: id}
 	ch, err := c.Store.Chat(id)
 	if err != nil {
 		return nil, err

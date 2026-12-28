@@ -63,6 +63,7 @@ type AccountState struct {
 	DeviceNames      map[string]string        `json:"device_names,omitempty"`
 	PendingRotations []VaultPendingRotation   `json:"pending_rotations,omitempty"`
 	UnclaimedChats   map[string]bool          `json:"unclaimed_chats,omitempty"`
+	TwoSeats         map[string]bool          `json:"two_seats,omitempty"` // chats with one seat here and another in the vault, until oneSeat is through
 }
 
 func (acc *AccountState) isDirty() bool {
@@ -762,7 +763,7 @@ func (c *Client) CreateAccount(ctx context.Context, opts CreateAccountOptions) (
 	// credentials until Sync retries the claim.
 	chats, _ := c.Store.Chats()
 	for _, ch := range chats {
-		if ch.State != Active || ch.Server != homeServer {
+		if ch.State != Active || ch.Server != homeServer || ch.Group != "" {
 			continue
 		}
 		var pendingCreate int
@@ -888,6 +889,9 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 		ChatMeta:    map[string]chatVaultMeta{},
 		AgentMeta:   map[string]int64{},
 		DeviceNames: map[string]string{},
+
+		UnclaimedChats: map[string]bool{},
+		TwoSeats:       map[string]bool{},
 	}
 	if prof.Name != "" && remoteVault.Name == "" {
 		acc.NameAt = now
@@ -911,11 +915,17 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 	}
 	res := &SignInResult{}
 	for id, vc := range remoteVault.Chats {
-		if _, exists := localByID[id]; !exists {
+		lc, exists := localByID[id]
+		if !exists {
 			if remAt := remoteVault.Removed[id]; remAt > 0 && remAt >= vc.Created {
 				continue
 			}
 			res.AddedChats++
+		} else if twoSeats(lc, vc) {
+			acc.TwoSeats[id] = true
+			if lc.Server == homeServer {
+				acc.UnclaimedChats[id] = true
+			}
 		}
 	}
 
@@ -929,11 +939,6 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 	}); err != nil {
 		return nil, err
 	}
-
-	type agentMove struct {
-		name, icon, mode, deviceID, deviceName string
-	}
-	_, devID, devSec, _ := proto.ParseBearer(deviceToken)
 
 	for _, lc := range localChats {
 		// A chat's old key is refused once its seat belongs to an account, so it
@@ -949,7 +954,7 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 		}
 		// Only Active local seats participate in claiming or duplicate merging.
 		// Leaving seats must never beat an active remote seat.
-		if lc.State != Active {
+		if lc.State != Active || lc.Group != "" { // the seat in a group's first chat is that in the others
 			continue
 		}
 		rc, inRemote := remoteVault.Chats[lc.ID]
@@ -971,159 +976,8 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 			}
 			continue
 		}
-		if rc.Seat == lc.Seat {
-			continue
-		}
-
-		// Both account and this device have active seats in the same chat.
-		// Probe the chat server for seat liveness and authoritative join order.
-		localProbe := c.probeSeat(ctx, lc.Server, lc.ID, lc.Seat, lc.Credential)
-		remoteBearer := rc.Credential
-		if rc.Server == homeServer && devID != "" && devSec != "" {
-			remoteBearer = proto.FormatSeatToken(devID, devSec, rc.Seat)
-		}
-		remoteProbe := c.probeSeat(ctx, rc.Server, rc.ID, rc.Seat, remoteBearer)
-
-		// If neither seat is reachable/alive when server responded, skip ending anything.
-		if localProbe.reached && remoteProbe.reached && !localProbe.alive && !remoteProbe.alive {
-			continue
-		}
-
-		res.MergedChats++
-		var localEarlier bool
-		switch {
-		case localProbe.reached && remoteProbe.reached && localProbe.alive != remoteProbe.alive:
-			localEarlier = localProbe.alive
-		case (lc.Person == "") != c.onlyAgentsAt(lc.ID, rc.Seat):
-			// Whoever joined first, the seat the person sits at is the one to
-			// keep. Agents move to it.
-			localEarlier = lc.Person != ""
-		case localProbe.reached && remoteProbe.reached && localProbe.joined > 0 && remoteProbe.joined > 0 && localProbe.joined != remoteProbe.joined:
-			localEarlier = localProbe.joined < remoteProbe.joined
-		default:
-			localEarlier = lc.Created < rc.Created || (lc.Created == rc.Created && lc.Seat < rc.Seat)
-		}
-
-		var localAgentsList []agentMove
-		_ = c.Store.View(func(tx *sql.Tx) error {
-			rows, err := tx.Query(`SELECT name, icon, mode, device_id, device_name FROM agents WHERE chat=? AND name<>''`, lc.ID)
-			if err != nil {
-				return err
-			}
-			defer rows.Close()
-			for rows.Next() {
-				var a agentMove
-				rows.Scan(&a.name, &a.icon, &a.mode, &a.deviceID, &a.deviceName)
-				localAgentsList = append(localAgentsList, a)
-			}
-			return rows.Err()
-		})
-
-		if localEarlier {
-			// When server join order beat skewed local clocks (lc.Created >= rc.Created),
-			// clamp lc.Created below rc.Created so mergeVaultChat and other devices
-			// deterministically keep lc instead of reverting to the ended rc seat.
-			if rc.Created > 0 && lc.Created >= rc.Created {
-				lc.Created = rc.Created - 1
-				_ = c.Store.Update(func(tx *sql.Tx) error {
-					_, e := tx.Exec(`UPDATE chats SET created=? WHERE id=?`, lc.Created, lc.ID)
-					return e
-				})
-			}
-			// Verify/claim kept local seat first.
-			if lc.Server == homeServer {
-				if cerr := c.claimSeat(ctx, lc, acc); cerr != nil && isTransientClaimErr(cerr) {
-					c.markUnclaimed(lc.ID, true)
-				}
-			}
-			// Move remote agents onto kept local seat BEFORE ending duplicate remote seat.
-			migrated := false
-			for _, va := range remoteVault.Agents {
-				if va.Chat == lc.ID && va.RemovedAt == 0 {
-					_ = c.Store.Update(func(tx *sql.Tx) error {
-						ins, _ := tx.Exec(`INSERT OR IGNORE INTO agents(chat, name, icon, mode, wake_cursor, join_wake, device_id, device_name) VALUES(?,?,?,?,?,0,?,?)`,
-							lc.ID, va.Name, va.Icon, va.Mode, lc.Cursor, va.DeviceID, va.DeviceName)
-						if n, _ := ins.RowsAffected(); n > 0 {
-							migrated = true
-							if ch, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=?`, lc.ID)); err == nil {
-								c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
-									key := vaultAgentKey(lc.ID, va.Name)
-									delete(a.AgentTombstones, key)
-									a.AgentMeta[key] = max(ts, now)
-								})
-								saveOwnCard(tx, ch)
-								enqueueCardSeat(tx, ch.ID)
-								c.post(tx, ch, Body{Kind: "agent", Name: va.Name, Action: "brought"})
-							}
-						}
-						return nil
-					})
-				}
-			}
-			if migrated {
-				_ = c.syncChat(ctx, lc.ID, -1)
-			}
-			// Override remote chat entry with kept local seat so vault keeps it.
-			remoteVault.Chats[lc.ID] = VaultChat{
-				ID: lc.ID, Server: lc.Server, Key: lc.Key, KeyNumber: lc.KeyNumber,
-				Seat: lc.Seat, SeatPrivate: lc.SeatPrivate, Credential: lc.Credential,
-				Title: lc.Title, State: lc.State, Created: lc.Created, UpdatedAt: now,
-			}
-			// Only end duplicate remote seat after kept seat was verified/synced.
-			if !remoteProbe.reached || remoteProbe.alive {
-				c.endSeatDirect(ctx, acc, rc.Server, rc.ID, rc.Seat, rc.SeatPrivate, rc.Credential)
-			}
-		} else {
-			// Remote seat is kept: flush any pending local posts on the duplicate seat first.
-			// On homeServer, lc is an unclaimed single-device seat so flush must use lc.Credential.
-			if lc.Server == homeServer {
-				c.markUnclaimed(lc.ID, true)
-			}
-			_ = c.flush(ctx, lc.ID)
-			if lc.Server == homeServer {
-				c.markUnclaimed(lc.ID, false)
-			}
-			dupCred, dupPriv, dupSeat, dupServer := lc.Credential, lc.SeatPrivate, lc.Seat, lc.Server
-			_ = c.Store.Update(func(tx *sql.Tx) error {
-				for _, t := range []string{"entries", "members", "markers", "thread_markers", "links", "outbox", "uploads", "agents"} {
-					tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, lc.ID)
-				}
-				tx.Exec(unplaceReplying, lc.ID)
-				cred := rc.Credential
-				if cred == "" {
-					cred = cryptokit.Token()
-				}
-				tx.Exec(`UPDATE chats SET server=?, key=?, key_number=?, seat=?, seat_private=?, credential=?, title=?, cursor=0, from_pos=0, rev=-1, epoch='', eldest='', state=?, created=?, seat_ver=-1, card_dirty=0, changed=changed+1 WHERE id=?`,
-					rc.Server, rc.Key, max(rc.KeyNumber, 1), rc.Seat, rc.SeatPrivate, cred, rc.Title, Active, rc.Created, lc.ID)
-				// Only agents may have sat at the seat given up here. The person
-				// sits at this one. The card goes out before the vault is applied.
-				sitDownTx(tx, lc.ID, cmp.Or(remoteVault.Name, acc.Name), cmp.Or(remoteVault.Icon, acc.Icon))
-				if ch, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=?`, lc.ID)); err == nil {
-					for _, a := range localAgentsList {
-						ins, _ := tx.Exec(`INSERT OR IGNORE INTO agents(chat, name, icon, mode, wake_cursor, join_wake, device_id, device_name) VALUES(?,?,?,?,0,0,?,?)`,
-							lc.ID, a.name, a.icon, a.mode, a.deviceID, a.deviceName)
-						if n, _ := ins.RowsAffected(); n > 0 {
-							c.markVaultDirtyTx(tx, func(st *AccountState, ts int64) {
-								key := vaultAgentKey(lc.ID, a.name)
-								delete(st.AgentTombstones, key)
-								st.AgentMeta[key] = max(ts, now)
-							})
-							c.post(tx, ch, Body{Kind: "agent", Name: a.name, Action: "brought"})
-						}
-					}
-					saveOwnCard(tx, ch)
-					if len(localAgentsList) > 0 {
-						enqueueCardSeat(tx, ch.ID)
-					}
-				}
-				return nil
-			})
-			_ = os.RemoveAll(c.fileFolder(lc.ID))
-			// Sync kept seat BEFORE ending the duplicate local seat.
-			_ = c.syncChat(ctx, lc.ID, -1)
-			if !localProbe.reached || localProbe.alive {
-				c.endSeatDirect(ctx, acc, dupServer, lc.ID, dupSeat, dupPriv, dupCred)
-			}
+		if acc.TwoSeats[lc.ID] && c.oneSeat(ctx, acc, lc, remoteVault) {
+			res.MergedChats++
 		}
 	}
 
@@ -1144,6 +998,199 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 	c.Sync(ctx, "")
 	res.Account = c.Account()
 	return res, nil
+}
+
+// twoSeats says whether the person has one seat in a chat here and another in
+// the vault. A seat that is leaving never beats one that stays.
+func twoSeats(lc *chatRow, rc VaultChat) bool {
+	return lc.State == Active && lc.Group == "" && rc.ID != "" && !inactiveForMerge(rc.State) && rc.Seat != lc.Seat
+}
+
+// mergeSeats goes on where signing in was cut off.
+func (c *Client) mergeSeats(ctx context.Context) {
+	acc := c.loadAccount()
+	if acc == nil || len(acc.TwoSeats) == 0 {
+		return
+	}
+	var res proto.VaultResponse
+	if c.call(ctx, "GET", acc.HomeServer, "/v1/vault", acc.DeviceToken, nil, &res) != nil {
+		return
+	}
+	vault, err := openVault(acc.VaultKey, acc.AccountID, res.Vault)
+	if err != nil {
+		return
+	}
+	for id := range acc.TwoSeats {
+		if lc, err := c.Store.Chat(id); err == nil && twoSeats(lc, vault.Chats[id]) {
+			c.oneSeat(ctx, acc, lc, vault)
+		} else {
+			c.markVaultDirty(func(a *AccountState, _ int64) { delete(a.TwoSeats, id) })
+		}
+	}
+}
+
+// oneSeat gives up one of the two seats someone has in a chat, the one here or
+// the one in the vault. While both still work, the other gets everything that
+// seat has, and only once the server has ended it does anything change here or
+// in the vault. Cut off before that, the person is in the chat twice, each
+// device keeps the seat it had, and the next sync does it over.
+func (c *Client) oneSeat(ctx context.Context, acc *AccountState, lc *chatRow, vault *Vault) bool {
+	rc := vault.Chats[lc.ID]
+	theirs := &chatRow{ID: rc.ID, Server: rc.Server, Key: rc.Key, KeyNumber: rc.KeyNumber, Seat: rc.Seat, SeatPrivate: rc.SeatPrivate, Credential: rc.Credential, Epoch: c.epoch(rc.Server)}
+	if rc.Server == acc.HomeServer {
+		theirs.Credential = bearerFor(&AccountState{HomeServer: acc.HomeServer, DeviceToken: acc.DeviceToken}, theirs)
+	}
+	// The chat's server knows which seats are still in it, and who came first.
+	here := c.probeSeat(ctx, lc.Server, lc.ID, lc.Seat, c.chatBearer(lc))
+	there := c.probeSeat(ctx, rc.Server, rc.ID, rc.Seat, theirs.Credential)
+	if !here.reached || !there.reached {
+		return false
+	}
+	merged := func(a *AccountState, _ int64) { delete(a.TwoSeats, lc.ID) }
+	if !here.alive && !there.alive {
+		c.markVaultDirty(merged)
+		return true
+	}
+
+	var keepHere bool
+	switch {
+	case here.alive != there.alive:
+		keepHere = here.alive
+	case (lc.Person == "") != c.onlyAgentsAt(lc.ID, rc.Seat):
+		// Whoever joined first, the seat the person sits at is the one to
+		// keep. Agents move to it.
+		keepHere = lc.Person != ""
+	case here.joined != there.joined:
+		keepHere = here.joined < there.joined
+	default:
+		keepHere = lc.Created < rc.Created || (lc.Created == rc.Created && lc.Seat < rc.Seat)
+	}
+
+	if keepHere {
+		if lc.Server == acc.HomeServer {
+			if err := c.claimSeat(ctx, lc, acc); isTransientClaimErr(err) {
+				return false
+			}
+		}
+		// Syncing brings the chats that come with the places.
+		if there.alive && (!c.handOver(ctx, theirs, lc) || c.syncChat(ctx, lc.ID, -1) != nil) {
+			return false
+		}
+		// Agents move before the seat they sat at ends.
+		moved := map[string]bool{}
+		for _, va := range vault.Agents {
+			ch, err := c.Store.Chat(va.Chat)
+			if err != nil || ch.first() != lc.ID || ch.State != Active || va.RemovedAt != 0 {
+				continue
+			}
+			_ = c.Store.Update(func(tx *sql.Tx) error {
+				ins, _ := tx.Exec(`INSERT OR IGNORE INTO agents(chat, name, icon, mode, wake_cursor, join_wake, device_id, device_name) VALUES(?,?,?,?,?,0,?,?)`,
+					ch.ID, va.Name, va.Icon, va.Mode, ch.Cursor, va.DeviceID, va.DeviceName)
+				if n, _ := ins.RowsAffected(); n > 0 {
+					moved[ch.ID] = true
+					c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
+						key := vaultAgentKey(ch.ID, va.Name)
+						delete(a.AgentTombstones, key)
+						a.AgentMeta[key] = ts
+					})
+					saveOwnCard(tx, ch)
+					enqueueCardSeat(tx, ch.ID)
+					c.post(tx, ch, Body{Kind: "agent", Name: va.Name, Action: "brought"})
+				}
+				return nil
+			})
+		}
+		for id := range moved {
+			_ = c.syncChat(ctx, id, -1)
+		}
+		if there.alive && !c.endSeatDirect(ctx, acc, rc.Server, rc.ID, rc.Seat, rc.SeatPrivate, rc.Credential) {
+			return false
+		}
+		return c.Store.Update(func(tx *sql.Tx) error {
+			// Every device keeps the seat with the earlier date, whatever the
+			// clocks said.
+			_, err := tx.Exec(`UPDATE chats SET created=min(created, ?) WHERE id=?`, rc.Created-1, lc.ID)
+			c.markVaultDirtyTx(tx, merged)
+			return err
+		}) == nil
+	}
+
+	// What waits to be sent from the seat here goes first.
+	if here.alive && (c.syncChat(ctx, lc.ID, -1) != nil || c.flushBeside(ctx, lc) != nil || !c.handOver(ctx, lc, theirs)) {
+		return false
+	}
+	type agentMove struct{ chat, name, icon, mode, deviceID, deviceName string }
+	var agents, agentsBeside []agentMove
+	_ = c.Store.View(func(tx *sql.Tx) error {
+		rows, err := tx.Query(`SELECT chat, name, icon, mode, device_id, device_name FROM agents WHERE name<>'' AND chat IN (SELECT id FROM chats WHERE id=?1 OR (grp=?1 AND state=?2))`, lc.ID, Active)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var a agentMove
+			rows.Scan(&a.chat, &a.name, &a.icon, &a.mode, &a.deviceID, &a.deviceName)
+			if a.chat == lc.ID {
+				agents = append(agents, a)
+			} else {
+				agentsBeside = append(agentsBeside, a)
+			}
+		}
+		return rows.Err()
+	})
+	if here.alive && !c.endSeatDirect(ctx, acc, lc.Server, lc.ID, lc.Seat, lc.SeatPrivate, lc.Credential) {
+		return false
+	}
+	var folders []string
+	if err := c.Store.Update(func(tx *sql.Tx) error {
+		if err := tx.QueryRow(`SELECT 1 FROM chats WHERE id=? AND seat=?`, lc.ID, lc.Seat).Scan(new(int)); err != nil {
+			return err // a listener, which syncs at the same time, was here first
+		}
+		for _, t := range []string{"entries", "members", "markers", "thread_markers", "links", "outbox", "uploads", "agents"} {
+			tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, lc.ID)
+		}
+		tx.Exec(unplaceReplying, lc.ID)
+		folders, _ = c.dropBeside(tx, lc.ID)
+		tx.Exec(`UPDATE chats SET server=?, key=?, key_number=?, seat=?, seat_private=?, credential=?, title=?, cursor=0, from_pos=0, rev=-1, epoch='', eldest='', state=?, created=?, seat_ver=-1, group_rev=0, card_dirty=0, changed=changed+1 WHERE id=?`,
+			rc.Server, rc.Key, max(rc.KeyNumber, 1), rc.Seat, rc.SeatPrivate, cmp.Or(rc.Credential, cryptokit.Token()), rc.Title, Active, rc.Created, lc.ID)
+		c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
+			merged(a, ts)
+			delete(a.UnclaimedChats, lc.ID)
+		})
+		// Only agents may have sat at the seat given up here. The person
+		// sits at this one. The card goes out before the vault is applied.
+		sitDownTx(tx, lc.ID, cmp.Or(vault.Name, acc.Name), cmp.Or(vault.Icon, acc.Icon))
+		if ch, err := scanChat(tx.QueryRow(`SELECT `+chatCols+` FROM chats WHERE id=?`, lc.ID)); err == nil {
+			for _, a := range agents {
+				ins, _ := tx.Exec(`INSERT OR IGNORE INTO agents(chat, name, icon, mode, wake_cursor, join_wake, device_id, device_name) VALUES(?,?,?,?,0,0,?,?)`,
+					lc.ID, a.name, a.icon, a.mode, a.deviceID, a.deviceName)
+				if n, _ := ins.RowsAffected(); n > 0 {
+					c.markVaultDirtyTx(tx, func(st *AccountState, ts int64) {
+						key := vaultAgentKey(lc.ID, a.name)
+						delete(st.AgentTombstones, key)
+						st.AgentMeta[key] = ts
+					})
+					c.post(tx, ch, Body{Kind: "agent", Name: a.name, Action: "brought"})
+				}
+			}
+			saveOwnCard(tx, ch)
+			if len(agents) > 0 {
+				enqueueCardSeat(tx, ch.ID)
+			}
+		}
+		return nil
+	}); err != nil {
+		return err == sql.ErrNoRows
+	}
+	_ = os.RemoveAll(c.fileFolder(lc.ID))
+	forgetFiles(folders)
+	_ = c.syncChat(ctx, lc.ID, -1)
+	for _, a := range agentsBeside {
+		if ch, err := c.Store.Chat(a.chat); err == nil && ch.State == Active {
+			_, _ = c.bring(ctx, ch, a.name, a.icon, "")
+		}
+	}
+	return true
 }
 
 func isTransientClaimErr(err error) bool {
@@ -1197,22 +1244,24 @@ func (c *Client) claimSeat(ctx context.Context, ch *chatRow, acc *AccountState) 
 	return err
 }
 
-func (c *Client) endSeatDirect(ctx context.Context, acc *AccountState, server, chatID, seatID string, seatPriv []byte, cred string) {
+// endSeatDirect ends a seat and reports whether the server has heard of it.
+func (c *Client) endSeatDirect(ctx context.Context, acc *AccountState, server, chatID, seatID string, seatPriv []byte, cred string) bool {
 	sig, err := proto.SignEnd(seatPriv, chatID, seatID, seatID)
 	if err != nil {
-		return
+		return true
+	}
+	end := func(bearer string) error {
+		return c.call(ctx, "POST", server, "/v1/chats/"+chatID+"/seats/"+seatID+"/end", bearer, proto.EndRequest{Sig: sig}, nil)
 	}
 	if acc != nil && acc.HomeServer == server {
 		_, devID, sec, _ := proto.ParseBearer(acc.DeviceToken)
 		if devID != "" && sec != "" {
-			if err := c.call(ctx, "POST", server, "/v1/chats/"+chatID+"/seats/"+seatID+"/end", proto.FormatSeatToken(devID, sec, seatID), proto.EndRequest{Sig: sig}, nil); err == nil {
-				return
+			if err := end(proto.FormatSeatToken(devID, sec, seatID)); err == nil || isTransientClaimErr(err) {
+				return err == nil
 			}
 		}
 	}
-	if cred != "" {
-		_ = c.call(ctx, "POST", server, "/v1/chats/"+chatID+"/seats/"+seatID+"/end", cred, proto.EndRequest{Sig: sig}, nil)
-	}
+	return cred == "" || !isTransientClaimErr(end(cred))
 }
 
 // --- QR Pairing ---

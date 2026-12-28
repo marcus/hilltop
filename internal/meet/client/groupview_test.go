@@ -335,6 +335,40 @@ func TestWhatNotifiesInAGroup(t *testing.T) {
 	expect(t, "Sam, who wants nothing", wakes(""), "")
 }
 
+// The first word in a chat that someone was put in reaches them, also when it
+// was there before they heard of the chat. What came before them doesn't.
+func TestTheFirstWordInANewChat(t *testing.T) {
+	p := newPlace(t)
+	general, all := p.meet("Robin", "Sam")
+	robin, sam := all[0], all[1]
+	rover := p.person("")
+	must(rover.Join(ctx, p.invite(robin, general, "now"), "", "Rover", ""))
+	ideas := must(robin.StartIn(ctx, general, Starting{Title: "Ideas", Unlisted: true})).ID
+	must(robin.Send(ctx, ideas, "", "@Rover and @Sam aren't here yet", ""))
+	waiting := map[*Client]*listener{sam: p.listen(sam, ""), rover: p.listen(rover, "Rover")}
+	p.down.Store(true)
+	time.Sleep(50 * time.Millisecond)
+	p.down.Store(false)
+	must(robin.Add(ctx, ideas, []string{"Sam", "Rover"}, true))
+	must(robin.Send(ctx, ideas, "", "Now @Rover is", ""))
+	for c, l := range waiting {
+		w := l.next(5 * time.Second)
+		if w == nil || w.Chat != ideas || texts(w.Messages) != "Now @Rover is" {
+			t.Errorf("%s heard %+v", must(c.Chat(general)).Me, w)
+		}
+	}
+
+	// Another device that signs in later is told of nothing old.
+	p.account(sam, "sam")
+	must(sam.Send(ctx, ideas, "", "Hello", ""))
+	must(robin.Send(ctx, ideas, "", "Hello Sam", ""))
+	phone := p.signIn("sam")
+	if w := p.listen(phone, "").next(700 * time.Millisecond); w != nil {
+		t.Errorf("a new device announced %+v", w)
+	}
+	expect(t, "Sam's phone", reads(phone, ideas), "@Rover and @Sam aren't here yet | Now @Rover is | Hello | Hello Sam")
+}
+
 // remove deletes a message of c's, as an app that offers it does.
 func remove(c *Client, chat, id string) {
 	if err := c.Store.Update(func(tx *sql.Tx) error {

@@ -114,6 +114,7 @@ func (c *Client) Sync(ctx context.Context, chat string) (offline bool) {
 	}
 	c.flushPendingRevocations(ctx)
 	if acc := c.loadAccount(); acc != nil {
+		c.mergeSeats(ctx)
 		if _, err := c.SyncVault(ctx); err == errOffline {
 			offline = true
 		} else if refusal(err) == proto.ErrDeviceRemoved {
@@ -172,7 +173,7 @@ func endTx(tx *sql.Tx, chat, state string) error {
 			return err
 		}
 		tx.Exec(`UPDATE links SET state='revoked', secret=NULL WHERE chat=? AND state='open'`, id)
-		if _, err := tx.Exec(`UPDATE chats SET state=?, changed=changed+1 WHERE id=?`, state, id); err != nil {
+		if _, err := tx.Exec(`UPDATE chats SET state=?, push_sent='', changed=changed+1 WHERE id=?`, state, id); err != nil {
 			return err
 		}
 	}
@@ -263,14 +264,16 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 			return err
 		}
 	}
-	var pendingCreate int
-	c.Store.View(func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT COUNT(*) FROM outbox WHERE chat=? AND op=?`, id, opCreate).Scan(&pendingCreate)
-	})
-	// Who is in a group comes before who is in its chats, and what a restored
-	// server forgot of it too.
+	starting := func(id string) (yes bool) {
+		c.Store.View(func(tx *sql.Tx) error {
+			return tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM outbox WHERE chat=? AND op=?)`, id, opCreate).Scan(&yes)
+		})
+		return
+	}
+	// The group itself comes before the chats in it, and so does what a restored
+	// server forgot of it.
 	if ch.Group != "" {
-		if first, err := c.Store.Chat(ch.Group); err == nil && first.Epoch != c.epoch(ch.Server) {
+		if first, err := c.Store.Chat(ch.Group); err == nil && (first.Epoch != c.epoch(ch.Server) || starting(first.ID)) {
 			if err := c.syncChat(ctx, first.ID, -1); err != nil {
 				return err
 			}
@@ -280,7 +283,7 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 		}
 	}
 	recovering, base := false, int64(0)
-	if now := c.epoch(ch.Server); ch.Epoch == "" || pendingCreate > 0 {
+	if now := c.epoch(ch.Server); ch.Epoch == "" || starting(id) {
 		ch.Epoch = now
 		c.Store.Update(func(tx *sql.Tx) error { _, err := tx.Exec(`UPDATE chats SET epoch=? WHERE id=?`, now, id); return err })
 	} else if ch.Epoch != now {
@@ -357,12 +360,13 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 		if err := c.applyState(ch, &st); err != nil {
 			return err
 		}
+		known := ch.Rev >= 0 || recovering
 		news = true
 		if ch, err = c.Store.Chat(id); err != nil {
 			return err
 		}
 		if ch.Group == "" && st.Chats != ch.GroupRev {
-			if err := c.syncGroup(ctx, id); err != nil {
+			if err := c.syncGroup(ctx, id, known); err != nil {
 				return err
 			}
 		}
@@ -735,7 +739,13 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 	case opSeat:
 		return c.sendSeat(ctx, ch)
 	case opPlace:
-		return c.sendPlace(ctx, ch, ref)
+		var who placing
+		if json.Unmarshal([]byte(ref), &who) != nil {
+			return nil
+		}
+		var sealed []byte
+		c.Store.View(func(tx *sql.Tx) error { sealed = box(tx, ch, who.Seat); return nil })
+		return c.sendPlace(ctx, ch, who, sealed)
 	case opAbout:
 		return c.sendAbout(ctx, ch)
 	case opLink:
@@ -1300,7 +1310,16 @@ func (c *Client) settle(ch *chatRow, base int64) {
 		for i, id := range ids {
 			tx.Exec(`UPDATE entries SET pos=? WHERE chat=? AND id=?`, base+int64(i)+1, ch.ID, id)
 		}
-		_, err = tx.Exec(`DELETE FROM entries WHERE chat=? AND pos IS NULL AND was_pos>0`, ch.ID)
-		return err
+		if _, err = tx.Exec(`DELETE FROM entries WHERE chat=? AND pos IS NULL AND was_pos>0`, ch.ID); err != nil || !ch.Open {
+			return err
+		}
+		// A new name since the snapshot is in the log again. The rest of the
+		// group reads it elsewhere.
+		var renamed bool
+		tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM entries WHERE chat=? AND kind='title' AND pos>?)`, ch.ID, base).Scan(&renamed)
+		if renamed {
+			return enqueue(tx, ch.ID, opAbout, "")
+		}
+		return nil
 	})
 }

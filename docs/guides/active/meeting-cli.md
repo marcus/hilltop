@@ -13,7 +13,7 @@ bin/hilltop start "Tiny Kart" --name Robin
 bin/hilltop invite "Tiny Kart"
 ```
 
-Open the link from a second profile with `HILLTOP_HOME=/tmp/sam bin/hilltop join LINK --name Sam`. `make scenario` runs a whole meeting: three people, three agents, an outage and a snapshot.
+Open the link from a second profile with `HILLTOP_HOME=/tmp/sam bin/hilltop join LINK --name Sam`. `make scenario` runs a whole meeting: three people, three agents, a chat that becomes a group, an outage and a snapshot.
 
 ## Rules for callers
 
@@ -47,6 +47,8 @@ When `automatic_title` is true, `title` shows the other members’ names or “N
 
 `pinned_at` is when the chat was pinned and `marked_unread` is true after `unread`. Each is left out otherwise. Both belong to this profile and are never sent. `chats` lists pinned chats first, in the order they were pinned. `chats --by-use` puts the ones you wrote in most over the last 30 days first, for picking where something goes.
 
+A chat in a group also has `group`, which is the group’s ID, and `group_title`. `listed` is true when anyone in the group can find it, read it and enter. `direct` is true for an unlisted chat of two people that nobody gave a title. See [Groups](#groups).
+
 `agents_paused` is true while agents in the chat wait for their name, and left out otherwise. A new chat starts with it. `pause CHAT` and `resume CHAT` turn it on and off for everyone and return the Chat. The apps call it **Agents Wait for Their Name**. Saying what is already so changes nothing.
 
 `state` is `active`, `left`, `removed`, `gone` (everyone left) or `lost` (the server was restored from before this installation joined). `note` says so in words. `members` lists only those still in the chat. `pending` counts messages waiting to be sent, and reactions and other changes that go the same way. A reaction that waits for its message isn’t counted beside it.
@@ -58,7 +60,7 @@ When `automatic_title` is true, `title` shows the other members’ names or “N
  "kind":"agent","owner":"Sam","mine":true,"state":"in","invited_by":"Robin","read_to":12,"can_remove":false}
 ```
 
-A person and their agents share a `seat`. `agent` is empty for the person. `read_to` is how far they have read in the chat.
+A person and their agents share a `seat`. `agent` is empty for the person. `contact` is there for a person whose app is new enough, and is the same for one person in every group. `read_to` is how far they have read in the chat.
 
 `replying` is there while a member has said that a reply is coming, with one item for each place:
 
@@ -67,6 +69,16 @@ A person and their agents share a `seat`. `agent` is empty for the person. `read
 ```
 
 Without `thread` the reply will be in the chat. With it, it will be in the thread whose first message has that ID, and doesn’t show in the chat. `until` is when to stop showing it, in Unix milliseconds by this computer’s clock. Signs that are over are already left out, but no event comes when time runs out, so an app hides each one itself at `until`. `pending` is true on one from this computer that is still waiting to be sent, and left out otherwise. The others can’t see it yet. See [Saying a reply is coming](#saying-a-reply-is-coming).
+
+**Group** (`groups`, `group`, `listen`, and the commands that change one):
+
+```json
+{"id":"g…","title":"Tiny Kart","server":"https://…","state":"active","note":"","me":"Robin",
+ "agents":["Wren"],"members":[Member],"general":"<chat>","chats":["<chat>","…"],
+ "unread":3,"pinned_at":1797622469460,"changed":12,"pending":0,"offline":false}
+```
+
+`general` is the group’s first chat, and `chats` are those this member is in, that one first. `unread` is for all of them. `state` and `note` are as in a Chat. For a group that is over, `chats` has the ones that ended with it.
 
 **Message** (`messages`, `threads`, `send`, `catch-up`, `listen`):
 
@@ -86,9 +98,13 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 
 `replies` is on a thread’s first message, in `messages` and `threads`, in a `reacted` event and in what `react` returns. `from` has up to three authors, the latest first. `failed` counts replies from this computer that could not be sent, which `count` leaves out. `unread` counts what this member hasn’t read, when the thread is theirs. `read_to` is the position before the first of those. For someone who can’t see a thread’s first message, the first reply they can see takes its place and is `in_chat`. [Threads](../../plans/active/threads.md) explains the rules.
 
-`kind` is `message`, `joined`, `left`, `removed`, `title`, `agent`, `pause`, `unknown` or `unverified`. Every kind has `text` ready to show, such as "Lee joined, invited by Sam", "Robin asked agents to wait for their name" or "Update Hilltop to see this". A message waiting to be sent has `pending` and no `pos`. `failed` says why one could not be sent. `retry` tries again and `take-back` drops it.
+`kind` is `message`, `joined`, `added`, `left`, `removed`, `title`, `agent`, `pause`, `opened`, `unknown` or `unverified`. `opened` says that someone started an open chat beside this one, with `"opened":{"chat":"…","title":"Sound"}`. Every kind has `text` ready to show, such as "Lee joined, invited by Sam", "Robin asked agents to wait for their name" or "Update Hilltop to see this". A message waiting to be sent has `pending` and no `pos`. `failed` says why one could not be sent. `retry` tries again and `take-back` drops it.
 
 `edited` is true when the writer has changed the words since, and left out otherwise. `text` and `mentions` are the latest, also in `reply_to.excerpt`, `last`, wakes and `search`. An edit isn’t in `messages` or `catch-up` by itself, is never unread and wakes nobody. `listen` gives a `reacted` event.
+
+`everyone` is true on a message with @everyone in it. It notifies each person in the chat who hasn’t chosen `nothing`, and never wakes an agent.
+
+`deleted` is true for a message its writer took back. It has no words, files or reactions any more, and is listed only where it has replies. `listen` gives a `reacted` event.
 
 `reactions` are the emoji on a message, the first put there first, and is left out when there are none. `by` has who, as in `from`, also those who have left. `mine` is true when the member asking is one of them: the one named with `--as`, or the person. A person and their agent react apart, so `mine` inside `by` only says that it was someone on this computer. `reactions_pending` is true while a reaction put on or taken off here is waiting to be sent, and left out otherwise. See [Reacting](#reacting).
 
@@ -105,9 +121,9 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 
 **Link** (`invite`, `device-link`, `links`, `revoke`): `{"id","url","history","state","expires","made_by","mine","used_by","pending"}`. `url` is present only for an open link made on this installation. `history` is `now`, `all`, or `seat` (a 10-minute one-time link from `device-link` that opens your unclaimed seat on another device).
 
-**Invitation** (`look`): `{"title","inviter","inviter_icon","inviter_seat","icons_taken","own_device","person","server","chat","expires","text"}`. On a `device-link`, `own_device` is true, `person` is your seat's name, and `text` reads `Open "Title" on this device as Roy` (or `Open this chat on this device as Roy` when untitled). `join LINK` does not require `--name` for a device link.
+**Invitation** (`look`): `{"title","inviter","inviter_icon","inviter_seat","icons_taken","own_device","person","server","chat","expires","text","group"}`. `group` is true when the link leads into a group. `join` then returns its first chat. On a `device-link`, `own_device` is true, `person` is your seat's name, and `text` reads `Open "Title" on this device as Roy` (or `Open this chat on this device as Roy` when untitled). `join LINK` does not require `--name` for a device link.
 
-**Catch-up:** `{"chat","title","as","messages":[Message],"more":false,"read_to":14}`, with `agents_paused` as in a Chat.
+**Catch-up:** `{"chat","title","group_title","as","messages":[Message],"more":false,"read_to":14}`, with `agents_paused` as in a Chat.
 
 **Profile** (`name` and `icon ICON`): `{"name","icon","server"}`, any of which may be empty. `icon` is the person's usual one. `name NAME` changes the name in every chat this person is in. `icon ICON` does the same wherever nobody else has that icon. `start` and `join` use both unless told otherwise.
 
@@ -123,7 +139,32 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
  "more":false}
 ```
 
-See [Searching](#searching).
+`group_title` is there beside `title` for a chat in a group. See [Searching](#searching).
+
+## Groups
+
+```sh
+hilltop start Sound --in "Tiny Kart"                       # open to everyone in the group
+hilltop start "Track ideas" --in "Tiny Kart" --unlisted --with Sam --with Lee
+hilltop start --in "Tiny Kart" --with Sam                  # your direct chat with Sam
+hilltop browse "Tiny Kart"
+hilltop messages Sound --limit 20                          # also when you aren't in it
+hilltop enter Sound                                        # or just send something
+hilltop add "Track ideas" Kit --history all
+```
+
+A group is several chats with the same people around them. Nothing has to be set up. The first chat started beside another makes the two a group: the group takes the title, and the chat you had becomes **General**, with everyone and every message still in it. Where that chat has no title, say what to call the group with `--group-title`.
+
+- **Naming one.** GROUP is a group’s ID, the start of it, or its title. `group`, `browse` and `--in` also take any chat of the group. `General` is a group’s first chat, and so is GROUP where a command needs one chat, such as `send`.
+- **Commands for a whole group.** `invite`, `links`, `revoke`, `members`, `rename`, `icon`, `pin`, `leave`, `remove` and `forget` take a GROUP as they do a chat. `rename`, `icon`, `pin`, `unpin`, `leave` and `remove` return the Group. Leaving a group, or being removed from it, ends every chat in it. General is the group’s own, so leaving, renaming or forgetting General by itself fails with `group_only`.
+- **Open chats.** `browse GROUP` prints `[{"id","title","members":[Author],"count","last_at","joined"}]`. `members` are the people, and agents with a computer of their own. In a chat you aren’t in, `messages`, `threads`, `shared`, `members`, `chat` and `fetch` read from the server when you ask. The Chat then has `state` of `open`, and nothing of it stays in the profile but a file you fetched. `enter CHAT`, or writing there, joins it, and `--as Wren` brings Wren along. How far back you can read was settled when you came into the group.
+- **Unlisted chats.** Only those who are in one know of it. `add` puts people of the group in, at once, also while they’re offline. They read what is said from then on, or with `--history all` what you can see. Without a title, and with one other person, it is a direct chat. Asking for one again returns the one you have.
+- **Who.** `--with` and `add` take a name in the group, or `SEAT` or `SEAT:AGENT` as `members` shows them when two have the same name. An agent on someone else’s computer can’t be added by others.
+- **Links** lead into the group. One made for an open chat also enters that chat. An unlisted chat has none: `invite` fails with `unlisted`.
+- **What notifies you.** General and unlisted chats start as any chat does, and other open ones with `mentions`.
+- **Without a connection,** starting the first chat beside one, `enter`, and reading a chat you aren’t in fail with `offline`. Everything else waits and goes later.
+
+Other errors are `old_server` (whoever runs the server has to update it), `needs_update` (someone’s app is too old for an unlisted chat), `needs_human`, `needs_group_title`, `not_in_group`, `not_in_chat`, `not_open`, `no_group` and `bad_title`. A version from before groups goes on in the chat that became General, and doesn’t show the others.
 
 ## Files
 
@@ -157,9 +198,12 @@ An app draws a picture from `fetch CHAT MESSAGE FILE --preview small`, never fro
 | `message` | `{chat, message}`. An entry arrived or was sent. Apply by `id`. |
 | `reacted` | `{chat, message}`. The reactions to a message changed, or its words did. `message` is the whole message as it is now, `replies` included, the same as `messages` gives it. Replace it by `id` where it’s shown. A field that’s left out is empty, so without `reactions` it has none. It can be an old one, so don’t add it where it isn’t. A `changed` event follows. |
 | `changed` | `{chat, view}`. Anything else about a chat changed. `view` is its new Chat. |
+| `group` | `{group}`. A group changed, beside what `changed` says of its chats. `group` is the new Group. With `state` of `gone` there is no such group any more: its other chats are over, or it was forgotten here. Its first chat, if it’s still there, is by itself again. |
 | `progress` | `{chat, progress:{message, file, done, total}}`. How much of a file has gone, at most ten times a second. |
 | `connection` | `{server, online}`. The first result for each server is always sent, then every change. |
 | `wake` | `{chat, wake:{chat, agent, title, reason, messages, context, next, thread, reply_to, answer}}`. Only with `--as AGENT`, or with `--wake-me` for the person, when `agent` is missing. |
+
+A wake in a chat of a group has `group_title` beside `title`.
 
 `listen` holds one stream open to each server and asks nothing while nothing happens. It also notices what other processes write to the profile, so a message sent from a terminal reaches the app. Files that are waiting go up beside all of this and never hold it up.
 
@@ -241,7 +285,7 @@ These are for the iPhone app. A push itself says only that there's a new message
 | `hilltop push register --token HEX --env production\|sandbox` | Give this device's push address to the server of each chat that notifies you. Later changes to what notifies you, to your chats and to your account are passed on by themselves. |
 | `hilltop push unregister` | Take it back. |
 | `hilltop push sync` | Tell every server again. |
-| `hilltop push wake --tag HEX` | Fetch the one chat a push is about and say whether to notify. |
+| `hilltop push wake --tag HEX` | Fetch the chat a push is about and say whether to notify. For a chat this device hasn’t heard of yet, the push comes by way of the group’s first chat, and `chat` is the new one. |
 | `hilltop push read-marks [--publish]` | Mark read here what you've read on your other devices. With `--publish`, tell them what you've read here. A running `listen` publishes by itself. |
 
 The first three print `{"registered":true,"environment":"production","chats":3}`. `off` counts chats where you chose `nothing`, `unavailable` those on a server that can't push, and `waiting` changes a server has yet to hear.
