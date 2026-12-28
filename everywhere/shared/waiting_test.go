@@ -1,4 +1,4 @@
-package main
+package shared
 
 import (
 	"archive/zip"
@@ -16,10 +16,10 @@ import (
 
 const id1, id2 = "00000000000000000000000000000001", "00000000000000000000000000000002"
 
-func shelf(t *testing.T) (*Hilltop, string) {
+func shelf(t *testing.T) (*Client, string) {
 	t.Setenv("HILLTOP_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	return &Hilltop{}, t.TempDir()
+	return &Client{}, t.TempDir()
 }
 
 func write(t *testing.T, path string, b []byte) string {
@@ -46,7 +46,7 @@ func TestWhatWaitsIsACopyAndIsStillThereNextTime(t *testing.T) {
 	}
 	h.TakeIn(id2, path) // no message box has this one
 	os.Remove(path)
-	next := &Hilltop{}
+	next := &Client{}
 	again := next.StillWaiting([]WaitingFile{f, {ID: "../../etc", Name: "passwd"}})
 	if len(again) != 1 || again[0].Path != f.Path {
 		t.Fatalf("%+v", again)
@@ -135,7 +135,7 @@ func TestSigningOutLeavesNoFilesBehind(t *testing.T) {
 		t.Fatal(err)
 	}
 	seen := h.album.add(&h.album.kept, "sent-small", path)
-	land(pixels(4, 4))
+	Land(pixels(4, 4))
 	// One that is still on its way in. It's too large to be done by then.
 	big := filepath.Join(from, "big.bin")
 	write(t, big, nil)
@@ -155,7 +155,7 @@ func TestSigningOutLeavesNoFilesBehind(t *testing.T) {
 	if _, err := h.handOut(path, turn); err == nil {
 		t.Error("a file asked for before signing out was handed out after it")
 	}
-	for _, dir := range []string{room(), outbox(), arriving()} {
+	for _, dir := range []string{room(), Outbox(), arriving()} {
 		if left, _ := os.ReadDir(dir); len(left) != 0 {
 			t.Errorf("%s still has %v", dir, left)
 		}

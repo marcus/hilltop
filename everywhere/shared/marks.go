@@ -1,4 +1,4 @@
-package main
+package shared
 
 import (
 	"bytes"
@@ -205,7 +205,7 @@ type Canvas struct {
 
 // MarkUp opens a waiting picture as it came. Its size is the picture's own, also
 // when the copy to look at is smaller.
-func (h *Hilltop) MarkUp(f WaitingFile) Canvas {
+func (h *Client) MarkUp(f WaitingFile) Canvas {
 	failed := func(why string) Canvas { return Canvas{Seen: Seen{Outcome: Outcome{&Problem{"no_picture", why}}}} }
 	if !plainID.MatchString(f.ID) {
 		return failed("This picture can’t be shown.")
@@ -241,7 +241,7 @@ func (h *Hilltop) MarkUp(f WaitingFile) Canvas {
 }
 
 // MarksOf gives the marks as they were last written down.
-func (h *Hilltop) MarksOf(f WaitingFile) Canvas {
+func (h *Client) MarksOf(f WaitingFile) Canvas {
 	b, err := []byte(nil), error(errors.New("not a file here"))
 	if plainID.MatchString(f.ID) {
 		b, err = os.ReadFile(filepath.Join(f.folder(), marksName))
@@ -253,14 +253,14 @@ func (h *Hilltop) MarksOf(f WaitingFile) Canvas {
 }
 
 // CloseMarkUp lets go of the copy that was drawn on.
-func (h *Hilltop) CloseMarkUp(id string) {
+func (h *Client) CloseMarkUp(id string) {
 	h.album.mu.Lock()
 	defer h.album.mu.Unlock()
 	delete(h.album.drawn, id+toDrawOn)
 }
 
 // TakeSent copies a picture somebody sent, to draw on.
-func (h *Hilltop) TakeSent(id, chat, message, file string) WaitingFile {
+func (h *Client) TakeSent(id, chat, message, file string) WaitingFile {
 	turn := h.turn.Load()
 	path, p := h.original(chat, message, file)
 	if p == nil && turn != h.turn.Load() {
@@ -274,7 +274,7 @@ func (h *Hilltop) TakeSent(id, chat, message, file string) WaitingFile {
 
 // KeepMarks writes the marks down, and before the first of them sets the
 // picture aside as it came.
-func (h *Hilltop) KeepMarks(f WaitingFile, marks string) Outcome {
+func (h *Client) KeepMarks(f WaitingFile, marks string) Outcome {
 	h.marking.Lock()
 	defer h.marking.Unlock()
 	if !plainID.MatchString(f.ID) {
@@ -325,7 +325,7 @@ func replace(path string, b []byte) error {
 }
 
 // DrawMarks makes the file that goes, from the marks as they were last written down.
-func (h *Hilltop) DrawMarks(f WaitingFile, pieces []Piece) WaitingFile {
+func (h *Client) DrawMarks(f WaitingFile, pieces []Piece) WaitingFile {
 	h.marking.Lock()
 	defer h.marking.Unlock()
 	failed := func(why string) WaitingFile {
@@ -374,7 +374,7 @@ func (h *Hilltop) DrawMarks(f WaitingFile, pieces []Piece) WaitingFile {
 }
 
 // redraw is for a file that has changed under the same name.
-func (h *Hilltop) redraw(f *WaitingFile) {
+func (h *Client) redraw(f *WaitingFile) {
 	h.album.mu.Lock()
 	delete(h.album.drawn, f.ID)
 	h.album.mu.Unlock()
@@ -382,7 +382,7 @@ func (h *Hilltop) redraw(f *WaitingFile) {
 }
 
 // RemoveMarks gives the picture back as it came.
-func (h *Hilltop) RemoveMarks(f WaitingFile) WaitingFile {
+func (h *Client) RemoveMarks(f WaitingFile) WaitingFile {
 	h.marking.Lock()
 	defer h.marking.Unlock()
 	if !plainID.MatchString(f.ID) || f.Marks == nil {
@@ -411,7 +411,7 @@ func (h *Hilltop) RemoveMarks(f WaitingFile) WaitingFile {
 }
 
 // CopyMarked puts the picture on the clipboard as it looks now.
-func (h *Hilltop) CopyMarked(f WaitingFile, marks string, pieces []Piece) Outcome {
+func (h *Client) CopyMarked(f WaitingFile, marks string, pieces []Piece) Outcome {
 	turn := h.turn.Load()
 	m, err := readMarkup([]byte(marks))
 	if !plainID.MatchString(f.ID) || err != nil {
@@ -430,7 +430,7 @@ func (h *Hilltop) CopyMarked(f WaitingFile, marks string, pieces []Piece) Outcom
 		return Outcome{unfinished()}
 	}
 	path, err := h.handOver(ending(filepath.Base(f.source()), false), turn, func(to string) error { return os.WriteFile(to, out, 0600) })
-	if err != nil || !copyFile(path, out) {
+	if err != nil || !h.CopyPath(path, out) {
 		return Outcome{unfinished()}
 	}
 	return Outcome{}

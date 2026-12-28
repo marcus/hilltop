@@ -9,15 +9,13 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
-	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"slices"
-	"strings"
 
 	"github.com/marcus/hilltop/everywhere/look"
+	"github.com/marcus/hilltop/everywhere/shared"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
@@ -29,7 +27,7 @@ var built embed.FS
 var icon []byte
 
 // The same on every system, and the name of the .desktop file on Linux.
-const appID = "com.marcusvorwaller.hilltop"
+const appID = shared.DesktopID
 
 // What it is started with at login, to listen from the bar without a window.
 const inBar = "--in-bar"
@@ -58,7 +56,8 @@ func main() {
 	here, _ := os.Getwd()
 	h := &Hilltop{link: linkIn(os.Args[1:]), given: filesIn(os.Args[1:], here)}
 	hidden := staysInBar(os.Args[1:], h.given) || slices.Contains(os.Args[1:], byWindows)
-	kept, _ := os.ReadFile(h.keepsake())
+	h.Client = shared.Client{Emit: h.send, Downloads: downloads, CopyPath: copyFile, DragOut: drag, OpenPath: func(path string) error { return openWith(h, path) }}
+	kept := shared.Kept()
 	h.appearance = appearanceIn(kept)
 	now := look.Now()
 	var window *application.WebviewWindow
@@ -75,7 +74,7 @@ func main() {
 	}
 	app := application.New(application.Options{
 		Name: "Hilltop", Description: "Chat with people and agents", Icon: icon, Services: services,
-		Assets: application.AssetOptions{Handler: h.album.serve(application.BundledAssetFileServer(ui)), DisableLogging: true},
+		Assets: application.AssetOptions{Handler: shared.Pictures(&h.Client, application.BundledAssetFileServer(ui)), DisableLogging: true},
 		Linux:  application.LinuxOptions{ApplicationID: appID, DisableQuitOnLastWindowClosed: true},
 		Windows: application.WindowsOptions{
 			DisableQuitOnLastWindowClosed: true, WebviewUserDataPath: filepath.Join(filepath.Dir(outbox()), "webview"),
@@ -161,20 +160,4 @@ func (h *Hilltop) behind(l look.Look) application.RGBA {
 	return application.NewRGB(r, g, b)
 }
 
-var wrapped = regexp.MustCompile(`^hilltop:/*(https?):/+`)
-
-// linkIn finds an invitation among the words Hilltop was started with. The
-// join page wraps it in hilltop: so that this app gets it and not a browser.
-// Some launchers tidy that into hilltop:///https:/ on the way.
-func linkIn(args []string) string {
-	for _, a := range args {
-		if a == "--" {
-			break // only files after this
-		}
-		a = wrapped.ReplaceAllString(a, "$1://")
-		if u, err := url.Parse(a); err == nil && (u.Scheme == "https" || u.Scheme == "http") && strings.Contains(u.Path, "/join") {
-			return a
-		}
-	}
-	return ""
-}
+func linkIn(args []string) string { return shared.LinkIn(args) }

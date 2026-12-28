@@ -1,4 +1,4 @@
-package main
+package shared
 
 import (
 	"archive/zip"
@@ -43,7 +43,7 @@ var plainID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 func room() string { return filepath.Join(profile(), "waiting") }
 
 // TakeIn copies a file, or a folder as a zip, for the message being written.
-func (h *Hilltop) TakeIn(id, path string) WaitingFile {
+func (h *Client) TakeIn(id, path string) WaitingFile {
 	if !plainID.MatchString(id) {
 		return WaitingFile{Outcome: Outcome{unfinished()}}
 	}
@@ -79,7 +79,7 @@ func (h *Hilltop) TakeIn(id, path string) WaitingFile {
 	return f
 }
 
-func (h *Hilltop) show(f *WaitingFile) {
+func (h *Client) show(f *WaitingFile) {
 	if f.Width > 0 {
 		f.URL = h.album.add(&h.album.waiting, f.ID, f.Path)
 		if about, err := os.Stat(f.Path); err == nil {
@@ -248,7 +248,7 @@ func compress(ctx context.Context, to, folder, name string) (int64, error) {
 }
 
 // LetGo is for files that were sent, taken out, or are still on their way in.
-func (h *Hilltop) LetGo(ids []string) {
+func (h *Client) LetGo(ids []string) {
 	for _, id := range ids {
 		if !plainID.MatchString(id) {
 			continue
@@ -267,7 +267,7 @@ func (h *Hilltop) LetGo(ids []string) {
 
 // StillWaiting gives back the files that are here, ready to show, and clears
 // away what no message box has. It is asked once, before anything is added.
-func (h *Hilltop) StillWaiting(files []WaitingFile) []WaitingFile {
+func (h *Client) StillWaiting(files []WaitingFile) []WaitingFile {
 	out, have := []WaitingFile{}, []string{}
 	for _, f := range files {
 		if !plainID.MatchString(f.ID) {
@@ -293,10 +293,10 @@ func (h *Hilltop) StillWaiting(files []WaitingFile) []WaitingFile {
 }
 
 // arriving is where a picture from the clipboard lands before it is taken in.
-func arriving() string { return filepath.Join(filepath.Dir(outbox()), "arriving") }
+func arriving() string { return filepath.Join(filepath.Dir(Outbox()), "arriving") }
 
-// land writes a picture down that has no file of its own.
-func land(png []byte) string {
+// Land writes a picture down that has no file of its own.
+func Land(png []byte) string {
 	if len(png) == 0 || os.MkdirAll(arriving(), 0700) != nil {
 		return ""
 	}
@@ -310,18 +310,4 @@ func land(png []byte) string {
 		return ""
 	}
 	return path
-}
-
-// PastedFiles gives the files on the clipboard. If there are none, and pictures
-// is set, a picture that is there comes as a file.
-func (h *Hilltop) PastedFiles(pictures bool) []string { return pastedFiles(pictures) }
-
-// Choose opens the file browser. Nothing chosen gives nothing.
-func (h *Hilltop) Choose() []string {
-	ask := h.app.Dialog.OpenFile().SetTitle("Attach Files").CanChooseFiles(true)
-	if all := h.app.Window.GetAll(); len(all) > 0 {
-		ask.AttachToWindow(all[0])
-	}
-	chosen, _ := ask.PromptForMultipleSelection()
-	return chosen
 }

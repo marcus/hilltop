@@ -1,4 +1,4 @@
-package main
+package shared
 
 import (
 	"bytes"
@@ -48,7 +48,7 @@ func hiding(x, y, x2, y2 float64) string {
 }
 
 // marked takes a picture in and draws marks into it.
-func marked(t *testing.T, h *Hilltop, name string, b []byte, marks string, pieces ...Piece) WaitingFile {
+func marked(t *testing.T, h *Client, name string, b []byte, marks string, pieces ...Piece) WaitingFile {
 	t.Helper()
 	f := h.TakeIn(id1, write(t, filepath.Join(t.TempDir(), name), b))
 	if out := h.KeepMarks(f, marks); out.Problem != nil {
@@ -144,7 +144,7 @@ func TestCropAndMarksInTheFile(t *testing.T) {
 		t.Fatal("the one without marks is still where the one that goes is")
 	}
 	// Stopped before the message box knew any of this.
-	next := &Hilltop{}
+	next := &Client{}
 	again := next.StillWaiting([]WaitingFile{{ID: id1, Name: "a.gif", Width: 400, Height: 300}})
 	if len(again) != 1 || again[0].Name != "a.png" || again[0].Marks == nil || again[0].Marks.Drawn || again[0].Marks.Original != "a.gif" || again[0].Marks.Width != 400 {
 		t.Fatalf("%+v", again)
@@ -187,14 +187,14 @@ func TestStoppingAfterTheFirstMark(t *testing.T) {
 	if out := h.KeepMarks(f, hiding(100, 80, 220, 140)); out.Problem != nil {
 		t.Fatal(out.Problem)
 	}
-	again := (&Hilltop{}).StillWaiting([]WaitingFile{f})
+	again := (&Client{}).StillWaiting([]WaitingFile{f})
 	if len(again) != 1 || again[0].Marks == nil || again[0].Marks.Drawn {
 		t.Fatalf("%+v", again)
 	}
 	// The box knew the marks, and not the last of them.
 	f = again[0]
 	f.Marks.Drawn = true
-	if again = (&Hilltop{}).StillWaiting([]WaitingFile{f}); again[0].Marks.Drawn {
+	if again = (&Client{}).StillWaiting([]WaitingFile{f}); again[0].Marks.Drawn {
 		t.Fatal("taken as finished")
 	}
 	h.ForgetFiles()
