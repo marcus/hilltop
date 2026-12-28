@@ -17,6 +17,7 @@ export function kindLabel(kind = ''): string {
     case 'mac': case 'darwin': case 'macos': return 'Mac'
     case 'iphone': case 'ios': return 'iPhone'
     case 'ipad': return 'iPad'
+    case 'android': return 'Android'
     case 'linux': return 'Linux'
     case 'windows': return 'Windows'
     default: return 'Device'
@@ -24,7 +25,7 @@ export function kindLabel(kind = ''): string {
 }
 export function symbolOf(kind = ''): 'laptop' | 'phone' | 'tablet' | 'desktop' {
   const label = kindLabel(kind)
-  return label === 'Mac' ? 'laptop' : label === 'iPhone' ? 'phone' : label === 'iPad' ? 'tablet' : 'desktop'
+  return label === 'Mac' ? 'laptop' : label === 'iPhone' || label === 'Android' ? 'phone' : label === 'iPad' ? 'tablet' : 'desktop'
 }
 export const nameOf = (d: { name?: string; kind?: string }) => d.name?.trim() || kindLabel(d.kind)
 

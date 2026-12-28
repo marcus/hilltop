@@ -73,7 +73,7 @@
     $effect(() => { if (talks && inChat && store.thread) return closes(() => store.closeThread(), 2) })
     $effect(() => { void store.selection; void store.listing; untrack(() => (info.of = undefined)) })
     $effect(() => { if (store.starting) return closes(() => (store.starting = false)) })
-    $effect(() => { if (store.arriving && isNew) return closes(() => { you.stopWaiting(); store.arriving = undefined }) })
+    $effect(() => { if (store.arriving && isNew) return closes(() => { you.stopWaiting(); you.problem = ''; store.arriving = store.arriving === 'menu' ? undefined : 'menu' }) })
     $effect(() => { if (store.joining) return closes(() => (store.joining = undefined)) })
   }
 
