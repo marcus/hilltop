@@ -59,14 +59,14 @@ func (c *Client) myAgents(tx *sql.Tx) ([]MyAgent, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	out := []MyAgent{}
+	out, here := []MyAgent{}, devicesHere(tx)
 	for rows.Next() {
 		var name, icon, device, called, chat, group string
 		var first bool
 		if err := rows.Scan(&name, &icon, &device, &called, &chat, &group, &first); err != nil {
 			return nil, err
 		}
-		if device == "" {
+		if device == "" || slices.Contains(here, device) {
 			device = acc.DeviceID
 		}
 		id := agentID(device, name)
@@ -114,15 +114,15 @@ func (c *Client) BringMine(ctx context.Context, ref, agent string) (*ChatView, e
 		if err != nil {
 			return err
 		}
-		mine = slices.DeleteFunc(mine, func(a MyAgent) bool { return a.ID != agent && !strings.EqualFold(a.Name, agent) })
-		switch len(mine) {
+		hit := slices.DeleteFunc(slices.Clone(mine), func(a MyAgent) bool { return a.ID != agent && !strings.EqualFold(a.Name, agent) })
+		switch len(hit) {
 		case 0:
 			return fail("no_agent", "You have no agent called "+agent+". `agents` lists yours. For a new one, use `bring CHAT --agent NAME` on its computer.")
 		case 1:
 		default:
-			return fail("ambiguous", "You have more than one agent called "+mine[0].Name+". Use the ID from `agents`.")
+			return fail("ambiguous", "You have more than one agent called "+hit[0].Name+". Use the ID from `agents`.")
 		}
-		return c.inGroupToo(tx, ch, func(ch *chatRow) error { return c.bringMine(tx, ch, mine[0]) })
+		return c.inGroupToo(tx, ch, func(ch *chatRow) error { return c.bringMine(tx, ch, hit[0], mine) })
 	}); err != nil {
 		return nil, err
 	}
@@ -147,7 +147,7 @@ func (c *Client) inGroupToo(tx *sql.Tx, ch *chatRow, do func(*chatRow) error) er
 	return do(ch)
 }
 
-func (c *Client) bringMine(tx *sql.Tx, ch *chatRow, a MyAgent) error {
+func (c *Client) bringMine(tx *sql.Tx, ch *chatRow, a MyAgent, mine []MyAgent) error {
 	if slices.Contains(a.Chats, ch.ID) {
 		return nil
 	}
@@ -157,7 +157,8 @@ func (c *Client) bringMine(tx *sql.Tx, ch *chatRow, a MyAgent) error {
 			if x.id == a.ID || x.id == "" {
 				return nil // it is on its way
 			}
-			taken = true
+			// One that lives nowhere any more won't come.
+			taken = taken || slices.ContainsFunc(mine, func(m MyAgent) bool { return m.ID == x.id })
 		}
 	}
 	if taken {
@@ -212,7 +213,7 @@ func (c *Client) addAgent(tx *sql.Tx, ch *chatRow, who Ref) error {
 		}
 		for _, a := range mine {
 			if strings.EqualFold(a.Name, who.Agent) && slices.Contains(a.Chats, ch.Group) {
-				return c.bringMine(tx, ch, a)
+				return c.bringMine(tx, ch, a, mine)
 			}
 		}
 	}
@@ -259,6 +260,7 @@ func (c *Client) answerAdded(ctx context.Context, ch *chatRow) error {
 	came := false
 	err := c.Store.Update(func(tx *sql.Tx) error {
 		var mine []MyAgent
+		here := devicesHere(tx)
 		for _, x := range addedAgents(tx, ch.ID) {
 			if x.seat != ch.Seat || slices.ContainsFunc(ownCard(tx, ch).Agents, func(name string) bool { return strings.EqualFold(name, x.name) }) {
 				continue
@@ -270,7 +272,7 @@ func (c *Client) answerAdded(ctx context.Context, ch *chatRow) error {
 				}
 			}
 			for _, a := range mine {
-				if a.Here && strings.EqualFold(a.Name, x.name) && (a.ID == x.id || x.id == "" && slices.Contains(a.Chats, ch.Group)) {
+				if a.Here && strings.EqualFold(a.Name, x.name) && (a.is(x.id, here) || x.id == "" && slices.Contains(a.Chats, ch.Group)) {
 					if _, err := c.seatAgent(tx, ch, a.Name, a.Icon, x.pos); err != nil {
 						return err
 					}
@@ -291,6 +293,7 @@ func (c *Client) answerAdded(ctx context.Context, ch *chatRow) error {
 // still.
 func (r *roster) expect(tx *sql.Tx) {
 	var mine []MyAgent
+	here := devicesHere(tx)
 	for _, x := range addedAgents(tx, r.ch.ID) {
 		i := slices.IndexFunc(r.rows, func(m memberRow) bool { return m.seat == x.seat && m.state == "in" })
 		same := func(name string) bool { return strings.EqualFold(name, x.name) }
@@ -303,7 +306,7 @@ func (r *roster) expect(tx *sql.Tx) {
 				mine, _ = r.c.myAgents(tx)
 			}
 			for _, a := range mine {
-				if same(a.Name) && (a.ID == x.id || x.id == "" && slices.Contains(a.Chats, r.ch.Group)) {
+				if same(a.Name) && (a.is(x.id, here) || x.id == "" && slices.Contains(a.Chats, r.ch.Group)) {
 					icon, device = a.Icon, a.Device
 				}
 			}
@@ -368,16 +371,60 @@ func (c *Client) moveHere(tx *sql.Tx, name string) error {
 	return nil
 }
 
-// namesake says whether an agent in a chat lives on another device while one
-// with its name lives here, which then isn't the one to wake.
-func namesake(tx *sql.Tx, name, device string) (yes bool) {
-	if device == "" {
+// wasDeviceConfig holds what this computer's device was called each time it
+// signed out. Signing in gives it a new ID, and its agents still live on it.
+const wasDeviceConfig = "was_device"
+
+func rememberDevice(tx *sql.Tx) error {
+	acc, err := loadAccountTx(tx)
+	if err != nil || acc == nil {
+		return err
+	}
+	_, err = tx.Exec(`INSERT INTO config VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=value||' '||?2`, wasDeviceConfig, acc.DeviceID)
+	return err
+}
+
+// devicesHere is every ID this computer has had as a device.
+func devicesHere(tx *sql.Tx) []string {
+	var was string
+	tx.QueryRow(`SELECT value FROM config WHERE key=?`, wasDeviceConfig).Scan(&was)
+	all := strings.Fields(was)
+	if acc, _ := loadAccountTx(tx); acc != nil {
+		all = append(all, acc.DeviceID)
+	}
+	return all
+}
+
+// stillHere moves the agents in the vault that live on this computer to the
+// device it is now.
+func (c *Client) stillHere(v *Vault, device, called string) error {
+	return c.Store.View(func(tx *sql.Tx) error {
+		here := devicesHere(tx)
+		for key, a := range v.Agents {
+			if a.RemovedAt < max(a.UpdatedAt, 1) && a.DeviceID != device && slices.Contains(here, a.DeviceID) {
+				a.DeviceID, a.DeviceName, a.UpdatedAt = device, called, max(c.now(), a.UpdatedAt+1)
+				v.Agents[key] = a
+			}
+		}
+		return nil
+	})
+}
+
+// is says whether an ID that someone brought an agent by means this one.
+func (a MyAgent) is(id string, here []string) bool {
+	return a.ID == id || a.Here && slices.ContainsFunc(here, func(device string) bool { return agentID(device, a.Name) == id })
+}
+
+// namesake says whether an agent in a chat was brought there from another
+// device by its ID, so that one here with its name isn't the one to wake.
+func namesake(tx *sql.Tx, ch *chatRow, name, device string) bool {
+	here := devicesHere(tx)
+	if device == "" || slices.Contains(here, device) {
 		return false
 	}
-	if acc, _ := loadAccountTx(tx); acc != nil && acc.DeviceID != device {
-		tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM agents WHERE name=? COLLATE NOCASE AND device_id IN ('', ?))`, name, acc.DeviceID).Scan(&yes)
-	}
-	return
+	return slices.ContainsFunc(addedAgents(tx, ch.ID), func(x addedAgent) bool {
+		return x.seat == ch.Seat && x.id != "" && strings.EqualFold(x.name, name) && !MyAgent{Name: name, Here: true}.is(x.id, here)
+	})
 }
 
 // Whoever listens for an agent holds a file open and locked, which the system

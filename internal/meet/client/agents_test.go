@@ -3,6 +3,7 @@ package client
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"fmt"
 	"io"
 	"net/http"
@@ -257,7 +258,6 @@ func TestAnAgentLivesWhereItListens(t *testing.T) {
 	phone.Sync(ctx, "")
 	must(mac.SignOut(ctx))
 	must(mac.SignIn(ctx, SignInOptions{Username: "sam", Password: "pw", Server: p.url, DeviceName: "Mac"}))
-	expect(t, "at first", listed(mac), `Scout on "Mac" here=false in 1`)
 	p.listen(mac, "Scout")
 	expect(t, "listening", listed(mac), `Scout on "Mac" here=true in 1`)
 	other := must(phone.Start(ctx, "Maps", "", "", "")).ID
@@ -321,4 +321,123 @@ func TestWhetherSomethingListens(t *testing.T) {
 	late := app.Now
 	app.Now = func() time.Time { return late().Add(backWithin) }
 	expect(t, "never came back", who(app, chat), "Robin, Sam, Scout listening=false")
+}
+
+// signInAgain signs a computer out and in, which makes it a new device.
+func (p *place) signInAgain(c *Client) {
+	p.t.Helper()
+	must(c.SignOut(ctx))
+	must(c.SignIn(ctx, SignInOptions{Username: "sam", Password: "pw", Server: p.url, DeviceName: "Mac"}))
+}
+
+// An agent wakes in every chat it is in, whatever the device was called when it
+// came there.
+func TestAnAgentWakesWhereverItCameFrom(t *testing.T) {
+	wakes := func(p *place, c *Client, in ...string) {
+		p.t.Helper()
+		l := p.listen(c, "Scout")
+		for _, chat := range in {
+			must(c.Send(ctx, chat, "", "@Scout here?", ""))
+			if w := l.next(5 * time.Second); w == nil || w.Chat != chat {
+				p.t.Errorf("in %s Scout woke for %+v", c.title(chat), w)
+			}
+		}
+	}
+	begin := func(t *testing.T) (p *place, mac, phone *Client, old string) {
+		p = newPlace(t)
+		mac = p.person("Sam")
+		p.account(mac, "sam")
+		phone = p.signIn("sam")
+		old = must(mac.Start(ctx, "Old", "", "", "")).ID
+		must(mac.Bring(ctx, old, "Scout", ""))
+		phone.Sync(ctx, "")
+		return
+	}
+	t.Run("signed in again", func(t *testing.T) {
+		p, mac, phone, old := begin(t)
+		p.signInAgain(mac)
+		fresh := must(mac.Start(ctx, "New", "", "", "")).ID
+		must(mac.Bring(ctx, fresh, "Scout", ""))
+		phone.Sync(ctx, "")
+		for _, c := range []*Client{mac, phone} {
+			if all := must(c.Agents()); len(all) != 1 || len(all[0].Chats) != 2 {
+				t.Errorf("one Scout is %s", listed(c))
+			}
+		}
+		wakes(p, mac, old, fresh)
+	})
+	t.Run("signed in again before this was kept", func(t *testing.T) {
+		p, mac, _, old := begin(t)
+		p.signInAgain(mac)
+		mac.Store.Update(func(tx *sql.Tx) error {
+			_, err := tx.Exec(`UPDATE agents SET device_id='before'`)
+			tx.Exec(`DELETE FROM config WHERE key=?`, wasDeviceConfig)
+			return err
+		})
+		fresh := must(mac.Start(ctx, "New", "", "", "")).ID
+		must(mac.Bring(ctx, fresh, "Scout", ""))
+		wakes(p, mac, old, fresh)
+	})
+	t.Run("brought from another", func(t *testing.T) {
+		p, mac, phone, old := begin(t)
+		other := must(phone.Start(ctx, "Other", "", "", "")).ID
+		must(phone.Bring(ctx, other, "Scout", ""))
+		mac.Sync(ctx, "")
+		wakes(p, mac, old, other)
+	})
+}
+
+// Scout is added while its computer signs out and in again.
+func TestAnAgentComesAfterSigningInAgain(t *testing.T) {
+	for _, when := range []string{"before", "after"} {
+		t.Run(when, func(t *testing.T) {
+			p := newPlace(t)
+			chat, all := p.meet("Robin", "Sam")
+			robin, mac := all[0], all[1]
+			p.account(mac, "sam")
+			must(mac.Bring(ctx, chat, "Scout", ""))
+			phone := p.signIn("sam")
+			robin.Sync(ctx, "")
+			maps := must(phone.Start(ctx, "Maps", "", "", "")).ID
+			var paint string
+			add := func() {
+				paint = must(robin.StartIn(ctx, chat, Starting{Title: "Paint", Unlisted: true, With: []string{"Sam", "Scout"}})).ID
+				must(phone.BringMine(ctx, maps, "Scout"))
+			}
+			if when == "before" {
+				must(mac.SignOut(ctx))
+				add()
+				must(mac.SignIn(ctx, SignInOptions{Username: "sam", Password: "pw", Server: p.url, DeviceName: "Mac"}))
+			} else {
+				p.signInAgain(mac)
+				add()
+			}
+			mac.Sync(ctx, "")
+			p.listen(mac, "Scout")
+			eventually(t, "Scout is there", func() bool {
+				syncAll(robin, phone)
+				return who(robin, paint) == "Robin, Sam, Scout" && who(phone, maps) == "Sam, Scout"
+			})
+		})
+	}
+}
+
+// Nothing answers for the Scout that was asked for, so it can be asked again.
+func TestBringAnAgentWhoseDeviceIsGone(t *testing.T) {
+	p := newPlace(t)
+	mac := p.person("Sam")
+	p.account(mac, "sam")
+	phone := p.signIn("sam")
+	chat := must(mac.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(mac.Bring(ctx, chat, "Scout", ""))
+	phone.Sync(ctx, "")
+	maps := must(phone.Start(ctx, "Maps", "", "", "")).ID
+	must(phone.BringMine(ctx, maps, "Scout"))
+	laptop := p.signIn("sam")
+	p.listen(laptop, "Scout")
+	eventually(t, "Scout lives on the laptop", func() bool {
+		phone.Sync(ctx, "")
+		_, err := phone.BringMine(ctx, maps, "Scout")
+		return err == nil && who(phone, maps) == "Sam, Scout"
+	})
 }
