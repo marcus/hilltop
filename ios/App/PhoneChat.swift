@@ -11,7 +11,7 @@ struct PhoneChat: View {
     @State private var wasEmpty = false
 
     var body: some View {
-        if let chat = store.chats.first(where: { $0.id == id }) { content(chat) } else { Color(theme.page).ignoresSafeArea() }
+        if let chat = store.chat(id) { content(chat) } else { Color(theme.page).ignoresSafeArea() }
     }
 
     private func content(_ chat: Chat) -> some View {
@@ -25,7 +25,7 @@ struct PhoneChat: View {
         .animation(motion.quick, value: [empty, wasEmpty])
         .modifier(Meets(empty: empty, said: said, wasEmpty: $wasEmpty))
         .safeAreaBar(edge: .bottom) {
-            if chat.isActive { PhoneComposer(store: store, chat: chat) } else { Ended(store: store, chat: chat) }
+            if chat.canWrite { PhoneComposer(store: store, chat: chat) } else { Ended(store: store, chat: chat) }
         }
         .modifier(OverTheBox())
         // For the menu on a thread's back button. Here the one below is shown.
@@ -34,8 +34,11 @@ struct PhoneChat: View {
             ToolbarItem(placement: .principal) {
                 let overContent = !empty && underHeader
                 let pill = Button { store.showsInfo = true } label: {
-                    Text(chat.title).font(.heading).foregroundStyle(Color(theme.ink)).lineLimit(1)
-                        .padding(.horizontal, 12).padding(.vertical, 6)
+                    VStack(spacing: 0) {
+                        Text(chat.title).font(.heading).foregroundStyle(Color(theme.ink))
+                        if let group = store.group(of: chat) { Text(group.title).font(.detail).foregroundStyle(Color(theme.secondary)) }
+                    }
+                    .lineLimit(1).padding(.horizontal, 12).padding(.vertical, store.group(of: chat) == nil ? 6 : 4)
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(.isHeader).accessibilityHint("Opens Chat Info")
                 if solid {
@@ -50,6 +53,11 @@ struct PhoneChat: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { store.adding = .both } label: { ChatSymbol.invite }.accessibilityLabel("Invite or Bring an Agent").tint(Color(theme.ink))
                 }
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            }
+            // Where Invite is once you're in it.
+            if chat.isOpen {
+                ToolbarItem(placement: .topBarTrailing) { Button("Join") { Task { await store.joinOpen() } }.fontWeight(.semibold).buttonStyle(.glassProminent).tint(Color(theme.button)) }
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -373,7 +381,7 @@ private struct Line: View, Equatable {
                 .modifier(Landed(store: store, message: message.id, place: ChatStore.place(chat.id, thread)))
                 .padding(.top, before == nil ? 8 : continues ? 4 : 16)
         } else {
-            Text(message.text).font(.secondaryText).foregroundStyle(Color(theme.secondary))
+            EventLine(message: message) { store.visit($0, from: message.chat) }
                 .padding(.leading, indent).padding(.top, 12)
         }
     }
@@ -552,7 +560,8 @@ struct Ended: View {
     var body: some View {
         VStack(spacing: 12) {
             Text(chat.note ?? "You’re no longer in this chat.").font(.secondaryText).foregroundStyle(Color(theme.secondary)).multilineTextAlignment(.center)
-            if deletes { Button("Delete Chat") { Task { await store.forget() } }.controlSize(.large).modifier(FloatingButton()) }
+            let group = store.group(of: chat).flatMap { $0.isActive ? nil : $0 }
+            if deletes { Button(group == nil ? "Delete Chat" : "Delete Group") { Task { if let group { await store.forget(group: group.id) } else { await store.forget() } } }.controlSize(.large).modifier(FloatingButton()) }
         }
         .frame(maxWidth: .infinity).padding(.horizontal, 24).padding(.vertical, 12)
     }

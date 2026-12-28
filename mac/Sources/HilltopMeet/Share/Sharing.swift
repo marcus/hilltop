@@ -13,6 +13,9 @@ import Observation
     private let source: any ShareSource
     private(set) var phase = Phase.loading
     private(set) var chats: [Chat] = []
+    private var groups: [ChatGroup] = []
+    /// Several groups have a General.
+    func group(of chat: Chat) -> String? { groups.first { $0.id == chat.group }?.title }
     /// The addresses that go with it.
     private(set) var links: [String] = []
     var chat: Chat.ID?
@@ -56,6 +59,7 @@ import Observation
         guard hasProfile else { phase = .nowhere; return }
         do {
             chats = try await source.chatsByUse().filter(\.isActive)
+            groups = (try? await source.groups()) ?? []
             // With one chat there is nothing to pick.
             if chats.count == 1 { chat = chats[0].id }
             phase = chats.isEmpty ? .nowhere : .ready

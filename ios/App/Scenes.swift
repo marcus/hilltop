@@ -93,6 +93,21 @@ enum Scenes {
             case "settings-name-taken", "settings-name-taken-signin": await source.take(username: "robin")
             case "link": store.joining = .init(link: "")
             case "new": store.beginStarting()
+            case "groups-folded": store.keep.folded = ["g-kart"]
+            case "groups-many-folded": store.keep.folded = ["g0", "g1", "g2", "g3", "g4"]
+            case "groups-pinned": store.setPinned("sound", true)
+            case "groups-search": store.search = "robin"
+            case "groups-new": store.beginStarting()
+            case "groups-new-people": store.keep.newChats["g-kart"] = NewChat(title: "Skid marks", people: store.people(in: "g-kart").prefix(2).map(\.id)); store.beginStarting(in: "g-kart")
+            case "groups-browse": store.browse("g-kart")
+            case "groups-page": store.showInfo(ofGroup: "g-kart")
+            case "groups-general": store.show("kart")
+            case "groups-looking": if let open = try? await source.openChats(in: "g-kart").first(where: { $0.id == "trailer" }) { store.visit(open, in: Sample.kartGroup) }
+            case "groups-info", "groups-info-general", "groups-info-direct":
+                store.show(["groups-info": "tracks", "groups-info-general": "kart"][scene] ?? "robin"); try? await Task.sleep(for: .milliseconds(300)); store.showsInfo = true
+            case "groups-invite", "groups-invite-unlisted": store.show(scene == "groups-invite" ? "sound" : "tracks"); try? await Task.sleep(for: .milliseconds(300)); store.adding = .both
+            case "groups-everyone": store.show("kart"); store.keep.drafts["kart"] = "Build 48 is out. @e"
+            case "groups-left": await store.leave(group: "g-kart"); store.show("sound")
             case "empty", "tweet": store.show("editor")
             case "offline": await store.apply(.connection(server: "https://chat.example.org", online: false))
             case "badlink": store.joining = .init(link: ""); await store.open(link: "hello")

@@ -7,17 +7,28 @@ struct AddSheetPhone: View {
     @Environment(\.dynamicTypeSize) private var type
     @Bindable var store: ChatStore
     let chat: Chat, showing: ChatStore.AddPopover
+    /// The chat the link and the prompt lead to, when it isn't this one: General, for a whole group.
+    var place: Chat.ID?
     @State private var everything = false
+    @State private var picked: [Member.ID] = []
     @State private var working = false
     @State private var sharing: Shared?
     @State private var height: CGFloat = 320
     private struct Shared: Identifiable { let id = UUID(), item: Any }
 
     var body: some View {
+        // Everyone in General is in the group already, and an unlisted chat takes only people who are.
+        let group = store.group(of: chat), some = !store.missing(from: chat).isEmpty && showing != .agent, only = group != nil && chat.listed != true
         ScrollView {
             VStack(alignment: .leading, spacing: 32) {
-                if showing != .agent { invite }
-                if showing != .invite { agent }
+                if some { AddFromGroup(store: store, chat: chat, picked: $picked) { store.adding = nil } }
+                if !picked.isEmpty {} else if only, let group, let general = group.general {
+                    Button { store.invite(to: general) } label: { Text("Invite Someone to \(group.title)").fontWeight(.semibold).frame(maxWidth: .infinity) }
+                        .buttonBorderShape(.capsule).controlSize(.large).modifier(FloatingButton(primary: !some))
+                } else {
+                    if showing != .agent { invite }
+                    if showing != .invite { agent }
+                }
                 if let problem = store.problem { Text(problem).font(.secondaryText).foregroundStyle(Color(theme.alert)) }
             }
             .padding(24).padding(.top, 8).frame(maxWidth: .infinity, alignment: .leading)
@@ -33,9 +44,9 @@ struct AddSheetPhone: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 title("Invite Someone")
-                hint(store.isOffline ? "The link will work once you’re back online." : "A private link that works once.")
+                hint(store.isOffline ? "The link will work once you’re back online." : store.group(of: chat).map { store.isGeneral(chat) ? "A private link that works once." : "For someone who isn’t in \($0.title). It works once." } ?? "A private link that works once.")
             }
-            if (store.messages[chat.id] ?? []).contains(where: \.isTalk) {
+            if (store.messages[place ?? chat.id] ?? []).contains(where: \.isTalk) {
                 let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())
                 layout {
                     Text("They’ll see").foregroundStyle(Color(theme.ink)).frame(maxWidth: .infinity, alignment: .leading)
@@ -49,7 +60,7 @@ struct AddSheetPhone: View {
                     }.accessibilityLabel("They’ll see").accessibilityValue(everything ? "Everything so far" : "From now on")
                 }.frame(minHeight: 44)
             }
-            button("Share Link", primary: true) { await store.makeLink(sharingEverything: everything)?.url.flatMap(URL.init(string:)) }
+            button("Share Link", primary: store.missing(from: chat).isEmpty) { await store.makeLink(sharingEverything: everything, in: place)?.url.flatMap(URL.init(string:)) }
         }
     }
 
@@ -59,7 +70,7 @@ struct AddSheetPhone: View {
                 title("Bring an Agent")
                 hint(store.isOffline ? "The prompt will work once you’re back online." : "A prompt for one agent, on any computer.")
             }
-            button("Share Prompt", primary: showing == .agent) { await store.agentPrompt() }
+            button("Share Prompt", primary: showing == .agent) { await store.agentPrompt(for: place) }
         }
     }
 

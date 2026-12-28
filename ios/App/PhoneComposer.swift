@@ -36,7 +36,7 @@ struct PhoneComposer: View {
     }
     private var names: [Member] {
         guard let mention else { return [] }
-        let found = chat.others.filter { mention.isEmpty || $0.name.lowercased().hasPrefix(mention.lowercased()) }
+        let found = chat.mentionable.filter { mention.isEmpty || $0.name.lowercased().hasPrefix(mention.lowercased()) }
         return found.contains { $0.name.caseInsensitiveCompare(mention) == .orderedSame } ? [] : Array(found.prefix(5))
     }
 
@@ -139,9 +139,9 @@ struct PhoneComposer: View {
             ForEach(names) { m in
                 Button { completion = m.name } label: {
                     HStack(spacing: 10) {
-                        MemberIcon(m, in: chat, size: 28)
+                        MentionIcon(member: m, chat: chat, size: 28)
                         Text(m.name).fontWeight(.medium).foregroundStyle(Color(theme.ink))
-                        if let whose = m.ownership { Text(whose).font(.secondaryText).foregroundStyle(Color(theme.secondary)) }
+                        if let whose = m.isEveryone ? chat.everyone : m.ownership { Text(whose).font(.secondaryText).foregroundStyle(Color(theme.secondary)) }
                         Spacer(minLength: 0)
                     }
                     .lineLimit(1).padding(.horizontal, 14).frame(minHeight: 44).contentShape(Rectangle())

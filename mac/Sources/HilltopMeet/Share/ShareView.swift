@@ -165,13 +165,14 @@ private struct ShareSheet: View {
         return Button { sharing.chat = chat.id } label: {
             HStack(spacing: 12) {
                 ChatIcon(chat: chat, behind: ground, size: icon)
-                Text(chat.title).font(theme.type.control.weight(.medium)).foregroundStyle(Color(theme.ink)).lineLimit(2).multilineTextAlignment(.leading)
+                Text(chat.title).font(theme.type.control.weight(.medium)).foregroundStyle(Color(theme.ink)).lineLimit(2).multilineTextAlignment(.leading).layoutPriority(1)
+                if let group = sharing.group(of: chat) { Text(group).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)).lineLimit(1) }
                 Spacer(minLength: 0)
                 if chosen { Image(systemName: "checkmark").font(theme.type.control.weight(.semibold)).foregroundStyle(Color(theme.accent)) }
             }
             .padding(.horizontal, 8).padding(.vertical, 6).frame(minHeight: side == 20 ? 44 : 56)
             .background(ground, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).accessibilityLabel(chat.title).accessibilityAddTraits(chosen ? .isSelected : [])
+        .buttonStyle(.plain).accessibilityLabel([chat.title, sharing.group(of: chat)].compactMap { $0 }.joined(separator: ", ")).accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }

@@ -64,7 +64,8 @@ struct GroupChoices: View {
     var body: some View {
         if group.isActive {
             Button("New Chat", systemImage: "square.and.pencil") { store.beginStarting(in: group.id) }
-            Button("Browse Chats", systemImage: "magnifyingglass") { store.browse(group.id) }
+            Button("Browse Chats", systemImage: "number") { store.browse(group.id) }
+            if let general = group.general { Button("Invite", systemImage: "person.badge.plus") { store.invite(to: general) } }
             Divider()
         }
         Button("Group Info", systemImage: "info.circle") { store.showInfo(ofGroup: group.id) }
@@ -102,5 +103,27 @@ struct GroupedChatRow: View {
         }
         .opacity(chat.isActive || chat.isOpen ? 1 : 0.55)
         .padding(.horizontal, Self.side).frame(minHeight: Self.height)
+    }
+}
+
+/// Asks before you leave a group, and says what goes with it.
+struct AsksToLeaveGroup: ViewModifier {
+    let store: ChatStore
+    @Binding var leaving: ChatGroup?
+    func body(content: Content) -> some View {
+        content.alert("Leave \(leaving?.title ?? "")?", isPresented: Binding { leaving != nil } set: { if !$0 { leaving = nil } }, presenting: leaving) { group in
+            Button("Leave Group", role: .destructive) { Task { await store.leave(group: group.id) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { group in
+            let count = store.chats(in: group).filter(\.isActive).count
+            Text(count > 1 ? "You’ll leave all \(count) of its chats too, and need a new link to come back." : "You’ll need a new link to come back.")
+        }
+    }
+}
+
+extension ChatStore {
+    /// How to come back to a chat you leave. Nil for an open one, where leaving takes nothing away.
+    func wayBack(to chat: Chat) -> String? {
+        group(of: chat) == nil ? "You’ll need a new link to come back." : chat.listed == true ? nil : "Someone in it will have to add you again."
     }
 }

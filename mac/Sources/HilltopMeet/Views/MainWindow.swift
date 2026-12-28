@@ -32,6 +32,11 @@ public struct MainWindow: View {
                     }
                     .modifier(Themed())
                 }
+                .sheet(isPresented: Binding { store.startingIn != nil || store.browsingIn != nil } set: { if !$0 { store.startingIn = nil; store.browsingIn = nil } }) {
+                    Group {
+                        if let place = store.startingIn { NewChatSheet(store: store, place: place).id(place) } else if let group = store.browsingIn { BrowseChats(store: store, group: group) }
+                    }.modifier(Themed()).environment(\.textStep, store.keep.textStep)
+                }
         }
 
         @ViewBuilder private var screen: some View {
@@ -147,9 +152,14 @@ public struct ChatCommands: Commands {
             Button("Previous Chat") { store.step(-1) }.keyboardShortcut("[", modifiers: [.command, .shift]).disabled(store.chats.count < 2)
             Button("Next Chat") { store.step(1) }.keyboardShortcut("]", modifiers: [.command, .shift]).disabled(store.chats.count < 2)
             Divider()
-            Button("Leave Chat") { Task { await store.leave() } }.disabled(!active)
+            Button("Add a Chat…") { if let chat { openWindow(id: "main"); store.beginStarting(in: chat.id) } }.disabled(chat.map(store.canAddChat(to:)) != true)
+            Button("Browse Chats…") { if let group { openWindow(id: "main"); store.browse(group.id) } }.keyboardShortcut("b", modifiers: [.command, .option]).disabled(group?.isActive != true)
+            Button("Group Info") { if let group { openWindow(id: "main"); store.showInfo(ofGroup: group.id) } }.disabled(group == nil)
+            Divider()
+            Button("Leave Chat") { Task { await store.leave() } }.disabled(!active || chat.map(store.isGeneral) == true)
         }
     }
+    private var group: ChatGroup? { chat.flatMap(store.group(of:)) }
     private var canSearch: Bool { store.phase == .ready && !store.isNew && store.joining == nil }
     private func search() { openWindow(id: "main"); store.beginSearch() }
     /// The empty chat has a button for each. Elsewhere one popover holds both.

@@ -806,12 +806,12 @@ public final class ChatStore {
     func show(_ id: Chat.ID) { joining = nil; starting = false; browsing = false; selection = id; unmark(id) }
     /// Opens a chat from the list with its Chat Info, or with the ways to add someone.
     func showInfo(of id: Chat.ID) {
-        guard chats.contains(where: { $0.id == id }) else { return }
-        show(id); adding = nil; showsInfo = true
+        guard chat(id) != nil else { return }
+        show(id); adding = nil; showsInfo = true; showsGroup = false
     }
     func invite(to id: Chat.ID) {
         guard chats.contains(where: { $0.id == id && $0.isActive }) else { return }
-        show(id); adding = .both
+        groupPage = nil; show(id); adding = .both
     }
 
     /// Opens the chat above or below in the list.
@@ -976,7 +976,10 @@ public final class ChatStore {
         return icon
     }
 
-    public func beginStarting() { joining = nil; starting = true; problem = nil }
+    /// In the group you're in, or were in last. Someone without one starts a chat by itself.
+    public func beginStarting() { if let group = usualGroup { beginStarting(in: group.id) } else { startApart() } }
+    /// With people who aren't in a group with you.
+    func startApart() { joining = nil; startingIn = nil; starting = true; problem = nil }
 
     public func start() async {
         let title = keep.newTitle.trimmingCharacters(in: .whitespacesAndNewlines), name = keep.name.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -58,16 +58,24 @@ extension ChatStore {
 
     /// Asks for a name and people, in a group or in the chat that becomes one.
     func beginStarting(in place: String) {
-        joining = nil; starting = false; problem = nil; browsingIn = nil; adding = nil
+        joining = nil; starting = false; problem = nil; browsingIn = nil; groupPage = nil; adding = nil
+        // An iPhone shows one sheet at a time.
+        if restsOnList { showsInfo = false }
         startingIn = place
     }
     /// The group you're in, or were in last.
     var usualGroup: ChatGroup? { [selected?.group, keep.lastGroup].lazy.compactMap { self.group($0) }.first(where: \.isActive) ?? orderedGroups.first(where: \.isActive) }
 
+    /// The first chat of a group you're in. You leave the group, not this.
+    func isGeneral(_ chat: Chat) -> Bool { group(of: chat).map { $0.isActive && $0.general == chat.id } ?? false }
+    /// A chat by itself with others in it can have another beside it.
+    func canAddChat(to chat: Chat) -> Bool { chat.isActive && chat.group == nil && !chat.isJustYou }
+    /// It becomes a group, and has no name to give it.
+    func needsGroupName(_ place: String) -> Bool { chat(place).map { $0.group == nil && $0.automaticTitle == true } ?? false }
     /// Everyone to pick from where the new chat goes.
     func people(in place: String) -> [Member] { (group(place)?.members ?? chat(place)?.members ?? []).filter { $0.kind == .person && !$0.isMe } }
     func startChat(in place: String) async {
-        guard let new = keep.newChats[place], new.isReady, !isStarting, group(place) != nil || chat(place) != nil else { return }
+        guard let new = keep.newChats[place], new.isReady, !isStarting, !needsGroupName(place) || new.isGroupNamed, group(place) != nil || chat(place) != nil else { return }
         isStarting = true; problem = nil
         defer { isStarting = false }
         let all = people(in: place)
@@ -81,6 +89,8 @@ extension ChatStore {
             enter(chat)
         } catch { problem = ChatProblem.of(error).message }
     }
+    /// The people of its group who aren't in this chat yet.
+    func missing(from chat: Chat) -> [Member] { (group(of: chat)?.people ?? []).filter { m in !chat.members.contains { $0.id == m.id } } }
     /// Puts people of the group in the open chat.
     func add(_ people: [Member], sharingEverything: Bool) async -> Bool {
         guard let chat = selected, chat.isActive, !people.isEmpty else { return false }
@@ -90,7 +100,7 @@ extension ChatStore {
 
     // MARK: Open chats
 
-    func browse(_ group: ChatGroup.ID) { problem = nil; startingIn = nil; showsInfo = false; adding = nil; browsingIn = group; Task { await refreshOpenChats(group) } }
+    func browse(_ group: ChatGroup.ID) { problem = nil; startingIn = nil; groupPage = nil; adding = nil; if restsOnList { showsInfo = false }; browsingIn = group; Task { await refreshOpenChats(group) } }
     func refreshOpenChats(_ group: ChatGroup.ID) async {
         do { openChats[group] = try await source.openChats(in: group); if browsingIn == group { problem = nil } } catch { if browsingIn == group { problem = ChatProblem.of(error).message } }
     }

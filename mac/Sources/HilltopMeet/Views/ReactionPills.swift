@@ -129,14 +129,17 @@ private struct Awaits: ViewModifier {
 }
 
 /// Lines of things side by side, as many on each as there is room for.
-private struct Wrapping: Layout {
+struct Wrapping: Layout {
     /// Beside each other, and from one line to the next.
     let gap: CGFloat, between: CGFloat
+    /// The last one, a field to write in, takes what is left of its line when that is at least this wide.
+    var lastFills: CGFloat?
 
     private func places(_ width: CGFloat, _ subviews: Subviews) -> (frames: [CGRect], size: CGSize) {
         var frames: [CGRect] = [], x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
-        for view in subviews {
-            let size = view.sizeThatFits(ProposedViewSize(width: width, height: nil))
+        for (i, view) in subviews.enumerated() {
+            var size = view.sizeThatFits(ProposedViewSize(width: width, height: nil))
+            if let lastFills, i == subviews.count - 1, width.isFinite { size.width = width - x >= lastFills ? width - x : width }
             if x > 0, x + size.width > width { x = 0; y += line + between; line = 0 }
             frames.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
             x += size.width + gap; line = max(line, size.height); widest = max(widest, x - gap)

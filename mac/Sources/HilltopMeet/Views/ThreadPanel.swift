@@ -16,15 +16,15 @@ struct ThreadPanel: View {
         ZStack(alignment: .top) {
             VStack(spacing: 0) {
                 // Code in the box lies on the box, so it keeps its usual color.
-                Transcript(store: store, chat: chat, thread: thread, topInset: header - 8).padding(.top, 8).padding(.bottom, chat.isActive ? 0 : 12).environment(\.theme, theme.onPanel).zIndex(1)
-                if chat.isActive { Composer(store: store, chat: chat.still, thread: thread) }
+                Transcript(store: store, chat: chat, thread: thread, topInset: header - 8).padding(.top, 8).padding(.bottom, chat.canWrite ? 0 : 12).environment(\.theme, theme.onPanel).zIndex(1)
+                if chat.canWrite { Composer(store: store, chat: chat.still, thread: thread) }
             }
             .id(thread).environment(\.inThread, thread)
             HStack(spacing: 6) {
                 Text("Thread").font(theme.type.panelTitle).foregroundStyle(Color(theme.ink)).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 // With no message box to take Esc, the button does.
-                ToolButton("Close Thread", symbol: "xmark") { store.closeThread() }.keyboardShortcut(chat.isActive || store.viewing != nil ? nil : .cancelAction)
+                ToolButton("Close Thread", symbol: "xmark") { store.closeThread() }.keyboardShortcut(chat.canWrite || store.viewing != nil ? nil : .cancelAction)
             }
             .padding(.leading, Metrics.threadSide).padding(.trailing, 12).padding(.top, 8).frame(height: header)
             .background(alignment: .top) {
@@ -79,11 +79,11 @@ struct ThreadPanel: View {
 struct SoftEdge: View {
     static let height: CGFloat = 16
     @Environment(\.theme) private var theme
-    let edge: VerticalEdge, solid: CGFloat
-    init(_ edge: VerticalEdge, solid: CGFloat = 0) { self.edge = edge; self.solid = solid }
+    let edge: VerticalEdge, solid: CGFloat, color: UInt32?
+    init(_ edge: VerticalEdge, solid: CGFloat = 0, color: UInt32? = nil) { self.edge = edge; self.solid = solid; self.color = color }
 
     var body: some View {
-        let color = Color(theme.sidebar)
+        let color = Color(color ?? theme.sidebar)
         VStack(spacing: 0) {
             if edge == .top { color.frame(height: solid) }
             LinearGradient(colors: [color, color.opacity(0)], startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top).frame(height: Self.height)

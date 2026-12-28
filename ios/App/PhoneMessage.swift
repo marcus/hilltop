@@ -109,7 +109,8 @@ struct PhoneMessage: View {
     private var words: some View {
         VStack(alignment: .leading, spacing: 4) {
             if !inThread, let quoted = message.replyTo { quote(quoted) }
-            if !message.text.isEmpty { PhoneText(text: message.text, names: Array(Set((message.mentions ?? []).map(\.name) + chat.members.map(\.name)))).modifier(ComesIn(.words, coming)) }
+            if message.deleted == true { Text(Message.gone).foregroundStyle(Color(theme.secondary)) }
+            if !message.text.isEmpty { PhoneText(text: message.text, names: message.names(in: chat)).modifier(ComesIn(.words, coming)) }
             if message.files != nil { MessageFiles(message: message).isSpot(block: nil) }
             Outcome(message: message)
             ReactionPills(chat: chat, message: message, thread: thread)
@@ -141,7 +142,7 @@ struct PhoneMessage: View {
     private var spoken: String {
         var parts = [isMe ? "You" : message.from?.label ?? ""] + message.when
         if !inThread, let quoted = message.replyTo { parts += ["replying to " + (chat.replyAuthorName(for: quoted) ?? "an earlier message"), quoted.excerpt.map(MessageBlock.spoken) ?? ""] }
-        parts += [MessageBlock.spoken(message.text)] + (message.files ?? []).map(spoken)
+        parts += [message.deleted == true ? Message.gone : MessageBlock.spoken(message.text)] + (message.files ?? []).map(spoken)
         if message.pending == true { parts.append("Waiting to send") }
         if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") }
         if !inThread, let replies = message.replies { parts += replies.spoken }

@@ -29,6 +29,7 @@ struct MessageRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 if !continues { byline.modifier(ComesIn(.byline, coming)) }
                 Group {
+                    if message.deleted == true { Text(Message.gone).font(theme.type.message).foregroundStyle(Color(theme.secondary)) }
                     if !message.text.isEmpty { MessageText(text: message.text, names: names).modifier(ComesIn(.words, coming)) }
                     if message.files != nil { MessageFiles(message: message).isSpot(block: nil).alignmentGuide(.lastTextBaseline) { $0.height - 12 } }
                     Outcome(message: message)
@@ -103,7 +104,7 @@ struct MessageRow: View {
     private var choosing: Choosing? { store?.choosing.flatMap { $0.isFor(message, in: thread) ? $0 : nil } }
     private var canReact: Bool { message.canReact(in: chat) }
     private var canReply: Bool { chat.isActive && message.pos != nil }
-    private var names: [String] { Array(Set((message.mentions ?? []).map(\.name) + chat.members.map(\.name))) }
+    private var names: [String] { message.names(in: chat) }
     private var ownership: String? { chat.members.first { $0.id == message.from?.id }?.ownership ?? (message.from?.agent == nil ? nil : "agent") }
 
     var spoken: String {
@@ -112,7 +113,7 @@ struct MessageRow: View {
             parts.append("replying to " + (chat.replyAuthorName(for: r) ?? "an earlier message"))
             if let excerpt = r.excerpt { parts.append(MessageBlock.spoken(excerpt)) }
         }
-        parts.append(MessageBlock.spoken(message.text))
+        parts.append(message.deleted == true ? Message.gone : MessageBlock.spoken(message.text))
         for file in message.files ?? [] { parts.append(file.isPicture ? "Picture, \(file.name)" : "\(file.name), \(file.sizeText)") }
         if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") } else if message.pending == true { parts.append("Waiting to send") }
         if let replies = message.replies, onReply != nil { parts += replies.spoken }
@@ -181,8 +182,9 @@ extension EnvironmentValues {
 struct EventRow: View {
     @Environment(\.theme) private var theme
     let message: Message
+    let visit: (Message.Opened) -> Void
     var body: some View {
-        Text(message.text).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
+        EventLine(message: message, visit: visit)
             .padding(.leading, Metrics.icon + Metrics.gutter).frame(maxWidth: .infinity, alignment: .leading)
     }
 }

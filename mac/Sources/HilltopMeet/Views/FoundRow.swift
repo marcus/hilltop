@@ -7,6 +7,7 @@ struct FoundRow: View {
     let found: FoundMessage
     /// The chat it is in, for the icon someone has there.
     let chat: Chat?
+    var group: String?
     let now: Date
 
     #if os(macOS)
@@ -43,7 +44,7 @@ struct FoundRow: View {
     private var time: some View {
         Text(ChatTime.brief(found.date, now: now)).font(theme.type.detail).foregroundStyle(Color(theme.secondary)).lineLimit(1).fixedSize()
     }
-    private var place: String { (chat?.title ?? found.title) + (found.inChat ? "" : ", in a thread") }
+    private var place: String { [chat?.title ?? found.title, group].compactMap { $0 }.joined(separator: ", ") + (found.inChat ? "" : ", in a thread") }
     /// What was found stands out by weight and ink.
     private var words: AttributedString {
         found.words.reduce(into: AttributedString()) { out, part in

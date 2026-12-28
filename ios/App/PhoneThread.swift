@@ -7,13 +7,13 @@ struct PhoneThread: View {
     let id: Chat.ID, thread: Message.ID
 
     var body: some View {
-        if let chat = store.chats.first(where: { $0.id == id }) {
+        if let chat = store.chat(id) {
             ZStack {
                 Color(theme.page).ignoresSafeArea()
                 Transcript(store: store, chat: chat, thread: thread)
             }
             .safeAreaBar(edge: .bottom) {
-                if chat.isActive { PhoneComposer(store: store, chat: chat, thread: thread) } else { Ended(store: store, chat: chat, deletes: false) }
+                if chat.canWrite { PhoneComposer(store: store, chat: chat, thread: thread) } else { Ended(store: store, chat: chat, deletes: false) }
             }
             .modifier(OverTheBox())
             .navigationTitle("Thread").navigationBarTitleDisplayMode(.inline)

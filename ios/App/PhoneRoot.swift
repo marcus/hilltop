@@ -48,6 +48,7 @@ private struct ChatList: View {
     @State private var pendingJoinLink: String?
     /// The chat you're asked about before you leave it from its menu.
     @State private var leaving: Chat?
+    @State private var leavingGroup: ChatGroup?
 
     /// Whether the layout the list last got its place on the screen in was wide. A list first built behind a chat gets a wrong one on iOS 26, and once you go back, taps miss its rows.
     @State private var placed: Bool?
@@ -65,7 +66,9 @@ private struct ChatList: View {
         return [.chat(chat)] + (store.thread.map { [.thread($0, in: chat)] } ?? [])
     }
     private var arriving: Binding<Bool> {
-        Binding { store.starting || store.joining != nil } set: { if !$0 { store.starting = false; store.joining = nil } }
+        Binding { store.starting || store.joining != nil || store.startingIn != nil || store.browsingIn != nil || store.groupPage != nil } set: {
+            if !$0 { store.starting = false; store.joining = nil; store.startingIn = nil; store.browsingIn = nil; store.groupPage = nil }
+        }
     }
     /// On a narrow screen everything is on top of the list, once that has its place.
     private var onList: Binding<[Step]> { Binding { isPlaced ? steps : [] } set: { if isPlaced { steps = $0 } } }
@@ -129,11 +132,19 @@ private struct ChatList: View {
         .alert("Leave \(leaving?.title ?? "")?", isPresented: Binding { leaving != nil } set: { if !$0 { leaving = nil } }, presenting: leaving) { chat in
             Button("Leave Chat", role: .destructive) { Task { await store.leave(chat.id) } }
             Button("Cancel", role: .cancel) {}
-        } message: { _ in Text("You’ll need a new link to come back.") }
+        } message: { Text(store.wayBack(to: $0) ?? "") }
         // iOS shows one sheet at a time. A link you tapped matters more than what was left open.
         .onChange(of: store.joining != nil) { _, joining in if joining { settings = false; store.showsInfo = false; store.adding = nil } }
         .onChange(of: store.pendingPairingSheet) { _, pending in if pending { settings = false; store.showsInfo = false; store.adding = nil } }
-        .sheet(isPresented: arriving) { Arrive(store: store).interactiveDismissDisabled(store.isStarting || store.joining?.busy == true) }
+        .sheet(isPresented: arriving) {
+            Group {
+                if let place = store.startingIn { NewChatSheet(store: store, place: place).id(place) }
+                else if let group = store.browsingIn { BrowseChats(store: store, group: group) }
+                else if let group = store.group(store.groupPage) { PhoneInfo(store: store, chat: group.room, ofGroup: group) }
+                else { Arrive(store: store) }
+            }.interactiveDismissDisabled(store.isStarting || store.joining?.busy == true)
+        }
+        .modifier(AsksToLeaveGroup(store: store, leaving: $leavingGroup))
         .sheet(isPresented: $store.pendingPairingSheet, onDismiss: {
             store.cancelPairingJoin()
             openPendingJoinLink()
@@ -167,21 +178,24 @@ private struct ChatList: View {
 
     private func isLine(_ line: ChatLine) -> Bool { if case .inGroup = line { true } else { false } }
     private var list: some View {
-        List {
+        let lines = store.lines
+        // Those by themselves keep a little away from the last group.
+        let firstLoose = zip(lines, lines.dropFirst()).first { before, line in if case .chat = line { if case .chat = before { false } else { true } } else { false } }?.1.id
+        return List {
             if store.isOffline {
                 Label("Not connected. Trying again…", systemImage: "wifi.slash").font(.secondaryText).foregroundStyle(Color(theme.secondary))
                     .listRowSeparator(.hidden).listRowBackground(ground)
             }
             if store.isSearching, !store.visibleChats.isEmpty { heading("Chats") }
-            ForEach(store.lines) { line in
+            ForEach(lines) { line in
               if case .group(let group, let isFolded) = line {
-                GroupHeading(store: store, group: group, isFolded: isFolded) { }
+                GroupHeading(store: store, group: group, isFolded: isFolded) { leavingGroup = group }
                     .listRowSeparator(.hidden).listRowBackground(ground)
-                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 0, trailing: 4))
+                    .listRowInsets(EdgeInsets(top: line.id == lines.first?.id ? 0 : 8, leading: 16, bottom: 0, trailing: 0))
               } else if let chat = line.chat {
                 let selected = isWide && chat.id == store.selection
-                Button { store.show(chat.id) } label: { if case .inGroup = line { GroupedChatRow(chat: chat, behind: selected ? Color(theme.selection) : ground).contentShape(Rectangle()) } else { ChatRow(chat: chat, selected: selected, behind: selected ? Color(theme.selection) : ground, now: store.now(), line: store.who(in: chat)) } }
-                    .contextMenu { ChatChoices(store: store, chat: chat) { leaving = chat } }
+                Button { store.show(chat.id) } label: { if case .inGroup = line { GroupedChatRow(chat: chat, behind: selected ? Color(theme.selection) : ground).contentShape(Rectangle()) } else { ChatRow(chat: chat, group: store.group(of: chat)?.title, selected: selected, behind: selected ? Color(theme.selection) : ground, now: store.now(), line: store.who(in: chat)) } }
+                    .contextMenu { ChatChoices(store: store, chat: chat) { if store.wayBack(to: chat) == nil { Task { await store.leave(chat.id) } } else { leaving = chat } } }
                     .swipeActions(edge: .leading) {
                         if chat.isActive {
                             Button(chat.isUnread ? "Mark as Read" : "Mark as Unread", systemImage: chat.isUnread ? "message" : "message.badge") { store.setRead(chat.id, chat.isUnread) }
@@ -193,7 +207,7 @@ private struct ChatList: View {
                             .tint(Color(theme.button))
                     }
                     .listRowSeparator(.hidden).listRowBackground(RowBackground(selected: selected, ground: ground))
-                    .listRowInsets(EdgeInsets(top: isLine(line) ? 0 : 8, leading: 16, bottom: isLine(line) ? 0 : 8, trailing: 16))
+                    .listRowInsets(EdgeInsets(top: isLine(line) ? 0 : line.id == firstLoose ? 16 : 8, leading: 16, bottom: isLine(line) ? 0 : 8, trailing: 16))
               }
             }
             if store.isSearching {
@@ -201,7 +215,7 @@ private struct ChatList: View {
                     heading("Messages")
                     ForEach(found) { m in
                         let selected = isWide && store.picked == .message(m.id)
-                        Button { store.openFound(message: m) } label: { FoundRow(found: m, chat: store.chats.first { $0.id == m.chat }, now: store.now()) }
+                        Button { store.openFound(message: m) } label: { FoundRow(found: m, chat: store.chat(m.chat), group: store.chat(m.chat).flatMap(store.group(of:))?.title, now: store.now()) }
                             .accessibilityAddTraits(selected ? .isSelected : [])
                             .listRowSeparator(.hidden).listRowBackground(RowBackground(selected: selected, ground: ground))
                             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
@@ -221,7 +235,8 @@ private struct ChatList: View {
         .contentMargins(.top, isWide ? 8 : nil, for: .scrollContent)
         // With very large text the search field grows past the room iOS keeps for it.
         .modifier(SolidEdges(page: ground, lift: type.isAccessibilitySize ? 16 : 0))
-        .animation(motion.slide, value: store.chats.map(\.id))
+        .environment(\.defaultMinListRowHeight, 44)
+        .animation(motion.slide, value: lines.map(\.id))
         .overlay { if nothing { ContentUnavailableView.search(text: store.query) } }
         .navigationTitle("Chats").toolbarTitleDisplayMode(.inlineLarge)
         .searchable(text: $store.search).searchFocused($searching)
@@ -248,7 +263,10 @@ private struct RowBackground: View {
 private struct ChatRow: View {
     @Environment(\.theme) private var theme
     @Environment(\.dynamicTypeSize) private var type
-    let chat: Chat, selected: Bool, behind: Color, now: Date
+    let chat: Chat
+    /// The group a pinned or found chat is in, since it isn't under its heading.
+    let group: String?
+    let selected: Bool, behind: Color, now: Date
     /// Instead of what was said last.
     var line: String?
 
@@ -258,7 +276,11 @@ private struct ChatRow: View {
             ChatIcon(chat: chat, behind: behind, size: 52).opacity(chat.isActive ? 1 : 0.55)
             VStack(alignment: .leading, spacing: 2) {
                 if type.isAccessibilitySize { title; time } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) { title; Spacer(minLength: 4); time }
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        title.layoutPriority(0.5)
+                        if let group { Text(group).font(.secondaryText).foregroundStyle(Color(theme.secondary)).lineLimit(1) }
+                        Spacer(minLength: 4); time
+                    }
                 }
                 HStack(alignment: .top, spacing: 8) {
                     Text(line ?? chat.preview).font(.secondaryText.weight(unread ? .medium : .regular)).foregroundStyle(Color(unread ? theme.ink : theme.secondary))
@@ -269,7 +291,7 @@ private struct ChatRow: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(chat.title). \(line ?? chat.preview)")
+        .accessibilityLabel([chat.title, group].compactMap { $0 }.joined(separator: ", ") + ". \(line ?? chat.preview)")
         .accessibilityValue([chat.unread > 0 ? "\(chat.unread) unread" : unread ? "Marked unread" : nil, chat.isPinned ? "Pinned" : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

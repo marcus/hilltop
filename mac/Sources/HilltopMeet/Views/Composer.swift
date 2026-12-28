@@ -25,7 +25,7 @@ struct Composer: View {
 
     private var names: [Member] {
         guard let mention, mention != dismissed else { return [] }
-        let found = chat.others.filter { mention.isEmpty || $0.name.lowercased().hasPrefix(mention.lowercased()) }
+        let found = chat.mentionable.filter { mention.isEmpty || $0.name.lowercased().hasPrefix(mention.lowercased()) }
         // Nothing left to finish once the whole name is there.
         return found.contains { $0.name.caseInsensitiveCompare(mention) == .orderedSame } ? [] : Array(found.prefix(6))
     }
@@ -105,9 +105,9 @@ struct Composer: View {
             ForEach(Array(names.enumerated()), id: \.element.id) { i, m in
                 Button { completion = m.name } label: {
                     HStack(spacing: 8) {
-                        MemberIcon(m, in: chat, size: 22)
+                        MentionIcon(member: m, chat: chat, size: 22)
                         Text(m.name).font(theme.type.button).foregroundStyle(Color(theme.ink))
-                        if let whose = m.ownership { Text(whose).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)) }
+                        if let whose = m.isEveryone ? chat.everyone : m.ownership { Text(whose).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)) }
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 8).lineLimit(1).frame(minHeight: 32)

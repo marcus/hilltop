@@ -125,6 +125,8 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     /// What stands beside the name: the time, and whether it was edited since.
     var when: [String] { [ChatTime.clock(date)] + (edited == true ? ["Edited"] : []) }
     public var isTalk: Bool { kind == "message" }
+    /// In place of the words of a deleted one, which only stays where it has replies.
+    static let gone = "Message deleted"
     /// On screen while the command takes it.
     var isPlaceholder: Bool { local == true || id.hasPrefix(Self.placeholder) }
     static let placeholder = "sending-"
@@ -273,6 +275,10 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     }
     public var me: Member? { members.first(where: \.isMe) }
     var others: [Member] { members.filter { !$0.isMe } }
+    /// Whom @ can be followed by. With more than one other person, that is also all of them at once.
+    var mentionable: [Member] { others.filter { $0.kind == .person }.count > 1 ? others + [.everyone] : others }
+    /// Who @everyone is for. It wakes no agent.
+    var everyone: String { "all \(members.filter { $0.kind == .person }.count) people" }
     /// You first, then everyone in the order they joined.
     var roster: [Member] { members.filter(\.isMe) + others }
     /// Each person with their agents, then any agents whose person isn't here.
@@ -353,7 +359,15 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
+extension Message {
+    /// What reads as a name after @ in it.
+    func names(in chat: Chat) -> [String] { Array(Set((mentions ?? []).map(\.name) + chat.members.map(\.name) + (everyone == true || isPlaceholder ? [Member.everyone.name] : []))) }
+}
+
 extension Member {
+    static let everyone = Member(seat: "everyone", name: "everyone", kind: .person)
+    var isEveryone: Bool { id == Self.everyone.id }
+
     /// “your agent” or “Robin’s agent”
     var ownership: String? {
         guard kind == .agent else { return nil }

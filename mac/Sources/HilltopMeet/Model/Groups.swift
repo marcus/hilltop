@@ -55,6 +55,7 @@ struct NewChat: Codable, Equatable, Sendable {
     var isOpen: Bool { chosen ?? people.isEmpty }
     /// An open chat needs a name to be found by, and an unlisted one somebody to talk to.
     var isReady: Bool { isOpen ? isNamed : !people.isEmpty }
+    var isGroupNamed: Bool { !group.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var isEmpty: Bool { self == NewChat() }
 }
 

@@ -37,7 +37,7 @@ struct ChatView: View {
                         .modifier(Meets(empty: empty, said: said, wasEmpty: $wasEmpty))
                         // Words on their way from the message box are over it.
                         .zIndex(1)
-                        if chat.isActive { Composer(store: store, chat: chat.still) } else { Ended(store: store, chat: chat) }
+                        if chat.canWrite { Composer(store: store, chat: chat.still) } else { Ended(store: store, chat: chat) }
                     }
                     .frame(maxWidth: .infinity)
                     .overlay(alignment: .top) {
@@ -253,7 +253,7 @@ struct TalkLine: View {
                        onReply: thread == nil ? { store.reply(to: message.id) } : nil)
                 .modifier(Landed(store: store, message: message.id, place: ChatStore.place(said.chat.id, thread)))
                 .padding(.top, before == nil ? 8 : !continues ? 15 : message.files == nil && before?.files == nil ? 4 : 12)
-        } else { EventRow(message: message).padding(.top, 12) }
+        } else { EventRow(message: message) { store.visit($0, from: message.chat) }.padding(.top, 12) }
     }
 
     private func divider(_ text: String, accent: Bool = false) -> some View {
@@ -353,8 +353,9 @@ private struct ChatHeader: View {
     @ViewBuilder private var titleButton: some View {
         let pill = Button { store.showsInfo.toggle() } label: {
             HStack(spacing: 5) {
-                Text(chat.title).font(theme.type.chatTitle).foregroundStyle(Color(theme.ink))
-                if chat.isActive && chat.automaticTitle == true {
+                Text(chat.title).font(theme.type.chatTitle).foregroundStyle(Color(theme.ink)).layoutPriority(1)
+                if let group = store.group(of: chat) { Text(group.title).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)) }
+                if chat.isActive && chat.automaticTitle == true && !chat.isDirect {
                     Image(systemName: "pencil").font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
                 }
             }
@@ -364,7 +365,7 @@ private struct ChatHeader: View {
         }
         .buttonStyle(PressFeedback())
         .accessibilityAddTraits(.isHeader)
-        .help(chat.isActive ? "Name this chat in Chat Info" : "Chat Info")
+        .help(chat.isActive && !chat.isDirect ? "Name this chat in Chat Info" : "Chat Info")
 
         let rim = Capsule().strokeBorder(
             Color(theme.outline).opacity(bordered ? (colorScheme == .dark ? 0.55 : 0.35) : 0),
@@ -394,6 +395,8 @@ private struct ChatHeader: View {
                         AddPopover(store: store, chat: chat, showing: .both).modifier(Themed())
                     }
             }
+            // Where Invite is once you're in it.
+            if chat.isOpen { Button("Join") { Task { await store.joinOpen() } }.buttonStyle(ActionButton(height: 36)) }
             HeaderButton("Chat Info", icon: ChatSymbol.info, active: store.showsInfo) { store.showsInfo.toggle() }
         }
         if #available(macOS 26, *), !offscreen, !solid {
@@ -481,7 +484,11 @@ private struct Ended: View {
     }
     private var delete: some View {
         // It comes where Leave Chat just was, so the second press of a double-click does nothing.
-        Button("Delete Chat") { if Date.now.timeIntervalSince(since) > 0.7 { Task { await store.forget() } } }.buttonStyle(ActionButton(primary: false)).fixedSize()
+        let group = store.group(of: chat).flatMap { $0.isActive ? nil : $0 }
+        return Button(group == nil ? "Delete Chat" : "Delete Group") {
+            guard Date.now.timeIntervalSince(since) > 0.7 else { return }
+            Task { if let group { await store.forget(group: group.id) } else { await store.forget() } }
+        }.buttonStyle(ActionButton(primary: false)).fixedSize()
     }
 }
 #endif

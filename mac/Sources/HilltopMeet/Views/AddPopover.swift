@@ -8,17 +8,30 @@ struct AddPopover: View {
     @Bindable var store: ChatStore
     let chat: Chat
     let showing: ChatStore.AddPopover
+    /// The chat the link and the prompt lead to, when it isn't this one: General, for a whole group.
+    var place: Chat.ID?
     @State private var everything = false
+    @State private var picked: [Member.ID] = []
     @State private var copied: String?
     @State private var working = false
     /// The link just made is one the server hasn't heard of yet, because there is no connection.
     @State private var waiting = false
 
     var body: some View {
+        // Everyone in General is in the group already, and an unlisted chat takes only people who are.
+        let group = store.group(of: chat), some = !store.missing(from: chat).isEmpty && showing != .agent, only = group != nil && chat.listed != true
         VStack(spacing: 18) {
-            if showing != .agent { invite }
-            if showing == .both { Divider() }
-            if showing != .invite { agent }
+            if some { AddFromGroup(store: store, chat: chat, picked: $picked) { store.adding = nil } }
+            if !picked.isEmpty {} else if only, let group, let general = group.general {
+                if some { Divider() }
+                Button { store.invite(to: general) } label: { Text("Invite Someone to \(group.title)").font(theme.type.button).lineLimit(1).frame(maxWidth: .infinity) }
+                    .controlSize(.large).modifier(FloatingButton(primary: !some))
+            } else {
+                if some { Divider() }
+                if showing != .agent { invite }
+                if showing == .both { Divider() }
+                if showing != .invite { agent }
+            }
             if let problem = store.problem { Text(problem).font(theme.type.secondaryText).foregroundStyle(Color(theme.alert)).fixedSize(horizontal: false, vertical: true) }
         }
         .frame(width: 256 * theme.type.chrome).padding(16)
@@ -27,11 +40,12 @@ struct AddPopover: View {
     }
 
     private var invite: some View {
-        let talked = (store.messages[chat.id] ?? []).contains(where: \.isTalk)
+        let talked = (store.messages[place ?? chat.id] ?? []).contains(where: \.isTalk)
         return VStack(spacing: 12) {
+            if let group = store.group(of: chat), !store.isGeneral(chat) { hint("For someone who isn’t in \(group.title)") }
             if talked {
                 choice("They’ll see", "From now on", "Everything so far", selection: $everything)
-            } else {
+            } else if chat.group == nil {
                 hint("A private link that works once.")
             }
             HStack(spacing: 10) {
@@ -48,7 +62,7 @@ struct AddPopover: View {
     static let later = "This link will work once you’re back online."
 
     private func link() async -> String? {
-        let made = await store.makeLink(sharingEverything: everything)
+        let made = await store.makeLink(sharingEverything: everything, in: place)
         waiting = made?.pending == true
         return made?.url
     }
@@ -57,7 +71,7 @@ struct AddPopover: View {
         VStack(spacing: 12) {
             hint(store.isOffline ? "The prompt will work once you’re back online." : "A prompt for one agent, on any computer.")
             copyButton("Copy Prompt", kind: "prompt") {
-                if let text = await store.agentPrompt() { copy(text, as: "prompt") }
+                if let text = await store.agentPrompt(for: place) { copy(text, as: "prompt") }
             }
         }
     }
@@ -88,7 +102,7 @@ struct AddPopover: View {
         Button { act(work) } label: {
             Text(copied == kind ? "Copied" : title).font(theme.type.button).frame(maxWidth: .infinity)
         }
-        .controlSize(.large).modifier(FloatingButton(primary: showing != .both || kind == "link"))
+        .controlSize(.large).modifier(FloatingButton(primary: (showing != .both || kind == "link") && store.missing(from: chat).isEmpty))
     }
 
     private func act(_ work: @escaping () async -> Void) {

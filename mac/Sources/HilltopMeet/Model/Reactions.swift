@@ -22,7 +22,7 @@ extension Message {
     /// One press away. Every other emoji comes from the system.
     static let quickEmoji = ["👍", "❤️", "😂", "👀", "🎉"]
 
-    func canReact(in chat: Chat) -> Bool { chat.isActive && isTalk && pos != nil }
+    func canReact(in chat: Chat) -> Bool { chat.isActive && isTalk && pos != nil && deleted != true }
 }
 
 /// One time of asking the system's own emoji for a message, in the chat or in the open thread. Asking again for the same message is another time,
