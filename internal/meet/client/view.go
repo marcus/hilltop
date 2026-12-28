@@ -127,6 +127,8 @@ type Message struct {
 	Files   []File `json:"files,omitempty"`
 	Summary string `json:"summary,omitempty"`
 	Fetch   string `json:"fetch,omitempty"`
+	// Preview is what a link in Text leads to, by the word of whoever sent it.
+	Preview *LinkPreview `json:"preview,omitempty"`
 }
 
 // Opened is an open chat of the group that someone started.
@@ -614,6 +616,10 @@ func (r *roster) message(tx *sql.Tx, e entryRow) Message {
 	case "message":
 		m.From, m.Text, m.Thread, m.Everyone = r.author(e.seat, e.agent), b.shown(), b.Thread, b.Everyone
 		r.carry(&m, b)
+		m.Preview = b.card().view()
+		if r.asking != "" {
+			m.Preview.brief()
+		}
 		r.react(tx, &m)
 		for _, x := range b.Mentions {
 			m.Mentions = append(m.Mentions, *r.author(x.Seat, x.Agent))

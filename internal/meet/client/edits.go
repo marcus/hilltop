@@ -183,6 +183,9 @@ func takeDeleted(tx *sql.Tx, chat string) (files []Attachment, err error) {
 		json.Unmarshal([]byte(x[1]), &b)
 		its, _ := b.files()
 		files = append(files, its...)
+		if p := b.card(); p != nil && p.Picture != nil {
+			files = append(files, Attachment{ref: p.ref()})
+		}
 		body, _ := json.Marshal(Body{Kind: b.Kind, Agent: b.Agent, ReplyTo: b.ReplyTo, Thread: b.Thread, AlsoToChat: b.AlsoToChat})
 		var e proto.Entry
 		if json.Unmarshal([]byte(x[2]), &e) == nil {

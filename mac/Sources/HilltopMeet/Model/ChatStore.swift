@@ -126,6 +126,11 @@ public final class ChatStore {
         isMoving = false
         looked(); markRead(); markThreadRead()
     }
+    /// The page behind a link in each message box, by `place`.
+    var previews: [String: LinkPreview] = [:]
+    var playing: Playing?
+    /// Addresses another app shared. They go under the words.
+    @ObservationIgnored var sharedLinks: [String] = []
     public var keep: Keepsake { didSet { if keep != oldValue { scheduleSave() } } }
     public var joining: Joining? { didSet { if joining == nil { uncovered(by: oldValue) } } }
     /// Moving through the list with the arrow keys, which keeps the keyboard there instead of in the message box.
@@ -450,7 +455,7 @@ public final class ChatStore {
         keep.selection = nil
         keep.drafts = [:]; keep.named = [:]; keep.edits = [:]; keep.unsaved = [:]
         keep.answers = []
-        keep.files = [:]
+        keep.files = [:]; keep.noPreview = [:]; previews = [:]; playing = nil
         keep.threads = [:]
         keep.alsoToChat = []
         keep.nameDrafts = [:]
@@ -982,7 +987,7 @@ public final class ChatStore {
         let refused = files.refused[place]
         await files.copying[place]?.value
         guard files.refused[place] == refused, await finishMarks(in: place), marking?.place != place else { return }
-        let draft = keep.drafts[place] ?? "", list = keep.lists[place], carried = waiting(in: place), text = NumberedList.sent(draft, at: list), also = thread != nil && keep.alsoToChat.contains(place)
+        let draft = keep.drafts[place] ?? "", list = keep.lists[place], carried = waiting(in: place), text = NumberedList.sent(draft, at: list), also = thread != nil && keep.alsoToChat.contains(place), page = preview(in: place), without = goesWithoutPreview(in: place) ? keep.noPreview[place] : nil
         guard !isBlank(in: place) else { return }
         problem = nil
         // On screen at once. The command may be waiting on a slow connection.
@@ -991,7 +996,7 @@ public final class ChatStore {
         let placeholder = Message(id: id, chat: chat.id, at: now().milliseconds, kind: "message",
                                   from: Author(seat: me.seat, name: me.name, label: me.label, icon: me.icon, mine: true), text: text.printable(lines: true),
                                   replyTo: quoted.map { .init(id: $0.id, from: $0.from?.label, seat: $0.from?.seat, agent: $0.from?.agent, excerpt: $0.gist) }, thread: thread, inChat: thread == nil || also, pending: true,
-                                  files: carried.isEmpty ? nil : carried.map(\.attachment), summary: Message.summary(carried.map(\.attachment)), local: true)
+                                  files: carried.isEmpty ? nil : carried.map(\.attachment), preview: page, summary: Message.summary(carried.map(\.attachment)), local: true)
         for place in places {
             messages[place, default: []].append(placeholder)
             newFrom[place] = nil
@@ -999,11 +1004,11 @@ public final class ChatStore {
         }
         if selection == chat.id { arrival = Arrival(id: id, at: .now, from: carried.isEmpty ? .box(place) : .someone); lastDelivery = .now }
         sends[place, default: 0] += 1
-        keep.drafts[place] = nil; keep.named[place] = nil; keep.files[place] = nil; keep.alsoToChat.remove(place)
+        keep.drafts[place] = nil; keep.named[place] = nil; keep.files[place] = nil; keep.noPreview[place] = nil; previews[place] = nil; keep.alsoToChat.remove(place)
         await adds?.value
         do {
-            let sent = carried.isEmpty ? try await source.send(text, to: chat.id, replyingTo: thread, alsoToChat: also, id: id)
-                : try await source.send(text, files: carried.map(self.place), to: chat.id, replyingTo: thread, alsoToChat: also, id: id)
+            let sent = carried.isEmpty ? try await source.send(text, to: chat.id, replyingTo: thread, alsoToChat: also, id: id, preview: without == nil)
+                : try await source.send(text, files: carried.map(self.place), to: chat.id, replyingTo: thread, alsoToChat: also, id: id, preview: without == nil)
             files.carry(placeholder, to: sent); drop(carried)
             insert(answer: sent)
             // You're now waiting for an answer, so this is when being told about one makes sense. macOS asks only once.
@@ -1017,7 +1022,7 @@ public final class ChatStore {
             }
             guard !settled else { return }
             keep.drafts[place] = [draft, keep.drafts[place] ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
-            keep.lists[place] = list
+            keep.lists[place] = list; keep.noPreview[place] = without; previews[place] = page
             if !carried.isEmpty { keep.files[place] = carried + waiting(in: place) }
             if also { keep.alsoToChat.insert(place) }
             problem = ChatProblem.of(error).message; problemThread = thread

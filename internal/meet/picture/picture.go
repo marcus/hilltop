@@ -176,7 +176,7 @@ func Render(b []byte, large bool) (out Copy, err error) {
 	}
 	from := src.Bounds()
 	if !large {
-		from = crop(from, info.turn)
+		from = crop(from, info.turn, Stretch, Stretch)
 	}
 	w, h := target(from.Dx(), from.Dy(), large)
 	dst := shrink(src, from, w, h)
@@ -217,17 +217,17 @@ func unpack(b []byte, info Info) (src image.Image, err error) {
 
 // crop keeps what a chat shows of a very long picture: the top of a tall one,
 // as a page is read, and the middle of a wide one.
-func crop(r image.Rectangle, turn int) image.Rectangle {
+func crop(r image.Rectangle, turn int, tall, wide float64) image.Rectangle {
 	w, h := r.Dx(), r.Dy()
 	if turn >= 5 {
 		w, h = h, w
 	}
 	keep := image.Rect(0, 0, w, h)
-	if h > w*Stretch {
-		keep.Max.Y = w * Stretch
-	} else if w > h*Stretch {
-		keep.Min.X = (w - h*Stretch) / 2
-		keep.Max.X = keep.Min.X + h*Stretch
+	if most := max(int(float64(w)*tall), 1); h > most {
+		keep.Max.Y = most
+	} else if most := max(int(float64(h)*wide), 1); w > most {
+		keep.Min.X = (w - most) / 2
+		keep.Max.X = keep.Min.X + most
 	}
 	a := lying(keep.Min.X, keep.Min.Y, w, h, turn)
 	b := lying(keep.Max.X-1, keep.Max.Y-1, w, h, turn)

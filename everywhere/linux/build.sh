@@ -36,7 +36,7 @@ Architecture: $(dpkg --print-architecture)
 Maintainer: Hilltop contributors <contributors@hilltop.invalid>
 Installed-Size: $(du -sk "$out/usr" | cut -f1)
 Depends: libc6 (>= 2.34), libgtk-4-1 (>= 4.14), libwebkitgtk-6.0-4 (>= 2.44)
-Recommends: pipewire-bin | pulseaudio-utils, sound-theme-freedesktop
+Recommends: pipewire-bin | pulseaudio-utils, sound-theme-freedesktop, gstreamer1.0-libav
 Section: net
 Priority: optional
 Homepage: https://hilltop.opentangle.com

@@ -28,6 +28,8 @@ public struct Theme: Sendable {
     /// Words and symbols on a blue button, in both.
     let onButton: UInt32 = 0xFFFFFF
     let destructiveButton: UInt32 = 0xB3261E
+    /// Over a picture, whatever is in it.
+    let onPicture: UInt32 = 0xFFFFFF, overPicture: UInt32 = 0x000000
     /// Scannable QR codes always use black on white, even in dark mode.
     public let qrDark: UInt32 = 0x000000
     public let qrLight: UInt32 = 0xFFFFFF

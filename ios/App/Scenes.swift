@@ -24,6 +24,7 @@ enum Scenes {
         case "sharing-thread", "waiting-thread": source = Sample.sharingInAThread(corner: art.corner, three: art.three)
         case "shapes": source = Sample.shapes(wide: art.wide, tall: art.tall, small: art.small, white: art.white, many: [art.corner] + art.three)
         case "shared", "shared-files", "shared-links", "shared-info": source = Sample.plenty([art.corner, art.tall, art.white] + art.three)
+        case "pages", "pages-waiting": source = Sample.pages(corner: art.corner, small: art.small, three: art.three)
         case "picture-tall": source = Sample.tall(art.tall)
         case "troubles": source = Sample.troubles(corner: art.corner, other: art.three[0], damaged: art.torn)
         case "formatted": source = formatted()
@@ -180,7 +181,10 @@ enum Scenes {
                 try? await Task.sleep(for: .milliseconds(600)); store.editLast()
                 if scene == "editing-long" { store.keep.edits["kart"]?.text = halfWritten }
             case "left": store.show("kart"); await store.leave()
-            case "long", "many", "formatted", "sharing", "shapes": store.show("kart")
+            case "long", "many", "formatted", "sharing", "shapes", "pages": store.show("kart")
+            case "pages-waiting":
+                await source.know([LinkPreview(url: "https://kartclub.example/kerbs", host: "kartclub.example", title: "Kerbs, and how to use them", picture: .init(id: "kerbs", width: art.corner.width, height: art.corner.height, path: art.corner.url.path))])
+                store.show("kart"); store.keep.drafts["kart"] = "One more: https://kartclub.example/kerbs"
             case "picture", "picture-tall": store.show("kart"); while store.gallery(in: nil).isEmpty { try? await Task.sleep(for: .milliseconds(20)) }; store.viewPicture(0)
             case "troubles": 
                 store.show("kart"); while store.messages["kart"]?.isEmpty != false { try? await Task.sleep(for: .milliseconds(20)) }; store.openRow("stuckfile")

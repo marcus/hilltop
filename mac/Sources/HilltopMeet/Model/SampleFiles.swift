@@ -36,6 +36,26 @@ extension Sample {
         ], Dictionary(uniqueKeysWithValues: [("corner", corner)] + zip(shots.map(\.id), three)))
     }
 
+    /// Links with the page behind each: with a picture, without one, with a small one, with a very long title, and a video.
+    public static func pages(corner: Drawing, small: Drawing, three: [Drawing]) -> SampleSource {
+        func link(_ n: Int64, _ from: String, _ minute: Int, _ words: String, _ page: LinkPreview) -> Message {
+            var m = said(n, from, minute, words.isEmpty ? page.url : words + " " + page.url, []); m.preview = page; return m
+        }
+        func shown(_ id: String, _ d: Drawing) -> LinkPreview.Picture { .init(id: id, width: d.width, height: d.height) }
+        let pages = [
+            LinkPreview(url: "https://kartclub.example/corners", host: "kartclub.example", title: "Drawing a good corner", text: "Why the widest line is not always the fastest one", picture: shown("page0", corner)),
+            LinkPreview(url: "https://notes.example/drift", host: "notes.example", title: "Drift, in one page", text: "Grip, weight and the moment to let go"),
+            LinkPreview(url: "https://shop.example/flags/chequered", host: "shop.example", title: "Chequered flag, 30 cm", picture: shown("page1", small)),
+            LinkPreview(url: "https://a-very-long-name-for-a-magazine-about-small-vehicles.example/2026/12/whole-track", host: "a-very-long-name-for-a-magazine-about-small-vehicles.example",
+                        title: "The complete and unabridged history of the hairpin bend, from the first soapbox races on the hill to the tracks that people draw on their kitchen tables today", text: "Part one of eleven, with maps, letters, and drawings by the people who were there", picture: shown("page2", three[0])),
+            LinkPreview(url: "https://film.example/lap", host: "film.example", title: "One lap of the new track", text: "Kart Club", picture: shown("page3", three[1]), video: "https://film.example/lap.mp4"),
+        ]
+        return source([
+            link(1, "Robin", 30, "This is what I meant:", pages[0]), link(2, "Lee", 34, "", pages[1]), link(3, "Juniper", 38, "For the finish line?", pages[2]),
+            link(4, "Finch", 42, "Found it.", pages[3]), link(5, "Robin", 47, "Build 48:", pages[4]),
+        ], ["page0": corner, "page1": small, "page2": three[0], "page3": three[1]])
+    }
+
     /// Weeks of pictures, files and links, some of them in a thread.
     public static func plenty(_ drawings: [Drawing]) -> SampleSource {
         let people = ["Robin", "Lee", "Finch", "Juniper", "Sam"], names = ["laps-build-48.csv", "kart-wheels.blend", "drift.lua", "Playtest notes from the second week of December.pdf", "engine.wav"]

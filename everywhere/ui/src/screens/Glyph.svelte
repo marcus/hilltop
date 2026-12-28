@@ -37,6 +37,7 @@
     pause: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM10 9v6M14 9v6',
     offline: 'M3 3l18 18M8.500 15.500a5 5 0 0 1 5-1.200M5 12a10 10 0 0 1 4-2.500M2 8.500A15 15 0 0 1 6 6M11 5a15 15 0 0 1 11 3.500M16 10.500a10 10 0 0 1 3 1.500M12 19.500v.01',
     // Files and pictures.
+    play: 'M8 5.500v13l10.500-6.500Z',
     photo: 'M5 4.500h14A1.500 1.500 0 0 1 20.500 6v12a1.500 1.500 0 0 1-1.500 1.500H5A1.500 1.500 0 0 1 3.500 18V6A1.500 1.500 0 0 1 5 4.500ZM3.500 16.500l5-5 8 8M14 15l2.500-2.500 4 4M15.500 8.500v.01',
     photos: 'M8.500 3.500H19A1.500 1.500 0 0 1 20.500 5v8.500A1.500 1.500 0 0 1 19 15H8.500A1.500 1.500 0 0 1 7 13.500V5a1.500 1.500 0 0 1 1.500-1.500ZM7 13l4-4 6 6M17 7v.01M3.500 8v9A2.500 2.500 0 0 0 6 19.500h10.500',
     film: 'M5 4.500h14A1.500 1.500 0 0 1 20.500 6v12a1.500 1.500 0 0 1-1.500 1.500H5A1.500 1.500 0 0 1 3.500 18V6A1.500 1.500 0 0 1 5 4.500ZM8 4.500v15M16 4.500v15M8 12h8M3.500 9.500H8M3.500 14.500H8M16 9.500h4.500M16 14.500h4.500',
@@ -88,6 +89,6 @@
   let { name, size = 18 }: { name: Symbol; size?: number } = $props()
 </script>
 
-<svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={paths[name]} class={{ full: name === 'hide' || name === 'dot' }} /></svg>
+<svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={paths[name]} class={{ full: name === 'hide' || name === 'dot' || name === 'play' }} /></svg>
 
 <style>svg { flex: none; display: block; } .full { fill: currentColor; }</style>

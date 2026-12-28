@@ -43,6 +43,15 @@ import HilltopMeet
     try await shot(sharing, "3-viewer-smallest", smallest)
     try await shot(sharing, "3-viewer-full", full)
 
+    let known = Sample.pages(corner: corner, small: small, three: three), pages = await store(known)
+    try await shot(pages, "7-links", NSSize(width: 980, height: 1560))
+    try await shot(pages, "7-links-smallest", smallest)
+    let next = LinkPreview(url: "https://kartclub.example/kerbs", host: "kartclub.example", title: "Kerbs, and how to use them", picture: .init(id: "kerbs", width: corner.width, height: corner.height, path: corner.url.path))
+    await known.know([next])
+    pages.keep.drafts["kart"] = "One more: https://kartclub.example/kerbs"
+    try await Task.sleep(for: .milliseconds(400))
+    try await shot(pages, "7-link-waiting", usual)
+
     let shapes = await store(Sample.shapes(wide: wide, tall: tall, small: small, white: white, many: [corner] + three))
     try await shot(shapes, "4-shapes", NSSize(width: 980, height: 1560))
     let long = await store(Sample.tall(tall))

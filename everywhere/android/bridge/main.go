@@ -202,6 +202,16 @@ func (r request) call(ctx context.Context) any {
 			}
 			return path
 		}
+	case "Preview":
+		var typing bool
+		if r.args(&input, &typing) {
+			return client.Preview(ctx, input, typing)
+		}
+	case "Player":
+		if r.args(&input) && shared.Plays(input) {
+			return input
+		}
+		return ""
 	case "Picture":
 		if r.args(&chat, &messageID, &fileID, &large) {
 			return client.Picture(chat, messageID, fileID, large)

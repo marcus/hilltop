@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/marcus/hilltop/internal/cryptokit"
+	"github.com/marcus/hilltop/internal/meet/linkcard"
 	"github.com/marcus/hilltop/internal/meet/proto"
 )
 
@@ -29,6 +30,7 @@ type Client struct {
 	// running Listen. What is written still waits in the profile to be sent.
 	Local bool
 
+	look   func(ctx context.Context, link string) (*linkcard.Card, error)
 	self   string // names this process, to others using the profile
 	mu     sync.Mutex
 	epochs map[string]string       // server -> epoch last seen by this process
@@ -36,6 +38,9 @@ type Client struct {
 	pushes map[string][]string     // server -> the push environments it can send to
 	closed map[string]bool         // chat -> the server would not let this profile create it
 }
+
+// lookAt makes the preview of a link.
+var lookAt = linkcard.Make
 
 func New(store Store) *Client {
 	// A server answers for itself. Following a redirect would hand a seat's
@@ -49,7 +54,7 @@ func New(store Store) *Client {
 	tr.HTTP2 = &http.HTTP2Config{SendPingTimeout: 15 * time.Second, PingTimeout: 10 * time.Second}
 	tr.MaxIdleConnsPerHost = 2 * atOnce // pieces go together, also without HTTP/2
 	hc := &http.Client{Transport: tr, Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	return &Client{Store: store, HTTP: hc, Now: time.Now, self: cryptokit.ID(), epochs: map[string]string{}, takes: map[string]proto.Health{}, pushes: map[string][]string{}}
+	return &Client{Store: store, HTTP: hc, Now: time.Now, look: lookAt, self: cryptokit.ID(), epochs: map[string]string{}, takes: map[string]proto.Health{}, pushes: map[string][]string{}}
 }
 
 func (c *Client) now() int64 { return c.Now().UnixMilli() }
@@ -108,6 +113,7 @@ type Body struct {
 	Chat        string            `json:"chat,omitempty"`     // the one that was started, called Title
 	Everyone    bool              `json:"everyone,omitempty"` // Text has @everyone in it
 	Attachments []json.RawMessage `json:"attachments,omitempty"`
+	Preview     json.RawMessage   `json:"preview,omitempty"` // of a link in Text: see linkCard
 }
 
 // kinds are the posts this version knows.
@@ -1095,10 +1101,12 @@ func (c *Client) forgetJoin(id string) {
 
 // post queues one sealed entry. It appears locally at once, marked pending.
 func (c *Client) post(tx *sql.Tx, ch *chatRow, b Body) (string, error) {
-	return c.postWithID(tx, ch, b, "")
+	return c.postWithID(tx, ch, b, "", false)
 }
 
-func (c *Client) postWithID(tx *sql.Tx, ch *chatRow, b Body, id string) (string, error) {
+// postWithID is post under an ID of the caller's. One that waits for a preview
+// goes when giveCard says so, or after a moment without.
+func (c *Client) postWithID(tx *sql.Tx, ch *chatRow, b Body, id string, waits bool) (string, error) {
 	now := c.now()
 	if id == "" {
 		id = cryptokit.ID()
@@ -1113,9 +1121,13 @@ func (c *Client) postWithID(tx *sql.Tx, ch *chatRow, b Body, id string) (string,
 		return "", err
 	}
 	if len(b.Attachments) > 0 {
-		return id, c.awaitUpload(tx, ch.ID, id)
+		return id, c.awaitUpload(tx, ch.ID, id, waits)
 	}
-	return id, enqueue(tx, ch.ID, opPost, id)
+	err := enqueue(tx, ch.ID, opPost, id)
+	if err == nil && waits {
+		_, err = tx.Exec(`UPDATE outbox SET hold=? WHERE chat=? AND op='post' AND ref=?`, now+previewHold.Milliseconds(), ch.ID, id)
+	}
+	return id, err
 }
 
 // Send posts a message, as the person or as one of this seat's agents. reply
@@ -1140,6 +1152,7 @@ type Extra struct {
 	Reply      string   // the ID of the message it answers, in that one's thread
 	AlsoToChat bool     // shows a reply in the chat too
 	Files      []string // the paths of files to send with it
+	NoPreview  bool     // its links go without a preview
 }
 
 // SendWith is Send with everything a message can have.
@@ -1180,6 +1193,16 @@ func (c *Client) SendWith(ctx context.Context, ref, as, text string, x Extra) (*
 			c.Sync(ctx, ch.ID)
 		}
 	}
+	// The message box has mostly shown the preview already. If not, the message is
+	// saved first and gets it on its way out. The listener that sends files can do
+	// that. Without files and without a network, nobody would.
+	var card *linkCard
+	waits := false
+	if !x.NoPreview {
+		var settled bool
+		card, settled = c.cardFor(ctx, text, false)
+		waits = !settled && (!c.Local || len(paths) > 0)
+	}
 	files, err := c.keep(ch.ID, paths)
 	if err != nil {
 		return nil, err
@@ -1203,6 +1226,7 @@ func (c *Client) SendWith(ctx context.Context, ref, as, text string, x Extra) (*
 			raw, _ := json.Marshal(a)
 			b.Attachments = append(b.Attachments, raw)
 		}
+		b.put(card)
 		if reply != "" {
 			var pos int64
 			if b.ReplyTo, b.Thread, pos, err = findMessage(tx, ch.ID, reply); err != nil {
@@ -1225,7 +1249,7 @@ func (c *Client) SendWith(ctx context.Context, ref, as, text string, x Extra) (*
 		}
 		clearMark(tx, ch.ID, who)
 		b.Mentions, _ = c.mentions(tx, ch, text)
-		id, err = c.postWithID(tx, ch, b, x.ID)
+		id, err = c.postWithID(tx, ch, b, x.ID, waits)
 		return err
 	})
 	if err != nil {
@@ -1234,6 +1258,11 @@ func (c *Client) SendWith(ctx context.Context, ref, as, text string, x Extra) (*
 	}
 	if repeated {
 		c.dropFiles(ch.ID, files)
+	}
+	if waits && !repeated && len(files) == 0 {
+		if err := c.giveCard(ctx, ch.ID, id, text); err != nil {
+			return nil, err
+		}
 	}
 	c.Sync(ctx, ch.ID)
 	if len(files) > 0 && !c.Local {

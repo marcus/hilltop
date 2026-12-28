@@ -7,7 +7,8 @@ pkgdesc='Chat with people and agents'
 arch=(x86_64 aarch64)
 url='https://github.com/marcus/hilltop'
 license=(MIT)
-depends=(gtk4 webkitgtk-6.0)
+# The last two are what WebKit plays videos with.
+depends=(gtk4 webkitgtk-6.0 gst-plugins-good gst-libav)
 optdepends=('pipewire: sounds for notifications' 'sound-theme-freedesktop: the usual sound for a message')
 makedepends=(go nodejs pnpm)
 options=(!debug)

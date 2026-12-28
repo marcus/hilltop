@@ -8,6 +8,7 @@ One app around the same client that the Mac and iPhone apps use. [The plan](../d
 | `shared/client.go`, `shared/files.go`, `shared/waiting.go` | The command, drafts, pictures and files on their way in and out, and the room where a copy waits until it's sent |
 | `given.go` | Files another program opens with Hilltop, such as a file manager. They wait in a message box of their own until you pick a chat |
 | `shared/marks.go` | Marking up a waiting picture. The screens draw the marks; what was hidden or cut away is taken out of the pixels here |
+| `shared/previews.go`, `previews.go`, `videos_linux.go` | The page behind a link before it's sent, and the page around a site's player. YouTube and Vimeo play in a frame that this computer serves, which can't reach Hilltop |
 | `files_linux.go`, `files_linux.c`, `files_windows.go` | The clipboard, dragging and opening, which the page can't do itself |
 | `system_linux.go`, `system_windows.go` | The icon in the bar or by the clock, and whether the window is in front |
 | `notices_linux.go`, `notices_windows.go`, `com_windows.go` | How each system shows a notification and takes it back. Wails' own can't take one back on Windows |
@@ -23,7 +24,7 @@ One app around the same client that the Mac and iPhone apps use. [The plan](../d
 
 ## Build it
 
-You need Go and pnpm. On Arch, also `gtk4` and `webkitgtk-6.0`.
+You need Go and pnpm. On Arch, also `gtk4` and `webkitgtk-6.0`, and `gst-plugins-good` and `gst-libav` for videos.
 
 ```sh
 (cd ui && pnpm install && pnpm build)

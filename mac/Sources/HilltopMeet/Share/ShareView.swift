@@ -91,7 +91,8 @@ private struct ShareSheet: View {
     private var message: some View {
         VStack(alignment: .leading, spacing: 0) {
             ComposerTray(store: sharing.store, place: Sharing.place)
-            ForEach(sharing.links, id: \.self) { address in
+            // One with a preview is in the tray.
+            ForEach(sharing.links.filter { $0 != sharing.store.preview(in: Sharing.place)?.url }, id: \.self) { address in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: "link").font(theme.type.secondaryText.weight(.semibold)).foregroundStyle(Color(theme.accent)).accessibilityHidden(true)
                     Text(address.printable()).font(theme.type.control).foregroundStyle(Color(theme.ink)).lineLimit(2).truncationMode(.middle)

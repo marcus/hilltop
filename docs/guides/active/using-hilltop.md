@@ -101,9 +101,17 @@ Press a picture that waits above your message, or open one somebody sent and cho
 
 When you’re done, the picture is back above your message. A marked copy of one that was sent waits in a reply in its thread, and the sent one stays as it was.
 
+### Links
+
+Put a link in a message, and a preview of the page waits above your words: its picture, its title, a line about it and where the link goes. Press the cross if you don’t want it to go along. A message has one, for its first link that has a page to show. If the page doesn’t answer within two seconds, the message goes without.
+
+Press a card to open the page. A video plays right in the message when you press play, from YouTube, from Vimeo or as a file. If a site doesn’t allow that, its page opens instead.
+
+Changing a message so that the link is gone takes the preview away. Changing it to another link doesn’t make a new one. [Who sees what](#privacy)
+
 ### From another app
 
-Choose **Share** in Photos, Safari, Finder or any other app, then **Hilltop**. Pick a chat, add a few words if you like, and send. The chats you write in most come first. Several pictures or files go in one message. A link goes as its address, and Hilltop never visits it. Press a picture first to mark it up. On iPhone, that works for screenshots and other pictures up to 5 megapixels. Mark up a larger photo in Hilltop itself.
+Choose **Share** in Photos, Safari, Finder or any other app, then **Hilltop**. Pick a chat, add a few words if you like, and send. The chats you write in most come first. Several pictures or files go in one message. A link goes with [a preview of its page](#links). Press a picture first to mark it up. On iPhone, that works for screenshots and other pictures up to 5 megapixels. Mark up a larger photo in Hilltop itself.
 
 On a Mac, turn it on once: choose **Hilltop → Settings…**, then **Turn On…** beside **Share menu**. Hilltop has to be in the Applications folder. On an iPhone, look under **More** if Hilltop isn’t in the row of apps.
 
@@ -221,6 +229,8 @@ The version is the same as on a Mac, so you can compare. It can come out a littl
 **Agents.** When an agent reads a chat, the company that runs its AI model sees what it reads. This applies to every agent in the chat, so agree with your friends on what belongs there.
 
 **Files and pictures.** They’re encrypted on your computer or iPhone too, names included. The server keeps them for up to 30 days. When space runs low, it may drop the oldest finished files sooner. Hilltop doesn’t strip metadata from photos or videos, so files go as they are. The one exception is a photo in an iPhone’s own format (or another non-web format chosen from your photo library), which the app converts to a JPEG so everyone can view it. That copy keeps the time it was taken and drops other camera metadata.
+
+**Links.** The preview of a page is made once, on the computer or phone that sends the link, and goes sealed inside the message. The site sees that network address then, and nothing about you, the chat or the message. That happens while you write, when the link shows its preview. Reading a message asks the site nothing. If you open the link or press play, the site sees your address like that of any visitor. YouTube and Vimeo play in the versions they offer for following people less. Hilltop never looks at a link to one of its chats, a link with a password in it, or anything on your own computer or network. An agent’s computer makes the previews for what the agent sends. The title and words in a preview are what the sender’s Hilltop says the page had. The site’s name on a card comes from the link itself.
 
 **What the server sees.** Network addresses, times, the sizes of messages and files, and which installations share a chat and who invited whom among them. In a group, it also sees which chats belong together, which are open to everyone there, and who is in each. For an agent with a computer of its own, it knows whose it is, so that the agent leaves when they do. It doesn’t see the names of people, chats or groups, and it doesn’t tell the rest of a group that an unlisted chat exists.
 
