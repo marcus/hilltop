@@ -1,5 +1,6 @@
 package com.opentangle.hilltop
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ActivityNotFoundException
@@ -11,6 +12,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -21,6 +23,7 @@ import android.widget.TextView
 import android.window.OnBackInvokedDispatcher
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import org.json.JSONArray
 import org.json.JSONObject
 
 class MainActivity : Activity() {
@@ -31,13 +34,19 @@ class MainActivity : Activity() {
     private var gone = false
     private var ready = false
     private var started = false
+    private var shared: Set<String>? = null
+    private var pressed = JSONArray()
+    private val notices get() = client.notices
 
     // Page admits only our packaged scripts. Only the main frame can make calls.
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        if (state == null) take(intent) else files.restore(state)
+        if (state == null) take(intent) else {
+            files.restore(state)
+            pressed = JSONArray(state.getString("pressed", "[]"))
+        }
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         else window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
             View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
@@ -86,6 +95,7 @@ class MainActivity : Activity() {
 
     override fun onSaveInstanceState(state: Bundle) {
         files.save(state)
+        state.putString("pressed", pressed.toString())
         super.onSaveInstanceState(state)
     }
 
@@ -96,6 +106,11 @@ class MainActivity : Activity() {
     }
 
     private fun take(intent: Intent) {
+        if (intent.action == "open") {
+            val chat = intent.getStringExtra("chat") ?: return
+            pressed.put(JSONObject().put("chat", chat).put("thread", intent.getStringExtra("thread")))
+            if (started && ready) event("pressed", true)
+        }
         if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) files.take(intent)
         if (intent.action == Intent.ACTION_VIEW && intent.scheme in setOf("hilltop", "https")) {
             invitation = client.link(intent.dataString.orEmpty())
@@ -118,6 +133,20 @@ class MainActivity : Activity() {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
         } catch (_: ActivityNotFoundException) { }
+    }
+
+    private fun askForNotices(fromSettings: Boolean) {
+        val preferences = getSharedPreferences("notifications", MODE_PRIVATE)
+        if (Build.VERSION.SDK_INT >= 33 && !notices.enabled && !preferences.getBoolean("asked", false)) {
+            preferences.edit().putBoolean("asked", true).apply()
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        } else if (fromSettings) startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        Push.update(client)
     }
 
     private fun receive(text: String) {
@@ -146,7 +175,30 @@ class MainActivity : Activity() {
             "PastedFiles" -> reply(files.pasted())
             "TakeIn" -> files.import(args.getString(0), args.getString(1), ::reply)
             "HandOut" -> files.handOut(args.getString(0), args.getString(1), ::reply)
-            "AtLogin", "Pressed", "Notify", "Withdraw", "Play" -> reply(JSONObject.NULL)
+            "Pressed" -> { reply(pressed); pressed = JSONArray() }
+            "Notify" -> {
+                notices.show(args.getString(0), args.getString(2), args.optJSONObject(5),
+                    args.getString(3), args.getString(4), args.getString(1))
+                reply(JSONObject.NULL)
+            }
+            "Withdraw" -> {
+                if (args.length() == 2) notices.removeDeleted(args.getString(0), JSONArray().put(args.getString(1)))
+                else notices.withdraw(args.getString(0))
+                reply(JSONObject.NULL)
+            }
+            "Play" -> { notices.play(args.getString(0)); reply(JSONObject.NULL) }
+            "NotificationSettings" -> { askForNotices(true); reply(JSONObject.NULL) }
+            "Chats" -> {
+                // Match the iPhone. Skip the initial list. Ask on a new shared chat.
+                val now = args.getJSONArray(0)
+                val ids = (0 until now.length()).map { now.getString(it) }.toSet()
+                shared?.let { if (!it.containsAll(ids)) askForNotices(false) }
+                shared = ids
+                notices.counts(args.getJSONObject(1))
+                reply(JSONObject.NULL)
+            }
+            "ForgetFiles" -> { notices.clear(); client.call(text) }
+            "AtLogin" -> reply(JSONObject.NULL)
             else -> client.call(text)
         }
     }
@@ -211,6 +263,7 @@ class MainActivity : Activity() {
         super.onStart()
         client.start()
         started = true
+        if (ready && pressed.length() > 0) event("pressed", true)
         deliver()
         web.onResume()
         event("front", true)

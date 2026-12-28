@@ -24,13 +24,15 @@ export const Call = {
     return invoke(method, args)
   }
 }
+
 function invoke(method, args) {
-    const id = crypto.randomUUID()
-    const result = new Promise(resolve => pending.set(id, resolve))
-    send(id, method, args)
-    result.cancel = () => { if (pending.delete(id)) send(id, 'Cancel', []) }
-    return result
+  const id = crypto.randomUUID()
+  const result = new Promise(resolve => pending.set(id, resolve))
+  send(id, method, args)
+  result.cancel = () => { if (pending.delete(id)) send(id, 'Cancel', []) }
+  return result
 }
+
 export const Events = {
   On(name, f) {
     if (!listeners.has(name)) listeners.set(name, new Set())

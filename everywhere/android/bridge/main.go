@@ -1,6 +1,6 @@
 // The Android runtime calls the same methods as the desktop runtime. A single
-// queue on the Android side orders start, stop, calls and cancellations. Only
-// the work that can wait on the network runs concurrently.
+// queue on the Android side orders the screen's start, stop and commands.
+// Background work, file imports and rendering run independently.
 package main
 
 import (
@@ -11,7 +11,6 @@ import (
 	"sync"
 
 	"github.com/marcus/hilltop/everywhere/shared"
-	command "github.com/marcus/hilltop/internal/meet/embed"
 )
 
 func main() {}
@@ -69,13 +68,26 @@ func exchange(action string, data []byte) []byte {
 		}
 	case "stop":
 		if active != nil {
+			// All foreground commands use this context. A process-wide
+			// GiveUp would interrupt a reply from a notification.
 			stop()
-			command.GiveUp()
 			running.Wait()
 			active = nil
 		}
 	case "next":
 		return <-outgoing
+	case "background":
+		// Android can start a worker without ever creating a screen.
+		var call struct {
+			Args  []string
+			Input string
+		}
+		if json.Unmarshal(data, &call) != nil {
+			return message(failed)
+		}
+		return client.Run(call.Args, call.Input)
+	case "kept":
+		return shared.Kept()
 	case "import":
 		var source struct {
 			ID, Name string

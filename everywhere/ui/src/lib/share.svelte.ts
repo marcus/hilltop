@@ -39,7 +39,7 @@ class Sharing {
     const text = android ? await hilltop.givenText() : ''
     if (text) this.words = [this.words, text].filter(Boolean).join('\n')
     if (given.length || text) { this.problem = ''; files.attach(place, given); files.viewing = undefined; store.menu = undefined; store.helping = false }
-    else if (this.#open || !files.has(place) && !this.words) return
+    else if (this.#open || !files.has(place) && !(android && this.words)) return
     // A link that was just opened comes before what was still waiting.
     this.#open = true; this.#aside = !given.length && !!store.joining
     try { this.#order = (await hilltop.run<{ id: string }[]>(['chats', '--by-use', '--local'])).map(c => c.id) } catch { /* They stay in the order of the list. */ }

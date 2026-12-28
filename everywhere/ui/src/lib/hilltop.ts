@@ -1,3 +1,4 @@
+import { android } from './phone'
 import type { Piece } from './ink'
 import { clean } from './markdown'
 import type { Heard, Kept, Look, Progress, WaitingFile } from './types'
@@ -68,12 +69,14 @@ export const copy = (text: string) => ask<boolean>('Copy', text)
 /** The words on the clipboard, for Paste in a menu. A page can't look by itself. */
 export const pasted = () => ask<string>('Pasted')
 /** `thread` is empty for the chat itself, and `sound` for none. */
-export const notify = (chat: string, thread: string, title: string, text: string, sound: string) => ask<void>('Notify', chat, thread, title, text, sound)
+export const notify = (chat: string, thread: string, title: string, text: string, sound: string, wake?: unknown) => ask<void>('Notify', chat, thread, title, text, sound, ...(android && wake ? [wake] : []))
 export const play = (sound: string) => ask<void>('Play', sound)
 /** Nothing where Hilltop can't open at login. */
 export const atLogin = () => ask<boolean | null>('AtLogin')
 export const openAtLogin = (on: boolean) => ask<void>('OpenAtLogin', on)
-export const withdraw = (chat: string) => ask<void>('Withdraw', chat)
+export const withdraw = (chat: string, deleted?: string) => ask<void>('Withdraw', chat, ...(deleted ? [deleted] : []))
+export const notificationSettings = () => ask<void>('NotificationSettings')
+export const noticeChats = (shared: string[], unread: Record<string, number>) => ask<void>('Chats', shared, unread)
 
 export const onHeard = (f: (e: Heard) => void) => runtime.Events.On('heard', e => f(cleaned(JSON.parse(e.data as string))))
 export const onLook = (f: (l: Look) => void) => runtime.Events.On('look', e => f(e.data as Look))

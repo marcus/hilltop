@@ -10,7 +10,7 @@ import * as hilltop from './hilltop'
 import { invitationLine, invitationTitle, isInvitationGone } from './invitations'
 import { applyInvitationGone, hasActiveChat, hasActiveModal, isLookingAtChat, keptFileChats, pruneOpenPlaces, resolveChat, Revision, settleLooking, shouldWithdrawOnDelete, takePendingNotice, type PendingNotice } from './live'
 import { markup } from './markup.svelte'
-import { phone } from './phone'
+import { android, phone } from './phone'
 import { sharing } from './share.svelte'
 import { shared } from './shared.svelte'
 import { idOf, pick } from './icons'
@@ -472,7 +472,7 @@ class Store {
           const ids = this.#posted.get(id) ?? new Set<string>()
           for (const m of said) ids.add(m.id)
           this.#posted.set(id, ids)
-          await hilltop.notify(id, w.thread ?? '', title, [...(said.length > 3 ? [`${said.length - 3} earlier`] : []), ...last].join('\n'), sound)
+          await hilltop.notify(id, w.thread ?? '', title, [...(said.length > 3 ? [`${said.length - 3} earlier`] : []), ...last].join('\n'), sound, { ...w, group: this.chat(id)?.group, unread: this.chat(id)?.unread })
         })
         break
       }
@@ -558,6 +558,7 @@ class Store {
     if (info.showing && this.selection === m.chat) { const c = this.chat(m.chat); if (c) void shared.refresh(c) }
     search.forget(m.chat, m.id)
     const c = this.chats.find(o => o.id === m.chat)
+    if (android) void hilltop.withdraw(m.chat, m.id)
     if (shouldWithdrawOnDelete(this.#posted, m.chat, m.id, !!c && isUnread(c))) this.#withdraw(m.chat, !this.#posted.has(m.chat))
     let dirty = false
     for (const [place, id] of Object.entries(this.editing)) {
@@ -759,6 +760,7 @@ class Store {
     this.#openNotified(p.chat, p.thread)
   }
   #openNotified(id: string, thread?: string) {
+    if (id.startsWith('invite/')) { this.notified(); this.listing = true; void this.refreshInvitations(); return }
     if (!this.chats.some(c => c.id === id)) {
       this.#pendingNotice = { chat: id, thread }
       void this.load()
@@ -819,7 +821,7 @@ class Store {
     this.#looked()
   }
   #looked() { if (this.selection && this.#isLooking(this.selection)) { this.#withdraw(this.selection); this.#markRead(); this.#markThreadRead() } }
-  #withdraw(id: string, force = false) { this.#notice(async () => { if (this.#posted.delete(id) || force) await hilltop.withdraw(id) }) }
+  #withdraw(id: string, force = false) { this.#notice(async () => { if (this.#posted.delete(id) || force || android && id.startsWith('invite/')) await hilltop.withdraw(id) }) }
   #notice(what: () => Promise<void>) { this.#notices = this.#notices.then(what).catch(() => {}) }
   #told = new Map<string, number>()
   /** The latest reading on its way. A mark made now waits for it, or it would be taken away again. */

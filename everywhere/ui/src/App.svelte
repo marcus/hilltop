@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { closes } from './lib/back'
-  import { hasAgents, isActive, placeOf } from './lib/chats'
+  import { hasAgents, isActive, others, placeOf } from './lib/chats'
   import { copyMessage } from './lib/clipboard'
   import { onlyOurMenu } from './lib/fields'
   import { search } from './lib/found.svelte'
@@ -11,10 +11,10 @@
   import { allowsKeyBehindModal } from './lib/live'
   import { wear } from './lib/look'
   import { files } from './lib/files.svelte'
-  import { closeWindow } from './lib/hilltop'
+  import { closeWindow, noticeChats } from './lib/hilltop'
   import { markup } from './lib/markup.svelte'
   import { people } from './lib/people.svelte'
-  import { phone } from './lib/phone'
+  import { android, phone } from './lib/phone'
   import { reactions } from './lib/reactions.svelte'
   import { room } from './lib/room.svelte'
   import { sharing } from './lib/share.svelte'
@@ -50,6 +50,12 @@
   if (!phone) cramped.addEventListener('change', e => (over = e.matches))
   $effect.pre(() => wear(store.look, store.dark, phone ? room.scale : 1.1 ** store.step, store.still))
   void store.begin()
+  if (android) $effect(() => {
+    if (store.phase !== 'ready') return
+    const chats = store.chats.filter(isActive)
+    void noticeChats(chats.filter(c => others(c).length).map(c => c.id),
+      Object.fromEntries(chats.map(c => [c.id, Math.max(c.unread, c.marked_unread ? 1 : 0)])))
+  })
   void you.begin()
 
   // Nobody here yet: the way in is the whole window. A new chat beside others leaves the list where it is.

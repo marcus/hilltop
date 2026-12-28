@@ -14,9 +14,9 @@ import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 
 private const val PICK = 31
 private const val CAMERA = 32
@@ -125,14 +125,14 @@ class Files(private val screen: MainActivity, private val client: Client) {
         val uri = Uri.parse(address)
         background("Hilltop couldn’t read this file.", reply) {
             require(uri.scheme == "content")
-            val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            val photo = uri.authority == "${screen.packageName}.handoff" && uri.path?.startsWith("/shared/camera/") == true
+            val name = if (photo) "Photo.jpg" else resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
                 if (it.moveToFirst()) it.getString(0) else null
             } ?: "File"
             val data = JSONObject().put("id", id).put("name", name)
             val fd = requireNotNull(resolver.openFileDescriptor(uri, "r")).detachFd()
             val result = JSONObject(client.importFile(data.put("fd", fd).toString()))
-            if (uri.authority == "${screen.packageName}.handoff" && uri.path?.startsWith("/shared/camera/") == true)
-                resolver.delete(uri, null, null)
+            if (photo) resolver.delete(uri, null, null)
             result
         }
     }

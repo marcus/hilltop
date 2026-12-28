@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { play } from '../lib/hilltop'
+  import { android } from '../lib/phone'
+  import { notificationSettings, play } from '../lib/hilltop'
   import { store } from '../lib/store.svelte'
   import type { Sound } from '../lib/types'
   import Glyph from './Glyph.svelte'
@@ -12,6 +13,7 @@
   }
 </script>
 
+{#if android}<div class="row"><span>Notifications</span><button class="act" onclick={() => void notificationSettings()}>Android Settings</button></div>{/if}
 <div class="row"><span>Sound</span><button class="act pop" aria-haspopup="menu" aria-label="Sound: {names[store.sound]}" onclick={open}>{names[store.sound]}<Glyph name="either" size={14} /></button></div>
 <p class="small">Set notifications for each chat in Chat Info.</p>
 

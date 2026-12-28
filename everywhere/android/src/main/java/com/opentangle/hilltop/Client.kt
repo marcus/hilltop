@@ -3,9 +3,10 @@ package com.opentangle.hilltop
 import android.app.Application
 import android.os.Handler
 import android.os.Looper
-import org.json.JSONArray
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
+import org.json.JSONArray
+import org.json.JSONObject
 
 // The process owns Go. A new screen replaces only the destination of events.
 class Client : Application() {
@@ -27,8 +28,24 @@ class Client : Application() {
         }
     }
 
-    fun start() = queue.execute { exchange("start") }
-    fun stop() = queue.execute { exchange("stop") }
+    val notices by lazy { Notices(this) }
+    fun background(vararg args: String, input: String = ""): String {
+        val request = JSONObject().put("args", JSONArray(args.toList())).put("input", input)
+        return exchange("background", request.toString().toByteArray()).decodeToString()
+    }
+    fun sound(): String = JSONObject(exchange("kept").decodeToString().ifEmpty { "{}" }).optString("sound", "system")
+
+    @Volatile var listening = false
+        private set
+
+    fun start() {
+        listening = true
+        queue.execute { exchange("start") }
+    }
+    fun stop() {
+        listening = false
+        queue.execute { exchange("stop") }
+    }
     fun call(text: String) = queue.execute { exchange("call", text.toByteArray()) }
     val files = Executors.newFixedThreadPool(2)
     fun importFile(data: String) = exchange("import", data.toByteArray()).decodeToString()
