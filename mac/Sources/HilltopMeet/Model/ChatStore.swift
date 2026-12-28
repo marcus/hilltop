@@ -373,7 +373,7 @@ public final class ChatStore {
             insert(m); settle(m); answeredInThread(m)
         case .reacted(let m):
             if m.id == reactingTo { reactingTo = nil }
-            replace(m)
+            replace(m); settle(question: m)
         case .group(let group):
             update(group)
         case .changed(let chat):

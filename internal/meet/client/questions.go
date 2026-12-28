@@ -223,6 +223,30 @@ func (s *answered) waits(tx *sql.Tx, chat, id string, who Ref) bool {
 	return !spoke
 }
 
+// waitsFor is the ID of a message if it is a question that waits for this member.
+func (c *Client) waitsFor(tx *sql.Tx, ch *chatRow, who, message string) (string, error) {
+	e, err := scanEntry(tx.QueryRow(`SELECT `+entryCols+` FROM entries WHERE chat=? AND id=? AND `+hasQuestionSQL, ch.ID, message))
+	if err == sql.ErrNoRows {
+		return "", nil
+	} else if err != nil {
+		return "", err
+	}
+	q := e.said().question()
+	if q == nil {
+		return "", nil
+	}
+	asker, me := Ref{Seat: e.seat, Agent: e.agent}, Ref{Seat: ch.Seat, Agent: who}
+	s, err := q.standing(tx, ch.ID, message, asker)
+	if err != nil {
+		return "", err
+	}
+	r, err := c.loadRoster(tx, ch)
+	if err != nil || !slices.Contains(r.asks(q, asker), me) || !s.waits(tx, ch.ID, message, me) {
+		return "", err
+	}
+	return message, nil
+}
+
 // question puts the card on a message.
 func (r *roster) question(tx *sql.Tx, m *Message, e entryRow, b Body) {
 	q := b.question()

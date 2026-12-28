@@ -74,6 +74,8 @@ class NoticeAction : BroadcastReceiver() {
                 val args = mutableListOf("send", chat, "-", "--local", "--id", UUID.randomUUID().toString().replace("-", ""))
                 val where = intent.getStringExtra("thread").orEmpty()
                 if (where.isNotEmpty()) args.addAll(listOf("--reply", where))
+                val seen = intent.getStringExtra("seen").orEmpty()
+                if (seen.isNotEmpty()) args.addAll(listOf("--seen", seen))
                 val result = JSONObject(client.background(*args.toTypedArray(), input = words))
                 if (result.has("error")) {
                     client.notices.show(chat, "Reply not sent", null, words, "none", where)

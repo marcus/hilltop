@@ -11,9 +11,9 @@ func (h *Hilltop) tray(func()) { h.leaving.Store(true) }
 
 func inFront(*application.WebviewWindow, func(bool)) bool { return true }
 
-func post(chat, thread, title, text string) error { return nil }
-func takeAway(chat string) error                  { return nil }
-func prepareNotices()                             {}
+func post(p place, title, text string) error { return nil }
+func takeAway(chat string) error             { return nil }
+func prepareNotices()                        {}
 
 func systemDark() bool                       { return false }
 func dress(*application.WebviewWindow, bool) {}

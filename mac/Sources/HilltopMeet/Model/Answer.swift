@@ -6,7 +6,7 @@ public struct Answer: Codable, Equatable, Identifiable, Sendable {
     public var chat: Chat.ID
     /// Nil for the chat itself.
     public var thread: Message.ID?
-    /// The last message you were shown there. It and what came before it are read.
+    /// The last message you were shown there. It and what came before it are read. A question that waits for you gets the words as your answer.
     public var seen: Message.ID?
     /// The chat's name, for telling you about it before the chats have loaded.
     public var title: String
@@ -24,7 +24,8 @@ extension ChatStore {
         do {
             let sent = try await source.answer(answer)
             insert(answer: sent)
-            return settle(sent)
+            // Words that answered a question come back as the question.
+            return sent.id == answer.id ? settle(sent) : settle(question: sent)
         } catch {
             guard take(answer.id) != nil else { return true }
             // Nothing took the words, so they wait in the message box they were meant for. A thread that is gone has none.
@@ -54,6 +55,15 @@ extension ChatStore {
         guard message.pos != nil || !why.isEmpty else { return false }
         _ = take(answer.id); saveNow()
         if why.isEmpty { notifier?.sent(answer.id) } else if !isLooking(at: answer.chat) { notifier?.notSent(answer, why: why) }
+        return true
+    }
+
+    /// The question has what you wrote in its notification. Without a connection it waits there.
+    @discardableResult func settle(question message: Message) -> Bool {
+        guard let question = message.question, question.pending != true else { return false }
+        for answer in keep.answers where answer.seen == message.id && question.mine?.text == answer.text.trimmingCharacters(in: .whitespacesAndNewlines) {
+            _ = take(answer.id); saveNow(); notifier?.sent(answer.id)
+        }
         return true
     }
 

@@ -108,23 +108,23 @@ type toast struct {
 }
 
 // pressing is what Wails wants to read when it's pressed.
-func pressing(action, chat, thread string) string {
-	b, _ := json.Marshal(notifications.NotificationPayload{Action: action, Options: notifications.NotificationOptions{ID: chat, Title: noticeApp, Data: map[string]any{"thread": thread}}})
+func pressing(action string, p place) string {
+	b, _ := json.Marshal(notifications.NotificationPayload{Action: action, Options: notifications.NotificationOptions{ID: p.Chat, Title: noticeApp, Data: p.data()}})
 	return base64.StdEncoding.EncodeToString(b)
 }
 
-func post(chat, thread, title, text string) error {
+func post(p place, title, text string) error {
 	var t toast
-	t.Launch = pressing(notifications.DefaultActionIdentifier, chat, thread)
+	t.Launch = pressing(notifications.DefaultActionIdentifier, p)
 	t.Binding.Template, t.Binding.Text = "ToastGeneric", []string{title, text}
 	t.Input.ID, t.Input.Type, t.Input.Holds = "userText", "text", "Reply"
-	t.Action.Content, t.Action.Arguments, t.Action.Kind, t.Action.Input = "Send", pressing(reply, chat, thread), "background", "userText"
+	t.Action.Content, t.Action.Arguments, t.Action.Kind, t.Action.Input = "Send", pressing(reply, p), "background", "userText"
 	t.Audio.Silent = true // Hilltop plays its own
 	var doc bytes.Buffer
 	if err := xml.NewEncoder(&doc).Encode(t); err != nil {
 		return err
 	}
-	return show(doc.String(), chat)
+	return show(doc.String(), p.Chat)
 }
 
 func show(doc, chat string) error {

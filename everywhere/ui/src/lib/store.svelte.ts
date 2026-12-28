@@ -12,7 +12,7 @@ import { applyInvitationGone, hasActiveChat, hasActiveModal, isLookingAtChat, ke
 import { markup } from './markup.svelte'
 import { android, phone } from './phone'
 import { previews } from './previews.svelte'
-import { asksAt, noticeOf } from './questions'
+import { asksAt, noticeOf, seenIn } from './questions'
 import { sharing } from './share.svelte'
 import { shared } from './shared.svelte'
 import { idOf, pick } from './icons'
@@ -476,7 +476,7 @@ class Store {
           const ids = this.#posted.get(id) ?? new Set<string>()
           for (const m of said) ids.add(m.id)
           this.#posted.set(id, ids)
-          await hilltop.notify(id, w.thread ?? '', title, text, sound, { ...w, group: this.chat(id)?.group, unread: this.chat(id)?.unread })
+          await hilltop.notify(id, w.thread ?? '', title, text, sound, seenIn(w), { ...w, group: this.chat(id)?.group, unread: this.chat(id)?.unread })
         })
         break
       }
@@ -749,12 +749,12 @@ class Store {
   notified = () => {}
   async #takePressed() {
     if (this.phase !== 'ready') return
-    for (const p of await hilltop.pressed().catch(() => null) ?? []) if (p.text) void this.#answer(p.chat, p.thread || undefined, p.text); else this.#openNotified(p.chat, p.thread)
+    for (const p of await hilltop.pressed().catch(() => null) ?? []) if (p.text) void this.#answer(p.chat, p.thread || undefined, p.text, p.seen); else this.#openNotified(p.chat, p.thread)
   }
   /** Sends what was written in a notification. If that can't be done, the words wait in the message box they were meant for. */
-  async #answer(chat: string, thread: string | undefined, text: string) {
+  async #answer(chat: string, thread: string | undefined, text: string, seen?: string) {
     try {
-      this.#insert(await hilltop.run<Message>(['send', chat, '-', '--id', newID(), ...(thread ? ['--reply', thread] : [])], text))
+      this.#insert(await hilltop.run<Message>(['send', chat, '-', '--id', newID(), ...(thread ? ['--reply', thread] : []), ...(seen ? ['--seen', seen] : [])], text))
     } catch (e) {
       const { code, message } = hilltop.problemOf(e), where = code === 'no_message' ? undefined : thread, place = placeOf(chat, where)
       this.write(place, [this.drafts[place] ?? '', text].filter(Boolean).join('\n'))

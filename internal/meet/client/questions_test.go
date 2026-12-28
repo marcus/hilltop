@@ -239,3 +239,53 @@ func TestQuestionFromElsewhere(t *testing.T) {
 		t.Fatal("two questions are for a later version")
 	}
 }
+
+// What is written in a notification of a question answers it, once. When it no
+// longer waits, the words are a message, so they are never lost.
+func TestANotificationAnswersAQuestion(t *testing.T) {
+	p := newPlace(t)
+	chat, all := p.meet("Sam", "Robin", "Mina")
+	sam, robin, mina := all[0], all[1], all[2]
+	m := must(sam.Ask(ctx, chat, "", Ask{Title: "Which look?", To: []string{"Robin"}, Choices: []AskChoice{{Text: "Painterly"}, {Text: "Flat"}}}, Extra{}))
+	p.question(robin, chat, "", m.ID)
+	written := Extra{ID: strings.Repeat("ab", 16), Seen: m.ID}
+	for range 2 {
+		if got := must(robin.SendWith(ctx, chat, "", " Flat, with **bold** shapes ", written)); got.ID != m.ID || got.Question.Mine == nil || got.Question.Mine.Text != "Flat, with **bold** shapes" || got.Question.Pending {
+			t.Fatalf("%+v", got.Question)
+		}
+	}
+	if v := must(robin.Chat(chat)); v.Unread != 0 || v.Asks != nil {
+		t.Fatalf("%+v", v)
+	}
+	if at := p.question(sam, chat, "", m.ID); at.Answered != 1 || len(at.Answers) != 1 {
+		t.Fatalf("%+v", at)
+	}
+	// Robin has answered, and Mina wasn't asked.
+	must(robin.SendWith(ctx, chat, "", "And soon", Extra{Seen: m.ID}))
+	p.question(mina, chat, "", m.ID)
+	must(mina.SendWith(ctx, chat, "", "Nice", Extra{Seen: m.ID}))
+
+	// In a thread, without a server at first.
+	in := must(sam.Ask(ctx, chat, "", Ask{Title: "Ready?"}, Extra{Reply: m.ID}))
+	p.question(robin, chat, "", in.ID)
+	p.down.Store(true)
+	written = Extra{ID: strings.Repeat("cd", 16), Reply: m.ID, Seen: in.ID}
+	if got := must(robin.SendWith(ctx, chat, "", "Almost", written)); got.ID != in.ID || !got.Question.Pending {
+		t.Fatalf("%+v", got.Question)
+	}
+	p.down.Store(false)
+	if got := must(robin.SendWith(ctx, chat, "", "Almost", written)); got.Question.Pending || got.Question.Mine.Text != "Almost" {
+		t.Fatalf("%+v", got.Question)
+	}
+
+	must(sam.CloseQuestion(ctx, chat, "", in.ID, Given{Text: "Tomorrow"}))
+	p.question(mina, chat, "", in.ID)
+	must(mina.SendWith(ctx, chat, "", "Too late?", Extra{Reply: m.ID, Seen: in.ID}))
+	sam.Sync(ctx, chat)
+	if got := texts(must(sam.Messages(chat, 0, 0, ""))); !strings.HasSuffix(got, " | And soon | Nice") {
+		t.Fatal(got)
+	}
+	if got := texts(must(sam.Messages(chat, 0, 0, m.ID))); !strings.HasSuffix(got, " | Too late?") {
+		t.Fatal(got)
+	}
+}

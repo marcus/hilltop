@@ -82,9 +82,9 @@ class Notices(private val client: Client) {
             .setCategory(Notification.CATEGORY_MESSAGE)
     }
 
-    private fun action(label: String, op: String, chat: String, thread: String = ""): Notification.Action {
+    private fun action(label: String, op: String, chat: String, thread: String = "", seen: String = ""): Notification.Action {
         val intent = Intent(client, NoticeAction::class.java).setAction(op).setIdentifier(chat)
-            .putExtra("chat", chat).putExtra("thread", thread)
+            .putExtra("chat", chat).putExtra("thread", thread).putExtra("seen", seen)
         val flags = if (op == "reply") PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE
         val pending = PendingIntent.getBroadcast(client, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or flags)
         val button = Notification.Action.Builder(null, label, pending)
@@ -111,6 +111,14 @@ class Notices(private val client: Client) {
         show("invite/" + i.getString("id"), i.optString("group_title", "A chat"), null, "$who invited you", client.sound())
     }
 
+    // The last message shown where it leads, as in questions.ts. A reply answers it if it is a question.
+    private fun seenIn(wake: JSONObject?, thread: String): String {
+        val said = wake?.optJSONArray("messages") ?: return ""
+        return (said.length() - 1 downTo 0).map { said.getJSONObject(it) }.firstOrNull {
+            if (thread.isEmpty()) it.optBoolean("in_chat", true) else it.optString("thread") == thread || it.optString("id") == thread
+        }?.optString("id").orEmpty()
+    }
+
     // Both the listener and push wake have already applied the person's
     // notification choices. One tag replaces exactly one chat.
     @Synchronized
@@ -121,7 +129,7 @@ class Notices(private val client: Client) {
         if (chat.startsWith("invite/")) {
             notice.addAction(action("Join", "accept", chat)).addAction(action("Ignore", "ignore", chat))
         } else {
-            notice.addAction(action("Reply", "reply", chat, where)).addAction(action("Mark as Read", "mark", chat))
+            notice.addAction(action("Reply", "reply", chat, where, seenIn(wake, where))).addAction(action("Mark as Read", "mark", chat))
         }
         val messages = wake?.optJSONArray("messages")
         if (messages != null && messages.length() > 0) {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { canEdit, says } from '../src/lib/chats.ts'
 import { galleryOf } from '../src/lib/files.ts'
-import { asksAt, commandFor, footOf, namesIn, noticeOf, piecesOf, press, toSend, wentWith } from '../src/lib/questions.ts'
+import { asksAt, commandFor, footOf, namesIn, noticeOf, piecesOf, press, seenIn, toSend, wentWith } from '../src/lib/questions.ts'
 import type { Author, Chat, Message, Question, Wake } from '../src/lib/types.ts'
 
 const sam: Author = { seat: 's', name: 'Sam', label: 'Sam', mine: true }, robin: Author = { seat: 'r', name: 'Robin', label: 'Robin' }, wren: Author = { seat: 'w', agent: 'Wren', name: 'Wren', label: 'Wren (Mina’s agent)' }
@@ -68,6 +68,9 @@ test('a notification for a question names who asks', () => {
   assert.deepEqual(noticeOf(wake([asked(look())])), { title: 'Wren asks in General · Tiny Kart', text: 'Which look?' })
   assert.equal(noticeOf(wake([asked(look())], 'Wren')).title, 'Wren asks')
   assert.deepEqual(noticeOf(wake([asked(look(), { question: undefined, text: 'Hello' }), asked(look())])), { title: 'General · Tiny Kart', text: 'Wren: Hello\nWren asks: Which look?' })
+  const aside = asked(look(), { id: 'aside', thread: 't', in_chat: false })
+  assert.equal(seenIn(wake([asked(look()), aside])), 'q')
+  assert.equal(seenIn({ ...wake([asked(look()), aside]), thread: 't' }), 'aside')
 })
 test('a question reads as its title and can’t be edited', () => {
   const m = asked(look(), { from: sam }), chat = { state: 'active' } as Chat

@@ -8,11 +8,15 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 )
 
-// Where a notification leads: a chat, or a thread in it.
+// Where a notification leads: a chat, or a thread in it. Seen is the last
+// message it showed there, so words written in it can answer a question.
 type place struct {
 	Chat   string `json:"chat"`
 	Thread string `json:"thread,omitempty"`
+	Seen   string `json:"seen,omitempty"`
 }
+
+func (p place) data() map[string]any { return map[string]any{"thread": p.Thread, "seen": p.Seen} }
 
 const reply = "reply"
 
@@ -36,7 +40,8 @@ func (h *Hilltop) notices() *application.Service {
 			return
 		}
 		thread, _ := r.Response.UserInfo["thread"].(string)
-		p := press{place{r.Response.ID, thread}, strings.TrimSpace(r.Response.UserText)}
+		seen, _ := r.Response.UserInfo["seen"].(string)
+		p := press{place{r.Response.ID, thread, seen}, strings.TrimSpace(r.Response.UserText)}
 		h.mu.Lock()
 		h.presses = append(h.presses, p)
 		h.mu.Unlock()
@@ -60,14 +65,14 @@ func (h *Hilltop) Pressed() []press {
 }
 
 // Notify shows a chat's latest words. A chat has at most one notification.
-func (h *Hilltop) Notify(chat, thread, title, text, sound string) error {
+func (h *Hilltop) Notify(chat, thread, title, text, sound, seen string) error {
 	if !notifies {
 		return nil
 	}
 	h.mu.Lock()
 	h.posted[chat] = true
 	h.mu.Unlock()
-	err := post(chat, thread, title, text)
+	err := post(place{chat, thread, seen}, title, text)
 	if err == nil && sound != "" && !silenced() {
 		h.Play(sound)
 	}

@@ -439,7 +439,8 @@ Send Markdown to a chat or thread. TEXT of - reads standard input.
   --reply ID      Answer a message in its thread.
   --also-to-chat  With --reply, show the reply in the chat too.
   --seen ID       The last message you saw there. It and what came before it
-                  are read.
+                  are read. If it is a question that waits for you, TEXT is your
+                  answer to it.
   --no-preview    Leave out the preview of a link in it. Otherwise this computer
                   looks at the page, once, and the preview goes along. The site
                   sees this computer's address, and nobody else's.

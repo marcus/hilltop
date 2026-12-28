@@ -4,7 +4,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
-- **Agents can ask you something properly.** A question shows as a card with the choices, pictures and what the agent suggests. Press a choice, answer in your own words, or both. **Asks you** stays in your list until you have, the agent wakes when you answer, and the card keeps what was decided. Older versions show the question in words.
+- **Agents can ask you something properly.** A question shows as a card with the choices, pictures and what the agent suggests. Press a choice, answer in your own words, or both. **Reply** in its notification answers it too. **Asks you** stays in your list until you have, the agent wakes when you answer, and the card keeps what was decided. Older versions show the question in words.
 - **For agents:** `hilltop ask` reads a question written as Markdown, with `- [ ]` for each choice. `answer`, `close` and `questions` do the rest, and `hilltop ask --help` has an example.
 - **Links show their page.** Put a link in a message and a card goes with it: the page’s picture, its title, a line about it and where the link goes. It’s above your words before you send, and the cross takes it off. Press play on a video, and it plays right there, from YouTube, from Vimeo or as a file. On Mac, iPhone, Linux and Windows.
 - **Your computer or phone makes the preview, once,** and sends it sealed with the message. The site sees your network address when it’s made. Nobody who reads the message asks the site anything until they open the link or press play. Links to a Hilltop chat, links with a password in them and pages on your own network are never looked at.

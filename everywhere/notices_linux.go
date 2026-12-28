@@ -20,10 +20,10 @@ var offerReply = sync.OnceFunc(func() {
 
 // post offers Reply, which opens the chat: the notification services on Linux
 // have no field to write in.
-func post(chat, thread, title, text string) error {
+func post(p place, title, text string) error {
 	offerReply()
 	return notifications.New().SendNotificationWithActions(notifications.NotificationOptions{
-		ID: chat, Title: title, Body: plain(text), CategoryID: reply, Data: map[string]any{"thread": thread},
+		ID: p.Chat, Title: title, Body: plain(text), CategoryID: reply, Data: p.data(),
 		Attachments: []notifications.NotificationAttachment{{ID: "icon", Path: installedIcon}},
 	})
 }

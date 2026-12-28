@@ -260,7 +260,6 @@ import XCTest
         XCTAssertEqual(times("Answered from the notification"), times("Back in a minute"), "it's there once")
     }
 
-    /// Robin starts a second chat beside the one you're in, you join it by writing, and later you're removed while you look at it.
     /// An agent asks with pictures. One is chosen, then another from up close, then a note goes with it, and the agent closes it.
     func testAnsweringAQuestion() throws {
         continueAfterFailure = false
@@ -299,6 +298,7 @@ import XCTest
         backToList(); XCTAssertFalse(row.exists)
     }
 
+    /// Robin starts a second chat beside the one you're in, you join it by writing, and later you're removed while you look at it.
     func testAChatBecomesAGroup() throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait

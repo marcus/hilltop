@@ -1,6 +1,6 @@
 # Questions
 
-The maintainer agreed the shape on 28 December 2026. Nothing is built yet.
+The maintainer agreed the shape on 28 December 2026. One question on a card is built, in the command and every app, and isn't released yet. The later forms at the end are not.
 
 In a meeting room, someone holds up three drawings and asks which one. An agent should be able to do that here: ask the people it needs, show them what it means, and carry on with the answer.
 
@@ -29,6 +29,7 @@ Hilltop draws the card. The asker chooses what's in it and never how it looks, s
 - **Answer in Words** is there beside the choices, for "neither, but" and "show me first". Words can also go with a choice: "that one, but keep the old colors". Words already written go along with the choice you press, and after choosing, the same place says **Add a Note**.
 - Words can run to several paragraphs, with formatting. A long answer shows its beginning on the card and opens there.
 - To answer with a picture, reply in the thread.
+- **Reply** in the question's notification answers it, in words.
 - **Pass** is in the message's menu, for someone who has nothing to say to it. It counts as answered.
 - Anyone in the chat can answer. "2 of 3 answered" counts those who were asked.
 - Everyone sees who chose what.

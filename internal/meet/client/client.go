@@ -1151,7 +1151,7 @@ const maxText = 512 << 10
 // Extra is what a message can have besides its words.
 type Extra struct {
 	ID         string   // optional 16-byte hex message ID chosen by the caller. Repeating it sends nothing twice
-	Seen       string   // the last message its writer saw: what comes before it in the same place is read too
+	Seen       string   // the last message its writer saw: what comes before it in the same place is read too. A question that waits for them gets the words as their answer
 	Reply      string   // the ID of the message it answers, in that one's thread
 	AlsoToChat bool     // shows a reply in the chat too
 	Files      []string // the paths of files to send with it
@@ -1221,7 +1221,7 @@ func (c *Client) SendWith(ctx context.Context, ref, as, text string, x Extra) (*
 		}
 		if x.ID != "" {
 			// An app that was stopped before it heard the answer asks again.
-			if tx.QueryRow(`SELECT id FROM entries WHERE chat=? AND id=? AND kind='message' AND seat=? AND agent=?`, ch.ID, x.ID, ch.Seat, who).Scan(&id) == nil {
+			if tx.QueryRow(`SELECT CASE kind WHEN 'react' THEN reply_to ELSE id END FROM entries WHERE chat=? AND id=? AND kind IN ('message','react') AND seat=? AND agent=?`, ch.ID, x.ID, ch.Seat, who).Scan(&id) == nil {
 				repeated = true
 				return nil
 			}
@@ -1253,6 +1253,17 @@ func (c *Client) SendWith(ctx context.Context, ref, as, text string, x Extra) (*
 			}
 		}
 		clearMark(tx, ch.ID, who)
+		if x.Seen != "" && x.ask == nil && len(files) == 0 {
+			asked, err := c.waitsFor(tx, ch, who, x.Seen)
+			if err != nil {
+				return err
+			}
+			if asked != "" {
+				id, waits = asked, false
+				_, err := c.postWithID(tx, ch, Body{Kind: "react", Agent: who, ReplyTo: asked, Answer: &given{Text: strings.TrimSpace(text)}}, x.ID, false)
+				return err
+			}
+		}
 		if b.Mentions, _ = c.mentions(tx, ch, text); x.ask != nil {
 			if err := c.putQuestion(tx, ch, who, x.ask, files, &b); err != nil {
 				return err

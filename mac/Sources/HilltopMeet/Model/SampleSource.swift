@@ -141,7 +141,7 @@ public actor SampleSource: ShareSource {
 
     /// Someone answers a question, or takes their answer back. Pending, it waits to be sent.
     @discardableResult public func answer(question: Message.ID, in chat: Chat.ID, with response: Question.Response, as member: Member, pending: Bool = false) throws -> Message {
-        try change(question, in: chat) { $0.with(response, from: Author(member), at: now().milliseconds, pending: pending ? true : nil) }
+        try change(question, in: chat) { $0.with(response, from: Author(member), at: now().milliseconds, pending: pending) }
     }
     @discardableResult public func close(question: Message.ID, in chat: Chat.ID, with response: Question.Response, as author: Author) throws -> Message {
         try change(question, in: chat) {
@@ -279,6 +279,9 @@ public actor SampleSource: ShareSource {
         let i = try index(answer.chat)
         if let pos = talk[answer.chat]?.first(where: { $0.id == answer.seen })?.pos {
             list[i] = try answer.thread.map { try read(thread: $0, in: answer.chat, to: pos) } ?? read(answer.chat, to: pos)
+        }
+        if let seen = answer.seen, talk[answer.chat]?.first(where: { $0.id == seen })?.question?.waiting == true {
+            return try await self.answer(question: seen, in: answer.chat, with: .init(text: answer.text.trimmingCharacters(in: .whitespacesAndNewlines)))
         }
         return try await send(answer.text, to: answer.chat, replyingTo: answer.thread, alsoToChat: false, id: answer.id, preview: true)
     }

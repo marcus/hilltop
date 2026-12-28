@@ -112,6 +112,8 @@ export function commandFor(m: Message, g: Given, closes = false): string[] {
 // MARK: Notifications
 
 const lineOf = (m: Message) => m.from ? m.question ? `${m.from.name} asks: ${says(m)}` : `${m.from.name}: ${says(m)}` : says(m)
+/** The last message a notification shows where it leads. Words written there answer it if it is a question that waits for you. */
+export const seenIn = (w: Wake) => w.messages.findLast(m => w.thread ? m.thread === w.thread || m.id === w.thread : m.in_chat !== false)?.id
 /** A question on its own is named after who asks. */
 export function noticeOf(w: Wake): { title: string; text: string } {
   const place = w.group_title ? `${w.title} · ${w.group_title}` : w.title, one = w.messages.length === 1 ? w.messages[0]! : undefined

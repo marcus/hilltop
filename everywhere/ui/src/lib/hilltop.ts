@@ -69,7 +69,7 @@ export const copy = (text: string) => ask<boolean>('Copy', text)
 /** The words on the clipboard, for Paste in a menu. A page can't look by itself. */
 export const pasted = () => ask<string>('Pasted')
 /** `thread` is empty for the chat itself, and `sound` for none. */
-export const notify = (chat: string, thread: string, title: string, text: string, sound: string, wake?: unknown) => ask<void>('Notify', chat, thread, title, text, sound, ...(android && wake ? [wake] : []))
+export const notify = (chat: string, thread: string, title: string, text: string, sound: string, seen = '', wake?: unknown) => ask<void>('Notify', chat, thread, title, text, sound, ...(android ? wake ? [wake] : [] : [seen]))
 export const play = (sound: string) => ask<void>('Play', sound)
 /** Nothing where Hilltop can't open at login. */
 export const atLogin = () => ask<boolean | null>('AtLogin')
@@ -87,7 +87,7 @@ export const onGiven = (f: () => void) => runtime.Events.On('given', f)
 export const onFront = (f: (front: boolean) => void) => runtime.Events.On('front', e => f(e.data as boolean))
 export const onLink = (f: (link: string) => void) => runtime.Events.On('link', e => f(e.data as string))
 /** Notifications someone pressed, or wrote an answer in. `onPressed` says there are some, and they are handed over once. */
-export interface Pressed { chat: string; thread?: string; text?: string }
+export interface Pressed { chat: string; thread?: string; seen?: string; text?: string }
 export const pressed = () => ask<Pressed[] | null>('Pressed')
 export const onPressed = (f: () => void) => runtime.Events.On('pressed', f)
 

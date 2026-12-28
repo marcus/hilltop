@@ -50,6 +50,29 @@ private actor Recorder: CommandRunner {
         XCTAssertEqual(chat.line, "Asks you: Which look?")
     }
 
+    func testWordsInItsNotificationAnswerIt() async throws {
+        let (store, source) = await open(.among), said = store.messages["kart"]!.count
+        await store.send(HilltopMeet.Answer(chat: "kart", seen: "ask", title: "Wren asks", text: " Flat, but bolder\n"))
+        await wait("the card has it") { question(store).mine?.text == "Flat, but bolder" }
+        XCTAssertNotEqual(question(store).waiting, true); XCTAssertEqual(store.messages["kart"]?.count, said); XCTAssertTrue(store.keep.answers.isEmpty)
+        // It no longer waits, so more words are a message.
+        await store.send(HilltopMeet.Answer(chat: "kart", seen: "ask", title: "Wren asks", text: "And soon"))
+        await wait("it is in the chat") { store.messages["kart"]?.last?.text == "And soon" }
+        XCTAssertEqual(question(store).mine?.text, "Flat, but bolder"); XCTAssertTrue(store.keep.answers.isEmpty)
+
+        // Without a connection it is kept until the question has it.
+        let (away, waiting) = await open(.among)
+        _ = source; await waiting.hold(true)
+        let sending = Task { await away.send(HilltopMeet.Answer(chat: "kart", seen: "ask", title: "Wren asks", text: "Pixel")) }
+        await wait("the card shows it") { question(away).mine?.text == "Pixel" }
+        XCTAssertEqual(away.keep.answers.count, 1)
+        await waiting.hold(false)
+        let settled = await sending.value
+        XCTAssertFalse(settled); XCTAssertEqual(away.keep.answers.count, 1)
+        try await waiting.answer(question: "ask", in: "kart", with: .init(text: "Pixel"), as: waiting.chats().first { $0.id == "kart" }!.me!)
+        await wait("it has gone") { away.keep.answers.isEmpty }
+    }
+
     func testTheCommandIsAsked() async throws {
         let runner = Recorder(answer: Self.said), source = CommandSource(runner: runner)
         _ = try await source.answer(question: "m1", in: "kart", with: .init(choices: [0, 2], text: "Both, --please"))
