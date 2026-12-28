@@ -246,7 +246,7 @@
   :global(.phone) {
     aside { position: fixed; z-index: 21; min-height: min(70%, 560px); --panel-color: var(--page); }
     header { align-items: center; padding: 8px 4px 0 var(--side); } header.back, .over { padding-left: 4px; } .over { margin-bottom: 0; }
-    .name { align-items: center; } h2, h2.head { padding: 6px 0; } h2.head { font-size: var(--t-title); color: inherit; } input { height: 44px; margin: 0; padding: 0 12px; }
+    .name { align-items: center; } h2, h2.head { padding: 0; margin: 6px 0; min-height: 0; } h2.head { font-size: var(--t-title); color: inherit; } input { height: 44px; margin: 0; padding: 0 12px; }
     .tool { width: 48px; height: 48px; } .member .tool { margin: -4px -8px -4px 0; }
     .glink { min-height: 48px; margin: -8px var(--side) 0; }
     .people { height: auto; flex: none; min-height: 0; overflow: visible; gap: 12px; padding: 12px var(--side) 16px; } .people::before, .people::after { display: none; }

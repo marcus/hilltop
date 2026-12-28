@@ -1,4 +1,4 @@
-import { onBack, phone } from './phone'
+import { onBack, phone } from './phone.ts'
 
 // What Back goes back from, the last one first. A chat lies on the list and a thread on its chat, whichever was drawn first. Everything else lies on those.
 const open: { close: () => void; on: number }[] = []
