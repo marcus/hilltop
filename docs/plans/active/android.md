@@ -43,8 +43,17 @@ What differs from [Hilltop everywhere else](everywhere.md):
 
 [Running a meeting place server](../../guides/active/meeting-server.md#push-notifications-optional) documents `HILLTOP_FCM_KEY`, and [the protocol guide](../../guides/active/meeting-protocol.md#push-notifications) documents what the Android shell does on each push.
 
-## Asked of the maintainer
+## Decided by the maintainer
 
-1. A Google project for push, in an account of theirs. It's free.
-2. The way out: our website, Google Play, or both.
-3. Who has a phone to try it on.
+1. A Google project for push: yes. `opentangle-hilltop`, without billing.
+2. Our website first, then Google Play.
+3. A friend of theirs tries it on a real phone.
+
+## Google Play (checked 28 December 2026)
+
+- **Internal testing comes first.** Up to 100 people by email address, [available at once and before the app's setup is complete](https://support.google.com/googleplay/android-developer/answer/9845334). It also keeps an [old account without an app](https://support.google.com/googleplay/android-developer/answer/11605267) from being closed.
+- **12 testers for 14 days** is only asked of [personal accounts made after 13 November 2023](https://support.google.com/googleplay/android-developer/answer/9859152).
+- **Our own key,** so that the app from the website and the one from Play are the same to Android. New apps get a key made by Google unless we [change it](https://support.google.com/googleplay/android-developer/answer/9842756). Do that before the first internal release, with a separate key for uploads, and compare the fingerprints afterwards, also on Android 17.
+- **The first bundle is uploaded by hand.** After that [the API](https://developers.google.com/android-publisher/edits) can do it.
+- **Everyone else needs more from us.** Google asks a chat app for [terms people accept, a way to report messages and people, and a way to block someone](https://support.google.com/googleplay/android-developer/answer/9876937), and says nothing of private or encrypted chats. That goes against [what we add between people](../../../AGENTS.md), so the maintainer decides. It also needs a privacy page, a page about deleting an account, answers about data, and a chat for Google's reviewers.
+- The words and pictures for the store are in `everywhere/android/play`.
