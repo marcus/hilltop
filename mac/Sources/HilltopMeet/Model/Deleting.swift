@@ -44,6 +44,8 @@ extension ChatStore {
         quote(m)
         for (place, edit) in keep.edits where edit.message == m.id { keep.edits[place] = nil }
         if choosing?.message == m.id { choosing = nil }
+        found?.messages.removeAll { $0.id == m.id }
+        if noticed[m.chat]?.contains(m.id) == true { noticed[m.chat] = nil; notifier?.clear(m.chat) }
         // Nothing is left in the thread to answer. One with replies stays, also while they are still being read.
         if selection == m.chat, m.id != thread || m.isGone, let place = openPlace, let left = messages[place], !left.contains(where: { $0.deleted != true }) { closeThread() }
     }

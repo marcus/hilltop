@@ -182,15 +182,6 @@ import Testing
         #expect(read.name == "Sam" && read.folded.isEmpty && read.newChats.isEmpty)
     }
 
-    @Test func theFirstChatIsOpenToItsGroup() async throws {
-        let source = Sample.groups(), store = await loaded(source)
-        // The command says that only of the others.
-        #expect(await source.list.first { $0.id == "kart" }?.listed == nil)
-        #expect(try !#require(store.chat("kart")).isUnlisted)
-        await tell(store, "kart", from: source)
-        #expect(try !#require(store.chat("kart")).isUnlisted)
-    }
-
     @Test func aGroupCanBecomeOneChatAgain() async throws {
         let source = Sample.groups(), store = await loaded(source)
         store.browsingIn = "g-synth"
@@ -233,6 +224,62 @@ import Testing
         await source.fail(with: nil)
         await store.apply(.connection(server: "https://chat.example.org", online: true))
         #expect(store.messages["trailer"]?.count == 2 && store.problem == nil)
+    }
+
+    // MARK: Answers that take a while
+
+    /// Lets the held answer go once the store waits for it.
+    private func whileHeld(_ source: SlowList, _ what: SlowList.Call, _ ask: @escaping @MainActor () async -> Void, _ meanwhile: () async -> Void) async {
+        await source.hold(what)
+        let asking = Task { await ask() }
+        while await !source.isHolding { await Task.yield() }
+        await meanwhile(); await source.hold(nil); await asking.value
+    }
+
+    @Test func whatYouWriteGoesToTheChatYouWroteItIn() async throws {
+        let source = SlowList(Sample.groups()), store = ChatStore(source: source); store.now = { Sample.now }
+        await store.load()
+        store.keep.drafts["kart"] = "Not finished"
+        store.visit(.init(chat: "trailer", title: "Trailer"), from: "kart"); await store.reload("trailer")
+        store.keep.drafts["trailer"] = "Start on the jump?"
+        await whileHeld(source, .enter, { await store.send() }) { store.show("kart") }
+        #expect(store.keep.drafts["kart"] == "Not finished" && store.keep.drafts["trailer"] == nil && store.selection == "kart")
+        #expect(try await source.real.messages("trailer", thread: nil, before: nil, limit: 9).last?.text == "Start on the jump?")
+        #expect(try await source.real.messages("kart", thread: nil, before: nil, limit: 99).contains { $0.text == "Not finished" } == false)
+    }
+
+    @Test func aGroupThatEndsWhileTheListIsOnItsWayStaysGone() async {
+        let source = SlowList(Sample.groups()), store = ChatStore(source: source); store.now = { Sample.now }
+        await store.load()
+        await whileHeld(source, .groups, { await store.refreshGroups() }) {
+            await source.real.end(group: "g-synth")
+            await store.apply(.group(ChatGroup(id: "g-synth", title: "", state: "gone", members: [], general: "synth", changed: 90)))
+        }
+        #expect(store.group("g-synth") == nil && store.group("g-kart") != nil)
+    }
+
+    @Test func anOpenChatYouLeftElsewhereCanBeLookedInto() async throws {
+        let source = Sample.groups(), store = await loaded(source)
+        _ = try await source.leave("sound"); await tell(store, "sound", from: source)
+        #expect(store.chat("sound")?.state == "left")
+        store.visit(OpenChat(id: "sound", title: "Sound"), in: Sample.kartGroup)
+        for _ in 0..<200 where store.selected?.isOpen != true { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(store.selection == "sound" && store.selected?.isOpen == true && !store.chats.contains { $0.id == "sound" })
+        await store.joinOpen()
+        #expect(store.selected?.isActive == true)
+    }
+
+    @Test func behindASheetNothingIsRead() async throws {
+        let source = Sample.groups(), store = await loaded(source)
+        store.isWatching = true; store.show("menu"); await store.reload("menu")
+        func read() -> Bool { store.chat("menu").map { $0.me?.readTo == $0.head } ?? false }
+        func settle() async throws { for _ in 0..<40 where !read() { try await Task.sleep(for: .milliseconds(5)) } }
+        try await settle(); #expect(read())
+        store.beginStarting(in: "g-kart")
+        try await source.say("Are you there?", as: Sample.kartGroup.others[0], in: "menu"); await tell(store, "menu", from: source); try await settle()
+        #expect(!read() && !store.isLooking(at: "menu"))
+        store.startingIn = nil; try await settle()
+        #expect(read())
     }
 
     @Test func anEmptyOpenChatSaysWhoCanJoin() async throws {

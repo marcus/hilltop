@@ -166,6 +166,24 @@ private actor Held: CommandRunner {
         }
     }
 
+    @Test func newsWhileTheListIsOnItsWayCounts() async {
+        let source = SlowList(Sample.groups()), store = ChatStore(source: source); store.now = { Sample.now }
+        await source.real.configureAccount(username: "sam"); await source.real.ask(juniper)
+        await store.load(); await store.refreshAccount(); await store.refreshInvitations()
+        #expect(store.invitations == [juniper])
+        func meanwhile(_ news: () async -> Void) async {
+            await source.hold(.invitations)
+            let asking = Task { await store.refreshInvitations() }
+            while await !source.isHolding { await Task.yield() }
+            await news(); await source.hold(nil); await asking.value
+        }
+        // One that comes isn't lost, and one that goes doesn't come back.
+        await meanwhile { await source.real.ask(Sample.invitations[1]); store.arrived(Sample.invitations[1]) }
+        #expect(Set(store.invitations.map(\.id)) == ["i1", "i2"])
+        await meanwhile { try? await source.real.ignore("i1"); var gone = juniper; gone.state = "gone"; store.arrived(gone) }
+        #expect(store.invitations.map(\.id) == ["i2"])
+    }
+
     @Test func speaksToTheCommand() async throws {
         let list = Commands(#"[{"id":"i1","group_title":"Comic Reader","from":"Juniper","username":"juniper","server":"https://chat.example.org","at":5}]"#)
         #expect(try await CommandSource(runner: list).invitations().map(\.line) == ["Juniper (@juniper) invited you"])

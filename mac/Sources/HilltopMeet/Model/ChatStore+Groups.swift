@@ -44,7 +44,13 @@ extension ChatStore {
 
     /// The groups and the chats as they are now, in one step, so that a chat never shows without its heading.
     func refreshGroups() async {
-        guard let fresh = try? await source.groups(), let list = try? await source.chats() else { return }
+        // What comes in meanwhile is newer than the answer.
+        var before: Int, fresh: [ChatGroup], list: [Chat]
+        repeat {
+            before = edits
+            guard let heads = try? await source.groups(), let all = try? await source.chats() else { return }
+            fresh = heads; list = all
+        } while edits != before
         take(fresh, list)
     }
     func update(_ group: ChatGroup) {
@@ -54,7 +60,7 @@ extension ChatStore {
             if groupPage == group.id { groupPage = nil }
             return leaveOff(in: group)
         }
-        defer { sortChats(); if let now = self.group(group.id), !now.isActive { leaveOff(in: now) } }
+        defer { if let now = self.group(group.id), !now.isActive { leaveOff(in: now) } }
         guard let i = groups.firstIndex(where: { $0.id == group.id }) else { groups.append(group); return }
         // An answer and an event can pass each other.
         if let was = groups[i].changed, let now = group.changed, now < was { return }
@@ -123,13 +129,14 @@ extension ChatStore {
     /// Goes to one you're in, and looks inside another.
     func visit(_ open: OpenChat, in group: ChatGroup) {
         browsingIn = nil
-        if chats.contains(where: { $0.id == open.id }) { return show(open.id) }
+        if chats.contains(where: { $0.id == open.id && $0.isActive }) { return show(open.id) }
         look(inside: open.chat(in: group))
     }
     /// From the line that says someone started it.
     func visit(_ opened: Message.Opened, from chat: Chat.ID) {
-        if chats.contains(where: { $0.id == opened.chat }) { return show(opened.chat) }
-        guard let group = self.chat(chat).flatMap(group(of:)) else { return }
+        let group = self.chat(chat).flatMap(group(of:))
+        if let mine = chats.first(where: { $0.id == opened.chat }), mine.isActive || group?.isActive != true { return show(opened.chat) }
+        guard let group else { return }
         look(inside: OpenChat(id: opened.chat, title: opened.title).chat(in: group))
         // Who is in it, and what it is called now.
         Task {
@@ -138,12 +145,14 @@ extension ChatStore {
             looking = now.chat(in: group)
         }
     }
-    private func look(inside chat: Chat) { looking = chat; show(chat.id) }
+    private func look(inside chat: Chat) {
+        if chats.contains(where: { $0.id == chat.id }) { Task { await lookAgain(at: chat) } } else { looking = chat; show(chat.id) }
+    }
     /// Joins the open chat you look inside.
     @discardableResult func joinOpen() async -> Bool {
         guard let chat = looking, chat.id == selection else { return false }
         problem = nil
-        do { let mine = try await source.enter(chat.id); looking = nil; update(mine); await reload(chat.id); return true } catch { problem = whyNotInside(error); return false }
+        do { update(try await source.enter(chat.id)); await reload(chat.id); return true } catch { if selection == chat.id { problem = whyNotInside(error) }; return false }
     }
     /// The line that says someone started a chat stays when everyone has left that.
     func whyNotInside(_ error: any Error) -> String {

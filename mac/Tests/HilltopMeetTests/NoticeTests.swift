@@ -89,6 +89,24 @@ import XCTest
         XCTAssertFalse(seen.cleared.contains("Sketchpad app"), "another chat is still unread")
     }
 
+    func testDeletedWordsLeaveTheNotificationAndTheSearch() async throws {
+        let source = Sample.source(), store = ChatStore(source: source), seen = Recorder()
+        store.restsOnList = true
+        await store.load(); store.notifier = seen
+        for words in ["The curb is wrong.", "The corner is in."] { try await source.say(words, as: robin, in: "kart") }
+        let two = try await source.messages("kart", thread: nil, before: nil, limit: 2)
+        await store.apply(.changed(try await source.chats().first { $0.id == "kart" }!))
+        await store.apply(.wake("kart", Wake(title: "Tiny Kart", reason: "message", messages: [two[0]])))
+        XCTAssertEqual(seen.shown.count, 1)
+        store.found = try await source.search("curb")
+        XCTAssertTrue(store.found?.messages.contains { $0.id == two[0].id } == true)
+        // One it doesn't show changes nothing.
+        await store.apply(.reacted(two[1].withoutWords)); XCTAssertEqual(seen.cleared, [])
+        await store.apply(.reacted(two[0].withoutWords))
+        XCTAssertEqual(seen.cleared, ["kart"])
+        XCTAssertFalse(store.found?.messages.contains { $0.id == two[0].id } == true)
+    }
+
     func testLocalReadsClearFromTheListChatAndThread() async throws {
         let source = Sample.source(), store = ChatStore(source: source), seen = Recorder()
         await store.load()

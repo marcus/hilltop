@@ -30,7 +30,13 @@ extension ChatStore {
 
     func refreshInvitations() async {
         guard account.signedIn else { return forgetInvitations() }
-        guard let now = try? await source.invitations(), account.signedIn else { return }
+        // One that comes or goes meanwhile is newer than the answer.
+        var before: Int, now: [PersonalInvitation]
+        repeat {
+            before = asks
+            guard let list = try? await source.invitations(), account.signedIn else { return }
+            now = list
+        } while asks != before
         for old in invitations where !now.contains(where: { $0.id == old.id }) { notifier?.clear(invitation: old.id) }
         invitations = now.filter { !ignoring.contains($0.id) }
     }
