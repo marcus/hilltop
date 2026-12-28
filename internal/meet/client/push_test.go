@@ -376,6 +376,42 @@ func TestAPushForANewChat(t *testing.T) {
 	}
 }
 
+// The server forgets where to push to when someone leaves a chat, so a phone
+// that is back in it says so again.
+func TestPushesFromAChatSomeoneCameBackTo(t *testing.T) {
+	p := pushPlace(t)
+	general, all := p.meet("Robin", "Sam")
+	robin, sam := all[0], all[1]
+	must(sam.RegisterPush(ctx, phoneToken, "production"))
+	open := must(robin.StartIn(ctx, general, Starting{Title: "Sound"})).ID
+	unlisted := must(robin.StartIn(ctx, general, Starting{Title: "Surprise", Unlisted: true, With: []string{"Sam"}})).ID
+	sam.Sync(ctx, "")
+	enter := func() { must(sam.Enter(ctx, open, "")) }
+	enter()
+	back := map[string]func(){open: enter, unlisted: func() { must(robin.Add(ctx, unlisted, []string{"Sam"}, false)) }}
+	for chat, comeBack := range back {
+		sam.Sync(ctx, "")
+		if p.pushed(chat) == "" {
+			t.Fatal("not registered to begin with")
+		}
+		must(sam.Leave(ctx, chat))
+		if got := p.pushed(chat); got != "" {
+			t.Fatalf("still registered after leaving: %q", got)
+		}
+		robin.Sync(ctx, "")
+		comeBack()
+		sam.Sync(ctx, "")
+		if p.pushed(chat) == "" {
+			t.Error("not registered after coming back")
+			continue
+		}
+		must(robin.Send(ctx, chat, "", "@Sam, there you are", ""))
+		if v := must(sam.PushWake(ctx, tagOf(t, sam, chat))); v.Chat != chat || !v.ShouldNotify {
+			t.Errorf("a push after coming back: %+v", v)
+		}
+	}
+}
+
 func TestPushWakeOnARemovedDevice(t *testing.T) {
 	p := pushPlace(t)
 	robin, _, chat := p.two()
