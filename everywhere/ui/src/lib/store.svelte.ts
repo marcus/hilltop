@@ -214,39 +214,71 @@ class Store {
 
   // MARK: Hearing
 
+  #loading = false
+  #reload = false
+  #heard = 0
+
   async load() {
+    if (this.#loading) { this.#reload = true; return }
+    this.#loading = true
     try {
-      const [, chats, groups] = await Promise.all([
-        this.#fetchProfile(),
-        hilltop.run<Chat[]>(['chats', '--local']),
-        hilltop.run<ChatGroup[]>(['groups', '--local']).catch(() => [] as ChatGroup[]),
-      ])
-      this.groups = groups
-      this.chats = sorted(chats)
-      const had = this.selection !== undefined
-      if (had && !chats.length) sharing.clear()
-      await files.only(chats.map(c => c.id), had)
-      // Read on another device while this one wasn't connected.
-      for (const id of this.#posted) if (!chats.some(c => c.id === id && isUnread(c))) this.#withdraw(id)
-      if (this.phase === 'loading') for (const c of chats) if (!isUnread(c)) void hilltop.withdraw(c.id)
-      if (!this.chat(this.selection)) {
-        const first = sidebarLines(this.groups, this.chats, this.folded, undefined, this.looking).find(l => l.kind !== 'group')
-        this.selection = first ? first.chat.id : this.chats[0]?.id
-        this.keep()
-      }
-      if (this.selection) await this.#read(this.selection)
-      this.phase = 'ready'; this.#hasTried()
-      void sharing.take()
-      void this.#takePressed()
-      this.#enter()
-      this.#enterThread()
-      // The others are ready before anyone goes to them.
-      for (const c of this.chats.slice(0, 40)) if (c.id !== this.selection) await this.#read(c.id)
+      do {
+        this.#reload = false
+        const before = this.#heard
+        const [, chats, groups] = await Promise.all([
+          this.#fetchProfile(),
+          hilltop.run<Chat[]>(['chats', '--local']),
+          hilltop.run<ChatGroup[]>(['groups', '--local']).catch(() => [] as ChatGroup[]),
+        ])
+        if (this.#heard === before) {
+          this.groups = groups
+          this.chats = sorted(chats)
+        } else {
+          this.#mergeSnapshot(chats, groups)
+          this.#reload = true
+        }
+        const had = this.selection !== undefined
+        if (had && !this.chats.length) sharing.clear()
+        await files.only(this.chats.map(c => c.id), had)
+        // Read on another device while this one wasn't connected.
+        for (const id of this.#posted) if (!this.chats.some(c => c.id === id && isUnread(c))) this.#withdraw(id)
+        if (this.phase === 'loading') for (const c of this.chats) if (!isUnread(c)) void hilltop.withdraw(c.id)
+        if (!this.chat(this.selection)) {
+          const first = sidebarLines(this.groups, this.chats, this.folded, undefined, this.looking).find(l => l.kind !== 'group')
+          this.selection = first ? first.chat.id : this.chats[0]?.id
+          this.keep()
+        }
+        if (this.selection) await this.#read(this.selection)
+        this.phase = 'ready'; this.#hasTried()
+        void sharing.take()
+        void this.#takePressed()
+        this.#enter()
+        this.#enterThread()
+        // The others are ready before anyone goes to them.
+        for (const c of this.chats.slice(0, 40)) if (c.id !== this.selection) await this.#read(c.id)
+      } while (this.#reload)
     } catch (e) {
       this.problem = hilltop.problemOf(e).message
       if (this.phase === 'loading') this.phase = 'failed'
       this.#hasTried()
+    } finally {
+      this.#loading = false
     }
+  }
+  /** Merges a local snapshot with any live events that arrived while it was in flight. */
+  #mergeSnapshot(chats: Chat[], groups: ChatGroup[]) {
+    const byChat = new Map(chats.map(c => [c.id, c]))
+    for (const c of this.chats) {
+      const snap = byChat.get(c.id)
+      if (!snap || (c.changed ?? 0) > (snap.changed ?? 0)) byChat.set(c.id, c)
+    }
+    this.chats = sorted([...byChat.values()])
+    const byGroup = new Map(groups.map(g => [g.id, g]))
+    for (const g of this.groups) {
+      const snap = byGroup.get(g.id)
+      if (!snap || (g.changed ?? 0) > (snap.changed ?? 0)) byGroup.set(g.id, g)
+    }
+    this.groups = [...byGroup.values()]
   }
 
   async #fetchProfile() {
@@ -380,7 +412,10 @@ class Store {
       case 'message': if (e.message) { this.#insert(e.message); this.#answeredInThread(e.message) } break
       case 'reacted': if (e.message) { if (e.message.id === this.reactingTo) this.reactingTo = undefined; this.replace(e.message) } break
       case 'group':
-        if (e.group) this.#updateGroup(e.group)
+        if (e.group) {
+          this.#updateGroup(e.group)
+          if (e.group.state !== 'gone' && e.group.chats?.some(id => !this.chats.some(c => c.id === id))) void this.refreshGroups()
+        }
         break
       case 'changed':
         if (!e.view) break
@@ -411,6 +446,7 @@ class Store {
   #isOlder(c: Chat) { const shown = this.chats.find(o => o.id === c.id)?.changed; return shown !== undefined && c.changed !== undefined && c.changed < shown }
   #update(c: Chat) {
     if (this.#isOlder(c)) return
+    this.#heard++
     if (!isUnread(c)) this.#withdraw(c.id)
     // Your own name or icon changed, perhaps from a command line.
     const mine = me(c), was = this.chats.find(o => o.id === c.id)
@@ -422,6 +458,7 @@ class Store {
   }
 
   #updateGroup(g: ChatGroup) {
+    this.#heard++
     if (g.state === 'gone') {
       this.groups = this.groups.filter(o => o.id !== g.id)
       this.folded.delete(g.id)
@@ -700,12 +737,15 @@ class Store {
   /** The groups and chats as they are now, in one step, so a chat never shows without its heading. */
   async refreshGroups() {
     try {
+      const before = this.#heard
       const [groups, chats] = await Promise.all([
         hilltop.run<ChatGroup[]>(['groups', '--local']).catch(() => this.groups),
         hilltop.run<Chat[]>(['chats', '--local']),
       ])
-      this.groups = groups
-      this.chats = sorted(chats)
+      if (this.#heard === before) {
+        this.groups = groups
+        this.chats = sorted(chats)
+      } else this.#mergeSnapshot(chats, groups)
     } catch { /* Stays as it was. */ }
   }
   toggleGroup(g: ChatGroup) { if (this.folded.has(g.id)) this.folded.delete(g.id); else this.folded.add(g.id); this.keep() }
