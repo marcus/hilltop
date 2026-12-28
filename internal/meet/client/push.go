@@ -59,9 +59,9 @@ type PushWakeView struct {
 	Wake          *Wake `json:"wake,omitempty"`
 	AlreadyRead   bool  `json:"already_read"` // nothing in the chat is left to read
 	UnreadTotal   int   `json:"unread_total"` // in every chat, for the badge
-	DeviceRemoved bool     `json:"device_removed"`
-	Offline       bool     `json:"offline,omitempty"`
-	// Deleted are the IDs of messages in this chat that have been deleted, so a
+	DeviceRemoved bool  `json:"device_removed"`
+	Offline       bool  `json:"offline,omitempty"`
+	// Deleted are the IDs of the latest messages in this chat that were deleted, so a
 	// phone can take away notifications that still show their words.
 	Deleted []string `json:"deleted,omitempty"`
 	// Invitations are the new ones, when the push is about those and no chat.
@@ -514,7 +514,7 @@ func (c *Client) pushWake(ctx context.Context, id string, background bool) (*Pus
 			return err
 		}
 		v.Title, v.Group, unread = r.displayTitle(), r.groupTitle(tx), r.unread(tx)
-		v.Deleted, err = idsOf(tx, `SELECT id FROM entries WHERE chat=? AND kind=? ORDER BY pos DESC, rowid DESC`, id, deletedKind)
+		v.Deleted, err = idsOf(tx, `SELECT id FROM entries WHERE chat=? AND kind=? ORDER BY pos DESC, rowid DESC LIMIT 200`, id, deletedKind)
 		if err != nil {
 			return err
 		}

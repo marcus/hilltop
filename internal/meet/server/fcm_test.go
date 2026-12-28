@@ -222,15 +222,15 @@ func TestFCMFromEnv(t *testing.T) {
 		want string
 		ok   bool
 	}{
-		"unset":           {"", "", true},
-		"pkcs8":           {goodPath, "fcm, android (project tiny-kart-42)", true},
-		"pkcs1":           {pkcs1Path, "fcm, android (project tiny-kart-1)", true},
-		"missing file":    {filepath.Join(dir, "missing.json"), EnvFCMKey, false},
-		"pasted json":     {good, EnvFCMKey, false},
-		"junk":            {junkPath, "JSON", false},
-		"wrong type":      {wrongTypePath, "service account", false},
-		"bad project":     {badProjPath, "project_id", false},
-		"ecdsa key":       {ecPath, "RSA", false},
+		"unset":        {"", "", true},
+		"pkcs8":        {goodPath, "fcm, android (project tiny-kart-42)", true},
+		"pkcs1":        {pkcs1Path, "fcm, android (project tiny-kart-1)", true},
+		"missing file": {filepath.Join(dir, "missing.json"), EnvFCMKey, false},
+		"pasted json":  {good, EnvFCMKey, false},
+		"junk":         {junkPath, "JSON", false},
+		"wrong type":   {wrongTypePath, "service account", false},
+		"bad project":  {badProjPath, "project_id", false},
+		"ecdsa key":    {ecPath, "RSA", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv(EnvFCMKey, tc.val)
