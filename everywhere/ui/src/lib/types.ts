@@ -72,11 +72,9 @@ export interface Heard { type: string; chat?: string; message?: Message; view?: 
 export interface Look { theme: string; dark: boolean; colors?: Record<string, string>; round: number; still?: boolean }
 export type Appearance = 'auto' | 'light' | 'dark'
 export type Sound = 'system' | 'chirp' | 'marimba' | 'glass' | 'pebble' | 'bell' | 'none'
-/** New words for a message you sent, until you save them. */
-export interface Edit { message: string; text: string }
 /** Drafts are by place, which is a chat or a thread in it. */
 export interface Kept {
-  selection?: string; drafts: Record<string, string>; named?: Record<string, string>; edits?: Record<string, Edit>; files?: Record<string, WaitingFile[]>; lists?: Record<string, number>; threads?: Record<string, string>; also?: string[]; name: string; newTitle?: string; icon?: string; step: number
+  selection?: string; drafts: Record<string, string>; named?: Record<string, string>; editing?: Record<string, string>; editDrafts?: Record<string, string>; files?: Record<string, WaitingFile[]>; lists?: Record<string, number>; threads?: Record<string, string>; also?: string[]; name: string; newTitle?: string; icon?: string; step: number
   collapsed?: boolean; names?: Record<string, string>
   appearance?: Appearance; sound?: Sound
   /** The last emoji chosen from all of them, the color of skin, and how wide a thread is. */

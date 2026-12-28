@@ -37,7 +37,7 @@ const react = ({ chat, message: m, thread }: Asked): Item[] => canReact(chat, m)
 /** Opens the thread of a message. What the server doesn't have yet can't be answered, and in a thread you're there already. */
 export const answerTo = (chat: Chat, m: Message, thread?: string) => !thread && isActive(chat) && m.pos !== undefined ? () => store.replyTo(m) : undefined
 const answer = ({ chat, message, thread }: Asked): Item[] => { const go = answerTo(chat, message, thread); return go ? [{ name: 'Reply in Thread', go }] : [] }
-const edit = ({ chat, message, thread }: Asked): Item[] => canEdit(chat, message) && store.edits[placeOf(chat.id, thread)]?.message !== message.id ? [{ name: 'Edit', go: () => store.edit(message, thread) }] : []
+const edit = ({ chat, message, thread }: Asked): Item[] => canEdit(chat, message) && store.editing[placeOf(chat.id, thread)] !== message.id ? [{ name: 'Edit', go: () => store.edit(message, thread) }] : []
 /** The words that are selected in it, or else all of them. */
 function words({ message: m, on }: Asked): Item[] {
   const row = on.closest('article'), some = row && selectedIn(row)

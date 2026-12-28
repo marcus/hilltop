@@ -44,8 +44,8 @@
   // Looks once more when a message has waited a minute for an agent it names. No event comes then.
   let clock = $state(Date.now())
   const isOffline = $derived(chat.offline === true || (chat.server ? store.offline.has(chat.server) : store.offline.size > 0))
-  const unseen = $derived(hasLater ? undefined : overlooked(chat, talk, Math.max(clock, store.now), isOffline))
-  const editing = $derived(store.edits[place]?.message)
+  const unseen = $derived(hasLater ? undefined : overlooked(chat, talk, Math.max(clock, store.now), isOffline, thread ? undefined : id => store.messages.get(placeOf(chat.id, id))))
+  const editing = $derived(store.editing[place])
   $effect(() => {
     void talk; void chat; void isOffline
     const now = Date.now()

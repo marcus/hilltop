@@ -26,6 +26,8 @@ export const onlyIn = (m: Pick<Message, 'thread' | 'in_chat'>) => m.in_chat === 
 export const threadOf = (m: Message) => m.thread || m.id
 /** Where something is said: a chat, or one thread in it. */
 export const placeOf = (chat: string, thread?: string) => thread ? chat + '/' + thread : chat
+/** Where unsaved words for an edited message are kept. */
+export const editKey = (chat: string, message: string) => chat + '/' + message
 /** Where files from other programs wait, until you say which chat they are for. */
 export const sharePlace = 'share'
 export function parts(place: string): [chat: string, thread?: string] { const [chat, thread] = place.split('/'); return [chat!, thread] }
@@ -118,6 +120,29 @@ export function nextDraft(was: string | undefined, named: string | undefined, ty
   return { draft, named: named && !draft.startsWith(named) ? '' : named }
 }
 
+/** Unsaved words for each message you start editing, so switching to another message keeps what you typed. */
+export function startEdit(editing: Record<string, string>, drafts: Record<string, string>, place: string, m: Pick<Message, 'chat' | 'id' | 'text'>) {
+  const key = editKey(m.chat, m.id)
+  editing[place] = m.id
+  if (drafts[key] === undefined) drafts[key] = m.text
+}
+export function discardEdit(editing: Record<string, string>, drafts: Record<string, string>, place: string) {
+  const id = editing[place]
+  if (!id) return false
+  delete editing[place]
+  delete drafts[editKey(parts(place)[0], id)]
+  return true
+}
+
+/** An untouched auto-inserted @name makes way for whoever you are answering now. */
+export function replaceUntouchedName(drafts: Record<string, string>, named: Record<string, string>, place: string, agentName?: string): boolean {
+  if (isUntouchedName(drafts[place], named[place])) { delete drafts[place]; delete named[place] }
+  if (!agentName || named[place] !== undefined || drafts[place] !== undefined) return false
+  named[place] = '@' + agentName
+  drafts[place] = '@' + agentName + ' '
+  return true
+}
+
 /** Who spoke last in a thread, other than you. Until the replies are here, the first message knows who wrote them. */
 export function lastToSpeak(said?: Message[]): Author | undefined {
   const first = said?.[0]
@@ -131,24 +156,34 @@ export function lastToSpeak(said?: Message[]): Author | undefined {
 export interface Overlooked { message: string; words: string }
 export const patience = 60_000
 
-const isWaiting = (m: Message) => isTalk(m) && m.pos !== undefined && !!m.from && isMe(m.from) && m.mentions?.some(a => !!a.agent) === true
+// An edit wakes nobody, so an edited message never says an agent hasn't seen it.
+const isWaiting = (m: Message) => isTalk(m) && !m.edited && m.pos !== undefined && !!m.from && isMe(m.from) && m.mentions?.some(a => !!a.agent) === true
 
-function hasSeen(c: Chat, agent: Member, m: Message, after: Message[], now: number): boolean {
+function hasSeen(talk: Message[], agent: Member, m: Message, after: Message[], now: number, threadOfChat?: (thread: string) => Message[] | undefined): boolean {
   const id = idOf(agent)
   if (m.seen_by_refs ? m.seen_by_refs.some(r => idOf(r) === id) : m.seen_by?.includes(agent.label)) return true
   if (after.some(o => o.from && idOf(o.from) === id)) return true
   if (m.replies?.from.some(a => idOf(a) === id)) return true
+  // A reply that was also sent to the chat belongs to its thread; the agent may have answered there.
+  if (m.thread && m.thread !== m.id) {
+    const root = talk.find(o => o.id === m.thread)
+    if (root?.replies && root.replies.last_at >= m.at) {
+      const from = root.replies.from, ai = from.findIndex(a => idOf(a) === id), mi = from.findIndex(isMe)
+      if (ai >= 0 && (mi < 0 || ai < mi)) return true
+    }
+    if (threadOfChat?.(m.thread)?.some(o => o.from && idOf(o.from) === id && (o.pos !== undefined && m.pos !== undefined ? o.pos > m.pos : o.at > m.at))) return true
+  }
   if (m.reactions?.some(r => r.by.some(a => idOf(a) === id))) return true
   return agent.replying?.some(r => !r.pending && r.until > now && (r.thread ? r.thread === threadOf(m) : m.in_chat !== false)) === true
 }
 
-export function overlooked(c: Chat, talk: Message[], now: number, offline = false): Overlooked | undefined {
+export function overlooked(c: Chat, talk: Message[], now: number, offline = false, threadOfChat?: (thread: string) => Message[] | undefined): Overlooked | undefined {
   // Without a connection, nobody here can tell.
   if (!isActive(c) || offline || c.offline) return undefined
   for (let i = talk.length - 1; i >= 0; i--) {
     const m = talk[i]!
     if (!isWaiting(m) || now - m.at < patience) continue
-    const left = c.members.filter(a => a.kind === 'agent' && names(m, idOf(a)) && !hasSeen(c, a, m, talk.slice(i + 1), now)).map(a => a.name)
+    const left = c.members.filter(a => a.kind === 'agent' && names(m, idOf(a)) && !hasSeen(talk, a, m, talk.slice(i + 1), now, threadOfChat)).map(a => a.name)
     if (left.length) return { message: m.id, words: `${list(left)} ${left.length === 1 ? 'hasn’t' : 'haven’t'} seen this yet` }
   }
   return undefined
