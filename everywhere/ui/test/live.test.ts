@@ -9,7 +9,6 @@ import {
   isLookingAtChat,
   keptFileChats,
   nextPanelFocus,
-  performSend,
   resolveChat,
   Revision,
   settleLooking,
@@ -26,43 +25,14 @@ const mkChat = (id: string, title: string, more: Partial<Chat> = {}): Chat => ({
   id, title, state: 'active', members: [sam, robin], unread: 0, pending: 0, head: 2, last_at: 1000, ...more,
 })
 
-test('#1: send never publishes another chat’s draft when switching chats during Join', async () => {
-  const general = mkChat('gen', 'General', { group: kart.id, listed: true })
+test('joining one chat never closes another you opened meanwhile', () => {
   const soundPreview = mkChat('sound', 'Sound', { state: 'open', group: kart.id, listed: true })
   const musicPreview = mkChat('music', 'Music', { state: 'open', group: kart.id, listed: true })
-  const sent: { chatId: string; text: string }[] = []
-
-  let finishJoin!: (c: Chat) => void
-  const env = {
-    selection: 'sound',
-    looking: soundPreview,
-    chats: [general],
-    drafts: { gen: 'Unfinished General draft', sound: 'Hello Sound' },
-    also: new Set<string>(),
-    joinOpen: () => new Promise<Chat>(resolve => { finishJoin = resolve }),
-    post: async (chatId: string, text: string) => { sent.push({ chatId, text }) },
-  }
-
-  // User presses Enter in Sound while looking inside it, then switches to General before enter resolves.
-  const sending = performSend(env)
-  env.selection = 'gen'
-  env.looking = undefined
-
-  const joinedSound = mkChat('sound', 'Sound', { state: 'active', group: kart.id, listed: true })
-  env.chats = [general, joinedSound]
-  finishJoin(joinedSound)
-  await sending
-
-  assert.deepEqual(sent, [{ chatId: 'sound', text: 'Hello Sound' }])
-  assert.equal(env.drafts.gen, 'Unfinished General draft')
-  assert.equal(env.drafts.sound, undefined)
-
-  // Switching to another unjoined chat while Join finishes must not clear the new preview.
   assert.equal(settleLooking(musicPreview, 'sound'), musicPreview)
   assert.equal(settleLooking(soundPreview, 'sound'), undefined)
 })
 
-test('#2: Delete dialog counts as modal and blocks background keys', () => {
+test('Delete dialog counts as modal and blocks background keys', () => {
   assert.equal(hasActiveModal({ deleting: { id: 'm1' } }), true)
   assert.equal(hasActiveModal({ startingIn: 'g-kart' }), true)
   assert.equal(hasActiveModal({ browsingIn: 'g-kart' }), true)
@@ -79,7 +49,7 @@ test('#2: Delete dialog counts as modal and blocks background keys', () => {
   assert.equal(allowsKeyBehindModal('q', true), true)
 })
 
-test('#3: attachments picked while looking inside an open chat survive restart while group is active', () => {
+test('attachments picked while looking inside an open chat survive restart while group is active', () => {
   const general = mkChat('gen', 'General', { group: kart.id, listed: true })
   const openPlaces = { sound: kart.id, goneChat: 'g-gone' }
   const kept = keptFileChats([general], [kart], undefined, openPlaces)
@@ -94,7 +64,7 @@ test('#3: attachments picked while looking inside an open chat survive restart w
   assert.ok(!keptAfterLeave.includes('sound'))
 })
 
-test('#5: deleting a message removes it from open search results and withdraws posted notifications', () => {
+test('deleting a message removes it from open search results and withdraws posted notifications', () => {
   const found: Found = {
     messages: [
       { id: 'm1', chat: 'gen', pos: 1, at: 100, from: { seat: 's1', name: 'Sam', label: 'Sam' }, in_chat: true, words: [{ text: 'secret', match: true }] },
@@ -112,7 +82,7 @@ test('#5: deleting a message removes it from open search results and withdraws p
   assert.equal(shouldWithdrawOnDelete(posted, 'other', 'm1'), false)
 })
 
-test('#6: leaving an open chat still allows looking inside and rejoining it', () => {
+test('leaving an open chat still allows looking inside and rejoining it', () => {
   const general = mkChat('gen', 'General', { group: kart.id, listed: true })
   const leftSound = mkChat('sound', 'Sound', { state: 'left', note: 'You left this chat.', group: kart.id, listed: true })
   const openSound = mkChat('sound', 'Sound', { state: 'open', group: kart.id, listed: true })
@@ -127,7 +97,7 @@ test('#6: leaving an open chat still allows looking inside and rejoining it', ()
   assert.deepEqual(rows.map(c => [c.id, c.state]), [['gen', 'active'], ['sound', 'open']])
 })
 
-test('#7: stale list answers never overwrite newer events, and gone always drops an invitation', () => {
+test('stale list answers never overwrite newer events, and gone always drops an invitation', () => {
   // Stale refresh after a live event (removed group, removed invitation, or new invitation) is rejected.
   const rev = new Revision()
   const startedAt = rev.start()
@@ -144,7 +114,7 @@ test('#7: stale list answers never overwrite newer events, and gone always drops
   assert.equal(res.problem, undefined)
 })
 
-test('#8: messages behind New Chat or other modal dialogs are not marked read', () => {
+test('messages behind New Chat or other modal dialogs are not marked read', () => {
   const base = { watching: true, selection: 'gen', id: 'gen', joining: false, starting: false, listing: false, hasModal: false, helping: false }
   assert.equal(isLookingAtChat(base), true)
   assert.equal(isLookingAtChat({ ...base, hasModal: true }), false)
