@@ -63,7 +63,7 @@ struct PhoneMessage: View {
             if message.canDelete(in: chat), let store { Button("Delete", systemImage: "trash", role: .destructive) { store.deleting = message } }
         }
         .sheet(isPresented: $selecting) { SelectText(text: message.text) }
-        .accessibilityElement(children: .ignore).modifier(Says { spoken }).accessibilityAddTraits(.isStaticText).accessibilityFocused(heard, equals: message.id)
+        .accessibilityElement(children: isPlaying ? .contain : .ignore).modifier(Says { spoken }).accessibilityAddTraits(isPlaying ? [] : .isStaticText).accessibilityFocused(heard, equals: message.id)
         .accessibilityAction { if opensItsFile, let file = message.files?.first { open(file) } else { onOpen?() } }
         .accessibilityHint(opensItsFile ? "Opens it" : message.replies != nil && onOpen != nil ? "Opens the thread" : "")
         .accessibilityActions {
@@ -78,6 +78,7 @@ struct PhoneMessage: View {
             }
             if !message.text.isEmpty { Button("Copy") { Clipboard.copy(markdown: message.text) } }
             CopyCode(text: message.text)
+            if let store { PlayVideo(store: store, message: message, thread: thread) }
             OpenLinks(text: message.text)
             if let store, !message.isPlaceholder {
                 ForEach((message.files ?? []).filter { $0.gone != true }) { file in
@@ -93,6 +94,7 @@ struct PhoneMessage: View {
     private var canReact: Bool { message.canReact(in: chat) }
     /// The open thread it shows in. Nil in the chat.
     private var thread: Message.ID? { inThread ? message.threadID : nil }
+    private var isPlaying: Bool { store?.playing == Playing(message: message.id, thread: thread) }
     private var isUnsent: Bool { message.failed?.isEmpty == false }
     /// One picture or file without words, which is then what a tap is for.
     private var opensItsFile: Bool { message.text.isEmpty && message.files?.count == 1 && message.files?.first?.gone != true && !message.isPlaceholder && message.replies == nil }
@@ -119,6 +121,7 @@ struct PhoneMessage: View {
             if message.deleted == true { Text(Message.gone).foregroundStyle(Color(theme.secondary)) }
             if !message.text.isEmpty { PhoneText(text: message.text, names: message.names(in: chat)).modifier(ComesIn(.words, coming)) }
             if message.files != nil { MessageFiles(message: message).isSpot(block: nil) }
+            if let page = message.preview { MessageLink(message: message, preview: page).isSpot(block: nil) }
             Outcome(message: message)
             if let unseen { NotSeenYet(words: unseen) }
             ReactionPills(chat: chat, message: message, thread: thread)
@@ -150,7 +153,7 @@ struct PhoneMessage: View {
     private var spoken: String {
         var parts = [isMe ? "You" : message.from?.label ?? ""] + message.when
         if !inThread, let quoted = message.replyTo { parts += ["replying to " + (chat.replyAuthorName(for: quoted) ?? "an earlier message"), quoted.excerpt.map(MessageBlock.spoken) ?? ""] }
-        parts += [message.deleted == true ? Message.gone : MessageBlock.spoken(message.text)] + (message.files ?? []).map(spoken)
+        parts += [message.deleted == true ? Message.gone : MessageBlock.spoken(message.text)] + (message.files ?? []).map(spoken) + [message.preview?.spoken ?? ""]
         if message.pending == true { parts.append("Waiting to send") }
         if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") }
         if let unseen { parts.append(unseen) }

@@ -20,7 +20,9 @@ public protocol ChatSource: FileSource, GroupSource, AgentSource, InvitationSour
     /// Messages in the chat and its threads with something shared, newest first: up to `limit` of each kind, or of one.
     func shared(in chat: Chat.ID, _ kind: SharedKind?, before: Int64?, limit: Int) async throws -> SharedMessages
     /// A reply shows in its thread, and in the chat too if you say so.
-    func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?) async throws -> Message
+    func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?, preview: Bool) async throws -> Message
+    /// What would go along with a message that says this: the first link in it that has something to show.
+    func preview(_ text: String, typing: Bool) async throws -> LinkPreview?
     /// Sends what was written in a notification, and marks what it answers read. Asking again sends nothing twice.
     func answer(_ answer: Answer) async throws -> Message
     /// Puts an emoji on a message as you, or takes yours off. It gives back the whole message as it is then.
@@ -92,7 +94,7 @@ public protocol ShareSource: ChatSource {
 
 public extension ChatSource {
     func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool) async throws -> Message {
-        try await send(text, to: chat, replyingTo: replyingTo, alsoToChat: alsoToChat, id: nil)
+        try await send(text, to: chat, replyingTo: replyingTo, alsoToChat: alsoToChat, id: nil, preview: true)
     }
 }
 

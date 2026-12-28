@@ -83,11 +83,12 @@ struct PhoneComposer: View {
                     }
                 }
             }
-            .modifier(ComposerSurface())
+            .modifier(ComposerSurface()).modifier(LooksAtLinks(store: store, place: place))
         }
         .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 8)
         .animation(motion.quick, value: names.map(\.id))
         .animation(motion.quick, value: store.waiting(in: place).isEmpty)
+        .animation(motion.quick, value: store.preview(in: place))
         .animation(motion.quick, value: chat.agentsPaused)
         .animation(motion.quick, value: isWriting)
         .animation(motion.quick, value: edit?.message)

@@ -71,16 +71,10 @@ func fetch(ctx context.Context, c *client.Client, a *args, stdout io.Writer, sho
 		tell = func(p client.Progress) { enc.Encode(map[string]any{"progress": p}) }
 	}
 	if size := a.flags["preview"]; size != "" {
-		var p *client.Preview
-		var err error
-		switch size {
-		case "small", "large":
-			p, err = c.Preview(ctx, a.pos[1], a.pos[2], which, size == "large", tell)
-		case "link":
-			p, err = c.PreviewPicture(a.pos[1], a.pos[2])
-		default:
-			return usage("--preview is small, large or link.")
+		if size != "small" && size != "large" {
+			return usage("--preview is small or large.")
 		}
+		p, err := c.Preview(ctx, a.pos[1], a.pos[2], which, size == "large", tell)
 		if err != nil {
 			return err
 		}

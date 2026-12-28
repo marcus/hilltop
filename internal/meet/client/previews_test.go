@@ -69,7 +69,7 @@ func TestAPreviewGoesWithItsMessage(t *testing.T) {
 	if fmt.Sprint(*got.Preview.Picture) != fmt.Sprint(*m.Preview.Picture) || got.Preview.Text != "How to drift" {
 		t.Fatalf("read %+v", got.Preview)
 	}
-	drawn := must(sam.PreviewPicture(chat, m.ID))
+	drawn := must(sam.Preview(ctx, chat, m.ID, got.Preview.Picture.ID, false, nil))
 	if _, err := os.Stat(drawn.Path); err != nil || drawn.Width != 400 {
 		t.Fatalf("drawn %+v %v", drawn, err)
 	}

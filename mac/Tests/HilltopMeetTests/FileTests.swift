@@ -525,7 +525,7 @@ private actor Pictures: FileSource {
         return try ready[file]!.get()
     }
     func fetch(_ file: Attachment.ID, of message: Message.ID, in chat: Chat.ID, to folder: URL?, progress: @escaping @Sendable (Double) -> Void) async throws -> URL { throw ChatProblem(code: "unused", message: "") }
-    func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?) async throws -> Message { throw ChatProblem(code: "unused", message: "") }
+    func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?, preview: Bool) async throws -> Message { throw ChatProblem(code: "unused", message: "") }
     func retry(_ message: Message.ID, in chat: Chat.ID) async throws -> Message { throw ChatProblem(code: "unused", message: "") }
     func takeBack(_ message: Message.ID, in chat: Chat.ID) async throws {}
 }

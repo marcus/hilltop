@@ -111,6 +111,8 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     public var seenBy: [String]?
     public var seenByRefs: [Ref]?
     public var files: [Attachment]?
+    /// The page behind its first link that has something to show.
+    public var preview: LinkPreview?
     /// What it carries, in words, such as “3 pictures”.
     public var summary: String?
     /// It has @everyone in it.
@@ -122,7 +124,7 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     var local: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case id, chat, pos, at, kind, from, text, edited, deleted, mentions, replyTo, thread, inChat, replies, reactions, reactionsPending, pending, failed, seenBy, seenByRefs, files, summary, everyone, opened
+        case id, chat, pos, at, kind, from, text, edited, deleted, mentions, replyTo, thread, inChat, replies, reactions, reactionsPending, pending, failed, seenBy, seenByRefs, files, preview, summary, everyone, opened
     }
 
     public var date: Date { Date(milliseconds: at) }

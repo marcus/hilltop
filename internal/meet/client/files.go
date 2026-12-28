@@ -994,14 +994,16 @@ type Preview struct {
 	Path   string `json:"path"`
 	Width  int    `json:"width"`
 	Height int    `json:"height"`
-	// Original is the file itself, for saving or opening. Nothing draws it. The
-	// picture of a link has none.
-	Original string `json:"original,omitempty"`
+	// Original is the file itself, for saving or opening. Nothing draws it.
+	Original string `json:"original"`
 }
 
 // Preview fetches a picture if it is not here and gives a copy to show: a
 // small one for the chat, or a large one to look at closely.
 func (c *Client) Preview(ctx context.Context, ref, message, which string, large bool, tell func(Progress)) (*Preview, error) {
+	if p, err := c.linkPicture(ref, message, which); p != nil || err != nil {
+		return p, err
+	}
 	wanted, err := c.findFiles(ctx, ref, message, which)
 	if err != nil {
 		return nil, err

@@ -1,6 +1,6 @@
 import Foundation
 
-/// What an address is called, from the address alone. Hilltop never visits a link, because that would tell the site who is looking.
+/// What an address is called, from the address alone. Nobody who reads a message visits its links by reading, because that would tell the site who is looking.
 ///
 /// Only a page on GitHub whose address says exactly what it is. Anything else in the address, such as a question mark, and it is shown in full.
 enum LinkName {

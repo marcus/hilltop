@@ -83,6 +83,8 @@ import Observation
         if !said.isEmpty { words = ([words] + said).filter { !$0.isEmpty }.joined(separator: "\n\n") }
         if !files.isEmpty { store.take(files, into: Self.place) { [weak self] in self?.problem = $0 } }
         hasAll = true
+        store.sharedLinks = links
+        Task { await store.lookForPreview(in: Self.place, typing: false) }
         if all.isEmpty { problem = "Hilltop can’t read what was shared." }
     }
 
@@ -98,7 +100,7 @@ import Observation
         guard await store.finishMarks(in: Self.place) else { problem = store.problem; return nil }
         let words = NumberedList.sent(words, at: store.keep.lists[Self.place]).trimmingCharacters(in: .whitespacesAndNewlines)
         do {
-            return try await source.send(([words] + links).filter { !$0.isEmpty }.joined(separator: "\n"), files: store.waiting(in: Self.place).map(store.place), to: to, replyingTo: nil, alsoToChat: false, id: id)
+            return try await source.send(([words] + links).filter { !$0.isEmpty }.joined(separator: "\n"), files: store.waiting(in: Self.place).map(store.place), to: to, replyingTo: nil, alsoToChat: false, id: id, preview: !store.goesWithoutPreview(in: Self.place))
         } catch { problem = ChatProblem.of(error).message; return nil }
     }
 

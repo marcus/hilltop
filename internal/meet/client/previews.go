@@ -49,7 +49,8 @@ type LinkPreview struct {
 	Player string `json:"player,omitempty"`
 }
 
-// LinkPicture is the picture of one. `fetch --preview link` gives a copy to draw.
+// LinkPicture is the picture of one. `fetch --preview` with its ID gives a copy to
+// draw, as for any other picture.
 type LinkPicture struct {
 	ID     string `json:"id"`
 	Width  int    `json:"width"`
@@ -339,8 +340,12 @@ func (c *Client) giveCard(ctx context.Context, chat, entry, text string) error {
 	})
 }
 
-// PreviewPicture gives a fresh copy of the picture on a message's preview.
-func (c *Client) PreviewPicture(ref, message string) (*Preview, error) {
+// linkPicture gives a fresh copy of the picture on a message's preview, if that is
+// the one asked for. It came with the message, so it needs no connection.
+func (c *Client) linkPicture(ref, message, which string) (*Preview, error) {
+	if len(which) != 32 {
+		return nil, nil
+	}
 	ch, err := c.Find(ref)
 	if err != nil {
 		return nil, err
@@ -357,17 +362,17 @@ func (c *Client) PreviewPicture(ref, message string) (*Preview, error) {
 	}); err != nil {
 		return nil, err
 	}
-	if card == nil || card.Picture == nil {
-		return nil, errNoPicture
+	if card == nil || card.Picture == nil || card.ref() != which {
+		return nil, nil
 	}
-	place := c.place(ch.ID, Attachment{ref: card.ref()})
+	place := c.place(ch.ID, Attachment{ref: which})
 	if place == "" {
 		return nil, errNoPicture
 	}
 	made := filepath.Join(place, "small.jpg")
 	if b, err := os.ReadFile(made); err == nil {
 		if info, err := picture.Look(b); err == nil {
-			return &Preview{File: card.ref(), Path: made, Width: info.Width, Height: info.Height}, nil
+			return &Preview{which, made, info.Width, info.Height, made}, nil
 		}
 	}
 	// It came from someone else, so nothing draws it as it came.
@@ -381,7 +386,7 @@ func (c *Client) PreviewPicture(ref, message string) (*Preview, error) {
 	if err := writeWhole(made, fresh.Data); err != nil {
 		return nil, errNoRoomHere
 	}
-	return &Preview{File: card.ref(), Path: made, Width: fresh.Width, Height: fresh.Height}, nil
+	return &Preview{which, made, fresh.Width, fresh.Height, made}, nil
 }
 
 // previewHeldSQL is true for a message in the outbox w that waits for its

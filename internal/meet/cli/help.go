@@ -491,7 +491,7 @@ is dropped if that takes longer than 75 seconds.
 	},
 	"fetch": {
 		flags: []string{"to", "preview", "progress"},
-		help: `Usage: PROG fetch CHAT MESSAGE [FILE] [--to DIR] [--preview small|large|link]
+		help: `Usage: PROG fetch CHAT MESSAGE [FILE] [--to DIR] [--preview small|large]
        [--progress]
 
 Download the files a message carries and print where they are. FILE is one
@@ -500,9 +500,9 @@ folder of yours, never over anything. The server keeps files for 30 days. One
 over 100 MB ("straight" in JSON) comes from a computer that has it instead, so
 Hilltop has to run there. If nobody has it right now, the code is nobody. What
 had come of one that broke off is kept, and the next fetch carries on.
---preview makes a fresh copy of a picture, safe to draw. With link it is the one
-on the preview of a link, which needs no connection. --progress prints
-{"progress":{…}} lines first.`,
+--preview makes a fresh copy of a picture, safe to draw, also of the one on the
+preview of a link, by its ID in JSON. --progress prints {"progress":{…}} lines
+first.`,
 	},
 	"retry": {
 		help: `Usage: PROG retry CHAT MESSAGE
