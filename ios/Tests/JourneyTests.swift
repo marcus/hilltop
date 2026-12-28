@@ -260,7 +260,6 @@ import XCTest
         XCTAssertEqual(times("Answered from the notification"), times("Back in a minute"), "it's there once")
     }
 
-    /// A photo and a page go into a chat from their own apps, while Hilltop is closed.
     /// Robin starts a second chat beside the one you're in, you join it by writing, and later you're removed while you look at it.
     func testAChatBecomesAGroup() throws {
         continueAfterFailure = false
@@ -302,6 +301,7 @@ import XCTest
         appears(app.staticTexts["Welcome to Hilltop"], "the welcome, with nothing left")
     }
 
+    /// A photo and a page go into a chat from their own apps, while Hilltop is closed.
     func testSharingFromAnotherApp() throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
