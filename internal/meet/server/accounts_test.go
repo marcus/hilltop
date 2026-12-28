@@ -844,7 +844,7 @@ func TestRemoveDeviceAbortsInFlightUpload(t *testing.T) {
 	deadline := time.After(3 * time.Second)
 	for {
 		w.srv.transfers.mu.Lock()
-		n := len(w.srv.transfers.byDev[dev2ID])
+		n := len(w.srv.transfers.all)
 		w.srv.transfers.mu.Unlock()
 		if n > 0 {
 			break

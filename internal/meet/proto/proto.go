@@ -61,6 +61,10 @@ type Entry struct {
 	At   int64   `json:"at"`
 	Body *Sealed `json:"body,omitempty"`
 	Sig  []byte  `json:"sig,omitempty"` // on left and removed: the leaver's or remover's signature
+	// In a chat of a group a joined entry is a Place, signed by whoever gave it,
+	// and Since is part of it. An ending names the place it ends.
+	Since int64  `json:"since,omitempty"`
+	Place string `json:"place,omitempty"`
 }
 
 type Seat struct {
@@ -71,6 +75,7 @@ type Seat struct {
 	Joined    int64   `json:"joined"`
 	State     string  `json:"state"` // in, left or removed
 	Ver       int64   `json:"ver,omitempty"`
+	Place     string  `json:"place,omitempty"` // in a chat of a group: the ID of its Place
 }
 
 type Link struct {
@@ -148,22 +153,41 @@ type StateResponse struct {
 	Eldest    string `json:"eldest"` // the longest-standing seat, who may remove others
 	Seats     []Seat `json:"seats"`
 	Links     []Link `json:"links"`
+	// For a chat in a group: the group's first chat, who started this one, and
+	// whether it is open. In is false for someone who only looks inside. Now is
+	// the time for a Place that begins now.
+	Group   string `json:"group,omitempty"`
+	Starter string `json:"starter,omitempty"`
+	Open    bool   `json:"open,omitempty"`
+	In      bool   `json:"in,omitempty"`
+	Now     int64  `json:"now,omitempty"`
+	// Places are the caller's own and those it rests on, back to the starter's.
+	// Whoever keeps them can come back after a restore.
+	Places []Entry `json:"places,omitempty"`
 }
 
 type PutSeat struct {
 	Card   *Sealed `json:"card,omitempty"`
 	Marker *Sealed `json:"marker,omitempty"`
 	On     *int64  `json:"on,omitempty"`
+	Box    []byte  `json:"box,omitempty"` // an unlisted chat's key again, for another contact key
 }
 
 // EndRequest leaves (the seat itself signs) or removes (the eldest signs).
 type EndRequest struct {
-	Sig []byte `json:"sig"`
+	Sig   []byte `json:"sig"`
+	Place string `json:"place,omitempty"` // in a chat of a group, where Sig is by SignEndPlace
 }
 
 // ReplayRequest gives back entries a restored server has forgotten.
 type ReplayRequest struct {
 	Entries []Entry `json:"entries"`
+	// For a chat in a group. Start starts it again if the server forgot it.
+	// Places are those the caller's own rests on, as StateResponse has them, and
+	// come before the rest. Boxes are the chat's key for each seat, when unlisted.
+	Start  *StartChat        `json:"start,omitempty"`
+	Places []Entry           `json:"places,omitempty"`
+	Boxes  map[string][]byte `json:"boxes,omitempty"`
 }
 
 type StreamRequest struct {
@@ -190,6 +214,8 @@ type ChatChange struct {
 	Head int64  `json:"head,omitempty"`
 	Rev  int64  `json:"rev,omitempty"`
 	Gone string `json:"gone,omitempty"` // a refusal code when the seat has no place
+	// Chats goes up when the chats of this group that the seat may know change.
+	Chats int64 `json:"chats,omitempty"`
 }
 
 type Error struct {

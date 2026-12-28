@@ -61,7 +61,7 @@ func (s *Server) askFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	chat := r.PathValue("chat")
-	seat, _, err := s.Store.Watch(chat, credential(r))
+	seat, _, err := s.Store.Read(chat, credential(r))
 	if err != nil {
 		s.reply(w, nil, err)
 		return
@@ -185,7 +185,7 @@ func (s *Server) givePiece(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) getGiven(w http.ResponseWriter, r *http.Request) {
 	chat, id, n := r.PathValue("chat"), r.PathValue("ask"), pieceNumber(r)
-	seat, _, err := s.Store.Watch(chat, credential(r))
+	seat, _, err := s.Store.Read(chat, credential(r))
 	if err == nil && s.passedOn(0) {
 		err = refuse(proto.ErrDayFull)
 	}
@@ -238,6 +238,10 @@ func (s *Server) getGiven(w http.ResponseWriter, r *http.Request) {
 	s.asks.mu.Unlock()
 	if coming {
 		b = <-mine.piece
+	}
+	if _, _, err := s.Store.Read(chat, credential(r)); err != nil {
+		s.reply(w, nil, err) // the seat ended while it waited
+		return
 	}
 	if b == nil {
 		code := proto.ErrNotYet
