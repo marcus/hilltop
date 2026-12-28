@@ -375,7 +375,7 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 		if err := c.passPauseOn(ch); err != nil {
 			return err
 		}
-		if err := c.answerAdded(ch); err != nil {
+		if err := c.answerAdded(ctx, ch); err != nil {
 			return err
 		}
 	}

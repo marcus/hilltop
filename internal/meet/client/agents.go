@@ -38,7 +38,7 @@ func agentID(device, name string) string {
 	return cryptokit.Hash(device + "\n" + strings.ToLower(name))[:16]
 }
 
-// Agents lists this person's agents, in the order they came. One with a profile
+// Agents lists this person's agents, those on this computer first. One with a profile
 // of its own belongs to them too, but isn't on a device of theirs that could
 // bring it anywhere, so it only shows as a member.
 func (c *Client) Agents() (out []MyAgent, err error) {
@@ -89,6 +89,12 @@ func (c *Client) myAgents(tx *sql.Tx) ([]MyAgent, error) {
 			out[i].Listening = c.heard(out[i].Name)
 		}
 	}
+	slices.SortStableFunc(out, func(a, b MyAgent) int {
+		if a.Here != b.Here {
+			return cmp.Compare(strconv.FormatBool(b.Here), strconv.FormatBool(a.Here))
+		}
+		return cmp.Or(cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), cmp.Compare(a.ID, b.ID))
+	})
 	return out, rows.Err()
 }
 
@@ -249,8 +255,9 @@ func addedAgents(tx *sql.Tx, chat string) []addedAgent {
 }
 
 // answerAdded brings the agents that live here into a chat they were added to.
-func (c *Client) answerAdded(ch *chatRow) error {
-	return c.Store.Update(func(tx *sql.Tx) error {
+func (c *Client) answerAdded(ctx context.Context, ch *chatRow) error {
+	came := false
+	err := c.Store.Update(func(tx *sql.Tx) error {
 		var mine []MyAgent
 		for _, x := range addedAgents(tx, ch.ID) {
 			if x.seat != ch.Seat || slices.ContainsFunc(ownCard(tx, ch).Agents, func(name string) bool { return strings.EqualFold(name, x.name) }) {
@@ -267,11 +274,16 @@ func (c *Client) answerAdded(ch *chatRow) error {
 					if _, err := c.seatAgent(tx, ch, a.Name, a.Icon, x.pos); err != nil {
 						return err
 					}
+					came = true
 				}
 			}
 		}
 		return nil
 	})
+	if err == nil && came && c.loadAccount() != nil {
+		c.pushVault(ctx) // so the other devices know where it lives. If not now, with the next sync.
+	}
+	return err
 }
 
 // expect puts the agents who were added, and whose computers haven't answered,
