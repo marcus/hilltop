@@ -68,7 +68,7 @@ func (c *Client) Delete(ctx context.Context, ref, as, message string) (*Message,
 		}
 		held := false // the server can't have it
 		if !e.pos.Valid {
-			tx.QueryRow(`SELECT ?3<>'' OR EXISTS (SELECT 1 FROM uploads WHERE chat=?1 AND entry=?2)`, ch.ID, id, e.failed).Scan(&held)
+			tx.QueryRow(`SELECT ?3<>'' OR EXISTS (SELECT 1 FROM uploads WHERE chat=?1 AND entry=?2 AND state='waiting')`, ch.ID, id, e.failed).Scan(&held)
 			if err := dropWaiting(tx, ch.ID, id); err != nil {
 				return nil, err
 			}

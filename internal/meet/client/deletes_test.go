@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -210,6 +211,66 @@ func TestDeletingOnesStillOnTheirWay(t *testing.T) {
 	heard("overtaken", "")
 	if p.full(chat, slow.ID) != 0 {
 		t.Error("the server keeps the slow one")
+	}
+}
+
+// The post of a message with a file is out while its writer deletes it. The
+// server may have it, so it hears of the deleting.
+func TestDeletingAMessageWithAFileOnItsWay(t *testing.T) {
+	for _, how := range []string{"its answer was lost", "it is still going"} {
+		t.Run(how, func(t *testing.T) {
+			p, robin, sam, chat := kart(t)
+			m := &Message{}
+			posting, deleted := make(chan struct{}), make(chan struct{})
+			var once sync.Once
+			undo := through(robin, func(r *http.Request, next func() (*http.Response, error)) (*http.Response, error) {
+				first := false
+				if r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/log") {
+					once.Do(func() { first = true })
+				}
+				if first && how == "it is still going" {
+					close(posting)
+					<-deleted
+				}
+				res, err := next()
+				if first && err == nil && how != "it is still going" {
+					res.Body.Close()
+					return nil, errors.New("cut off")
+				}
+				return res, err
+			})
+			defer undo()
+			file := p.file("laps.csv", []byte("1,2"))
+			if how == "it is still going" {
+				sent := make(chan struct{})
+				go func() {
+					defer close(sent)
+					robin.SendFiles(ctx, chat, "", "Our laps", "", []string{file})
+				}()
+				<-posting
+				app := p.process(robin.Store.Dir(), "")
+				app.Local = true // it can't wait for the other
+				m = &must(app.Messages(chat, 0, 1, ""))[0]
+				must(app.Delete(ctx, chat, "", m.ID))
+				close(deleted)
+				<-sent
+			} else {
+				m = must(robin.SendFiles(ctx, chat, "", "Our laps", "", []string{file}))
+				if p.full(chat, m.ID) != 1 {
+					t.Fatalf("it went: %+v", m)
+				}
+				robin.Local = true
+				must(robin.Delete(ctx, chat, "", m.ID))
+				robin.Local = false
+			}
+			syncAll(robin, sam)
+			if n := p.full(chat, m.ID) + len(p.rows(`SELECT id FROM files`)); n != 0 {
+				t.Error("the server keeps it")
+			}
+			if got := reads(sam, chat); got != "" || strings.Contains(remembers(sam, chat), "laps") {
+				t.Errorf("Sam reads %q", got)
+			}
+		})
 	}
 }
 
