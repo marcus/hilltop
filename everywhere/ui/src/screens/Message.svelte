@@ -44,7 +44,7 @@
     return m ? isMe(m) ? 'You' : m.name : r.from
   })
   /** On a phone a message is pressed to read its thread. What can be pressed in it goes first. */
-  function read(e: MouseEvent) { if (phone && !editing && !(e.target as Element).closest('a, button, .edit') && answerTo(chat, message, thread)) store.openThread(threadOf(message)) }
+  function read(e: MouseEvent) { if (phone && !editing && !(e.target as Element).closest('a, button, video, .edit') && answerTo(chat, message, thread)) store.openThread(threadOf(message)) }
   // The pointer is on it, or the keyboard is.
   let over = $state(false), on = $state(false)
 

@@ -50,17 +50,22 @@ class Page(
                 mapOf("Cross-Origin-Resource-Policy" to "same-origin", "Cache-Control" to "no-store"), bytes.inputStream())
         }
         if (path != "index.html" && path != "wails/runtime.js" && !path.startsWith("assets/")) return missing()
-        val stream = try { client.assets.open(path) } catch (_: IOException) { return missing() }
+        val asset = try { client.assets.open(path) } catch (_: IOException) { return missing() }
+        // The desktop page names its loopback player. Here the document
+        // already has an HTTPS origin, so the named players run directly.
+        val frames = players.joinToString(" ") { "https://$it" }
+        val stream = if (path == "index.html") asset.bufferedReader().use {
+            it.readText().replace("frame-src http://127.0.0.1:*", "frame-src $frames").byteInputStream()
+        } else asset
         val type = when (val ext = path.substringAfterLast('.')) {
             "js" -> "application/javascript"
             else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
         }
-        val frames = players.joinToString(" ") { "https://$it" }
         val policy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
-            "img-src 'self' data: blob:; font-src 'self'; frame-src $frames; " +
+            "img-src 'self' data: blob:; font-src 'self'; media-src https:; frame-src $frames; " +
             "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
         return WebResourceResponse(type, "UTF-8", 200, "OK",
-            mapOf("Content-Security-Policy" to policy, "X-Content-Type-Options" to "nosniff"), stream)
+            mapOf("Referrer-Policy" to "origin", "Content-Security-Policy" to policy, "X-Content-Type-Options" to "nosniff"), stream)
     }
 
     private fun missing() = WebResourceResponse("text/plain", "UTF-8", 404, "Not found", emptyMap(), null)

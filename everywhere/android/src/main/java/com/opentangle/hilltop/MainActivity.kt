@@ -28,6 +28,7 @@ import org.json.JSONObject
 
 class MainActivity : Activity() {
     private val client get() = application as Client
+    private val video = Video(this)
     private val files by lazy { Files(this, client) }
     private lateinit var web: WebView
     private var invitation = ""
@@ -57,10 +58,14 @@ class MainActivity : Activity() {
         web.setBackgroundColor(Color.TRANSPARENT)
         web.settings.apply {
             javaScriptEnabled = true
+            domStorageEnabled = true
+            // The player only enters the document after a tap.
+            mediaPlaybackRequiresUserGesture = false
             allowFileAccess = false
             allowContentAccess = false
             textZoom = 100
         }
+        web.webChromeClient = video
         web.webViewClient = Page(client, ::open) {
             gone = true
             client.page = null
@@ -210,6 +215,7 @@ class MainActivity : Activity() {
     override fun onBackPressed() = back()
 
     private fun back() {
+        if (video.leave()) return
         if (!ready || gone) {
             moveTaskToBack(true)
             return
@@ -292,6 +298,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        video.leave()
         client.page = null
         (web.parent as? ViewGroup)?.removeView(web)
         web.destroy()
