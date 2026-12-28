@@ -1,0 +1,189 @@
+import XCTest
+@testable import HilltopMeet
+
+/// Remembers what was asked, and what was written on standard input.
+private actor Recorder: CommandRunner {
+    private(set) var asked: [([String], String?)] = []
+    let answer: String
+    init(answer: String) { self.answer = answer }
+    func run(_ arguments: [String], input: String?) -> Data { asked.append((arguments, input)); return Data(answer.utf8) }
+    nonisolated func lines(_ arguments: [String]) -> AsyncStream<Data> { AsyncStream { $0.finish() } }
+}
+
+@MainActor final class QuestionTests: XCTestCase {
+    private func member(_ name: String) -> Member { Sample.room.first { $0.name == name }! }
+    private func wait(_ what: String, line: UInt = #line, until done: () -> Bool) async {
+        for _ in 0..<400 where !done() { try? await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertTrue(done(), what, line: line)
+    }
+    private func open(_ ask: Sample.Ask) async -> (ChatStore, SampleSource) {
+        let looks = ["painterly", "pixel", "flat"].map { Sample.Drawing(name: "\($0).png", url: URL(fileURLWithPath: "/dev/null"), width: 16, height: 10) }
+        let source = Sample.question(ask, looks: looks), store = ChatStore(source: source)
+        store.now = { Sample.now }
+        await store.run(); store.show("kart")
+        addTeardownBlock { @MainActor in store.stop() }
+        await wait("the chat loads") { store.messages["kart"]?.count == 2 }
+        return (store, source)
+    }
+    private func message(_ store: ChatStore) -> Message { store.messages["kart"]!.first { $0.id == "ask" }! }
+    private func question(_ store: ChatStore) -> Question { message(store).question! }
+    private func who(_ store: ChatStore, _ choice: Int) -> [String] { question(store).options[choice].who.map(\.name) }
+
+    private static let said = ##"""
+    {"id":"m1","chat":"kart","pos":3,"at":1,"kind":"message","from":{"seat":"s1","agent":"Wren","name":"Wren","label":"Wren (Sam's agent)"},"text":"**Which look?**\n\n1. Painterly\n2. Pixel",
+     "files":[{"id":"f1","name":"painterly.png","type":"image/png","size":9,"picture":true,"width":16,"height":10,"placed":true},{"id":"f2","name":"notes.txt","type":"text/plain","size":9}],
+     "question":{"title":"Which look?","body":"See ![all](file:f1).","choices":[{"text":"**Painterly**","about":"A week","file":"f1","suggested":true,"by":[{"seat":"s2","name":"Robin","label":"Robin"}]},{"text":"Pixel"}],"several":true,
+      "for":[{"seat":"s1","name":"Sam","label":"Sam","mine":true},{"seat":"s2","name":"Robin","label":"Robin"}],"asked":2,"answered":1,"otherwise":"I start on Painterly.",
+      "answers":[{"from":{"seat":"s2","name":"Robin","label":"Robin"},"choices":[0],"text":"Bold shapes","at":2}],"waiting":true,"pending":true,"can_close":true}}
+    """##
+
+    func testReadingWhatTheCommandSays() throws {
+        let m: Message = try CommandSource.read(Data(Self.said.utf8)), q = try XCTUnwrap(m.printable.question)
+        XCTAssertEqual(q.options.map(\.name), ["Painterly", "Pixel"]); XCTAssertEqual(q.options[0].who.map(\.name), ["Robin"])
+        XCTAssertEqual(q.whom?.map(\.name), ["Sam", "Robin"]); XCTAssertEqual(q.answers?.first?.choices, [0]); XCTAssertNil(q.mine)
+        XCTAssertEqual([q.takesSeveral, q.waiting, q.pending, q.canClose, q.isOpen], [true, true, true, true, true])
+        XCTAssertEqual(m.files?.map { $0.placed == true }, [true, false]); XCTAssertEqual(m.gist, "Which look?")
+        let closed: Question = try CommandSource.read(Data(#"{"title":"Now?","asked":1,"answered":0,"closed":{"by":{"seat":"s1","agent":"Wren","name":"Wren","label":"Wren"},"text":"Not needed","at":5}}"#.utf8))
+        XCTAssertFalse(closed.isOpen); XCTAssertEqual(closed.ending, "**Closed.** Not needed")
+        let chat: Chat = try CommandSource.read(Data(#"{"id":"kart","title":"Tiny Kart","state":"active","members":[],"unread":0,"pending":0,"head":3,"asks":{"message":"m1","title":"Which look?","from":{"seat":"s1","agent":"Wren","name":"Wren","label":"Wren"},"count":1}}"#.utf8))
+        XCTAssertEqual(chat.line, "Asks you: Which look?")
+    }
+
+    func testTheCommandIsAsked() async throws {
+        let runner = Recorder(answer: Self.said), source = CommandSource(runner: runner)
+        _ = try await source.answer(question: "m1", in: "kart", with: .init(choices: [0, 2], text: "Both, --please"))
+        _ = try await source.answer(question: "m1", in: "kart", with: .init(choices: [1]))
+        _ = try await source.answer(question: "m1", in: "kart", with: .init(text: "Neither"))
+        _ = try await source.answer(question: "m1", in: "kart", with: .init())
+        _ = try await source.answer(question: "m1", in: "kart", with: .init(pass: true))
+        _ = try await source.close(question: "m1", in: "kart", with: .init())
+        let asked = await runner.asked, head = ["--json", "answer", "kart", "m1", "--local"]
+        XCTAssertEqual(asked.map(\.0), [head + ["--choice", "1", "--choice", "3", "-"], head + ["--choice", "2"], head + ["-"], head + ["--take-back"], head + ["--pass"], ["--json", "close", "kart", "m1", "--local"]])
+        XCTAssertEqual(asked.map(\.1), ["Both, --please", nil, "Neither", nil, nil, nil])
+    }
+
+    func testAPressAnswersAndPressingItAgainTakesItBack() async throws {
+        let (store, _) = await open(.asked)
+        XCTAssertNotNil(store.selected?.asks)
+        store.choose(1, on: message(store))
+        XCTAssertEqual(store.marks(on: message(store)), [1], "at once"); XCTAssertEqual(who(store, 1), ["Sam"])
+        await wait("nothing waits in the list") { store.selected?.asks == nil }
+        store.choose(0, on: message(store)); await store.reacting?.value
+        await wait("another instead") { self.who(store, 0) == ["Sam"] && self.who(store, 1) == [] && self.question(store).answered == 1 }
+        store.choose(0, on: message(store)); await store.reacting?.value
+        await wait("taken back") { self.question(store).mine == nil && self.question(store).waiting == true }
+        await wait("it asks again") { store.selected?.asks?.title == "Which look for the start screen?" }
+    }
+
+    /// An answer is sent whole each time.
+    func testTheNoteAndTheChoiceGoTogether() async throws {
+        let (store, source) = await open(.asked)
+        store.write(on: message(store)); store.write("  With bolder shapes \n", on: message(store))
+        store.choose(0, on: message(store)); await store.reacting?.value
+        XCTAssertEqual(question(store).mine?.choices, [0]); XCTAssertEqual(question(store).mine?.words, "With bolder shapes"); XCTAssertTrue(store.keep.answering.isEmpty)
+        store.choose(2, on: message(store)); await store.reacting?.value
+        XCTAssertEqual(question(store).mine?.choices, [2]); XCTAssertEqual(question(store).mine?.words, "With bolder shapes", "another choice keeps the note")
+        store.write(on: message(store)); XCTAssertEqual(store.keep.answering["ask"]?.text, "With bolder shapes")
+        store.write("Just the sun", on: message(store)); store.sendAnswer(to: message(store)); await store.reacting?.value
+        // News of the answer before it can still come in.
+        await wait("another note keeps the choice") { self.question(store).mine?.choices == [2] && self.question(store).mine?.words == "Just the sun" }
+        store.choose(2, on: message(store)); await store.reacting?.value
+        let after = try await source.messages("kart", thread: nil, before: nil, limit: 50).last?.question
+        XCTAssertNil(after?.mine); XCTAssertEqual(store.keep.answering["ask"]?.text, "Just the sun", "the words wait for the next choice")
+        store.pass(message(store)); await store.reacting?.value
+        await wait("you passed") { self.question(store).mine?.pass == true && self.question(store).waiting == nil }
+    }
+
+    func testSeveralAreMarkedAndThenSent() async throws {
+        let (store, _) = await open(.several)
+        store.choose(2, on: message(store)); store.choose(0, on: message(store))
+        XCTAssertEqual(store.marks(on: message(store)), [0, 2]); XCTAssertNil(question(store).mine, "marking sends nothing"); XCTAssertTrue(store.hasAnswer(to: message(store)))
+        store.choose(2, on: message(store)); store.choose(0, on: message(store)); XCTAssertFalse(store.hasAnswer(to: message(store)))
+        store.choose(1, on: message(store)); store.sendAnswer(to: message(store)); await store.reacting?.value
+        XCTAssertEqual(question(store).mine?.choices, [1]); XCTAssertFalse(store.hasAnswer(to: message(store)))
+        store.choose(1, on: message(store)); XCTAssertTrue(store.hasAnswer(to: message(store))); store.sendAnswer(to: message(store)); await store.reacting?.value
+        await wait("with none left it is taken back") { self.question(store).mine == nil }
+    }
+
+    func testAnAnswerThatCouldntBeSaidIsNotShown() async throws {
+        let (store, source) = await open(.answered), before = question(store)
+        await source.fail(with: ChatProblem(code: "failed", message: "That didn’t work."))
+        store.write(on: message(store)); store.write("Hm", on: message(store)); store.choose(1, on: message(store))
+        XCTAssertEqual(store.marks(on: message(store)), [1]); await store.reacting?.value
+        XCTAssertEqual(question(store), before); XCTAssertEqual(store.keep.answering["ask"]?.text, "Hm", "the words are still there"); XCTAssertEqual(store.problem, "That didn’t work.")
+    }
+
+    /// Someone else's answer that arrives while yours is on its way doesn't take yours off the card.
+    func testNewsWhileYoursIsOnItsWay() async throws {
+        let (store, source) = await open(.asked), without = message(store)
+        await source.hold(true)
+        store.choose(0, on: without)
+        var news = without; news.question = without.question!.with(.init(choices: [1]), from: Author(member("Robin")), at: 5)
+        await store.apply(.reacted(news))
+        XCTAssertEqual(who(store, 0), ["Sam"]); XCTAssertEqual(who(store, 1), ["Robin"]); XCTAssertEqual(question(store).answered, 2)
+        await source.hold(false); await store.reacting?.value
+        await wait("it stays") { self.who(store, 0) == ["Sam"] }
+    }
+
+    func testClosing() async throws {
+        let (store, source) = await open(.several), chat = try XCTUnwrap(store.selected)
+        XCTAssertTrue(message(store).canPass(in: chat)); XCTAssertFalse(message(store).canEdit(in: chat))
+        store.write(on: message(store)); store.write("Wait for me", on: message(store))
+        try await source.close(question: "ask", in: "kart", with: .init(choices: [0], text: "It is ready."), as: Author(member("Wren")))
+        await wait("it is closed") { !self.question(store).isOpen }
+        XCTAssertEqual(question(store).ending, "**Went with Harbor.** It is ready.")
+        XCTAssertEqual(store.keep.drafts[ChatStore.place("kart", "ask")], "Wait for me", "your words are in its thread, not lost"); XCTAssertNil(store.keep.answering["ask"])
+        store.choose(1, on: message(store)); XCTAssertNil(question(store).mine); XCTAssertFalse(message(store).canPass(in: chat)); XCTAssertNil(store.selected?.asks)
+    }
+
+    func testWhatYouHaveWrittenIsKept() throws {
+        var keep = Keepsake(); keep.answering["ask"] = Answering(chat: "kart", choices: [1], text: "Half a thou")
+        let back = try JSONDecoder().decode(Keepsake.self, from: JSONEncoder().encode(keep))
+        XCTAssertEqual(back.answering["ask"], keep.answering["ask"])
+        XCTAssertTrue(try JSONDecoder().decode(Keepsake.self, from: Data(#"{"drafts":{}}"#.utf8)).answering.isEmpty)
+    }
+
+    func testThePicturesOfTheChoicesAreNeighbours() async throws {
+        let (store, _) = await open(.asked), m = message(store)
+        store.view(m.files![1], of: m, among: true)
+        XCTAssertEqual(store.gallery.map(\.file.id), ["painterly", "pixel", "flat"]); XCTAssertEqual(store.choice(with: store.viewed!.file, of: m), 1)
+        store.viewNext(1); XCTAssertEqual(store.viewed?.file.id, "flat"); store.viewNext(1); XCTAssertEqual(store.viewed?.file.id, "flat"); XCTAssertEqual(store.viewing?.among, true)
+        XCTAssertEqual(m.place(of: 0, among: 3, at: 0), "1 of 3 · Wren suggests this")
+    }
+
+    func testWordsAndPicturesInTheOrderTheyAreWritten() {
+        func files(_ all: (String, String)...) -> QuestionPart { .files(all.map { .init(file: $0.0, words: $0.1) }) }
+        XCTAssertEqual(QuestionPart.parts(of: "Two:\n\n![Before](file:a)\n![After](file:b)\n\nWell?"), [.words("Two:"), files(("a", "Before"), ("b", "After")), .words("Well?")])
+        XCTAssertEqual(QuestionPart.parts(of: "One\n\nTwo"), [.words("One\n\nTwo")])
+        XCTAssertEqual(QuestionPart.parts(of: "See ![the menu](file:a) here"), [.words("See the menu here"), files(("a", ""))])
+        XCTAssertEqual(QuestionPart.parts(of: "```\n![no](file:a)\n```"), [.words("```\n![no](file:a)\n```")], "code stays code")
+        XCTAssertEqual(QuestionPart.parts(of: "![](https://example.org/x.png)"), [.words("![](https://example.org/x.png)")], "nothing is fetched")
+    }
+
+    func testTheFootSaysWhoIsAskedAndThenHowManyAnswered() async {
+        let (store, source) = await open(.asked)
+        XCTAssertEqual(question(store).foot, "For **you**, **Robin**, and **Finch**. If nobody answers: I start on Painterly.")
+        _ = try? await source.answer(question: "ask", in: "kart", with: .init(choices: [1]), as: member("Robin"))
+        await wait("Robin's") { self.question(store).answered == 1 }
+        XCTAssertFalse(question(store).foot.contains("If nobody")); XCTAssertTrue(question(store).foot.contains("1 of 3 answered"))
+        // With one person there is nothing to count.
+        var one = question(store); one.asked = 1; one.whom = [one.whom![0]]; one.mine = one.answers![0]
+        XCTAssertNil(one.tally)
+    }
+
+    func testNotifications() throws {
+        let ask: Message = try CommandSource.read(Data(Self.said.utf8))
+        let alone = Notice("kart", Wake(title: "Tiny Kart", reason: "message", messages: [ask]))
+        XCTAssertEqual(alone?.title, "Wren asks in Tiny Kart"); XCTAssertEqual(alone?.text, "Which look?")
+        let two = Notice("kart", Wake(title: "Tiny Kart", reason: "message", messages: [ask, Message(id: "m2", chat: "kart", pos: 4, at: 2, kind: "message", from: ask.from, text: "And hi")]))
+        XCTAssertEqual(two?.title, "Tiny Kart"); XCTAssertEqual(two?.text, "Wren asks: Which look?\nWren: And hi")
+    }
+
+    /// A folded group still shows the chat that asks.
+    func testAFoldedGroupShowsWhoAsks() async {
+        let store = ChatStore(source: Sample.groups()); await store.load(); store.show("presets")
+        store.keep.folded = ["g-kart"]
+        func shows() -> Bool { store.lines.contains { $0.chat?.id == "menu" } }
+        XCTAssertFalse(shows()); await store.ask("Which look?", in: "menu"); XCTAssertTrue(shows())
+    }
+}

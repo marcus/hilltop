@@ -42,11 +42,13 @@ import XCTest
     }
     private func stopServer() { server?.terminate(); server?.waitUntilExit(); server = nil }
 
-    @discardableResult private func run(_ who: String, _ arguments: [String]) throws -> Data {
+    @discardableResult private func run(_ who: String, _ arguments: [String], input: String? = nil) throws -> Data {
         let p = Process(), out = Pipe()
         p.executableURL = helper; p.arguments = ["--profile", folder.appendingPathComponent(who).path, "--json"] + arguments
-        p.standardOutput = out; p.standardInput = FileHandle.nullDevice
+        let words = Pipe()
+        p.standardOutput = out; p.standardInput = input == nil ? FileHandle.nullDevice : words
         try p.run()
+        if let input { words.fileHandleForWriting.write(Data(input.utf8)); try words.fileHandleForWriting.close() }
         let data = out.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
         XCTAssertEqual(p.terminationStatus, 0, "\(arguments): \(String(decoding: data, as: UTF8.self))")
@@ -106,6 +108,60 @@ import XCTest
         await sam.leave()
         settled = await sam.send(answer(told.shown[0], "Too late")); XCTAssertTrue(settled)
         XCTAssertEqual(told.notSent, ["You left this chat."]); XCTAssertEqual(sam.keep.drafts[chat], "Too late")
+    }
+
+    /// An agent asks with pictures, two people answer, one without a server, and the agent closes it.
+    func testAQuestion() async throws {
+        let robin = try await person("Robin"), sam = try await person("Sam"), told = Told()
+        defer { robin.stop(); sam.stop() }
+        await robin.start()
+        let chat = try XCTUnwrap(robin.selection), made = await robin.makeLink(sharingEverything: true)
+        await sam.open(link: try XCTUnwrap(made?.url)); await sam.join()
+        sam.notifier = told
+        try run("Robin", ["bring", chat, "--agent", "Wren"])
+        try await Task.sleep(for: .seconds(1))
+        let art = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 320, pixelsHigh: 200, bitsPerSample: 8, samplesPerPixel: 3, hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        let picture = folder.appendingPathComponent("painterly.png"); try art.representation(using: .png, properties: [:])!.write(to: picture)
+        let asked = """
+        # Which look for the start screen?
+        All three run at `60 fps`.
+
+        - [ ] Painterly ![](\(picture.path)) (suggested)
+          About a week more.
+        - [ ] Pixel
+
+        If nobody answers: I start on Painterly.
+        """
+        try run("Robin", ["ask", chat, "-", "--as", "Wren"], input: asked)
+        func question(_ store: ChatStore) -> Question? { talk(store).last { $0.question != nil }?.question }
+        func message(_ store: ChatStore) -> Message { talk(store).last { $0.question != nil }! }
+        func who(_ store: ChatStore, _ i: Int) -> [String] { question(store)?.options[i].who.map { $0.isMe ? "You" : $0.name } ?? [] }
+        await wait("Sam is asked") { question(sam)?.waiting == true && sam.selected?.asks?.title == "Which look for the start screen?" }
+        XCTAssertEqual(question(sam)?.options.map(\.name), ["Painterly", "Pixel"]); XCTAssertEqual(question(sam)?.otherwise, "I start on Painterly.")
+        XCTAssertEqual(sam.choices(of: message(sam).id).map(\.file.name), ["painterly.png"]); XCTAssertEqual(message(sam).files?.first?.placed, true)
+        await wait("and notified") { told.shown.last?.text == "Which look for the start screen?" }
+        XCTAssertEqual(told.shown.last?.title.hasPrefix("Wren asks in "), true)
+
+        sam.choose(0, on: message(sam)); XCTAssertEqual(who(sam, 0), ["You"])
+        await wait("Robin sees it") { who(robin, 0) == ["Sam"] && question(robin)?.answered == 1 }
+        await wait("the list no longer asks Sam") { sam.selected?.asks == nil && question(sam)?.pending != true }
+        XCTAssertNotNil(robin.selected?.asks)
+        robin.write(on: message(robin)); robin.write("But keep the *sun*", on: message(robin)); robin.choose(1, on: message(robin))
+        await wait("Sam sees Robin's note") { question(sam)?.answers?.last?.words == "But keep the *sun*" && who(sam, 1) == ["Robin"] && question(sam)?.answered == 2 }
+
+        // Without a server it shows and waits, and goes by itself.
+        let port = address.split(separator: ":").last.map(String.init)!
+        stopServer()
+        sam.write(on: message(sam)); sam.write("Bolder", on: message(sam)); sam.sendAnswer(to: message(sam))
+        await wait("it waits") { question(sam)?.pending == true && question(sam)?.mine?.words == "Bolder" }
+        XCTAssertNil(sam.problem)
+        try startServer(port: port)
+        await wait("it goes later", seconds: 60) { question(sam)?.pending != true && question(robin)?.answers?.contains { $0.words == "Bolder" && $0.choices == [0] } == true }
+
+        XCTAssertTrue(message(robin).canClose(in: robin.selected!)); XCTAssertFalse(message(sam).canClose(in: sam.selected!))
+        try run("Robin", ["close", chat, message(robin).id, "--choice", "1", "--as", "Wren", "-"], input: "Bold shapes it is.")
+        await wait("both see how it ended") { [robin, sam].allSatisfy { question($0)?.ending == "**Went with Painterly.** Bold shapes it is." } }
+        sam.choose(1, on: message(sam)); XCTAssertEqual(who(sam, 1), ["Robin"])
     }
 
     /// Through the same steps as the app: wait in the message box, send, show, open, lose the server, fail and try again.
