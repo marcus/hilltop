@@ -40,7 +40,7 @@ test('the foot says whom it is for, and then how many answered', () => {
   assert.equal(footOf(look({ answered: 1, answers, several: true })).before, 'Choose as many as you like · 1 of 2 answered')
   assert.equal(footOf(look({ answered: 1, answers, mine: { from: sam, pass: true, at: 0 } })).before, 'You passed · 1 of 2 answered')
   assert.equal(footOf(look({ asked: 1, answered: 1, mine: { from: sam, choices: [0], at: 0 } })).before, '')
-  assert.deepEqual(footOf(look({ for: undefined })).names, ['everyone'])
+  assert.equal(footOf(look({ for: undefined })).before, 'For everyone')
   const text = (names: string[]) => namesIn(names).map(n => n.name + n.between).join('')
   assert.equal(text(['you', 'Robin', 'Finch']), 'you, Robin and Finch')
   assert.equal(text(['a', 'b', 'c', 'd', 'e', 'f', 'g']), 'a, b, c, d and 3 others')
@@ -52,6 +52,7 @@ test('how it ended', () => {
 test('pictures stay among the words, and none is lost in a list or a table', () => {
   const kinds = (s: string) => piecesOf(s).map(p => p.block?.kind ?? p.placed!.map(x => x.id).join())
   assert.deepEqual(kinds('See ![before](file:a) ![after](file:b) and\nthen.'), ['paragraph', 'a,b', 'paragraph'])
+  assert.deepEqual(kinds('It is in ![one lap](file:a).'), ['paragraph', 'a'])
   assert.deepEqual(kinds('1. One ![](file:a)\n2. Two\n\n![](file:b)'), ['list', 'a', 'list', 'b'])
   assert.deepEqual(kinds('| A |\n|---|\n| ![x](file:a) |'), ['table', 'a'])
   assert.deepEqual(kinds('```\n![x](file:a)\n```'), ['code'])

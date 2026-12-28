@@ -35,7 +35,8 @@ export function piecesOf(text: string): Piece[] {
     if (block.kind !== 'paragraph') { const t = taken(block.text); return [...(t.rest ? [{ at, block: { ...block, text: t.rest } }] : []), ...show(t.placed)] }
     const out: Piece[] = []
     let from = 0, together: Placed[] = []
-    const words = (s: string) => { if (!s.trim()) return; out.push(...show(together), { at, block: { kind: 'paragraph', text: s.trim() } }); together = [] }
+    // A picture at the end of a sentence leaves its full stop behind.
+    const words = (s: string) => { if (!/[^\s.,;:!?)]/.test(s)) return; out.push(...show(together), { at, block: { kind: 'paragraph', text: s.trim() } }); together = [] }
     for (const m of block.text.matchAll(pictureIn)) { words(block.text.slice(from, m.index)); together.push({ id: m[2]!, words: said(m[1]!) }); from = m.index + m[0].length }
     words(block.text.slice(from))
     return [...out, ...show(together)]
@@ -52,10 +53,10 @@ export function footOf(q: Question): { before: string; names: string[]; after: s
   if (q.mine || !q.waiting && !none) return line(q.mine?.pass ? 'You passed' : '', count)
   const many = q.several ? 'Choose as many as you like' : ''
   if (many && !none && count) return line(many, count)
-  const all = [...(q.for ?? [])].sort((a, b) => Number(isMe(b)) - Number(isMe(a))).map(nameOf), names = all.length ? all : q.waiting && q.asked === 1 ? ['you'] : ['everyone']
+  const all = [...(q.for ?? [])].sort((a, b) => Number(isMe(b)) - Number(isMe(a))).map(nameOf), names = all.length ? all : q.waiting && q.asked === 1 ? ['you'] : []
   // What happens if nobody answers is no longer a question once someone has.
   const otherwise = none ? q.otherwise : undefined
-  return { before: `${many ? many + '. ' : ''}For `, names, after: otherwise ? '. ' : '', otherwise }
+  return { before: `${many ? many + '. ' : ''}For ${names.length ? '' : 'everyone'}`, names, after: otherwise ? '. ' : '', otherwise }
 }
 /** Names in a sentence, a few of them and how many more. */
 export function namesIn(names: string[], most = 4): { name?: string; between: string }[] {

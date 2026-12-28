@@ -74,7 +74,7 @@
         <div class={['choice', { on, pic, can }]} onmousedown={e => { if (!(e.target as Element).closest('a, .shot, .file')) stays(e) }} onclick={e => { if (!(e.target as Element).closest('a, .shot, .file, .block')) press(i) }}>
           <button class="press" role={many ? 'checkbox' : undefined} aria-checked={many ? on : undefined} aria-pressed={many ? undefined : on} aria-disabled={!can} aria-label={spoken(o, i)}></button>
           {#if pic}<div class="shot" style:--shape={shape}><Picture file={pic} {message} {thread} words={said(o.text)} choice={i} /></div>{/if}
-          {#if !pic || many && !q.closed}<span class={['mark', { many }]} aria-hidden="true">{#if q.closed ? on : on && many}<Glyph name="check" size={14} />{/if}</span>{/if}
+          {#if q.closed ? marks.length && !pic : !pic || many}<span class={['mark', { many }]} aria-hidden="true">{#if q.closed ? on : on && many}<Glyph name="check" size={14} />{/if}</span>{/if}
           <div class="says">
             <b class="name"><Words text={o.text} {names} />{#if pic && q.closed && on}<Glyph name="check" size={14} />{/if}</b>
             {#if o.about}<div class="about"><Blocks id="{message.id}/about/{i}" text={o.about} {names} {opening} /></div>{/if}
@@ -155,6 +155,14 @@
     .pic .name { grid-area: 2 / 2; padding: 0 4px 0 12px; } .pic .about { grid-column: 1 / -1; padding: 0 12px; } .pic > .by { grid-area: 2 / 3; align-self: start; height: 1.35em; padding-right: 10px; }
   }
   .name, .about { position: relative; }
+  /* Without it, the icons share the line of the name, so that what is about it has the whole width. */
+  @container question not (min-width: 36em) {
+    .choice { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-rows: 1fr repeat(4, auto) 1fr; gap: 0; } .says { display: contents; line-height: 1.35; }
+    .shot, .mark { grid-row: 1 / -1; align-self: center; margin-right: 12px; } .shot { grid-column: 1; } .mark { grid-column: 2; }
+    .name { grid-area: 2 / 3; } .by { grid-area: 2 / 4; align-self: start; height: 1.35em; margin-left: 8px; } .about, .file { grid-column: 3 / -1; margin-top: 1px; } .file { margin-top: 6px; }
+    .name + * { grid-row: 3; } .name + * + * { grid-row: 4; } .name + * + * + * { grid-row: 5; }
+    .shot { width: 84px; } .by { min-width: calc(24px + (var(--room) - 1) * 12px); } .by img + img { margin-left: -12px; }
+  }
 
   /* Closed: what was chosen keeps its weight, and the others step back. Their words can still be read. */
   .closed {
@@ -165,16 +173,15 @@
 
   .writing { padding: 8px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; border-radius: var(--block); background: var(--page); box-shadow: inset 0 0 0 1px var(--divider); cursor: text; } .writing:focus-within { box-shadow: inset 0 0 0 1px var(--outline); }
   /* As high with a button as without, so that one can come and go. */
-  .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; min-height: 28px; font-size: var(--t-second); color: var(--secondary); line-height: 1.4; }
-  .foot p { flex: 1 1 16em; min-width: 0; overflow-wrap: anywhere; } .foot b { font-weight: 600; color: var(--ink); } .slow { animation: come var(--quick) ease-out; }
+  .foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; min-height: 28px; font-size: var(--t-second); color: var(--secondary); line-height: 1.4; }
+  .foot p { flex: 1 1 16em; min-width: 0; padding: 5px 0; overflow-wrap: anywhere; } .foot b { font-weight: 600; color: var(--ink); } .slow { animation: come var(--quick) ease-out; }
   .do { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: var(--t-control); } .do .act { min-height: 28px; padding: 3px 14px; } .do .link { min-height: 28px; }
   .ended { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; font-size: var(--t-second); color: var(--secondary); line-height: 1.4; padding-bottom: 4px; --code: var(--page); } .ended b { font-weight: 600; color: var(--ink); } .ended p:empty { display: none; }
 
   :global(.phone) {
     .question { padding: 14px 12px 8px; } .choice { min-height: 52px; } .writing { padding: 11px 12px; }
     .writing > :global(.bar) { margin: 0 -12px -6px; } .writing:not(:focus-within) > :global(.bar) { display: none; }
-    .by { min-width: calc(26px + (var(--room) - 1) * 18px); } .by img { width: 26px; height: 26px; }
-    .foot { min-height: 48px; } .foot p { padding: 4px 0; } .do { margin-left: 0; } .do :is(.act, .link) { min-height: 48px; } .do .act { padding: 8px 20px; }
+    .foot { min-height: 48px; } .foot p { flex-basis: auto; padding: 4px 0; } .do { margin-left: 0; } .do :is(.act, .link) { min-height: 48px; } .do .act { padding: 8px 20px; }
     .mark { width: 22px; height: 22px; } .on .mark:not(.many)::before { width: 9px; height: 9px; }
   }
 </style>

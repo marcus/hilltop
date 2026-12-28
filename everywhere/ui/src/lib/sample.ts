@@ -224,6 +224,11 @@ export function runSample(args: string[], input = ''): unknown {
       if (!deleted) throw new SampleError('no_message', 'No message here has that ID.')
       return clone(deleted)
     }
+    case 'read': case 'unread': {
+      const c = chat(pos[0]!)!
+      if (!flags.thread) { c.unread = 0; c.marked_unread = cmd === 'unread' || undefined }
+      return clone(c)
+    }
     case 'answer': case 'close': {
       const lists = Object.entries(s.messages).filter(([k]) => k === pos[0] || k.startsWith(pos[0] + '/')).map(([, l]) => l), m = lists.flat().find(m => m.id === pos[1]), q = m?.question
       if (!m || !q) throw new SampleError('no_question', 'That message is not a question.')
