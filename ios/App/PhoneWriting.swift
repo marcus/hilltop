@@ -19,6 +19,8 @@ final class WritingView: UITextView, UITextViewDelegate {
     /// The words changed, or the insertion point moved.
     var onChange: () -> Void = {}
     var onSend: () -> Void = {}, onFocus: (Bool) -> Void = { _ in }
+    /// ↑ and Esc on a keyboard that is attached. ↑ returns true if it was used.
+    var onUp: () -> Bool = { false }, onCancel: () -> Void = {}
     /// Asks for an address, starting from the one already there.
     var onLink: () -> Void = {}
     /// Files and pictures are offered first. Returns true if there were any.
@@ -205,6 +207,10 @@ final class WritingView: UITextView, UITextViewDelegate {
     @objc private func tab(_ key: UIKeyCommand) { edit { _ = $0.indent(key.modifierFlags.contains(.shift) ? -1 : 1) } }
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         let key = presses.lazy.compactMap(\.key).first { $0.keyCode == .keyboardReturnOrEnter }
+        if !isComposing, let other = presses.lazy.compactMap(\.key).first, other.modifierFlags.isDisjoint(with: [.shift, .alternate, .command, .control]) {
+            if other.keyCode == .keyboardUpArrow, onUp() { return }
+            if other.keyCode == .keyboardEscape { return onCancel() }
+        }
         // Return sends. In code it makes a new line, and ⌘Return sends from anywhere.
         guard let key, !isComposing, key.modifierFlags.contains(.command) || (key.modifierFlags.isDisjoint(with: [.shift, .alternate]) && !written.isInCode) else { return super.pressesBegan(presses, with: event) }
         onSend()

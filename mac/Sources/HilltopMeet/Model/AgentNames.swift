@@ -1,0 +1,73 @@
+import Foundation
+
+/// Where agents wait for their name, the one you're about to answer in a thread has it in the message box already.
+/// You can see it and take it out, and then it stays out until you've sent something there.
+extension ChatStore {
+    /// Nothing is there to send. The name alone isn't, as long as it is the one that was put there.
+    func isBlank(in place: String) -> Bool {
+        let words = (keep.drafts[place] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return (words.isEmpty || words == keep.named[place]) && waiting(in: place).isEmpty && (files.adding[place] ?? 0) == 0
+    }
+    private func isUntouched(in place: String) -> Bool { keep.named[place].map { !$0.isEmpty && keep.drafts[place] == $0 + " " } ?? false }
+
+    /// What someone types. The name goes whole when they begin to delete it.
+    func write(_ words: String, in place: String) {
+        keep.drafts[place] = words.isEmpty || isUntouched(in: place) && words == keep.named[place] ? nil : words
+    }
+
+    /// One that was put there earlier and left alone makes way for whoever spoke last.
+    func forgetName(in place: String) { if isUntouched(in: place) { keep.drafts[place] = nil; keep.named[place] = nil } }
+
+    /// Only in an empty box, and only once for each answer.
+    func putName(in place: String, answering: Author? = nil) {
+        guard place == openPlace, let chat = selected, chat.isActive, chat.agentsPaused == true, keep.named[place] == nil, keep.drafts[place] == nil, isBlank(in: place),
+              let who = answering ?? lastToSpeak(in: place), who.agent != nil, let agent = chat.members.first(where: { $0.id == who.id }) else { return }
+        keep.named[place] = "@" + agent.name
+        keep.drafts[place] = "@" + agent.name + " "
+    }
+    private func lastToSpeak(in place: String) -> Author? {
+        guard let said = messages[place], let first = said.first else { return nil }
+        // Until the replies are here, the first message knows who wrote them.
+        return said.dropFirst().last { $0.isTalk && $0.from?.isMe != true }?.from ?? first.replies?.from.first { !$0.isMe } ?? (first.from?.isMe == true ? nil : first.from)
+    }
+
+    /// An agent you had named has answered in the open thread, so what you say next is probably for it too.
+    func answeredInThread(_ m: Message) {
+        let place = Self.place(m.chat, m.threadID)
+        guard m.isTalk, let from = m.from, from.agent != nil, messages[place]?.last(where: { $0.isTalk && $0.from?.isMe == true })?.names(from.id) == true else { return }
+        putName(in: place, answering: from)
+    }
+}
+
+extension Message {
+    func names(_ member: Member.ID) -> Bool { mentions?.contains { $0.id == member } == true }
+}
+
+/// Your newest message that an agent it names has shown no sign of seeing, a minute on.
+struct Overlooked: Equatable, Sendable {
+    let message: Message.ID, words: String
+}
+extension Chat {
+    static let patience: TimeInterval = 60
+
+    func overlooked(in talk: [Message], at now: Date) -> Overlooked? {
+        // Without a connection, nobody here can tell.
+        guard isActive, offline != true else { return nil }
+        for (i, m) in talk.enumerated().reversed() where isWaiting(m) && now.timeIntervalSince(m.date) >= Self.patience {
+            let left = members.filter { agent in agent.kind == .agent && m.names(agent.id) && !hasSeen(agent, m, talk[(i + 1)...]) }.map(\.name)
+            if !left.isEmpty { return Overlooked(message: m.id, words: "\(left.formatted(.list(type: .and))) \(left.count == 1 ? "hasn’t" : "haven’t") seen this yet") }
+        }
+        return nil
+    }
+    /// When to look again. No event comes then.
+    func looksAgain(in talk: [Message], at now: Date) -> Date? {
+        guard isActive else { return nil }
+        return talk.lazy.filter { isWaiting($0) }.map { $0.date.addingTimeInterval(Self.patience) }.filter { $0 > now }.min()
+    }
+    private func isWaiting(_ m: Message) -> Bool { m.isTalk && m.pos != nil && m.from?.isMe == true && m.mentions?.contains { $0.agent != nil } == true }
+    private func hasSeen(_ agent: Member, _ m: Message, _ after: ArraySlice<Message>) -> Bool {
+        seenBy(for: m)?.contains { $0.id == agent.id } == true || after.contains { $0.from?.id == agent.id }
+            || m.replies?.from.contains { $0.id == agent.id } == true || m.reactions?.contains { $0.by.contains { $0.id == agent.id } } == true
+            || agent.replying?.contains { $0.isAnswered(by: m) } == true
+    }
+}

@@ -23,7 +23,7 @@ extension SampleSource {
         if isDirect, let there = list.first(where: { $0.group == group.id && $0.isDirect && $0.isActive && $0.members.contains { $0.seat == people[0].seat } }) { return there }
         let name = title.isEmpty ? people.map(\.name).formatted(.list(type: .and)) : title
         var chat = Chat(id: id("c"), title: name, automaticTitle: title.isEmpty ? true : nil, state: "active", members: ([me] + people).map { fresh($0) }, unread: 0, pending: 0, head: 0, lastAt: now().milliseconds)
-        chat.group = group.id; chat.listed = open ? true : nil; chat.direct = isDirect ? true : nil
+        chat.group = group.id; chat.listed = open ? true : nil; chat.direct = isDirect ? true : nil; chat.agentsPaused = true
         list.append(chat)
         let i = list.count - 1
         _ = post(i, kind: "joined", from: nil, text: "\(me.name) started the chat")
@@ -91,9 +91,9 @@ extension Sample {
     private typealias Said = (who: String, text: String, at: Date)
 
     private static let kartPeople = joined([("Sam", nil), ("Wren", "Sam"), ("Robin", nil), ("Finch", "Robin"), ("Lee", nil), ("Kit", nil)])
-    private static let robotPeople = joined([("Juniper", nil), ("Pip", "Juniper"), ("Sam", nil)])
+    private static let synthPeople = joined([("Juniper", nil), ("Pip", "Juniper"), ("Sam", nil)])
     static let kartGroup = ChatGroup(id: "g-kart", title: "Tiny Kart", state: "active", members: kartPeople, general: "kart")
-    static let robotGroup = ChatGroup(id: "g-robot", title: "Robot Club", state: "active", members: robotPeople, general: "robot")
+    static let synthGroup = ChatGroup(id: "g-synth", title: "Pocket Synth", state: "active", members: synthPeople, general: "synth")
 
     /// A chat in a group, and what was said in it. Everyone in the group is in it when it names nobody.
     private static func chat(_ id: Chat.ID, _ title: String, in group: ChatGroup, _ names: [String] = [], open: Bool = true, direct: Bool = false, unread: Int = 0, said: [Said]) -> (Chat, [Message]) {
@@ -103,7 +103,7 @@ extension Sample {
         var chat = Chat(id: id, title: title, automaticTitle: direct ? true : nil, state: "active", members: group.members.filter { names.isEmpty || names.contains($0.name) },
                         last: talk.last, unread: unread, pending: 0, head: Int64(talk.count), lastAt: talk.last?.at)
         for k in chat.members.indices { chat.members[k].readTo = chat.head - Int64(unread) }
-        chat.group = group.id; chat.listed = open ? true : nil; chat.direct = direct ? true : nil
+        chat.group = group.id; chat.listed = open ? true : nil; chat.direct = direct ? true : nil; chat.agentsPaused = true
         return (chat, talk)
     }
 
@@ -116,7 +116,7 @@ extension Sample {
             return m
         } + [started]
         var general = Chat(id: "kart", title: "General", state: "active", members: kartPeople, last: talk.last(where: \.isTalk), unread: 0, pending: 0, head: 9, lastAt: started.at)
-        general.group = kartGroup.id; general.listed = true
+        general.group = kartGroup.id; general.listed = true; general.agentsPaused = true
         for k in general.members.indices { general.members[k].readTo = 9 }
         let mine = [
             chat("sound", "Sound", in: kartGroup, ["Sam", "Robin", "Lee"], unread: 2, said: [
@@ -129,8 +129,8 @@ extension Sample {
             chat("menu", "Menu screens", in: kartGroup, ["Sam", "Wren", "Kit"], said: [("Kit", "The start screen has the new lettering.", at(15, 20, daysAgo: 2))]),
             chat("robin", "Robin", in: kartGroup, ["Sam", "Robin"], open: false, direct: true, unread: 1, said: [
                 ("Sam", "Are you coming on Saturday?", at(8, 30)), ("Robin", "Yes! I’ll bring the controllers.", at(9, 44))]),
-            chat("robot", "General", in: robotGroup, said: [("Juniper", "The new motors came in today.", at(18, 40, daysAgo: 1))]),
-            chat("arm", "Robot arm", in: robotGroup, said: [("Pip", "Two fingers hold a cup, and three hold an egg.", at(13, 15, daysAgo: 3))]),
+            chat("synth", "General", in: synthGroup, said: [("Juniper", "The knobs turn with one finger now.", at(18, 40, daysAgo: 1))]),
+            chat("presets", "Presets", in: synthGroup, said: [("Pip", "Forty presets load in 80 milliseconds. The old way took two seconds.", at(13, 15, daysAgo: 3))]),
         ]
         let away = [
             chat("trailer", "Trailer", in: kartGroup, ["Lee", "Kit"], said: [
@@ -141,13 +141,13 @@ extension Sample {
         let loose = Array(others.prefix(2))
         return SampleSource(name: "Sam", chats: [general] + mine.map(\.0) + loose,
                                   messages: Dictionary(uniqueKeysWithValues: [("kart", talk)] + (mine + away).map { ($0.0.id, $0.1) } + loose.map { ($0.id, [$0.last!]) }),
-                                  groups: [kartGroup, robotGroup], elsewhere: away.map(\.0), now: { now })
+                                  groups: [kartGroup, synthGroup], elsewhere: away.map(\.0), now: { now })
     }
 
     /// Five groups of eight chats, and three by themselves.
     public static func manyGroups() -> SampleSource {
-        let names = ["Tiny Kart", "Robot Club", "Allotment", "Tuesday climbing and the summer trip to the mountains", "Family"]
-        let titles = ["General", "Sound", "Track ideas", "Friday build", "Menu screens", "Photos", "Shopping for the big weekend away together"]
+        let names = ["Tiny Kart", "Pocket Synth", "Comic Reader", "Tuesday game jam and the level editor everyone asks for", "Weather Map"]
+        let titles = ["General", "Sound", "Track ideas", "Friday build", "Menu screens", "Screenshots", "Things to try before the next big release"]
         let groups = names.enumerated().map { g, name in ChatGroup(id: "g\(g)", title: name, state: "active", members: kartPeople, general: "g\(g)-0") }
         let all = groups.enumerated().flatMap { g, group in
             titles.enumerated().map { n, title in

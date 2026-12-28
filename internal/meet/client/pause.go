@@ -8,10 +8,13 @@ import (
 	"github.com/marcus/hilltop/internal/meet/proto"
 )
 
-// Pausing agents belongs to the chat. Anyone in it can pause them, everyone
-// sees who did, and anyone can resume. While they are paused only a message
-// that mentions an agent by name wakes it. The rest waits as unread, and never
-// wakes anyone later. What notifies people does not change.
+// Agents wait for their name: only a message that mentions one wakes it. The
+// rest waits as unread, and never wakes anyone later. What notifies people does
+// not change. It belongs to the chat, and a new one starts this way. Anyone in
+// it can change that, and everyone sees who did.
+//
+// It was built as a pause that people turned on for a while. The entries, the
+// commands and the JSON still call it that, so older versions obey it too.
 //
 // Each change is an entry in the log, and the latest one holds. Someone who
 // joined afterwards may not see that entry, so every card repeats it, with the
@@ -24,6 +27,10 @@ type PauseMark struct {
 }
 
 const paused, resumed = "paused", "resumed"
+
+// fromTheStart is how a new chat begins. No entry says so, only the card of
+// whoever started it. Its time is before any that a server could give a change.
+var fromTheStart = PauseMark{On: true, At: 1}
 
 type pauseChange struct {
 	pos int64
@@ -112,13 +119,45 @@ func (p pauses) holds(pos int64) bool {
 	return on || p.latest().On
 }
 
+// passPauseOn puts the latest change this seat knows of on its card, if that has
+// an older one. Whoever joins next may see neither the entry nor anyone who does.
+func (c *Client) passPauseOn(ch *chatRow) error {
+	behind := false
+	look := func(tx *sql.Tx) error {
+		p, err := loadPauses(tx, ch.ID)
+		if err != nil {
+			return err
+		}
+		var raw string
+		var card Card
+		if err := tx.QueryRow(`SELECT card FROM members WHERE chat=? AND seat=?`, ch.ID, ch.Seat).Scan(&raw); err != nil && err != sql.ErrNoRows {
+			return err
+		}
+		json.Unmarshal([]byte(raw), &card)
+		behind = p.sent().At > 0 && (card.Pause == nil || card.Pause.At < p.sent().At)
+		return nil
+	}
+	if err := c.Store.View(look); err != nil || !behind {
+		return err
+	}
+	return c.Store.Update(func(tx *sql.Tx) error {
+		if err := look(tx); err != nil || !behind {
+			return err
+		}
+		if err := saveOwnCard(tx, ch); err != nil {
+			return err
+		}
+		return enqueueCardSeat(tx, ch.ID)
+	})
+}
+
 func agentsPaused(tx *sql.Tx, chat string) bool {
 	p, _ := loadPauses(tx, chat)
 	return p.latest().On
 }
 
-// Pause stops agents in a chat from being woken, or lets them be again. Saying
-// what is already so changes nothing.
+// Pause has the agents in a chat wait for their name, or lets what each one
+// chose wake it. Saying what is already so changes nothing.
 func (c *Client) Pause(ctx context.Context, ref, as string, on bool) (*ChatView, error) {
 	ch, err := c.active(ref)
 	if err != nil {

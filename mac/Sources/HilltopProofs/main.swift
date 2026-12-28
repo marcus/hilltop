@@ -186,7 +186,7 @@ import SwiftUI
     #endif
     let valley = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--valley"
     let people = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--members"
-    let pausing = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--paused"
+    let naming = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--agents"
     let files = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--files"
     let threading = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--threads"
     let words = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--writing"
@@ -204,7 +204,7 @@ import SwiftUI
     let searches = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--search"
     let circles = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--groups"
     let shared = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--shared"
-    guard CommandLine.arguments.count == 2 || circles || shared || sharing || project || searches || sizes || marking || buttons || valley || people || pausing || files || threading || words || coming || emoji || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --paused | --files | --markup | --threads | --writing | --replying | --reacting | --beside | --devices | --device-link | --layout | --text-size | --talk | --search | --share | --shared | --groups]"); exit(2) }
+    guard CommandLine.arguments.count == 2 || circles || shared || sharing || project || searches || sizes || marking || buttons || valley || people || naming || files || threading || words || coming || emoji || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --agents | --files | --markup | --threads | --writing | --replying | --reacting | --beside | --devices | --device-link | --layout | --text-size | --talk | --search | --share | --shared | --groups]"); exit(2) }
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
@@ -213,7 +213,7 @@ import SwiftUI
     if shared { try await renderShared(to: out); exit(0) }
     if people { try await members(to: out); exit(0) }
     if groupFlag { try await grouping(to: out); exit(0) }
-    if pausing { try await paused(to: out); exit(0) }
+    if naming { try await agents(to: out); exit(0) }
     if marking { try await renderMarkUp(to: out); exit(0) }
     if files { try await renderFiles(to: out); exit(0) }
     if threading { try await threads(to: out); exit(0) }

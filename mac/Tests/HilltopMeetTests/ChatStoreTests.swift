@@ -293,17 +293,18 @@ import XCTest
         XCTAssertEqual(store.selection, "kart", "without opening it")
     }
 
-    func testPausingAgents() async {
+    func testAgentsWaitForTheirName() async {
         let source = Sample.source(), store = await ready(source)
-        store.setPaused("kart", true)
-        await wait("agents are paused") { store.selected?.agentsPaused == true }
-        await store.reload("kart")
-        XCTAssertEqual(store.messages["kart"]?.last?.text, "Sam paused agents")
-        await source.fail(with: ChatProblem(code: "failed", message: "Try again."))
+        XCTAssertEqual(store.selected?.agentsPaused, true); XCTAssertFalse(store.selected!.canHushAgents, "nothing is beside Send in an ordinary chat")
         store.setPaused("kart", false)
+        await wait("they answer by themselves") { store.selected?.canHushAgents == true }
+        await store.reload("kart")
+        XCTAssertEqual(store.messages["kart"]?.last?.text, "Sam let agents answer without their name")
+        await source.fail(with: ChatProblem(code: "failed", message: "Try again."))
+        store.setPaused("kart", true)
         await wait("it says what went wrong") { store.problem == "Try again." }
-        XCTAssertEqual(store.selected?.agentsPaused, true)
-        XCTAssertFalse(store.chats.first { $0.title == "Mika" }!.canPauseAgents, "there is nobody to pause")
+        XCTAssertNotEqual(store.selected?.agentsPaused, true)
+        XCTAssertFalse(store.chats.first { $0.title == "Mika" }!.hasAgents, "no agents, no switch")
     }
 
     func testLeavingKeepsTheChatUntilDeleted() async {
@@ -413,6 +414,7 @@ private actor SlowList: ChatSource {
     func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?) async throws -> Message { try await real.send(text, to: chat, replyingTo: replyingTo, alsoToChat: alsoToChat, id: id) }
     func answer(_ answer: Answer) async throws -> Message { try await real.answer(answer) }
     func react(_ emoji: String, to message: Message.ID, in chat: Chat.ID, remove: Bool) async throws -> Message { try await real.react(emoji, to: message, in: chat, remove: remove) }
+    func edit(_ text: String, message: Message.ID, in chat: Chat.ID) async throws -> Message { try await real.edit(text, message: message, in: chat) }
     func read(thread: Message.ID, in chat: Chat.ID, to position: Int64) async throws -> Chat { try await real.read(thread: thread, in: chat, to: position) }
     func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?) async throws -> Message { try await real.send(text, files: files, to: chat, replyingTo: replyingTo, alsoToChat: alsoToChat, id: id) }
     func retry(_ message: Message.ID, in chat: Chat.ID) async throws -> Message { try await real.retry(message, in: chat) }

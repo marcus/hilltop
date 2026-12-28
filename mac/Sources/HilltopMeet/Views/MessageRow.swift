@@ -16,6 +16,10 @@ struct MessageRow: View {
     var repliesToPrevious = false
     var iconSize = Metrics.icon
     var now = Date()
+    /// You're changing its words.
+    var editing = false
+    /// Who it names and hasn't seen it, in words.
+    var unseen: String?
     /// Opens the message's thread. Nil in a thread, where you're there already.
     var onReply: (() -> Void)?
     @State private var hovering = false
@@ -30,9 +34,13 @@ struct MessageRow: View {
                 if !continues { byline.modifier(ComesIn(.byline, coming)) }
                 Group {
                     if message.deleted == true { Text(Message.gone).font(theme.type.message).foregroundStyle(Color(theme.secondary)) }
-                    if !message.text.isEmpty { MessageText(text: message.text, names: names).modifier(ComesIn(.words, coming)) }
+                    #if os(macOS)
+                    if editing, let store { EditBox(store: store, message: message) }
+                    #endif
+                    if !message.text.isEmpty, !editing { MessageText(text: message.text, names: names).modifier(ComesIn(.words, coming)) }
                     if message.files != nil { MessageFiles(message: message).isSpot(block: nil).alignmentGuide(.lastTextBaseline) { $0.height - 12 } }
                     Outcome(message: message)
+                    if let unseen { NotSeenYet(words: unseen) }
                     ReactionPills(chat: chat, message: message, thread: thread)
                     if let replies = message.replies, let onReply { ThreadSummary(chat: chat, replies: replies, now: now, open: onReply) }
                 }
@@ -43,8 +51,9 @@ struct MessageRow: View {
         }
         .animation(motion.quick, value: message.pending == true)
         .animation(motion.slide, value: message.reactions)
+        .animation(motion.quick, value: unseen)
         .overlay(alignment: Alignment(horizontal: .trailing, vertical: .lastTextBaseline)) {
-            if hovering || reacting || choosing != nil || preview == message.id || preview == "*" { controls }
+            if !editing, hovering || reacting || choosing != nil || preview == message.id || preview == "*" { controls }
         }
         .contentShape(Rectangle()).onHover { hovering = $0 }
         .contextMenu {
@@ -52,16 +61,18 @@ struct MessageRow: View {
             if canReact, let store { ReactMenu(store: store, message: message, thread: thread) }
             #endif
             if canReply, let onReply { Button("Reply in Thread", action: onReply) }
+            if message.canEdit(in: chat), !editing, let store { Button("Edit") { store.edit(message, in: thread) } }
             if !message.text.isEmpty { Button("Copy") { Clipboard.copy(markdown: message.text) } }
             CopyCode(text: message.text)
             CopyLinks(text: message.text)
         }
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: editing ? .contain : .ignore)
         .accessibilityLabel(spoken)
-        .accessibilityAddTraits(.isStaticText)
+        .accessibilityAddTraits(editing ? [] : .isStaticText)
         .accessibilityActions {
             if let onReply, canReply || message.replies != nil { Button(message.replies == nil ? "Reply in Thread" : "Open Thread", action: onReply) }
             if canReact, let store { SpokenReact(store: store, message: message, thread: thread) }
+            if message.canEdit(in: chat), !editing, let store { Button("Edit") { store.edit(message, in: thread) } }
             CopyCode(text: message.text)
             OpenLinks(text: message.text)
             if let store, !message.isPlaceholder {
@@ -116,6 +127,7 @@ struct MessageRow: View {
         parts.append(message.deleted == true ? Message.gone : MessageBlock.spoken(message.text))
         for file in message.files ?? [] { parts.append(file.isPicture ? "Picture, \(file.name)" : "\(file.name), \(file.sizeText)") }
         if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") } else if message.pending == true { parts.append("Waiting to send") }
+        if let unseen { parts.append(unseen) }
         if let replies = message.replies, onReply != nil { parts += replies.spoken }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }

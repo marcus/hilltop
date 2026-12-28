@@ -211,7 +211,7 @@ import XCTest
         return all
     }
 
-    /// Files waiting, agents paused and long drafts in the smallest window, alone, beside Chat Info and beside a thread with as much in its own box.
+    /// Files waiting, agents that don’t wait and long drafts in the smallest window, alone, beside Chat Info and beside a thread with as much in its own box.
     func testTheSmallestWindowHoldsEverything() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("hilltop-room-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: folder) }
@@ -243,8 +243,36 @@ import XCTest
         let first = try await wait(for: "the chat's box", in: window) { $0.count == 1 }, box = try XCTUnwrap(first.first)
         window.makeFirstResponder(box); box.scrollRangeToVisible(box.selectedRange())
         for tall in try await everywhere("long drafts") { XCTAssertGreaterThan(tall, 120) }
-        store.setPaused("kart", true); store.attach([.file(notes)]); store.attach([.file(notes)], in: "k1"); await store.attached(); await store.load()
+        store.setPaused("kart", false); store.attach([.file(notes)]); store.attach([.file(notes)], in: "k1"); await store.attached(); await store.load()
         for tall in try await everywhere("everything") { XCTAssertGreaterThan(tall, 55, "three lines"); XCTAssertLessThan(tall, 130, "the conversation keeps about half") }
+    }
+
+    /// With the keyboard alone: ↑ edits your last message where it is, Return saves it, Esc leaves it, and the message box has the keyboard again.
+    /// In a thread, one press of delete takes out the name that was put there.
+    func testEditingAndTheNameWithTheKeyboard() async throws {
+        let store = ChatStore(source: Sample.source()); await store.load()
+        let window = smallest(store)
+        func press(_ key: Selector) { (window.firstResponder as? NSTextView)?.doCommand(by: key) }
+        func type(_ words: String) { (window.firstResponder as? NSTextView)?.insertText(words, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+        func inTheMessageBox(_ all: [RichTextView]) -> Bool { all.count == 1 && window.firstResponder === all[0] && all[0].accessibilityLabel() == "Message" }
+        func inTheMessage(_ all: [RichTextView]) -> Bool { all.count == 2 && all.contains { $0 === window.firstResponder && $0.accessibilityLabel() == "Edit Message" } }
+        try await wait(for: "the message box", in: window, inTheMessageBox)
+        press(#selector(NSResponder.moveUp(_:))); try await wait(for: "the message has the keyboard", in: window, inTheMessage)
+        type(" Tonight?"); press(#selector(NSResponder.insertNewline(_:)))
+        try await wait(for: "saved", in: window, inTheMessageBox)
+        XCTAssertEqual(store.messages["kart"]?.last?.text, "Second one it is. @Wren, can you update the tuning? Tonight?")
+        press(#selector(NSResponder.moveUp(_:))); try await wait(for: "again", in: window, inTheMessage)
+        type(" Never mind"); press(#selector(NSResponder.cancelOperation(_:)))
+        try await wait(for: "left as it was", in: window, inTheMessageBox)
+        XCTAssertEqual(store.messages["kart"]?.last?.text, "Second one it is. @Wren, can you update the tuning? Tonight?"); XCTAssertNil(store.keep.edits["kart"])
+        // Words in the box keep the arrow for themselves.
+        type("Hm"); press(#selector(NSResponder.moveUp(_:))); XCTAssertNil(store.keep.edits["kart"])
+
+        store.reply(to: "k4")
+        let boxes = try await wait(for: "the thread", in: window) { $0.count == 2 && window.firstResponder === $0[1] && $0[1].string == "@Finch " }
+        press(#selector(NSResponder.deleteBackward(_:)))
+        try await wait(for: "all of it went", in: window) { _ in boxes[1].string.isEmpty && store.keep.drafts["kart/k4"] == nil }
+        type("Good idea"); XCTAssertEqual(store.keep.drafts["kart/k4"], "Good idea")
     }
 
     /// The chat's message box and a thread's, side by side. The Format menu and the shortcuts follow the keyboard.

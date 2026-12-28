@@ -17,6 +17,7 @@ func TestWakePreservedOnEmitError(t *testing.T) {
 	p := newPlace(t)
 	robin := p.person("Robin")
 	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(robin.Pause(ctx, chat, "", false)) // agents wake as they each choose
 	sam := p.person("Sam")
 	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
 	wren := p.process(p.dirs[sam], "")
@@ -115,11 +116,6 @@ func TestTwoListenersEmitWakeOnce(t *testing.T) {
 	b := p.process(p.dirs[sam], "")
 	must(a.Bring(ctx, chat, "Wren", ""))
 
-	// Consume joining wake first.
-	if err := a.Listen(ctx, ListenOptions{As: "Wren", WakesOnly: true, Once: true, WakeDelay: 50 * time.Millisecond}, func(Event) error { return nil }); err != nil {
-		t.Fatal(err)
-	}
-
 	must(robin.Send(ctx, chat, "", "@Wren ping", ""))
 	if offline := a.Sync(ctx, chat); offline {
 		t.Fatal("a offline")
@@ -155,6 +151,7 @@ func TestWakeStructuredFieldsAndContext(t *testing.T) {
 	p := newPlace(t)
 	robin := p.person("Robin")
 	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(robin.Pause(ctx, chat, "", false)) // agents wake as they each choose
 	for i := 1; i <= 7; i++ {
 		must(robin.Send(ctx, chat, "", fmt.Sprintf("msg-%d", i), ""))
 	}
@@ -254,6 +251,7 @@ func TestJoinedWakeEvaluatesPreExistingMention(t *testing.T) {
 	p := newPlace(t)
 	robin := p.person("Robin")
 	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(robin.Pause(ctx, chat, "", false)) // agents wake as they each choose
 	sam := p.person("Sam")
 	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
 	wren := p.process(p.dirs[sam], "")

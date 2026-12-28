@@ -15,6 +15,8 @@ struct PhoneMessage: View {
     var continues = false
     var icon = Self.icon
     var repliesToPrevious = false
+    /// Who it names and hasn't seen it, in words.
+    var unseen: String?
     /// In its thread, so what it answers is right there.
     var inThread = false
     /// Opens the message's thread to read, and to reply. Nil where there is none to open.
@@ -44,11 +46,13 @@ struct PhoneMessage: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(motion.quick, value: message.pending == true)
         .animation(motion.slide, value: message.reactions)
+        .animation(motion.quick, value: unseen)
         .contentShape(Rectangle()).contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12, style: .continuous))
         .gesture(TapGesture().onEnded { onOpen?() }, isEnabled: onOpen != nil)
         .contextMenu {
             if canReact, let store { ReactRow(store: store, message: message, thread: thread) }
             if let onReply { Button("Reply in Thread", systemImage: "arrowshape.turn.up.left", action: onReply) }
+            if message.canEdit(in: chat), let store { Button("Edit", systemImage: "pencil") { store.edit(message, in: thread) } }
             if let store, isUnsent { Unsent(store: store, message: message) }
             if !message.text.isEmpty {
                 Button("Copy", systemImage: "doc.on.doc") { Clipboard.copy(markdown: message.text) }
@@ -65,6 +69,7 @@ struct PhoneMessage: View {
             if message.replies != nil, let onOpen { Button("Open Thread", action: onOpen) }
             if let onReply { Button("Reply in Thread", action: onReply) }
             if canReact, let store { SpokenReact(store: store, message: message, thread: thread) }
+            if message.canEdit(in: chat), let store { Button("Edit") { store.edit(message, in: thread) } }
             if let store, isUnsent {
                 Button("Try Again") { store.sendAgain(message) }
                 Button("Delete") { store.delete(unsent: message) }
@@ -113,6 +118,7 @@ struct PhoneMessage: View {
             if !message.text.isEmpty { PhoneText(text: message.text, names: message.names(in: chat)).modifier(ComesIn(.words, coming)) }
             if message.files != nil { MessageFiles(message: message).isSpot(block: nil) }
             Outcome(message: message)
+            if let unseen { NotSeenYet(words: unseen) }
             ReactionPills(chat: chat, message: message, thread: thread)
             if !inThread, let replies = message.replies { ThreadSummary(chat: chat, replies: replies, now: now) { onOpen?() } }
         }
@@ -145,6 +151,7 @@ struct PhoneMessage: View {
         parts += [message.deleted == true ? Message.gone : MessageBlock.spoken(message.text)] + (message.files ?? []).map(spoken)
         if message.pending == true { parts.append("Waiting to send") }
         if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") }
+        if let unseen { parts.append(unseen) }
         if !inThread, let replies = message.replies { parts += replies.spoken }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }

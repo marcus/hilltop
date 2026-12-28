@@ -95,7 +95,7 @@ private struct InfoPage: View {
                     SharedRow(store: store, chat: chat)
                     if chat.isActive {
                         if store.canAddChat(to: chat) { InfoChoice(title: "Add a Chat", symbol: "plus.message") { store.beginStarting(in: chat.id) } }
-                        if chat.canPauseAgents { PauseAgents(store: store, chat: chat) }
+                        if chat.hasAgents { AgentsWait(store: store, chat: chat) }
                         notifications
                         if !store.isGeneral(chat) { leave("Leave Chat") { Task { await store.leave() } } }
                     }

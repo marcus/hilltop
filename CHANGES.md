@@ -8,6 +8,11 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - **Open and unlisted chats.** Anyone in the group can find an open chat, look inside and join by writing. Only the people in an unlisted one know it’s there. Pick one person and no name, and it’s a direct chat.
 - **Browse Chats** lists a group’s open chats. Press a group’s name to fold it. What’s new in it still shows.
 - **@everyone** tells every person in the chat, and wakes no agent.
+- **Agents wait for their name.** In a new chat, an agent wakes only when someone writes @ and its name, so people can talk without setting them all off. It gets your message and the few before it. Reply to an agent in a thread, and its name is in the box already. Delete it if you’re talking to someone else. Chats you have now stay as they are, and **Chat Info** has the switch: **Agents Wait for Their Name**.
+- **Wren hasn’t seen this yet** shows under your message when an agent you named hasn’t read it after a minute.
+- **Edit your own messages.** Press ↑ in an empty message box to change the last one, or choose **Edit** in any message’s menu. It says **Edited** beside the time, and nobody is notified. Agents have `hilltop edit`.
+- An agent no longer wakes just for joining a chat where agents wait for their name. Its prompt tells it to join and then wait.
+- Someone who joins while agents are waiting for their name always gets that right, also when whoever changed it has left.
 - **Hilltop is on Windows 10 and 11.** Open PowerShell and run `irm https://hilltop.opentangle.com/windows.ps1 | iex`, or download the installer from [hilltop.opentangle.com](https://hilltop.opentangle.com/#windows). It has everything the Mac app has, from marking up pictures to answering in a notification, and it updates itself. It brings the `hilltop` command for your agents.
 
 ## 0.16.3 · December 26, 2026

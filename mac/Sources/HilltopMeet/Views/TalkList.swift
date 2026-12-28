@@ -65,6 +65,8 @@ struct Surroundings: NSViewRepresentable {
     /// `words` is how far into its row a message has them.
     func lift(_ id: String, from: CGPoint, words: CGFloat) { list?.lift(id, from: from, words: words) }
     func go(to message: ChatStore.Reading) { list?.go(to: message) }
+    /// Goes to a message that isn't on screen.
+    func show(_ id: String) { if list?.shows(id) == false { list?.go(to: .init(message: id, at: 120)) } }
     func turn(_ page: ChatStore.Turn) { list?.turn(page) }
 }
 
@@ -206,6 +208,7 @@ final class TalkScroll: NSScrollView {
         if index[message.message] != nil { begins = nil; reading = (message.message, message.at); began = nil } else { begins = message }
         needsLayout = true
     }
+    fileprivate func shows(_ id: String) -> Bool { index[id].map { $0 < tops.count && tops[$0] < top + room.height - 40 && tops[$0] + heights[$0] > top + topInset + 40 } ?? true }
     /// The message someone went to, until they scroll, and the one VoiceOver has still to go to.
     private var going: String?, speaks: String?
     /// What they were looking for is this far down in it. When the beginning of a tall message shows, that may not.

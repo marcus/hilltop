@@ -64,7 +64,7 @@ type Wake struct {
 	Thread  string `json:"thread,omitempty"`
 	ReplyTo string `json:"reply_to,omitempty"`
 	Answer  string `json:"answer,omitempty"`
-	// While agents are paused in the chat, only a mention wakes one.
+	// While agents wait for their name in the chat, only a mention wakes one.
 	AgentsPaused bool `json:"agents_paused,omitempty"`
 }
 
@@ -851,6 +851,13 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 		pauses, err := loadPauses(tx, ch.ID)
 		if err != nil {
 			return err
+		}
+		if joined && pauses.latest().On {
+			// Nobody has called it yet. It has joined, and now it waits.
+			if _, err := tx.Exec(`UPDATE agents SET join_wake=0 WHERE chat=? AND name=?`, ch.ID, name); err != nil {
+				return err
+			}
+			joined = false
 		}
 		if joined {
 			if activeClaim != "" && activeClaimUntil > nowMS {

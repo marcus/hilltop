@@ -419,6 +419,7 @@ func TestWakes(t *testing.T) {
 	p := newPlace(t)
 	robin := p.person("Robin")
 	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(robin.Pause(ctx, chat, "", false)) // agents wake as they each choose
 	sam := p.person("Sam")
 	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
 	// Scout is Sam's agent on Sam's computer. Rover has its own computer.

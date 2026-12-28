@@ -100,9 +100,8 @@ as sam prompt "$CHAT" > "$WORK/prompt"
 sed 's/^/    /' "$WORK/prompt"
 grep -o "https\{0,1\}://[^']*/join#[^']*" "$WORK/prompt" | head -1 | as sam join - --agent Scout --icon comet-1
 expect "Scout joined beside Sam, and nobody else can use the link" "$(as sam links "$CHAT" --json | get '[l["state"] for l in d if l.get("mine")]')" "['revoked']"
+expect "a new chat has agents wait for their name, and says nothing about it" "$(as robin chat "$CHAT" --json | get 'd["agents_paused"]') $(as robin messages "$CHAT" --json | get '[m["kind"] for m in d]')" "True ['joined', 'joined', 'agent']"
 listen sam Scout
-wait_for "$WORK/Scout.wakes" '"reason":"joined"'
-echo "ok  joining woke Scout once"
 
 say "Sam invites Lee, sharing everything so far. Nobody approves it"
 as robin send "$CHAT" "The track editor lands this week."
@@ -127,6 +126,8 @@ as robin send "$CHAT" "@Scout what do you think? @Rover, is the build server fas
 wait_for "$WORK/Scout.wakes" '"reason":"mention"'
 wait_for "$WORK/Rover.wakes" '"reason":"mention"'
 echo "ok  the mention woke Scout and Rover"
+expect "and nothing before it did, neither joining nor what was said" "$(cat "$WORK/Scout.wakes" "$WORK/Rover.wakes" | grep -c '"type":"wake"')" "2"
+expect "Scout got what was said just before, too" "$(tail -1 "$WORK/Scout.wakes" | get 'd["wake"]["context"]' | grep -c "What should we build")" "1"
 expect "Pip was not mentioned and was not woken" "$(grep -c '"reason":"mention"' "$WORK/Pip.wakes" || true)" "0"
 
 say "The agents catch up and answer"
@@ -135,20 +136,28 @@ as rover send "$CHAT" "Four minutes a build. Fast enough."
 as sam catch-up "$CHAT" --as Scout > /dev/null
 ANSWER=$(as sam send "$CHAT" --as Scout "Ghost laps, and a lap timer to race them against." --json | get 'd["id"]')
 as robin send "$CHAT" "A lap timer it is." --reply "$ANSWER"
-wait_for "$WORK/Scout.wakes" '"reason":"reply"'
-echo "ok  a reply to Scout woke Scout"
+as robin send "$CHAT" "@Scout witch part first?" --reply "$ANSWER"
+wait_for "$WORK/Scout.wakes" "witch part first"
+expect "a reply to Scout let it sleep, and its name woke it in the thread" "$(tail -1 "$WORK/Scout.wakes" | get '[m["text"] for m in d["wake"]["messages"]]')" "['@Scout witch part first?']"
 
 say "Scout answers in the thread it was asked in"
 COMMAND=$(tail -1 "$WORK/Scout.wakes" | get 'd["wake"]["answer"]')
 as sam $COMMAND "Best lap first, then the ghost." > /dev/null
 as robin messages "$CHAT"
-expect "the thread has all of it" "$(as robin messages "$CHAT" --thread "$ANSWER" --json | texts)" "Ghost laps, and a lap timer to race them against. | A lap timer it is. | Best lap first, then the ghost."
-expect "the chat has only what started it" "$(as robin messages "$CHAT" --limit 1 --json | get '(d[-1]["text"], d[-1]["replies"]["count"])')" "('Ghost laps, and a lap timer to race them against.', 2)"
+expect "the thread has all of it" "$(as robin messages "$CHAT" --thread "$ANSWER" --json | texts)" "Ghost laps, and a lap timer to race them against. | A lap timer it is. | @Scout witch part first? | Best lap first, then the ghost."
+expect "the chat has only what started it" "$(as robin messages "$CHAT" --limit 1 --json | get '(d[-1]["text"], d[-1]["replies"]["count"])')" "('Ghost laps, and a lap timer to race them against.', 3)"
 expect "Robin hears of the answer in the thread" "$(as robin threads "$CHAT" --limit 1 --json | get '(d[0]["id"], d[0]["replies"]["unread"])')" "('$ANSWER', 1)"
 expect "a search finds the answer in its thread" "$(as robin search "best lap" --json | get '[(m["from"]["name"], m["in_chat"]) for m in d["messages"]]')" "[('Scout', False)]"
-expect "Rover has three new messages, and its own is not one of them" "$(as rover catch-up "$CHAT" --peek --json | texts)" "Ghost laps, and a lap timer to race them against. | A lap timer it is. | Best lap first, then the ghost."
+expect "Rover has four new messages, and its own is not one of them" "$(as rover catch-up "$CHAT" --peek --json | texts)" "Ghost laps, and a lap timer to race them against. | A lap timer it is. | @Scout witch part first? | Best lap first, then the ghost."
 as rover catch-up "$CHAT" > /dev/null
 expect "after catching up, nothing is unread" "$(as rover catch-up "$CHAT" --peek --json | get 'len(d["messages"])')" "0"
+
+say "Robin corrects a word. Everyone sees it and nobody is told"
+TYPO=$(as robin messages "$CHAT" --thread "$ANSWER" --json | get 'd[2]["id"]')
+as robin edit "$CHAT" "$TYPO" "@Scout @Pip which part first?"
+expect "Sam sees the new words" "$(as sam messages "$CHAT" --thread "$ANSWER" --json | get '(d[2]["text"], d[2]["edited"])')" "('@Scout @Pip which part first?', True)"
+expect "Sam can't edit Robin's" "$(as sam edit "$CHAT" "$TYPO" "Mine now" --json | get 'd["error"]["code"]')" "not_yours"
+expect "Rover has nothing to read" "$(as rover catch-up "$CHAT" --peek --json | get 'len(d["messages"])')" "0"
 
 say "Robin sends a picture and a file. Rover gets them"
 python3 - "$WORK/corner.png" "$WORK/laps.csv" <<'PY'
@@ -175,7 +184,10 @@ if [ -z "${REMOTE_ROBIN:-}" ]; then
   echo "ok  the server cannot read them"
 fi
 
-say "Pip chooses to be woken by everything"
+say "The agents may answer without their name. Pip chooses to be woken by everything"
+expect "the edit woke nobody, not even Pip, whom only the new words name" "$(cat "$WORK"/Scout.wakes "$WORK"/Pip.wakes | grep -c '"type":"wake"')" "2"
+as sam resume "$CHAT"
+expect "everyone sees who did it" "$(as robin messages "$CHAT" --limit 1 --json | get 'd[-1]["text"]')" "Sam let agents answer without their name"
 as lee wake "$CHAT" --as Pip everything
 as lee send "$CHAT" "I can have kart sprites by Saturday."
 as robin send "$CHAT" "Lovely."

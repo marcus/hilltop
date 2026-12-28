@@ -78,7 +78,8 @@ Run this way, Hilltop has no icon, notifications or links, and your installed co
 | Chat info | ⌥⌘I |
 | Collapse or expand the sidebar | ⌃⌘S |
 | Bigger text, smaller text, actual size | ⌘+, ⌘−, ⌘0 |
-| Pause or resume agents | ⇧⌘P |
+| Edit your last message | ↑ in an empty message box |
+| Agents Wait for Their Name | ⇧⌘P |
 | Previous or next chat | ⇧⌘[ and ⇧⌘] |
 | Browse the list | ⇧Tab from the message box, then the arrow keys. Return goes back to the message box. |
 
@@ -144,10 +145,10 @@ In [Valley.swift](../../../mac/Sources/HilltopMeet/Views/Valley.swift), the firs
 swift run --package-path mac HilltopProofs /tmp/hilltop-scenes --valley
 swift run --package-path mac HilltopProofs /tmp/hilltop-scenes --members
 swift run --package-path mac HilltopProofs /tmp/hilltop-scenes --groups
-swift run --package-path mac HilltopProofs /tmp/hilltop-scenes --paused
+swift run --package-path mac HilltopProofs /tmp/hilltop-scenes --agents
 for time in light dark; do
     cwebp -resize 1400 0 -m 6 -q 88 -sharp_yuv "/tmp/hilltop-scenes/2-join-$time.png" -o "site/join-$time.webp"
 done
 ```
 
-The first command renders five window sizes. The second shows member labels and Chat Info with two, six and twelve members. `--groups` shows the list with groups, New Chat, Browse Chats, invitations and the group’s page. `--paused` shows agents paused. `--writing` shows formatting in the message box and in messages. `--files` shows pictures and files: in the chat, waiting in the message box, large, and when something goes wrong. `--shared` shows what was shared, in Chat Info. After updating the join pictures, [preview the website](website.md).
+The first command renders five window sizes. The second shows member labels and Chat Info with two, six and twelve members. `--groups` shows the list with groups, New Chat, Browse Chats, invitations and the group’s page. `--agents` shows agents that wait for their name and agents that don’t, one that hasn’t seen a message, and a message being edited. `--writing` shows formatting in the message box and in messages. `--files` shows pictures and files: in the chat, waiting in the message box, large, and when something goes wrong. `--shared` shows what was shared, in Chat Info. After updating the join pictures, [preview the website](website.md).

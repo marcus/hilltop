@@ -16,7 +16,7 @@ import SwiftUI
     try await window(s, "list"); try await window(s, "list-minimum", small)
     try await shoot(MainWindow(store: s).environment(\.previewPointer, true), "list-pointer", to: out)
     try await shoot(MainWindow(store: s).dynamicTypeSize(.accessibility2), "list-large-text", to: out)
-    s.keep.folded = [kart]; s.show("arm"); try await window(s, "list-folded")
+    s.keep.folded = [kart]; s.show("presets"); try await window(s, "list-folded")
     s.keep.folded = []; s.keep.sidebarCollapsed = true; s.show("tracks"); try await window(s, "list-collapsed")
     try await shoot(GroupTileChats(store: s, group: Sample.kartGroup) {} askToLeave: {}.modifier(Themed()), "list-collapsed-chats", to: out, size: NSSize(width: 240, height: 250))
     s.keep.sidebarCollapsed = false; s.setPinned("sound", true); s.setPinned("Mika", true); try await window(s, "list-pinned")

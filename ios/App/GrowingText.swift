@@ -33,6 +33,8 @@ struct GrowingText: UIViewRepresentable {
     var onPaste: (UIPasteboard, _ doIt: Bool) -> Bool
     var onFocus: (Bool) -> Void
     var onLink: (LinkRow.Ask) -> Void
+    /// ↑ and Esc on a keyboard that is attached. ↑ returns true if it was used.
+    var onUp: () -> Bool = { false }, onCancel: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -47,6 +49,7 @@ struct GrowingText: UIViewRepresentable {
         view.takesPaste = { c.parent.onPaste(Clipboard.board, false) }
         view.onPaste = { c.parent.onPaste(Clipboard.board, true) }
         view.onSend = { c.parent.onSend() }
+        view.onUp = { c.parent.onUp() }; view.onCancel = { c.parent.onCancel() }
         view.theme = theme; view.show(text, at: goesOn()); c.shown = text
         return view
     }
@@ -54,7 +57,7 @@ struct GrowingText: UIViewRepresentable {
     func updateUIView(_ view: WritingView, context: Context) {
         let c = context.coordinator
         c.parent = self; box.view = view
-        view.theme = theme
+        view.theme = theme; view.accessibilityLabel = label
         writing.apply = { [weak view] in view?.apply($0) }
         writing.clear = { [weak view] in if let view { c.shown = ""; view.show(""); c.report(view) } }
         // Words still being composed, as in Japanese, are left alone until they have been sent.

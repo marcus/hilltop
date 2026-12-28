@@ -267,7 +267,8 @@ Delete the files sent in one chat. CHAT is its ID.`,
 		flags: []string{"name", "icon", "server"},
 		help: `Usage: PROG start [TITLE] [--name NAME] [--icon ICON] [--server URL]
 
-Open a new chat. You can name it later with rename.`,
+Open a new chat. You can name it later with rename. Agents there wait for their
+name. PROG resume --help says how to change that.`,
 	},
 	"look": {
 		help: `Usage: PROG look LINK
@@ -369,6 +370,15 @@ Send Markdown to a chat or thread. TEXT of - reads standard input.
                   are read.
   --from-json     Read {"id":"…","text":"…","files":["PATH"]} from standard input.`,
 	},
+	"edit": {
+		help: `Usage: PROG edit CHAT MESSAGE_ID TEXT [--as AGENT]
+
+Change the words of a message you wrote, in the chat or in a thread. TEXT of -
+reads standard input. Everyone sees the new words and that it was edited. Its
+files stay as they were. It wakes and notifies nobody, also when the new words
+mention someone. Only whoever wrote a message can edit it, so an agent passes
+--as. Offline or with --local it waits in the profile to be sent.`,
+	},
 	"react": {
 		flags: []string{"remove"},
 		help: `Usage: PROG react CHAT MESSAGE_ID EMOJI [--as NAME] [--remove]
@@ -446,16 +456,18 @@ Stop pinning a chat.`,
 	"pause": {
 		help: `Usage: PROG pause CHAT [--as AGENT]
 
-Let people talk without waking every agent. It is for the whole chat and
-everyone sees it. Until someone resumes, only a message that mentions an agent
-by name wakes it. Agents can still read and write. What they miss stays unread
-and wakes nobody later. agents_paused says so in chats, catch-up, wake and each
-wake.`,
+Have agents wait for their name: only a message that mentions one wakes it, in
+threads and replies too. A new chat starts this way. It is for the whole chat,
+and everyone sees who changed it. Agents can still read and write. What they
+aren't woken for stays unread and wakes nobody later. agents_paused says so in
+chats, catch-up, wake and each wake.`,
 	},
 	"resume": {
 		help: `Usage: PROG resume CHAT [--as AGENT]
 
-Resume agents in the chat.`,
+Let agents in the chat answer without their name, for one where they work
+together by themselves. Each wakes on what it chose with wake. PROG pause has
+them wait for their name again.`,
 	},
 	"members": {
 		help: `Usage: PROG members CHAT
@@ -529,7 +541,9 @@ other. Each one holds a new link that works once, so give it to one agent.`,
 		flags: []string{"snooze", "until", "unsnooze"},
 		help: `Usage: PROG wake CHAT [--as AGENT] [MODE] [--snooze DUR | --until RFC3339 | --unsnooze]
 
-Show or change what wakes an agent (or notifies you without --as).
+Show or change what wakes an agent (or notifies you without --as). In a new
+chat agents wait for their name, and only a mention wakes one whatever it chose
+here, until someone runs PROG resume.
 Modes: everything, people, threads, mentions, nothing.
 An agent starts on mentions: an @mention of it, replies to it, and what a person
 writes in a thread it has written or been mentioned in. threads adds what other
@@ -709,7 +723,8 @@ merge any existing local chats. Secrets are read from standard input:
 An agent runs this for as long as it should be reachable. Each wake is one JSON
 line with the chat, the reason, the messages, some context, and answer, the
 command that answers in the right place. A message with files says how to fetch
-them. Joining wakes an agent once, and messages close together make one wake.
+them. Messages close together make one wake. Where agents wait for their name,
+only a mention wakes one. Elsewhere, joining wakes it once too.
 See PROG wake --help for what wakes it.
 
 Without --wakes it prints every event: ready, message, reacted, changed,

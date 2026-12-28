@@ -132,6 +132,7 @@ public struct ChatCommands: Commands {
             Button("Attach Files…") { openWindow(id: "main"); store.chooseFiles() }.keyboardShortcut("a", modifiers: [.command, .shift]).disabled(!active)
             Button("Mark Up Picture") { openWindow(id: "main"); store.markUpPicture() }.keyboardShortcut("m", modifiers: [.command, .shift]).disabled(!store.canMarkUpPicture)
             Button("Reply in Thread") { openWindow(id: "main"); store.replyToPrevious() }.keyboardShortcut("r").disabled(!active)
+            Button("Edit Last Message") { openWindow(id: "main"); store.editLast(in: store.thread) }.disabled(!active || !store.canEditLast)
             Menu("React to Newest Message") {
                 ForEach(Message.quickEmoji, id: \.self) { emoji in Button(emoji) { openWindow(id: "main"); if let newest = store.newest { store.react(emoji, to: newest, in: store.thread) } } }
             }.disabled(!active || store.newest == nil)
@@ -143,8 +144,8 @@ public struct ChatCommands: Commands {
             Button("Bring an Agent…") { add(.agent) }.keyboardShortcut("b", modifiers: [.command, .shift]).disabled(!active)
             Button(store.showsInfo ? "Hide Chat Info" : "Show Chat Info") { openWindow(id: "main"); store.showsInfo.toggle() }.keyboardShortcut("i", modifiers: [.command, .option]).disabled(chat == nil)
             Divider()
-            Button(chat?.agentsPaused == true ? "Resume Agents" : "Pause Agents") { if let chat { store.setPaused(chat.id, chat.agentsPaused != true) } }
-                .keyboardShortcut("p", modifiers: [.command, .shift]).disabled(chat?.canPauseAgents != true)
+            Toggle(AgentsWait.title, isOn: Binding { chat?.agentsPaused == true && chat?.hasAgents == true } set: { on in if let chat { store.setPaused(chat.id, on) } })
+                .keyboardShortcut("p", modifiers: [.command, .shift]).disabled(chat?.hasAgents != true)
             Button(chat?.isPinned == true ? "Unpin Chat" : "Pin Chat") { if let chat { store.setPinned(chat.id, !chat.isPinned) } }.disabled(chat == nil)
             Button(chat?.isUnread == true ? "Mark as Read" : "Mark as Unread") { if let chat { store.setRead(chat.id, chat.isUnread) } }
                 .keyboardShortcut("u", modifiers: [.command, .shift]).disabled(!active)

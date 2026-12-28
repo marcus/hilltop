@@ -17,22 +17,22 @@ import Testing
     @Test func groupsComeBetweenPinnedChatsAndTheOthers() async throws {
         let source = Sample.groups()
         var store = await loaded(source)
-        #expect(names(store) == ["Tiny Kart", "  General", "  Friday build", "  Menu screens", "  Sound", "  Track ideas", "  Robin", "Robot Club", "  General", "  Robot arm", "Sketchpad app", "Mika"])
+        #expect(names(store) == ["Tiny Kart", "  General", "  Friday build", "  Menu screens", "  Sound", "  Track ideas", "  Robin", "Pocket Synth", "  General", "  Presets", "Sketchpad app", "Mika"])
         // Whatever is said, everything in a group keeps its place.
         let before = names(store)
         try await source.say("Hello?", as: Sample.kartGroup.people[0], in: "menu"); await tell(store, "menu", from: source)
         #expect(names(store) == before)
-        _ = try await source.pin("sound", true); _ = try await source.pin(group: "g-robot", true)
+        _ = try await source.pin("sound", true); _ = try await source.pin(group: "g-synth", true)
         store = await loaded(source)
-        #expect(names(store).prefix(4) == ["Sound (Tiny Kart)", "Robot Club", "  General", "  Robot arm"])
+        #expect(names(store).prefix(4) == ["Sound (Tiny Kart)", "Pocket Synth", "  General", "  Presets"])
         #expect(!names(store).contains("  Sound"))
     }
 
     @Test func aFoldedGroupShowsWhatIsNewAndWhatIsOpen() async {
         let store = await loaded(Sample.groups())
         store.show("menu"); store.toggle(Sample.kartGroup)
-        #expect(names(store).prefix(5) == ["Tiny Kart", "  Menu screens", "  Sound", "  Robin", "Robot Club"])
-        store.show("arm")
+        #expect(names(store).prefix(5) == ["Tiny Kart", "  Menu screens", "  Sound", "  Robin", "Pocket Synth"])
+        store.show("presets")
         #expect(!names(store).contains("  Menu screens"))
         // The arrow keys go by what is on screen.
         #expect(store.visibleChats.map(\.id).prefix(2) == ["sound", "robin"])
@@ -134,7 +134,7 @@ import Testing
         #expect(store.group("g-kart")?.isActive == false)
         #expect(store.chats.filter { $0.group == "g-kart" }.allSatisfy { !$0.isActive } && store.chats.filter { $0.group != "g-kart" }.allSatisfy(\.isActive))
         await store.forget(group: "g-kart")
-        #expect(names(store) == ["Robot Club", "  General", "  Robot arm", "Sketchpad app", "Mika"])
+        #expect(names(store) == ["Pocket Synth", "  General", "  Presets", "Sketchpad app", "Mika"])
     }
 
     @Test func removingSaysFromWhere() async {
@@ -161,7 +161,7 @@ import Testing
         let store = await loaded(Sample.groups())
         #expect(store.chat("kart")!.mentionable.last?.name == "everyone" && store.chat("kart")!.everyone == "all 4 people")
         #expect(store.chat("robin")!.mentionable.map(\.name) == ["Robin"])
-        #expect(!store.chat("arm")!.mentionable.contains { $0.isEveryone })
+        #expect(!store.chat("presets")!.mentionable.contains { $0.isEveryone })
     }
 
     @Test func readsWhatTheCommandSays() throws {

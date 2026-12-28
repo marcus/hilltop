@@ -232,6 +232,7 @@ func TestReactionsAreQuiet(t *testing.T) {
 	p := pushPlace(t)
 	robin, sam := p.person("Robin"), p.person("Sam")
 	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(robin.Pause(ctx, chat, "", false)) // agents wake as they each choose
 	must(sam.Join(ctx, p.invite(robin, chat, "all"), "", "", ""))
 	must(robin.Bring(ctx, chat, "Juniper", ""))
 	must(robin.RegisterPush(ctx, phoneToken, "production"))
@@ -352,6 +353,7 @@ func TestReactionsLeaveTheListAlone(t *testing.T) {
 
 func TestReactingInAThread(t *testing.T) {
 	_, robin, sam, chat := kart(t)
+	must(robin.Pause(ctx, chat, "", false)) // agents wake as they each choose
 	first := must(robin.Send(ctx, chat, "", "Which map first?", ""))
 	reply := must(robin.Send(ctx, chat, "", "Moss Hill?", first.ID))
 	must(sam.React(ctx, chat, "Finch", reply.ID, "👀", false))
@@ -660,7 +662,7 @@ func TestAChatEndsUnderAReaction(t *testing.T) {
 	}
 }
 
-// blind is a profile where the one look React takes by itself fails, which is
+// blind is a profile where the one look a reaction takes by itself fails, which is
 // for what became of the reaction. Everything else reads as ever.
 type blind struct {
 	Store
@@ -670,7 +672,7 @@ type blind struct {
 var errBlind = fail("failed", "The profile cannot be read.")
 
 func (b blind) View(fn func(*sql.Tx) error) error {
-	if pc, _, _, _ := runtime.Caller(1); strings.HasSuffix(runtime.FuncForPC(pc).Name(), "(*Client).React") {
+	if pc, _, _, _ := runtime.Caller(1); strings.HasSuffix(runtime.FuncForPC(pc).Name(), "(*Client).say") {
 		*b.looks++
 		return errBlind
 	}
@@ -1028,6 +1030,7 @@ func TestAVersionBeforeReactions(t *testing.T) {
 // what they were, into reactions on their messages. That is no news to anyone.
 func TestAnUpdateOpensStoredReactions(t *testing.T) {
 	p, robin, sam, chat := kart(t)
+	must(robin.Pause(ctx, chat, "", false)) // agents wake as they each choose
 	must(robin.Bring(ctx, chat, "Juniper", ""))
 	first := must(robin.Send(ctx, chat, "", "Which map first?", ""))
 	reply := must(robin.Send(ctx, chat, "", "Moss Hill?", first.ID))

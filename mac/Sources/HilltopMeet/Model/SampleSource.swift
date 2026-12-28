@@ -78,7 +78,8 @@ public actor SampleSource: ShareSource {
 
     func post(_ i: Int, kind: String, from: Author?, text: String, replyTo: Message? = nil, alsoToChat: Bool = false, files: [Attachment]? = nil, opened: Message.Opened? = nil, chosenID: Message.ID? = nil) -> Message {
         list[i].head += 1; list[i].lastAt = now().milliseconds
-        let m = Message(id: chosenID ?? id("m"), chat: list[i].id, pos: list[i].head, at: list[i].lastAt!, kind: kind, from: from, text: text,
+        let named = list[i].members.filter { text.contains("@" + $0.name) }.map { Author(seat: $0.seat, agent: $0.agent, name: $0.name, label: $0.label, icon: $0.icon, mine: $0.mine) }
+        let m = Message(id: chosenID ?? id("m"), chat: list[i].id, pos: list[i].head, at: list[i].lastAt!, kind: kind, from: from, text: text, mentions: kind == "message" && !named.isEmpty ? named : nil,
                         replyTo: replyTo.map { .init(id: $0.id, from: $0.from?.label, seat: $0.from?.seat, agent: $0.from?.agent, excerpt: $0.gist) }, thread: replyTo?.threadID, inChat: replyTo == nil || alsoToChat,
                         files: files, summary: files.flatMap(Message.summary), opened: opened)
         talk[list[i].id, default: []].append(m)
@@ -316,19 +317,29 @@ public actor SampleSource: ShareSource {
         list[i].pinnedAt = on ? list[i].pinnedAt ?? Date().milliseconds : nil
         return changed(i)
     }
+    public func edit(_ text: String, message: Message.ID, in chat: Chat.ID) throws -> Message {
+        try check()
+        let i = try index(chat)
+        guard let k = talk[chat]?.firstIndex(where: { $0.id == message }) else { throw ChatProblem(code: "no_message", message: "No message here has that ID.") }
+        talk[chat]![k].text = text; talk[chat]![k].edited = true
+        if list[i].last?.id == message { list[i].last = talk[chat]![k] }
+        let after = summed(talk[chat]![k])
+        emit(.reacted(after)); _ = changed(i)
+        return after
+    }
     public func pause(_ chat: Chat.ID, _ on: Bool) throws -> Chat {
         try check()
         let i = try index(chat), m = list[i].me!
         guard (list[i].agentsPaused == true) != on else { return list[i] }
         list[i].agentsPaused = on ? true : nil
-        _ = post(i, kind: "pause", from: Author(seat: m.seat, name: m.name, label: m.label, icon: m.icon, mine: true), text: "\(m.label) \(on ? "paused" : "resumed") agents")
+        _ = post(i, kind: "pause", from: Author(seat: m.seat, name: m.name, label: m.label, icon: m.icon, mine: true), text: "\(m.label) \(on ? "asked agents to wait for their name" : "let agents answer without their name")")
         return changed(i)
     }
     public func start(_ title: String, name: String, icon: String) throws -> Chat {
         try check()
         let chat = Chat(id: id("c"), title: title.isEmpty ? "New chat" : title, automaticTitle: title.isEmpty, state: "active", members: [Member(seat: id("s"), name: name, icon: icon, kind: .person, mine: true)],
                         unread: 0, pending: 0, head: 0, lastAt: Date().milliseconds)
-        list.append(chat)
+        list.append(chat); list[list.count - 1].agentsPaused = true
         _ = post(list.count - 1, kind: "joined", from: nil, text: "\(name) started the chat")
         return changed(list.count - 1)
     }
@@ -744,7 +755,7 @@ public enum Sample {
         message(8, 7, "Robin", at(9, 48), "Let’s keep the old corner too, in case we miss the shortcut.", inThread: true),
         message(6, 8, "Sam", at(9, 49), "Second one it is. @Wren, can you update the tuning?", seen: ["Robin", "Wren (Sam’s agent)", "Finch (Robin’s agent)"]),
     ]
-    static let kart = Chat(id: "kart", title: "Tiny Kart", state: "active", members: room, last: kartTalk.last, unread: 0, pending: 0, head: 8, lastAt: at(9, 49).milliseconds)
+    static let kart = Chat(id: "kart", title: "Tiny Kart", state: "active", members: room, last: kartTalk.last, unread: 0, pending: 0, head: 8, lastAt: at(9, 49).milliseconds, agentsPaused: true)
     static let editor = Chat(id: "editor", title: "New chat", automaticTitle: true, state: "active", members: joined([("Sam", nil)]), unread: 0, pending: 0, head: 1, lastAt: at(9, 50).milliseconds)
 
     private static func simple(_ title: String, _ others: [(String, String?)], _ from: String, _ text: String, _ time: Date, unread: Int = 0) -> Chat {

@@ -87,13 +87,15 @@ struct SendArrow: View {
     @Environment(\.theme) private var theme
     @Environment(\.motion) private var motion
     let ready: Bool, size: CGFloat
+    /// It keeps new words for a message instead.
+    var saves = false
     var body: some View {
         arrow(theme.secondary, on: theme.control)
             .overlay { arrow(theme.onButton, on: theme.button).mask { Circle().scaleEffect(ready ? 1 : 0) }.accessibilityHidden(true) }
             .animation(motion.slide, value: ready)
     }
     private func arrow(_ ink: UInt32, on fill: UInt32) -> some View {
-        Image(systemName: "arrow.up").foregroundStyle(Color(ink)).frame(width: size, height: size).background(Color(fill), in: Circle())
+        Image(systemName: saves ? "checkmark" : "arrow.up").foregroundStyle(Color(ink)).frame(width: size, height: size).background(Color(fill), in: Circle())
     }
 }
 

@@ -127,22 +127,20 @@ import XCTest
         row.tap()
         appears(box, "the chat, not the thread")
 
-        // Pause at the keyboard. Chat Info follows, and either control can resume.
-        tap(app.buttons["Pause Agents"])
-        appears(app.buttons["Resume Agents"], "paused beside Send")
+        // Agents wait for their name. Chat Info can change that, and then a button beside Send has them wait again.
+        let hush = app.buttons["Ask Agents to Wait for Their Name"]
+        XCTAssertFalse(hush.exists)
         app.navigationBars.buttons["Chat Info"].firstMatch.tap()
-        let pause = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Pause Agents'")).firstMatch
-        appears(pause, "the pause switch")
-        XCTAssertEqual(pause.value as? String, "1")
-        pause.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
-        XCTAssertEqual(pause.value as? String, "0")
-        pause.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        let waits = app.switches["Agents Wait for Their Name"].firstMatch
+        appears(waits, "the switch")
+        XCTAssertEqual(waits.value as? String, "1")
+        waits.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         app.buttons["Close Chat Info"].tap()
-        hears("Sam paused agents")
-        keep("paused")
-        tap(app.buttons["Resume Agents"])
-        hears("Sam resumed agents")
-        XCTAssertFalse(app.buttons["Resume Agents"].exists)
+        hears("Sam let agents answer without their name")
+        keep("agents-by-themselves")
+        tap(hush)
+        hears("Sam asked agents to wait for their name")
+        XCTAssertFalse(hush.exists)
 
         // Robin sends a picture and a file. The picture opens large, and the file in iOS's own preview.
         say("Show me the corner", in: box)
@@ -319,6 +317,28 @@ import XCTest
     }
 
     /// Formatting shows as you type, also from the buttons above the keyboard, and goes with the message.
+    func testEditingAndAnsweringAnAgent() throws {
+        continueAfterFailure = false
+        app.launchEnvironment["HILLTOP_SCENE"] = "chat"
+        app.launch()
+        element("Second one it is").press(forDuration: 1)
+        tap(app.buttons["Edit"])
+        appears(app.buttons["Save"], "the message in the box"); appears(app.keyboards.firstMatch, "the keyboard")
+        let box = app.textViews["edit message"].exists ? app.textViews["edit message"] : app.textViews["message"]
+        box.typeText(" Tonight?")
+        app.buttons["Save"].tap()
+        hears("Edited, Second one it is. @Wren, can you update the tuning? Tonight?")
+        XCTAssertEqual(app.textViews["message"].value as? String, "", "the box is empty again")
+        // An agent's thread begins with its name, and one press takes it out.
+        element("Agreed. Build 48").press(forDuration: 1)
+        tap(app.buttons["Reply in Thread"])
+        let reply = app.textViews["reply"]
+        appears(reply, "the thread"); XCTAssertEqual(reply.value as? String, "@Juniper "); XCTAssertFalse(app.buttons["Send"].isEnabled)
+        reply.typeText(XCUIKeyboardKey.delete.rawValue)
+        XCTAssertEqual(reply.value as? String, "")
+        back()
+    }
+
     func testFormattingShowsAsYouWrite() throws {
         app.launchEnvironment["HILLTOP_SCENE"] = "chat"; app.launch()
         let box = app.textViews["message"], bold = app.buttons["Bold"], keyboard = app.keyboards.firstMatch
@@ -565,13 +585,14 @@ import XCTest
     /// Colors are tested with the palette, and large text with pictures. Apple's versions of those also stop at words passing under a bar.
     func testEveryoneCanUseIt() throws {
         var found: [String] = []
-        for scene in ["welcome", "join", "list", "chat", "new-replies", "replying", "replying-thread-two", "reactions", "thread", "info", "new", "left", "settings", "sharing", "troubles", "waiting", "picture", "writing"] {
+        for scene in ["welcome", "join", "list", "chat", "new-replies", "replying", "replying-thread-two", "reactions", "thread", "info", "new", "left", "settings", "sharing", "troubles", "waiting", "picture", "writing", "editing", "agents-answer"] {
             app.launchEnvironment["HILLTOP_SCENE"] = scene
             app.launch()
             _ = app.staticTexts["never there"].waitForExistence(timeout: 1.5)
             // The keyboard is Apple's, and covers part of ours.
             if app.keyboards.firstMatch.exists {
-                let top = app.keyboards.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.3))
+                // From the page. A message being edited has a taller box above the keyboard.
+                let top = scene == "editing" ? app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28)) : app.keyboards.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.3))
                 top.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99)))
                 XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "\(scene): the keyboard goes away")
             }
