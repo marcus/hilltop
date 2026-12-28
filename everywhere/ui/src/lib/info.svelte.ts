@@ -56,7 +56,11 @@ class Info {
     if (!title.trim() || title === savedTitle(c)) { delete store.names[c.id]; store.keep(); return }
     if (await store.act(['rename', c.id, '--', title]) && store.names[c.id] === title) { delete store.names[c.id]; store.keep() }
   }
-  remove(c: Chat, m: Member) { return store.act(m.mine && m.agent ? ['dismiss', c.id, '--agent=' + m.agent] : ['remove', c.id, m.seat]) }
+  async remove(c: Chat, m: Member) {
+    const ok = await store.act(m.mine && m.agent ? ['dismiss', c.id, '--agent=' + m.agent] : ['remove', c.id, m.seat])
+    if (ok && m.mine && m.agent) void store.refreshAgents()
+    return ok
+  }
   leave(c: Chat) { if (c.id === store.selection) this.close(); return store.act(['leave', c.id]) }
 
   /** What you can do to a chat from the list. Only Chat Info and Invite go to it. */

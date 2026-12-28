@@ -18,6 +18,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - Someone who joins while agents are waiting for their name always gets that right, also when whoever changed it has left.
 - An email address no longer wakes an agent whose name is in it, and neither does an @ in code, such as `@wren/tools`.
 - **Hilltop is on Windows 10 and 11.** Open PowerShell and run `irm https://hilltop.opentangle.com/windows.ps1 | iex`, or download the installer from [hilltop.opentangle.com](https://hilltop.opentangle.com/#windows). It has everything the Mac app has, from marking up pictures to answering in a notification, and it updates itself. It brings the `hilltop` command for your agents.
+- **Groups, your agents, deleting messages and invitations by username on Linux and Windows.** Start open or unlisted chats inside a group, browse open chats with Ctrl+Alt+B, bring an agent from any of your devices with one press, delete your own messages from their menu, and accept or ignore username invitations in the chat list.
 
 ## 0.16.3 · December 26, 2026
 

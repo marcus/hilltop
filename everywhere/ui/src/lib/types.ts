@@ -13,7 +13,7 @@ export interface Member {
 }
 /** One of your agents, in whatever chats it is and on whichever of your devices it lives. */
 export interface MyAgent {
-  name: string; icon?: string; device?: string; here?: boolean; listening?: boolean
+  id?: string; name: string; icon?: string; device?: string; here?: boolean; listening?: boolean
   chats?: string[]; groups?: string[]
 }
 export interface Author { seat: string; agent?: string; name: string; label: string; icon?: string; mine?: boolean }

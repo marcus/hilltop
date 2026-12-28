@@ -1,6 +1,6 @@
 <script lang="ts">
   import { isActive, isUnread } from '../lib/chats'
-  import { chatsInGroup, isOpenChat } from '../lib/groups'
+  import { chatsInGroup, isListed, isOpenChat } from '../lib/groups'
   import { info } from '../lib/info.svelte'
   import { store } from '../lib/store.svelte'
   import type { Chat, ChatGroup } from '../lib/types'
@@ -36,7 +36,7 @@
       <button class={['item', { chosen, over: !isActive(c) && !isOpenChat(c) }]} data-first={i === 0 ? '' : undefined} onclick={() => open(c)} oncontextmenu={e => chatMenu(e, c)}>
         <span class={['mark', { unread }]}>
           {#if c.direct}<Faces chat={c} size={20} />
-          {:else}<Glyph name={c.listed ? 'hash' : 'lock'} size={c.listed ? 15 : 14} />{/if}
+          {:else}<Glyph name={isListed(c, group) ? 'hash' : 'lock'} size={isListed(c, group) ? 15 : 14} />{/if}
         </span>
         <span class={['name line', { unread }]}>{c.title}</span>
         {#if unread}<i><span class="unseen">Unread</span></i>{/if}

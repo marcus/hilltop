@@ -2,7 +2,7 @@
   import { onDestroy } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import { isTalk } from '../lib/chats'
-  import { cannotAdd, groupRoom, isGeneral, myAgentId, stranded } from '../lib/groups'
+  import { cannotAdd, groupRoom, isGeneral, isListed, myAgentId, stranded } from '../lib/groups'
   import { copy, problemOf } from '../lib/hilltop'
   import { idOf } from '../lib/icons'
   import { people, type Adding } from '../lib/people.svelte'
@@ -29,7 +29,7 @@
   const target = $derived(adding.place ?? chat.id)
   const group = $derived(adding.place ? undefined : store.groupOf(chat))
   const missing = $derived(adding.place || adding.kind === 'agent' ? [] : store.missingFrom(chat))
-  const onlyGroup = $derived(!!group && !chat.listed)
+  const onlyGroup = $derived(!!group && !isListed(chat, group))
   const talked = $derived(!!store.messages.get(target)?.some(isTalk)), kind = $derived(adding.kind)
   const close = () => { if (onclose) onclose(); else if (people.adding === adding) people.adding = undefined }
   // Another chat has its own.
@@ -111,7 +111,7 @@
             {#if group && !isGeneral(chat, group)}<p>For someone who isn’t in {group.title}</p>{/if}
             {#if talked}<div class="choice"><span>They’ll see</span><button onclick={choose} aria-haspopup="menu" aria-label="They’ll see: {everything ? 'Everything so far' : 'From now on'}">{everything ? 'Everything so far' : 'From now on'}<Glyph name="open" size={12} /></button></div>
             {:else if !group && !adding.place}<p>A private link that works once.</p>{/if}
-            {#if you.signedIn}<InviteByUsername chat={target} {everything} />{/if}
+            {#if you.signedIn && you.account.open_to_invitations !== undefined}<InviteByUsername chat={target} {everything} />{/if}
             <button class={['act', { first: linkPrimary }]} data-first={!missing.length ? '' : undefined} aria-busy={working} onclick={() => make('link')}>{copied === 'link' ? 'Copied' : 'Copy Link'}</button>
             {#if waiting && copied !== 'prompt'}<p>This link will work once you’re back online.</p>{/if}
           </div>

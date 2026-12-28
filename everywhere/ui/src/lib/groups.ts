@@ -6,8 +6,9 @@ import type { Chat, ChatGroup, Member, MyAgent, NewChatDraft, OpenChat } from '.
 
 export const isOpenChat = (c: Chat) => c.state === 'open'
 export const canWrite = (c: Chat) => isActive(c) || isOpenChat(c)
-export const isUnlisted = (c: Chat) => !!c.group && c.listed !== true && c.direct !== true
 export const isGeneral = (c: Chat, g?: ChatGroup) => !!g && isActive(g) && g.general === c.id
+export const isListed = (c: Chat, g?: ChatGroup) => c.listed === true || isGeneral(c, g)
+export const isUnlisted = (c: Chat, g?: ChatGroup) => !!c.group && !isListed(c, g) && c.direct !== true
 export const canAddChat = (c: Chat) => isActive(c) && !c.group && others(c).length > 0
 
 /** A group is kept the way a chat is, with everyone in it. This is that chat, for all that shows people. */
@@ -150,10 +151,10 @@ export const everyoneSubtitle = (c: Chat) => `all ${c.members.filter(m => m.kind
 export const canMentionEveryone = (c: Chat) => others(c).filter(m => m.kind === 'person').length > 1
 
 /** Two devices can each have an agent with the same name. */
-export const myAgentId = (a: MyAgent) => `${a.device ?? ''}/${a.name}`
+export const myAgentId = (a: MyAgent) => a.id || `${a.device ?? ''}/${a.name}`
 export const myAgentPlace = (a: MyAgent) => a.here ? 'On this computer' : a.device || ''
-export const myAgentDetail = (a: MyAgent) => [myAgentPlace(a), a.listening ? '' : notListening].filter(Boolean).join(' · ')
-export const myAgentsOutside = (agents: MyAgent[], chat: Chat) => agents.filter(a => !chat.members.some(m => m.mine && m.kind === 'agent' && m.name === a.name))
+export const myAgentDetail = (a: MyAgent) => [myAgentPlace(a), a.listening === false ? notListening : ''].filter(Boolean).join(' · ')
+export const myAgentsOutside = (agents: MyAgent[], chat: Chat) => agents.filter(a => !a.chats?.includes(chat.id) && !chat.members.some(m => m.mine && m.kind === 'agent' && m.name.toLowerCase() === a.name.toLowerCase()))
 
 /** A name that can follow @. An agent of the group that isn't in the chat comes with it. */
 export interface MentionChoice {

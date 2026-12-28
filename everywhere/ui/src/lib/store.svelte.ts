@@ -209,14 +209,14 @@ class Store {
     this.selection = kept?.selection
     files.keep = () => this.keep()
     files.refused = (place, why) => { if (place === sharePlace) { sharing.back(why); return } const [chat, thread] = parts(place); if (chat === this.selection) this.wrong(why, thread); else this.#untold.set(chat, { why, thread }) }
-    await files.begin(kept?.files)
-    for (const place of Object.keys(files.waiting)) markup.draw(place)
     hilltop.onLook(l => { this.system = l })
     hilltop.onHeard(e => this.#hear(e))
     hilltop.onPressed(() => void this.#takePressed())
     hilltop.onUpdate(u => (this.update = u))
     hilltop.onLink(l => void this.open(l))
     hilltop.onGiven(() => void sharing.take())
+    await files.begin(kept?.files)
+    for (const place of Object.keys(files.waiting)) markup.draw(place)
     const watch = () => { const was = this.watching; this.watching = front && document.hasFocus() && !document.hidden; if (this.watching) { this.now = Date.now(); if (!was) this.#missed(); this.#looked() } }
     addEventListener('focus', watch); addEventListener('blur', watch); document.addEventListener('visibilitychange', watch); hilltop.onFront(f => { front = f; watch() }); watch()
     addEventListener('pagehide', () => this.#save())
@@ -245,7 +245,7 @@ class Store {
         ])
         if (this.#heard === before) {
           this.groups = groups
-          this.chats = sorted(chats)
+          this.chats = sorted(this.#withGeneralsListed(chats, groups))
         } else {
           this.#mergeSnapshot(chats, groups)
           this.#reload = true
@@ -279,20 +279,25 @@ class Store {
       this.#loading = false
     }
   }
+  /** General is open for everyone in its group, even though the command omits `listed` on the first chat. */
+  #withGeneralsListed(chats: Chat[], groups = this.groups) {
+    const generals = new Set(groups.flatMap(g => g.general ? [g.general] : []))
+    return generals.size ? chats.map(c => generals.has(c.id) && !c.listed ? { ...c, listed: true } : c) : chats
+  }
   /** Merges a local snapshot with any live events that arrived while it was in flight. */
   #mergeSnapshot(chats: Chat[], groups: ChatGroup[]) {
-    const byChat = new Map(chats.map(c => [c.id, c]))
-    for (const c of this.chats) {
-      const snap = byChat.get(c.id)
-      if (!snap || (c.changed ?? 0) > (snap.changed ?? 0)) byChat.set(c.id, c)
-    }
-    this.chats = sorted([...byChat.values()])
     const byGroup = new Map(groups.map(g => [g.id, g]))
     for (const g of this.groups) {
       const snap = byGroup.get(g.id)
       if (!snap || (g.changed ?? 0) > (snap.changed ?? 0)) byGroup.set(g.id, g)
     }
     this.groups = [...byGroup.values()]
+    const byChat = new Map(chats.map(c => [c.id, c]))
+    for (const c of this.chats) {
+      const snap = byChat.get(c.id)
+      if (!snap || (c.changed ?? 0) > (snap.changed ?? 0)) byChat.set(c.id, c)
+    }
+    this.chats = sorted(this.#withGeneralsListed([...byChat.values()], this.groups))
   }
 
   async #fetchProfile() {
@@ -468,6 +473,7 @@ class Store {
     // Your own name or icon changed, perhaps from a command line.
     const mine = me(c), was = this.chats.find(o => o.id === c.id)
     if (mine && was && (mine.name !== me(was)?.name || mine.icon !== me(was)?.icon)) void this.refreshProfile()
+    if (!c.listed && this.groups.some(g => g.general === c.id)) c = { ...c, listed: true }
     this.chats = sorted([...this.chats.filter(o => o.id !== c.id), c])
     this.selection ??= c.id
     this.#hideReplyingOnTime()
@@ -486,10 +492,15 @@ class Store {
       return
     }
     const i = this.groups.findIndex(o => o.id === g.id)
-    if (i < 0) { this.groups = [...this.groups, g]; return }
+    if (i < 0) {
+      this.groups = [...this.groups, g]
+      if (g.general) this.chats = this.#withGeneralsListed(this.chats, this.groups)
+      return
+    }
     const was = this.groups[i]!.changed
     if (was !== undefined && g.changed !== undefined && g.changed < was) return
     this.groups = this.groups.with(i, g)
+    if (g.general) this.chats = this.#withGeneralsListed(this.chats, this.groups)
   }
 
   /** Where it is said, of the places that are here. */
@@ -527,6 +538,7 @@ class Store {
   #tidyAfter(m: Message) {
     if (!m.deleted) return
     this.#quote(m)
+    shared.forget(m.chat)
     let dirty = false
     for (const [place, id] of Object.entries(this.editing)) {
       if (id === m.id && parts(place)[0] === m.chat) { discardEdit(this.editing, this.editDrafts, place); dirty = true }
@@ -807,7 +819,7 @@ class Store {
       ])
       if (this.#heard === before) {
         this.groups = groups
-        this.chats = sorted(chats)
+        this.chats = sorted(this.#withGeneralsListed(chats, groups))
       } else this.#mergeSnapshot(chats, groups)
     } catch { /* Stays as it was. */ }
   }
@@ -930,7 +942,7 @@ class Store {
   async bringAgent(agent: MyAgent, chatId: string): Promise<boolean> {
     this.wrong('')
     try {
-      const now = await hilltop.run<Chat>(['bring', chatId, agent.name])
+      const now = await hilltop.run<Chat>(['bring', chatId, agent.id || agent.name])
       this.#update(now)
       await Promise.all([this.refreshGroups(), this.refreshAgents()])
       if (this.messages.has(now.id)) void this.#read(now.id)
@@ -1024,7 +1036,14 @@ class Store {
   }
   pinGroup(id: string, on: boolean) { return this.#changeGroup(id, [on ? 'pin' : 'unpin', id]) }
   wearGroupIcon(id: string, icon: string) { this.#icon = icon; this.keep(); return this.#changeGroup(id, ['icon', id, icon]) }
-  removeFromGroup(id: string, m: Member) { return this.#changeGroup(id, ['remove', id, m.seat]) }
+  async removeFromGroup(id: string, m: Member): Promise<boolean> {
+    if (m.mine && m.agent) {
+      if (!await this.act(['dismiss', id, '--agent=' + m.agent])) return false
+      await Promise.all([this.refreshGroups(), this.refreshAgents()])
+      return true
+    }
+    return this.#changeGroup(id, ['remove', id, m.seat])
+  }
   async leaveGroup(id: string) {
     this.leavingGroup = undefined
     info.close()

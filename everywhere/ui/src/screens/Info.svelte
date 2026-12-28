@@ -2,7 +2,7 @@
   import { tick, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { about, absence, audience, grouped, hasAgents, isActive, isMe, me, others, terms, until } from '../lib/chats'
-  import { canAddChat, groupRoom, isGeneral, isWholeGroup, removalFrom } from '../lib/groups'
+  import { canAddChat, groupRoom, isGeneral, isListed, isWholeGroup, removalFrom } from '../lib/groups'
   import { faceOf, idOf, picture } from '../lib/icons'
   import { info, savedTitle } from '../lib/info.svelte'
   import { slide } from '../lib/motion'
@@ -111,7 +111,7 @@
   {:else}
   <header class={{ back: !!ofGroup }}>
     {#if ofGroup}<button class="tool" onclick={() => { info.showsGroup = false; void after(tick()) }} aria-label="Back to Chat Info" title="Back to Chat Info"><Glyph name="back" size={16} /></button>{/if}
-    {#if !ofGroup && chat.direct}
+    {#if !ofGroup && (chat.direct || isGeneral(chat, group))}
       <h2 class="plain">{chat.title}</h2>
     {:else if active}
       <div class="name">
@@ -128,7 +128,7 @@
   </header>
   {#if !ofGroup && group}
     <button class="glink" onclick={() => { info.showsGroup = true; void info.refreshLinks(group.id) }}>
-      <span>{chat.direct ? 'Direct chat' : chat.listed ? 'Open' : 'Unlisted'} in {group.title}</span>
+      <span>{chat.direct ? 'Direct chat' : isListed(chat, group) ? 'Open' : 'Unlisted'} in {group.title}</span>
       <Glyph name="forward" size={12} />
     </button>
   {/if}

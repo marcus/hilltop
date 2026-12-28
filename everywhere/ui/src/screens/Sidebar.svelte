@@ -8,7 +8,7 @@
   import { brief, isActive, isUnread, preview } from '../lib/chats'
   import { matching } from '../lib/found'
   import { search } from '../lib/found.svelte'
-  import { chatsInGroup, groupLetters, isOpenChat, isUnlisted, sidebarLines, type ChatLine } from '../lib/groups'
+  import { chatsInGroup, groupLetters, isListed, isOpenChat, isUnlisted, sidebarLines, type ChatLine } from '../lib/groups'
   import { picture } from '../lib/icons'
   import { info } from '../lib/info.svelte'
   import { invitationLine, invitationTitle } from '../lib/invitations'
@@ -206,12 +206,12 @@
         {const chat = $derived(line.chat)}{const unread = $derived(isUnread(chat))}
         <button class={['row', 'grouped', { chosen: chat.id === marked, over: !isActive(chat) && !isOpenChat(chat) }]} id="row-{chat.id}" data-row={chat.id} tabindex={chat.id === stop ? 0 : -1}
           aria-current={chat.id === marked ? 'true' : undefined}
-          aria-label="{chat.title}, {line.group.title}{isUnlisted(chat) ? ', Unlisted' : ''}{unread ? ', Unread' : ''}"
+          aria-label="{chat.title}, {line.group.title}{isUnlisted(chat, line.group) ? ', Unlisted' : ''}{unread ? ', Unread' : ''}"
           onclick={() => open(chat)} onkeydown={e => key(e, chat.id, line)} oncontextmenu={e => { e.preventDefault(); menu(chat, e.clientX, e.clientY, false) }}
           onfocus={() => { at = chat.id; on = { id: chat.id, i } }} onblur={() => { on = undefined; at = undefined }}>
           <span class={['mark', { unread }]}>
             {#if chat.direct}<Faces {chat} size={20} />
-            {:else}<Glyph name={chat.listed ? 'hash' : 'lock'} size={chat.listed ? 15 : 14} />{/if}
+            {:else}<Glyph name={isListed(chat, line.group) ? 'hash' : 'lock'} size={isListed(chat, line.group) ? 15 : 14} />{/if}
           </span>
           <span class={['gname line', { unread }]}>{chat.title}</span>
           {#if unread}<i><span class="unseen">Unread</span></i>{/if}

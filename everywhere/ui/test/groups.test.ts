@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { about, absence, audience, canDelete, isGone, withoutWords, whose } from '../src/lib/chats.ts'
-import { aloneHeading, canAddChat, cannotAdd, chatsInGroup, emptyNewChat, groupLetters, isNewChatOpen, isNewChatReady, isStranded, isWholeGroup, memberAddress, mentionsFor, myAgentDetail, myAgentsOutside, openChatMembers, orderedGroups, removalFrom, settleNewChat, sidebarLines, stranded } from '../src/lib/groups.ts'
+import { aloneHeading, canAddChat, cannotAdd, chatsInGroup, emptyNewChat, groupLetters, isListed, isNewChatOpen, isNewChatReady, isStranded, isUnlisted, isWholeGroup, memberAddress, mentionsFor, myAgentDetail, myAgentsOutside, openChatMembers, orderedGroups, removalFrom, settleNewChat, sidebarLines, stranded } from '../src/lib/groups.ts'
 import { cleanUsername, invitationLine, invitationTitle, isInvitationGone } from '../src/lib/invitations.ts'
 import type { Chat, ChatGroup, Member, Message, MyAgent } from '../src/lib/types.ts'
 
@@ -92,6 +92,9 @@ test('group helpers: letters, whole group, removal, browse members, address clas
   assert.equal(groupLetters('Sound'), 'S')
 
   const gen = chat('c-gen', 'General', { group: kart.id, listed: true, members: kart.members })
+  const genBare = chat('c-gen', 'General', { group: kart.id, members: kart.members })
+  assert.equal(isListed(genBare, kart), true)
+  assert.equal(isUnlisted(genBare, kart), false)
   assert.equal(isWholeGroup(gen, kart), true)
   assert.equal(removalFrom(gen, lee, kart, false), undefined)
   assert.equal(removalFrom({ ...gen, id: 'c-other', title: 'Track ideas' }, robin, kart, false), 'Remove Robin and Finch from Track ideas')
@@ -121,13 +124,15 @@ test('phase 3: agent absence, own agents outside, @mentions that add, and deleti
   assert.equal(about(waitingScout, true), 'Agent · Workshop desktop · Not\u00a0here\u00a0yet')
 
   const mine: MyAgent[] = [
-    { name: 'Wren', here: true, listening: true },
-    { name: 'Scout', device: 'Workshop desktop' },
+    { id: 'a1', name: 'Wren', here: true, listening: true },
+    { id: 'a2', name: 'Scout', device: 'Workshop desktop' },
+    { id: 'a3', name: 'Pip', here: true, listening: false },
   ]
   assert.equal(myAgentDetail(mine[0]!), 'On this computer')
-  assert.equal(myAgentDetail(mine[1]!), 'Workshop desktop · Not\u00a0listening')
+  assert.equal(myAgentDetail(mine[1]!), 'Workshop desktop')
+  assert.equal(myAgentDetail(mine[2]!), 'On this computer · Not\u00a0listening')
   const withWren = chat('c-w', 'General', { group: kart.id, listed: true, members: [sam, wren, robin] })
-  assert.deepEqual(myAgentsOutside(mine, withWren).map(a => a.name), ['Scout'])
+  assert.deepEqual(myAgentsOutside(mine, withWren).map(a => a.name), ['Scout', 'Pip'])
 
   // @w in an unlisted chat without Wren offers Add Wren, while @f does NOT offer Finch when Robin isn't in the unlisted chat.
   const unlisted = chat('c-u', 'Track ideas', { group: kart.id, members: [sam, lee] })

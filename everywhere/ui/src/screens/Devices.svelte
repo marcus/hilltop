@@ -33,10 +33,12 @@
     <div class="add"><button class="act" onclick={() => you.show({ kind: 'addDevice' })}>Add a Device</button>{#if !you.loaded && you.offline}<small>Your other devices will show when you’re online.</small>{/if}</div>
     <hr />
     <div class="row"><span>Account</span><span class="value picks line">@{you.account.username}</span></div>
-    <button type="button" class="row toggle-row" role="switch" aria-checked={you.account.open_to_invitations === true} onclick={() => void you.setOpenToInvitations(!you.account.open_to_invitations)}>
-      <span class="who"><span>Open to Invitations</span><small>From people who know your username</small></span>
-      <i class={['switch', { on: you.account.open_to_invitations === true }]}></i>
-    </button>
+    {#if you.account.open_to_invitations !== undefined}
+      <button type="button" class="row toggle-row" role="switch" aria-checked={you.account.open_to_invitations === true} onclick={() => void you.setOpenToInvitations(!you.account.open_to_invitations)}>
+        <span class="who"><span>Open to Invitations</span><small>From people who know your username</small></span>
+        <i class={['switch', { on: you.account.open_to_invitations === true }]}></i>
+      </button>
+    {/if}
     {#if you.email && (you.email.enabled || address)}<div class="row"><span>Recovery Email</span>{#if address}<span class="value picks line" title={address}>{address}</span>{/if}<button class="act" aria-label={address ? 'Change Recovery Email' : 'Add Recovery Email'} onclick={() => you.show({ kind: 'email' })}>{address ? 'Change…' : 'Add…'}</button></div>{/if}
     <div class="row"><span>Password</span><button class="act" aria-label="Change Password" onclick={() => you.show({ kind: 'changePassword' })}>Change…</button></div>
     {#if you.problem && !you.sheet}<p class="wrong" role="alert">{you.problem}</p>{/if}

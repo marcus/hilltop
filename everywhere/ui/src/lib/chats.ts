@@ -11,7 +11,7 @@ export const hasAgents = (c: Chat) => isActive(c) && c.members.some(m => m.kind 
 /** Beside Send where they answer by themselves, to have them wait. */
 export const canHushAgents = (c: Chat) => hasAgents(c) && c.agents_paused !== true
 /** What the server doesn't have yet can't be answered. */
-export const canReact = (c: Chat, m: Message) => isActive(c) && isTalk(m) && m.pos !== undefined
+export const canReact = (c: Chat, m: Message) => isActive(c) && isTalk(m) && m.pos !== undefined && !m.deleted
 /** Your own words, once they have been sent. Files stay as they are. */
 export const canEdit = (c: Chat, m: Message) => isActive(c) && isTalk(m) && !!m.from && isMe(m.from) && !!m.text && !m.local && !m.failed && !m.deleted
 /** Your own message, once sent. One that never went is taken back from here alone. */
