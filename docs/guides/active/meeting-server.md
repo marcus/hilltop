@@ -93,7 +93,7 @@ The person then signs in from their own device at the public address and changes
 
 ## What it holds
 
-The database holds sealed messages, sealed names, hashed credentials, and optional accounts with their active devices, password verifiers, sealed vaults, and short-lived QR pairing and email verification records. It holds no chat keys and no plaintext passwords. Unless a person opts in to email recovery, it holds no plaintext vault keys either; when they verify a recovery email, it stores a recovery copy of their vault key so a 6-digit email code can restore their chats. Whoever has it learns which seats share a chat, which devices and chats belong to an account, any verified recovery emails, sizes and times, and nothing that was said. All account, device, and recovery state lives in the same single `server.db` snapshot. Restores clear all pending email codes and reset tokens along with pairing sessions. They also clear read marks, which devices send again.
+The database holds sealed messages, sealed names, hashed credentials, and optional accounts with their active devices, password verifiers, sealed vaults, and short-lived QR pairing and email verification records. It holds no chat keys and no plaintext passwords. Unless a person opts in to email recovery, it holds no plaintext vault keys either; when they verify a recovery email, it stores a recovery copy of their vault key so a 6-digit email code can restore their chats. Whoever has it learns which seats share a chat, which chats make up a group, which of those are open, which devices and chats belong to an account, any verified recovery emails, sizes and times, and nothing that was said. All account, device, and recovery state lives in the same single `server.db` snapshot. Restores clear all pending email codes and reset tokens along with pairing sessions. They also clear read marks, which devices send again.
 
 ## Email recovery (optional)
 
@@ -192,10 +192,11 @@ A snapshot is older than what people have seen, so a restore goes back in time. 
 - **Leavings and removals come back the same way,** carried by any app that saw them and proved by the signature of whoever left or did the removing.
 - **Someone who joined after the snapshot has lost their seat.** Their app keeps their copy of the chat, tells them the server was restored from an earlier backup and asks them to get a new link. When they rejoin they keep their history and their earlier messages are still theirs.
 - **A chat started after the snapshot** is started again by the app of whoever started it, with its messages. Its other members need new links.
+- **In a group,** chats started and people added since the snapshot come back too, brought by whichever member connects first. Nobody needs a new link for that. Only someone who joined the group itself after the snapshot does, and then has their chats in it again.
 
 Know these limits:
 
-- Until the first app that saw a removal reconnects, the restored server does not know about it, and a removed seat that kept its credential could read and post in that chat. The removal is replayed before any later message, so nothing said after the removal is exposed. Anyone the removed person let in meanwhile goes with them. This window is the price of hourly snapshots. Shorter intervals shrink the chance, and continuous replication of the database would close it.
+- Until the first app that saw a removal reconnects, the restored server does not know about it, and a removed seat that kept its credential could read and post in that chat, or in all the chats of a group. The removal is replayed before any later message, so nothing said after the removal is exposed. Anyone the removed person let in meanwhile goes with them. This window is the price of hourly snapshots. Shorter intervals shrink the chance, and continuous replication of the database would close it.
 - A member who left after the snapshot and whose app never runs again is shown as a member until another app that saw them leave reconnects.
 - Messages that no surviving app holds are gone.
 - Files are not in the snapshot. Whoever opened one still has it. Anyone else is told to ask the sender for it again.

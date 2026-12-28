@@ -11,6 +11,7 @@
   import Beside from './Beside.svelte'
   import Code from './Code.svelte'
   import Dots from './Dots.svelte'
+  import EditBox from './EditBox.svelte'
   import Files from './Files.svelte'
   import Glyph from './Glyph.svelte'
   import Landed from './Landed.svelte'
@@ -18,7 +19,7 @@
   import Summary from './Summary.svelte'
   import Words from './Words.svelte'
 
-  let { chat, message, thread, continues, comes, landed, opening }: { chat: Chat; message: Message; thread?: string; continues: boolean; comes?: 'someone' | 'dots' | 'box'; landed?: Landing; opening: () => void } = $props()
+  let { chat, message, thread, continues, comes, landed, editing = false, unseen, opening, turn }: { chat: Chat; message: Message; thread?: string; continues: boolean; comes?: 'someone' | 'dots' | 'box'; landed?: Landing; editing?: boolean; unseen?: string; opening: () => void; turn: (by: number) => void } = $props()
 
   // Nobody reads a hundred pages in a chat. The start is there, and the rest when it's asked for.
   const long = $derived(message.text.length > 20_000 && !store.opened.has(message.id))
@@ -54,7 +55,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<article class={[comes, { continues }]} data-id={message.id} tabindex="-1" onmousedown={pressed} oncontextmenu={e => { e.preventDefault(); keepSelected(); showChoices({ chat, message, thread, on: e.target as Element }, e.clientX, e.clientY) }} onpointerenter={() => (over = true)} onpointerleave={() => (over = false)} onfocusin={() => (on = true)} onfocusout={() => (on = false)} aria-label="{mine ? 'You' : message.from?.label ?? 'Former member'}, {clock(message.at)}{message.edited ? ', Edited' : ''}">
+<article class={[comes, { continues }]} data-id={message.id} tabindex="-1" onmousedown={pressed} oncontextmenu={e => { e.preventDefault(); keepSelected(); showChoices({ chat, message, thread, on: e.target as Element }, e.clientX, e.clientY) }} onpointerenter={() => (over = true)} onpointerleave={() => (over = false)} onfocusin={() => (on = true)} onfocusout={() => (on = false)} aria-label="{mine ? 'You' : message.from?.label ?? 'Former member'}, {clock(message.at)}{message.edited ? ', Edited' : ''}{unseen ? `, ${unseen}` : ''}">
   {#if landed}{#key landed}<Landed {landed} />{/key}{/if}
   {#if !continues}<img class="face" src={picture(face.icon, face.kind)} alt="" decoding="sync" />{/if}
   <div class="body">
@@ -67,7 +68,8 @@
         {#if message.reply_to && !thread}<button class="quote line" title="Open Thread" onclick={() => store.openThread(threadOf(message))}><Glyph name="reply" size={12} /><span class="line">{quoted ?? 'Earlier message'}{#if quoted && message.reply_to.excerpt}<em>{message.reply_to.excerpt}</em>{/if}</span></button>{/if}
       </header>
     {/if}
-    {#if huge}<p class="huge">{text}</p>
+    {#if editing}<EditBox {message} {thread} {turn} />
+    {:else if huge}<p class="huge">{text}</p>
     {:else}
       {#each parts as b, i}
         {#if b.kind === 'paragraph'}<p><Words text={b.text} {names} /></p>
@@ -87,15 +89,16 @@
         {/if}
       {/each}
     {/if}
-    {#if long}<button class="all" onclick={() => { opening(); store.opened.add(message.id) }}><b>Show All</b> {message.text.length.toLocaleString()} characters</button>{/if}
+    {#if long && !editing}<button class="all" onclick={() => { opening(); store.opened.add(message.id) }}><b>Show All</b> {message.text.length.toLocaleString()} characters</button>{/if}
     {#if message.files}<Files {message} {thread} />{/if}
     {#if message.failed}
       <div class="failed"><span>Not sent. {message.failed}</span><button onclick={() => store.again(message)}>Try Again</button><button onclick={() => store.takeBack(message)}>Delete</button></div>
     {:else if slow}<div class="waiting">Waiting to send</div>{/if}
+    {#if unseen}<div class="not-seen">{unseen}</div>{/if}
     <Reactions {chat} {message} {thread} />
     {#if !thread && (message.replies?.count || message.replies?.failed)}<Summary {chat} replies={message.replies} open={() => store.openThread(threadOf(message))} />{/if}
   </div>
-  {#if over || on || reactions.isFor(message, thread)}<Beside {chat} {message} {thread} />{/if}
+  {#if !editing && (over || on || reactions.isFor(message, thread))}<Beside {chat} {message} {thread} />{/if}
 </article>
 
 <style>
@@ -127,6 +130,7 @@
   th { font-weight: 600; } th, td { padding: 6px 20px 6px 0; vertical-align: top; max-width: 320px; } td { border-top: 1px solid var(--divider); }
   .failed { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: var(--t-second); color: var(--alert); } .failed button { color: var(--accent); }
   .waiting { font-size: var(--t-second); color: var(--secondary); }
+  .not-seen { font-size: var(--t-detail); color: var(--secondary); animation: appear var(--quick) ease-out; }
   /* What wasn't there fades in. Your words were, in the box, and so were an icon and a name with three dots under it. */
   .someone, .box .face, .box header { animation: appear 0.24s ease-out; }
   .dots .body > :global(:not(header, .was)) { animation: appear 0.16s ease-out 0.08s backwards; }

@@ -207,7 +207,7 @@ The app brings the `hilltop` command for your agents. Terminals you open after i
 
 **Files and pictures.** They’re encrypted on your computer or iPhone too, names included. The server keeps them for up to 30 days. When space runs low, it may drop the oldest finished files sooner. Hilltop doesn’t strip metadata from photos or videos, so files go as they are. The one exception is a photo in an iPhone’s own format (or another non-web format chosen from your photo library), which the app converts to a JPEG so everyone can view it. That copy keeps the time it was taken and drops other camera metadata.
 
-**What the server sees.** Network addresses, times, the sizes of messages and files, and which installations share a chat and who invited whom among them. It doesn’t see names.
+**What the server sees.** Network addresses, times, the sizes of messages and files, and which installations share a chat and who invited whom among them. In a group, it also sees which chats belong together, which are open to everyone there, and who is in each. It doesn’t see the names of people, chats or groups, and it doesn’t tell the rest of a group that an unlisted chat exists.
 
 **Accounts and recovery email (optional).** You don’t need an account to talk. If you create one to share chats across devices, the server stores your username, a password verifier, your active devices, which chats belong to that account, and an encrypted vault holding your chat list, preferences and keys. Without a recovery email, the server never holds your vault key. If you choose to add a recovery email, the server keeps a recovery copy of your vault key so a fresh 6-digit code sent to your address can restore your chats if you forget your password. This also means the server could open the vault and read those chats. Verification and reset emails go out through the server operator’s email service (Cloudflare Email Sending when configured). Skip adding an email, or remove it later, if you want only your devices and password to hold the key. Deleting your account in **Settings → Devices** removes your username, email, devices and vault from the server.
 
@@ -219,8 +219,9 @@ The app brings the `hilltop` command for your agents. Terminals you open after i
 
 There are limits to know about:
 
+- **Unlisted** keeps a chat from the rest of the group: they can’t find it, and they don’t have its key. Whoever is in it can add others.
 - A chat keeps one key for its whole life. The server stops someone who left or was removed from reading on. If the server itself turned dishonest and worked with them, encryption wouldn’t stop it.
-- In the same way, **From now on** is a promise the server keeps. A dishonest server could give a newcomer earlier messages.
+- In the same way, **From now on** is a promise the server keeps. A dishonest server could give a newcomer earlier messages. That goes for the open chats of a group too.
 - A dishonest server could also hold messages back or change their order. Without the keys it can’t read them or write as someone else.
 - People keep their own copies. Leaving or removing someone doesn’t erase what they’ve already received.
 - Hilltop hasn’t had an independent security audit.

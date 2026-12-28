@@ -648,7 +648,7 @@ func (d *DB) ClaimSeat(bearer, chat, seatID string, sig []byte, now int64) (c Ch
 			return refuse(proto.ErrBadRequest)
 		}
 		var state, accountID, oldHash string
-		if tx.QueryRow(`SELECT state, account_id, cred_hash FROM seats WHERE chat=? AND id=?`, chat, seatID).Scan(&state, &accountID, &oldHash) != nil {
+		if inGroup(tx, chat).group != "" || tx.QueryRow(`SELECT state, account_id, cred_hash FROM seats WHERE chat=? AND id=?`, chat, seatID).Scan(&state, &accountID, &oldHash) != nil {
 			return refuse(proto.ErrNotFound)
 		}
 		if state != "in" {
@@ -665,7 +665,7 @@ func (d *DB) ClaimSeat(bearer, chat, seatID string, sig []byte, now int64) (c Ch
 			return err
 		}
 		// Its devices each set their own address from now on.
-		if _, err := tx.Exec(`DELETE FROM chat_push WHERE chat=? AND seat=? AND device_id=''`, chat, seatID); err != nil {
+		if _, err := tx.Exec(`DELETE FROM chat_push WHERE (chat=?1 OR chat IN (SELECT id FROM chats WHERE grp=?1)) AND seat=?2 AND device_id=''`, chat, seatID); err != nil {
 			return err
 		}
 		// Any open single-device seat-copy link is no longer valid once claimed.
@@ -679,9 +679,28 @@ func (d *DB) ClaimSeat(bearer, chat, seatID string, sig []byte, now int64) (c Ch
 		c.RotatedCred = oldHash
 		c.RotatedSeat = seatID
 		c.RotatedByDevice = dev.id
-		return nil
+		c.More, err = rotatedToo(tx, c)
+		return err
 	})
 	return
+}
+
+// rotatedToo is the same change in the other chats of a group, where the seat
+// goes by the same credential.
+func rotatedToo(tx *sql.Tx, c Change) (more []Change, err error) {
+	rows, err := tx.Query(`SELECT c.id FROM chats c JOIN seats s ON s.chat=c.id AND s.id=? WHERE c.grp=? AND s.state='in'`, c.RotatedSeat, c.Chat)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		m := c
+		if err := rows.Scan(&m.Chat); err != nil {
+			return nil, err
+		}
+		more = append(more, m)
+	}
+	return more, rows.Err()
 }
 
 func (d *DB) RotateSeatCredential(chat, cred string, r proto.RotateCredentialRequest) (c Change, err error) {
@@ -694,6 +713,9 @@ func (d *DB) RotateSeatCredential(chat, cred string, r proto.RotateCredentialReq
 			return err
 		}
 		if !proto.RotateCredSigned(r.Sig, chat, s.id, r.CredentialHash) {
+			return refuse(proto.ErrBadRequest)
+		}
+		if inGroup(tx, chat).group != "" {
 			return refuse(proto.ErrBadRequest)
 		}
 		var oldHash string
@@ -712,14 +734,15 @@ func (d *DB) RotateSeatCredential(chat, cred string, r proto.RotateCredentialReq
 		}
 		// The address under the old credential may be a removed device's.
 		// Whoever has the new one sets theirs again.
-		if _, err := tx.Exec(`DELETE FROM chat_push WHERE chat=? AND seat=? AND device_id=''`, chat, s.id); err != nil {
+		if _, err := tx.Exec(`DELETE FROM chat_push WHERE (chat=?1 OR chat IN (SELECT id FROM chats WHERE grp=?1)) AND seat=?2 AND device_id=''`, chat, s.id); err != nil {
 			return err
 		}
 		c = heads(tx, chat)
 		c.RotatedCred = oldHash
 		c.RotatedSeat = s.id
 		c.RotatedByDevice = s.deviceID
-		return nil
+		c.More, err = rotatedToo(tx, c)
+		return err
 	})
 	return
 }
@@ -1012,7 +1035,7 @@ func (s *Server) signOutDevice(w http.ResponseWriter, r *http.Request) {
 		s.hub.revokeDevice(accountID, deviceID)
 		s.transfers.abortDevice(deviceID)
 		for _, c := range chats {
-			s.hub.notify(c)
+			s.notify(c)
 		}
 		s.hub.notifyAccount(accountID, proto.AccountChange{DevicesRev: devicesRev})
 	}
@@ -1047,7 +1070,7 @@ func (s *Server) removeDevice(w http.ResponseWriter, r *http.Request) {
 		s.hub.revokeDevice(accountID, targetID)
 		s.transfers.abortDevice(targetID)
 		for _, c := range chats {
-			s.hub.notify(c)
+			s.notify(c)
 		}
 		s.hub.notifyAccount(accountID, proto.AccountChange{DevicesRev: devicesRev})
 	}
@@ -1103,7 +1126,7 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 			s.transfers.abortDevice(id)
 		}
 		for _, c := range chats {
-			s.hub.notify(c)
+			s.notify(c)
 		}
 	}
 	s.reply(w, struct{}{}, err)
@@ -1135,7 +1158,7 @@ func (s *Server) claimSeat(w http.ResponseWriter, r *http.Request) {
 	}
 	c, err := s.Store.ClaimSeat(credential(r), r.PathValue("chat"), r.PathValue("seat"), req.Sig, s.now())
 	// Close streams using the old single-device credential before answering.
-	s.hub.notify(c)
+	s.notify(c)
 	s.reply(w, struct{}{}, err)
 }
 
@@ -1147,7 +1170,7 @@ func (s *Server) rotateSeatCredential(w http.ResponseWriter, r *http.Request) {
 	}
 	c, err := s.Store.RotateSeatCredential(r.PathValue("chat"), credential(r), req)
 	// Close streams using the old credential before answering.
-	s.hub.notify(c)
+	s.notify(c)
 	s.reply(w, struct{}{}, err)
 }
 

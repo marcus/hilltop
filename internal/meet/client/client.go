@@ -29,12 +29,13 @@ type Client struct {
 	// running Listen. What is written still waits in the profile to be sent.
 	Local bool
 
-	self   string // names this process, to others using the profile
-	mu     sync.Mutex
-	epochs map[string]string       // server -> epoch last seen by this process
-	takes  map[string]proto.Health // server -> what it says about files
-	pushes map[string][]string     // server -> the push environments it can send to
-	closed map[string]bool         // chat -> the server would not let this profile create it
+	self    string // names this process, to others using the profile
+	mu      sync.Mutex
+	epochs  map[string]string       // server -> epoch last seen by this process
+	takes   map[string]proto.Health // server -> what it says about files
+	pushes  map[string][]string     // server -> the push environments it can send to
+	merging bool                    // signing in, with seats of this profile and the account yet to be compared
+	closed  map[string]bool         // chat -> the server would not let this profile create it
 }
 
 func New(store Store) *Client {
@@ -85,6 +86,8 @@ const (
 	opRevoke = "revoke"
 	opLeave  = "leave"
 	opRemove = "remove"
+	opPlace  = "place" // someone of the group into a chat, as a placing says
+	opAbout  = "about" // an open chat's title, for the rest of the group
 )
 
 // Body is what a post says once opened. Clients skip kinds they do not know.
@@ -99,13 +102,15 @@ type Body struct {
 	Sent        int64             `json:"sent,omitempty"`
 	Title       string            `json:"title,omitempty"`
 	Name        string            `json:"name,omitempty"`
-	Action      string            `json:"action,omitempty"` // brought or dismissed, paused or resumed, added or removed
-	Emoji       string            `json:"emoji,omitempty"`  // what is put on the message in ReplyTo, or taken off
+	Action      string            `json:"action,omitempty"`   // brought or dismissed, paused or resumed, added or removed
+	Emoji       string            `json:"emoji,omitempty"`    // what is put on the message in ReplyTo, or taken off
+	Chat        string            `json:"chat,omitempty"`     // the one that was started, called Title
+	Everyone    bool              `json:"everyone,omitempty"` // Text has @everyone in it
 	Attachments []json.RawMessage `json:"attachments,omitempty"`
 }
 
 // kinds are the posts this version knows.
-var kinds = []string{"message", "title", "agent", "pause", "react", "edit"}
+var kinds = []string{"message", "title", "agent", "pause", "react", "edit", "delete", "opened"}
 
 // kindsSQL lists them for a statement.
 var kindsSQL = `('` + strings.Join(kinds, `','`) + `')`
@@ -126,6 +131,10 @@ type Card struct {
 	Icons map[string]string `json:"icons,omitempty"`
 	// Pause is whether agents wait for their name, for those who joined since.
 	Pause *PauseMark `json:"pause,omitempty"`
+	// Key is what things for this seat alone are sealed to, as SeatKey makes it,
+	// and Contact is the same wherever this person is. See introduce.
+	Key     []byte `json:"key,omitempty"`
+	Contact []byte `json:"contact,omitempty"`
 }
 
 func cleanIcon(s string) (string, error) {
@@ -198,39 +207,14 @@ func cleanTitle(s string, optional bool) (string, error) {
 	return s, nil
 }
 
-// Find resolves a chat by ID, by the start of its ID, or by its title.
+// Find resolves a chat by ID, by the start of its ID, or by its title. A group
+// stands for its first chat, which everyone in it is in.
 func (c *Client) Find(ref string) (*chatRow, error) {
-	all, err := c.Store.Chats()
-	if err != nil {
-		return nil, err
+	ch, _, err := c.find(ref)
+	if err == errNoChat && c.nearby(ref) != nil {
+		err = fail("not_in_chat", "You aren't in this chat. Join it with `enter`, or write in it.")
 	}
-	var hit []*chatRow
-	for _, ch := range all {
-		if ch.ID == ref {
-			return ch, nil
-		}
-		if (len(ref) >= 4 && strings.HasPrefix(ch.ID, ref)) || (ch.Title != "" && strings.EqualFold(ch.Title, ref)) {
-			hit = append(hit, ch)
-		}
-	}
-	if len(hit) > 1 { // prefer chats this installation is still in
-		var live []*chatRow
-		for _, ch := range hit {
-			if ch.State == Active {
-				live = append(live, ch)
-			}
-		}
-		if len(live) == 1 {
-			hit = live
-		}
-	}
-	switch len(hit) {
-	case 1:
-		return hit[0], nil
-	case 0:
-		return nil, errNoChat
-	}
-	return nil, fail("ambiguous", "More than one chat matches. Use its ID from `chats`.")
+	return ch, err
 }
 
 func (c *Client) active(ref string) (*chatRow, error) {
@@ -319,8 +303,8 @@ func ownCard(tx *sql.Tx, ch *chatRow) Card {
 		}
 	}
 	var raw string
+	var prev Card
 	if tx.QueryRow(`SELECT card FROM members WHERE chat=? AND seat=?`, ch.ID, ch.Seat).Scan(&raw) == nil && raw != "" {
-		var prev Card
 		if json.Unmarshal([]byte(raw), &prev) == nil {
 			for _, a := range prev.Agents {
 				if a == "" || have[strings.ToLower(a)] {
@@ -338,6 +322,7 @@ func ownCard(tx *sql.Tx, ch *chatRow) Card {
 		mark := p.sent()
 		card.Pause = &mark
 	}
+	introduce(tx, ch, &card, prev)
 	return card
 }
 
@@ -475,8 +460,7 @@ func (c *Client) Start(ctx context.Context, title, name, icon, server string) (*
 		if err := insertChat(tx, ch); err != nil {
 			return err
 		}
-		began, _ := json.Marshal(Card{Pause: &fromTheStart})
-		if _, err := tx.Exec(`INSERT INTO members(chat, seat, card, state) VALUES(?,?,?,'in')`, ch.ID, ch.Seat, string(began)); err != nil {
+		if err := begin(tx, ch); err != nil {
 			return err
 		}
 		if err := saveOwnCard(tx, ch); err != nil {
@@ -640,10 +624,22 @@ func (c *Client) everywhere(key, value string, change func(*sql.Tx, *chatRow) (b
 }
 
 // Invite makes a link that lets one seat join once. history is "now" or "all".
+// Someone new comes to a group and not to one of its chats alone, so a link to
+// an open chat leads to the group and then into that chat.
 func (c *Client) Invite(ctx context.Context, ref, history, forAgent string) (*LinkView, error) {
 	ch, err := c.active(ref)
 	if err != nil {
 		return nil, err
+	}
+	enter := ""
+	if ch.Group != "" {
+		if !ch.Open {
+			return nil, fail("unlisted", "Only people in the group can be in an unlisted chat. Add them from the group, or invite them to the group first.")
+		}
+		enter = ch.ID
+		if ch, err = c.active(ch.Group); err != nil {
+			return nil, err
+		}
 	}
 	if history == "" {
 		history = "now"
@@ -654,8 +650,8 @@ func (c *Client) Invite(ctx context.Context, ref, history, forAgent string) (*Li
 	secret := cryptokit.Random(proto.SecretSize)
 	id, _, _, _ := proto.LinkParts(secret)
 	err = c.Store.Update(func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`INSERT INTO links(chat, id, secret, history, expires, state, made_by, for_agent) VALUES(?,?,?,?,?,'open',?,?)`,
-			ch.ID, id, secret, history, c.now()+14*24*3600*1000, ch.Seat, forAgent); err != nil {
+		if _, err := tx.Exec(`INSERT INTO links(chat, id, secret, history, expires, state, made_by, for_agent, enter) VALUES(?,?,?,?,?,'open',?,?,?)`,
+			ch.ID, id, secret, history, c.now()+14*24*3600*1000, ch.Seat, forAgent, enter); err != nil {
 			return err
 		}
 		return enqueue(tx, ch.ID, opLink, id)
@@ -686,6 +682,9 @@ func (c *Client) DeviceLink(ctx context.Context, ref string) (*LinkView, error) 
 	}
 	ch, err := c.active(ref)
 	if err != nil {
+		return nil, err
+	}
+	if ch, err = c.ofGroup(ch); err != nil { // the seat is the whole group's
 		return nil, err
 	}
 	if ch.Person == "" {
@@ -723,6 +722,9 @@ func (c *Client) DeviceLink(ctx context.Context, ref string) (*LinkView, error) 
 func (c *Client) Revoke(ctx context.Context, ref, link string) (*LinkView, error) {
 	ch, err := c.active(ref)
 	if err != nil {
+		return nil, err
+	}
+	if ch, err = c.ofGroup(ch); err != nil {
 		return nil, err
 	}
 	var id, state string
@@ -772,6 +774,7 @@ type Invitation struct {
 	InviterSeat string   `json:"inviter_seat,omitempty"`
 	IconsTaken  []string `json:"icons_taken,omitempty"`
 	OwnDevice   bool     `json:"own_device,omitempty"`
+	Group       bool     `json:"group,omitempty"` // it leads to a group with open chats
 	Person      string   `json:"person,omitempty"`
 	Server      string   `json:"server"`
 	Chat        string   `json:"chat"`
@@ -855,7 +858,7 @@ func invitation(n proto.Note, server, chat string) Invitation {
 	if destination == "" {
 		destination = "a chat"
 	}
-	return Invitation{Title: n.Title, Inviter: n.Inviter, InviterIcon: n.InviterIcon, InviterSeat: n.InviterSeat, IconsTaken: n.Icons, Server: server, Chat: chat,
+	return Invitation{Title: n.Title, Group: n.Group, Inviter: n.Inviter, InviterIcon: n.InviterIcon, InviterSeat: n.InviterSeat, IconsTaken: n.Icons, Server: server, Chat: chat,
 		Text: n.Inviter + " invited you to " + destination}
 }
 
@@ -912,8 +915,8 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 		if agent != "" {
 			// A link to a chat this profile is in is known here already, so the
 			// agent gets in without a connection too.
-			if ch := c.chatOfLink(id); ch != nil {
-				return c.bring(ctx, ch, agent, icon, id)
+			if ch, enter := c.chatOfLink(id); ch != nil {
+				return c.bringInto(ctx, ch, agent, icon, id, enter)
 			}
 		}
 		o, err := c.open(ctx, link)
@@ -934,7 +937,7 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 				if ch.Person == "" && !c.answersTo(ch, o.note) {
 					return nil, fail("someone_elses", "Hilltop is in this chat here for "+ch.Owner+"'s agents, and "+o.note.Inviter+" invited you. Set HILLTOP_HOME to another folder, keep it set, and join again.")
 				}
-				return c.bring(ctx, ch, agent, icon, id)
+				return c.bringInto(ctx, ch, agent, icon, id, o.note.Enter)
 			}
 		}
 		if o.note.Device {
@@ -989,6 +992,7 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 	if agent != "" {
 		card = Card{Owner: p.Note.Inviter, Agents: []string{agent}}
 	}
+	c.Store.Update(func(tx *sql.Tx) error { introduce(tx, &chatRow{SeatPrivate: p.Private}, &card, Card{}); return nil })
 	if icon != "" {
 		card.Icons = map[string]string{agent: icon}
 	}
@@ -1036,9 +1040,16 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 				// Keep the old epoch and position so the next sync gives the
 				// server back what it forgot.
 				ch.Epoch, ch.Cursor = oldEpoch, oldCursor
+				// It is the same seat, so its places in the group's chats are too.
+				tx.Exec(`UPDATE chats SET state=?, changed=changed+1 WHERE grp=? AND state=?`, Active, ch.ID, Lost)
 			} else {
 				// A new seat in a chat this profile was in before starts clean.
 				defer os.RemoveAll(c.fileFolder(ch.ID))
+				folders, err := c.dropBeside(tx, ch.ID)
+				if err != nil {
+					return err
+				}
+				defer forgetFiles(folders)
 				for _, q := range []string{`DELETE FROM entries WHERE chat=?`, `DELETE FROM uploads WHERE chat=?`, `DELETE FROM members WHERE chat=?`, `DELETE FROM markers WHERE chat=?`, `DELETE FROM thread_markers WHERE chat=?`, unplaceReplying, `DELETE FROM agents WHERE chat=?`, `DELETE FROM links WHERE chat=?`} {
 					tx.Exec(q, ch.ID)
 				}
@@ -1068,6 +1079,9 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 	}
 	c.forgetJoin(id)
 	offline := c.Sync(ctx, ch.ID)
+	if p.Note.Enter != "" {
+		c.Enter(ctx, p.Note.Enter, agent) // it may be over by now, and they are in the group all the same
+	}
 	return c.chatView(ch.ID, offline)
 }
 
@@ -1133,8 +1147,7 @@ func (c *Client) SendWith(ctx context.Context, ref, as, text string, x Extra) (*
 	if x.ID != "" && !proto.ValidID(x.ID, 16) {
 		return nil, fail("bad_id", "A message ID must be 32 lowercase hex digits.")
 	}
-	ch, err := c.active(ref)
-	if err != nil {
+	if _, err := c.Find(ref); err != nil && c.nearby(ref) == nil {
 		return nil, err
 	}
 	if strings.TrimSpace(text) == "" && len(paths) > 0 {
@@ -1144,6 +1157,10 @@ func (c *Client) SendWith(ctx context.Context, ref, as, text string, x Extra) (*
 	}
 	if len(text) > maxText {
 		return nil, fail("too_long", "This message is longer than 512 KB. Send it in parts.")
+	}
+	ch, err := c.writable(ctx, ref, as)
+	if err != nil {
+		return nil, err
 	}
 	if reply != "" {
 		// Fetch first only when the message being answered is not here yet.
@@ -1180,7 +1197,7 @@ func (c *Client) SendWith(ctx context.Context, ref, as, text string, x Extra) (*
 				return nil
 			}
 		}
-		b := Body{Kind: "message", Agent: who, Text: text}
+		b := Body{Kind: "message", Agent: who, Text: text, Everyone: forEveryone(text)}
 		for _, a := range files {
 			raw, _ := json.Marshal(a)
 			b.Attachments = append(b.Attachments, raw)
@@ -1225,9 +1242,9 @@ func (c *Client) SendWith(ctx context.Context, ref, as, text string, x Extra) (*
 	return c.message(ch.ID, id)
 }
 
-// Rename gives the chat a new title for everyone.
+// Rename gives the chat or group a new title for everyone.
 func (c *Client) Rename(ctx context.Context, ref, as, title string) (*ChatView, error) {
-	ch, err := c.active(ref)
+	ch, _, err := c.wholeActive(ref, "It keeps its name. Rename the group instead.")
 	if err != nil {
 		return nil, err
 	}
@@ -1239,21 +1256,27 @@ func (c *Client) Rename(ctx context.Context, ref, as, title string) (*ChatView, 
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE chats SET title=? WHERE id=?`, title, ch.ID); err != nil {
-			return err
-		}
-		c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
-			m := a.ChatMeta[ch.ID]
-			m.UpdatedAt = ts
-			a.ChatMeta[ch.ID] = m
-		})
-		_, err = c.post(tx, ch, Body{Kind: "title", Agent: who, Title: title})
-		return err
+		return c.renameTx(tx, ch, who, title)
 	})
 	if err != nil {
 		return nil, err
 	}
 	return c.chatView(ch.ID, c.Sync(ctx, ch.ID))
+}
+
+func (c *Client) renameTx(tx *sql.Tx, ch *chatRow, who, title string) error {
+	if _, err := tx.Exec(`UPDATE chats SET title=? WHERE id=?`, title, ch.ID); err != nil {
+		return err
+	}
+	c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
+		m := a.ChatMeta[ch.ID]
+		m.UpdatedAt = ts
+		a.ChatMeta[ch.ID] = m
+	})
+	if _, err := c.post(tx, ch, Body{Kind: "title", Agent: who, Title: title}); err != nil || !ch.Open {
+		return err
+	}
+	return enqueue(tx, ch.ID, opAbout, "") // for those who aren't in it
 }
 
 // Bring adds an agent to this seat. Everyone sees whose it is.
@@ -1268,17 +1291,26 @@ func (c *Client) Bring(ctx context.Context, ref, agent, icon string) (*ChatView,
 // chatOfLink finds the chat an invitation leads to, when this profile's person
 // is in it and it has heard of the link. A seat that only holds agents may be
 // someone else's than the link, which only the link itself can say.
-func (c *Client) chatOfLink(id string) (ch *chatRow) {
+func (c *Client) chatOfLink(id string) (ch *chatRow, enter string) {
 	var chat string
 	if c.Store.View(func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT chat FROM links WHERE id=? AND history<>'seat'`, id).Scan(&chat)
+		return tx.QueryRow(`SELECT chat, enter FROM links WHERE id=? AND history<>'seat'`, id).Scan(&chat, &enter)
 	}) != nil {
-		return nil
+		return nil, ""
 	}
 	if ch, _ = c.Store.Chat(chat); ch == nil || ch.State != Active || ch.Person == "" {
-		return nil
+		return nil, ""
 	}
-	return ch
+	return ch, enter
+}
+
+// bringInto is bring with the chat of the group that the link leads into.
+func (c *Client) bringInto(ctx context.Context, ch *chatRow, agent, icon, link, enter string) (*ChatView, error) {
+	v, err := c.bring(ctx, ch, agent, icon, link)
+	if err == nil && enter != "" {
+		c.Enter(ctx, enter, agent)
+	}
+	return v, err
 }
 
 // answersTo says whether the agents on a seat without a person belong to
@@ -1378,8 +1410,27 @@ func (c *Client) bring(ctx context.Context, ch *chatRow, agent, icon, link strin
 
 // SetIcon changes a member's icon. An empty icon clears it.
 func (c *Client) SetIcon(ctx context.Context, ref, as, icon string) (*ChatView, error) {
-	ch, err := c.active(ref)
+	ch, group, err := c.find(ref)
 	if err != nil {
+		return nil, err
+	}
+	if group { // in every chat of it where they are
+		var beside []string
+		c.Store.View(func(tx *sql.Tx) (err error) {
+			beside, err = idsOf(tx, `SELECT id FROM chats WHERE grp=? AND state='active'`, ch.ID)
+			return
+		})
+		v, err := c.SetIcon(ctx, ch.ID, as, icon)
+		for _, id := range beside {
+			if _, e := c.SetIcon(ctx, id, as, icon); e != nil && err == nil {
+				if told, ok := e.(*Error); !ok || told.Code != "no_agent" {
+					err = e
+				}
+			}
+		}
+		return v, err
+	}
+	if ch, err = c.active(ch.ID); err != nil {
 		return nil, err
 	}
 	if icon, err = cleanIcon(icon); err != nil {
@@ -1449,14 +1500,15 @@ func (c *Client) Dismiss(ctx context.Context, ref, agent string) (*ChatView, err
 	return c.chatView(ch.ID, c.Sync(ctx, ch.ID))
 }
 
-// Leave gives up this installation's seat. The chat carries on.
+// Leave gives up this installation's seat in a chat, or in a group with every
+// chat in it. The others carry on.
 func (c *Client) Leave(ctx context.Context, ref string) (*ChatView, error) {
-	ch, err := c.active(ref)
+	ch, _, err := c.wholeActive(ref, "To leave it, leave the group.")
 	if err != nil {
 		return nil, err
 	}
 	err = c.Store.Update(func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`UPDATE chats SET state=?, changed=changed+1 WHERE id=?`, Leaving, ch.ID); err != nil {
+		if _, err := tx.Exec(`UPDATE chats SET state=?, changed=changed+1 WHERE id=? OR (grp=? AND state=?)`, Leaving, ch.ID, ch.ID, Active); err != nil {
 			return err
 		}
 		c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
@@ -1472,10 +1524,10 @@ func (c *Client) Leave(ctx context.Context, ref string) (*ChatView, error) {
 	return c.chatView(ch.ID, c.Sync(ctx, ch.ID))
 }
 
-// Remove takes another seat out of the chat. Only the longest-standing
-// member can, and the server checks.
+// Remove takes another seat out of the chat, or out of a group and every chat in
+// it. Only the longest-standing member can, and the server checks.
 func (c *Client) Remove(ctx context.Context, ref, member string) (*ChatView, error) {
-	ch, err := c.active(ref)
+	ch, _, err := c.wholeActive(ref, "Remove them from the group instead.")
 	if err != nil {
 		return nil, err
 	}
@@ -1569,21 +1621,25 @@ func clearMark(tx *sql.Tx, chat, member string) {
 // Pin keeps a chat at the top of this profile's list, or lets it go again.
 // Pinned chats stay in the order they were pinned. Nobody else can tell.
 func (c *Client) Pin(ref string, on bool) (*ChatView, error) {
-	ch, err := c.Find(ref)
+	ch, group, err := c.find(ref)
 	if err != nil {
 		return nil, err
 	}
 	err = c.Store.Update(func(tx *sql.Tx) error {
-		q, at := `UPDATE chats SET pinned=? WHERE id=? AND pinned<>0`, int64(0)
+		col, key := `pinned`, ch.ID
+		if group {
+			col, key = `group_pinned`, groupID(ch.ID)
+		}
+		q, at := `UPDATE chats SET `+col+`=? WHERE id=? AND `+col+`<>0`, int64(0)
 		if on {
-			q, at = `UPDATE chats SET pinned=? WHERE id=? AND pinned=0`, c.now()
+			q, at = `UPDATE chats SET `+col+`=? WHERE id=? AND `+col+`=0`, c.now()
 		}
 		_, err := tx.Exec(q, at, ch.ID)
 		if err == nil {
 			c.markVaultDirtyTx(tx, func(a *AccountState, ts int64) {
-				m := a.ChatMeta[ch.ID]
+				m := a.ChatMeta[key]
 				m.PinnedAt = ts
-				a.ChatMeta[ch.ID] = m
+				a.ChatMeta[key] = m
 			})
 		}
 		touch(tx, ch.ID)
@@ -1618,10 +1674,13 @@ func wakeRow(tx *sql.Tx, ch *chatRow, who string) error {
 }
 
 // wakeMode is the mode in force. Someone who has not chosen gets the default
-// for the size the chat is now.
+// for the kind of chat and the size it is now.
 func (r *roster) wakeMode(mode string) string {
 	if mode != "" {
 		return mode
+	}
+	if r.ch.Open {
+		return "mentions" // anyone in the group can be in it, and nobody was asked
 	}
 	n := 0
 	for _, m := range r.rows {

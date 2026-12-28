@@ -85,14 +85,29 @@ struct Words: View {
             // Words that name one place and go to another say where they really go.
             if opens, let link, let real = Links.differs(words: String(source[range].characters), url: link) { s += AttributedString(" (\(real))") }
         }
-        for name in names where !name.isEmpty {
-            var from = s.startIndex
-            while let r = s[from...].range(of: "@\(name)", options: .caseInsensitive) {
-                s[r].foregroundColor = Color(theme.accent); s[r].font = theme.type.name
-                from = r.upperBound
+        for r in s.mentions(of: names) { s[r].foregroundColor = Color(theme.accent); s[r].font = theme.type.name }
+        return s
+    }
+}
+
+extension AttributedString {
+    /// Where these words name someone, by the command's rules: nothing in code, and nothing in a longer word such as an address.
+    func mentions(of names: [String]) -> [Range<Index>] {
+        func isWord(_ c: Character) -> Bool { c.isLetter || c.isNumber }
+        var out: [Range<Index>] = []
+        for run in runs where run.inlinePresentationIntent?.contains(.code) != true {
+            var before: Character?
+            for i in characters[run.range].indices {
+                defer { before = characters[i] }
+                guard characters[i] == "@", before.map(isWord) != true else { continue }
+                let rest = self[i..<run.range.upperBound]
+                // The longest name wins.
+                let found = names.compactMap { $0.isEmpty ? nil : rest.range(of: "@\($0)", options: [.caseInsensitive, .anchored]) }
+                    .filter { $0.upperBound == rest.endIndex || !isWord(characters[$0.upperBound]) }
+                if let r = found.max(by: { $0.upperBound < $1.upperBound }) { out.append(r) }
             }
         }
-        return s
+        return out
     }
 }
 

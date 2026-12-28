@@ -210,6 +210,8 @@ public final class ChatStore {
     var threadAtBottom: Bool { openPlace.map { !scrolledUp.contains($0) } ?? true }
     /// A thread on its way to the screen. Nothing in it has been read yet.
     @ObservationIgnored private var entering: String?
+    /// Whose message you pressed Reply on to enter it.
+    @ObservationIgnored private var enteringFor: Author?
     /// How far each thread has been marked read from here.
     @ObservationIgnored private var threadRead: [String: Int64] = [:]
     /// Counts changes to `chats`, to notice one made while waiting for the list.
@@ -430,7 +432,7 @@ public final class ChatStore {
         removalNotice = notice
         profile = Profile(name: "", server: profile.server)
         keep.selection = nil
-        keep.drafts = [:]; keep.named = [:]; keep.edits = [:]
+        keep.drafts = [:]; keep.named = [:]; keep.edits = [:]; keep.unsaved = [:]
         keep.answers = []
         keep.files = [:]
         keep.threads = [:]
@@ -649,7 +651,7 @@ public final class ChatStore {
             }
         } while reloadAgain.contains(place)
         reloading.remove(place); returning.remove(place)
-        if entering == place { entering = nil; putName(in: place) }
+        if entering == place { entering = nil; putName(in: place, answering: enteringFor) }
         if place == selection { setLine(in: place); markMissed(); markRead() } else if place == openPlace { markMissedReplies(); markThreadRead() }
         if thread == nil { await refreshThreads(id) }
     }
@@ -783,7 +785,11 @@ public final class ChatStore {
         guard let chat = selection else { return }
         browsing = false; showsInfo = false; problem = nil
         asked += 1
-        guard keep.threads[chat] != id else { return putName(in: Self.place(chat, id), answering: answering) }
+        if keep.threads[chat] == id {
+            let place = Self.place(chat, id)
+            if let answering { forgetName(in: place); enteringFor = answering }
+            return putName(in: place, answering: answering)
+        }
         keep.threads[chat] = id
         enter(answering: answering)
     }
@@ -805,7 +811,7 @@ public final class ChatStore {
     private func enter(again: Bool = false, answering: Author? = nil) {
         guard let place = openPlace, let chat = selection else { return }
         if !again { readingAt[place] = nil; forgetPart(place) }
-        newFrom[place] = nil; entering = place; choosing = nil
+        newFrom[place] = nil; entering = place; enteringFor = answering; choosing = nil
         // The message you point at is there at once.
         if messages[place] == nil, let first = messages[chat]?.first(where: { $0.id == thread }) { messages[place] = [first] }
         forgetName(in: place); putName(in: place, answering: answering)
@@ -1218,7 +1224,7 @@ public final class ChatStore {
         chats.removeAll { gone.contains($0.id) }
         for id in gone {
             drop(id)
-            for place in Set(keep.drafts.keys).union(keep.named.keys).union(keep.edits.keys) where Self.parts(place).chat == id { keep.drafts[place] = nil; keep.named[place] = nil; keep.edits[place] = nil; keep.alsoToChat.remove(place) }
+            for place in Set(keep.drafts.keys).union(keep.named.keys).union(keep.edits.keys).union(keep.unsaved.keys) where Self.parts(place).chat == id { keep.drafts[place] = nil; keep.named[place] = nil; keep.edits[place] = nil; keep.unsaved[place] = nil; keep.alsoToChat.remove(place) }
             for place in keep.files.keys where Self.parts(place).chat == id { drop(waiting(in: place)); keep.files[place] = nil }
             keep.threads[id] = nil; keep.replies[id] = nil; keep.nameDrafts[id] = nil; keep.newChats[id] = nil
         }

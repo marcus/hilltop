@@ -254,7 +254,7 @@ export function words(text: string, names: string[] = []): Span[] {
 
 function mentions(s: Span, names: string[]): Span[] {
   if (s.code || !names.length || !s.text.includes('@')) return [s]
-  const pattern = new RegExp('@(?:' + [...names].sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'giu')
+  const pattern = new RegExp('(?<![\\p{L}\\p{N}])@(?:' + [...names].sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?![\\p{L}\\p{N}])', 'giu')
   const out: Span[] = []
   let at = 0
   for (const m of s.text.matchAll(pattern)) {

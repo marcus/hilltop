@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { Box } from '../lib/box'
-  import { canPause, others, ownership, placeOf } from '../lib/chats'
+  import { canHushAgents, others, ownership, placeOf } from '../lib/chats'
   import { formats } from '../lib/formats'
   import { pasted } from '../lib/hilltop'
   import { faceOf, idOf, picture } from '../lib/icons'
@@ -15,13 +15,13 @@
   import FormatBar from './FormatBar.svelte'
   import Glyph from './Glyph.svelte'
   import LinkField from './LinkField.svelte'
-  import PauseAgents from './PauseAgents.svelte'
+  import HushAgents from './HushAgents.svelte'
   import Tray from './Tray.svelte'
 
   /** `up` goes to what was said, `out` is what Esc does, and `turn` pages through the conversation. */
   let { chat, thread, up, out, turn }: { chat: Chat; thread?: string; up: () => void; out: () => void; turn: (by: number) => void } = $props()
   const place = $derived(placeOf(chat.id, thread)), says = $derived(thread ? 'Reply' : 'Message'), problem = $derived(store.problemIn(thread))
-  const text = $derived(store.drafts[place] ?? ''), paused = $derived(chat.agents_paused === true)
+  const text = $derived(store.drafts[place] ?? '')
   export const focus = () => box?.focus()
 
   // The box has the words, and the draft follows. Only someone else's change to the draft goes the other way.
@@ -93,7 +93,10 @@
     else if (e.key.toLowerCase() === 'k' && e.ctrlKey && !e.shiftKey && !e.altKey && (box.w.from !== box.w.to || box.w.linkHere)) { e.preventDefault(); e.stopPropagation(); link() }
     else if (box.key(e)) { e.preventDefault(); e.stopPropagation() }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); out() }
-    else if (e.key === 'ArrowUp' && !box.w.length && plain) { e.preventDefault(); up() }
+    else if (e.key === 'ArrowUp' && plain && !e.shiftKey && store.isBlank(place) && box.w.lines[0]!.block.kind === 'text') {
+      if (store.editLast(thread)) { e.preventDefault(); return }
+      if (!box.w.length) { e.preventDefault(); up() }
+    }
     else if ((e.key === 'PageUp' || e.key === 'PageDown') && plain) { e.preventDefault(); turn(e.key === 'PageUp' ? -1 : 1) }
   }
   function paste(e: ClipboardEvent) { e.preventDefault(); if (e.clipboardData && !files.paste(place, e.clipboardData)) box?.paste(e.clipboardData) }
@@ -122,16 +125,16 @@
     </div>
   {/if}
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
-  <div class={['surface', { writing: store.watching, paused }]}>
+  <div class={['surface', { writing: store.watching }]}>
     <Tray {place} {focus} />
-    <div class={['words', { sent }]} bind:this={field} contenteditable="true" role="textbox" tabindex="0" aria-multiline="true" aria-label={says} data-says={bare ? says : undefined} spellcheck="false" onkeydown={key} onpaste={paste} oncontextmenu={menu} onblur={() => (typed = undefined)}></div>
+    <div class={['words', 'rich', { sent }]} bind:this={field} contenteditable="true" role="textbox" tabindex="0" aria-multiline="true" aria-label={says} data-says={bare ? says : undefined} spellcheck="false" onkeydown={key} onpaste={paste} oncontextmenu={menu} onblur={() => (typed = undefined)}></div>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="tools" onclick={e => { if (e.target === e.currentTarget) focus() }}>
       <Attach {place} />
       <FormatBar {on} {apply} />
       <span class="gap"></span>
-      {#if !thread && canPause(chat)}<PauseAgents {chat} />{/if}
-      {#key place}<button class="send" disabled={!text.trim() && !files.has(place)} onmousedown={stays} onclick={send} aria-label="Send" title="Send"><Glyph name="send" size={16} /></button>{/key}
+      {#if !thread && canHushAgents(chat)}<HushAgents {chat} />{/if}
+      {#key place}<button class="send" disabled={store.isBlank(place)} onmousedown={stays} onclick={send} aria-label="Send" title="Send"><Glyph name="send" size={16} /></button>{/key}
     </div>
   </div>
   {#if thread}<label><input type="checkbox" checked={store.also.has(place)} onchange={e => { store.sendAlso(place, e.currentTarget.checked); focus() }} />Also send to chat</label>{/if}
@@ -143,7 +146,6 @@
   .surface { border-radius: calc(24px * var(--round)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--outline), var(--page) 55%); }
   /* The line is only strong while someone writes here. */
   .writing:focus-within { box-shadow: inset 0 0 0 1px var(--outline); }
-  .paused, .paused:focus-within { background: color-mix(in srgb, var(--accent) 7%, transparent); box-shadow: inset 0 0 0 1px var(--accent); }
   .tools { container: tools / inline-size; display: flex; align-items: center; gap: 4px; padding: 0 8px 8px; font-size: var(--t-control); cursor: text; }
   .tools > :global(*) { cursor: default; }
   .gap { margin-left: auto; }
@@ -154,25 +156,10 @@
   .send:active { transform: scale(0.96); }
 
   /* As the words look in the message they become. In a small window it scrolls sooner, so the conversation keeps its half. */
-  .words { position: relative; max-height: min(220px, 40vh); overflow-y: auto; scrollbar-width: none; padding: 12px 16px 6px; font-size: var(--t-message); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; user-select: text; -webkit-user-select: text; tab-size: 4; }
+  .words { position: relative; max-height: min(220px, 40vh); overflow-y: auto; scrollbar-width: none; padding: 12px 16px 6px; }
   .words[data-says]::before { content: attr(data-says); position: absolute; color: var(--secondary); pointer-events: none; }
   .sent[data-says]::before { animation: appear 0.16s ease-out 0.08s backwards; }
   @keyframes appear { from { opacity: 0; } }
-  .words :global {
-    .b { font-weight: 600; } .i { font-style: italic; } .s { text-decoration: line-through; } .a { color: var(--accent); text-decoration: var(--link-line); } .s.a { text-decoration: line-through; }
-    .c { font-family: ui-monospace, monospace; font-size: var(--t-code); background: var(--code); border-radius: calc(4px * var(--round)); padding: 1px 3px; margin: 0 -1px; }
-    .l { position: relative; }
-    .heading { font-size: var(--t-heading); font-weight: 600; } .heading .b { font-weight: 700; }
-    .bullet, .number { padding-left: calc(var(--deep) * 1.2em + var(--mark) + 8px); margin-top: 4px; } .bullet:first-child, .number:first-child { margin-top: 0; }
-    .bullet::before, .number::before { content: attr(data-mark); position: absolute; left: calc(var(--deep) * 1.2em); width: var(--mark); text-align: right; font-variant-numeric: tabular-nums; white-space: pre; color: var(--secondary); }
-    .quote { padding-left: 1.17em; color: var(--secondary); }
-    .quote.first::before { content: '“'; position: absolute; left: 0; font-size: 1.3em; line-height: 1.1; font-weight: 600; }
-    .l + .quote.first, .l + .heading.first { margin-top: 4px; }
-    .code { padding: 0 14px; font-family: ui-monospace, monospace; font-size: var(--t-code); line-height: 1.4; background: var(--code); }
-    .code.first { padding-top: 9px; border-radius: var(--block) var(--block) 0 0; } .code.last { padding-bottom: 9px; border-radius: 0 0 var(--block) var(--block); } .code.first.last { border-radius: var(--block); }
-    .l + .code.first { margin-top: 6px; } .code.last + .l { margin-top: 6px; }
-  }
-  :global(::highlight(linking)) { background-color: var(--selection); color: var(--selection-ink); }
 
   label { width: max-content; display: flex; align-items: center; gap: 7px; margin: 8px 0 -4px 4px; font-size: var(--t-second); }
   input { appearance: none; width: 15px; height: 15px; margin: 0; display: grid; place-items: center; border-radius: calc(4px * var(--round)); box-shadow: inset 0 0 0 1px var(--outline); }

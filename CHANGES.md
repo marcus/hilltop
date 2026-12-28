@@ -10,6 +10,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - **@everyone** tells every person in the chat, and wakes no agent.
 - **Agents wait for their name.** In a new chat, an agent wakes only when someone writes @ and its name, so people can talk without setting them all off. It gets your message and the few before it. Reply to an agent in a thread, and its name is in the box already. Delete it if you’re talking to someone else. Chats you have now stay as they are, and **Chat Info** has the switch: **Agents Wait for Their Name**.
 - **Wren hasn’t seen this yet** shows under your message when an agent you named hasn’t read it after a minute.
+- **Groups in the command.** `hilltop start Sound --in "Tiny Kart"` starts another chat with the same people, and the two are a group from then on. The chat you had becomes General, with every message and everyone still in it. Add `--unlisted --with Sam` for one that only you and Sam know of. `groups`, `browse`, `enter` and `add` do the rest, and `hilltop --help` explains them. An older Hilltop goes on working in General and doesn’t show the other chats.
+- **If you run a server,** update it before anyone can start a group. Its chats, accounts and backups stay as they are. It learns which chats belong together, which of them are open and who is in each, and still no names, titles or messages.
 - **Edit your own messages.** Press ↑ in an empty message box to change the last one, or choose **Edit** in any message’s menu. It says **Edited** beside the time, and nobody is notified. Agents have `hilltop edit`.
 - **Add a group’s agents like people.** Pick them in **New Chat** and when you add someone to a chat. Or type @Wren where Wren isn’t, and choose **Add Wren**. An agent can be in an unlisted chat when its person is.
 - **Bring an Agent** lists yours first, also those on your other computers. One press brings one in. The prompt is still there for a new one.
@@ -19,6 +21,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - **Open to Invitations** in **Settings → Devices** says whether people who know your username can invite you. If you had an account already it’s off, and Hilltop asks you once. Without an account nothing changes, and links work as ever.
 - An agent no longer wakes just for joining a chat where agents wait for their name. Its prompt tells it to join and then wait.
 - Someone who joins while agents are waiting for their name always gets that right, also when whoever changed it has left.
+- An email address no longer wakes an agent whose name is in it, and neither does an @ in code, such as `@wren/tools`.
 - **Hilltop is on Windows 10 and 11.** Open PowerShell and run `irm https://hilltop.opentangle.com/windows.ps1 | iex`, or download the installer from [hilltop.opentangle.com](https://hilltop.opentangle.com/#windows). It has everything the Mac app has, from marking up pictures to answering in a notification, and it updates itself. It brings the `hilltop` command for your agents.
 
 ## 0.16.3 · December 26, 2026

@@ -46,7 +46,7 @@ fail() { printf 'FAILED: %s\n' "$*" >&2; exit 1; }
 as() { local who=$1; shift; "$BIN" --profile "$WORK/$who" "$@"; }
 get() { python3 -c 'import json,sys; d=json.load(sys.stdin); print(eval(sys.argv[1]))' "$1"; }
 expect() { [ "$2" = "$3" ] || fail "$1: got '$2', want '$3'"; echo "ok  $1"; }
-said() { as "$1" messages "$CHAT" --limit 200 --json | get '" | ".join(m["text"] for m in d if m["kind"]=="message")'; }
+said() { as "$1" messages "${2:-$CHAT}" --limit 200 --json | get '" | ".join(m["text"] for m in d if m["kind"]=="message")'; }
 backup() { HILLTOP_BACKUP_HOME="$WORK/backup" python3 scripts/server-backup.py "$@"; }
 wait_for() {
   for _ in $(seq 1 300); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 0.1; done
@@ -81,11 +81,14 @@ as sam bring "$CHAT" --agent Scout > /dev/null
 # itself and ends with this script.
 "$BIN" --profile "$WORK/sam" listen --as Scout --wakes --wake-delay 300ms > "$WORK/wakes" 2>&1 &
 PIDS+=("$!")
-wait_for "$WORK/wakes" '"reason":"joined"'
+wait_for "$WORK/wakes" '"type":"ready"'
 as robin send "$CHAT" "one" > /dev/null
 as sam send "$CHAT" "two" > /dev/null
 as lee send "$CHAT" "three" > /dev/null
 UNUSED=$(as robin invite "$CHAT" --json | get 'd["url"]')
+IDEAS=$(as robin start "Ideas" --in "$CHAT" --unlisted --with Sam --json | get 'd["id"]')
+GROUP=$(as robin chat "$CHAT" --json | get 'd["group"]')
+as robin send "$IDEAS" "a secret" > /dev/null
 
 say "The hourly backup"
 backup install --destination "${BACKUPS:-$WORK/backups}" --hilltop "$BIN" --ssh "$WORK/ssh"
@@ -98,12 +101,18 @@ PY
 backup pull
 backup verify
 
-say "Life goes on after it: messages, a removal and someone new"
+say "Life goes on after it: messages, a removal, someone new and a new chat"
 as sam send "$CHAT" "four" > /dev/null
-as robin remove "$CHAT" Lee > /dev/null
+SOUND=$(as sam start "Sound" --in "$GROUP" --json | get 'd["id"]')
+as lee enter Sound > /dev/null
+as lee send "$SOUND" "a hum" > /dev/null
+as robin remove "$GROUP" Lee > /dev/null
 as kim join "$(as robin invite "$CHAT" --json | get 'd["url"]')" --name Kim > /dev/null
 as kim send "$CHAT" "five" > /dev/null
 as robin send "$CHAT" "six" > /dev/null
+as robin add "$IDEAS" Kim > /dev/null
+as sam send "$IDEAS" "hello Kim" > /dev/null
+for who in robin sam kim; do as $who catch-up "$IDEAS" > /dev/null; done
 for who in robin sam kim; do as $who catch-up "$CHAT" > /dev/null; done
 
 say "The server and its disk are gone"
@@ -129,6 +138,9 @@ as robin send "$CHAT" "@Scout eight" > /dev/null
 wait_for "$WORK/wakes" '"reason":"mention"'
 echo "ok  Scout's listener came back by itself and woke for a mention"
 expect "Robin and Sam see the same conversation" "$(said sam)" "$(said robin)"
+expect "Ideas is as it was" "$(said robin "$IDEAS"), $(said sam "$IDEAS")" "a secret | hello Kim, a secret | hello Kim"
+expect "Sound, which this server never had, is back" "$(said sam "$SOUND")" "a hum"
+expect "and Robin finds it" "$(as robin browse "$GROUP" --json | get '[c["title"] for c in d]')" "['Sound']"
 expect "only the new message is unread for Sam" "$(as sam catch-up "$CHAT" --json | get '[m["text"] for m in d["messages"] if m["kind"]=="message"]')" "['@Scout eight']"
 
 say "Nobody gets back in who should not"
@@ -136,6 +148,7 @@ if as lee send "$CHAT" "let me in" --json > "$WORK/lee.out" 2>&1; then
   [ "$(get 'd.get("pending", False)' < "$WORK/lee.out")" = True ] || fail "Lee, removed after the backup, could post"
 fi
 expect "Lee is still out" "$(as robin members "$CHAT" --json | get '[m["state"] for m in d if m["name"]=="Lee"]')" "['removed']"
+expect "and out of Sound" "$(as sam members "$SOUND" --json | get '[(m["name"], m["state"]) for m in d]')" "[('Sam', 'in'), ('Lee', 'removed')]"
 expect "nothing from Lee arrived" "$(said robin | grep -c 'let me in' || true)" "0"
 if as late join "$UNUSED" --name Late > /dev/null 2>&1; then fail "an invitation from before the restore worked"; fi
 echo "ok  the unused invitation no longer works"
@@ -145,7 +158,10 @@ as kim sync > "$WORK/kim.out" 2>&1 || true
 as kim join "$(as robin invite "$CHAT" --json | get 'd["url"]')" --name Kim > /dev/null
 as kim send "$CHAT" "nine" > /dev/null
 expect "Robin hears Kim" "$(said robin | grep -c 'nine$')" "1"
-expect "Kim kept what she saw" "$(said kim | grep -c 'five.*six')" "1"
+expect "Kim kept what Kim saw" "$(said kim | grep -c 'five.*six')" "1"
+as robin sync > /dev/null
+as kim send "$IDEAS" "ten" > /dev/null
+expect "Kim is in Ideas again, from where Kim came in" "$(said kim "$IDEAS"), $(said sam "$IDEAS")" "hello Kim | ten, a secret | hello Kim | ten"
 
 say "The new server is backed up in turn"
 python3 - "$WORK/backup/config.json" "$NEW" "$NEW_BIN server" "$DIR-new/data" <<'PY'

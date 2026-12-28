@@ -19,22 +19,23 @@ import (
 // opensSQL is true for an entry that opens its thread here: the thread's first
 // message. Someone who joined later may not have that one. The first reply they
 // can see then stands in for it, so that nothing is said out of their sight.
-const opensSQL = `(thread IN ('', id) OR NOT EXISTS (SELECT 1 FROM entries o WHERE o.chat=entries.chat AND o.thread=entries.thread AND o.kind='message'
-	AND (o.id=o.thread OR COALESCE(o.pos, 1e15)<COALESCE(entries.pos, 1e15))))`
+const opensSQL = `(thread IN ('', id) OR NOT EXISTS (SELECT 1 FROM entries o WHERE o.chat=entries.chat AND o.thread=entries.thread AND o.kind IN ('message','deleted')
+	AND (o.id=o.thread OR o.kind='message' AND COALESCE(o.pos, 1e15)<COALESCE(entries.pos, 1e15))))`
 
 // inChatSQL is true for an entry that shows in the chat.
 const inChatSQL = `(also>0 OR ` + opensSQL + `)`
 
 // partSQL is true for a message in a thread the member has written in or been
-// mentioned in. Writing its first message counts. Both lists come from an index,
-// once for each question asked.
+// mentioned in, by name or, for a person, with everyone. Writing its first message
+// counts. The lists come from an index, once for each question asked.
 const partSQL = `(thread<>'' AND thread IN (SELECT p.thread FROM entries p WHERE p.chat=@chat AND p.seat=@seat AND p.agent=@who AND p.kind='message'
 	UNION ALL SELECT p.thread FROM entries p, json_each(p.body, '$.mentions') m WHERE p.chat=@chat AND p.kind='message' AND instr(p.body, '"mentions":')>0
-		AND json_extract(m.value, '$.seat')=@seat AND COALESCE(json_extract(m.value, '$.agent'), '')=@who))`
+		AND json_extract(m.value, '$.seat')=@seat AND COALESCE(json_extract(m.value, '$.agent'), '')=@who
+	UNION ALL SELECT p.thread FROM entries p WHERE p.chat=@chat AND p.kind='message' AND instr(p.body, '"everyone":')>0 AND @who=''))`
 
 // unreadSQL selects what a member has not read. After a restore, messages that
 // came back are not unread again if they were read before.
-const unreadSQL = quietSQL + `AND kind<>'unverified' AND pos>@read AND NOT (was_pos>0 AND was_pos<=@old_read)
+const unreadSQL = quietSQL + `AND kind NOT IN ('unverified','deleted') AND pos>@read AND NOT (was_pos>0 AND was_pos<=@old_read)
 	AND NOT ((pos<=@seen OR (was_pos>0 AND was_pos<=@old_seen)) AND ` + inChatSQL + `)
 	AND NOT EXISTS (SELECT 1 FROM thread_markers k WHERE k.chat=entries.chat AND k.member=@who AND k.thread=entries.thread
 		AND (entries.pos<=k.pos OR (entries.was_pos>0 AND entries.was_pos<=k.old_pos))) `
@@ -232,7 +233,7 @@ var errNoMessage = fail("no_message", "No message here has that ID. Use an ID fr
 // findMessage finds a message by its ID or the start of it. The ID of a thread
 // whose first message is not here finds the reply that stands in for it.
 func findMessage(tx *sql.Tx, chat, ref string) (id, thread string, pos int64, err error) {
-	rows, err := tx.Query(`SELECT id, thread, COALESCE(pos, 0) FROM entries WHERE chat=? AND kind='message' AND (id=? OR id LIKE ? || '%')`, chat, ref, ref)
+	rows, err := tx.Query(`SELECT id, thread, COALESCE(pos, 0) FROM entries WHERE chat=? AND kind IN ('message','deleted') AND (id=? OR id LIKE ? || '%')`, chat, ref, ref)
 	if err != nil {
 		return "", "", 0, err
 	}
@@ -374,8 +375,8 @@ func (c *Client) Threads(ref, as string, limit int) ([]Message, error) {
 	}); err != nil {
 		return nil, err
 	}
-	ms, err := c.list(ch.ID, as, `AND kind='message' AND `+opensSQL+` AND thread IN (
-		SELECT thread FROM entries WHERE chat=@chat AND kind='message' AND thread<>'' GROUP BY thread HAVING COUNT(*)>1
+	ms, err := c.list(ch.ID, as, quietSQL+`AND kind IN ('message','deleted') AND `+opensSQL+` AND thread IN (
+		SELECT thread FROM entries WHERE chat=@chat AND (kind='message' OR kind='deleted' AND id=thread) AND thread<>'' GROUP BY thread HAVING COUNT(*)>1
 		ORDER BY thread IN (SELECT thread FROM entries WHERE chat=@chat AND NOT `+opensSQL+` `+othersSQL+unreadSQL+theirsSQL+`) DESC, MAX(COALESCE(pos, 1e15)) DESC LIMIT @limit)`,
 		reader.with(sql.Named("limit", limit))...)
 	if err != nil {
@@ -418,7 +419,7 @@ func (c *Client) MessagesAs(ref, as string, before int64, limit int, thread stri
 	}
 	place := func(shows string) (string, []any) {
 		if thread != "" {
-			return `AND kind='message' AND thread=? `, []any{thread}
+			return quietSQL + `AND kind IN ('message','deleted') AND thread=? `, []any{thread}
 		}
 		return shows, nil
 	}
@@ -472,7 +473,7 @@ func (c *Client) MessagesAfter(ref, as string, after int64, limit int, thread st
 		if err := c.Store.View(func(tx *sql.Tx) (err error) { _, thread, _, err = findMessage(tx, ch.ID, thread); return }); err != nil {
 			return nil, err
 		}
-		where, args = `AND kind='message' AND thread=? `, []any{thread}
+		where, args = quietSQL+`AND kind IN ('message','deleted') AND thread=? `, []any{thread}
 	}
 	// Those still waiting are read first. One that goes out meanwhile is then in both, and its place counts.
 	waiting, err := c.list(ref, as, where+`AND pos IS NULL ORDER BY at LIMIT ?`, append(args[:len(args):len(args)], limit)...)

@@ -54,5 +54,19 @@ kbd { font: inherit; font-size: var(--t-detail); color: var(--secondary); white-
 .windows ::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 4px; background-clip: padding-box; }
 .windows :hover::-webkit-scrollbar-thumb { background-color: color-mix(in srgb, var(--ink), transparent 65%); }
 .windows ::-webkit-scrollbar-thumb:hover { border-width: 1px; background-color: color-mix(in srgb, var(--ink), transparent 45%); }
+.rich { font-size: var(--t-message); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; user-select: text; -webkit-user-select: text; tab-size: 4; }
+.rich .b { font-weight: 600; } .rich .i { font-style: italic; } .rich .s { text-decoration: line-through; } .rich .a { color: var(--accent); text-decoration: var(--link-line); } .rich .s.a { text-decoration: line-through; }
+.rich .c { font-family: ui-monospace, monospace; font-size: var(--t-code); background: var(--code); border-radius: calc(4px * var(--round)); padding: 1px 3px; margin: 0 -1px; }
+.rich .l { position: relative; }
+.rich .heading { font-size: var(--t-heading); font-weight: 600; } .rich .heading .b { font-weight: 700; }
+.rich .bullet, .rich .number { padding-left: calc(var(--deep) * 1.2em + var(--mark) + 8px); margin-top: 4px; } .rich .bullet:first-child, .rich .number:first-child { margin-top: 0; }
+.rich .bullet::before, .rich .number::before { content: attr(data-mark); position: absolute; left: calc(var(--deep) * 1.2em); width: var(--mark); text-align: right; font-variant-numeric: tabular-nums; white-space: pre; color: var(--secondary); }
+.rich .quote { padding-left: 1.17em; color: var(--secondary); }
+.rich .quote.first::before { content: '“'; position: absolute; left: 0; font-size: 1.3em; line-height: 1.1; font-weight: 600; }
+.rich .l + .quote.first, .rich .l + .heading.first { margin-top: 4px; }
+.rich .code { padding: 0 14px; font-family: ui-monospace, monospace; font-size: var(--t-code); line-height: 1.4; background: var(--code); }
+.rich .code.first { padding-top: 9px; border-radius: var(--block) var(--block) 0 0; } .rich .code.last { padding-bottom: 9px; border-radius: 0 0 var(--block) var(--block); } .rich .code.first.last { border-radius: var(--block); }
+.rich .l + .code.first { margin-top: 6px; } .rich .code.last + .l { margin-top: 6px; }
+::highlight(linking) { background-color: var(--selection); color: var(--selection-ink); }
 /* Someone asked for less motion, of the system or of Omarchy. */
 .less-motion { &, & *, & ::before, ::after { animation: none !important; transition: none !important; } }

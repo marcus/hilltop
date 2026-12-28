@@ -322,7 +322,7 @@ func (c *Client) homeBearer(server string) string {
 func (c *Client) chatBearer(ch *chatRow) string { return bearerFor(c.loadAccount(), ch) }
 
 func bearerFor(acc *AccountState, ch *chatRow) string {
-	if acc != nil && acc.HomeServer == ch.Server && !acc.UnclaimedChats[ch.ID] {
+	if acc != nil && acc.HomeServer == ch.Server && !acc.UnclaimedChats[ch.first()] {
 		_, devID, secret, _ := proto.ParseBearer(acc.DeviceToken)
 		if devID != "" && secret != "" && ch.Seat != "" {
 			return proto.FormatSeatToken(devID, secret, ch.Seat)
@@ -444,14 +444,14 @@ func (c *Client) wipeLocal(pendingRev *PendingRevocation) error {
 	c.epochs = map[string]string{}
 	c.mu.Unlock()
 	err := c.Store.Update(func(tx *sql.Tx) error {
-		for _, t := range []string{"entries", "members", "markers", "thread_markers", "replying", "agents", "links", "outbox", "uploads", "chats"} {
+		for _, t := range []string{"entries", "members", "markers", "thread_markers", "replying", "agents", "links", "outbox", "uploads", "around", "chats"} {
 			if _, err := tx.Exec(`DELETE FROM ` + t); err != nil {
 				return err
 			}
 		}
 		for _, q := range []string{
 			// The phone's push address stays, for whoever starts or signs in next.
-			`DELETE FROM config WHERE key IN ('account','name','icon','` + pushDeviceConfig + `','` + readGenConfig + `','` + readSentConfig + `')`,
+			`DELETE FROM config WHERE key IN ('account','name','icon','` + contactConfig + `','` + pushDeviceConfig + `','` + readGenConfig + `','` + readSentConfig + `')`,
 			`DELETE FROM config WHERE key LIKE 'join:%'`,
 			`DELETE FROM config WHERE key LIKE 'pairing:%'`,
 		} {
@@ -762,7 +762,7 @@ func (c *Client) CreateAccount(ctx context.Context, opts CreateAccountOptions) (
 	// credentials until Sync retries the claim.
 	chats, _ := c.Store.Chats()
 	for _, ch := range chats {
-		if ch.State != Active || ch.Server != homeServer {
+		if ch.State != Active || ch.Server != homeServer || ch.Group != "" {
 			continue
 		}
 		var pendingCreate int
@@ -935,6 +935,8 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 	}
 	_, devID, devSec, _ := proto.ParseBearer(deviceToken)
 
+	c.merging = true
+	defer func() { c.merging = false }()
 	for _, lc := range localChats {
 		// A chat's old key is refused once its seat belongs to an account, so it
 		// may only have looked ended from here. Ask again as the account.
@@ -949,7 +951,7 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 		}
 		// Only Active local seats participate in claiming or duplicate merging.
 		// Leaving seats must never beat an active remote seat.
-		if lc.State != Active {
+		if lc.State != Active || lc.Group != "" { // the seat in a group's first chat is that in the others
 			continue
 		}
 		rc, inRemote := remoteVault.Chats[lc.ID]
@@ -1071,7 +1073,10 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 			}
 			// Only end duplicate remote seat after kept seat was verified/synced.
 			if !remoteProbe.reached || remoteProbe.alive {
-				c.endSeatDirect(ctx, acc, rc.Server, rc.ID, rc.Seat, rc.SeatPrivate, rc.Credential)
+				_ = c.syncChat(ctx, lc.ID, -1)
+				if c.handOver(ctx, &chatRow{ID: rc.ID, Server: rc.Server, Key: rc.Key, KeyNumber: rc.KeyNumber, Seat: rc.Seat, SeatPrivate: rc.SeatPrivate, Credential: rc.Credential, Epoch: c.epoch(rc.Server)}, lc.Seat) {
+					c.endSeatDirect(ctx, acc, rc.Server, rc.ID, rc.Seat, rc.SeatPrivate, rc.Credential)
+				}
 			}
 		} else {
 			// Remote seat is kept: flush any pending local posts on the duplicate seat first.
@@ -1080,20 +1085,38 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 				c.markUnclaimed(lc.ID, true)
 			}
 			_ = c.flush(ctx, lc.ID)
+			_ = c.flushBeside(ctx, lc)
 			if lc.Server == homeServer {
 				c.markUnclaimed(lc.ID, false)
 			}
+			type besideAgent struct{ chat, name, icon string }
+			var agentsBeside []besideAgent
+			_ = c.Store.View(func(tx *sql.Tx) error {
+				rows, err := tx.Query(`SELECT chat, name, icon FROM agents WHERE name<>'' AND chat IN (SELECT id FROM chats WHERE grp=? AND state=?)`, lc.ID, Active)
+				if err != nil {
+					return err
+				}
+				defer rows.Close()
+				for rows.Next() {
+					var a besideAgent
+					rows.Scan(&a.chat, &a.name, &a.icon)
+					agentsBeside = append(agentsBeside, a)
+				}
+				return rows.Err()
+			})
+			var folders []string
 			dupCred, dupPriv, dupSeat, dupServer := lc.Credential, lc.SeatPrivate, lc.Seat, lc.Server
 			_ = c.Store.Update(func(tx *sql.Tx) error {
 				for _, t := range []string{"entries", "members", "markers", "thread_markers", "links", "outbox", "uploads", "agents"} {
 					tx.Exec(`DELETE FROM `+t+` WHERE chat=?`, lc.ID)
 				}
 				tx.Exec(unplaceReplying, lc.ID)
+				folders, _ = c.dropBeside(tx, lc.ID)
 				cred := rc.Credential
 				if cred == "" {
 					cred = cryptokit.Token()
 				}
-				tx.Exec(`UPDATE chats SET server=?, key=?, key_number=?, seat=?, seat_private=?, credential=?, title=?, cursor=0, from_pos=0, rev=-1, epoch='', eldest='', state=?, created=?, seat_ver=-1, card_dirty=0, changed=changed+1 WHERE id=?`,
+				tx.Exec(`UPDATE chats SET server=?, key=?, key_number=?, seat=?, seat_private=?, credential=?, title=?, cursor=0, from_pos=0, rev=-1, epoch='', eldest='', state=?, created=?, seat_ver=-1, group_rev=0, card_dirty=0, changed=changed+1 WHERE id=?`,
 					rc.Server, rc.Key, max(rc.KeyNumber, 1), rc.Seat, rc.SeatPrivate, cred, rc.Title, Active, rc.Created, lc.ID)
 				// Only agents may have sat at the seat given up here. The person
 				// sits at this one. The card goes out before the vault is applied.
@@ -1119,10 +1142,26 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 				return nil
 			})
 			_ = os.RemoveAll(c.fileFolder(lc.ID))
+			forgetFiles(folders)
 			// Sync kept seat BEFORE ending the duplicate local seat.
 			_ = c.syncChat(ctx, lc.ID, -1)
 			if !localProbe.reached || localProbe.alive {
-				c.endSeatDirect(ctx, acc, dupServer, lc.ID, dupSeat, dupPriv, dupCred)
+				if lc.Server == homeServer {
+					c.markUnclaimed(lc.ID, true)
+				}
+				moved := c.handOver(ctx, lc, rc.Seat)
+				if lc.Server == homeServer {
+					c.markUnclaimed(lc.ID, false)
+				}
+				if moved {
+					c.endSeatDirect(ctx, acc, dupServer, lc.ID, dupSeat, dupPriv, dupCred)
+				}
+				_ = c.syncChat(ctx, lc.ID, -1)
+			}
+			for _, a := range agentsBeside {
+				if ch, err := c.Store.Chat(a.chat); err == nil && ch.State == Active {
+					_, _ = c.bring(ctx, ch, a.name, a.icon, "")
+				}
 			}
 		}
 	}
@@ -1139,6 +1178,7 @@ func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, user
 	if _, err := c.applyVault(merged, vaultVer, accountID, deviceID); err != nil {
 		return nil, err
 	}
+	c.merging = false
 	_, _ = c.pushVault(ctx)
 
 	c.Sync(ctx, "")
@@ -1632,7 +1672,7 @@ func (c *Client) RemoveDevice(ctx context.Context, opts RemoveDeviceOptions) (*R
 	seen := map[string]bool{}
 	if chats, err := c.Store.Chats(); err == nil {
 		for _, ch := range chats {
-			if ch.State == Active && ch.Server != acc.HomeServer && !seen[ch.ID] {
+			if ch.State == Active && ch.Group == "" && ch.Server != acc.HomeServer && !seen[ch.ID] {
 				seen[ch.ID] = true
 				since := now
 				if meta, ok := acc.ChatMeta[ch.ID]; ok && meta.CredUpdatedAt >= since {

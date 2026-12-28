@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -80,7 +81,7 @@ func (s *Server) now() int64 { return s.Now().UnixMilli() }
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) {
-		h := proto.Health{Hilltop: "meeting-place", Protocol: 1, Accounts: 1, Email: s.Mailer != nil, Push: s.Push.Environments(), Straight: true}
+		h := proto.Health{Hilltop: "meeting-place", Protocol: 1, Accounts: 1, Groups: 1, Email: s.Mailer != nil, Push: s.Push.Environments(), Straight: true}
 		if s.FilesSpace > 0 {
 			h.Files = FileBytes
 		}
@@ -136,6 +137,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/chats/{chat}/asks/{ask}/take", s.takeAsk)
 	mux.HandleFunc("PUT /v1/chats/{chat}/asks/{ask}/{n}", s.givePiece)
 	mux.HandleFunc("GET /v1/chats/{chat}/asks/{ask}/{n}", s.getGiven)
+	mux.HandleFunc("GET /v1/chats/{chat}/chats", s.groupChats)
+	mux.HandleFunc("POST /v1/chats/{chat}/chats", s.startChat)
+	mux.HandleFunc("POST /v1/chats/{chat}/places", s.givePlaces)
+	mux.HandleFunc("PUT /v1/chats/{chat}/about", s.putAbout)
 	mux.HandleFunc("POST /v1/stream", s.stream)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set(proto.EpochHeader, s.epoch)
@@ -348,7 +353,7 @@ func (s *Server) createChat(w http.ResponseWriter, r *http.Request) {
 		c, err = s.Store.CreateChat(req, s.now())
 	}
 	s.reply(w, struct{}{}, err)
-	s.hub.notify(c)
+	s.notify(c)
 }
 
 func (s *Server) look(w http.ResponseWriter, r *http.Request) {
@@ -393,7 +398,7 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request) {
 	}
 	s.failedLink(r, err)
 	s.reply(w, res, err)
-	s.hub.notify(c)
+	s.notify(c)
 	if err == nil {
 		s.Push.Send(c.Push)
 	}
@@ -418,7 +423,7 @@ func (s *Server) post(w http.ResponseWriter, r *http.Request) {
 	}
 	pos, c, err := s.Store.Post(r.PathValue("chat"), credential(r), req, s.now())
 	s.reply(w, proto.PostResponse{Pos: pos}, err)
-	s.hub.notify(c)
+	s.notify(c)
 	if err == nil {
 		s.Push.Send(c.Push)
 	}
@@ -432,7 +437,7 @@ func (s *Server) putSeat(w http.ResponseWriter, r *http.Request) {
 	}
 	ver, c, err := s.Store.PutSeat(r.PathValue("chat"), credential(r), req)
 	s.reply(w, proto.PutSeatResponse{Ver: ver}, err)
-	s.hub.notify(c)
+	s.notify(c)
 }
 
 func (s *Server) endSeat(w http.ResponseWriter, r *http.Request) {
@@ -441,9 +446,9 @@ func (s *Server) endSeat(w http.ResponseWriter, r *http.Request) {
 		s.reply(w, nil, err)
 		return
 	}
-	c, err := s.Store.EndSeat(r.PathValue("chat"), credential(r), r.PathValue("seat"), req.Sig, s.now())
+	c, err := s.Store.EndSeat(r.PathValue("chat"), credential(r), r.PathValue("seat"), req, s.now())
 	// Close the seat's stream before answering, so "removed" means removed.
-	s.hub.notify(c)
+	s.notify(c)
 	s.reply(w, struct{}{}, err)
 }
 
@@ -455,13 +460,13 @@ func (s *Server) addLink(w http.ResponseWriter, r *http.Request) {
 	}
 	c, err := s.Store.AddLink(r.PathValue("chat"), credential(r), req, s.now())
 	s.reply(w, struct{}{}, err)
-	s.hub.notify(c)
+	s.notify(c)
 }
 
 func (s *Server) revokeLink(w http.ResponseWriter, r *http.Request) {
 	c, err := s.Store.RevokeLink(r.PathValue("chat"), credential(r), r.PathValue("link"))
 	s.reply(w, struct{}{}, err)
-	s.hub.notify(c)
+	s.notify(c)
 }
 
 func (s *Server) replay(w http.ResponseWriter, r *http.Request) {
@@ -470,8 +475,8 @@ func (s *Server) replay(w http.ResponseWriter, r *http.Request) {
 		s.reply(w, nil, err)
 		return
 	}
-	c, err := s.Store.Replay(r.PathValue("chat"), credential(r), req.Entries, s.now())
-	s.hub.notify(c)
+	c, err := s.Store.Replay(r.PathValue("chat"), credential(r), req, s.now())
+	s.notify(c)
 	s.reply(w, struct{}{}, err)
 }
 
@@ -596,6 +601,20 @@ func (h *hub) closeAll() {
 	}
 }
 
+// notify tells open streams, and breaks off what a seat that has ended was
+// still sending or fetching.
+func (s *Server) notify(c Change) {
+	s.hub.notify(c)
+	if len(c.Ended) > 0 {
+		s.transfers.abort(func(t *activeTransfer) bool {
+			return (t.chat == c.Chat || t.group == c.Chat) && slices.Contains(c.Ended, t.seat)
+		})
+	}
+	for _, m := range c.More {
+		s.notify(m)
+	}
+}
+
 func (h *hub) notify(c Change) {
 	if c.Chat == "" {
 		return
@@ -603,6 +622,9 @@ func (h *hub) notify(c Change) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for l, sub := range h.chats[c.Chat] {
+		if c.Chats != nil && c.Chats[sub.seat] == 0 {
+			continue
+		}
 		if c.RotatedCred != "" {
 			// Credential rotation cuts off listeners using the old single-device
 			// credential, without dropping a listener on the rotating device.
@@ -612,7 +634,7 @@ func (h *hub) notify(c Change) {
 			}
 			continue
 		}
-		ev := proto.ChatChange{Chat: c.Chat, Head: c.Head, Rev: c.Rev}
+		ev := proto.ChatChange{Chat: c.Chat, Head: c.Head, Rev: c.Rev, Chats: c.Chats[sub.seat]}
 		gone := c.Deleted
 		for _, id := range c.Ended {
 			gone = gone || id == sub.seat
@@ -753,7 +775,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 			gone(err)
 			continue
 		}
-		ready.Chats = append(ready.Chats, proto.ChatChange{Chat: c.Chat, Head: ch.Head, Rev: ch.Rev})
+		ready.Chats = append(ready.Chats, proto.ChatChange{Chat: c.Chat, Head: ch.Head, Rev: ch.Rev, Chats: ch.Chats[seat]})
 	}
 
 	w.Header().Set("Content-Type", "application/x-ndjson")

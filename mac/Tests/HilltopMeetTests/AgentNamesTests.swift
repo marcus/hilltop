@@ -57,6 +57,53 @@ import XCTest
         var written = Written(); written.show("@Finch "); XCTAssertEqual(written.markdown(), "@Finch ")
     }
 
+    /// The name left alone is of whoever you chose to answer, in a thread that is open as well.
+    func testTheNameFollowsTheReply() async throws {
+        let source = Sample.source(), store = await open(source), box = "kart/k1"
+        try await source.say("I can.", as: member("Wren"), in: "kart", replyingTo: "k1", alsoToChat: true)
+        try await source.say("So can I.", as: member("Finch"), in: "kart", replyingTo: "k1", alsoToChat: true)
+        try await source.say("Me too.", as: member("Robin"), in: "kart", replyingTo: "k1", alsoToChat: true)
+        await store.reload("kart")
+        func reply(to words: String) { store.reply(to: store.messages["kart"]!.first { $0.text == words }!.id) }
+        reply(to: "I can."); XCTAssertEqual(store.keep.drafts[box], "@Wren "); await store.reload(box)
+        reply(to: "So can I."); XCTAssertEqual(store.keep.drafts[box], "@Finch ")
+        reply(to: "Me too."); XCTAssertNil(store.keep.drafts[box], "Robin needs no name")
+        reply(to: "I can."); store.write("@Wren Yes", in: box); reply(to: "So can I.")
+        XCTAssertEqual(store.keep.drafts[box], "@Wren Yes", "what you wrote stays")
+        store.keep.drafts[box] = nil; store.closeThread()
+        store.keep.named[box] = nil; reply(to: "Me too."); await store.reload(box)
+        XCTAssertNil(store.keep.drafts[box], "also when it opens with it")
+    }
+
+    /// The apps show a name where the command takes it as one.
+    func testNamesAreShownWhereTheyCount() {
+        func shown(_ text: String) -> [String] {
+            let words = MessageBlock.inline(text)
+            return words.mentions(of: ["Wren", "Mary", "Mary Ann"]).map { String(words[$0].characters) }
+        }
+        XCTAssertEqual(shown("@wren, (@Wren) and **@Mary Ann**"), ["@wren", "@Wren", "@Mary Ann"])
+        XCTAssertEqual(shown("`a`@Wren"), ["@Wren"])
+        for text in ["sam@wren.example", "7@Wren", "@Wrens", "Use `@wren/tools`", "`one\n@Wren`"] { XCTAssertEqual(shown(text), [], text) }
+    }
+
+    func testAnAnswerInTheThreadIsASign() {
+        let chat = Sample.kart, finch = member("Finch"), me = chat.me!
+        func author(_ m: Member) -> Author { Author(seat: m.seat, agent: m.agent, name: m.name, label: m.label, mine: m.mine) }
+        var first = Sample.kartTalk[0], ask = Sample.kartTalk.last!, answer = ask
+        ask.id = "k8"; ask.thread = first.id; ask.inChat = true; ask.mentions = [author(finch)]; ask.seenByRefs = []; ask.replies = nil
+        answer.id = "k9"; answer.thread = first.id; answer.inChat = false; answer.pos = ask.pos! + 1; answer.from = author(finch)
+        let later = ask.date.addingTimeInterval(61)
+        func says(_ from: [Member], thread: [Message] = []) -> String? {
+            first.replies = Replies(count: 2, lastAt: ask.at, from: from.map(author))
+            return chat.overlooked(in: [first, ask], thread: { _ in thread }, at: later)?.words
+        }
+        XCTAssertEqual(says([me, finch]), "Finch hasn’t seen this yet", "it spoke before you did")
+        XCTAssertNil(says([finch, me]))
+        XCTAssertNil(says([me, finch], thread: [first, ask, answer]), "you said more since")
+        // An edit wakes nobody, so nobody is late for it.
+        ask.edited = true; XCTAssertNil(says([me, finch])); XCTAssertNil(chat.looksAgain(in: [ask], at: ask.date))
+    }
+
     func testWhoHasNotSeenIt() throws {
         var chat = Sample.kart, ask = Sample.kartTalk.last!
         let finch = member("Finch"), wren = member("Wren"), later = ask.date.addingTimeInterval(61)

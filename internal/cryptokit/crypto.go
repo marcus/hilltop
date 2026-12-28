@@ -30,6 +30,15 @@ func Keypair() ([]byte, []byte, error) {
 	}
 	return k.Bytes(), k.PublicKey().Bytes(), nil
 }
+
+// Public is the public half of an X25519 key.
+func Public(private []byte) ([]byte, error) {
+	k, e := ecdh.X25519().NewPrivateKey(private)
+	if e != nil {
+		return nil, errors.New("invalid local key")
+	}
+	return k.PublicKey().Bytes(), nil
+}
 func Derive(private, public []byte, context string) ([]byte, error) {
 	a, e := ecdh.X25519().NewPrivateKey(private)
 	if e != nil {

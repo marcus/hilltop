@@ -33,7 +33,6 @@
     code: 'M8 7l-5 5 5 5M16 7l5 5-5 5M13.700 5l-3.400 14',
     braces: 'M9 4C6.800 4 6.500 5.200 6.500 6.800v2.700C6.500 11 5.800 12 4 12c1.800 0 2.500 1 2.500 2.500v2.700c0 1.600.3 2.800 2.500 2.800M15 4c2.200 0 2.500 1.200 2.500 2.800v2.700c0 1.500.7 2.500 2.500 2.500-1.800 0-2.500 1-2.500 2.500v2.700c0 1.600-.3 2.800-2.500 2.800',
     pause: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM10 9v6M14 9v6',
-    resume: 'M12 21.500a9.500 9.500 0 1 0 0-19 9.500 9.500 0 0 0 0 19ZM10 8v8l6-4Z',
     offline: 'M3 3l18 18M8.500 15.500a5 5 0 0 1 5-1.200M5 12a10 10 0 0 1 4-2.500M2 8.500A15 15 0 0 1 6 6M11 5a15 15 0 0 1 11 3.500M16 10.500a10 10 0 0 1 3 1.500M12 19.500v.01',
     // Files and pictures.
     photo: 'M5 4.500h14A1.500 1.500 0 0 1 20.500 6v12a1.500 1.500 0 0 1-1.500 1.500H5A1.500 1.500 0 0 1 3.500 18V6A1.500 1.500 0 0 1 5 4.500ZM3.500 16.500l5-5 8 8M14 15l2.500-2.500 4 4M15.500 8.500v.01',
@@ -76,6 +75,6 @@
   let { name, size = 18 }: { name: keyof typeof paths; size?: number } = $props()
 </script>
 
-<svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={paths[name]} class={{ solid: name === 'resume', full: name === 'hide' }} /></svg>
+<svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={paths[name]} class={{ full: name === 'hide' }} /></svg>
 
-<style>svg { flex: none; display: block; } .full { fill: currentColor; } .solid { fill: currentColor; fill-rule: evenodd; stroke: none; }</style>
+<style>svg { flex: none; display: block; } .full { fill: currentColor; }</style>

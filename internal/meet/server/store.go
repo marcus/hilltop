@@ -34,19 +34,21 @@ type Store interface {
 	Post(chat, cred string, r proto.PostRequest, now int64) (int64, Change, error)
 	State(chat, cred string, now int64) (proto.StateResponse, error)
 	PutSeat(chat, cred string, r proto.PutSeat) (ver int64, c Change, err error)
-	EndSeat(chat, cred, target string, sig []byte, now int64) (Change, error)
-	Replay(chat, cred string, entries []proto.Entry, now int64) (Change, error)
+	EndSeat(chat, cred, target string, r proto.EndRequest, now int64) (Change, error)
+	Replay(chat, cred string, r proto.ReplayRequest, now int64) (Change, error)
 	Watch(chat, cred string) (seat string, c Change, err error)
 	Sweep(now int64) error
 	AccountStore
 	FileStore
 	PushStore
+	GroupStore
 	Close() error
 }
 
 // Change is what a committed write tells open streams.
 type Change struct {
 	Chat            string
+	Group           string // the first chat of the group that Chat is beside
 	Head            int64
 	Rev             int64
 	Ended           []string     // seats whose place just ended
@@ -56,6 +58,10 @@ type Change struct {
 	RotatedSeat     string       // seat whose credential was rotated
 	RotatedByDevice string       // device ID that performed the rotation (kept open)
 	Push            []PushTarget // phones to tell, once this is committed
+	// Chats is for the first chat of a group. Only the seats in it hear of the
+	// change, each with its own count.
+	Chats map[string]int64
+	More  []Change // in other chats of the same group
 }
 
 type DB struct {
@@ -70,6 +76,7 @@ CREATE TABLE IF NOT EXISTS seats(chat TEXT NOT NULL, id TEXT NOT NULL, cred_hash
 CREATE UNIQUE INDEX IF NOT EXISTS seats_cred ON seats(chat, cred_hash);
 CREATE TABLE IF NOT EXISTS log(chat TEXT NOT NULL, pos INTEGER NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL, seat TEXT NOT NULL, by TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, body BLOB, sig BLOB, PRIMARY KEY(chat, pos));
 CREATE UNIQUE INDEX IF NOT EXISTS log_id ON log(chat, id);
+CREATE INDEX IF NOT EXISTS log_at ON log(chat, at);
 CREATE TABLE IF NOT EXISTS links(id TEXT PRIMARY KEY, chat TEXT NOT NULL, proof_hash TEXT NOT NULL, note BLOB, made_by TEXT NOT NULL, history TEXT NOT NULL, expires INTEGER NOT NULL, state TEXT NOT NULL, used_by TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS links_chat ON links(chat);
 `
@@ -100,6 +107,10 @@ func Open(dir string) (*DB, error) {
 	if err := migrateAccounts(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("cannot migrate accounts schema: %w", err)
+	}
+	if err := migrateGroups(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("cannot prepare the server database: %w", err)
 	}
 	if _, err := db.Exec(`INSERT OR IGNORE INTO meta VALUES('epoch', ?)`, cryptokit.ID()); err != nil {
 		db.Close()
@@ -150,16 +161,40 @@ type seat struct {
 	ver       int64
 	deviceID  string
 	accountID string
+	since     int64 // the time it reads from, and 0 for everything
+	in        bool  // false for one that only looks into an open chat
 }
 
-// member finds the seat a credential proves. It accepts either a single-device
+// member finds the seat a credential proves, if it is in the chat.
+func member(tx *sql.Tx, chat, cred string) (seat, error) {
+	s, err := reader(tx, chat, cred)
+	if err == nil && !s.in {
+		if s.state != "" {
+			return s, refuse(s.state)
+		}
+		return s, refuse(proto.ErrForbidden)
+	}
+	return s, err
+}
+
+// sinceOf is the time a seat reads from. The position says it as long as
+// nothing comes later than it was written, and after a restore things do.
+func sinceOf(tx *sql.Tx, chat string, from int64) (at int64) {
+	if from > 1 {
+		tx.QueryRow(`SELECT at FROM log WHERE chat=? AND pos=?`, chat, from).Scan(&at)
+	}
+	return
+}
+
+// proved finds the seat a credential proves in a chat outside any group, or in
+// the first chat of one. It accepts either a single-device
 // seat credential ("<64 hex>") for unclaimed seats, or an account device
 // credential bound to a seat ("<device_id>.<secret>.<seat_id>"). Single-device
 // credentials are rejected once a seat belongs to an account so device
 // revocation cannot be bypassed. Every refusal for a chat the caller has no
 // seat in is the same not_found, whether or not the chat exists; a valid
 // revoked device receives device_removed.
-func member(tx *sql.Tx, chat, cred string) (seat, error) {
+func proved(tx *sql.Tx, chat, cred string) (seat, error) {
 	var s seat
 	if !proto.ValidID(chat, 16) {
 		return s, refuse(proto.ErrNotFound)
@@ -169,11 +204,12 @@ func member(tx *sql.Tx, chat, cred string) (seat, error) {
 		var accountID string
 		err := tx.QueryRow(`SELECT id, from_pos, state, invited_by, ver, account_id FROM seats WHERE chat=? AND cred_hash=?`, chat, cryptokit.Hash(seatCred)).Scan(&s.id, &s.from, &s.state, &s.invited, &s.ver, &accountID)
 		if err != nil || accountID != "" {
-			return s, refuse(proto.ErrNotFound)
+			return seat{}, refuse(proto.ErrNotFound)
 		}
 		if s.state != "in" {
 			return s, refuse(s.state)
 		}
+		s.since = sinceOf(tx, chat, s.from)
 		return s, nil
 	}
 	if deviceID == "" || seatID == "" {
@@ -186,7 +222,7 @@ func member(tx *sql.Tx, chat, cred string) (seat, error) {
 	var seatAccount string
 	err = tx.QueryRow(`SELECT id, from_pos, state, invited_by, ver, account_id FROM seats WHERE chat=? AND id=?`, chat, seatID).Scan(&s.id, &s.from, &s.state, &s.invited, &s.ver, &seatAccount)
 	if err != nil || seatAccount == "" || seatAccount != dev.accountID {
-		return s, refuse(proto.ErrNotFound)
+		return seat{}, refuse(proto.ErrNotFound)
 	}
 	if s.state != "in" {
 		return s, refuse(s.state)
@@ -194,12 +230,13 @@ func member(tx *sql.Tx, chat, cred string) (seat, error) {
 	touchDevice(tx, dev, time.Now().UnixMilli())
 	s.deviceID = dev.id
 	s.accountID = dev.accountID
+	s.since = sinceOf(tx, chat, s.from)
 	return s, nil
 }
 
 func heads(tx *sql.Tx, chat string) (c Change) {
 	c.Chat = chat
-	tx.QueryRow(`SELECT head, rev FROM chats WHERE id=?`, chat).Scan(&c.Head, &c.Rev)
+	tx.QueryRow(`SELECT head, rev, grp FROM chats WHERE id=?`, chat).Scan(&c.Head, &c.Rev, &c.Group)
 	return
 }
 
@@ -218,8 +255,18 @@ func appendLog(tx *sql.Tx, chat string, e proto.Entry, bumpRev bool) (int64, err
 	if err != nil {
 		return 0, err
 	}
-	_, err = tx.Exec(`INSERT INTO log(chat,pos,id,kind,seat,by,at,body,sig) VALUES(?,?,?,?,?,?,?,?,?)`, chat, pos, e.ID, e.Kind, e.Seat, e.By, e.At, body, e.Sig)
+	_, err = tx.Exec(`INSERT INTO log(chat,pos,id,kind,seat,by,at,body,sig,since,place) VALUES(?,?,?,?,?,?,?,?,?,?,?)`, chat, pos, e.ID, e.Kind, e.Seat, e.By, e.At, body, e.Sig, e.Since, e.Place)
 	return pos, err
+}
+
+// nextAt is the time for what happens in a chat now. It is later than all that
+// has happened in the chat and in those of the same group, whatever the clock
+// says, because "from now on" is a time and holds in all of them.
+func nextAt(tx *sql.Tx, chat string, now int64) int64 {
+	var last int64
+	tx.QueryRow(`WITH g(first) AS (SELECT CASE WHEN grp<>'' THEN grp ELSE id END FROM chats WHERE id=?)
+		SELECT COALESCE(MAX((SELECT MAX(at) FROM log WHERE chat=x.id)), 0) FROM (SELECT first AS id FROM g UNION ALL SELECT c.id FROM g JOIN chats c ON c.grp=first AND c.grp<>'') x`, chat).Scan(&last)
+	return max(now, last+1)
 }
 
 func validSealed(s proto.Sealed, max int) bool {
@@ -279,6 +326,9 @@ func (d *DB) AddLink(chat, cred string, l proto.CreateLink, now int64) (c Change
 		s, err := member(tx, chat, cred)
 		if err != nil {
 			return err
+		}
+		if inGroup(tx, chat).group != "" {
+			return refuse(proto.ErrBadRequest) // a link leads to the group
 		}
 		if l.History == "seat" && s.accountID != "" {
 			return refuse(proto.ErrForbidden)
@@ -471,7 +521,7 @@ func (d *DB) join(id string, r proto.JoinRequest, bearer string, now int64) (res
 		if tx.QueryRow(`SELECT COUNT(*) FROM seats WHERE chat=? AND (id=? OR cred_hash=?)`, l.chat, r.Seat, r.CredentialHash).Scan(&n); n > 0 {
 			return refuse(proto.ErrConflict)
 		}
-		pos, err := appendLog(tx, l.chat, proto.Entry{ID: cryptokit.ID(), Kind: proto.Joined, Seat: r.Seat, By: l.madeBy, At: now}, true)
+		pos, err := appendLog(tx, l.chat, proto.Entry{ID: cryptokit.ID(), Kind: proto.Joined, Seat: r.Seat, By: l.madeBy, At: nextAt(tx, l.chat, now)}, true)
 		if err != nil {
 			return err
 		}
@@ -483,7 +533,7 @@ func (d *DB) join(id string, r proto.JoinRequest, bearer string, now int64) (res
 			}
 		}
 		card, _ := json.Marshal(r.Card)
-		if _, err := tx.Exec(`INSERT INTO seats(chat,id,cred_hash,from_pos,invited_by,joined,card,state,account_id) VALUES(?,?,?,?,?,?,?,'in',?)`, l.chat, r.Seat, r.CredentialHash, from, l.madeBy, pos, card, accountID); err != nil {
+		if _, err := tx.Exec(`INSERT INTO seats(chat,id,cred_hash,from_pos,invited_by,joined,card,state,account_id,chats) VALUES(?1,?,?,?,?,?,?,'in',?,EXISTS(SELECT 1 FROM chats WHERE grp=?1 AND open=1))`, l.chat, r.Seat, r.CredentialHash, from, l.madeBy, pos, card, accountID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE links SET state='used', used_by=?, note=NULL WHERE id=?`, r.Seat, id); err != nil {
@@ -497,12 +547,14 @@ func (d *DB) join(id string, r proto.JoinRequest, bearer string, now int64) (res
 	return
 }
 
+const entryCols = `pos,id,kind,seat,by,at,body,sig,since,place`
+
 func scanEntries(rows *sql.Rows) (out []proto.Entry, size int, err error) {
 	defer rows.Close()
 	for rows.Next() {
 		var e proto.Entry
 		var body []byte
-		if err := rows.Scan(&e.Pos, &e.ID, &e.Kind, &e.Seat, &e.By, &e.At, &body, &e.Sig); err != nil {
+		if err := rows.Scan(&e.Pos, &e.ID, &e.Kind, &e.Seat, &e.By, &e.At, &body, &e.Sig, &e.Since, &e.Place); err != nil {
 			return nil, 0, err
 		}
 		if len(body) > 0 {
@@ -523,14 +575,15 @@ func scanEntries(rows *sql.Rows) (out []proto.Entry, size int, err error) {
 func (d *DB) Log(chat, cred string, after int64) (r proto.LogResponse, err error) {
 	r.Entries = []proto.Entry{}
 	err = d.tx(func(tx *sql.Tx) error {
-		s, err := member(tx, chat, cred)
+		s, err := reader(tx, chat, cred)
 		if err != nil {
 			return err
 		}
 		// A seat reads from where it was let in, whatever position it asks for.
+		// What came before then can have a later position after a restore.
 		after = max(after, s.from-1)
 		r.Head = heads(tx, chat).Head
-		rows, err := tx.Query(`SELECT pos,id,kind,seat,by,at,body,sig FROM log WHERE chat=? AND pos>? ORDER BY pos LIMIT ?`, chat, after, LogPageEntries)
+		rows, err := tx.Query(`SELECT `+entryCols+` FROM log WHERE chat=? AND pos>? AND at>=? ORDER BY pos LIMIT ?`, chat, after, s.since, LogPageEntries)
 		if err != nil {
 			return err
 		}
@@ -572,7 +625,7 @@ func (d *DB) Post(chat, cred string, r proto.PostRequest, now int64) (pos int64,
 		if tx.QueryRow(`SELECT bytes FROM chats WHERE id=?`, chat).Scan(&used); used+int64(len(r.Body.C)) > ChatBytes {
 			return refuse(proto.ErrFull)
 		}
-		pos, err = appendLog(tx, chat, proto.Entry{ID: r.ID, Kind: proto.Post, Seat: s.id, At: now, Body: &r.Body}, false)
+		pos, err = appendLog(tx, chat, proto.Entry{ID: r.ID, Kind: proto.Post, Seat: s.id, At: nextAt(tx, chat, now), Body: &r.Body}, false)
 		if err == nil {
 			err = attach(tx, chat, s.id, pos, now, r.Files)
 		}
@@ -593,7 +646,7 @@ func eldest(tx *sql.Tx, chat string) (id string) {
 func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err error) {
 	r.Seats, r.Links = []proto.Seat{}, []proto.Link{}
 	err = d.tx(func(tx *sql.Tx) error {
-		s, err := member(tx, chat, cred)
+		s, err := reader(tx, chat, cred)
 		if err != nil {
 			return err
 		}
@@ -610,8 +663,19 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 			return err
 		}
 		r.Seat, r.SeatVer, r.From, r.Eldest = s.id, s.ver, s.from, eldest(tx, chat)
+		if x := inGroup(tx, chat); x.group != "" {
+			r.Group, r.Starter, r.Open, r.In, r.Now = x.group, x.starter, x.open, s.in, nextAt(tx, chat, now)
+			if s.in {
+				var err error
+				if r.Places, err = chainOf(tx, x, s.id); err != nil {
+					return err
+				}
+			}
+		} else {
+			tx.QueryRow(`SELECT chats FROM seats WHERE chat=? AND id=?`, chat, s.id).Scan(&r.Chats)
+		}
 		// Seats that ended before this one could see are none of its business.
-		rows, err := tx.Query(`SELECT id, card, marker, invited_by, joined, state, ver FROM seats WHERE chat=? AND (state='in' OR ended>=?) ORDER BY joined`, chat, s.from)
+		rows, err := tx.Query(`SELECT id, card, marker, invited_by, joined, state, ver, place FROM seats WHERE chat=? AND (state='in' OR ended>=?) ORDER BY joined`, chat, s.from)
 		if err != nil {
 			return err
 		}
@@ -619,7 +683,7 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 		for rows.Next() {
 			var x proto.Seat
 			var card, marker []byte
-			if err := rows.Scan(&x.ID, &card, &marker, &x.InvitedBy, &x.Joined, &x.State, &x.Ver); err != nil {
+			if err := rows.Scan(&x.ID, &card, &marker, &x.InvitedBy, &x.Joined, &x.State, &x.Ver, &x.Place); err != nil {
 				return err
 			}
 			if len(card) > 0 {
@@ -727,9 +791,41 @@ func endingID(tx *sql.Tx, chat, target string) string {
 }
 
 // end closes target's seat. Its open links close with it, since nobody could
-// revoke them afterwards. When no seat is left the chat's data is deleted.
-func end(tx *sql.Tx, chat, target, by string, sig []byte, now int64) (c Change, err error) {
-	e := proto.Entry{ID: endingID(tx, chat, target), Kind: proto.Left, Seat: target, At: now, Sig: sig}
+// revoke them afterwards. When no seat is left the chat's data is deleted. In
+// the first chat of a group it closes the seat's place in each of the others.
+func end(tx *sql.Tx, chat, target, by string, sig []byte, at int64) (c Change, err error) {
+	x := inGroup(tx, chat)
+	var more []Change
+	e := proto.Entry{Kind: proto.Left, Seat: target, At: at, Sig: sig}
+	if x.group != "" {
+		e.ID = cryptokit.ID() // it can come back, so an ending goes by its place
+		tx.QueryRow(`SELECT place FROM seats WHERE chat=? AND id=?`, chat, target).Scan(&e.Place)
+	} else {
+		e.ID = endingID(tx, chat, target)
+		rows, err := tx.Query(`SELECT c.id FROM chats c JOIN seats s ON s.chat=c.id AND s.id=? WHERE c.grp=? AND s.state='in'`, target, chat)
+		if err != nil {
+			return c, err
+		}
+		var chats []string
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return c, err
+			}
+			chats = append(chats, id)
+		}
+		if err := rows.Close(); err != nil {
+			return c, err
+		}
+		for _, id := range chats {
+			ch, err := end(tx, id, target, by, sig, at)
+			if err != nil {
+				return c, err
+			}
+			more = append(more, ch)
+		}
+	}
 	if by != target {
 		e.Kind, e.By = proto.Removed, by
 	}
@@ -737,7 +833,7 @@ func end(tx *sql.Tx, chat, target, by string, sig []byte, now int64) (c Change, 
 	if err != nil {
 		return c, err
 	}
-	if _, err = tx.Exec(`UPDATE seats SET state=?, ended=? WHERE chat=? AND id=?`, e.Kind, pos, chat, target); err != nil {
+	if _, err = tx.Exec(`UPDATE seats SET state=?, ended=?, box=NULL WHERE chat=? AND id=?`, e.Kind, pos, chat, target); err != nil {
 		return c, err
 	}
 	if _, err = tx.Exec(`UPDATE links SET state='revoked', note=NULL WHERE chat=? AND made_by=? AND state='open'`, chat, target); err != nil {
@@ -767,11 +863,19 @@ func end(tx *sql.Tx, chat, target, by string, sig []byte, now int64) (c Change, 
 			}
 		}
 		c.Deleted, c.Reason = true, proto.ErrNotFound
+		if x.open {
+			gone, err := tell(tx, x.group) // it is on nobody's list any more
+			if err != nil {
+				return c, err
+			}
+			more = append(more, gone)
+		}
 	}
+	c.More = more
 	return c, nil
 }
 
-func (d *DB) EndSeat(chat, cred, target string, sig []byte, now int64) (c Change, err error) {
+func (d *DB) EndSeat(chat, cred, target string, r proto.EndRequest, now int64) (c Change, err error) {
 	err = d.tx(func(tx *sql.Tx) error {
 		s, err := member(tx, chat, cred)
 		if err != nil {
@@ -790,10 +894,16 @@ func (d *DB) EndSeat(chat, cred, target string, sig []byte, now int64) (c Change
 				return nil // already gone
 			}
 		}
-		if !proto.EndSigned(sig, chat, s.id, target) {
+		if inGroup(tx, chat).group != "" {
+			var has string
+			tx.QueryRow(`SELECT place FROM seats WHERE chat=? AND id=?`, chat, target).Scan(&has)
+			if has != r.Place || !proto.EndPlaceSigned(r.Sig, chat, s.id, target, r.Place) {
+				return refuse(proto.ErrBadRequest)
+			}
+		} else if !proto.EndSigned(r.Sig, chat, s.id, target) {
 			return refuse(proto.ErrBadRequest)
 		}
-		c, err = end(tx, chat, target, s.id, sig, now)
+		c, err = end(tx, chat, target, s.id, r.Sig, nextAt(tx, chat, now))
 		return err
 	})
 	d.ended(c, err)
@@ -803,8 +913,14 @@ func (d *DB) EndSeat(chat, cred, target string, sig []byte, now int64) (c Change
 // ended deletes the files of a chat that has just ended. If the server stops
 // before it can, the next sweep does.
 func (d *DB) ended(c Change, err error) {
-	if err == nil && c.Deleted {
+	if err != nil {
+		return
+	}
+	if c.Deleted {
 		d.blobs.DeleteChat(c.Chat)
+	}
+	for _, m := range c.More {
+		d.ended(m, nil)
 	}
 }
 
@@ -815,26 +931,64 @@ func (d *DB) ended(c Change, err error) {
 // signature, and a removal that of whoever is the longest-standing seat at that
 // point in the replay, so nobody can use a restore to remove someone they could
 // not have removed before. A removal also ends whoever that seat let in since
-// the restore. A join cannot be proved again and is skipped.
-func (d *DB) Replay(chat, cred string, entries []proto.Entry, now int64) (c Change, err error) {
+// the restore. A join cannot be proved again and is skipped. In a chat beside
+// others a place can be, so it comes back.
+func (d *DB) Replay(chat, cred string, r proto.ReplayRequest, now int64) (c Change, err error) {
 	err = d.tx(func(tx *sql.Tx) error {
+		_, prev := epochs(tx)
+		x := inGroup(tx, chat)
+		var ended []string // in chat, by all that was given back
+		var more []Change
+		add := func(ch Change) {
+			ended, more = append(ended, ch.Ended...), append(more, ch.More...)
+			if ch.Reason != "" {
+				c.Reason = ch.Reason
+			}
+		}
+		var let []string
+		letIn := func(e proto.Entry) error {
+			in, err := placeAgain(tx, x, e, r.Boxes, now)
+			if in {
+				let = append(let, e.Seat)
+			}
+			return err
+		}
+		started := false
+		if prev != "" {
+			var err error
+			if r.Start != nil && !known(tx, chat) {
+				if x, err = startAgain(tx, chat, cred, r.Start, now); err != nil {
+					return err
+				}
+				started = true
+			}
+			for _, e := range r.Places {
+				if x.group != "" && e.Kind == proto.Joined {
+					if err := letIn(e); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		// Whatever was given back up to here is only kept if it let the caller in.
 		if _, err := member(tx, chat, cred); err != nil {
 			return err
 		}
-		if _, prev := epochs(tx); prev == "" {
+		if prev == "" {
 			return refuse(proto.ErrForbidden) // this server has never been restored
 		}
 		endings, err := endingIDs(tx, chat) // nobody joins in a replay, so once will do
 		if err != nil {
 			return err
 		}
-		for _, e := range entries {
+		for _, e := range r.Entries {
 			if !proto.ValidID(e.ID, 16) || !proto.ValidID(e.Seat, 32) {
 				continue
 			}
-			at := min(e.At, now)
-			switch e.Kind {
-			case proto.Post:
+			at := min(e.At, nextAt(tx, chat, now))
+			var ch Change
+			switch {
+			case e.Kind == proto.Post:
 				if e.Body == nil || !validSealed(*e.Body, EntryBytes) || !proto.Signed(*e.Body, proto.ForEntry, chat, e.Seat, e.ID) {
 					continue
 				}
@@ -848,7 +1002,15 @@ func (d *DB) Replay(chat, cred string, entries []proto.Entry, now int64) (c Chan
 				if _, err := appendLog(tx, chat, proto.Entry{ID: e.ID, Kind: proto.Post, Seat: e.Seat, At: at, Body: e.Body}, false); err != nil {
 					return err
 				}
-			case proto.Left, proto.Removed:
+			case x.group != "" && e.Kind == proto.Joined:
+				if err := letIn(e); err != nil {
+					return err
+				}
+			case x.group != "" && (e.Kind == proto.Left || e.Kind == proto.Removed):
+				if ch, err = endAgain(tx, x, e, now); err != nil {
+					return err
+				}
+			case e.Kind == proto.Left || e.Kind == proto.Removed:
 				by := e.Seat
 				if e.Kind == proto.Removed {
 					if by = e.By; by == e.Seat {
@@ -866,42 +1028,60 @@ func (d *DB) Replay(chat, cred string, entries []proto.Entry, now int64) (c Chan
 				if !proto.EndSigned(e.Sig, chat, by, e.Seat) || (e.Kind == proto.Removed && eldest(tx, chat) != by) {
 					continue
 				}
-				var ch Change
 				if state == "in" {
 					if ch, err = end(tx, chat, e.Seat, by, e.Sig, at); err != nil {
 						return err
 					}
-					c.Ended, c.Reason = append(c.Ended, ch.Ended...), ch.Reason
 				}
 				if e.Kind == proto.Removed && !ch.Deleted {
-					if ch, err = endGuest(tx, chat, e.Seat, now); err != nil {
+					if ch, err = endGuest(tx, chat, e.Seat, ch, now); err != nil {
 						return err
 					}
-					c.Ended, c.Reason = append(c.Ended, ch.Ended...), ch.Reason
-				}
-				if ch.Deleted {
-					c.Deleted, c.Chat = true, chat
-					return nil
 				}
 			}
+			add(ch)
+			if ch.Deleted {
+				c.Deleted, c.Chat, c.Ended, c.More = true, chat, ended, more
+				return nil
+			}
 		}
-		ended, reason := c.Ended, c.Reason
+		reason := c.Reason
 		c = heads(tx, chat)
-		c.Ended, c.Reason = ended, reason
+		if len(let) > 0 {
+			if started && x.open {
+				let = nil // everyone can look inside
+			}
+			ch, err := tell(tx, x.group, let...)
+			if err != nil {
+				return err
+			}
+			more = append(more, ch)
+		}
+		c.Ended, c.Reason, c.More = ended, reason, more
 		return nil
 	})
 	d.ended(c, err)
 	return
 }
 
+func known(tx *sql.Tx, chat string) (yes bool) {
+	tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM chats WHERE id=?)`, chat).Scan(&yes)
+	return
+}
+
 // endGuest ends a seat that was let in since the server was restored, if it is
-// still in, and those it let in since. Nobody signs this, because it is the
-// server that learned it.
-func endGuest(tx *sql.Tx, chat, guest string, now int64) (c Change, err error) {
+// still in, and those it let in since. It adds them to c.
+func endGuest(tx *sql.Tx, chat, guest string, c Change, now int64) (Change, error) {
 	rows, err := tx.Query(`WITH RECURSIVE g(id, by) AS (
 		SELECT id, invited_by FROM seats WHERE chat=?1 AND id=?2
 		UNION SELECT s.id, s.invited_by FROM seats s JOIN g ON s.invited_by=g.id WHERE s.chat=?1 AND s.joined>(SELECT base FROM chats WHERE id=?1)
 	) SELECT g.id, g.by FROM g JOIN seats s ON s.chat=?1 AND s.id=g.id WHERE s.state='in'`, chat, guest)
+	return endAll(tx, chat, rows, err, c, now)
+}
+
+// endAll ends each seat in rows, which name it and who let it in, and adds them
+// to c. Nobody signs this, because it is the server that learned it.
+func endAll(tx *sql.Tx, chat string, rows *sql.Rows, err error, c Change, now int64) (Change, error) {
 	if err != nil {
 		return c, err
 	}
@@ -917,18 +1097,18 @@ func endGuest(tx *sql.Tx, chat, guest string, now int64) (c Change, err error) {
 	if err := rows.Close(); err != nil {
 		return c, err
 	}
-	var ended []string
+	ended, more := c.Ended, c.More
 	for _, x := range all {
-		if c, err = end(tx, chat, x[0], x[1], nil, now); err != nil {
+		if c, err = end(tx, chat, x[0], x[1], nil, nextAt(tx, chat, now)); err != nil {
 			return c, err
 		}
-		if c.Deleted {
+		if c.Ended, c.More = append(ended, c.Ended...), append(more, c.More...); c.Deleted {
 			return c, nil
 		}
-		ended = append(ended, x[0])
+		ended, more = c.Ended, c.More
 	}
 	c = heads(tx, chat)
-	c.Ended, c.Reason = ended, proto.Removed
+	c.Ended, c.Reason, c.More = ended, proto.Removed, more
 	return c, nil
 }
 
@@ -936,6 +1116,11 @@ func (d *DB) Watch(chat, cred string) (id string, c Change, err error) {
 	err = d.tx(func(tx *sql.Tx) error {
 		s, err := member(tx, chat, cred)
 		id, c = s.id, heads(tx, chat)
+		if err == nil {
+			var n int64
+			err = tx.QueryRow(`SELECT chats FROM seats WHERE chat=? AND id=?`, chat, s.id).Scan(&n)
+			c.Chats = map[string]int64{s.id: n}
+		}
 		return err
 	})
 	return

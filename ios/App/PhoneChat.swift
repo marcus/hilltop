@@ -122,7 +122,7 @@ struct Transcript: View {
         // Read once. A sign can run out between two looks at the clock, and the row needs someone in it.
         // What belongs at the end waits for the end.
         let replying = hasLater ? [] : replying, newReplies = hasLater ? [] : newReplies, seen = hasLater ? nil : seenBy, still = chat.still, today = Calendar.current.startOfDay(for: store.now()), newFrom = store.newFrom[place]
-        let _ = looks, now = store.now(), overlooked = hasLater ? nil : chat.overlooked(in: talk, at: now)
+        let _ = looks, now = store.now(), overlooked = hasLater ? nil : chat.overlooked(in: talk, thread: { store.messages[ChatStore.place(chat.id, $0)] ?? [] }, at: now)
         ScrollViewReader { proxy in
             ScrollView {
                 // Not lazy. A lazy stack guesses the height of rows it hasn't made, and with large text a chat could open past its end, on nothing.

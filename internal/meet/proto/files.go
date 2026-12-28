@@ -84,7 +84,9 @@ type Health struct {
 	// Straight means it passes on larger ones without keeping them.
 	Straight bool `json:"straight,omitempty"`
 	Accounts int  `json:"accounts,omitempty"`
-	Email    bool `json:"email,omitempty"`
+	// Groups means a chat here can have other chats beside it.
+	Groups int  `json:"groups,omitempty"`
+	Email  bool `json:"email,omitempty"`
 	// Push lists the push environments it can send to: production or sandbox.
 	Push []string `json:"push,omitempty"`
 }
