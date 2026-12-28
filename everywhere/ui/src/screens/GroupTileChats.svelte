@@ -1,6 +1,7 @@
 <script lang="ts">
   import { isActive, isUnread } from '../lib/chats'
   import { chatsInGroup, isListed, isOpenChat } from '../lib/groups'
+  import { said } from '../lib/markdown'
   import { info } from '../lib/info.svelte'
   import { store } from '../lib/store.svelte'
   import type { Chat, ChatGroup } from '../lib/types'
@@ -12,7 +13,7 @@
   let { group, anchor, close }: { group: ChatGroup; anchor: HTMLElement; close: () => void } = $props()
   const chats = $derived(chatsInGroup(store.chats, group, store.looking))
 
-  function open(c: Chat) { close(); store.show(c.id); store.asked++ }
+  function open(c: Chat) { close(); store.openFromList(c.id) }
   function groupMenu(e: MouseEvent) {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
     close()
@@ -38,7 +39,7 @@
           {#if c.direct}<Faces chat={c} size={20} />
           {:else}<Glyph name={isListed(c, group) ? 'hash' : 'lock'} size={isListed(c, group) ? 15 : 14} />{/if}
         </span>
-        <span class={['name line', { unread }]}>{c.title}</span>
+        <span class={['name line', { unread }]}>{c.title}{#if c.asks}<small class="line"><b>Asks you:</b> {said(c.asks.title)}</small>{/if}</span>
         {#if unread}<i><span class="unseen">Unread</span></i>{/if}
       </button>
     {/each}
@@ -57,6 +58,6 @@
   .mark { width: 20px; flex: none; display: grid; place-items: center; color: var(--secondary); }
   .mark.unread { color: var(--ink); }
   .name { flex: 1; font-size: var(--t-control); color: var(--ink); }
-  .name.unread { font-weight: 600; }
+  .name.unread { font-weight: 600; } small { display: block; font-size: var(--t-second); font-weight: 400; color: var(--secondary); } small b { font-weight: 600; color: var(--ink); } .item:has(small) { min-height: 44px; }
   i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
 </style>

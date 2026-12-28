@@ -126,15 +126,21 @@ class Notices(private val client: Client) {
         val messages = wake?.optJSONArray("messages")
         if (messages != null && messages.length() > 0) {
             val group = wake.optString("group_title")
+            val named = wake.optString("title", title)
+            var place = if (group.isBlank()) named else "$named · $group"
+            // A question on its own is named after who asks, as noticeOf in questions.ts has it.
+            val asker = messages.getJSONObject(0).takeIf { messages.length() == 1 && it.has("question") }?.optJSONObject("from")?.optString("name").orEmpty()
+            if (asker.isNotEmpty()) place = if (named == asker) "$asker asks" else "$asker asks in $place"
+            notice.setContentTitle(place)
             val style = Notification.MessagingStyle(Person.Builder().setName("You").build())
-                .setConversationTitle(if (group.isBlank()) title else "${wake.optString("title", title)} · $group").setGroupConversation(true)
+                .setConversationTitle(place).setGroupConversation(true)
             val ids = arrayListOf<String>()
             for (index in maxOf(0, messages.length() - 5) until messages.length()) {
                 val m = messages.getJSONObject(index)
                 val from = m.optJSONObject("from")
                 val person = Person.Builder().setName(from?.optString("name") ?: title)
                     .setIcon(avatar(from?.optString("icon").orEmpty())).build()
-                val body = m.optString("text").ifEmpty { m.optString("summary", "New message") }
+                val body = m.optJSONObject("question")?.optString("title").orEmpty().ifEmpty { m.optString("text") }.ifEmpty { m.optString("summary", "New message") }
                 style.addMessage(body, m.optLong("at"), person)
                 ids.add(m.getString("id"))
             }

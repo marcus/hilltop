@@ -9,7 +9,7 @@
   /** A menu on a phone: the same choices, from the bottom, each as high as a thumb. */
   let { menu }: { menu: Menu } = $props()
   const symbols: Record<string, Symbol> = {
-    'Reply in Thread': 'reply', Edit: 'pencil', Copy: 'copy', 'Copy Code': 'code', 'Select Text': 'text', 'Copy Link': 'link', Delete: 'trash', Remove: 'trash', 'Remove Marks': 'undo', 'Mark Up': 'markUp',
+    'Reply in Thread': 'reply', Edit: 'pencil', Copy: 'copy', 'Copy Code': 'code', 'Select Text': 'text', 'Copy Link': 'link', Pass: 'skip', 'Close Question': 'check', Delete: 'trash', Remove: 'trash', 'Remove Marks': 'undo', 'Mark Up': 'markUp',
     Photos: 'photos', Camera: 'camera', Files: 'file',
     Pin: 'pin', Unpin: 'pin', 'Pin Group': 'pin', 'Unpin Group': 'pin', 'Mark as Read': 'check', 'Mark as Unread': 'dot', 'Chat Info': 'info', 'Group Info': 'info', Invite: 'invite', Join: 'plus', 'Add a Chat': 'chatPlus', 'New Chat': 'compose', 'Browse Chats': 'hash',
     'Leave Chat': 'leave', 'Leave Group': 'leave', 'Delete Chat': 'trash', 'Delete Group': 'trash', Open: 'eye', Share: 'share', 'Save to Downloads': 'save', 'Copy Picture': 'copy',

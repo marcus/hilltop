@@ -284,6 +284,8 @@ func (r *roster) question(tx *sql.Tx, m *Message, e entryRow, b Body) {
 // Asks is a question that waits for someone, for the list of chats.
 type Asks struct {
 	Message string `json:"message"`
+	Pos     int64  `json:"pos,omitempty"`
+	Thread  string `json:"thread,omitempty"` // the thread it is in, if the chat doesn't show it
 	Title   string `json:"title"`
 	From    Author `json:"from"`
 	Count   int    `json:"count"` // how many wait
@@ -345,7 +347,10 @@ func (r *roster) waitsFor(tx *sql.Tx, who string) (a *Asks, err error) {
 			return
 		}
 		if a == nil {
-			a = &Asks{Message: e.id, Title: q.Title, From: *r.author(e.seat, e.agent)}
+			a = &Asks{Message: e.id, Pos: e.pos.Int64, Title: q.Title, From: *r.author(e.seat, e.agent)}
+			if !e.inChat {
+				a.Thread = e.said().Thread
+			}
 		}
 		a.Count++
 	})

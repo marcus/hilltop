@@ -269,7 +269,8 @@ function mentions(s: Span, names: string[], before?: string, after?: string): Sp
   return out
 }
 
-const said = (text: string) => words(text).map(s => s.text).join('')
+/** The words of a line without their formatting. */
+export const said = (text: string) => words(text).map(s => s.text).join('')
 
 /** The first words of a message, on one line and without formatting. */
 export function gist(text: string): string {

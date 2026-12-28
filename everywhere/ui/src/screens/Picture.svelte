@@ -25,23 +25,23 @@
   import Glyph from './Glyph.svelte'
   import Wait from './Wait.svelte'
 
-  /** One picture. Its place is kept from the start, so nothing moves when it arrives. */
-  let { file, message, thread }: { file: Attachment; message: Message; thread?: string } = $props()
+  /** One picture. Its place is kept from the start, so nothing moves when it arrives. `choice` is the one it shows, in a question. */
+  let { file, message, thread, words, choice }: { file: Attachment; message: Message; thread?: string; words?: string; choice?: number } = $props()
   let tile = $state<HTMLElement>(), before: string | undefined
   // The one that was here until this one is ready.
   const src = $derived.by(() => (before = files.shown.get(file.id) ?? (message.local ? '/picture/' + file.id : before)))
   const how = $derived(files.states.get(file.id)), going = $derived(message.pending && !message.failed ? files.sending.get(file.id) : undefined)
-  const away = $derived(files.viewing?.file === file.id && files.viewing.message === message.id && files.viewing.thread === thread && !!files.viewing.from)
+  const away = $derived(files.viewing?.file === file.id && files.viewing.message === message.id && files.viewing.thread === thread && files.viewing.choice === choice && !!files.viewing.from)
   const visible = $derived.by(() => { const f = file, m = message; return watched(on => on ? files.appear(f, m) : files.leave(f)) })
 
   function press() {
     if (message.local) return
-    if (src) files.viewing = { chat: message.chat, message: message.id, file: file.id, thread, from: tile!.getBoundingClientRect(), within: tile!.closest('.box')?.getBoundingClientRect() }
+    if (src) files.viewing = { chat: message.chat, message: message.id, file: file.id, thread, choice, from: tile!.getBoundingClientRect(), within: tile!.closest('.box')?.getBoundingClientRect() }
     else files.show(file, message, true)
   }
 </script>
 
-<button bind:this={tile} {@attach visible} class={{ away, tall: (file.height ?? 0) > (file.width ?? 0) }} data-file={file.id} data-opens onclick={press} title={file.name} aria-label="Picture, {file.name}" {...dragged(file, message)}>
+<button bind:this={tile} {@attach visible} class={{ away, tall: (file.height ?? 0) > (file.width ?? 0) }} data-file={file.id} data-opens onclick={press} title={words || file.name} aria-label="Picture, {words || file.name}" {...dragged(file, message)}>
   {#if src}<img {src} alt="" decoding="async" draggable="false" onerror={e => ((e.currentTarget as HTMLElement).hidden = true)} />{/if}
   {#if going !== undefined}<span class="note"><Wait done={going} /></span>
   {:else if !src}

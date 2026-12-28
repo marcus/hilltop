@@ -104,7 +104,7 @@ export function sidebarLines(groups: ChatGroup[], chats: Chat[], folded: Set<str
   const grouped: ChatLine[] = orderedGroups(groups).flatMap(group => {
     const isFolded = folded.has(group.id)
     const rows: ChatLine[] = chatsInGroup(chats, group, looking)
-      .filter(c => !c.pinned_at && (!isFolded || isUnread(c) || c.id === selection))
+      .filter(c => !c.pinned_at && (!isFolded || isUnread(c) || c.asks || c.id === selection))
       .map(chat => ({ kind: 'inGroup', id: chat.id, chat, group }))
     return [{ kind: 'group', id: 'group/' + group.id, group, folded: isFolded }, ...rows]
   })

@@ -26,6 +26,8 @@ export interface Attachment { id: string; name: string; type?: string; size: num
   gone?: boolean
   /** Too large for the server to keep. It comes from a computer that has it. */
   straight?: boolean
+  /** The message's question shows it where it belongs. */
+  placed?: boolean
 }
 /** The page behind a link, as whoever sent it saw it. It came with the message, so showing it asks nobody. */
 export interface LinkPreview { url: string
@@ -47,6 +49,26 @@ export interface WaitingFile { id: string; name: string; path: string; size: num
 }
 /** The name and shape of the picture as it came, the numbers on it and the first one's number. Not `drawn` until the file shows the marks as they are now. */
 export interface Marks { original: string; width: number; height: number; numbers: string[]; first: number; version: number; drawn: boolean }
+/** A card that asks for a decision. Its text and that of its choices are Markdown, and a picture among the words is `![words](file:ID)`. */
+export interface Question {
+  title: string; body?: string; choices?: Choice[]
+  several?: boolean
+  /** Who is asked, or nobody when it's everyone. `asked` is how many that is. */
+  for?: Author[]; asked: number; answered: number
+  /** What happens if nobody answers. */
+  otherwise?: string
+  answers?: Answer[]; mine?: Answer
+  /** It asks you, and you haven't answered. */
+  waiting?: boolean
+  pending?: boolean; can_close?: boolean; closed?: Closing
+}
+/** `file` is the ID of one of the message's files, and `by` who chose it. */
+export interface Choice { text: string; about?: string; file?: string; suggested?: boolean; by?: Author[] }
+/** What someone said to it. Choices count from 0. */
+export interface Answer { from: Author; choices?: number[]; text?: string; pass?: boolean; at: number }
+export interface Closing { by: Author; choices?: number[]; text?: string; at: number }
+/** An answer on its way: words, and marks where several can be chosen. The field is open while there is a `text`, also an empty one. With `closes` it's how your question ends. */
+export interface AnswerDraft { text?: string; choices?: number[]; closes?: boolean }
 export interface Reaction { emoji: string; by: Author[]; mine?: boolean }
 export interface Replies { count: number; failed?: number; last_at: number; from: Author[]
   /** What you haven't read, in a thread you're part of, and the position before the first of it. */
@@ -77,6 +99,8 @@ export interface Message {
   files?: Attachment[]; summary?: string
   /** The page behind its first link that has something to show. */
   preview?: LinkPreview
+  /** Shown in place of `text`, which says the same in words. */
+  question?: Question
   /** Only here: on screen while the command takes it. */
   local?: boolean
 }
@@ -94,6 +118,8 @@ export interface Chat {
   direct?: boolean
   /** Nobody has named it, so it is called after who is in it. */
   automatic_title?: boolean
+  /** The newest question that waits for your answer, and how many do. */
+  asks?: { message: string; pos?: number; /** Only where the chat doesn't show it. */ thread?: string; title: string; from: Author; count: number }
 }
 /** People and agents who can see each other and start chats together. */
 export interface ChatGroup {
@@ -126,7 +152,7 @@ export type Appearance = 'auto' | 'light' | 'dark'
 export type Sound = 'system' | 'chirp' | 'marimba' | 'glass' | 'pebble' | 'bell' | 'none'
 /** Drafts are by place, which is a chat or a thread in it. */
 export interface Kept {
-  selection?: string; drafts: Record<string, string>; named?: Record<string, string>; editing?: Record<string, string>; editDrafts?: Record<string, string>; files?: Record<string, WaitingFile[]>; lists?: Record<string, number>; threads?: Record<string, string>; also?: string[]; noPreview?: Record<string, string>; name: string; newTitle?: string; icon?: string; step: number
+  selection?: string; drafts: Record<string, string>; named?: Record<string, string>; editing?: Record<string, string>; editDrafts?: Record<string, string>; answers?: Record<string, AnswerDraft>; files?: Record<string, WaitingFile[]>; lists?: Record<string, number>; threads?: Record<string, string>; also?: string[]; noPreview?: Record<string, string>; name: string; newTitle?: string; icon?: string; step: number
   collapsed?: boolean; folded?: string[]; newChats?: Record<string, NewChatDraft>; lastGroup?: string; names?: Record<string, string>; openPlaces?: Record<string, string>
   appearance?: Appearance; sound?: Sound
   /** The last emoji chosen from all of them, the color of skin, and how wide a thread is. */

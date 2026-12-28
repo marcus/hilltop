@@ -12,11 +12,12 @@ import { applyInvitationGone, hasActiveChat, hasActiveModal, isLookingAtChat, ke
 import { markup } from './markup.svelte'
 import { android, phone } from './phone'
 import { previews } from './previews.svelte'
+import { asksAt, noticeOf } from './questions'
 import { sharing } from './share.svelte'
 import { shared } from './shared.svelte'
 import { idOf, pick } from './icons'
 import { info } from './info.svelte'
-import type { Appearance, Author, Chat, ChatGroup, Heard, Invitation, Kept, Look, Member, Message, MyAgent, NewChatDraft, OpenChat, PersonalInvitation, Sound } from './types'
+import type { AnswerDraft, Appearance, Author, Chat, ChatGroup, Heard, Invitation, Kept, Look, Member, Message, MyAgent, NewChatDraft, OpenChat, PersonalInvitation, Sound } from './types'
 
 const page = 60
 const badLink = 'That isn’t a Hilltop link. Copy the whole link and try again.'
@@ -30,7 +31,7 @@ export interface Arrival { id: string; at: number; from: 'someone' | 'dots' | { 
 /** What someone was reading, and how far down it was. Nothing at the end of the chat. */
 export interface Place { id: string; down: number }
 /** The message someone went to, with the words they were looking for. `at` is when it came into view, and `part` is where the words are in a tall one. */
-export interface Landing { place: string; id: string; words?: string; at?: number; part?: { top: number; height: number } }
+export interface Landing { place: string; id: string; words?: string; /** Only if it can't be seen at the end. */ unseen?: boolean; at?: number; part?: { top: number; height: number } }
 
 /**
  * What is on screen. Every rule about chats is in the command. This asks, listens and remembers, the way ChatStore.swift does.
@@ -128,6 +129,8 @@ class Store {
   editing = $state<Record<string, string>>({})
   /** Unsaved words for each message being edited, by chat and message ID. */
   editDrafts = $state<Record<string, string>>({})
+  /** What you are answering to questions and haven't sent, by chat and message ID. */
+  answers = $state<Record<string, AnswerDraft>>({})
   name = $state('')
   /** The name of a chat that isn't there yet. */
   newTitle = $state('')
@@ -212,7 +215,7 @@ class Store {
     this.sound = kept?.sound ?? 'system'
     this.myName = kept?.myName
     this.emoji = kept?.emoji ?? []; this.tone = kept?.tone ?? 0; this.threadWidth = kept?.threadWidth
-    this.drafts = kept?.drafts ?? {}; this.named = kept?.named ?? {}; this.editing = kept?.editing ?? {}; this.editDrafts = kept?.editDrafts ?? {}; markup.lists = kept?.lists ?? {}; previews.off = kept?.noPreview ?? {}
+    this.drafts = kept?.drafts ?? {}; this.named = kept?.named ?? {}; this.editing = kept?.editing ?? {}; this.editDrafts = kept?.editDrafts ?? {}; this.answers = kept?.answers ?? {}; markup.lists = kept?.lists ?? {}; previews.off = kept?.noPreview ?? {}
     this.threads = kept?.threads ?? {}
     for (const place of kept?.also ?? []) this.also.add(place)
     this.name = kept?.name ?? ''
@@ -409,7 +412,7 @@ class Store {
    * Opens the chat at a message, or the thread it is in, however far back that is. One that isn't loaded comes with what was said around it, and only then does the chat open.
    * A tall message shows the part with these words, which may also be the name of a file.
    */
-  async go(m: Destination, words?: string) {
+  async go(m: Destination, words?: string, unseen?: boolean) {
     const run = ++this.#going, thread = onlyIn(m), place = placeOf(m.chat, thread)
     if (!this.chats.some(c => c.id === m.chat)) return
     const has = (list?: Message[]) => list?.some(o => o.id === m.id)
@@ -426,9 +429,9 @@ class Store {
     // Said before it opens, or it would count as read to the end.
     if (at) { this.places.set(place, at); this.#scrolledUp.add(place) }
     this.show(m.chat)
-    if (thread) this.openThread(thread, at); else { this.closeThread(); this.asked++ }
+    if (thread) this.openThread(thread, at); else { if (!unseen || this.covering) this.closeThread(); this.asked++ }
     if (!at) return
-    this.heading = { place, id: m.id, words }
+    this.heading = { place, id: m.id, words, unseen }
     if (around && !around.later) void this.#read(place)
   }
   async #around(place: string, pos?: number) {
@@ -465,8 +468,7 @@ class Store {
         const w = e.wake, id = e.chat
         const said = w?.messages ?? []
         if (!w || !id || !said.length) break
-        const last = said.slice(-3).map(m => m.from ? `${m.from.name}: ${says(m)}` : says(m))
-        const title = w.group_title ? `${w.title} · ${w.group_title}` : w.title
+        const { title, text } = noticeOf(w)
         this.#notice(async () => {
           if (!this.#shouldNotify(id)) return
           // The desktop sounds once until you look. Android alerts for each message.
@@ -474,7 +476,7 @@ class Store {
           const ids = this.#posted.get(id) ?? new Set<string>()
           for (const m of said) ids.add(m.id)
           this.#posted.set(id, ids)
-          await hilltop.notify(id, w.thread ?? '', title, [...(said.length > 3 ? [`${said.length - 3} earlier`] : []), ...last].join('\n'), sound, { ...w, group: this.chat(id)?.group, unread: this.chat(id)?.unread })
+          await hilltop.notify(id, w.thread ?? '', title, text, sound, { ...w, group: this.chat(id)?.group, unread: this.chat(id)?.unread })
         })
         break
       }
@@ -566,6 +568,7 @@ class Store {
     for (const [place, id] of Object.entries(this.editing)) {
       if (id === m.id && parts(place)[0] === m.chat) { discardEdit(this.editing, this.editDrafts, place); dirty = true }
     }
+    if (this.answers[editKey(m.chat, m.id)]) { delete this.answers[editKey(m.chat, m.id)]; dirty = true }
     if (dirty) this.keep()
     const open = this.#openPlace()
     if (this.selection === m.chat && open && (m.id !== this.thread || isGone(m))) {
@@ -630,6 +633,11 @@ class Store {
   #dismissModals() {
     this.startingIn = undefined; this.browsingIn = undefined; this.leavingGroup = undefined; this.deleting = undefined
     this.helping = false; this.menu = undefined; this.selecting = undefined
+  }
+  /** Opens a chat from the list. If it asks you something and nothing in it is new, that is where it opens. */
+  openFromList(id: string) {
+    const c = this.chats.find(c => c.id === id), to = c && (id !== this.selection || this.listing) && asksAt(c)
+    if (to) void this.go(to, undefined, true); else { this.show(id); this.asked++ }
   }
   show(id: string) {
     this.#pendingNotice = undefined
@@ -794,7 +802,7 @@ class Store {
   /** The chat above or below in the list. */
   move(by: number, all = this.chats) {
     const i = all.findIndex(c => c.id === this.selection), to = all[Math.min(Math.max(i + by, 0), all.length - 1)]
-    if (to) this.show(to.id)
+    if (to) this.openFromList(to.id)
   }
 
   // MARK: Reading
@@ -1149,7 +1157,7 @@ class Store {
     files.forgetChat(id); this.#untold.delete(id); this.#withdraw(id); delete this.#openPlaces[id]
     const from = (place: string) => parts(place)[0] === id
     for (const kept of [this.messages, this.hasEarlier, this.hasLater, this.newFrom, this.also, this.unreadThreads, this.places, this.#scrolledUp, this.#toldNew, this.#told]) for (const place of [...kept.keys()]) if (from(place)) kept.delete(place)
-    for (const kept of [this.drafts, this.named, this.editing, this.editDrafts, this.threads, this.names]) for (const place of Object.keys(kept)) if (from(place)) delete kept[place]
+    for (const kept of [this.drafts, this.named, this.editing, this.editDrafts, this.answers, this.threads, this.names]) for (const place of Object.keys(kept)) if (from(place)) delete kept[place]
     this.built = this.built.filter(o => o !== id); this.#visits = this.#visits.filter(o => o !== id)
   }
   async forgetGroup(id: string) {
@@ -1433,7 +1441,7 @@ class Store {
   async clear() {
     this.#chatsRev.touch(); this.#groupsRev.touch(); this.#agentsRev.touch(); this.#openChatsRev.touch()
     for (const id of [...this.#posted.keys()]) this.#withdraw(id)
-    this.groups = []; this.chats = []; this.agents = []; this.looking = undefined; this.selection = undefined; this.threads = {}; this.drafts = {}; this.named = {}; this.editing = {}; this.editDrafts = {}; this.newChats = {}; this.lastGroup = undefined; this.names = {}; this.#openPlaces = {}; this.name = ''; this.#profile = { name: '', icon: '' }
+    this.groups = []; this.chats = []; this.agents = []; this.looking = undefined; this.selection = undefined; this.threads = {}; this.drafts = {}; this.named = {}; this.editing = {}; this.editDrafts = {}; this.answers = {}; this.newChats = {}; this.lastGroup = undefined; this.names = {}; this.#openPlaces = {}; this.name = ''; this.#profile = { name: '', icon: '' }
     for (const kept of [this.messages, this.hasEarlier, this.hasLater, this.newFrom, this.offline, this.also, this.unreadThreads, this.opened, this.places, this.folded, this.openChats, this.#scrolledUp, this.#toldNew, this.#told]) kept.clear()
     this.joining = undefined; this.arriving = undefined; this.starting = false; this.#dismissModals(); this.#pendingNotice = undefined; this.newTitle = ''; this.myName = undefined; this.#icon = ''; this.listing = false; this.covering = false
     this.forgetInvitations(); this.#ignoring.clear(); this.accepting = undefined
@@ -1453,8 +1461,8 @@ class Store {
     clearTimeout(this.#saving)
     this.#noteOpenFiles()
     this.#openPlaces = pruneOpenPlaces(this.#openPlaces, this.chats, this.groups, Object.keys(files.waiting))
-    const named = $state.snapshot(this.named), editing = $state.snapshot(this.editing), editDrafts = $state.snapshot(this.editDrafts), newChats = $state.snapshot(this.newChats), folded = [...this.folded]
-    const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), named: Object.keys(named).length ? named : undefined, editing: Object.keys(editing).length ? editing : undefined, editDrafts: Object.keys(editDrafts).length ? editDrafts : undefined, files: files.waiting, lists: markup.lists, threads: $state.snapshot(this.threads), also: [...this.also], noPreview: Object.keys(previews.off).length ? $state.snapshot(previews.off) : undefined, name: this.name, newTitle: this.newTitle || undefined, icon: this.#icon || undefined, step: this.step, appearance: this.appearance, sound: this.sound, myName: this.myName, collapsed: this.collapsed || undefined, folded: folded.length ? folded : undefined, newChats: Object.keys(newChats).length ? newChats : undefined, lastGroup: this.lastGroup, names: $state.snapshot(this.names), openPlaces: Object.keys(this.#openPlaces).length ? this.#openPlaces : undefined, emoji: this.emoji.length ? this.emoji : undefined, tone: this.tone || undefined, threadWidth: this.threadWidth, listing: phone ? this.listing : undefined }
+    const answers = $state.snapshot(this.answers), named = $state.snapshot(this.named), editing = $state.snapshot(this.editing), editDrafts = $state.snapshot(this.editDrafts), newChats = $state.snapshot(this.newChats), folded = [...this.folded]
+    const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), named: Object.keys(named).length ? named : undefined, editing: Object.keys(editing).length ? editing : undefined, editDrafts: Object.keys(editDrafts).length ? editDrafts : undefined, answers: Object.keys(answers).length ? answers : undefined, files: files.waiting, lists: markup.lists, threads: $state.snapshot(this.threads), also: [...this.also], noPreview: Object.keys(previews.off).length ? $state.snapshot(previews.off) : undefined, name: this.name, newTitle: this.newTitle || undefined, icon: this.#icon || undefined, step: this.step, appearance: this.appearance, sound: this.sound, myName: this.myName, collapsed: this.collapsed || undefined, folded: folded.length ? folded : undefined, newChats: Object.keys(newChats).length ? newChats : undefined, lastGroup: this.lastGroup, names: $state.snapshot(this.names), openPlaces: Object.keys(this.#openPlaces).length ? this.#openPlaces : undefined, emoji: this.emoji.length ? this.emoji : undefined, tone: this.tone || undefined, threadWidth: this.threadWidth, listing: phone ? this.listing : undefined }
     return hilltop.keep(kept).catch(() => {})
   }
 }

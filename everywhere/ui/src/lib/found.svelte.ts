@@ -71,7 +71,7 @@ class Search {
   move(by: number) { if (this.pick) this.#picked = this.picks[Math.min(Math.max(this.picks.indexOf(this.pick) + by, 0), this.picks.length - 1)] }
   open(id = this.pick) {
     const m = this.messages?.find(m => m.id === id)
-    if (!m) { if (id) { this.end(); store.show(id) } return }
+    if (!m) { if (id) { this.end(); store.openFromList(id) } return }
     // The results stay, since the next one may be the right one.
     this.#picked = id; info.close()
     void store.go(m, m.words.find(w => w.match)?.text ?? m.files?.[0])

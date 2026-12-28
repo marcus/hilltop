@@ -76,7 +76,7 @@ func TestAskAnswerClose(t *testing.T) {
 	if at.Asked != 2 || at.Answered != 0 || !at.Waiting || at.CanClose || len(at.For) != 2 {
 		t.Fatalf("%+v", at)
 	}
-	if v := must(robin.Chat(chat)); v.Asks == nil || v.Asks.Message != m.ID || v.Asks.Title != "Which look?" || v.Asks.From.Name != "Wren" || v.Unread != 1 {
+	if v := must(robin.Chat(chat)); v.Asks == nil || v.Asks.Message != m.ID || v.Asks.Pos != m.Pos || v.Asks.Thread != "" || v.Asks.Title != "Which look?" || v.Asks.From.Name != "Wren" || v.Unread != 1 {
 		t.Fatalf("%+v", v.Asks)
 	}
 	if p.question(mina, chat, "", m.ID).Waiting || must(mina.Chat(chat)).Asks != nil {

@@ -5,6 +5,8 @@ import { files } from './files.svelte'
 import { copy } from './hilltop'
 import { shown } from './links'
 import { codesIn, linksIn } from './markdown'
+import { canAnswer } from './questions'
+import { questions } from './questions.svelte'
 import { reactions } from './reactions.svelte'
 import { phone } from './phone'
 import { store, type Item } from './store.svelte'
@@ -20,6 +22,7 @@ export function choices(a: Asked): Item[] {
     ...react(a),
     ...answer(a),
     ...edit(a),
+    ...asked(a),
     ...words(a),
     ...codes(a),
     // Holding words brings this menu on a phone, so they are selected on a page of their own.
@@ -42,6 +45,11 @@ const react = ({ chat, message: m, thread }: Asked): Item[] => canReact(chat, m)
 export const answerTo = (chat: Chat, m: Message, thread?: string) => !thread && isActive(chat) && m.pos !== undefined && !m.deleted ? () => store.replyTo(m) : undefined
 const answer = ({ chat, message, thread }: Asked): Item[] => { const go = answerTo(chat, message, thread); return go ? [{ name: 'Reply in Thread', go }] : [] }
 const edit = ({ chat, message, thread }: Asked): Item[] => canEdit(chat, message) && store.editing[placeOf(chat.id, thread)] !== message.id ? [{ name: 'Edit', go: () => store.edit(message, thread) }] : []
+/** What there is to do with a question besides answering it on its card. */
+const asked = ({ chat, message: m, thread }: Asked): Item[] => !canAnswer(chat, m) ? [] : [
+  ...(m.question!.waiting ? [{ name: 'Pass', go: () => questions.pass(m, thread) }] : []),
+  ...(m.question!.can_close ? [{ name: 'Close Question', go: () => questions.beginClosing(m) }] : []),
+]
 const del = ({ chat, message }: Asked): Item[] => canDelete(chat, message) ? [{ name: 'Delete', alert: true, line: true, go: () => { store.deleting = message } }] : []
 /** The words that are selected in it, or else all of them. */
 function words({ message: m, on }: Asked): Item[] {
@@ -56,4 +64,5 @@ function links({ message }: Asked): Item[] {
 }
 
 /** Opens it. */
-export function showChoices(a: Asked, x: number, y: number) { const items = choices(a); if (items.length) store.menu = { x, y, items } }
+// On a phone it says who chose what you hold, as pointing at the icons does elsewhere.
+export function showChoices(a: Asked, x: number, y: number) { const items = choices(a); if (items.length) store.menu = { x, y, items, name: a.on.closest<HTMLElement>('.choice')?.dataset.chose } }
