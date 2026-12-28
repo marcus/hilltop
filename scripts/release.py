@@ -128,7 +128,7 @@ def no_machine(r):
 
 
 def github_tests(commit):
-    until, again = time.monotonic() + 1800, 0
+    until, again = time.monotonic() + 3600, 0
     while time.monotonic() < until:
         runs = json.loads(run('gh', 'run', 'list', '-R', REPO, '--commit', commit, '--json', 'databaseId,workflowName,status,conclusion,url') or '[]')
         by_flow = {}
@@ -145,11 +145,11 @@ def github_tests(commit):
                 again += 1
                 say('GitHub had no machine for the tests, asking again')
                 for r in bad: run('gh', 'run', 'rerun', '-R', REPO, str(r['databaseId']), '--failed')
-                until = time.monotonic() + 1800
+                until = time.monotonic() + 3600
                 if stopping.wait(20): raise Stop('Stopped.')  # it takes a moment to say it is running again
                 continue
         if stopping.wait(10): raise Stop('Stopped.')
-    raise Stop('The tests on GitHub took more than half an hour.')
+    raise Stop('The tests on GitHub took more than an hour.')
 
 
 def digest(path): return hashlib.sha256(Path(path).read_bytes()).hexdigest()
