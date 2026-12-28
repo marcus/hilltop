@@ -34,7 +34,7 @@ extension Message {
         m.reactions = reactions?.map { .init(emoji: $0.emoji.printable(), by: $0.by.map(\.printable), mine: $0.mine) }
         m.failed = failed?.printable(); m.seenBy = seenBy?.map(\.label)
         m.preview = preview?.printable; m.summary = summary?.printable(); m.files = files?.map { var f = $0; f.name = f.name.printable(); return f }
-        m.opened?.title = opened?.title.printable() ?? ""
+        m.opened?.title = opened?.title.printable() ?? ""; m.question = question?.printable
         return m
     }
 }
@@ -42,7 +42,7 @@ extension Message {
 extension Chat {
     var printable: Chat {
         var c = self
-        c.title = title.printable(); c.note = note?.printable(); c.members = members.map(\.printable); c.last = last?.printable
+        c.title = title.printable(); c.note = note?.printable(); c.members = members.map(\.printable); c.last = last?.printable; c.asks = asks?.printable
         return c
     }
 }

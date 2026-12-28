@@ -3,14 +3,17 @@ import UserNotifications
 /// How many messages a notification has the words of.
 let noticeLines = 3
 /// Shared by the foreground listener and the notification extension.
-func noticeText<M>(_ messages: [M], line: (M) -> (String?, String)) -> String {
+func noticeText<M>(_ messages: [M], line: (M) -> (String?, String, asks: Bool)) -> String {
     let shown = messages.suffix(noticeLines).map { message in
-        let (name, words) = line(message)
-        return name.map { "\($0): \(words)" } ?? words
+        let (name, words, asks) = line(message)
+        return name.map { "\($0)\(asks ? " asks" : ""): \(words)" } ?? words
     }
     let more = messages.count - shown.count
     return ((more > 0 ? ["\(more) earlier"] : []) + shown).joined(separator: "\n")
 }
+
+/// A question on its own says who asks and where. In a chat with only them, that is their name already.
+func askedTitle(_ name: String, in chat: String) -> String { chat == name || chat.isEmpty ? "\(name) asks" : "\(name) asks in \(chat)" }
 
 /// Answering an invitation where it shows.
 enum InviteAction { static let category = "invitation", join = "join", ignore = "ignore" }
@@ -68,11 +71,14 @@ struct PushWakeView: Decodable {
     struct Preview: Decodable {
         struct Line: Decodable {
             struct Sender: Decodable { let name: String }
+            struct Card: Decodable { let title: String }
             let from: Sender?
             let id, thread: String?
             let inChat: Bool?
             let text: String
             let summary: String?
+            let question: Card?
+            var gist: String { question?.title.printable() ?? MessageBlock.gist(text.printable(lines: true), summary: summary?.printable()) }
         }
         let title: String
         let groupTitle: String?
@@ -105,9 +111,9 @@ struct PushWakeView: Decodable {
             content.title = (wake.map { Self.named($0.title, $0.groupTitle) } ?? title.map { Self.named($0, groupTitle) } ?? original.title).printable()
             // Offline, the original “New message” is all we have.
             if let wake, !wake.messages.isEmpty {
-                content.body = noticeText(wake.messages) {
-                    ($0.from?.name.printable(), MessageBlock.gist($0.text.printable(lines: true), summary: $0.summary?.printable()))
-                }
+                if wake.messages.count == 1, let one = wake.messages.first, one.question != nil, let name = one.from?.name.printable() {
+                    content.title = askedTitle(name, in: content.title); content.body = one.gist
+                } else { content.body = noticeText(wake.messages) { ($0.from?.name.printable(), $0.gist, $0.question != nil) } }
             }
             if found, chat == nil { content.asks(invitations?.first?.printable) }
         } else {

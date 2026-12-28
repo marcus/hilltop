@@ -211,6 +211,8 @@ struct RichText: Equatable, Sendable {
         return text[..<at] + "\\" + text[at...]
     }
 
+    /// Words that are only words, within others that are Markdown.
+    static func literal(_ words: String) -> String { markdown([Run(text: words)]) }
     /// Plain words go as they are. Escapes are added only where reading it back would show something else.
     static func markdown(_ runs: [Run]) -> String {
         let runs = merged(runs)

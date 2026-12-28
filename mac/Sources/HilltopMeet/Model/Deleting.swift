@@ -6,7 +6,7 @@ extension Message {
     /// What is left of it where it has replies.
     var withoutWords: Message {
         var m = self
-        m.deleted = true; m.text = ""; m.edited = nil; m.files = nil; m.summary = nil; m.mentions = nil; m.everyone = nil; m.reactions = nil; m.reactionsPending = nil
+        m.deleted = true; m.text = ""; m.question = nil; m.edited = nil; m.files = nil; m.summary = nil; m.mentions = nil; m.everyone = nil; m.reactions = nil; m.reactionsPending = nil
         return m
     }
     /// Taken back, and nothing was said to it.
@@ -43,6 +43,7 @@ extension ChatStore {
         guard m.deleted == true else { return }
         quote(m)
         for (place, edit) in keep.edits where edit.message == m.id { keep.edits[place] = nil }
+        keep.answering[m.id] = nil
         if choosing?.message == m.id { choosing = nil }
         found?.messages.removeAll { $0.id == m.id }
         notifier?.deleted(m.id, in: m.chat)

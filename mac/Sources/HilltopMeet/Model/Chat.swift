@@ -93,6 +93,8 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     public var kind: String
     public var from: Author?
     public var text: String
+    /// A card in place of the words, which say the same.
+    public var question: Question?
     /// Its words have changed since it was sent. These are the latest.
     public var edited: Bool?
     /// Taken back since. It has no words any more, and is here only for its replies.
@@ -124,7 +126,7 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     var local: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case id, chat, pos, at, kind, from, text, edited, deleted, mentions, replyTo, thread, inChat, replies, reactions, reactionsPending, pending, failed, seenBy, seenByRefs, files, preview, summary, everyone, opened
+        case id, chat, pos, at, kind, from, text, question, edited, deleted, mentions, replyTo, thread, inChat, replies, reactions, reactionsPending, pending, failed, seenBy, seenByRefs, files, preview, summary, everyone, opened
     }
 
     public var date: Date { Date(milliseconds: at) }
@@ -237,6 +239,8 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     /// Those in the chat now, longest-standing first.
     public var members: [Member]
     public var last: Message?
+    /// A question that waits for you, until you answer it. Reading it isn't enough.
+    public var asks: Asks?
     /// In the chat, and in threads you're part of.
     public var unread: Int
     /// How many threads some of those are in.
@@ -276,7 +280,7 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     /// Without what changes with every message, for a row that shows none of it.
     var still: Chat {
         var chat = self
-        chat.last = nil; chat.unread = 0; chat.unreadThreads = nil; chat.pending = 0; chat.head = 0; chat.lastAt = nil; chat.changed = nil; chat.markedUnread = nil
+        chat.last = nil; chat.asks = nil; chat.unread = 0; chat.unreadThreads = nil; chat.pending = 0; chat.head = 0; chat.lastAt = nil; chat.changed = nil; chat.markedUnread = nil
         for i in members.indices { chat.members[i].readTo = 0; chat.members[i].replying = nil }
         return chat
     }

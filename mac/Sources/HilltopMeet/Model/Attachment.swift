@@ -16,6 +16,8 @@ public struct Attachment: Codable, Identifiable, Equatable, Sendable {
     public var gone: Bool?
     /// Too large for the server to keep. It comes from a computer that has it.
     public var straight: Bool?
+    /// It shows on the message's card, where the asker put it.
+    public var placed: Bool?
 
     public var isPicture: Bool { picture == true && shape.width > 0 && shape.height > 0 }
     var shape: CGSize { CGSize(width: width ?? 0, height: height ?? 0) }
@@ -60,7 +62,7 @@ extension Message {
 
     /// What it says in one line, or what it carries when it says nothing.
     var gist: String {
-        deleted == true ? Self.gone : MessageBlock.gist(text, summary: summary)
+        deleted == true ? Self.gone : question?.title ?? MessageBlock.gist(text, summary: summary)
     }
 
     /// The same words the command uses, for a message it hasn't seen yet.

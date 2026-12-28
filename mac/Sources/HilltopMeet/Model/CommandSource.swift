@@ -67,6 +67,16 @@ public struct CommandSource: ShareSource {
         let after: Message = try await run(["react", chat, message, "--local"] + (remove ? ["--remove"] : []) + ["--", emoji])
         return after.printable
     }
+    public func answer(question: Message.ID, in chat: Chat.ID, with response: Question.Response) async throws -> Message {
+        try await tell("answer", question, chat, response, response.isNothing ? ["--take-back"] : response.pass ? ["--pass"] : [])
+    }
+    public func close(question: Message.ID, in chat: Chat.ID, with response: Question.Response) async throws -> Message { try await tell("close", question, chat, response) }
+    /// It counts choices from 1, and reads the words from standard input.
+    private func tell(_ command: String, _ question: Message.ID, _ chat: Chat.ID, _ response: Question.Response, _ alone: [String] = []) async throws -> Message {
+        let words = response.text.isEmpty ? nil : response.text
+        let after: Message = try await run([command, chat, question, "--local"] + (alone.isEmpty ? response.choices.flatMap { ["--choice", "\($0 + 1)"] } + (words == nil ? [] : ["-"]) : alone), input: alone.isEmpty ? words : nil)
+        return after.printable
+    }
     public func edit(_ text: String, message: Message.ID, in chat: Chat.ID) async throws -> Message {
         let after: Message = try await run(["edit", chat, message, "-", "--local"], input: text)
         return after.printable

@@ -139,6 +139,41 @@ public actor SampleSource: ShareSource {
         return answer
     }
 
+    /// Someone answers a question, or takes their answer back. Pending, it waits to be sent.
+    @discardableResult public func answer(question: Message.ID, in chat: Chat.ID, with response: Question.Response, as member: Member, pending: Bool = false) throws -> Message {
+        try change(question, in: chat) { $0.with(response, from: Author(member), at: now().milliseconds, pending: pending ? true : nil) }
+    }
+    @discardableResult public func close(question: Message.ID, in chat: Chat.ID, with response: Question.Response, as author: Author) throws -> Message {
+        try change(question, in: chat) {
+            var q = $0
+            q.closed = .init(by: author, choices: response.choices.isEmpty ? nil : response.choices, text: response.text.isEmpty ? nil : response.text, at: now().milliseconds)
+            q.waiting = nil; q.canClose = nil
+            return q
+        }
+    }
+    public func answer(question: Message.ID, in chat: Chat.ID, with response: Question.Response) async throws -> Message {
+        try check()
+        let answer = try answer(question: question, in: chat, with: response, as: list[try index(chat)].me!, pending: held != nil)
+        if held != nil { await withCheckedContinuation { held?.append($0) } }
+        return answer
+    }
+    public func close(question: Message.ID, in chat: Chat.ID, with response: Question.Response) async throws -> Message {
+        try check()
+        return try close(question: question, in: chat, with: response, as: Author(list[try index(chat)].me!))
+    }
+    private func change(_ message: Message.ID, in chat: Chat.ID, _ edit: (Question) -> Question) throws -> Message {
+        let i = try index(chat)
+        guard let k = talk[chat]?.firstIndex(where: { $0.id == message }), let q = talk[chat]![k].question else { throw ChatProblem(code: "no_question", message: "That message isn’t a question.") }
+        guard q.isOpen else { throw ChatProblem(code: "closed", message: "This question is closed. Reply to it to say something.") }
+        talk[chat]![k].question = edit(q)
+        let waiting = talk[chat]!.filter { $0.question?.waiting == true }
+        list[i].asks = waiting.last.map { Asks(message: $0.id, title: $0.question!.title, from: $0.from!, count: waiting.count) }
+        if list[i].last?.id == message { list[i].last = talk[chat]![k] }
+        let after = summed(talk[chat]![k])
+        emit(.reacted(after)); _ = changed(i)
+        return after
+    }
+
     private func replies(to first: Message) -> Replies? {
         let mine = (talk[first.chat] ?? []).filter { $0.threadID == first.id && $0.id != first.id }, read = threadRead[first.id] ?? 0
         let all = mine.filter { ($0.failed ?? "").isEmpty }, failed = mine.count - all.count

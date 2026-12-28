@@ -27,6 +27,10 @@ public protocol ChatSource: FileSource, GroupSource, AgentSource, InvitationSour
     func answer(_ answer: Answer) async throws -> Message
     /// Puts an emoji on a message as you, or takes yours off. It gives back the whole message as it is then.
     func react(_ emoji: String, to message: Message.ID, in chat: Chat.ID, remove: Bool) async throws -> Message
+    /// Your whole answer to a question, in place of the one before. Nothing at all takes it back.
+    func answer(question: Message.ID, in chat: Chat.ID, with response: Question.Response) async throws -> Message
+    /// Ends a question that you or your agent asked, and says how.
+    func close(question: Message.ID, in chat: Chat.ID, with response: Question.Response) async throws -> Message
     /// New words for a message of yours. It gives back the whole message, as a reaction does.
     func edit(_ text: String, message: Message.ID, in chat: Chat.ID) async throws -> Message
     /// Takes back a message of yours. It gives back what is left of it, which shows only where it has replies.

@@ -47,6 +47,7 @@ public struct Notice: Equatable, Sendable {
         guard !wake.messages.isEmpty else { return nil }
         self.chat = chat; thread = wake.thread; title = wake.title; messages = wake.messages.suffix(noticeLines).map(\.id)
         seen = wake.messages.last { wake.thread == nil ? $0.showsInChat : $0.threadID == wake.thread }?.id
-        text = noticeText(wake.messages) { ($0.from?.name, $0.gist) }
+        text = noticeText(wake.messages) { ($0.from?.name, $0.gist, $0.question != nil) }
+        if wake.messages.count == 1, let one = wake.messages.first, one.question != nil, let name = one.from?.name { title = askedTitle(name, in: title); text = one.gist }
     }
 }
