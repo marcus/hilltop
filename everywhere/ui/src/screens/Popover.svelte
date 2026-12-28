@@ -1,13 +1,19 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
 
-  /** A small panel under the button that opened it. The same spot closes it, and so does Esc. */
-  let { anchor, label, width = 288, close, children }: { anchor: HTMLElement; label: string; width?: number; close: () => void; children: Snippet } = $props()
+  /** A small panel under or beside the button that opened it. The same spot closes it, and so does Esc. */
+  let { anchor, label, width = 288, side, close, children }: { anchor: HTMLElement; label: string; width?: number; side?: 'right'; close: () => void; children: Snippet } = $props()
   let panel = $state<HTMLElement>(), left = $state(0), top = $state(0)
 
   function place() {
     if (!panel) return
-    const a = anchor.getBoundingClientRect(), p = panel.getBoundingClientRect(), under = a.bottom + 8
+    const a = anchor.getBoundingClientRect(), p = panel.getBoundingClientRect()
+    if (side === 'right') {
+      left = Math.min(a.right + 8, innerWidth - p.width - 8)
+      top = Math.max(8, Math.min(a.top - 4, innerHeight - p.height - 8))
+      return
+    }
+    const under = a.bottom + 8
     left = Math.max(8, Math.min(a.left + a.width / 2 - p.width / 2, innerWidth - p.width - 8))
     top = Math.max(8, under + p.height <= innerHeight - 8 ? under : a.top - p.height - 8 >= 8 ? a.top - p.height - 8 : innerHeight - p.height - 8)
   }

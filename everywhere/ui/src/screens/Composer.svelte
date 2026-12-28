@@ -3,6 +3,7 @@
   import { Box } from '../lib/box'
   import { canHushAgents, others, ownership, placeOf } from '../lib/chats'
   import { formats } from '../lib/formats'
+  import { canMentionEveryone, everyoneSubtitle } from '../lib/groups'
   import { pasted } from '../lib/hilltop'
   import { faceOf, idOf, picture } from '../lib/icons'
   import { files } from '../lib/files.svelte'
@@ -47,11 +48,14 @@
     if (made) untrack(() => { if (here !== at || words !== shown || !words && !made.w.length && places.includes(here)) { at = here; shown = words; made.show(words, markup.goOn(here)) } })
   })
 
-  // Finishing a name after @.
+  // Finishing a name after @. With more than one other person, @everyone is offered too.
+  type Candidate = { id: string; name: string; subtitle: string; member?: typeof chat.members[number] }
   let choice = $state(0), refused = $state<string>()
-  const found = $derived.by(() => {
+  const found = $derived.by((): Candidate[] => {
     if (typed === undefined || typed === refused) return []
-    const t = typed.toLowerCase(), all = others(chat).filter(m => m.name.toLowerCase().startsWith(t))
+    const t = typed.toLowerCase()
+    const all: Candidate[] = others(chat).filter(m => m.name.toLowerCase().startsWith(t)).map(m => ({ id: idOf(m), name: m.name, subtitle: ownership(m), member: m }))
+    if (canMentionEveryone(chat) && 'everyone'.startsWith(t)) all.push({ id: '@everyone', name: 'everyone', subtitle: everyoneSubtitle(chat) })
     return all.some(m => m.name.toLowerCase() === t) ? [] : all.slice(0, 6)
   })
   function finish(name: string) { box?.do(w => { const m = w.mention; if (m) w.insert(`@${name} `, m.from, w.to) }); focus() }
@@ -118,9 +122,12 @@
 <footer>
   {#if found.length}
     <div class="names floats" role="listbox" aria-label="Members">
-      {#each found as m, i (idOf(m))}
-        {const f = $derived(faceOf(chat, m))}
-        <button class={{ chosen: i === choice }} role="option" aria-selected={i === choice} onmousedown={stays} onclick={() => finish(m.name)}><img src={picture(f.icon, f.kind)} alt="" decoding="sync" /><b>{m.name}</b><span>{ownership(m)}</span></button>
+      {#each found as item, i (item.id)}
+        <button class={{ chosen: i === choice }} role="option" aria-selected={i === choice} onmousedown={stays} onclick={() => finish(item.name)}>
+          {#if item.member}{const f = $derived(faceOf(chat, item.member))}<img src={picture(f.icon, f.kind)} alt="" decoding="sync" />
+          {:else}<span class="ev"><Glyph name="everyone" size={16} /></span>{/if}
+          <b>{item.name}</b><span>{item.subtitle}</span>
+        </button>
       {/each}
     </div>
   {/if}
@@ -168,5 +175,5 @@
   .problem { padding: 0 4px 6px; font-size: var(--t-second); color: var(--alert); }
   .names { position: absolute; z-index: 4; left: var(--side); bottom: calc(100% + 4px); width: min(320px, 100% - 2 * var(--side)); padding: 4px; }
   .names button { width: 100%; height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: var(--item); }
-  .names img { width: 22px; height: 22px; } .names b { font-weight: 500; } .names span { font-size: var(--t-second); color: var(--secondary); }
+  .names img { width: 22px; height: 22px; } .names .ev { width: 22px; height: 22px; display: grid; place-items: center; color: var(--secondary); } .names b { font-weight: 500; } .names span { font-size: var(--t-second); color: var(--secondary); }
 </style>

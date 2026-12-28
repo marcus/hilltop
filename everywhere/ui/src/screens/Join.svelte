@@ -7,7 +7,7 @@
   let { joining }: { joining: Joining } = $props()
   let pasted = $state('')
   const invitation = $derived(joining.invitation), own = $derived(invitation?.own_device === true), refused = $derived(!!joining.used && !pasted)
-  const title = $derived(!invitation ? 'Join with a Link' : invitation.text || (own ? 'Open this chat on this device' : `${invitation.inviter} invited you to a chat`))
+  const title = $derived(!invitation ? 'Join with a Link' : invitation.text || (own ? 'Open this chat on this device' : `${invitation.inviter} invited you to a ${invitation.group ? 'group' : 'chat'}`))
   // A link that was taken up is out of the field, which is there for another one.
   $effect.pre(() => { if (joining.link) pasted = '' })
   const go = (e: SubmitEvent) => { e.preventDefault(); if (invitation) void store.join(); else void store.open(pasted || joining.link) }
