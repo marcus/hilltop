@@ -43,9 +43,14 @@ public struct CommandSource: ShareSource {
         let found: SharedMessages = try await run(["shared", chat, "--local", "--limit", "\(limit)"] + (kind.map { ["--kind", $0.rawValue] } ?? []) + (before.map { ["--before", "\($0)"] } ?? []))
         return found.printable
     }
-    public func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?) async throws -> Message {
-        let sent: Message = try await run(["send", chat, "-"] + (id.map { ["--id", $0] } ?? []) + (replyingTo.map { ["--reply", $0] } ?? []) + (alsoToChat ? ["--also-to-chat"] : []), input: text)
+    public func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id: Message.ID?, preview: Bool) async throws -> Message {
+        let sent: Message = try await run(["send", chat, "-"] + (id.map { ["--id", $0] } ?? []) + (replyingTo.map { ["--reply", $0] } ?? []) + (alsoToChat ? ["--also-to-chat"] : []) + (preview ? [] : ["--no-preview"]), input: text)
         return sent.printable
+    }
+    public func preview(_ text: String, typing: Bool) async throws -> LinkPreview? {
+        struct Out: Decodable { var preview: LinkPreview? }
+        let out: Out = try await run(["preview", "-"] + (typing ? ["--typing"] : []), input: text)
+        return out.preview?.printable
     }
     public func answer(_ answer: Answer) async throws -> Message {
         let sent: Message = try await run(["send", answer.chat, "-", "--id", answer.id] + (answer.thread.map { ["--reply", $0] } ?? []) + (answer.seen.map { ["--seen", $0] } ?? []), input: answer.text)

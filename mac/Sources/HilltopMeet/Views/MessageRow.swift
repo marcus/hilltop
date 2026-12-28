@@ -39,6 +39,7 @@ struct MessageRow: View {
                     #endif
                     if !message.text.isEmpty, !editing { MessageText(text: message.text, names: names).modifier(ComesIn(.words, coming)) }
                     if message.files != nil { MessageFiles(message: message).isSpot(block: nil).alignmentGuide(.lastTextBaseline) { $0.height - 12 } }
+                    if let page = message.preview { MessageLink(message: message, preview: page).isSpot(block: nil).alignmentGuide(.lastTextBaseline) { $0.height - 12 } }
                     Outcome(message: message)
                     if let unseen { NotSeenYet(words: unseen) }
                     ReactionPills(chat: chat, message: message, thread: thread)
@@ -67,15 +68,16 @@ struct MessageRow: View {
             CopyLinks(text: message.text)
             if message.canDelete(in: chat), let store { Divider(); Button("Delete", role: .destructive) { store.deleting = message } }
         }
-        .accessibilityElement(children: editing ? .contain : .ignore)
+        .accessibilityElement(children: editing || isPlaying ? .contain : .ignore)
         .accessibilityLabel(spoken)
-        .accessibilityAddTraits(editing ? [] : .isStaticText)
+        .accessibilityAddTraits(editing || isPlaying ? [] : .isStaticText)
         .accessibilityActions {
             if let onReply, canReply || message.replies != nil { Button(message.replies == nil ? "Reply in Thread" : "Open Thread", action: onReply) }
             if canReact, let store { SpokenReact(store: store, message: message, thread: thread) }
             if message.canEdit(in: chat), !editing, let store { Button("Edit") { store.edit(message, in: thread) } }
             if message.canDelete(in: chat), let store { Button("Delete") { store.deleting = message } }
             CopyCode(text: message.text)
+            if let store { PlayVideo(store: store, message: message, thread: thread) }
             OpenLinks(text: message.text)
             if let store, !message.isPlaceholder {
                 ForEach((message.files ?? []).filter { $0.gone != true }) { file in
@@ -115,6 +117,7 @@ struct MessageRow: View {
         .modifier(StaysInSight())
     }
     private var choosing: Choosing? { store?.choosing.flatMap { $0.isFor(message, in: thread) ? $0 : nil } }
+    private var isPlaying: Bool { store?.playing == Playing(message: message.id, thread: thread) }
     private var canReact: Bool { message.canReact(in: chat) }
     private var canReply: Bool { chat.isActive && message.pos != nil }
     private var names: [String] { message.names(in: chat) }
@@ -128,6 +131,7 @@ struct MessageRow: View {
         }
         parts.append(message.deleted == true ? Message.gone : MessageBlock.spoken(message.text))
         for file in message.files ?? [] { parts.append(file.isPicture ? "Picture, \(file.name)" : "\(file.name), \(file.sizeText)") }
+        if let page = message.preview { parts.append(page.spoken) }
         if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") } else if message.pending == true { parts.append("Waiting to send") }
         if let unseen { parts.append(unseen) }
         if let replies = message.replies, onReply != nil { parts += replies.spoken }

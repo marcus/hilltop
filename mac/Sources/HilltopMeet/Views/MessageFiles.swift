@@ -326,11 +326,11 @@ struct Outcome: View {
                 }
             }.font(theme.type.secondaryText)
         } else if message.isOnItsWay, !message.isPlaceholder {
-            // A file takes a moment, and shows how far it is. This is for when nothing is moving, as when it waits for one you sent before it.
+            // A preview or a file takes a moment, and a file shows how far it is. This is for when nothing is moving, as when it waits for one you sent before it.
             let sent = store?.files.areSent(message) ?? false
             let moving = !sent && message.files?.contains { store?.files.sending[$0.id] != nil } ?? false
             ZStack {
-                if message.files == nil || (slow || offscreen) && !moving {
+                if store?.isOffline == true && message.files == nil || (slow || offscreen) && !moving {
                     Text("Waiting to send").font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)).transition(.opacity)
                 }
             }

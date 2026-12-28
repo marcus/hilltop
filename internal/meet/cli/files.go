@@ -121,6 +121,13 @@ func said(w io.Writer, m *client.Message) {
 	}
 }
 
+// printPreview says what a link leads to, on one line.
+func printPreview(w io.Writer, p *client.LinkPreview) {
+	if p != nil {
+		fmt.Fprintln(w, "    Preview: "+one(strings.Trim(p.Title+". "+p.Text, ". ")))
+	}
+}
+
 // printFiles lists what a message carries and how to get it.
 func printFiles(w io.Writer, m client.Message) {
 	for _, f := range m.Files {

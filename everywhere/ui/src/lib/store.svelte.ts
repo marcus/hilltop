@@ -10,6 +10,7 @@ import * as hilltop from './hilltop'
 import { invitationLine, invitationTitle, isInvitationGone } from './invitations'
 import { applyInvitationGone, hasActiveChat, hasActiveModal, isLookingAtChat, keptFileChats, pruneOpenPlaces, resolveChat, Revision, settleLooking, shouldWithdrawOnDelete, takePendingNotice, type PendingNotice } from './live'
 import { markup } from './markup.svelte'
+import { previews } from './previews.svelte'
 import { sharing } from './share.svelte'
 import { shared } from './shared.svelte'
 import { idOf, pick } from './icons'
@@ -206,7 +207,7 @@ class Store {
     this.sound = kept?.sound ?? 'system'
     this.myName = kept?.myName
     this.emoji = kept?.emoji ?? []; this.tone = kept?.tone ?? 0; this.threadWidth = kept?.threadWidth
-    this.drafts = kept?.drafts ?? {}; this.named = kept?.named ?? {}; this.editing = kept?.editing ?? {}; this.editDrafts = kept?.editDrafts ?? {}; markup.lists = kept?.lists ?? {}
+    this.drafts = kept?.drafts ?? {}; this.named = kept?.named ?? {}; this.editing = kept?.editing ?? {}; this.editDrafts = kept?.editDrafts ?? {}; markup.lists = kept?.lists ?? {}; previews.off = kept?.noPreview ?? {}
     this.threads = kept?.threads ?? {}
     for (const place of kept?.also ?? []) this.also.add(place)
     this.name = kept?.name ?? ''
@@ -220,6 +221,7 @@ class Store {
     this.#openPlaces = { ...(kept?.openPlaces ?? {}) }
     this.#icon = kept?.icon ?? ''
     this.selection = kept?.selection
+    previews.keep = () => this.keep()
     files.keep = () => { this.#noteOpenFiles(); this.keep() }
     files.refused = (place, why) => { if (place === sharePlace) { sharing.back(why); return } const [chat, thread] = parts(place); if (chat === this.selection) this.wrong(why, thread); else this.#untold.set(chat, { why, thread }) }
     hilltop.onLook(l => { this.system = l })
@@ -1268,7 +1270,7 @@ class Store {
     const to = placeOf(targetId, thread), place = picked ? sharePlace : to
     const wasLooking = !picked && this.looking?.id === targetId ? this.looking : undefined
     if (this.isBlank(place)) return
-    const draft = this.drafts[place] ?? '', list = markup.lists[place], also = !!thread && this.also.has(place)
+    const draft = this.drafts[place] ?? '', list = markup.lists[place], also = !!thread && this.also.has(place), preview = previews.at(place, draft), without = previews.isOff(place, draft) ? previews.off[place] : undefined
     // A picture pasted a moment ago goes with the words.
     if (files.adding.get(place) && !await files.settled(place)) return
     if (files.has(place) && !await markup.finish(place)) return
@@ -1279,9 +1281,10 @@ class Store {
       if (also) this.also.add(place)
       this.write(place, [draft, this.drafts[place] ?? ''].filter(Boolean).join('\n'))
       if (list !== undefined) markup.lists[place] = list
+      previews.restore(place, preview, without)
     }
     this.also.delete(place)
-    delete this.named[place]; this.write(place, ''); files.set(place, [])
+    delete this.named[place]; this.write(place, ''); files.set(place, []); previews.forget(place)
     let c: Chat | undefined
     if (wasLooking) {
       c = await this.joinOpen(wasLooking)
@@ -1300,13 +1303,14 @@ class Store {
     const m: Message = { id, chat: c.id, at: Date.now(), kind: 'message', text, in_chat: !thread || also, pending: true, local: true, from: { seat: mine.seat, name: mine.name, label: mine.label, icon: mine.icon, mine: true } }
     const first = thread ? this.messages.get(to)?.[0] : undefined
     if (carried.length) { m.files = carried.map(attachmentOf); m.summary = summaryOf(m.files) }
+    if (preview) m.preview = preview
     if (thread) { m.thread = thread; if (first) m.reply_to = { id: first.id, from: first.from?.label, seat: first.from?.seat, agent: first.from?.agent, excerpt: says(first) } }
     for (const p of places) { this.newFrom.delete(p); this.#scrolledUp.delete(p); this.messages.set(p, [...(this.messages.get(p) ?? []), m]); if (this.hasLater.get(p)) void this.#meet(p, false) }
     this.sends = { places }
     this.arrival = { id, at: performance.now(), from: from && !carried.length ? { place, ...from } : 'someone' }
     await this.#adds
     try {
-      const where = [...(thread ? ['--reply', thread] : []), ...(also ? ['--also-to-chat'] : [])]
+      const where = [...(thread ? ['--reply', thread] : []), ...(also ? ['--also-to-chat'] : []), ...(without ? ['--no-preview'] : [])]
       // With files the answer comes as soon as the command has copies of its own. The running listener does the sending.
       this.#insert(await (carried.length ? hilltop.run<Message>(['send', c.id, '--from-json', '--local', ...where], JSON.stringify({ id, text, files: carried.map(f => f.path) }))
         : hilltop.run<Message>(['send', c.id, '-', '--id', id, ...where], text)))
@@ -1427,7 +1431,7 @@ class Store {
     this.heading = undefined; this.landed = undefined; search.clear()
     this.built = []; this.#visits = []; this.#entering = undefined; this.wrong('')
     this.phase = 'ready'
-    shared.clear(); markup.clear(); sharing.clear()
+    shared.clear(); previews.clear(); markup.clear(); sharing.clear()
     await Promise.all([files.clear(), this.#save()])
   }
 
@@ -1441,7 +1445,7 @@ class Store {
     this.#noteOpenFiles()
     this.#openPlaces = pruneOpenPlaces(this.#openPlaces, this.chats, this.groups, Object.keys(files.waiting))
     const named = $state.snapshot(this.named), editing = $state.snapshot(this.editing), editDrafts = $state.snapshot(this.editDrafts), newChats = $state.snapshot(this.newChats), folded = [...this.folded]
-    const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), named: Object.keys(named).length ? named : undefined, editing: Object.keys(editing).length ? editing : undefined, editDrafts: Object.keys(editDrafts).length ? editDrafts : undefined, files: files.waiting, lists: markup.lists, threads: $state.snapshot(this.threads), also: [...this.also], name: this.name, newTitle: this.newTitle || undefined, icon: this.#icon || undefined, step: this.step, appearance: this.appearance, sound: this.sound, myName: this.myName, collapsed: this.collapsed || undefined, folded: folded.length ? folded : undefined, newChats: Object.keys(newChats).length ? newChats : undefined, lastGroup: this.lastGroup, names: $state.snapshot(this.names), openPlaces: Object.keys(this.#openPlaces).length ? this.#openPlaces : undefined, emoji: this.emoji.length ? this.emoji : undefined, tone: this.tone || undefined, threadWidth: this.threadWidth }
+    const kept: Kept = { selection: this.selection, drafts: $state.snapshot(this.drafts), named: Object.keys(named).length ? named : undefined, editing: Object.keys(editing).length ? editing : undefined, editDrafts: Object.keys(editDrafts).length ? editDrafts : undefined, files: files.waiting, lists: markup.lists, threads: $state.snapshot(this.threads), also: [...this.also], noPreview: Object.keys(previews.off).length ? $state.snapshot(previews.off) : undefined, name: this.name, newTitle: this.newTitle || undefined, icon: this.#icon || undefined, step: this.step, appearance: this.appearance, sound: this.sound, myName: this.myName, collapsed: this.collapsed || undefined, folded: folded.length ? folded : undefined, newChats: Object.keys(newChats).length ? newChats : undefined, lastGroup: this.lastGroup, names: $state.snapshot(this.names), openPlaces: Object.keys(this.#openPlaces).length ? this.#openPlaces : undefined, emoji: this.emoji.length ? this.emoji : undefined, tone: this.tone || undefined, threadWidth: this.threadWidth }
     return hilltop.keep(kept).catch(() => {})
   }
 }

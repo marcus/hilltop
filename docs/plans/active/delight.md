@@ -59,7 +59,7 @@ Springs that can be interrupted, and stillness with Reduce Motion. Each one show
 
 ### 3. Talking about a project
 
-- **Links read like names.** A pull request shows as `hilltop #12`, a commit as `hilltop 8b0a7d1`, a file as its name and line. This comes from the address alone. Hilltop never visits a link, because that would tell the site who is looking. The full address is a pointer or a long press away.
+- **Links read like names.** A pull request shows as `hilltop #12`, a commit as `hilltop 8b0a7d1`, a file as its name and line. This comes from the address alone. Reading a message never visits its links, because that would tell the site who is looking. The full address is a pointer or a long press away.
 - **Code.** Copy on the iPhone. Added and removed lines are told apart in a diff. A very long block folds, with **Show All**.
 - **Search finds what was said.** The one Search field covers chats, people and messages, on your own device. ⌘F goes to it. The shared client does the work, so the command gets `hilltop search` too.
 - **Text size** on the Mac: Make Text Bigger, Smaller and Actual Size (`td-a2d880`, approved).

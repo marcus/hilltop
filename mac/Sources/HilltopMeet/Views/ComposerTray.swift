@@ -13,22 +13,23 @@ struct ComposerTray: View {
     #endif
 
     var body: some View {
-        let waiting = store.waiting(in: place), adding = (store.files.adding[place] ?? 0) > 0
-        if !waiting.isEmpty || adding {
+        let waiting = store.waiting(in: place), adding = (store.files.adding[place] ?? 0) > 0, page = store.preview(in: place)
+        if !waiting.isEmpty || adding || page != nil {
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(waiting) { file in
                         WaitingTile(store: store, place: place, file: file, height: height) { store.detach(file, from: place) }.transition(motion.rise)
                     }
                     if adding { Adding(height: height) { store.stopAdding(to: place) }.transition(motion.rise) }
+                    if let page { PageTile(store: store, page: page, height: height) { store.takeOffPreview(in: place) }.transition(motion.rise) }
                 }
                 .padding(.top, 16).padding(.bottom, 6)
             }
             // More than fit run off under the edge of the box, not short of it.
             .contentMargins(.horizontal, 16, for: .scrollContent)
             .scrollIndicators(.never).scrollBounceBehavior(.basedOnSize)
-            .animation(motion.quick, value: waiting)
-            .accessibilityElement(children: .contain).accessibilityLabel("Files to send")
+            .animation(motion.quick, value: waiting).animation(motion.quick, value: page)
+            .accessibilityElement(children: .contain).accessibilityLabel("Goes along")
             // Once they are sent they are in the conversation, not here too.
             .transition(.asymmetric(insertion: .opacity, removal: .identity))
         }
@@ -153,6 +154,33 @@ private struct WaitingTile: View {
             }
             .padding(.leading, 12).padding(.trailing, 16).frame(height: height).background(Color(theme.code))
         }
+    }
+}
+
+/// The page behind a link, as it will go.
+private struct PageTile: View {
+    @Environment(\.theme) private var theme
+    let store: ChatStore, page: LinkPreview, height: CGFloat, remove: () -> Void
+    var body: some View {
+        HStack(spacing: 0) {
+            if let picture = page.picture {
+                Color(theme.control).overlay {
+                    if let image = store.files.images[picture.id] { Image(decorative: image, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill) }
+                }
+                .overlay { if page.plays != nil { PlayMark(size: 28) } }
+                .frame(width: height, height: height).clipped()
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(page.title ?? page.host ?? page.url).font(theme.type.secondaryText.weight(.medium)).foregroundStyle(Color(theme.ink)).lineLimit(2)
+                if page.title != nil, let host = page.host { Text(host).font(theme.type.detail).foregroundStyle(Color(theme.secondary)).lineLimit(1) }
+            }
+            .frame(maxWidth: height * 200 / 64, alignment: .leading).padding(.leading, 12).padding(.trailing, 16)
+        }
+        .frame(height: height).background(Color(theme.code)).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .help(page.url)
+        .accessibilityElement(children: .ignore).accessibilityLabel(page.spoken)
+        .modifier(Cross(label: "Remove Preview", help: "Remove Preview", press: remove))
+        .accessibilityElement(children: .contain)
     }
 }
 

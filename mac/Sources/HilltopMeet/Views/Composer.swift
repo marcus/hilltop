@@ -62,7 +62,7 @@ struct Composer: View {
                 }
                 .padding(.horizontal, 8).padding(.bottom, 8)
             }
-            .modifier(ComposerSurface())
+            .modifier(ComposerSurface()).modifier(LooksAtLinks(store: store, place: place))
             if thread != nil { AlsoToChat(store: store, place: place) }
         }
         .padding(.horizontal, thread == nil ? Metrics.side : Metrics.threadSide).padding(.top, 8).padding(.bottom, thread == nil ? 16 : 12)

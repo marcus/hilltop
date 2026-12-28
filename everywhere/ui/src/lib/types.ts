@@ -27,6 +27,15 @@ export interface Attachment { id: string; name: string; type?: string; size: num
   /** Too large for the server to keep. It comes from a computer that has it. */
   straight?: boolean
 }
+/** The page behind a link, as whoever sent it saw it. It came with the message, so showing it asks nobody. */
+export interface LinkPreview { url: string
+  /** Where the link really goes, whatever the page calls itself. */
+  host?: string
+  title?: string; text?: string
+  picture?: { id: string; width: number; height: number; path?: string }
+  /** A file to play, and a page that plays one for a site whose videos need its own. Either asks the site, so only when someone presses play. */
+  video?: string; player?: string
+}
 /** How much of a file has gone or come. */
 export interface Progress { message: string; file: string; done: number; total: number }
 /** A file in a message box, not sent yet. Hilltop has its own copy at `path`. */
@@ -66,6 +75,8 @@ export interface Message {
   seen_by?: string[]
   seen_by_refs?: { seat: string; agent?: string }[]
   files?: Attachment[]; summary?: string
+  /** The page behind its first link that has something to show. */
+  preview?: LinkPreview
   /** Only here: on screen while the command takes it. */
   local?: boolean
 }
@@ -115,7 +126,7 @@ export type Appearance = 'auto' | 'light' | 'dark'
 export type Sound = 'system' | 'chirp' | 'marimba' | 'glass' | 'pebble' | 'bell' | 'none'
 /** Drafts are by place, which is a chat or a thread in it. */
 export interface Kept {
-  selection?: string; drafts: Record<string, string>; named?: Record<string, string>; editing?: Record<string, string>; editDrafts?: Record<string, string>; files?: Record<string, WaitingFile[]>; lists?: Record<string, number>; threads?: Record<string, string>; also?: string[]; name: string; newTitle?: string; icon?: string; step: number
+  selection?: string; drafts: Record<string, string>; named?: Record<string, string>; editing?: Record<string, string>; editDrafts?: Record<string, string>; files?: Record<string, WaitingFile[]>; lists?: Record<string, number>; threads?: Record<string, string>; also?: string[]; noPreview?: Record<string, string>; name: string; newTitle?: string; icon?: string; step: number
   collapsed?: boolean; folded?: string[]; newChats?: Record<string, NewChatDraft>; lastGroup?: string; names?: Record<string, string>; openPlaces?: Record<string, string>
   appearance?: Appearance; sound?: Sound
   /** The last emoji chosen from all of them, the color of skin, and how wide a thread is. */

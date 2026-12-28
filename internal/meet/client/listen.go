@@ -780,6 +780,10 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 				// Another process queued something. Send it if we can.
 				var ids []string
 				c.Store.View(func(tx *sql.Tx) error {
+					var held bool
+					if tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM outbox WHERE hold>?)`, c.now()).Scan(&held); held {
+						version = -1 // look again, in case whoever makes its preview is gone
+					}
 					rows, err := tx.Query(`SELECT chat FROM outbox UNION SELECT chat FROM uploads WHERE state='sent'`)
 					if err != nil {
 						return err
@@ -1109,6 +1113,13 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 				w.Context, err = loadWakeContext(tx, r, ch.ID, w.Thread, before, skip)
 				if err != nil {
 					return err
+				}
+			}
+			if name != "" {
+				for _, ms := range [][]Message{w.Messages, w.Context} {
+					for i := range ms {
+						ms[i].Preview.brief()
+					}
 				}
 			}
 			claim = &wakeClaim{

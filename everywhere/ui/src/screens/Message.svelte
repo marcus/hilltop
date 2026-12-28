@@ -6,6 +6,7 @@
   import { faceOf, idOf, picture } from '../lib/icons'
   import { blocks, mostCells, mostPieces } from '../lib/markdown'
   import { files } from '../lib/files.svelte'
+  import { linked } from '../lib/previews'
   import { reactions } from '../lib/reactions.svelte'
   import { store, type Landing } from '../lib/store.svelte'
   import type { Chat, Message } from '../lib/types'
@@ -16,6 +17,7 @@
   import Files from './Files.svelte'
   import Glyph from './Glyph.svelte'
   import Landed from './Landed.svelte'
+  import LinkCard from './LinkCard.svelte'
   import Reactions from './Reactions.svelte'
   import Summary from './Summary.svelte'
   import Words from './Words.svelte'
@@ -47,10 +49,10 @@
   let slow = $state(false)
   $effect(() => {
     if (!message.pending || message.failed) { slow = false; return }
-    // A file takes a moment, and shows how far it is. This is for when nothing is moving, as when it waits for one you sent before it.
+    // A preview or a file takes a moment, and a file shows how far it is. This is for when nothing is moving, as when it waits for one you sent before it.
     const sent = !!message.files && files.areSent(message)
     if (!sent && message.files?.some(f => files.sending.has(f.id))) { slow = false; return }
-    const t = setTimeout(() => (slow = true), sent ? 3000 : Math.max(0, message.at + (message.files ? 3000 : 1500) - Date.now()))
+    const t = setTimeout(() => (slow = true), sent ? 3000 : Math.max(0, message.at + (message.files || linked(message.text) ? 3000 : 1500) - Date.now()))
     return () => clearTimeout(t)
   })
 </script>
@@ -93,6 +95,7 @@
     {/if}
     {#if long && !editing}<button class="all" onclick={() => { opening(); store.opened.add(message.id) }}><b>Show All</b> {message.text.length.toLocaleString()} characters</button>{/if}
     {#if message.files}<Files {message} {thread} />{/if}
+    {#if message.preview}<LinkCard {message} preview={message.preview} {thread} />{/if}
     {#if message.failed}
       <div class="failed"><span>Not sent. {message.failed}</span><button onclick={() => store.again(message)}>Try Again</button><button onclick={() => store.takeBack(message)}>Delete</button></div>
     {:else if slow}<div class="waiting">Waiting to send</div>{/if}

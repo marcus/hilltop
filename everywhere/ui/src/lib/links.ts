@@ -29,7 +29,7 @@ const endings = new Set(`astro bat bash c cc cfg clj conf cpp cs css csv dart di
   xcconfig xml yaml yml zig zsh`.split(/\s+/))
 const isFile = (name: string) => { const dot = name.lastIndexOf('.'); return dot <= 0 || endings.has(name.slice(dot + 1).toLowerCase()) }
 
-/** The name of a page on GitHub, from its address alone. Hilltop never visits a link, because that would tell the site who is looking. */
+/** The name of a page on GitHub, from its address alone. Nobody who reads a message visits its links by reading, because that would tell the site who is looking. */
 export function nameOf(address: string): string | undefined {
   const m = address.match(/^https:\/\/(?:www\.)?github\.com\/([^?#]*)(?:#(.*))?$/i)
   if (!m || address.includes('?')) return

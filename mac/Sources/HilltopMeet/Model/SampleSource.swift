@@ -34,6 +34,7 @@ public actor SampleSource: ShareSource {
     private var held: [CheckedContinuation<Void, Never>]?
     /// Pictures and files that can be fetched, by ID. One listed in `never` stays on its way.
     var shelf: [Attachment.ID: URL] = [:]
+    private var pages: [LinkPreview] = []
     var never: Set<Attachment.ID> = []
     private(set) var fetched: [Attachment.ID] = []
     public func put(_ url: URL, as id: Attachment.ID) { shelf[id] = url }
@@ -78,12 +79,12 @@ public actor SampleSource: ShareSource {
     func emit(_ event: ChatEvent) { listeners.values.forEach { $0.yield(event) } }
     func changed(_ i: Int) -> Chat { list[i].changed = (list[i].changed ?? 0) + 1; emit(.changed(list[i])); return list[i] }
 
-    func post(_ i: Int, kind: String, from: Author?, text: String, replyTo: Message? = nil, alsoToChat: Bool = false, files: [Attachment]? = nil, opened: Message.Opened? = nil, chosenID: Message.ID? = nil) -> Message {
+    func post(_ i: Int, kind: String, from: Author?, text: String, replyTo: Message? = nil, alsoToChat: Bool = false, files: [Attachment]? = nil, preview: LinkPreview? = nil, opened: Message.Opened? = nil, chosenID: Message.ID? = nil) -> Message {
         list[i].head += 1; list[i].lastAt = now().milliseconds
         let named = list[i].members.filter { text.contains("@" + $0.name) }.map { Author(seat: $0.seat, agent: $0.agent, name: $0.name, label: $0.label, icon: $0.icon, mine: $0.mine) }
         let m = Message(id: chosenID ?? id("m"), chat: list[i].id, pos: list[i].head, at: list[i].lastAt!, kind: kind, from: from, text: text, mentions: kind == "message" && !named.isEmpty ? named : nil,
                         replyTo: replyTo.map { .init(id: $0.id, from: $0.from?.label, seat: $0.from?.seat, agent: $0.from?.agent, excerpt: $0.gist) }, thread: replyTo?.threadID, inChat: replyTo == nil || alsoToChat,
-                        files: files, summary: files.flatMap(Message.summary), opened: opened)
+                        files: files, preview: preview, summary: files.flatMap(Message.summary), opened: opened)
         talk[list[i].id, default: []].append(m)
         if m.isTalk { list[i].last = m ; list[i] = list[i].dropping { $0.id == from?.id && $1.isAnswered(by: m) } ?? list[i] }
         emit(.message(m))
@@ -223,15 +224,18 @@ public actor SampleSource: ShareSource {
     public func messages(_ chat: Chat.ID, thread: Message.ID?, after: Int64, limit: Int) throws -> [Message] {
         try messages(chat, thread: thread, before: nil, limit: .max).filter { $0.pos ?? .max > after }.prefix(limit).map { $0 }
     }
-    public func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id chosenID: Message.ID?) async throws -> Message {
+    public func send(_ text: String, to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id chosenID: Message.ID?, preview: Bool) async throws -> Message {
         try check()
         let i = try index(chat), m = list[i].me!
         let answered = talk[chat]?.first { $0.id == replyingTo }
-        let sent = post(i, kind: "message", from: Author(seat: m.seat, name: m.name, label: m.label, icon: m.icon, mine: true), text: text, replyTo: answered, alsoToChat: alsoToChat, chosenID: chosenID)
+        let sent = post(i, kind: "message", from: Author(seat: m.seat, name: m.name, label: m.label, icon: m.icon, mine: true), text: text, replyTo: answered, alsoToChat: alsoToChat, preview: preview ? self.preview(text, typing: false) : nil, chosenID: chosenID)
         _ = changed(i)
         if held != nil { await withCheckedContinuation { held?.append($0) } }
         return sent
     }
+    /// Pages it knows, by address, instead of asking a site.
+    public func know(_ pages: [LinkPreview]) { self.pages += pages }
+    public func preview(_ text: String, typing: Bool) -> LinkPreview? { pages.first { text.contains($0.url) } }
     public func chatsByUse() async throws -> [Chat] { try check(); return try chats() }
     public func carryOn(_ message: Message) async throws -> Message { try check(); return message }
     public func answer(_ answer: Answer) async throws -> Message {
@@ -241,9 +245,9 @@ public actor SampleSource: ShareSource {
         if let pos = talk[answer.chat]?.first(where: { $0.id == answer.seen })?.pos {
             list[i] = try answer.thread.map { try read(thread: $0, in: answer.chat, to: pos) } ?? read(answer.chat, to: pos)
         }
-        return try await send(answer.text, to: answer.chat, replyingTo: answer.thread, alsoToChat: false, id: answer.id)
+        return try await send(answer.text, to: answer.chat, replyingTo: answer.thread, alsoToChat: false, id: answer.id, preview: true)
     }
-    public func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id chosenID: Message.ID?) async throws -> Message {
+    public func send(_ text: String, files: [URL], to chat: Chat.ID, replyingTo: Message.ID?, alsoToChat: Bool, id chosenID: Message.ID?, preview: Bool) async throws -> Message {
         try check()
         if let sent = talk[chat]?.first(where: { $0.id == chosenID }) { return sent }
         let i = try index(chat), m = list[i].me!
@@ -256,7 +260,7 @@ public actor SampleSource: ShareSource {
             a.path = kept.path; shelf[a.id] = kept; carried.append(a)
         }
         let sent = post(i, kind: "message", from: Author(seat: m.seat, name: m.name, label: m.label, icon: m.icon, mine: true), text: text,
-                        replyTo: talk[chat]?.first { $0.id == replyingTo }, alsoToChat: alsoToChat, files: carried, chosenID: chosenID)
+                        replyTo: talk[chat]?.first { $0.id == replyingTo }, alsoToChat: alsoToChat, files: carried, preview: preview ? self.preview(text, typing: false) : nil, chosenID: chosenID)
         _ = changed(i)
         if held != nil { await withCheckedContinuation { held?.append($0) } }
         return sent

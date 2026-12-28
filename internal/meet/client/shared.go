@@ -7,7 +7,7 @@ import "math"
 // is newest first, and a message can be in more than one.
 //
 // A link is anything that looks like a web address. Whoever shows them decides
-// what is one, by the rules that draw a message, and never visits it.
+// what is one, by the rules that draw a message, and asks no site about it.
 type Shared struct {
 	Pictures []Message `json:"pictures"`
 	Files    []Message `json:"files"`

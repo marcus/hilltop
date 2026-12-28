@@ -21,6 +21,8 @@ public struct Keepsake: Codable, Equatable, Sendable {
     var unsaved: [String: [Edit]] = [:]
     /// The same way, files that wait with those words.
     public var files: [String: [WaitingFile]] = [:]
+    /// The same way, links whose preview was taken off.
+    var noPreview: [String: String] = [:]
     /// Written in a notification and not sent yet.
     var answers: [Answer] = []
     /// Replies begun in a version before threads, until they have been moved to theirs.
@@ -57,7 +59,7 @@ public struct Keepsake: Codable, Equatable, Sendable {
         func read<T: Decodable>(_ key: CodingKeys) -> T? { try? c.decodeIfPresent(T.self, forKey: key) }
         selection = read(.selection); icon = read(.icon)
         nameDrafts = read(.nameDrafts) ?? [:]
-        drafts = read(.drafts) ?? [:]; lists = read(.lists) ?? [:]; named = read(.named) ?? [:]; edits = read(.edits) ?? [:]; unsaved = read(.unsaved) ?? [:]; replies = read(.replies) ?? [:]; answers = read(.answers) ?? []; files = read(.files) ?? [:]
+        drafts = read(.drafts) ?? [:]; lists = read(.lists) ?? [:]; named = read(.named) ?? [:]; edits = read(.edits) ?? [:]; unsaved = read(.unsaved) ?? [:]; replies = read(.replies) ?? [:]; answers = read(.answers) ?? []; noPreview = read(.noPreview) ?? [:]; files = read(.files) ?? [:]
         threadWidth = read(.threadWidth)
         sidebarCollapsed = read(.sidebarCollapsed) ?? false; textStep = read(.textStep) ?? 0
         threads = read(.threads) ?? [:]; alsoToChat = read(.alsoToChat) ?? []
