@@ -105,7 +105,7 @@ extension Question {
         guard let whom, !whom.isEmpty else { return "For everyone" }
         // Whoever looks comes first, and without a capital: “For you, Robin and Finch”.
         let names = whom.filter(\.isMe).map { _ in "you" } + whom.filter { !$0.isMe }.map(\.name)
-        return "For " + names.map { "**\(RichText.literal($0))**" }.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
+        return "For " + names.map { "**\(RichText.literal($0))**" }.formatted(.list(type: .and))
     }
     /// With one person asked there is nothing to count.
     var tally: String? { asked > 1 && answered > 0 ? "\(answered) of \(asked) answered" : nil }
@@ -128,16 +128,19 @@ extension Question {
         guard let closed else { return "" }
         let names = (closed.choices ?? []).filter(options.indices.contains).map { RichText.literal(options[$0].name) }
         guard !names.isEmpty else { return closed.words.isEmpty ? "**Closed by \(closed.by.isMe ? "you" : RichText.literal(closed.by.name))**" : "**Closed.** \(closed.words)" }
-        let all = names.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
+        let all = names.formatted(.list(type: .and))
         let went = "Went with \(all)" + (all.last.map { ".!?…".contains($0) } == true ? "" : ".")
         return closed.words.isEmpty ? "**\(went)**" : "**\(went)** \(closed.words)"
     }
+
+    /// What VoiceOver says of it. The choices and what others answered come after that, one by one.
+    var introduced: String { ["Question: " + MessageBlock.spoken(title), body.map(MessageBlock.spoken), MessageBlock.spoken(foot)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ") }
 
     /// Who has said what, for the count's tooltip.
     var whoAnswered: String? {
         let all = answers ?? []
         guard !all.isEmpty else { return nil }
-        func names(_ some: [Answer]) -> String { some.map { $0.from.isMe ? "You" : $0.from.label }.formatted(.list(type: .and).locale(Locale(identifier: "en_US"))) }
+        func names(_ some: [Answer]) -> String { some.map { $0.from.isMe ? "You" : $0.from.label }.formatted(.list(type: .and)) }
         let said = all.filter { $0.pass != true }, passed = all.filter { $0.pass == true }
         return [said.isEmpty ? nil : names(said) + " answered", passed.isEmpty ? nil : names(passed) + " passed"].compactMap { $0 }.joined(separator: ". ")
     }

@@ -1,0 +1,33 @@
+import AppKit
+import HilltopMeet
+import SwiftUI
+
+/// An agent's question in every state: wide, in the smallest window, in a thread, and with large text.
+@MainActor func questions(to out: URL) async throws {
+    let art = FileManager.default.temporaryDirectory.appendingPathComponent("Hilltop drawings")
+    try FileManager.default.createDirectory(at: art, withIntermediateDirectories: true)
+    let looks = [try Drawings.track("painterly.png", 1600, 1000, in: art, bend: 0.7), try Drawings.track("pixel.png", 1600, 1000, in: art, grass: 0x2F5A55, road: 0x3A434E, bend: 0.4), try Drawings.track("flat.png", 1600, 1000, in: art, grass: 0xD9B979, bend: 0.55, radius: 0.4)]
+    let usual = NSSize(width: 980, height: 680), small = NSSize(width: 760, height: 620)
+    let only = ProcessInfo.processInfo.environment["ONLY"].map { $0.split(separator: ",").map(String.init) }
+    for ask in Sample.Ask.allCases where only?.contains(ask.rawValue) != false {
+        let s = await store(Sample.question(ask, looks: looks))
+        try await shoot(MainWindow(store: s), ask.rawValue, to: out, size: ask == .many ? NSSize(width: 980, height: 1000) : usual)
+        guard [.asked, .answered, .decided, .several, .sentences, .words, .among].contains(ask) else { continue }
+        if ask != .among { try await shoot(MainWindow(store: s).dynamicTypeSize(.accessibility2), ask.rawValue + "-large-text", to: out, size: NSSize(width: 980, height: 1300)) }
+        s.openThread("ask")
+        try await shoot(MainWindow(store: s), ask.rawValue + "-thread", to: out, size: small)
+    }
+    guard only == nil || only?.contains("writing") == true else { return }
+    // Words on their way, choices that are marked, and the viewer.
+    let s = await store(Sample.question(.asked, looks: looks))
+    s.answer("ask", with: "Neither, but show me the first one ", choices: nil)
+    try await shoot(MainWindow(store: s), "writing", to: out, size: usual)
+    let m = await store(Sample.question(.several, looks: looks))
+    m.answer("ask", with: nil, choices: [0, 1])
+    try await shoot(MainWindow(store: m), "marked", to: out, size: usual)
+    let v = await store(Sample.question(.asked, looks: looks))
+    v.viewChoice(0, of: "ask")
+    try await shoot(MainWindow(store: v), "viewer", to: out, size: usual)
+    v.keep.sidebarCollapsed = true; v.viewing = nil
+    try await shoot(MainWindow(store: v), "sidebar-collapsed", to: out, size: usual)
+}

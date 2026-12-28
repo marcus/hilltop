@@ -31,19 +31,27 @@ struct MessageRow: View {
         HStack(alignment: .top, spacing: Metrics.gutter) {
             if continues { Color.clear.frame(width: iconSize, height: 1) } else { MemberIcon(author: message.from, in: chat, size: iconSize).modifier(ComesIn(.byline, coming)) }
             VStack(alignment: .leading, spacing: 4) {
-                if !continues { byline.modifier(ComesIn(.byline, coming)) }
+                if !continues { byline.modifier(ComesIn(.byline, coming)).accessibilityHidden(hasCard) }
                 Group {
                     if message.deleted == true { Text(Message.gone).font(theme.type.message).foregroundStyle(Color(theme.secondary)) }
                     #if os(macOS)
                     if editing, let store { EditBox(store: store, message: message) }
                     #endif
-                    if !message.text.isEmpty, !editing { MessageText(text: message.text, names: names).modifier(ComesIn(.words, coming)) }
-                    if message.files != nil { MessageFiles(message: message).isSpot(block: nil).alignmentGuide(.lastTextBaseline) { $0.height - 12 } }
-                    if let page = message.preview { MessageLink(message: message, preview: page).isSpot(block: nil).alignmentGuide(.lastTextBaseline) { $0.height - 12 } }
-                    Outcome(message: message)
-                    if let unseen { NotSeenYet(words: unseen) }
-                    ReactionPills(chat: chat, message: message, thread: thread)
-                    if let replies = message.replies, let onReply { ThreadSummary(chat: chat, replies: replies, now: now, open: onReply) }
+                    #if os(macOS)
+                    if let store, let question = message.question {
+                        QuestionCard(store: store, chat: chat, message: message, question: question) { AnyView(AnswerField(store: store, writing: $0)) }
+                            .modifier(ComesIn(.words, coming)).isSpot(block: nil).alignmentGuide(.lastTextBaseline) { $0.height - 12 }
+                    }
+                    #endif
+                    if !message.text.isEmpty, !editing, !hasCard { MessageText(text: message.text, names: names).modifier(ComesIn(.words, coming)) }
+                    Group {
+                        if message.files?.contains(where: { !hasCard || $0.placed != true }) == true { MessageFiles(message: message).isSpot(block: nil).alignmentGuide(.lastTextBaseline) { $0.height - 12 } }
+                        if let page = message.preview { MessageLink(message: message, preview: page).isSpot(block: nil).alignmentGuide(.lastTextBaseline) { $0.height - 12 } }
+                        Outcome(message: message)
+                        if let unseen { NotSeenYet(words: unseen) }
+                        ReactionPills(chat: chat, message: message, thread: thread)
+                        if let replies = message.replies, let onReply { ThreadSummary(chat: chat, replies: replies, now: now, open: onReply) }
+                    }.accessibilityHidden(hasCard)
                 }
                 // Always, so the buttons never cover a word or move one.
                 .padding(.trailing, Metrics.beside * (thread == nil && !narrow ? 2 : 1))
@@ -63,36 +71,38 @@ struct MessageRow: View {
             #endif
             if canReply, let onReply { Button("Reply in Thread", action: onReply) }
             if message.canEdit(in: chat), !editing, let store { Button("Edit") { store.edit(message, in: thread) } }
+            if let store { QuestionChoices(store: store, chat: chat, message: message, thread: thread) }
             if !message.text.isEmpty { Button("Copy") { Clipboard.copy(markdown: message.text) } }
             CopyCode(text: message.text)
             CopyLinks(text: message.text)
             if message.canDelete(in: chat), let store { Divider(); Button("Delete", role: .destructive) { store.deleting = message } }
         }
-        .accessibilityElement(children: editing || isPlaying ? .contain : .ignore)
-        .accessibilityLabel(spoken)
-        .accessibilityAddTraits(editing || isPlaying ? [] : .isStaticText)
-        .accessibilityActions {
-            if let onReply, canReply || message.replies != nil { Button(message.replies == nil ? "Reply in Thread" : "Open Thread", action: onReply) }
-            if canReact, let store { SpokenReact(store: store, message: message, thread: thread) }
-            if message.canEdit(in: chat), !editing, let store { Button("Edit") { store.edit(message, in: thread) } }
-            if message.canDelete(in: chat), let store { Button("Delete") { store.deleting = message } }
-            CopyCode(text: message.text)
-            if let store { PlayVideo(store: store, message: message, thread: thread) }
-            OpenLinks(text: message.text)
-            if let store, !message.isPlaceholder {
-                ForEach((message.files ?? []).filter { $0.gone != true }) { file in
-                    Button("Open \(file.name)") { if file.isPicture { store.view(file, of: message, in: thread) } else { Task { await store.files.open(file, of: message) } } }
-                    #if os(macOS)
-                    Button("Save \(file.name) to Downloads") { store.saveToDownloads(file, of: message) }
-                    #endif
-                }
-                if message.failed?.isEmpty == false {
-                    Button("Try Again") { store.sendAgain(message) }
-                    Button("Delete") { store.delete(unsent: message) }
-                }
+        .modifier(SpokenMessage(label: spoken, contains: editing || isPlaying, hasCard: hasCard) { spokenActions })
+        .modifier(SpokenReactions(chat: chat, message: message, thread: thread))
+    }
+
+    /// What VoiceOver can do with it.
+    @ViewBuilder private var spokenActions: some View {
+        if let onReply, canReply || message.replies != nil { Button(message.replies == nil ? "Reply in Thread" : "Open Thread", action: onReply) }
+        if canReact, let store { SpokenReact(store: store, message: message, thread: thread) }
+        if message.canEdit(in: chat), !editing, let store { Button("Edit") { store.edit(message, in: thread) } }
+        if let store { QuestionChoices(store: store, chat: chat, message: message, thread: thread) }
+        if message.canDelete(in: chat), let store { Button("Delete") { store.deleting = message } }
+        CopyCode(text: message.text)
+        if let store { PlayVideo(store: store, message: message, thread: thread) }
+        OpenLinks(text: message.text)
+        if let store, !message.isPlaceholder {
+            ForEach((message.files ?? []).filter { $0.gone != true }) { file in
+                Button("Open \(file.name)") { if file.isPicture { store.view(file, of: message, in: thread) } else { Task { await store.files.open(file, of: message) } } }
+                #if os(macOS)
+                Button("Save \(file.name) to Downloads") { store.saveToDownloads(file, of: message) }
+                #endif
+            }
+            if message.failed?.isEmpty == false {
+                Button("Try Again") { store.sendAgain(message) }
+                Button("Delete") { store.delete(unsent: message) }
             }
         }
-        .modifier(SpokenReactions(chat: chat, message: message, thread: thread))
     }
 
     /// What people do most, while the pointer is over the message: where you finish reading, level with the last line and beside it.
@@ -118,6 +128,7 @@ struct MessageRow: View {
     }
     private var choosing: Choosing? { store?.choosing.flatMap { $0.isFor(message, in: thread) ? $0 : nil } }
     private var isPlaying: Bool { store?.playing == Playing(message: message.id, thread: thread) }
+    private var hasCard: Bool { message.question != nil && store != nil }
     private var canReact: Bool { message.canReact(in: chat) }
     private var canReply: Bool { chat.isActive && message.pos != nil }
     private var names: [String] { message.names(in: chat) }
@@ -129,8 +140,8 @@ struct MessageRow: View {
             parts.append("replying to " + (chat.replyAuthorName(for: r) ?? "an earlier message"))
             if let excerpt = r.excerpt { parts.append(MessageBlock.spoken(excerpt)) }
         }
-        parts.append(message.deleted == true ? Message.gone : MessageBlock.spoken(message.text))
-        for file in message.files ?? [] { parts.append(file.isPicture ? "Picture, \(file.name)" : "\(file.name), \(file.sizeText)") }
+        parts.append(message.deleted == true ? Message.gone : message.question?.introduced ?? MessageBlock.spoken(message.text))
+        for file in message.files ?? [] where file.placed != true || !hasCard { parts.append(file.isPicture ? "Picture, \(file.name)" : "\(file.name), \(file.sizeText)") }
         if let page = message.preview { parts.append(page.spoken) }
         if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") } else if message.pending == true { parts.append("Waiting to send") }
         if let unseen { parts.append(unseen) }
@@ -172,6 +183,40 @@ struct MessageRow: View {
         } else {
             Label("Earlier message", systemImage: "arrowshape.turn.up.left")
                 .font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary))
+        }
+    }
+}
+
+/// A message is one thing to VoiceOver, with all it can do. One with a card on it is that too, and then what is on the card.
+struct SpokenMessage<Actions: View>: ViewModifier {
+    let label: String, contains: Bool, hasCard: Bool
+    @ViewBuilder let actions: Actions
+    func body(content: Content) -> some View {
+        if hasCard {
+            content.accessibilityElement(children: .contain).overlay {
+                Color.clear.accessibilityElement().accessibilityLabel(label).accessibilityAddTraits(.isStaticText).accessibilityActions { actions }.accessibilitySortPriority(1).allowsHitTesting(false)
+            }
+        } else {
+            content.accessibilityElement(children: contains ? .contain : .ignore).accessibilityLabel(label).accessibilityAddTraits(contains ? [] : .isStaticText).accessibilityActions { actions }
+        }
+    }
+}
+
+/// What a message's menu has for a question.
+struct QuestionChoices: View {
+    let store: ChatStore, chat: Chat, message: Message, thread: Message.ID?
+    var body: some View {
+        if message.canPass(in: chat) { Button("Pass", systemImage: "forward") { store.pass(message, in: thread) }.modifier(MenuWords()) }
+        if message.canClose(in: chat) { Button("Close Question", systemImage: "checkmark.circle") { store.closeQuestion(message, in: thread) }.modifier(MenuWords()) }
+    }
+    /// A menu on the Mac has no pictures.
+    private struct MenuWords: ViewModifier {
+        func body(content: Content) -> some View {
+            #if os(macOS)
+            content.labelStyle(.titleOnly)
+            #else
+            content
+            #endif
         }
     }
 }

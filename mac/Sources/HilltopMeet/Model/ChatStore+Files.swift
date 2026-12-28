@@ -10,6 +10,8 @@ public struct Viewing: Equatable, Sendable {
     public var from: CGRect?
     /// The part of the window that shows the chat. A picture may reach under its edge.
     public var within: CGRect?
+    /// It belongs to a choice of a question. Then its neighbors are the other choices.
+    var among = false
 }
 
 extension ChatStore {
@@ -110,20 +112,25 @@ extension ChatStore {
     // MARK: Looking closely
 
     /// Every picture in the chat, or in the thread one was opened in, in order.
-    var gallery: [(message: Message, file: Attachment)] { gallery(in: viewing?.thread) }
+    var gallery: [(message: Message, file: Attachment)] { viewing.map { $0.among ? choices(of: $0.message) : gallery(in: $0.thread) } ?? gallery(in: nil) }
+    /// The pictures of a question's choices, in their order.
+    func choices(of message: Message.ID) -> [(message: Message, file: Attachment)] {
+        guard let m = messages.values.lazy.compactMap({ $0.first { $0.id == message } }).first, let q = m.question else { return [] }
+        return q.options.compactMap { one in m.pictures.first { $0.id == one.file && $0.gone != true }.map { (m, $0) } }
+    }
     func gallery(in thread: Message.ID?) -> [(message: Message, file: Attachment)] {
         (selection.flatMap { messages[Self.place($0, thread)] } ?? []).filter { !$0.isPlaceholder }.flatMap { m in m.pictures.filter { $0.gone != true }.map { (m, $0) } }
     }
     var viewed: (message: Message, file: Attachment)? { viewing.flatMap { v in gallery.first { $0.file.id == v.file && $0.message.id == v.message } } }
 
-    func view(_ file: Attachment, of message: Message, in thread: Message.ID? = nil, from: CGRect? = nil, within: CGRect? = nil) {
+    func view(_ file: Attachment, of message: Message, in thread: Message.ID? = nil, from: CGRect? = nil, within: CGRect? = nil, among: Bool = false) {
         if message.isPlaceholder { return }
-        viewing = Viewing(message: message.id, file: file.id, thread: thread, from: from, within: within)
+        viewing = Viewing(message: message.id, file: file.id, thread: thread, from: from, within: within, among: among)
     }
     /// The picture before or after the one on show.
     public func viewNext(_ by: Int) {
         let all = gallery
         guard let viewing, let i = all.firstIndex(where: { $0.file.id == viewing.file && $0.message.id == viewing.message }), all.indices.contains(i + by) else { return }
-        self.viewing = Viewing(message: all[i + by].message.id, file: all[i + by].file.id, thread: viewing.thread)
+        self.viewing = Viewing(message: all[i + by].message.id, file: all[i + by].file.id, thread: viewing.thread, among: viewing.among)
     }
 }

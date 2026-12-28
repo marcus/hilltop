@@ -65,7 +65,7 @@ struct ReactionPills: View {
             if message.canReact(in: chat) {
                 Button(one.isMine ? "Remove \(one.emoji)" : "React \(one.emoji)") { store?.toggle(one, on: message, in: thread) }
             } else { Text(one.names) }
-        } preview: { WhoReacted(chat: chat, reaction: one) }
+        } preview: { WhoIsOn(chat: chat, title: one.emoji, by: one.by) }
         #endif
     }
 
@@ -253,13 +253,13 @@ public struct QuickReactions: View {
 }
 #else
 /// Whose it is, while you hold it.
-private struct WhoReacted: View {
+struct WhoIsOn: View {
     @Environment(\.theme) private var theme
-    let chat: Chat, reaction: Message.Reaction
+    let chat: Chat, title: String, by: [Author]
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(reaction.emoji).font(theme.type.screenTitle)
-            ForEach(reaction.by, id: \.id) { who in
+            Text(title).font(title.isOneEmoji ? theme.type.screenTitle : theme.type.heading).foregroundStyle(Color(theme.ink))
+            ForEach(by, id: \.id) { who in
                 HStack(spacing: 12) {
                     MemberIcon(author: who, in: chat, size: 28)
                     Text(who.isMe ? "You" : who.label).font(theme.type.message).foregroundStyle(Color(theme.ink)).fixedSize(horizontal: false, vertical: true)

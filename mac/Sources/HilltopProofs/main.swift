@@ -206,7 +206,8 @@ import SwiftUI
     let shared = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--shared"
     let bringing = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--group-agents"
     let inviting = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--invitations"
-    guard CommandLine.arguments.count == 2 || inviting || circles || bringing || shared || sharing || project || searches || sizes || marking || buttons || valley || people || naming || files || threading || words || coming || emoji || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --agents | --files | --markup | --threads | --writing | --replying | --reacting | --beside | --devices | --device-link | --layout | --text-size | --talk | --search | --share | --shared | --groups | --group-agents | --invitations]"); exit(2) }
+    let asking = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--questions"
+    guard CommandLine.arguments.count == 2 || asking || inviting || circles || bringing || shared || sharing || project || searches || sizes || marking || buttons || valley || people || naming || files || threading || words || coming || emoji || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --agents | --files | --markup | --threads | --writing | --replying | --reacting | --beside | --devices | --device-link | --layout | --text-size | --talk | --search | --share | --shared | --groups | --group-agents | --invitations]"); exit(2) }
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
@@ -223,6 +224,7 @@ import SwiftUI
     if threading { try await threads(to: out); exit(0) }
     if words { try await writing(to: out); exit(0) }
     if coming { try await replying(to: out); exit(0) }
+    if asking { try await questions(to: out); exit(0) }
     if emoji { try await reacting(to: out); exit(0) }
     if buttons { try await beside(to: out); exit(0) }
     if devs { try await devices(to: out); exit(0) }

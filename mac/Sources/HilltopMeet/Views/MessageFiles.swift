@@ -7,7 +7,9 @@ struct MessageFiles: View {
 
     var body: some View {
         if let store {
-            let pictures = message.pictures.filter { $0.gone != true }, rows = (message.files ?? []).filter { !$0.isPicture || $0.gone == true }
+            // Those on a question's card are there already.
+            let below = (message.files ?? []).filter { $0.placed != true || message.question == nil }
+            let pictures = below.filter { $0.isPicture && $0.gone != true }, rows = below.filter { !$0.isPicture || $0.gone == true }
             VStack(alignment: .leading, spacing: 4) {
                 if !pictures.isEmpty {
                     MosaicLayout(shapes: pictures.map(\.shape)) {
@@ -22,7 +24,7 @@ struct MessageFiles: View {
     }
 }
 
-private struct MosaicLayout: Layout {
+struct MosaicLayout: Layout {
     let shapes: [CGSize]
     private func frames(_ proposal: ProposedViewSize) -> [CGRect] {
         Mosaic.frames(shapes, within: max(min(proposal.width ?? Metrics.measure, Metrics.measure), 80))
@@ -48,10 +50,15 @@ extension EnvironmentValues {
 }
 
 /// One picture. Its place is kept from the start, so nothing moves when it arrives.
-private struct PictureTile: View {
+struct PictureTile: View {
     @Environment(\.theme) private var theme
     @Environment(\.motion) private var motion
     let store: ChatStore, file: Attachment, message: Message
+    var corner: CGFloat = 12
+    /// It belongs to a choice. The other choices' pictures are its neighbors then.
+    var among = false
+    /// For several side by side, which are cropped a little to one shape.
+    static func ratio(_ shape: CGSize) -> CGFloat { shape.width > 0 && shape.height > 0 ? min(max(shape.width / shape.height, 0.8), 2) : 1.6 }
     @Environment(\.inThread) private var thread
     private struct Place: Equatable { var frame = CGRect.zero, within: CGRect? }
     @Environment(\.listEdges) private var edges
@@ -70,9 +77,9 @@ private struct PictureTile: View {
                 }
                 .overlay { if image == nil { note } }
                 .overlay { if let outgoing { Wait(fraction: outgoing, show: true) } }
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
                 // A white picture on a white page still has an edge.
-                .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(theme.ink).opacity(0.08)) }
+                .overlay { RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(Color(theme.ink).opacity(corner == 0 ? 0 : 0.08)) }
                 .contentShape(Rectangle())
         }
         .modifier(Opens())
@@ -95,9 +102,9 @@ private struct PictureTile: View {
 
     private func press() {
         #if os(iOS)
-        if image != nil { return store.view(file, of: message, in: thread) }
+        if image != nil { return store.view(file, of: message, in: thread, among: among) }
         #endif
-        if image != nil { store.view(file, of: message, in: thread, from: place.frame, within: place.within ?? edges?.frame()) } else { store.files.show(file, of: message, in: thread, asked: true) }
+        if image != nil { store.view(file, of: message, in: thread, from: place.frame, within: place.within ?? edges?.frame(), among: among) } else { store.files.show(file, of: message, in: thread, asked: true) }
     }
 
     @ViewBuilder private var note: some View {
@@ -134,7 +141,7 @@ struct OnScreen: ViewModifier {
 }
 
 /// Any other file: a name and a size. Click to open it.
-private struct FileRow: View {
+struct FileRow: View {
     @Environment(\.theme) private var theme
     @Environment(\.motion) private var motion
     let store: ChatStore, file: Attachment, message: Message

@@ -56,6 +56,10 @@ struct Words: View {
     @Environment(\.theme) private var theme
     let text: String
     let names: [String]
+    /// What is bold has this color.
+    var strong: Color?
+    /// Something that follows the last word.
+    var ends: Text?
 
     var body: some View {
         let words = shown
@@ -67,7 +71,7 @@ struct Words: View {
         #else
         let spacing: CGFloat = 3
         #endif
-        Text(words).lineSpacing(spacing).fixedSize(horizontal: false, vertical: true).modifier(Tip(text: places))
+        (ends.map { Text("\(Text(words))\($0)") } ?? Text(words)).lineSpacing(spacing).fixedSize(horizontal: false, vertical: true).modifier(Tip(text: places))
     }
 
     private var shown: AttributedString {
@@ -79,6 +83,7 @@ struct Words: View {
             for run in source[range].runs {
                 var part = AttributedString(source[run.range])
                 if run.inlinePresentationIntent?.contains(.code) == true { part.font = theme.type.code; part.backgroundColor = Color(theme.code) }
+                if let strong, run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true { part.foregroundColor = strong }
                 if opens { part.foregroundColor = Color(theme.accent) } else { part.link = nil }
                 s += part
             }

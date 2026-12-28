@@ -53,6 +53,7 @@ struct PhoneMessage: View {
             if canReact, let store { ReactRow(store: store, message: message, thread: thread) }
             if let onReply { Button("Reply in Thread", systemImage: "arrowshape.turn.up.left", action: onReply) }
             if message.canEdit(in: chat), let store { Button("Edit", systemImage: "pencil") { store.edit(message, in: thread) } }
+            if let store { QuestionChoices(store: store, chat: chat, message: message, thread: thread) }
             if let store, isUnsent { Unsent(store: store, message: message) }
             if !message.text.isEmpty {
                 Button("Copy", systemImage: "doc.on.doc") { Clipboard.copy(markdown: message.text) }
@@ -63,33 +64,36 @@ struct PhoneMessage: View {
             if message.canDelete(in: chat), let store { Button("Delete", systemImage: "trash", role: .destructive) { store.deleting = message } }
         }
         .sheet(isPresented: $selecting) { SelectText(text: message.text) }
-        .accessibilityElement(children: isPlaying ? .contain : .ignore).modifier(Says { spoken }).accessibilityAddTraits(isPlaying ? [] : .isStaticText).accessibilityFocused(heard, equals: message.id)
-        .accessibilityAction { if opensItsFile, let file = message.files?.first { open(file) } else { onOpen?() } }
-        .accessibilityHint(opensItsFile ? "Opens it" : message.replies != nil && onOpen != nil ? "Opens the thread" : "")
-        .accessibilityActions {
-            if message.replies != nil, let onOpen { Button("Open Thread", action: onOpen) }
-            if let onReply { Button("Reply in Thread", action: onReply) }
-            if canReact, let store { SpokenReact(store: store, message: message, thread: thread) }
-            if message.canEdit(in: chat), let store { Button("Edit") { store.edit(message, in: thread) } }
-            if message.canDelete(in: chat), let store { Button("Delete") { store.deleting = message } }
-            if let store, isUnsent {
-                Button("Try Again") { store.sendAgain(message) }
-                Button("Delete") { store.delete(unsent: message) }
-            }
-            if !message.text.isEmpty { Button("Copy") { Clipboard.copy(markdown: message.text) } }
-            CopyCode(text: message.text)
-            if let store { PlayVideo(store: store, message: message, thread: thread) }
-            OpenLinks(text: message.text)
-            if let store, !message.isPlaceholder {
-                ForEach((message.files ?? []).filter { $0.gone != true }) { file in
-                    Button("Open \(file.name)") { open(file) }
-                    Button("Share \(file.name)") { store.share(file, of: message) }
-                }
-            }
-        }
+        .modifier(SpokenRow(message: message, hasCard: hasCard, isPlaying: isPlaying, words: { spoken }, heard: heard, hint: opensItsFile ? "Opens it" : message.replies != nil && onOpen != nil ? "Opens the thread" : "",
+                            press: { if opensItsFile, let file = message.files?.first { open(file) } else { onOpen?() } }) { spokenActions })
         .modifier(SpokenReactions(chat: chat, message: message, thread: thread))
     }
 
+    /// What VoiceOver can do with it.
+    @ViewBuilder private var spokenActions: some View {
+        if message.replies != nil, let onOpen { Button("Open Thread", action: onOpen) }
+        if let onReply { Button("Reply in Thread", action: onReply) }
+        if canReact, let store { SpokenReact(store: store, message: message, thread: thread) }
+        if message.canEdit(in: chat), let store { Button("Edit") { store.edit(message, in: thread) } }
+        if let store { QuestionChoices(store: store, chat: chat, message: message, thread: thread) }
+        if message.canDelete(in: chat), let store { Button("Delete") { store.deleting = message } }
+        if let store, isUnsent {
+            Button("Try Again") { store.sendAgain(message) }
+            Button("Delete") { store.delete(unsent: message) }
+        }
+        if !message.text.isEmpty { Button("Copy") { Clipboard.copy(markdown: message.text) } }
+        CopyCode(text: message.text)
+        if let store { PlayVideo(store: store, message: message, thread: thread) }
+        OpenLinks(text: message.text)
+        if let store, !message.isPlaceholder {
+            ForEach((message.files ?? []).filter { $0.gone != true }) { file in
+                Button("Open \(file.name)") { open(file) }
+                Button("Share \(file.name)") { store.share(file, of: message) }
+            }
+        }
+    }
+
+    private var hasCard: Bool { message.question != nil && store != nil }
     private var isMe: Bool { message.from?.isMe == true }
     private var canReact: Bool { message.canReact(in: chat) }
     /// The open thread it shows in. Nil in the chat.
@@ -119,13 +123,17 @@ struct PhoneMessage: View {
         VStack(alignment: .leading, spacing: 4) {
             if !inThread, let quoted = message.replyTo { quote(quoted) }
             if message.deleted == true { Text(Message.gone).foregroundStyle(Color(theme.secondary)) }
-            if !message.text.isEmpty { PhoneText(text: message.text, names: message.names(in: chat)).modifier(ComesIn(.words, coming)) }
-            if message.files != nil { MessageFiles(message: message).isSpot(block: nil) }
-            if let page = message.preview { MessageLink(message: message, preview: page).isSpot(block: nil) }
-            Outcome(message: message)
-            if let unseen { NotSeenYet(words: unseen) }
-            ReactionPills(chat: chat, message: message, thread: thread)
-            if !inThread, let replies = message.replies { ThreadSummary(chat: chat, replies: replies, now: now) { onOpen?() } }
+            if let store, let question = message.question {
+                QuestionCard(store: store, chat: chat, message: message, question: question) { AnyView(PhoneAnswerField(writing: $0)) }.modifier(ComesIn(.words, coming)).isSpot(block: nil)
+            } else if !message.text.isEmpty { PhoneText(text: message.text, names: message.names(in: chat)).modifier(ComesIn(.words, coming)) }
+            Group {
+                if message.files?.contains(where: { !hasCard || $0.placed != true }) == true { MessageFiles(message: message).isSpot(block: nil) }
+                if let page = message.preview { MessageLink(message: message, preview: page).isSpot(block: nil) }
+                Outcome(message: message)
+                if let unseen { NotSeenYet(words: unseen) }
+                ReactionPills(chat: chat, message: message, thread: thread)
+                if !inThread, let replies = message.replies { ThreadSummary(chat: chat, replies: replies, now: now) { onOpen?() } }
+            }.accessibilityHidden(hasCard)
         }
     }
 
@@ -153,7 +161,7 @@ struct PhoneMessage: View {
     private var spoken: String {
         var parts = [isMe ? "You" : message.from?.label ?? ""] + message.when
         if !inThread, let quoted = message.replyTo { parts += ["replying to " + (chat.replyAuthorName(for: quoted) ?? "an earlier message"), quoted.excerpt.map(MessageBlock.spoken) ?? ""] }
-        parts += [message.deleted == true ? Message.gone : MessageBlock.spoken(message.text)] + (message.files ?? []).map(spoken) + [message.preview?.spoken ?? ""]
+        parts += [message.deleted == true ? Message.gone : message.question?.introduced ?? MessageBlock.spoken(message.text)] + (message.files ?? []).filter { !hasCard || $0.placed != true }.map(spoken) + [message.preview?.spoken ?? ""]
         if message.pending == true { parts.append("Waiting to send") }
         if let failed = message.failed, !failed.isEmpty { parts.append("Not sent. \(failed)") }
         if let unseen { parts.append(unseen) }
@@ -166,6 +174,44 @@ struct PhoneMessage: View {
 private struct Says: ViewModifier {
     let words: () -> String
     func body(content: Content) -> some View { content.accessibilityLabel(words()) }
+}
+
+/// A message is one thing to VoiceOver, with all it can do. One with a card on it is that too, and then what is on the card.
+private struct SpokenRow<Actions: View>: ViewModifier {
+    let message: Message, hasCard: Bool, isPlaying: Bool, words: () -> String, heard: AccessibilityFocusState<Message.ID?>.Binding, hint: String, press: () -> Void
+    @ViewBuilder let actions: Actions
+    func body(content: Content) -> some View {
+        if hasCard {
+            content.accessibilityElement(children: .contain).overlay { said(Color.clear.accessibilityElement()).accessibilityAddTraits(.isStaticText).accessibilitySortPriority(1).allowsHitTesting(false) }
+        } else {
+            said(content.accessibilityElement(children: isPlaying ? .contain : .ignore)).accessibilityAddTraits(isPlaying ? [] : .isStaticText)
+        }
+    }
+    private func said(_ view: some View) -> some View {
+        view.modifier(Says(words: words)).accessibilityFocused(heard, equals: message.id).accessibilityAction { press() }.accessibilityHint(hint).accessibilityActions { actions }
+    }
+}
+
+/// The field on a question's card. It is the message box's, without its buttons.
+private struct PhoneAnswerField: View {
+    @Environment(\.theme) private var theme
+    let writing: AnswerWriting
+    @State private var mention: String?
+    @State private var completion: String?
+    @State private var formats = Writing()
+    @State private var box = GrowingText.Box()
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        GrowingText(text: writing.text, now: { writing.text.wrappedValue }, mention: $mention, completion: $completion, label: writing.label, takesKeyboard: writing.asks > 0, theme: theme, writing: formats, box: box,
+                    onSend: writing.send, onPaste: { _, _ in false }, onFocus: { _ in }, onLink: { _ in }, onCancel: writing.cancel)
+            .overlay(alignment: .topLeading) {
+                if writing.text.wrappedValue.isEmpty, !formats.inBlock { Text(writing.label).font(.message).foregroundStyle(Color(theme.secondary)).padding(.top, GrowingText.inset).allowsHitTesting(false).accessibilityHidden(true) }
+            }
+            .padding(.horizontal, 12)
+            .background(Color(theme.page), in: shape).overlay { shape.strokeBorder(Color(theme.outline)).allowsHitTesting(false) }
+            .onChange(of: writing.asks) { box.view?.becomeFirstResponder() }
+    }
 }
 
 /// One message on its own, to take a part of it.

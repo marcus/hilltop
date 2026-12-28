@@ -1,0 +1,510 @@
+import SwiftUI
+
+/// A question in place of a message's words: what is asked, the choices, what others said, and room for your own words.
+struct QuestionCard: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.motion) private var motion
+    @Environment(\.inThread) private var thread
+    @Environment(\.opensDown) private var opensDown
+    let store: ChatStore, chat: Chat, message: Message, question: Question
+    /// The field to answer in. An iPhone has its own.
+    let field: (AnswerWriting) -> AnyView
+    /// Goes up when you ask for the field, which then takes the keyboard.
+    @State private var asks = 0
+
+    #if os(macOS)
+    static let inset: CGFloat = 14, gap: CGFloat = 10, target: CGFloat = 28
+    #else
+    static let inset: CGFloat = 14, gap: CGFloat = 12, target: CGFloat = 44
+    #endif
+
+    var body: some View {
+        let names = message.names(in: chat), can = message.canAnswer(in: chat), draft = store.keep.answering[message.id], marks = store.marks(on: message)
+        let writes = can && (draft?.text != nil || question.options.isEmpty && question.mine == nil)
+        VStack(alignment: .leading, spacing: Self.gap) {
+            Group {
+                Words(text: question.title, names: names).font(theme.type.heading)
+                if let body = question.body, !body.isEmpty { QuestionBody(store: store, message: message, parts: QuestionPart.parts(of: body), names: names) }
+            }.accessibilityHidden(true)
+            if !question.options.isEmpty {
+                Choices(store: store, chat: chat, message: message, question: question, marks: marks, can: can, names: names) { store.choose($0, on: message, in: thread) }
+            }
+            if !question.spoken.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(question.spoken) { AnswerWords(store: store, chat: chat, message: message, answer: $0, names: names) }
+                }
+            }
+            if writes {
+                field(AnswerWriting(text: Binding { store.keep.answering[message.id]?.text ?? "" } set: { store.write($0, on: message) }, label: question.options.isEmpty ? "Your answer" : question.mine?.choices == nil ? "Answer in words" : "Your note",
+                                    asks: asks, send: send, cancel: cancel))
+            }
+            foot(can: can, writes: writes, drafted: draft?.text != nil)
+        }
+        .padding(Self.inset).frame(maxWidth: Metrics.measure, alignment: .leading)
+        .background(Color(theme.code), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .environment(\.landing, nil)
+        .animation(motion.quick, value: marks).animation(motion.quick, value: question)
+        .padding(.top, 2)
+    }
+
+    private func send() { store.sendAnswer(to: message, in: thread) }
+    private func cancel() { store.stopWriting(on: message) }
+    /// The card grows down from where it is.
+    private func write() {
+        let open = { store.write(on: message) }
+        if let opensDown { opensDown.make(open) } else { open() }
+        asks += 1
+    }
+
+    // MARK: The foot
+
+    private func foot(can: Bool, writes: Bool, drafted: Bool) -> some View {
+        let words = ZStack(alignment: .topLeading) {
+            // While it waits for you, its room stays. An answer that comes in then moves nothing you are about to press.
+            if question.waiting == true { FootWords(text: untouched.foot).hidden().accessibilityHidden(true) }
+            FootWords(text: question.foot).modifier(Whose(text: question.whoAnswered))
+        }
+        return FootRow {
+            VStack(alignment: .leading, spacing: 2) {
+                words
+                if question.pending == true, chat.isActive, !message.isOnItsWay { StillWaits() }
+            }
+            if can { controls(writes: writes, drafted: drafted) }
+        }
+    }
+    /// As it was before anyone answered.
+    private var untouched: Question { var q = question; q.answered = 0; q.answers = nil; return q }
+
+    private func controls(writes: Bool, drafted: Bool) -> some View {
+        let ready = store.hasAnswer(to: message), nothing = store.response(to: message).isNothing
+        return HStack(spacing: 14) {
+            if writes, drafted, !question.options.isEmpty || question.mine != nil { link("Cancel", cancel) }
+            else if !writes { link(question.mine == nil || question.mine?.pass == true ? "Answer in Words" : question.mine?.words.isEmpty == false ? (question.options.isEmpty ? "Change Answer" : "Change Note") : "Add a Note", write) }
+            if writes || question.takesSeveral && (question.mine == nil || ready) {
+                Button(ready && nothing ? "Take Back" : "Answer", action: send).buttonStyle(ActionButton(height: Self.target == 44 ? 36 : 28)).disabled(!ready)
+            }
+        }
+        .lineLimit(1).fixedSize().frame(minHeight: Self.target)
+    }
+    private func link(_ title: String, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) { Text(title).font(theme.type.button).foregroundStyle(Color(theme.accent)).frame(minHeight: Self.target).contentShape(Rectangle()) }.buttonStyle(.plain)
+    }
+}
+
+/// What the field on a card goes by.
+struct AnswerWriting {
+    let text: Binding<String>, label: String
+    /// Another number takes the keyboard. Zero leaves it where it is.
+    let asks: Int
+    let send: () -> Void, cancel: () -> Void
+}
+
+/// Words, with the names in them in full ink.
+private struct FootWords: View {
+    @Environment(\.theme) private var theme
+    let text: String
+    var body: some View { Words(text: text, names: [], strong: Color(theme.ink)).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)) }
+}
+private struct Whose: ViewModifier {
+    let text: String?
+    @ViewBuilder func body(content: Content) -> some View { if let text { content.help(text).accessibilityHint(text) } else { content } }
+}
+
+/// The words, with what you can do beside them, or under them where that is too narrow.
+private struct FootRow<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View {
+        #if os(macOS)
+        ViewThatFits(in: .horizontal) {
+            Sides(least: 170) { content }
+            VStack(alignment: .leading, spacing: 4) { content }
+        }
+        #else
+        VStack(alignment: .leading, spacing: 0) { content }
+        #endif
+    }
+}
+/// The first takes what the second leaves of the line.
+private struct Sides: Layout {
+    let least: CGFloat
+    private static let gap: CGFloat = 16
+    private func sizes(_ width: CGFloat?, _ subviews: Subviews) -> [CGSize] {
+        guard let first = subviews.first else { return [] }
+        let end = subviews.count > 1 ? subviews[1].sizeThatFits(.unspecified) : .zero, taken = end.width > 0 ? end.width + Self.gap : 0
+        return [first.sizeThatFits(ProposedViewSize(width: max((width ?? least + taken) - taken, 0), height: nil)), end]
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let all = sizes(proposal.width, subviews), end = all.last?.width ?? 0
+        return CGSize(width: proposal.width ?? least + (end > 0 ? end + Self.gap : 0), height: all.map(\.height).max() ?? 0)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let all = sizes(bounds.width, subviews)
+        for (i, view) in subviews.enumerated() where i < all.count {
+            view.place(at: CGPoint(x: i == 0 ? bounds.minX : bounds.maxX - all[i].width, y: bounds.minY + (bounds.height - all[i].height) / 2), proposal: ProposedViewSize(all[i]))
+        }
+    }
+}
+
+/// With a connection an answer has gone in a moment.
+private struct StillWaits: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.offscreen) private var offscreen
+    @State private var slow = false
+    var body: some View {
+        ZStack { if slow || offscreen { Text("Waiting to send").font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)).transition(.opacity) } }
+            .task { try? await Task.sleep(for: .milliseconds(600)); if !Task.isCancelled { slow = true } }
+    }
+}
+
+// MARK: The words, and the pictures among them
+
+/// What a question says, in the order it is written: words, and the files that stand between them.
+enum QuestionPart: Equatable {
+    struct Placed: Equatable { let file: Attachment.ID, words: String }
+    case words(String), files([Placed])
+
+    /// Pictures on lines of their own stand together there, with their words under them. One within a sentence leaves its words in it and follows the paragraph.
+    static func parts(of body: String) -> [QuestionPart] {
+        var out: [QuestionPart] = [], lines: [String] = [], after: [Placed] = [], fence: String?
+        func put(_ files: [Placed]) {
+            guard !files.isEmpty else { return }
+            if case .files(let some)? = out.last { out[out.count - 1] = .files(some + files) } else { out.append(.files(files)) }
+        }
+        func flush() {
+            let words = lines.joined(separator: "\n").trimmingCharacters(in: .newlines)
+            if !words.isEmpty { if case .words(let some)? = out.last { out[out.count - 1] = .words(some + "\n\n" + words) } else { out.append(.words(words)) } }
+            put(after); lines = []; after = []
+        }
+        for line in body.components(separatedBy: "\n") {
+            if let open = fence {
+                lines.append(line)
+                let marks = line.trimmingCharacters(in: .whitespaces)
+                if marks.hasPrefix(open), marks.allSatisfy({ $0 == "`" }) { fence = nil }
+            } else if let open = RichText.fence(line) { fence = open; lines.append(line)
+            } else if line.trimmingCharacters(in: .whitespaces).isEmpty { flush()
+            } else {
+                var files: [Placed] = [], rest = ""
+                var at = line.startIndex
+                for found in line.matches(of: #/!\[([^\]]*)\]\(file:([^)\s]+)\)/#) {
+                    rest += line[at..<found.range.lowerBound]; at = found.range.upperBound
+                    files.append(Placed(file: String(found.2), words: String(found.1)))
+                }
+                guard !files.isEmpty else { lines.append(line); continue }
+                if (rest + line[at...]).allSatisfy(\.isWhitespace) { flush(); put(files); continue }
+                lines.append(line.replacing(#/!\[([^\]]*)\]\(file:[^)\s]+\)/#) { String($0.1) })
+                after += files.map { Placed(file: $0.file, words: "") }
+            }
+        }
+        flush()
+        return out
+    }
+}
+
+private struct QuestionBody: View {
+    @Environment(\.theme) private var theme
+    let store: ChatStore, message: Message, parts: [QuestionPart], names: [String]
+    var body: some View {
+        VStack(alignment: .leading, spacing: QuestionCard.gap) {
+            ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+                switch part {
+                case .words(let words): MessageText(text: words, names: names)
+                case .files(let placed):
+                    let all = placed.compactMap { one in message.files?.first { $0.id == one.file }.map { (file: $0, words: one.words) } }
+                    let pictures = all.filter { $0.file.isPicture }, rows = all.filter { !$0.file.isPicture }
+                    if pictures.count == 1 { picture(pictures[0], alone: true) }
+                    else if !pictures.isEmpty {
+                        Columns(least: 110) { ForEach(Array(pictures.enumerated()), id: \.offset) { _, one in picture(one, alone: false, shape: pictures[0].file.shape) } }
+                    }
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, one in FileRow(store: store, file: one.file, message: message) }
+                }
+            }
+        }
+    }
+    private func picture(_ one: (file: Attachment, words: String), alone: Bool, shape: CGSize? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Group {
+                if alone { MosaicLayout(shapes: [one.file.shape]) { PictureTile(store: store, file: one.file, message: message) } }
+                else { PictureTile(store: store, file: one.file, message: message).aspectRatio(PictureTile.ratio(shape ?? one.file.shape), contentMode: .fit) }
+            }
+            if !one.words.isEmpty { Words(text: one.words, names: names).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)) }
+        }
+    }
+}
+
+/// Columns of one width, at most three. Without a width to go by it says how wide it has to be.
+struct Columns: Layout {
+    let least: CGFloat
+    var gap: CGFloat = 10
+
+    private func count(_ n: Int) -> Int { n == 4 ? 2 : min(max(n, 1), 3) }
+    private func frames(_ width: CGFloat, _ subviews: Subviews) -> [CGRect] {
+        let n = count(subviews.count), each = max((width - gap * CGFloat(n - 1)) / CGFloat(n), 1)
+        var out: [CGRect] = [], y: CGFloat = 0
+        for start in stride(from: 0, to: subviews.count, by: n) {
+            let row = subviews[start..<min(start + n, subviews.count)], height = row.map { $0.sizeThatFits(ProposedViewSize(width: each, height: nil)).height }.max() ?? 0
+            for i in row.indices { out.append(CGRect(x: CGFloat(i - start) * (each + gap), y: y, width: each, height: height)) }
+            y += height + gap
+        }
+        return out
+    }
+    private func width(_ proposal: ProposedViewSize, _ n: Int) -> CGFloat {
+        let needs = CGFloat(count(n)) * (least + gap) - gap
+        return proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? needs
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = width(proposal, subviews.count)
+        return CGSize(width: width, height: frames(width, subviews).last?.maxY ?? 0)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, frame) in zip(subviews, frames(bounds.width, subviews)) { view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size)) }
+    }
+}
+
+// MARK: The choices
+
+private struct Choices: View {
+    @Environment(\.theme) private var theme
+    let store: ChatStore, chat: Chat, message: Message, question: Question, marks: [Int], can: Bool, names: [String]
+    let choose: (Int) -> Void
+
+    #if os(macOS)
+    private var scale: CGFloat { theme.type.scale }
+    private static let between: CGFloat = 6, tile: CGFloat = 140
+    #else
+    @ScaledMetric private var scale: CGFloat = 1
+    private static let between: CGFloat = 8, tile: CGFloat = 180
+    #endif
+
+    var body: some View {
+        let files = question.options.map { one in one.file.flatMap { id in message.files?.first { $0.id == id } } }
+        if let shape = files.lazy.compactMap({ $0?.isPicture == true ? $0?.shape : nil }).first {
+            // Side by side, or else under each other with a small picture. In very large text that leaves no room for the words, so they go under it.
+            ViewThatFits(in: .horizontal) {
+                if question.options.count > 1 { Columns(least: Self.tile * scale) { all(files, .tile, shape) } }
+                rows(files, .row, shape).frame(idealWidth: 170 + 90 * scale, maxWidth: .infinity)
+                rows(files, .large, shape)
+            }
+        } else { rows(files, .plain, nil) }
+    }
+    private func rows(_ files: [Attachment?], _ form: ChoiceView.Form, _ shape: CGSize?) -> some View { VStack(spacing: Self.between) { all(files, form, shape) } }
+    private func all(_ files: [Attachment?], _ form: ChoiceView.Form, _ shape: CGSize?) -> some View {
+        ForEach(question.options.indices, id: \.self) { i in
+            ChoiceView(store: store, chat: chat, message: message, question: question, at: i, file: files[i], form: form, shape: shape, isOn: marks.contains(i), can: can, names: names) { choose(i) }
+        }
+    }
+}
+
+/// One choice. Pressing its picture looks closer, and pressing anywhere else on it answers.
+private struct ChoiceView: View {
+    enum Form { case plain, tile, row, large }
+    @Environment(\.theme) private var theme
+    @Environment(\.inThread) private var thread
+    @State private var hovering = false
+    let store: ChatStore, chat: Chat, message: Message, question: Question, at: Int, file: Attachment?, form: Form, shape: CGSize?, isOn: Bool, can: Bool, names: [String]
+    let choose: () -> Void
+
+    #if os(macOS)
+    private static let icon: CGFloat = 20, small: CGFloat = 88, inset: CGFloat = 12
+    #else
+    private static let icon: CGFloat = 24, small: CGFloat = 92, inset: CGFloat = 12
+    #endif
+    private var choice: Question.Choice { question.options[at] }
+    /// How a closed question ended here. Nil while it is open.
+    private var went: Bool? { question.closed.map { $0.choices?.contains(at) == true } }
+    private var steppedBack: Bool { went == false }
+    private var isPicture: Bool { file?.isPicture == true }
+
+    var body: some View {
+        let outline = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        content
+            .frame(maxWidth: .infinity, maxHeight: form == .tile ? .infinity : nil, alignment: .topLeading)
+            .background { outline.fill(Color(theme.page)).opacity(steppedBack ? 0 : 1) }
+            .overlay { if hovering, can, !isOn { outline.fill(Color(theme.ink).opacity(0.03)).allowsHitTesting(false) } }
+            .overlay {
+                Group {
+                    if went == true { outline.strokeBorder(Color(theme.ink), lineWidth: 1.5) } else if isOn, went == nil { outline.strokeBorder(Color(theme.accent), lineWidth: 2) } else if went == nil { outline.strokeBorder(Color(theme.divider)) }
+                }.allowsHitTesting(false)
+            }
+            .contentShape(outline)
+            .modifier(Pressed(can: can, act: choose))
+            .onHover { hovering = $0 }
+            #if os(iOS)
+            .modifier(HoldsNames(chat: chat, choice: choice, isOn: isOn, can: can, choose: choose))
+            #endif
+            .accessibilityElement(children: .ignore).accessibilityLabel(spoken)
+            .accessibilityAddTraits(can ? .isButton : .isStaticText).accessibilityAddTraits(isOn && went == nil || went == true ? .isSelected : [])
+            .accessibilityAction { if can { choose() } }
+            .accessibilityActions { if isPicture { Button("Show Picture", action: look) } else if let file { Button("Open \(file.name)") { Task { await store.files.open(file, of: message) } } } }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch form {
+        case .tile, .large:
+            VStack(alignment: .leading, spacing: 0) {
+                if isPicture || form == .tile { picture.aspectRatio(PictureTile.ratio(shape ?? .zero), contentMode: .fit).clipShape(UnevenRoundedRectangle(topLeadingRadius: 10, topTrailingRadius: 10, style: .continuous)) }
+                HStack(alignment: .top, spacing: 8) {
+                    if question.takesSeveral, went == nil { mark }
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .top, spacing: 8) { name; who }.frame(minHeight: Self.icon)
+                        about
+                    }
+                }.padding(Self.inset)
+            }
+        case .row:
+            HStack(spacing: 12) {
+                if question.takesSeveral { mark }
+                picture.frame(width: Self.small, height: (Self.small / PictureTile.ratio(shape ?? .zero)).rounded()).clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) { name; about }; who
+            }.padding(8).padding(.trailing, Self.inset - 8).frame(minHeight: QuestionCard.target)
+        case .plain:
+            HStack(spacing: 12) { mark; VStack(alignment: .leading, spacing: 2) { name; about }; who }.padding(.horizontal, Self.inset).padding(.vertical, 10).frame(minHeight: QuestionCard.target)
+        }
+    }
+
+    /// Its place is there for a choice without one too, so that they line up.
+    @ViewBuilder private var picture: some View {
+        if let file, isPicture { PictureTile(store: store, file: file, message: message, corner: 0, among: true).opacity(steppedBack ? 0.45 : 1) } else { Color(theme.code) }
+    }
+    private func look() { if let file { store.view(file, of: message, in: thread, among: true) } }
+
+    private var mark: some View {
+        let symbol: String? = went != nil ? (went == true ? "checkmark" : nil) : (question.takesSeveral ? isOn ? "checkmark.square.fill" : "square" : isOn ? "largecircle.fill.circle" : "circle")
+        return Image(systemName: symbol ?? "circle").font(theme.type.toolSymbol).foregroundStyle(Color(went == true ? theme.ink : isOn ? theme.accent : theme.outline)).opacity(symbol == nil ? 0 : 1).frame(minWidth: 18)
+    }
+
+    private var name: some View {
+        // Where there is no other mark, the check goes with the name.
+        Words(text: choice.text, names: names, ends: went == true && form != .plain ? Text("\u{00A0}\(Image(systemName: "checkmark"))") : nil)
+            .font(theme.type.name).foregroundStyle(Color(steppedBack ? theme.secondary : isOn && went == nil ? theme.accent : theme.ink))
+            .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+    }
+    @ViewBuilder private var about: some View {
+        Group {
+            if choice.isSuggested { Text("\(message.from?.isMe == true ? "You suggest" : "\(message.from?.name ?? "They") suggests") this") }
+            if let about = choice.about, !about.isEmpty { Words(text: about, names: names) }
+        }.font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+        if let file, !isPicture { FileRow(store: store, file: file, message: message).padding(.top, 4) }
+    }
+
+    /// Their icons. There is room for them from the start, so the words stay where they are when one comes.
+    private var who: some View {
+        let all = choice.who, shown = Array(all.prefix(all.count > 3 ? 2 : 3)), step = Self.icon * 0.72, room = went == nil ? min(max(question.asked, all.count, 1), 3) : min(all.count, 3)
+        return HStack(spacing: step - Self.icon) {
+            ForEach(shown, id: \.id) { MemberIcon(author: $0, in: chat, size: Self.icon) }
+            if all.count > shown.count {
+                Text("+\(all.count - shown.count)").font(theme.type.detail.weight(.medium)).monospacedDigit().foregroundStyle(Color(theme.secondary)).fixedSize().padding(.leading, Self.icon - step + 3)
+            }
+        }
+        .fixedSize().frame(width: room == 0 ? 0 : Self.icon + step * CGFloat(room - 1), height: room == 0 ? 0 : Self.icon, alignment: .trailing)
+        .help(all.names)
+    }
+
+    private var spoken: String {
+        let by = choice.who
+        return [MessageBlock.spoken(choice.text), choice.isSuggested ? "suggested" : nil, choice.about.map(MessageBlock.spoken), isPicture ? "with a picture" : file?.name,
+                by.isEmpty ? nil : "chosen by \(by.names)", went == true ? "this is what was decided" : nil].compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+extension [Author] {
+    /// “You, Robin and Finch (Robin’s agent)”
+    var names: String { map { $0.isMe ? "You" : $0.label }.formatted(.list(type: .and)) }
+}
+
+/// A press anywhere on it that isn't on something of its own, such as a picture or a link. With the keyboard, space and Return do the same.
+private struct Pressed: ViewModifier {
+    @Environment(\.theme) private var theme
+    let can: Bool, act: () -> Void
+    @ViewBuilder func body(content: Content) -> some View {
+        if can {
+            #if os(macOS)
+            content.onTapGesture(perform: act).focusable(interactions: .activate).onKeyPress(keys: [.space, .return]) { _ in act(); return .handled }
+            #else
+            content.onTapGesture(perform: act).sensoryFeedback(.selection, trigger: false)
+            #endif
+        } else { content }
+    }
+}
+
+#if os(iOS)
+/// Who chose it, while you hold it.
+private struct HoldsNames: ViewModifier {
+    let chat: Chat, choice: Question.Choice, isOn: Bool, can: Bool, choose: () -> Void
+    @ViewBuilder func body(content: Content) -> some View {
+        if choice.who.isEmpty { content } else {
+            content.contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .contextMenu {
+                    if can { Button(isOn ? "Take Back" : "Choose", systemImage: isOn ? "arrow.uturn.backward" : "checkmark", action: choose) } else { Text(choice.who.names) }
+                } preview: { WhoIsOn(chat: chat, title: choice.name, by: choice.who) }
+        }
+    }
+}
+#endif
+
+// MARK: Answers in words
+
+/// What someone answered in words. A long one shows its beginning.
+private struct AnswerWords: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.opensDown) private var opensDown
+    let store: ChatStore, chat: Chat, message: Message, answer: Question.Answer, names: [String]
+    #if os(macOS)
+    private static let icon: CGFloat = 20
+    #else
+    private static let icon: CGFloat = 24
+    #endif
+    static let long = 420, lines = 4
+
+    /// Its first paragraphs, or nil when it isn't long. Code folds by itself.
+    static func beginning(of words: String) -> String? {
+        let all = words.components(separatedBy: "\n")
+        guard words.count > long || all.count > lines * 2 else { return nil }
+        var out: [String] = [], count = 0
+        for line in all {
+            if !out.isEmpty, count >= 160 || out.count >= lines || RichText.fence(line) != nil { break }
+            out.append(line); count += line.count
+        }
+        return out.joined(separator: "\n")
+    }
+
+    var body: some View {
+        let key = "answer/\(message.id)/\(answer.id)/\(answer.at)", start = store.unfolded.contains(key) ? nil : Self.beginning(of: answer.words)
+        HStack(alignment: .top, spacing: 8) {
+            MemberIcon(author: answer.from, in: chat, size: Self.icon).help(answer.from.isMe ? "You" : answer.from.label).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                if let start {
+                    MessageText(text: start, names: names).lineLimit(Self.lines)
+                    Button("Show All") { let open = { _ = store.unfolded.insert(key) }; if let opensDown { opensDown.make(open) } else { open() } }
+                        .buttonStyle(.plain).font(theme.type.button).foregroundStyle(Color(theme.accent)).frame(minHeight: QuestionCard.target).contentShape(Rectangle())
+                } else { MessageText(text: answer.words, names: names) }
+            }
+            .accessibilityElement(children: start == nil ? .ignore : .contain)
+            .accessibilityLabel("\(answer.from.isMe ? "You" : answer.from.label): \(MessageBlock.spoken(start ?? answer.words))")
+        }
+    }
+}
+
+#if os(macOS)
+/// Return sends the words, and Esc leaves them.
+struct AnswerField: View {
+    @Environment(\.theme) private var theme
+    let store: ChatStore, writing: AnswerWriting
+    @State private var height: CGFloat = 36
+    @State private var mention: String?
+    @State private var completion: String?
+    @State private var formats = Writing()
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        ComposerText(text: writing.text, now: { writing.text.wrappedValue }, height: $height, label: writing.label, theme: theme, writing: formats, mention: $mention, completion: $completion,
+                     focusToken: writing.asks == 0 ? nil : AnyHashable(writing.asks), onSend: writing.send, onMenuKey: { _ in false }, onCancel: writing.cancel,
+                     onFocus: { if $0 { store.formatting = formats } else if store.formatting === formats { store.formatting = nil } })
+            .frame(height: height)
+            .overlay(alignment: .topLeading) {
+                if writing.text.wrappedValue.isEmpty { Text(writing.label).font(theme.type.message).foregroundStyle(Color(theme.secondary)).padding(.top, 11).allowsHitTesting(false).accessibilityHidden(true) }
+            }
+            .padding(.horizontal, 12)
+            .background(Color(theme.page), in: shape).overlay { shape.strokeBorder(Color(theme.outline)).allowsHitTesting(false) }
+    }
+}
+#endif
