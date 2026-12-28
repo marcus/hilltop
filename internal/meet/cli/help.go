@@ -83,7 +83,6 @@ chat doesn't need one.
   account delete               Delete the account for good.
   account invitations on|off   Whether people can invite you by username.
   invite CHAT --username NAME  Invite someone who has an account here too.
-  lookup USERNAME              Whether someone can be invited by that name.
   invitations                  Who invited you. Answer with accept ID, or
                                ignore ID, which tells them nothing.
   sign-in --from-json          Sign in and merge the chats already here.
@@ -555,12 +554,6 @@ open. To an unlisted one, people come with add.
 With --username, ask someone who has an account on the same server instead.
 They see who is asking and for which chat, and choose. You need an account too.`,
 	},
-	"lookup": {
-		help: `Usage: PROG lookup USERNAME [--json]
-
-Say whether someone can be invited by this username. The answer is the same when
-nobody has it and when they aren't open to invitations.`,
-	},
 	"invitations": {
 		help: `Usage: PROG invitations [--local] [--json]
 
@@ -675,6 +668,7 @@ Show whether this profile is signed in to an account.`,
 		help: `Usage: PROG account create [--username NAME] [--device NAME] [--kind KIND] [--server URL] [--from-json]
 
 Create an account on your server and attach your existing chats on that server.
+People who know its username can invite you. account invitations off stops that.
 Passwords are read from standard input (never from arguments):
   --from-json  Read {"username":"…","password":"…","server":"…","device_name":"…","device_kind":"…"}.`,
 	},

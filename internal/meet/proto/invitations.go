@@ -15,11 +15,10 @@ const (
 	ErrAlreadyIn = "already_in" // they have a seat in this chat
 )
 
-// FindUser asks for the key to seal an invitation to. With Chat, it also asks
-// whether they are in it already.
+// FindUser asks for the key to seal an invitation to Chat to.
 type FindUser struct {
 	Username string `json:"username"`
-	Chat     string `json:"chat,omitempty"`
+	Chat     string `json:"chat"`
 }
 
 type FoundUser struct {
@@ -59,6 +58,10 @@ type WaitingInvitation struct {
 	At       int64  `json:"at"`
 	Expires  int64  `json:"expires"`
 }
+
+// RestoredInvitations is how far Rev jumps in a restore, so that it is past
+// whatever a device saw since the snapshot, and the device knows why.
+const RestoredInvitations = 1_000_000
 
 // InvitationsResponse is all an account's devices show about invitations. Rev
 // goes up whenever any of it changes.

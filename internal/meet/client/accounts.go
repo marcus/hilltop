@@ -93,11 +93,12 @@ type AccountView struct {
 	VaultVer         int64  `json:"vault_ver,omitempty"`
 	DevicesRev       int64  `json:"devices_rev,omitempty"`
 	PendingRotations int    `json:"pending_rotations,omitempty"`
-	// OpenToInvitations is whether others can invite this account by username.
+	// OpenToInvitations is whether others can invite this account by username,
+	// and left out on a server that doesn't know invitations.
 	// AskInvitations is true until its person has chosen, for an account made
 	// before that could be done.
-	OpenToInvitations bool `json:"open_to_invitations,omitempty"`
-	AskInvitations    bool `json:"ask_invitations,omitempty"`
+	OpenToInvitations *bool `json:"open_to_invitations,omitempty"`
+	AskInvitations    bool  `json:"ask_invitations,omitempty"`
 }
 
 // CreateAccountOptions configures account creation on a home server.
@@ -107,6 +108,7 @@ type CreateAccountOptions struct {
 	Server     string
 	DeviceName string
 	DeviceKind string
+	ForAgent   bool                 // an agent makes it, so nobody can invite it by username
 	KDF        *cryptokit.KDFParams // optional override (tests); nil uses cryptokit.DefaultKDF
 }
 
@@ -237,7 +239,7 @@ func (acc *AccountState) view() AccountView {
 	if acc == nil || acc.AccountID == "" {
 		return AccountView{}
 	}
-	return AccountView{
+	v := AccountView{
 		SignedIn:         true,
 		AccountID:        acc.AccountID,
 		Username:         acc.Username,
@@ -248,10 +250,12 @@ func (acc *AccountState) view() AccountView {
 		VaultVer:         acc.VaultVer,
 		DevicesRev:       acc.DevicesRev,
 		PendingRotations: len(acc.PendingRotations),
-
-		OpenToInvitations: acc.OpenToInvitations,
-		AskInvitations:    acc.AskInvitations,
+		AskInvitations:   acc.AskInvitations,
 	}
+	if acc.InvitationsRev > 0 {
+		v.OpenToInvitations = &acc.OpenToInvitations
+	}
+	return v
 }
 
 func loadAccountTx(tx *sql.Tx) (*AccountState, error) {
@@ -712,9 +716,11 @@ func (c *Client) CreateAccount(ctx context.Context, opts CreateAccountOptions) (
 		return nil, err
 	}
 
-	contact, err := cryptokit.Public(proto.ContactKey(vaultKey))
-	if err != nil {
-		return nil, err
+	var contact []byte // opens it to invitations, which are for people
+	if !opts.ForAgent && !c.onlyAgents() {
+		if contact, err = cryptokit.Public(proto.ContactKey(vaultKey)); err != nil {
+			return nil, err
+		}
 	}
 
 	var auth proto.AccountAuthResponse

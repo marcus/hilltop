@@ -89,17 +89,18 @@ The note is `{"key":"<chat key>","key_number":1,"title":"…","inviter":"…","i
 
 Someone with an account can be invited by username, by someone else with an account on the same server. The inviter's client makes a link like any other, then seals `{"secret":"<the link's>","title":"…","from":"Robin"}` to the invited account's contact key and leaves it with the server. The box is an ephemeral X25519 key, HKDF-SHA256 and AES-256-GCM, bound to `hilltop/m1/invitation/<link id>`.
 
-The contact key's private half is HKDF-SHA256 of the `vault_key` with the context `hilltop/m1/contact`, so every device of an account can open the box and a new password changes nothing. An account is open to invitations while the server has the public half. A client gives it when it makes an account. An account from an older client has none, and its person is asked once.
+The contact key's private half is HKDF-SHA256 of the `vault_key` with the context `hilltop/m1/contact`, so every device of an account can open the box and a new password changes nothing. An account is open to invitations while the server has the public half. A client gives it when it makes an account. An account from an older client has none, and its person is asked once. One that an agent makes has none either. Invitations are between people, so the client refuses them where no person is.
 
 - **What the server learns.** Which account asked which other one for which chat, and when. Not the link, the title or a name.
 - **What a dishonest server could do.** It says which key belongs to a username. It could give its own, open the invitation and use the link in it, and so read that chat. It could also make up an invitation. A link sent privately has neither weakness, so it stays the stricter way in.
 - **One answer.** `no_user` means that nobody has the name or that they aren't open to invitations, and both count alike against the limit. That a name is taken can still be learned by trying to make an account with it.
-- **Ignoring** is remembered for that account and chat, and nobody there can ask again. The link stays open and the server answers as if the invitation had been left, so nobody is told. Coming in by a link forgets it.
-- **The end.** An invitation goes when its link is used, revoked or expired, with its maker's seat, device or account, and in a restore. A newer one for the same chat takes its place.
+- **Ignoring** is remembered for that account and chat, and nobody there can ask again. It holds also for one that had ended before the device heard. The link no longer opens, though its state stays `open`, and the server answers as if the invitation had been left, so nobody is told. Coming in by a link forgets it.
+- **The end.** An invitation goes when its link is used, revoked or expired, with its maker's seat, device or account, and in a restore. When a newer one for the same chat takes its place, or the account gets a seat there another way, its link is revoked, so that a device which hasn’t heard can’t take a second seat.
+- **After a restore** `rev` is a million higher. A client that had last heard that its account was closed, and now hears that it is open, closes it again. A client never opens one that way.
 
 | Request | Does |
 |---|---|
-| `POST /v1/usernames/find` `{username, chat?}` | Returns `{contact}`, the key to seal to, or `no_user`. With `chat`, `already_in` when they have a seat there. Needs a device's bearer token, and with `chat` a seat of the account in it. |
+| `POST /v1/usernames/find` `{username, chat}` | Returns `{contact}`, the key to seal to, `no_user`, or `already_in` when they have a seat there. Needs a seat of the caller's account in the chat. |
 | `POST /v1/chats/{chat}/invitations` `{id, username, box}` | Leaves an invitation. `id` is an open link of the caller's to this chat. |
 | `GET /v1/invitations` | Returns `{rev, open?, chosen?, invitations: [{id, username, box, at, expires}]}`. `username` is the inviter's by the server's record. `chosen` is missing until the account has been opened or closed. |
 | `PUT /v1/invitations` `{contact?}` | Opens the account with its public contact key, or closes it without one. Returns the same as `GET`. |

@@ -1337,7 +1337,7 @@ func Restore(dir string, snapshot io.Reader) (Report, error) {
 			// What a device saw since the snapshot may have had the same number.
 			var hasInvitations bool
 			if hasInvitations, err = hasColumn(tx, "accounts", "invitations_rev"); err == nil && hasInvitations {
-				_, err = tx.Exec(`UPDATE accounts SET invitations_rev=invitations_rev+1000000`)
+				_, err = tx.Exec(`UPDATE accounts SET invitations_rev=invitations_rev+?`, proto.RestoredInvitations)
 			}
 		}
 		if err == nil {

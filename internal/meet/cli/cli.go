@@ -928,6 +928,11 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 		if err != nil {
 			return err
 		}
+		if as != "" { // whom a person invited by username is between them
+			for i := range ls {
+				ls[i].ForUsername = ""
+			}
+		}
 		return show(ls, func() {
 			if len(ls) == 0 {
 				fmt.Fprintln(stdout, "No links.")
@@ -962,13 +967,13 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			return err
 		}
 		return whole(func(ref string) (*client.ChatView, error) { return c.Remove(ctx, ref, strings.Join(a.pos[2:], " ")) })
-	case "lookup", "invitations", "accept", "ignore":
+	case "invitations", "accept", "ignore":
 		return invitationCommand(ctx, c, a, as, stdout, show)
 	case "account":
 		if len(a.pos) > 1 && a.pos[1] == "invitations" {
 			return invitationCommand(ctx, c, a, as, stdout, show)
 		}
-		return accountCommand(ctx, c, a, stdin, stdout, show)
+		return accountCommand(ctx, c, a, as, stdin, stdout, show)
 	case "devices":
 		return devicesCommand(ctx, c, stdout, show)
 	case "sign-in":

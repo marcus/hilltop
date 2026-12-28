@@ -198,6 +198,7 @@ Know these limits:
 - Until the first app that saw a removal reconnects, the restored server does not know about it, and a removed seat that kept its credential could read and post in that chat. The removal is replayed before any later message, so nothing said after the removal is exposed. Anyone the removed person let in meanwhile goes with them. This window is the price of hourly snapshots. Shorter intervals shrink the chance, and continuous replication of the database would close it.
 - A member who left after the snapshot and whose app never runs again is shown as a member until another app that saw them leave reconnects.
 - Messages that no surviving app holds are gone.
+- An invitation that someone ignored after the snapshot is forgotten, so that group can invite them again. If they turned invitations off after it, they are open to them until one of their devices connects and turns them off again.
 - Files are not in the snapshot. Whoever opened one still has it. Anyone else is told to ask the sender for it again.
 
 [Rehearse a restore](server-backups.md#rehearse) before relying on it.

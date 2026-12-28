@@ -46,10 +46,26 @@ type SentInvitation struct {
 	State    string `json:"state"` // sent
 }
 
-// FoundUser says whether someone can be invited by this name.
-type FoundUser struct {
-	Username string `json:"username"`
-	Found    bool   `json:"found"`
+// ErrPeopleOnly refuses an agent, which has no username and invites nobody by one.
+var ErrPeopleOnly = fail("people_only", "Invitations by username are between people. An agent can make a link with `invite CHAT`.")
+
+// onlyAgents says that this profile is an agent's own: it is in a chat, and
+// nobody has said who the person here is.
+func (c *Client) onlyAgents() (yes bool) {
+	if acc := c.loadAccount(); acc != nil && acc.Name != "" || c.Profile().Name != "" {
+		return false
+	}
+	c.Store.View(func(tx *sql.Tx) error { return tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM chats)`).Scan(&yes) })
+	return
+}
+
+// invitee is the account of the person here.
+func (c *Client) invitee() (*AccountState, error) {
+	acc, err := c.requireAccount()
+	if err == nil && c.onlyAgents() {
+		err = ErrPeopleOnly
+	}
+	return acc, err
 }
 
 func invitationRefusal(err error) error {
@@ -86,24 +102,6 @@ func (c *Client) inviterAccount(ctx context.Context) (*AccountState, error) {
 	return acc, c.invites(ctx, acc.HomeServer)
 }
 
-// Lookup says whether someone can be invited by this username. That nobody has
-// it and that they aren't open to invitations is one answer.
-func (c *Client) Lookup(ctx context.Context, username string) (*FoundUser, error) {
-	username, err := normalizeAndCheckUsername(username)
-	if err != nil {
-		return nil, err
-	}
-	acc, err := c.inviterAccount(ctx)
-	if err != nil {
-		return nil, err
-	}
-	err = c.call(ctx, "POST", acc.HomeServer, "/v1/usernames/find", acc.DeviceToken, proto.FindUser{Username: username}, nil)
-	if err != nil && refusal(err) != proto.ErrNoUser {
-		return nil, invitationRefusal(err)
-	}
-	return &FoundUser{Username: username, Found: err == nil}, nil
-}
-
 // InviteUser invites someone by username, to a chat or to the group it is in.
 // It says that the invitation was sent, and nothing about what became of it.
 func (c *Client) InviteUser(ctx context.Context, ref, username, history string) (*SentInvitation, error) {
@@ -126,6 +124,9 @@ func (c *Client) InviteUser(ctx context.Context, ref, username, history string) 
 	first, err := c.ofGroup(ch)
 	if err != nil {
 		return nil, err
+	}
+	if first.Person == "" || c.onlyAgents() {
+		return nil, ErrPeopleOnly
 	}
 	acc := c.loadAccount()
 	if acc != nil && acc.HomeServer != first.Server {
@@ -222,6 +223,14 @@ func (c *Client) fetchInvitations(ctx context.Context) error {
 	if err := c.call(ctx, "GET", acc.HomeServer, "/v1/invitations", acc.DeviceToken, nil, &res); err != nil {
 		return err
 	}
+	// Restored from a time when this account was open. Its person has closed it
+	// since, so it closes again. Nothing opens one that way.
+	if closed := acc.InvitationsRev > 0 && !acc.OpenToInvitations && !acc.AskInvitations; closed && res.Open && res.Rev-acc.InvitationsRev > proto.RestoredInvitations/2 {
+		res = proto.InvitationsResponse{}
+		if err := c.call(ctx, "PUT", acc.HomeServer, "/v1/invitations", acc.DeviceToken, proto.PutInvitations{}, &res); err != nil {
+			return err
+		}
+	}
 	return c.keepInvitations(acc, res)
 }
 
@@ -244,6 +253,18 @@ func (c *Client) keepInvitations(acc *AccountState, res proto.InvitationsRespons
 		if err != nil || now == nil || now.DeviceID != acc.DeviceID {
 			return err // signed out meanwhile
 		}
+		if res.Rev <= now.InvitationsRev {
+			return nil // an answer that a newer one overtook, or nothing new
+		}
+		for _, i := range invitationsTx(tx) {
+			// Joining got no answer. The server may have let them in, and only
+			// this device can finish it.
+			var unfinished bool
+			tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM config WHERE key=?)`, "join:"+i.ID).Scan(&unfinished)
+			if unfinished && !slices.ContainsFunc(list, func(x waitingInvitation) bool { return x.ID == i.ID }) {
+				list = append(list, i)
+			}
+		}
 		now.InvitationsRev, now.OpenToInvitations, now.AskInvitations = res.Rev, res.Open, !res.Chosen
 		if err := saveAccountTx(tx, now); err != nil {
 			return err
@@ -255,7 +276,7 @@ func (c *Client) keepInvitations(acc *AccountState, res proto.InvitationsRespons
 // Invitations lists what waits for an answer. Without a connection it is what
 // this profile last heard.
 func (c *Client) Invitations(ctx context.Context) ([]InvitationView, error) {
-	if _, err := c.requireAccount(); err != nil {
+	if _, err := c.invitee(); err != nil {
 		return nil, err
 	}
 	if !c.Local {
@@ -272,7 +293,7 @@ func (c *Client) Invitations(ctx context.Context) ([]InvitationView, error) {
 
 // invitation finds one by its ID or the start of it.
 func (c *Client) invitation(ctx context.Context, id string) (*waitingInvitation, *AccountState, error) {
-	acc, err := c.requireAccount()
+	acc, err := c.invitee()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -339,7 +360,7 @@ func (c *Client) Ignore(ctx context.Context, id string) error {
 
 // OpenToInvitations says whether others can invite this account by username.
 func (c *Client) OpenToInvitations(ctx context.Context, open bool) (*AccountView, error) {
-	acc, err := c.requireAccount()
+	acc, err := c.invitee()
 	if err != nil {
 		return nil, err
 	}
@@ -363,8 +384,8 @@ func (c *Client) OpenToInvitations(ctx context.Context, open bool) (*AccountView
 
 // toldInvitations is what a listener has said about invitations so far.
 type toldInvitations struct {
-	waiting   []string
-	open, ask bool
+	waiting          []string
+	known, open, ask bool
 }
 
 // news compares what the profile knows now with what was told, and remembers it.
@@ -386,11 +407,12 @@ func (t *toldInvitations) news(c *Client) (out []Event) {
 			out = append(out, Event{Type: "invitation", Invitation: &InvitationView{ID: id, State: "gone"}})
 		}
 	}
-	if t.open != acc.OpenToInvitations || t.ask != acc.AskInvitations {
+	known := acc.InvitationsRev > 0
+	if t.known != known || t.open != acc.OpenToInvitations || t.ask != acc.AskInvitations {
 		v := acc.view()
 		out = append(out, Event{Type: "account", Account: &v})
 	}
-	*t = toldInvitations{now, acc.OpenToInvitations, acc.AskInvitations}
+	*t = toldInvitations{now, known, acc.OpenToInvitations, acc.AskInvitations}
 	return out
 }
 

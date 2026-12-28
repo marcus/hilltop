@@ -353,7 +353,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		pause time.Duration
 	}
 	retry := map[string]again{}
-	var rotRetry again
+	var rotRetry, inviteRetry again
 	// Where phones are told, and what the person has read for their other
 	// devices, go out beside everything else.
 	pushDue, pushRetry := true, again{}
@@ -415,7 +415,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		clear(emitted)
 		clear(groups)
 		invited = toldInvitations{}
-		rotRetry = again{}
+		rotRetry, inviteRetry = again{}, again{}
 		pushRetry, reading = again{}, readWatch{}
 		lastDevicesRev = 0
 		uctx, halt = context.WithCancel(ctx)
@@ -565,11 +565,15 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 						}
 					}
 					if ac.InvitationsRev > 0 && ac.InvitationsRev != acc.InvitationsRev {
-						if err := c.fetchInvitations(ctx); refusal(err) == proto.ErrDeviceRemoved {
+						err := c.fetchInvitations(ctx)
+						if refusal(err) == proto.ErrDeviceRemoved {
 							if err := wipeRemoved(m.server); err != nil {
 								return err
 							}
 							continue
+						}
+						if inviteRetry = (again{}); err != nil {
+							inviteRetry = again{time.Now().Add(time.Second), time.Second}
 						}
 					}
 					if ac.Pairing != "" {
@@ -693,6 +697,19 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 					rotRetry = again{}
 				}
 				worked = true
+			}
+			if acc := c.loadAccount(); acc != nil && inviteRetry.pause > 0 && online[acc.HomeServer] && !time.Now().Before(inviteRetry.at) {
+				if err := c.fetchInvitations(ctx); refusal(err) == proto.ErrDeviceRemoved {
+					if err := wipeRemoved(acc.HomeServer); err != nil {
+						return err
+					}
+					continue
+				} else if err != nil {
+					pause := min(inviteRetry.pause*2, 5*time.Minute)
+					inviteRetry = again{time.Now().Add(pause), pause}
+				} else {
+					inviteRetry, worked = again{}, true
+				}
 			}
 			if pushDue && !time.Now().Before(pushRetry.at) {
 				acc := c.loadAccount()

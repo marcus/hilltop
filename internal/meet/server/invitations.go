@@ -15,6 +15,10 @@ import (
 // because a link ends in many ways: used, revoked, expired, with its maker's
 // seat or device or account, with the chat, or in a restore.
 //
+// A link that was left for someone is theirs alone. It closes when a newer one
+// takes its place and when they come in another way, so that a device which
+// hasn't heard can't let them in a second time.
+//
 // An account with a contact key is open to invitations. ignored has the chats
 // that can't ask an account again, until it comes in some other way.
 const invitationSchema = `
@@ -23,9 +27,9 @@ CREATE TABLE IF NOT EXISTS ignored(account_id TEXT NOT NULL, chat TEXT NOT NULL,
 CREATE TRIGGER IF NOT EXISTS invitations_link_ended AFTER UPDATE OF state ON links WHEN NEW.state<>'open' BEGIN DELETE FROM invitations WHERE id=NEW.id; END;
 CREATE TRIGGER IF NOT EXISTS invitations_link_gone AFTER DELETE ON links BEGIN DELETE FROM invitations WHERE id=OLD.id; END;
 CREATE TRIGGER IF NOT EXISTS invitations_joined AFTER INSERT ON seats WHEN NEW.account_id<>'' BEGIN
-  DELETE FROM invitations WHERE account_id=NEW.account_id AND chat=NEW.chat; DELETE FROM ignored WHERE account_id=NEW.account_id AND chat=NEW.chat; END;
+  UPDATE links SET state='revoked', note=NULL WHERE state='open' AND id IN (SELECT id FROM invitations WHERE account_id=NEW.account_id AND chat=NEW.chat); DELETE FROM ignored WHERE account_id=NEW.account_id AND chat=NEW.chat; END;
 CREATE TRIGGER IF NOT EXISTS invitations_claimed AFTER UPDATE OF account_id ON seats WHEN NEW.account_id<>'' BEGIN
-  DELETE FROM invitations WHERE account_id=NEW.account_id AND chat=NEW.chat; DELETE FROM ignored WHERE account_id=NEW.account_id AND chat=NEW.chat; END;
+  UPDATE links SET state='revoked', note=NULL WHERE state='open' AND id IN (SELECT id FROM invitations WHERE account_id=NEW.account_id AND chat=NEW.chat); DELETE FROM ignored WHERE account_id=NEW.account_id AND chat=NEW.chat; END;
 CREATE TRIGGER IF NOT EXISTS invitations_chat_gone AFTER DELETE ON chats BEGIN DELETE FROM ignored WHERE chat=OLD.id; END;
 CREATE TRIGGER IF NOT EXISTS invitations_account_gone AFTER DELETE ON accounts BEGIN
   DELETE FROM invitations WHERE account_id=OLD.id OR from_account=OLD.id; DELETE FROM ignored WHERE account_id=OLD.id; END;
@@ -97,12 +101,7 @@ func inviter(tx *sql.Tx, chat, cred string) (seat, error) {
 
 func (d *DB) FindUser(cred string, r proto.FindUser) (res proto.FoundUser, err error) {
 	err = d.tx(func(tx *sql.Tx) (err error) {
-		if r.Chat == "" {
-			_, err = authDevice(tx, cred)
-		} else {
-			_, err = inviter(tx, r.Chat, cred)
-		}
-		if err != nil {
+		if _, err = inviter(tx, r.Chat, cred); err != nil {
 			return err
 		}
 		_, res.Contact, err = invitable(tx, r.Username, r.Chat)
@@ -137,14 +136,17 @@ func (d *DB) SendInvitation(chat, cred string, r proto.SendInvitation, now int64
 		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM ignored WHERE account_id=?1 AND chat=?2) OR EXISTS(SELECT 1 FROM invitations WHERE id=?3)`, to, chat, r.ID).Scan(&done); err != nil || done {
 			return err
 		}
-		if _, err := tx.Exec(`DELETE FROM invitations WHERE account_id=? AND chat=?`, to, chat); err != nil {
+		if _, err := tx.Exec(`UPDATE links SET state='revoked', note=NULL WHERE state='open' AND id IN (SELECT id FROM invitations WHERE account_id=? AND chat=?)`, to, chat); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE chats SET rev=rev+1 WHERE id=?`, chat); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`INSERT INTO invitations(id,account_id,from_account,chat,box,at) VALUES(?,?,?,?,?,?)`, r.ID, to, s.accountID, chat, r.Box, now); err != nil {
 			return err
 		}
 		accountID = to
-		push, err = pushTargets(tx, `SELECT '', '', p.device_id, p.token, p.environment, p.tag FROM device_push p JOIN devices d ON d.id=p.device_id
+		push, err = pushTargets(tx, `SELECT '', '', p.device_id, p.token, p.environment, p.tag, 0 FROM device_push p JOIN devices d ON d.id=p.device_id
 			WHERE p.account_id=? AND p.tag<>'' AND d.revoked_at=0`, to)
 		return err
 	})
@@ -205,8 +207,14 @@ func (d *DB) IgnoreInvitation(bearer, id string, now int64) (accountID string, e
 		}
 		touchDevice(tx, dev, now)
 		accountID = dev.accountID
-		// The link stays open. Closing it would tell whoever made it.
-		if _, err := tx.Exec(`INSERT OR IGNORE INTO ignored(account_id,chat) SELECT account_id, chat FROM invitations WHERE id=? AND account_id=?`, id, dev.accountID); err != nil {
+		// It may have ended already, and its link still says which chat it was.
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO ignored(account_id,chat) SELECT ?1, chat FROM links l WHERE id=?2
+			AND NOT EXISTS(SELECT 1 FROM seats WHERE chat=l.chat AND account_id=?1 AND state='in')`, dev.accountID, id); err != nil {
+			return err
+		}
+		// From here on no proof opens the link. It still counts as open, since
+		// closing it would tell whoever made it.
+		if _, err := tx.Exec(`UPDATE links SET proof_hash='', note=NULL WHERE id IN (SELECT id FROM invitations WHERE id=? AND account_id=?)`, id, dev.accountID); err != nil {
 			return err
 		}
 		_, err = tx.Exec(`DELETE FROM invitations WHERE id=? AND account_id=?`, id, dev.accountID)

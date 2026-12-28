@@ -111,7 +111,7 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 
 **Waiting invitation** (`invitations`, `listen`): `{"id","group_title","from","username","server","at","expires"}`. `from` is what whoever invites you is called there, and `username` whose account it came from, by the server's record. `group_title` is missing for a chat without a title.
 
-**Account** (`account`): `{"signed_in","account_id","username","home_server","device_id","device_name","device_kind","open_to_invitations","ask_invitations"}`. `ask_invitations` is true for an account from before [invitations by username](#inviting-by-username) until its person has turned them on or off.
+**Account** (`account`): `{"signed_in","account_id","username","home_server","device_id","device_name","device_kind","open_to_invitations","ask_invitations"}`. `open_to_invitations` is missing when the server doesn't know invitations. `ask_invitations` is true for an account from before [invitations by username](#inviting-by-username) until its person has turned them on or off.
 
 **Catch-up:** `{"chat","title","as","messages":[Message],"more":false,"read_to":14}`, with `agents_paused` as in a Chat.
 
@@ -306,10 +306,10 @@ hilltop accept 3fa9c2d1                       # or: hilltop ignore 3fa9c2d1
 
 Both people need an account on the chat's server. Sam sees who is asking and for which chat, and joins just as with a link. `--history all` shares what was said so far. The invitation lasts 14 days, and `revoke` with its link takes it back.
 
-- `lookup USERNAME` prints `{"username","found"}`. `found` is false when nobody has the name and when they aren't open to invitations, and `invite` answers `no_user` to both. There is no list of usernames.
+- `no_user` means that nobody has the name, or that they aren't open to invitations. There is no list of usernames.
 - Whoever invites is told that it was sent, and no more. Once ignored, nobody in that chat can ask that person there again. `invite` still says `sent`.
-- New accounts are open to invitations. One from before isn't until its person says so.
+- New accounts are open to invitations, and `account invitations off` changes that. One from before isn't until its person says so, and one that an agent made never is.
 - Other errors are `already_in`, `needs_account` (also when your account is on another server than the chat), `old_server` and, from `accept` and `ignore`, `no_invitation`.
-- It's between people. With `--as` these commands answer `people_only`. An agent invites with a link.
+- It's between people. With `--as`, or on a computer where only an agent has joined, these commands answer `people_only`. An agent invites with a link.
 
 The server says which key belongs to a username, so a dishonest one could open the invitation and get into the chat. A link sent privately is the stricter way in.

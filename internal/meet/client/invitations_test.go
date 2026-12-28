@@ -23,6 +23,8 @@ type events struct {
 	list []string
 }
 
+func isOpen(v AccountView) bool { return v.OpenToInvitations != nil && *v.OpenToInvitations }
+
 func (p *place) hears(c *Client) *events {
 	p.t.Helper()
 	e := &events{}
@@ -39,7 +41,7 @@ func (p *place) hears(c *Client) *events {
 			case ev.Invitation != nil:
 				e.list = append(e.list, ev.Invitation.From+">"+ev.Invitation.Group+ev.Invitation.State)
 			case ev.Account != nil:
-				e.list = append(e.list, fmt.Sprintf("open=%v ask=%v", ev.Account.OpenToInvitations, ev.Account.AskInvitations))
+				e.list = append(e.list, fmt.Sprintf("open=%v ask=%v", isOpen(*ev.Account), ev.Account.AskInvitations))
 			}
 			return nil
 		})
@@ -88,13 +90,10 @@ func TestInviteByUsername(t *testing.T) {
 	p := newPlace(t)
 	robin, mac, phone, chat := p.twoAccounts()
 	must(robin.Send(ctx, chat, "", "Before Sam.", ""))
-	if v := mac.Account(); !v.OpenToInvitations || v.AskInvitations {
+	if v := mac.Account(); !isOpen(v) || v.AskInvitations {
 		t.Fatalf("a new account: %+v", v)
 	}
 	onMac, onPhone := p.hears(mac), p.hears(phone)
-	if v := must(robin.Lookup(ctx, " Sam ")); v.Username != "sam" || !v.Found {
-		t.Fatalf("looking for Sam: %+v", v)
-	}
 	p.sent(robin, chat, "sam")
 	p.sent(robin, chat, "sam") // again, which is the same invitation
 	onMac.are(t, "Robin>Tiny Kart")
@@ -167,7 +166,7 @@ func TestOneAnswerForNobodyAndClosed(t *testing.T) {
 	p := newPlace(t)
 	robin, mac, phone, chat := p.twoAccounts()
 	onPhone := p.hears(phone)
-	if v := must(mac.OpenToInvitations(ctx, false)); v.OpenToInvitations || v.AskInvitations {
+	if v := must(mac.OpenToInvitations(ctx, false)); isOpen(*v) || v.AskInvitations {
 		t.Fatalf("closed: %+v", v)
 	}
 	onPhone.are(t, "open=false ask=false")
@@ -185,27 +184,24 @@ func TestOneAnswerForNobodyAndClosed(t *testing.T) {
 			t.Errorf("%s: closed %q, nobody %q", path, closed, nobody)
 		}
 	}
-	if v := must(robin.Lookup(ctx, "sam")); v.Found {
-		t.Error("a closed account was found")
-	}
 	if _, err := robin.InviteUser(ctx, chat, "sam", ""); code(err) != "no_user" || len(must(robin.Links(chat))) != 1 {
 		t.Errorf("inviting: %v, links %+v", err, must(robin.Links(chat)))
 	}
 	must(phone.OpenToInvitations(ctx, true))
-	if v := must(robin.Lookup(ctx, "sam")); !v.Found {
-		t.Error("an account that opened again wasn't found")
+	if _, err := robin.InviteUser(ctx, chat, "sam", ""); code(err) != "already_in" {
+		t.Errorf("an account that opened again: %v", err)
 	}
 	// Every answer counts alike, and then there is only one.
 	for range server.UsernamesPerHour {
-		robin.Lookup(ctx, "samuel")
+		robin.InviteUser(ctx, chat, "samuel", "")
 	}
 	for _, name := range []string{"sam", "samuel"} {
-		if _, err := robin.Lookup(ctx, name); code(err) != proto.ErrLimited {
+		if _, err := robin.InviteUser(ctx, chat, name, ""); code(err) != proto.ErrLimited {
 			t.Errorf("past the limit, %s: %v", name, err)
 		}
 	}
-	if !must(phone.Lookup(ctx, "robin")).Found {
-		t.Error("someone else's limit counted for Sam")
+	if _, err := phone.InviteUser(ctx, chat, "robin", ""); code(err) != "already_in" {
+		t.Errorf("someone else's limit counted for Sam: %v", err)
 	}
 }
 
@@ -216,9 +212,6 @@ func TestInvitationNeedsAccountsHere(t *testing.T) {
 	theirs := must(kit.Start(ctx, "Sprites", "", "", "")).ID
 	if _, err := kit.InviteUser(ctx, theirs, "sam", ""); code(err) != "needs_account" {
 		t.Errorf("without an account: %v", err)
-	}
-	if _, err := kit.Lookup(ctx, "sam"); code(err) != "needs_account" {
-		t.Errorf("looking without an account: %v", err)
 	}
 	far := must(robin.Join(ctx, away.invite(func() *Client { kit.UseServer(away.url); return kit }(), must(kit.Start(ctx, "Far", "", "", "")).ID, "now"), "", "", "")).ID
 	if _, err := robin.InviteUser(ctx, far, "sam", ""); code(err) != "needs_account" || !strings.Contains(err.Error(), "another server") {
@@ -375,9 +368,6 @@ func TestInvitationsOnAnOldServer(t *testing.T) {
 	}
 	if _, err := robin.InviteUser(ctx, chat, "sam", ""); code(err) != "old_server" {
 		t.Errorf("inviting: %v", err)
-	}
-	if _, err := robin.Lookup(ctx, "sam"); code(err) != "old_server" {
-		t.Errorf("looking: %v", err)
 	}
 	if _, err := mac.OpenToInvitations(ctx, true); code(err) != "old_server" {
 		t.Errorf("opening: %v", err)
