@@ -49,7 +49,7 @@ extension ChatStore {
     }
     /// Whom a search found in a chat, if it wasn't the title.
     func who(in chat: Chat) -> String? {
-        guard isSearching, let who = chat.matches(query), !who.isEmpty else { return nil }
+        guard isSearching, let who = matches(chat, query), !who.isEmpty else { return nil }
         return who.map { $0.isMe ? "You" : $0.name }.joined(separator: ", ")
     }
     func movePick(_ by: Int) {
@@ -101,11 +101,15 @@ extension ChatStore {
     }
 }
 
-extension Chat {
-    /// Nil when nothing matches. Otherwise who does, or nobody when it is the title.
-    func matches(_ query: String) -> [Member]? {
-        if title.localizedStandardContains(query) { return [] }
-        let who = members.filter { $0.name.localizedStandardContains(query) }
+extension ChatStore {
+    /// Nil when nothing matches. Otherwise who does, or nobody when it is the title or the group.
+    func matches(_ chat: Chat, _ query: String) -> [Member]? {
+        if chat.title.localizedStandardContains(query) { return [] }
+        let group = group(of: chat)
+        if group?.title.localizedStandardContains(query) == true { return [] }
+        // Much the same people are in every open chat of a group. Its first one is enough to find them by.
+        if group != nil, chat.listed == true, chat.id != group?.general { return nil }
+        let who = chat.members.filter { $0.name.localizedStandardContains(query) }
         return who.isEmpty ? nil : who
     }
 }

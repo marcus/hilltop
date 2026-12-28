@@ -20,6 +20,20 @@ public final class ChatStore {
 
     public private(set) var phase = Phase.loading
     public private(set) var chats: [Chat] = [] { didSet { edits += 1; hideReplyingOnTime() } }
+    /// In the order you came to be in them.
+    public internal(set) var groups: [ChatGroup] = []
+    /// An open chat you look inside without being in it. It goes when you go somewhere else.
+    public internal(set) var looking: Chat?
+    /// The open chats of a group, as they were when you last asked.
+    var openChats: [ChatGroup.ID: [OpenChat]] = [:]
+    /// The group whose open chats you're looking through.
+    public var browsingIn: ChatGroup.ID?
+    /// The group you're starting a chat in, or the chat that becomes one.
+    public var startingIn: String?
+    /// A group's page over the list, on an iPhone.
+    public var groupPage: ChatGroup.ID?
+    /// Chat Info shows the page of the chat's group.
+    public var showsGroup = false
     // These four are kept by chat, and by `place` for a thread.
     public private(set) var messages: [String: [Message]] = [:]
     public private(set) var hasEarlier: [String: Bool] = [:]
@@ -105,9 +119,9 @@ public final class ChatStore {
     public var browsing = false
     /// Naming a new chat.
     public var starting = false { didSet { if !starting { looked() } } }
-    public private(set) var isStarting = false
+    public internal(set) var isStarting = false
     /// One panel at a time, so this closes a thread.
-    public var showsInfo = false { didSet { if showsInfo { if !oldValue { sharedPage = nil }; if let id = selection, keep.threads[id] != nil { keep.threads[id] = nil }; refreshLinks(); refreshAttention(); refreshShared() } } }
+    public var showsInfo = false { didSet { if showsInfo { if !oldValue { sharedPage = nil; showsGroup = false }; if let id = selection, keep.threads[id] != nil { keep.threads[id] = nil }; refreshLinks(); refreshAttention(); refreshShared() } } }
     /// What was shared in each chat, once its Chat Info has been open.
     var shared: [Chat.ID: SharedList] = [:]
     @ObservationIgnored var readingShared: Set<Chat.ID> = []
@@ -221,13 +235,13 @@ public final class ChatStore {
         files.tidying = FileShelf.tidy(room, keeping: Set(keep.files.values.joined().map(\.id)))
     }
 
-    public var selected: Chat? { chats.first { $0.id == selection } }
+    public var selected: Chat? { chat(selection) }
     public var unreadTotal: Int { chats.filter(\.isActive).reduce(0) { $0 + max($1.unread, $1.markedUnread == true ? 1 : 0) } }
     public var isOffline: Bool { !offlineServers.isEmpty }
     var visibleChats: [Chat] {
-        if keep.sidebarCollapsed { return chats }
         let q = query
-        return q.isEmpty ? chats : chats.filter { $0.matches(q) != nil }
+        if q.isEmpty || keep.sidebarCollapsed { return lines.compactMap(\.chat) }
+        return chats.filter { matches($0, q) != nil }
     }
     /// A single-device newcomer can also reach their existing account from the welcome screen.
     public var isNew: Bool { phase == .ready && chats.isEmpty }
@@ -276,7 +290,7 @@ public final class ChatStore {
             // You can start or join while the list is on its way. An answer from before that would lose the new chat.
             var before: Int, list: [Chat]
             repeat { before = edits; list = try await source.chats() } while edits != before
-            chats = sorted(list)
+            take((try? await source.groups()) ?? groups, list)
             for chat in chats where !chat.isUnread { notifier?.clear(chat.id) }
             if let acc = try? await source.account() {
                 account = acc
@@ -317,7 +331,11 @@ public final class ChatStore {
         case .reacted(let m):
             if m.id == reactingTo { reactingTo = nil }
             replace(m)
+        case .group(let group):
+            update(group)
         case .changed(let chat):
+            // It goes under its heading in one step.
+            if let id = chat.group, group(id) == nil { await refreshGroups() }
             update(chat)
             if !chat.isActive { sendAnswers(to: chat.id) }
             if chat.id == selection {
@@ -326,6 +344,9 @@ public final class ChatStore {
             } else { drop(chat.id) }
         case .wake(let id, let wake):
             guard shouldNotify(id) else { return }
+            var wake = wake
+            // “General” alone could be any of them.
+            if let chat = chat(id), let group = group(of: chat) { wake.title = chat.isDirect ? chat.title : "\(chat.title), \(group.title)" }
             if let notice = Notice(id, wake) { notifier?.show(notice) }
         case .connection(let server, let online):
             if online { offlineServers.remove(server); files.tryAgain() } else { offlineServers.insert(server) }
@@ -355,7 +376,8 @@ public final class ChatStore {
         files.tidying = FileShelf.tidy(room, keeping: [])
         search = ""
         offlineServers = []
-        chats = []
+        chats = []; groups = []; looking = nil; openChats = [:]
+        browsingIn = nil; startingIn = nil; groupPage = nil; showsGroup = false
         messages = [:]
         hasEarlier = [:]; hasLater = [:]; landing = nil
         newFrom = [:]
@@ -397,7 +419,7 @@ public final class ChatStore {
         keep.nameDrafts = [:]
         keep.name = ""
         keep.myName = nil
-        keep.newTitle = ""
+        keep.newTitle = ""; keep.newChats = [:]; keep.folded = []; keep.lastGroup = nil
         phase = .ready
         saveNow()
     }
@@ -406,6 +428,12 @@ public final class ChatStore {
     private func sorted(_ list: [Chat]) -> [Chat] {
         list.filter(\.isPinned).sorted { ($0.pinnedAt ?? 0, $0.id) < ($1.pinnedAt ?? 0, $1.id) }
             + list.filter { !$0.isPinned }.sorted { ($0.lastAt ?? 0, $0.id) > ($1.lastAt ?? 0, $1.id) }
+    }
+
+    /// All of both, as the command has them.
+    func take(_ groups: [ChatGroup], _ list: [Chat]) {
+        self.groups = groups; chats = sorted(list)
+        if let id = looking?.id, chats.contains(where: { $0.id == id }) { looking = nil }
     }
 
     /// An answer and an event can pass each other. The older one would bring back a chat you just left.
@@ -423,11 +451,12 @@ public final class ChatStore {
     }
     func refreshProfile() async { if let fresh = try? await source.profile() { meet(fresh) } }
 
-    private func update(_ chat: Chat) {
+    func update(_ chat: Chat) {
         if isOlder(chat) { return }
         if !chat.isUnread { notifier?.clear(chat.id) }
         // Your own name or icon changed, perhaps from a command line.
         if let me = chat.me, let was = chats.first(where: { $0.id == chat.id })?.me, (me.name, me.icon) != (was.name, was.icon) { Task { await refreshProfile() } }
+        if looking?.id == chat.id { looking = nil }
         chats = sorted(chats.filter { $0.id != chat.id } + [chat])
         // The first chat can come from a command line while the window is still greeting you.
         if selection == nil, !restsOnList { selection = chat.id }
@@ -558,6 +587,11 @@ public final class ChatStore {
         }.map(\.element)
     }
 
+    /// An open chat you're not in isn't on this device.
+    private func said(_ id: Chat.ID, _ thread: Message.ID?, before: Int64?, _ limit: Int) async throws -> [Message] {
+        looking?.id == id ? try await source.inside(id, thread: thread, before: before, limit: limit) : try await source.messages(id, thread: thread, before: before, limit: limit)
+    }
+
     /// Fetches what is on screen. Overlapping requests for one chat or thread become one more afterwards.
     func reload(_ place: String) async {
         guard !reloading.contains(place) else { reloadAgain.insert(place); return }
@@ -567,7 +601,7 @@ public final class ChatStore {
             reloadAgain.remove(place)
             do {
                 if hasLater[place] == true { try await reloadPart(place); continue }
-                let fresh = try await source.messages(id, thread: thread, before: nil, limit: Self.page)
+                let fresh = try await said(id, thread, before: nil, Self.page)
                 // A thread's first message leads, however many replies there are between it and the newest.
                 let lead = thread == nil ? [] : Array(fresh.prefix(1)), page = fresh.dropFirst(lead.count), first = page.compactMap(\.pos).min() ?? 0
                 let since = fresh.count >= Self.page && !returning.contains(place) ? try await sinceReading(place, page, first) : nil
@@ -620,7 +654,7 @@ public final class ChatStore {
     func loadEarlier(_ place: String, _ limit: Int = page) async {
         let (id, thread) = Self.parts(place), lead = thread == nil ? 0 : 1
         guard let first = messages[place]?.dropFirst(lead).first(where: { $0.pos != nil })?.pos,
-              let page = try? await source.messages(id, thread: thread, before: first, limit: limit),
+              let page = try? await said(id, thread, before: first, limit),
               !Task.isCancelled, id == selection, let now = messages[place],
               // You may have gone to another part of the chat meanwhile.
               now.dropFirst(lead).first(where: { $0.pos != nil })?.pos == first else { return }
@@ -714,9 +748,10 @@ public final class ChatStore {
         going?.cancel()
         if let late = selection.flatMap({ files.untold.removeValue(forKey: $0) }) { problem = late.why; problemThread = late.thread }
         arrival = nil; lastDelivery = nil
+        if let id = looking?.id, id != selection { looking = nil; drop(id) }
         guard let id = selection else { if restsOnList { keep.selection = nil }; return }
-        starting = false
-        keep.selection = id
+        starting = false; showsGroup = false
+        keep.selection = id; if let group = selected?.group { keep.lastGroup = group }
         if let chat = selected, let me = chat.me, chat.unread > 0 { newFrom[id] = me.readTo } else { newFrom[id] = nil }
         if thread != nil { showsInfo = false; enter(again: true) } else if showsInfo { refreshLinks(); refreshAttention(); refreshShared() }
         if messages[id] == nil || newFrom[id] != nil { Task { await reload(id) } } else { markRead() }
@@ -869,6 +904,12 @@ public final class ChatStore {
 
     /// Sends what is written in the chat, or in one of its threads.
     public func send(in thread: Message.ID? = nil) async {
+        // Writing in an open chat joins it.
+        if let looking, selection == looking.id {
+            let place = Self.place(looking.id, thread)
+            guard !(keep.drafts[place] ?? "").allSatisfy(\.isWhitespace) || !waiting(in: place).isEmpty else { return }
+            guard await joinOpen() else { problemThread = thread; return }
+        }
         guard let chat = selected, chat.isActive else { return }
         guard let me = chat.me else {
             problem = "Your name isn’t set in this chat yet. Add your name in Settings and try again."
@@ -1025,10 +1066,10 @@ public final class ChatStore {
         profile.name = name
     }
 
-    private func enter(_ chat: Chat) {
+    func enter(_ chat: Chat) {
         update(chat)
         if !profile.name.isEmpty { keep.name = profile.name }
-        joining = nil; starting = false; browsing = false; search = ""; removalNotice = nil; arrivalMode = nil
+        joining = nil; starting = false; startingIn = nil; browsingIn = nil; browsing = false; search = ""; removalNotice = nil; arrivalMode = nil
         selection = chat.id
     }
 
@@ -1114,6 +1155,18 @@ public final class ChatStore {
     public func leave(_ id: Chat.ID? = nil) async {
         guard let id = id ?? selection, let chat = chats.first(where: { $0.id == id }), chat.isActive else { return }
         if id == selection { showsInfo = false }
+        // An open chat you leave is one you can look inside and join again, so there is nothing left to delete.
+        if chat.listed == true, let group = group(of: chat) {
+            problem = nil
+            do {
+                _ = try await source.leave(chat.id)
+                try await source.forget(chat.id)
+                if selection == id { looking = OpenChat(id: id, title: chat.title, members: chat.others.map { Author(seat: $0.seat, agent: $0.agent, name: $0.name, label: $0.label, icon: $0.icon) }, lastAt: chat.lastAt).chat(in: group) }
+                chats.removeAll { $0.id == id }; newFrom[id] = nil
+                if selection == id { await reload(id) }
+            } catch { problem = ChatProblem.of(error).message }
+            return
+        }
         await change { try await self.source.leave(chat.id) }
     }
     public func remove(_ member: Member) async {
@@ -1129,17 +1182,24 @@ public final class ChatStore {
         guard let id = id ?? selection, let chat = chats.first(where: { $0.id == id }), !chat.isActive else { return }
         do {
             try await source.forget(chat.id)
-            chats.removeAll { $0.id == chat.id }; drop(chat.id)
-            for place in keep.drafts.keys where Self.parts(place).chat == chat.id { keep.drafts[place] = nil; keep.alsoToChat.remove(place) }
-            for place in keep.files.keys where Self.parts(place).chat == chat.id { drop(waiting(in: place)); keep.files[place] = nil }
-            keep.threads[chat.id] = nil; keep.replies[chat.id] = nil; keep.nameDrafts[chat.id] = nil
-            // You may have gone to another chat meanwhile.
-            if selection == chat.id {
-                selection = restsOnList ? nil : chats.first?.id
-                tookPlace = true
-                Task { try? await Task.sleep(for: .milliseconds(700)); tookPlace = false }
-            }
+            removeChats([chat.id])
         } catch { problem = ChatProblem.of(error).message }
+    }
+    /// They're gone, with everything kept for them.
+    func removeChats(_ gone: [Chat.ID]) {
+        chats.removeAll { gone.contains($0.id) }
+        for id in gone {
+            drop(id)
+            for place in keep.drafts.keys where Self.parts(place).chat == id { keep.drafts[place] = nil; keep.alsoToChat.remove(place) }
+            for place in keep.files.keys where Self.parts(place).chat == id { drop(waiting(in: place)); keep.files[place] = nil }
+            keep.threads[id] = nil; keep.replies[id] = nil; keep.nameDrafts[id] = nil; keep.newChats[id] = nil
+        }
+        // You may have gone to another chat meanwhile.
+        if let id = selection, gone.contains(id) {
+            selection = restsOnList ? nil : chats.first?.id
+            tookPlace = true
+            Task { try? await Task.sleep(for: .milliseconds(700)); tookPlace = false }
+        }
     }
 
     private func change(_ act: () async throws -> Chat) async {
@@ -1148,31 +1208,32 @@ public final class ChatStore {
     }
 
     /// Makes a link. Nothing is made until someone asks to copy or share one.
-    public func makeLink(sharingEverything: Bool) async -> InviteLink? {
-        guard let chat = selected else { return nil }
+    public func makeLink(sharingEverything: Bool, in place: String? = nil) async -> InviteLink? {
+        guard let place = place ?? selection else { return nil }
         problem = nil
         do {
-            let link = try await source.invite(to: chat.id, sharingEverything: sharingEverything)
-            refreshLinks()
+            let link = try await source.invite(to: place, sharingEverything: sharingEverything)
+            refreshLinks(for: place)
             return link
         } catch { problem = ChatProblem.of(error).message; return nil }
     }
-    public func agentPrompt() async -> String? {
-        guard let chat = selected else { return nil }
+    public func agentPrompt(for chat: Chat.ID? = nil) async -> String? {
+        guard let chat = chat ?? selection else { return nil }
         problem = nil
         do {
-            let text = try await source.agentPrompt(for: chat.id)
+            let text = try await source.agentPrompt(for: chat)
             refreshLinks()
             return text
         } catch { problem = ChatProblem.of(error).message; return nil }
     }
-    public func revoke(_ link: InviteLink) async {
-        guard let chat = selected else { return }
-        do { try await source.revoke(link.id, in: chat.id); links[chat.id]?.removeAll { $0.id == link.id } } catch { problem = ChatProblem.of(error).message }
-        refreshLinks()
+    public func revoke(_ link: InviteLink, in place: String? = nil) async {
+        guard let place = place ?? selection else { return }
+        do { try await source.revoke(link.id, in: place); links[place]?.removeAll { $0.id == link.id } } catch { problem = ChatProblem.of(error).message }
+        refreshLinks(for: place)
     }
-    private func refreshLinks(for chat: Chat.ID? = nil) {
-        guard let id = chat ?? selection, chats.first(where: { $0.id == id })?.isActive == true else { return }
+    /// Of a chat, or of a whole group.
+    func refreshLinks(for place: String? = nil) {
+        guard let id = place ?? selection, chat(id)?.isActive == true || group(id)?.isActive == true else { return }
         Task { if let all = try? await source.links(in: id) { links[id] = all.filter { $0.state == "open" } } }
     }
 

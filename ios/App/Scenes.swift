@@ -31,6 +31,8 @@ enum Scenes {
         case "duplicate-names": source = Sample.duplicateNames()
         case "grouping-info": source = groupingInfo()
         case "full-list": source = SampleSource(name: "Sam", chats: [Sample.kart] + (0..<4).flatMap { n in Sample.others.map { var c = $0; c.id += "-\(n)"; return c } })
+        case let scene where scene.hasPrefix("groups-many"): source = Sample.manyGroups()
+        case let scene where scene.hasPrefix("groups"): source = Sample.groups()
         case "failed": source = SampleSource(shut: ChatProblem(code: "failed", message: "Your chats couldn’t be opened."))
         default: source = Sample.source(fresh: ["empty", "tweet", "moving-first", "moving-meet"].contains(scene))
         }

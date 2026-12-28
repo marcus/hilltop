@@ -1,0 +1,160 @@
+import Foundation
+
+extension SampleSource {
+    private func groupIndex(_ id: ChatGroup.ID) throws -> Int {
+        guard let i = circles.firstIndex(where: { $0.id == id }) else { throw ChatProblem(code: "no_chat", message: "There is no group by that name.") }
+        return i
+    }
+    private func changed(group i: Int) -> ChatGroup { emit(.group(circles[i])); return circles[i] }
+    /// Someone of the group, as they come into one of its chats.
+    private func fresh(_ member: Member, readTo: Int64 = 0) -> Member { var m = member; m.readTo = readTo; m.replying = nil; return m }
+
+    public func groups() -> [ChatGroup] { circles }
+    public func start(_ title: String, in place: String, groupTitle: String, with people: [Member], open: Bool) throws -> Chat {
+        try check()
+        if let i = list.firstIndex(where: { $0.id == place }), list[i].group == nil {
+            let group = ChatGroup(id: id("g"), title: groupTitle.isEmpty ? list[i].title : groupTitle, state: "active", members: list[i].members.map { fresh($0) }, general: place)
+            circles.append(group)
+            list[i].group = group.id; list[i].listed = true; list[i].title = "General"; list[i].automaticTitle = nil
+            emit(.group(group)); _ = changed(i)
+        }
+        let group = circles[try groupIndex(list.first { $0.id == place }?.group ?? place)], me = group.members.first(where: \.isMe)!
+        let isDirect = title.isEmpty && people.count == 1
+        if isDirect, let there = list.first(where: { $0.group == group.id && $0.isDirect && $0.isActive && $0.members.contains { $0.seat == people[0].seat } }) { return there }
+        let name = title.isEmpty ? people.map(\.name).formatted(.list(type: .and)) : title
+        var chat = Chat(id: id("c"), title: name, automaticTitle: title.isEmpty ? true : nil, state: "active", members: ([me] + people).map { fresh($0) }, unread: 0, pending: 0, head: 0, lastAt: now().milliseconds)
+        chat.group = group.id; chat.listed = open ? true : nil; chat.direct = isDirect ? true : nil
+        list.append(chat)
+        let i = list.count - 1
+        _ = post(i, kind: "joined", from: nil, text: "\(me.name) started the chat")
+        if open, let general = list.firstIndex(where: { $0.id == group.general }) {
+            _ = post(general, kind: "opened", from: nil, text: "\(me.name) started \(name)", opened: .init(chat: chat.id, title: name)); _ = changed(general)
+        }
+        return changed(i)
+    }
+    public func openChats(in group: ChatGroup.ID) throws -> [OpenChat] {
+        try check()
+        return (list + elsewhere).filter { $0.group == group && $0.listed == true }.map { chat in
+            OpenChat(id: chat.id, title: chat.title, members: chat.members.map { Author(seat: $0.seat, agent: $0.agent, name: $0.name, label: $0.label, icon: $0.icon, mine: $0.mine) },
+                     count: chat.members.count, lastAt: chat.lastAt, joined: list.contains { $0.id == chat.id } ? true : nil)
+        }
+    }
+    public func inside(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, limit: Int) throws -> [Message] { try check(); return try messages(chat, thread: thread, before: before, limit: limit) }
+    public func enter(_ chat: Chat.ID) throws -> Chat {
+        try check()
+        guard let e = elsewhere.firstIndex(where: { $0.id == chat }) else { return list[try index(chat)] }
+        var here = elsewhere.remove(at: e)
+        let me = circles[try groupIndex(here.group!)].members.first(where: \.isMe)!
+        here.state = "active"; here.note = nil
+        here.members.removeAll(where: \.isMe); here.members.append(fresh(me, readTo: here.head))
+        list.append(here)
+        _ = post(list.count - 1, kind: "joined", from: nil, text: "\(me.name) joined")
+        return try read(chat, to: nil)
+    }
+    public func add(_ people: [Member], to chat: Chat.ID, sharingEverything: Bool) throws -> Chat {
+        try check()
+        let i = try index(chat), me = list[i].me!
+        for person in people where !list[i].members.contains(where: { $0.id == person.id }) {
+            list[i].members.append(fresh(person)); _ = post(i, kind: "added", from: nil, text: "\(me.name) added \(person.name)")
+        }
+        list[i].direct = nil
+        return changed(i)
+    }
+
+    public func rename(group: ChatGroup.ID, to title: String) throws -> ChatGroup { let i = try groupIndex(group); circles[i].title = title; return changed(group: i) }
+    public func pin(group: ChatGroup.ID, _ on: Bool) throws -> ChatGroup { let i = try groupIndex(group); circles[i].pinnedAt = on ? now().milliseconds : nil; return changed(group: i) }
+    public func setIcon(_ icon: String, inGroup group: ChatGroup.ID) throws -> ChatGroup {
+        let i = try groupIndex(group)
+        for k in circles[i].members.indices where circles[i].members[k].isMe { circles[i].members[k].icon = icon }
+        for c in list.indices where list[c].group == group {
+            for k in list[c].members.indices where list[c].members[k].isMe { list[c].members[k].icon = icon }
+            _ = changed(c)
+        }
+        return changed(group: i)
+    }
+    public func leave(group: ChatGroup.ID) throws -> ChatGroup {
+        let i = try groupIndex(group)
+        circles[i].state = "left"; circles[i].note = "You left this group."
+        for c in list.indices where list[c].group == group { list[c].state = "left"; list[c].note = circles[i].note; _ = changed(c) }
+        return changed(group: i)
+    }
+    public func remove(seat: String, fromGroup group: ChatGroup.ID) throws -> ChatGroup {
+        let i = try groupIndex(group)
+        circles[i].members.removeAll { $0.seat == seat }
+        for c in list.indices where list[c].group == group { list[c].members.removeAll { $0.seat == seat }; _ = changed(c) }
+        return changed(group: i)
+    }
+    public func forget(group: ChatGroup.ID) throws { circles.remove(at: try groupIndex(group)); list.removeAll { $0.group == group }; elsewhere.removeAll { $0.group == group } }
+}
+
+extension Sample {
+    private typealias Said = (who: String, text: String, at: Date)
+
+    private static let kartPeople = joined([("Sam", nil), ("Wren", "Sam"), ("Robin", nil), ("Finch", "Robin"), ("Lee", nil), ("Kit", nil)])
+    private static let robotPeople = joined([("Juniper", nil), ("Pip", "Juniper"), ("Sam", nil)])
+    static let kartGroup = ChatGroup(id: "g-kart", title: "Tiny Kart", state: "active", members: kartPeople, general: "kart")
+    static let robotGroup = ChatGroup(id: "g-robot", title: "Robot Club", state: "active", members: robotPeople, general: "robot")
+
+    /// A chat in a group, and what was said in it. Everyone in the group is in it when it names nobody.
+    private static func chat(_ id: Chat.ID, _ title: String, in group: ChatGroup, _ names: [String] = [], open: Bool = true, direct: Bool = false, unread: Int = 0, said: [Said]) -> (Chat, [Message]) {
+        let talk = said.enumerated().map { i, s in
+            Message(id: "\(id)-\(i)", chat: id, pos: Int64(i + 1), at: s.at.milliseconds, kind: "message", from: author(s.who, group.members), text: s.text)
+        }
+        var chat = Chat(id: id, title: title, automaticTitle: direct ? true : nil, state: "active", members: group.members.filter { names.isEmpty || names.contains($0.name) },
+                        last: talk.last, unread: unread, pending: 0, head: Int64(talk.count), lastAt: talk.last?.at)
+        for k in chat.members.indices { chat.members[k].readTo = chat.head - Int64(unread) }
+        chat.group = group.id; chat.listed = open ? true : nil; chat.direct = direct ? true : nil
+        return (chat, talk)
+    }
+
+    /// Tiny Kart with five chats and a direct one, a small second group, and two chats by themselves.
+    public static func groups() -> SampleSource {
+        let started = Message(id: "k9", chat: "kart", pos: 9, at: at(9, 49).milliseconds, kind: "opened", text: "Lee started Trailer", opened: .init(chat: "trailer", title: "Trailer"))
+        let talk = kartTalk.map { said in
+            var m = said
+            m.from = m.from.map { author($0.name == "Juniper" ? "Kit" : $0.name, kartPeople) }
+            return m
+        } + [started]
+        var general = Chat(id: "kart", title: "General", state: "active", members: kartPeople, last: talk.last(where: \.isTalk), unread: 0, pending: 0, head: 9, lastAt: started.at)
+        general.group = kartGroup.id; general.listed = true
+        for k in general.members.indices { general.members[k].readTo = 9 }
+        let mine = [
+            chat("sound", "Sound", in: kartGroup, ["Sam", "Robin", "Lee"], unread: 2, said: [
+                ("Sam", "The engine loop is in. It still clicks at the end.", at(9, 5)), ("Robin", "I can hear it too. It’s the last 20 milliseconds.", at(9, 31)),
+                ("Robin", "Fixed, and the skid is softer now.", at(9, 40))]),
+            chat("tracks", "Track ideas", in: kartGroup, ["Sam", "Lee", "Kit"], open: false, said: [
+                ("Lee", "What about a track that runs through the windmill?", at(16, 2, daysAgo: 1)), ("Sam", "Yes, and the sails are the shortcut.", at(16, 10, daysAgo: 1))]),
+            chat("friday", "Friday build", in: kartGroup, said: [
+                ("Robin", "Build 48 goes out on Friday at noon.", at(11, 0, daysAgo: 1)), ("Finch", "Everything on the list is done except the menu.", at(11, 4, daysAgo: 1))]),
+            chat("menu", "Menu screens", in: kartGroup, ["Sam", "Wren", "Kit"], said: [("Kit", "The start screen has the new lettering.", at(15, 20, daysAgo: 2))]),
+            chat("robin", "Robin", in: kartGroup, ["Sam", "Robin"], open: false, direct: true, unread: 1, said: [
+                ("Sam", "Are you coming on Saturday?", at(8, 30)), ("Robin", "Yes! I’ll bring the controllers.", at(9, 44))]),
+            chat("robot", "General", in: robotGroup, said: [("Juniper", "The new motors came in today.", at(18, 40, daysAgo: 1))]),
+            chat("arm", "Robot arm", in: robotGroup, said: [("Pip", "Two fingers hold a cup, and three hold an egg.", at(13, 15, daysAgo: 3))]),
+        ]
+        let away = [
+            chat("trailer", "Trailer", in: kartGroup, ["Lee", "Kit"], said: [
+                ("Lee", "Thirty seconds, no more. I’d open on the last corner.", at(9, 49)), ("Kit", "Then the title comes in as the kart lands.", at(9, 50))]),
+            chat("music", "Music", in: kartGroup, ["Robin", "Finch"], said: [
+                ("Robin", "A banjo for the farm track?", at(10, 0, daysAgo: 4)), ("Finch", "I found three loops we may use. All of them are 120 beats a minute.", at(10, 2, daysAgo: 4))]),
+        ]
+        let loose = Array(others.prefix(2))
+        return SampleSource(name: "Sam", chats: [general] + mine.map(\.0) + loose,
+                                  messages: Dictionary(uniqueKeysWithValues: [("kart", talk)] + (mine + away).map { ($0.0.id, $0.1) } + loose.map { ($0.id, [$0.last!]) }),
+                                  groups: [kartGroup, robotGroup], elsewhere: away.map(\.0), now: { now })
+    }
+
+    /// Five groups of eight chats, and three by themselves.
+    public static func manyGroups() -> SampleSource {
+        let names = ["Tiny Kart", "Robot Club", "Allotment", "Tuesday climbing and the summer trip to the mountains", "Family"]
+        let titles = ["General", "Sound", "Track ideas", "Friday build", "Menu screens", "Photos", "Shopping for the big weekend away together"]
+        let groups = names.enumerated().map { g, name in ChatGroup(id: "g\(g)", title: name, state: "active", members: kartPeople, general: "g\(g)-0") }
+        let all = groups.enumerated().flatMap { g, group in
+            titles.enumerated().map { n, title in
+                chat("g\(g)-\(n)", title, in: group, n == 2 ? ["Sam", "Lee", "Kit"] : [], open: n != 2, unread: [1, 9, 17, 24].contains(g * 7 + n) ? 1 : 0,
+                     said: [("Lee", "See you on Friday.", at(9, 1)), ("Robin", "I’ll have it ready by then.", at(9, 30 - n, daysAgo: g))])
+            } + [chat("g\(g)-robin", "Robin", in: group, ["Sam", "Robin"], open: false, direct: true, said: [("Robin", "See you there.", at(8, 10, daysAgo: g))])]
+        } + others.prefix(3).map { ($0, [$0.last!]) }
+        return SampleSource(name: "Sam", chats: all.map(\.0), messages: Dictionary(uniqueKeysWithValues: all.map { ($0.0.id, $0.1) }), groups: groups, now: { now })
+    }
+}

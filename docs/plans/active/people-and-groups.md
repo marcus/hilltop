@@ -57,6 +57,18 @@ Nothing changes on the server.
 - **Removing someone.** The longest-standing member of the group can, as in a chat today. There are no roles.
 - **An older app** keeps working in the chat that became General, and doesn't show the others.
 
+### The list
+
+Three versions were drawn in the real apps, light and dark, with two groups and with five groups of eight chats.
+
+- **Two icons and the last thing said, for every chat, as in Messages.** The same few people are in every chat of a group, so the same icons stood in a column and told you nothing. Two groups filled an iPhone.
+- **One line for each chat, with the icon of whoever spoke last.** Shorter, but the icons looked like people to write to, and changed all the time.
+- **One line for each chat, as in Slack.** Chosen. A small # for an open chat, a lock for an unlisted one, and an icon only where it is a person. It has the calm of a Things sidebar. Icons mean people again, and a chat by itself still looks as it does today.
+
+What it gives up is the last thing said, for chats in a group. A heavier name and a dot say that there is something. A chat you pin moves to the top and has its two lines back.
+
+Groups come before chats without one, so a chat that becomes a group stays about where it was. Inside a group, General is first, then the others by name, then direct chats. Nothing in a group moves when someone writes.
+
 ### How it works
 
 - **A group is kept the way a chat is**, with its own seats, cards, links, key and log, and no messages. Most of the server and client code for that exists.

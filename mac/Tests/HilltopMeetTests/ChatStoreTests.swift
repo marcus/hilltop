@@ -456,4 +456,16 @@ private actor SlowList: ChatSource {
     func startPasswordReset(identifier: String, server: String) async throws { try await real.startPasswordReset(identifier: identifier, server: server) }
     func finishPasswordReset(identifier: String, code: String, newPassword: String, server: String, deviceName: String, deviceKind: String) async throws -> SignInResult { try await real.finishPasswordReset(identifier: identifier, code: code, newPassword: newPassword, server: server, deviceName: deviceName, deviceKind: deviceKind) }
     nonisolated func events() -> AsyncStream<ChatEvent> { real.events() }
+    func groups() async throws -> [ChatGroup] { await real.groups() }
+    func start(_ title: String, in place: String, groupTitle: String, with people: [Member], open: Bool) async throws -> Chat { try await real.start(title, in: place, groupTitle: groupTitle, with: people, open: open) }
+    func openChats(in group: ChatGroup.ID) async throws -> [OpenChat] { try await real.openChats(in: group) }
+    func inside(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, limit: Int) async throws -> [Message] { try await real.inside(chat, thread: thread, before: before, limit: limit) }
+    func enter(_ chat: Chat.ID) async throws -> Chat { try await real.enter(chat) }
+    func add(_ people: [Member], to chat: Chat.ID, sharingEverything: Bool) async throws -> Chat { try await real.add(people, to: chat, sharingEverything: sharingEverything) }
+    func rename(group: ChatGroup.ID, to title: String) async throws -> ChatGroup { try await real.rename(group: group, to: title) }
+    func pin(group: ChatGroup.ID, _ on: Bool) async throws -> ChatGroup { try await real.pin(group: group, on) }
+    func setIcon(_ icon: String, inGroup group: ChatGroup.ID) async throws -> ChatGroup { try await real.setIcon(icon, inGroup: group) }
+    func leave(group: ChatGroup.ID) async throws -> ChatGroup { try await real.leave(group: group) }
+    func remove(seat: String, fromGroup group: ChatGroup.ID) async throws -> ChatGroup { try await real.remove(seat: seat, fromGroup: group) }
+    func forget(group: ChatGroup.ID) async throws { try await real.forget(group: group) }
 }

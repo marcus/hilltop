@@ -4,6 +4,9 @@ import Foundation
 public actor SampleSource: ShareSource {
     public var me: Profile
     var list: [Chat]
+    var circles: [ChatGroup]
+    /// Open chats of a group that you're not in.
+    var elsewhere: [Chat]
     var talk: [Chat.ID: [Message]]
     var open: [Chat.ID: [InviteLink]] = [:]
     var invitations: [String: Invitation] = [:]
@@ -11,13 +14,13 @@ public actor SampleSource: ShareSource {
     var failure: ChatProblem?
     private var listeners: [UUID: AsyncStream<ChatEvent>.Continuation] = [:]
     private var next = 1000
-    private let now: @Sendable () -> Date
+    let now: @Sendable () -> Date
 
     /// Why the chats can't be opened at all.
     private let shut: ChatProblem?
 
-    public init(name: String = "", chats: [Chat] = [], messages: [Chat.ID: [Message]] = [:], shut: ChatProblem? = nil, files: [Attachment.ID: URL] = [:], stalled: [Attachment.ID] = [], now: @escaping @Sendable () -> Date = { Date() }) {
-        self.shut = shut; self.now = now; shelf = files; never = Set(stalled); me = Profile(name: name, server: "https://chat.example.org"); list = chats; talk = messages
+    public init(name: String = "", chats: [Chat] = [], messages: [Chat.ID: [Message]] = [:], groups: [ChatGroup] = [], elsewhere: [Chat] = [], shut: ChatProblem? = nil, files: [Attachment.ID: URL] = [:], stalled: [Attachment.ID] = [], now: @escaping @Sendable () -> Date = { Date() }) {
+        self.shut = shut; self.now = now; shelf = files; never = Set(stalled); me = Profile(name: name, server: "https://chat.example.org"); list = chats; talk = messages; circles = groups; self.elsewhere = elsewhere
         for m in messages.values.joined() { threadRead[m.threadID] = max(threadRead[m.threadID] ?? 0, m.pos ?? 0) }
     }
     /// How far each thread has been read.
@@ -64,20 +67,20 @@ public actor SampleSource: ShareSource {
         emit(.wake(chat, Wake(title: list[i].title, reason: "message", messages: [talk[chat]!.last!])))
     }
 
-    private func id(_ prefix: String) -> String { next += 1; return "\(prefix)\(next)" }
-    private func index(_ chat: Chat.ID) throws -> Int {
+    func id(_ prefix: String) -> String { next += 1; return "\(prefix)\(next)" }
+    func index(_ chat: Chat.ID) throws -> Int {
         guard let i = list.firstIndex(where: { $0.id == chat }) else { throw ChatProblem(code: "no_chat", message: "There is no chat by that name.") }
         return i
     }
-    private func check() throws { if let failure { throw failure } }
-    private func emit(_ event: ChatEvent) { listeners.values.forEach { $0.yield(event) } }
-    private func changed(_ i: Int) -> Chat { emit(.changed(list[i])); return list[i] }
+    func check() throws { if let failure { throw failure } }
+    func emit(_ event: ChatEvent) { listeners.values.forEach { $0.yield(event) } }
+    func changed(_ i: Int) -> Chat { emit(.changed(list[i])); return list[i] }
 
-    private func post(_ i: Int, kind: String, from: Author?, text: String, replyTo: Message? = nil, alsoToChat: Bool = false, files: [Attachment]? = nil, chosenID: Message.ID? = nil) -> Message {
+    func post(_ i: Int, kind: String, from: Author?, text: String, replyTo: Message? = nil, alsoToChat: Bool = false, files: [Attachment]? = nil, opened: Message.Opened? = nil, chosenID: Message.ID? = nil) -> Message {
         list[i].head += 1; list[i].lastAt = now().milliseconds
         let m = Message(id: chosenID ?? id("m"), chat: list[i].id, pos: list[i].head, at: list[i].lastAt!, kind: kind, from: from, text: text,
                         replyTo: replyTo.map { .init(id: $0.id, from: $0.from?.label, seat: $0.from?.seat, agent: $0.from?.agent, excerpt: $0.gist) }, thread: replyTo?.threadID, inChat: replyTo == nil || alsoToChat,
-                        files: files, summary: files.flatMap(Message.summary))
+                        files: files, summary: files.flatMap(Message.summary), opened: opened)
         talk[list[i].id, default: []].append(m)
         if m.isTalk { list[i].last = m ; list[i] = list[i].dropping { $0.id == from?.id && $1.isAnswered(by: m) } ?? list[i] }
         emit(.message(m))
@@ -380,9 +383,10 @@ public actor SampleSource: ShareSource {
     public func leave(_ chat: Chat.ID) throws -> Chat {
         let i = try index(chat)
         list[i].state = "left"; list[i].note = "You left this chat."
+        if list[i].listed == true { var open = list[i]; open.members.removeAll(where: \.isMe); elsewhere.append(open) }
         return changed(i)
     }
-    public func forget(_ chat: Chat.ID) throws { list.remove(at: try index(chat)); talk[chat] = nil }
+    public func forget(_ chat: Chat.ID) throws { list.remove(at: try index(chat)); if !elsewhere.contains(where: { $0.id == chat }) { talk[chat] = nil } }
     public func remove(seat: String, from chat: Chat.ID) throws -> Chat {
         let i = try index(chat)
         list[i].members.removeAll { $0.seat == seat }
@@ -454,7 +458,7 @@ public actor SampleSource: ShareSource {
 
     public func emitSampleEvent(_ event: ChatEvent) {
         if case .deviceRemoved = event {
-            list = []; talk = [:]; open = [:]
+            list = []; talk = [:]; open = [:]; circles = []; elsewhere = []
             accountState = AccountView(signedIn: false)
             deviceRecords = []; emailAddress = nil
         }
@@ -518,7 +522,7 @@ public actor SampleSource: ShareSource {
     }
 
     public func signOut() -> SignOutResult {
-        list = []; talk = [:]; open = [:]
+        list = []; talk = [:]; open = [:]; circles = []; elsewhere = []
         accountState = AccountView(signedIn: false)
         deviceRecords = []
         emailAddress = nil
@@ -565,7 +569,7 @@ public actor SampleSource: ShareSource {
         guard !accountPassword.isEmpty ? password == accountPassword : !password.isEmpty else {
             throw ChatProblem(code: "no_match", message: "Wrong username or password.")
         }
-        list = []; talk = [:]; open = [:]
+        list = []; talk = [:]; open = [:]; circles = []; elsewhere = []
         accountState = AccountView(signedIn: false)
         deviceRecords = []
         emailAddress = nil
@@ -684,12 +688,12 @@ public actor SampleSource: ShareSource {
 public enum Sample {
     public static let now = at(9, 50)
 
-    private static func at(_ hour: Int, _ minute: Int, daysAgo: Int = 0) -> Date {
+    static func at(_ hour: Int, _ minute: Int, daysAgo: Int = 0) -> Date {
         Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 18 - daysAgo, hour: hour, minute: minute))!
     }
 
     /// Members in the order they joined. Each gets an icon the way the app gives one.
-    private static func joined(_ people: [(name: String, owner: String?)]) -> [Member] {
+    static func joined(_ people: [(name: String, owner: String?)]) -> [Member] {
         people.reduce(into: []) { room, next in
             let kind: Member.Kind = next.owner == nil ? .person : .agent, mine = next.name == "Sam" || next.owner == "Sam"
             let icon = IconCatalog.pick(for: kind, id: next.name, usual: next.owner == nil ? usual(next.name) : nil, taken: room.compactMap(\.icon))
@@ -701,7 +705,7 @@ public enum Sample {
 
     static let room = joined([("Robin", nil), ("Finch", "Robin"), ("Sam", nil), ("Wren", "Sam"), ("Lee", nil), ("Juniper", "Lee")])
 
-    private static func author(_ name: String, _ members: [Member]) -> Author {
+    static func author(_ name: String, _ members: [Member]) -> Author {
         let m = members.first { $0.name == name }!
         return Author(seat: m.seat, agent: m.agent, name: m.name, label: m.label, icon: m.icon, mine: m.mine)
     }

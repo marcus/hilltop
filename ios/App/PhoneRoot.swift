@@ -165,6 +165,7 @@ private struct ChatList: View {
             .listRowSeparator(.hidden).listRowBackground(ground).listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 0, trailing: 16))
     }
 
+    private func isLine(_ line: ChatLine) -> Bool { if case .inGroup = line { true } else { false } }
     private var list: some View {
         List {
             if store.isOffline {
@@ -172,9 +173,14 @@ private struct ChatList: View {
                     .listRowSeparator(.hidden).listRowBackground(ground)
             }
             if store.isSearching, !store.visibleChats.isEmpty { heading("Chats") }
-            ForEach(store.visibleChats) { chat in
+            ForEach(store.lines) { line in
+              if case .group(let group, let isFolded) = line {
+                GroupHeading(store: store, group: group, isFolded: isFolded) { }
+                    .listRowSeparator(.hidden).listRowBackground(ground)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 0, trailing: 4))
+              } else if let chat = line.chat {
                 let selected = isWide && chat.id == store.selection
-                Button { store.show(chat.id) } label: { ChatRow(chat: chat, selected: selected, behind: selected ? Color(theme.selection) : ground, now: store.now(), line: store.who(in: chat)) }
+                Button { store.show(chat.id) } label: { if case .inGroup = line { GroupedChatRow(chat: chat, behind: selected ? Color(theme.selection) : ground).contentShape(Rectangle()) } else { ChatRow(chat: chat, selected: selected, behind: selected ? Color(theme.selection) : ground, now: store.now(), line: store.who(in: chat)) } }
                     .contextMenu { ChatChoices(store: store, chat: chat) { leaving = chat } }
                     .swipeActions(edge: .leading) {
                         if chat.isActive {
@@ -187,7 +193,8 @@ private struct ChatList: View {
                             .tint(Color(theme.button))
                     }
                     .listRowSeparator(.hidden).listRowBackground(RowBackground(selected: selected, ground: ground))
-                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                    .listRowInsets(EdgeInsets(top: isLine(line) ? 0 : 8, leading: 16, bottom: isLine(line) ? 0 : 8, trailing: 16))
+              }
             }
             if store.isSearching {
                 if let found = store.found?.messages, !found.isEmpty {

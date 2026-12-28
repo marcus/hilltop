@@ -20,6 +20,8 @@ public struct Member: Codable, Identifiable, Equatable, Sendable {
     public var canRemove: Bool?
     public var deviceId: String?
     public var deviceName: String?
+    /// The same for one person in every group.
+    public var contact: String?
     /// Where they have said a reply is coming, one for each place.
     public var replying: [Replying]?
 
@@ -89,6 +91,8 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     public var text: String
     /// Its words have changed since it was sent. These are the latest.
     public var edited: Bool?
+    /// Taken back since. It has no words any more, and is here only for its replies.
+    public var deleted: Bool?
     public var mentions: [Author]?
     public var replyTo: Reply?
     public var thread: String?
@@ -105,11 +109,16 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     public var files: [Attachment]?
     /// What it carries, in words, such as “3 pictures”.
     public var summary: String?
+    /// It has @everyone in it.
+    public var everyone: Bool?
+    /// The chat someone started, for the line in General that says so.
+    public var opened: Opened?
+    public struct Opened: Codable, Equatable, Sendable { public var chat: Chat.ID, title: String }
     /// True only for an optimistic placeholder shown before the command accepts it. Never decoded from or encoded to JSON.
     var local: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case id, chat, pos, at, kind, from, text, edited, mentions, replyTo, thread, inChat, replies, reactions, reactionsPending, pending, failed, seenBy, seenByRefs, files, summary
+        case id, chat, pos, at, kind, from, text, edited, deleted, mentions, replyTo, thread, inChat, replies, reactions, reactionsPending, pending, failed, seenBy, seenByRefs, files, summary, everyone, opened
     }
 
     public var date: Date { Date(milliseconds: at) }
@@ -134,6 +143,8 @@ public struct Invitation: Codable, Equatable, Sendable {
     public var iconsTaken: [String]?
     public var inviterSeat: String?
     public var chat: String
+    /// It leads to a whole group.
+    public var group: Bool?
     public var ownDevice: Bool?
     public var person: String?
 
@@ -235,6 +246,19 @@ public struct Chat: Codable, Identifiable, Equatable, Sendable {
     /// Opened on another device with a link of its own, without an account.
     public var onOtherDevice: Bool?
     public var server: String?
+    /// The group it is in.
+    public var group: ChatGroup.ID?
+    /// Open: anyone in the group can find it, read it and join. Without this, a chat in a group is unlisted.
+    public var listed: Bool?
+    /// Two people, and no name of its own.
+    public var direct: Bool?
+
+    /// The `state` of an open chat you look inside without being in it.
+    static let open = "open"
+    var isOpen: Bool { state == Self.open }
+    /// Writing in an open chat joins it.
+    var canWrite: Bool { isActive || isOpen }
+    var isDirect: Bool { direct == true }
 
     public var isPinned: Bool { pinnedAt != nil }
     public var isUnread: Bool { isActive && (unread > 0 || markedUnread == true) }

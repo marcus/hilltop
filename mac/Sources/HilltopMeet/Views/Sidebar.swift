@@ -20,14 +20,18 @@ struct Sidebar: View {
     @FocusState private var listFocused: Bool
     @FocusState private var searching: Bool
 
+    /// The group you're asked about before you leave it.
+    @State private var leaving: ChatGroup?
     /// Only the icons.
     private var collapsed: Bool { store.keep.sidebarCollapsed }
 
     var body: some View {
         // The day, and not the time, so a row is drawn again only when its chat changes.
-        let chats = store.visibleChats, today = Calendar.current.startOfDay(for: store.now())
+        let lines = store.lines, chats = lines.compactMap(\.chat), today = Calendar.current.startOfDay(for: store.now())
         // With no pin symbol on the icons, a line sets the pinned ones apart.
         let firstUnpinned = collapsed && chats.first?.isPinned == true ? chats.first { !$0.isPinned }?.id : nil
+        // Those by themselves keep a little away from the last group.
+        let firstLoose = zip(lines, lines.dropFirst()).first { before, line in if case .chat = line { if case .chat = before { false } else { true } } else { false } }?.1.id
         VStack(spacing: 0) {
             // The window's own buttons sit at the left of this row, and fill it when only the icons show.
             if collapsed {
@@ -59,13 +63,19 @@ struct Sidebar: View {
                 ScrollView {
                     VStack(spacing: collapsed ? 4 : 2) {
                         if finds, !chats.isEmpty { heading("Chats") }
-                        ForEach(chats) { chat in
-                            if chat.id == firstUnpinned { Color(theme.divider).frame(width: 28, height: 1).padding(.vertical, 6) }
-                            row(chat, today)
-                                .onTapGesture { open(chat) }
-                                .accessibilityAction { open(chat) }
-                                .contextMenu { ChatChoices(store: store, chat: chat) }
-                                .id(Pick.chat(chat.id))
+                        ForEach(lines) { line in
+                            switch line {
+                            case .group(let group, let isFolded):
+                                GroupHeading(store: store, group: group, isFolded: isFolded) { leaving = group }.padding(.top, line.id == lines.first?.id ? 0 : 12)
+                            case .inGroup(let chat, _), .chat(let chat, _):
+                                if chat.id == firstUnpinned { Color(theme.divider).frame(width: 28, height: 1).padding(.vertical, 6) }
+                                row(line, chat, today)
+                                    .onTapGesture { open(chat) }
+                                    .accessibilityAction { open(chat) }
+                                    .contextMenu { ChatChoices(store: store, chat: chat) }
+                                    .padding(.top, line.id == firstLoose ? 12 : 0)
+                                    .id(Pick.chat(chat.id))
+                            }
                         }
                         if finds {
                             if let found = store.found?.messages, !found.isEmpty {
@@ -83,7 +93,7 @@ struct Sidebar: View {
                         }
                     }
                     .frame(maxWidth: .infinity)
-                    .animation(motion.slide, value: store.chats.map(\.id))
+                    .animation(motion.slide, value: lines.map(\.id))
                     .padding(.horizontal, 8).padding(.bottom, 8)
                 }
                 .focusable(interactions: .edit).focused($listFocused).focusEffectDisabled()
@@ -133,12 +143,15 @@ struct Sidebar: View {
         if #available(macOS 26, *), !offscreen, !solid { GlassEffectContainer(spacing: 8) { pair } } else { pair }
     }
 
-    private func row(_ chat: Chat, _ today: Date) -> some View {
+    private func row(_ line: ChatLine, _ chat: Chat, _ today: Date) -> some View {
         // While you search, the one Return goes to is marked, and not the one that is open.
         let selected = finds || store.picked != nil ? store.pick == .chat(chat.id) : chat.id == store.selection && !store.starting, unread = chat.isUnread
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         return Group {
-            if collapsed { ChatTile(chat: chat, behind: Color(selected ? theme.selection : theme.sidebar)) } else { ChatRow(chat: chat, selected: selected, today: today, line: store.who(in: chat)) }
+            let behind = Color(selected ? theme.selection : theme.sidebar)
+            if collapsed { ChatTile(chat: chat, behind: behind) } else if case .inGroup = line { GroupedChatRow(chat: chat, behind: behind) } else {
+                ChatRow(chat: chat, selected: selected, today: today, line: store.who(in: chat))
+            }
         }
         .background(selected ? Color(theme.selection) : .clear, in: shape)
         .overlay { if selected && listFocused { shape.strokeBorder(Color(theme.accent), lineWidth: 2) } }

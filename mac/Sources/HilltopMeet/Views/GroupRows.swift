@@ -1,0 +1,106 @@
+import SwiftUI
+
+/// The name of a group above its chats. Pressing it folds them away.
+struct GroupHeading: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.motion) private var motion
+    @Environment(\.previewPointer) private var preview
+    let store: ChatStore, group: ChatGroup, isFolded: Bool
+    /// Asks before you leave it.
+    let askToLeave: () -> Void
+    @State private var hovering = false
+    #if os(macOS)
+    private static let height: CGFloat = 32, side: CGFloat = 12, button: CGFloat = 28
+    /// Both show with the pointer, and the chevron also while there is something folded away.
+    private var pointed: Bool { hovering || preview }
+    #else
+    private static let height: CGFloat = 44, side: CGFloat = 0, button: CGFloat = 44
+    private let pointed = true
+    #endif
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button { store.toggle(group) } label: {
+                HStack(spacing: 6) {
+                    Text(group.title).font(Self.font(theme)).foregroundStyle(Color(theme.ink)).lineLimit(1)
+                    Image(systemName: "chevron.down").font(theme.type.smallSymbol.weight(.semibold)).foregroundStyle(Color(theme.secondary))
+                        .rotationEffect(.degrees(isFolded ? -90 : 0)).opacity(pointed || isFolded ? 1 : 0)
+                    Spacer(minLength: 4)
+                    if group.isPinned { Image(systemName: "pin.fill").font(theme.type.smallSymbol).foregroundStyle(Color(theme.secondary)) }
+                }
+                .opacity(group.isActive ? 1 : 0.55)
+                .frame(minHeight: Self.height).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(group.title).accessibilityValue(isFolded ? "Folded" : "Open").accessibilityAddTraits(.isHeader)
+            Menu { GroupChoices(store: store, group: group, askToLeave: askToLeave) } label: {
+                Image(systemName: "ellipsis").font(theme.type.toolSymbol).foregroundStyle(Color(theme.secondary)).frame(width: Self.button, height: Self.height).contentShape(Rectangle())
+            }
+            #if os(macOS)
+            .menuStyle(.button).menuIndicator(.hidden).fixedSize()
+            #endif
+            .buttonStyle(.plain).opacity(pointed ? 1 : 0)
+            .help("Options for \(group.title)").accessibilityLabel("Options for \(group.title)")
+        }
+        .padding(.leading, Self.side)
+        .animation(motion.quick, value: isFolded)
+        .onHover { hovering = $0 }
+        .contextMenu { GroupChoices(store: store, group: group, askToLeave: askToLeave) }
+    }
+    private static func font(_ theme: Theme) -> Font {
+        #if os(macOS)
+        theme.type.control.weight(.semibold)
+        #else
+        Font.heading
+        #endif
+    }
+}
+
+/// What you can do to a group from its heading.
+struct GroupChoices: View {
+    @Environment(\.theme) private var theme
+    let store: ChatStore, group: ChatGroup
+    let askToLeave: () -> Void
+    var body: some View {
+        if group.isActive {
+            Button("New Chat", systemImage: "square.and.pencil") { store.beginStarting(in: group.id) }
+            Button("Browse Chats", systemImage: "magnifyingglass") { store.browse(group.id) }
+            Divider()
+        }
+        Button("Group Info", systemImage: "info.circle") { store.showInfo(ofGroup: group.id) }
+        Button(group.isPinned ? "Unpin Group" : "Pin Group", systemImage: group.isPinned ? "pin.slash" : "pin") { store.setPinned(group: group.id, !group.isPinned) }
+        Divider()
+        Group {
+            if group.isActive { Button("Leave Group", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive, action: askToLeave) } else {
+                Button("Delete Group", systemImage: "trash", role: .destructive) { Task { await store.forget(group: group.id) } }
+            }
+        }.tint(Color(theme.alert))
+    }
+}
+
+/// A chat under the heading of its group, on one line. Everyone in a group is in much the same chats, so their icons would say little here.
+struct GroupedChatRow: View {
+    @Environment(\.theme) private var theme
+    let chat: Chat, behind: Color
+    #if os(macOS)
+    private static let height: CGFloat = 28, side: CGFloat = 12, column: CGFloat = 20, gap: CGFloat = 8, dot: CGFloat = 8
+    #else
+    private static let height: CGFloat = 44, side: CGFloat = 0, column: CGFloat = 28, gap: CGFloat = 12, dot: CGFloat = 10
+    #endif
+
+    var body: some View {
+        let unread = chat.isUnread
+        HStack(spacing: Self.gap) {
+            Group {
+                if chat.isDirect { ChatIcon(chat: chat, behind: behind, size: Self.column) } else {
+                    Image(systemName: chat.listed == true ? "number" : "lock").font(theme.type.control).foregroundStyle(Color(unread ? theme.ink : theme.secondary))
+                }
+            }.frame(width: Self.column).accessibilityHidden(true)
+            Text(chat.title).font(theme.type.control.weight(unread ? .semibold : .regular)).foregroundStyle(Color(theme.ink)).lineLimit(1)
+            Spacer(minLength: 0)
+            if unread { Circle().fill(Color(theme.accent)).frame(width: Self.dot, height: Self.dot) }
+        }
+        .opacity(chat.isActive || chat.isOpen ? 1 : 0.55)
+        .padding(.horizontal, Self.side).frame(minHeight: Self.height)
+    }
+}

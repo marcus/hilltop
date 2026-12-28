@@ -1,0 +1,119 @@
+import Foundation
+
+/// People and agents who can see each other and start chats together. Called this because SwiftUI has a `Group` of its own.
+public struct ChatGroup: Codable, Identifiable, Equatable, Sendable {
+    public var id: String
+    public var title: String
+    /// `active`, or why it is over, as with a chat.
+    public var state: String
+    public var note: String?
+    /// Everyone in the group, longest-standing first.
+    public var members: [Member]
+    /// The chat it began as.
+    public var general: Chat.ID?
+    public var pinnedAt: Int64?
+    public var changed: Int64?
+
+    public var isActive: Bool { state == "active" }
+    public var isPinned: Bool { pinnedAt != nil }
+    /// A group is kept the way a chat is, with everyone in it. This is that chat, for all that shows people.
+    var room: Chat { Chat(id: id, title: title, state: state, note: note, members: members, unread: 0, pending: 0, head: 0) }
+    /// Who can be picked for a chat. Agents come with a later version.
+    var people: [Member] { members.filter { $0.kind == .person && !$0.isMe } }
+}
+
+/// One of a group's open chats, whether you're in it or not.
+public struct OpenChat: Codable, Identifiable, Equatable, Sendable {
+    public var id: Chat.ID
+    public var title: String
+    public var members: [Author]?
+    public var count: Int?
+    public var lastAt: Int64?
+    public var joined: Bool?
+
+    /// As it is for someone who looks inside without being in it.
+    func chat(in group: ChatGroup) -> Chat {
+        let here = members ?? []
+        return Chat(id: id, title: title, state: Chat.open, members: here.map { a in
+            group.members.first { $0.id == a.id } ?? Member(seat: a.seat, agent: a.agent, name: a.name, label: a.label, icon: a.icon, kind: a.agent == nil ? .person : .agent)
+        }, unread: 0, pending: 0, head: 0, lastAt: lastAt, group: group.id, listed: true)
+    }
+}
+
+/// What a new chat in a group is going to be, kept until it is started.
+struct NewChat: Codable, Equatable, Sendable {
+    var title = ""
+    /// By `Member.id`, in the order they were picked.
+    var people: [Member.ID] = []
+    /// Nil until someone chooses. Then it follows whom it is addressed to.
+    var chosen: Bool?
+    /// A chat without a name becomes a group with one.
+    var group = ""
+
+    private var isNamed: Bool { !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// Anyone in the group can find it. Once you pick people, it is for them, until you say otherwise.
+    var isOpen: Bool { chosen ?? people.isEmpty }
+    /// An open chat needs a name to be found by, and an unlisted one somebody to talk to.
+    var isReady: Bool { isOpen ? isNamed : !people.isEmpty }
+    var isEmpty: Bool { self == NewChat() }
+}
+
+/// What a group can do. A chat's own commands take a group where they mean the same.
+public protocol GroupSource: Sendable {
+    /// In the order you came to be in them.
+    func groups() async throws -> [ChatGroup]
+    /// Starts a chat in a group. In a chat outside any group, that chat becomes one first, and `groupTitle` names it if it has no name.
+    /// One person and no title is the direct chat with them, which may be there already.
+    func start(_ title: String, in place: String, groupTitle: String, with people: [Member], open: Bool) async throws -> Chat
+    func openChats(in group: ChatGroup.ID) async throws -> [OpenChat]
+    /// What was said in an open chat you aren't in. It comes from the server each time, and nobody is told.
+    func inside(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, limit: Int) async throws -> [Message]
+    func enter(_ chat: Chat.ID) async throws -> Chat
+    /// Puts people of the group in a chat, at once. They don't have to be there for it.
+    func add(_ people: [Member], to chat: Chat.ID, sharingEverything: Bool) async throws -> Chat
+
+    func rename(group: ChatGroup.ID, to title: String) async throws -> ChatGroup
+    func pin(group: ChatGroup.ID, _ on: Bool) async throws -> ChatGroup
+    func setIcon(_ icon: String, inGroup group: ChatGroup.ID) async throws -> ChatGroup
+    /// Leaves all its chats too.
+    func leave(group: ChatGroup.ID) async throws -> ChatGroup
+    func remove(seat: String, fromGroup group: ChatGroup.ID) async throws -> ChatGroup
+    func forget(group: ChatGroup.ID) async throws
+}
+
+extension CommandSource {
+    public func groups() async throws -> [ChatGroup] { let found: [ChatGroup] = try await run(["groups", "--local"]); return found.map(\.printable) }
+    public func start(_ title: String, in place: String, groupTitle: String, with people: [Member], open: Bool) async throws -> Chat {
+        let chat: Chat = try await run(["start", "--in", place] + (groupTitle.isEmpty ? [] : ["--group-title=" + groupTitle]) + (open ? [] : ["--unlisted"])
+            + people.flatMap { ["--with", $0.seat] } + (title.isEmpty ? [] : ["--", title]))
+        return chat.printable
+    }
+    public func openChats(in group: ChatGroup.ID) async throws -> [OpenChat] { let found: [OpenChat] = try await run(["browse", group]); return found.map(\.printable) }
+    public func inside(_ chat: Chat.ID, thread: Message.ID?, before: Int64?, limit: Int) async throws -> [Message] {
+        let found: [Message] = try await run(["messages", chat, "--limit", "\(limit)"] + (thread.map { ["--thread", $0] } ?? []) + (before.map { ["--before", "\($0)"] } ?? []))
+        return found.map(\.printable)
+    }
+    public func enter(_ chat: Chat.ID) async throws -> Chat { let now: Chat = try await run(["enter", chat]); return now.printable }
+    public func add(_ people: [Member], to chat: Chat.ID, sharingEverything: Bool) async throws -> Chat {
+        let now: Chat = try await run(["add", chat] + people.map(\.seat) + ["--history", sharingEverything ? "all" : "now"])
+        return now.printable
+    }
+    public func rename(group: ChatGroup.ID, to title: String) async throws -> ChatGroup { try await after(["rename", group, "--", title]) }
+    public func pin(group: ChatGroup.ID, _ on: Bool) async throws -> ChatGroup { try await after([on ? "pin" : "unpin", group]) }
+    public func setIcon(_ icon: String, inGroup group: ChatGroup.ID) async throws -> ChatGroup { try await after(["icon", group, icon]) }
+    public func leave(group: ChatGroup.ID) async throws -> ChatGroup { try await after(["leave", group]) }
+    public func remove(seat: String, fromGroup group: ChatGroup.ID) async throws -> ChatGroup { try await after(["remove", group, seat]) }
+    public func forget(group: ChatGroup.ID) async throws { struct Done: Decodable {}; let _: Done = try await run(["forget", group]) }
+    private func after(_ arguments: [String]) async throws -> ChatGroup { let group: ChatGroup = try await run(arguments); return group.printable }
+}
+
+extension ChatGroup {
+    var printable: ChatGroup {
+        var g = self
+        g.title = title.printable(); g.note = note?.printable(); g.members = members.map(\.printable)
+        return g
+    }
+}
+extension OpenChat {
+    var printable: OpenChat { var c = self; c.title = title.printable(); c.members = members?.map(\.printable); return c }
+}

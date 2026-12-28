@@ -29,6 +29,12 @@ public struct Keepsake: Codable, Equatable, Sendable {
     public var icon: String?
     public var name = ""
     public var newTitle = ""
+    /// The same for a new chat in a group, or in a chat that would become one.
+    var newChats: [String: NewChat] = [:]
+    /// Groups that show only what is unread.
+    var folded: Set<ChatGroup.ID> = []
+    /// The group you were in last, for the next new chat.
+    var lastGroup: ChatGroup.ID?
     public var appearance = Appearance.auto
     public var notificationSound = NotificationSound.system
     /// A new name for yourself, while you're still typing it in Settings.
@@ -48,6 +54,7 @@ public struct Keepsake: Codable, Equatable, Sendable {
         threads = read(.threads) ?? [:]; alsoToChat = read(.alsoToChat) ?? []
         notificationSound = read(.notificationSound) ?? .system
         appearance = read(.appearance) ?? .auto; myName = read(.myName)
+        newChats = read(.newChats) ?? [:]; folded = read(.folded) ?? []; lastGroup = read(.lastGroup)
         name = read(.name) ?? ""; newTitle = read(.newTitle) ?? ""
     }
 

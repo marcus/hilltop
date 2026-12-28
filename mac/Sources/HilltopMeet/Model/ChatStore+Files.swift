@@ -21,7 +21,7 @@ extension ChatStore {
 
     /// Adds files to the message being written. They are copied now, so it doesn't matter what happens to them afterwards.
     public func attach(_ items: [Incoming], in thread: Message.ID? = nil) {
-        guard let chat = selected, chat.isActive, !items.isEmpty else { return items.forEach(WaitingRoom.turnAway) }
+        guard let chat = selected, chat.canWrite, !items.isEmpty else { return items.forEach(WaitingRoom.turnAway) }
         problem = nil; browsing = false
         take(items, into: Self.place(chat.id, thread)) { [self] why in
             if selection == chat.id { problem = why; problemThread = thread } else { files.untold[chat.id] = (why, thread) }
