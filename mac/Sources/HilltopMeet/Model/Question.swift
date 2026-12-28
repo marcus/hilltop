@@ -137,7 +137,8 @@ extension Question {
     }
 
     /// What VoiceOver says of it. The choices and what others answered come after that, one by one.
-    var introduced: String { ["Question: " + MessageBlock.spoken(title), body.map(MessageBlock.spoken), MessageBlock.spoken(foot)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ") }
+    var introduced: String { ["Question: " + MessageBlock.spoken(title), body.map(MessageBlock.spoken), MessageBlock.spoken(foot)].compactMap { $0 }.filter { !$0.isEmpty }
+        .reduce("") { $0.isEmpty ? $1 : $0 + ($0.last.map { ".!?…:".contains($0) } == true ? " " : ". ") + $1 } }
 
     /// Who has said what, for the count's tooltip.
     var whoAnswered: String? {

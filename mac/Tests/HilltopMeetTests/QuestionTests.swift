@@ -43,6 +43,7 @@ private actor Recorder: CommandRunner {
         XCTAssertEqual(q.whom?.map(\.name), ["Sam", "Robin"]); XCTAssertEqual(q.answers?.first?.choices, [0]); XCTAssertNil(q.mine)
         XCTAssertEqual([q.takesSeveral, q.waiting, q.pending, q.canClose, q.isOpen], [true, true, true, true, true])
         XCTAssertEqual(m.files?.map { $0.placed == true }, [true, false]); XCTAssertEqual(m.gist, "Which look?")
+        XCTAssertTrue(q.introduced.hasPrefix("Question: Which look? See "), q.introduced)
         let closed: Question = try CommandSource.read(Data(#"{"title":"Now?","asked":1,"answered":0,"closed":{"by":{"seat":"s1","agent":"Wren","name":"Wren","label":"Wren"},"text":"Not needed","at":5}}"#.utf8))
         XCTAssertFalse(closed.isOpen); XCTAssertEqual(closed.ending, "Not needed")
         let chat: Chat = try CommandSource.read(Data(#"{"id":"kart","title":"Tiny Kart","state":"active","members":[],"unread":0,"pending":0,"head":3,"asks":{"message":"m1","title":"Which look?","from":{"seat":"s1","agent":"Wren","name":"Wren","label":"Wren"},"count":1}}"#.utf8))
@@ -168,6 +169,14 @@ private actor Recorder: CommandRunner {
 
         store.choose(0, on: message(store)); await wait("it is answered") { store.selected?.asks == nil }
         store.show("Mika"); store.openFromList("kart"); XCTAssertNil(store.landing)
+    }
+
+    /// `asked` hands the keyboard to the message box.
+    func testTheFieldHasTheKeyboardUntilItGoes() async throws {
+        let (store, _) = await open(.asked), before = store.asked
+        store.write(on: message(store)); XCTAssertEqual(store.asked, before)
+        store.stopWriting(on: message(store)); XCTAssertEqual(store.asked, before + 1)
+        store.beginClosing(message(store)); XCTAssertEqual(store.asked, before + 1)
     }
 
     func testWhatYouHaveWrittenIsKept() throws {
