@@ -34,7 +34,7 @@
 
   // Icons get their room before anyone has answered, so that nothing moves when they come.
   const room = $derived(Math.min(3, Math.max(q.asked, ...choices.map(o => o.by?.length ?? 0))))
-  const chose = (o: Choice) => list((o.by ?? []).map(a => isMe(a) ? 'You' : a.label))
+  const chose = (o: Choice, you = 'you') => list((o.by ?? []).map(a => isMe(a) ? you : a.label))
   const spoken = (o: Choice, i: number) => [said(o.text), o.suggested && asker ? `${asker} this` : '', o.about ? said(o.about) : '', q.closed && marks.includes(i) ? 'Decided' : '', o.by?.length ? `Chosen by ${chose(o)}` : ''].filter(Boolean).join('. ')
 
   // Words. Without choices there is nothing else to answer with, so the field is there from the start.
@@ -71,7 +71,7 @@
         {const on = $derived(marks.includes(i))}{const pic = $derived(pictures[i])}{const file = $derived(pic ? undefined : fileOf(o.file))}
         <!-- Any part of it answers, but for the picture and a link, which open. -->
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <div class={['choice', { on, pic, can }]} onmousedown={e => { if (!(e.target as Element).closest('a, .shot, .file')) stays(e) }} onclick={e => { if (!(e.target as Element).closest('a, .shot, .file, .block')) press(i) }}>
+        <div class={['choice', { on, pic, can }]} data-chose={o.by?.length ? `Chosen by ${chose(o)}` : undefined} onmousedown={e => { if (!(e.target as Element).closest('a, .shot, .file')) stays(e) }} onclick={e => { if (!(e.target as Element).closest('a, .shot, .file, .block')) press(i) }}>
           <button class="press" role={many ? 'checkbox' : undefined} aria-checked={many ? on : undefined} aria-pressed={many ? undefined : on} aria-disabled={!can} aria-label={spoken(o, i)}></button>
           {#if pic}<div class="shot" style:--shape={shape}><Picture file={pic} {message} {thread} words={said(o.text)} choice={i} /></div>{/if}
           {#if q.closed ? marks.length && !pic : !pic || many}<span class={['mark', { many }]} aria-hidden="true">{#if q.closed ? on : on && many}<Glyph name="check" size={14} />{/if}</span>{/if}
@@ -81,7 +81,7 @@
             {#if o.suggested && asker}<div class="about">{asker} this</div>{/if}
             {#if file}<div class="file"><FileRow {file} {message} /></div>{/if}
           </div>
-          <span class="by" style:--room={room} title={chose(o) || undefined} aria-hidden="true">
+          <span class="by" style:--room={room} title={chose(o, 'You') || undefined} aria-hidden="true">
             {#each (o.by ?? []).slice(0, (o.by?.length ?? 0) > 3 ? 2 : 3) as a (idOf(a))}{const f = $derived(faceOf(chat, a))}<img src={iconOf(f.icon, f.kind)} alt="" decoding="sync" />{/each}{#if (o.by?.length ?? 0) > 3}<small>+{o.by!.length - 2}</small>{/if}
           </span>
         </div>

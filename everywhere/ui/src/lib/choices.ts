@@ -64,4 +64,5 @@ function links({ message }: Asked): Item[] {
 }
 
 /** Opens it. */
-export function showChoices(a: Asked, x: number, y: number) { const items = choices(a); if (items.length) store.menu = { x, y, items } }
+// On a phone it says who chose what you hold, as pointing at the icons does elsewhere.
+export function showChoices(a: Asked, x: number, y: number) { const items = choices(a); if (items.length) store.menu = { x, y, items, name: a.on.closest<HTMLElement>('.choice')?.dataset.chose } }
