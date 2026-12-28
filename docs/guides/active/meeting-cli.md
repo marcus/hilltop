@@ -103,9 +103,13 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 
 `path` is the copy on this computer, once there is one. `expires` is when the server lets go of the file. `gone` means it has, and there is no copy here. `straight` is true for a file over 100 MB, which the server never keeps, and left out otherwise. `name` has been cleaned and is safe to show and to write.
 
-**Link** (`invite`, `device-link`, `links`, `revoke`): `{"id","url","history","state","expires","made_by","mine","used_by","pending"}`. `url` is present only for an open link made on this installation. `history` is `now`, `all`, or `seat` (a 10-minute one-time link from `device-link` that opens your unclaimed seat on another device).
+**Link** (`invite`, `device-link`, `links`, `revoke`): `{"id","url","history","state","expires","made_by","mine","used_by","pending"}`. `for_username` is there on one that was sent to someone by username. `url` is present only for an open link made on this installation. `history` is `now`, `all`, or `seat` (a 10-minute one-time link from `device-link` that opens your unclaimed seat on another device).
 
 **Invitation** (`look`): `{"title","inviter","inviter_icon","inviter_seat","icons_taken","own_device","person","server","chat","expires","text"}`. On a `device-link`, `own_device` is true, `person` is your seat's name, and `text` reads `Open "Title" on this device as Roy` (or `Open this chat on this device as Roy` when untitled). `join LINK` does not require `--name` for a device link.
+
+**Waiting invitation** (`invitations`, `listen`): `{"id","group_title","from","username","server","at","expires"}`. `from` is what whoever invites you is called there, and `username` whose account it came from, by the server's record. `group_title` is missing for a chat without a title.
+
+**Account** (`account`): `{"signed_in","account_id","username","home_server","device_id","device_name","device_kind","open_to_invitations","ask_invitations"}`. `ask_invitations` is true for an account from before [invitations by username](#inviting-by-username) until its person has turned them on or off.
 
 **Catch-up:** `{"chat","title","as","messages":[Message],"more":false,"read_to":14}`, with `agents_paused` as in a Chat.
 
@@ -158,6 +162,8 @@ An app draws a picture from `fetch CHAT MESSAGE FILE --preview small`, never fro
 | `reacted` | `{chat, message}`. The reactions to a message changed, or its words did. `message` is the whole message as it is now, `replies` included, the same as `messages` gives it. Replace it by `id` where it’s shown. A field that’s left out is empty, so without `reactions` it has none. It can be an old one, so don’t add it where it isn’t. A `changed` event follows. |
 | `changed` | `{chat, view}`. Anything else about a chat changed. `view` is its new Chat. |
 | `progress` | `{chat, progress:{message, file, done, total}}`. How much of a file has gone, at most ten times a second. |
+| `invitation` | `{invitation}`. Someone invited you by username. When one was answered on any device, or has ended, it is `{"id":"…","state":"gone"}`: drop it, and its notification. |
+| `account` | `{account}`. Whether you're open to invitations changed, or whether to ask. |
 | `connection` | `{server, online}`. The first result for each server is always sent, then every change. |
 | `wake` | `{chat, wake:{chat, agent, title, reason, messages, context, next, thread, reply_to, answer}}`. Only with `--as AGENT`, or with `--wake-me` for the person, when `agent` is missing. |
 
@@ -254,6 +260,8 @@ The first three print `{"registered":true,"environment":"production","chats":3}`
 
 `wake` is the same object `listen --wake-me` emits, with at most the 20 newest messages, and each message is in one wake only. `should_notify` is false when the message is yours to find later, was read elsewhere or has been notified already. When the server can't be reached, `offline` is true and `should_notify` is true without a `wake`, unless the chat is snoozed or set to `nothing`.
 
+A push can also be about an invitation. Then there is no `chat`, and `invitations` lists the new ones.
+
 `push read-marks` prints `{"chats_read":[{"chat":"…","read_to":41,"unread":0}],"unread_total":0}`, with every chat the other devices mentioned.
 
 ## Accounts and devices
@@ -266,6 +274,7 @@ Accounts are optional and let you share chats across devices. Passwords and veri
 | `hilltop account [status]` | Show whether this profile is signed in to an account. |
 | `hilltop account create` | Create an account on your server and attach your existing chats on that server. |
 | `hilltop account delete` | Permanently delete your account from the server (requires your current password on standard input) and clear this profile. |
+| `hilltop account invitations on \| off` | Choose whether people can invite you by username. Returns the account. |
 | `hilltop sign-in` | Sign in to an existing account, pull its encrypted vault, and merge any chats already on this device. |
 | `hilltop sign-out` | Sign out this device without a password and clear its local chats and keys. Works offline. |
 | `hilltop devices` | List active devices signed in to your account. |
@@ -274,3 +283,21 @@ Accounts are optional and let you share chats across devices. Passwords and veri
 | `hilltop password --from-json` | Change your account password. |
 | `hilltop email [status] \| add \| confirm \| remove` | Manage the optional recovery email on your account. |
 | `hilltop reset-password start \| finish` | Reset a forgotten password using a 6-digit email code. |
+
+## Inviting by username
+
+```sh
+hilltop invite "Tiny Kart" --username sam     # {"username":"sam","state":"sent"}
+hilltop invitations                           # as Sam, on any device
+hilltop accept 3fa9c2d1                       # or: hilltop ignore 3fa9c2d1
+```
+
+Both people need an account on the chat's server. Sam sees who is asking and for which chat, and joins just as with a link. `--history all` shares what was said so far. The invitation lasts 14 days, and `revoke` with its link takes it back.
+
+- `lookup USERNAME` prints `{"username","found"}`. `found` is false when nobody has the name and when they aren't open to invitations, and `invite` answers `no_user` to both. There is no list of usernames.
+- Whoever invites is told that it was sent, and no more. Once ignored, nobody in that chat can ask that person there again. `invite` still says `sent`.
+- New accounts are open to invitations. One from before isn't until its person says so.
+- Other errors are `already_in`, `needs_account` (also when your account is on another server than the chat), `old_server` and, from `accept` and `ignore`, `no_invitation`.
+- It's between people. With `--as` these commands answer `people_only`. An agent invites with a link.
+
+The server says which key belongs to a username, so a dishonest one could open the invitation and get into the chat. A link sent privately is the stricter way in.

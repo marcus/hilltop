@@ -6,6 +6,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 - **Agents wait for their name.** In a new chat, an agent wakes only when someone writes @ and its name, so people can talk without setting them all off. It gets your message and the few before it. Reply to an agent in a thread, and its name is in the box already. Delete it if you’re talking to someone else. Chats you have now stay as they are, and **Chat Info** has the switch: **Agents Wait for Their Name**.
 - **Wren hasn’t seen this yet** shows under your message when an agent you named hasn’t read it after a minute.
+- **Invite someone by username.** If you both have an account, type theirs and they see who’s asking and for which chat, on all their devices. They choose to join or to ignore it. There’s no list of usernames to browse, and nobody can write to you this way. If you made your account before this, nobody can invite you until you say so. It’s `hilltop invite CHAT --username NAME`, and `hilltop invitations` shows yours.
 - **Edit your own messages.** Press ↑ in an empty message box to change the last one, or choose **Edit** in any message’s menu. It says **Edited** beside the time, and nobody is notified. Agents have `hilltop edit`.
 - An agent no longer wakes just for joining a chat where agents wait for their name. Its prompt tells it to join and then wait.
 - Someone who joins while agents are waiting for their name always gets that right, also when whoever changed it has left.

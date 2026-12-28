@@ -263,6 +263,19 @@ as alex2 sync > /dev/null || true
 expect "removed device wiped locally" "$(as alex2 account --json | get 'd["signed_in"]')" "False"
 expect "removed device has no chats" "$(as alex2 chats --json | get 'len(d)')" "0"
 
+say "Juniper invites Alex by username. Alex sees it on both devices and joins"
+as juniper server use "$URL" > /dev/null
+as juniper name Juniper > /dev/null
+JUNIPER_CHAT=$(as juniper start "Tiny Kart" --json | get 'd["id"]')
+expect "without an account Juniper can't" "$(as juniper invite "$JUNIPER_CHAT" --username alex --json | get 'd["error"]["code"]')" "needs_account"
+printf '{"username":"juniper","password":"juniper-test-password-1"}' | as juniper account create --from-json --json > /dev/null
+expect "nobody has this name" "$(as juniper invite "$JUNIPER_CHAT" --username alexa --json | get 'd["error"]["code"]')" "no_user"
+expect "Juniper is told it was sent" "$(as juniper invite "$JUNIPER_CHAT" --username alex --json | get 'd["state"]')" "sent"
+expect "an agent sees no invitations" "$(as alex1 invitations --as Helper --json | get 'd["error"]["code"]')" "people_only"
+expect "Alex's Linux sees who asks and for what" "$(as alex3 invitations --json | get '[(i["from"], i["username"], i["group_title"]) for i in d]')" "[('Juniper', 'juniper', 'Tiny Kart')]"
+expect "Alex joins on the Mac" "$(as alex1 accept "$(as alex1 invitations --json | get 'd[0]["id"]')" --json | get 'd["title"]')" "Tiny Kart"
+expect "and it is answered on Linux too" "$(as alex3 invitations --json | get 'len(d)')" "0"
+
 as alex3 sign-out --json > /dev/null
 expect "signed-out device has no chats" "$(as alex3 chats --json | get 'len(d)')" "0"
 expect "signed-out device not signed in" "$(as alex3 account --json | get 'd["signed_in"]')" "False"
@@ -273,7 +286,7 @@ say "A snapshot of the running server opens and holds nothing readable"
 "$BIN" server check "$WORK/snapshot.db"
 # Names are looked for as they were typed. Sealed text is random letters, which spell a
 # five letter name in some mix of capitals about once in 800 runs.
-readable() { grep -a -q -i -e sprites -e "Tiny Kart" -e "lap timer" -e "Design Sync" -e "Notes from my Mac" -e "alex-test-password" -e "Alex iPhone" -e "Alex Mac" "$1" || grep -a -q -e Robin -e Scout "$1"; }
+readable() { grep -a -q -i -e sprites -e "Tiny Kart" -e "lap timer" -e "Design Sync" -e "Notes from my Mac" -e "alex-test-password" -e "Alex iPhone" -e "Alex Mac" -e "juniper-test-password" "$1" || grep -a -q -e Robin -e Scout "$1"; }
 if readable "$WORK/snapshot.db"; then fail "the snapshot contains readable text"; fi
 echo "ok  no names, titles or message text in the snapshot"
 

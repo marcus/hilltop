@@ -71,6 +71,28 @@ A link is `<server>/join#<secret>`, where the secret is 32 random bytes in URL-s
 
 The note is `{"key":"<chat key>","key_number":1,"title":"…","inviter":"…","inviter_icon":"…","inviter_seat":"…","icons":["…"]}`, sealed with the note key. For a seat-copy link (`history: "seat"`), the note also carries `{"device":true,"seat_private":"<Ed25519 private key>","credential":"<64 hex>","person":"…"}`. The server deletes the note when the link is used, revoked or expired.
 
+## Invitations by username
+
+Someone with an account can be invited by username, by someone else with an account on the same server. The inviter's client makes a link like any other, then seals `{"secret":"<the link's>","title":"…","from":"Robin"}` to the invited account's contact key and leaves it with the server. The box is an ephemeral X25519 key, HKDF-SHA256 and AES-256-GCM, bound to `hilltop/m1/invitation/<link id>`.
+
+The contact key's private half is HKDF-SHA256 of the `vault_key` with the context `hilltop/m1/contact`, so every device of an account can open the box and a new password changes nothing. An account is open to invitations while the server has the public half. A client gives it when it makes an account. An account from an older client has none, and its person is asked once.
+
+- **What the server learns.** Which account asked which other one for which chat, and when. Not the link, the title or a name.
+- **What a dishonest server could do.** It says which key belongs to a username. It could give its own, open the invitation and use the link in it, and so read that chat. It could also make up an invitation. A link sent privately has neither weakness, so it stays the stricter way in.
+- **One answer.** `no_user` means that nobody has the name or that they aren't open to invitations, and both count alike against the limit. That a name is taken can still be learned by trying to make an account with it.
+- **Ignoring** is remembered for that account and chat, and nobody there can ask again. The link stays open and the server answers as if the invitation had been left, so nobody is told. Coming in by a link forgets it.
+- **The end.** An invitation goes when its link is used, revoked or expired, with its maker's seat, device or account, and in a restore. A newer one for the same chat takes its place.
+
+| Request | Does |
+|---|---|
+| `POST /v1/usernames/find` `{username, chat?}` | Returns `{contact}`, the key to seal to, or `no_user`. With `chat`, `already_in` when they have a seat there. Needs a device's bearer token, and with `chat` a seat of the account in it. |
+| `POST /v1/chats/{chat}/invitations` `{id, username, box}` | Leaves an invitation. `id` is an open link of the caller's to this chat. |
+| `GET /v1/invitations` | Returns `{rev, open?, chosen?, invitations: [{id, username, box, at, expires}]}`. `username` is the inviter's by the server's record. `chosen` is missing until the account has been opened or closed. |
+| `PUT /v1/invitations` `{contact?}` | Opens the account with its public contact key, or closes it without one. Returns the same as `GET`. |
+| `POST /v1/invitations/{id}/ignore` | Turns one down. |
+
+The stream's `account` has `invitations_rev`, which is `rev`. It changes whenever any of this does.
+
 ## Files
 
 A message names its files in `attachments`:
@@ -94,7 +116,7 @@ The server deletes a file 30 days after its post, and all of a chat's files with
 
 ## Operations
 
-A refusal is a non-200 answer `{"error":"<code>"}`. Codes: `not_found`, `removed`, `left`, `link_used`, `link_revoked`, `link_expired`, `forbidden`, `conflict`, `too_large`, `chat_full`, `rate_limited`, `bad_request`, `restored`, `file_gone`, `files_full`, `chat_files_full`, `nobody`, `not_yet`, `day_full`, `device_removed`, `no_match`, `username_taken`, `stale`, `pairing_expired`, `pairing_used`, `devices_full`, `email_unavailable`, `email_taken`, `invalid_code`, `email_failed`.
+A refusal is a non-200 answer `{"error":"<code>"}`. Codes: `not_found`, `removed`, `left`, `link_used`, `link_revoked`, `link_expired`, `forbidden`, `conflict`, `too_large`, `chat_full`, `rate_limited`, `bad_request`, `restored`, `file_gone`, `files_full`, `chat_files_full`, `nobody`, `not_yet`, `day_full`, `device_removed`, `no_match`, `username_taken`, `stale`, `pairing_expired`, `pairing_used`, `devices_full`, `email_unavailable`, `email_taken`, `invalid_code`, `email_failed`, `no_user`, `already_in`.
 
 Any request about a chat from a caller with no seat in it gets the same `not_found`, whether or not the chat exists. A seat that left or was removed gets `left` or `removed`. A valid bearer token for a revoked device gets `403 device_removed`.
 
@@ -114,14 +136,14 @@ Any request about a chat from a caller with no seat in it gets the same `not_fou
 | `POST /v1/chats/{chat}/asks/{ask}/take` | The first seat to take an ask gives the file. The others get `conflict`. |
 | `PUT /v1/chats/{chat}/asks/{ask}/{n}` | Gives sealed piece `n`. It waits up to 25 seconds until the piece is wanted, then answers `not_yet`. Send several at once. |
 | `GET /v1/chats/{chat}/asks/{ask}/{n}` | Returns sealed piece `n` to the seat that asked. `nobody` means that no one took the ask within 10 seconds, and `not_yet` that nothing came for 25. |
-| `GET /v1/health` | Returns `{hilltop, protocol, files?, straight?, accounts?, email?, push?}`. `files` is the largest file this server takes, in bytes. `straight: true` means it passes larger ones on. `accounts: 1` means the server supports accounts, devices, vault and QR pairing. `email: true` means email recovery is configured. `push` lists the [push](#push-notifications) environments this server can send to, such as `["production"]`. |
+| `GET /v1/health` | Returns `{hilltop, protocol, files?, straight?, accounts?, invitations?, email?, push?}`. `files` is the largest file this server takes, in bytes. `straight: true` means it passes larger ones on. `accounts: 1` means the server supports accounts, devices, vault and QR pairing. `invitations: 1` means people can be [invited by username](#invitations-by-username). `email: true` means email recovery is configured. `push` lists the [push](#push-notifications) environments this server can send to, such as `["production"]`. |
 | `GET /v1/chats/{chat}/state` | Returns `{epoch, prev_epoch, base, head, rev, seat, seat_ver?, from, eldest, seats, links}`. |
 | `PUT /v1/chats/{chat}/seat` `{card?, marker?, on?}` | Replaces the caller's card or marker. When `on` is given and does not match the seat's `ver`, fails with `409 stale`. Returns `{ver}`. |
 | `PUT /v1/chats/{chat}/seats/{seat}/claim` `{sig}` | Signed by the seat's Ed25519 key (`hilltop/m1/claim`, chat, seat, account ID), attaches an existing single-device seat to the caller's account. Idempotent for the same account. |
 | `PUT /v1/chats/{chat}/seat-credential` `{credential_hash, sig}` | Signed by the seat's Ed25519 key (`hilltop/m1/rotate-cred`, chat, seat, new credential hash), rotates a seat's per-seat credential hash and closes streams using the old credential. |
 | `POST /v1/chats/{chat}/seats/{seat}/end` `{sig}` | Leaves (own seat) or removes (another's, only by `eldest`). `sig` signs `hilltop/m1/end`, the chat, the actor and the target. The entry's ID is the first 16 bytes of the SHA-256 of `hilltop/m1/end-id`, the chat and the seat, or a random one if something has that. |
 | `POST /v1/chats/{chat}/replay` `{entries}` | After a restore, gives back entries the server forgot. |
-| `POST /v1/stream` `{chats:[{chat, credential}], account_device?}` | Streams chat and optional account changes (`vault_ver`, `devices_rev`, `pairing`, `gone`). |
+| `POST /v1/stream` `{chats:[{chat, credential}], account_device?}` | Streams chat and optional account changes (`vault_ver`, `devices_rev`, `invitations_rev`, `pairing`, `gone`). |
 
 ## Accounts, devices, vault and QR pairing
 
@@ -131,14 +153,14 @@ Usernames are 3 to 30 lowercase ASCII characters from `a-z0-9._-`. Passwords are
 
 | Request | Does |
 |---|---|
-| `POST /v1/accounts` `{username, salt, kdf, proof, wrapped_vault_key, vault?, device_name?, device_kind?}` | Creates an account and its first device. Returns `{account_id, username, device_id, device_token, wrapped_vault_key, vault?, vault_ver, devices_rev}`. |
+| `POST /v1/accounts` `{username, salt, kdf, proof, wrapped_vault_key, vault?, device_name?, device_kind?, contact?}` | Creates an account and its first device. `contact` opens it to [invitations](#invitations-by-username). Returns `{account_id, username, device_id, device_token, wrapped_vault_key, vault?, vault_ver, devices_rev}`. |
 | `GET /v1/accounts/login-params?username=…` | Returns `{salt, kdf}` for stretching the password. Unknown usernames receive deterministic fake values. |
 | `POST /v1/accounts/login` `{username, proof, device_name?, device_kind?}` | Registers a new device on the account and returns the same response as account creation. Unknown usernames and wrong passwords both return `401 no_match`. |
 | `GET /v1/devices` | Lists active devices for the caller's account (`{devices, devices_rev}`). |
 | `DELETE /v1/devices/current` | Passwordless self sign-out. Revokes the current device, closes its open links and closes its open streams immediately. |
 | `DELETE /v1/devices/{id}` `{proof, new_password?}` | Removes another device (requiring the current password proof) and optionally updates the password verifier and wrapped `vault_key` in the same transaction (also clearing any pending reset codes or tokens). Closes its open links and streams immediately. |
 | `PUT /v1/accounts/password` `{proof, salt, kdf, new_proof, wrapped_vault_key}` | Changes the account password after verifying the current proof. Clears any pending reset codes or tokens. |
-| `DELETE /v1/accounts/current` `{proof}` | Permanently deletes the account after verifying the current password proof. Removes the account, username, recovery email, vault, devices, pairing sessions and pending email codes; revokes open links created by the account's devices; disconnects all signed-in devices; and unlinks account seats while keeping chats intact for other members. |
+| `DELETE /v1/accounts/current` `{proof}` | Permanently deletes the account after verifying the current password proof. Removes the account, username, recovery email, vault, devices, pairing sessions, pending email codes, and invitations to and from it; revokes open links created by the account's devices; disconnects all signed-in devices; and unlinks account seats while keeping chats intact for other members. |
 | `GET /v1/accounts/email` | Returns `{email?, enabled}`: the account's verified recovery email (if set) and whether email sending is configured on the server. |
 | `POST /v1/accounts/email/start` `{email}` | Emails a fresh 6-digit verification code (10-minute expiry). Returns `409 email_taken` if another account owns the email, `503 email_unavailable` if email is disabled, or `502 email_failed` if delivery fails. |
 | `POST /v1/accounts/email/confirm` `{email, code, vault_key}` | Checks the 6-digit code (SHA-256 hashed, max 5 failed attempts, 10-minute expiry), saves the normalized `email` and 32-byte `recovery_vault_key`, deletes pending codes, and returns `{email}`. Returns `400 invalid_code` on wrong/expired code. |
@@ -184,10 +206,12 @@ The tag is 16 random bytes in hex. The phone chooses one for each chat and finds
 |---|---|
 | `PUT /v1/chats/{chat}/push` `{token, environment, tag, snooze_until?}` | Sets the calling device's push address for this chat. `environment` is `production` or `sandbox`. Nothing is sent before `snooze_until`, in Unix milliseconds. Returns `{push}`, which is whether this server can send there. |
 | `DELETE /v1/chats/{chat}/push` | Takes it back. |
-| `PUT /v1/devices/current/push` `{token, environment}` | Sets where an account's device is told that its person read something on another one. Returns `{push}`. |
+| `PUT /v1/devices/current/push` `{token, environment, tag?}` | Sets where an account's device is told that its person read something on another one, and with a `tag`, that someone invited them. Returns `{push}`. |
 | `DELETE /v1/devices/current/push` | Takes it back. |
 | `PUT /v1/devices/current/read-mark` `{marker, epoch}` | Replaces the calling device's sealed read mark, up to 64 KiB, and sends a background push to the account's other devices. Refused with `restored` unless `epoch` is the server's. |
 | `GET /v1/accounts/read-marks` | Returns `{epoch, marks: [{device_id, marker, updated_at}]}` from the account's other devices. |
+
+A push about an [invitation](#invitations-by-username) is the same, with the tag the phone gave for its account. Apple can't tell the two apart. The phone then asks for its invitations.
 
 A client gives its address only to a server whose `push` lists its environment. It sends it again when the address, the snooze, the seat's credential or the epoch changes, and takes it back when its person chooses to be notified of nothing.
 
@@ -211,4 +235,4 @@ A client that sends the `Hilltop-Epoch` it last saw is refused with `restored` u
 
 ## Limits
 
-Every limit is in `internal/meet/server/limits.go` beside the abuse it prevents. New chats, failed link attempts and open streams are counted by network address. An IPv6 network of the size one connection gets (a /64) counts as one. A request body must arrive within 30 seconds, and a piece of a file within two minutes. A file can be up to 100 MiB. Each chat has a storage ceiling, and files have room of their own that can never crowd out messages. None is a cap on members, agents or chats.
+Every limit is in `internal/meet/server/limits.go` beside the abuse it prevents. New chats, failed link attempts and open streams are counted by network address. Usernames asked for are counted by account. An IPv6 network of the size one connection gets (a /64) counts as one. A request body must arrive within 30 seconds, and a piece of a file within two minutes. A file can be up to 100 MiB. Each chat has a storage ceiling, and files have room of their own that can never crowd out messages. None is a cap on members, agents or chats.
