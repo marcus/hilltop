@@ -44,8 +44,8 @@
   // Looks once more when a message has waited a minute for an agent it names. No event comes then.
   let clock = $state(Date.now())
   const isOffline = $derived(chat.offline === true || (chat.server ? store.offline.has(chat.server) : store.offline.size > 0))
-  const unseen = $derived(hasLater ? undefined : overlooked(chat, talk, Math.max(clock, store.now), isOffline))
-  const editing = $derived(store.edits[place]?.message)
+  const unseen = $derived(hasLater ? undefined : overlooked(chat, talk, Math.max(clock, store.now), isOffline, thread ? undefined : id => store.messages.get(placeOf(chat.id, id))))
+  const editing = $derived(store.editing[place])
   $effect(() => {
     void talk; void chat; void isOffline
     const now = Date.now()
@@ -275,6 +275,8 @@
         {#if before && !sameDay(before.at, m.at)}<div class="divider"><span>{dayName(m.at, store.now)}</span></div>{/if}
         {#if firstNew(m, before)}<div class="divider new"><span>New</span></div>{/if}
         {#if isTalk(m)}<Message {chat} message={m} {thread} continues={goesOn(m, before)} comes={comes(m)} landed={lit?.id === m.id ? lit : undefined} editing={editing === m.id} unseen={unseen?.message === m.id ? unseen.words : undefined} opening={() => { mark(m.id); atEnd = false }} {turn} />
+        {:else if m.opened && m.text.endsWith(m.opened.title)}
+          <p class="event" data-id={m.id}>{m.text.slice(0, -m.opened.title.length)}<button class="opened" onclick={() => store.visitOpened(m.opened!, m.chat)}>{m.opened.title}</button></p>
         {:else}<p class="event" data-id={m.id}>{m.text}</p>{/if}
         {#if thread && m.id === thread}
           {const count = $derived(Math.max(m.replies?.count ?? 0, talk.length - 1 - talk.filter(o => o.failed).length))}
@@ -324,6 +326,7 @@
   .count.divider::before { display: none; }
   .new.divider { color: var(--accent); }
   .event { margin-top: 12px; padding-left: calc(var(--icon) + var(--gutter)); font-size: var(--t-second); color: var(--secondary); }
+  .opened { font-weight: 500; color: var(--accent); } .opened:hover { text-decoration: underline; text-underline-offset: 2px; }
   .seen { display: flex; align-items: center; gap: 4px; margin-top: 6px; padding-left: calc(var(--icon) + var(--gutter)); font-size: var(--t-detail); color: var(--secondary); }
   .seen img { width: 16px; height: 16px; } .seen img:first-of-type { margin-left: 2px; }
   .replying { display: flex; gap: var(--gutter); margin-top: 13px; font-size: var(--t-message); line-height: 1.45; }

@@ -2,6 +2,7 @@
   import { untrack } from 'svelte'
   import { fade } from 'svelte/transition'
   import { isActive, isTalk, me, others } from '../lib/chats'
+  import { aloneHeading } from '../lib/groups'
   import { faceOf } from '../lib/icons'
   import { quick, slide, still } from '../lib/motion'
   import { isEmpty, people } from '../lib/people.svelte'
@@ -35,7 +36,7 @@
       <!-- Every bird is drawn looking to the right, and this one looks at yours. -->
       {#if other}{const f = $derived(faceOf(chat, other))}<div class={['theirs', { turned: f.kind === 'person' }]} in:comes><Bird icon={f.icon} kind={f.kind} {size} greets={0.15} /></div>{/if}
     </div>
-    <h2>It’s just you here</h2>
+    <h2>{aloneHeading(chat, store.groupOf(chat))}</h2>
     <div class="ways">
       {#each [['invite', 'Invite Someone'], ['agent', 'Bring an Agent']] as const as [kind, name]}
         <button class={['act', { first: kind === 'invite' }]} bind:this={buttons[kind]} aria-haspopup="dialog" onclick={() => (people.adding = { chat: chat.id, kind })}>{name}</button>

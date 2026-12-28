@@ -2,6 +2,7 @@
   import { clock, isMe, ownership, threadOf } from '../lib/chats'
   import { keepSelected, pressed } from '../lib/clipboard'
   import { showChoices } from '../lib/choices'
+  import { canMentionEveryone } from '../lib/groups'
   import { faceOf, idOf, picture } from '../lib/icons'
   import { blocks, mostCells, mostPieces } from '../lib/markdown'
   import { files } from '../lib/files.svelte'
@@ -26,7 +27,7 @@
   const text = $derived(long ? message.text.slice(0, 4000) : message.text)
   const parts = $derived(blocks(text))
   const huge = $derived(parts.reduce((n, b) => n + (b.kind === 'list' ? b.items.length : b.kind === 'table' ? Math.min(b.header.length * (b.rows.length + 1), mostCells) : 1), 0) > mostPieces)
-  const names = $derived([...new Set([...(message.mentions ?? []), ...chat.members].map(m => m.name))])
+  const names = $derived([...new Set([...(message.mentions ?? []), ...chat.members].map(m => m.name).concat(message.everyone || canMentionEveryone(chat) ? ['everyone'] : []))])
   const face = $derived(message.from ? faceOf(chat, message.from) : { icon: '', kind: 'person' as const, name: '' })
   const mine = $derived(!!message.from && isMe(message.from))
   const whose = $derived.by(() => {
@@ -68,7 +69,8 @@
         {#if message.reply_to && !thread}<button class="quote line" title="Open Thread" onclick={() => store.openThread(threadOf(message))}><Glyph name="reply" size={12} /><span class="line">{quoted ?? 'Earlier message'}{#if quoted && message.reply_to.excerpt}<em>{message.reply_to.excerpt}</em>{/if}</span></button>{/if}
       </header>
     {/if}
-    {#if editing}<EditBox {message} {thread} {turn} />
+    {#if message.deleted}<p class="deleted">Message deleted</p>
+    {:else if editing}<EditBox {message} {thread} {turn} />
     {:else if huge}<p class="huge">{text}</p>
     {:else}
       {#each parts as b, i}
@@ -98,7 +100,7 @@
     <Reactions {chat} {message} {thread} />
     {#if !thread && (message.replies?.count || message.replies?.failed)}<Summary {chat} replies={message.replies} open={() => store.openThread(threadOf(message))} />{/if}
   </div>
-  {#if !editing && (over || on || reactions.isFor(message, thread))}<Beside {chat} {message} {thread} />{/if}
+  {#if !editing && !message.deleted && (over || on || reactions.isFor(message, thread))}<Beside {chat} {message} {thread} />{/if}
 </article>
 
 <style>
@@ -130,6 +132,7 @@
   th { font-weight: 600; } th, td { padding: 6px 20px 6px 0; vertical-align: top; max-width: 320px; } td { border-top: 1px solid var(--divider); }
   .failed { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: var(--t-second); color: var(--alert); } .failed button { color: var(--accent); }
   .waiting { font-size: var(--t-second); color: var(--secondary); }
+  .deleted { color: var(--secondary); }
   .not-seen { font-size: var(--t-detail); color: var(--secondary); animation: appear var(--quick) ease-out; }
   /* What wasn't there fades in. Your words were, in the box, and so were an icon and a name with three dots under it. */
   .someone, .box .face, .box header { animation: appear 0.24s ease-out; }

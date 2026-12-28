@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { canEdit, canHushAgents, hasAgents, isBlankDraft, lastToSpeak, looksAgain, nextDraft, overlooked, patience } from '../src/lib/chats.ts'
+import { canEdit, canHushAgents, discardEdit, editKey, hasAgents, isBlankDraft, lastToSpeak, looksAgain, nextDraft, overlooked, patience, replaceUntouchedName, startEdit } from '../src/lib/chats.ts'
 import type { Author, Chat, Member, Message } from '../src/lib/types.ts'
 
 const sam: Member = { seat: 's1', name: 'Sam', label: 'Sam', kind: 'person', mine: true, state: 'active', read_to: 10 }
@@ -97,4 +97,56 @@ test('who has not seen a message after a minute', () => {
   assert.equal(overlooked(c, [ask], ask.at + patience + 1000, true), undefined)
   assert.equal(overlooked(chat({ offline: true }), [ask], ask.at + patience + 1000), undefined)
   assert.equal(overlooked(c, [{ ...ask, pos: undefined }], ask.at + patience + 1000), undefined)
+  // An edit wakes nobody, so an edited message never says an agent hasn't seen it.
+  assert.equal(overlooked(c, [{ ...ask, edited: true }], ask.at + patience + 1000), undefined)
+  assert.equal(looksAgain(c, [{ ...ask, edited: true }], ask.at), undefined)
+})
+
+test('hasn’t seen clears when agent answers in thread of an also-to-chat reply', () => {
+  const c = chat()
+  const root = msg('k1', robin, 'Corner slides', {
+    pos: 1, at: 50_000,
+    replies: { count: 2, last_at: 110_000, from: [author(wren), author(sam)] },
+  })
+  const also = msg('k2', sam, '@Wren check this too', {
+    pos: 2, at: 100_000, thread: 'k1', in_chat: true, mentions: [author(wren)],
+  })
+  // Wren replied in k1's thread after Sam (Wren comes before Sam in replies.from).
+  assert.equal(overlooked(c, [root, also], also.at + patience + 1000), undefined)
+
+  // If Wren only spoke BEFORE Sam in that thread, Sam is still waiting on Wren.
+  const earlierRoot: Message = { ...root, replies: { count: 2, last_at: 100_000, from: [author(sam), author(wren)] } }
+  assert.equal(overlooked(c, [earlierRoot, also], also.at + patience + 1000)?.words, 'Wren hasn’t seen this yet')
+
+  // When thread messages are loaded directly, an answer after `also` clears it even if root scrolled off.
+  const threadReply = msg('k3', wren, 'On it', { pos: 3, at: 110_000, thread: 'k1', in_chat: false })
+  assert.equal(overlooked(c, [also], also.at + patience + 1000, false, id => id === 'k1' ? [root, also, threadReply] : undefined), undefined)
+})
+
+test('an untouched @name follows Reply to another agent in the open thread', () => {
+  const drafts: Record<string, string> = {}, named: Record<string, string> = {}, place = 'kart/k1'
+  assert.equal(replaceUntouchedName(drafts, named, place, 'Wren'), true)
+  assert.equal(drafts[place], '@Wren ')
+  // Choosing Reply on Finch's message while the thread is open replaces the untouched @Wren.
+  assert.equal(replaceUntouchedName(drafts, named, place, 'Finch'), true)
+  assert.equal(drafts[place], '@Finch ')
+  // Once you have typed words, switching Reply leaves your draft alone.
+  drafts[place] = '@Finch and with 0.8?'
+  assert.equal(replaceUntouchedName(drafts, named, place, 'Wren'), false)
+  assert.equal(drafts[place], '@Finch and with 0.8?')
+})
+
+test('unsaved edit words stay kept per message when switching edits', () => {
+  const editing: Record<string, string> = {}, drafts: Record<string, string> = {}, place = 'kart'
+  const a = msg('a', sam, 'Original A'), b = msg('b', sam, 'Original B')
+  startEdit(editing, drafts, place, a)
+  drafts[editKey(a.chat, a.id)] = 'Edited A'
+  startEdit(editing, drafts, place, b)
+  assert.equal(editing[place], 'b')
+  assert.equal(drafts[editKey(b.chat, b.id)], 'Original B')
+  discardEdit(editing, drafts, place)
+  assert.equal(editing[place], undefined)
+  // Opening Edit on A again keeps what you typed for A.
+  startEdit(editing, drafts, place, a)
+  assert.equal(drafts[editKey(a.chat, a.id)], 'Edited A')
 })

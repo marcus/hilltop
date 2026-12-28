@@ -5,7 +5,7 @@ import type { Chat, Message } from './types'
 
 /** `read` is how many messages the items are from. Older ones come before `before`, and there are none without it. */
 export interface Part { items: SharedItem[]; read: number; before?: number }
-export interface SharedList { head: number; parts: Record<SharedKind, Part> }
+export interface SharedList { version: number; parts: Record<SharedKind, Part> }
 type Answer = Record<SharedKind, Message[]>
 const page = 60
 
@@ -16,20 +16,22 @@ class Shared {
   #signedOut = 0
 
   clear() { this.#signedOut++; this.lists.clear() }
+  forget(chat: string) { this.lists.delete(chat) }
 
   kinds(chat: string): SharedKind[] { const l = this.lists.get(chat); return l ? sharedKinds.filter(k => l.parts[k].items.length) : [] }
   title(chat: string) { return titleOfShared(this.kinds(chat)) }
 
-  /** Reads it again when the chat has gone on since. */
+  /** Reads it again when the chat has changed since. */
   async refresh(chat: Chat) {
-    if (this.#reading.has(chat.id) || this.lists.get(chat.id)?.head === chat.head) return
+    const version = chat.changed ?? chat.head
+    if (this.#reading.has(chat.id) || this.lists.get(chat.id)?.version === version) return
     this.#reading.add(chat.id)
     const was = this.#signedOut
     try {
       const had = this.lists.get(chat.id), limit = Math.min(Math.max(page, ...Object.values(had?.parts ?? {}).map(p => p.read)), 1000)
       const all = await this.#ask(chat.id, limit), parts = {} as Record<SharedKind, Part>
       for (const kind of sharedKinds) parts[kind] = await this.#part(kind, all[kind], limit, chat.id)
-      if (was === this.#signedOut) this.lists.set(chat.id, { head: chat.head, parts })
+      if (was === this.#signedOut) this.lists.set(chat.id, { version, parts })
     } catch { /* The next change tries again. */ } finally { this.#reading.delete(chat.id) }
   }
   /** On from the oldest one that is listed. */

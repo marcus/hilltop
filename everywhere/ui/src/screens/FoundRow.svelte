@@ -7,14 +7,14 @@
   import Glyph from './Glyph.svelte'
 
   /** A message that a search found: who, when, where, and the words around the match. */
-  let { found, chat, stacks }: { found: FoundMessage; chat: Chat; stacks: boolean } = $props()
+  let { found, chat, group, stacks }: { found: FoundMessage; chat: Chat; group?: string; stacks: boolean } = $props()
   const face = $derived(faceOf(chat, found.from)), time = $derived(brief(found.at, store.now))
 </script>
 
 <img src={picture(face.icon, face.kind)} alt="" />
 <span class={['about', { stacks }]}>
   <span class="both"><b class="line">{isMe(found.from) ? 'You' : found.from.name}</b><time>{time}</time></span>
-  <span class="place">{chat.title}{found.in_chat ? '' : ', in a thread'}</span>
+  <span class="place">{chat.title}{group ? ` · ${group}` : ''}{found.in_chat ? '' : ', in a thread'}</span>
   {#if found.words.length}<span class="words">{#each found.words as w}{#if w.match}<b>{w.text}</b>{:else}{w.text}{/if}{/each}</span>{/if}
   {#each found.files ?? [] as name}<span class="file"><Glyph name="clip" size={12} /><b title={name}><span class="line">{name.slice(0, -8)}</span><span>{name.slice(-8)}</span></b></span>{/each}
 </span>

@@ -2,6 +2,7 @@ import { tick } from 'svelte'
 import { matching, type Found } from './found'
 import * as hilltop from './hilltop'
 import { info } from './info.svelte'
+import { withoutFoundMessage } from './live'
 import { store } from './store.svelte'
 
 /** The field above the chats, and what it finds. The same as Found.swift. */
@@ -62,6 +63,8 @@ class Search {
     this.words = ''
     if (this.#unfolded) { this.#unfolded = false; store.collapsed = true }
   }
+  /** Drops a deleted message from open search results immediately. */
+  forget(chatId: string, messageId: string) { this.#found = withoutFoundMessage(this.#found, chatId, messageId) }
 
   choose(id?: string) { this.#picked = id }
   /** On to the next, or back. It stops at the ends. */

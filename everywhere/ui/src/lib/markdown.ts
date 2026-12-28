@@ -237,7 +237,7 @@ export function words(text: string, names: string[] = []): Span[] {
   const spans = inline(text)
   for (let i = 0; i < spans.length; i++) {
     const s = spans[i]!
-    if (!s.link) { out.push(...mentions(s, names)); continue }
+    if (!s.link) { out.push(...mentions(s, names, spans[i - 1]?.code ? undefined : spans[i - 1]?.text.at(-1), spans[i + 1]?.code ? undefined : spans[i + 1]?.text[0])); continue }
     const from = i
     while (spans[i + 1]?.link === s.link) i++
     const part = spans.slice(from, i + 1), said = part.map(p => p.text).join('')
@@ -252,12 +252,15 @@ export function words(text: string, names: string[] = []): Span[] {
   return out
 }
 
-function mentions(s: Span, names: string[]): Span[] {
+function mentions(s: Span, names: string[], before?: string, after?: string): Span[] {
   if (s.code || !names.length || !s.text.includes('@')) return [s]
-  const pattern = new RegExp('(?<![\\p{L}\\p{N}])@(?:' + [...names].sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?![\\p{L}\\p{N}])', 'giu')
+  const startWord = /[\p{L}\p{N}_]/u, endWord = /[\p{L}\p{N}_/]/u
+  const pattern = new RegExp('(?<![\\p{L}\\p{N}_])@(?:' + [...names].sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?![\\p{L}\\p{N}_/])', 'giu')
   const out: Span[] = []
   let at = 0
   for (const m of s.text.matchAll(pattern)) {
+    if (m.index === 0 && before && startWord.test(before)) continue
+    if (m.index + m[0].length === s.text.length && after && endWord.test(after)) continue
     if (m.index > at) out.push({ ...s, text: s.text.slice(at, m.index) })
     out.push({ ...s, text: m[0], mention: true })
     at = m.index + m[0].length

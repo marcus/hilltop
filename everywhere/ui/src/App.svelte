@@ -4,7 +4,9 @@
   import { copyMessage } from './lib/clipboard'
   import { onlyOurMenu } from './lib/fields'
   import { search } from './lib/found.svelte'
+  import { sidebarLines } from './lib/groups'
   import { info } from './lib/info.svelte'
+  import { allowsKeyBehindModal } from './lib/live'
   import { wear } from './lib/look'
   import { files } from './lib/files.svelte'
   import { closeWindow } from './lib/hilltop'
@@ -16,9 +18,13 @@
   import { you } from './lib/you.svelte'
   import AddDevice from './screens/AddDevice.svelte'
   import AlreadyUse from './screens/AlreadyUse.svelte'
+  import BrowseChats from './screens/BrowseChats.svelte'
   import Chat from './screens/Chat.svelte'
+  import DeleteMessage from './screens/DeleteMessage.svelte'
+  import LeaveGroup from './screens/LeaveGroup.svelte'
   import MarkUp from './screens/MarkUp.svelte'
   import Menu from './screens/Menu.svelte'
+  import NewChat from './screens/NewChat.svelte'
   import React from './screens/React.svelte'
   import Tip from './screens/Tip.svelte'
   import Join from './screens/Join.svelte'
@@ -40,14 +46,17 @@
   void you.begin()
 
   // Nobody here yet: the way in is the whole window. A new chat beside others leaves the list where it is.
-  const isNew = $derived(store.phase === 'ready' && !store.chats.length), away = $derived(!!store.joining || isNew || store.starting)
+  const isNew = $derived(store.phase === 'ready' && !store.chats.length)
+  const modal = $derived(store.hasModal)
+  const away = $derived(!!store.joining || isNew || store.starting || modal)
+  $effect(() => { if (!modal && !store.helping) store.looked() })
   $effect(() => people.giveIcons(store.chats))
   // The message box has the keyboard whenever a chat is there to write in.
   // Only going somewhere moves it, not what arrives there.
   $effect(() => { void store.selection; void store.thread; void store.asked; if (store.phase === 'ready' && !away && !store.helping && !you.open && !sharing.showing && !(tight && store.listing)) { const to = chat; untrack(() => to?.write()) } })
 
   // Going up and down in the list is through what it shows.
-  const listed = $derived(store.collapsed && !tight ? store.chats : search.chats)
+  const listed = $derived(search.query && (!store.collapsed || tight) ? search.chats : sidebarLines(store.groups, store.chats, store.folded, store.selection, store.looking).filter(l => l.kind !== 'group').map(l => l.chat))
 
   /** WebKitGTK says nothing about the Menu key. So whatever has the keyboard is told here, as if by the pointer. */
   function askForMenu() {
@@ -67,6 +76,10 @@
       // Nothing behind it hears a key.
       if (!e.ctrlKey || !'qw+=-0'.includes(e.key)) return
     } else if (you.open && you.key(e)) return
+    else if (modal) {
+      if (e.key === 'Escape') { e.preventDefault(); store.closeModal(); return }
+      if (!allowsKeyBehindModal(e.key, e.ctrlKey && !e.altKey && !e.shiftKey)) return
+    }
     const k = e.key, writing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement || (e.target as HTMLElement).isContentEditable
     if (files.viewing || markup.open) return
     if (pointed && !writing && !away && !store.helping && !e.altKey && !e.metaKey && (e.ctrlKey ? k === 'v' : k.length === 1 && !(k === ' ' && e.target instanceof HTMLButtonElement))) { chat?.write(); return }
@@ -76,6 +89,7 @@
     else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 'r') { if (store.selected && isActive(store.selected)) store.toggle(store.selected) }
     else if (e.ctrlKey && e.shiftKey && !e.altKey && k.toLowerCase() === 't') void store.openNewReplies()
     else if (e.ctrlKey && e.altKey && k.toLowerCase() === 'i') { if (!away) { store.listing = false; info.toggle(true) } }
+    else if (e.ctrlKey && e.altKey && k.toLowerCase() === 'b') { const g = store.groupOf(store.selected); if (!away && g && isActive(g)) store.browse(g.id) }
     else if (e.ctrlKey && e.altKey && k.toLowerCase() === 's') { store.collapsed = !store.collapsed; store.keep() }
     else if (e.ctrlKey && !e.altKey) {
       if (k === 'k' || k === 'f') search.begin(tight)
@@ -98,6 +112,7 @@
     else if (k === 'Escape' && store.joining) store.joining = undefined
     else if (k === 'Escape' && store.arriving && isNew) { you.stopWaiting(); store.arriving = undefined }
     else if (k === 'Escape' && store.starting) store.starting = false
+    else if (k === 'Escape' && people.adding) people.adding = undefined
     else if (writing || e.ctrlKey || e.altKey || e.metaKey || away || store.helping) return
     else if (k === 'j' || k === 'ArrowDown') void chat?.step(1)
     else if (k === 'k' || k === 'ArrowUp') void chat?.step(-1)
@@ -130,6 +145,10 @@
   {/if}
   {#if files.viewing}<Pictures />{/if}
   {#if markup.open}{#key markup.open}<MarkUp opened={markup.open} />{/key}{/if}
+  {#if store.startingIn}{#key store.startingIn}<NewChat place={store.startingIn} />{/key}{/if}
+  {#if store.browsingIn}<BrowseChats groupId={store.browsingIn} />{/if}
+  {#if store.leavingGroup}<LeaveGroup group={store.leavingGroup} />{/if}
+  {#if store.deleting}<DeleteMessage message={store.deleting} />{/if}
   {#if store.helping}<Shortcuts />{/if}
   {#if you.settings}<div class={{ under: you.sheet }}><Settings /></div>{/if}
   {#if you.sheet?.kind === 'signIn'}<SignIn pair={you.sheet.pair} username={you.sheet.username} />

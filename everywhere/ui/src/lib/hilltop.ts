@@ -28,8 +28,18 @@ function cleaned<T>(value: T): T {
   return value
 }
 
+// Sample data is only loaded in development when ?sample= is in the URL, so production builds never include it.
+let sampleMod: Promise<typeof import('./sample')> | undefined
+const isSample = () => import.meta.env.DEV && typeof location !== 'undefined' && new URLSearchParams(location.search).has('sample')
+async function runInSample<T>(args: string[]): Promise<T> {
+  const { runSample } = await (sampleMod ??= import('./sample'))
+  try { return cleaned(runSample(args) as T) }
+  catch (e) { if (e instanceof Error && 'code' in e) throw new Problem(String(e.code), e.message); throw e }
+}
+
 /** Runs the command and gives what it prints, or throws what it says went wrong. */
-export const run = <T>(args: string[], input = '') => answer<T>(ask('Run', args, input))
+export const run = <T>(args: string[], input = '') =>
+  import.meta.env.DEV && isSample() ? runInSample<T>(args) : answer<T>(ask('Run', args, input))
 /** Runs one that waits for another device. Stopping it ends the command too, and the answer never comes. */
 export function wait<T>(args: string[], input: string) {
   const call = runtime.Call.ByName('main.Hilltop.Wait', args, input)

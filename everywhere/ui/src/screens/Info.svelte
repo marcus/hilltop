@@ -1,30 +1,40 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { about, audience, grouped, hasAgents, isActive, isMe, me, others, removal, terms, until } from '../lib/chats'
+  import { about, absence, audience, grouped, hasAgents, isActive, isMe, me, others, terms, until } from '../lib/chats'
+  import { canAddChat, groupRoom, isGeneral, isListed, isWholeGroup, removalFrom } from '../lib/groups'
   import { faceOf, idOf, picture } from '../lib/icons'
   import { info, savedTitle } from '../lib/info.svelte'
   import { slide } from '../lib/motion'
-  import { onlyOnce } from '../lib/press'
+  import { onlyOnce, stays } from '../lib/press'
   import type { SharedKind } from '../lib/shared'
   import { shared } from '../lib/shared.svelte'
   import { store, type Item } from '../lib/store.svelte'
   import type { Chat, Member, Open } from '../lib/types'
+  import Add from './Add.svelte'
   import Glyph from './Glyph.svelte'
   import IconPicker from './IconPicker.svelte'
   import Shared from './Shared.svelte'
   import SharedRow from './SharedRow.svelte'
 
-  /** Who is here, the open invitations, what you're told about, and leaving. */
+  /** Who is here, the open invitations, what you're told about, and leaving, for a chat or its group. */
   let { chat, narrow, done }: { chat: Chat; narrow: boolean; done: () => void } = $props()
-  let panel = $state<HTMLElement>(), icon = $state<HTMLElement>(), choosing = $state(false)
-  const id = $derived(chat.id), active = $derived(isActive(chat)), links = $derived(active ? info.links.get(id) ?? [] : [])
-  const now = $derived(info.attention.get(id)), changed = $derived(chat.changed)
-  $effect(() => { void changed; if (active) void info.refresh(id) })
-  $effect(() => { void id; choosing = false })
+  let panel = $state<HTMLElement>(), icon = $state<HTMLElement>(), inviteBtn = $state<HTMLElement>(), choosing = $state(false), inviting = $state(false)
+
+  const group = $derived(store.groupOf(chat))
+  const ofGroup = $derived(info.showsGroup ? group : undefined)
+  const room = $derived(ofGroup ? groupRoom(ofGroup) : chat)
+  const id = $derived(room.id), active = $derived(isActive(room))
+  const kind = $derived(ofGroup ? 'Group' : 'Chat')
+  // Group links live on the group's page; lone chats show theirs in Chat Info.
+  const links = $derived(active && (ofGroup || !group) ? info.links.get(id) ?? [] : [])
+  const now = $derived(ofGroup ? undefined : info.attention.get(chat.id))
+  const changed = $derived(room.changed)
+  $effect(() => { void changed; if (active) { if (ofGroup) void info.refreshLinks(ofGroup.id); else void info.refresh(chat.id) } })
+  $effect(() => { void id; choosing = false; inviting = false })
   // What was shared, which takes the place of everything else here.
   let page = $state<SharedKind>()
-  $effect(() => { void id; page = undefined })
+  $effect(() => { void chat.id; page = undefined; info.showsGroup = info.showsGroup && !!store.groupOf(chat) })
   $effect(() => { void shared.refresh(chat) })
   export const focus = () => panel?.focus({ preventScroll: true })
   // The keyboard comes in when it asked for this. Over the chat there is nowhere else for it to be.
@@ -34,11 +44,17 @@
 
   // The name. It stays a field for as long as there is something in it that isn't saved.
   let writing = $state(false), field = $state<HTMLInputElement>()
-  const saved = $derived(savedTitle(chat)), title = $derived(store.names[id] ?? saved), editing = $derived(writing || store.names[id] !== undefined)
+  const saved = $derived(ofGroup ? ofGroup.title : savedTitle(chat))
+  const title = $derived(store.names[id] ?? saved)
+  const editing = $derived(writing || store.names[id] !== undefined)
   $effect(() => { void id; writing = false })
   async function rename() { writing = true; await tick(); field?.select() }
   function typed(value: string) { if (value === saved) { delete store.names[id]; writing = true } else store.names[id] = value; store.keep() }
-  function save() { const draft = title; writing = false; void info.rename(chat, draft); focus() }
+  function save() {
+    const draft = title; writing = false
+    if (ofGroup) void store.renameGroup(ofGroup.id, draft); else void info.rename(chat, draft)
+    focus()
+  }
   function named(e: KeyboardEvent) {
     if (e.isComposing || e.key !== 'Enter' && e.key !== 'Escape') return
     e.preventDefault(); e.stopPropagation()
@@ -47,7 +63,10 @@
   }
 
   function under(e: MouseEvent, items: Item[]) { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); store.menu = { x: r.right - 190, y: r.bottom + 4, items } }
-  const options = (e: MouseEvent, m: Member, name: string) => under(e, [{ name, alert: true, go: () => void after(info.remove(chat, m)) }])
+  const options = (e: MouseEvent, m: Member, name: string) => under(e, [{
+    name, alert: true,
+    go: () => void after(ofGroup ? store.removeFromGroup(ofGroup.id, m) : info.remove(chat, m)),
+  }])
   // The second press of two may find another invitation there.
   const revoke = (e: MouseEvent, l: Open) => { if (e.detail < 2) void after(info.revoke(id, l)) }
 
@@ -57,7 +76,7 @@
   $effect(() => { void now; clock = Date.now(); if (!snoozed) return; const t = setTimeout(() => (clock = Date.now()), Math.min(snoozed - Date.now() + 50, 2 ** 31 - 1)); return () => clearTimeout(t) })
   const told = $derived(snoozed ? `Snoozed until ${until(snoozed, clock)}` : modes.find(([m]) => m === now?.mode)?.[1] ?? 'Nothing')
   function notifications(e: MouseEvent) {
-    const to = (...change: string[]) => () => void info.attend(id, ...change), at = (t: Date) => to('--until=' + t.toISOString())
+    const to = (...change: string[]) => () => void info.attend(chat.id, ...change), at = (t: Date) => to('--until=' + t.toISOString())
     // Nine in the morning, when a day usually starts.
     const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1); tomorrow.setHours(9, 0, 0, 0)
     under(e, [
@@ -66,12 +85,14 @@
     ])
   }
   const slides = (_: Element) => { const { duration } = slide(); return { duration: narrow ? 0 : duration, easing: cubicOut, css: (_: number, u: number) => `transform: translateX(${u * 100}%)` } }
+  const whole = $derived(!ofGroup && isWholeGroup(chat, group))
 </script>
 
 {#snippet member(m: Member, nested: boolean)}
-  {const f = $derived(faceOf(chat, m))}{const remove = $derived(removal(chat, m))}
+  {const f = $derived(faceOf(room, m))}{const remove = $derived(removalFrom(room, m, group, !!ofGroup))}
+  {const canPickIcon = $derived(isMe(m) && active && (!!ofGroup || !group))}
   <div class={['member', { nested }]}>
-    {#if isMe(m) && active}<button class="mine" bind:this={icon} onclick={() => (choosing = true)} aria-haspopup="dialog" aria-label="Change Your Icon" title="Change Your Icon"><img src={picture(f.icon, f.kind)} alt="" /></button>
+    {#if canPickIcon}<button class="mine" bind:this={icon} onclick={() => (choosing = true)} aria-haspopup="dialog" aria-label="Change Your Icon" title="Change Your Icon"><img src={picture(f.icon, f.kind)} alt="" /></button>
     {:else}<img src={picture(f.icon, f.kind)} alt="" />{/if}
     <p><b>{m.name}</b>{#if about(m, nested)}<span aria-hidden={nested}>{about(m, nested)}</span>{#if nested}<span class="unseen">{about(m)}</span>{/if}{/if}</p>
     {#if remove}<button class="tool" onclick={e => options(e, m, remove)} aria-haspopup="menu" aria-label="Options for {m.name}" title="Options for {m.name}"><Glyph name="more" size={16} /></button>{/if}
@@ -79,37 +100,59 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<aside class={{ narrow }} aria-label="Chat Info" tabindex="-1" bind:this={panel} in:slides onkeydown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done() } }}>
+<aside class={{ narrow }} aria-label={ofGroup ? 'Group Info' : 'Chat Info'} tabindex="-1" bind:this={panel} in:slides onkeydown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (page) page = undefined; else if (ofGroup) info.showsGroup = false; else done() } }}>
   {#if page}
   <header class="over">
     <button class="tool" onclick={() => { page = undefined; void after(tick()) }} aria-label="Back to Chat Info" title="Back to Chat Info"><Glyph name="back" size={16} /></button>
-    <h2 class="head">{shared.title(id)}</h2>
+    <h2 class="head">{shared.title(chat.id)}</h2>
     <button class="tool" onclick={done} aria-label="Close Chat Info" title="Close Chat Info"><Glyph name="close" size={16} /></button>
   </header>
   <Shared {chat} bind:kind={page} />
   {:else}
-  <header>
-    {#if active}
+  <header class={{ back: !!ofGroup }}>
+    {#if ofGroup}<button class="tool" onclick={() => { info.showsGroup = false; void after(tick()) }} aria-label="Back to Chat Info" title="Back to Chat Info"><Glyph name="back" size={16} /></button>{/if}
+    {#if !ofGroup && (chat.direct || isGeneral(chat, group))}
+      <h2 class="plain">{chat.title}</h2>
+    {:else if active}
       <div class="name">
-        {#if editing}<input bind:this={field} value={title} oninput={e => typed(e.currentTarget.value)} onkeydown={named} onblur={() => { if (!store.menu) writing = false }} placeholder="Chat name" aria-label="Chat name" spellcheck="false" autocomplete="off" />
+        {#if editing}<input bind:this={field} value={title} oninput={e => typed(e.currentTarget.value)} onkeydown={named} onblur={() => { if (!store.menu) writing = false }} placeholder="{kind} name" aria-label="{kind} name" spellcheck="false" autocomplete="off" />
         {:else}
           <!-- The button beside it does the same with the keyboard. -->
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-          <h2 class={{ none: !title }} title={title || undefined} onclick={rename}>{title || 'Chat name'}</h2>
+          <h2 class={{ none: !title }} title={title || undefined} onclick={rename}>{title || `${kind} name`}</h2>
         {/if}
-        <button class="tool" onmousedown={e => e.preventDefault()} onclick={() => editing ? save() : void rename()} aria-label={editing ? 'Save Chat Name' : 'Rename Chat'} title={editing ? 'Save Chat Name' : 'Rename Chat'}><Glyph name={editing ? 'check' : 'pencil'} size={16} /></button>
+        <button class="tool" onmousedown={e => e.preventDefault()} onclick={() => editing ? save() : void rename()} aria-label={editing ? `Save ${kind} Name` : `Rename ${kind}`} title={editing ? `Save ${kind} Name` : `Rename ${kind}`}><Glyph name={editing ? 'check' : 'pencil'} size={16} /></button>
       </div>
-    {:else}<h2 class="head">Chat Info</h2>{/if}
+    {:else}<h2 class="head">{kind} Info</h2>{/if}
     <button class="tool" onclick={done} aria-label="Close Chat Info" title="Close Chat Info"><Glyph name="close" size={16} /></button>
   </header>
+  {#if !ofGroup && group}
+    <button class="glink" onclick={() => { info.showsGroup = true; void info.refreshLinks(group.id) }}>
+      <span>{chat.direct ? 'Direct chat' : isListed(chat, group) ? 'Open' : 'Unlisted'} in {group.title}</span>
+      <Glyph name="forward" size={12} />
+    </button>
+  {/if}
   <div class="people">
-    <h3 class="head">{chat.members.length === 1 ? '1 member' : `${chat.members.length} members`}</h3>
-    {#each grouped(chat) as [lead, ...agents] (idOf(lead!))}
-      <div class="group">
-        {@render member(lead!, false)}
-        {#if agents.length}<div class="agents">{#each agents as a (idOf(a))}{@render member(a, true)}{/each}</div>{/if}
+    {#if whole && group}
+      <h3 class="head">Everyone in {group.title}</h3>
+      <div class="everyone">
+        {#each grouped(chat).flat() as m (idOf(m))}
+          {const f = $derived(faceOf(chat, m))}
+          <img src={picture(f.icon, f.kind)} alt={m.label} title={m.label} />
+        {/each}
       </div>
-    {/each}
+      {#each chat.members.filter(m => !!absence(m)) as m (idOf(m))}
+        {@render member(m, false)}
+      {/each}
+    {:else}
+      <h3 class="head">{room.members.length === 1 ? '1 member' : `${room.members.length} members`}</h3>
+      {#each grouped(room) as [lead, ...agents] (idOf(lead!))}
+        <div class="group">
+          {@render member(lead!, false)}
+          {#if agents.length}<div class="agents">{#each agents as a (idOf(a))}{@render member(a, true)}{/each}</div>{/if}
+        </div>
+      {/each}
+    {/if}
     {#if links.length}
       <h3 class="head">Open invitations</h3>
       {#each links as l (l.id)}
@@ -117,42 +160,62 @@
       {/each}
     {/if}
   </div>
-  {#if active || shared.kinds(id).length}
+  {#if ofGroup && active}
+    <div class="choices">
+      {#if store.problem && narrow}<p class="problem" role="alert">{store.problem}</p>{/if}
+      <button class="choice" bind:this={inviteBtn} onmousedown={stays} onclick={() => (inviting = true)} aria-haspopup="dialog"><Glyph name="invite" /><b>Invite</b></button>
+      <button class="choice" onclick={() => store.beginStartingIn(ofGroup.id)}><Glyph name="compose" /><b>New Chat</b></button>
+      <button class="choice" onclick={() => store.browse(ofGroup.id)}><Glyph name="hash" /><b>Browse Chats</b></button>
+      <button class="leave" onclick={() => { onlyOnce(); store.leavingGroup = ofGroup }}><Glyph name="leave" size={16} />Leave Group</button>
+    </div>
+  {:else if !ofGroup && (active || shared.kinds(chat.id).length)}
     <div class="choices">
       <SharedRow {chat} open={kind => { onlyOnce(); page = kind; void after(tick()) }} />
       {#if active}
-      {#if store.problem && narrow}<p class="problem" role="alert">{store.problem}</p>{/if}
-      {#if hasAgents(chat)}
-        <button class="choice" role="switch" aria-checked={chat.agents_paused === true} onclick={() => void store.pause(id, !chat.agents_paused)}><Glyph name="pause" /><b>Agents Wait for Their Name</b><i class={['switch', { on: chat.agents_paused }]}></i></button>
-      {/if}
-      {#if now}
-        <button class="choice" onclick={notifications} aria-haspopup="menu" aria-label="Notifications: {told}"><Glyph name={snoozed || now.mode === 'nothing' ? 'bellOff' : 'bell'} /><p><b>Notifications</b><span>{told}</span></p><i><Glyph name="either" size={14} /></i></button>
-      {/if}
-      <button class="leave" onclick={() => { onlyOnce(); void info.leave(chat) }}><Glyph name="leave" size={16} />Leave Chat</button>
+        {#if store.problem && narrow}<p class="problem" role="alert">{store.problem}</p>{/if}
+        {#if canAddChat(chat)}
+          <button class="choice" onclick={() => store.beginStartingIn(chat.id)}><Glyph name="chatPlus" /><b>Add a Chat</b></button>
+        {/if}
+        {#if hasAgents(chat)}
+          <button class="choice" role="switch" aria-checked={chat.agents_paused === true} onclick={() => void store.pause(chat.id, !chat.agents_paused)}><Glyph name="pause" /><b>Agents Wait for Their Name</b><i class={['switch', { on: chat.agents_paused }]}></i></button>
+        {/if}
+        {#if now}
+          <button class="choice" onclick={notifications} aria-haspopup="menu" aria-label="Notifications: {told}"><Glyph name={snoozed || now.mode === 'nothing' ? 'bellOff' : 'bell'} /><p><b>Notifications</b><span>{told}</span></p><i><Glyph name="either" size={14} /></i></button>
+        {/if}
+        {#if !isGeneral(chat, group)}
+          <button class="leave" onclick={() => { onlyOnce(); void info.leave(chat) }}><Glyph name="leave" size={16} />Leave Chat</button>
+        {/if}
       {/if}
     </div>
   {/if}
   {/if}
-  {#if choosing && icon}{const mine = $derived(me(chat)!)}<IconPicker anchor={icon} current={faceOf(chat, mine).icon} taken={others(chat).map(m => m.icon)} choose={name => void store.wearIcon(id, name)} close={() => (choosing = false)} />{/if}
+  {#if choosing && icon}{const mine = $derived(me(room)!)}<IconPicker anchor={icon} current={faceOf(room, mine).icon} taken={others(room).map(m => m.icon)} choose={name => void (ofGroup ? store.wearGroupIcon(ofGroup.id, name) : store.wearIcon(chat.id, name))} close={() => (choosing = false)} />{/if}
+  {#if inviting && inviteBtn && ofGroup}<Add chat={room} adding={{ chat: room.id, kind: 'both', place: ofGroup.general ?? ofGroup.id }} anchor={inviteBtn} onclose={() => (inviting = false)} />{/if}
 </aside>
 
 <style>
   aside { position: absolute; z-index: 6; inset: var(--header) 12px 12px auto; width: 288px; display: flex; flex-direction: column; overflow-y: auto; border-radius: var(--panel); background: var(--panel-color); outline: 0; --panel-color: var(--sidebar); }
   .narrow { inset: 0; width: auto; border-radius: 0; --panel-color: var(--page); }
   header { flex: none; display: flex; align-items: flex-start; gap: 6px; padding: 16px 12px 0 20px; }
+  header.back { padding-left: 12px; gap: 4px; }
   .over { gap: 2px; padding-left: 12px; margin-bottom: 12px; }
   .name { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 4px; }
   h2 { flex: 1; min-width: 0; min-height: 28px; padding: 3px 0; font-size: var(--t-title); font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; cursor: text; }
+  h2.plain { cursor: default; }
   .none { color: var(--secondary); }
   input { flex: 1; min-width: 0; height: 28px; margin: 0 4px 0 -8px; padding: 0 8px; font-size: var(--t-title); font-weight: 600; border-radius: var(--item); background: var(--page); box-shadow: inset 0 0 0 2px var(--accent); user-select: text; -webkit-user-select: text; }
   .narrow input { background: var(--field); }
+  .glink { flex: none; display: inline-flex; align-items: center; gap: 4px; width: fit-content; max-width: calc(100% - 40px); margin: 2px 20px 0; font-size: var(--t-second); font-weight: 500; color: var(--accent); text-align: left; }
+  .glink:hover { text-decoration: underline; text-underline-offset: 2px; }
   .head { font-size: var(--t-second); font-weight: 600; line-height: 1.35; color: var(--secondary); cursor: default; } h2.head { padding-top: 6px; }
   .tool { flex: none; width: 28px; height: 28px; display: grid; place-items: center; color: var(--secondary); border-radius: var(--item); } .tool:hover { background: var(--hover); }
-  .people { flex: 1 0 auto; height: 0; min-height: 132px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; padding: 16px 12px 16px 20px; }
+  .people { flex: 1 0 auto; height: 0; min-height: 132px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 12px 12px 14px 20px; }
   /* What goes under the choices fades out, and isn't cut. */
-  .people::before, .people::after { content: ''; position: sticky; z-index: 1; flex: none; height: 16px; pointer-events: none; }
-  .people::before { top: -16px; margin: -16px 0 -18px; background: linear-gradient(var(--panel-color), transparent); } .people::after { bottom: -16px; margin: -18px 0 -16px; background: linear-gradient(transparent, var(--panel-color)); }
-  .head + .group, .head + .open { margin-top: -4px; }
+  .people::before, .people::after { content: ''; position: sticky; z-index: 1; flex: none; height: 12px; pointer-events: none; }
+  .people::before { top: -12px; margin: -12px 0 -14px; background: linear-gradient(var(--panel-color), transparent); } .people::after { bottom: -14px; margin: -14px 0 -14px; height: 14px; background: linear-gradient(transparent, var(--panel-color)); }
+  .head + .group, .head + .open, .head + .everyone { margin-top: -4px; }
+  .everyone { display: flex; flex-wrap: wrap; gap: 6px; padding-right: 8px; }
+  .everyone img { width: 28px; height: 28px; flex: none; }
   .member { display: flex; align-items: center; gap: 11px; } .member img { width: 36px; height: 36px; flex: none; }
   .nested { gap: 10px; } .nested img { width: 28px; height: 28px; }
   .mine { flex: none; border-radius: 50%; } .mine:hover { box-shadow: 0 0 0 2px var(--panel-color), 0 0 0 4px var(--outline); }
@@ -161,13 +224,13 @@
   p { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; } b { font-weight: 500; } p span:not(.unseen) { font-size: var(--t-second); color: var(--secondary); }
   .open { display: flex; align-items: center; gap: 8px; } .open + .open { margin-top: -6px; }
   .revoke { flex: none; min-height: 28px; padding: 0 8px; font-size: var(--t-second); font-weight: 500; color: var(--accent); } .revoke:hover { background: var(--hover); }
-  .choices { flex: none; display: grid; gap: 4px; padding: 8px 12px 16px; }
-  .choice { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 4px 8px; } .choice:hover { background: var(--hover); } .choice > b { flex: 1; } .choice > i { flex: none; color: var(--secondary); }
+  .choices { flex: none; display: grid; gap: 2px; padding: 6px 12px 14px; }
+  .choice { display: flex; align-items: center; gap: 12px; min-height: 34px; padding: 4px 8px; } .choice:hover { background: var(--hover); } .choice > b { flex: 1; } .choice > i { flex: none; color: var(--secondary); }
   .choice > :global(svg) { margin-left: 2px; }
   .switch { position: relative; width: 32px; height: 18px; border-radius: var(--pill); background: var(--outline); transition: background var(--quick); }
   .switch::after { content: ''; position: absolute; inset: 2px auto 2px 2px; width: 14px; border-radius: inherit; background: var(--page); transition: translate var(--quick); }
   .switch.on { background: var(--accent); } .switch.on::after { translate: 14px 0; }
-  .leave { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; margin: 8px 8px 0; font-weight: 500; color: var(--alert); border-radius: var(--pill); background: var(--page); }
+  .leave { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; margin: 6px 8px 0; font-weight: 500; color: var(--alert); border-radius: var(--pill); background: var(--page); }
   .narrow .leave { background: var(--control); } .leave:hover { background: color-mix(in srgb, var(--page), var(--ink) 8%); }
   .problem { padding: 0 8px 4px; font-size: var(--t-second); color: var(--alert); }
 </style>

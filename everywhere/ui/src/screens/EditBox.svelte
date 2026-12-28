@@ -13,7 +13,7 @@
   /** The words of a message you're editing, in their own place. Enter saves them and Esc leaves the message as it was. */
   let { message, thread, turn }: { message: Message; thread?: string; turn: (by: number) => void } = $props()
   const place = $derived(placeOf(message.chat, thread))
-  const text = $derived(store.edits[place]?.text ?? message.text)
+  const text = $derived(store.editText(message))
   const blank = $derived(!text.trim())
 
   let field = $state<HTMLElement>(), box = $state.raw<Box>()
@@ -23,7 +23,7 @@
 
   $effect(() => {
     const made = new Box(field!, changed => {
-      if (changed) store.writeEdit(place, shown = made.w.markdown)
+      if (changed) store.writeEdit(message, shown = made.w.markdown)
       const now = made.w.formats
       if (now.size !== on.size || [...now].some(f => !on.has(f))) on = now
     })

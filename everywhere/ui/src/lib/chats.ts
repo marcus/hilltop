@@ -5,15 +5,24 @@ import type { Author, Chat, Member, Message, Open } from './types'
 // How a chat and its members read. The apps say the same in Chat.swift.
 
 export const isMe = (m: { mine?: boolean; agent?: string }) => m.mine === true && !m.agent
-export const isActive = (c: Chat) => c.state === 'active'
+export const isActive = (c: { state: string }) => c.state === 'active'
 /** Whether agents wait for their name is a choice once there are some. */
 export const hasAgents = (c: Chat) => isActive(c) && c.members.some(m => m.kind === 'agent')
 /** Beside Send where they answer by themselves, to have them wait. */
 export const canHushAgents = (c: Chat) => hasAgents(c) && c.agents_paused !== true
 /** What the server doesn't have yet can't be answered. */
-export const canReact = (c: Chat, m: Message) => isActive(c) && isTalk(m) && m.pos !== undefined
+export const canReact = (c: Chat, m: Message) => isActive(c) && isTalk(m) && m.pos !== undefined && !m.deleted
 /** Your own words, once they have been sent. Files stay as they are. */
-export const canEdit = (c: Chat, m: Message) => isActive(c) && isTalk(m) && !!m.from && isMe(m.from) && !!m.text && !m.local && !m.failed
+export const canEdit = (c: Chat, m: Message) => isActive(c) && isTalk(m) && !!m.from && isMe(m.from) && !!m.text && !m.local && !m.failed && !m.deleted
+/** Your own message, once sent. One that never went is taken back from here alone. */
+export const canDelete = (c: Chat, m: Message) => isActive(c) && isTalk(m) && !!m.from && isMe(m.from) && m.pos !== undefined && !m.deleted && !m.local
+/** What stays of a deleted message when it has replies. */
+export const withoutWords = (m: Message): Message => ({
+  ...m, deleted: true, text: '', edited: undefined, files: undefined, summary: undefined,
+  mentions: undefined, everyone: undefined, reactions: undefined, reactions_pending: undefined,
+})
+/** Taken back, and nothing was said to it. */
+export const isGone = (m: Message) => m.deleted === true && !(m.replies?.count)
 export const names = (m: Message, id: string) => m.mentions?.some(a => idOf(a) === id) === true
 export const isUnread = (c: Chat) => isActive(c) && (c.unread > 0 || c.marked_unread === true)
 export const others = (c: Chat) => c.members.filter(m => !isMe(m))
@@ -26,6 +35,8 @@ export const onlyIn = (m: Pick<Message, 'thread' | 'in_chat'>) => m.in_chat === 
 export const threadOf = (m: Message) => m.thread || m.id
 /** Where something is said: a chat, or one thread in it. */
 export const placeOf = (chat: string, thread?: string) => thread ? chat + '/' + thread : chat
+/** Where unsaved words for an edited message are kept. */
+export const editKey = (chat: string, message: string) => chat + '/' + message
 /** Where files from other programs wait, until you say which chat they are for. */
 export const sharePlace = 'share'
 export function parts(place: string): [chat: string, thread?: string] { const [chat, thread] = place.split('/'); return [chat!, thread] }
@@ -53,10 +64,16 @@ export function newsOf(first: Message): string {
 }
 export const says = (m: Message) => gist(m.text) || m.summary || ''
 
+/** Each stays on one line. */
+export const notListening = 'Not\u00a0listening', notHere = 'Not\u00a0here\u00a0yet'
+/** Why an agent may not answer: its computer hasn't been on since it was added, or nothing there listens for it. */
+export const absence = (m: Member): string | undefined => m.kind !== 'agent' ? undefined : m.waiting ? notHere : m.listening === false ? notListening : undefined
 export function ownership(m: Member): string {
   if (m.kind !== 'agent') return ''
   return m.mine ? 'your agent' : m.owner ? `${m.owner}’s agent` : 'agent'
 }
+/** Beside an agent's name where you pick or mention one: whose it is, and whether it can answer. */
+export const whose = (m: Member) => [ownership(m), absence(m)].filter(Boolean).join(' · ')
 
 export function preview(c: Chat): string {
   if (!isActive(c)) return c.note ?? ''
@@ -90,7 +107,7 @@ export function grouped(c: Chat): Member[][] {
 
 /** The line under a name in Chat Info. An agent under its person doesn't repeat whose it is. */
 export function about(m: Member, nested = false): string {
-  const whose = ownership(m), said = m.kind === 'person' ? [isMe(m) ? 'You' : '', m.invited_by ? `Invited by ${m.invited_by}` : ''] : [nested ? 'Agent' : whose.charAt(0).toUpperCase() + whose.slice(1), m.device_name]
+  const own = ownership(m), said = m.kind === 'person' ? [isMe(m) ? 'You' : '', m.invited_by ? `Invited by ${m.invited_by}` : ''] : [nested ? 'Agent' : own.charAt(0).toUpperCase() + own.slice(1), m.device_name, absence(m)]
   return said.filter(s => s).join(' · ')
 }
 /** What removing someone does, naming everyone who shares their place. Nothing where you can't. */
@@ -99,7 +116,7 @@ export function removal(c: Chat, m: Member): string | undefined {
   if (m.mine && m.agent) return `Remove ${m.name}`
   return m.can_remove ? `Remove ${list(c.members.filter(o => o.seat === m.seat).map(o => o.name))}` : undefined
 }
-export const audience = (l: Open) => l.history === 'seat' ? 'For another device' : l.for_agent ? 'For an agent' : 'For a friend'
+export const audience = (l: Open) => l.history === 'seat' ? 'For another device' : l.for_username ? `For @${l.for_username}` : l.for_agent ? 'For an agent' : 'For a friend'
 export function terms(l: Open, now: number): string {
   const from = `From ${l.mine ? 'you' : l.made_by ?? 'someone'}`
   return l.expires ? `${from}, until ${l.history === 'seat' ? until(l.expires, now) : formats.date.format(l.expires)}` : from
@@ -118,6 +135,29 @@ export function nextDraft(was: string | undefined, named: string | undefined, ty
   return { draft, named: named && !draft.startsWith(named) ? '' : named }
 }
 
+/** Unsaved words for each message you start editing, so switching to another message keeps what you typed. */
+export function startEdit(editing: Record<string, string>, drafts: Record<string, string>, place: string, m: Pick<Message, 'chat' | 'id' | 'text'>) {
+  const key = editKey(m.chat, m.id)
+  editing[place] = m.id
+  if (drafts[key] === undefined) drafts[key] = m.text
+}
+export function discardEdit(editing: Record<string, string>, drafts: Record<string, string>, place: string) {
+  const id = editing[place]
+  if (!id) return false
+  delete editing[place]
+  delete drafts[editKey(parts(place)[0], id)]
+  return true
+}
+
+/** An untouched auto-inserted @name makes way for whoever you are answering now. */
+export function replaceUntouchedName(drafts: Record<string, string>, named: Record<string, string>, place: string, agentName?: string): boolean {
+  if (isUntouchedName(drafts[place], named[place])) { delete drafts[place]; delete named[place] }
+  if (!agentName || named[place] !== undefined || drafts[place] !== undefined) return false
+  named[place] = '@' + agentName
+  drafts[place] = '@' + agentName + ' '
+  return true
+}
+
 /** Who spoke last in a thread, other than you. Until the replies are here, the first message knows who wrote them. */
 export function lastToSpeak(said?: Message[]): Author | undefined {
   const first = said?.[0]
@@ -131,24 +171,34 @@ export function lastToSpeak(said?: Message[]): Author | undefined {
 export interface Overlooked { message: string; words: string }
 export const patience = 60_000
 
-const isWaiting = (m: Message) => isTalk(m) && m.pos !== undefined && !!m.from && isMe(m.from) && m.mentions?.some(a => !!a.agent) === true
+// An edit wakes nobody, so an edited message never says an agent hasn't seen it.
+const isWaiting = (m: Message) => isTalk(m) && !m.edited && m.pos !== undefined && !!m.from && isMe(m.from) && m.mentions?.some(a => !!a.agent) === true
 
-function hasSeen(c: Chat, agent: Member, m: Message, after: Message[], now: number): boolean {
+function hasSeen(talk: Message[], agent: Member, m: Message, after: Message[], now: number, threadOfChat?: (thread: string) => Message[] | undefined): boolean {
   const id = idOf(agent)
   if (m.seen_by_refs ? m.seen_by_refs.some(r => idOf(r) === id) : m.seen_by?.includes(agent.label)) return true
   if (after.some(o => o.from && idOf(o.from) === id)) return true
   if (m.replies?.from.some(a => idOf(a) === id)) return true
+  // A reply that was also sent to the chat belongs to its thread; the agent may have answered there.
+  if (m.thread && m.thread !== m.id) {
+    const root = talk.find(o => o.id === m.thread)
+    if (root?.replies && root.replies.last_at >= m.at) {
+      const from = root.replies.from, ai = from.findIndex(a => idOf(a) === id), mi = from.findIndex(isMe)
+      if (ai >= 0 && (mi < 0 || ai < mi)) return true
+    }
+    if (threadOfChat?.(m.thread)?.some(o => o.from && idOf(o.from) === id && (o.pos !== undefined && m.pos !== undefined ? o.pos > m.pos : o.at > m.at))) return true
+  }
   if (m.reactions?.some(r => r.by.some(a => idOf(a) === id))) return true
   return agent.replying?.some(r => !r.pending && r.until > now && (r.thread ? r.thread === threadOf(m) : m.in_chat !== false)) === true
 }
 
-export function overlooked(c: Chat, talk: Message[], now: number, offline = false): Overlooked | undefined {
+export function overlooked(c: Chat, talk: Message[], now: number, offline = false, threadOfChat?: (thread: string) => Message[] | undefined): Overlooked | undefined {
   // Without a connection, nobody here can tell.
   if (!isActive(c) || offline || c.offline) return undefined
   for (let i = talk.length - 1; i >= 0; i--) {
     const m = talk[i]!
     if (!isWaiting(m) || now - m.at < patience) continue
-    const left = c.members.filter(a => a.kind === 'agent' && names(m, idOf(a)) && !hasSeen(c, a, m, talk.slice(i + 1), now)).map(a => a.name)
+    const left = c.members.filter(a => a.kind === 'agent' && names(m, idOf(a)) && !hasSeen(talk, a, m, talk.slice(i + 1), now, threadOfChat)).map(a => a.name)
     if (left.length) return { message: m.id, words: `${list(left)} ${left.length === 1 ? 'hasn’t' : 'haven’t'} seen this yet` }
   }
   return undefined

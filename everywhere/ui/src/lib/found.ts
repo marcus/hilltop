@@ -5,7 +5,7 @@ import type { Author, Chat, Message } from './types.ts'
 /** What a search found in the messages on this computer, newest first. `more` says there are older ones. */
 export interface Found { messages: FoundMessage[]; more: boolean }
 export interface FoundMessage extends Destination {
-  title: string; at: number; from: Author
+  title: string; group_title?: string; at: number; from: Author
   /** One line around the first match. */
   words: { text: string; match?: boolean }[]
   /** The names of the files that match. */
