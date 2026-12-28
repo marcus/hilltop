@@ -47,6 +47,16 @@ func (c *Client) Edit(ctx context.Context, ref, as, message, text string) (*Mess
 // answered it, without its words.
 const deletedKind = "deleted"
 
+// deletesConfig and a server's address is set once that server was seen to be
+// able to delete messages, so that it can be told later while out of reach.
+const deletesConfig = "deletes:"
+
+func (c *Client) learnDeletes(server string, h proto.Health) {
+	if h.Deletes > 0 && c.Store.Config(deletesConfig+server) == "" {
+		c.Store.SetConfig(deletesConfig+server, "yes")
+	}
+}
+
 // Delete deletes a message, for whoever wrote it, wherever it shows. One that
 // has not gone yet doesn't go.
 func (c *Client) Delete(ctx context.Context, ref, as, message string) (*Message, error) {
@@ -57,6 +67,7 @@ func (c *Client) Delete(ctx context.Context, ref, as, message string) (*Message,
 	if h, err := c.health(ctx, ch.Server); err == nil && h.Deletes == 0 {
 		return nil, fail("old_server", "This chat's server can't delete messages yet. Whoever runs it has to update it.")
 	}
+	able := c.Store.Config(deletesConfig+ch.Server) != ""
 	var files []Attachment
 	m, err := c.say(ctx, ch.ID, as, message, func(tx *sql.Tx, ch *chatRow, who, id string) (*Body, error) {
 		e, err := scanEntry(tx.QueryRow(`SELECT `+entryCols+` FROM entries WHERE chat=? AND id=?`, ch.ID, id))
@@ -68,10 +79,13 @@ func (c *Client) Delete(ctx context.Context, ref, as, message string) (*Message,
 		}
 		held := false // the server can't have it
 		if !e.pos.Valid {
-			tx.QueryRow(`SELECT ?3<>'' OR EXISTS (SELECT 1 FROM uploads WHERE chat=?1 AND entry=?2)`, ch.ID, id, e.failed).Scan(&held)
+			tx.QueryRow(`SELECT ?3<>'' OR EXISTS (SELECT 1 FROM uploads WHERE chat=?1 AND entry=?2 AND state='waiting')`, ch.ID, id, e.failed).Scan(&held)
 			if err := dropWaiting(tx, ch.ID, id); err != nil {
 				return nil, err
 			}
+		}
+		if !held && !able {
+			return nil, fail("offline", "Hilltop has to reach the server to know whether it can delete messages. Check your connection and try again.")
 		}
 		if _, err := tx.Exec(`UPDATE entries SET kind='deleted', failed='' WHERE chat=? AND id=?`, ch.ID, id); err != nil {
 			return nil, err
@@ -85,6 +99,35 @@ func (c *Client) Delete(ctx context.Context, ref, as, message string) (*Message,
 	})
 	c.dropFiles(ch.ID, files)
 	return m, err
+}
+
+// deleteLate deletes this seat's edits that reached the server after what
+// deletes their message, from a device that hadn't heard of that.
+func (c *Client) deleteLate(tx *sql.Tx, ch *chatRow) error {
+	const of = `SELECT 1 FROM entries d WHERE d.chat=e.chat AND d.kind='delete' AND d.reply_to=e.reply_to AND d.seat=e.seat AND d.agent=e.agent AND d.failed=''`
+	rows, err := tx.Query(`SELECT DISTINCT e.agent, e.reply_to FROM entries e WHERE e.chat=? AND e.kind='edit' AND e.seat=? AND e.pos IS NOT NULL AND instr(e.wire, '"body":')>0
+		AND EXISTS(`+of+`) AND NOT EXISTS(`+of+` AND (d.pos IS NULL OR instr(d.wire, e.id)>0))`, ch.ID, ch.Seat)
+	if err != nil {
+		return err
+	}
+	var again []Body
+	for rows.Next() {
+		b := Body{Kind: "delete"}
+		if err := rows.Scan(&b.Agent, &b.ReplyTo); err != nil {
+			rows.Close()
+			return err
+		}
+		again = append(again, b)
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for _, b := range again {
+		if _, err := c.post(tx, ch, b); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // dropWaiting takes a message out of what is waiting to be sent, with the

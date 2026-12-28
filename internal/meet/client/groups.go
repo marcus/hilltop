@@ -2,6 +2,7 @@ package client
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/hex"
@@ -509,6 +510,13 @@ func (c *Client) putIn(tx *sql.Tx, ch *chatRow, members []string, all bool) erro
 	return nil
 }
 
+func noPerson(card Card) int {
+	if card.Person == "" {
+		return 1
+	}
+	return 0
+}
+
 // pickAll finds the seats of members of the group who can be put in a chat, and
 // the agents who share a seat with their person. It leaves out this seat.
 func (c *Client) pickAll(tx *sql.Tx, ch *chatRow, members []string) (seats []string, agents []Ref, err error) {
@@ -517,10 +525,6 @@ func (c *Client) pickAll(tx *sql.Tx, ch *chatRow, members []string) (seats []str
 		return nil, nil, err
 	}
 	r, err := c.loadRoster(tx, first)
-	if err != nil {
-		return nil, nil, err
-	}
-	by, cards, err := invitations(tx, first.ID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -545,16 +549,33 @@ func (c *Client) pickAll(tx *sql.Tx, ch *chatRow, members []string) (seats []str
 	if ch.Open {
 		return seats, agents, nil
 	}
-	for _, who := range picked { // an agent runs on its human's computer, who could read it all
-		human := humanAt(by, cards, who.Seat)
-		if who.Agent == "" || human == "" || human == ch.Seat || slices.ContainsFunc(picked, func(m *Member) bool { return m.Agent == "" && m.Seat == human }) {
-			continue
+	// An agent runs on its human's computer, who could read it all.
+	without := func(seat string) (name string) {
+		human, name := humanAt(tx, first.ID, seat)
+		if human == "" || human == ch.Seat || slices.ContainsFunc(picked, func(m *Member) bool { return m.Agent == "" && m.Seat == human }) {
+			return ""
 		}
 		var in bool
-		if tx.QueryRow(`SELECT state='in' FROM members WHERE chat=? AND seat=?`, ch.ID, human).Scan(&in); !in {
-			return nil, nil, fail("needs_human", who.Name+" can only be in an unlisted chat with "+cards[human].Person+". Add them both.")
+		if tx.QueryRow(`SELECT state='in' FROM members WHERE chat=? AND seat=?`, ch.ID, human).Scan(&in); in {
+			return ""
+		}
+		return name
+	}
+	for _, who := range picked {
+		if who.Agent == "" {
+			continue
+		}
+		if human := without(who.Seat); human != "" {
+			return nil, nil, fail("needs_human", who.Name+" can only be in an unlisted chat with "+human+". Add them both.")
 		}
 	}
+	if ch.Person == "" { // as is whoever asks
+		if human := without(ch.Seat); human != "" {
+			return nil, nil, fail("needs_human", "You can only be in an unlisted chat with "+human+". Add them too.")
+		}
+	}
+	// So the people go first.
+	slices.SortStableFunc(seats, func(a, b string) int { return cmp.Compare(noPerson(r.cards[a]), noPerson(r.cards[b])) })
 	return seats, agents, nil
 }
 
@@ -589,6 +610,10 @@ func (c *Client) Add(ctx context.Context, ref string, members []string, all bool
 		return nil, fail("not_in_group", "This chat has no group to add people from. Invite them with a link.")
 	}
 	c.Sync(ctx, ch.Group) // who is in the group, and whether they can be added
+	c.Sync(ctx, ch.ID)    // and who is here
+	if ch, err = c.active(ch.ID); err != nil {
+		return nil, err
+	}
 	if err := c.Store.Update(func(tx *sql.Tx) error { return c.putIn(tx, ch, members, all) }); err != nil {
 		return nil, err
 	}
@@ -720,15 +745,40 @@ func (c *Client) sendStart(ctx context.Context, ch *chatRow) error {
 		card, _ = json.Marshal(ownCard(tx, ch))
 		if !ch.Open {
 			p.Box = box(tx, ch, ch.Seat)
+			r.Human = placeOfHuman(tx, ch)
 		}
 		return nil
 	})
+	if r.Human != nil {
+		if err := proto.SignPlace(ch.SeatPrivate, ch.ID, r.Human); err != nil {
+			return err
+		}
+	}
 	sealed, err := c.seal(ch, proto.ForCard, "", card)
 	if err != nil {
 		return err
 	}
 	r.Card, r.Place = &sealed, &p
 	return c.in(ctx, first, "POST", "/chats", r, nil)
+}
+
+// placeOfHuman is the place that an agent who starts an unlisted chat is about
+// to give its human, or nil.
+func placeOfHuman(tx *sql.Tx, ch *chatRow) *proto.Place {
+	if ch.Person != "" {
+		return nil
+	}
+	human, _ := humanAt(tx, ch.Group, ch.Seat)
+	refs, _ := idsOf(tx, `SELECT ref FROM outbox WHERE chat=? AND op=? ORDER BY n`, ch.ID, opPlace)
+	for _, ref := range refs {
+		var who placing
+		if json.Unmarshal([]byte(ref), &who) == nil && who.Seat == human {
+			if b := box(tx, ch, human); b != nil {
+				return &proto.Place{ID: who.ID, Seat: human, By: ch.Seat, Box: b}
+			}
+		}
+	}
+	return nil
 }
 
 func (c *Client) sendPlace(ctx context.Context, ch *chatRow, who placing, sealed []byte) error {
@@ -740,6 +790,16 @@ func (c *Client) sendPlace(ctx context.Context, ch *chatRow, who placing, sealed
 		}
 		if p.Since = st.Now; who.All && len(st.Places) > 0 {
 			p.Since = st.Places[len(st.Places)-1].Since // all that whoever adds them can see
+			var human string
+			c.Store.View(func(tx *sql.Tx) error {
+				human, _ = humanAt(tx, ch.Group, who.Seat)
+				return nil
+			})
+			for _, s := range st.Seats {
+				if s.ID == human { // and an agent, no more than its human
+					p.Since = max(p.Since, s.Since)
+				}
+			}
 		}
 		if p.Box = sealed; p.Box == nil {
 			return nil

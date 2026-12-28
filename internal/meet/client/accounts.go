@@ -462,6 +462,9 @@ func (c *Client) wipeLocal(pendingRev *PendingRevocation) error {
 	c.epochs = map[string]string{}
 	c.mu.Unlock()
 	err := c.Store.Update(func(tx *sql.Tx) error {
+		if err := rememberDevice(tx); err != nil {
+			return err
+		}
 		for _, t := range []string{"entries", "members", "markers", "thread_markers", "replying", "agents", "links", "outbox", "uploads", "around", "chats"} {
 			if _, err := tx.Exec(`DELETE FROM ` + t); err != nil {
 				return err
@@ -472,6 +475,7 @@ func (c *Client) wipeLocal(pendingRev *PendingRevocation) error {
 			`DELETE FROM config WHERE key IN ('account','name','icon','` + contactConfig + `','` + invitationsConfig + `','` + pushDeviceTagConfig + `','` + pushDeviceConfig + `','` + readGenConfig + `','` + readSentConfig + `')`,
 			`DELETE FROM config WHERE key LIKE 'join:%'`,
 			`DELETE FROM config WHERE key LIKE 'pairing:%'`,
+			`DELETE FROM config WHERE key LIKE '` + deletesConfig + `%'`,
 		} {
 			if _, err := tx.Exec(q); err != nil {
 				return err
@@ -895,6 +899,9 @@ func (c *Client) probeSeat(ctx context.Context, server, chatID, seatID, bearer s
 
 func (c *Client) completeSignIn(ctx context.Context, homeServer, accountID, username, deviceID, deviceToken, deviceName, deviceKind string, vaultKey []byte, vaultVer, devicesRev int64, remoteVault *Vault) (*SignInResult, error) {
 	remoteVault = normalizeVault(remoteVault)
+	if err := c.stillHere(remoteVault, deviceID, deviceName); err != nil {
+		return nil, err
+	}
 	now := c.now()
 	prof := c.Profile()
 

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -213,6 +214,66 @@ func TestDeletingOnesStillOnTheirWay(t *testing.T) {
 	}
 }
 
+// The post of a message with a file is out while its writer deletes it. The
+// server may have it, so it hears of the deleting.
+func TestDeletingAMessageWithAFileOnItsWay(t *testing.T) {
+	for _, how := range []string{"its answer was lost", "it is still going"} {
+		t.Run(how, func(t *testing.T) {
+			p, robin, sam, chat := kart(t)
+			m := &Message{}
+			posting, deleted := make(chan struct{}), make(chan struct{})
+			var once sync.Once
+			undo := through(robin, func(r *http.Request, next func() (*http.Response, error)) (*http.Response, error) {
+				first := false
+				if r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/log") {
+					once.Do(func() { first = true })
+				}
+				if first && how == "it is still going" {
+					close(posting)
+					<-deleted
+				}
+				res, err := next()
+				if first && err == nil && how != "it is still going" {
+					res.Body.Close()
+					return nil, errors.New("cut off")
+				}
+				return res, err
+			})
+			defer undo()
+			file := p.file("laps.csv", []byte("1,2"))
+			if how == "it is still going" {
+				sent := make(chan struct{})
+				go func() {
+					defer close(sent)
+					robin.SendFiles(ctx, chat, "", "Our laps", "", []string{file})
+				}()
+				<-posting
+				app := p.process(robin.Store.Dir(), "")
+				app.Local = true // it can't wait for the other
+				m = &must(app.Messages(chat, 0, 1, ""))[0]
+				must(app.Delete(ctx, chat, "", m.ID))
+				close(deleted)
+				<-sent
+			} else {
+				m = must(robin.SendFiles(ctx, chat, "", "Our laps", "", []string{file}))
+				if p.full(chat, m.ID) != 1 {
+					t.Fatalf("it went: %+v", m)
+				}
+				robin.Local = true
+				must(robin.Delete(ctx, chat, "", m.ID))
+				robin.Local = false
+			}
+			syncAll(robin, sam)
+			if n := p.full(chat, m.ID) + len(p.rows(`SELECT id FROM files`)); n != 0 {
+				t.Error("the server keeps it")
+			}
+			if got := reads(sam, chat); got != "" || strings.Contains(remembers(sam, chat), "laps") {
+				t.Errorf("Sam reads %q", got)
+			}
+		})
+	}
+}
+
 func (c *Client) sealedPost(ch *chatRow, text string) (r proto.PostRequest, err error) {
 	r.ID = cryptokit.ID()
 	raw, _ := json.Marshal(Body{Kind: "message", Text: text})
@@ -283,7 +344,44 @@ func TestDeletingOnAnOlderServer(t *testing.T) {
 	if _, err := robin.Delete(ctx, chat, "", m.ID); code(err) != "old_server" {
 		t.Errorf("deleting: %v", err)
 	}
+	// Out of reach, nothing here knows that server to do it.
+	old.Close()
+	robin.Store.Update(func(tx *sql.Tx) error { _, err := tx.Exec(`DELETE FROM config WHERE key LIKE 'deletes:%'`); return err })
+	if _, err := robin.Delete(ctx, chat, "", m.ID); code(err) != "offline" {
+		t.Errorf("deleting offline: %v", err)
+	}
 	if got := texts(must(robin.Messages(chat, 0, 0, ""))); got != "Oops" {
 		t.Errorf("it says %q", got)
+	}
+}
+
+// Sam edits a message on the phone, offline, and deletes it on the Mac.
+func TestAnEditThatComesAfterTheDeleting(t *testing.T) {
+	p := newPlace(t)
+	robin, mac, phone, chat := p.twoAccounts()
+	must(mac.Join(ctx, p.invite(robin, chat, "all"), "", "", ""))
+	m := must(mac.Send(ctx, chat, "", "The hairpin", ""))
+	syncAll(robin, mac, phone)
+	phone.Local = true
+	edit(phone, chat, "", m.ID, "The chicane")
+	phone.Local = false
+	was := edits(phone, chat, m.ID)
+	must(mac.Delete(ctx, chat, "", m.ID))
+	syncAll(phone, mac, phone, mac, robin)
+	if len(was) != 1 || len(p.rows(`SELECT id FROM log WHERE chat=? AND id=?`, chat, was[0])) != 1 {
+		t.Fatalf("the edit never went: %v", was)
+	}
+	if p.full(chat, was[0], m.ID) != 0 {
+		t.Error("the server keeps the words")
+	}
+	for _, c := range []*Client{robin, mac, phone} {
+		if strings.Contains(remembers(c, chat), "chicane") || reads(c, chat) != "" {
+			t.Errorf("someone keeps them: %q", reads(c, chat))
+		}
+	}
+	n := len(p.rows(`SELECT id FROM log WHERE chat=?`, chat))
+	syncAll(mac, phone, mac, phone)
+	if now := len(p.rows(`SELECT id FROM log WHERE chat=?`, chat)); now != n {
+		t.Errorf("they go on deleting it, %d and then %d", n, now)
 	}
 }

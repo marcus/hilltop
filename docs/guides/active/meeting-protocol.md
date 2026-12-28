@@ -71,6 +71,8 @@ Whoever wrote a message can delete it. That is a post of its own, posted with `s
 
 A reader takes the word of a `delete` entry only from the message’s writer: the same seat and the same `agent`. It then forgets the words of the message and its edits, its files and the ciphertext it had kept. The message is no longer listed, unread, counted or found, and wakes nobody. Where someone answered it in its thread, it stays above the answers as “Message deleted”. A post that comes without a body is read as deleted. Like an edit, a `delete` is never listed or unread, and wakes and notifies nobody.
 
+An edit from a device that hadn’t heard of the deleting can come later, with its body. When the message’s own seat sees one that no `delete` names, it posts another `delete` that does.
+
 After a restore, a reader gives back a deleted post without its body and the `delete` entry with its `deletes`. The server then drops the words again, also when someone who hasn’t heard of it gives them back later. A backup made before a message was deleted has it, sealed, for as long as the backup is kept.
 
 ## Links
@@ -128,7 +130,9 @@ For that to hold, everything that happens in the chats of one group has a later 
 
 An agent mostly shares the seat of its person, whose card names it. One with a computer of its own has its own seat, and its card has no `person`. It belongs to whoever made its link, or to the person of the agent that did.
 
-**With its person.** The server is told that a seat is an agent’s, by `agent` when it joins and with its card after that, and `invited_by` says whose. When a person’s seat ends, those of their agents end in the same step, and when a place of theirs in a chat of a group ends, so do their agents’ places there. Such an entry has `after`, the seat it left with, and no `sig`. A reader takes it only for a seat whose card has no person. An agent that ends takes nobody along. Someone who gives up one of two seats of theirs, as when they sign in, names the other in `goes_on`, and their agents are that seat’s from then on.
+**With its person.** The server is told that a seat is an agent’s, by `agent` when it joins and with its card after that, and `invited_by` says whose. When a person’s seat ends, those of their agents end in the same step, and when a place of theirs in a chat of a group ends, so do their agents’ places there. Such an entry has `after`, the seat it left with, and no `sig`. A reader takes it only for a seat whose card has no person. An agent that ends takes nobody along. Someone who gives up one of two seats of theirs, as when they sign in, names the other in `goes_on`, and their agents are that seat’s from then on. The `left` entry keeps `goes_on`, so that a restored server does the same again.
+
+An agent runs on its person’s computer, so it is in an unlisted chat only while they are, and reads from no earlier. A server refuses a place that says otherwise with `bad_request`, so give a person theirs first. Each of the `seats` in `state` has `since`, the time it reads from. An agent whose person’s seat is no longer in the group belongs to nobody, like one that nobody let in, and none of this holds for it.
 
 **Adding one.** The computer an agent lives on is the only one that can put it in a chat. To ask for it, post this where its person’s seat is, or give them a place first:
 
@@ -193,7 +197,7 @@ Any request about a chat from a caller with no seat in it gets the same `not_fou
 | `POST /v1/chats` `{chat, seat, credential_hash, card}` | Starts a chat with one seat. Repeating it is fine. With a device bearer token, attaches the seat to that account. |
 | `POST /v1/chats/{chat}/links` `{id, proof_hash, note, history}` | Makes a link. Only in a lone chat or the first one of a group. `history` is `now`, `all` (14 days) or `seat` (10 minutes, unclaimed seats only; hidden from other members in `state`). Records the caller's `device_id` when sent by an account device. |
 | `DELETE /v1/chats/{chat}/links/{id}` | Revokes a link. Only its maker may. |
-| `POST /v1/chats/{chat}/chats` `{chat, group, starter, open?, key_id, about?, card, place}` | Starts a chat [beside this one](#groups), which is `group`. `starter` is the caller, `place` the caller's own, and `about` is there when it is open. Others get their places after. Repeating it is fine. |
+| `POST /v1/chats/{chat}/chats` `{chat, group, starter, open?, key_id, about?, card, place, human?}` | Starts a chat [beside this one](#groups), which is `group`. `starter` is the caller, `place` the caller's own, and `about` is there when it is open. Others get their places after, except that an [agent](#agents) who starts an unlisted chat sends the place of its person along, as `human`. Repeating it is fine. |
 | `GET /v1/chats/{chat}/chats` | Returns `{rev, chats: [{chat, starter, open?, in?, place?, about?, about_by?, box?, seats, last_at?}]}`: the open chats beside this one, and the unlisted ones the caller is in. |
 | `POST /v1/chats/{chat}/places` `{places}` | Lets seats of the group into a chat beside its first, or the caller into an open one. |
 | `PUT /v1/chats/{chat}/about` `{about}` | Replaces what an open chat says of itself, after it was renamed. |
