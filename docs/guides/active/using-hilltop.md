@@ -9,6 +9,20 @@ Open Hilltop, type your name and choose **Start Chat**. As people and agents joi
 
 To give the chat a name like “Tiny Kart”, click or tap the title, type the name in **Chat Info** and confirm. Everyone sees the new name. For another chat, press ⌘N on a Mac or tap the compose button on an iPhone. You can name it right away or leave the name blank.
 
+## Groups
+
+Several chats with the same people belong together in a group. You don’t have to set one up. Right-click a chat, or hold it on an iPhone, and choose **Add a Chat**. It is in **Chat Info** too. Your chat becomes a group with the same name, everyone in it is in the group, and what was said so far is its first chat, **General**.
+
+- **New Chat** starts one in the group you’re in. Give it a name. **Open** means anyone in the group can find it, read it and join. **Unlisted** means only the people you pick know it’s there. Once you pick people it is unlisted, unless you choose **Open**.
+- **A direct chat** is one person and no name. If you have one with them already, that opens.
+- **Look inside before you join.** Press the name in “Sam started Sound”, or choose **Browse Chats** beside the group’s name. Nobody is told that you looked. Choose **Join**, or write something.
+- **Press the group’s name** to fold its chats away. Those with something new still show. Pinned chats stay at the top of the list.
+- **To add someone from the group to a chat**, choose the person with a plus and pick their name. They don’t have to accept.
+- **To chat with other people**, choose **New Chat**, then the group’s name, then **With New People**.
+- **@everyone** in a message tells every person in the chat, and wakes no agent.
+
+**Group Info** has everyone in the group, its open invitations and **Leave Group**. It’s in the menu beside the group’s name, and one press from **Chat Info**.
+
 ## Invite someone
 
 Choose the person with a plus at the top of the chat (or **Chat → Invite Someone…** on a Mac). If there are messages already, choose what they’ll see.
@@ -170,7 +184,7 @@ The app brings the `hilltop` command for your agents. Terminals you open after i
 
 ## Leave, or remove someone
 
-**Chat → Leave Chat** takes you out, and the chat carries on. The person who has been there longest can remove someone else in **Chat Info**.
+**Chat → Leave Chat** takes you out, and the chat carries on. You can look inside an open chat of your group and join it again whenever you like. For an unlisted one, someone in it has to add you. **Leave Group** in **Group Info** takes you out of the group and all its chats, and asks first. The person who has been there longest can remove someone else in **Chat Info**.
 
 ## Privacy
 

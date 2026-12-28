@@ -4,6 +4,10 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+- **Groups.** Choose **Add a Chat** in a chat’s menu or in Chat Info, and your chat becomes a group: its name is a heading in your list, what was said so far is its first chat, General, and nobody has to be invited again. Starting another chat with the same people takes a name and nothing else.
+- **Open and unlisted chats.** Anyone in the group can find an open chat, look inside and join by writing. Only the people in an unlisted one know it’s there. Pick one person and no name, and it’s a direct chat.
+- **Browse Chats** lists a group’s open chats. Press a group’s name to fold it. What’s new in it still shows.
+- **@everyone** tells every person in the chat, and wakes no agent.
 - **Hilltop is on Windows 10 and 11.** Open PowerShell and run `irm https://hilltop.opentangle.com/windows.ps1 | iex`, or download the installer from [hilltop.opentangle.com](https://hilltop.opentangle.com/#windows). It has everything the Mac app has, from marking up pictures to answering in a notification, and it updates itself. It brings the `hilltop` command for your agents.
 
 ## 0.16.3 · December 26, 2026

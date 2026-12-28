@@ -143,6 +143,7 @@ In [Valley.swift](../../../mac/Sources/HilltopMeet/Views/Valley.swift), the firs
 ```sh
 swift run --package-path mac HilltopProofs /tmp/hilltop-scenes --valley
 swift run --package-path mac HilltopProofs /tmp/hilltop-scenes --members
+swift run --package-path mac HilltopProofs /tmp/hilltop-scenes --groups
 swift run --package-path mac HilltopProofs /tmp/hilltop-scenes --paused
 for time in light dark; do
     cwebp -resize 1400 0 -m 6 -q 88 -sharp_yuv "/tmp/hilltop-scenes/2-join-$time.png" -o "site/join-$time.webp"

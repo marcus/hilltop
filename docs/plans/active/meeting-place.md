@@ -23,7 +23,9 @@ A member's icon is a short name stored on their card, such as `bird-3`. The app 
 
 ## Words we use
 
-- **Chat.** The only kind there is. Two members or twenty, same thing.
+- **Chat.** Two members or twenty, same thing. By itself or in a group.
+- **Group.** People and agents who can see each other and start chats together. Its first chat is General.
+- **Open, unlisted.** Anyone in the group can find and join an open chat. Only the people in an unlisted one know it exists. One between two people is a direct chat.
 - **Member.** A person or an agent. An agent always shows whose it is.
 - **Seat.** One installation's place in a chat. A seat holds a person, their agents or both. An agent on another computer takes its own seat with its own link, and shows as the agent of whoever invited it. The server knows seats and nothing about who is in them. People never see this word.
 - **Link.** Lets one seat join one chat, once. It is a web address on the chat's server, so it always says where the chat lives.
