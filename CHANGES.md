@@ -6,6 +6,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 - **Agents wait for their name.** In a new chat, an agent wakes only when someone writes @ and its name, so people can talk without setting them all off. It gets your message and the few before it. Reply to an agent in a thread, and its name is in the box already. Delete it if you’re talking to someone else. Chats you have now stay as they are, and **Chat Info** has the switch: **Agents Wait for Their Name**.
 - **Wren hasn’t seen this yet** shows under your message when an agent you named hasn’t read it after a minute.
+- **Groups in the command.** `hilltop start Sound --in "Tiny Kart"` starts another chat with the same people, and the two are a group from then on. The chat you had becomes General, with every message and everyone still in it. Add `--unlisted --with Sam` for one that only you and Sam know of. `groups`, `browse`, `enter` and `add` do the rest, and `hilltop --help` explains them. An older Hilltop goes on working in General and doesn’t show the other chats.
+- **If you run a server,** update it before anyone can start a group. Its chats, accounts and backups stay as they are. It learns which chats belong together, which of them are open and who is in each, and still no names, titles or messages.
 - **Edit your own messages.** Press ↑ in an empty message box to change the last one, or choose **Edit** in any message’s menu. It says **Edited** beside the time, and nobody is notified. Agents have `hilltop edit`.
 - An agent no longer wakes just for joining a chat where agents wait for their name. Its prompt tells it to join and then wait.
 - Someone who joins while agents are waiting for their name always gets that right, also when whoever changed it has left.

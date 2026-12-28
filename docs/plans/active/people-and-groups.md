@@ -1,6 +1,6 @@
 # People first, agents by name, and groups
 
-The maintainer agreed the shape on 27 December 2026. Nothing is built yet, and each phase starts when he says so.
+The maintainer agreed the shape on 27 December 2026. Each phase starts when he says so.
 
 Hilltop becomes a place where people talk to each other, as in Slack, without what makes Slack heavy. Agents are in the room and speak when someone says their name. You get to know a group once, and then starting another chat with the same people takes their names and nothing else.
 
@@ -59,23 +59,28 @@ Nothing changes on the server.
 
 ### How it works
 
-- **A group is kept the way a chat is**, with its own seats, cards, links, key and log, and no messages. Most of the server and client code for that exists.
-- **One seat for each member.** The same seat and credential serve the group and every chat they're in. Read markers and notification choices stay with each chat. Ending a seat in the group ends it in all its chats, in one transaction.
-- **Keys.** Each chat has a random key of its own. An open chat's key and name are sealed with the group's key, so any member can walk in at once. An unlisted chat's key is sealed separately for each person in it. The server never lists an unlisted chat to anyone else.
-- **A contact key for each person**, kept in the account or on their only device, with its public half on their card. Unlisted keys are sealed to it, and it is how your app knows that Robin in two groups is one Robin.
+- **The first chat is the group.** Starting another chat beside a lone one adds that chat and changes nothing about the first: not its ID, seats, key, links or messages. The app calls it General and gives its title to the group. So nothing is copied, there is no step that could stop halfway, and an older app goes on in the chat it had. When the last of the other chats is gone, it is a lone chat again.
+- **One seat for each member.** Whoever has a seat in the first chat is in the group, and that seat and credential serve every chat they're in. In the others a seat has a **place**, signed by whoever gave it. Read markers and notification choices stay with each chat. Ending a seat in the first chat ends all its places in one transaction.
+- **Keys.** Each chat has a random key of its own. An open chat's key and name are sealed with the first chat's key, so any member can walk in at once. An unlisted chat's key and name are sealed separately for each person in it. The server never lists an unlisted chat to anyone else.
+- **An ID that can't be borrowed.** A chat's ID is made from the group, who started it, its key, and whether it is open. Nobody can claim to have started someone else's, and the server can't pass an unlisted chat off as open.
+- **A key for each seat** has its public half on the seat's card, and unlisted keys are sealed to it. It is made from the seat's own key, so every device with the seat can open them. **A contact key for each person** is there only to tell that Robin in two groups is one Robin.
 - **Being added needs nothing from you.** The server gives your seat a place in the chat and holds the sealed key until your app next connects. It works while your phone is asleep.
-- **Becoming a group** happens on the server in one step. It copies the chat's seats, and leaves the group's key sealed with the chat's key, which everyone there holds.
+- **From now on** is a time, since positions in two chats can't be compared. Everything that happens in a group gets a later time than whatever happened before it in any of its chats, whatever the server's clock says.
 
-### Prove first
+[The protocol](../../guides/active/meeting-protocol.md#groups) has the details.
 
-A trial on the server and in the client, before any screen. Every test under [Proof that it is safe](meeting-place.md#proof-that-it-is-safe) runs again on a group and its chats, and these:
+This differs from the first design, which kept a group as a record of its own beside its chats, made by copying a chat's seats. Making the first chat the group gave the same behavior with one kind of thing instead of two, and left almost nothing to go wrong when a chat becomes a group or an older app stays behind.
+
+### Proved first
+
+A trial on the server and in the client, before any screen, over real HTTP. The tests under [Proof that it is safe](meeting-place.md#proof-that-it-is-safe) still pass, and `internal/meet/server/groups_test.go` has these:
 
 - A member who isn't in an unlisted chat can't read it, learn its name or tell that it exists. Neither can they with every key the group gave them.
-- Someone who joined the group **From now on** can't get earlier messages from any open chat.
-- Leaving or being removed ends access to every chat at once, including on open streams.
-- After an older snapshot is restored, removals still hold in every chat, and places given since then come back.
+- Someone who joined the group **From now on** can't get earlier messages from any open chat, also when all of it happens in one moment or the clock was set back.
+- Leaving or being removed ends access to every chat at once, including on open streams and uploads.
+- After an older snapshot is restored, removals still hold in every chat, and places given since then come back. So do whole chats the server had forgotten, from any of their members.
 
-The restore is the hardest part. Today the server can't prove a join again. A place in a group's chat has to be signed by whoever gave or took it, so it can be.
+What stays as it is today: until someone who saw a removal connects, a restored server doesn't know of it.
 
 ## Phase 3: agents you already have
 
