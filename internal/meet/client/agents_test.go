@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -513,45 +514,66 @@ func TestAnAgentIsNeverInAnUnlistedChatWithoutItsHuman(t *testing.T) {
 			t.Errorf("starting it alone: %v", err)
 		}
 	})
-	t.Run("Sam left before the server knew", func(t *testing.T) {
-		p, robin, sam, wren, chat := begin(t)
-		lee := p.person("Lee")
-		must(lee.Join(ctx, p.invite(robin, chat, "all"), "", "", ""))
-		old := func(w *Client) (undo func()) { // as an older version, which doesn't say what it is
-			return through(w, func(r *http.Request, next func() (*http.Response, error)) (*http.Response, error) {
-				if r.Method == "PUT" && strings.HasSuffix(r.URL.Path, "/seat") {
-					return nil, io.ErrUnexpectedEOF
+}
+
+// Sam brought Wren from a seat that was given up when they signed in, before
+// servers knew of agents. So nothing says that Wren is Sam's any more, and an
+// update takes it out of nothing.
+func TestAnAgentWhoseHumanIsForgottenStays(t *testing.T) {
+	for _, group := range []bool{false, true} {
+		t.Run(fmt.Sprintf("group=%v", group), func(t *testing.T) {
+			p := newPlace(t)
+			chat, all := p.meet("Robin")
+			robin, mac, laptop, wren := all[0], p.person("Sam"), p.person("Sam"), p.person("")
+			for _, c := range []*Client{mac, laptop} {
+				must(c.Join(ctx, p.invite(robin, chat, "all"), "", "", ""))
+			}
+			must(wren.Join(ctx, p.invite(laptop, chat, "all"), "", "Wren", ""))
+			p.account(mac, "sam")
+			in := []string{chat}
+			if group {
+				robin.Sync(ctx, "")
+				in = append(in, must(robin.StartIn(ctx, chat, Starting{Title: "Sound", With: []string{"Wren"}})).ID)
+				wren.Sync(ctx, "")
+			}
+			db := must(sql.Open("sqlite", "file:"+filepath.Join(p.dir, "server.db")+"?_pragma=busy_timeout(5000)"))
+			must(db.Exec(`UPDATE seats SET agent=0`))
+			must(0, db.Close())
+			undo := through(laptop, func(r *http.Request, next func() (*http.Response, error)) (*http.Response, error) {
+				if strings.HasSuffix(r.URL.Path, "/end") {
+					var e proto.EndRequest
+					json.NewDecoder(r.Body).Decode(&e)
+					e.GoesOn = ""
+					b, _ := json.Marshal(e)
+					r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(b)), int64(len(b))
 				}
 				return next()
 			})
-		}
-		forget := func() {
-			db := must(sql.Open("sqlite", "file:"+filepath.Join(p.dir, "server.db")+"?_pragma=busy_timeout(5000)"))
-			defer db.Close()
-			must(db.Exec(`UPDATE seats SET agent=0`))
-		}
-		undo := old(wren)
-		id := must(robin.StartIn(ctx, chat, Starting{Title: "Paint", Unlisted: true, With: []string{"Sam", "Wren"}})).ID
-		syncAll(sam, wren)
-		forget()
-		must(sam.Leave(ctx, id))
-		expect(t, "it stays on", names(robin, id), "Robin, Wren")
-		undo()
-		wren.Sync(ctx, "")
-		expect(t, "Paint", names(robin, id), "Robin")
-		expect(t, "how it reads", ending(robin, id, 2), "Sam left | Wren (Sam's agent) left")
-		expect(t, "Tiny Kart", names(robin, chat), "Robin, Sam, Wren, Lee")
+			must(laptop.SignIn(ctx, SignInOptions{Username: "sam", Password: "pw", Server: p.url, DeviceName: "Laptop"}))
+			undo()
+			if got := p.rows(`SELECT state||agent FROM seats WHERE chat=? ORDER BY joined`, chat); strings.Join(got, " ") != "in0 in0 left0 in0" {
+				t.Fatalf("before the update: %v", got)
+			}
 
-		undo = old(wren)
-		forget()
-		must(sam.Leave(ctx, chat))
-		expect(t, "it stays on there too", names(robin, chat), "Robin, Wren, Lee")
-		undo()
-		wren.Sync(ctx, "")
-		expect(t, "in the end", names(robin, chat), "Robin, Lee")
-		wren.Sync(ctx, "")
-		expect(t, "Wren has", reads(wren, chat), LeftIt)
-	})
+			l := p.listen(wren, "Wren")
+			eventually(t, "the server knows what Wren is", func() bool {
+				return strings.Join(p.rows(`SELECT agent FROM seats WHERE chat=? ORDER BY joined`, chat), "") == "0001"
+			})
+			for _, id := range in {
+				if got := names(robin, id); !strings.HasSuffix(got, ", Wren") {
+					t.Errorf("there are %s", got)
+				}
+				must(robin.Send(ctx, id, "", "@Wren still here?", ""))
+				if w := l.next(5 * time.Second); w == nil || w.Chat != id {
+					t.Errorf("Wren woke for %+v", w)
+				}
+			}
+			paint := must(robin.StartIn(ctx, chat, Starting{Title: "Paint", Unlisted: true, With: []string{"Wren"}, GroupTitle: "Tiny Kart"})).ID
+			expect(t, "Paint", names(robin, paint), "Robin, Wren")
+			ideas := must(wren.StartIn(ctx, chat, Starting{Title: "Ideas", Unlisted: true, With: []string{"Robin"}})).ID
+			expect(t, "Ideas", names(robin, ideas), "Wren, Robin")
+		})
+	}
 }
 
 // The restored server still has the seat that Sam's laptop gave up, and Wren as

@@ -528,10 +528,6 @@ func (c *Client) pickAll(tx *sql.Tx, ch *chatRow, members []string) (seats []str
 	if err != nil {
 		return nil, nil, err
 	}
-	by, cards, err := invitations(tx, first.ID)
-	if err != nil {
-		return nil, nil, err
-	}
 	var picked []*Member
 	for _, m := range members {
 		who, err := pick(r.members(), m)
@@ -554,8 +550,8 @@ func (c *Client) pickAll(tx *sql.Tx, ch *chatRow, members []string) (seats []str
 		return seats, agents, nil
 	}
 	// An agent runs on its human's computer, who could read it all.
-	without := func(seat string) (human string) {
-		human = humanAt(by, cards, seat)
+	without := func(seat string) (name string) {
+		human, name := humanAt(tx, first.ID, seat)
 		if human == "" || human == ch.Seat || slices.ContainsFunc(picked, func(m *Member) bool { return m.Agent == "" && m.Seat == human }) {
 			return ""
 		}
@@ -563,7 +559,7 @@ func (c *Client) pickAll(tx *sql.Tx, ch *chatRow, members []string) (seats []str
 		if tx.QueryRow(`SELECT state='in' FROM members WHERE chat=? AND seat=?`, ch.ID, human).Scan(&in); in {
 			return ""
 		}
-		return cards[human].Person
+		return name
 	}
 	for _, who := range picked {
 		if who.Agent == "" {
@@ -579,7 +575,7 @@ func (c *Client) pickAll(tx *sql.Tx, ch *chatRow, members []string) (seats []str
 		}
 	}
 	// So the people go first.
-	slices.SortStableFunc(seats, func(a, b string) int { return cmp.Compare(noPerson(cards[a]), noPerson(cards[b])) })
+	slices.SortStableFunc(seats, func(a, b string) int { return cmp.Compare(noPerson(r.cards[a]), noPerson(r.cards[b])) })
 	return seats, agents, nil
 }
 
@@ -772,8 +768,7 @@ func placeOfHuman(tx *sql.Tx, ch *chatRow) *proto.Place {
 	if ch.Person != "" {
 		return nil
 	}
-	by, cards, _ := invitations(tx, ch.Group)
-	human := humanAt(by, cards, ch.Seat)
+	human, _ := humanAt(tx, ch.Group, ch.Seat)
 	refs, _ := idsOf(tx, `SELECT ref FROM outbox WHERE chat=? AND op=? ORDER BY n`, ch.ID, opPlace)
 	for _, ref := range refs {
 		var who placing
@@ -797,9 +792,8 @@ func (c *Client) sendPlace(ctx context.Context, ch *chatRow, who placing, sealed
 			p.Since = st.Places[len(st.Places)-1].Since // all that whoever adds them can see
 			var human string
 			c.Store.View(func(tx *sql.Tx) error {
-				by, cards, err := invitations(tx, ch.Group)
-				human = humanAt(by, cards, who.Seat)
-				return err
+				human, _ = humanAt(tx, ch.Group, who.Seat)
+				return nil
 			})
 			for _, s := range st.Seats {
 				if s.ID == human { // and an agent, no more than its human
