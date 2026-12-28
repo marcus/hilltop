@@ -118,12 +118,16 @@ func (c *Client) pushRegistration() (r pushRegistration) {
 // RegisterPush remembers this phone's push address and gives it to the server
 // of every chat that should notify. Repeating it sends only what changed.
 func (c *Client) RegisterPush(ctx context.Context, token, env string) (*PushView, error) {
-	token, ok := proto.PushToken(token)
+	env, ok := proto.PushEnvironment(env)
 	if !ok {
-		return nil, fail("bad_token", "A push address is an even number of hex digits, 16 to 512 of them.")
+		return nil, fail("bad_environment", "The environment is `production`, `sandbox` or `android`.")
 	}
-	if env, ok = proto.PushEnvironment(env); !ok {
-		return nil, fail("bad_environment", "The environment is `production` or `sandbox`.")
+	token, ok = proto.PushToken(token, env)
+	if !ok {
+		if env == proto.PushAndroid {
+			return nil, fail("bad_token", "An Android push address is 16 to 4096 printable ASCII characters with no spaces.")
+		}
+		return nil, fail("bad_token", "A push address is an even number of hex digits, 16 to 512 of them.")
 	}
 	b, _ := json.Marshal(pushRegistration{token, env})
 	if err := c.Store.SetConfig(pushConfig, string(b)); err != nil {

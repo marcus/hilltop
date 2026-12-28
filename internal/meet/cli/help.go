@@ -159,8 +159,8 @@ joined or was brought with.`,
                                empty directory, ready for server run.
   delete-files CHAT --data DIR
                                Delete the files sent in one chat.
-  push-test --token HEX --env production|sandbox [--data DIR]
-                               Send one push notification to one iPhone.
+  push-test --token TOKEN --env production|sandbox|android [--data DIR]
+                               Send one push notification to one phone.
 
 See PROG server SUBCOMMAND --help for one of them.`,
 	},
@@ -182,40 +182,41 @@ nobody may create an account at the --listen address. --signups opens a second
 address where accounts can be created. Keep it on loopback and away from the
 proxy. Joining with a link is unchanged.
 
-Push notifications for the iPhone app are on when the environment names a key
-from Apple. Without one everything else works as usual:
+Push notifications are on when the environment names a key from Apple or
+Google. Without one everything else works as usual:
   HILLTOP_APNS_PRODUCTION_KEY, HILLTOP_APNS_SANDBOX_KEY  Path to AuthKey_<KEYID>.p8.
   HILLTOP_APNS_PRODUCTION_KEY_ID, HILLTOP_APNS_SANDBOX_KEY_ID
                          Needed only when the file has another name.
   HILLTOP_APPLE_TEAM_ID  The Apple team the keys belong to.
-  HILLTOP_APNS_TOPIC     The app's bundle ID (default com.opentangle.Hilltop).`,
+  HILLTOP_APNS_TOPIC     The app's bundle ID (default com.opentangle.Hilltop).
+  HILLTOP_FCM_KEY        Path to the Google service account JSON key for Android.`,
 	},
 	"server push-test": {
 		flags: []string{"data", "token", "env", "tag", "background"},
-		help: `Usage: PROG server push-test --token HEX --env production|sandbox [--data DIR] [--tag HEX] [--background]
+		help: `Usage: PROG server push-test --token TOKEN --env production|sandbox|android [--data DIR] [--tag HEX] [--background]
 
 Send one push notification to one device, with the keys server run would use,
-and print what Apple answered as JSON. Exits 1 when it was not sent.
-  --token HEX   The device's push address.
+and print what Apple or Google answered as JSON. Exits 1 when it was not sent.
+  --token TOKEN The device's push address.
   --tag HEX     The chat tag to send (32 hex digits). Random unless --background.
   --background  Send a background push (read marks, or with --tag, one chat).
-  --data DIR    If Apple says the address is dead, delete it from this server.`,
+  --data DIR    If Apple or Google says the address is dead, delete it from this server.`,
 	},
 	"push": {
 		flags: []string{"token", "env", "tag", "publish", "background"},
 		help: `Usage:
-  PROG push register --token HEX --env production|sandbox
+  PROG push register --token TOKEN --env production|sandbox|android
   PROG push unregister
   PROG push sync
   PROG push wake --tag HEX [--background]
   PROG push read-marks [--publish]
 
-What the iPhone app uses for notifications. Apple is told only that there is a
-new message. See PROG push SUBCOMMAND --help.`,
+What the phone apps use for notifications. Apple and Google are told nothing
+about the chat or its words. See PROG push SUBCOMMAND --help.`,
 	},
 	"push register": {
 		flags: []string{"token", "env"},
-		help: `Usage: PROG push register --token HEX --env production|sandbox [--json]
+		help: `Usage: PROG push register --token TOKEN --env production|sandbox|android [--json]
 
 Give this device's push address to the server of each chat that notifies you.
 What you choose with wake, and chats you start, join or leave, are followed

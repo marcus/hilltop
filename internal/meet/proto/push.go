@@ -16,6 +16,7 @@ import (
 const (
 	PushSandbox    = "sandbox"
 	PushProduction = "production"
+	PushAndroid    = "android"
 )
 
 // PutChatPush sets the calling device's push address for one chat.
@@ -59,10 +60,25 @@ type ReadMarksResponse struct {
 	Marks []ReadMark `json:"marks"`
 }
 
-// PushToken checks a push address as an app reports it and returns it in lower
-// case. Apple asks servers not to assume its length, so only the form counts.
-func PushToken(token string) (string, bool) {
-	token = strings.ToLower(strings.TrimSpace(token))
+// PushToken checks a push address as an app reports it for the given
+// environment. Apple addresses are hex and normalized to lower case; Android
+// addresses from Google are opaque printable ASCII and keep their case.
+func PushToken(token, env string) (string, bool) {
+	env, ok := PushEnvironment(env)
+	if !ok {
+		return "", false
+	}
+	token = strings.TrimSpace(token)
+	if env == PushAndroid {
+		if len(token) < 16 || len(token) > 4096 {
+			return "", false
+		}
+		if strings.ContainsFunc(token, func(r rune) bool { return r <= 0x20 || r >= 0x7f }) {
+			return "", false
+		}
+		return token, true
+	}
+	token = strings.ToLower(token)
 	if len(token) < 16 || len(token) > 512 {
 		return "", false
 	}
@@ -78,6 +94,8 @@ func PushEnvironment(env string) (string, bool) {
 		return PushProduction, true
 	case PushSandbox, "development":
 		return PushSandbox, true
+	case PushAndroid:
+		return PushAndroid, true
 	}
 	return "", false
 }

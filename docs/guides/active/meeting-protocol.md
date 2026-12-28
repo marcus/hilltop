@@ -270,30 +270,43 @@ Only seats hold a stream open. When no chat on a stream is left to report on, at
 
 ## Push notifications
 
-A phone can't hold a stream open, so a server with a key from Apple sends it a push. The push carries no chat, title, name or words:
+A phone can't hold a stream open, so a server with a key from Apple or Google sends it a push. The push carries no chat, title, name or words.
+
+On Apple (APNs):
 
 ```json
 {"aps": {"alert": {"body": "New message"}, "mutable-content": 1}, "t": "<tag>"}
+```
+
+On Google (FCM HTTP v1), every push is data-only with no `notification` field:
+
+```json
+{"message": {"token": "<fcm token>", "data": {"t": "<tag>"}, "android": {"priority": "HIGH"}}}
 ```
 
 The tag is 16 random bytes in hex. The phone chooses one for each chat and finds the chat by it. It then fetches that chat and decides by its own rules whether to notify.
 
 | Request | Does |
 |---|---|
-| `PUT /v1/chats/{chat}/push` `{token, environment, tag, snooze_until?}` | Sets the calling device's push address for this chat. `environment` is `production` or `sandbox`. Nothing is sent before `snooze_until`, in Unix milliseconds. Returns `{push}`, which is whether this server can send there. |
+| `PUT /v1/chats/{chat}/push` `{token, environment, tag, snooze_until?}` | Sets the calling device's push address for this chat. `environment` is `production`, `sandbox` (`development`) or `android`. Apple tokens are 16 to 512 hex digits (lowercased); Android tokens are 16 to 4096 printable ASCII characters with no spaces and keep their case. Nothing is sent before `snooze_until`, in Unix milliseconds. Returns `{push}`, which is whether this server can send there. |
 | `DELETE /v1/chats/{chat}/push` | Takes it back. |
 | `PUT /v1/devices/current/push` `{token, environment, tag?}` | Sets where an account's device is told that its person read something on another one, and with a `tag`, that someone invited them. Returns `{push}`. |
 | `DELETE /v1/devices/current/push` | Takes it back. |
 | `PUT /v1/devices/current/read-mark` `{marker, epoch}` | Replaces the calling device's sealed read mark, up to 64 KiB, and sends a background push to the account's other devices. Refused with `restored` unless `epoch` is the server's. |
 | `GET /v1/accounts/read-marks` | Returns `{epoch, marks: [{device_id, marker, updated_at}]}` from the account's other devices. |
 
-A push about an [invitation](#invitations-by-username) is the same, with the tag the phone gave for its account. Apple can't tell the two apart. The phone then asks for its invitations.
+A push about an [invitation](#invitations-by-username) is the same, with the tag the phone gave for its account. Apple and Google can't tell the two apart. The phone then asks for its invitations.
 
-A client gives its address only to a server whose `push` lists its environment. It sends it again when the address, the snooze, the seat's credential or the epoch changes. For a chat whose person chooses to be notified of nothing, it sends a `snooze_until` that never comes.
+A client gives its address only to a server whose `push` in `/v1/health` lists its environment (for example `["production", "android"]`). It sends it again when the address, the snooze, the seat's credential or the epoch changes. For a chat whose person chooses to be notified of nothing, it sends a `snooze_until` that never comes.
 
 **A chat the phone doesn't know yet.** Someone can be added to a chat while their phone is asleep. Until the phone has given its address for a chat it is in, pushes about that chat go to the address and tag it gave for the group's first chat, whatever the snooze there. The phone then looks at the chats beside that one, and gives its address for each new one.
 
-A post or a join is pushed to every address in the chat but that of the device it came from. A post with `silent` isn’t pushed, except that one with `deletes` sends a background push (`{"aps": {"content-available": 1}, "sync": "chat", "t": "<tag>"}`), so phones can take away notifications that show deleted messages and update their badge without making a sound. A server from before that ignores `silent` and sends the alert push, or ignores `deletes` on a silent post and sends nothing. The phone then fetches the chat and finds nothing to notify of, unless it can’t reach the server. Seats without an account have one address each. Signing out or removing a device, ending a seat, deleting the account or the chat, and an answer from Apple that an address is dead all delete it in the same step.
+A post or a join is pushed to every address in the chat but that of the device it came from. A post with `silent` isn’t pushed, except that one with `deletes` sends a background push, so phones can take away notifications that show deleted messages and update their badge without making a sound:
+
+- On APNs: `{"aps": {"content-available": 1}, "sync": "chat", "t": "<tag>"}` (`Apns-Push-Type: background`, `Apns-Priority: 5`).
+- On FCM: `{"message": {"token": "<fcm token>", "data": {"sync": "chat", "t": "<tag>"}, "android": {"priority": "NORMAL"}}}`.
+
+A server from before that ignores `silent` and sends the alert push, or ignores `deletes` on a silent post and sends nothing. The phone then fetches the chat and finds nothing to notify of, unless it can’t reach the server. Seats without an account have one address each. Signing out or removing a device, ending a seat, deleting the account or the chat, and an answer from Apple (`410`, or `400 BadDeviceToken`) or Google (`404 UNREGISTERED`, or `400` naming an invalid registration token) that an address is dead all delete it in the same step.
 
 **Read marks.** A person's markers in a chat travel with their seat, but a phone that's asleep doesn't see them. So a device also seals what its person has read lately with the `vault_key`, bound to `hilltop/m1/read-mark/<account_id>/<device_id>`:
 
@@ -301,7 +314,16 @@ A post or a join is pushed to every address in the chat but that of the device i
 {"chats": {"<chat>": {"epoch": "<the chat server's epoch>", "marker": {"": 12, "@": {"": {"threads": {"<entry id>": 13}}}}}}}
 ```
 
-`marker` has the form of a seat's [marker](#sealing-and-signing) with only the person's part, and never has `replying`. The background push is `{"aps": {"content-available": 1}, "sync": "read"}`. A device that gets it asks for the marks once, moves its person's markers forward where the epochs agree, and clears those notifications. It never moves an agent's markers, and it doesn't publish what it was told.
+`marker` has the form of a seat's [marker](#sealing-and-signing) with only the person's part, and never has `replying`. The background push is `{"aps": {"content-available": 1}, "sync": "read"}` on APNs, and `{"message": {"token": "<fcm token>", "data": {"sync": "read"}, "android": {"priority": "NORMAL"}}}` on FCM. A device that gets it asks for the marks once, moves its person's markers forward where the epochs agree, and clears those notifications. It never moves an agent's markers, and it doesn't publish what it was told.
+
+**What the Android app does.** The Go client handles registering chats, snoozes, group chats and read marks. The Kotlin shell wires FCM to the same commands:
+
+1. **Registering.** When notification permission is on, fetch the FCM registration token (and again in `FirebaseMessagingService.onNewToken`) and run `hilltop --json push register --token <TOKEN> --env android`. When notifications are turned off, run `hilltop --json push unregister`. The client registers only with servers whose `/v1/health` lists `"android"`, so older servers are left alone.
+2. **Receiving a push.** Every push arrives in `onMessageReceived(message)` with string entries in `message.data` (never a server-supplied notification). Because `onMessageReceived` gets only a few seconds for network work, hand off to Android `WorkManager`: an expedited job (`setExpedited`) for a high-priority alert push (Google grants a brief quota exemption right after a high-priority FCM wake) and a regular `WorkRequest` for a normal-priority background push.
+   - `data["sync"] == "read"`: run `hilltop --json push read-marks` and cancel any posted notification for each chat in `chats_read` where `unread == 0`.
+   - `data["sync"] == "chat"` with `tag = data["t"]`: run `hilltop --json push wake --tag <tag> --background`. If `offline` is true or `found` is false, do nothing. Otherwise, cancel notifications for `chat` if `already_read` is true, or cancel any notification for `chat` that displays a message ID in `deleted`. Show nothing and make no sound.
+   - Otherwise, with `tag = data["t"]`: run `hilltop --json push wake --tag <tag>`. If `found` and `should_notify`, post the notification from `wake` (grouped by `chat`, recording the displayed message IDs so deletions can clear them; if `chat` is empty, show `invitations`; if `offline` is true, show a generic "New message" for `title`). If `already_read` is true, clear existing notifications for `chat`; if `deleted` is non-empty, clear notifications showing those message IDs.
+3. **Priority discipline.** Under FCM HTTP v1, high-priority data pushes that repeatedly do not produce a user-visible notification over a 7-day window are deprioritized to normal priority by Google Play services. When `should_notify` is false on an alert push (for example, a message that didn't match a chat's mentions rule), either post a silent, low-importance notification or stay mindful of how often high-priority pushes are hidden. Background sync pushes (`sync: "read"` and `sync: "chat"`) are already sent at `NORMAL` priority so they never count against this.
 
 ## Restores
 

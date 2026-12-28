@@ -115,7 +115,9 @@ Server logs and error responses never include the API token, verification codes,
 
 ## Push notifications (optional)
 
-The iPhone app hears of new messages through Apple. Apple takes pushes only from a key that belongs to the app's developer team, so this is for whoever builds the app they serve. **Without a key a server works as it always has.** The app still shows everything while it's open. It's never asked for its push address by a server that has no key.
+Phones hear of new messages through Apple (iPhone) or Google (Android). Both take pushes only from a key that belongs to the app's project or developer team, so this is for whoever builds the app they serve. Either can be set up alone or side by side. **Without a key a server works as it always has.** The apps still show everything while open, and never send their push address to a server that has no key for their environment.
+
+### Apple (iPhone)
 
 | Variable | Required | Purpose |
 |---|---|---|
@@ -125,23 +127,32 @@ The iPhone app hears of new messages through Apple. Apple takes pushes only from
 | `HILLTOP_APPLE_TEAM_ID` | With a key | The Apple team the keys belong to. |
 | `HILLTOP_APNS_TOPIC` | No | The app's bundle ID. Defaults to `com.opentangle.Hilltop`. |
 
-Keep the key file readable only by the account that runs the server. If only part of this is set, or a key can't be read, `server run` exits at startup and says which variable is wrong, without repeating its value. Otherwise the first line of output says what can be sent:
+### Google (Android)
+
+Android uses Firebase Cloud Messaging (FCM) HTTP v1 with a Google service account JSON key. In the Firebase console for the app's project, open **Project Settings → Service accounts** and choose **Generate new private key** (or create a Google Cloud IAM service account with the `cloudmessaging.messages.create` permission and download its JSON key). The server reads `project_id`, `client_email`, `private_key_id` and `private_key` from that file and mints short-lived OAuth 2.0 access tokens itself.
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `HILLTOP_FCM_KEY` | For Android | Path to the Google service account JSON key file. |
+
+Keep every key file readable only by the account that runs the server (`chmod 600`). If only part of Apple's config is set, or any key file can't be read or parsed, `server run` exits at startup and says which variable is wrong, without repeating its value or contents. Otherwise the first line of output says what can be sent, and `GET /v1/health` lists the enabled environments in `push`:
 
 ```json
-{"listening":"http://127.0.0.1:7460","push":"apns, production (key ABC123DEFG)"}
+{"listening":"http://127.0.0.1:7460","push":"apns, production (key ABC123DEFG); fcm, android (project hilltop-app)"}
 ```
 
-To see what Apple says about one phone, use the same environment:
+To see what Apple or Google says about one phone, use the same environment:
 
 ```sh
 hilltop server push-test --token HEX --env production --data /srv/hilltop
+hilltop server push-test --token TOKEN --env android --data /srv/hilltop
 ```
 
-It prints `{"outcome":"sent","status":200,"apns_id":"…","environment":"production"}`, and exits 1 with Apple's `reason` for anything else. If Apple says the address is `dead` and `--data` is given, the address is deleted. `--background` sends the kind that asks a phone what was read on another device.
+For Apple it prints `{"outcome":"sent","status":200,"apns_id":"…","environment":"production"}`, and for Google `{"outcome":"sent","status":200,"message_id":"projects/…/messages/…","environment":"android"}`. It exits 1 with Apple's or Google's `reason` for anything else. If the service says the address is `dead` and `--data` is given, the address is deleted. `--background` sends a background push (read marks, or with `--tag`, one chat).
 
-A push says "New message" and carries a random tag that only the phone can match to a chat. Apple learns that a phone got a message and when. The server learns which seats have a phone, its push address, and until when a chat is snoozed. Addresses are in the database and its snapshots, and never in the logs. They go when the phone is signed out or removed, when its seat ends, or when Apple calls them dead.
+An Apple push says "New message" and carries a random tag that only the phone can match to a chat. A Google push is data-only and carries only the tag. Neither Apple nor Google ever sees the chat, its title, the sender or the words; they learn only that a phone got a push and when. The server learns which seats have a phone, its push address, and until when a chat is snoozed. Addresses are in the database and its snapshots, and never in the logs. They go when the phone is signed out or removed, when its seat ends, or when Apple or Google calls them dead.
 
-Pushes never hold up messages. Messages less than 1.5 seconds apart make one push, a failed one is tried once more, and if Apple is out of reach for long, new ones are dropped.
+Pushes never hold up messages. Messages less than 1.5 seconds apart make one push, a failed one is tried once more, an expired provider or OAuth token is minted again, and if Apple or Google is out of reach for long, new pushes are dropped.
 
 ## Files
 

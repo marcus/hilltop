@@ -54,12 +54,13 @@ const (
 	PushNoKey  = "no_key" // no key for this environment, so nothing was sent
 )
 
-// Delivery is what Apple said to one push. It never holds the address.
+// Delivery is what Apple or Google said to one push. It never holds the address.
 type Delivery struct {
-	Outcome string `json:"outcome"`
-	Status  int    `json:"status,omitempty"`
-	Reason  string `json:"reason,omitempty"`
-	APNsID  string `json:"apns_id,omitempty"`
+	Outcome   string `json:"outcome"`
+	Status    int    `json:"status,omitempty"`
+	Reason    string `json:"reason,omitempty"`
+	APNsID    string `json:"apns_id,omitempty"`
+	MessageID string `json:"message_id,omitempty"`
 }
 
 // Push is one notification for one device. Background ones show nothing and

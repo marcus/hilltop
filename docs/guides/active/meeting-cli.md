@@ -313,11 +313,11 @@ The same rules decide what notifies a person. `wake CHAT` without `--as` shows o
 
 ## Push notifications
 
-These are for the iPhone app. A push itself says only that there's a new message, so the app asks here what to do about it.
+These are for the phone apps. A push itself says nothing about the chat or its words, so the app asks here what to do about it.
 
 | Command | Does |
 |---|---|
-| `hilltop push register --token HEX --env production\|sandbox` | Give this device's push address to the server of each chat that notifies you. Later changes to what notifies you, to your chats and to your account are passed on by themselves. |
+| `hilltop push register --token TOKEN --env production\|sandbox\|android` | Give this device's push address to the server of each chat that notifies you. Later changes to what notifies you, to your chats and to your account are passed on by themselves. |
 | `hilltop push unregister` | Take it back. |
 | `hilltop push sync` | Tell every server again. |
 | `hilltop push wake --tag HEX [--background]` | Fetch the chat a push is about and say whether to notify. For a chat this device hasn’t heard of yet, the push comes by way of the group’s first chat, and `chat` is the new one. With `--background`, fetch it without claiming wakes and list `deleted` message IDs so notifications showing deleted words can be removed. |

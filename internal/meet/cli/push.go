@@ -41,7 +41,7 @@ func pushCommand(ctx context.Context, c *client.Client, a *args, stdout io.Write
 	switch a.pos[1] {
 	case "register":
 		if a.flags["token"] == "" || a.flags["env"] == "" {
-			return usage("Usage: push register --token HEX --env production|sandbox.")
+			return usage("Usage: push register --token TOKEN --env production|sandbox|android.")
 		}
 		return state(c.RegisterPush(ctx, a.flags["token"], a.flags["env"]))
 	case "unregister":
@@ -101,12 +101,12 @@ func pushCommand(ctx context.Context, c *client.Client, a *args, stdout io.Write
 	return usage("There is no push command called " + a.pos[1] + ".")
 }
 
-// pushTest sends one push by hand, so an operator can see what Apple says.
+// pushTest sends one push by hand, so an operator can see what Apple or Google says.
 func pushTest(ctx context.Context, a *args, stdout io.Writer) error {
-	token, ok := proto.PushToken(a.flags["token"])
 	env, ok2 := proto.PushEnvironment(a.flags["env"])
+	token, ok := proto.PushToken(a.flags["token"], env)
 	if !ok || !ok2 {
-		return usage("Usage: server push-test --token HEX --env production|sandbox [--data DIR] [--tag HEX] [--background].")
+		return usage("Usage: server push-test --token TOKEN --env production|sandbox|android [--data DIR] [--tag HEX] [--background].")
 	}
 	tag := a.flags["tag"]
 	if tag == "" && a.flags["background"] == "" {
@@ -114,19 +114,33 @@ func pushTest(ctx context.Context, a *args, stdout io.Writer) error {
 	} else if tag != "" && !proto.ValidPushTag(tag) {
 		return usage("--tag takes 32 lowercase hex digits.")
 	}
-	apns, err := server.APNsFromEnv()
-	if err != nil {
-		return &client.Error{Code: "push_config", Message: err.Error()}
-	}
-	if apns == nil {
-		return &client.Error{Code: "push_config", Message: "Push is not set up. Set " + server.EnvAPNsProductionKey + " or " + server.EnvAPNsSandboxKey + ", and " + server.EnvAppleTeamID + "."}
-	}
+	push := server.Push{Token: token, Environment: env, Tag: tag, Background: a.flags["background"] != ""}
 	started := time.Now().UnixMilli()
+	var delivery server.Delivery
+	if env == proto.PushAndroid {
+		fcm, err := server.FCMFromEnv()
+		if err != nil {
+			return &client.Error{Code: "push_config", Message: err.Error()}
+		}
+		if fcm == nil {
+			return &client.Error{Code: "push_config", Message: "Android push is not set up. Set " + server.EnvFCMKey + "."}
+		}
+		delivery = fcm.Send(ctx, push)
+	} else {
+		apns, err := server.APNsFromEnv()
+		if err != nil {
+			return &client.Error{Code: "push_config", Message: err.Error()}
+		}
+		if apns == nil {
+			return &client.Error{Code: "push_config", Message: "Push is not set up. Set " + server.EnvAPNsProductionKey + " or " + server.EnvAPNsSandboxKey + ", and " + server.EnvAppleTeamID + "."}
+		}
+		delivery = apns.Send(ctx, push)
+	}
 	out := struct {
 		server.Delivery
 		Environment string `json:"environment"`
 		Forgotten   bool   `json:"forgotten,omitempty"`
-	}{Delivery: apns.Send(ctx, server.Push{Token: token, Environment: env, Tag: tag, Background: a.flags["background"] != ""}), Environment: env}
+	}{Delivery: delivery, Environment: env}
 	if dir := a.flags["data"]; dir != "" && out.Outcome == server.PushDead {
 		db, err := server.Open(dir)
 		if err != nil {
