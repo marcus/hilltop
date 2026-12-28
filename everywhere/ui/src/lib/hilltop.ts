@@ -1,5 +1,6 @@
 import type { Piece } from './ink'
 import { clean } from './markdown'
+import { runSample, sampleKind } from './sample'
 import type { Heard, Kept, Look, Progress, WaitingFile } from './types'
 
 // The doorway to the program around the screens. Everything here has the same
@@ -29,7 +30,7 @@ function cleaned<T>(value: T): T {
 }
 
 /** Runs the command and gives what it prints, or throws what it says went wrong. */
-export const run = <T>(args: string[], input = '') => answer<T>(ask('Run', args, input))
+export const run = <T>(args: string[], input = '') => sampleKind() ? Promise.resolve().then(() => cleaned(runSample(args, input) as T)) : answer<T>(ask('Run', args, input))
 /** Runs one that waits for another device. Stopping it ends the command too, and the answer never comes. */
 export function wait<T>(args: string[], input: string) {
   const call = runtime.Call.ByName('main.Hilltop.Wait', args, input)

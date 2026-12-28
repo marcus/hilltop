@@ -1,0 +1,142 @@
+import { isActive, isMe, isUnread, list, others } from './chats.ts'
+import { idOf } from './icons.ts'
+import type { Chat, ChatGroup, Member, NewChatDraft, OpenChat } from './types'
+
+// How groups and their chats read, matching Groups.swift and ChatStore+Groups.swift.
+
+export const isOpenChat = (c: Chat) => c.state === 'open'
+export const canWrite = (c: Chat) => isActive(c) || isOpenChat(c)
+export const isUnlisted = (c: Chat) => !!c.group && c.listed !== true && c.direct !== true
+export const isGeneral = (c: Chat, g?: ChatGroup) => !!g && isActive(g) && g.general === c.id
+export const canAddChat = (c: Chat) => isActive(c) && !c.group && others(c).length > 0
+
+/** A group is kept the way a chat is, with everyone in it. This is that chat, for all that shows people. */
+export const groupRoom = (g: ChatGroup): Chat => ({
+  id: g.id, title: g.title, state: g.state, note: g.note, members: g.members, unread: 0, pending: 0, head: 0,
+})
+
+/** As an open chat looks while you look inside without joining it. */
+export function openChatAsChat(open: OpenChat, group: ChatGroup): Chat {
+  const members: Member[] = (open.members ?? []).map(a =>
+    group.members.find(m => idOf(m) === idOf(a)) ?? {
+      seat: a.seat, agent: a.agent, name: a.name, label: a.label, icon: a.icon,
+      kind: a.agent ? 'agent' : 'person', state: 'in', read_to: 0,
+    },
+  )
+  return {
+    id: open.id, title: open.title, state: 'open', members, unread: 0, pending: 0, head: 0,
+    last_at: open.last_at, group: group.id, listed: true,
+  }
+}
+
+export const peopleFirst = (members: Member[]) => [
+  ...members.filter(m => m.kind === 'person'),
+  ...members.filter(m => m.kind === 'agent'),
+]
+export const groupOthers = (g: ChatGroup) => peopleFirst(g.members.filter(m => !isMe(m)))
+
+/** Agents among `picked` whose human is neither in `picked` nor already in `beside`. */
+export function stranded(all: Member[], picked: string[], beside: Member[] = []): Member[] {
+  const seats = new Set([
+    ...beside.filter(m => m.kind === 'person').map(m => m.seat),
+    ...all.filter(m => m.kind === 'person' && picked.includes(idOf(m))).map(m => m.seat),
+  ])
+  return all.filter(m => m.kind === 'agent' && picked.includes(idOf(m)) && !seats.has(m.seat))
+}
+export function isStranded(all: Member[], m: Member, picked: string[], beside: Member[] = []): boolean {
+  if (m.kind !== 'agent') return false
+  return stranded(all, [...picked, idOf(m)], beside).some(a => idOf(a) === idOf(m))
+}
+export const onlyWith = (m: Member) => `Only with ${m.owner ?? 'their person'}`
+export function cannotAdd(m: Member, chat: Chat, all: Member[], picked: string[]): string | undefined {
+  return chat.listed !== true && isStranded(all, m, picked, chat.members) ? onlyWith(m) : undefined
+}
+
+export const emptyNewChat = (): NewChatDraft => ({ title: '', people: [], group: '' })
+export const isNewChatEmpty = (d: NewChatDraft) => !d.title && !d.people.length && d.chosen === undefined && !d.group
+/** Open while nobody is picked, or when an agent is picked without its human, until you explicitly choose. */
+export const isNewChatOpen = (d: NewChatDraft, all: Member[] = []) => d.chosen ?? (d.people.length === 0 || stranded(all, d.people).length > 0)
+export const isNewChatReady = (d: NewChatDraft, all: Member[] = [], needsGroup = false) =>
+  (!needsGroup || !!d.group.trim()) && (isNewChatOpen(d, all) ? !!d.title.trim() : d.people.length > 0)
+
+/** After a change to one that was or is now unlisted, any agent without its human goes too. */
+export function settleNewChat(now: NewChatDraft, old: NewChatDraft, all: Member[]): NewChatDraft {
+  if (now.chosen === true || (now.chosen !== false && isNewChatOpen(old, all))) return now
+  const gone = new Set(stranded(all, now.people).map(idOf))
+  return gone.size ? { ...now, people: now.people.filter(id => !gone.has(id)) } : now
+}
+
+/** Pinned groups first, then the rest in the order the command returned them. */
+export function orderedGroups(groups: ChatGroup[]): ChatGroup[] {
+  const by = (a: ChatGroup, b: ChatGroup) => (a.pinned_at ?? 0) - (b.pinned_at ?? 0) || (a.id < b.id ? -1 : 1)
+  return [...groups.filter(g => g.pinned_at).sort(by), ...groups.filter(g => !g.pinned_at)]
+}
+
+/** General, then named chats alphabetically, then direct chats alphabetically. One you look inside is among them. */
+export function chatsInGroup(chats: Chat[], group: ChatGroup, looking?: Chat): Chat[] {
+  const rank = (c: Chat) => c.id === group.general ? 0 : c.direct ? 2 : 1
+  const all = looking && !chats.some(c => c.id === looking.id) ? [...chats, looking] : chats
+  return all.filter(c => c.group === group.id).sort((a, b) =>
+    rank(a) - rank(b) || a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' }) || (a.id < b.id ? -1 : 1),
+  )
+}
+
+export type ChatLine =
+  | { kind: 'group'; id: string; group: ChatGroup; folded: boolean }
+  | { kind: 'inGroup'; id: string; chat: Chat; group: ChatGroup }
+  | { kind: 'chat'; id: string; chat: Chat; group?: ChatGroup }
+
+/** Pinned chats, then each group under its heading, then chats by themselves. */
+export function sidebarLines(groups: ChatGroup[], chats: Chat[], folded: Set<string>, selection?: string, looking?: Chat): ChatLine[] {
+  const byID = new Map(groups.map(g => [g.id, g]))
+  const of = (c: Chat) => c.group ? byID.get(c.group) : undefined
+  const pinned: ChatLine[] = chats.filter(c => c.pinned_at).map(c => ({ kind: 'chat', id: c.id, chat: c, group: of(c) }))
+  const grouped: ChatLine[] = orderedGroups(groups).flatMap(group => {
+    const isFolded = folded.has(group.id)
+    const rows: ChatLine[] = chatsInGroup(chats, group, looking)
+      .filter(c => !c.pinned_at && (!isFolded || isUnread(c) || c.id === selection))
+      .map(chat => ({ kind: 'inGroup', id: chat.id, chat, group }))
+    return [{ kind: 'group', id: 'group/' + group.id, group, folded: isFolded }, ...rows]
+  })
+  const loose: ChatLine[] = chats.filter(c => !c.pinned_at && !of(c)).map(chat => ({ kind: 'chat', id: chat.id, chat }))
+  return [...pinned, ...grouped, ...loose]
+}
+
+/** “Tiny Kart” is TK. */
+export const groupLetters = (title: string) => title.trim().split(/\s+/).slice(0, 2).map(w => [...w][0]?.toUpperCase() ?? '').join('')
+
+/** Everyone in the group is in this chat, so the group's page has the names. */
+export function isWholeGroup(c: Chat, g?: ChatGroup): boolean {
+  if (!g || !isActive(g) || !isActive(c) || g.members.length !== c.members.length) return false
+  const ids = new Set(c.members.map(idOf))
+  return g.members.every(m => ids.has(idOf(m)))
+}
+
+/** What removing someone does, naming everyone who shares their seat, and from where when in a group. */
+export function removalFrom(c: Chat, m: Member, group?: ChatGroup, isGroupPage = false): string | undefined {
+  if (!isActive(c) || (!isGroupPage && isGeneral(c, group))) return undefined
+  if (!(m.mine && m.agent) && !m.can_remove) return undefined
+  const who = m.mine && m.agent ? m.name : list(c.members.filter(o => o.seat === m.seat).map(o => o.name))
+  return `Remove ${who}${c.group || isGroupPage ? ` from ${c.title}` : ''}`
+}
+
+/** Who is in an open chat, for Browse Chats. */
+export function openChatMembers(open: OpenChat, group?: ChatGroup): string {
+  const all = open.members ?? []
+  if (group && all.length && group.members.every(m => all.some(a => idOf(a) === idOf(m)))) return 'Everyone'
+  return list(all.map(a => isMe(a) ? 'You' : a.name))
+}
+
+/** Above the first things to do in an empty chat. */
+export const aloneHeading = (c: Chat, g?: ChatGroup) => c.listed && g ? `Anyone in ${g.title} can join` : 'It’s just you here'
+
+/** Address a member for `--with` or `add`: name, or SEAT / SEAT:AGENT when names clash. */
+export function memberAddress(m: Member, all: Member[]): string {
+  const clash = all.filter(o => o.name.toLowerCase() === m.name.toLowerCase()).length > 1
+  if (!clash) return m.name
+  return m.agent ? `${m.seat}:${m.agent}` : m.seat
+}
+
+/** Subtitle for @everyone in mention autocomplete. */
+export const everyoneSubtitle = (c: Chat) => `all ${c.members.filter(m => m.kind === 'person').length} people`
+export const canMentionEveryone = (c: Chat) => others(c).filter(m => m.kind === 'person').length > 1

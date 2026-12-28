@@ -4,7 +4,7 @@ export interface Replying { thread?: string; until: number; pending?: boolean }
 export interface Member {
   seat: string; agent?: string; name: string; label: string; icon?: string; kind: 'person' | 'agent'
   owner?: string; mine?: boolean; state: string; read_to: number; replying?: Replying[]
-  invited_by?: string; can_remove?: boolean; device_name?: string
+  invited_by?: string; can_remove?: boolean; device_name?: string; contact?: string
 }
 export interface Author { seat: string; agent?: string; name: string; label: string; icon?: string; mine?: boolean }
 export interface Attachment { id: string; name: string; type?: string; size: number
@@ -38,11 +38,17 @@ export interface Message {
   /** Missing until the server has it. */
   pos?: number
   at: number
-  /** `message`, or something that happened such as `joined`. */
+  /** `message`, or something that happened such as `joined` or `opened`. */
   kind: string
   from?: Author; text: string
   /** Its words are not what they were at first. */
   edited?: boolean
+  /** Gone for everyone, kept only where it has replies. */
+  deleted?: boolean
+  /** It has @everyone in it. */
+  everyone?: boolean
+  /** The open chat someone started, for the line in General that says so. */
+  opened?: { chat: string; title: string }
   mentions?: Author[]; reply_to?: { id: string; from?: string; seat?: string; agent?: string; excerpt?: string }
   thread?: string; in_chat?: boolean
   replies?: Replies; reactions?: Reaction[]; reactions_pending?: boolean
@@ -57,25 +63,43 @@ export interface Chat {
   id: string; title: string; server?: string; state: string; note?: string; members: Member[]; last?: Message
   unread: number; unread_threads?: number; pending: number; head: number; last_at?: number
   marked_unread?: boolean; pinned_at?: number; changed?: number; agents_paused?: boolean; offline?: boolean; on_other_device?: boolean
+  /** The group it belongs to, if any. */
+  group?: string
+  /** Open to anyone in its group. */
+  listed?: boolean
+  /** An unlisted chat of two people without a chosen title. */
+  direct?: boolean
   /** Nobody has named it, so it is called after who is in it. */
   automatic_title?: boolean
 }
+/** People and agents who can see each other and start chats together. */
+export interface ChatGroup {
+  id: string; title: string; server?: string; state: string; note?: string; me?: string; agents?: string[]
+  members: Member[]; general?: string; chats?: string[]; unread?: number; pinned_at?: number; changed?: number
+  offline?: boolean; pending?: number
+}
+/** One of a group's open chats, whether you're in it or not. */
+export interface OpenChat {
+  id: string; title: string; members?: Author[]; count?: number; last_at?: number; joined?: boolean
+}
+/** What a new chat in a group is going to be, kept until it is started. */
+export interface NewChatDraft { title: string; people: string[]; chosen?: boolean; group: string }
 /** An invitation, as `links` tells it. */
 export interface Open { id: string; history: string; state: string; expires?: number; made_by?: string; mine?: boolean; for_agent?: string }
 /** What someone is told about in a chat. */
 export interface Attention { mode: string; snooze_until?: number }
 export interface Invitation {
-  title: string; text?: string; inviter: string; inviter_icon?: string; icons_taken?: string[]; inviter_seat?: string; chat: string; own_device?: boolean
+  title: string; text?: string; inviter: string; inviter_icon?: string; icons_taken?: string[]; inviter_seat?: string; chat: string; group?: boolean; own_device?: boolean
 }
-export interface Wake { title: string; reason: string; messages: Message[]; thread?: string }
-export interface Heard { type: string; chat?: string; message?: Message; view?: Chat; server?: string; online?: boolean; wake?: Wake; pairing_id?: string; progress?: Progress }
+export interface Wake { title: string; group_title?: string; reason: string; messages: Message[]; thread?: string }
+export interface Heard { type: string; chat?: string; message?: Message; view?: Chat; group?: ChatGroup; server?: string; online?: boolean; wake?: Wake; pairing_id?: string; progress?: Progress }
 export interface Look { theme: string; dark: boolean; colors?: Record<string, string>; round: number; still?: boolean }
 export type Appearance = 'auto' | 'light' | 'dark'
 export type Sound = 'system' | 'chirp' | 'marimba' | 'glass' | 'pebble' | 'bell' | 'none'
 /** Drafts are by place, which is a chat or a thread in it. */
 export interface Kept {
   selection?: string; drafts: Record<string, string>; named?: Record<string, string>; editing?: Record<string, string>; editDrafts?: Record<string, string>; files?: Record<string, WaitingFile[]>; lists?: Record<string, number>; threads?: Record<string, string>; also?: string[]; name: string; newTitle?: string; icon?: string; step: number
-  collapsed?: boolean; names?: Record<string, string>
+  collapsed?: boolean; folded?: string[]; newChats?: Record<string, NewChatDraft>; lastGroup?: string; names?: Record<string, string>
   appearance?: Appearance; sound?: Sound
   /** The last emoji chosen from all of them, the color of skin, and how wide a thread is. */
   emoji?: string[]; tone?: number; threadWidth?: number

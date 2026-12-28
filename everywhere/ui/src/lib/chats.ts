@@ -5,7 +5,7 @@ import type { Author, Chat, Member, Message, Open } from './types'
 // How a chat and its members read. The apps say the same in Chat.swift.
 
 export const isMe = (m: { mine?: boolean; agent?: string }) => m.mine === true && !m.agent
-export const isActive = (c: Chat) => c.state === 'active'
+export const isActive = (c: { state: string }) => c.state === 'active'
 /** Whether agents wait for their name is a choice once there are some. */
 export const hasAgents = (c: Chat) => isActive(c) && c.members.some(m => m.kind === 'agent')
 /** Beside Send where they answer by themselves, to have them wait. */
