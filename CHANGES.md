@@ -4,6 +4,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 
 ## Next
 
+## 0.17.0 · December 28, 2026
+
 - **Groups.** Choose **Add a Chat** in Chat Info or in a chat’s menu (on an iPhone, hold the chat), and your chat becomes a group: its name is a heading in your list, what was said so far is its first chat, General, and nobody has to be invited again. Starting another chat with the same people takes a name and nothing else.
 - **Open and unlisted chats.** Anyone in the group can find an open chat, look inside and join by writing. Only the people in an unlisted one know it’s there. Pick one person and no name, and it’s a direct chat.
 - **Browse Chats** lists a group’s open chats. It’s ⌥⌘B on a Mac and Ctrl+Alt+B on Linux and Windows. Press a group’s name to fold it. What’s new in it still shows.
