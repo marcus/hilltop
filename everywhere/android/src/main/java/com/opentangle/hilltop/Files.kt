@@ -1,7 +1,6 @@
 package com.opentangle.hilltop
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
@@ -68,38 +67,35 @@ class Files(private val screen: MainActivity, private val client: Client) {
     private fun uri(file: File) = FileProvider.getUriForFile(screen, "${screen.packageName}.handoff", file)
 
     @Suppress("DEPRECATION")
-    fun choose(reply: (Any) -> Unit) {
-        val choices = arrayOf("Photos", "Camera", "Files")
+    fun choose(source: String, reply: (Any) -> Unit) {
         choosing = reply
-        AlertDialog.Builder(screen).setItems(choices) { _, which ->
-            try {
-                val intent = when {
-                    which == 1 -> {
-                        val folder = File(screen.cacheDir, "handoff/camera").apply { mkdirs() }
-                        camera = uri(File.createTempFile("Photo", ".jpg", folder))
-                        Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
-                            putExtra(MediaStore.EXTRA_OUTPUT, camera)
-                            clipData = ClipData.newRawUri("Photo", camera)
-                            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                    }
-                    which == 0 && Build.VERSION.SDK_INT >= 33 -> Intent(MediaStore.ACTION_PICK_IMAGES).apply {
-                        type = "image/*"
-                        putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, minOf(30, MediaStore.getPickImagesMaxLimit()))
-                    }
-                    else -> Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type = if (which == 0) "image/*" else "*/*"
-                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        try {
+            val intent = when {
+                source == "Camera" -> {
+                    val folder = File(screen.cacheDir, "handoff/camera").apply { mkdirs() }
+                    camera = uri(File.createTempFile("Photo", ".jpg", folder))
+                    Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                        putExtra(MediaStore.EXTRA_OUTPUT, camera)
+                        clipData = ClipData.newRawUri("Photo", camera)
+                        addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                 }
-                screen.startActivityForResult(intent, if (which == 1) CAMERA else PICK)
-            } catch (_: Exception) {
-                choosing = null
-                reply(JSONObject.NULL)
-                Toast.makeText(screen, "Couldn’t open ${choices[which]}.", Toast.LENGTH_SHORT).show()
+                source == "Photos" && Build.VERSION.SDK_INT >= 33 -> Intent(MediaStore.ACTION_PICK_IMAGES).apply {
+                    type = "image/*"
+                    putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, minOf(30, MediaStore.getPickImagesMaxLimit()))
+                }
+                else -> Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = if (source == "Photos") "image/*" else "*/*"
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }
             }
-        }.setOnCancelListener { choosing = null; reply(JSONObject.NULL) }.show()
+            screen.startActivityForResult(intent, if (source == "Camera") CAMERA else PICK)
+        } catch (_: Exception) {
+            choosing = null
+            reply(JSONObject.NULL)
+            Toast.makeText(screen, "Couldn’t open $source.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     fun result(code: Int, status: Int, intent: Intent?) {

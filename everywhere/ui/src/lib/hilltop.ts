@@ -100,7 +100,7 @@ async function attempt<T>(name: string, ...args: unknown[]): Promise<T> {
 }
 export interface Seen { url: string; width: number; height: number }
 export interface Over { in: boolean; x: number; y: number; paths?: string[] }
-export const choose = () => ask<string[] | null>('Choose')
+export const choose = (source?: string) => ask<string[] | null>('Choose', ...(android ? [source ?? 'Files'] : []))
 /** The files on the clipboard, or if `pictures` a picture that is there without one. */
 export const pastedFiles = (pictures: boolean) => ask<string[] | null>('PastedFiles', pictures)
 export const takeIn = (id: string, path: string) => attempt<WaitingFile>('TakeIn', id, path)

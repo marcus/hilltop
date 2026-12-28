@@ -94,7 +94,7 @@ class Files {
     })()
     this.#copying.set(place, work)
   }
-  choose(place: string) { void hilltop.choose().then(paths => { if (paths?.length) this.attach(place, paths) }).catch(() => {}) }
+  choose(place: string, source?: string) { void hilltop.choose(source).then(paths => { if (paths?.length) this.attach(place, paths) }).catch(() => {}) }
 
   /** Files and pictures go in the tray. Anything else is pasted as words, and then this is false. */
   paste(place: string, data: DataTransfer): boolean {

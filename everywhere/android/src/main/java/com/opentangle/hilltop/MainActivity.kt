@@ -73,7 +73,10 @@ class MainActivity : Activity() {
             client.page = null
             recreate()
         }
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+        // Older providers can send messages but lack the shared screens'
+        // array methods (toSorted and toReversed arrived in Chromium 110).
+        val version = WebView.getCurrentWebViewPackage()?.versionName?.substringBefore('.')?.toIntOrNull()
+        if ((version == null || version >= 110) && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(web, "HilltopPhone", setOf(ORIGIN)) { _, message, origin, main, page ->
                 if (main && origin.toString() == ORIGIN) {
                     client.page = page::postMessage
@@ -178,7 +181,7 @@ class MainActivity : Activity() {
             "Close", "Quit" -> { reply(JSONObject.NULL); moveTaskToBack(true) }
             "Given" -> reply(files.given())
             "GivenText" -> reply(files.givenText())
-            "Choose" -> files.choose(::reply)
+            "Choose" -> files.choose(args.optString(0, "Files"), ::reply)
             "PastedFiles" -> reply(files.pasted())
             "TakeIn" -> files.import(args.getString(0), args.getString(1), ::reply)
             "HandOut" -> files.handOut(args.getString(0), args.getString(1), ::reply)

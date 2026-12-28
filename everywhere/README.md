@@ -92,7 +92,7 @@ export ANDROID_AVD_HOME="$(mktemp -d /tmp/hilltop-avd.XXXXXX)"
 export AVDMANAGER_OPTS="-Dcom.android.sdkmanager.toolsdir=$ANDROID_HOME/cmdline-tools/latest"
 echo no | avdmanager create avd -n Hilltop -d pixel_7 -k 'system-images;android-36;google_apis;arm64-v8a'
 export ANDROID_SERIAL=emulator-5580
-emulator -avd Hilltop -port 5580 -no-window -no-audio -no-snapshot -no-boot-anim -cores 2 -gpu swiftshader &
+emulator -avd Hilltop -port 5580 -no-window -no-audio -no-snapshot -no-boot-anim -cores 2 -gpu host &
 adb wait-for-device
 until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done
 ```
