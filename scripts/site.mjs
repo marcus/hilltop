@@ -25,7 +25,7 @@ if (testflight && !/^https:\/\/testflight\.apple\.com\/join\/[A-Za-z0-9_-]+$/.te
   console.error('HILLTOP_TESTFLIGHT_URL must be blank or a public https://testflight.apple.com/join/ link')
   process.exit(1)
 }
-// The apps for Linux and Windows have releases of their own. The pages say nothing about one until it is out.
+// The apps for Linux, Windows and Android have releases of their own. The pages say nothing about one until it is out.
 const linux = projectText('everywhere/linux/version.env').match(/^HILLTOP_LINUX_VERSION=(.*)$/m)[1]
 if (!/^(\d+(\.\d+){2,3})?$/.test(linux)) {
   console.error('HILLTOP_LINUX_VERSION must be blank or a version')
@@ -36,6 +36,19 @@ if (!/^(\d+(\.\d+){2,3})?$/.test(windows)) {
   console.error('HILLTOP_WINDOWS_VERSION must be blank or a version')
   process.exit(1)
 }
+const android = projectText('everywhere/android/version.env').match(/^HILLTOP_ANDROID_VERSION=(.*)$/m)[1]
+if (!/^(\d+(\.\d+){2,3})?$/.test(android)) {
+  console.error('HILLTOP_ANDROID_VERSION must be blank or a version')
+  process.exit(1)
+}
+const androidFingerprints = (process.env.HILLTOP_ANDROID_SHA256 ?? '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean)
+for (const fp of androidFingerprints) {
+  if (!/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(fp)) {
+    console.error('HILLTOP_ANDROID_SHA256 must be colon-separated SHA-256 hex fingerprints')
+    process.exit(1)
+  }
+}
+const apk = `https://github.com/marcus/hilltop/releases/download/android-v${android}/Hilltop-${android}.apk`
 const setup = `https://github.com/marcus/hilltop/releases/download/windows-v${windows}/Hilltop-Setup-${windows}.exe`
 const deb = cpu => `https://github.com/marcus/hilltop/releases/download/linux-v${linux}/hilltop_${linux}_${cpu}.deb`
 const tag = `https://github.com/marcus/hilltop/releases/tag/v${version}`
@@ -68,14 +81,14 @@ if (testflight && !code.includes(`data-opens="${testflight}"`)) {
 const shared = ['icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'favicon.ico', 'valley.webp', 'valley-clear.webp', 'letter.webp', 'site.css', 'home.js', 'scene.js', 'join.js', 'preview.png', 'join-light.webp', 'join-dark.webp']
 for (const name of shared) add(name, source(name))
 assert(!/border-(left|inline-start)\s*:/.test(String(source('site.css'))), 'Use spacing instead of accent stripes')
-const forLinux = released && linux !== '', forWindows = released && windows !== ''
-const sections = new Set([mode, testflight ? 'testflight' : 'no-testflight', forLinux ? 'linux' : 'no-linux', forWindows ? 'windows' : 'no-windows'])
+const forLinux = released && linux !== '', forWindows = released && windows !== '', forAndroid = released && android !== ''
+const sections = new Set([mode, testflight ? 'testflight' : 'no-testflight', forLinux ? 'linux' : 'no-linux', forWindows ? 'windows' : 'no-windows', forAndroid ? 'android' : 'no-android'])
 const render = (text, prefix = '') => {
   let out = String(text), prev
   do {
     prev = out
     out = out.replace(
-      /<!-- (release|preview|testflight|no-testflight|linux|no-linux|windows|no-windows) -->([\s\S]*?)<!-- \/\1 -->/g,
+      /<!-- (release|preview|testflight|no-testflight|linux|no-linux|windows|no-windows|android|no-android) -->([\s\S]*?)<!-- \/\1 -->/g,
       (_, section, body) => sections.has(section) ? body : ''
     )
   } while (out !== prev)
@@ -99,6 +112,8 @@ const render = (text, prefix = '') => {
   if (key.startsWith('deb:')) return deb(key.slice(4))
   if (key === 'windows') return windows
   if (key === 'setup') return setup
+  if (key === 'android') return android
+  if (key === 'apk') return apk
   if (key === 'download') return download
   if (key === 'files') return files
   assert(assets.has(key), 'Unknown asset ' + key)
@@ -112,7 +127,7 @@ add('manifest.json', render(source('manifest.json')))
 JSON.parse(assets.get('manifest.json').bytes)
 for (const [name, output, prefix] of [['index.html', 'index.html', ''], ['join.html', 'join/index.html', '../'], ['agents.txt', 'agents.txt', '']]) {
   const text = render(source(name), prefix).replace(/\n{4,}/g, '\n\n\n')
-  assert(!text.includes('{{') && !/<!-- \/?(release|preview|(no-)?(testflight|linux|windows)) -->/.test(text), 'Unfinished template in ' + name)
+  assert(!text.includes('{{') && !/<!-- \/?(release|preview|(no-)?(testflight|linux|windows|android)) -->/.test(text), 'Unfinished template in ' + name)
   assert(!text.includes('\u2014'), 'No em dashes in ' + name)
   assert.equal(text.includes(download), released)
   assert.equal(text.includes(files + '/$file.sha256'), released && name === 'agents.txt')
@@ -121,6 +136,7 @@ for (const [name, output, prefix] of [['index.html', 'index.html', ''], ['join.h
   assert.equal(/_amd64[.]deb|app for (<[^>]+>)?Linux/.test(text), forLinux, 'Linux in ' + name)
   if (name.endsWith('.html')) assert.equal(text.includes(setup), forWindows)
   assert.equal(text.includes('https://hilltop.opentangle.com/windows.ps1 | iex'), forWindows, 'Windows in ' + name)
+  if (name.endsWith('.html')) assert.equal(text.includes(apk), forAndroid)
   if (name.endsWith('.html')) {
     assert.equal(text.includes('https://testflight.apple.com/'), Boolean(testflight))
     if (testflight) assert(text.includes(`href="${testflight}"`) && (name === 'index.html' || text.includes('Get Hilltop on TestFlight')))
@@ -146,6 +162,13 @@ if (released) {
     text.includes(`<sparkle:version>${build}</sparkle:version>`), 'Wrong appcast version or build')
   assert(text.includes(`url="${download}"`) && /sparkle:edSignature="[^"]+"/.test(text) && text.includes('<!-- sparkle-signatures:'), 'Expected a signed feed and enclosure')
   add('appcast.xml', xml)
+  if (androidFingerprints.length) {
+    const assetlinks = JSON.stringify([{
+      relation: ['delegate_permission/common.handle_all_urls'],
+      target: { namespace: 'android_app', package_name: 'com.opentangle.hilltop', sha256_cert_fingerprints: androidFingerprints }
+    }], null, 2) + '\n'
+    add('.well-known/assetlinks.json', assetlinks)
+  }
 }
 const dir = join(output, '..')
 mkdirSync(dir, {recursive:true})
@@ -185,6 +208,7 @@ function checkJoin(script, html) {
   assert.equal(desk.includes('hilltop join -'), !forLinux)
   assert(desk.includes('data-copy-link'))
   assert.equal(html.includes('id="open-windows"'), forWindows)
+  assert.equal(html.includes('id="open-android"'), forAndroid)
   const place = runInNewContext(script.slice(script.indexOf('function place'), script.indexOf('// Built again')) + ';place')
   const link = '#' + 'aB3_-'.repeat(8) + 'xyz', mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'
   for (const [hash, agent, touch, want] of [
@@ -192,13 +216,13 @@ function checkJoin(script, html) {
     [link, mac, 5, 'iphone'], // an iPad
     [link, 'Mozilla/5.0 (iPad; CPU OS 27_0 like Mac OS X) Mobile/15E148', 5, 'iphone'], // one asked for the mobile site
     [link, 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X)', 5, 'iphone'],
-    [link, 'Mozilla/5.0 (Linux; Android 17; Pixel 11)', 5, 'elsewhere'],
+    [link, 'Mozilla/5.0 (Linux; Android 17; Pixel 11)', 5, 'android'],
     [link, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 0, 'windows'],
     [link, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 10, 'windows'], // one with a touchscreen
     [link, 'Mozilla/5.0 (X11; Linux x86_64)', 0, 'linux'],
     ['', mac, 0, 'broken'], [link.slice(0, 30), mac, 0, 'broken'], [link + '&x=1', mac, 0, 'broken']
   ]) {
     assert.equal(place(hash, agent, touch), want, agent + ' ' + hash)
-    assert(html.includes('data-for="' + (want === 'windows' && !forWindows ? 'elsewhere' : want) + '"'))
+    assert(html.includes('data-for="' + ((want === 'windows' && !forWindows) || (want === 'android' && !forAndroid) ? 'elsewhere' : want) + '"'))
   }
 }

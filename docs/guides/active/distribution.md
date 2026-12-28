@@ -2,7 +2,7 @@
 
 Hilltop supports Apple silicon and macOS 14 or later. The app contains its matching command.
 
-The apps for [Linux](linux-releases.md) and [Windows](windows-releases.md) have their own releases.
+The apps for [Linux](linux-releases.md), [Windows](windows-releases.md) and [Android](android-releases.md) have their own releases.
 
 ## Release
 
@@ -34,6 +34,7 @@ The names of keys and the commands that reach your own server stay out of this r
 | `sign_identity`, `notary_profile`, `sparkle_key_account` | The names from [Before the first signed release](#before-the-first-signed-release). |
 | `publish_site` | A command that takes a folder and a name, puts that folder online and checks it. |
 | `arch_key` | Only for [the Linux app](linux-releases.md#the-key). A command that starts the one after it with the signing key, in base64, on its standard input. |
+| `android_key`, `android_sha256` | Only for [the Android app](android-releases.md#the-key). `android_key` is a command that starts the one after it with the signing key and certificate, in base64, on its standard input. `android_sha256` is the certificate SHA-256 fingerprint (or a list of them) for `/.well-known/assetlinks.json`. |
 | `server_revision`, `deploy_server` | Optional. One prints the commit the server runs. The other takes a Linux command and a commit, and goes back to the old one if the new one doesn’t answer. |
 
 Commands are lists, such as `["python3", "/path/to/publish.py"]`. It also needs `gh` signed in and a way to push to this repository and the tap.

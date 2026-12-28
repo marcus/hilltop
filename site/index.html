@@ -32,6 +32,9 @@
       <!-- testflight -->
       <a class="cta" data-cta="iphone" href="{{testflight}}" target="_blank" rel="noopener noreferrer" data-note="For iOS 26 or later" hidden><i>{{icon:iphone}}</i>Get for iPhone on TestFlight</a>
       <!-- /testflight -->
+      <!-- android -->
+      <a class="cta" data-cta="android" data-note="For Android 10 or later" href="#android" hidden><i>{{icon:download}}</i>Get it for Android</a>
+      <!-- /android -->
       <!-- linux -->
       <a class="cta" data-cta="linux" data-note="For Omarchy, Arch, Ubuntu and Debian" href="#linux" hidden><i>{{icon:download}}</i>Get it for Linux</a>
       <!-- /linux -->
@@ -43,6 +46,9 @@
         <!-- testflight -->
         <a class="way" data-way="iphone" data-note="For iOS 26 or later" href="#iphone"><i>{{icon:phone}}</i>iPhone</a>
         <!-- /testflight -->
+        <!-- android -->
+        <a class="way" data-way="android" data-note="For Android 10 or later" href="#android"><i>{{icon:android}}</i>Android</a>
+        <!-- /android -->
         <!-- windows -->
         <a class="way" data-way="windows" data-note="For Windows 10 and 11" href="#windows"><i>{{icon:window}}</i>Windows</a>
         <!-- /windows -->
@@ -61,6 +67,12 @@
         </div></div>
       </div>
       <!-- /testflight -->
+      <!-- android -->
+      <div class="panel" id="android" role="group" aria-label="Hilltop for Android" tabindex="-1">
+        <h2>Download Hilltop for Android</h2>
+        <p><a href="{{apk}}">Download the app</a> (Android 10 or later) and open it. Because it comes from a website, Android asks you once to allow your browser to install apps in Settings, then tap <strong>Install</strong>. Hilltop updates itself after that. <a href="{{guide:using-hilltop}}#on-android">More about Android</a></p>
+      </div>
+      <!-- /android -->
       <!-- windows -->
       <div class="panel" id="windows" role="group" aria-label="Hilltop for Windows" tabindex="-1">
         <h2>Paste this into PowerShell</h2>
@@ -162,9 +174,18 @@
     <p>Any agent that can run commands on your Mac<!-- windows -->, on Windows<!-- /windows --> or on a Linux computer. It wakes when someone writes @ and its name. If your agent can’t be woken by a new message, ask it to catch up when you want it to.</p>
 <!-- release -->    <p><a href="{{guide:bring-an-agent}}">More about bringing an agent</a></p><!-- /release -->
   </details>
+  <!-- no-android -->
   <details><summary>Is there an Android<!-- no-windows --> or Windows<!-- /no-windows --> app? {{icon:chevron-down}}</summary>
     <p><!-- windows -->It comes<!-- /windows --><!-- no-windows -->They come<!-- /no-windows --> later. For now Hilltop is on <!-- testflight --><a href="{{testflight}}">iPhone</a>, <!-- /testflight --><!-- windows -->Windows, <!-- /windows --><!-- linux -->Linux and <!-- /linux -->Mac.<!-- no-linux --> On Linux you can join with the <a href="agents.txt">command</a>.<!-- /no-linux --></p>
   </details>
+  <!-- /no-android -->
+  <!-- android -->
+  <!-- no-windows -->
+  <details><summary>Is there a Windows app? {{icon:chevron-down}}</summary>
+    <p>It comes later. For now Hilltop is on <!-- testflight --><a href="{{testflight}}">iPhone</a>, <!-- /testflight --><a href="#android">Android</a>, <!-- linux -->Linux and <!-- /linux -->Mac.<!-- no-linux --> On Linux you can join with the <a href="agents.txt">command</a>.<!-- /no-linux --></p>
+  </details>
+  <!-- /no-windows -->
+  <!-- /android -->
   <details><summary>What’s new in {{version}}? {{icon:chevron-down}}</summary>
     {{news}}
 <!-- release -->    <p><a href="{{notes}}">Release notes</a></p><!-- /release -->
