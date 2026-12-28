@@ -32,6 +32,8 @@ Choose the person with a plus at the top of the chat (or **Chat → Invite Someo
 
 Choose **Copy Link** or **Share…** on Mac or **Share Link** on iPhone and send it to your friend. Each link lets in one person. It stops working once it’s used, after 14 days, or when you leave the chat. To cancel one earlier, open **Chat Info** and choose **Revoke**.
 
+**By username.** If you have a username in Hilltop, and your friend has one on the same server, you can type theirs instead and choose **Invite**. They don’t need a link. Hilltop says the same whether nobody has that username or they aren’t open to invitations, so ask them, or send a link. [What the server learns](#privacy)
+
 Anyone in a chat can invite others. Everyone sees who joined and who invited them.
 
 ## Join from a link
@@ -41,6 +43,12 @@ Open the link on your Mac or iPhone and choose **Open in Hilltop** (on an iPhone
 If the browser doesn’t open Hilltop, copy the link, choose **File → Join with a Link…** on a Mac (or **Have a link? Join a chat** on the welcome screen on iPhone) and paste it. Opening the page never uses up the link, so you can go back to it.
 
 Hilltop tells you if a link has been used, revoked or has expired. Ask your friend for a new one.
+
+## When someone invites you by username
+
+It’s at the top of your list, and in a notification if you aren’t looking: which group, and who asks, with their username. Choose **Join**, and you’re in. Choose **Ignore**, and that group can’t ask you again. Nobody is told. You can answer in the notification too, or on any of your devices.
+
+To decide whether people who know your username can do this, turn **Open to Invitations** on or off in **Settings → Devices**. If you had an account before this, it’s off until you choose, and Hilltop asks you once. Without an account, nobody can invite you this way.
 
 ## Talk
 
@@ -112,7 +120,7 @@ Choose **Hilltop → Settings…** on Mac. On iPhone, tap your icon above the li
 
 - Press your icon or your name to change it in every chat. Below them, choose Light, Dark or Auto to follow your device. On Mac, these are in **General**. If someone in a chat already has that icon, you keep the one you have there. To change your icon in one chat only, click it in **Chat Info**.
 - In **Notifications**, turn on alerts or choose a sound for this device. Pick **None** for alerts without sound.
-- In **Devices**, choose **Add a Device** to have the same chats on another Mac, iPhone or iPad. The first time, you choose a username and password. Then point the iPhone’s camera at the code, or choose **I Already Use Hilltop** on the other device, and approve it here. A device that already has chats of its own brings them along. You can also set an optional **Recovery Email**, **Sign Out** offline without a password, **Remove** a lost device from its **…** menu (on iPhone you can also swipe it), or **Delete Account** to permanently erase your account from the server.
+- In **Devices**, choose **Add a Device** to have the same chats on another Mac, iPhone or iPad. The first time, you choose a username and password. Then point the iPhone’s camera at the code, or choose **I Already Use Hilltop** on the other device, and approve it here. A device that already has chats of its own brings them along. **Open to Invitations** says whether people can invite you by your username. You can also set an optional **Recovery Email**, **Sign Out** offline without a password, **Remove** a lost device from its **…** menu (on iPhone you can also swipe it), or **Delete Account** to permanently erase your account from the server.
 - On Mac, **Updates** shows your version and checks for a new one.
 
 To make text bigger or smaller on a Mac, press ⌘+ or ⌘−, or use the **View** menu. ⌘0 goes back to the usual size. An iPhone follows the text size you chose for it.

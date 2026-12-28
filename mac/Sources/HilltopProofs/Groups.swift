@@ -91,3 +91,22 @@ import SwiftUI
         try await window("deleted"); s.reply(to: mine.id); try await window("deleted-thread")
     }
 }
+
+/// Inviting by username, being invited, and saying whether people may.
+@MainActor func invitations(to out: URL) async throws {
+    let source = Sample.groups(); await source.configureAccount(username: "sam", email: "sam@example.org"); await source.setInvitations(open: true)
+    let s = await store(source); await s.refreshAccount()
+    func window(_ name: String, _ size: NSSize = NSSize(width: 980, height: 680)) async throws { try await Task.sleep(for: .milliseconds(150)); try await shoot(MainWindow(store: s), name, to: out, size: size) }
+    for (name, chat, showing) in [("invite-general", "kart", ChatStore.AddPopover.both), ("invite-alone", "Mika", .invite)] {
+        s.show(chat); try await Task.sleep(for: .milliseconds(150))
+        try await shoot(AddPopover(store: s, chat: s.selected!, showing: showing).frame(maxHeight: .infinity, alignment: .top).background(Color(nsColor: .windowBackgroundColor)).modifier(Themed()), name, to: out, size: NSSize(width: 288, height: 340))
+    }
+    s.show("kart")
+    for asking in Sample.invitations.reversed() { await source.ask(asking) }
+    await s.refreshInvitations(); try await window("asked"); try await window("asked-minimum", NSSize(width: 760, height: 520))
+    s.invitationProblem = ("i1", "This invitation is over. Ask for a new one."); try await window("asked-over"); s.invitationProblem = nil
+    s.keep.sidebarCollapsed = true; try await window("asked-collapsed"); s.keep.sidebarCollapsed = false
+    s.invitations = []; await source.setInvitations(open: nil, asks: true); await s.refreshAccount(); s.invitations = []; try await window("note")
+    let empty = SampleSource(name: "Sam", now: { Sample.now }); await empty.configureAccount(username: "sam"); await empty.ask(Sample.invitations[0])
+    let new = await store(empty); await new.refreshInvitations(); try await Task.sleep(for: .milliseconds(150)); try await shoot(MainWindow(store: new), "asked-first", to: out, size: NSSize(width: 980, height: 680))
+}

@@ -31,6 +31,8 @@ enum Scenes {
         case "duplicate-names": source = Sample.duplicateNames()
         case "grouping-info": source = groupingInfo()
         case "full-list": source = SampleSource(name: "Sam", chats: [Sample.kart] + (0..<4).flatMap { n in Sample.others.map { var c = $0; c.id += "-\(n)"; return c } })
+        case "asked-first": source = SampleSource(name: "Sam", now: { Sample.now })
+        case let scene where scene.hasPrefix("asked"): source = Sample.groups()
         case let scene where scene.hasPrefix("groups-many"): source = Sample.manyGroups()
         case let scene where scene.hasPrefix("groups"): source = Sample.groups()
         case "failed": source = SampleSource(shut: ChatProblem(code: "failed", message: "Your chats couldn’t be opened."))
@@ -67,7 +69,7 @@ enum Scenes {
                     DeviceInfo(id: "dev-mac", name: "Sam’s MacBook Pro", kind: "mac", lastSeenAt: Sample.now.milliseconds - 1_800_000),
                     DeviceInfo(id: "dev-linux", name: scene == "settings-devices-long" ? "The very old laptop that lives on the workbench beside the 3D printer" : "Workshop desktop", kind: "linux", lastSeenAt: Sample.now.milliseconds - 86_400_000 * 2),
                 ]
-                await source.configureAccount(username: "sam", email: scene == "settings-devices-noemail" ? nil : "sam@example.org", emailEnabled: true, devices: scene.hasSuffix("-one") ? [devices[0]] : devices)
+                await source.configureAccount(username: "sam", email: scene == "settings-devices-noemail" ? nil : "sam@example.org", emailEnabled: true, devices: scene.hasSuffix("-one") ? [devices[0]] : devices); await source.setInvitations(open: true)
                 await store.refreshAccount()
                 if scene == "settings-devices-new" { store.deviceNotice = "New device added: Workshop desktop." }
                 if scene == "settings-devices-offline" {
@@ -76,11 +78,11 @@ enum Scenes {
                     await store.apply(.connection(server: "https://chat.example.org", online: false))
                 }
             case "settings-add-qr":
-                await source.configureAccount(username: "sam", email: "sam@example.org", emailEnabled: true)
+                await source.configureAccount(username: "sam", email: "sam@example.org", emailEnabled: true); await source.setInvitations(open: true)
                 await store.refreshAccount()
                 _ = await store.startPairing()
             case "settings-add-approve":
-                await source.configureAccount(username: "sam", email: "sam@example.org", emailEnabled: true)
+                await source.configureAccount(username: "sam", email: "sam@example.org", emailEnabled: true); await source.setInvitations(open: true)
                 await store.refreshAccount()
                 if let session = await store.startPairing() {
                     await source.simulatePairingRequest(id: session.id, name: "Sam’s Mac", kind: "mac")
@@ -107,6 +109,11 @@ enum Scenes {
                 store.show(["groups-info": "tracks", "groups-info-general": "kart"][scene] ?? "robin"); try? await Task.sleep(for: .milliseconds(300)); store.showsInfo = true
             case "groups-invite", "groups-invite-unlisted": store.show(scene == "groups-invite" ? "sound" : "tracks"); try? await Task.sleep(for: .milliseconds(300)); store.adding = .both
             case "groups-everyone": store.show("kart"); store.keep.drafts["kart"] = "Build 48 is out. @e"
+            case let scene where scene.hasPrefix("asked"):
+                await source.configureAccount(username: "sam"); await source.setInvitations(open: scene == "asked-note" ? nil : true, asks: scene == "asked-note")
+                if ["asked", "asked-first"].contains(scene) { for asking in (scene == "asked" ? Sample.invitations : [Sample.invitations[0]]).reversed() { await source.ask(asking) } }
+                await store.refreshAccount(); await store.refreshInvitations()
+                if scene == "asked-invite" { store.show("kart"); try? await Task.sleep(for: .milliseconds(300)); store.adding = .invite }
             case let scene where scene.hasPrefix("groups-agents"):
                 await source.own(Sample.mine.map { var a = $0; if a.here == true { a.here = nil; a.device = "Sam’s Mac" }; return a }); await source.tell("Finch", listening: false); await store.load(); await store.refreshAgents()
                 let bringing = ["groups-agents-bring": "kart", "groups-agents-bring-unlisted": "tracks", "groups-agents-add": "tracks"][scene]

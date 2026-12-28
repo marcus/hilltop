@@ -199,11 +199,14 @@ public struct InviteLink: Codable, Identifiable, Equatable, Sendable {
     public var mine: Bool?
     public var pending: Bool?
     public var forAgent: String?
+    /// Whom it was sent to, when that was by username.
+    public var forUsername: String?
 
     public var isDeviceLink: Bool { history == "seat" }
 
     public var audienceLabel: String {
         if isDeviceLink { return "For another device" }
+        if let forUsername, !forUsername.isEmpty { return "For @\(forUsername)" }
         return (forAgent ?? "").isEmpty ? "For a friend" : "For an agent"
     }
 

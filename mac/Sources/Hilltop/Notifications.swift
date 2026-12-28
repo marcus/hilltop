@@ -12,6 +12,9 @@ import UserNotifications
 
     override func open(_ chat: Chat.ID, thread: Message.ID?) {
         super.open(chat, thread: thread)
+        comeForward()
+    }
+    override func comeForward() {
         openWindow()
         NSApp.activate()
     }

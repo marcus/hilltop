@@ -79,6 +79,7 @@ extension ChatStore {
         guard let fresh = try? await source.account() else { return }
         account = fresh
         if fresh.signedIn {
+            await refreshInvitations()
             await refreshDevices()
             await refreshEmailStatus()
         } else {
@@ -104,6 +105,8 @@ extension ChatStore {
         }
         do {
             let list = try await source.devices()
+            // You may have left the account while it was on its way.
+            guard account.signedIn else { return }
             devicesList = sortedDevices(list.devices)
             devicesLoaded = true
         } catch {
@@ -141,7 +144,7 @@ extension ChatStore {
 
     public func refreshEmailStatus() async {
         guard account.signedIn else { emailStatus = nil; return }
-        if let status = try? await source.emailStatus() {
+        if let status = try? await source.emailStatus(), account.signedIn {
             emailStatus = status
         }
     }

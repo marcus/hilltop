@@ -1,7 +1,7 @@
 import Foundation
 
 /// Where chats come from. The app uses the bundled command. Tests and renders use `SampleSource`.
-public protocol ChatSource: FileSource, GroupSource, AgentSource {
+public protocol ChatSource: FileSource, GroupSource, AgentSource, InvitationSource {
     func profile() async throws -> Profile
     /// Your name and your usual icon, in every chat and the ones to come. Where someone else has the icon, you keep yours.
     func setName(_ name: String) async throws
@@ -106,6 +106,10 @@ public enum ChatEvent: Sendable, Equatable {
     case reacted(Message)
     case changed(Chat)
     case group(ChatGroup)
+    /// Someone asks you into a group by your username.
+    case invitation(PersonalInvitation)
+    /// Whether you are open to invitations changed, here or on another device.
+    case account(AccountView)
     /// Something you should be told about. Each comes once.
     case wake(Chat.ID, Wake)
     case connection(server: String, online: Bool)

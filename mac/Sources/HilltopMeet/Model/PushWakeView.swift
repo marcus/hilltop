@@ -10,6 +10,9 @@ func noticeText<M>(_ messages: [M], line: (M) -> (String?, String)) -> String {
     return ((more > 0 ? ["\(more) earlier"] : []) + shown).joined(separator: "\n")
 }
 
+/// Answering an invitation where it shows.
+enum InviteAction { static let category = "invitation", join = "join", ignore = "ignore" }
+
 /// Answering a message where it shows, as in Messages. The app offers this for every notification that has words in it.
 enum ReplyAction {
     static let category = "message", id = "reply"
@@ -17,7 +20,9 @@ enum ReplyAction {
         // Only you can speak as you, so a locked phone wants to see your face first.
         let reply = UNTextInputNotificationAction(identifier: id, title: "Reply", options: .authenticationRequired, icon: UNNotificationActionIcon(systemImageName: "arrowshape.turn.up.left"),
                                                   textInputButtonTitle: "Send", textInputPlaceholder: "Reply")
-        return [UNNotificationCategory(identifier: category, actions: [reply], intentIdentifiers: [])]
+        // Joining opens Hilltop there. Ignoring doesn't.
+        let join = UNNotificationAction(identifier: InviteAction.join, title: "Join", options: .foreground), ignore = UNNotificationAction(identifier: InviteAction.ignore, title: "Ignore", options: .authenticationRequired)
+        return [UNNotificationCategory(identifier: category, actions: [reply], intentIdentifiers: []), UNNotificationCategory(identifier: InviteAction.category, actions: [join, ignore], intentIdentifiers: [])]
     }
 }
 
@@ -29,11 +34,18 @@ extension UNMutableNotificationContent {
         if let thread { userInfo["thread"] = thread }
         if let seen { userInfo["seen"] = seen; categoryIdentifier = ReplyAction.category }
     }
+    /// Who asks, and for which group. Offline that isn't known, and pressing it leads to the list.
+    func asks(_ invitation: PersonalInvitation?) {
+        userInfo["invitation"] = invitation?.id ?? ""
+        guard let invitation else { body = "New invitation"; return }
+        title = invitation.title; body = invitation.line; categoryIdentifier = InviteAction.category
+    }
 }
 
 extension UNNotificationRequest {
     // Apple gives remote notifications their own identifiers. Local ones use the chat.
     var chat: String { content.userInfo["chat"] as? String ?? identifier }
+    var invitation: PersonalInvitation.ID? { content.userInfo["invitation"] as? String }
     var passive: Bool { content.interruptionLevel == .passive }
 
     func belongs(to id: String) -> Bool {
@@ -67,6 +79,8 @@ struct PushWakeView: Decodable {
     let wake: Preview?
     let unreadTotal: Int
     let offline: Bool?
+    /// The push was about these and no chat.
+    let invitations: [PersonalInvitation]?
 
     func notification(_ original: UNNotificationContent, delivered: [UNNotificationRequest], sound: NotificationSound)
         -> (content: UNNotificationContent, remove: [String]) {
@@ -87,6 +101,7 @@ struct PushWakeView: Decodable {
                     ($0.from?.name.printable(), MessageBlock.gist($0.text.printable(lines: true), summary: $0.summary?.printable()))
                 }
             }
+            if found, chat == nil { content.asks(invitations?.first?.printable) }
         } else {
             content.interruptionLevel = .passive
             content.sound = nil

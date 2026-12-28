@@ -72,6 +72,41 @@ import UserNotifications
         }
     }
 
+    // MARK: Invitations
+
+    public func show(_ invitation: PersonalInvitation) {
+        Task {
+            // A phone may have heard of it while Hilltop was closed.
+            guard await authorize(), await !center.deliveredNotifications().contains(where: { $0.request.invitation == invitation.id }),
+                  let store, store.invitations.contains(where: { $0.id == invitation.id }) else { return }
+            let content = UNMutableNotificationContent()
+            content.asks(invitation)
+            content.sound = store.keep.notificationSound.sound
+            try? await center.add(UNNotificationRequest(identifier: "invitation " + invitation.id, content: content, trigger: nil))
+            // Answered on another device in the meantime.
+            if !store.invitations.contains(where: { $0.id == invitation.id }) { clear(invitation: invitation.id) }
+        }
+    }
+    public func clear(invitation id: PersonalInvitation.ID) {
+        Task {
+            let ids = await center.deliveredNotifications().map(\.request).filter { $0.invitation == id }.map(\.identifier)
+            if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+        }
+    }
+    /// Without opening Hilltop.
+    func ignore(_ id: PersonalInvitation.ID) async { await store?.ignore(id) }
+    /// Brings Hilltop up. A phone does it by itself.
+    open func comeForward() {}
+    /// Pressing it leads to the list, where the invitation is.
+    private func answer(invitation id: PersonalInvitation.ID, with action: String) async {
+        switch action {
+        case InviteAction.ignore: await ignore(id)
+        case InviteAction.join: comeForward(); await store?.accept(id)
+        case UNNotificationDefaultActionIdentifier: store?.showInvitations(); comeForward()
+        default: break
+        }
+    }
+
     /// Sends what you wrote in a notification.
     func answer(_ answer: Answer) async { await store?.send(answer) }
 
@@ -127,9 +162,13 @@ import UserNotifications
         let passive = request.passive
         let hasSound = request.content.sound != nil
         let answered = request.content.userInfo["answer"] as? String
+        let invited = request.invitation != nil
         Task { @MainActor in
             let show: Bool = if passive {
                 false
+            } else if invited {
+                // The listener tells of it too while Hilltop is open.
+                !isPush && self.store?.seesInvitations == false
             } else if let answered {
                 self.store?.isLooking(at: answered) == false
             } else if isPush {
@@ -154,8 +193,11 @@ import UserNotifications
         let thread = request.content.userInfo["thread"] as? String
         let written = response.actionIdentifier == ReplyAction.id ? (response as? UNTextInputNotificationResponse)?.userText : nil
         let answer = written.map { Answer(chat: chat, thread: thread, seen: request.content.userInfo["seen"] as? String, title: request.content.title, text: $0) }
+        let invitation = request.invitation, action = response.actionIdentifier
         Task { @MainActor in
-            if isDefault {
+            if let invitation {
+                await self.answer(invitation: invitation, with: action)
+            } else if isDefault {
                 self.open(chat, thread: thread)
             } else if let answer {
                 await self.answer(answer)

@@ -49,11 +49,12 @@ struct AddSheetPhone: View {
         let there = showing == .agent ? [] : store.missing(from: chat).filter(\.isMyAgent).map(\.name)
         return MyAgents.shown(store, outside: chat, brought).filter { !there.contains($0.name) }
     }
+    private var once: String { store.isSignedIn ? "By username, or with a private link that works once." : "A private link that works once." }
     private var invite: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 title("Invite Someone")
-                hint(store.isOffline ? "The link will work once you’re back online." : store.group(of: chat).map { store.isGeneral(chat) ? "A private link that works once." : "For someone who isn’t in \($0.title). It works once." } ?? "A private link that works once.")
+                hint(store.isOffline ? "The link will work once you’re back online." : store.group(of: chat).map { store.isGeneral(chat) ? once : "For someone who isn’t in \($0.title). It works once." } ?? once)
             }
             if (store.messages[place ?? chat.id] ?? []).contains(where: \.isTalk) {
                 let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())
@@ -69,6 +70,7 @@ struct AddSheetPhone: View {
                     }.accessibilityLabel("They’ll see").accessibilityValue(everything ? "Everything so far" : "From now on")
                 }.frame(minHeight: 44)
             }
+            if store.isSignedIn { InviteByUsername(store: store, chat: place ?? chat.id, everything: everything) }
             button("Share Link", primary: store.missing(from: chat).isEmpty) { await store.makeLink(sharingEverything: everything, in: place)?.url.flatMap(URL.init(string:)) }
         }
     }

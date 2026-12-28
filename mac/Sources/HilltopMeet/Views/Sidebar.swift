@@ -63,6 +63,12 @@ struct Sidebar: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: collapsed ? 4 : 2) {
+                        if !finds {
+                            ForEach(store.invitations) { asking in
+                                if collapsed { InvitationTile(store: store, invitation: asking) } else { InvitationRow(store: store, invitation: asking).padding(.horizontal, 12).padding(.vertical, 8) }
+                            }
+                            if store.asksAboutInvitations, !collapsed { AskAboutInvitations(store: store).padding(.horizontal, 12).padding(.vertical, 8) }
+                        }
                         if finds, !chats.isEmpty { heading("Chats") }
                         ForEach(lines) { line in
                             if line.id == firstUnpinned { Color(theme.divider).frame(width: 28, height: 1).padding(.vertical, 6) }
@@ -97,6 +103,7 @@ struct Sidebar: View {
                     }
                     .frame(maxWidth: .infinity)
                     .animation(motion.slide, value: lines.map(\.id))
+                    .animation(motion.slide, value: store.invitations.map(\.id)).animation(motion.slide, value: store.asksAboutInvitations)
                     .padding(.horizontal, 8).padding(.bottom, 8)
                 }
                 .focusable(interactions: .edit).focused($listFocused).focusEffectDisabled()
@@ -199,8 +206,7 @@ private struct GroupTile: View {
     var body: some View {
         let chats = store.chats(in: group), selected = chats.contains { $0.id == store.selection } && !store.starting, behind = Color(selected ? theme.selection : theme.sidebar)
         Button { open.toggle() } label: {
-            Text(Self.letters(group.title)).font(theme.type.chatTitle).foregroundStyle(Color(theme.ink)).lineLimit(1).minimumScaleFactor(0.6)
-                .frame(width: 40, height: 40).background(Color(selected ? theme.page : theme.control), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            LetterTile(group.title, selected: selected)
                 .opacity(group.isActive ? 1 : 0.55)
                 .frame(width: 56, height: 56)
                 .overlay(alignment: .topTrailing) {
@@ -215,8 +221,22 @@ private struct GroupTile: View {
             GroupTileChats(store: store, group: group) { open = false } askToLeave: { open = false; askToLeave() }.modifier(Themed())
         }
     }
-    /// “Tiny Kart” is TK.
-    static func letters(_ title: String) -> String { title.split(separator: " ").prefix(2).compactMap(\.first).map { String($0).uppercased() }.joined() }
+}
+
+/// Someone who asks you in, in the collapsed sidebar. The rest opens beside it.
+private struct InvitationTile: View {
+    @Environment(\.theme) private var theme
+    let store: ChatStore, invitation: PersonalInvitation
+    @State private var open = false
+    var body: some View {
+        Button { open.toggle() } label: {
+            LetterTile(invitation.title).frame(width: 56, height: 56)
+                .overlay(alignment: .topTrailing) { Circle().fill(Color(theme.accent)).frame(width: 10, height: 10).padding(2).background(Color(theme.sidebar), in: Circle()).padding(4) }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help("\(invitation.title): \(invitation.line)").accessibilityLabel("\(invitation.title), \(invitation.line)")
+        .popover(isPresented: $open, arrowEdge: .trailing) { InvitationRow(store: store, invitation: invitation).padding(16).frame(width: 264 * theme.type.chrome).modifier(Themed()) }
+    }
 }
 
 /// The chats of a group, beside its tile.

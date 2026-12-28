@@ -60,6 +60,7 @@ struct AddPopover: View {
             } else if chat.group == nil {
                 hint("A private link that works once.")
             }
+            if store.isSignedIn { InviteByUsername(store: store, chat: place ?? chat.id, everything: everything) }
             HStack(spacing: 10) {
                 copyButton("Copy Link", kind: "link") {
                     if let url = await link() { copy(url, as: "link") }

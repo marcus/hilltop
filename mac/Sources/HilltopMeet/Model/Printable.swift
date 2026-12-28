@@ -59,7 +59,7 @@ extension Invitation {
 extension InviteLink {
     var printable: InviteLink {
         var l = self
-        l.madeBy = madeBy?.printable(); l.forAgent = forAgent?.printable()
+        l.madeBy = madeBy?.printable(); l.forAgent = forAgent?.printable(); l.forUsername = forUsername?.printable()
         return l
     }
 }

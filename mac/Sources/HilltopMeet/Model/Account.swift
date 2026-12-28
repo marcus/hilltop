@@ -20,6 +20,10 @@ public struct AccountView: Codable, Equatable, Sendable {
     public var vaultVer: Int64?
     public var devicesRev: Int64?
     public var pendingRotations: Int?
+    /// People who know the username can invite you with it.
+    public var openToInvitations: Bool?
+    /// This account is from before that, and you haven’t said yet.
+    public var askInvitations: Bool?
 
     public init(
         signedIn: Bool,

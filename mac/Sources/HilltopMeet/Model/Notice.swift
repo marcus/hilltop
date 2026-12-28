@@ -15,12 +15,17 @@ public enum NoticePermission: Equatable, Sendable { case unasked, on, off }
     func notSent(_ answer: Answer, why: String?)
     /// You're in the chat, where it says the same.
     func looked(at chat: Chat.ID)
+    /// Someone asks you to join. You can answer there.
+    func show(_ invitation: PersonalInvitation)
+    func clear(invitation: PersonalInvitation.ID)
 }
 
 public extension Notifying {
     func sent(_ message: Message.ID) {}
     func notSent(_ answer: Answer, why: String?) {}
     func looked(at chat: Chat.ID) {}
+    func show(_ invitation: PersonalInvitation) {}
+    func clear(invitation: PersonalInvitation.ID) {}
 }
 
 /// One notification. A chat has at most one, showing its latest messages.

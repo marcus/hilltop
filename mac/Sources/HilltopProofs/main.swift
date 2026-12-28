@@ -205,12 +205,14 @@ import SwiftUI
     let circles = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--groups"
     let shared = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--shared"
     let bringing = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--group-agents"
-    guard CommandLine.arguments.count == 2 || circles || bringing || shared || sharing || project || searches || sizes || marking || buttons || valley || people || naming || files || threading || words || coming || emoji || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --agents | --files | --markup | --threads | --writing | --replying | --reacting | --beside | --devices | --device-link | --layout | --text-size | --talk | --search | --share | --shared | --groups | --group-agents]"); exit(2) }
+    let inviting = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--invitations"
+    guard CommandLine.arguments.count == 2 || inviting || circles || bringing || shared || sharing || project || searches || sizes || marking || buttons || valley || people || naming || files || threading || words || coming || emoji || devs || devLink || groupFlag || layoutProof else { print("usage: HilltopProofs DIR [--valley | --members | --grouping | --settings | --agents | --files | --markup | --threads | --writing | --replying | --reacting | --beside | --devices | --device-link | --layout | --text-size | --talk | --search | --share | --shared | --groups | --group-agents | --invitations]"); exit(2) }
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
     if sharing { try await renderSharing(to: out); exit(0) }
     if circles { try await groups(to: out); exit(0) }
+    if inviting { try await invitations(to: out); exit(0) }
     if bringing { try await groupAgents(to: out); exit(0) }
     if shared { try await renderShared(to: out); exit(0) }
     if people { try await members(to: out); exit(0) }

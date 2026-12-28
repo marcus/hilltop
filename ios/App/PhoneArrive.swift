@@ -144,6 +144,7 @@ private struct Start: View {
                     .multilineTextAlignment(.center)
                     .padding(.bottom, 4)
             }
+            if store.isNew { ForEach(store.invitations) { InvitationRow(store: store, invitation: $0).padding(.bottom, 8) } }
             if asksName {
                 Entry(label: "Your name", text: $store.keep.name, icon: store.usualIcon())
                     .textContentType(.givenName).textInputAutocapitalization(.words).submitLabel(.go).focused($focus, equals: .name).onSubmit(start)

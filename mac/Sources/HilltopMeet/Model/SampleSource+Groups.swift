@@ -91,6 +91,37 @@ extension SampleSource {
 }
 
 extension SampleSource {
+    /// Someone asks you in.
+    func ask(_ invitation: PersonalInvitation) { asked.insert(invitation, at: 0); emit(.invitation(invitation)) }
+    /// Whether the account is open to it, or is asked.
+    func setInvitations(open: Bool?, asks: Bool? = nil) { accountState.openToInvitations = open; accountState.askInvitations = asks }
+    public func invite(username: String, to chat: Chat.ID, sharingEverything: Bool) throws {
+        try check()
+        guard accountState.signedIn else { throw ChatProblem(code: "needs_account", message: "Choose a username first, in Settings → Devices.") }
+        let i = try index(chat), name = username.lowercased()
+        guard Sample.usernames.contains(name) else { throw ChatProblem(code: "no_user", message: "Nobody with that username can be invited.") }
+        if list[i].members.contains(where: { $0.name.lowercased() == name }) { throw ChatProblem(code: "already_in", message: "@\(name) is here already.") }
+        sentTo.append(name)
+        var link = InviteLink(id: "u-" + name, history: sharingEverything ? "all" : "now", state: "open", expires: now().addingTimeInterval(14 * 86400).milliseconds, mine: true)
+        link.forUsername = name; open[chat, default: []].append(link)
+    }
+    public func invitations() -> [PersonalInvitation] { accountState.signedIn ? asked : [] }
+    public func accept(_ invitation: PersonalInvitation.ID, name: String?) throws -> Chat {
+        try check()
+        guard let i = asked.firstIndex(where: { $0.id == invitation }) else { throw ChatProblem(code: "no_invitation", message: "This invitation has ended, or was answered on another device.") }
+        let it = asked.remove(at: i), name = it.from ?? "Robin"
+        let members = Sample.joined([(name, nil), ("Sam", nil)])
+        var chat = Chat(id: "from-" + it.id, title: "General", state: "active", members: members, unread: 0, pending: 0, head: 0, lastAt: now().milliseconds)
+        chat.group = "g-" + it.id; chat.listed = true; chat.agentsPaused = true
+        circles.append(ChatGroup(id: "g-" + it.id, title: it.title, state: "active", members: members, general: chat.id)); list.append(chat)
+        let n = list.count - 1; _ = post(n, kind: "joined", from: nil, text: "Sam joined, invited by \(name)")
+        return changed(n)
+    }
+    public func ignore(_ invitation: PersonalInvitation.ID) throws { try check(); asked.removeAll { $0.id == invitation } }
+    public func setOpenToInvitations(_ on: Bool) throws -> AccountView { try check(); setInvitations(open: on); return accountState }
+}
+
+extension SampleSource {
     public func own(_ agents: [MyAgent]) { mine = agents }
     public func agents() -> [MyAgent] { mine }
     public func bring(_ agent: MyAgent, to chat: Chat.ID) throws -> Chat {
@@ -112,6 +143,10 @@ extension SampleSource {
 }
 
 extension Sample {
+    /// People with an account who can be invited.
+    static let usernames: Set<String> = ["robin", "lee", "juniper", "kit"]
+    static let invitations = [PersonalInvitation(id: "i1", groupTitle: "Comic Reader", from: "Juniper", username: "juniper", server: "https://chat.example.org", at: at(9, 48).milliseconds),
+                              PersonalInvitation(id: "i2", groupTitle: "Tuesday game jam and the level editor everyone asks for", from: "Kit", username: "kit-from-the-workshop", server: "https://chat.example.org", at: at(9, 20).milliseconds)]
     /// Sam's agents: one on this Mac, and one on a computer that is off.
     static let mine = [MyAgent(name: "Wren", icon: kartPeople[1].icon, here: true, listening: true), MyAgent(name: "Scout", icon: "sky-9", device: "Workshop desktop")]
     private typealias Said = (who: String, text: String, at: Date)

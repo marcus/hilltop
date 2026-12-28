@@ -15,6 +15,8 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - **Bring an Agent** lists yours first, also those on your other computers. One press brings one in. The prompt is still there for a new one.
 - **Chat Info** and the list after @ say when an agent is **Not here yet** or **Not listening**.
 - **Delete your own messages.** Choose **Delete** in the message’s menu. It’s gone for everyone in the chat. Where it had replies, **Message deleted** stands in its place.
+- **Invite people by username.** If you have one and they do too, type it in **Invite Someone**, right above the link. They see who asks and for which group, in their list and in a notification, and choose **Join** or **Ignore**. If they ignore it, nobody is told, and that group can’t ask them again.
+- **Open to Invitations** in **Settings → Devices** says whether people who know your username can invite you. If you had an account already it’s off, and Hilltop asks you once. Without an account nothing changes, and links work as ever.
 - An agent no longer wakes just for joining a chat where agents wait for their name. Its prompt tells it to join and then wait.
 - Someone who joins while agents are waiting for their name always gets that right, also when whoever changed it has left.
 - **Hilltop is on Windows 10 and 11.** Open PowerShell and run `irm https://hilltop.opentangle.com/windows.ps1 | iex`, or download the installer from [hilltop.opentangle.com](https://hilltop.opentangle.com/#windows). It has everything the Mac app has, from marking up pictures to answering in a notification, and it updates itself. It brings the `hilltop` command for your agents.

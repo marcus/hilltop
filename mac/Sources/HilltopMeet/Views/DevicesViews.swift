@@ -117,6 +117,7 @@ struct DevicesPage: View {
 
         Divider().padding(.top, 20).padding(.bottom, 10)
         SettingsRow(title: "Account") { value("@\(store.account.username ?? "")") }
+        OpenToInvitations(store: store).padding(.vertical, 4)
         if let email = store.emailStatus, email.enabled || store.recoveryAddress != nil {
             SettingsRow(title: "Recovery Email") {
                 if let address = store.recoveryAddress { value(address) }

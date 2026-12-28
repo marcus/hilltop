@@ -11,7 +11,7 @@ public actor SampleSource: ShareSource {
     var elsewhere: [Chat]
     var talk: [Chat.ID: [Message]]
     var open: [Chat.ID: [InviteLink]] = [:]
-    var invitations: [String: Invitation] = [:]
+    var offered: [String: Invitation] = [:]
     /// While set, everything that needs the server fails with this.
     var failure: ChatProblem?
     private var listeners: [UUID: AsyncStream<ChatEvent>.Continuation] = [:]
@@ -42,7 +42,7 @@ public actor SampleSource: ShareSource {
     func fail(with problem: ChatProblem?) { failure = problem }
     /// Said while this computer was asleep, so nothing tells the app.
     func missed(_ messages: [Message], in chat: Chat.ID) { talk[chat, default: []] += messages }
-    public func offer(_ invitation: Invitation, link: String) { invitations[link] = invitation }
+    public func offer(_ invitation: Invitation, link: String) { offered[link] = invitation }
     private var usedLinks: Set<String> = []
     /// Someone joins with it first.
     public func use(link: String) { usedLinks.insert(link) }
@@ -362,7 +362,7 @@ public actor SampleSource: ShareSource {
     public func look(at link: String) throws -> Invitation {
         try check()
         if usedLinks.contains(link) { throw ChatProblem(code: "link_used", message: "This link has already been used. Ask for a new one.") }
-        guard let found = invitations[link] else { throw ChatProblem(code: "link_unknown", message: "This link does not work. Ask for a new one.") }
+        guard let found = offered[link] else { throw ChatProblem(code: "link_unknown", message: "This link does not work. Ask for a new one.") }
         return found
     }
     public func join(_ link: String, name: String, icon: String) throws -> Chat {
@@ -382,7 +382,7 @@ public actor SampleSource: ShareSource {
             if list[i].me == nil {
                 list[i].members.append(Member(seat: seat, name: person, icon: face, kind: .person, mine: true))
             }
-            invitations[link] = nil
+            offered[link] = nil
             return changed(i)
         }
         if !list.contains(where: { $0.id == invitation.chat }) {
@@ -391,7 +391,7 @@ public actor SampleSource: ShareSource {
         }
         let i = try index(invitation.chat)
         list[i].members.append(Member(seat: id("s"), name: name, icon: icon, kind: .person, mine: true, invitedBy: invitation.inviter))
-        invitations[link] = nil
+        offered[link] = nil
         _ = post(i, kind: "joined", from: nil, text: "\(name) joined, invited by \(invitation.inviter)")
         return changed(i)
     }
@@ -440,7 +440,9 @@ public actor SampleSource: ShareSource {
 
     // MARK: Accounts, devices, pairing and email recovery
 
-    private var accountState = AccountView(signedIn: false)
+    var accountState = AccountView(signedIn: false)
+    /// Those asking you in, and whom you asked.
+    var asked: [PersonalInvitation] = [], sentTo: [String] = []
     private var accountPassword = ""
     private var deviceRecords: [DeviceInfo] = []
     private var devicesRev: Int64 = 1

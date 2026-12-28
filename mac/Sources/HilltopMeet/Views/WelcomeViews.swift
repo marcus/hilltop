@@ -166,6 +166,7 @@ struct StartView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 4)
             }
+            if store.isNew { ForEach(store.invitations) { InvitationRow(store: store, invitation: $0).padding(.bottom, 8) } }
             if asksName {
                 EntryField(label: "Your name", text: $store.keep.name, icon: store.usualIcon())
                     .focused($focus, equals: .name).onSubmit(start)

@@ -128,6 +128,13 @@ public final class ChatStore {
     /// The page of it that Chat Info shows. Nil is Chat Info itself.
     public var sharedPage: SharedKind?
     public var adding: AddPopover?
+    /// Those asking you to join, the latest first.
+    public internal(set) var invitations: [PersonalInvitation] = []
+    /// The one you are joining, and what went wrong with one.
+    var accepting: PersonalInvitation.ID?
+    var invitationProblem: (id: PersonalInvitation.ID, why: String)?
+    @ObservationIgnored var ignoring: Set<PersonalInvitation.ID> = []
+    @ObservationIgnored var pendingInvitation: PersonalInvitation.ID?
     /// Your own agents, wherever they are.
     var agents: [MyAgent] = []
     /// An agent on its way into a chat because you named it.
@@ -302,6 +309,7 @@ public final class ChatStore {
                 account = acc
                 if acc.signedIn {
                     Task { [weak self] in
+                        await self?.refreshInvitations()
                         await self?.refreshDevices()
                         await self?.refreshEmailStatus()
                     }
@@ -317,6 +325,7 @@ public final class ChatStore {
                 self.pendingNotice = nil
                 open(notified: pendingNotice.chat, thread: pendingNotice.thread)
             }
+            if let id = pendingInvitation { pendingInvitation = nil; Task { await accept(id) } }
             if selected == nil { selection = chats.contains { $0.id == keep.selection } ? keep.selection : restsOnList ? nil : chats.first?.id }
             giveIcons()
             sendAnswers()
@@ -349,6 +358,8 @@ public final class ChatStore {
                 await reload(chat.id)
                 if let place = openPlace { await reload(place) }
             } else { drop(chat.id) }
+        case .invitation(let invitation): arrived(invitation)
+        case .account(let now): account = now
         case .wake(let id, let wake):
             guard shouldNotify(id) else { return }
             var wake = wake
@@ -383,6 +394,7 @@ public final class ChatStore {
         files.tidying = FileShelf.tidy(room, keeping: [])
         search = ""
         offlineServers = []
+        forgetInvitations(); ignoring = []; accepting = nil
         chats = []; groups = []; looking = nil; openChats = [:]
         browsingIn = nil; startingIn = nil; groupPage = nil; showsGroup = false
         messages = [:]
@@ -1056,15 +1068,15 @@ public final class ChatStore {
         j.busy = true; j.problem = nil; joining = j
         do {
             try await introduce(name)
-            var chat = try await source.join(j.link, name: name, icon: j.icon)
-            // The invitation may be days old. Go by who is here now.
-            let taken = chat.others.compactMap(\.icon)
-            if taken.contains(j.icon) {
-                let free = IconCatalog.pick(for: .person, id: chat.me?.id ?? name, taken: taken)
-                chat = (try? await source.setIcon(free, in: chat.id, agent: nil)) ?? chat
-            }
-            enter(chat)
+            enter(await withOwnIcon(try await source.join(j.link, name: name, icon: j.icon), j.icon))
         } catch { refuse(j, error) }
+    }
+    /// An invitation may be days old. Go by who is here now.
+    func withOwnIcon(_ chat: Chat, _ icon: String? = nil) async -> Chat {
+        let taken = chat.others.compactMap(\.icon)
+        guard let icon = icon ?? chat.me?.icon, taken.contains(icon) else { return chat }
+        let free = IconCatalog.pick(for: .person, id: chat.me?.id ?? chat.id, taken: taken)
+        return (try? await source.setIcon(free, in: chat.id, agent: nil)) ?? chat
     }
 
     private func refuse(_ j: Joining, _ error: Error) {

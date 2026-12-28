@@ -35,6 +35,12 @@ import UserNotifications
         }
     }
 
+    override func ignore(_ id: PersonalInvitation.ID) async {
+        let time = BackgroundTime { hilltop_give_up() }
+        defer { time.end() }
+        await Away.$works.withValue(true) { await super.ignore(id) }
+    }
+
     func removePassive() {
         Task {
             let center = UNUserNotificationCenter.current()

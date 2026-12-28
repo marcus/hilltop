@@ -1,5 +1,5 @@
 import AppKit
-import HilltopMeet
+@testable import HilltopMeet
 import SwiftUI
 
 /// `HilltopProofs DIR --settings` takes pictures of the real Settings window over made-up chats. Offscreen pictures leave out the
@@ -46,7 +46,7 @@ struct SettingsProof: App {
         }
 
         private func signIn() async {
-            await SettingsProof.source.configureAccount(username: "sam", email: "sam@example.org", emailEnabled: true)
+            await SettingsProof.source.configureAccount(username: "sam", email: "sam@example.org", emailEnabled: true); await SettingsProof.source.setInvitations(open: true)
             await store.refreshAccount()
         }
 

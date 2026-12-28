@@ -230,7 +230,7 @@ public struct CommandSource: ShareSource {
         return chat.printable
     }
 
-    private struct Ignored: Decodable { init(from decoder: Decoder) throws {} }
+    struct Ignored: Decodable { init(from decoder: Decoder) throws {} }
     private struct Failure: Decodable { struct Body: Decodable { var code, message: String }; var error: Body }
 
     static func decoder() -> JSONDecoder {
@@ -268,6 +268,8 @@ public struct CommandSource: ShareSource {
         var message: Message?
         var view: Chat?
         var group: ChatGroup?
+        var invitation: PersonalInvitation?
+        var account: AccountView?
         var chat: String?
         var wake: Wake?
         var server: String?
@@ -284,6 +286,8 @@ public struct CommandSource: ShareSource {
             case "reacted": return message.map { .reacted($0.printable) }
             case "changed": return view.map { .changed($0.printable) }
             case "group": return group.map { .group($0.printable) }
+            case "invitation": return invitation.map { .invitation($0.printable) }
+            case "account": return account.map { .account($0.printable) }
             case "wake": return wake.flatMap { w in chat.map { .wake($0, w.printable) } }
             case "progress": return progress.map { .progress($0) }
             case "connection": return .connection(server: server ?? "", online: online ?? false)

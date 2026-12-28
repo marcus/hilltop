@@ -85,6 +85,7 @@ struct PhoneDevicesSection: View {
         }
         Section {
             LabeledContent("Account") { Text(verbatim: "@\(store.account.username ?? "")").foregroundStyle(Color(theme.secondary)).textSelection(.enabled) }
+            OpenToInvitations(store: store)
             if let email = store.emailStatus, email.enabled || store.recoveryAddress != nil {
                 SettingsRow(title: "Recovery Email", value: store.recoveryAddress ?? "", action: store.recoveryAddress == nil ? "Add" : nil) { open(.email) }
             }

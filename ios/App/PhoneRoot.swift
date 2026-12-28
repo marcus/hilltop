@@ -177,6 +177,10 @@ private struct ChatList: View {
             .listRowSeparator(.hidden).listRowBackground(ground).listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 0, trailing: 16))
     }
 
+    private func asks(_ row: some View) -> some View {
+        row.listRowSeparator(.hidden).listRowBackground(ground).listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+    }
+
     private func isLine(_ line: ChatLine) -> Bool { if case .inGroup = line { true } else { false } }
     private var list: some View {
         let lines = store.lines
@@ -186,6 +190,10 @@ private struct ChatList: View {
             if store.isOffline {
                 Label("Not connected. Trying again…", systemImage: "wifi.slash").font(.secondaryText).foregroundStyle(Color(theme.secondary))
                     .listRowSeparator(.hidden).listRowBackground(ground)
+            }
+            if !store.isSearching {
+                ForEach(store.invitations) { asks(InvitationRow(store: store, invitation: $0)) }
+                if store.asksAboutInvitations { asks(AskAboutInvitations(store: store)) }
             }
             if store.isSearching, !store.visibleChats.isEmpty { heading("Chats") }
             ForEach(lines) { line in
@@ -237,7 +245,7 @@ private struct ChatList: View {
         // With very large text the search field grows past the room iOS keeps for it.
         .modifier(SolidEdges(page: ground, lift: type.isAccessibilitySize ? 16 : 0))
         .environment(\.defaultMinListRowHeight, 44)
-        .animation(motion.slide, value: lines.map(\.id))
+        .animation(motion.slide, value: lines.map(\.id)).animation(motion.slide, value: store.invitations.map(\.id)).animation(motion.slide, value: store.asksAboutInvitations)
         .overlay { if nothing { ContentUnavailableView.search(text: store.query) } }
         .navigationTitle("Chats").toolbarTitleDisplayMode(.inlineLarge)
         .searchable(text: $store.search).searchFocused($searching)
