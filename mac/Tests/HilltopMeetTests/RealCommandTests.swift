@@ -159,7 +159,7 @@ import XCTest
         await wait("it goes later", seconds: 60) { question(sam)?.pending != true && question(robin)?.answers?.contains { $0.words == "Bolder" && $0.choices == [0] } == true }
 
         XCTAssertTrue(message(robin).canClose(in: robin.selected!)); XCTAssertFalse(message(sam).canClose(in: sam.selected!))
-        try run("Robin", ["close", chat, message(robin).id, "--choice", "1", "--as", "Wren", "-"], input: "Bold shapes it is.")
+        robin.beginClosing(message(robin)); robin.choose(0, on: message(robin)); robin.write("Bold shapes it is.", on: message(robin)); robin.sendAnswer(to: message(robin))
         await wait("both see how it ended") { [robin, sam].allSatisfy { question($0)?.ending == "**Went with Painterly.** Bold shapes it is." } }
         sam.choose(1, on: message(sam)); XCTAssertEqual(who(sam, 1), ["Robin"])
     }

@@ -44,7 +44,7 @@ private actor Recorder: CommandRunner {
         XCTAssertEqual([q.takesSeveral, q.waiting, q.pending, q.canClose, q.isOpen], [true, true, true, true, true])
         XCTAssertEqual(m.files?.map { $0.placed == true }, [true, false]); XCTAssertEqual(m.gist, "Which look?")
         let closed: Question = try CommandSource.read(Data(#"{"title":"Now?","asked":1,"answered":0,"closed":{"by":{"seat":"s1","agent":"Wren","name":"Wren","label":"Wren"},"text":"Not needed","at":5}}"#.utf8))
-        XCTAssertFalse(closed.isOpen); XCTAssertEqual(closed.ending, "**Closed.** Not needed")
+        XCTAssertFalse(closed.isOpen); XCTAssertEqual(closed.ending, "Not needed")
         let chat: Chat = try CommandSource.read(Data(#"{"id":"kart","title":"Tiny Kart","state":"active","members":[],"unread":0,"pending":0,"head":3,"asks":{"message":"m1","title":"Which look?","from":{"seat":"s1","agent":"Wren","name":"Wren","label":"Wren"},"count":1}}"#.utf8))
         XCTAssertEqual(chat.line, "Asks you: Which look?")
     }
@@ -134,6 +134,19 @@ private actor Recorder: CommandRunner {
         XCTAssertEqual(question(store).ending, "**Went with Harbor.** It is ready.")
         XCTAssertEqual(store.keep.drafts[ChatStore.place("kart", "ask")], "Wait for me", "your words are in its thread, not lost"); XCTAssertNil(store.keep.answering["ask"])
         store.choose(1, on: message(store)); XCTAssertNil(question(store).mine); XCTAssertFalse(message(store).canPass(in: chat)); XCTAssertNil(store.selected?.asks)
+    }
+
+    /// Marks and words say how it ended, and nothing goes before you press the button.
+    func testClosingOnTheCard() async throws {
+        let (store, _) = await open(.asked), m = message(store)
+        store.choose(1, on: m); await store.reacting?.value
+        store.beginClosing(message(store))
+        XCTAssertEqual(store.marks(on: m), [], "it is not your answer"); XCTAssertFalse(store.hasAnswer(to: message(store)))
+        store.choose(1, on: m); store.choose(0, on: m); XCTAssertEqual(store.marks(on: m), [0]); XCTAssertTrue(question(store).isOpen); XCTAssertEqual(question(store).mine?.choices, [1])
+        store.stopWriting(on: m); XCTAssertNil(store.keep.answering["ask"]); XCTAssertEqual(store.marks(on: message(store)), [1])
+        store.beginClosing(message(store)); store.choose(0, on: message(store)); store.write("On the call", on: message(store)); store.sendAnswer(to: message(store))
+        await wait("closed") { !self.question(store).isOpen }
+        XCTAssertEqual(question(store).ending, "**Went with Painterly.** On the call"); XCTAssertNil(store.keep.answering["ask"]); XCTAssertNil(store.keep.drafts[ChatStore.place("kart", "ask")])
     }
 
     /// The list says that something is asked, so that is where the chat opens. With something new in it, it opens where it always does.

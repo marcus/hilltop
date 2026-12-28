@@ -32,6 +32,10 @@ import SwiftUI
     try await shoot(MainWindow(store: v), "viewer-chosen", to: out, size: usual)
     v.keep.sidebarCollapsed = true; v.viewing = nil; v.answer("ask", with: nil, choices: nil)
     try await shoot(MainWindow(store: v), "sidebar-collapsed", to: out, size: usual)
+    let c = await store(Sample.question(.noted, looks: looks))
+    c.beginClosing("ask"); try await shoot(MainWindow(store: c), "closing-empty", to: out, size: usual)
+    c.keep.answering["ask"]?.choices = [0]; c.keep.answering["ask"]?.text = "Robin and I agreed on the call."
+    try await shoot(MainWindow(store: c), "closing", to: out, size: usual)
     let earlier = Sample.question(.asked, looks: looks), e = await store(earlier)
     try await e.openAfterMore(earlier)
     try await shoot(MainWindow(store: e), "earlier", to: out, size: usual)

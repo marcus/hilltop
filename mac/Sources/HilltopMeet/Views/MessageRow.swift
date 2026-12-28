@@ -207,7 +207,7 @@ struct QuestionChoices: View {
     let store: ChatStore, chat: Chat, message: Message, thread: Message.ID?
     var body: some View {
         if message.canPass(in: chat) { Button("Pass", systemImage: "forward") { store.pass(message, in: thread) }.modifier(MenuWords()) }
-        if message.canClose(in: chat) { Button("Close Question", systemImage: "checkmark.circle") { store.closeQuestion(message, in: thread) }.modifier(MenuWords()) }
+        if message.canClose(in: chat) { Button("Close Question", systemImage: "checkmark.circle") { store.beginClosing(message) }.modifier(MenuWords()) }
     }
     /// A menu on the Mac has no pictures.
     private struct MenuWords: ViewModifier {

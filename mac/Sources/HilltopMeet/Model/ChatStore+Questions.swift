@@ -20,7 +20,10 @@ struct Saying {
 
 extension ChatStore {
     /// The choices that show as yours: those you have marked, or those you have answered.
-    func marks(on m: Message) -> [Int] { keep.answering[m.id]?.choices ?? m.question?.mine?.choices ?? [] }
+    func marks(on m: Message) -> [Int] {
+        let draft = keep.answering[m.id]
+        return draft?.choices ?? (draft?.closes == true ? [] : m.question?.mine?.choices ?? [])
+    }
     /// The choice whose picture is on show, if it was opened from a question.
     func choice(with file: Attachment, of m: Message) -> Int? { m.question?.options.firstIndex { $0.file == file.id } }
     /// All that you would answer now.
@@ -31,14 +34,19 @@ extension ChatStore {
     }
     /// There is something to send that you haven't said yet.
     func hasAnswer(to m: Message) -> Bool {
-        guard let q = m.question, keep.answering[m.id] != nil else { return false }
+        guard let q = m.question, let draft = keep.answering[m.id] else { return false }
         let now = response(to: m)
+        if draft.closes == true { return !now.isNothing }
         return now.choices != q.response.choices || now.text != q.response.text
     }
 
     /// With one choice, a press answers, and a press on yours takes it back. Where several can be chosen it marks one, and Answer sends them.
     func choose(_ choice: Int, on m: Message, in thread: Message.ID? = nil) {
         guard let q = m.question, let chat = chat(m.chat), m.canAnswer(in: chat), q.options.indices.contains(choice) else { return }
+        if let draft = keep.answering[m.id], draft.closes == true {
+            let marks = draft.choices ?? [], on = marks.contains(choice)
+            return change(m) { $0.choices = on ? marks.filter { $0 != choice } : q.takesSeveral ? (marks + [choice]).sorted() : [choice] }
+        }
         if q.takesSeveral {
             let marks = Set(marks(on: m)).symmetricDifference([choice]).sorted()
             return change(m) { $0.choices = marks == q.mine?.choices ?? [] ? nil : marks }
@@ -52,6 +60,7 @@ extension ChatStore {
     }
     /// Sends the words, and the choices that are marked.
     func sendAnswer(to m: Message, in thread: Message.ID? = nil) {
+        if keep.answering[m.id]?.closes == true { return closeQuestion(m, in: thread) }
         if hasAnswer(to: m) { respond(response(to: m), to: m, in: thread) } else { stopWriting(on: m) }
     }
     func pass(_ m: Message, in thread: Message.ID? = nil) { respond(.init(pass: true), to: m, in: thread) }
@@ -59,7 +68,7 @@ extension ChatStore {
     /// Opens the field on the card, with what you said before.
     func write(on m: Message) { change(m) { $0.text = $0.text ?? m.question?.mine?.words ?? "" }; asked += 1 }
     /// Leaves your answer as it was.
-    func stopWriting(on m: Message) { change(m) { $0.text = nil } }
+    func stopWriting(on m: Message) { change(m) { if $0.closes == true { $0 = Answering(chat: m.chat) } else { $0.text = nil } } }
     func write(_ words: String, on m: Message) { change(m) { $0.text = words } }
     private func change(_ m: Message, _ edit: (inout Answering) -> Void) {
         var draft = keep.answering[m.id] ?? Answering(chat: m.chat)
@@ -87,10 +96,15 @@ extension ChatStore {
             return true
         }
     }
-    func closeQuestion(_ m: Message, in thread: Message.ID? = nil) {
-        guard let chat = chat(m.chat), m.canClose(in: chat) else { return }
-        let source = source
-        ask(about: m, in: thread) { try await source.close(question: m.id, in: m.chat, with: .init()) } settled: { _ in true }
+    /// Closing happens on the card too: you mark what was chosen, write how it ended, or both.
+    func beginClosing(_ m: Message) { keep.answering[m.id] = Answering(chat: m.chat, text: "", closes: true); asked += 1 }
+    private func closeQuestion(_ m: Message, in thread: Message.ID?) {
+        guard let chat = chat(m.chat), m.canClose(in: chat), hasAnswer(to: m) else { return }
+        let source = source, response = response(to: m)
+        ask(about: m, in: thread) { try await source.close(question: m.id, in: m.chat, with: response) } settled: { [self] answer in
+            if answer != nil { keep.answering[m.id] = nil }
+            return true
+        }
     }
 
     /// One after another, with reactions, so that the last answer is the latest. `settled` says whether what the command answers should show.
@@ -122,7 +136,7 @@ extension ChatStore {
     }
     /// Words for a question that was closed meanwhile go to its thread, where there is room for them.
     func tidy(question m: Message) {
-        guard m.question?.isOpen == false, let draft = keep.answering.removeValue(forKey: m.id), !draft.words.isEmpty else { return }
+        guard m.question?.isOpen == false, let draft = keep.answering.removeValue(forKey: m.id), !draft.words.isEmpty, draft.closes != true else { return }
         let place = Self.place(m.chat, m.threadID)
         keep.drafts[place] = [keep.drafts[place] ?? "", draft.words].filter { !$0.isEmpty }.joined(separator: "\n")
     }

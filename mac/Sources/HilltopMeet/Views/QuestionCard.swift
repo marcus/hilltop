@@ -22,7 +22,7 @@ struct QuestionCard: View {
 
     var body: some View {
         let names = message.names(in: chat), can = message.canAnswer(in: chat), draft = store.keep.answering[message.id], marks = store.marks(on: message)
-        let writes = can && (draft?.text != nil || question.options.isEmpty && question.mine == nil)
+        let closes = draft?.closes == true, writes = can && (draft?.text != nil || question.options.isEmpty && question.mine == nil)
         VStack(alignment: .leading, spacing: Self.gap) {
             Group {
                 Words(text: question.title, names: names).font(theme.type.heading)
@@ -31,16 +31,18 @@ struct QuestionCard: View {
             if !question.options.isEmpty {
                 Choices(store: store, chat: chat, message: message, question: question, marks: marks, can: can, names: names) { store.choose($0, on: message, in: thread) }
             }
-            if !question.spoken.isEmpty {
+            // While you change what you wrote, it is in the field.
+            let spoken = question.spoken.filter { !(writes && !closes && $0.from.isMe) }
+            if !spoken.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(question.spoken) { AnswerWords(store: store, chat: chat, message: message, answer: $0, names: names) }
+                    ForEach(spoken) { AnswerWords(store: store, chat: chat, message: message, answer: $0, names: names) }
                 }.environment(\.theme, theme.onCard)
             }
             if writes {
-                field(AnswerWriting(text: Binding { store.keep.answering[message.id]?.text ?? "" } set: { store.write($0, on: message) }, label: question.options.isEmpty ? "Your answer" : question.mine?.choices == nil ? "Answer in words" : "Your note",
-                                    asks: asks, send: send, cancel: cancel))
+                field(AnswerWriting(text: Binding { store.keep.answering[message.id]?.text ?? "" } set: { store.write($0, on: message) }, label: closes ? "How it ended" : question.mine?.choices == nil ? "Your answer" : "Your note",
+                                    asks: closes ? asks + 1 : asks, send: send, cancel: cancel))
             }
-            foot(can: can, writes: writes, drafted: draft?.text != nil)
+            foot(can: can, writes: writes, closes: closes, drafted: draft?.text != nil)
         }
         // The foot has room of its own around its words.
         .padding(EdgeInsets(top: Self.inset, leading: Self.inset, bottom: Self.inset - 4, trailing: Self.inset)).frame(maxWidth: Metrics.measure, alignment: .leading)
@@ -62,7 +64,7 @@ struct QuestionCard: View {
 
     // MARK: The foot
 
-    private func foot(can: Bool, writes: Bool, drafted: Bool) -> some View {
+    private func foot(can: Bool, writes: Bool, closes: Bool, drafted: Bool) -> some View {
         let words = ZStack(alignment: .topLeading) {
             // While it waits for you, its room stays. An answer that comes in then moves nothing you are about to press.
             if question.waiting == true, let firstFoot { FootWords(text: firstFoot).hidden().accessibilityHidden(true) }
@@ -73,17 +75,17 @@ struct QuestionCard: View {
                 words
                 if question.pending == true, chat.isActive, !message.isOnItsWay { StillWaits() }
             }
-            if can { controls(writes: writes, drafted: drafted) }
+            if can { controls(writes: writes, closes: closes, drafted: drafted) }
         }
     }
 
-    private func controls(writes: Bool, drafted: Bool) -> some View {
-        let ready = store.hasAnswer(to: message), nothing = store.response(to: message).isNothing
+    private func controls(writes: Bool, closes: Bool, drafted: Bool) -> some View {
+        let ready = store.hasAnswer(to: message)
         let all = Group {
-            if writes, drafted, !question.options.isEmpty || question.mine != nil { link("Cancel", cancel) }
-            else if !writes { link(question.mine == nil || question.mine?.pass == true ? "Answer in Words" : question.mine?.words.isEmpty == false ? (question.options.isEmpty ? "Change Answer" : "Change Note") : "Add a Note", write) }
+            if writes, drafted, closes || !question.options.isEmpty || question.mine != nil { link("Cancel", cancel) }
+            else if !writes { link(question.mine == nil || question.mine?.pass == true ? "Answer in Words" : question.mine?.words.isEmpty == false ? (question.options.isEmpty ? "Edit Answer" : "Edit Note") : "Add a Note", write) }
             if writes || question.takesSeveral && (question.mine == nil || ready) {
-                Button(ready && nothing ? "Take Back" : "Answer", action: send).buttonStyle(ActionButton(height: Self.target == 44 ? 36 : 28)).disabled(!ready)
+                Button(closes ? "Close Question" : question.mine == nil || question.mine?.pass == true ? "Answer" : "Save", action: send).buttonStyle(ActionButton(height: Self.target == 44 ? 36 : 28)).disabled(!ready)
             }
         }
         return ViewThatFits(in: .horizontal) {
@@ -477,7 +479,7 @@ struct ChoosePicture: View {
         Button {
             store.choose(choice, on: message, in: store.viewing?.thread)
             if !isOn, message.question?.takesSeveral == false { done() }
-        } label: { if isOn { Label("Chosen", systemImage: "checkmark") } else { Text(name.count > 28 ? "Choose This" : "Choose \(name)") } }
+        } label: { if isOn { Label("Chosen", systemImage: "checkmark") } else { Text(name.count > 32 ? "Choose This" : "Choose \(name)") } }
             .modifier(FloatingButton(primary: !isOn)).lineLimit(1).dynamicTypeSize(...DynamicTypeSize.accessibility1).accessibilityLabel(isOn ? "Chosen, \(name)" : "Choose \(name)").accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

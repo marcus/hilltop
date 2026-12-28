@@ -83,6 +83,8 @@ extension Sample {
         if looks.count > 1 { urls["before"] = looks[0].url; urls["after"] = looks[1].url }
         q.waiting = q.whom?.contains(where: \.isMe) != false ? true : nil
         for (n, (who, response)) in said.enumerated() { q = q.with(response, from: who, at: at(9, 43 + n).milliseconds, pending: ask == .pending ? true : nil) }
+        // Your own agent's question can be closed by you.
+        q.canClose = person(asker).mine == true ? true : nil
         if let end { q.closed = end; q.waiting = nil; q.canClose = nil }
 
         let first = kartTalk[0], text = "**\(q.title)**\n\n" + q.options.enumerated().map { "\($0 + 1). \($1.text)" }.joined(separator: "\n")
@@ -102,11 +104,14 @@ extension ChatStore {
         guard let m = selection.flatMap({ messages[$0]?.first { $0.id == message } }) else { return }
         keep.answering[message] = Answering(chat: m.chat, choices: choices, text: words)
     }
+    public func beginClosing(_ message: Message.ID) { if let m = selection.flatMap({ messages[$0]?.first { $0.id == message } }) { beginClosing(m) } }
     /// It was asked a while ago, and you have read all that was said since.
     public func openAfterMore(_ source: SampleSource) async throws {
         for n in 0..<8 { try await source.say(["The menu works with a controller now.", "Nice. Does it wrap around at the end?", "It does, and the sound follows.", "I’ll try it on the old phone tonight."][n % 4], as: Sample.room.first { $0.name == (n % 2 == 0 ? "Lee" : "Robin") }!, in: "kart") }
         _ = try await source.read("kart", to: nil)
-        show("Mika"); await load(); openFromList("kart")
+        show("Mika"); await load(); await reload("kart")
+        for _ in 0..<50 where chats.first(where: { $0.id == "kart" })?.isUnread == true { try await Task.sleep(for: .milliseconds(20)) }
+        selection = restsOnList ? nil : selection; try await Task.sleep(for: .milliseconds(700)); openFromList("kart")
     }
     /// Wren asks something in a chat that isn't open.
     public func ask(_ title: String, in chat: Chat.ID) async {

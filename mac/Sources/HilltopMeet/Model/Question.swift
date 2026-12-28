@@ -126,13 +126,13 @@ extension Question {
         return "\(first). If nobody answers: \(otherwise)"
     }
 
-    /// “**Went with Painterly.** The bold shapes go on the menu.”
+    /// “**Went with Painterly.** The bold shapes go on the menu.” Whole sentences aren't said again, since they have the check.
     var ending: String {
         guard let closed else { return "" }
         let names = (closed.choices ?? []).filter(options.indices.contains).map { RichText.literal(options[$0].name) }
-        guard !names.isEmpty else { return closed.words.isEmpty ? "**Closed by \(closed.by.isMe ? "you" : RichText.literal(closed.by.name))**" : "**Closed.** \(closed.words)" }
+        guard !names.isEmpty else { return closed.words.isEmpty ? "**Closed**" : closed.words }
         let all = names.formatted(.list(type: .and))
-        let went = "Went with \(all)" + (all.last.map { ".!?…".contains($0) } == true ? "" : ".")
+        let went = all.count > 80 ? "Decided." : "Went with \(all)" + (all.last.map { ".!?…".contains($0) } == true ? "" : ".")
         return closed.words.isEmpty ? "**\(went)**" : "**\(went)** \(closed.words)"
     }
 
@@ -201,6 +201,8 @@ struct Answering: Codable, Equatable, Sendable {
     var choices: [Int]?
     /// The words in the field, while it is open.
     var text: String?
+    /// They say how the question ended, and close it.
+    var closes: Bool?
     var words: String { (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
-    var isNothing: Bool { choices == nil && text == nil }
+    var isNothing: Bool { choices == nil && text == nil && closes == nil }
 }

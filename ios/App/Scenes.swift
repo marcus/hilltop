@@ -34,7 +34,7 @@ enum Scenes {
         case "full-list": source = SampleSource(name: "Sam", chats: [Sample.kart] + (0..<4).flatMap { n in Sample.others.map { var c = $0; c.id += "-\(n)"; return c } })
         case "ask-groups", "ask-groups-folded": source = Sample.groups()
         case let scene where scene.hasPrefix("ask-"):
-            source = Sample.question(Sample.Ask(rawValue: String(scene.dropFirst(4))) ?? (scene == "ask-marked" ? .several : scene == "ask-viewer-chosen" ? .answered : .asked), looks: art.looks)
+            source = Sample.question(Sample.Ask(rawValue: String(scene.dropFirst(4))) ?? (scene == "ask-marked" ? .several : scene == "ask-viewer-chosen" ? .answered : scene == "ask-closing" ? .noted : .asked), looks: art.looks)
         case "asked-first": source = SampleSource(name: "Sam", now: { Sample.now })
         case let scene where scene.hasPrefix("asked"): source = Sample.groups()
         case let scene where scene.hasPrefix("groups-many"): source = Sample.manyGroups()
@@ -66,6 +66,7 @@ enum Scenes {
                 store.show("kart"); while store.messages["kart"]?.isEmpty != false { try? await Task.sleep(for: .milliseconds(20)) }
                 if scene == "ask-writing", let m = store.messages["kart"]?.last { try? await Task.sleep(for: .milliseconds(600)); store.write(on: m); store.write("Neither, but show me the first one ", on: m) }
                 if scene == "ask-marked" { store.answer("ask", with: nil, choices: [0, 1]) }
+                if scene == "ask-closing" { try? await Task.sleep(for: .milliseconds(600)); store.beginClosing("ask"); store.keep.answering["ask"]?.choices = [0]; store.keep.answering["ask"]?.text = "Robin and I agreed on the call." }
                 if scene == "ask-earlier" { store.selection = nil; try? await Task.sleep(for: .milliseconds(800)); try? await store.openAfterMore(source) }
                 if scene == "ask-thread" { store.openThread("ask") }
                 if scene.hasPrefix("ask-viewer") { try? await Task.sleep(for: .milliseconds(600)); store.viewChoice(0, of: "ask") }
