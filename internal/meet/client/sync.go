@@ -114,6 +114,7 @@ func (c *Client) Sync(ctx context.Context, chat string) (offline bool) {
 	}
 	c.flushPendingRevocations(ctx)
 	if acc := c.loadAccount(); acc != nil {
+		c.mergeSeats(ctx)
 		if _, err := c.SyncVault(ctx); err == errOffline {
 			offline = true
 		} else if refusal(err) == proto.ErrDeviceRemoved {
@@ -172,7 +173,7 @@ func endTx(tx *sql.Tx, chat, state string) error {
 			return err
 		}
 		tx.Exec(`UPDATE links SET state='revoked', secret=NULL WHERE chat=? AND state='open'`, id)
-		if _, err := tx.Exec(`UPDATE chats SET state=?, changed=changed+1 WHERE id=?`, state, id); err != nil {
+		if _, err := tx.Exec(`UPDATE chats SET state=?, push_sent='', changed=changed+1 WHERE id=?`, state, id); err != nil {
 			return err
 		}
 	}
@@ -763,7 +764,13 @@ func (c *Client) send(ctx context.Context, ch *chatRow, op, ref string) error {
 	case opSeat:
 		return c.sendSeat(ctx, ch)
 	case opPlace:
-		return c.sendPlace(ctx, ch, ref)
+		var who placing
+		if json.Unmarshal([]byte(ref), &who) != nil {
+			return nil
+		}
+		var sealed []byte
+		c.Store.View(func(tx *sql.Tx) error { sealed = box(tx, ch, who.Seat); return nil })
+		return c.sendPlace(ctx, ch, who, sealed)
 	case opAbout:
 		return c.sendAbout(ctx, ch)
 	case opLink:

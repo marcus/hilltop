@@ -10,6 +10,8 @@ hilltop server run --data /srv/hilltop --listen 127.0.0.1:7460
 
 The data directory must be private (0700). It holds one SQLite database, and a folder for the files people send. The first line of output is `{"listening":"http://127.0.0.1:7460"}` (with an `"email"` field when email recovery is set up, and a `"push"` field when push notifications are). Keep the listener on loopback, behind an HTTPS reverse proxy.
 
+Keep the server's clock right. If someone writes while it is ahead, later messages in that chat and its group get that same date until the real time catches up. None are lost, and their order stays right.
+
 ## Behind nginx
 
 Use these settings and `--behind-proxy` together:

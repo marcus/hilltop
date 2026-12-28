@@ -124,6 +124,10 @@ func box(tx *sql.Tx, ch *chatRow, seat string) []byte {
 	if seat != ch.Seat {
 		to = cardOf(tx, ch.Group, seat).Key
 	}
+	return boxTo(to, ch, seat)
+}
+
+func boxTo(to []byte, ch *chatRow, seat string) []byte {
 	b, err := cryptokit.Box(to, ch.about(), proto.PlaceBox(ch.ID, seat))
 	if err != nil {
 		return nil
@@ -314,7 +318,7 @@ func (c *Client) syncGroup(ctx context.Context, id string, news bool) error {
 			return err
 		}
 	}
-	if elsewhere && !c.merging {
+	if elsewhere {
 		c.pullVault(ctx) // what doesn't come now comes with the next sync
 	}
 	return nil
@@ -323,7 +327,8 @@ func (c *Client) syncGroup(ctx context.Context, id string, news bool) error {
 // handOver gives a seat a place wherever another seat of the same person has
 // one, with all that one can read. first is the group as seen from the seat that
 // is given up, which may only end once this reports that nothing is left behind.
-func (c *Client) handOver(ctx context.Context, first *chatRow, to string) bool {
+func (c *Client) handOver(ctx context.Context, first, to *chatRow) bool {
+	_, key := proto.SeatKey(to.SeatPrivate) // its card may be from an app too old to say
 	try := func() error {
 		var list proto.GroupChats
 		if err := c.in(ctx, first, "GET", "/chats", nil, &list); err != nil {
@@ -331,11 +336,12 @@ func (c *Client) handOver(ctx context.Context, first *chatRow, to string) bool {
 		}
 		for _, g := range list.Chats {
 			a, ok := first.opens(g)
-			if !ok || !g.In || slices.Contains(g.Seats, to) {
+			if !ok || !g.In || slices.Contains(g.Seats, to.Seat) {
 				continue
 			}
-			ref, _ := json.Marshal(placing{ID: cryptokit.ID(), Seat: to, All: true})
-			if err := c.sendPlace(ctx, beside(first, a, g.Chat, g.Starter, g.Open, 0), string(ref)); err != nil {
+			ch := beside(first, a, g.Chat, g.Starter, g.Open, 0)
+			who := placing{ID: cryptokit.ID(), Seat: to.Seat, All: true}
+			if err := c.sendPlace(ctx, ch, who, boxTo(key, ch, to.Seat)); isTransientClaimErr(err) {
 				return err
 			}
 		}
@@ -725,11 +731,7 @@ func (c *Client) sendStart(ctx context.Context, ch *chatRow) error {
 	return c.in(ctx, first, "POST", "/chats", r, nil)
 }
 
-func (c *Client) sendPlace(ctx context.Context, ch *chatRow, ref string) error {
-	var who placing
-	if json.Unmarshal([]byte(ref), &who) != nil {
-		return nil
-	}
+func (c *Client) sendPlace(ctx context.Context, ch *chatRow, who placing, sealed []byte) error {
 	p := proto.Place{ID: who.ID, Seat: who.Seat, By: ch.Seat}
 	if !ch.Open {
 		var st proto.StateResponse
@@ -739,8 +741,7 @@ func (c *Client) sendPlace(ctx context.Context, ch *chatRow, ref string) error {
 		if p.Since = st.Now; who.All && len(st.Places) > 0 {
 			p.Since = st.Places[len(st.Places)-1].Since // all that whoever adds them can see
 		}
-		c.Store.View(func(tx *sql.Tx) error { p.Box = box(tx, ch, p.Seat); return nil })
-		if p.Box == nil {
+		if p.Box = sealed; p.Box == nil {
 			return nil
 		}
 	}
