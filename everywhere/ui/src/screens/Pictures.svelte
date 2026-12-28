@@ -5,28 +5,43 @@
   import { galleryOf, stretch, type Viewing } from '../lib/files'
   import { files, ready } from '../lib/files.svelte'
   import { Pair } from '../lib/finger'
+  import { said } from '../lib/markdown'
   import * as hilltop from '../lib/hilltop'
   import { markup } from '../lib/markup.svelte'
   import { grown, still } from '../lib/motion'
   import { android, phone } from '../lib/phone'
+  import { canAnswer, chooses, marksOf } from '../lib/questions'
+  import { questions } from '../lib/questions.svelte'
   import { room } from '../lib/room.svelte'
   import { store } from '../lib/store.svelte'
   import Glyph from './Glyph.svelte'
   import Wait from './Wait.svelte'
+  import Words from './Words.svelte'
 
   // One picture, as large as the window allows. The arrow keys go to the next, and Esc goes back.
   const viewing = $derived(files.viewing!), all = $derived(galleryOf(store.messages, viewing))
-  const at = $derived(all.findIndex(o => o.file.id === viewing.file && o.message.id === viewing.message)), it = $derived(all[at])
+  const at = $derived(all.findIndex(o => o.file.id === viewing.file && o.message.id === viewing.message && o.choice === viewing.choice)), it = $derived(all[at])
   let panel = $state<HTMLElement>(), stage = $state<HTMLElement>(), shown = $state<HTMLElement>()
   const width = $derived(room.width), height = $derived(room.height)
   let open = $state(false), zoom = $state(1)
   let large = $state<string>(), problem = $state<string>()
+  // One of the choices of a question. It can be chosen from here, with the others a key or a swipe away.
+  const nth = $derived(it?.choice ?? -1), question = $derived(nth < 0 ? undefined : it?.message.question), choice = $derived(question?.choices?.[nth]), its = $derived(it && store.chat(it.message.chat))
+  const can = $derived(!!choice && !!its && !!it && canAnswer(its, it.message)), chosen = $derived(!!question && !!it && marksOf(question, questions.draft(it.message)).includes(nth))
+  const from = $derived(it?.message.from), about = $derived(choice?.about || (choice?.suggested && from ? isMe(from) ? 'You suggest this' : `${from.name} suggests this` : ''))
+  let foot = $state(0)
+  function choose() {
+    if (!it || it.choice === undefined) return
+    questions.press(it.message, it.choice, viewing.thread)
+    // Where several can be chosen you may want another one.
+    if (!question?.several && !chosen) close()
+  }
 
   const shape = $derived({ width: it?.file.width ?? 1, height: it?.file.height ?? 1 }), narrow = $derived(width <= 640)
   // The small copy stands in until the large one is here. One that was cropped for the chat can't.
   const src = $derived(large ?? (it && Math.max(shape.width / shape.height, shape.height / shape.width) <= stretch ? files.shown.get(it.file.id) : undefined))
   const top = $derived(56 + room.top), fit = $derived.by(() => {
-    const side = phone ? 0 : narrow ? 12 : 72, scale = Math.min(1, Math.max(width - 2 * side, 40) / shape.width, Math.max(height - 8 - top - (narrow || phone ? 64 : 32) - room.bottom, 40) / shape.height)
+    const side = phone ? 0 : narrow ? 12 : 72, scale = Math.min(1, Math.max(width - 2 * side, 40) / shape.width, Math.max(height - 8 - top - (narrow || phone ? 64 : 32) - (foot ? foot + (narrow || phone ? 0 : 8) : 0) - room.bottom, 40) / shape.height)
     return { width: Math.max(shape.width * scale, 1), height: Math.max(shape.height * scale, 1) }
   })
   /** How much closer shows the picture at its own size, or twice as large when it already is. */
@@ -69,7 +84,7 @@
     const going = grow(v, true)
     if (going) going.onfinish = () => (files.viewing = undefined); else files.viewing = undefined
   }
-  function go(by: number) { const to = all[at + by]; if (to) files.viewing = { chat: viewing.chat, thread: viewing.thread, message: to.message.id, file: to.file.id } }
+  function go(by: number) { const to = all[at + by]; if (to) files.viewing = { chat: viewing.chat, thread: viewing.thread, message: to.message.id, file: to.file.id, choice: to.choice } }
 
   function closeIn(to: number, e?: { clientX: number; clientY: number }) {
     if (!stage || !shown) return
@@ -163,7 +178,7 @@
 <div class={['viewer', { open, narrow }]} role="dialog" aria-modal="true" aria-label="Picture" tabindex="-1" bind:this={panel} oncontextmenu={menu}>
   {#if it}
     <div class="back" style:opacity={open && faded < 1 ? faded : undefined}></div>
-    <div class={['stage', { zoomed: zoom > 1 }]} style:top="{top}px" bind:this={stage} onpointerdown={press} onpointermove={moves} onpointerup={lets} onpointercancel={lets} onclick={e => { if (!shown?.contains(e.target as Node)) close() }} onwheel={e => { if (e.ctrlKey) { e.preventDefault(); closeIn(zoom * Math.exp(-e.deltaY / 300), e) } }}>
+    <div class={['stage', { zoomed: zoom > 1 }]} style:top="{top}px" style:--choose="{foot}px" bind:this={stage} onpointerdown={press} onpointermove={moves} onpointerup={lets} onpointercancel={lets} onclick={e => { if (!shown?.contains(e.target as Node)) close() }} onwheel={e => { if (e.ctrlKey) { e.preventDefault(); closeIn(zoom * Math.exp(-e.deltaY / 300), e) } }}>
       <div class="middle" bind:this={middle}>
         <div class="picture" bind:this={shown} style:width="{fit.width * zoom}px" style:height="{fit.height * zoom}px" style:visibility={markup.open ? 'hidden' : undefined} ondblclick={e => closeIn(zoom > 1.01 ? 1 : closer, e)}>
           {#if src}<img {src} alt="Picture, {it.file.name}" decoding="sync" draggable="false" />{:else if problem}<p>{problem}</p>{:else}<Wait />{/if}
@@ -172,7 +187,7 @@
     </div>
     {const saved = $derived(files.saved.has(it.file.id)), state = $derived(files.states.get(it.file.id))}
     <header>
-      <div class="about"><b class="line">{it.file.name}</b>{#if state?.kind === 'failed' && src}<small class="line failed" role="alert">{state.why}</small>{:else}<small class="line">{[it.message.from && (isMe(it.message.from) ? 'You' : it.message.from.name), brief(it.message.at, store.now)].filter(Boolean).join(', ')}</small>{/if}</div>
+      <div class="about"><b class="line">{choice ? said(choice.text) : it.file.name}</b>{#if state?.kind === 'failed' && src}<small class="line failed" role="alert">{state.why}</small>{:else if choice}<small class="line">{at + 1} of {all.length}</small>{:else}<small class="line">{[it.message.from && (isMe(it.message.from) ? 'You' : it.message.from.name), brief(it.message.at, store.now)].filter(Boolean).join(', ')}</small>{/if}</div>
       <div class="tools">
         {#if markup.canMarkUp(it.file, it.message)}<button class="tool" aria-label="Mark Up" title="Mark Up (Ctrl Shift M)" onclick={markUp}><Glyph name="markUp" /></button>{/if}
         {#if android}<button class="tool" aria-label="Share" title="Share" onclick={() => files.share(it.file, it.message)}><Glyph name="share" /></button>{/if}
@@ -181,6 +196,12 @@
         <button class="tool" aria-label="Close" title="Close" onclick={close}><Glyph name="close" /></button>
       </div>
     </header>
+    {#if choice && (can || about)}
+      <div class="choose" bind:clientHeight={foot}>
+        {#if about}<p><Words text={about} names={[]} /></p>{/if}
+        {#if can}<button class={['act', { first: !chosen }]} onclick={choose}>{chosen ? 'Take Back' : chooses(choice.text)}</button>{/if}
+      </div>
+    {/if}
     {#if at > 0}<button class="round step" aria-label="Previous Picture" title="Previous Picture" onclick={() => go(-1)}><Glyph name="back" size={16} /></button>{/if}
     {#if at < all.length - 1}<button class="round step next" aria-label="Next Picture" title="Next Picture" onclick={() => go(1)}><Glyph name="forward" size={16} /></button>{/if}
   {/if}
@@ -189,8 +210,8 @@
 <style>
   .viewer { position: fixed; z-index: 25; inset: 0; } .viewer:focus { outline: 0; }
   .back { position: absolute; inset: 0; background: var(--page); }
-  .back, header, .step { opacity: 0; transition: opacity 0.24s ease-out; } .open > .back, .open > header, .open > .step { opacity: 1; }
-  .stage { position: absolute; inset: 0; overflow: hidden; display: flex; } .zoomed { overflow: auto; }
+  .back, header, .step, .choose { opacity: 0; transition: opacity 0.24s ease-out; } .open > .back, .open > header, .open > .step, .open > .choose { opacity: 1; }
+  .stage { position: absolute; inset: 0 0 var(--choose, 0); overflow: hidden; display: flex; } .zoomed { overflow: auto; }
   .middle { margin: auto; }
   .picture { display: grid; place-items: center; background: var(--code); will-change: transform; }
   img { width: 100%; height: 100%; } p { padding: 16px; color: var(--secondary); text-align: center; }
@@ -202,9 +223,12 @@
   .tool { width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--pill); } .tool:hover { background: var(--control); }
   .step { position: absolute; left: 16px; top: calc(50% + 10px); } .next { left: auto; right: 16px; }
   .narrow .step { top: auto; bottom: 14px; }
+  .choose { position: absolute; inset: auto 0 0; display: grid; justify-items: center; gap: 10px; padding: 12px 24px 16px; } .narrow .choose { padding: 12px 64px 14px; }
+  .choose p { max-width: 560px; max-height: 4.2em; overflow-y: auto; padding: 0; font-size: var(--t-second); line-height: 1.4; } .choose .act { min-width: 200px; max-width: 100%; }
   /* What there is to do is under the thumb, and the next picture is a swipe away. */
   :global(.phone) {
-    .stage { touch-action: none; overflow: hidden; bottom: calc(64px + var(--foot)); } .step { display: none; } .viewer { user-select: none; -webkit-user-select: none; }
+    .stage { touch-action: none; overflow: hidden; bottom: calc(64px + var(--choose, 0px) + var(--foot)); } .step { display: none; } .viewer { user-select: none; -webkit-user-select: none; }
+    .choose, .narrow .choose { bottom: calc(64px + var(--foot)); padding: 8px var(--side); justify-items: stretch; } .choose p { justify-self: center; }
     .picture { background: none; } header { height: calc(56px + var(--safe-top)); padding-top: var(--safe-top); } .about { justify-items: start; padding: 0 56px 0 var(--side); }
     .tools { position: fixed; inset: auto 0 var(--foot); justify-content: space-around; padding: 4px 16px; background: color-mix(in srgb, var(--page), transparent 12%); } .tool { width: 56px; height: 56px; }
     .tool:last-child { position: fixed; top: calc(var(--safe-top) + 4px); right: 4px; width: 48px; height: 48px; }

@@ -207,7 +207,7 @@
 
   // A message pulled to the left is answered in its thread.
   const pull = (row: HTMLElement, way: -1 | 1) => {
-    const m = way < 0 && editing !== row.dataset.id && talk.find(m => m.id === row.dataset.id), go = m && answerTo(chat, m, thread)
+    const m = way < 0 && editing !== row.dataset.id && !row.querySelector('.writing :focus') && talk.find(m => m.id === row.dataset.id), go = m && answerTo(chat, m, thread)
     return go ? { icon: 'reply' as const, go } : undefined
   }
 

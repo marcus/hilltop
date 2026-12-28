@@ -42,7 +42,7 @@ export function matching(c: Chat, query: string, groupTitle = c.group_title): st
 }
 
 /** What has to be opened before these words show: the rest of a long message, or long code in it. */
-export const folding = (m: Message, words: string) => [m.id, ...blocks(m.text).flatMap((b, i) => {
+export const folding = (m: Message, words: string) => [m.id, ...blocks(m.question ? m.question.body ?? '' : m.text).flatMap((b, i) => {
   const text = b.kind === 'code' ? b.code : b.kind === 'table' ? [b.header, ...b.rows].map(r => r.join('  ')).join('\n') : ''
   return placeIn(text, words) ? [`${m.id}/${i}`] : []
 })]

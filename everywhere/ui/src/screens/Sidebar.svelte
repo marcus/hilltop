@@ -8,6 +8,7 @@
   import { closes } from '../lib/back'
   import { brief, isActive, isUnread, preview } from '../lib/chats'
   import { pulls, type Pull } from '../lib/finger'
+  import { said } from '../lib/markdown'
   import { matching } from '../lib/found'
   import { search } from '../lib/found.svelte'
   import { chatsInGroup, groupLetters, isListed, isOpenChat, isUnlisted, sidebarLines, type ChatLine } from '../lib/groups'
@@ -128,6 +129,7 @@
     const show = () => { const r = el.getBoundingClientRect(); tip = { title, x: r.right + 10, y: r.top + r.height / 2 } }
     if (soon || tip) show(); else clock = window.setTimeout(show, 300)
   }
+  const asksIn = (c: Chat) => `${c.asks!.from.name} asks you: ${said(c.asks!.title)}`
   const unname = () => { clearTimeout(clock); tip = undefined }
 </script>
 
@@ -223,26 +225,26 @@
         {/if}
       {:else if line.kind === 'inGroup'}
         {const chat = $derived(line.chat)}{const unread = $derived(isUnread(chat))}
-        <button class={['row', 'grouped', { chosen: chat.id === marked, over: !isActive(chat) && !isOpenChat(chat) }]} id="row-{chat.id}" data-row={chat.id} tabindex={chat.id === stop ? 0 : -1}
+        <button class={['row', 'grouped', { asks: chat.asks, chosen: chat.id === marked, over: !isActive(chat) && !isOpenChat(chat) }]} id="row-{chat.id}" data-row={chat.id} tabindex={chat.id === stop ? 0 : -1}
           aria-current={chat.id === marked ? 'true' : undefined}
-          aria-label="{chat.title}, {line.group.title}{isUnlisted(chat, line.group) ? ', Unlisted' : ''}{unread ? ', Unread' : ''}"
+          aria-label="{chat.title}, {line.group.title}{isUnlisted(chat, line.group) ? ', Unlisted' : ''}{unread ? ', Unread' : ''}{chat.asks ? `, ${asksIn(chat)}` : ''}"
           onclick={() => open(chat)} onkeydown={e => key(e, chat.id, line)} oncontextmenu={e => { e.preventDefault(); menu(chat, e.clientX, e.clientY, false) }}
           onfocus={() => { at = chat.id; on = { id: chat.id, i } }} onblur={() => { on = undefined; at = undefined }}>
           <span class={['mark', { unread }]}>
             {#if chat.direct}<Faces {chat} size={20} />
             {:else}<Glyph name={isListed(chat, line.group) ? 'hash' : 'lock'} size={isListed(chat, line.group) ? 15 : 14} />{/if}
           </span>
-          <span class={['gname line', { unread }]}>{chat.title}</span>
+          {#if chat.asks}<span class="both-lines"><span class={['gname line', { unread }]}>{chat.title}</span><span class="last line">{@render asks(chat)}</span></span>{:else}<span class={['gname line', { unread }]}>{chat.title}</span>{/if}
           {#if unread}<i><span class="unseen">Unread</span></i>{/if}
         </button>
       {:else}
         {const chat = $derived(line.chat)}{const unread = $derived(isUnread(chat))}
         {const who = $derived(finds ? matching(chat, search.query, chat.group_title ?? line.group?.title)?.join(', ') || undefined : undefined)}
         <button class={['row', { chosen: chat.id === marked, first: line.id === firstUnpinned, loose: line.id === firstLoose }]} id="row-{chat.id}" data-row={chat.id} tabindex={chat.id === stop ? 0 : -1}
-          aria-current={chat.id === marked ? 'true' : undefined} aria-label={small ? `${chat.title}. ${preview(chat)}${unread ? '. Unread' : ''}${chat.pinned_at ? '. Pinned' : ''}` : undefined}
+          aria-current={chat.id === marked ? 'true' : undefined} aria-label={small ? `${chat.title}. ${chat.asks ? asksIn(chat) : preview(chat)}${unread ? '. Unread' : ''}${chat.pinned_at ? '. Pinned' : ''}` : undefined}
           onclick={() => open(chat)} onkeydown={e => key(e, chat.id, line)} oncontextmenu={e => { e.preventDefault(); menu(chat, e.clientX, e.clientY, false) }}
           onfocus={e => { at = chat.id; on = { id: chat.id, i }; if (finds) search.choose(chat.id); if (e.currentTarget.matches(':focus-visible')) name(chat.title, e.currentTarget, true) }} onblur={() => { on = undefined; at = undefined; unname() }}
-          onpointerenter={e => name(chat.title, e.currentTarget, false)} onpointerleave={unname}>
+          onpointerenter={e => name(chat.asks ? `${chat.title}: ${asksIn(chat)}` : chat.title, e.currentTarget, false)} onpointerleave={unname}>
           <span class={{ over: !isActive(chat) }}><Faces {chat} size={phone ? 52 : 42} /></span>
           {#if small}{#if unread}<i></i>{/if}{:else}
             <span class="words">
@@ -250,7 +252,7 @@
                 <span class="title-wrap"><b class="line">{chat.title}</b>{#if line.group}<span class="of line">{line.group.title}</span>{/if}</span>
                 {#if chat.pinned_at}<Glyph name="pin" size={11} />{/if}{#if !large}{@render time(chat)}{/if}
               </span>
-              <span class="both"><span class={['last line', { unread }]}>{who ?? preview(chat)}</span>{#if unread}<i><span class="unseen">Unread</span></i>{/if}</span>
+              <span class="both">{#if chat.asks && !finds}<span class="last line">{@render asks(chat)}</span>{:else}<span class={['last line', { unread }]}>{who ?? preview(chat)}</span>{/if}{#if unread}<i><span class="unseen">Unread</span></i>{/if}</span>
               {#if large}{@render time(chat)}{/if}
             </span>
           {/if}
@@ -295,6 +297,7 @@
   </Popover>
 {/if}
 
+{#snippet asks(chat: Chat)}<b class="asked">Asks you:</b> {said(chat.asks!.title)}{/snippet}
 {#snippet time(chat: Chat)}<time>{brief(chat.last_at ?? 0, store.now)}</time>{/snippet}
 
 <style>
@@ -338,6 +341,8 @@
   .mark.unread { color: var(--ink); }
   .gname { flex: 1; font-size: var(--t-control); color: var(--ink); }
   .gname.unread { font-weight: 600; }
+  /* A question waits here, so it has a line of its own. */
+  .row.asks { min-height: 44px; padding: 5px 12px; } .both-lines { flex: 1; min-width: 0; display: grid; gap: 1px; } .both-lines .last { color: var(--secondary); } .asked { font-weight: 600; color: var(--ink); }
 
   .words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .both { display: flex; align-items: baseline; gap: 6px; color: var(--secondary); }
@@ -363,7 +368,7 @@
     .both { align-items: flex-start; } .title-wrap b { font-size: var(--t-large); } .both > :global(svg) { margin-top: 5px; } time { margin-top: 3px; }
     .last { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; } i { width: 10px; height: 10px; margin-top: 6px; }
     .group-head, .fold { min-height: 48px; } .fold { padding-left: 8px; } .more { width: 48px; height: 48px; } .group-head :is(.chev, .more) { opacity: 1; }
-    .row.grouped { min-height: 48px; gap: 12px; padding: 0 8px 0 10px; } .grouped i { margin-top: 0; } .found { min-height: 0; }
+    .row.grouped.asks { padding-block: 8px; } .row.grouped { min-height: 48px; gap: 12px; padding: 0 8px 0 10px; } .grouped i { margin-top: 0; } .found { min-height: 0; }
     .ask-wrap { padding: 8px; } h2 { padding: 12px 8px 4px; font-size: var(--t-second); }
   }
 

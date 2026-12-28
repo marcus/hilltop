@@ -32,15 +32,15 @@ function cleaned<T>(value: T): T {
 // Sample data is only loaded in development when ?sample= is in the URL, so production builds never include it.
 let sampleMod: Promise<typeof import('./sample')> | undefined
 const isSample = () => import.meta.env.DEV && typeof location !== 'undefined' && new URLSearchParams(location.search).has('sample')
-async function runInSample<T>(args: string[]): Promise<T> {
+async function runInSample<T>(args: string[], input: string): Promise<T> {
   const { runSample } = await (sampleMod ??= import('./sample'))
-  try { return cleaned(runSample(args) as T) }
+  try { return cleaned(runSample(args, input) as T) }
   catch (e) { if (e instanceof Error && 'code' in e) throw new Problem(String(e.code), e.message); throw e }
 }
 
 /** Runs the command and gives what it prints, or throws what it says went wrong. */
 export const run = <T>(args: string[], input = '') =>
-  import.meta.env.DEV && isSample() ? runInSample<T>(args) : answer<T>(ask('Run', args, input))
+  import.meta.env.DEV && isSample() ? runInSample<T>(args, input) : answer<T>(ask('Run', args, input))
 /** Runs one that waits for another device. Stopping it ends the command too, and the answer never comes. */
 export function wait<T>(args: string[], input: string) {
   const call = runtime.Call.ByName('main.Hilltop.Wait', args, input)
@@ -117,7 +117,7 @@ export const keepMarks = (file: WaitingFile, marks: string) => attempt<object>('
 export const drawMarks = (file: WaitingFile, pieces: Piece[]) => attempt<WaitingFile>('DrawMarks', file, pieces)
 export const removeMarks = (file: WaitingFile) => attempt<WaitingFile>('RemoveMarks', file)
 export const copyMarked = (file: WaitingFile, marks: string, pieces: Piece[]) => attempt<object>('CopyMarked', file, marks, pieces)
-export const pictureOf = (chat: string, message: string, file: string, large: boolean) => attempt<Seen>('Picture', chat, message, file, large)
+export const pictureOf = async (chat: string, message: string, file: string, large: boolean): Promise<Seen> => import.meta.env.DEV && isSample() ? (await import('./sample')).samplePicture(file) : attempt<Seen>('Picture', chat, message, file, large)
 /** What would go with a message that says this. */
 export const previewOf = (text: string, typing: boolean) => answer<{ preview: LinkPreview | null }>(ask('Preview', text, typing))
 /** The page on this computer that holds a site's player. */
