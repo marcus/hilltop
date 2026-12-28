@@ -2,22 +2,22 @@ import Foundation
 
 /// One of your agents, in whatever chats it is and on whichever of your devices it lives.
 public struct MyAgent: Codable, Identifiable, Equatable, Sendable {
+    /// Two devices can each have a Wren.
+    public var id: String
     public var name: String
     public var icon: String?
     /// The name of the device it lives on.
     public var device: String?
     /// On this one.
     public var here: Bool?
-    /// Left out when nothing listens for it.
+    /// Left out when nobody can know, as for one on another device.
     public var listening: Bool?
     public var chats: [Chat.ID]?
     public var groups: [ChatGroup.ID]?
 
-    /// Two devices can each have a Wren.
-    public var id: String { (device ?? "") + "/" + name }
     /// Under its name in a list.
     var detail: String? {
-        let parts = [place, listening == true ? nil : Member.notListening].compactMap { $0 }.filter { !$0.isEmpty }
+        let parts = [place, listening == false ? Member.notListening : nil].compactMap { $0 }.filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
     var place: String? { here == true ? "On this \(Self.device)" : device }
@@ -39,7 +39,7 @@ public protocol AgentSource: Sendable {
 
 extension CommandSource {
     public func agents() async throws -> [MyAgent] { let found: [MyAgent] = try await run(["agents"]); return found.map(\.printable) }
-    public func bring(_ agent: MyAgent, to chat: Chat.ID) async throws -> Chat { let now: Chat = try await run(["bring", chat, agent.name]); return now.printable }
+    public func bring(_ agent: MyAgent, to chat: Chat.ID) async throws -> Chat { let now: Chat = try await run(["bring", chat, agent.id]); return now.printable }
 }
 extension MyAgent {
     var printable: MyAgent { var a = self; a.name = name.printable(); a.device = device?.printable(); return a }

@@ -421,8 +421,11 @@ public actor SampleSource: ShareSource {
     }
     public func dismiss(agent: String, from chat: Chat.ID) throws -> Chat {
         let i = try index(chat)
-        list[i].members.removeAll { $0.isMyAgent && $0.name == agent }
-        return changed(i)
+        // From a group's first chat it goes from all of them.
+        let g = circles.firstIndex { $0.general == chat }
+        for k in list.indices where k == i || g != nil && list[k].group == circles[g!].id { list[k].members.removeAll { $0.isMyAgent && $0.name == agent }; _ = changed(k) }
+        if let g { circles[g].members.removeAll { $0.isMyAgent && $0.name == agent } }
+        return list[i]
     }
     public func invite(to chat: Chat.ID, sharingEverything: Bool) throws -> InviteLink {
         try check()

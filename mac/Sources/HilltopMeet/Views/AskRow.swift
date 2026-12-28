@@ -143,7 +143,11 @@ struct OpenToInvitations: View {
     @Environment(\.theme) private var theme
     let store: ChatStore
     var body: some View {
-        Toggle(isOn: Binding { store.account.openToInvitations == true } set: { on in Task { await store.setOpenToInvitations(on) } }) {
+        // A server from before this says nothing of it.
+        if let isOn = store.account.openToInvitations { toggle(isOn) }
+    }
+    private func toggle(_ isOn: Bool) -> some View {
+        Toggle(isOn: Binding { isOn } set: { on in Task { await store.setOpenToInvitations(on) } }) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Open to Invitations")
                 Text("From people who know your username").font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true)

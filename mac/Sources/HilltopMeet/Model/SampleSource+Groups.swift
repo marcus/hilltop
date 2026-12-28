@@ -149,7 +149,7 @@ extension Sample {
     static let invitations = [PersonalInvitation(id: "i1", groupTitle: "Comic Reader", from: "Juniper", username: "juniper", server: "https://chat.example.org", at: at(9, 48).milliseconds),
                               PersonalInvitation(id: "i2", groupTitle: "Tuesday game jam and the level editor everyone asks for", from: "Kit", username: "kit-from-the-workshop", server: "https://chat.example.org", at: at(9, 20).milliseconds)]
     /// Sam's agents: one on this Mac, and one on a computer that is off.
-    static let mine = [MyAgent(name: "Wren", icon: kartPeople[1].icon, here: true, listening: true), MyAgent(name: "Scout", icon: "sky-9", device: "Workshop desktop")]
+    static let mine = [MyAgent(id: "a1", name: "Wren", icon: kartPeople[1].icon, here: true, listening: true), MyAgent(id: "a2", name: "Scout", icon: "sky-9", device: "Workshop desktop")]
     private typealias Said = (who: String, text: String, at: Date)
 
     private static let kartPeople = joined([("Sam", nil), ("Wren", "Sam"), ("Robin", nil), ("Finch", "Robin"), ("Lee", nil), ("Kit", nil)])

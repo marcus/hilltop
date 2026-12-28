@@ -74,7 +74,7 @@ import SwiftUI
     try await popover("agents-bring-unlisted", "tracks", .agent, 320)
     try await popover("agents-bring-by-itself", "Mika", .agent, 320)
     await source.own([]); await s.refreshAgents(); try await popover("agents-bring-none", "kart", .agent, 200)
-    await source.own(Sample.mine + ["Pip", "Finch", "Marlow", "A very long name for an agent"].map { MyAgent(name: $0, device: "Laptop upstairs", listening: true) }); await s.refreshAgents()
+    await source.own(Sample.mine + ["Pip", "Finch", "Marlow", "A very long name for an agent"].map { MyAgent(id: $0, name: $0, device: "Laptop upstairs", listening: true) }); await s.refreshAgents()
     try await popover("agents-bring-many", "kart", .agent, 420)
     await source.own(Sample.mine); await s.refreshAgents()
 

@@ -57,12 +57,20 @@ import Testing
         let store = await loaded(source)
         // Wren is in General already.
         #expect(store.agents(outside: store.chat("kart")!).map(\.name) == ["Scout"])
-        #expect(store.agents.map(\.detail) == ["On this Mac", "Workshop desktop · \(Member.notListening)"])
+        #expect(store.agents.map(\.detail) == ["On this Mac", "Workshop desktop"])
         store.show("kart")
         #expect(await store.bring(store.agents[1], to: "kart"))
         let scout = try #require(store.selected?.members.first { $0.name == "Scout" })
         #expect(scout.absence == Member.notHere && scout.detail(nested: true) == "Agent · Workshop desktop · \(Member.notHere)" && scout.isMyAgent)
         #expect(store.agents(outside: store.chat("kart")!).isEmpty)
+    }
+
+    @Test func takingYourAgentOutOfTheGroupLeavesYouInIt() async throws {
+        let source = Sample.groups(), store = await loaded(source)
+        await store.remove(all.first { $0.name == "Wren" }!, fromGroup: "g-kart")
+        #expect(store.problem == nil && store.group("g-kart")?.isActive == true)
+        #expect(store.group("g-kart")?.members.map(\.name) == ["Sam", "Robin", "Finch", "Lee", "Kit"])
+        #expect(store.chats.filter { $0.group == "g-kart" }.allSatisfy { chat in chat.me != nil && !chat.members.contains { $0.name == "Wren" } })
     }
 
     @Test func deletingLeavesOnlyWhatHasReplies() async throws {
@@ -112,8 +120,9 @@ import Testing
 
     @Test func readsWhatTheCommandSays() throws {
         let decoder = JSONDecoder(); decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let mine = try decoder.decode([MyAgent].self, from: Data(#"[{"name":"Wren","icon":"sky-5","device":"Sam’s Mac","here":true,"listening":true,"chats":["c1"],"groups":["g"]},{"name":"Scout","device":"Workshop desktop"}]"#.utf8))
-        #expect(mine.map(\.detail) == ["On this Mac", "Workshop desktop · \(Member.notListening)"])
+        let mine = try decoder.decode([MyAgent].self, from: Data(#"[{"id":"a1","name":"Wren","icon":"sky-5","device":"Sam’s Mac","here":true,"listening":true,"chats":["c1"],"groups":["g"]},{"id":"a2","name":"Scout","device":"Workshop desktop"},{"id":"a3","name":"Pip","here":true,"listening":false}]"#.utf8))
+        // Nobody here can know that of one on another device.
+        #expect(mine.map(\.detail) == ["On this Mac", "Workshop desktop", "On this Mac · \(Member.notListening)"])
         let finch = try decoder.decode(Member.self, from: Data(#"{"seat":"s2","agent":"Finch","name":"Finch","label":"Finch (Robin’s agent)","kind":"agent","owner":"Robin","state":"active","read_to":0,"listening":false}"#.utf8))
         #expect(finch.whose == "Robin’s agent · \(Member.notListening)" && finch.address == "s2:Finch")
     }
