@@ -158,6 +158,15 @@ The iPhone and iPad app is designed for touch. It isn't a small Mac app, and it 
 - A light tap you can feel goes with sending, with a long press, with a rough shape becoming a clean one and with the point where pulling a message will reply. Nothing else needs one.
 - Text at the largest accessibility size still works.
 
+## Android
+
+The Android app has the iPhone app's layout, words and order. What differs is what a hand on Android expects.
+
+- Back, by gesture or button, closes what came up last: the keyboard, a menu, a sheet, the thread, then the chat. From the list it leaves the app.
+- Sheets come up from the bottom and go when pulled down, when you touch beside them, or with Back.
+- Targets are at least 48 pixels.
+- Text follows the size set on the phone, up to twice the usual.
+
 ## Words
 
 Use the words on the [meeting place plan](docs/plans/active/meeting-place.md#words-we-use) and no others. Write the way you'd talk to a friend.
