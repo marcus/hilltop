@@ -1,13 +1,20 @@
+import { idOf } from './icons.ts'
 import { gist } from './markdown.ts'
-import type { Chat, Member, Message, Open } from './types'
+import type { Author, Chat, Member, Message, Open } from './types'
 
 // How a chat and its members read. The apps say the same in Chat.swift.
 
 export const isMe = (m: { mine?: boolean; agent?: string }) => m.mine === true && !m.agent
 export const isActive = (c: Chat) => c.state === 'active'
-export const canPause = (c: Chat) => isActive(c) && (c.agents_paused === true || c.members.some(m => m.kind === 'agent'))
+/** Whether agents wait for their name is a choice once there are some. */
+export const hasAgents = (c: Chat) => isActive(c) && c.members.some(m => m.kind === 'agent')
+/** Beside Send where they answer by themselves, to have them wait. */
+export const canHushAgents = (c: Chat) => hasAgents(c) && c.agents_paused !== true
 /** What the server doesn't have yet can't be answered. */
 export const canReact = (c: Chat, m: Message) => isActive(c) && isTalk(m) && m.pos !== undefined
+/** Your own words, once they have been sent. Files stay as they are. */
+export const canEdit = (c: Chat, m: Message) => isActive(c) && isTalk(m) && !!m.from && isMe(m.from) && !!m.text && !m.local && !m.failed
+export const names = (m: Message, id: string) => m.mentions?.some(a => idOf(a) === id) === true
 export const isUnread = (c: Chat) => isActive(c) && (c.unread > 0 || c.marked_unread === true)
 export const others = (c: Chat) => c.members.filter(m => !isMe(m))
 export const me = (c: Chat) => c.members.find(isMe)
@@ -96,6 +103,63 @@ export const audience = (l: Open) => l.history === 'seat' ? 'For another device'
 export function terms(l: Open, now: number): string {
   const from = `From ${l.mine ? 'you' : l.made_by ?? 'someone'}`
   return l.expires ? `${from}, until ${l.history === 'seat' ? until(l.expires, now) : formats.date.format(l.expires)}` : from
+}
+
+/** Nothing is there to send. The name alone isn't, as long as it is the one that was put there. */
+export const isBlankDraft = (draft: string | undefined, named: string | undefined) => {
+  const words = (draft ?? '').trim()
+  return !words || words === named
+}
+/** An auto-inserted @name that hasn't been added to yet. */
+export const isUntouchedName = (draft: string | undefined, named: string | undefined) => !!named && draft === named + ' '
+/** What someone types. The name goes whole when they begin to delete it, and stays out once changed. */
+export function nextDraft(was: string | undefined, named: string | undefined, typed: string): { draft: string; named?: string } {
+  const draft = !typed || isUntouchedName(was, named) && typed === named ? '' : typed
+  return { draft, named: named && !draft.startsWith(named) ? '' : named }
+}
+
+/** Who spoke last in a thread, other than you. Until the replies are here, the first message knows who wrote them. */
+export function lastToSpeak(said?: Message[]): Author | undefined {
+  const first = said?.[0]
+  if (!said || !first) return undefined
+  return said.slice(1).findLast(m => isTalk(m) && m.from && !isMe(m.from))?.from
+    ?? first.replies?.from.find(a => !isMe(a))
+    ?? (first.from && isMe(first.from) ? undefined : first.from)
+}
+
+/** Your newest message that an agent it names has shown no sign of seeing, a minute on. */
+export interface Overlooked { message: string; words: string }
+export const patience = 60_000
+
+const isWaiting = (m: Message) => isTalk(m) && m.pos !== undefined && !!m.from && isMe(m.from) && m.mentions?.some(a => !!a.agent) === true
+
+function hasSeen(c: Chat, agent: Member, m: Message, after: Message[], now: number): boolean {
+  const id = idOf(agent)
+  if (m.seen_by_refs ? m.seen_by_refs.some(r => idOf(r) === id) : m.seen_by?.includes(agent.label)) return true
+  if (after.some(o => o.from && idOf(o.from) === id)) return true
+  if (m.replies?.from.some(a => idOf(a) === id)) return true
+  if (m.reactions?.some(r => r.by.some(a => idOf(a) === id))) return true
+  return agent.replying?.some(r => !r.pending && r.until > now && (r.thread ? r.thread === threadOf(m) : m.in_chat !== false)) === true
+}
+
+export function overlooked(c: Chat, talk: Message[], now: number, offline = false): Overlooked | undefined {
+  // Without a connection, nobody here can tell.
+  if (!isActive(c) || offline || c.offline) return undefined
+  for (let i = talk.length - 1; i >= 0; i--) {
+    const m = talk[i]!
+    if (!isWaiting(m) || now - m.at < patience) continue
+    const left = c.members.filter(a => a.kind === 'agent' && names(m, idOf(a)) && !hasSeen(c, a, m, talk.slice(i + 1), now)).map(a => a.name)
+    if (left.length) return { message: m.id, words: `${list(left)} ${left.length === 1 ? 'hasn’t' : 'haven’t'} seen this yet` }
+  }
+  return undefined
+}
+
+/** When to look again. No event comes then. */
+export function looksAgain(c: Chat, talk: Message[], now: number): number | undefined {
+  if (!isActive(c)) return undefined
+  let next = Infinity
+  for (const m of talk) if (isWaiting(m) && m.at + patience > now) next = Math.min(next, m.at + patience)
+  return next < Infinity ? next : undefined
 }
 
 export function list(names: string[]): string { return new Intl.ListFormat('en', { type: 'conjunction' }).format(names) }
