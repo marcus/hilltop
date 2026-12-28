@@ -5,6 +5,15 @@ export interface Member {
   seat: string; agent?: string; name: string; label: string; icon?: string; kind: 'person' | 'agent'
   owner?: string; mine?: boolean; state: string; read_to: number; replying?: Replying[]
   invited_by?: string; can_remove?: boolean; device_name?: string; contact?: string
+  /** An agent that was added, and whose computer hasn't answered since. */
+  waiting?: boolean
+  /** False when it is known that nothing listens for the agent. */
+  listening?: boolean
+}
+/** One of your agents, in whatever chats it is and on whichever of your devices it lives. */
+export interface MyAgent {
+  name: string; icon?: string; device?: string; here?: boolean; listening?: boolean
+  chats?: string[]; groups?: string[]
 }
 export interface Author { seat: string; agent?: string; name: string; label: string; icon?: string; mine?: boolean }
 export interface Attachment { id: string; name: string; type?: string; size: number

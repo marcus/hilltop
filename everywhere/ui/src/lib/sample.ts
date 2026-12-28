@@ -1,6 +1,6 @@
-import { isMe, list } from './chats'
+import { isGone, isMe, list, withoutWords } from './chats'
 import { idOf } from './icons'
-import type { Attention, Author, Chat, ChatGroup, Member, Message, Open, OpenChat } from './types'
+import type { Attention, Author, Chat, ChatGroup, Member, Message, MyAgent, Open, OpenChat } from './types'
 
 // Made-up chats and groups matching contract.md JSON, for trying Phase 2 screens before the Go side lands.
 // Activated only when the URL has ?sample=groups or ?sample=many.
@@ -32,14 +32,19 @@ interface State {
   messages: Record<string, Message[]>
   links: Record<string, Open[]>
   attention: Record<string, Attention>
+  mine: MyAgent[]
   seq: number
 }
 
-function makeSeed(many: boolean): State {
+export type SampleKind = 'groups' | 'many' | 'agents-many' | 'agents-absent' | 'agents-none' | 'deleted-thread'
+
+function makeSeed(kind: SampleKind): State {
+  const many = kind === 'many'
   const sam = person('s-sam', 'Sam', 'bird-9', { mine: true, invited_by: 'Robin' })
   const wren = agent('s-sam', 'Wren', 'Sam', 'sky-19', { mine: true })
   const robin = person('s-robin', 'Robin', 'bird-50')
-  const finch = agent('s-robin', 'Finch', 'Robin', 'sky-9')
+  const finch = agent('s-robin', 'Finch', 'Robin', 'sky-9', kind === 'agents-absent' ? { listening: false } : {})
+  const scout = agent('s-sam', 'Scout', 'Sam', 'sky-5', { mine: true, device_name: 'Workshop desktop', waiting: true })
   const lee = person('s-lee', 'Lee', 'bird-7', { invited_by: 'Robin', can_remove: true })
   const kit = person('s-kit', 'Kit', 'bird-18', { invited_by: 'Robin', can_remove: true })
   const juniper = person('s-juniper', 'Juniper', 'bird-3')
@@ -48,7 +53,19 @@ function makeSeed(many: boolean): State {
   const sorrel = agent('s-noor', 'Sorrel', 'Noor', 'sky-40')
   const mika = person('s-mika', 'Mika', 'bird-6')
 
-  const kartPeople = [sam, wren, robin, finch, lee, kit]
+  const mine: MyAgent[] = kind === 'agents-none' ? [] : kind === 'agents-many' ? [
+    { name: 'Wren', icon: 'sky-19', here: true, listening: true },
+    { name: 'Scout', icon: 'sky-5', device: 'Workshop desktop' },
+    { name: 'Pip', icon: 'sky-18', device: 'Laptop upstairs', listening: true },
+    { name: 'Finch', icon: 'sky-9', device: 'Laptop upstairs', listening: true },
+    { name: 'Sorrel', icon: 'sky-40', device: 'Laptop upstairs', listening: true },
+    { name: 'A very long name for an agent', icon: 'sky-10', device: 'Workshop desktop', listening: true },
+  ] : [
+    { name: 'Wren', icon: 'sky-19', here: true, listening: true },
+    { name: 'Scout', icon: 'sky-5', device: 'Workshop desktop' },
+  ]
+
+  const kartPeople = kind === 'agents-absent' ? [sam, wren, scout, robin, finch, lee, kit] : [sam, wren, robin, finch, lee, kit]
   const synthPeople = [juniper, pip, sam]
 
   const buildChat = (id: string, title: string, group: ChatGroup | undefined, members: Member[], opts: { open?: boolean; direct?: boolean; unread?: number; auto?: boolean }, said: [Member, string, number, Partial<Message>?][]): [Chat, Message[]] => {
@@ -108,7 +125,7 @@ function makeSeed(many: boolean): State {
     addChat(buildChat('robot', 'Robot arm model', undefined, [lee, mika, sam], {}, [
       [lee, 'Should the gripper have two fingers or three?', at(14, 20, 1)],
     ]))
-    return { groups, chats, elsewhere, messages, links, attention, seq: 1 }
+    return { groups, chats, elsewhere, messages, links, attention, mine, seq: 1 }
   }
 
   const kartGroup: ChatGroup = { id: 'g-kart', title: 'Tiny Kart', state: 'active', members: kartPeople, general: 'kart', changed: 1 }
@@ -190,20 +207,35 @@ function makeSeed(many: boolean): State {
     [mika, 'I pushed the new title screen.', at(8, 55)],
   ]), false, 'everything')
 
-  return { groups, chats, elsewhere, messages, links, attention, seq: 1 }
+  if (kind === 'deleted-thread') {
+    const k8 = kartTalk.find(m => m.id === 'k8')!
+    k8.replies = { count: 1, last_at: at(9, 50), from: [authorOf(robin)] }
+    messages['kart/k8'] = [
+      k8,
+      { id: 'k10', chat: 'kart', pos: 10, at: at(9, 50), kind: 'message', from: authorOf(robin), text: 'The second one, with the bridge.', thread: 'k8', in_chat: false },
+    ]
+  }
+  if (kind === 'agents-absent') {
+    const sound = chats.find(c => c.id === 'sound')
+    if (sound) sound.members = [sam, scout, robin, lee]
+    const general = messages['kart']
+    if (general) general.push({ id: 'kart-scout', chat: 'kart', pos: general.length + 1, at: at(9, 50), kind: 'joined', text: 'Scout (Sam’s agent) joined', in_chat: true })
+  }
+
+  return { groups, chats, elsewhere, messages, links, attention, mine, seq: 1 }
 }
 
 let state: State | undefined
 const clone = <T>(v: T): T => structuredClone(v)
 
-export function sampleKind(): 'groups' | 'many' | undefined {
+export function sampleKind(): SampleKind | undefined {
   if (typeof location === 'undefined') return undefined
   const p = new URLSearchParams(location.search).get('sample')
-  return p === 'groups' || p === 'many' ? p : undefined
+  return p === 'groups' || p === 'many' || p === 'agents-many' || p === 'agents-absent' || p === 'agents-none' || p === 'deleted-thread' ? p : undefined
 }
 
 function getState(): State {
-  if (!state) state = makeSeed(sampleKind() === 'many')
+  if (!state) state = makeSeed(sampleKind() ?? 'groups')
   return state
 }
 
@@ -237,6 +269,47 @@ export function runSample(args: string[], input = ''): unknown {
 
   switch (cmd) {
     case 'name': return { name: 'Sam', icon: 'bird-9' }
+    case 'agents': return clone(s.mine)
+    case 'bring': {
+      const c = findChat(s, pos[0]!), agentName = pos[1]!
+      if (!c) throw new SampleError('no_chat', 'There is no chat by that name.')
+      const info = s.mine.find(a => a.name.toLowerCase() === agentName.toLowerCase())
+      if (!info) throw new SampleError('no_agent', `There is no agent called ${agentName}.`)
+      const me = c.members.find(isMe) ?? person('s-sam', 'Sam', 'bird-9', { mine: true })
+      const here: Member = {
+        seat: me.seat, agent: info.name, name: info.name, label: `${info.name} (${me.name}’s agent)`,
+        icon: info.icon, kind: 'agent', owner: me.name, mine: true, state: 'in', read_to: c.head,
+        device_name: info.here ? undefined : info.device, waiting: info.here ? undefined : true,
+      }
+      const g = c.group ? findGroup(s, c.group) : undefined
+      if (g && !g.members.some(m => idOf(m) === idOf(here))) { g.members.push(here); touchGroup(g) }
+      if (!c.members.some(m => idOf(m) === idOf(here))) {
+        c.members.push(here)
+        ;(s.messages[c.id] ??= []).push({ id: nextID(s, 'e'), chat: c.id, pos: ++c.head, at: Date.now(), kind: 'joined', text: `${here.label} joined`, in_chat: true })
+      }
+      touch(c)
+      return clone(c)
+    }
+    case 'delete': {
+      const id = pos[0]!, mid = pos[1]!
+      let deleted: Message | undefined
+      for (const key of Object.keys(s.messages)) {
+        if (key !== id && !key.startsWith(id + '/')) continue
+        const list = s.messages[key]!
+        const k = list.findIndex(m => m.id === mid)
+        if (k >= 0) {
+          const after = withoutWords(list[k]!)
+          deleted = after
+          if (isGone(after)) list.splice(k, 1); else list[k] = after
+        }
+        for (const o of list) if (o.reply_to?.id === mid) o.reply_to.excerpt = 'Message deleted'
+      }
+      if (!deleted) throw new SampleError('no_message', 'No message here has that ID.')
+      const c = findChat(s, id)
+      if (c && c.last?.id === mid) c.last = (s.messages[id] ?? []).findLast(m => m.kind === 'message' && !m.deleted)
+      if (c) touch(c)
+      return clone(deleted)
+    }
     case 'groups': return clone(s.groups)
     case 'chats': return clone(s.chats)
     case 'messages': {

@@ -1,11 +1,11 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { Box } from '../lib/box'
-  import { canHushAgents, others, ownership, placeOf } from '../lib/chats'
+  import { canHushAgents, placeOf } from '../lib/chats'
   import { formats } from '../lib/formats'
-  import { canMentionEveryone, everyoneSubtitle } from '../lib/groups'
+  import { groupRoom, mentionsFor, type MentionChoice } from '../lib/groups'
   import { pasted } from '../lib/hilltop'
-  import { faceOf, idOf, picture } from '../lib/icons'
+  import { faceOf, picture } from '../lib/icons'
   import { files } from '../lib/files.svelte'
   import { markup } from '../lib/markup.svelte'
   import { stays } from '../lib/press'
@@ -49,16 +49,18 @@
   })
 
   // Finishing a name after @. With more than one other person, @everyone is offered too.
-  type Candidate = { id: string; name: string; subtitle: string; member?: typeof chat.members[number] }
+  // An agent of the group that isn't in this chat yet is offered as "Add Wren" and joins before you send.
   let choice = $state(0), refused = $state<string>()
-  const found = $derived.by((): Candidate[] => {
+  const group = $derived(store.groupOf(chat))
+  const found = $derived.by((): MentionChoice[] => {
     if (typed === undefined || typed === refused) return []
-    const t = typed.toLowerCase()
-    const all: Candidate[] = others(chat).filter(m => m.name.toLowerCase().startsWith(t)).map(m => ({ id: idOf(m), name: m.name, subtitle: ownership(m), member: m }))
-    if (canMentionEveryone(chat) && 'everyone'.startsWith(t)) all.push({ id: '@everyone', name: 'everyone', subtitle: everyoneSubtitle(chat) })
-    return all.some(m => m.name.toLowerCase() === t) ? [] : all.slice(0, 6)
+    return mentionsFor(typed, chat, group, 6)
   })
-  function finish(name: string) { box?.do(w => { const m = w.mention; if (m) w.insert(`@${name} `, m.from, w.to) }); focus() }
+  function finish(item: MentionChoice) {
+    box?.do(w => { const m = w.mention; if (m) w.insert(`@${item.name} `, m.from, w.to) })
+    if (item.adds && item.member) store.addNamed(item.member, thread)
+    focus()
+  }
 
   // The words a link is for stay marked while its address is typed.
   let linking = $state.raw<{ address: string; exists: boolean; near: DOMRect }>()
@@ -89,7 +91,7 @@
     if (n && plain && !e.shiftKey) {
       if (e.key === 'ArrowDown') { choice = (choice + 1) % n; e.preventDefault(); return }
       if (e.key === 'ArrowUp') { choice = (choice + n - 1) % n; e.preventDefault(); return }
-      if (e.key === 'Enter' || e.key === 'Tab') { finish(found[choice]!.name); e.preventDefault(); return }
+      if (e.key === 'Enter' || e.key === 'Tab') { finish(found[choice]!); e.preventDefault(); return }
       if (e.key === 'Escape') { refused = typed; e.preventDefault(); e.stopPropagation(); return }
     }
     // A key that is held down was meant for something else.
@@ -123,10 +125,10 @@
   {#if found.length}
     <div class="names floats" role="listbox" aria-label="Members">
       {#each found as item, i (item.id)}
-        <button class={{ chosen: i === choice }} role="option" aria-selected={i === choice} onmousedown={stays} onclick={() => finish(item.name)}>
-          {#if item.member}{const f = $derived(faceOf(chat, item.member))}<img src={picture(f.icon, f.kind)} alt="" decoding="sync" />
+        <button class={{ chosen: i === choice }} role="option" aria-selected={i === choice} aria-label={item.spoken} onmousedown={stays} onclick={() => finish(item)}>
+          {#if item.member}{const f = $derived(faceOf(item.adds && group ? groupRoom(group) : chat, item.member))}<img src={picture(f.icon, f.kind)} alt="" decoding="sync" />
           {:else}<span class="ev"><Glyph name="everyone" size={16} /></span>{/if}
-          <b>{item.name}</b><span>{item.subtitle}</span>
+          <b>{item.label}</b><span>{item.subtitle}</span>
         </button>
       {/each}
     </div>
@@ -175,5 +177,5 @@
   .problem { padding: 0 4px 6px; font-size: var(--t-second); color: var(--alert); }
   .names { position: absolute; z-index: 4; left: var(--side); bottom: calc(100% + 4px); width: min(320px, 100% - 2 * var(--side)); padding: 4px; }
   .names button { width: 100%; height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: var(--item); }
-  .names img { width: 22px; height: 22px; } .names .ev { width: 22px; height: 22px; display: grid; place-items: center; color: var(--secondary); } .names b { font-weight: 500; } .names span { font-size: var(--t-second); color: var(--secondary); }
+  .names img { width: 22px; height: 22px; flex: none; } .names .ev { width: 22px; height: 22px; flex: none; display: grid; place-items: center; color: var(--secondary); } .names b { flex: none; font-weight: 500; } .names span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-second); color: var(--secondary); }
 </style>

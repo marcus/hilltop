@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { grouped, isMe, ownership } from '../lib/chats'
+  import { grouped, isMe, whose as agentWhose } from '../lib/chats'
   import { faceOf, idOf, picture } from '../lib/icons'
   import { still } from '../lib/motion'
   import type { Chat, Member } from '../lib/types'
@@ -32,7 +32,7 @@
   $effect(() => { void chat.id; return () => { clearTimeout(clock); tip = undefined } })
   /** Inside the window, also for the last face. */
   const inside = (el: HTMLElement) => { const r = el.getBoundingClientRect(), by = Math.min(0, innerWidth - 8 - r.right); if (by) el.style.marginLeft = by + 'px' }
-  const whose = (m: Member) => { const o = isMe(m) ? 'You' : ownership(m); return o.charAt(0).toUpperCase() + o.slice(1) }
+  const whose = (m: Member) => { const o = isMe(m) ? 'You' : agentWhose(m); return o.charAt(0).toUpperCase() + o.slice(1) }
 </script>
 
 <svelte:window onblur={() => (tip = undefined)} />

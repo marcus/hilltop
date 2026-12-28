@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ownership } from '../lib/chats'
+  import { whose } from '../lib/chats'
   import { faceOf, idOf, picture } from '../lib/icons'
   import type { Chat, Member } from '../lib/types'
   import Glyph from './Glyph.svelte'
@@ -68,7 +68,7 @@
   {#if found.length}
     <div class="list" style:--max="{(rows + 0.5) * 36}px" role="listbox" aria-label="People">
       {#each found as m, i (idOf(m))}
-        {const why = $derived(refusal(m))}{const f = $derived(faceOf(room, m))}{const about = $derived(why ?? ownership(m))}
+        {const why = $derived(refusal(m))}{const f = $derived(faceOf(room, m))}{const about = $derived(why ?? whose(m))}
         <button type="button" class={['option', { chosen: !why && !!trimmed && i === choice, off: !!why }]} disabled={!!why} role="option" aria-selected={!why && !!trimmed && i === choice} onclick={() => add(m)}>
           <span class="who"><img src={picture(f.icon, f.kind)} alt="" /><b class="line">{m.name}</b></span>
           {#if about}<span class="about line">{about}</span>{/if}

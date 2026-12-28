@@ -34,12 +34,12 @@ class People {
     this.busy = false
   }
 
-  /** An empty chat has a button for each. Elsewhere one panel holds both. */
+  /** Opens Invite Someone or Bring an Agent directly for the open chat. */
   add(kind: 'invite' | 'agent') {
     const c = store.selected
     if (!c || !isActive(c)) return
     store.show(c.id)
-    this.adding = { chat: c.id, kind: isEmpty(c) ? kind : 'both' }
+    this.adding = { chat: c.id, kind }
   }
 
   /** From the list, or from an unlisted chat to its group. */

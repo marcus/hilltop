@@ -1,4 +1,4 @@
-import { canEdit, canReact, isActive, placeOf } from './chats'
+import { canDelete, canEdit, canReact, isActive, placeOf } from './chats'
 import { copyMessage, selectedIn } from './clipboard'
 import { quick } from './emoji'
 import { files } from './files.svelte'
@@ -22,6 +22,7 @@ export function choices(a: Asked): Item[] {
     ...words(a),
     ...codes(a),
     ...links(a),
+    ...del(a),
   ]
 }
 
@@ -38,6 +39,7 @@ const react = ({ chat, message: m, thread }: Asked): Item[] => canReact(chat, m)
 export const answerTo = (chat: Chat, m: Message, thread?: string) => !thread && isActive(chat) && m.pos !== undefined ? () => store.replyTo(m) : undefined
 const answer = ({ chat, message, thread }: Asked): Item[] => { const go = answerTo(chat, message, thread); return go ? [{ name: 'Reply in Thread', go }] : [] }
 const edit = ({ chat, message, thread }: Asked): Item[] => canEdit(chat, message) && store.editing[placeOf(chat.id, thread)] !== message.id ? [{ name: 'Edit', go: () => store.edit(message, thread) }] : []
+const del = ({ chat, message }: Asked): Item[] => canDelete(chat, message) ? [{ name: 'Delete', alert: true, line: true, go: () => { store.deleting = message } }] : []
 /** The words that are selected in it, or else all of them. */
 function words({ message: m, on }: Asked): Item[] {
   const row = on.closest('article'), some = row && selectedIn(row)

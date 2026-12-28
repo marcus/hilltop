@@ -109,7 +109,7 @@
     {#each built as c (c.id)}<Transcript bind:this={transcripts[c.id]} chat={c} shown={c.id === id && !alone && !covered} beside={!narrow && (informed || !!store.threads[c.id])} {write} />{/each}
     {#key id}<JustYou {chat} />{/key}
   </div>
-  {#if invite && people.adding?.chat === id && people.adding.kind === 'both'}{#key people.adding}<Add {chat} adding={people.adding} anchor={invite} />{/key}{/if}
+  {#if invite && people.adding?.chat === id && (!alone || people.adding.kind === 'both')}{#key people.adding}<Add {chat} adding={people.adding} anchor={invite} />{/key}{/if}
   {#if canWrite(chat)}<Composer bind:this={composer} {chat} up={() => transcript?.step(0)} turn={by => transcript?.turn(by)} out={() => thread ? store.closeThread() : informed ? info.close() : transcript?.step(0)} />
   {:else}{#key id}<Ended {chat} />{/key}{/if}
   {#if built.some(c => store.threads[c.id])}

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { aloneHeading, canAddChat, cannotAdd, chatsInGroup, emptyNewChat, groupLetters, isNewChatOpen, isNewChatReady, isStranded, isWholeGroup, memberAddress, openChatMembers, orderedGroups, removalFrom, settleNewChat, sidebarLines, stranded } from '../src/lib/groups.ts'
-import type { Chat, ChatGroup, Member } from '../src/lib/types.ts'
+import { about, absence, canDelete, isGone, withoutWords, whose } from '../src/lib/chats.ts'
+import { aloneHeading, canAddChat, cannotAdd, chatsInGroup, emptyNewChat, groupLetters, isNewChatOpen, isNewChatReady, isStranded, isWholeGroup, memberAddress, mentionsFor, myAgentDetail, myAgentsOutside, openChatMembers, orderedGroups, removalFrom, settleNewChat, sidebarLines, stranded } from '../src/lib/groups.ts'
+import type { Chat, ChatGroup, Member, Message, MyAgent } from '../src/lib/types.ts'
 
 const sam: Member = { seat: 's1', name: 'Sam', label: 'Sam', kind: 'person', mine: true, state: 'in', read_to: 5 }
 const wren: Member = { seat: 's1', agent: 'Wren', name: 'Wren', label: 'Wren (Sam’s agent)', kind: 'agent', owner: 'Sam', mine: true, state: 'in', read_to: 5 }
@@ -106,4 +107,45 @@ test('group helpers: letters, whole group, removal, browse members, address clas
   assert.equal(memberAddress(lee, [sam, robin, robin2, lee]), 'Lee')
   assert.equal(memberAddress(robin, [sam, robin, robin2, lee]), 's2')
   assert.equal(memberAddress(finch, [sam, finch, { ...finch, seat: 's9' }]), 's2:Finch')
+})
+
+test('phase 3: agent absence, own agents outside, @mentions that add, and deleting', () => {
+  const quietFinch: Member = { ...finch, listening: false }
+  const waitingScout: Member = { seat: 's1', agent: 'Scout', name: 'Scout', label: 'Scout (Sam’s agent)', kind: 'agent', owner: 'Sam', mine: true, device_name: 'Workshop desktop', waiting: true, state: 'in', read_to: 5 }
+  assert.equal(absence(quietFinch), 'Not\u00a0listening')
+  assert.equal(absence(waitingScout), 'Not\u00a0here\u00a0yet')
+  assert.equal(whose(quietFinch), 'Robin’s agent · Not\u00a0listening')
+  assert.equal(whose(waitingScout), 'your agent · Not\u00a0here\u00a0yet')
+  assert.equal(about(waitingScout, false), 'Your agent · Workshop desktop · Not\u00a0here\u00a0yet')
+  assert.equal(about(waitingScout, true), 'Agent · Workshop desktop · Not\u00a0here\u00a0yet')
+
+  const mine: MyAgent[] = [
+    { name: 'Wren', here: true, listening: true },
+    { name: 'Scout', device: 'Workshop desktop' },
+  ]
+  assert.equal(myAgentDetail(mine[0]!), 'On this computer')
+  assert.equal(myAgentDetail(mine[1]!), 'Workshop desktop · Not\u00a0listening')
+  const withWren = chat('c-w', 'General', { group: kart.id, listed: true, members: [sam, wren, robin] })
+  assert.deepEqual(myAgentsOutside(mine, withWren).map(a => a.name), ['Scout'])
+
+  // @w in an unlisted chat without Wren offers Add Wren, while @f does NOT offer Finch when Robin isn't in the unlisted chat.
+  const unlisted = chat('c-u', 'Track ideas', { group: kart.id, members: [sam, lee] })
+  assert.deepEqual(mentionsFor('w', unlisted, kart).map(m => [m.label, !!m.adds]), [['Add Wren', true]])
+  assert.deepEqual(mentionsFor('f', unlisted, kart), [])
+  // In an open chat without Robin, @f DOES offer Add Finch.
+  const open = chat('c-o', 'Sound', { group: kart.id, listed: true, members: [sam, lee] })
+  assert.deepEqual(mentionsFor('f', open, kart).map(m => [m.label, !!m.adds]), [['Add Finch', true]])
+  // Once a present member's full name is typed, autocomplete closes.
+  assert.deepEqual(mentionsFor('lee', open, kart), [])
+
+  // Deleting own sent messages: gone without replies, kept with replies.
+  const msg: Message = { id: 'm1', chat: open.id, pos: 2, at: 1000, kind: 'message', from: { seat: 's1', name: 'Sam', label: 'Sam', mine: true }, text: 'Hello' }
+  assert.equal(canDelete(open, msg), true)
+  assert.equal(canDelete(open, { ...msg, pos: undefined }), false)
+  assert.equal(canDelete(open, { ...msg, from: { seat: 's2', name: 'Robin', label: 'Robin' } }), false)
+  const gone = withoutWords(msg)
+  assert.equal(gone.deleted, true)
+  assert.equal(gone.text, '')
+  assert.equal(isGone(gone), true)
+  assert.equal(isGone({ ...gone, replies: { count: 1, last_at: 2000, from: [] } }), false)
 })

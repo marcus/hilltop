@@ -19,6 +19,7 @@
   import AlreadyUse from './screens/AlreadyUse.svelte'
   import BrowseChats from './screens/BrowseChats.svelte'
   import Chat from './screens/Chat.svelte'
+  import DeleteMessage from './screens/DeleteMessage.svelte'
   import LeaveGroup from './screens/LeaveGroup.svelte'
   import MarkUp from './screens/MarkUp.svelte'
   import Menu from './screens/Menu.svelte'
@@ -105,6 +106,7 @@
     else if (k === 'Escape' && store.joining) store.joining = undefined
     else if (k === 'Escape' && store.arriving && isNew) { you.stopWaiting(); store.arriving = undefined }
     else if (k === 'Escape' && store.starting) store.starting = false
+    else if (k === 'Escape' && people.adding) people.adding = undefined
     else if (writing || e.ctrlKey || e.altKey || e.metaKey || away || store.helping) return
     else if (k === 'j' || k === 'ArrowDown') void chat?.step(1)
     else if (k === 'k' || k === 'ArrowUp') void chat?.step(-1)
@@ -140,6 +142,7 @@
   {#if store.startingIn}{#key store.startingIn}<NewChat place={store.startingIn} />{/key}{/if}
   {#if store.browsingIn}<BrowseChats groupId={store.browsingIn} />{/if}
   {#if store.leavingGroup}<LeaveGroup group={store.leavingGroup} />{/if}
+  {#if store.deleting}<DeleteMessage message={store.deleting} />{/if}
   {#if store.helping}<Shortcuts />{/if}
   {#if you.settings}<div class={{ under: you.sheet }}><Settings /></div>{/if}
   {#if you.sheet?.kind === 'signIn'}<SignIn pair={you.sheet.pair} username={you.sheet.username} />

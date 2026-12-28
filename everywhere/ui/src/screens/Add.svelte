@@ -1,13 +1,15 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
+  import { SvelteSet } from 'svelte/reactivity'
   import { isTalk } from '../lib/chats'
-  import { cannotAdd, groupRoom, isGeneral, stranded } from '../lib/groups'
+  import { cannotAdd, groupRoom, isGeneral, myAgentId, stranded } from '../lib/groups'
   import { copy, problemOf } from '../lib/hilltop'
   import { idOf } from '../lib/icons'
   import { people, type Adding } from '../lib/people.svelte'
   import { store } from '../lib/store.svelte'
   import type { Chat, Member } from '../lib/types'
   import Glyph from './Glyph.svelte'
+  import MyAgents from './MyAgents.svelte'
   import PeoplePicker from './PeoplePicker.svelte'
   import Popover from './Popover.svelte'
 
@@ -15,8 +17,12 @@
   let { chat, adding, anchor, onclose }: { chat: Chat; adding: Adding; anchor: HTMLElement; onclose?: () => void } = $props()
   let everything = $state(false), copied = $state<'link' | 'prompt'>(), working = $state(false), problem = $state('')
   let picked = $state<string[]>([])
+  /** Brought just now. They stay in the list with a check, so nothing moves under the pointer. */
+  const brought = new SvelteSet<string>()
   /** The server hasn't heard of the link yet, because there is no connection. */
   let waiting = $state(false)
+
+  $effect(() => { void chat.id; void store.refreshAgents() })
 
   const target = $derived(adding.place ?? chat.id)
   const group = $derived(adding.place ? undefined : store.groupOf(chat))
@@ -26,6 +32,14 @@
   const close = () => { if (onclose) onclose(); else if (people.adding === adding) people.adding = undefined }
   // Another chat has its own.
   onDestroy(() => { if (!onclose && people.adding === adding) people.adding = undefined })
+
+  /** Your agents that can come. Those in the group already are among its people and agents above. */
+  const mine = $derived.by(() => {
+    if (kind === 'invite') return []
+    const there = kind === 'agent' ? [] : missing.filter(m => m.mine && m.kind === 'agent').map(m => m.name)
+    const outside = new Set(store.agentsOutside(chat).map(myAgentId))
+    return store.agents.filter(a => (outside.has(myAgentId(a)) || brought.has(myAgentId(a))) && !there.includes(a.name))
+  })
 
   function setPicked(next: string[]) {
     if (chat.listed || !group) { picked = next; return }
@@ -55,7 +69,8 @@
     store.menu = { x: at.left - 28, y: at.bottom + 4, items: [{ name: 'From now on', on: !everything, go: () => to(false) }, { name: 'Everything so far', on: everything, go: () => to(true) }] }
   }
   const refusal = (m: Member) => group ? cannotAdd(m, chat, group.members, picked) : undefined
-  const linkPrimary = $derived((kind !== 'both' || true) && !missing.length)
+  const linkPrimary = $derived(!missing.length)
+  const promptPrimary = $derived(kind === 'agent' && !missing.length && !mine.length)
 </script>
 
 <Popover {anchor} {close} label={kind === 'agent' ? 'Bring an Agent' : kind === 'invite' ? 'Invite Someone' : 'Invite or Bring an Agent'}>
@@ -80,7 +95,11 @@
     {#if !picked.length}
       {#if onlyGroup && group && group.general}
         {#if missing.length}<hr />{/if}
-        <button class={['act', { first: !missing.length }]} onclick={() => { close(); people.invite(group.general!, kind === 'agent' ? 'agent' : 'both') }}>
+        {#if mine.length}
+          <MyAgents chat={chat.id} agents={mine} {brought} onbrought={id => brought.add(id)} />
+          <hr />
+        {/if}
+        <button class={['act', { first: !missing.length && !mine.length }]} onclick={() => { close(); people.invite(group.general!, kind === 'agent' ? 'agent' : 'both') }}>
           {kind === 'agent' ? `Bring a New Agent to ${group.title}` : `Invite Someone to ${group.title}`}
         </button>
       {:else}
@@ -96,9 +115,13 @@
         {/if}
         {#if kind === 'both'}<hr />{/if}
         {#if kind !== 'invite'}
+          {#if mine.length}
+            <MyAgents chat={target} agents={mine} {brought} onbrought={id => brought.add(id)} />
+            <hr />
+          {/if}
           <div class="way-in">
-            <p>{store.offline.size ? 'The prompt will work once you’re back online.' : 'A prompt for one agent, on any computer.'}</p>
-            <button class={['act', { first: kind === 'agent' && !missing.length }]} data-first={kind === 'agent' && !missing.length ? '' : undefined} aria-busy={working} onclick={() => make('prompt')}>{copied === 'prompt' ? 'Copied' : 'Copy Prompt'}</button>
+            <p>{store.offline.size ? 'The prompt will work once you’re back online.' : mine.length ? 'A prompt for a new agent, on any computer.' : 'A prompt for one agent, on any computer.'}</p>
+            <button class={['act', { first: promptPrimary }]} data-first={promptPrimary ? '' : undefined} aria-busy={working} onclick={() => make('prompt')}>{copied === 'prompt' ? 'Copied' : 'Copy Prompt'}</button>
           </div>
         {/if}
       {/if}

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { about, audience, grouped, hasAgents, isActive, isMe, me, others, terms, until } from '../lib/chats'
+  import { about, absence, audience, grouped, hasAgents, isActive, isMe, me, others, terms, until } from '../lib/chats'
   import { canAddChat, groupRoom, isGeneral, isWholeGroup, removalFrom } from '../lib/groups'
   import { faceOf, idOf, picture } from '../lib/icons'
   import { info, savedTitle } from '../lib/info.svelte'
@@ -141,6 +141,9 @@
           <img src={picture(f.icon, f.kind)} alt={m.label} title={m.label} />
         {/each}
       </div>
+      {#each chat.members.filter(m => !!absence(m)) as m (idOf(m))}
+        {@render member(m, false)}
+      {/each}
     {:else}
       <h3 class="head">{room.members.length === 1 ? '1 member' : `${room.members.length} members`}</h3>
       {#each grouped(room) as [lead, ...agents] (idOf(lead!))}

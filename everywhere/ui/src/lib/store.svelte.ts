@@ -1,18 +1,18 @@
 import { tick } from 'svelte'
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
-import { canEdit, discardEdit, editKey, isActive, isBlankDraft, isMe, isTalk, isUnread, isUntouchedName, isWhole, joined, lastToSpeak, linkIn, me, names, nextDraft, others, parts, placeOf, renewed, replaceUntouchedName, says, onlyIn, sharePlace, sorted, startEdit, threadOf } from './chats'
+import { canDelete, canEdit, discardEdit, editKey, isActive, isBlankDraft, isGone, isMe, isTalk, isUnread, isUntouchedName, isWhole, joined, lastToSpeak, linkIn, me, names, nextDraft, others, parts, placeOf, renewed, replaceUntouchedName, says, onlyIn, sharePlace, sorted, startEdit, threadOf, withoutWords } from './chats'
 import { attachmentOf, summaryOf } from './files'
 import { files, newID } from './files.svelte'
 import type { Destination } from './found'
 import { search } from './found.svelte'
-import { chatsInGroup, emptyNewChat, isNewChatEmpty, isNewChatOpen, isNewChatReady, memberAddress, openChatAsChat, orderedGroups, settleNewChat, sidebarLines } from './groups'
+import { chatsInGroup, emptyNewChat, isNewChatEmpty, isNewChatOpen, isNewChatReady, memberAddress, myAgentsOutside, openChatAsChat, orderedGroups, settleNewChat, sidebarLines } from './groups'
 import * as hilltop from './hilltop'
 import { markup } from './markup.svelte'
 import { sharing } from './share.svelte'
 import { shared } from './shared.svelte'
 import { idOf, pick } from './icons'
 import { info } from './info.svelte'
-import type { Appearance, Author, Chat, ChatGroup, Heard, Invitation, Kept, Look, Member, Message, NewChatDraft, OpenChat, Sound } from './types'
+import type { Appearance, Author, Chat, ChatGroup, Heard, Invitation, Kept, Look, Member, Message, MyAgent, NewChatDraft, OpenChat, Sound } from './types'
 
 const page = 60
 const badLink = 'That isn’t a Hilltop link. Copy the whole link and try again.'
@@ -65,6 +65,12 @@ class Store {
   browsingIn = $state<string>()
   /** A group awaiting confirmation before leaving. */
   leavingGroup = $state.raw<ChatGroup>()
+  /** Your own agents, wherever they are. */
+  agents = $state.raw<MyAgent[]>([])
+  /** The message of yours you are asked about before it is deleted. */
+  deleting = $state.raw<Message>()
+  /** An agent on its way into a chat because you named it after @. */
+  #adds: Promise<unknown> = Promise.resolve()
   isStarting = $state(false)
   /** What was said, by place: a chat, or a thread in it. So is everything else about reading and writing. */
   messages = new SvelteMap<string, Message[]>()
@@ -250,6 +256,7 @@ class Store {
         }
         if (this.selection) await this.#read(this.selection)
         this.phase = 'ready'; this.#hasTried()
+        void this.refreshAgents()
         void sharing.take()
         void this.#takePressed()
         this.#enter()
@@ -493,9 +500,55 @@ class Store {
   replace(m: Message) {
     for (const place of this.#placesOf(m)) {
       const now = this.messages.get(place)!
-      this.messages.set(place, m.deleted && !m.replies?.count
+      this.messages.set(place, isGone(m)
         ? now.filter(o => o.id !== m.id || o.local)
         : now.map(o => o.id === m.id && !o.local ? m : o))
+    }
+    this.#tidyAfter(m)
+  }
+  #quote(m: Message) {
+    const excerpt = m.deleted ? 'Message deleted' : says(m)
+    for (const [place, list] of this.messages) {
+      if (parts(place)[0] !== m.chat || !list.some(o => o.reply_to?.id === m.id)) continue
+      this.messages.set(place, list.map(o => o.reply_to?.id === m.id ? { ...o, reply_to: { ...o.reply_to, excerpt } } : o))
+    }
+  }
+  /** A message that has gone takes along what was only for it. */
+  #tidyAfter(m: Message) {
+    if (!m.deleted) return
+    this.#quote(m)
+    let dirty = false
+    for (const [place, id] of Object.entries(this.editing)) {
+      if (id === m.id && parts(place)[0] === m.chat) { discardEdit(this.editing, this.editDrafts, place); dirty = true }
+    }
+    if (dirty) this.keep()
+    const open = this.#openPlace()
+    if (this.selection === m.chat && open && (m.id !== this.thread || isGone(m))) {
+      const left = this.messages.get(open)
+      if (left && !left.some(o => !o.deleted)) this.closeThread()
+    }
+  }
+  /** Deletes a message of yours for everyone. You were asked already. */
+  async deleteMessage(m: Message) {
+    const c = this.chats.find(o => o.id === m.chat)
+    if (!c || !canDelete(c, m)) return
+    const thread = this.thread
+    this.wrong('')
+    const was = [...this.messages.entries()]
+      .filter(([place, list]) => parts(place)[0] === m.chat && list.some(o => o.id === m.id))
+      .map(([place, list]) => [place, list.find(o => o.id === m.id)!] as const)
+    const current = this.messages.get(m.chat)?.find(o => o.id === m.id) ?? m
+    this.replace(withoutWords(current))
+    try {
+      this.replace(await hilltop.run<Message>(['delete', m.chat, m.id]))
+    } catch (e) {
+      for (const [place, old] of was) {
+        const list = this.messages.get(place)
+        if (!list) continue
+        this.messages.set(place, order([...list.filter(o => o.id !== old.id), old]))
+        this.#quote(old)
+      }
+      if (this.selection === m.chat) this.wrong(hilltop.problemOf(e).message, thread === this.thread ? thread : undefined)
     }
   }
 
@@ -786,6 +839,30 @@ class Store {
     } catch (e) { this.wrong(hilltop.problemOf(e).message) }
     this.isStarting = false
   }
+  async refreshAgents() {
+    try { this.agents = await hilltop.run<MyAgent[]>(['agents']) } catch { /* Older command without Phase 3 agents. */ }
+  }
+  agentsOutside(c: Chat): MyAgent[] { return myAgentsOutside(this.agents, c) }
+  async bringAgent(agent: MyAgent, chatId: string): Promise<boolean> {
+    this.wrong('')
+    try {
+      const now = await hilltop.run<Chat>(['bring', chatId, agent.name])
+      this.#update(now)
+      await Promise.all([this.refreshGroups(), this.refreshAgents()])
+      if (this.messages.has(now.id)) void this.#read(now.id)
+      return true
+    } catch (e) { this.wrong(hilltop.problemOf(e).message); return false }
+  }
+  /** Puts an agent you named after @ into the chat. What you send waits for it, so it is there to be woken. */
+  addNamed(m: Member, thread?: string) {
+    const id = this.selection
+    if (!id) return
+    const before = this.#adds
+    this.#adds = (async () => {
+      await before
+      if (!await this.addFromGroup(id, [m], false)) this.problemThread = thread
+    })()
+  }
   /** Those of its group who aren't in this chat yet. */
   missingFrom(c: Chat): Member[] {
     const g = this.groupOf(c)
@@ -1027,6 +1104,7 @@ class Store {
     this.arrival = { id, at: performance.now(), from: from && !carried.length ? { place, ...from } : 'someone' }
     this.also.delete(place)
     delete this.named[place]; this.write(place, ''); files.set(place, [])
+    await this.#adds
     try {
       const where = [...(thread ? ['--reply', thread] : []), ...(also ? ['--also-to-chat'] : [])]
       // With files the answer comes as soon as the command has copies of its own. The running listener does the sending.

@@ -1,6 +1,6 @@
-import { isActive, isMe, isUnread, list, others } from './chats.ts'
+import { isActive, isMe, isUnread, list, notListening, others, whose } from './chats.ts'
 import { idOf } from './icons.ts'
-import type { Chat, ChatGroup, Member, NewChatDraft, OpenChat } from './types'
+import type { Chat, ChatGroup, Member, MyAgent, NewChatDraft, OpenChat } from './types'
 
 // How groups and their chats read, matching Groups.swift and ChatStore+Groups.swift.
 
@@ -148,3 +148,33 @@ export function memberAddress(m: Member, all: Member[]): string {
 /** Subtitle for @everyone in mention autocomplete. */
 export const everyoneSubtitle = (c: Chat) => `all ${c.members.filter(m => m.kind === 'person').length} people`
 export const canMentionEveryone = (c: Chat) => others(c).filter(m => m.kind === 'person').length > 1
+
+/** Two devices can each have an agent with the same name. */
+export const myAgentId = (a: MyAgent) => `${a.device ?? ''}/${a.name}`
+export const myAgentPlace = (a: MyAgent) => a.here ? 'On this computer' : a.device || ''
+export const myAgentDetail = (a: MyAgent) => [myAgentPlace(a), a.listening ? '' : notListening].filter(Boolean).join(' · ')
+export const myAgentsOutside = (agents: MyAgent[], chat: Chat) => agents.filter(a => !chat.members.some(m => m.mine && m.kind === 'agent' && m.name === a.name))
+
+/** A name that can follow @. An agent of the group that isn't in the chat comes with it. */
+export interface MentionChoice {
+  id: string; name: string; label: string; subtitle: string; spoken: string
+  member?: Member; adds?: boolean
+}
+export function mentionsFor(typed: string, chat: Chat, group?: ChatGroup, most = 6, adding = true): MentionChoice[] {
+  const t = typed.toLowerCase()
+  const matches = (name: string) => !t || name.toLowerCase().startsWith(t)
+  const present = others(chat).filter(m => matches(m.name))
+  const withEveryone = canMentionEveryone(chat) && matches('everyone')
+  if (present.some(m => m.name.toLowerCase() === t) || (withEveryone && t === 'everyone')) return []
+  const here: MentionChoice[] = present.map(m => ({
+    id: idOf(m), name: m.name, label: m.name, subtitle: whose(m), spoken: `Mention ${m.label}`, member: m,
+  }))
+  if (withEveryone) here.push({ id: '@everyone', name: 'everyone', label: 'everyone', subtitle: everyoneSubtitle(chat), spoken: 'Mention everyone' })
+  const have = new Set(chat.members.map(idOf))
+  const addable: MentionChoice[] = adding && isActive(chat) && group
+    ? group.members
+        .filter(m => m.kind === 'agent' && !isMe(m) && !have.has(idOf(m)) && matches(m.name) && !cannotAdd(m, chat, group.members, []))
+        .map(m => ({ id: 'add/' + idOf(m), name: m.name, label: `Add ${m.name}`, subtitle: whose(m), spoken: `Add ${m.label} and mention it`, member: m, adds: true }))
+    : []
+  return [...here, ...addable].slice(0, most)
+}

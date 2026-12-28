@@ -13,7 +13,16 @@ export const canHushAgents = (c: Chat) => hasAgents(c) && c.agents_paused !== tr
 /** What the server doesn't have yet can't be answered. */
 export const canReact = (c: Chat, m: Message) => isActive(c) && isTalk(m) && m.pos !== undefined
 /** Your own words, once they have been sent. Files stay as they are. */
-export const canEdit = (c: Chat, m: Message) => isActive(c) && isTalk(m) && !!m.from && isMe(m.from) && !!m.text && !m.local && !m.failed
+export const canEdit = (c: Chat, m: Message) => isActive(c) && isTalk(m) && !!m.from && isMe(m.from) && !!m.text && !m.local && !m.failed && !m.deleted
+/** Your own message, once sent. One that never went is taken back from here alone. */
+export const canDelete = (c: Chat, m: Message) => isActive(c) && isTalk(m) && !!m.from && isMe(m.from) && m.pos !== undefined && !m.deleted && !m.local
+/** What stays of a deleted message when it has replies. */
+export const withoutWords = (m: Message): Message => ({
+  ...m, deleted: true, text: '', edited: undefined, files: undefined, summary: undefined,
+  mentions: undefined, everyone: undefined, reactions: undefined, reactions_pending: undefined,
+})
+/** Taken back, and nothing was said to it. */
+export const isGone = (m: Message) => m.deleted === true && !(m.replies?.count)
 export const names = (m: Message, id: string) => m.mentions?.some(a => idOf(a) === id) === true
 export const isUnread = (c: Chat) => isActive(c) && (c.unread > 0 || c.marked_unread === true)
 export const others = (c: Chat) => c.members.filter(m => !isMe(m))
@@ -55,10 +64,16 @@ export function newsOf(first: Message): string {
 }
 export const says = (m: Message) => gist(m.text) || m.summary || ''
 
+/** Each stays on one line. */
+export const notListening = 'Not\u00a0listening', notHere = 'Not\u00a0here\u00a0yet'
+/** Why an agent may not answer: its computer hasn't been on since it was added, or nothing there listens for it. */
+export const absence = (m: Member): string | undefined => m.kind !== 'agent' ? undefined : m.waiting ? notHere : m.listening === false ? notListening : undefined
 export function ownership(m: Member): string {
   if (m.kind !== 'agent') return ''
   return m.mine ? 'your agent' : m.owner ? `${m.owner}’s agent` : 'agent'
 }
+/** Beside an agent's name where you pick or mention one: whose it is, and whether it can answer. */
+export const whose = (m: Member) => [ownership(m), absence(m)].filter(Boolean).join(' · ')
 
 export function preview(c: Chat): string {
   if (!isActive(c)) return c.note ?? ''
@@ -92,7 +107,7 @@ export function grouped(c: Chat): Member[][] {
 
 /** The line under a name in Chat Info. An agent under its person doesn't repeat whose it is. */
 export function about(m: Member, nested = false): string {
-  const whose = ownership(m), said = m.kind === 'person' ? [isMe(m) ? 'You' : '', m.invited_by ? `Invited by ${m.invited_by}` : ''] : [nested ? 'Agent' : whose.charAt(0).toUpperCase() + whose.slice(1), m.device_name]
+  const own = ownership(m), said = m.kind === 'person' ? [isMe(m) ? 'You' : '', m.invited_by ? `Invited by ${m.invited_by}` : ''] : [nested ? 'Agent' : own.charAt(0).toUpperCase() + own.slice(1), m.device_name, absence(m)]
   return said.filter(s => s).join(' · ')
 }
 /** What removing someone does, naming everyone who shares their place. Nothing where you can't. */

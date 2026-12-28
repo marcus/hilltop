@@ -35,7 +35,7 @@
   }
 </script>
 
-<svelte:window onresize={place} />
+<svelte:window onresize={place} onkeydown={e => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); close() } }} />
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="behind" onmousedown={e => { if (e.target === e.currentTarget) { e.preventDefault(); close() } }} oncontextmenu={e => e.preventDefault()} onkeydown={key}>
   <div class="floats" role="dialog" aria-label={label} tabindex="-1" bind:this={panel} style:left="{left}px" style:top="{top}px" style:width="calc({width}px * var(--chrome))">{@render children()}</div>
