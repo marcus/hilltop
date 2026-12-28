@@ -422,6 +422,9 @@ func (c *Client) snapshotVault(acc *AccountState) (*Vault, error) {
 				UpdatedAt:   ch.Created,
 			}
 			if acc != nil {
+				if acc.TwoSeats[ch.ID] {
+					continue // the vault has the other one
+				}
 				if meta, ok := acc.ChatMeta[ch.ID]; ok {
 					vc.PinnedAt = meta.PinnedAt
 					vc.ModeAt = meta.ModeAt
@@ -481,6 +484,9 @@ func (c *Client) snapshotVault(acc *AccountState) (*Vault, error) {
 			if err := arows.Scan(&a.Chat, &a.Name, &a.Icon, &a.Mode, &a.DeviceID, &a.DeviceName); err != nil {
 				return err
 			}
+			if acc.apart(tx, a.Chat) {
+				continue
+			}
 			if acc != nil && a.DeviceID == "" {
 				a.DeviceID = acc.DeviceID
 				a.DeviceName = acc.DeviceName
@@ -500,6 +506,16 @@ func (c *Client) snapshotVault(acc *AccountState) (*Vault, error) {
 		return arows.Err()
 	})
 	return v, err
+}
+
+// apart says whether the seat this profile has in a chat isn't the one in the
+// vault, so that who sits there is not the vault's business yet.
+func (acc *AccountState) apart(tx *sql.Tx, chat string) bool {
+	if acc == nil || len(acc.TwoSeats) == 0 {
+		return false
+	}
+	tx.QueryRow(`SELECT grp FROM chats WHERE id=? AND grp<>''`, chat).Scan(&chat)
+	return acc.TwoSeats[chat]
 }
 
 // seatPersonTx puts the person at each seat of their account. Every signed-in
@@ -748,7 +764,7 @@ func (c *Client) applyVault(v *Vault, vaultVer int64, expectAccID, expectDevID s
 
 		// Upsert chats from vault.
 		for id, vc := range v.Chats {
-			if remAt := v.Removed[id]; remAt > 0 && remAt >= vc.Created {
+			if remAt := v.Removed[id]; acc.TwoSeats[id] || remAt > 0 && remAt >= vc.Created {
 				continue
 			}
 			meta := acc.ChatMeta[id]
@@ -896,7 +912,7 @@ func (c *Client) applyVault(v *Vault, vaultVer int64, expectAccID, expectDevID s
 
 		// Apply agents from vault (including remote dismissals).
 		for key, va := range v.Agents {
-			if va.Chat == "" || va.Name == "" {
+			if va.Chat == "" || va.Name == "" || acc.apart(tx, va.Chat) {
 				continue
 			}
 			if _, ok := v.Chats[va.Chat]; !ok && tx.QueryRow(`SELECT 1 FROM chats WHERE id=? AND grp<>''`, va.Chat).Scan(new(int)) != nil {

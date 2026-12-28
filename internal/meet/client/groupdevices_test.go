@@ -1,6 +1,9 @@
 package client
 
 import (
+	"database/sql"
+	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -9,9 +12,30 @@ import (
 
 // Someone who joined a group twice, on their own and with an account, has one
 // seat after signing in. It is in every chat that either of the two was in.
+// Where signing in is cut off, both seats stay until a later sync goes on.
 func TestSigningInKeepsEveryChatOfAGroup(t *testing.T) {
-	for _, kept := range []string{"account", "profile"} {
-		t.Run("the seat of the "+kept, func(t *testing.T) {
+	type cut struct {
+		name, at    string // the request that fails
+		after, lost bool   // only its answer is lost, and so is the connection
+	}
+	for _, x := range []struct {
+		kept string
+		cut
+	}{
+		{"account", cut{}},
+		{"profile", cut{}},
+		{"account", cut{"the hand-over fails", "/places", false, false}},
+		{"profile", cut{"the hand-over fails", "/places", false, false}},
+		{"account", cut{"the connection is lost at the hand-over", "/places", false, true}},
+		{"profile", cut{"the connection is lost at the hand-over", "/places", false, true}},
+		{"account", cut{"the connection is lost before the other seat ends", "/end", false, true}},
+		{"profile", cut{"the connection is lost before the other seat ends", "/end", false, true}},
+		{"account", cut{"the connection is lost once the other seat has ended", "/end", true, true}},
+		{"profile", cut{"the connection is lost once the other seat has ended", "/end", true, true}},
+	} {
+		kept := x.kept
+		t.Run(strings.TrimSuffix("the seat of the "+kept+", "+x.name, ", "), func(t *testing.T) {
+			t.Parallel()
 			p := newPlace(t)
 			general, all := p.meet("Robin")
 			robin, mac, laptop := all[0], p.person("Sam"), p.person("Sam")
@@ -38,12 +62,59 @@ func TestSigningInKeepsEveryChatOfAGroup(t *testing.T) {
 			robin.Add(ctx, with, []string{mine[:12]}, false)
 			must(robin.Send(ctx, with, "", "With Sam", ""))
 			chats[with] = "With Sam"
+			macs := must(robin.StartIn(ctx, general, Starting{Title: "Colours", Unlisted: true})).ID
+			robin.Add(ctx, macs, []string{must(mac.Store.Chat(general)).Seat[:12]}, false)
+			chats[macs] = ""
+			mac.Sync(ctx, "")
+			must(mac.Bring(ctx, macs, "Finch", ""))
 			laptop.Sync(ctx, "")
 			must(laptop.Bring(ctx, with, "Wren", ""))
 
+			// Whose seat is kept doesn't depend on whose clock is right.
+			must(0, laptop.Store.Update(func(tx *sql.Tx) error {
+				_, err := tx.Exec(`UPDATE chats SET created=created+3600000 WHERE id=?`, general)
+				return err
+			}))
+			had := map[*Client][]string{}
+			for _, c := range []*Client{mac, laptop} {
+				c.Sync(ctx, "")
+				for id := range chats {
+					if _, err := c.Chat(id); err == nil {
+						had[c] = append(had[c], id)
+					}
+				}
+			}
+			online, lost := http.DefaultTransport, false
+			if x.at != "" {
+				laptop.HTTP.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+					if lost {
+						return nil, errors.New("offline")
+					}
+					if r.Method != "POST" || !strings.HasSuffix(r.URL.Path, x.at) {
+						return online.RoundTrip(r)
+					}
+					if lost = x.lost; x.after {
+						if res, err := online.RoundTrip(r); err == nil {
+							res.Body.Close()
+						}
+					}
+					return nil, errors.New("offline")
+				})
+			}
 			res := must(laptop.SignIn(ctx, SignInOptions{Username: "sam", Password: "pw", Server: p.url, DeviceName: "Laptop"}))
-			if res.MergedChats != 1 {
-				t.Fatalf("%+v", res)
+			if (res.MergedChats == 1) != (x.at == "") {
+				t.Errorf("%d merged", res.MergedChats)
+			}
+			if x.at != "" {
+				syncAll(laptop, mac)
+				for c, ids := range had {
+					for _, id := range ids {
+						if v, err := c.Chat(id); !x.after && (err != nil || v.State != Active) {
+							t.Errorf("%s: a chat is gone meanwhile: %v %+v", c.Account().DeviceName, err, v)
+						}
+					}
+				}
+				laptop.HTTP.Transport = online
 			}
 			syncAll(laptop, mac, robin)
 			for _, c := range []*Client{mac, laptop} {
@@ -61,8 +132,13 @@ func TestSigningInKeepsEveryChatOfAGroup(t *testing.T) {
 					n++
 				}
 			}
-			if later := must(robin.Chat(with)); n != 1 || people(later) != "Robin, Sam, Wren (Sam's agent)" {
-				t.Errorf("Sam is in it %d times, and in the other chat %s", n, people(later))
+			if n != 1 {
+				t.Errorf("Sam is in it %d times", n)
+			}
+			for id, want := range map[string]string{with: "Robin, Sam, Wren (Sam's agent)", macs: "Robin, Sam, Finch (Sam's agent)"} {
+				if got := people(must(robin.Chat(id))); got != want {
+					t.Errorf("in another chat there is %s", got)
+				}
 			}
 		})
 	}
