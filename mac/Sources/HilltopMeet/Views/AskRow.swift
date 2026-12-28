@@ -25,19 +25,19 @@ struct AskRow<Tile: View>: View {
                 Text(text).font(theme.type.secondaryText).foregroundStyle(Color(theme.secondary)).fixedSize(horizontal: false, vertical: true)
                 if let problem { Text(problem).font(theme.type.secondaryText).foregroundStyle(Color(theme.alert)).fixedSize(horizontal: false, vertical: true) }
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 4) { buttons }
-                    VStack(alignment: .leading, spacing: 4) { buttons }
+                    HStack(spacing: 4) { buttons(inset: 10) }
+                    VStack(alignment: .leading, spacing: 4) { buttons(inset: 0) }
                 }.padding(.top, 6)
             }
-            .foregroundStyle(Color(theme.ink)).multilineTextAlignment(.leading)
-            Spacer(minLength: 0)
+            .foregroundStyle(Color(theme.ink)).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .contain)
     }
-    @ViewBuilder private var buttons: some View {
+    /// Under each other, the words line up with the text above.
+    @ViewBuilder private func buttons(inset: CGFloat) -> some View {
         Button(yes, action: accept).buttonStyle(ActionButton(primary: false, height: Self.button)).disabled(busy)
             .accessibilityLabel("\(yes), \(title)")
-        Button(action: decline) { Text(no).font(theme.type.button).foregroundStyle(Color(theme.secondary)).padding(.horizontal, 10).frame(minHeight: Self.button).contentShape(Rectangle()) }
+        Button(action: decline) { Text(no).font(theme.type.button).foregroundStyle(Color(theme.secondary)).padding(.horizontal, inset).frame(minHeight: Self.button).contentShape(Rectangle()) }
             .buttonStyle(.plain).disabled(busy).accessibilityLabel("\(no), \(title)")
     }
 }
