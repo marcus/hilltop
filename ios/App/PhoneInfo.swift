@@ -108,7 +108,7 @@ private struct InfoPage: View {
     private var name: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             TextField("\(kind) name", text: title, prompt: Text("\(kind) name").foregroundStyle(Color(theme.secondary)), axis: .vertical)
-                .font(.panelTitle).foregroundStyle(Color(theme.ink)).lineLimit(1...3).submitLabel(.done).focused($naming)
+                .font(.panelTitle).foregroundStyle(Color(theme.ink)).lineLimit(1...3).submitLabel(.done).focused($naming).accessibilityLabel("\(kind) name")
             if !naming {
                 Button { naming = true } label: { Image(systemName: "pencil").foregroundStyle(Color(theme.secondary)).frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(Rectangle()) }.accessibilityLabel("Rename \(kind)")
             }

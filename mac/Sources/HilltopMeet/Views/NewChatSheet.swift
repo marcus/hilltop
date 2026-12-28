@@ -92,7 +92,7 @@ public struct NewChatSheet: View {
             .buttonStyle(.plain).fixedSize(horizontal: false, vertical: true).accessibilityLabel("In").accessibilityValue(name)
         } else if store.needsGroupName(place) {
             PlainField(label: "Group name", text: new.group)
-        } else { Text(name).foregroundStyle(Color(theme.ink)).lineLimit(1) }
+        } else { Text(name).foregroundStyle(Color(theme.ink)).lineLimit(1).accessibilityLabel("In \(name)") }
     }
 
     private var kinds: some View {
