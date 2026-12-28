@@ -117,6 +117,34 @@ python3 scripts/sample.py "$lab" stop
 adb emu kill
 ```
 
+### Files, links and notifications on Android
+
+The **+** in the message box opens Photos, Camera or Files. Android grants access to the items you pick. Go copies a provider’s stream straight into the waiting room, including when the provider has no local file. Share from another app to choose a chat in Hilltop. Share, Open and Copy in Hilltop grant access to a separate copy. Saving to Downloads creates a new item.
+
+For the invitation page at `https://hilltop.opentangle.com/join`, Android checks `/.well-known/assetlinks.json` on that host. It needs the `delegate_permission/common.handle_all_urls` relation for `com.opentangle.hilltop` and the SHA-256 fingerprint of the certificate that signed the installed APK. The `hilltop:` link on a join page works on other hosts too.
+
+The app asks about notifications when a new chat has someone else in it, or from **Settings → Notifications**. The Go client decides what to announce. A background reply goes straight into its outbox before Android schedules the network work. The notification sounds come from `sounds/`, copied by `scripts/copy-from-apps.sh`. Android controls whether a channel makes a sound and whether the launcher shows a number or a dot.
+
+Push is off without a Firebase project. To turn it on, set all four Gradle properties in your own Gradle settings. These come from the Android app’s Firebase configuration. The server’s service account key stays on the server.
+
+| Gradle property | Firebase value |
+|---|---|
+| `fcmProject` | Project ID |
+| `fcmApp` | Mobile SDK app ID |
+| `fcmKey` | Android API key |
+| `fcmSender` | Project number |
+
+The [push protocol](../docs/guides/active/meeting-protocol.md#push-notifications) describes the two data fields. On a **debug** emulator, adb can hand those fields to the same receiver without contacting Google. Use a test server advertising Android push with delivery pointed at a local stand-in. The sample server alone does not advertise push. After granting notification permission, register the emulator’s test address. Then leave the app, send a message and pass the test delivery’s tag as `$tag`.
+
+```sh
+adb shell am broadcast -n com.opentangle.hilltop/.DebugPush --ez register true
+adb shell input keyevent HOME
+adb shell am kill com.opentangle.hilltop
+adb shell am broadcast -n com.opentangle.hilltop/.DebugPush --es t "$tag"
+```
+
+Use `--es sync chat --es t "$tag"` after a deletion or `--es sync read` alone after reading on a second device. Both should clear the corresponding notification without a sound.
+
 ## Check it
 
 ```sh
