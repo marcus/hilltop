@@ -142,6 +142,7 @@ func OpenProfile(dir string) (Store, error) {
 	addGroupColumns(db) // profiles made before groups
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_everyone ON entries(chat) WHERE kind='message' AND instr(body, '"everyone":')>0`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_delete ON entries(chat, reply_to) WHERE kind='delete'`)
+	db.Exec(`CREATE INDEX IF NOT EXISTS entries_deleted ON entries(chat) WHERE kind='deleted'`)
 	_ = os.Chmod(path, 0600)
 	s := &sqlStore{db, dir}
 	if err := reopen(s); err != nil {

@@ -57,6 +57,7 @@ Talking
                                --reply answers in the thread of that message.
   edit CHAT MESSAGE TEXT       Change the words of a message of yours. TEXT of -
                                reads standard input. It wakes nobody.
+  delete CHAT MESSAGE          Delete a message of yours, for everyone.
   messages CHAT [--limit N] [--thread MESSAGE]
                                What was said in the chat, or in one thread.
   threads CHAT                 The threads, those with unread replies first.
@@ -333,7 +334,7 @@ func usualProfile() string {
 }
 
 // onChat are the commands whose first argument is a chat or a group.
-var onChat = strings.Fields("add bring browse catch-up chat device-link dismiss edit enter fetch forget group invite leave links members messages pause pin prompt react read remove rename replying resume retry revoke send shared take-back threads unpin unread wake")
+var onChat = strings.Fields("add bring browse catch-up chat delete device-link dismiss edit enter fetch forget group invite leave links members messages pause pin prompt react read remove rename replying resume retry revoke send shared take-back threads unpin unread wake")
 
 func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.Writer) error {
 	cmd := a.pos[0]
@@ -731,6 +732,15 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			return err
 		}
 		return show(m, func() { fmt.Fprintln(stdout, "That message now says:"); printMessages(stdout, []client.Message{*m}) })
+	case "delete":
+		if len(a.pos) != 3 {
+			return usage("Usage: delete CHAT MESSAGE_ID [--as AGENT].")
+		}
+		m, err := c.Delete(ctx, a.pos[1], as, a.pos[2])
+		if err != nil {
+			return err
+		}
+		return show(m, func() { fmt.Fprintln(stdout, "That message is deleted.") })
 	case "react":
 		if len(a.pos) != 4 {
 			return usage("Usage: react CHAT MESSAGE_ID EMOJI [--as NAME] [--remove].")

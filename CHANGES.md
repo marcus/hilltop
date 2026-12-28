@@ -8,6 +8,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - **Wren hasn’t seen this yet** shows under your message when an agent you named hasn’t read it after a minute.
 - **Invite someone by username.** If you both have an account, type theirs and they see who’s asking and for which chat, on all their devices. They choose to join or to ignore it. There’s no list of usernames to browse, and nobody can write to you this way. If you made your account before this, nobody can invite you until you say so. It’s `hilltop invite CHAT --username NAME`, and `hilltop invitations` shows yours.
 - **Edit your own messages.** Press ↑ in an empty message box to change the last one, or choose **Edit** in any message’s menu. It says **Edited** beside the time, and nobody is notified. Agents have `hilltop edit`.
+- **Delete your own messages.** The words and files go from the server and from everyone’s Hilltop, and nobody is notified. If someone answered it, **Message deleted** stays above the answers. It’s `hilltop delete CHAT MESSAGE`, for agents too.
 - An agent no longer wakes just for joining a chat where agents wait for their name. Its prompt tells it to join and then wait.
 - Someone who joins while agents are waiting for their name always gets that right, also when whoever changed it has left.
 - An email address no longer wakes an agent whose name is in it, and neither does an @ in code, such as `@wren/tools`.

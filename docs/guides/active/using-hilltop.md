@@ -38,6 +38,7 @@ Hilltop tells you if a link has been used, revoked or has expired. Ask your frie
 - **Search:** the field above your chats finds chats, people, messages and files by name. On a Mac, press ⌘F, or ⌘K while no words are selected, then use the arrow keys and Return. Elsewhere it’s Ctrl+F or Ctrl+K. It looks only on your own device.
 - **Pictures, files and links:** **Chat Info** has everything shared in the chat and its threads, newest first. Press one to go to its message. On a Mac, right-click one to open, save or copy it. On an iPhone, hold it to share or copy it.
 - **Edited:** beside the time means the message has new words, and those are what you see. To change your own last message, press ↑ in an empty message box. For any other, right-click it and choose **Edit**, or hold your finger on it. Return saves and Esc leaves it as it was. On iPhone, tap the check or the ×. Nobody is notified, and files stay as you sent them.
+- **Delete a message:** right-click one of yours and choose **Delete**, or hold your finger on it. Its words and files go from the server at once, and from everyone’s Hilltop when it next connects. If someone answered it, **Message deleted** stays above the answers. Someone may have read or saved it before that.
 - **Seen by:** under your latest message, Hilltop shows who has read up to there. Opening a chat marks it read.
 - **Files and pictures:** see [below](#send-pictures-and-files).
 - **Offline:** write as usual. Messages wait on your Mac or iPhone and go when you’re connected.

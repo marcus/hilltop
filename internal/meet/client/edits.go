@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"strings"
+
+	"github.com/marcus/hilltop/internal/meet/proto"
 )
 
 // Someone can change the words of a message after sending it. An edit travels as
@@ -38,17 +40,140 @@ func (c *Client) Edit(ctx context.Context, ref, as, message, text string) (*Mess
 	})
 }
 
-// A message can also be taken back by whoever wrote it. That is an entry of kind
-// delete, which travels as an edit does. Once it is here the message is of kind
+// Someone can also delete a message they wrote. That is an entry of kind delete,
+// which travels as an edit does, and the server lets go of what the message and
+// its edits said and of its files. Once it is here the message is of kind
 // deleted: it is never unread, found or counted, and shows only where someone
 // answered it, without its words.
 const deletedKind = "deleted"
 
-// takeDeleted marks the messages whose writer has deleted them.
-func takeDeleted(tx *sql.Tx, chat string) error {
-	_, err := tx.Exec(`UPDATE entries SET kind='deleted' WHERE chat=?1 AND kind='message' AND id IN (SELECT reply_to FROM entries WHERE chat=?1 AND kind='delete')
-		AND EXISTS (SELECT 1 FROM entries d WHERE d.chat=?1 AND d.kind='delete' AND d.reply_to=entries.id AND d.seat=entries.seat AND d.agent=entries.agent AND d.failed='')`, chat)
-	return err
+// Delete deletes a message, for whoever wrote it, wherever it shows. One that
+// has not gone yet doesn't go.
+func (c *Client) Delete(ctx context.Context, ref, as, message string) (*Message, error) {
+	ch, err := c.writable(ctx, ref, as)
+	if err != nil {
+		return nil, err
+	}
+	if h, err := c.health(ctx, ch.Server); err == nil && h.Deletes == 0 {
+		return nil, fail("old_server", "This chat's server can't delete messages yet. Whoever runs it has to update it.")
+	}
+	var files []Attachment
+	m, err := c.say(ctx, ch.ID, as, message, func(tx *sql.Tx, ch *chatRow, who, id string) (*Body, error) {
+		e, err := scanEntry(tx.QueryRow(`SELECT `+entryCols+` FROM entries WHERE chat=? AND id=?`, ch.ID, id))
+		if err != nil {
+			return nil, err
+		}
+		if e.seat != ch.Seat || e.agent != who {
+			return nil, fail("not_yours", "Only whoever wrote a message can delete it.")
+		}
+		held := false // the server can't have it
+		if !e.pos.Valid {
+			tx.QueryRow(`SELECT ?3<>'' OR EXISTS (SELECT 1 FROM uploads WHERE chat=?1 AND entry=?2)`, ch.ID, id, e.failed).Scan(&held)
+			if err := dropWaiting(tx, ch.ID, id); err != nil {
+				return nil, err
+			}
+		}
+		if _, err := tx.Exec(`UPDATE entries SET kind='deleted', failed='' WHERE chat=? AND id=?`, ch.ID, id); err != nil {
+			return nil, err
+		}
+		if files, err = takeDeleted(tx, ch.ID); err != nil || held {
+			return nil, err
+		}
+		// It may be on its way at this very moment, so the server hears of it
+		// also when nothing here says that it went.
+		return &Body{Kind: "delete"}, nil
+	})
+	c.dropFiles(ch.ID, files)
+	return m, err
+}
+
+// dropWaiting takes a message out of what is waiting to be sent, with the
+// reactions and edits that waited for it.
+func dropWaiting(tx *sql.Tx, chat, id string) error {
+	for _, q := range []string{
+		`DELETE FROM outbox WHERE chat=?1 AND ref IN (SELECT id FROM entries WHERE chat=?1 AND reply_to=?2 AND kind IN ` + silentKinds + `)`,
+		`DELETE FROM entries WHERE chat=?1 AND reply_to=?2 AND kind IN ` + silentKinds + ` AND pos IS NULL`,
+		`DELETE FROM uploads WHERE chat=?1 AND entry=?2`,
+		`DELETE FROM outbox WHERE chat=?1 AND ref=?2 AND op='post'`,
+	} {
+		if _, err := tx.Exec(q, chat, id); err != nil {
+			return err
+		}
+	}
+	touch(tx, chat)
+	return nil
+}
+
+// takeDeleted marks the messages whose writer has deleted them, and forgets
+// what they and their edits said. It returns their files, whose copies here go
+// too. A message the server had already emptied says no more than its seat, so
+// what deleted it says whose it was.
+func takeDeleted(tx *sql.Tx, chat string) (files []Attachment, err error) {
+	if _, err := tx.Exec(`UPDATE entries SET kind='deleted' WHERE chat=?1 AND kind='message' AND id IN (SELECT reply_to FROM entries WHERE chat=?1 AND kind='delete')
+		AND EXISTS (SELECT 1 FROM entries d WHERE d.chat=?1 AND d.kind='delete' AND d.reply_to=entries.id AND d.seat=entries.seat AND d.agent=entries.agent AND d.failed='')`, chat); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(`UPDATE entries SET agent=d.agent FROM entries d WHERE entries.chat=?1 AND entries.kind='deleted' AND entries.agent=''
+		AND d.chat=?1 AND d.kind='delete' AND d.reply_to=entries.id AND d.seat=entries.seat AND d.agent<>''`, chat); err != nil {
+		return nil, err
+	}
+	const says = ` AND (json_extract(body, '$.text') IS NOT NULL OR json_extract(body, '$.attachments') IS NOT NULL OR instr(wire, '"body":')>0)`
+	rows, err := tx.Query(`SELECT id, body, wire FROM entries WHERE chat=?1 AND kind='deleted'`+says+`
+		UNION ALL SELECT id, body, wire FROM entries WHERE chat=?1 AND kind='edit' AND reply_to IN (SELECT id FROM entries m WHERE m.chat=?1 AND m.kind='deleted' AND m.seat=entries.seat AND m.agent=entries.agent)`+says, chat)
+	if err != nil {
+		return nil, err
+	}
+	var all [][3]string
+	for rows.Next() {
+		var x [3]string
+		if err := rows.Scan(&x[0], &x[1], &x[2]); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		all = append(all, x)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	for _, x := range all {
+		var b Body
+		json.Unmarshal([]byte(x[1]), &b)
+		its, _ := b.files()
+		files = append(files, its...)
+		body, _ := json.Marshal(Body{Kind: b.Kind, Agent: b.Agent, ReplyTo: b.ReplyTo, Thread: b.Thread, AlsoToChat: b.AlsoToChat})
+		var e proto.Entry
+		if json.Unmarshal([]byte(x[2]), &e) == nil {
+			e.Body = nil
+			w, _ := json.Marshal(e)
+			x[2] = string(w)
+		}
+		if _, err := tx.Exec(`UPDATE entries SET body=?, wire=? WHERE chat=? AND id=?`, string(body), x[2], chat, x[0]); err != nil {
+			return nil, err
+		}
+	}
+	return files, nil
+}
+
+// deletes are the entries that go from the server when a message does: it and
+// its writer's edits of it.
+func (c *Client) deletes(ch *chatRow, b Body) (ids []string, err error) {
+	ids = []string{b.ReplyTo}
+	err = c.Store.View(func(tx *sql.Tx) error {
+		rows, err := tx.Query(`SELECT id FROM entries WHERE chat=? AND reply_to=? AND kind='edit' AND seat=? AND agent=? AND failed=''`, ch.ID, b.ReplyTo, ch.Seat, b.Agent)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+		}
+		return rows.Err()
+	})
+	return
 }
 
 // editSQL is the entry with a message's latest words, or NULL. Only its writer's

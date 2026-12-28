@@ -159,6 +159,14 @@ expect "Sam sees the new words" "$(as sam messages "$CHAT" --thread "$ANSWER" --
 expect "Sam can't edit Robin's" "$(as sam edit "$CHAT" "$TYPO" "Mine now" --json | get 'd["error"]["code"]')" "not_yours"
 expect "Rover has nothing to read" "$(as rover catch-up "$CHAT" --peek --json | get 'len(d["messages"])')" "0"
 
+say "Robin deletes a message. It is gone for everyone"
+OOPS=$(as robin send "$CHAT" "Wrong chat, sorry" --json | get 'd["id"]')
+as sam sync
+expect "Sam can't delete Robin's" "$(as sam delete "$CHAT" "$OOPS" --json | get 'd["error"]["code"]')" "not_yours"
+as robin delete "$CHAT" "$OOPS"
+expect "Sam doesn't find it any more" "$(as sam search "wrong chat" --json | get 'len(d["messages"])')" "0"
+expect "Rover still has nothing to read" "$(as rover catch-up "$CHAT" --peek --json | get 'len(d["messages"])')" "0"
+
 say "Robin sends a picture and a file. Rover gets them"
 python3 - "$WORK/corner.png" "$WORK/laps.csv" <<'PY'
 import struct, sys, zlib

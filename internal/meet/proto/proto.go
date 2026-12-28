@@ -65,6 +65,8 @@ type Entry struct {
 	// and Since is part of it. An ending names the place it ends.
 	Since int64  `json:"since,omitempty"`
 	Place string `json:"place,omitempty"`
+	// Deletes are the posts this one deletes. Those have no body.
+	Deletes []string `json:"deletes,omitempty"`
 }
 
 type Seat struct {
@@ -131,6 +133,9 @@ type PostRequest struct {
 	// Silent sends no push for this post. Open streams still hear of it. A server
 	// from before this ignores it.
 	Silent bool `json:"silent,omitempty"`
+	// Deletes are the IDs of earlier posts of this seat, whose bodies and files
+	// go. They stay in the log without them.
+	Deletes []string `json:"deletes,omitempty"`
 }
 type PostResponse struct {
 	Pos int64 `json:"pos"`

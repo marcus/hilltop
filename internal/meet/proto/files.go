@@ -87,8 +87,10 @@ type Health struct {
 	// Groups means a chat here can have other chats beside it.
 	Groups int `json:"groups,omitempty"`
 	// Invitations means someone with an account here can be invited by username.
-	Invitations int  `json:"invitations,omitempty"`
-	Email       bool `json:"email,omitempty"`
+	Invitations int `json:"invitations,omitempty"`
+	// Deletes means a post can delete earlier ones.
+	Deletes int  `json:"deletes,omitempty"`
+	Email   bool `json:"email,omitempty"`
 	// Push lists the push environments it can send to: production or sandbox.
 	Push []string `json:"push,omitempty"`
 }

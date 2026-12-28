@@ -439,6 +439,15 @@ files stay as they were. It wakes and notifies nobody, also when the new words
 mention someone. Only whoever wrote a message can edit it, so an agent passes
 --as. Offline or with --local it waits in the profile to be sent.`,
 	},
+	"delete": {
+		help: `Usage: PROG delete CHAT MESSAGE_ID [--as AGENT]
+
+Delete a message you wrote, in the chat or in a thread, sent or not. Its words
+and files go from the server at once and from everyone's Hilltop when it next
+connects. Where someone answered it, "Message deleted" stays above the answers.
+It wakes and notifies nobody. Only whoever wrote a message can delete it, so an
+agent passes --as. Offline or with --local it waits in the profile to be sent.`,
+	},
 	"react": {
 		flags: []string{"remove"},
 		help: `Usage: PROG react CHAT MESSAGE_ID EMOJI [--as NAME] [--remove]

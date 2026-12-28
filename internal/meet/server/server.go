@@ -81,7 +81,7 @@ func (s *Server) now() int64 { return s.Now().UnixMilli() }
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) {
-		h := proto.Health{Hilltop: "meeting-place", Protocol: 1, Accounts: 1, Groups: 1, Invitations: 1, Email: s.Mailer != nil, Push: s.Push.Environments(), Straight: true}
+		h := proto.Health{Hilltop: "meeting-place", Protocol: 1, Accounts: 1, Groups: 1, Invitations: 1, Deletes: 1, Email: s.Mailer != nil, Push: s.Push.Environments(), Straight: true}
 		if s.FilesSpace > 0 {
 			h.Files = FileBytes
 		}

@@ -304,6 +304,7 @@ func (c *Client) dropFiles(chat string, files []Attachment) {
 	for _, a := range files {
 		if dir := c.place(chat, a); dir != "" {
 			os.RemoveAll(dir)
+			os.Remove(filepath.Join(c.fileFolder(chat), ".part-"+a.ref)) // one that was still coming
 		}
 	}
 }
@@ -539,7 +540,7 @@ func (c *Client) health(ctx context.Context, server string) (h proto.Health, err
 	if err := c.call(ctx, "GET", server, "/v1/health", "", nil, &h); err != nil {
 		return proto.Health{}, errOffline
 	}
-	if h.Files > 0 && h.Straight && h.Groups > 0 && h.Invitations > 0 { // otherwise look again next time, as it may be updated
+	if h.Files > 0 && h.Straight && h.Groups > 0 && h.Invitations > 0 && h.Deletes > 0 { // otherwise look again next time, as it may be updated
 		c.mu.Lock()
 		c.takes[server] = h
 		c.mu.Unlock()
@@ -741,16 +742,11 @@ func (c *Client) TakeBack(ctx context.Context, ref, message string) error {
 	}
 	files := c.carried(ch.ID, id)
 	if err := c.Store.Update(func(tx *sql.Tx) error {
-		for _, q := range []string{
-			// Reactions and edits have been waiting for it.
-			`DELETE FROM outbox WHERE chat=? AND ref IN (SELECT id FROM entries WHERE reply_to=? AND kind IN ` + silentKinds + `)`, `DELETE FROM entries WHERE chat=? AND reply_to=? AND kind IN ` + silentKinds + ` AND pos IS NULL`,
-			`DELETE FROM uploads WHERE chat=? AND entry=?`, `DELETE FROM outbox WHERE chat=? AND ref=? AND op='post'`, `DELETE FROM entries WHERE chat=? AND id=? AND pos IS NULL`} {
-			if _, err := tx.Exec(q, ch.ID, id); err != nil {
-				return err
-			}
+		if err := dropWaiting(tx, ch.ID, id); err != nil {
+			return err
 		}
-		touch(tx, ch.ID)
-		return nil
+		_, err := tx.Exec(`DELETE FROM entries WHERE chat=? AND id=? AND pos IS NULL`, ch.ID, id)
+		return err
 	}); err != nil {
 		return err
 	}

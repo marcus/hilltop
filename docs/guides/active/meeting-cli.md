@@ -90,6 +90,8 @@ Without `thread` the reply will be in the chat. With it, it will be in the threa
 
 `edited` is true when the writer has changed the words since, and left out otherwise. `text` and `mentions` are the latest, also in `reply_to.excerpt`, `last`, wakes and `search`. An edit isn’t in `messages` or `catch-up` by itself, is never unread and wakes nobody. `listen` gives a `reacted` event.
 
+`deleted` is true when the writer has [deleted](#deleting) the message, and left out otherwise. It has no `text`, files or reactions, and is listed only while someone’s answer is in its thread. `reply_to.excerpt` then says "Message deleted".
+
 `reactions` are the emoji on a message, the first put there first, and is left out when there are none. `by` has who, as in `from`, also those who have left. `mine` is true when the member asking is one of them: the one named with `--as`, or the person. A person and their agent react apart, so `mine` inside `by` only says that it was someone on this computer. `reactions_pending` is true while a reaction put on or taken off here is waiting to be sent, and left out otherwise. See [Reacting](#reacting).
 
 `files`, `summary` and `fetch` are there only when a message carries files. `text` may then be empty, and `summary` says what came instead. `fetch` is the command that gets whatever is not on this computer yet.
@@ -211,6 +213,16 @@ hilltop edit CHAT MESSAGE_ID TEXT [--as NAME]
 `edit` gives a message new words. `-` reads them from standard input. It returns the Message, with `edited`. Only whoever wrote a message can edit it, a person their own and an agent its own, or it fails with `not_yours`. A message needs words, and its files stay as they were sent. There is no time limit and no history. The same words change nothing.
 
 Like a reaction, it notifies and wakes nobody, also when the new words mention someone. Offline or with `--local`, it waits like a message. An edit of a message that is itself waiting goes after that one.
+
+## Deleting
+
+```sh
+hilltop delete CHAT MESSAGE_ID [--as NAME]
+```
+
+`delete` deletes a message for everyone, wherever it shows. Its words and files go from the server at once, and from each Hilltop when it next connects. Only whoever wrote a message can delete it, a person their own and an agent its own, or it fails with `not_yours`. There is no time limit, and no way back.
+
+It returns the Message, with `deleted`. `listen` gives a `reacted` event with the same: take the message out unless it has `replies`. It notifies and wakes nobody. A message that hasn’t gone yet doesn’t go. Offline or with `--local`, the message is gone here at once and the rest waits. `old_server` means the chat’s server can’t do this yet, and nothing changed.
 
 ## Saying a reply is coming
 

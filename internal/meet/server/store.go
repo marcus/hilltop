@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -113,6 +114,10 @@ func Open(dir string) (*DB, error) {
 		return nil, fmt.Errorf("cannot prepare the server database: %w", err)
 	}
 	if err := migrateInvitations(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("cannot prepare the server database: %w", err)
+	}
+	if err := migrateDeletes(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("cannot prepare the server database: %w", err)
 	}
@@ -549,16 +554,18 @@ func (d *DB) join(id string, r proto.JoinRequest, bearer string, now int64) (res
 	return
 }
 
-const entryCols = `pos,id,kind,seat,by,at,body,sig,since,place`
+const entryCols = `pos,id,kind,seat,by,at,body,sig,since,place,deletes`
 
 func scanEntries(rows *sql.Rows) (out []proto.Entry, size int, err error) {
 	defer rows.Close()
 	for rows.Next() {
 		var e proto.Entry
 		var body []byte
-		if err := rows.Scan(&e.Pos, &e.ID, &e.Kind, &e.Seat, &e.By, &e.At, &body, &e.Sig, &e.Since, &e.Place); err != nil {
+		var deletes string
+		if err := rows.Scan(&e.Pos, &e.ID, &e.Kind, &e.Seat, &e.By, &e.At, &body, &e.Sig, &e.Since, &e.Place, &deletes); err != nil {
 			return nil, 0, err
 		}
+		e.Deletes = strings.Fields(deletes)
 		if len(body) > 0 {
 			e.Body = new(proto.Sealed)
 			if json.Unmarshal(body, e.Body) != nil {
@@ -600,9 +607,10 @@ func (d *DB) Log(chat, cred string, after int64) (r proto.LogResponse, err error
 }
 
 func (d *DB) Post(chat, cred string, r proto.PostRequest, now int64) (pos int64, c Change, err error) {
-	if !proto.ValidID(r.ID, 16) || !validSealed(r.Body, EntryBytes) {
+	if !proto.ValidID(r.ID, 16) || !validSealed(r.Body, EntryBytes) || !validDeletes(r.Deletes) {
 		return 0, c, refuse(proto.ErrBadRequest)
 	}
+	var gone []fileRef
 	err = d.tx(func(tx *sql.Tx) error {
 		s, err := member(tx, chat, cred)
 		if err != nil {
@@ -624,12 +632,20 @@ func (d *DB) Post(chat, cred string, r proto.PostRequest, now int64) (pos int64,
 			return refuse(proto.ErrConflict)
 		}
 		var used int64
-		if tx.QueryRow(`SELECT bytes FROM chats WHERE id=?`, chat).Scan(&used); used+int64(len(r.Body.C)) > ChatBytes {
+		if tx.QueryRow(`SELECT bytes FROM chats WHERE id=?`, chat).Scan(&used); used+int64(len(r.Body.C)) > ChatBytes && len(r.Deletes) == 0 {
 			return refuse(proto.ErrFull)
+		}
+		if deletedAlready(tx, chat, s.id, r.ID) {
+			pos, err = appendLog(tx, chat, proto.Entry{ID: r.ID, Kind: proto.Post, Seat: s.id, At: nextAt(tx, chat, now)}, false)
+			c = heads(tx, chat)
+			return err
 		}
 		pos, err = appendLog(tx, chat, proto.Entry{ID: r.ID, Kind: proto.Post, Seat: s.id, At: nextAt(tx, chat, now), Body: &r.Body}, false)
 		if err == nil {
 			err = attach(tx, chat, s.id, pos, now, r.Files)
+		}
+		if err == nil && len(r.Deletes) > 0 {
+			gone, err = deletePosts(tx, chat, s.id, r.ID, r.Deletes)
 		}
 		c = heads(tx, chat)
 		if err == nil && !r.Silent {
@@ -637,6 +653,7 @@ func (d *DB) Post(chat, cred string, r proto.PostRequest, now int64) (pos int64,
 		}
 		return err
 	})
+	d.dropBlobs(gone, err)
 	return
 }
 
@@ -935,7 +952,11 @@ func (d *DB) ended(c Change, err error) {
 // not have removed before. A removal also ends whoever that seat let in since
 // the restore. A join cannot be proved again and is skipped. In a chat beside
 // others a place can be, so it comes back.
+//
+// A post that was deleted has no words to sign. It comes back empty, to keep its
+// place, and whatever deleted it deletes it again.
 func (d *DB) Replay(chat, cred string, r proto.ReplayRequest, now int64) (c Change, err error) {
+	var gone []fileRef
 	err = d.tx(func(tx *sql.Tx) error {
 		_, prev := epochs(tx)
 		x := inGroup(tx, chat)
@@ -991,18 +1012,28 @@ func (d *DB) Replay(chat, cred string, r proto.ReplayRequest, now int64) (c Chan
 			var ch Change
 			switch {
 			case e.Kind == proto.Post:
-				if e.Body == nil || !validSealed(*e.Body, EntryBytes) || !proto.Signed(*e.Body, proto.ForEntry, chat, e.Seat, e.ID) {
+				if e.Body != nil && (!validSealed(*e.Body, EntryBytes) || !proto.Signed(*e.Body, proto.ForEntry, chat, e.Seat, e.ID)) || endings[e.ID] {
 					continue
 				}
-				if endings[e.ID] || taken(tx, chat, e.ID) {
-					continue
+				if !taken(tx, chat, e.ID) {
+					body := e.Body
+					if body != nil && deletedAlready(tx, chat, e.Seat, e.ID) {
+						body = nil
+					}
+					var used int64
+					if tx.QueryRow(`SELECT bytes FROM chats WHERE id=?`, chat).Scan(&used); body != nil && used+int64(len(body.C)) > ChatBytes {
+						return refuse(proto.ErrFull)
+					}
+					if _, err := appendLog(tx, chat, proto.Entry{ID: e.ID, Kind: proto.Post, Seat: e.Seat, At: at, Body: body}, false); err != nil {
+						return err
+					}
 				}
-				var used int64
-				if tx.QueryRow(`SELECT bytes FROM chats WHERE id=?`, chat).Scan(&used); used+int64(len(e.Body.C)) > ChatBytes {
-					return refuse(proto.ErrFull)
-				}
-				if _, err := appendLog(tx, chat, proto.Entry{ID: e.ID, Kind: proto.Post, Seat: e.Seat, At: at, Body: e.Body}, false); err != nil {
-					return err
+				if e.Body != nil && len(e.Deletes) > 0 && validDeletes(e.Deletes) {
+					files, err := deletePosts(tx, chat, e.Seat, e.ID, e.Deletes)
+					if err != nil {
+						return err
+					}
+					gone = append(gone, files...)
 				}
 			case x.group != "" && e.Kind == proto.Joined:
 				if err := letIn(e); err != nil {
@@ -1063,6 +1094,7 @@ func (d *DB) Replay(chat, cred string, r proto.ReplayRequest, now int64) (c Chan
 		return nil
 	})
 	d.ended(c, err)
+	d.dropBlobs(gone, err)
 	return
 }
 
