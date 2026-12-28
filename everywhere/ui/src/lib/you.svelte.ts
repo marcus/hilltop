@@ -2,6 +2,7 @@ import { inOrder, nameOf, pairingIn, type Account, type Asking, type Device, typ
 import * as hilltop from './hilltop'
 import { linkIn } from './chats'
 import { info } from './info.svelte'
+import { Revision } from './live'
 import { people } from './people.svelte'
 import { store } from './store.svelte'
 
@@ -51,14 +52,17 @@ class You {
   #stop?: () => void
   /** You signed out or deleted the account here yourself, or are about to. */
   #left = false
+  #accountRev = new Revision()
+  #devicesRev = new Revision()
 
   async begin() {
     hilltop.onHeard(e => {
       if (e.type === 'ready' || e.type === 'vault_changed') void this.refresh()
       // The server says so too when you sign out yourself.
       else if (e.type === 'device_removed') { if (!this.#left) void this.#gone(wasRemoved) }
-      else if (e.type === 'devices_changed') void this.#devicesChanged()
+      else if (e.type === 'devices_changed') { void this.#devicesChanged(); void store.refreshAgents() }
       else if (e.type === 'account' && e.account) {
+        this.#accountRev.touch()
         this.account = e.account
         if (e.account.signed_in) void store.refreshInvitations(); else store.forgetInvitations()
       }
@@ -114,19 +118,26 @@ class You {
   // MARK: Your account
 
   async refresh() {
-    try { this.account = await hilltop.run<Account>(['account']) } catch { return }
+    const at = this.#accountRev.start()
+    let acc: Account
+    try { acc = await hilltop.run<Account>(['account']) } catch { return }
+    if (!this.#accountRev.isFresh(at)) return
+    this.account = acc
     if (this.signedIn) await Promise.all([this.refreshDevices(), this.refreshEmail(), store.refreshInvitations()]); else this.#forget()
   }
-  #forget() { this.account = { signed_in: false }; this.devices = []; this.loaded = false; this.email = undefined; this.notice = ''; this.pairing = undefined; this.asking = undefined; store.forgetInvitations() }
+  #forget() { this.#accountRev.touch(); this.#devicesRev.touch(); this.account = { signed_in: false }; this.devices = []; this.loaded = false; this.email = undefined; this.notice = ''; this.pairing = undefined; this.asking = undefined; store.forgetInvitations() }
   /** Also answers the question about it. */
   async setOpenToInvitations(on: boolean) {
     const was = this.account
+    this.#accountRev.touch()
+    const at = this.#accountRev.start()
     this.account = { ...this.account, open_to_invitations: on, ask_invitations: undefined }
     this.problem = ''
     try {
-      this.account = await hilltop.run<Account>(['account', 'invitations', on ? 'on' : 'off'])
+      const next = await hilltop.run<Account>(['account', 'invitations', on ? 'on' : 'off'])
+      if (this.#accountRev.isFresh(at)) this.account = next
     } catch (e) {
-      this.account = was
+      if (this.#accountRev.isFresh(at)) this.account = was
       this.problem = hilltop.problemOf(e).message
     }
   }
@@ -137,9 +148,11 @@ class You {
   }
 
   async refreshDevices() {
+    this.#devicesRev.touch()
+    const at = this.#devicesRev.start()
     try {
       const list = await hilltop.run<{ devices: Device[] }>(['devices'])
-      if (!this.signedIn) return
+      if (!this.signedIn || !this.#devicesRev.isFresh(at)) return
       this.now = Date.now(); this.devices = inOrder(list.devices); this.loaded = true
     } catch (e) { if (hilltop.problemOf(e).code === 'device_removed') await this.#gone(wasRemoved) }
   }
@@ -159,6 +172,7 @@ class You {
   }
   #device() { return { device_name: this.here.name, device_kind: this.here.kind } }
   async #signedIn(account: Account) {
+    this.#accountRev.touch(); this.#devicesRev.touch()
     this.account = account; this.#left = false; this.removed = ''; store.arriving = undefined
     await store.load()
     void this.refreshDevices(); void this.refreshEmail(); void store.refreshInvitations()

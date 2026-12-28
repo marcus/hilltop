@@ -34,7 +34,6 @@ export const peopleFirst = (members: Member[]) => [
   ...members.filter(m => m.kind === 'person'),
   ...members.filter(m => m.kind === 'agent'),
 ]
-export const groupOthers = (g: ChatGroup) => peopleFirst(g.members.filter(m => !isMe(m)))
 
 /** The person an agent belongs to. One on its own computer has its own seat and only names them. */
 export function humanOf(all: Member[], agent: Member): Member | undefined {
@@ -81,10 +80,12 @@ export function orderedGroups(groups: ChatGroup[]): ChatGroup[] {
   return [...groups.filter(g => g.pinned_at).sort(by), ...groups.filter(g => !g.pinned_at)]
 }
 
-/** General, then named chats alphabetically, then direct chats alphabetically. One you look inside is among them. */
+/** General, then named chats alphabetically, then direct chats alphabetically. One you look inside wins over a left copy. */
 export function chatsInGroup(chats: Chat[], group: ChatGroup, looking?: Chat): Chat[] {
   const rank = (c: Chat) => c.id === group.general ? 0 : c.direct ? 2 : 1
-  const all = looking && !chats.some(c => c.id === looking.id) ? [...chats, looking] : chats
+  const all = looking && !chats.some(c => c.id === looking.id && isActive(c))
+    ? [...chats.filter(c => c.id !== looking.id), looking]
+    : chats
   return all.filter(c => c.group === group.id).sort((a, b) =>
     rank(a) - rank(b) || a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' }) || (a.id < b.id ? -1 : 1),
   )

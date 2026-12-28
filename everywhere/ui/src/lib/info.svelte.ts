@@ -2,6 +2,7 @@ import { SvelteMap } from 'svelte/reactivity'
 import { isActive, isUnread } from './chats'
 import { canAddChat, chatsInGroup, isGeneral, isOpenChat } from './groups'
 import * as hilltop from './hilltop'
+import { Revision } from './live'
 import { people } from './people.svelte'
 import { store, type Item } from './store.svelte'
 import type { Attention, Chat, ChatGroup, Member, Open } from './types'
@@ -18,6 +19,8 @@ class Info {
   /** The invitations still open in each chat or group, and what you're told about. */
   links = new SvelteMap<string, Open[]>()
   attention = new SvelteMap<string, Attention>()
+  #linksRev = new Map<string, Revision>()
+  #rev(id: string) { let r = this.#linksRev.get(id); if (!r) this.#linksRev.set(id, r = new Revision()); return r }
 
   open(byKeyboard = false) { store.closeThread(); this.#open = true; this.showsGroup = false; this.asked = byKeyboard }
   openGroup(groupId: string, byKeyboard = false) {
@@ -42,12 +45,16 @@ class Info {
     ])
   }
   async refreshLinks(id: string) {
-    await hilltop.run<Open[] | null>(['links', id, '--local']).then(all => this.links.set(id, (all ?? []).filter(l => l.state === 'open'))).catch(() => {})
+    const rev = this.#rev(id); rev.touch(); const at = rev.start()
+    await hilltop.run<Open[] | null>(['links', id, '--local']).then(all => {
+      if (rev.isFresh(at)) this.links.set(id, (all ?? []).filter(l => l.state === 'open'))
+    }).catch(() => {})
   }
   async attend(id: string, ...change: string[]) {
     try { this.attention.set(id, await hilltop.run<Attention>(['wake', id, ...change])) } catch (e) { if (change.length) store.problem = hilltop.problemOf(e).message }
   }
   async revoke(id: string, link: Open) {
+    this.#rev(id).touch()
     try { await hilltop.run(['revoke', id, link.id]) } catch (e) { store.problem = hilltop.problemOf(e).message }
     await this.refreshLinks(id)
   }

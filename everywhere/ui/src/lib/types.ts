@@ -116,7 +116,7 @@ export type Sound = 'system' | 'chirp' | 'marimba' | 'glass' | 'pebble' | 'bell'
 /** Drafts are by place, which is a chat or a thread in it. */
 export interface Kept {
   selection?: string; drafts: Record<string, string>; named?: Record<string, string>; editing?: Record<string, string>; editDrafts?: Record<string, string>; files?: Record<string, WaitingFile[]>; lists?: Record<string, number>; threads?: Record<string, string>; also?: string[]; name: string; newTitle?: string; icon?: string; step: number
-  collapsed?: boolean; folded?: string[]; newChats?: Record<string, NewChatDraft>; lastGroup?: string; names?: Record<string, string>
+  collapsed?: boolean; folded?: string[]; newChats?: Record<string, NewChatDraft>; lastGroup?: string; names?: Record<string, string>; openPlaces?: Record<string, string>
   appearance?: Appearance; sound?: Sound
   /** The last emoji chosen from all of them, the color of skin, and how wide a thread is. */
   emoji?: string[]; tone?: number; threadWidth?: number

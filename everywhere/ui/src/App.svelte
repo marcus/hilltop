@@ -6,6 +6,7 @@
   import { search } from './lib/found.svelte'
   import { sidebarLines } from './lib/groups'
   import { info } from './lib/info.svelte'
+  import { allowsKeyBehindModal } from './lib/live'
   import { wear } from './lib/look'
   import { files } from './lib/files.svelte'
   import { closeWindow } from './lib/hilltop'
@@ -46,8 +47,9 @@
 
   // Nobody here yet: the way in is the whole window. A new chat beside others leaves the list where it is.
   const isNew = $derived(store.phase === 'ready' && !store.chats.length)
-  const modal = $derived(!!store.startingIn || !!store.browsingIn || !!store.leavingGroup)
+  const modal = $derived(store.hasModal)
   const away = $derived(!!store.joining || isNew || store.starting || modal)
+  $effect(() => { if (!modal && !store.helping) store.looked() })
   $effect(() => people.giveIcons(store.chats))
   // The message box has the keyboard whenever a chat is there to write in.
   // Only going somewhere moves it, not what arrives there.
@@ -74,6 +76,10 @@
       // Nothing behind it hears a key.
       if (!e.ctrlKey || !'qw+=-0'.includes(e.key)) return
     } else if (you.open && you.key(e)) return
+    else if (modal) {
+      if (e.key === 'Escape') { e.preventDefault(); store.closeModal(); return }
+      if (!allowsKeyBehindModal(e.key, e.ctrlKey && !e.altKey && !e.shiftKey)) return
+    }
     const k = e.key, writing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement || (e.target as HTMLElement).isContentEditable
     if (files.viewing || markup.open) return
     if (pointed && !writing && !away && !store.helping && !e.altKey && !e.metaKey && (e.ctrlKey ? k === 'v' : k.length === 1 && !(k === ' ' && e.target instanceof HTMLButtonElement))) { chat?.write(); return }

@@ -78,7 +78,7 @@
   function send() {
     box?.settle()
     const f = field!, r = f.getBoundingClientRect(); sent = true
-    void store.send(thread, { from: f.scrollHeight > f.clientHeight + 1 ? undefined : { x: r.left + 16, y: r.bottom - 6 } })
+    void store.send(thread, { chat: chat.id, from: f.scrollHeight > f.clientHeight + 1 ? undefined : { x: r.left + 16, y: r.bottom - 6 } })
   }
   // What the box says about itself comes back once the words that were there are on their way.
   let sent = $state(false)
