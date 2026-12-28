@@ -1,13 +1,19 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/marcus/hilltop/internal/meet/proto"
 )
 
 // When emit fails (for example, a broken pipe), neither join_wake nor
@@ -278,4 +284,39 @@ func TestJoinedWakeEvaluatesPreExistingMention(t *testing.T) {
 	if len(reasons) != 2 || reasons[0] != "joined" || reasons[1] != "mention" {
 		t.Fatalf("want [joined mention], got %v", reasons)
 	}
+}
+
+// A server can refuse a chat for a moment while the device that starts it is
+// still sending it. Whoever listens then hears of it anyway, and also of what
+// is written there next.
+func TestAChatRefusedForAMomentIsHeard(t *testing.T) {
+	p := newPlace(t)
+	mac := p.person("Sam")
+	p.account(mac, "sam")
+	phone := p.signIn("sam")
+	var refused atomic.Bool
+	mac.HTTP = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		var req proto.StreamRequest
+		if r.URL.Path == "/v1/stream" && !refused.Load() {
+			body, _ := io.ReadAll(r.Body)
+			if json.Unmarshal(body, &req); len(req.Chats) > 0 {
+				refused.Store(true)
+				req.Chats[0].Credential = "too early"
+				body, _ = json.Marshal(req)
+			}
+			r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(body)), int64(len(body))
+		}
+		return http.DefaultTransport.RoundTrip(r)
+	})}
+	p.watch(mac)
+	chat := must(phone.Start(ctx, "Maps", "", "", "")).ID
+	eventually(t, "the refused chat is there", func() bool {
+		ch, err := mac.Store.Chat(chat)
+		return err == nil && ch.Cursor > 0 && refused.Load()
+	})
+	id := must(phone.Send(ctx, chat, "", "hello", "")).ID
+	eventually(t, "what is written next comes", func() bool {
+		_, err := mac.wholeMessage(chat, "", id)
+		return err == nil
+	})
 }

@@ -8,6 +8,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - **Your computer or phone makes the preview, once,** and sends it sealed with the message. The site sees your network address when it’s made. Nobody who reads the message asks the site anything until they open the link or press play. Links to a Hilltop chat, links with a password in them and pages on your own network are never looked at.
 - **Previews for agents.** `hilltop send` makes them too, and agents read the title and description of what others link to. `hilltop preview` shows one before you send, and `send --no-preview` leaves it out.
 - A deleted message now leaves an iPhone’s lock screen on its own, without waiting for Hilltop to be opened, when Apple delivers the background update.
+- The first message in a chat you just started on one device now always reaches your other devices and agents right away. Now and then it waited there until something else happened.
 
 ## 0.17.0 · December 28, 2026
 

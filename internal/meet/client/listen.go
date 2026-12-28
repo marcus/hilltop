@@ -370,6 +370,10 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		pause time.Duration
 	}
 	retry := map[string]again{}
+	// Chats a stream was refused although they are still there, as one can be
+	// for a moment after another device starts it. The stream says nothing
+	// more about them, so it is opened again, with a growing pause.
+	unheard := map[string]again{}
 	var rotRetry, inviteRetry again
 	// Where phones are told, and what the person has read for their other
 	// devices, go out beside everything else.
@@ -429,6 +433,7 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		clear(sending)
 		clear(resend)
 		clear(retry)
+		clear(unheard)
 		clear(emitted)
 		clear(groups)
 		invited = toldInvitations{}
@@ -647,6 +652,12 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 						break
 					}
 				}
+				if ch.Gone == "" {
+					delete(unheard, ch.Chat)
+				} else if local, err = c.Store.Chat(ch.Chat); err == nil && (local.State == Active || local.State == Leaving) {
+					pause := min(max(unheard[ch.Chat].pause*2, time.Second), 5*time.Minute)
+					unheard[ch.Chat] = again{time.Now().Add(pause), pause}
+				}
 			}
 		case u := <-uploads:
 			if u.progress != nil {
@@ -698,6 +709,19 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 							return err
 						}
 						break
+					}
+					worked = true
+				}
+			}
+			for id, r := range unheard {
+				ch, err := c.Store.Chat(id)
+				if err != nil || (ch.State != Active && ch.State != Leaving) {
+					delete(unheard, id)
+				} else if !r.at.IsZero() && !time.Now().Before(r.at) {
+					unheard[id] = again{pause: r.pause} // until the stream answers
+					if s := streams[ch.Server]; s != nil {
+						s.cancel()
+						delete(streams, ch.Server)
 					}
 					worked = true
 				}
