@@ -105,6 +105,17 @@ import Testing
         #expect(store.messages["kart"] == before && store.problem == "You’re not connected.")
     }
 
+    @Test func aNameThatIsThereIsNotBeingTyped() {
+        func typed(_ words: String) -> String? {
+            let place = (words as NSString).range(of: "|").location, s = words.replacingOccurrences(of: "|", with: "") as NSString
+            return Mention.range(in: s, before: place).map(s.substring)
+        }
+        #expect(typed("@|") == "@" && typed("ask @Ju|") == "@Ju" && typed("@| look") == "@" && typed("(@Ju|)") == "@Ju")
+        // A reply to an agent begins with its name, and a tap can put you anywhere in it.
+        #expect(typed("@|Juniper ") == nil && typed("@Jun|iper ") == nil)
+        #expect(typed("sam@ex|") == nil && typed("@Ju\n|") == nil && typed("|@Ju") == nil)
+    }
+
     @Test func anAgentWhoseIDChangedStillComes() async throws {
         let source = Sample.groups(), store = await loaded(source)
         await source.own([MyAgent(id: "old", name: "Pip"), MyAgent(id: "b", name: "Marlow")]); await store.refreshAgents()

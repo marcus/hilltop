@@ -81,6 +81,15 @@ struct Mention: Identifiable, Equatable {
     var id: Member.ID { member.id }
     var label: String { adds ? "Add \(member.name)" : member.name }
     var spoken: String { adds ? "Add \(member.label) and mention it" : "Mention \(member.label)" }
+
+    /// The range of an unfinished @name that ends at this place. In front of a letter there is a name already, such as the one a reply begins with.
+    static func range(in s: NSString, before place: Int) -> NSRange? {
+        func isLetter(_ i: Int) -> Bool { UnicodeScalar(s.character(at: i)).map(CharacterSet.alphanumerics.contains) == true }
+        let at = s.range(of: "@", options: .backwards, range: NSRange(location: 0, length: place)).location
+        guard at != NSNotFound, place - at <= 40, at == 0 || !isLetter(at - 1), place == s.length || !isLetter(place) else { return nil }
+        let typed = NSRange(location: at, length: place - at)
+        return s.substring(with: typed).contains("\n") ? nil : typed
+    }
 }
 
 extension ChatStore {

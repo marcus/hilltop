@@ -321,8 +321,10 @@ import XCTest
         let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
         photos.launch()
         let photo = photos.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo, July 04'")).firstMatch, button = photos.buttons["Share"].firstMatch
-        // Photos opens where it was left, and that can be this photo.
+        // Photos opens where it was left, and that can be this photo, or Collections.
+        let library = photos.buttons["Library"].firstMatch
         for _ in 0..<2 where !button.waitForExistence(timeout: 3) {
+            if library.exists, !library.isSelected { library.tap() }
             appears(photo, "the photo"); photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             // The first time, a page about what's new covers everything. A test can't see its button.
             if !button.waitForExistence(timeout: 5) { photos.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.925)).tap() }

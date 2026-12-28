@@ -107,13 +107,9 @@ struct GrowingText: UIViewRepresentable {
         }
         /// The range of an unfinished @name ending at the insertion point.
         private func range(_ view: WritingView) -> NSRange? {
-            let at = view.selectedRange, s = view.text as NSString
+            let at = view.selectedRange
             guard at.length == 0, !view.isComposing, view.isFirstResponder, !view.written.isInCode else { return nil }
-            let found = s.range(of: "@", options: .backwards, range: NSRange(location: 0, length: at.location))
-            guard found.location != NSNotFound, at.location - found.location <= 40 else { return nil }
-            if found.location > 0, let before = UnicodeScalar(s.character(at: found.location - 1)), CharacterSet.alphanumerics.contains(before) { return nil }
-            let typed = NSRange(location: found.location, length: at.location - found.location)
-            return s.substring(with: typed).contains("\n") ? nil : typed
+            return Mention.range(in: view.text as NSString, before: at.location)
         }
         func complete(_ name: String, in view: WritingView) {
             parent.completion = nil

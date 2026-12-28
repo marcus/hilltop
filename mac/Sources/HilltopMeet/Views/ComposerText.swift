@@ -181,13 +181,9 @@ struct ComposerText: NSViewRepresentable {
 
         /// The range of an unfinished @name ending at the insertion point.
         private func mentionRange(_ view: NSTextView) -> NSRange? {
-            let sel = view.selectedRange(), s = view.string as NSString
+            let sel = view.selectedRange()
             guard sel.length == 0, !view.hasMarkedText(), (view as? RichTextView)?.isInCode != true else { return nil }
-            let at = s.range(of: "@", options: .backwards, range: NSRange(location: 0, length: sel.location))
-            guard at.location != NSNotFound, sel.location - at.location <= 40 else { return nil }
-            if at.location > 0, let before = UnicodeScalar(s.character(at: at.location - 1)), CharacterSet.alphanumerics.contains(before) { return nil }
-            let typed = s.substring(with: NSRange(location: at.location + 1, length: sel.location - at.location - 1))
-            return typed.contains("\n") ? nil : NSRange(location: at.location, length: sel.location - at.location)
+            return Mention.range(in: view.string as NSString, before: sel.location)
         }
         func look(_ view: NSTextView) {
             let found = mentionRange(view).map { String((view.string as NSString).substring(with: $0).dropFirst()) }
