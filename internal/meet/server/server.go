@@ -788,6 +788,12 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		ready.Chats = append(ready.Chats, proto.ChatChange{Chat: c.Chat, Head: ch.Head, Rev: ch.Rev, Chats: ch.Chats[seat]})
+		// Whoever has the file may have connected just after it was asked for.
+		if asks := s.untaken(c.Chat); len(asks) > 0 {
+			s.hub.mu.Lock()
+			s.hub.push(l, proto.StreamEvent{Asks: asks})
+			s.hub.mu.Unlock()
+		}
 	}
 
 	w.Header().Set("Content-Type", "application/x-ndjson")
