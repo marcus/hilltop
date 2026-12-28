@@ -19,5 +19,6 @@
   img { width: 16px; height: 16px; margin-right: -3px; }
   b { flex: none; margin-left: 3px; font-weight: 600; color: var(--accent); } span { color: var(--secondary); }
   time { flex: none; font-size: var(--t-detail); color: var(--secondary); }
+  :global(.phone) button { height: 48px; gap: 8px; } :global(.phone) img { width: 20px; height: 20px; }
   i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 </style>

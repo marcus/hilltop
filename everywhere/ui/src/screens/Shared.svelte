@@ -71,4 +71,7 @@
   .icon { width: 22px; flex: none; display: grid; place-items: center; color: var(--accent); } .about { flex: 1; min-width: 0; display: grid; gap: 2px; }
   b { font-size: var(--t-control); font-weight: 500; } .cut { display: flex; min-width: 0; white-space: pre; } small { font-size: var(--t-second); color: var(--secondary); }
   .two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  /* All of Chat Info scrolls as one page. */
+  :global(.phone) .shared { flex: none; } :global(.phone) .list { overflow: visible; mask-image: none; padding: 12px var(--side); } :global(.phone) .pictures { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
+  :global(.phone) .kinds { margin: 8px var(--side) 0; padding: 3px; border-radius: var(--pill); } :global(.phone) .kinds button { min-height: 44px; border-radius: var(--pill); } :global(.phone) .item { min-height: 60px; gap: 14px; }
 </style>

@@ -1,11 +1,12 @@
 <script lang="ts">
   import { clock, isMe, ownership, threadOf } from '../lib/chats'
   import { keepSelected, pressed } from '../lib/clipboard'
-  import { showChoices } from '../lib/choices'
+  import { answerTo, showChoices } from '../lib/choices'
   import { canMentionEveryone } from '../lib/groups'
   import { faceOf, idOf, picture } from '../lib/icons'
   import { blocks, mostCells, mostPieces } from '../lib/markdown'
   import { files } from '../lib/files.svelte'
+  import { phone } from '../lib/phone'
   import { reactions } from '../lib/reactions.svelte'
   import { store, type Landing } from '../lib/store.svelte'
   import type { Chat, Message } from '../lib/types'
@@ -40,6 +41,8 @@
     const m = r.seat ? chat.members.find(m => idOf(m) === r.seat + '/' + (r.agent ?? '')) : chat.members.find(m => m.label === r.from)
     return m ? isMe(m) ? 'You' : m.name : r.from
   })
+  /** On a phone a message is pressed to read its thread. What can be pressed in it goes first. */
+  function read(e: MouseEvent) { if (phone && !editing && !(e.target as Element).closest('a, button, .edit') && answerTo(chat, message, thread)) store.openThread(threadOf(message)) }
   // The pointer is on it, or the keyboard is.
   let over = $state(false), on = $state(false)
 
@@ -55,8 +58,8 @@
   })
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<article class={[comes, { continues }]} data-id={message.id} tabindex="-1" onmousedown={pressed} oncontextmenu={e => { e.preventDefault(); keepSelected(); showChoices({ chat, message, thread, on: e.target as Element }, e.clientX, e.clientY) }} onpointerenter={() => (over = true)} onpointerleave={() => (over = false)} onfocusin={() => (on = true)} onfocusout={() => (on = false)} aria-label="{mine ? 'You' : message.from?.label ?? 'Former member'}, {clock(message.at)}{message.edited ? ', Edited' : ''}{unseen ? `, ${unseen}` : ''}">
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
+<article class={[comes, { continues }]} data-id={message.id} tabindex="-1" onmousedown={pressed} onclick={read} oncontextmenu={e => { e.preventDefault(); keepSelected(); showChoices({ chat, message, thread, on: e.target as Element }, e.clientX, e.clientY) }} onpointerenter={() => (over = true)} onpointerleave={() => (over = false)} onfocusin={() => (on = true)} onfocusout={() => (on = false)} aria-label="{mine ? 'You' : message.from?.label ?? 'Former member'}, {clock(message.at)}{message.edited ? ', Edited' : ''}{unseen ? `, ${unseen}` : ''}">
   {#if landed}{#key landed}<Landed {landed} />{/key}{/if}
   {#if !continues}<img class="face" src={picture(face.icon, face.kind)} alt="" decoding="sync" />{/if}
   <div class="body">
@@ -100,7 +103,7 @@
     <Reactions {chat} {message} {thread} />
     {#if !thread && (message.replies?.count || message.replies?.failed)}<Summary {chat} replies={message.replies} open={() => store.openThread(threadOf(message))} />{/if}
   </div>
-  {#if !editing && !message.deleted && (over || on || reactions.isFor(message, thread))}<Beside {chat} {message} {thread} />{/if}
+  {#if !phone && !editing && !message.deleted && (over || on || reactions.isFor(message, thread))}<Beside {chat} {message} {thread} />{/if}
 </article>
 
 <style>
@@ -139,6 +142,19 @@
   .dots .body > :global(:not(header, .was)) { animation: appear 0.16s ease-out 0.08s backwards; }
   /* The dots come to rest on the line, and then the words are there. */
   .was { position: absolute; top: calc(2px + 1.45em + 2px); opacity: 0; animation: rest 0.16s ease-out; } .continues .was { top: 2px; }
+  /* A phone. Holding brings the menu, so no word is ever selected by it. */
+  :global(.phone) {
+    article { user-select: none; -webkit-user-select: none; margin-top: 14px; } article.continues { margin-top: 2px; }
+    article:focus:not(:focus-visible)::before { display: none; }
+    article:active:not(:has(:is(button, a, .edit):active)) { opacity: 0.72; transition: opacity 0.12s ease-out 0.08s; }
+    .table { touch-action: pan-x pan-y; } .quote { max-width: 100%; min-height: 32px; margin: -6px 0; }
+    .failed button, .all { min-height: 48px; margin: -8px 0; padding: 0 4px; }
+  }
+  /* With very large words they get the whole width, and the icon stands beside the name. */
+  :global(.phone.large) {
+    article { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 7px var(--gutter); } article.continues { padding-left: 0; }
+    .body { display: contents; } .body > :global(*) { grid-column: 1 / -1; } .body > header { grid-column: 2; margin: 0; } .was { top: calc(100% - 1.45em); } .face { margin: 0; }
+  }
   @keyframes appear { from { opacity: 0; } }
   @keyframes rest { from { opacity: 0.7; transform: translateY(-5px); } }
 </style>

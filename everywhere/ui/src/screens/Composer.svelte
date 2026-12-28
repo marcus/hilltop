@@ -8,6 +8,7 @@
   import { faceOf, picture } from '../lib/icons'
   import { files } from '../lib/files.svelte'
   import { markup } from '../lib/markup.svelte'
+  import { phone } from '../lib/phone'
   import { stays } from '../lib/press'
   import { store } from '../lib/store.svelte'
   import type { Chat } from '../lib/types'
@@ -24,6 +25,8 @@
   const place = $derived(placeOf(chat.id, thread)), says = $derived(thread ? 'Reply' : 'Message'), problem = $derived(store.problemIn(thread))
   const text = $derived(store.drafts[place] ?? '')
   export const focus = () => box?.focus()
+  /** Back to the words, after a press of something around them. On a phone they still have the keyboard if they had it, and nothing else brings it up. */
+  const back = () => { if (!phone) focus() }
 
   // The box has the words, and the draft follows. Only someone else's change to the draft goes the other way.
   let field = $state<HTMLElement>(), box = $state.raw<Box>()
@@ -31,13 +34,14 @@
   let shown = '', at = ''
   $effect(() => {
     const made = new Box(field!, changed => {
-      if (changed) store.write(at, shown = made.w.markdown)
-      const now = made.w.formats
+      if (changed) store.write(at, shown = made.now.markdown)
+      const now = made.now.formats
       if (now.size !== on.size || [...now].some(f => !on.has(f))) on = now
-      bare = !made.composing && !made.w.length && made.w.lines[0]!.block.kind === 'text'
-      const name = made.composing ? undefined : made.w.mention?.name
+      const follows = phone || !made.composing
+      bare = follows && !made.now.length && made.now.lines[0]!.block.kind === 'text'
+      const name = follows ? made.now.mention?.name : undefined
       if (name !== typed) { typed = name; choice = 0; if (name === undefined) refused = undefined }
-    })
+    }, phone)
     box = made
     return made.listen()
   })
@@ -59,12 +63,13 @@
   function finish(item: MentionChoice) {
     box?.do(w => { const m = w.mention; if (m) w.insert(`@${item.name} `, m.from, w.to) })
     if (item.adds && item.member) store.addNamed(item.member, thread)
-    focus()
+    back()
   }
 
   // The words a link is for stay marked while its address is typed.
   let linking = $state.raw<{ address: string; exists: boolean; near: DOMRect }>()
   function link() {
+    if (phone) box?.finish()
     if (!box || box.composing) return
     box.settle()
     const { from, to } = box.w.linkTarget, here = box.w.linkHere
@@ -72,10 +77,11 @@
     linking = { address: here?.address ?? '', exists: !!here, near: box.rect(from, to) }
   }
   function linked(address?: string, take = true) { CSS.highlights?.delete('linking'); linking = undefined; if (take) box?.do(w => w.setLink(address)); focus() }
-  function apply(f: Format) { if (f === 'link') link(); else { box?.do(w => w.apply(f)); focus() } }
+  function apply(f: Format) { if (f === 'link') link(); else { box?.do(w => w.apply(f)); back() } }
 
   /** Your words set off from where the last line of them ends. A box that shows only some of them is no place for all to come from. */
   function send() {
+    if (phone) box?.finish()
     box?.settle()
     const f = field!, r = f.getBoundingClientRect(); sent = true
     void store.send(thread, { chat: chat.id, from: f.scrollHeight > f.clientHeight + 1 ? undefined : { x: r.left + 16, y: r.bottom - 6 } })
@@ -95,7 +101,7 @@
       if (e.key === 'Escape') { refused = typed; e.preventDefault(); e.stopPropagation(); return }
     }
     // A key that is held down was meant for something else.
-    if (e.key === 'Enter' && (e.ctrlKey || !e.shiftKey && !e.altKey && !box.w.isInCode)) { e.preventDefault(); if (!e.repeat) send() }
+    if (e.key === 'Enter' && (e.ctrlKey || !phone && !e.shiftKey && !e.altKey && !box.w.isInCode)) { e.preventDefault(); if (!e.repeat) send() }
     else if (e.key.toLowerCase() === 'k' && e.ctrlKey && !e.shiftKey && !e.altKey && (box.w.from !== box.w.to || box.w.linkHere)) { e.preventDefault(); e.stopPropagation(); link() }
     else if (box.key(e)) { e.preventDefault(); e.stopPropagation() }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); out() }
@@ -108,6 +114,8 @@
   function paste(e: ClipboardEvent) { e.preventDefault(); if (e.clipboardData && !files.paste(place, e.clipboardData)) box?.paste(e.clipboardData) }
 
   function menu(e: MouseEvent) {
+    // A phone has its own, and the buttons for the rest are under the words.
+    if (phone) return
     e.preventDefault()
     if (!box) return
     const { from, to } = box.w, some = from !== to, r = field!.getBoundingClientRect(), keys = !e.clientX && !e.clientY, act = (what: string) => () => { focus(); document.execCommand(what) }
@@ -121,7 +129,8 @@
   }
 </script>
 
-<footer>
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<footer onmousedown={e => { if (phone && !(e.target as HTMLElement).closest('.words, input:not([type=checkbox])')) e.preventDefault() }}>
   {#if found.length}
     <div class="names floats" role="listbox" aria-label="Members">
       {#each found as item, i (item.id)}
@@ -135,20 +144,21 @@
   {/if}
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   <div class={['surface', { writing: store.watching }]}>
-    <Tray {place} {focus} />
-    <div class={['words', 'rich', { sent }]} bind:this={field} contenteditable="true" role="textbox" tabindex="0" aria-multiline="true" aria-label={says} data-says={bare ? says : undefined} spellcheck="false" onkeydown={key} onpaste={paste} oncontextmenu={menu} onblur={() => (typed = undefined)}></div>
+    <Tray {place} focus={back} />
+    <div class={['words', 'rich', { sent }]} bind:this={field} contenteditable="true" role="textbox" tabindex="0" aria-multiline="true" aria-label={says} data-says={bare ? says : undefined} spellcheck={phone} onkeydown={key} onpaste={paste} oncontextmenu={menu} onblur={() => (typed = undefined)}></div>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="tools" onclick={e => { if (e.target === e.currentTarget) focus() }}>
+    <div class="tools" onclick={e => { if (e.target === e.currentTarget) back() }}>
       <Attach {place} />
-      <FormatBar {on} {apply} />
+      {#if phone && linking}<LinkField {...linking} done={linked} cancel={() => linked(undefined, false)} />{:else}<FormatBar {on} {apply} />{/if}
       <span class="gap"></span>
-      {#if !thread && canHushAgents(chat)}<HushAgents {chat} />{/if}
-      {#key place}<button class="send" disabled={store.isBlank(place)} onmousedown={stays} onclick={send} aria-label="Send" title="Send"><Glyph name="send" size={16} /></button>{/key}
+      {#if !phone && !thread && canHushAgents(chat)}<HushAgents {chat} />{/if}
+      {#key place}<button class="send" disabled={store.isBlank(place)} onmousedown={stays} onclick={send} aria-label="Send" title="Send"><Glyph name="send" size={phone ? 20 : 16} /></button>{/key}
     </div>
   </div>
-  {#if thread}<label><input type="checkbox" checked={store.also.has(place)} onchange={e => { store.sendAlso(place, e.currentTarget.checked); focus() }} />Also send to chat</label>{/if}
+  {#if phone && !thread && canHushAgents(chat)}<HushAgents {chat} />{/if}
+  {#if thread}<label><input type="checkbox" checked={store.also.has(place)} onchange={e => { store.sendAlso(place, e.currentTarget.checked); back() }} />Also send to chat</label>{/if}
 </footer>
-{#if linking}<LinkField {...linking} done={linked} cancel={() => linked(undefined, false)} />{/if}
+{#if linking && !phone}<LinkField {...linking} done={linked} cancel={() => linked(undefined, false)} />{/if}
 
 <style>
   footer { position: relative; padding: 4px var(--side) 16px; }
@@ -175,6 +185,17 @@
   input:checked { background: var(--button); box-shadow: none; }
   input:checked::after { content: ''; width: 4px; height: 8px; margin-top: -2px; border: solid var(--on-button); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
   .problem { padding: 0 4px 6px; font-size: var(--t-second); color: var(--alert); }
+  /* A phone: one row, with what formats the words under them while someone writes. */
+  :global(.phone) {
+    footer { flex: none; padding: 6px 12px calc(8px + var(--foot)); }
+    .surface { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: end; } .surface > :global(.tray) { grid-column: 1 / -1; }
+    .tools { display: contents; } .gap { display: none; }
+    .words { order: 1; grid-column: 2; padding: 12.4px 2px; } .tools > :global(:is(.bar, .linking)) { order: 3; grid-column: 1 / -1; } .tools > :global(button:first-child) { order: 0; }
+    .surface:not(:focus-within) .tools > :global(.bar) { display: none; }
+    .send { order: 2; width: 48px; height: 48px; margin: 0; background: none; } .send::before { inset: 6px; border-radius: 50%; } .send:disabled { background: none; }
+    label { min-height: 48px; margin: 0 0 -8px 8px; gap: 10px; } input { width: 20px; height: 20px; } input:checked::after { width: 6px; height: 11px; }
+    .names { left: 12px; width: calc(100% - 24px); max-width: 420px; max-height: 40vh; overflow-y: auto; } .names button { height: auto; min-height: 48px; gap: 12px; } .names :is(img, .ev) { width: 32px; height: 32px; }
+  }
   .names { position: absolute; z-index: 4; left: var(--side); bottom: calc(100% + 4px); width: min(320px, 100% - 2 * var(--side)); padding: 4px; }
   .names button { width: 100%; height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: var(--item); }
   .names img { width: 22px; height: 22px; flex: none; } .names .ev { width: 22px; height: 22px; flex: none; display: grid; place-items: center; color: var(--secondary); } .names b { flex: none; font-weight: 500; } .names span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-second); color: var(--secondary); }

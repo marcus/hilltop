@@ -18,5 +18,6 @@
   button:hover { background: color-mix(in srgb, var(--control), transparent 30%); }
   button:active { transform: scale(0.97); }
   span { display: none; font-size: var(--t-second); font-weight: 500; white-space: nowrap; }
+  :global(.phone) button { height: 48px; margin-bottom: -8px; padding: 0 8px; } :global(.phone) span { display: inline; }
   @container tools (min-width: 32em) { span { display: inline; } }
 </style>

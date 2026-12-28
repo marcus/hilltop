@@ -5,7 +5,9 @@
 
 <script lang="ts">
   import { tick, untrack } from 'svelte'
+  import { closes } from '../lib/back'
   import { brief, isActive, isUnread, preview } from '../lib/chats'
+  import { pulls, type Pull } from '../lib/finger'
   import { matching } from '../lib/found'
   import { search } from '../lib/found.svelte'
   import { chatsInGroup, groupLetters, isListed, isOpenChat, isUnlisted, sidebarLines, type ChatLine } from '../lib/groups'
@@ -13,6 +15,8 @@
   import { info } from '../lib/info.svelte'
   import { invitationLine, invitationTitle } from '../lib/invitations'
   import { people } from '../lib/people.svelte'
+  import { phone } from '../lib/phone'
+  import { room } from '../lib/room.svelte'
   import { store } from '../lib/store.svelte'
   import type { Chat, ChatGroup, PersonalInvitation } from '../lib/types'
   import { you } from '../lib/you.svelte'
@@ -24,8 +28,8 @@
   import Popover from './Popover.svelte'
 
   /** Every chat and group. Beside a chat it can be only their icons. In a narrow window it is all there is, and shows everything. */
-  let { alone = false }: { alone?: boolean } = $props()
-  const small = $derived(store.collapsed && !alone)
+  let { alone = false, away = false }: { alone?: boolean; away?: boolean } = $props()
+  const small = $derived(store.collapsed && !alone && !phone)
   let rows = $state<HTMLElement>()
   // While you search, the row Enter goes to is marked, and not the chat that is open.
   const finds = $derived(!!search.query && !small)
@@ -35,13 +39,14 @@
     const all = sidebarLines(store.groups, store.chats, store.folded, store.selection, store.looking)
     return small ? all.filter(l => l.kind !== 'inGroup') : all
   })
-  const marked = $derived(finds ? search.pick : store.starting ? undefined : store.selection)
+  // Nothing is chosen in a list that you leave to read.
+  const marked = $derived(phone && (alone || finds) ? undefined : finds ? search.pick : store.starting ? undefined : store.selection)
   $effect(() => { if (finds ? search.pick : store.selection) rows?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }) })
   const note = $derived(search.problem || (!search.messages ? '' : !search.messages.length ? searchChats.length ? '' : `Nothing found for “${search.query}”.` : search.more ? 'These are the newest. Add a word to find older ones.' : ''))
   let field = $state<HTMLInputElement>()
   $effect(() => { if (search.asked && search.asked !== answered && field) { answered = search.asked; field.focus(); field.select() } })
   /** The search first. In a narrow window the list is still there for another one. */
-  function leave() { if (!alone) search.end(); else if (search.words) { search.clear(); field?.focus() } else store.listing = false }
+  function leave() { if (!alone) search.end(); else if (search.words) { search.clear(); field?.focus() } else if (phone) field?.blur(); else store.listing = false }
   function typing(e: KeyboardEvent) {
     if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') search.move(e.key === 'ArrowDown' ? 1 : -1)
@@ -59,7 +64,7 @@
     for (let i = 1; i < lines.length; i++) if (lines[i]!.kind === 'chat' && lines[i - 1]!.kind !== 'chat') return lines[i]!.id
   })
   // At large sizes the time gets a line of its own.
-  const large = $derived(Math.sqrt(1.1 ** store.step) > 1.3)
+  const large = $derived(phone ? room.scale > 1.45 : Math.sqrt(1.1 ** store.step) > 1.3)
 
   // Tab goes to one row, and the arrow keys from there to the others.
   let at = $state<string>()
@@ -87,8 +92,17 @@
 
   /** The keyboard goes to the message box, also when this chat is open already. */
   function open(c: Chat) { if (finds) search.open(c.id); else { store.show(c.id); store.asked++ } }
-  function menu(c: Chat, x: number, y: number, byKeyboard: boolean) { tip = undefined; store.menu = { x, y, items: info.choices(c, byKeyboard) } }
-  function groupMenu(g: ChatGroup, x: number, y: number, byKeyboard: boolean) { tip = undefined; store.menu = { x, y, items: info.groupChoices(g, byKeyboard) } }
+  function menu(c: Chat, x: number, y: number, byKeyboard: boolean) { tip = undefined; store.menu = { x, y, name: c.title, items: info.choices(c, byKeyboard) } }
+  function groupMenu(g: ChatGroup, x: number, y: number, byKeyboard: boolean) { tip = undefined; store.menu = { x, y, name: g.title, items: info.groupChoices(g, byKeyboard) } }
+
+  // On a phone, what people do most with a chat is one pull away: read or unread to the right, and the pin to the left.
+  $effect(() => { if (phone && search.words && !away) return closes(() => search.clear(), 0) })
+  function pull(el: HTMLElement, way: -1 | 1): Pull | undefined {
+    const c = store.chat(el.dataset.row)
+    if (!c || finds || isOpenChat(c)) return
+    if (way < 0) return { icon: 'pin', go: () => info.pin(c) }
+    return isActive(c) ? { icon: isUnread(c) ? 'check' : 'dot', go: () => store.toggle(c) } : undefined
+  }
 
   // Collapsed group and invitation popovers.
   let openTile = $state<{ group: ChatGroup; anchor: HTMLElement }>()
@@ -118,21 +132,26 @@
 </script>
 
 <svelte:window onblur={unname} />
-<nav aria-label="Chats" class={{ small, alone }}>
+{#snippet find()}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="find" onpointerdown={e => { if (e.target !== field && !(e.target as HTMLElement).closest('button')) { e.preventDefault(); field?.focus() } }}>
+      <Glyph name="search" size={phone ? 18 : 15} />
+      <input bind:this={field} bind:value={search.words} onkeydown={typing} placeholder="Search" aria-label="Search" role="searchbox" spellcheck="false" autocomplete="off" enterkeyhint="search" aria-controls="rows" aria-activedescendant={finds && search.pick ? 'row-' + search.pick : undefined} />
+      {#if search.words}<button onclick={leave} aria-label="Clear Search" title="Clear Search"><Glyph name="clear" size={phone ? 20 : 15} /></button>{/if}
+    </div>
+{/snippet}
+<nav aria-label="Chats" class={{ small, alone }} inert={away}>
+  {#if phone}
+    <div class="top"><h1>Chats</h1><button class="you" onclick={() => (you.settings = true)} aria-label="Settings"><img src={picture(store.myIcon, 'person')} alt="" /></button></div>
+  {:else}
   <div class="top">
     <button class="you" onclick={() => (you.settings = true)} aria-label="Settings" title="Settings"><img src={picture(store.myIcon, 'person')} alt="" /></button>
     {#if !alone}<button class="round" onclick={() => { unname(); store.collapsed = !store.collapsed; store.keep() }} aria-expanded={!small} aria-label={small ? 'Expand Sidebar' : 'Collapse Sidebar'} title={small ? 'Expand Sidebar' : 'Collapse Sidebar'}><Glyph name="sidebar" /></button>{/if}
     <button class="round" onclick={() => people.begin()} aria-label="New Chat" title="New Chat"><Glyph name="compose" /></button>
   </div>
-  {#if !small}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="find" onpointerdown={e => { if (e.target !== field && !(e.target as HTMLElement).closest('button')) { e.preventDefault(); field?.focus() } }}>
-      <Glyph name="search" size={15} />
-      <input bind:this={field} bind:value={search.words} onkeydown={typing} placeholder="Search" aria-label="Search" role="searchbox" spellcheck="false" autocomplete="off" aria-controls="rows" aria-activedescendant={finds && search.pick ? 'row-' + search.pick : undefined} />
-      {#if search.words}<button onclick={leave} aria-label="Clear Search" title="Clear Search"><Glyph name="clear" size={15} /></button>{/if}
-    </div>
+  {#if !small}{@render find()}{/if}
   {/if}
-  <div class="rows" id="rows" bind:this={rows} onscroll={unname}>
+  <div class="rows" id="rows" bind:this={rows} onscroll={unname} {@attach phone && pulls('.row', pull)}>
     {#if !finds}
       {#each store.invitations as inv (inv.id)}
         {const title = $derived(invitationTitle(inv))}{const line = $derived(invitationLine(inv))}
@@ -224,7 +243,7 @@
           onclick={() => open(chat)} onkeydown={e => key(e, chat.id, line)} oncontextmenu={e => { e.preventDefault(); menu(chat, e.clientX, e.clientY, false) }}
           onfocus={e => { at = chat.id; on = { id: chat.id, i }; if (finds) search.choose(chat.id); if (e.currentTarget.matches(':focus-visible')) name(chat.title, e.currentTarget, true) }} onblur={() => { on = undefined; at = undefined; unname() }}
           onpointerenter={e => name(chat.title, e.currentTarget, false)} onpointerleave={unname}>
-          <span class={{ over: !isActive(chat) }}><Faces {chat} /></span>
+          <span class={{ over: !isActive(chat) }}><Faces {chat} size={phone ? 52 : 42} /></span>
           {#if small}{#if unread}<i></i>{/if}{:else}
             <span class="words">
               <span class="both">
@@ -257,6 +276,7 @@
     {#if small}<button class="round again" onclick={() => void store.restartToUpdate()} aria-label="Restart to Update Hilltop" title="Restart to Update Hilltop"><Glyph name="again" /></button>
     {:else}<p class="update"><span>Update ready</span><button class="act" onclick={() => void store.restartToUpdate()} aria-label="Restart to update Hilltop">Restart</button></p>{/if}
   {/if}
+  {#if phone}<div class="dock">{@render find()}<button class="round" onclick={() => people.begin()} aria-label="New Chat"><Glyph name="compose" size={22} /></button></div>{/if}
 </nav>
 {#if tip && small && !openTile && !openInvite}<div class="tip floats" style:left="{tip.x}px" style:top="{tip.y}px" aria-hidden="true">{tip.title}</div>{/if}
 {#if openTile && small}<GroupTileChats group={openTile.group} anchor={openTile.anchor} close={() => (openTile = undefined)} />{/if}
@@ -330,6 +350,22 @@
   i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
   .offline { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px; font-size: var(--t-second); color: var(--secondary); }
   .alone { width: 100%; }
+
+  /* A phone: a large title, and what you reach for at the bottom, above the keyboard. */
+  :global(.phone) {
+    nav { width: min(360px, 40%); background: var(--sidebar); } .alone { width: 100%; background: var(--page); }
+    .top { height: var(--header); padding: var(--safe-top) 8px 0 var(--side); } h1 { flex: 1; font-size: var(--t-screen); font-weight: 700; letter-spacing: -0.01em; }
+    .you { width: 48px; height: 48px; display: grid; place-items: center; }
+    .rows { padding: 4px 8px 12px; touch-action: pan-y; overscroll-behavior: contain; }
+    .dock { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px var(--side) calc(8px + var(--foot)); }
+    .find { flex: 1; min-width: 0; min-height: 48px; background: var(--control); margin: 0; padding: 0 16px; } .find input { height: 48px; } .find button { width: 48px; height: 48px; margin-right: -14px; }
+    .row { min-height: 76px; gap: 14px; padding: 10px 8px; } .row:active { background: var(--hover); }
+    .both { align-items: flex-start; } .title-wrap b { font-size: var(--t-large); } .both > :global(svg) { margin-top: 5px; } time { margin-top: 3px; }
+    .last { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; } i { width: 10px; height: 10px; margin-top: 6px; }
+    .group-head, .fold { min-height: 48px; } .fold { padding-left: 8px; } .more { width: 48px; height: 48px; } .group-head :is(.chev, .more) { opacity: 1; }
+    .row.grouped { min-height: 48px; gap: 12px; padding: 0 8px 0 10px; } .grouped i { margin-top: 0; } .found { min-height: 0; }
+    .ask-wrap { padding: 8px; } h2 { padding: 12px 8px 4px; font-size: var(--t-second); }
+  }
 
   /* Narrower than on the Mac, where the window's own buttons sit above the icons. */
   .small { width: 72px; }

@@ -24,5 +24,6 @@
   .faces { display: flex; gap: 3px; } img { width: 16px; height: 16px; }
   b { font-weight: 500; color: var(--accent); } .new { font-weight: 600; } .failed { color: var(--alert); }
   time { font-size: var(--t-detail); color: var(--secondary); }
+  :global(.phone) button { height: auto; min-height: 44px; gap: 8px; margin: -6px 0; flex-wrap: wrap; } :global(.phone) img { width: 20px; height: 20px; }
   i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 </style>

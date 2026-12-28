@@ -1,12 +1,14 @@
 <script lang="ts">
   import { find, toned, type Emoji, type Group } from '../lib/emoji'
+  import { phone } from '../lib/phone'
   import { stays } from '../lib/press'
   import { reactions } from '../lib/reactions.svelte'
   import { store } from '../lib/store.svelte'
   import Glyph from './Glyph.svelte'
 
   /** Every emoji, by kind or by name. The keyboard stays in the field, and the arrows choose. */
-  const across = 8
+  let wide = $state(0)
+  const across = $derived(phone ? Math.max(7, Math.floor(wide / 52)) : 8)
   let groups = $state.raw<Group[]>([]), typed = $state('')
   void import('../lib/emoji.json').then(m => (groups = m.default as unknown as Group[]))
 
@@ -21,7 +23,7 @@
   ])
 
   // Two thousand buttons would take a moment. Only the rows you can see are there.
-  let list = $state<HTMLElement>(), wide = $state(0), high = $state(0), down = $state(0)
+  let list = $state<HTMLElement>(), high = $state(0), down = $state(0)
   const cell = $derived(Math.floor(wide / across)), heading = $derived(Math.round(28 * Math.max(1, cell / 37)))
   const rows = $derived.by(() => {
     const out: Row[] = []
@@ -59,7 +61,7 @@
     e.preventDefault()
   }
   function take(e: Shown) { const on = list?.querySelector('.chosen'); reactions.used(e.emoji); reactions.chose(e.emoji, on) }
-  const put = (el: HTMLElement) => el.focus({ preventScroll: true })
+  const put = (el: HTMLElement) => { if (!phone) el.focus({ preventScroll: true }) }
 
   const tones = ['Yellow', 'Light', 'Medium Light', 'Medium', 'Medium Dark', 'Dark']
   function choose(e: MouseEvent) {
@@ -78,7 +80,7 @@
       <div class="row" role="presentation" style:top="{r.top}px" style:height="{r.tall}px">
         {#if r.name}<h3>{r.name}</h3>{/if}
         {#each r.list as e, c}
-          <button class={{ chosen: r.i === row && c === col }} id={r.i === row && c === col ? 'emoji-chosen' : undefined} role="option" aria-selected={r.i === row && c === col} tabindex="-1" title={e.name} aria-label={e.name} style:width="{cell}px" onmousedown={stays} onpointermove={() => { row = r.i; col = c }} onclick={() => take(e)}>{e.emoji}</button>
+          <button class={{ chosen: r.i === row && c === col }} id={r.i === row && c === col ? 'emoji-chosen' : undefined} role="option" aria-selected={r.i === row && c === col} tabindex="-1" title={e.name} aria-label={e.name} style:width="{cell}px" onmousedown={stays} onpointermove={() => { if (!phone) { row = r.i; col = c } }} onclick={() => take(e)}>{e.emoji}</button>
         {/each}
       </div>
     {/each}
@@ -111,4 +113,6 @@
   .kinds { display: flex; padding: 6px 8px; border-top: 1px solid var(--divider); }
   .kinds button { flex: 1; height: calc(28px * var(--chrome)); display: grid; place-items: center; font-size: var(--t-control); color: var(--secondary); }
   .kinds button:hover, .kinds .on { background: var(--control); }
+  :global(.phone) .top { padding: 16px 12px 8px; } :global(.phone) :is(label, .tone) { height: 48px; } :global(.phone) .tone { width: 48px; font-size: 26px; } :global(.phone) label { padding: 0 16px; }
+  :global(.phone) .list { height: min(440px, 52vh); } :global(.phone) .row button { font-size: 30px; } :global(.phone) .kinds { padding: 4px 4px 0; } :global(.phone) .kinds button { height: 48px; } :global(.phone) .kinds span { font-size: 20px; }
 </style>

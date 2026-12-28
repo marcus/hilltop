@@ -37,5 +37,6 @@
   .all b { font-size: var(--t-control); font-weight: 500; color: var(--accent); margin-right: 6px; }
   .all:focus-visible { outline-offset: -2px; }
   .copy { position: absolute; top: 3px; right: 3px; width: 28px; height: 28px; display: grid; place-items: center; background: var(--code); color: var(--secondary); border-radius: var(--pill); opacity: 0; }
+  :global(.phone) pre { padding-right: 52px; user-select: none; -webkit-user-select: none; touch-action: pan-x pan-y; } :global(.phone) .copy { opacity: 1; top: 0; right: 0; width: 44px; height: 44px; } :global(.phone) .all { height: 48px; }
   .block:hover .copy, .copy:focus-visible, .copied { opacity: 1; }
 </style>

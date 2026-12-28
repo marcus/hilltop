@@ -52,6 +52,8 @@
   button:not([aria-disabled='true']):active { transform: scale(0.97); }
   /* Yours has an outline as well, so nobody has to tell the colors apart. */
   .mine { background: var(--selection); box-shadow: inset 0 0 0 1px var(--accent); }
+  /* The part to press is higher than what you see. */
+  :global(.phone) .reactions { gap: 6px; margin: 0; } :global(.phone) button { position: relative; min-width: 44px; min-height: 34px; padding: 4px 12px; justify-content: center; border-radius: calc(17px * var(--round)); } :global(.phone) button::after { content: ''; position: absolute; inset: -7px -3px; }
   b { font-size: var(--t-second); font-weight: 500; font-variant-numeric: tabular-nums; color: var(--secondary); } .mine b { font-weight: 600; color: var(--selection-accent); }
   .reactions > span { padding-left: 4px; font-size: var(--t-second); color: var(--secondary); }
 </style>

@@ -38,7 +38,7 @@
   <!-- The words set the size, and the field lies over them, so its outline stays close. -->
   <div class="name" title="Change Your Name">
     <span aria-hidden="true">{name.trim() ? name : 'Your Name'}</span>
-    <textarea value={name} rows="1" maxlength="80" placeholder="Your Name" aria-label="Your Name" spellcheck="false" {@attach put} onkeydown={key} onblur={() => { if (!store.menu) you.finishName() }}
+    <textarea value={name} rows="1" maxlength="80" placeholder="Your Name" aria-label="Your Name" spellcheck="false" enterkeyhint="done" {@attach put} onkeydown={key} onblur={() => { if (!store.menu) you.finishName() }}
       oninput={e => { const typed = e.currentTarget.value.replaceAll(/\s*\n\s*/g, ' '); you.draftName(typed); if (e.currentTarget.value !== typed) e.currentTarget.value = typed }}></textarea>
   </div>
   {#if you.nameProblem || problem}<p class="wrong" role="alert">{you.nameProblem || problem}</p>{/if}
@@ -55,4 +55,6 @@
   .name span { display: block; padding: 4px 16px; white-space: pre-wrap; overflow-wrap: anywhere; visibility: hidden; }
   textarea { position: absolute; inset: 0; width: 100%; height: 100%; padding: 4px 16px; resize: none; overflow: hidden; text-align: center; overflow-wrap: anywhere; line-height: inherit; user-select: text; -webkit-user-select: text; }
   .wrong { text-align: center; }
+  /* Nothing hovers over a phone, so the word is always there. */
+  :global(.phone) .icon span { opacity: 1; } :global(.phone) .name span, :global(.phone) textarea { padding: 8px 16px; }
 </style>

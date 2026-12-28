@@ -6,7 +6,7 @@
   import Popover from './Popover.svelte'
 
   /** The few that people use most, in a row, then all of them. */
-  let { asking, anchor }: { asking: Asking; anchor: HTMLElement } = $props()
+  let { asking, anchor }: { asking: Asking; anchor?: HTMLElement } = $props()
   function key(e: KeyboardEvent) {
     const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
     if (!by) return
@@ -15,7 +15,7 @@
   }
 </script>
 
-<Popover {anchor} label="React" width={asking.all ? 320 : 228} close={() => reactions.close()}>
+<Popover {anchor} label="React" bare width={asking.all ? 320 : 228} close={() => reactions.close()}>
   {#if asking.all}<EmojiPicker />
   {:else}
     <div class="row" role="toolbar" aria-label="Emoji" tabindex="-1" onkeydown={key}>
@@ -30,5 +30,6 @@
   button { width: calc(32px * var(--chrome)); height: calc(32px * var(--chrome)); display: grid; place-items: center; font-size: calc(18px * var(--chrome)); line-height: 1; border-radius: var(--pill); }
   button:hover { background: var(--control); }
   button:active { transform: scale(0.97); }
+  :global(.phone) .row { padding: 16px 12px 8px; } :global(.phone) button { width: 48px; height: 48px; font-size: 28px; }
   .more { color: var(--secondary); }
 </style>

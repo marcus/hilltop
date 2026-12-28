@@ -52,4 +52,5 @@
   .said { display: flex; gap: 3px; } .said img { width: 10px; height: 10px; } .said span { padding-top: 2px; display: flex; flex-direction: column; gap: 3px; }
   .box { height: 7px; margin-top: auto; border-radius: calc(4px * var(--round)); box-shadow: inset 0 0 0 0.5px var(--outline); }
   @media (max-width: 420px) { .all { gap: 8px; } }
+  :global(.phone) .all { gap: 12px; justify-content: space-around; } :global(.phone) button { min-width: 96px; padding-top: 4px; } :global(.phone) .name { padding: 6px 10px; }
 </style>

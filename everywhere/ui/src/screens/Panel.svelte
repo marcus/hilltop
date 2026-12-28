@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { nextPanelFocus } from '../lib/live'
+  import { phone } from '../lib/phone'
+  import { dims, rises, sheet } from '../lib/sheet'
   import Glyph from './Glyph.svelte'
 
   // A sheet over the window. The keyboard stays in it, and goes back to where it was.
@@ -36,10 +38,10 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="behind" onpointerdown={e => { if (e.target === e.currentTarget) { e.preventDefault(); if (outside) onclose() } }}>
+<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+<div class={['behind', { veil: phone }]} transition:dims|global onpointerdown={e => { if (!phone && e.target === e.currentTarget) { e.preventDefault(); if (outside) onclose() } }} onclick={e => { if (phone && outside && e.target === e.currentTarget) onclose() }}>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <div class={['panel floats', { wide, compact, center }]} {role} aria-modal="true" aria-label={title} tabindex="-1" onkeydown={key} {@attach hold}>
+  <div class={['panel floats', { wide, compact, center }]} {role} aria-modal="true" aria-label={title} tabindex="-1" onkeydown={key} transition:rises|global {@attach hold} {@attach sheet(onclose)}>
     <header><h2>{title}</h2><button type="button" class="close" onclick={onclose} aria-label="Close" title="Close"><Glyph name="close" /></button></header>
     {@render children()}
   </div>
@@ -65,5 +67,9 @@
     .row { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 0; } .row > :first-child { flex: 1 0 auto; } .value { color: var(--secondary); }
     .acts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
   }
+  :global(.phone) :is(.panel, .wide, .compact) { padding: 0 var(--side) max(16px, var(--foot)); margin: 0 auto; gap: 16px; align-self: end; width: 100%; }
+  :global(.phone) header { position: sticky; z-index: 2; top: 0; padding-top: 8px; margin: -12px calc(-1 * var(--side)) -8px; padding-inline: var(--side) 4px; background: linear-gradient(var(--page) 85%, transparent); }
+  :global(.phone) .close { width: 48px; height: 48px; margin: 0; }
+  :global(.phone) .panel :global(.row) { min-height: 48px; }
   @media (max-width: 420px) { .panel, .wide, .compact { padding: 16px; } }
 </style>

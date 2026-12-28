@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { room } from '../lib/room.svelte'
   import { nameOf } from '../lib/devices'
   import { you, type Sheet } from '../lib/you.svelte'
   import Field from './Field.svelte'
@@ -18,10 +19,10 @@
 {/snippet}
 
 {#if sheet.kind === 'signOut'}
-  <Panel title="Sign out of this computer?" onclose={close}>
+  <Panel title="Sign out of this {room.here}?" onclose={close}>
     <form onsubmit={send(() => you.signOut())}>
-      <p class="plain">{!you.loaded || you.offline ? 'Your chats are removed from this computer. You’ll need your password or another device to get them back.'
-        : others ? 'Your chats stay on your other devices and are removed from this computer.' : 'This is your only device. You’ll need your password to get these chats back.'}</p>
+      <p class="plain">{!you.loaded || you.offline ? `Your chats are removed from this ${room.here}. You’ll need your password or another device to get them back.`
+        : others ? `Your chats stay on your other devices and are removed from this ${room.here}.` : 'This is your only device. You’ll need your password to get these chats back.'}</p>
       {@render wrong()}{@render acts('Sign Out', 'Signing Out…', true, true)}
     </form>
   </Panel>
@@ -39,7 +40,7 @@
 {:else if sheet.kind === 'deleteAccount'}
   <Panel title="Delete Account?" onclose={close}>
     <form onsubmit={send(() => you.deleteAccount(password))}>
-      <p class="plain">Deleting your account permanently removes your username, recovery email, and synced device list from the server and clears chats on this computer. Other people’s chats stay intact.</p>
+      <p class="plain">Deleting your account permanently removes your username, recovery email, and synced device list from the server and clears chats on this {room.here}. Other people’s chats stay intact.</p>
       <Field bind:value={password} name="password" above="Your password" label="Password" autocomplete="current-password" first />
       {@render wrong()}{@render acts('Delete Account', 'Deleting…', !!password, true)}
     </form>
@@ -85,4 +86,5 @@
   .also { display: flex; flex-direction: column; gap: 12px; } .also .small { margin-top: -8px; }
   .also label { display: flex; align-items: center; gap: 8px; } .also input { width: 16px; height: 16px; accent-color: var(--button); }
   .also input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  :global(.phone) .also label { min-height: 48px; } :global(.phone) .also input { width: 22px; height: 22px; }
 </style>

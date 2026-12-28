@@ -17,4 +17,5 @@
   div { display: flex; padding: 2px; border-radius: var(--pill); background: var(--control); }
   button { flex: 1; min-height: 28px; padding: 2px 8px; text-align: center; border-radius: var(--pill); color: var(--ink); }
   .on { font-weight: 600; background: var(--selection); color: var(--selection-ink); }
+  :global(.phone) button { min-height: 44px; }
 </style>

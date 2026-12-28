@@ -28,4 +28,5 @@
   .place, .words { overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; }
   .words, .stacks .place { -webkit-line-clamp: 3; line-clamp: 3; } .stacks .words { -webkit-line-clamp: 5; line-clamp: 5; }
   .file { display: flex; align-items: center; gap: 4px; min-width: 0; } .file b { display: flex; min-width: 0; white-space: pre; }
+  :global(.phone) img { width: 40px; height: 40px; }
 </style>

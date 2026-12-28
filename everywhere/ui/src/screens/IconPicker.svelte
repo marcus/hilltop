@@ -27,4 +27,5 @@
   button { width: 44px; height: 44px; padding: 2px; border-radius: 50%; } button:hover { background: var(--hover); }
   img { width: 40px; height: 40px; }
   .current { box-shadow: inset 0 0 0 2.5px var(--accent); }
+  :global(.phone) .grid { max-height: none; grid-template-columns: repeat(auto-fill, 56px); gap: 12px; padding: 8px var(--side) 16px; } :global(.phone) button { width: 56px; height: 56px; } :global(.phone) img { width: 52px; height: 52px; }
 </style>

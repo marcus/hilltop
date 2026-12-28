@@ -59,4 +59,5 @@
   .send:disabled { opacity: 0.55; }
   .note { padding: 0 12px; font-size: var(--t-second); color: var(--secondary); text-align: left; }
   .alert { color: var(--alert); }
+  :global(.phone) .field { min-height: 48px; padding: 0 16px; } :global(.phone) input, :global(.phone) .send { height: 48px; }
 </style>

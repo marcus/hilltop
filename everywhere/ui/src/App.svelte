@@ -1,10 +1,12 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
+  import { closes } from './lib/back'
   import { hasAgents, isActive, placeOf } from './lib/chats'
   import { copyMessage } from './lib/clipboard'
   import { onlyOurMenu } from './lib/fields'
   import { search } from './lib/found.svelte'
   import { sidebarLines } from './lib/groups'
+  import { tap } from './lib/finger'
   import { info } from './lib/info.svelte'
   import { allowsKeyBehindModal } from './lib/live'
   import { wear } from './lib/look'
@@ -12,8 +14,11 @@
   import { closeWindow } from './lib/hilltop'
   import { markup } from './lib/markup.svelte'
   import { people } from './lib/people.svelte'
+  import { phone } from './lib/phone'
   import { reactions } from './lib/reactions.svelte'
+  import { room } from './lib/room.svelte'
   import { sharing } from './lib/share.svelte'
+  import { slides } from './lib/sheet'
   import { store } from './lib/store.svelte'
   import { you } from './lib/you.svelte'
   import AddDevice from './screens/AddDevice.svelte'
@@ -24,11 +29,13 @@
   import LeaveGroup from './screens/LeaveGroup.svelte'
   import MarkUp from './screens/MarkUp.svelte'
   import Menu from './screens/Menu.svelte'
+  import MenuSheet from './screens/MenuSheet.svelte'
   import NewChat from './screens/NewChat.svelte'
   import React from './screens/React.svelte'
   import Tip from './screens/Tip.svelte'
   import Join from './screens/Join.svelte'
   import Pictures from './screens/Pictures.svelte'
+  import SelectText from './screens/SelectText.svelte'
   import Settings from './screens/Settings.svelte'
   import Share from './screens/Share.svelte'
   import Shortcuts from './screens/Shortcuts.svelte'
@@ -38,10 +45,10 @@
   import YourSheets from './screens/YourSheets.svelte'
 
   let chat = $state<Chat>(), list = $state<Sidebar>()
-  const narrow = matchMedia('(max-width: 640px)'), cramped = matchMedia('(max-width: 839px)')
-  let tight = $state(narrow.matches), over = $state(cramped.matches)
-  narrow.addEventListener('change', e => (tight = e.matches)); cramped.addEventListener('change', e => (over = e.matches))
-  $effect.pre(() => wear(store.look, store.dark, store.step, store.still))
+  const cramped = matchMedia('(max-width: 839px)'), tight = $derived(room.one)
+  let over = $state(phone || cramped.matches)
+  if (!phone) cramped.addEventListener('change', e => (over = e.matches))
+  $effect.pre(() => wear(store.look, store.dark, phone ? room.scale : 1.1 ** store.step, store.still))
   void store.begin()
   void you.begin()
 
@@ -53,7 +60,20 @@
   $effect(() => people.giveIcons(store.chats))
   // The message box has the keyboard whenever a chat is there to write in.
   // Only going somewhere moves it, not what arrives there.
-  $effect(() => { void store.selection; void store.thread; void store.asked; if (store.phase === 'ready' && !away && !store.helping && !you.open && !sharing.showing && !(tight && store.listing)) { const to = chat; untrack(() => to?.write()) } })
+  if (phone) $effect(() => { if (store.toWrite) untrack(() => void tick().then(() => chat?.write())) })
+  else $effect(() => { void store.selection; void store.thread; void store.asked; if (store.phase === 'ready' && !away && !store.helping && !you.open && !sharing.showing && !(tight && store.listing)) { const to = chat; untrack(() => to?.write()) } })
+
+  // On a phone, Back goes from a thread to its chat, and from there to the list.
+  if (phone) {
+    const inChat = $derived(!tight || !store.listing), talks = $derived(store.phase === 'ready' && !!store.selected)
+    $effect(() => { if (!tight) store.listing = false })
+    $effect(() => { void store.listing; if (store.phase === 'ready') store.keep() })
+    $effect(() => { if (talks && tight && inChat) return closes(() => (store.listing = true), 1) })
+    $effect(() => { if (talks && inChat && store.thread) return closes(() => store.closeThread(), 2) })
+    $effect(() => { if (store.starting) return closes(() => (store.starting = false)) })
+    $effect(() => { if (store.arriving && isNew) return closes(() => { you.stopWaiting(); store.arriving = undefined }) })
+    $effect(() => { if (store.joining) return closes(() => (store.joining = undefined)) })
+  }
 
   // Going up and down in the list is through what it shows.
   const listed = $derived(search.query && (!store.collapsed || tight) ? search.chats : sidebarLines(store.groups, store.chats, store.folded, store.selection, store.looking).filter(l => l.kind !== 'group').map(l => l.chat))
@@ -132,7 +152,7 @@
   }
 </script>
 
-<svelte:window onkeydown={key} oncontextmenu={onlyOurMenu} onpointerdown={() => (pointed = true)} />
+<svelte:window onkeydown={key} oncontextmenu={e => { onlyOurMenu(e); if (phone && store.menu) tap() }} onpointerdown={() => (pointed = true)} />
 
 <div class="app">
   {#if store.phase === 'failed'}<div class="failed"><p role="alert">{store.problem}</p><button class="act first" onclick={() => void store.load()}>Try Again</button></div>
@@ -140,8 +160,15 @@
   {:else if isNew && store.arriving}<AlreadyUse />
   {:else if isNew}<Start />
   {:else if store.phase === 'ready' && store.selected}
+    {#if phone}
+      <Sidebar bind:this={list} alone={tight} away={tight && !store.listing} />
+      <!-- It stays when you go back to the list, so that it's there at once. -->
+      <div class={['screen', { alone: tight, gone: tight && store.listing }]} inert={tight && store.listing}><Chat bind:this={chat} chat={store.selected} narrow /></div>
+      {#if store.starting}<div class="screen starting" transition:slides|global><Start /></div>{/if}
+    {:else}
     {#if !tight || store.listing && !store.starting}<Sidebar bind:this={list} alone={tight} />{/if}
     {#if store.starting}<Start />{:else if !tight || !store.listing}<Chat bind:this={chat} chat={store.selected} narrow={store.collapsed ? tight : over} />{/if}
+    {/if}
   {/if}
   {#if files.viewing}<Pictures />{/if}
   {#if markup.open}{#key markup.open}<MarkUp opened={markup.open} />{/key}{/if}
@@ -155,13 +182,18 @@
   {:else if you.sheet?.kind === 'addDevice'}<AddDevice />
   {:else if you.sheet}<YourSheets sheet={you.sheet} />{/if}
   {#if sharing.showing}<Share />{/if}
-  {#if reactions.asking && reactions.anchor}<React asking={reactions.asking} anchor={reactions.anchor} />{/if}
-  {#if store.menu}{#key store.menu}<Menu menu={store.menu} />{/key}{/if}
+  {#if reactions.asking && (phone || reactions.anchor)}<React asking={reactions.asking} anchor={reactions.anchor} />{/if}
+  {#if store.selecting}<SelectText message={store.selecting} />{/if}
+  {#if store.menu}{#key store.menu}{#if phone}<MenuSheet menu={store.menu} />{:else}<Menu menu={store.menu} />{/if}{/key}{/if}
   <Tip />
 </div>
 
 <style>
   .app { height: 100%; display: flex; }
+  .screen { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; background: var(--page); }
+  .screen.alone { position: absolute; z-index: 1; inset: 0; transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s; }
+  .screen.gone { transform: translateX(100%); visibility: hidden; transition-delay: 0s, 0.28s; }
+  .starting { position: absolute; z-index: 2; inset: 0; }
   /* One sheet at a time. This one is there again when the other closes. */
   .under { display: none; }
   .failed { margin: auto; max-width: 420px; padding: 24px; display: grid; justify-items: center; gap: 16px; text-align: center; }

@@ -21,6 +21,9 @@ export class Box {
   w = new Written()
   /** An input method is still deciding what the letters are. */
   composing = false
+  /** On a phone an input method writes nearly every word, and takes it back to correct it. So this says what there is so far, without waiting for the end of the word. */
+  #follows: boolean
+  #soon?: Written
   /** The page has something in it that `w` doesn't know yet. */
   #ahead = false
   #keys: string[] = []
@@ -29,12 +32,23 @@ export class Box {
   #told: (changed: boolean) => void
 
   /** `told` hears of every change, and of the insertion point going elsewhere. */
-  constructor(el: HTMLElement, told: (changed: boolean) => void) { this.#el = el; this.#told = told; this.#draw() }
+  constructor(el: HTMLElement, told: (changed: boolean) => void, follows = false) { this.#el = el; this.#told = told; this.#follows = follows; this.#draw() }
+  /** What is written, with the word that is still being chosen where that is followed. */
+  get now(): Written { return this.#soon ?? this.w }
+  /** The word is done, because something else is wanted. */
+  finish() { if (!this.composing) return; this.composing = false; this.#ahead = true; this.settle() }
   /** Everything it listens for. Gives a way to stop. */
   listen(): () => void {
     const el = this.#el, stop = new AbortController(), on = { signal: stop.signal }
     el.addEventListener('beforeinput', e => this.#before(e), on)
-    el.addEventListener('input', () => { this.#ahead = true; if (!this.composing) setTimeout(() => this.settle()) }, on)
+    el.addEventListener('input', () => {
+      this.#ahead = true
+      if (!this.composing) { setTimeout(() => this.settle()); return }
+      if (!this.#follows) return
+      const at = this.#selection(), was = this.now.markdown
+      this.#soon = this.w.soon(this.#read(), at?.[0] ?? this.w.from, at?.[1] ?? this.w.to)
+      this.#reveal(); this.#told(was !== this.#soon.markdown)
+    }, on)
     el.addEventListener('compositionstart', () => { this.settle(); this.look(); this.composing = true; this.#told(false) }, on)
     // The letters may only come after this.
     el.addEventListener('compositionend', () => { this.composing = false; this.#ahead = true; setTimeout(() => this.settle()) }, on)
@@ -52,10 +66,11 @@ export class Box {
   get #isHere() { return document.activeElement === this.#el }
 
   /** Shows something else. */
-  show(markdown: string, line?: number) { this.#ahead = false; this.w.show(markdown, line); this.#keys = []; this.#draw(); this.#told(false) }
+  show(markdown: string, line?: number) { this.#ahead = false; this.#soon = undefined; if (this.#follows) this.composing = false; this.w.show(markdown, line); this.#keys = []; this.#draw(); this.#told(false) }
   focus() { this.#el.focus({ preventScroll: true }); this.#select(); this.#reveal() }
   /** Changes what is written, and shows it. */
   do(change: (w: Written) => void) {
+    if (this.#follows) this.finish()
     if (this.composing) return
     this.settle()
     if (this.#isHere) this.look()
@@ -66,7 +81,7 @@ export class Box {
   /** Takes in what an input method did. */
   settle() {
     if (!this.#ahead || this.composing) return
-    this.#ahead = false
+    this.#ahead = false; this.#soon = undefined
     const at = this.#selection(), was = this.w.lines
     this.w.took(this.#read(), at?.[0] ?? this.w.from, at?.[1] ?? this.w.to)
     this.#keys = []; this.#draw(); this.#reveal(); this.#told(was !== this.w.lines)
@@ -95,6 +110,8 @@ export class Box {
         if (r && words) { const at = this.#at(r.startContainer, r.startOffset); w.moved(at, at); w.paste(words) }
       } else if (t === 'insertParagraph' || t === 'insertLineBreak') w.newLine()
       else if (t.startsWith('delete') && t !== 'deleteByCut' && t !== 'deleteByDrag') {
+        // The keys of a phone don't say which one it was.
+        if (t === 'deleteContentBackward' && w.unformats()) return
         const gone = w.from !== w.to ? [w.from, w.to] as const : this.#target(e)
         if (gone) w.change(...gone, '')
       }
@@ -206,7 +223,7 @@ export class Box {
   #reveal() {
     const el = this.#el, s = getSelection()
     if (!this.#isHere || el.scrollHeight <= el.clientHeight || !s?.rangeCount) return
-    const line = this.#lines[this.w.place(this.w.to).line]!, r = s.getRangeAt(0).cloneRange()
+    const line = this.#lines[this.w.place(this.w.to).line] ?? el, r = s.getRangeAt(0).cloneRange()
     r.collapse(false)
     const at = r.getClientRects()[0] ?? line.getBoundingClientRect(), box = el.getBoundingClientRect(), room = 10
     if (at.bottom > box.bottom - room) el.scrollTop += at.bottom - box.bottom + room

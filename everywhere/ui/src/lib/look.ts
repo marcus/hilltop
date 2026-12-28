@@ -12,7 +12,7 @@ export function colorsOf(look: Look, darkSystem: boolean): Record<string, string
 /** The colors as CSS, for everything or for one picture. */
 export const cssOf = (colors: Record<string, string>) => Object.entries(colors).map(([name, value]) => ['--' + name.replace(/[A-Z]/g, c => '-' + c.toLowerCase()), value] as const)
 
-export function wear(look: Look, darkSystem: boolean, step: number, still: boolean) {
+export function wear(look: Look, darkSystem: boolean, text: number, still: boolean) {
   const root = document.documentElement
   root.classList.toggle('less-motion', still)
   for (const [name, value] of cssOf(colorsOf(look, darkSystem))) root.style.setProperty(name, value)
@@ -23,7 +23,6 @@ export function wear(look: Look, darkSystem: boolean, step: number, still: boole
   root.style.setProperty('--way', look.colors ? accent : darkSystem ? '#a5d3ff' : '#0d509f')
   root.style.setProperty('--round', String(look.round))
   // Reading and writing use the full size. Everything else grows more slowly.
-  const text = 1.1 ** step
   root.style.setProperty('--text', String(text)); root.style.setProperty('--chrome', String(Math.sqrt(text)))
   root.style.colorScheme = (look.colors ? look.dark : darkSystem) ? 'dark' : 'light'
 }

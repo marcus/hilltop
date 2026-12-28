@@ -35,4 +35,5 @@
   .corner:hover { background: color-mix(in srgb, transparent, var(--ink) 10%); } .left { left: 14px; }
   @container (max-height: 599px) { .form { min-height: max(62cqh, 100cqh - 35cqw); gap: 12px; } img { width: 52px; height: 52px; } }
   @container (max-width: 360px) { .form { padding-inline: 20px; } }
+  :global(.phone) .corner { top: calc(var(--safe-top) + 4px); right: 4px; width: 48px; height: 48px; } :global(.phone) .left { left: 4px; right: auto; } :global(.phone) .form { padding: calc(var(--safe-top) + 52px) 28px calc(var(--foot) + 16px); } :global(.phone) .content { max-width: 360px; }
 </style>

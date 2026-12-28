@@ -61,5 +61,6 @@
   .cross { position: absolute; top: -8px; right: -8px; padding: 4px; border-radius: 50%; }
   i { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: var(--secondary); color: var(--page); box-shadow: 0 0 0 1.5px var(--page); }
   .cross path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  :global(.phone) .tray { --tall: 72px; } :global(.phone) .cross { top: -15px; right: -15px; width: 48px; height: 48px; padding: 0; display: grid; place-items: center; } :global(.phone) i { width: 22px; height: 22px; }
   @keyframes rise { from { opacity: 0; transform: translateY(7px); } }
 </style>
