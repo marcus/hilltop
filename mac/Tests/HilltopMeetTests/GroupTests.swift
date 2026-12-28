@@ -202,6 +202,17 @@ import Testing
         #expect(store.selection == "kart" && store.looking == nil && store.groups.isEmpty)
     }
 
+    @Test func removedWhileLookingInsideYouAreToldSo() async throws {
+        let source = Sample.groups()
+        var over = Sample.kartGroup; over.state = "removed"; over.note = "You were removed from this group."; over.changed = 90
+        for listed in [false, true] {
+            let store = await loaded(source)
+            store.visit(.init(chat: "trailer", title: "Trailer"), from: "kart"); store.browsingIn = "g-kart"
+            if listed { store.take([over], store.chats) } else { await store.apply(.group(over)) }
+            #expect(store.selection == "kart" && store.looking == nil && store.browsingIn == nil)
+        }
+    }
+
     @Test func joiningAGroupAgainBringsItBack() async throws {
         let source = Sample.groups(), store = await loaded(source)
         var over = Sample.kartGroup; over.state = "removed"; over.note = "You were removed from this group."; over.changed = 61

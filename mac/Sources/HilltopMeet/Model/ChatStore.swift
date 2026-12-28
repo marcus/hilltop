@@ -461,6 +461,7 @@ public final class ChatStore {
     func take(_ groups: [ChatGroup], _ list: [Chat]) {
         self.groups = groups; chats = sorted(list)
         if let id = looking?.id, chats.contains(where: { $0.id == id }) { looking = nil }
+        for group in groups where !group.isActive { leaveOff(in: group) }
     }
 
     /// An answer and an event can pass each other. The older one would bring back a chat you just left.

@@ -51,15 +51,20 @@ extension ChatStore {
         // Its other chats are over, and the first one is by itself again.
         if group.state == "gone" {
             groups.removeAll { $0.id == group.id }; keep.folded.remove(group.id)
-            if startingIn == group.id { startingIn = nil }; if browsingIn == group.id { browsingIn = nil }; if groupPage == group.id { groupPage = nil }
-            if looking?.group == group.id, let first = group.general { show(first) }
-            return
+            if groupPage == group.id { groupPage = nil }
+            return leaveOff(in: group)
         }
-        defer { sortChats() }
+        defer { sortChats(); if let now = self.group(group.id), !now.isActive { leaveOff(in: now) } }
         guard let i = groups.firstIndex(where: { $0.id == group.id }) else { groups.append(group); return }
         // An answer and an event can pass each other.
         if let was = groups[i].changed, let now = group.changed, now < was { return }
         groups[i] = group
+    }
+
+    /// Out of it, there is nothing to look inside, find or start. Its first chat says why.
+    func leaveOff(in group: ChatGroup) {
+        if startingIn == group.id { startingIn = nil }; if browsingIn == group.id { browsingIn = nil }
+        if looking?.group == group.id, let first = group.general { show(first) }
     }
 
     // MARK: A new chat in it
