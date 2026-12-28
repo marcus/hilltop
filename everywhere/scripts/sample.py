@@ -20,6 +20,8 @@ if folder.exists() and any(folder.iterdir()): sys.exit("Choose a new folder")
 folder.mkdir(parents=True, exist_ok=True)
 server = subprocess.Popen([hilltop, "server", "run", "--data", folder / "server", "--listen", f"127.0.0.1:{port}"], stdout=open(folder / "server.log", "w"), stderr=subprocess.STDOUT, start_new_session=True)
 pid.write_text(str(server.pid)); time.sleep(0.6)
+# Otherwise everyone would land on whatever server has the port already.
+if server.poll() is not None: sys.exit((folder / "server.log").read_text())
 
 def run(who, *args, text=None):
     # Never the profile of whoever runs this.

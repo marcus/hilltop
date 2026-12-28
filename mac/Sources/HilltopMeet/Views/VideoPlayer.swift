@@ -4,7 +4,7 @@ import WebKit
 
 /// Plays a video in its message, from the moment it is there until it goes.
 struct VideoPlayer: View {
-    let plays: LinkPreview.Playable, fails: () -> Void
+    let plays: LinkPreview.Playable, fails: @MainActor () -> Void
     var body: some View {
         switch plays {
         case .file(let url): FileVideo(url: url, fails: fails).id(url)
@@ -13,23 +13,14 @@ struct VideoPlayer: View {
     }
 }
 
-#if os(macOS)
-private typealias Represents = NSViewRepresentable
-#else
-private typealias Represents = UIViewRepresentable
-#endif
-
 /// A video file, in the system's own player.
-private struct FileVideo: Represents {
-    let url: URL, fails: () -> Void
+@MainActor private struct FileVideo {
+    let url: URL, fails: @MainActor () -> Void
 
     @MainActor final class Keeper {
         let player: AVPlayer
         private var watch: NSKeyValueObservation?
-        #if os(iOS)
-        let controls = AVPlayerViewController()
-        #endif
-        init(_ url: URL, _ fails: @escaping () -> Void) {
+        init(_ url: URL, _ fails: @escaping @MainActor () -> Void) {
             // Nothing a site left here on another day goes along.
             player = AVPlayer(playerItem: AVPlayerItem(asset: AVURLAsset(url: url, options: [AVURLAssetHTTPCookiesKey: []])))
             watch = player.currentItem?.observe(\.status) { item, _ in if item.status == .failed { Task { @MainActor in fails() } } }
@@ -48,7 +39,9 @@ private struct FileVideo: Represents {
         }
     }
     func makeCoordinator() -> Keeper { Keeper(url, fails) }
-    #if os(macOS)
+}
+#if os(macOS)
+extension FileVideo: NSViewRepresentable {
     func makeNSView(context: Context) -> AVPlayerView {
         let view = AVPlayerView()
         view.player = context.coordinator.player; view.showsFullScreenToggleButton = true
@@ -56,24 +49,33 @@ private struct FileVideo: Represents {
     }
     func updateNSView(_ view: AVPlayerView, context: Context) {}
     static func dismantleNSView(_ view: AVPlayerView, coordinator: Keeper) { coordinator.stop(); view.player = nil }
-    #else
-    func makeUIView(context: Context) -> UIView {
-        context.coordinator.controls.player = context.coordinator.player
-        return context.coordinator.controls.view
-    }
-    func updateUIView(_ view: UIView, context: Context) {}
-    static func dismantleUIView(_ view: UIView, coordinator: Keeper) { coordinator.stop() }
-    #endif
 }
+#else
+extension FileVideo: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let controls = AVPlayerViewController()
+        controls.player = context.coordinator.player
+        return controls
+    }
+    func updateUIViewController(_ controls: AVPlayerViewController, context: Context) {}
+    static func dismantleUIViewController(_ controls: AVPlayerViewController, coordinator: Keeper) { coordinator.stop(); controls.player = nil }
+}
+#endif
+
+#if os(macOS)
+private typealias Represents = NSViewRepresentable
+#else
+private typealias Represents = UIViewRepresentable
+#endif
 
 /// The player of a site whose videos need its own. It starts with nothing of anyone's, and leaves nothing here.
 private struct PageVideo: Represents {
     @Environment(\.openURL) private var openURL
-    let url: URL, fails: () -> Void
+    let url: URL, fails: @MainActor () -> Void
 
     @MainActor final class Keeper: NSObject, WKNavigationDelegate, WKUIDelegate {
-        let fails: () -> Void, open: (URL) -> Void
-        init(fails: @escaping () -> Void, open: @escaping (URL) -> Void) { self.fails = fails; self.open = open }
+        let fails: @MainActor () -> Void, open: (URL) -> Void
+        init(fails: @escaping @MainActor () -> Void, open: @escaping (URL) -> Void) { self.fails = fails; self.open = open }
 
         func webView(_ view: WKWebView, didFailProvisionalNavigation: WKNavigation!, withError error: Error) { if (error as NSError).code != NSURLErrorCancelled { fails() } }
         /// Its title or its logo leads to the site, which opens in the browser like any link.

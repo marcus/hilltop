@@ -72,10 +72,11 @@ struct MessageLink: View {
 
 /// Says that a picture is of a video. It looks the same on any picture, light or dark.
 struct PlayMark: View {
+    @Environment(\.theme) private var theme
     let size: CGFloat
     var body: some View {
-        Image(systemName: "play.fill").font(.system(size: size * 0.42)).foregroundStyle(.white).offset(x: size * 0.03)
-            .frame(width: size, height: size).background(.black.opacity(0.6), in: Circle()).accessibilityHidden(true)
+        Image(systemName: "play.fill").resizable().scaledToFit().foregroundStyle(Color(theme.onPicture)).frame(height: size * 0.36).offset(x: size * 0.03)
+            .frame(width: size, height: size).background(Color(theme.overPicture).opacity(0.6), in: Circle()).accessibilityHidden(true)
     }
 }
 
