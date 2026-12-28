@@ -156,6 +156,14 @@ func (c *Client) Listen(ctx context.Context, opt ListenOptions, emit func(Event)
 		if err := c.Store.Update(func(tx *sql.Tx) error { return c.moveHere(tx, opt.As) }); err != nil {
 			return err
 		}
+		for _, ch := range chats { // it may have been added somewhere before it lived here
+			if ch.State != Active {
+				continue
+			}
+			if err := c.answerAdded(ctx, ch); err != nil {
+				return err
+			}
+		}
 		done := c.listening(opt.As)
 		defer func() { done(onceDone || ctx.Err() == context.DeadlineExceeded) }()
 	}
@@ -913,7 +921,7 @@ func (c *Client) wake(ch *chatRow, as string, delay time.Duration, deadlines map
 		if err := wakeRow(tx, ch, as); err != nil {
 			return err
 		}
-		if tx.QueryRow(`SELECT name, mode, snooze_until, wake_cursor, old_wake, join_wake, wake_claim, wake_claim_until, device_id FROM agents WHERE chat=? AND name=? COLLATE NOCASE`, ch.ID, as).Scan(&name, &mode, &snooze, &cursor, &oldWake, &joined, &activeClaim, &activeClaimUntil, &device) != nil || name != "" && namesake(tx, name, device) {
+		if tx.QueryRow(`SELECT name, mode, snooze_until, wake_cursor, old_wake, join_wake, wake_claim, wake_claim_until, device_id FROM agents WHERE chat=? AND name=? COLLATE NOCASE`, ch.ID, as).Scan(&name, &mode, &snooze, &cursor, &oldWake, &joined, &activeClaim, &activeClaimUntil, &device) != nil || name != "" && namesake(tx, ch, name, device) {
 			return nil
 		}
 		if cursor == fromJoining {
