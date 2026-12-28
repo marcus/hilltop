@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The meeting place, end to end, with real processes: three people, two agents
 # on their people's computers and one agent on its own computer start, join,
-# talk, reply, catch up, wake, invite, leave and revoke. Everything is
-# fictional, temporary and on loopback.
+# talk, reply, catch up, wake, invite, open more chats beside the first, leave
+# and revoke. Everything is fictional, temporary and on loopback.
 #
 #   scripts/meeting-scenario.sh            build and run
 #   HILLTOP_BIN=/path/to/hilltop scripts/meeting-scenario.sh
@@ -215,8 +215,31 @@ as robin revoke "$CHAT" "$(as robin links "$CHAT" --json | get '[l["id"] for l i
 expect "a revoked link says so" "$(as sam look "$LINK" --json | get 'd["error"]["code"]')" "link_revoked"
 expect "Sam cannot revoke a link" "$(as sam revoke "$CHAT" abcd1234 --json | get 'd["error"]["code"]')" "no_link"
 
-say "Robin leaves. The chat carries on"
-as robin leave "$CHAT"
+say "Robin opens Sound beside the chat, and the chat becomes a group"
+SOUND=$(as robin start Sound --in "$CHAT" --json | get 'd["id"]')
+GROUP=$(as robin chat "$CHAT" --json | get 'd["group"]')
+expect "the group has the name now" "$(as robin group "$GROUP" --json | get 'd["title"]'), $(as robin chats --json | get '[c["title"] for c in d]')" "Tiny Kart, ['General', 'Sound']"
+expect "everything said is still in its first chat" "$(as lee messages General --limit 2 --json | texts)" "Sent from the train with no signal. | Robin started Sound"
+as robin send "$SOUND" "An engine hum, or a squeak?"
+expect "Lee can read it without joining" "$(as lee messages Sound --limit 1 --json | texts)" "An engine hum, or a squeak?"
+expect "and isn't in it" "$(as lee browse "$GROUP" --json | get '[(c["title"], c.get("joined", False)) for c in d]')" "[('Sound', False)]"
+as lee enter Sound --as Pip
+as robin send "$SOUND" "@Pip could you draw the hum?"
+wait_for "$WORK/Pip.wakes" 'draw the hum'
+echo "ok  Pip woke for its name there"
+
+say "Robin and Sam plan something for Lee in an unlisted chat"
+IDEAS=$(as robin start "Surprise party" --in "$GROUP" --unlisted --with Sam --json | get 'd["id"]')
+as robin send "$IDEAS" "Cake at four?"
+expect "Sam has it" "$(as sam messages "Surprise party" --limit 1 --json | texts)" "Cake at four?"
+as lee sync
+expect "Lee's group has two chats" "$(as lee group "$GROUP" --json | get 'len(d["chats"])')" "2"
+expect "Lee isn't told of it" "$(as lee browse "$GROUP" --json | get '[c["title"] for c in d]')" "['Sound']"
+expect "even when Lee knows its ID" "$(as lee messages "$IDEAS" --json | get 'd["error"]["code"]')" "no_chat"
+
+say "Robin leaves the group. It carries on"
+as robin leave "$GROUP"
+expect "Robin is out of every chat in it" "$(as robin send "$IDEAS" "One more thing" --json | get 'd["error"]["code"]')" "left"
 as sam send "$CHAT" "Thanks Robin. See everyone Saturday."
 expect "Lee still hears Sam" "$(as lee catch-up "$CHAT" --json | get 'd["messages"][-1]["text"]')" "Thanks Robin. See everyone Saturday."
 expect "Robin is out" "$(as robin send "$CHAT" "Still here?" --json | get 'd["error"]["code"]')" "left"
@@ -273,7 +296,7 @@ say "A snapshot of the running server opens and holds nothing readable"
 "$BIN" server check "$WORK/snapshot.db"
 # Names are looked for as they were typed. Sealed text is random letters, which spell a
 # five letter name in some mix of capitals about once in 800 runs.
-readable() { grep -a -q -i -e sprites -e "Tiny Kart" -e "lap timer" -e "Design Sync" -e "Notes from my Mac" -e "alex-test-password" -e "Alex iPhone" -e "Alex Mac" "$1" || grep -a -q -e Robin -e Scout "$1"; }
+readable() { grep -a -q -i -e sprites -e "Tiny Kart" -e "lap timer" -e "Surprise party" -e "Cake at" -e "engine hum" -e "Design Sync" -e "Notes from my Mac" -e "alex-test-password" -e "Alex iPhone" -e "Alex Mac" "$1" || grep -a -q -e Robin -e Scout "$1"; }
 if readable "$WORK/snapshot.db"; then fail "the snapshot contains readable text"; fi
 echo "ok  no names, titles or message text in the snapshot"
 
