@@ -66,6 +66,8 @@ CREATE TABLE IF NOT EXISTS members(chat TEXT NOT NULL, seat TEXT NOT NULL, card 
 CREATE TABLE IF NOT EXISTS links(chat TEXT NOT NULL, id TEXT NOT NULL, secret BLOB, history TEXT NOT NULL, expires INTEGER NOT NULL DEFAULT 0,
   state TEXT NOT NULL, used_by TEXT NOT NULL DEFAULT '', made_by TEXT NOT NULL, for_agent TEXT NOT NULL DEFAULT '',
   seen INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat, id));
+CREATE TABLE IF NOT EXISTS around(chat TEXT PRIMARY KEY, grp TEXT NOT NULL, starter TEXT NOT NULL, key BLOB NOT NULL, title TEXT NOT NULL,
+  seats TEXT NOT NULL, last_at INTEGER NOT NULL, n INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS outbox(n INTEGER PRIMARY KEY AUTOINCREMENT, chat TEXT NOT NULL, op TEXT NOT NULL, ref TEXT NOT NULL DEFAULT '');
 `
 
@@ -119,6 +121,13 @@ func OpenProfile(dir string) (Store, error) {
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_by ON entries(chat, seat, agent, thread) WHERE kind='message'`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_mentions ON entries(chat) WHERE kind='message' AND instr(body, '"mentions":')>0`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_files ON entries(chat, pos) WHERE ` + carriesSQL)
+	// Profiles made before groups.
+	for _, col := range []string{`chats ADD COLUMN grp TEXT NOT NULL DEFAULT ''`, `chats ADD COLUMN starter TEXT NOT NULL DEFAULT ''`, `chats ADD COLUMN open INTEGER NOT NULL DEFAULT 0`,
+		`chats ADD COLUMN place TEXT NOT NULL DEFAULT ''`, `chats ADD COLUMN places TEXT NOT NULL DEFAULT ''`, `chats ADD COLUMN group_rev INTEGER NOT NULL DEFAULT 0`,
+		`chats ADD COLUMN group_pinned INTEGER NOT NULL DEFAULT 0`, `members ADD COLUMN place TEXT NOT NULL DEFAULT ''`} {
+		db.Exec(`ALTER TABLE ` + col)
+	}
+	db.Exec(`CREATE INDEX IF NOT EXISTS chats_grp ON chats(grp) WHERE grp<>''`)
 	_ = os.Chmod(path, 0600)
 	s := &sqlStore{db, dir}
 	if err := reopen(s); err != nil {
@@ -218,13 +227,35 @@ type chatRow struct {
 	Icon                 string
 	SeatVer              int64
 	CardDirty            int64
+	// For a chat beside others: the group's first chat, who started this one,
+	// whether it is open, this seat's place, and the entries that place rests on.
+	Group, Starter string
+	Open           bool
+	Place, Places  string
+	GroupRev       int64 // on a group's first chat: how far the list of the others is known
 }
 
-const chatCols = `id, server, key, key_number, seat, seat_private, credential, title, person, owner, creator, cursor, from_pos, rev, epoch, eldest, state, created, changed, icon, seat_ver, card_dirty`
+// first is the chat where the server knows this seat's credential.
+func (c *chatRow) first() string {
+	if c.Group != "" {
+		return c.Group
+	}
+	return c.ID
+}
+
+const insertCols = `id, server, key, key_number, seat, seat_private, credential, title, person, owner, creator, cursor, from_pos, rev, epoch, eldest, state, created, changed, icon, seat_ver, card_dirty, grp, starter, open, place, places, group_rev`
+
+// chatCols reads a chat. A chat beside others goes by the credential of the
+// group's first, which can change.
+const chatCols = `id, server, key, key_number, seat, seat_private, COALESCE((SELECT g.credential FROM chats g WHERE g.id=chats.grp), credential), title, person, owner, creator, cursor, from_pos, rev, epoch, eldest, state, created, changed, icon, seat_ver, card_dirty, grp, starter, open, place, places, group_rev`
+
+func (c *chatRow) fields() []any {
+	return []any{&c.ID, &c.Server, &c.Key, &c.KeyNumber, &c.Seat, &c.SeatPrivate, &c.Credential, &c.Title, &c.Person, &c.Owner, &c.Creator, &c.Cursor, &c.From, &c.Rev, &c.Epoch, &c.Eldest, &c.State, &c.Created, &c.Changed, &c.Icon, &c.SeatVer, &c.CardDirty, &c.Group, &c.Starter, &c.Open, &c.Place, &c.Places, &c.GroupRev}
+}
 
 func scanChat(row interface{ Scan(...any) error }) (*chatRow, error) {
 	var c chatRow
-	err := row.Scan(&c.ID, &c.Server, &c.Key, &c.KeyNumber, &c.Seat, &c.SeatPrivate, &c.Credential, &c.Title, &c.Person, &c.Owner, &c.Creator, &c.Cursor, &c.From, &c.Rev, &c.Epoch, &c.Eldest, &c.State, &c.Created, &c.Changed, &c.Icon, &c.SeatVer, &c.CardDirty)
+	err := row.Scan(c.fields()...)
 	return &c, err
 }
 
@@ -253,8 +284,8 @@ func (s *sqlStore) Chat(id string) (*chatRow, error) {
 }
 
 func insertChat(tx *sql.Tx, c *chatRow) error {
-	_, err := tx.Exec(`INSERT INTO chats(`+chatCols+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		c.ID, c.Server, c.Key, c.KeyNumber, c.Seat, c.SeatPrivate, c.Credential, c.Title, c.Person, c.Owner, c.Creator, c.Cursor, c.From, c.Rev, c.Epoch, c.Eldest, c.State, c.Created, c.Changed, c.Icon, c.SeatVer, c.CardDirty)
+	_, err := tx.Exec(`INSERT INTO chats(`+insertCols+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		c.ID, c.Server, c.Key, c.KeyNumber, c.Seat, c.SeatPrivate, c.Credential, c.Title, c.Person, c.Owner, c.Creator, c.Cursor, c.From, c.Rev, c.Epoch, c.Eldest, c.State, c.Created, c.Changed, c.Icon, c.SeatVer, c.CardDirty, c.Group, c.Starter, c.Open, c.Place, c.Places, c.GroupRev)
 	return err
 }
 

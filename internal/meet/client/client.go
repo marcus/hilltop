@@ -85,6 +85,8 @@ const (
 	opRevoke = "revoke"
 	opLeave  = "leave"
 	opRemove = "remove"
+	opPlace  = "place" // someone of the group into a chat, as a placing says
+	opAbout  = "about" // an open chat's title, for the rest of the group
 )
 
 // Body is what a post says once opened. Clients skip kinds they do not know.
@@ -101,11 +103,12 @@ type Body struct {
 	Name        string            `json:"name,omitempty"`
 	Action      string            `json:"action,omitempty"` // brought or dismissed, paused or resumed, added or removed
 	Emoji       string            `json:"emoji,omitempty"`  // what is put on the message in ReplyTo, or taken off
+	Chat        string            `json:"chat,omitempty"`   // the one that was started, called Title
 	Attachments []json.RawMessage `json:"attachments,omitempty"`
 }
 
 // kinds are the posts this version knows.
-var kinds = []string{"message", "title", "agent", "pause", "react", "edit"}
+var kinds = []string{"message", "title", "agent", "pause", "react", "edit", "opened"}
 
 // kindsSQL lists them for a statement.
 var kindsSQL = `('` + strings.Join(kinds, `','`) + `')`
@@ -126,6 +129,10 @@ type Card struct {
 	Icons map[string]string `json:"icons,omitempty"`
 	// Pause is whether agents are paused, for those who joined since.
 	Pause *PauseMark `json:"pause,omitempty"`
+	// Key is what things for this seat alone are sealed to, as SeatKey makes it,
+	// and Contact is the same wherever this person is. See introduce.
+	Key     []byte `json:"key,omitempty"`
+	Contact []byte `json:"contact,omitempty"`
 }
 
 func cleanIcon(s string) (string, error) {
@@ -319,8 +326,8 @@ func ownCard(tx *sql.Tx, ch *chatRow) Card {
 		}
 	}
 	var raw string
+	var prev Card
 	if tx.QueryRow(`SELECT card FROM members WHERE chat=? AND seat=?`, ch.ID, ch.Seat).Scan(&raw) == nil && raw != "" {
-		var prev Card
 		if json.Unmarshal([]byte(raw), &prev) == nil {
 			for _, a := range prev.Agents {
 				if a == "" || have[strings.ToLower(a)] {
@@ -338,6 +345,7 @@ func ownCard(tx *sql.Tx, ch *chatRow) Card {
 		mark := p.sent()
 		card.Pause = &mark
 	}
+	introduce(tx, ch, &card, prev)
 	return card
 }
 
@@ -985,6 +993,7 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 	if agent != "" {
 		card = Card{Owner: p.Note.Inviter, Agents: []string{agent}}
 	}
+	c.Store.Update(func(tx *sql.Tx) error { introduce(tx, &chatRow{SeatPrivate: p.Private}, &card, Card{}); return nil })
 	if icon != "" {
 		card.Icons = map[string]string{agent: icon}
 	}
@@ -1032,6 +1041,8 @@ func (c *Client) Join(ctx context.Context, link, name, agent, icon string) (*Cha
 				// Keep the old epoch and position so the next sync gives the
 				// server back what it forgot.
 				ch.Epoch, ch.Cursor = oldEpoch, oldCursor
+				// It is the same seat, so its places in the group's chats are too.
+				tx.Exec(`UPDATE chats SET state=?, changed=changed+1 WHERE grp=? AND state=?`, Active, ch.ID, Lost)
 			} else {
 				// A new seat in a chat this profile was in before starts clean.
 				defer os.RemoveAll(c.fileFolder(ch.ID))

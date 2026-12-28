@@ -381,7 +381,7 @@ func (c *Client) snapshotVault(acc *AccountState) (*Vault, error) {
 		if v.Icon == "" {
 			tx.QueryRow(`SELECT value FROM config WHERE key='icon'`).Scan(&v.Icon)
 		}
-		rows, err := tx.Query(`SELECT ` + chatCols + `, pinned FROM chats ORDER BY created`)
+		rows, err := tx.Query(`SELECT ` + chatCols + `, pinned FROM chats WHERE grp='' ORDER BY created`)
 		if err != nil {
 			return err
 		}
@@ -390,9 +390,7 @@ func (c *Client) snapshotVault(acc *AccountState) (*Vault, error) {
 		for rows.Next() {
 			var ch chatRow
 			var pinned int64
-			if err := rows.Scan(&ch.ID, &ch.Server, &ch.Key, &ch.KeyNumber, &ch.Seat, &ch.SeatPrivate, &ch.Credential,
-				&ch.Title, &ch.Person, &ch.Owner, &ch.Creator, &ch.Cursor, &ch.From, &ch.Rev, &ch.Epoch,
-				&ch.Eldest, &ch.State, &ch.Created, &ch.Changed, &ch.Icon, &ch.SeatVer, &ch.CardDirty, &pinned); err != nil {
+			if err := rows.Scan(append(ch.fields(), &pinned)...); err != nil {
 				return err
 			}
 			vc := VaultChat{

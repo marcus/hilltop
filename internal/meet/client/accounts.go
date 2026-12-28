@@ -322,7 +322,7 @@ func (c *Client) homeBearer(server string) string {
 func (c *Client) chatBearer(ch *chatRow) string { return bearerFor(c.loadAccount(), ch) }
 
 func bearerFor(acc *AccountState, ch *chatRow) string {
-	if acc != nil && acc.HomeServer == ch.Server && !acc.UnclaimedChats[ch.ID] {
+	if acc != nil && acc.HomeServer == ch.Server && !acc.UnclaimedChats[ch.first()] {
 		_, devID, secret, _ := proto.ParseBearer(acc.DeviceToken)
 		if devID != "" && secret != "" && ch.Seat != "" {
 			return proto.FormatSeatToken(devID, secret, ch.Seat)
@@ -444,14 +444,14 @@ func (c *Client) wipeLocal(pendingRev *PendingRevocation) error {
 	c.epochs = map[string]string{}
 	c.mu.Unlock()
 	err := c.Store.Update(func(tx *sql.Tx) error {
-		for _, t := range []string{"entries", "members", "markers", "thread_markers", "replying", "agents", "links", "outbox", "uploads", "chats"} {
+		for _, t := range []string{"entries", "members", "markers", "thread_markers", "replying", "agents", "links", "outbox", "uploads", "around", "chats"} {
 			if _, err := tx.Exec(`DELETE FROM ` + t); err != nil {
 				return err
 			}
 		}
 		for _, q := range []string{
 			// The phone's push address stays, for whoever starts or signs in next.
-			`DELETE FROM config WHERE key IN ('account','name','icon','` + pushDeviceConfig + `','` + readGenConfig + `','` + readSentConfig + `')`,
+			`DELETE FROM config WHERE key IN ('account','name','icon','` + contactConfig + `','` + pushDeviceConfig + `','` + readGenConfig + `','` + readSentConfig + `')`,
 			`DELETE FROM config WHERE key LIKE 'join:%'`,
 			`DELETE FROM config WHERE key LIKE 'pairing:%'`,
 		} {
@@ -1632,7 +1632,7 @@ func (c *Client) RemoveDevice(ctx context.Context, opts RemoveDeviceOptions) (*R
 	seen := map[string]bool{}
 	if chats, err := c.Store.Chats(); err == nil {
 		for _, ch := range chats {
-			if ch.State == Active && ch.Server != acc.HomeServer && !seen[ch.ID] {
+			if ch.State == Active && ch.Group == "" && ch.Server != acc.HomeServer && !seen[ch.ID] {
 				seen[ch.ID] = true
 				since := now
 				if meta, ok := acc.ChatMeta[ch.ID]; ok && meta.CredUpdatedAt >= since {

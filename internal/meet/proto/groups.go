@@ -27,7 +27,7 @@ type Place struct {
 	// all of it, and in an open chat, where the group's own rule holds.
 	Since int64  `json:"since,omitempty"`
 	Sig   []byte `json:"sig"`
-	// Box has the key of an unlisted chat, sealed to the person the place is for.
+	// Box has the key of an unlisted chat, sealed to the seat the place is for.
 	Box []byte `json:"box,omitempty"`
 }
 
@@ -126,5 +126,14 @@ func EndPlaceSigned(sig []byte, chat, actor, target, place string) bool {
 	return err == nil && cryptokit.Verify(pub, endPlaceMessage(chat, actor, target, place), sig)
 }
 
-// PlaceBox is the context in which a chat's key is sealed to one person.
+// SeatKey is the key that things for one seat alone are sealed to, such as the
+// key of an unlisted chat. It is made from the seat's own, so whoever has the
+// seat can open them, on any device. The public half is on the seat's card.
+func SeatKey(seatPrivate []byte) (private, public []byte) {
+	private, _ = cryptokit.Expand(seatPrivate, "hilltop/m1/seat-key")
+	public, _ = cryptokit.Public(private)
+	return
+}
+
+// PlaceBox is the context in which a chat's key is sealed to one seat.
 func PlaceBox(chat, seat string) string { return "hilltop/m1/place-box\n" + chat + "\n" + seat }

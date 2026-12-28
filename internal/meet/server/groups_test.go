@@ -1098,3 +1098,32 @@ func TestAStrangerGetsNothingFromAGroup(t *testing.T) {
 		t.Errorf("the group's chats: %d", code)
 	}
 }
+
+// "From now on" is after everything said so far, also what was said in the same
+// moment, and before whatever comes next.
+func TestNowComesAfterWhatWasSaid(t *testing.T) {
+	w := newWorld(t)
+	robin := w.start()
+	sam := w.mustJoin(robin, "all")
+	ideas := w.startIn(robin, false)
+	before, _ := w.post(robin.at(ideas), "before")
+	st, _ := w.state(robin.at(ideas))
+	w.add(robin.at(ideas), sam, st.Now)
+	after, _ := w.post(robin.at(ideas), "after")
+	if w.sees(sam.at(ideas), before) || !w.sees(sam.at(ideas), after) {
+		t.Error("Sam reads from the wrong moment")
+	}
+	// Someone new is told that there are chats, though none has changed since.
+	if lee := w.mustJoin(robin, "now"); w.first(lee) != 0 {
+		t.Error("Lee is told of a chat only the others are in")
+	}
+	w.startIn(robin, true)
+	if kit := w.mustJoin(robin, "now"); w.first(kit) == 0 {
+		t.Error("Kit isn't told of the open chat")
+	}
+}
+
+func (w *world) first(p *who) int64 {
+	st, _ := w.state(p)
+	return st.Chats
+}

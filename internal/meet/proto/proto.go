@@ -164,13 +164,14 @@ type StateResponse struct {
 	// Places are the caller's own and those it rests on, back to the starter's.
 	// Whoever keeps them can come back after a restore.
 	Places []Entry `json:"places,omitempty"`
+	// Chats is, for the first chat of a group, as in ChatChange.
+	Chats int64 `json:"chats,omitempty"`
 }
 
 type PutSeat struct {
 	Card   *Sealed `json:"card,omitempty"`
 	Marker *Sealed `json:"marker,omitempty"`
 	On     *int64  `json:"on,omitempty"`
-	Box    []byte  `json:"box,omitempty"` // an unlisted chat's key again, for another contact key
 }
 
 // EndRequest leaves (the seat itself signs) or removes (the eldest signs).

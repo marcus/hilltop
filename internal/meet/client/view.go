@@ -38,6 +38,11 @@ type ChatView struct {
 	Offline        bool     `json:"offline,omitempty"` // the server could not be reached just now
 	AgentsPaused   bool     `json:"agents_paused,omitempty"`
 	OnOtherDevice  bool     `json:"on_other_device,omitempty"` // opened there with a device link
+	// For a chat in a group: which one, whether anyone in it can enter, and
+	// whether it is just the two of you.
+	Group  string `json:"group,omitempty"`
+	Listed bool   `json:"listed,omitempty"`
+	Direct bool   `json:"direct,omitempty"`
 }
 
 type Member struct {
@@ -130,6 +135,7 @@ type roster struct {
 	rows         []memberRow
 	agentDevices map[string][2]string // lower agent name -> [device_id, device_name]
 	replying     map[Ref][]Replying
+	group        bool   // whether other chats stand beside this one
 	asking       string // the member of this seat who looks, empty for the person
 	err          error  // why the reactions to a message could not be read
 }
@@ -143,6 +149,7 @@ type memberRow struct {
 func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
 	r := &roster{c: c, ch: ch, cards: map[string]Card{}, agentDevices: map[string][2]string{}}
 	r.asking, _ = actor(tx, ch, "") // unless someone else is named
+	r.group = ch.Group != "" || hasOthers(tx, ch.ID)
 	if arows, err := tx.Query(`SELECT name, device_id, device_name FROM agents WHERE chat=? AND name<>'' AND (device_id<>'' OR device_name<>'')`, ch.ID); err == nil {
 		for arows.Next() {
 			var name, devID, devName string
@@ -151,7 +158,10 @@ func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
 		}
 		arows.Close()
 	}
-	rows, err := tx.Query(`SELECT seat, card, marker, invited_by, state FROM members WHERE chat=? ORDER BY joined, rowid`, ch.ID)
+	// Someone who was put in a chat of a group is known by their card in the
+	// group until their app has been here.
+	rows, err := tx.Query(`SELECT seat, CASE WHEN card='' THEN COALESCE((SELECT g.card FROM members g WHERE g.chat=?2 AND g.seat=members.seat), '') ELSE card END, card='', marker, invited_by, state
+		FROM members WHERE chat=?1 ORDER BY joined, rowid`, ch.ID, ch.Group)
 	if err != nil {
 		return nil, err
 	}
@@ -159,10 +169,13 @@ func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
 	for rows.Next() {
 		var m memberRow
 		var card, marker string
-		if err := rows.Scan(&m.seat, &card, &marker, &m.invitedBy, &m.state); err != nil {
+		var borrowed bool
+		if err := rows.Scan(&m.seat, &card, &borrowed, &marker, &m.invitedBy, &m.state); err != nil {
 			return nil, err
 		}
-		json.Unmarshal([]byte(card), &m.card)
+		if json.Unmarshal([]byte(card), &m.card); borrowed && m.card.Person != "" {
+			m.card.Agents = nil // they are in the group, and not here
+		}
 		m.marks = openedMarks([]byte(marker))
 		r.cards[m.seat] = m.card
 		r.rows = append(r.rows, m)
@@ -175,9 +188,16 @@ func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
 			return nil, err
 		}
 	}
-	invitedBy := map[string]string{}
-	for _, m := range r.rows {
-		invitedBy[m.seat] = m.invitedBy
+	invitedBy, whose := map[string]string{}, r.cards
+	for i, m := range r.rows {
+		if invitedBy[m.seat] = m.invitedBy; m.invitedBy == m.seat {
+			r.rows[i].invitedBy = "" // started this chat of the group, or entered it
+		}
+	}
+	if ch.Group != "" { // an agent's person may not be in this chat
+		if invitedBy, whose, err = invitations(tx, ch.Group); err != nil {
+			return nil, err
+		}
 	}
 	for i := range r.rows {
 		m := &r.rows[i]
@@ -189,8 +209,8 @@ func (c *Client) loadRoster(tx *sql.Tx, ch *chatRow) (*roster, error) {
 		}
 		// An agent on its own computer belongs to whoever invited it, by the
 		// name they go by now. Its card has the one they had then.
-		for by, n := m.invitedBy, 0; by != "" && n < len(r.rows); by, n = invitedBy[by], n+1 {
-			if name := r.cards[by].Person; name != "" {
+		for by, n := invitedBy[m.seat], 0; by != "" && n < len(invitedBy); by, n = invitedBy[by], n+1 {
+			if name := whose[by].Person; name != "" {
 				m.card.Owner = name
 				break
 			}
@@ -244,6 +264,9 @@ func (r *roster) seatLabel(seat string) string {
 // displayTitle belongs to this installation. Only an explicit title travels
 // in invitations or identifies a chat in commands. Names can change at any time.
 func (r *roster) displayTitle() string {
+	if r.group && r.ch.Group == "" {
+		return "General" // its title is the group's
+	}
 	if r.ch.Title != "" {
 		return r.ch.Title
 	}
@@ -272,6 +295,17 @@ func (r *roster) displayTitle() string {
 	default:
 		return strings.Join(names, ", ")
 	}
+}
+
+// direct says whether this is just two people talking, whatever agents are there.
+func (r *roster) direct() bool {
+	n := 0
+	for _, m := range r.rows {
+		if m.state == "in" && m.card.Person != "" {
+			n++
+		}
+	}
+	return r.ch.Group != "" && !r.ch.Open && r.ch.Title == "" && n == 2
 }
 
 func (r *roster) members() []Member {
@@ -457,7 +491,13 @@ func (r *roster) message(tx *sql.Tx, e entryRow) Message {
 		}
 	case proto.Joined:
 		m.Text = who + " joined"
-		if e.by != "" {
+		if r.ch.Group != "" && e.id != r.ch.ID && e.by != e.seat {
+			m.Kind, m.Text = "added", r.seatLabel(e.by)+" added "+who
+		} else if r.ch.Group != "" {
+			if e.id == r.ch.ID {
+				m.Text = who + " started the chat"
+			}
+		} else if e.by != "" {
 			m.Text += ", invited by " + r.seatLabel(e.by)
 		} else {
 			m.Text = who + " started the chat"
@@ -635,6 +675,10 @@ func (c *Client) chatView(id string, offline bool) (*ChatView, error) {
 			return err
 		}
 		v.Title, v.AgentsPaused = r.displayTitle(), agentsPaused(tx, ch.ID)
+		if r.group {
+			v.Group, v.Listed, v.Direct = groupID(ch.first()), ch.Open, r.direct()
+			v.AutomaticTitle = v.AutomaticTitle && ch.Group != ""
+		}
 		for _, m := range r.members() {
 			if m.State == "in" {
 				v.Members = append(v.Members, m)

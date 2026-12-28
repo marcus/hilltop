@@ -300,7 +300,7 @@ func (d *DB) GivePlaces(chat, cred string, places []proto.Place, now int64) (c C
 			return refuse(proto.ErrForbidden) // looking in isn't being there
 		}
 		before := heads(tx, chat).Rev
-		if err := give(tx, x, s.id, s.since, places, now); err != nil {
+		if err := give(tx, x, s.id, s.since, places, nextAt(tx, chat, now)); err != nil {
 			return err
 		}
 		if c = heads(tx, chat); c.Rev == before {

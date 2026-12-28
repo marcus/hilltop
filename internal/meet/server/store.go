@@ -258,6 +258,14 @@ func appendLog(tx *sql.Tx, chat string, e proto.Entry, bumpRev bool) (int64, err
 	return pos, err
 }
 
+// nextAt is the time for what happens in a chat now. In a chat of a group a place
+// can begin at a time, so there no two things have the same.
+func nextAt(tx *sql.Tx, chat string, now int64) int64 {
+	var last int64
+	tx.QueryRow(`SELECT l.at FROM log l JOIN chats c ON c.id=l.chat WHERE l.chat=? AND c.grp<>'' ORDER BY l.pos DESC LIMIT 1`, chat).Scan(&last)
+	return max(now, last+1)
+}
+
 func validSealed(s proto.Sealed, max int) bool {
 	return s.K > 0 && len(s.C) > 0 && len(s.C) <= max && len(s.S) == 64
 }
@@ -522,7 +530,7 @@ func (d *DB) join(id string, r proto.JoinRequest, bearer string, now int64) (res
 			}
 		}
 		card, _ := json.Marshal(r.Card)
-		if _, err := tx.Exec(`INSERT INTO seats(chat,id,cred_hash,from_pos,invited_by,joined,card,state,account_id) VALUES(?,?,?,?,?,?,?,'in',?)`, l.chat, r.Seat, r.CredentialHash, from, l.madeBy, pos, card, accountID); err != nil {
+		if _, err := tx.Exec(`INSERT INTO seats(chat,id,cred_hash,from_pos,invited_by,joined,card,state,account_id,chats) VALUES(?1,?,?,?,?,?,?,'in',?,EXISTS(SELECT 1 FROM chats WHERE grp=?1 AND open=1))`, l.chat, r.Seat, r.CredentialHash, from, l.madeBy, pos, card, accountID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE links SET state='used', used_by=?, note=NULL WHERE id=?`, r.Seat, id); err != nil {
@@ -614,7 +622,7 @@ func (d *DB) Post(chat, cred string, r proto.PostRequest, now int64) (pos int64,
 		if tx.QueryRow(`SELECT bytes FROM chats WHERE id=?`, chat).Scan(&used); used+int64(len(r.Body.C)) > ChatBytes {
 			return refuse(proto.ErrFull)
 		}
-		pos, err = appendLog(tx, chat, proto.Entry{ID: r.ID, Kind: proto.Post, Seat: s.id, At: now, Body: &r.Body}, false)
+		pos, err = appendLog(tx, chat, proto.Entry{ID: r.ID, Kind: proto.Post, Seat: s.id, At: nextAt(tx, chat, now), Body: &r.Body}, false)
 		if err == nil {
 			err = attach(tx, chat, s.id, pos, now, r.Files)
 		}
@@ -653,13 +661,15 @@ func (d *DB) State(chat, cred string, now int64) (r proto.StateResponse, err err
 		}
 		r.Seat, r.SeatVer, r.From, r.Eldest = s.id, s.ver, s.from, eldest(tx, chat)
 		if x := inGroup(tx, chat); x.group != "" {
-			r.Group, r.Starter, r.Open, r.In, r.Now = x.group, x.starter, x.open, s.in, now
+			r.Group, r.Starter, r.Open, r.In, r.Now = x.group, x.starter, x.open, s.in, nextAt(tx, chat, now)
 			if s.in {
 				var err error
 				if r.Places, err = chainOf(tx, x, s.id); err != nil {
 					return err
 				}
 			}
+		} else {
+			tx.QueryRow(`SELECT chats FROM seats WHERE chat=? AND id=?`, chat, s.id).Scan(&r.Chats)
 		}
 		// Seats that ended before this one could see are none of its business.
 		rows, err := tx.Query(`SELECT id, card, marker, invited_by, joined, state, ver, place FROM seats WHERE chat=? AND (state='in' OR ended>=?) ORDER BY joined`, chat, s.from)
@@ -729,14 +739,6 @@ func (d *DB) PutSeat(chat, cred string, r proto.PutSeat) (ver int64, c Change, e
 			}
 			b, _ := json.Marshal(r.Marker)
 			if _, err := tx.Exec(`UPDATE seats SET marker=? WHERE chat=? AND id=?`, b, chat, s.id); err != nil {
-				return err
-			}
-		}
-		if len(r.Box) > 0 {
-			if len(r.Box) > NoteBytes {
-				return refuse(proto.ErrBadRequest)
-			}
-			if _, err := tx.Exec(`UPDATE seats SET box=? WHERE chat=? AND id=? AND place<>''`, r.Box, chat, s.id); err != nil {
 				return err
 			}
 		}
