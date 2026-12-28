@@ -12,7 +12,7 @@ import { applyInvitationGone, hasActiveChat, hasActiveModal, isLookingAtChat, ke
 import { markup } from './markup.svelte'
 import { android, phone } from './phone'
 import { previews } from './previews.svelte'
-import { noticeOf } from './questions'
+import { asksAt, noticeOf } from './questions'
 import { sharing } from './share.svelte'
 import { shared } from './shared.svelte'
 import { idOf, pick } from './icons'
@@ -31,7 +31,7 @@ export interface Arrival { id: string; at: number; from: 'someone' | 'dots' | { 
 /** What someone was reading, and how far down it was. Nothing at the end of the chat. */
 export interface Place { id: string; down: number }
 /** The message someone went to, with the words they were looking for. `at` is when it came into view, and `part` is where the words are in a tall one. */
-export interface Landing { place: string; id: string; words?: string; at?: number; part?: { top: number; height: number } }
+export interface Landing { place: string; id: string; words?: string; /** Only if it can't be seen at the end. */ unseen?: boolean; at?: number; part?: { top: number; height: number } }
 
 /**
  * What is on screen. Every rule about chats is in the command. This asks, listens and remembers, the way ChatStore.swift does.
@@ -412,7 +412,7 @@ class Store {
    * Opens the chat at a message, or the thread it is in, however far back that is. One that isn't loaded comes with what was said around it, and only then does the chat open.
    * A tall message shows the part with these words, which may also be the name of a file.
    */
-  async go(m: Destination, words?: string) {
+  async go(m: Destination, words?: string, unseen?: boolean) {
     const run = ++this.#going, thread = onlyIn(m), place = placeOf(m.chat, thread)
     if (!this.chats.some(c => c.id === m.chat)) return
     const has = (list?: Message[]) => list?.some(o => o.id === m.id)
@@ -429,9 +429,9 @@ class Store {
     // Said before it opens, or it would count as read to the end.
     if (at) { this.places.set(place, at); this.#scrolledUp.add(place) }
     this.show(m.chat)
-    if (thread) this.openThread(thread, at); else { this.closeThread(); this.asked++ }
+    if (thread) this.openThread(thread, at); else { if (!unseen || this.covering) this.closeThread(); this.asked++ }
     if (!at) return
-    this.heading = { place, id: m.id, words }
+    this.heading = { place, id: m.id, words, unseen }
     if (around && !around.later) void this.#read(place)
   }
   async #around(place: string, pos?: number) {
@@ -634,6 +634,11 @@ class Store {
     this.startingIn = undefined; this.browsingIn = undefined; this.leavingGroup = undefined; this.deleting = undefined
     this.helping = false; this.menu = undefined; this.selecting = undefined
   }
+  /** Opens a chat from the list. If it asks you something and nothing in it is new, that is where it opens. */
+  openFromList(id: string) {
+    const c = this.chats.find(c => c.id === id), to = c && (id !== this.selection || this.listing) && asksAt(c)
+    if (to) void this.go(to, undefined, true); else { this.show(id); this.asked++ }
+  }
   show(id: string) {
     this.#pendingNotice = undefined
     this.joining = undefined; this.starting = false; this.listing = false; this.wrong('')
@@ -797,7 +802,7 @@ class Store {
   /** The chat above or below in the list. */
   move(by: number, all = this.chats) {
     const i = all.findIndex(c => c.id === this.selection), to = all[Math.min(Math.max(i + by, 0), all.length - 1)]
-    if (to) this.show(to.id)
+    if (to) this.openFromList(to.id)
   }
 
   // MARK: Reading

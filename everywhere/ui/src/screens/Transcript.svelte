@@ -199,6 +199,10 @@
     spot ??= find(false)
     const it = row()
     if (!it || !box || !shown) return
+    if (to.unseen && !hasLater) {
+      store.places.delete(place); settle()
+      if (it.getBoundingClientRect().top >= box.getBoundingClientRect().top) { moved(); return }
+    }
     const top = it.getBoundingClientRect().top, deep = spot ? spot.line.top - top : 0, part = spot?.part.getBoundingClientRect(), tall = it.offsetHeight > 400
     store.places.set(place, { id: to.id, down: deep + 120 > box.clientHeight - 60 ? box.clientHeight * 0.4 - deep : 120 })
     settle(); moved()

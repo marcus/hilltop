@@ -119,7 +119,7 @@ export interface Chat {
   /** Nobody has named it, so it is called after who is in it. */
   automatic_title?: boolean
   /** The newest question that waits for your answer, and how many do. */
-  asks?: { message: string; title: string; from: Author; count: number }
+  asks?: { message: string; pos?: number; /** Only where the chat doesn't show it. */ thread?: string; title: string; from: Author; count: number }
 }
 /** People and agents who can see each other and start chats together. */
 export interface ChatGroup {

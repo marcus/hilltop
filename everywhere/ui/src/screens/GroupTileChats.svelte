@@ -13,7 +13,7 @@
   let { group, anchor, close }: { group: ChatGroup; anchor: HTMLElement; close: () => void } = $props()
   const chats = $derived(chatsInGroup(store.chats, group, store.looking))
 
-  function open(c: Chat) { close(); store.show(c.id); store.asked++ }
+  function open(c: Chat) { close(); store.openFromList(c.id) }
   function groupMenu(e: MouseEvent) {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
     close()

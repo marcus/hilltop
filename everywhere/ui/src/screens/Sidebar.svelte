@@ -92,7 +92,7 @@
   }
 
   /** The keyboard goes to the message box, also when this chat is open already. */
-  function open(c: Chat) { if (finds) search.open(c.id); else { store.show(c.id); store.asked++ } }
+  function open(c: Chat) { if (finds) search.open(c.id); else store.openFromList(c.id) }
   function menu(c: Chat, x: number, y: number, byKeyboard: boolean) { tip = undefined; store.menu = { x, y, name: c.title, items: info.choices(c, byKeyboard) } }
   function groupMenu(g: ChatGroup, x: number, y: number, byKeyboard: boolean) { tip = undefined; store.menu = { x, y, name: g.title, items: info.groupChoices(g, byKeyboard) } }
 

@@ -1,9 +1,12 @@
-import { canReact, isMe, list, says } from './chats.ts'
+import { canReact, isMe, isUnread, list, says } from './chats.ts'
+import type { Destination } from './found'
 import { blocks, said, type Block } from './markdown.ts'
 import type { AnswerDraft, Author, Chat, Message, Question, Wake } from './types'
 
 // How a question reads and what a press on it means. The Mac and iPhone apps do the same.
 
+/** Where a chat opens when it asks you something and has nothing new to read. */
+export const asksAt = (c: Chat): Destination | undefined => c.asks && !isUnread(c) ? { id: c.asks.message, chat: c.id, pos: c.asks.pos, thread: c.asks.thread, in_chat: !c.asks.thread } : undefined
 export const canAnswer = (c: Chat, m: Message) => !!m.question && !m.question.closed && canReact(c, m)
 
 // MARK: The words, with pictures among them

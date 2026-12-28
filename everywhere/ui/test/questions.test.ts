@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { canEdit, says } from '../src/lib/chats.ts'
 import { galleryOf } from '../src/lib/files.ts'
-import { commandFor, footOf, namesIn, noticeOf, piecesOf, press, toSend, wentWith } from '../src/lib/questions.ts'
+import { asksAt, commandFor, footOf, namesIn, noticeOf, piecesOf, press, toSend, wentWith } from '../src/lib/questions.ts'
 import type { Author, Chat, Message, Question, Wake } from '../src/lib/types.ts'
 
 const sam: Author = { seat: 's', name: 'Sam', label: 'Sam', mine: true }, robin: Author = { seat: 'r', name: 'Robin', label: 'Robin' }, wren: Author = { seat: 'w', agent: 'Wren', name: 'Wren', label: 'Wren (Mina’s agent)' }
@@ -44,6 +44,12 @@ test('the foot says whom it is for, and then how many answered', () => {
   const text = (names: string[]) => namesIn(names).map(n => n.name + n.between).join('')
   assert.equal(text(['you', 'Robin', 'Finch']), 'you, Robin and Finch')
   assert.equal(text(['a', 'b', 'c', 'd', 'e', 'f', 'g']), 'a, b, c, d and 3 others')
+})
+test('a chat opens at what it asks, unless something in it is new', () => {
+  const c = { id: 'c', state: 'active', unread: 0, asks: { message: 'q', pos: 7, title: '', from: wren, count: 1 } } as unknown as Chat
+  assert.deepEqual(asksAt(c), { id: 'q', chat: 'c', pos: 7, thread: undefined, in_chat: true })
+  assert.equal(asksAt({ ...c, asks: { ...c.asks!, thread: 't' } })?.in_chat, false)
+  assert.ok(!asksAt({ ...c, unread: 1 }) && !asksAt({ ...c, marked_unread: true }) && !asksAt({ ...c, asks: undefined }))
 })
 test('how it ended', () => {
   assert.equal(wentWith(look({ closed: { by: wren, choices: [0], at: 0 } })), 'Went with Painterly.')
