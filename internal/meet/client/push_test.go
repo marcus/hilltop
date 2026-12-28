@@ -4,8 +4,10 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/x509"
 	"database/sql"
+	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"net/http"
@@ -613,5 +615,105 @@ func TestAnsweringFromANotification(t *testing.T) {
 	sam.Sync(ctx, chat)
 	if got := texts(must(sam.Messages(chat, 0, 0, ""))); got != "the hairpin is fixed | play a round? | in five minutes | bye" {
 		t.Fatalf("Sam sees %s", got)
+	}
+}
+
+func TestDeletedMessageBackgroundPush(t *testing.T) {
+	p := pushPlace(t)
+	robin, sam, chat := p.two()
+	must(robin.RegisterPush(ctx, phoneToken, "production"))
+	tag := tagOf(t, robin, chat)
+
+	first := must(sam.Send(ctx, chat, "", "the hairpin is wrong", ""))
+	second := must(sam.Send(ctx, chat, "", "the chicane is fine", ""))
+	if v := must(robin.PushWake(ctx, tag)); !v.ShouldNotify || v.UnreadTotal != 2 {
+		t.Fatalf("initial wake: %+v", v)
+	}
+
+	// Deleting the first message clears its words and lowers the badge, without
+	// claiming a newer message that has not alerted yet.
+	must(sam.Delete(ctx, chat, "", first.ID))
+	third := must(sam.Send(ctx, chat, "", "turn four looks good", ""))
+	v := must(robin.PushBackground(ctx, tag))
+	if !v.Found || v.Chat != chat || v.ShouldNotify || v.Wake != nil || v.AlreadyRead || v.UnreadTotal != 2 || len(v.Deleted) != 1 || v.Deleted[0] != first.ID {
+		t.Fatalf("background wake: %+v", v)
+	}
+	if strings.Contains(remembers(robin, chat), "hairpin") {
+		t.Fatal("Robin kept the deleted words")
+	}
+	// The alert push for the third message still notifies, and never brings back the first.
+	if w := must(robin.PushWake(ctx, tag)); !w.ShouldNotify || w.Wake == nil || texts(w.Wake.Messages) != "turn four looks good" {
+		t.Fatalf("alert wake after background: %+v", w)
+	}
+
+	// Deleting the rest leaves nothing unread and never notifies again.
+	must(sam.Delete(ctx, chat, "", second.ID))
+	must(sam.Delete(ctx, chat, "", third.ID))
+	v = must(robin.PushBackground(ctx, tag))
+	if !v.Found || v.ShouldNotify || v.Wake != nil || !v.AlreadyRead || v.UnreadTotal != 0 || len(v.Deleted) != 3 {
+		t.Fatalf("all deleted: %+v", v)
+	}
+	for _, words := range []string{"hairpin", "chicane", "turn four"} {
+		if strings.Contains(remembers(robin, chat), words) {
+			t.Fatalf("Robin kept %q", words)
+		}
+	}
+	if w := must(robin.PushWake(ctx, tag)); w.ShouldNotify || w.Wake != nil || !w.AlreadyRead || w.UnreadTotal != 0 {
+		t.Fatalf("later wake after all deleted: %+v", w)
+	}
+
+	// Offline, a background push stays silent and says it was offline.
+	p.down.Store(true)
+	if v := must(robin.PushBackground(ctx, tag)); !v.Offline || v.ShouldNotify || v.Wake != nil {
+		t.Fatalf("offline background wake: %+v", v)
+	}
+}
+
+func (p *place) enableFCM() {
+	p.t.Helper()
+	private := must(rsa.GenerateKey(rand.Reader, 2048))
+	text := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: must(x509.MarshalPKCS8PrivateKey(private))})
+	sa, _ := json.Marshal(map[string]string{
+		"type":           "service_account",
+		"project_id":     "tiny-kart",
+		"private_key_id": "test-key",
+		"private_key":    string(text),
+		"client_email":   "hilltop@tiny-kart.iam.gserviceaccount.com",
+	})
+	path := filepath.Join(p.t.TempDir(), "fcm.json")
+	if err := os.WriteFile(path, sa, 0600); err != nil {
+		p.t.Fatal(err)
+	}
+	p.t.Setenv(server.EnvFCMKey, path)
+	p.s.EnableFCM(must(server.FCMFromEnv()))
+	p.s.Push.Coalesce = time.Hour
+}
+
+func TestAndroidPushRegistrationAndCompatibility(t *testing.T) {
+	// An Apple-only server (like one from before Android push) is never given
+	// an Android address.
+	p := pushPlace(t)
+	robin, _, chat := p.two()
+	androidToken := "dK3xAbC123:APA91bE-fG_hI0123456789MixedCase"
+	if _, err := robin.RegisterPush(ctx, "bad token with spaces", "android"); code(err) != "bad_token" {
+		t.Fatalf("bad android token: %v", err)
+	}
+	reqs := watchRequests(robin)
+	if v := must(robin.RegisterPush(ctx, androidToken, "android")); !v.Registered || v.Environment != "android" || v.Unavailable != 1 || v.Chats != 0 {
+		t.Fatalf("apple-only server: %+v", v)
+	}
+	if got := reqs.take("/push"); len(got) != 0 {
+		t.Fatalf("sent android token to server without android push: %v", got)
+	}
+
+	// Once the server enables FCM, the Android token is registered with its exact case.
+	p.enableFCM()
+	robin.forgetPushesTo(p.url)
+	if v := must(robin.SyncPush(ctx)); v.Chats != 1 || v.Unavailable != 0 {
+		t.Fatalf("with fcm enabled: %+v", v)
+	}
+	got := p.rows(`SELECT token||' '||environment FROM chat_push WHERE chat=?`, chat)
+	if len(got) != 1 || got[0] != androidToken+" android" {
+		t.Fatalf("stored android push: %v", got)
 	}
 }

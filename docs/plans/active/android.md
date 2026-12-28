@@ -30,6 +30,19 @@ The first three are built side by side. The last two come once a chat can be rea
 - **Linux and Windows stay as they are.** Their checks pass after every change, and a phone layout never shows on a desktop with a wide window.
 - **A screen that falls short on a real phone after one round is drawn in Compose,** and only that one.
 
+## Google push (checked 28 December 2026)
+
+Read today: [FCM HTTP v1 `projects.messages.send`](https://firebase.google.com/docs/reference/fcm/rest/v1/projects.messages/send), [Message and `AndroidConfig`](https://firebase.google.com/docs/reference/fcm/rest/v1/projects.messages), [FCM `ErrorCode`](https://firebase.google.com/docs/reference/fcm/rest/v1/ErrorCode), [Set and manage Android message priority](https://firebase.google.com/docs/cloud-messaging/android-message-priority), and [Migrate from `AndroidConfig` to `AndroidConfigV2`](https://firebase.google.com/docs/cloud-messaging/send/v2-api).
+
+What differs from [Hilltop everywhere else](everywhere.md):
+
+- **`AndroidConfigV2` is still a preview release.** Google marks `message.android_v2` (with `RemoteNotification`, `BackgroundSync`, the 20-second `onNotificationReceived` timeout and the 25% suppression limit) as Pre-GA and notes that both the timeout and suppression threshold may change before GA. So the server uses GA **FCM HTTP v1** (`message.android`) for now.
+- **Data-only messages, no fallback text on the wire.** Unlike the preview `RemoteNotification` flow sketched in `everywhere.md`, HTTP v1 carries no `"New message"` notification block: alert pushes are data-only with `android.priority: "HIGH"` and `{"t": "<tag>"}`, and background pushes (read marks and deleted messages) are data-only with `android.priority: "NORMAL"` and `{"sync": "read"}` or `{"sync": "chat", "t": "<tag>"}`.
+- **Shorter handler window, so use `WorkManager`.** Under HTTP v1, `onMessageReceived` gets only several seconds rather than 20. Google's priority guide recommends starting an expedited `WorkManager` job immediately for high-priority pushes (which gets a brief quota exemption right after a high-priority FCM wake) and a regular `WorkRequest` for normal-priority background pushes.
+- **7-day deprioritization instead of a 25% fallback.** Under HTTP v1, Google Play services watches 7 days of high-priority data pushes per device and deprioritizes future ones to normal priority if a pattern of them does not show a user-visible notification. Moving to `AndroidConfigV2` once it reaches GA is a server-side change, as FCM translates `android_v2` automatically for older clients.
+
+[Running a meeting place server](../../guides/active/meeting-server.md#push-notifications-optional) documents `HILLTOP_FCM_KEY`, and [the protocol guide](../../guides/active/meeting-protocol.md#push-notifications) documents what the Android shell does on each push.
+
 ## Asked of the maintainer
 
 1. A Google project for push, in an account of theirs. It's free.

@@ -28,6 +28,7 @@ Add a line under **Next** with any change a person or an agent would notice, in 
 - An email address no longer wakes an agent whose name is in it, and neither does an @ in code, such as `@wren/tools`.
 - A file over 100 MB also comes when the computer that has it connects just after you open it.
 - **Hilltop is on Windows 10 and 11.** [Get it](https://hilltop.opentangle.com/#windows) with one line in PowerShell or as an installer. It has everything the Mac app has, from marking up pictures to answering in a notification, and it updates itself. It brings the `hilltop` command for your agents.
+- A deleted message now leaves an iPhone’s lock screen on its own, without waiting for Hilltop to be opened, when Apple delivers the background update.
 
 ## 0.16.3 · December 26, 2026
 

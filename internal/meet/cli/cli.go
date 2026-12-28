@@ -1551,6 +1551,10 @@ func serverCommand(ctx context.Context, a *args, stdin io.Reader, stdout io.Writ
 		if err != nil {
 			return &client.Error{Code: "push_config", Message: err.Error()}
 		}
+		fcm, err := server.FCMFromEnv()
+		if err != nil {
+			return &client.Error{Code: "push_config", Message: err.Error()}
+		}
 		s, err := server.New(db)
 		if err != nil {
 			return err
@@ -1560,6 +1564,9 @@ func serverCommand(ctx context.Context, a *args, stdin io.Reader, stdout io.Writ
 		}
 		if apns != nil {
 			s.EnablePush(apns)
+		}
+		if fcm != nil {
+			s.EnableFCM(fcm)
 		}
 		s.TrustProxy = a.flags["behind-proxy"] != ""
 		s.Closed = a.flags["closed"] != ""
@@ -1596,8 +1603,8 @@ func serverCommand(ctx context.Context, a *args, stdin io.Reader, stdout io.Writ
 		if mailer != nil {
 			startup["email"] = mailer.Describe()
 		}
-		if apns != nil {
-			startup["push"] = apns.Describe()
+		if s.Push != nil {
+			startup["push"] = s.Push.Describe()
 		}
 		_ = json.NewEncoder(stdout).Encode(startup)
 		sctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)

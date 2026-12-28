@@ -48,6 +48,23 @@ import UserNotifications
             if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
         }
     }
+
+    static func removeDelivered(deleted messages: Set<String>, in chat: String) async {
+        guard !messages.isEmpty else { return }
+        let center = UNUserNotificationCenter.current()
+        let ids = await center.deliveredNotifications().map(\.request)
+            .filter { $0.belongs(to: chat) && messages.contains(where: $0.shows) }
+            .map(\.identifier)
+        if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+    }
+}
+
+struct BackgroundWakeView: Decodable {
+    let found, alreadyRead, deviceRemoved: Bool
+    let chat: String?
+    let unreadTotal: Int
+    let offline: Bool?
+    let deleted: [String]?
 }
 
 @MainActor final class PushDelegate: NSObject, UIApplicationDelegate {
@@ -94,14 +111,28 @@ import UserNotifications
     }
 
     func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
-        guard userInfo["sync"] as? String == "read" else { return .noData }
+        let sync = userInfo["sync"] as? String
+        guard sync == "read" || sync == "chat" else { return .noData }
         let time = BackgroundTime { hilltop_give_up() }
         defer { time.end() }
         do {
-            let view = try await runner.readMarks()
-            await SystemNotifications.removeDelivered(in: view.cleared)
+            if sync == "read" {
+                let view = try await runner.readMarks()
+                await SystemNotifications.removeDelivered(in: view.cleared)
+                try await UNUserNotificationCenter.current().setBadgeCount(view.unreadTotal)
+                return view.chatsRead.isEmpty ? .noData : .newData
+            }
+            guard let tag = userInfo["t"] as? String else { return .noData }
+            let view = try await runner.backgroundWake(tag: tag)
+            if view.offline == true { return .failed }
+            guard view.found, !view.deviceRemoved, let chat = view.chat else { return .noData }
+            if view.alreadyRead {
+                await SystemNotifications.removeDelivered(in: [chat])
+            } else if let deleted = view.deleted {
+                await PhoneNotifications.removeDelivered(deleted: Set(deleted), in: chat)
+            }
             try await UNUserNotificationCenter.current().setBadgeCount(view.unreadTotal)
-            return view.chatsRead.isEmpty ? .noData : .newData
+            return .newData
         } catch {
             return .failed
         }

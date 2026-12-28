@@ -433,6 +433,60 @@ func TestASilentPostSendsNoPush(t *testing.T) {
 	}
 }
 
+func TestDeletingAPostSendsABackgroundPush(t *testing.T) {
+	w := newHouse(t)
+	phone, phoneTag := w.register(w.phone)
+	sam, _ := w.register(w.sam)
+	post := func(silent bool, deletes []string) proto.PostRequest {
+		id := cryptokit.ID()
+		body, _ := proto.Seal(w.sam.key, 1, w.sam.private, proto.ForEntry, w.sam.chat, w.sam.seat, id, []byte("sealed"))
+		return proto.PostRequest{ID: id, Body: body, Silent: silent, Deletes: deletes}
+	}
+	send := func(r proto.PostRequest) {
+		t.Helper()
+		if st, code := w.req("POST", "/v1/chats/"+w.sam.chat+"/log", w.sam.bearer, "", r, nil); st != 200 {
+			t.Fatal(st, code)
+		}
+	}
+	msg := post(false, nil)
+	send(msg)
+	w.expect("the message", phone)
+
+	del := post(true, []string{msg.ID})
+	send(del)
+	for len(w.apple.pushes()) < 1 {
+		<-w.apple.more
+	}
+	got := w.apple.pushes()
+	if len(got) != 1 || got[0].token != phone || got[0].header.Get("apns-push-type") != "background" ||
+		got[0].header.Get("apns-priority") != "5" || got[0].body != `{"aps":{"content-available":1},"sync":"chat","t":"`+phoneTag+`"}` {
+		t.Fatalf("delete push: %+v", got)
+	}
+	w.expect("the delete", phone)
+
+	// Repeating the same delete sends no second push, and never reaches the sender.
+	send(del)
+	w.expect("a repeated delete")
+	_ = sam
+
+	// A message and a delete close together keep both the alert and the background push.
+	w.srv.Push.Coalesce = 100 * time.Millisecond
+	msg2 := post(false, nil)
+	send(msg2)
+	send(post(true, []string{msg2.ID}))
+	for len(w.apple.pushes()) < 2 {
+		<-w.apple.more
+	}
+	types := map[string]int{}
+	for _, p := range w.apple.pushes() {
+		types[p.header.Get("apns-push-type")]++
+	}
+	if types["alert"] != 1 || types["background"] != 1 {
+		t.Fatalf("both alert and background should go out: %v", types)
+	}
+	w.settle()
+}
+
 func TestABrokenPushServiceNeverDelaysAMessage(t *testing.T) {
 	w := newHouse(t)
 	logged := keepLog(t)

@@ -253,8 +253,12 @@ func TestProviderTokenSignatureAndLife(t *testing.T) {
 func TestPushRequestsSayNothing(t *testing.T) {
 	a := newApple(t)
 	tag, token := cryptokit.ID(), cryptokit.Token()
-	for _, background := range []bool{false, true} {
-		if d := a.apns.Send(context.Background(), Push{token, proto.PushSandbox, tag, background}); d.Outcome != PushSent || d.APNsID != "sample-id" {
+	for _, p := range []Push{
+		{token, proto.PushSandbox, tag, false},
+		{token, proto.PushSandbox, "", true},
+		{token, proto.PushSandbox, tag, true},
+	} {
+		if d := a.apns.Send(context.Background(), p); d.Outcome != PushSent || d.APNsID != "sample-id" {
 			t.Fatalf("delivery %+v", d)
 		}
 	}
@@ -262,8 +266,9 @@ func TestPushRequestsSayNothing(t *testing.T) {
 	want := []map[string]any{
 		{"aps": map[string]any{"alert": map[string]any{"body": "New message"}, "mutable-content": 1.0}, "t": tag},
 		{"aps": map[string]any{"content-available": 1.0}, "sync": "read"},
+		{"aps": map[string]any{"content-available": 1.0}, "sync": "chat", "t": tag},
 	}
-	kinds, priorities := []string{"alert", "background"}, []string{"10", "5"}
+	kinds, priorities := []string{"alert", "background", "background"}, []string{"10", "5", "5"}
 	for i, p := range got {
 		var body map[string]any
 		json.Unmarshal([]byte(p.body), &body)

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"log"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -45,18 +46,22 @@ type PushStore interface {
 
 // PushTarget is one push for one device. Without a Chat it is about the account:
 // with a Tag someone invited its person, and without one it is a background
-// push, saying that they read something elsewhere.
+// push, saying that they read something elsewhere. With a Chat and Background,
+// it asks the phone to look at that chat without alerting, as when a message
+// was deleted.
 type PushTarget struct {
 	Chat, Seat, DeviceID    string
 	Token, Environment, Tag string
 	// Beside is set when Chat is the first one of a group, and something was
 	// said in another that the device has not heard of yet.
 	Beside bool
+	// Background asks the phone to catch up without showing anything.
+	Background bool
 }
 
 func (d *DB) PutChatPush(chat, cred string, r proto.PutChatPush, now int64) error {
-	token, okToken := proto.PushToken(r.Token)
 	env, okEnv := proto.PushEnvironment(r.Environment)
+	token, okToken := proto.PushToken(r.Token, env)
 	if !okToken || !okEnv || !proto.ValidPushTag(r.Tag) || r.SnoozeUntil < 0 {
 		return refuse(proto.ErrBadRequest)
 	}
@@ -114,8 +119,8 @@ func pushTargets(tx *sql.Tx, q string, args ...any) (out []PushTarget, err error
 }
 
 func (d *DB) PutDevicePush(bearer string, r proto.PutDevicePush, now int64) error {
-	token, okToken := proto.PushToken(r.Token)
 	env, okEnv := proto.PushEnvironment(r.Environment)
+	token, okToken := proto.PushToken(r.Token, env)
 	if !okToken || !okEnv || r.Tag != "" && !proto.ValidPushTag(r.Tag) {
 		return refuse(proto.ErrBadRequest)
 	}
@@ -162,6 +167,9 @@ func (d *DB) PutReadMark(bearer string, r proto.PutReadMark, now int64) (others 
 		}
 		others, err = pushTargets(tx, `SELECT '', '', p.device_id, p.token, p.environment, '', 0 FROM device_push p JOIN devices d ON d.id=p.device_id
 			WHERE p.account_id=? AND p.device_id<>? AND d.revoked_at=0`, dev.accountID, dev.id)
+		for i := range others {
+			others[i].Background = true
+		}
 		return err
 	})
 	return
@@ -226,6 +234,7 @@ type PushDispatcher struct {
 	Coalesce time.Duration
 
 	apns    *APNs
+	fcm     *FCM
 	store   PushStore
 	now     func() int64
 	ctx     context.Context
@@ -239,31 +248,88 @@ type PushDispatcher struct {
 	closed  bool
 }
 
-type pushKey struct{ token, environment, tag string }
+type pushKey struct {
+	token, environment, tag string
+	background              bool
+}
 
 type pendingPush struct {
 	target PushTarget
 	timer  *time.Timer
 }
 
+func (s *Server) ensurePush() *PushDispatcher {
+	closed := false
+	if s.Push != nil {
+		s.Push.mu.Lock()
+		closed = s.Push.closed
+		s.Push.mu.Unlock()
+	}
+	if s.Push == nil || closed {
+		ctx, cancel := context.WithCancel(context.Background())
+		s.Push = &PushDispatcher{Coalesce: PushCoalesce, store: s.Store, now: s.now, ctx: ctx, cancel: cancel,
+			slots: make(chan struct{}, PushesAtOnce), pending: map[pushKey]*pendingPush{}}
+	}
+	return s.Push
+}
+
 // EnablePush lets the server send through Apple. Call it before Handler or Serve.
 func (s *Server) EnablePush(a *APNs) {
-	ctx, cancel := context.WithCancel(context.Background())
-	s.Push = &PushDispatcher{Coalesce: PushCoalesce, apns: a, store: s.Store, now: s.now, ctx: ctx, cancel: cancel,
-		slots: make(chan struct{}, PushesAtOnce), pending: map[pushKey]*pendingPush{}}
+	if a == nil {
+		return
+	}
+	s.ensurePush().apns = a
+}
+
+// EnableFCM lets the server send through Google. Call it before Handler or Serve.
+func (s *Server) EnableFCM(f *FCM) {
+	if f == nil {
+		return
+	}
+	s.ensurePush().fcm = f
 }
 
 // Environments are those the server has a key for.
-func (p *PushDispatcher) Environments() []string {
+func (p *PushDispatcher) Environments() (out []string) {
 	if p == nil {
 		return nil
 	}
-	return p.apns.Environments()
+	if p.apns != nil {
+		out = append(out, p.apns.Environments()...)
+	}
+	if p.fcm != nil {
+		out = append(out, p.fcm.Environments()...)
+	}
+	return out
+}
+
+// Describe is one line for the startup message.
+func (p *PushDispatcher) Describe() string {
+	if p == nil {
+		return ""
+	}
+	var parts []string
+	if p.apns != nil {
+		parts = append(parts, p.apns.Describe())
+	}
+	if p.fcm != nil {
+		parts = append(parts, p.fcm.Describe())
+	}
+	return strings.Join(parts, "; ")
 }
 
 func (p *PushDispatcher) can(environment string) bool {
-	env, _ := proto.PushEnvironment(environment)
-	return p != nil && p.apns.endpoints[env] != nil
+	if p == nil {
+		return false
+	}
+	env, ok := proto.PushEnvironment(environment)
+	if !ok {
+		return false
+	}
+	if env == proto.PushAndroid {
+		return p.fcm != nil
+	}
+	return p.apns != nil && p.apns.endpoints[env] != nil
 }
 
 // Send queues a push for each target and returns at once.
@@ -280,7 +346,8 @@ func (p *PushDispatcher) Send(targets []PushTarget) {
 		if !p.can(t.Environment) {
 			continue
 		}
-		key := pushKey{t.Token, t.Environment, t.Tag}
+		bg := t.Background || (t.Chat == "" && t.Tag == "")
+		key := pushKey{t.Token, t.Environment, t.Tag, bg}
 		if waiting := p.pending[key]; waiting != nil {
 			waiting.target = t
 			continue
@@ -322,8 +389,14 @@ func (p *PushDispatcher) deliver(key pushKey) {
 	if !p.store.PushWanted(t, started) {
 		return
 	}
-	push := Push{Token: t.Token, Environment: t.Environment, Tag: t.Tag, Background: t.Chat == "" && t.Tag == ""}
-	switch d := p.apns.Send(p.ctx, push); d.Outcome {
+	push := Push{Token: t.Token, Environment: t.Environment, Tag: t.Tag, Background: t.Background || (t.Chat == "" && t.Tag == "")}
+	var d Delivery
+	if t.Environment == proto.PushAndroid {
+		d = p.fcm.Send(p.ctx, push)
+	} else {
+		d = p.apns.Send(p.ctx, push)
+	}
+	switch d.Outcome {
 	case PushDead:
 		if err := p.store.ForgetPushToken(t.Token, t.Environment, started); err != nil {
 			log.Printf("could not forget a dead push address")

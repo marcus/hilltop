@@ -657,6 +657,11 @@ func (d *DB) Post(chat, cred string, r proto.PostRequest, now int64) (pos int64,
 		c = heads(tx, chat)
 		if err == nil && !r.Silent {
 			c.Push, err = chatTargets(tx, chat, s, now)
+		} else if err == nil && len(r.Deletes) > 0 {
+			c.Push, err = chatTargets(tx, chat, s, now)
+			for i := range c.Push {
+				c.Push[i].Background = true
+			}
 		}
 		return err
 	})
