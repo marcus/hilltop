@@ -248,6 +248,7 @@ func TestWakesInThreads(t *testing.T) {
 	p := newPlace(t)
 	robin := p.person("Robin")
 	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(robin.Pause(ctx, chat, "", false)) // agents wake as they each choose
 	must(robin.Bring(ctx, chat, "Finch", ""))
 	sam := p.person("Sam")
 	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
@@ -313,6 +314,7 @@ func TestAskedInAThreadFromBeforeYouJoined(t *testing.T) {
 	p := newPlace(t)
 	robin := p.person("Robin")
 	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(robin.Pause(ctx, chat, "", false)) // agents wake as they each choose
 	ask := must(robin.Send(ctx, chat, "", "The last corner?", ""))
 	sam := p.person("Sam")
 	must(sam.Join(ctx, p.invite(robin, chat, "now"), "", "", ""))
@@ -351,6 +353,7 @@ func TestAgentsAnsweringEachOtherStop(t *testing.T) {
 	p := newPlace(t)
 	robin := p.person("Robin")
 	chat := must(robin.Start(ctx, "Tiny Kart", "", "", "")).ID
+	must(robin.Pause(ctx, chat, "", false)) // agents wake as they each choose
 	sam := p.person("Sam")
 	must(sam.Join(ctx, p.invite(robin, chat, "all"), "", "", ""))
 	ask := must(robin.Send(ctx, chat, "", "Build 48?", ""))

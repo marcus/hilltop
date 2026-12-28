@@ -846,6 +846,7 @@ func TestFilesAfterARestore(t *testing.T) {
 func TestAPictureWithoutWords(t *testing.T) {
 	p := newPlace(t)
 	robin, sam, chat := p.two()
+	must(robin.Pause(ctx, chat, "", false)) // agents wake as they each choose
 	must(sam.Bring(ctx, chat, "Scout", ""))
 	must(sam.Wake(chat, "Scout", "everything", 0))
 	l := p.listen(sam, "Scout")

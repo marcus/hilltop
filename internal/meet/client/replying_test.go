@@ -237,6 +237,7 @@ func TestAColdStartShowsNoOldReplying(t *testing.T) {
 // where it was in the list.
 func TestReplyingIsNotAMessage(t *testing.T) {
 	p, robin, sam, chat := kart(t)
+	must(robin.Pause(ctx, chat, "", false)) // agents wake as they each choose
 	must(robin.Bring(ctx, chat, "Juniper", ""))
 	must(robin.Wake(chat, "Juniper", "everything", 0))
 	juniper := p.listen(p.process(p.dirs[robin], ""), "Juniper")

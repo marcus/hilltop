@@ -277,7 +277,7 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 	if ch, err = c.Store.Chat(id); err != nil || ch.State != Active {
 		return err
 	}
-	sawPause := false
+	news := false
 	for {
 		var res proto.LogResponse
 		if err := c.in(ctx, ch, "GET", "/log?after="+strconv.FormatInt(ch.Cursor, 10), nil, &res); err != nil {
@@ -295,11 +295,10 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 		if len(res.Entries) == 0 {
 			break
 		}
-		paused, err := c.apply(ch, res.Entries)
-		if err != nil {
+		if err := c.apply(ch, res.Entries); err != nil {
 			return err
 		}
-		sawPause = sawPause || paused
+		news = true
 		ch.Cursor = res.Entries[len(res.Entries)-1].Pos
 		rev = -1 // entries may be joins or leavings
 		if ch.Cursor >= res.Head {
@@ -329,26 +328,10 @@ func (c *Client) syncOnce(ctx context.Context, id string, rev int64) error {
 		if err := c.applyState(ch, &st); err != nil {
 			return err
 		}
+		news = true
 	}
-	if sawPause {
-		// Whoever joins next cannot see this entry, and the one who made it may
-		// have left by then. Pass it on only after adopting the latest remote
-		// seat card, and only if that card does not already carry it.
-		if err := c.Store.Update(func(tx *sql.Tx) error {
-			p, err := loadPauses(tx, ch.ID)
-			if err != nil || p.sent().At <= 0 {
-				return err
-			}
-			want := p.sent()
-			var raw string
-			if tx.QueryRow(`SELECT card FROM members WHERE chat=? AND seat=?`, ch.ID, ch.Seat).Scan(&raw) == nil && raw != "" {
-				var cur Card
-				if json.Unmarshal([]byte(raw), &cur) == nil && cur.Pause != nil && *cur.Pause == want {
-					return nil
-				}
-			}
-			return enqueueCardSeat(tx, ch.ID)
-		}); err != nil {
+	if news {
+		if err := c.passPauseOn(ch); err != nil {
 			return err
 		}
 	}
@@ -375,8 +358,7 @@ func openBody(ch *chatRow, e proto.Entry) (Body, string) {
 }
 
 // apply stores a page of the log and moves the cursor, in one transaction.
-// It reports whether any newly applied entry was a pause change.
-func (c *Client) apply(ch *chatRow, entries []proto.Entry) (bool, error) {
+func (c *Client) apply(ch *chatRow, entries []proto.Entry) error {
 	type row struct {
 		e          proto.Entry
 		kind, body string
@@ -396,8 +378,7 @@ func (c *Client) apply(ch *chatRow, entries []proto.Entry) (bool, error) {
 		r.wire, _ = json.Marshal(e)
 		rows = append(rows, r)
 	}
-	pause := false
-	err := c.Store.Update(func(tx *sql.Tx) error {
+	return c.Store.Update(func(tx *sql.Tx) error {
 		var cursor int64
 		if err := tx.QueryRow(`SELECT cursor FROM chats WHERE id=?`, ch.ID).Scan(&cursor); err != nil {
 			return err
@@ -419,7 +400,6 @@ func (c *Client) apply(ch *chatRow, entries []proto.Entry) (bool, error) {
 					a.ChatMeta[ch.ID] = m
 				})
 			}
-			pause = pause || r.kind == "pause"
 			cursor = r.e.Pos
 		}
 		if _, err := tx.Exec(`UPDATE chats SET cursor=?, changed=changed+1 WHERE id=?`, cursor, ch.ID); err != nil {
@@ -427,7 +407,6 @@ func (c *Client) apply(ch *chatRow, entries []proto.Entry) (bool, error) {
 		}
 		return c.passBehind(tx, ch)
 	})
-	return pause, err
 }
 
 func (c *Client) applyState(ch *chatRow, st *proto.StateResponse) error {
@@ -1053,6 +1032,9 @@ func mergeRemoteCardAgentsTx(tx *sql.Tx, chatID, seatID string, rc *Card) {
 		}
 	}
 	cur.Agents = kept
+	if rc.Pause != nil && (cur.Pause == nil || rc.Pause.At > cur.Pause.At) {
+		cur.Pause = rc.Pause // this device may not have heard of it yet
+	}
 	b, _ := json.Marshal(cur)
 	tx.Exec(`INSERT INTO members(chat, seat, card, state) VALUES(?,?,?,'in') ON CONFLICT(chat, seat) DO UPDATE SET card=excluded.card`, chatID, seatID, string(b))
 }

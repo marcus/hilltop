@@ -1,15 +1,42 @@
 package client
 
-import "encoding/json"
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"strings"
+)
 
 // Someone can change the words of a message after sending it. An edit travels as
 // a reaction does: an entry in the log that names the message and has its new
 // words. It is no message either, so it wakes and notifies nobody, is never
 // unread and leaves the chat where it was in the list, also when it mentions
 // someone. Files stay as they were sent.
-//
-// This version reads edits and has no way to make one. The next one offers it,
-// once people have a version that reads them.
+
+// Edit changes the words of a message, for whoever wrote it. One that has not
+// gone yet goes first, and its new words right after.
+func (c *Client) Edit(ctx context.Context, ref, as, message, text string) (*Message, error) {
+	if strings.TrimSpace(text) == "" {
+		return nil, fail("empty", "A message needs words. It stays as it was.")
+	}
+	if len(text) > maxText {
+		return nil, fail("too_long", "This message is longer than 512 KB. It stays as it was.")
+	}
+	return c.say(ctx, ref, as, message, func(tx *sql.Tx, ch *chatRow, who, id string) (*Body, error) {
+		e, err := scanEntry(tx.QueryRow(`SELECT `+entryCols+` FROM entries WHERE chat=? AND id=?`, ch.ID, id))
+		if err != nil {
+			return nil, err
+		}
+		if e.seat != ch.Seat || e.agent != who {
+			return nil, fail("not_yours", "Only whoever wrote a message can edit it.")
+		}
+		if e.said().Text == text {
+			return nil, nil
+		}
+		mentions, _ := c.mentions(tx, ch, text)
+		return &Body{Kind: "edit", Text: text, Mentions: mentions}, nil
+	})
+}
 
 // editSQL is the entry with a message's latest words, or NULL. Only its writer's
 // own edits count, and the last of those in the log's order holds, with this

@@ -149,15 +149,43 @@ func (r *roster) react(tx *sql.Tx, m *Message) {
 // this seat's agents. Saying what is already so posts nothing, so repeating a
 // command never undoes it.
 func (c *Client) React(ctx context.Context, ref, as, message, emoji string, remove bool) (*Message, error) {
+	if !oneEmoji(emoji) {
+		return nil, fail("bad_emoji", "A reaction is exactly one emoji, such as 👍.")
+	}
+	return c.say(ctx, ref, as, message, func(tx *sql.Tx, ch *chatRow, who, id string) (*Body, error) {
+		on, _, err := reactionsOn(tx, ch.ID, id)
+		if err != nil {
+			return nil, err
+		}
+		has, n := false, 0
+		for _, x := range on {
+			if slices.Contains(x.by, Ref{Seat: ch.Seat, Agent: who}) {
+				has, n = has || sameEmoji(x.emoji) == sameEmoji(emoji), n+1
+			}
+		}
+		if has != remove {
+			return nil, nil
+		}
+		action := reactRemoved
+		if !remove {
+			if action = reactAdded; n >= maxReactions {
+				return nil, fail("too_many_reactions", fmt.Sprintf("You already have %d different emoji on this message. Take one off first.", maxReactions))
+			}
+		}
+		return &Body{Kind: "react", Emoji: emoji, Action: action}, nil
+	})
+}
+
+// say posts something about a message, which is one of silentKinds, and returns
+// the message as it is now. what makes the entry, or none when there is nothing
+// to say.
+func (c *Client) say(ctx context.Context, ref, as, message string, what func(tx *sql.Tx, ch *chatRow, who, id string) (*Body, error)) (*Message, error) {
 	ch, err := c.active(ref)
 	if err != nil {
 		return nil, err
 	}
-	if !oneEmoji(emoji) {
-		return nil, fail("bad_emoji", "A reaction is exactly one emoji, such as 👍.")
-	}
-	// The message may not be here yet, and the same member may have reacted on
-	// another device.
+	// The message may not be here yet, and the same member may have said
+	// something about it on another device.
 	c.Sync(ctx, ch.ID)
 	var who, id, posted string
 	err = c.Store.Update(func(tx *sql.Tx) error {
@@ -180,26 +208,12 @@ func (c *Client) React(ctx context.Context, ref, as, message, emoji string, remo
 			// it. That one was not meant.
 			return errNoMessage
 		}
-		on, _, err := reactionsOn(tx, ch.ID, id)
-		if err != nil {
+		b, err := what(tx, ch, who, id)
+		if err != nil || b == nil {
 			return err
 		}
-		has, n := false, 0
-		for _, x := range on {
-			if slices.Contains(x.by, Ref{Seat: ch.Seat, Agent: who}) {
-				has, n = has || sameEmoji(x.emoji) == sameEmoji(emoji), n+1
-			}
-		}
-		if has != remove {
-			return nil
-		}
-		action := reactRemoved
-		if !remove {
-			if action = reactAdded; n >= maxReactions {
-				return fail("too_many_reactions", fmt.Sprintf("You already have %d different emoji on this message. Take one off first.", maxReactions))
-			}
-		}
-		posted, err = c.post(tx, ch, Body{Kind: "react", Agent: who, ReplyTo: id, Emoji: emoji, Action: action})
+		b.Agent, b.ReplyTo = who, id
+		posted, err = c.post(tx, ch, *b)
 		return err
 	})
 	if err != nil {

@@ -324,7 +324,7 @@ func TestOnePromptAnywhere(t *testing.T) {
 	words, link := prompt()
 	for _, want := range []string{
 		`Sam is inviting you to "Maps"`, "(Sam and Wren are taken)", "' | hilltop join - --agent NAME", agentPage,
-		"Always pass --as NAME, or you'll speak as Sam", "Answer people where they asked", "--reply MESSAGE_ID",
+		"Always pass --as NAME, or you'll speak as Sam", "Answer people where they asked", "--reply MESSAGE_ID", "wait until someone writes @NAME",
 		"On Sam's computer, use ", " --profile " + shellQuote(filepath.Join(dir, "sam")) + " instead of hilltop in every command.", // neither is in its usual place here
 	} {
 		if !strings.Contains(words, want) {
@@ -333,7 +333,7 @@ func TestOnePromptAnywhere(t *testing.T) {
 	}
 
 	code, out := run("sam", link, "join", "-", "--agent", "Finch")
-	if code != 0 || !strings.Contains(out, "You are Finch here.") || !strings.Contains(out, "--as Finch MODE") {
+	if code != 0 || !strings.Contains(out, "You are Finch here.") || !strings.Contains(out, "only a message with @Finch wakes you") {
 		t.Fatalf("on the same computer: %s", out)
 	}
 	if _, out := run("sam", "", "members", "Maps"); !strings.Contains(out, "Finch (Sam's agent) (here)") {
@@ -351,12 +351,15 @@ func TestOnePromptAnywhere(t *testing.T) {
 		t.Errorf("the prompt:\n%s", words)
 	}
 
-	run("sam", "", "pause", "Maps")
+	run("sam", "", "resume", "Maps")
 	words, link = prompt()
+	if strings.Contains(words, "@NAME") {
+		t.Errorf("told to wait for its name where it needn't:\n%s", words)
+	}
 	if !strings.Contains(words, "(Sam, Wren and Finch are taken)") {
 		t.Errorf("names:\n%s", words)
 	}
-	if code, out := run("cloud", link, "join", "-", "--agent", "Juniper"); code != 0 || !strings.Contains(out, "You are Juniper here.\n") {
+	if code, out := run("cloud", link, "join", "-", "--agent", "Juniper"); code != 0 || !strings.Contains(out, "--as Juniper MODE") {
 		t.Fatalf("on another computer: %s", out)
 	}
 	if _, out := run("sam", "", "members", "Maps"); !strings.Contains(out, "Juniper (Sam's agent), ") {
@@ -396,6 +399,7 @@ func TestListenOnceAndTimeout(t *testing.T) {
 		t.Fatalf("start failed: %s %s", out, errs)
 	}
 	run("bring", chat.ID, "--agent", "Wren")
+	run("resume", chat.ID) // joining wakes an agent only where it needn't wait for its name
 
 	// Usage validation for --once and --timeout.
 	for _, args := range [][]string{
@@ -481,5 +485,37 @@ func TestChatsByUse(t *testing.T) {
 	}
 	if got := titles("chats"); got != "Maps Music Karts" {
 		t.Errorf("as they are: %s", got)
+	}
+}
+
+func TestEditFromTheCommand(t *testing.T) {
+	db, err := server.Open(filepath.Join(t.TempDir(), "server"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s, _ := server.New(db)
+	h := httptest.NewServer(s.Handler())
+	defer h.Close()
+	profile := filepath.Join(t.TempDir(), "sam")
+	run := func(stdin string, args ...string) (int, client.Message, string) {
+		var out bytes.Buffer
+		code := Run(context.Background(), "hilltop", append([]string{"--profile", profile, "--json"}, args...), strings.NewReader(stdin), &out, &out)
+		var m client.Message
+		json.Unmarshal(out.Bytes(), &m)
+		return code, m, out.String()
+	}
+	run("", "server", "use", h.URL)
+	run("", "start", "Maps", "--name", "Sam")
+	run("", "bring", "Maps", "--agent", "Wren")
+	_, m, _ := run("", "send", "Maps", "The hairpin is to tight", "--as", "Wren")
+	if code, now, out := run("The hairpin is too tight\n\n- `$5`", "edit", "Maps", m.ID[:8], "-", "--as", "Wren"); code != 0 || now.ID != m.ID || !now.Edited || now.Text != "The hairpin is too tight\n\n- `$5`" {
+		t.Fatalf("editing: %s", out)
+	}
+	if code, _, out := run("", "edit", "Maps", m.ID, "Mine now"); code != 1 || !strings.Contains(out, `"code":"not_yours"`) {
+		t.Fatalf("editing an agent's words as its person: %s", out)
+	}
+	if code, _, out := run("", "edit", "Maps", m.ID); code != 1 || !strings.Contains(out, `"code":"usage"`) {
+		t.Fatalf("editing without words: %s", out)
 	}
 }
