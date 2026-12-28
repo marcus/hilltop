@@ -21,17 +21,28 @@
 
   const place = $derived(placeOf(chat.id, thread))
   const talk = $derived(store.messages.get(place) ?? [])
+  /** The message before each. Looked up, so that drawing more above asks nothing of the ones already there. */
+  const prior = $derived(new Map(talk.map((m, i) => [m.id, talk[i - 1]])))
   const from = $derived(store.newFrom.get(place))
   // The newest messages come first, so that a chat is there at once. The ones above follow a moment later.
   let whole = $state(false)
   const heading = $derived(store.heading?.place === place ? store.heading : undefined), hasLater = $derived(!!store.hasLater.get(place))
-  const skipped = $derived(whole || heading || store.places.has(place) ? 0 : Math.max(0, talk.length - 24))
+  // A phone draws a few more with every picture, so that a thumb never waits for all of them at once.
+  const few = 24, every = 1e9
+  let most = $state(untrack(() => store.places.has(place)) ? every : few)
+  const skipped = $derived(heading ? 0 : phone ? Math.max(0, talk.length - most) : whole || store.places.has(place) ? 0 : Math.max(0, talk.length - few))
   $effect(() => {
     if (untrack(() => whole)) return
     let later = 0
-    const wait = shown ? 30 : 200, frame = requestAnimationFrame(() => { later = window.setTimeout(() => (whole = true), wait) })
+    const wait = shown ? 30 : 200, frame = requestAnimationFrame(() => { later = window.setTimeout(() => { whole = true; grow() }, wait) })
     return () => { cancelAnimationFrame(frame); clearTimeout(later) }
   })
+  let growing = 0
+  function grow() {
+    if (!phone || growing || !skipped || !shown || !box || box.scrollTop > box.clientHeight * 3) return
+    growing = requestAnimationFrame(() => { growing = 0; most += 12; void tick().then(grow) })
+  }
+  $effect(() => { if (phone && !shown && untrack(() => !store.places.has(place))) most = few })
   // What belongs at the end waits for the end.
   const replying = $derived(hasLater ? [] : store.replying(chat, thread))
   // The newest few threads with something new. The last message says so itself.
@@ -114,7 +125,8 @@
     if (end !== atEnd) { atEnd = end; store.scrolled(place, end) }
     // What comes next is there before anyone gets to it, either way. In a thread the first message stays, so there it's asked for.
     if (hasLater && left < box.clientHeight * 2) void fetch(() => store.later(place))
-    else if (!thread && !end && !skipped && box.scrollTop < box.clientHeight && store.hasEarlier.get(place)) void fetch(() => store.earlier(place))
+    else if (!thread && !end && (phone ? skipped < few && box.scrollTop < box.clientHeight * 4 : !skipped && box.scrollTop < box.clientHeight) && store.hasEarlier.get(place)) void fetch(() => store.earlier(place))
+    grow()
   }
   let fetching = false
   async function fetch(more: () => Promise<void>) { if (fetching) return; fetching = true; try { await more() } catch { /* Scrolling on tries again. */ } finally { fetching = false } }
@@ -173,7 +185,7 @@
   // Someone was sent to a message, which is loaded by now. It begins near the top, with a little of what came before, and always at the same height.
   $effect(() => { const to = heading; if (to && shown) untrack(() => void land(to)) })
   async function land(to: Landing) {
-    store.heading = undefined; gliding = 0
+    most = every; store.heading = undefined; gliding = 0
     const row = () => box?.querySelector<HTMLElement>(`article[data-id="${to.id}"]`), find = (begins: boolean) => { const r = row(); return r && to.words ? soughtIn(r, to.words, begins) : undefined }
     const m = talk.find(m => m.id === to.id), file = m?.files?.find(f => f.name === to.words)
     const its = file && row()?.querySelector<HTMLElement>(`[data-file="${file.id}"]`)
@@ -282,8 +294,8 @@
     <div class={['inside', { thread }]} bind:this={inside} oncopy={copied}>
       {#snippet more()}{#if !skipped && store.hasEarlier.get(place)}<button class="earlier" onclick={earlier}>{thread ? 'Show Earlier Replies' : 'Show Earlier Messages'}</button>{/if}{/snippet}
       {#if !thread}{@render more()}{/if}
-      {#each skipped ? talk.slice(skipped) : talk as m, i (m.id)}
-        {const before = $derived(talk[skipped + i - 1])}
+      {#each skipped ? talk.slice(skipped) : talk as m (m.id)}
+        {const before = $derived(prior.get(m.id))}
         {#if before && !sameDay(before.at, m.at)}<div class="divider"><span>{dayName(m.at, store.now)}</span></div>{/if}
         {#if firstNew(m, before)}<div class="divider new"><span>New</span></div>{/if}
         {#if isTalk(m)}<Message {chat} message={m} {thread} continues={goesOn(m, before)} comes={comes(m)} landed={lit?.id === m.id ? lit : undefined} editing={editing === m.id} unseen={unseen?.message === m.id ? unseen.words : undefined} opening={() => { mark(m.id); atEnd = false }} {turn} />
