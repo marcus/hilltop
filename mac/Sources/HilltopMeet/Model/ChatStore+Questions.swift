@@ -61,14 +61,14 @@ extension ChatStore {
     /// Sends the words, and the choices that are marked.
     func sendAnswer(to m: Message, in thread: Message.ID? = nil) {
         if keep.answering[m.id]?.closes == true { return closeQuestion(m, in: thread) }
-        if hasAnswer(to: m) { respond(response(to: m), to: m, in: thread) } else { stopWriting(on: m) }
+        if hasAnswer(to: m) { asked += 1; respond(response(to: m), to: m, in: thread) } else { stopWriting(on: m) }
     }
     func pass(_ m: Message, in thread: Message.ID? = nil) { respond(.init(pass: true), to: m, in: thread) }
 
     /// Opens the field on the card, with what you said before.
-    func write(on m: Message) { change(m) { $0.text = $0.text ?? m.question?.mine?.words ?? "" }; asked += 1 }
-    /// Leaves your answer as it was.
-    func stopWriting(on m: Message) { change(m) { if $0.closes == true { $0 = Answering(chat: m.chat) } else { $0.text = nil } } }
+    func write(on m: Message) { change(m) { $0.text = $0.text ?? m.question?.mine?.words ?? "" } }
+    /// Leaves your answer as it was, and gives the keyboard back to the message box.
+    func stopWriting(on m: Message) { asked += 1; change(m) { if $0.closes == true { $0 = Answering(chat: m.chat) } else { $0.text = nil } } }
     func write(_ words: String, on m: Message) { change(m) { $0.text = words } }
     private func change(_ m: Message, _ edit: (inout Answering) -> Void) {
         var draft = keep.answering[m.id] ?? Answering(chat: m.chat)
@@ -97,9 +97,10 @@ extension ChatStore {
         }
     }
     /// Closing happens on the card too: you mark what was chosen, write how it ended, or both.
-    func beginClosing(_ m: Message) { keep.answering[m.id] = Answering(chat: m.chat, text: "", closes: true); asked += 1 }
+    func beginClosing(_ m: Message) { keep.answering[m.id] = Answering(chat: m.chat, text: "", closes: true) }
     private func closeQuestion(_ m: Message, in thread: Message.ID?) {
         guard let chat = chat(m.chat), m.canClose(in: chat), hasAnswer(to: m) else { return }
+        asked += 1
         let source = source, response = response(to: m)
         ask(about: m, in: thread) { try await source.close(question: m.id, in: m.chat, with: response) } settled: { [self] answer in
             if answer != nil { keep.answering[m.id] = nil }

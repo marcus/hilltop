@@ -47,6 +47,15 @@ final class WritingView: UITextView, UITextViewDelegate {
         return view
     }
 
+    /// Brings it into view where it is in a conversation, with this much below it.
+    func reveal(foot: CGFloat) {
+        DispatchQueue.main.async { [self] in
+            guard isFirstResponder, let page = sequence(first: self as UIView, next: \.superview).dropFirst().lazy.compactMap({ $0 as? UIScrollView }).first else { return }
+            var frame = convert(bounds, to: page); frame.size.height += foot
+            page.scrollRectToVisible(frame, animated: !UIAccessibility.isReduceMotionEnabled)
+        }
+    }
+
     /// An input method is still deciding what the letters are.
     var isComposing: Bool { markedTextRange != nil }
     /// The words as they are saved and sent, with what is still being composed.

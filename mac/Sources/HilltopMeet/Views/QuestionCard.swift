@@ -5,7 +5,6 @@ struct QuestionCard: View {
     @Environment(\.theme) private var theme
     @Environment(\.motion) private var motion
     @Environment(\.inThread) private var thread
-    @Environment(\.opensDown) private var opensDown
     let store: ChatStore, chat: Chat, message: Message, question: Question
     /// The field to answer in. An iPhone has its own.
     let field: (AnswerWriting) -> AnyView
@@ -55,12 +54,8 @@ struct QuestionCard: View {
 
     private func send() { store.sendAnswer(to: message, in: thread) }
     private func cancel() { store.stopWriting(on: message) }
-    /// The card grows down from where it is.
-    private func write() {
-        let open = { store.write(on: message) }
-        if let opensDown { opensDown.make(open) } else { open() }
-        asks += 1
-    }
+    /// The field brings itself into view.
+    private func write() { store.write(on: message); asks += 1 }
 
     // MARK: The foot
 
@@ -100,6 +95,9 @@ struct QuestionCard: View {
 
 /// What the field on a card goes by.
 struct AnswerWriting {
+    /// Its buttons, which come into view with the field.
+    static let foot: CGFloat = 56
+
     let text: Binding<String>, label: String
     /// Another number takes the keyboard. Zero leaves it where it is.
     let asks: Int
@@ -541,7 +539,7 @@ struct AnswerField: View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         ComposerText(text: writing.text, now: { writing.text.wrappedValue }, height: $height, label: writing.label, theme: theme, writing: formats, mention: $mention, completion: $completion,
                      focusToken: writing.asks == 0 ? nil : AnyHashable(writing.asks), onSend: writing.send, onMenuKey: { _ in false }, onCancel: writing.cancel,
-                     onFocus: { if $0 { store.formatting = formats } else if store.formatting === formats { store.formatting = nil } })
+                     onFocus: { if $0 { store.formatting = formats } else if store.formatting === formats { store.formatting = nil } }, foot: AnswerWriting.foot)
             .frame(height: height)
             .overlay(alignment: .topLeading) {
                 if writing.text.wrappedValue.isEmpty { Text(writing.label).font(theme.type.message).foregroundStyle(Color(theme.secondary)).padding(.top, 11).allowsHitTesting(false).accessibilityHidden(true) }

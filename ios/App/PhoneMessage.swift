@@ -211,6 +211,9 @@ private struct PhoneAnswerField: View {
             .padding(.horizontal, 12)
             .background(Color(theme.page), in: shape).overlay { shape.strokeBorder(Color(theme.outline)).allowsHitTesting(false) }
             .onChange(of: writing.asks) { box.view?.becomeFirstResponder() }
+            // The keyboard covers half the chat, and the field can be under it.
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in box.view?.reveal(foot: AnswerWriting.foot) }
+            .onChange(of: writing.text.wrappedValue) { box.view?.reveal(foot: AnswerWriting.foot) }
     }
 }
 

@@ -28,6 +28,8 @@ struct ComposerText: NSViewRepresentable {
     /// Page Up, Page Down, Home and End.
     var onTurn: (ChatStore.Turn) -> Void = { _ in }
     var onFocus: (Bool) -> Void = { _ in }
+    /// It is in a conversation that scrolls, and comes into view with this much below it.
+    var foot: CGFloat?
     /// Offered a paste first, or asked if it would take it. Returns true if it does.
     var onPaste: (NSPasteboard, _ doIt: Bool) -> Bool = { _, _ in false }
 
@@ -60,7 +62,7 @@ struct ComposerText: NSViewRepresentable {
         let view = scroll.documentView as! FocusingTextView, c = context.coordinator
         c.parent = self; c.textStep = context.environment.textStep
         view.onPaste = onPaste
-        view.theme = theme
+        view.theme = theme; view.foot = foot
         writing.apply = { [weak view] format in
             guard let view else { return }
             view.window?.makeFirstResponder(view); view.apply(format)
@@ -92,6 +94,7 @@ struct ComposerText: NSViewRepresentable {
         override func resize(withOldSuperviewSize old: NSSize) {
             super.resize(withOldSuperviewSize: old)
             guard let clip = superview as? NSClipView else { return }
+            if clip.frame.height > old.height { reveal() }
             if clip.frame.width != old.width { onResize() }
             // With less room it is first made no taller than that, which leaves nowhere to scroll to.
             if clip.frame.height < old.height { sizeToFit() }
@@ -111,7 +114,17 @@ struct ComposerText: NSViewRepresentable {
             guard wantsFocus, window != nil else { return }
             wantsFocus = false
             // A long draft opens where you'd go on writing.
-            DispatchQueue.main.async { [weak self] in if let self { self.window?.makeFirstResponder(self); self.scrollRangeToVisible(self.selectedRange()) } }
+            DispatchQueue.main.async { [weak self] in if let self { self.window?.makeFirstResponder(self); self.scrollRangeToVisible(self.selectedRange()); self.reveal() } }
+        }
+        var foot: CGFloat?
+        /// Once the conversation has made room for it.
+        private func reveal() {
+            guard foot != nil else { return }
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(50))
+                guard let self, let foot, window?.firstResponder === self, let box = enclosingScrollView else { return }
+                box.scrollToVisible(box.isFlipped ? NSRect(x: 0, y: 0, width: box.bounds.width, height: box.bounds.height + foot) : NSRect(x: 0, y: -foot, width: box.bounds.width, height: box.bounds.height + foot))
+            }
         }
     }
 

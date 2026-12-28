@@ -5,7 +5,7 @@
 # ONLY=testName runs one test, and ONLY=scenes runs those that need no server.
 set -euo pipefail
 # These start at the welcome screen, so each has a freshly installed app, a server and a Robin of its own.
-live=(testJoinTalkLeaveAndComeBack testAChatBecomesAGroup testAnsweringANotification testSharingFromAnotherApp)
+live=(testJoinTalkLeaveAndComeBack testAChatBecomesAGroup testAnsweringANotification testAnsweringAQuestion testSharingFromAnotherApp)
 if [ -z "${ONLY:-}" ]; then
     failed=0
     for one in "${live[@]}" scenes; do echo "live check: $one"; ONLY=$one bash "$0" "$@" || failed=1; done

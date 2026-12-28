@@ -261,6 +261,44 @@ import XCTest
     }
 
     /// Robin starts a second chat beside the one you're in, you join it by writing, and later you're removed while you look at it.
+    /// An agent asks with pictures. One is chosen, then another from up close, then a note goes with it, and the agent closes it.
+    func testAnsweringAQuestion() throws {
+        continueAfterFailure = false
+        let given = ProcessInfo.processInfo.environment
+        guard let link = given["HILLTOP_LINK"], let server = given["HILLTOP_USE_SERVER"] else { throw XCTSkip("Run this with scripts/live-check.sh") }
+        app.launchEnvironment["HILLTOP_USE_SERVER"] = server
+        app.launch()
+        tap(app.buttons["Have a link? Join a chat"])
+        let field = app.textFields["Paste your link"]; tap(field); field.typeText(link)
+        let name = app.textFields["Your name"]; tap(name); name.typeText("Sam")
+        tap(app.buttons["Join"])
+        let permission = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if permission.waitForExistence(timeout: 30) { permission.buttons["Allow"].tap() }
+        say("Finch may ask me", in: app.textViews["message"])
+        func choice(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + ", with a picture")).firstMatch }
+        appears(choice("Pixel"), "the question"); hears("Question: Which look for the start screen?")
+        app.swipeUp(); keep("question")
+
+        // Pressing the words answers, and doing it again takes it back. The list asks for as long as nobody has.
+        func press(_ it: XCUIElement) { it.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).tap() }
+        press(choice("Pixel")); XCTAssertTrue(choice("Pixel").wait(for: \.isSelected, toEqual: true, timeout: 5)); XCTAssertTrue(choice("Pixel").label.contains("chosen by You"))
+        press(choice("Pixel")); XCTAssertTrue(choice("Pixel").wait(for: \.isSelected, toEqual: false, timeout: 5))
+        backToList()
+        let row = app.buttons.matching(NSPredicate(format: "label == 'Tiny Kart. Asks you: Which look for the start screen?'")).firstMatch
+        appears(row, "who asks, in the list"); keep("question-list"); row.tap()
+
+        // Its picture opens large, with the others beside it.
+        appears(choice("Pixel"), "the question"); choice("Pixel").coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.5)).tap()
+        appears(app.buttons["Choose Pixel"], "the picture, large"); app.swipeRight(); appears(app.buttons["Choose Painterly"], "the one before it"); keep("question-picture")
+        app.buttons["Choose Painterly"].tap()
+        XCTAssertTrue(choice("Painterly").wait(for: \.isSelected, toEqual: true, timeout: 5)); keep("question-chosen")
+        tap(app.buttons["Add a Note"])
+        let note = app.textViews["Your note"]; appears(note, "the field"); appears(app.keyboards.firstMatch, "the keyboard"); note.typeText("With bolder shapes"); keep("question-note")
+        tap(app.buttons["Save"]); hears("Went with Painterly. The bold shapes go on the menu.")
+        XCTAssertFalse(app.buttons["Edit Note"].exists); keep("question-closed")
+        backToList(); XCTAssertFalse(row.exists)
+    }
+
     func testAChatBecomesAGroup() throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
@@ -628,7 +666,7 @@ import XCTest
     /// Colors are tested with the palette, and large text with pictures. Apple's versions of those also stop at words passing under a bar.
     func testEveryoneCanUseIt() throws {
         var found: [String] = []
-        for scene in ["welcome", "join", "list", "chat", "new-replies", "replying", "replying-thread-two", "reactions", "thread", "info", "new", "left", "settings", "sharing", "troubles", "waiting", "picture", "writing", "editing", "agents-answer"] {
+        for scene in ["welcome", "join", "list", "chat", "new-replies", "replying", "replying-thread-two", "reactions", "thread", "info", "new", "left", "settings", "sharing", "troubles", "waiting", "picture", "writing", "editing", "agents-answer", "ask-asked", "ask-several", "ask-viewer"] {
             app.launchEnvironment["HILLTOP_SCENE"] = scene
             app.launch()
             _ = app.staticTexts["never there"].waitForExistence(timeout: 1.5)

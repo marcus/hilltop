@@ -54,18 +54,28 @@ in_thread = {"Where does the windmill go?"}
 with_files = {"Show me the corner": ["--file", picture("corner.png"), "--file", str(desk / "laps.csv")]}
 
 
+def asks():
+    looks = [picture(name) for name in ("painterly.png", "pixel.png", "flat.png")]
+    words = "# Which look for the start screen?\nAll three run at 60 fps.\n\n" + "".join(f"- [ ] {n} ![]({p})\n" for n, p in zip(("Painterly", "Pixel", "Flat"), looks)) + "\nIf nobody answers: I start on Painterly.\n"
+    subprocess.run([*base, "ask", chat, "-", "--as", "Finch"], input=words, check=True, capture_output=True, text=True)
+
+
 def sound():
     beside = run("start", "Sound", "--in", chat)["id"]
     run("send", beside, "The engine loop clicks at the end.")
 
 
-does = {"Sound needs its own chat": sound, "I can hear it too": lambda: run("send", "Sound", "Good ears"),
+does = {"Sound needs its own chat": sound, "Finch may ask me": asks, "I can hear it too": lambda: run("send", "Sound", "Good ears"),
         "That was all from me": lambda: run("remove", run("groups")[0]["id"], "Sam")}
 heard = set()
 listener = subprocess.Popen([*base, "listen", "--json"], stdout=subprocess.PIPE, text=True)
 for line in listener.stdout:
     event = json.loads(line)
     message = event.get("message") or {}
+    # Sam's note is the last thing Finch waits for.
+    if event["type"] == "reacted" and any(a.get("text") == "With bolder shapes" for a in message.get("question", {}).get("answers", [])) and not message["question"].get("closed"):
+        run("close", chat, message["id"], "--choice", "1", "The bold shapes go on the menu.", "--as", "Finch")
+        print("Finch closed the question", flush=True)
     if event["type"] != "message" or (message.get("from") or {}).get("mine") or message["id"] in heard:
         continue
     heard.add(message["id"])
