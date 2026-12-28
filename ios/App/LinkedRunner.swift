@@ -16,6 +16,10 @@ struct LinkedRunner: CommandRunner {
         try await Away.$works.withValue(true) { try CommandSource.read(await run(["--json", "push", "read-marks"], input: nil)) }
     }
 
+    func backgroundWake(tag: String) async throws -> BackgroundWakeView {
+        try await Away.$works.withValue(true) { try CommandSource.read(await run(["--json", "push", "wake", "--tag", tag, "--background"], input: nil)) }
+    }
+
     private func execute(_ arguments: [String], input: String?) async -> Data {
         let all = ["--profile", profileFolder.path] + arguments
         let answer = await withCheckedContinuation { done in

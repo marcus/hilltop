@@ -615,3 +615,54 @@ func TestAnsweringFromANotification(t *testing.T) {
 		t.Fatalf("Sam sees %s", got)
 	}
 }
+
+func TestDeletedMessageBackgroundPush(t *testing.T) {
+	p := pushPlace(t)
+	robin, sam, chat := p.two()
+	must(robin.RegisterPush(ctx, phoneToken, "production"))
+	tag := tagOf(t, robin, chat)
+
+	first := must(sam.Send(ctx, chat, "", "the hairpin is wrong", ""))
+	second := must(sam.Send(ctx, chat, "", "the chicane is fine", ""))
+	if v := must(robin.PushWake(ctx, tag)); !v.ShouldNotify || v.UnreadTotal != 2 {
+		t.Fatalf("initial wake: %+v", v)
+	}
+
+	// Deleting the first message clears its words and lowers the badge, without
+	// claiming a newer message that has not alerted yet.
+	must(sam.Delete(ctx, chat, "", first.ID))
+	third := must(sam.Send(ctx, chat, "", "turn four looks good", ""))
+	v := must(robin.PushBackground(ctx, tag))
+	if !v.Found || v.Chat != chat || v.ShouldNotify || v.Wake != nil || v.AlreadyRead || v.UnreadTotal != 2 || len(v.Deleted) != 1 || v.Deleted[0] != first.ID {
+		t.Fatalf("background wake: %+v", v)
+	}
+	if strings.Contains(remembers(robin, chat), "hairpin") {
+		t.Fatal("Robin kept the deleted words")
+	}
+	// The alert push for the third message still notifies, and never brings back the first.
+	if w := must(robin.PushWake(ctx, tag)); !w.ShouldNotify || w.Wake == nil || texts(w.Wake.Messages) != "turn four looks good" {
+		t.Fatalf("alert wake after background: %+v", w)
+	}
+
+	// Deleting the rest leaves nothing unread and never notifies again.
+	must(sam.Delete(ctx, chat, "", second.ID))
+	must(sam.Delete(ctx, chat, "", third.ID))
+	v = must(robin.PushBackground(ctx, tag))
+	if !v.Found || v.ShouldNotify || v.Wake != nil || !v.AlreadyRead || v.UnreadTotal != 0 || len(v.Deleted) != 3 {
+		t.Fatalf("all deleted: %+v", v)
+	}
+	for _, words := range []string{"hairpin", "chicane", "turn four"} {
+		if strings.Contains(remembers(robin, chat), words) {
+			t.Fatalf("Robin kept %q", words)
+		}
+	}
+	if w := must(robin.PushWake(ctx, tag)); w.ShouldNotify || w.Wake != nil || !w.AlreadyRead || w.UnreadTotal != 0 {
+		t.Fatalf("later wake after all deleted: %+v", w)
+	}
+
+	// Offline, a background push stays silent and says it was offline.
+	p.down.Store(true)
+	if v := must(robin.PushBackground(ctx, tag)); !v.Offline || v.ShouldNotify || v.Wake != nil {
+		t.Fatalf("offline background wake: %+v", v)
+	}
+}

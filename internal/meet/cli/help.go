@@ -197,17 +197,17 @@ from Apple. Without one everything else works as usual:
 Send one push notification to one device, with the keys server run would use,
 and print what Apple answered as JSON. Exits 1 when it was not sent.
   --token HEX   The device's push address.
-  --tag HEX     The chat tag to send (32 hex digits). Random by default.
-  --background  Send the kind that asks a device what was read elsewhere.
+  --tag HEX     The chat tag to send (32 hex digits). Random unless --background.
+  --background  Send a background push (read marks, or with --tag, one chat).
   --data DIR    If Apple says the address is dead, delete it from this server.`,
 	},
 	"push": {
-		flags: []string{"token", "env", "tag", "publish"},
+		flags: []string{"token", "env", "tag", "publish", "background"},
 		help: `Usage:
   PROG push register --token HEX --env production|sandbox
   PROG push unregister
   PROG push sync
-  PROG push wake --tag HEX
+  PROG push wake --tag HEX [--background]
   PROG push read-marks [--publish]
 
 What the iPhone app uses for notifications. Apple is told only that there is a
@@ -232,12 +232,14 @@ Take this device's push address back from every server.`,
 Tell every server again where this device is and which chats notify you.`,
 	},
 	"push wake": {
-		flags: []string{"tag"},
-		help: `Usage: PROG push wake --tag HEX [--json]
+		flags: []string{"tag", "background"},
+		help: `Usage: PROG push wake --tag HEX [--background] [--json]
 
 Fetch the one chat a push is about and say whether to notify you, and of what.
 A push can also be about invitations, which are then listed instead.
-Each message notifies once. Offline, should_notify is true without a wake.`,
+Each message notifies once. Offline, should_notify is true without a wake.
+With --background, fetch the chat without claiming wakes, to clear deleted
+messages from notifications and update the badge.`,
 	},
 	"push read-marks": {
 		flags: []string{"publish"},

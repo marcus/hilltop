@@ -63,7 +63,8 @@ type Delivery struct {
 }
 
 // Push is one notification for one device. Background ones show nothing and
-// ask the app to look at what its person read elsewhere.
+// ask the app to catch up: with a Tag, on that chat (as after a deletion), and
+// without one, on what its person read elsewhere.
 type Push struct {
 	Token, Environment, Tag string
 	Background              bool
@@ -253,7 +254,11 @@ func (a *APNs) request(ctx context.Context, e *apnsEndpoint, p Push, bearer stri
 	payload := map[string]any{"aps": map[string]any{"alert": map[string]string{"body": "New message"}, "mutable-content": 1}, "t": p.Tag}
 	if p.Background {
 		kind, priority = "background", "5"
-		payload = map[string]any{"aps": map[string]any{"content-available": 1}, "sync": "read"}
+		if p.Tag != "" {
+			payload = map[string]any{"aps": map[string]any{"content-available": 1}, "sync": "chat", "t": p.Tag}
+		} else {
+			payload = map[string]any{"aps": map[string]any{"content-available": 1}, "sync": "read"}
+		}
 	}
 	body, _ := json.Marshal(payload)
 	r, err := http.NewRequestWithContext(ctx, "POST", e.url+"/3/device/"+url.PathEscape(p.Token), bytes.NewReader(body))

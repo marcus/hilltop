@@ -59,8 +59,11 @@ type PushWakeView struct {
 	Wake          *Wake `json:"wake,omitempty"`
 	AlreadyRead   bool  `json:"already_read"` // nothing in the chat is left to read
 	UnreadTotal   int   `json:"unread_total"` // in every chat, for the badge
-	DeviceRemoved bool  `json:"device_removed"`
-	Offline       bool  `json:"offline,omitempty"`
+	DeviceRemoved bool     `json:"device_removed"`
+	Offline       bool     `json:"offline,omitempty"`
+	// Deleted are the IDs of messages in this chat that have been deleted, so a
+	// phone can take away notifications that still show their words.
+	Deleted []string `json:"deleted,omitempty"`
 	// Invitations are the new ones, when the push is about those and no chat.
 	Invitations []InvitationView `json:"invitations,omitempty"`
 }
@@ -418,17 +421,31 @@ func (c *Client) stopPushes(ctx context.Context, chats []*chatRow) {
 // person, by the rules that decide it for a running Listen. It claims what it
 // answers, so each message notifies once.
 func (c *Client) PushWake(ctx context.Context, tag string) (*PushWakeView, error) {
+	return c.wakeForPush(ctx, tag, false)
+}
+
+// PushBackground fetches the one chat a background push is about without
+// claiming any wakes, so a phone can remove notifications that show a deleted
+// message and set its badge right.
+func (c *Client) PushBackground(ctx context.Context, tag string) (*PushWakeView, error) {
+	return c.wakeForPush(ctx, tag, true)
+}
+
+func (c *Client) wakeForPush(ctx context.Context, tag string, background bool) (*PushWakeView, error) {
 	if !proto.ValidPushTag(tag) {
 		return nil, fail("bad_tag", "A push tag is 32 lowercase hex digits.")
 	}
 	if tag == c.Store.Config(pushDeviceTagConfig) {
+		if background {
+			return &PushWakeView{UnreadTotal: c.unreadTotal()}, nil
+		}
 		return c.invitationWake(ctx, &PushWakeView{})
 	}
 	var id string
 	if c.Store.View(func(tx *sql.Tx) error { return tx.QueryRow(`SELECT id FROM chats WHERE push_tag=?`, tag).Scan(&id) }) != nil {
 		return &PushWakeView{UnreadTotal: c.unreadTotal()}, nil
 	}
-	v, err := c.pushWake(ctx, id)
+	v, moved, err := c.pushWake(ctx, id, background)
 	if err != nil || v.Wake != nil || v.Offline || v.DeviceRemoved {
 		return v, err
 	}
@@ -442,41 +459,49 @@ func (c *Client) PushWake(ctx context.Context, tag string) (*PushWakeView, error
 		return nil, err
 	}
 	for _, id := range beside {
-		if new, err := c.pushWake(ctx, id); err != nil {
+		new, newMoved, err := c.pushWake(ctx, id, background)
+		if err != nil {
 			return nil, err
-		} else if new.Wake != nil && v.Wake == nil {
+		}
+		if !background && new.Wake != nil && v.Wake == nil {
 			v = new
+		} else if background && !moved && newMoved && len(new.Deleted) > 0 {
+			v, moved = new, true
 		}
 		c.reconcilePush(ctx, id, nil)
-		if v.Wake != nil {
+		if !background && v.Wake != nil {
 			break // each of the others has a push of its own
 		}
+	}
+	if background && len(beside) > 0 {
+		v.UnreadTotal = c.unreadTotal()
 	}
 	return v, nil
 }
 
-func (c *Client) pushWake(ctx context.Context, id string) (*PushWakeView, error) {
+func (c *Client) pushWake(ctx context.Context, id string, background bool) (*PushWakeView, bool, error) {
 	v := &PushWakeView{Found: true, Chat: id}
 	ch, err := c.Store.Chat(id)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	if ch.State == Active && ch.Person != "" {
+	before := ch.Cursor
+	if !background && ch.State == Active && ch.Person != "" {
 		// Before fetching, so that what arrives now counts as new.
 		if err := c.Store.Update(func(tx *sql.Tx) error { return wakeRow(tx, ch, "") }); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 	}
 	if !c.Local {
 		err := c.syncChat(ctx, id, -1)
 		if refusal(err) == proto.ErrDeviceRemoved {
 			v.DeviceRemoved = true
-			return v, nil
+			return v, false, nil
 		}
 		v.Offline = err != nil
 	}
 	if ch, err = c.Store.Chat(id); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	unread, hushed := 0, true
 	if err := c.Store.View(func(tx *sql.Tx) error {
@@ -485,19 +510,23 @@ func (c *Client) pushWake(ctx context.Context, id string) (*PushWakeView, error)
 			return err
 		}
 		v.Title, v.Group, unread = r.displayTitle(), r.groupTitle(tx), r.unread(tx)
+		v.Deleted, err = idsOf(tx, `SELECT id FROM entries WHERE chat=? AND kind=? ORDER BY pos DESC, rowid DESC`, id, deletedKind)
+		if err != nil {
+			return err
+		}
 		return tx.QueryRow(`SELECT mode='nothing' OR snooze_until>? FROM agents WHERE chat=? AND name=''`, c.now(), id).Scan(&hushed)
 	}); err != nil && err != sql.ErrNoRows {
-		return nil, err
+		return nil, false, err
 	}
-	if ch.State == Active && ch.Person != "" {
+	if !background && ch.State == Active && ch.Person != "" {
 		// No time to wait for more. The gathering is over before it starts.
 		claim, _, err := c.wake(ch, "", 0, map[string]time.Time{id + " ": {}})
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if claim != nil {
 			if err := c.commitWake(claim); err != nil {
-				return nil, err
+				return nil, false, err
 			}
 			v.Wake = claim.wake
 			if ms := v.Wake.Messages; len(ms) > pushWakeMessages {
@@ -509,7 +538,7 @@ func (c *Client) pushWake(ctx context.Context, id string) (*PushWakeView, error)
 	}
 	v.AlreadyRead = unread == 0 && !v.ShouldNotify && !v.Offline
 	v.UnreadTotal = c.unreadTotal()
-	return v, nil
+	return v, ch.Cursor > before, nil
 }
 
 // unread is how many messages the person has left to read, as a Chat counts them.

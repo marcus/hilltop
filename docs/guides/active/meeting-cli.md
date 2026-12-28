@@ -320,7 +320,7 @@ These are for the iPhone app. A push itself says only that there's a new message
 | `hilltop push register --token HEX --env production\|sandbox` | Give this device's push address to the server of each chat that notifies you. Later changes to what notifies you, to your chats and to your account are passed on by themselves. |
 | `hilltop push unregister` | Take it back. |
 | `hilltop push sync` | Tell every server again. |
-| `hilltop push wake --tag HEX` | Fetch the chat a push is about and say whether to notify. For a chat this device hasn’t heard of yet, the push comes by way of the group’s first chat, and `chat` is the new one. |
+| `hilltop push wake --tag HEX [--background]` | Fetch the chat a push is about and say whether to notify. For a chat this device hasn’t heard of yet, the push comes by way of the group’s first chat, and `chat` is the new one. With `--background`, fetch it without claiming wakes and list `deleted` message IDs so notifications showing deleted words can be removed. |
 | `hilltop push read-marks [--publish]` | Mark read here what you've read on your other devices. With `--publish`, tell them what you've read here. A running `listen` publishes by itself. |
 
 The first three print `{"registered":true,"environment":"production","chats":3}`. `off` counts chats where you chose `nothing`, `unavailable` those on a server that can't push, and `waiting` changes a server has yet to hear.

@@ -50,9 +50,13 @@ func pushCommand(ctx context.Context, c *client.Client, a *args, stdout io.Write
 		return state(c.SyncPush(ctx))
 	case "wake":
 		if a.flags["tag"] == "" {
-			return usage("Usage: push wake --tag HEX.")
+			return usage("Usage: push wake --tag HEX [--background].")
 		}
-		v, err := c.PushWake(ctx, a.flags["tag"])
+		wake := c.PushWake
+		if a.flags["background"] != "" {
+			wake = c.PushBackground
+		}
+		v, err := wake(ctx, a.flags["tag"])
 		if err != nil {
 			return err
 		}
@@ -105,9 +109,9 @@ func pushTest(ctx context.Context, a *args, stdout io.Writer) error {
 		return usage("Usage: server push-test --token HEX --env production|sandbox [--data DIR] [--tag HEX] [--background].")
 	}
 	tag := a.flags["tag"]
-	if tag == "" {
+	if tag == "" && a.flags["background"] == "" {
 		tag = cryptokit.ID()
-	} else if !proto.ValidPushTag(tag) {
+	} else if tag != "" && !proto.ValidPushTag(tag) {
 		return usage("--tag takes 32 lowercase hex digits.")
 	}
 	apns, err := server.APNsFromEnv()

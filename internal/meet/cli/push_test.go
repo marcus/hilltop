@@ -33,6 +33,9 @@ func TestPushCLIHelpFlagsAndServerEnv(t *testing.T) {
 	if code, out, _ := runCLI(t, profile, "", "push", "wake", "--tag", strings.Repeat("0", 32), "--json"); code != 0 || !strings.Contains(out, `"found":false`) || !strings.Contains(out, `"should_notify":false`) {
 		t.Fatalf("wake: %d %q", code, out)
 	}
+	if code, out, _ := runCLI(t, profile, "", "push", "wake", "--tag", strings.Repeat("0", 32), "--background", "--json"); code != 0 || !strings.Contains(out, `"found":false`) || !strings.Contains(out, `"should_notify":false`) {
+		t.Fatalf("background wake: %d %q", code, out)
+	}
 	if code, out, _ := runCLI(t, profile, "", "push", "unregister", "--json"); code != 0 || !strings.Contains(out, `"registered":false`) {
 		t.Fatalf("unregister: %d %q", code, out)
 	}
