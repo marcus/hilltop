@@ -21,6 +21,7 @@ type asks struct {
 }
 
 type ask struct {
+	as                  proto.Ask // as everyone in the chat is told
 	chat, seat, address string
 	giver               string // the seat that took it
 	made, seen          time.Time
@@ -44,6 +45,18 @@ func (a *asks) find(chat, id string) (*ask, error) {
 		return nil, refuse(proto.ErrFileGone)
 	}
 	return x, nil
+}
+
+// untaken are the asks in a chat that wait for someone to give.
+func (s *Server) untaken(chat string) (out []proto.Ask) {
+	s.asks.mu.Lock()
+	defer s.asks.mu.Unlock()
+	for _, x := range s.asks.open {
+		if x.chat == chat && x.giver == "" && time.Since(x.made) < s.TakeTime {
+			out = append(out, x.as)
+		}
+	}
+	return
 }
 
 func (s *Server) passedOn(n int) (full bool) {
@@ -93,7 +106,7 @@ func (s *Server) askFile(w http.ResponseWriter, r *http.Request) {
 	if s.asks.open == nil {
 		s.asks.open = map[string]*ask{}
 	}
-	s.asks.open[made.ID] = &ask{chat: chat, seat: seat, address: address, made: now, seen: now, waiting: map[int]*waiter{}, passed: map[int]bool{}, came: make(chan struct{})}
+	s.asks.open[made.ID] = &ask{as: made, chat: chat, seat: seat, address: address, made: now, seen: now, waiting: map[int]*waiter{}, passed: map[int]bool{}, came: make(chan struct{})}
 	s.asks.mu.Unlock()
 	s.hub.ask(made)
 	s.reply(w, made, nil)

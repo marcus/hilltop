@@ -75,7 +75,9 @@ func TestALargeFileGoesStraight(t *testing.T) {
 	}
 	p.s.TakeTime = server.TakeTime // a busy computer may need some of it
 
-	l := p.listen(robin, "")
+	// Robin's computer connects just after Sam asks.
+	came := make(chan *listener, 1)
+	time.AfterFunc(300*time.Millisecond, func() { came <- p.listen(robin, "") })
 	var told []Progress
 	to := t.TempDir()
 	files, err := sam.Fetch(ctx, chat, got.ID, "", to, func(p Progress) { told = append(told, p) })
@@ -91,6 +93,7 @@ func TestALargeFileGoesStraight(t *testing.T) {
 	}
 
 	// Sam has it now, so it can come from there when Robin has gone.
+	l := <-came
 	l.cancel()
 	<-l.done
 	kim := p.person("Kim")
