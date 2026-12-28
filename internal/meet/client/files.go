@@ -315,7 +315,7 @@ func (c *Client) dropFiles(chat string, files []Attachment) {
 // until it restarts, cannot post one without its files.
 const uploadSchema = `
 CREATE TABLE IF NOT EXISTS uploads(chat TEXT NOT NULL, entry TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'waiting', tries INTEGER NOT NULL DEFAULT 0,
-  lease INTEGER NOT NULL DEFAULT 0, owner TEXT NOT NULL DEFAULT '', PRIMARY KEY(chat, entry));
+  lease INTEGER NOT NULL DEFAULT 0, owner TEXT NOT NULL DEFAULT '', preview INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat, entry));
 `
 
 // The states of an upload. Failed ones wait for someone to try again.
@@ -329,13 +329,15 @@ const (
 // it is still at work. It outlasts sending one piece.
 const uploadLease = 3 * time.Minute
 
-func (c *Client) awaitUpload(tx *sql.Tx, chat, entry string) error {
+// awaitUpload lines a message up for its files, and with preview for the preview
+// of its link before them.
+func (c *Client) awaitUpload(tx *sql.Tx, chat, entry string, preview bool) error {
 	owner, until := "", int64(0)
 	if !c.Local {
 		// This process sends it. A listener beside it should not start too.
 		owner, until = c.self, c.now()+uploadLease.Milliseconds()
 	}
-	_, err := tx.Exec(`INSERT INTO uploads(chat, entry, owner, lease) VALUES(?,?,?,?)`, chat, entry, owner, until)
+	_, err := tx.Exec(`INSERT INTO uploads(chat, entry, owner, lease, preview) VALUES(?,?,?,?,?)`, chat, entry, owner, until, preview)
 	touch(tx, chat)
 	return err
 }
@@ -395,6 +397,14 @@ func (c *Client) upload(ctx context.Context, chat, entry string, tell func(Progr
 	ch, err := c.Store.Chat(chat)
 	if err != nil || ch.State != Active && ch.State != Leaving {
 		return err
+	}
+	var text string
+	if c.Store.View(func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT COALESCE(json_extract(body, '$.text'), '') FROM entries WHERE chat=?1 AND id=?2 AND EXISTS (SELECT 1 FROM uploads WHERE chat=?1 AND entry=?2 AND preview=1)`, chat, entry).Scan(&text)
+	}) == nil {
+		if err := c.giveCard(ctx, chat, entry, text); err != nil {
+			return err
+		}
 	}
 	files := c.carried(chat, entry)
 	problem := ""
@@ -984,8 +994,9 @@ type Preview struct {
 	Path   string `json:"path"`
 	Width  int    `json:"width"`
 	Height int    `json:"height"`
-	// Original is the file itself, for saving or opening. Nothing draws it.
-	Original string `json:"original"`
+	// Original is the file itself, for saving or opening. Nothing draws it. The
+	// picture of a link has none.
+	Original string `json:"original,omitempty"`
 }
 
 // Preview fetches a picture if it is not here and gives a copy to show: a
@@ -1025,19 +1036,7 @@ func (c *Client) Preview(ctx context.Context, ref, message, which string, large 
 		return nil, errNoPicture
 	}
 	out := &Preview{f.a.ref, filepath.Join(place, name+"."+made.Extension), made.Width, made.Height, path}
-	tmp, err := os.CreateTemp(place, ".new-")
-	if err != nil {
-		return nil, errNoRoomHere
-	}
-	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(made.Data)
-	if e := tmp.Close(); err == nil {
-		err = e
-	}
-	if err == nil {
-		err = os.Rename(tmp.Name(), out.Path)
-	}
-	if err != nil {
+	if err := writeWhole(out.Path, made.Data); err != nil {
 		return nil, errNoRoomHere
 	}
 	return out, nil

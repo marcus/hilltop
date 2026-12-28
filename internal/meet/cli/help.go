@@ -32,6 +32,8 @@ var boolFlags = map[string]bool{
 	"publish":        true,
 	"background":     true,
 	"remove":         true,
+	"no-preview":     true,
+	"typing":         true,
 	"unlisted":       true,
 }
 
@@ -415,9 +417,10 @@ process list.
   --as AGENT  Only the chats that agent is in.`,
 	},
 	"send": {
-		flags: []string{"file", "id", "reply", "also-to-chat", "seen", "from-json"},
+		flags: []string{"file", "id", "reply", "also-to-chat", "seen", "from-json", "no-preview"},
 		help: `Usage:
   PROG send CHAT TEXT [--file PATH]... [--as AGENT] [--id ID] [--reply ID [--also-to-chat]]
+       [--no-preview]
   PROG send CHAT --from-json [--as AGENT] [--reply ID [--also-to-chat]]
 
 Send Markdown to a chat or thread. TEXT of - reads standard input.
@@ -430,7 +433,21 @@ Send Markdown to a chat or thread. TEXT of - reads standard input.
   --also-to-chat  With --reply, show the reply in the chat too.
   --seen ID       The last message you saw there. It and what came before it
                   are read.
+  --no-preview    Leave out the preview of a link in it. Otherwise this computer
+                  looks at the page, once, and the preview goes along. The site
+                  sees this computer's address, and nobody else's.
   --from-json     Read {"id":"…","text":"…","files":["PATH"]} from standard input.`,
+	},
+	"preview": {
+		flags: []string{"typing"},
+		help: `Usage: PROG preview TEXT [--typing] [--json]
+
+Show the preview that would go with a message that says TEXT: the first link in
+it that has one. TEXT of - reads standard input. It is null when there is none.
+send uses the same one for an hour, without asking the site again. --typing
+leaves out a link at the very end, which may not be finished.
+A link to a chat, one with a password in it and anything that isn't on the public
+internet is never looked at.`,
 	},
 	"edit": {
 		help: `Usage: PROG edit CHAT MESSAGE_ID TEXT [--as AGENT]
@@ -474,7 +491,8 @@ is dropped if that takes longer than 75 seconds.
 	},
 	"fetch": {
 		flags: []string{"to", "preview", "progress"},
-		help: `Usage: PROG fetch CHAT MESSAGE [FILE] [--to DIR] [--preview small|large] [--progress]
+		help: `Usage: PROG fetch CHAT MESSAGE [FILE] [--to DIR] [--preview small|large|link]
+       [--progress]
 
 Download the files a message carries and print where they are. FILE is one
 file's number or name. A copy stays in the profile. --to puts another in a
@@ -482,7 +500,8 @@ folder of yours, never over anything. The server keeps files for 30 days. One
 over 100 MB ("straight" in JSON) comes from a computer that has it instead, so
 Hilltop has to run there. If nobody has it right now, the code is nobody. What
 had come of one that broke off is kept, and the next fetch carries on.
---preview makes a fresh copy of a picture, safe to draw. --progress prints
+--preview makes a fresh copy of a picture, safe to draw. With link it is the one
+on the preview of a link, which needs no connection. --progress prints
 {"progress":{…}} lines first.`,
 	},
 	"retry": {

@@ -71,10 +71,16 @@ func fetch(ctx context.Context, c *client.Client, a *args, stdout io.Writer, sho
 		tell = func(p client.Progress) { enc.Encode(map[string]any{"progress": p}) }
 	}
 	if size := a.flags["preview"]; size != "" {
-		if size != "small" && size != "large" {
-			return usage("--preview is small or large.")
+		var p *client.Preview
+		var err error
+		switch size {
+		case "small", "large":
+			p, err = c.Preview(ctx, a.pos[1], a.pos[2], which, size == "large", tell)
+		case "link":
+			p, err = c.PreviewPicture(a.pos[1], a.pos[2])
+		default:
+			return usage("--preview is small, large or link.")
 		}
-		p, err := c.Preview(ctx, a.pos[1], a.pos[2], which, size == "large", tell)
 		if err != nil {
 			return err
 		}
@@ -118,6 +124,13 @@ func said(w io.Writer, m *client.Message) {
 		fmt.Fprintln(w, "Sent in the thread and to the chat.")
 	default:
 		fmt.Fprintln(w, "Sent.")
+	}
+}
+
+// printPreview says what a link leads to, on one line.
+func printPreview(w io.Writer, p *client.LinkPreview) {
+	if p != nil {
+		fmt.Fprintln(w, "    Preview: "+one(strings.Trim(p.Title+". "+p.Text, ". ")))
 	}
 }
 

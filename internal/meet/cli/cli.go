@@ -57,6 +57,7 @@ Talking
                                Send Markdown. TEXT of - reads standard input.
                                @Name mentions a member, and wakes an agent.
                                --reply answers in the thread of that message.
+                               A link gets a preview, unless with --no-preview.
   edit CHAT MESSAGE TEXT       Change the words of a message of yours. TEXT of -
                                reads standard input. It wakes nobody.
   delete CHAT MESSAGE          Delete a message of yours, for everyone.
@@ -710,7 +711,7 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			}
 			id = flagID
 		}
-		x := client.Extra{ID: id, Seen: a.flags["seen"], Reply: a.flags["reply"], AlsoToChat: a.flags["also-to-chat"] != "", Files: files}
+		x := client.Extra{ID: id, Seen: a.flags["seen"], Reply: a.flags["reply"], AlsoToChat: a.flags["also-to-chat"] != "", Files: files, NoPreview: a.flags["no-preview"] != ""}
 		if x.AlsoToChat && x.Reply == "" {
 			return usage("--also-to-chat goes with --reply. Without --reply a message is in the chat already.")
 		}
@@ -721,6 +722,31 @@ func run(ctx context.Context, name string, a *args, stdin io.Reader, stdout io.W
 			return err
 		}
 		return sent(m, show(m, func() { said(stdout, m) }))
+	case "preview":
+		if err := a.need(1, "preview TEXT"); err != nil {
+			return err
+		}
+		text, err := words(a.pos[1:], stdin)
+		if err != nil {
+			return err
+		}
+		ctx, stop := context.WithTimeout(ctx, 8*time.Second)
+		defer stop()
+		p, err := c.PreviewOf(ctx, text, a.flags["typing"] != "")
+		if err != nil {
+			return err
+		}
+		return show(map[string]*client.LinkPreview{"preview": p}, func() {
+			if p == nil {
+				fmt.Fprintln(stdout, "No preview.")
+				return
+			}
+			fmt.Fprintln(stdout, one(p.Title))
+			if p.Text != "" {
+				fmt.Fprintln(stdout, one(p.Text))
+			}
+			fmt.Fprintln(stdout, one(p.Host))
+		})
 	case "edit":
 		if err := a.need(3, "edit CHAT MESSAGE TEXT [--as AGENT]"); err != nil {
 			return err
@@ -1430,6 +1456,7 @@ func printMessages(w io.Writer, ms []client.Message) {
 				fmt.Fprintln(w, "    "+line)
 			}
 		}
+		printPreview(w, m.Preview)
 		printFiles(w, m)
 		for _, r := range m.Reactions {
 			var names []string

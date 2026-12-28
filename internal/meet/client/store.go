@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS links(chat TEXT NOT NULL, id TEXT NOT NULL, secret BL
   seen INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat, id));
 CREATE TABLE IF NOT EXISTS around(chat TEXT PRIMARY KEY, grp TEXT NOT NULL, starter TEXT NOT NULL, key BLOB NOT NULL, title TEXT NOT NULL,
   seats TEXT NOT NULL, last_at INTEGER NOT NULL, n INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS outbox(n INTEGER PRIMARY KEY AUTOINCREMENT, chat TEXT NOT NULL, op TEXT NOT NULL, ref TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS outbox(n INTEGER PRIMARY KEY AUTOINCREMENT, chat TEXT NOT NULL, op TEXT NOT NULL, ref TEXT NOT NULL DEFAULT '', hold INTEGER NOT NULL DEFAULT 0);
 `
 
 // memoryStore is a profile that is gone once it is closed. dir is where the
@@ -79,7 +79,7 @@ func memoryStore(dir string) (Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // each connection has a memory of its own
-	if _, err := db.Exec(schema + uploadSchema); err != nil {
+	if _, err := db.Exec(schema + uploadSchema + previewSchema); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -103,7 +103,7 @@ func OpenProfile(dir string) (Store, error) {
 		return nil, errors.New("cannot open the profile")
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema + uploadSchema); err != nil {
+	if _, err := db.Exec(schema + uploadSchema + previewSchema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("cannot prepare the profile: %w", err)
 	}
@@ -135,6 +135,9 @@ func OpenProfile(dir string) (Store, error) {
 	db.Exec(`ALTER TABLE chats ADD COLUMN push_sent TEXT NOT NULL DEFAULT ''`)
 	// Profiles made before they kept what they were told when they joined.
 	db.Exec(`ALTER TABLE chats ADD COLUMN told TEXT NOT NULL DEFAULT ''`)
+	// Profiles made before links had previews.
+	db.Exec(`ALTER TABLE outbox ADD COLUMN hold INTEGER NOT NULL DEFAULT 0`)
+	db.Exec(`ALTER TABLE uploads ADD COLUMN preview INTEGER NOT NULL DEFAULT 0`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_unthreaded ON entries(chat) WHERE also<0 AND reply_to<>''`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_by ON entries(chat, seat, agent, thread) WHERE kind='message'`)
 	db.Exec(`CREATE INDEX IF NOT EXISTS entries_mentions ON entries(chat) WHERE kind='message' AND instr(body, '"mentions":')>0`)

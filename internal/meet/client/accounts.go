@@ -465,7 +465,7 @@ func (c *Client) wipeLocal(pendingRev *PendingRevocation) error {
 		if err := rememberDevice(tx); err != nil {
 			return err
 		}
-		for _, t := range []string{"entries", "members", "markers", "thread_markers", "replying", "agents", "links", "outbox", "uploads", "around", "chats"} {
+		for _, t := range []string{"entries", "members", "markers", "thread_markers", "replying", "agents", "links", "outbox", "uploads", "previews", "around", "chats"} {
 			if _, err := tx.Exec(`DELETE FROM ` + t); err != nil {
 				return err
 			}
