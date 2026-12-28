@@ -44,12 +44,12 @@ class Notices(private val client: Client) {
 
     private fun channel(name: String): String {
         val tone = name.ifBlank { "none" }
-        val key = "messages.$tone"
+        val key = "chat.$tone"
         if (manager.getNotificationChannel(key) == null) {
             val label = if (tone == "system") "Messages" else "Messages (${tone.replaceFirstChar(Char::uppercase)})"
             val channel = NotificationChannel(key, label, NotificationManager.IMPORTANCE_HIGH)
             channel.setSound(sound(tone), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
-            channel.enableVibration(false)
+            channel.enableVibration(tone != "none")
             manager.createNotificationChannel(channel)
         }
         return key
@@ -79,7 +79,7 @@ class Notices(private val client: Client) {
         val tap = PendingIntent.getActivity(client, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(client, channel(tone)).setSmallIcon(R.drawable.ic_notice)
             .setContentIntent(tap).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_MESSAGE)
+            .setCategory(Notification.CATEGORY_MESSAGE)
     }
 
     private fun action(label: String, op: String, chat: String, thread: String = ""): Notification.Action {
@@ -91,6 +91,18 @@ class Notices(private val client: Client) {
         if (op == "reply") button.addRemoteInput(RemoteInput.Builder("reply").setLabel(label).build())
             .setSemanticAction(Notification.Action.SEMANTIC_ACTION_REPLY)
         return button.build()
+    }
+
+    fun updated() {
+        if (!enabled) return
+        val channel = NotificationChannel("updates", "Updates", NotificationManager.IMPORTANCE_LOW)
+        channel.setShowBadge(false)
+        manager.createNotificationChannel(channel)
+        val launch = Intent(client, MainActivity::class.java)
+        val open = PendingIntent.getActivity(client, 0, launch, PendingIntent.FLAG_IMMUTABLE)
+        post("updated", 3, Notification.Builder(client, channel.id)
+            .setSmallIcon(R.drawable.ic_notice).setContentTitle("Hilltop is updated")
+            .setAutoCancel(true).setContentIntent(open).build())
     }
 
     fun invitation(i: JSONObject) {
@@ -170,7 +182,7 @@ class Notices(private val client: Client) {
             val count = unread.optInt(n.tag)
             if (count == 0) manager.cancel(n.tag, MESSAGE)
             else if (n.notification.number != count) {
-                post(n.tag, MESSAGE, Notification.Builder.recoverBuilder(client, n.notification).setNumber(count).build())
+                post(n.tag, MESSAGE, Notification.Builder.recoverBuilder(client, n.notification).setOnlyAlertOnce(true).setNumber(count).build())
             }
         }
         summaries()
@@ -188,7 +200,7 @@ class Notices(private val client: Client) {
             val title = last.notification.extras.getString(Notification.EXTRA_SUB_TEXT)
             val summary = builder("group/$key", "", "none").setContentTitle(title)
                 .setContentIntent(last.notification.contentIntent).setGroup(key).setGroupSummary(true)
-                .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN).build()
+                .setOnlyAlertOnce(true).setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN).build()
             post(key, SUMMARY, summary)
         }
     }

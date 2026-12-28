@@ -11,11 +11,7 @@ class UpdateReceiver : BroadcastReceiver() {
         when (intent.action) {
             Updates.ACTION_RESULT -> result(context, intent)
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
-                if (Updates.takeRelaunch(context)) {
-                    val launch = Intent(context, MainActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    try { context.startActivity(launch) } catch (_: Exception) { }
-                }
+                if (Updates.takeNotify(context)) (context.applicationContext as Client).notices.updated()
             }
         }
     }
@@ -42,21 +38,21 @@ class UpdateReceiver : BroadcastReceiver() {
                         context.startActivity(confirm)
                     } catch (_: Exception) {
                         Updates.abandon(context, sessionId)
-                        Updates.setRelaunch(context, false)
+                        Updates.setNotify(context, false)
                     }
                 } else {
                     Updates.abandon(context, sessionId)
-                    Updates.setRelaunch(context, false)
+                    Updates.setNotify(context, false)
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> Updates.finished(sessionId)
             PackageInstaller.STATUS_FAILURE_ABORTED -> {
                 Updates.finished(sessionId)
-                Updates.setRelaunch(context, false)
+                Updates.setNotify(context, false)
             }
             else -> {
                 Updates.finished(sessionId)
-                Updates.setRelaunch(context, false)
+                Updates.setNotify(context, false)
                 if (interactive) (context.applicationContext as? Client)?.updateFailed()
             }
         }

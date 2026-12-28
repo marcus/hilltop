@@ -20,7 +20,7 @@ object Updates {
     const val EXTRA_INTERACTIVE = "interactive"
 
     private const val PREFS = "hilltop_update"
-    private const val KEY_RELAUNCH = "relaunch"
+    private const val NOTIFY = "notify"
 
     private val installing = AtomicBoolean(false)
     private val activeSession = AtomicInteger(-1)
@@ -48,7 +48,6 @@ object Updates {
         }
         // Abandon any previous uncommitted session if the user tapped Restart again.
         abandon(activity)
-        setRelaunch(activity, true)
         commit(activity.applicationContext, apk, interactive = true, client = client)
     }
 
@@ -68,13 +67,14 @@ object Updates {
         if (path.isEmpty()) return
         val apk = File(path)
         if (!apk.isFile) return
-        setRelaunch(context, false)
         commit(context.applicationContext, apk, interactive = false, client = client)
     }
 
     private fun commit(context: Context, apk: File, interactive: Boolean, client: Client) {
         if (!installing.compareAndSet(false, true)) return
         thread(name = "Hilltop update") {
+            // Package replacement stops this process, including the installing activity.
+            setNotify(context, interactive)
             val installer = context.packageManager.packageInstaller
             var session: PackageInstaller.Session? = null
             var sessionId = -1
@@ -111,7 +111,7 @@ object Updates {
                 activeSession.compareAndSet(sessionId, -1)
                 installing.set(false)
                 if (interactive) {
-                    setRelaunch(context, false)
+                    setNotify(context, false)
                     client.updateFailed()
                 }
             }
@@ -130,15 +130,15 @@ object Updates {
         installing.set(false)
     }
 
-    fun setRelaunch(context: Context, value: Boolean) {
+    fun setNotify(context: Context, value: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putBoolean(KEY_RELAUNCH, value).apply()
+            .edit().putBoolean(NOTIFY, value).commit()
     }
 
-    fun takeRelaunch(context: Context): Boolean {
+    fun takeNotify(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val want = prefs.getBoolean(KEY_RELAUNCH, false)
-        if (want) prefs.edit().putBoolean(KEY_RELAUNCH, false).apply()
+        val want = prefs.getBoolean(NOTIFY, false)
+        if (want) prefs.edit().putBoolean(NOTIFY, false).apply()
         return want
     }
 }

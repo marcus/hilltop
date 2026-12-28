@@ -76,7 +76,7 @@ export const atLogin = () => ask<boolean | null>('AtLogin')
 export const openAtLogin = (on: boolean) => ask<void>('OpenAtLogin', on)
 export const withdraw = (chat: string, deleted?: string) => ask<void>('Withdraw', chat, ...(deleted ? [deleted] : []))
 export const notificationSettings = () => ask<void>('NotificationSettings')
-export const noticeChats = (shared: string[], unread: Record<string, number>) => ask<void>('Chats', shared, unread)
+export const noticeChats = (shared: string[], unread: Record<string, number>, sending: boolean) => ask<void>('Chats', shared, unread, sending)
 
 export const onHeard = (f: (e: Heard) => void) => runtime.Events.On('heard', e => f(cleaned(JSON.parse(e.data as string))))
 export const onLook = (f: (l: Look) => void) => runtime.Events.On('look', e => f(e.data as Look))

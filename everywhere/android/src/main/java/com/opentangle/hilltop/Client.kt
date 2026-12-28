@@ -47,6 +47,7 @@ class Client : Application() {
         queue.execute { exchange("stop") }
     }
     fun call(text: String) = queue.execute { exchange("call", text.toByteArray()) }
+    var fileJobs = 0 // updated on the main thread, across screen recreation
     val files = Executors.newFixedThreadPool(2)
     fun importFile(data: String) = exchange("import", data.toByteArray()).decodeToString()
     fun image(id: String) = exchange("image", id.toByteArray())

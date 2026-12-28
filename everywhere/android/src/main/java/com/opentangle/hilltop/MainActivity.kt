@@ -34,6 +34,8 @@ class MainActivity : Activity() {
     private var invitation = ""
     private var gone = false
     private var ready = false
+    private var sending = true
+    private var transferring = false
     private var started = false
     private var shared: Set<String>? = null
     private var pressed = JSONArray()
@@ -193,12 +195,14 @@ class MainActivity : Activity() {
             }
             "Play" -> { notices.play(args.getString(0)); reply(JSONObject.NULL) }
             "NotificationSettings" -> { askForNotices(true); reply(JSONObject.NULL) }
+            "Transferring" -> transferring = args.getBoolean(0)
             "Chats" -> {
                 // Match the iPhone. Skip the initial list. Ask on a new shared chat.
                 val now = args.getJSONArray(0)
                 val ids = (0 until now.length()).map { now.getString(it) }.toSet()
                 shared?.let { if (!it.containsAll(ids)) askForNotices(false) }
                 shared = ids
+                sending = args.getBoolean(2)
                 notices.counts(args.getJSONObject(1))
                 reply(JSONObject.NULL)
             }
@@ -293,7 +297,8 @@ class MainActivity : Activity() {
         event("front", false)
         if (!gone) web.onPause()
         client.stop()
-        Updates.installInBackground(this, client)
+        // Pickers and the share sheet stop us too. Wait for a later departure.
+        if (!isChangingConfigurations && !files.busy && !sending && !transferring) Updates.installInBackground(this, client)
         super.onStop()
     }
 

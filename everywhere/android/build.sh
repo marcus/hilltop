@@ -42,6 +42,10 @@ args=(
   "-PversionName=$version"
   "-PversionCode=$build"
   "-Pscreens=ready"
+  "-PfcmProject=$FCM_PROJECT"
+  "-PfcmApp=$FCM_APP"
+  "-PfcmKey=$FCM_KEY"
+  "-PfcmSender=$FCM_SENDER"
 )
 if [[ "$play" == 1 ]]; then
   args+=("-Pplay=true")

@@ -55,7 +55,8 @@
     if (store.phase !== 'ready') return
     const chats = store.chats.filter(isActive)
     void noticeChats(chats.filter(c => others(c).length).map(c => c.id),
-      Object.fromEntries(chats.map(c => [c.id, Math.max(c.unread, c.marked_unread ? 1 : 0)])))
+      Object.fromEntries(chats.map(c => [c.id, Math.max(c.unread, c.marked_unread ? 1 : 0)])),
+      chats.some(c => c.pending > 0) || files.sending.size > 0 || [...files.adding.values()].some(n => n > 0))
   })
   void you.begin()
 

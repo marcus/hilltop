@@ -20,6 +20,7 @@ import org.json.JSONObject
 
 private const val PICK = 31
 private const val CAMERA = 32
+private const val HANDOFF = 33
 
 class Files(private val screen: MainActivity, private val client: Client) {
     private val resolver get() = screen.contentResolver
@@ -28,6 +29,8 @@ class Files(private val screen: MainActivity, private val client: Client) {
     private var camera: Uri? = null
     private val incoming = mutableListOf<String>()
     private var text = ""
+    private var outside = false
+    val busy get() = choosing != null || camera != null || outside || incoming.isNotEmpty() || client.fileJobs > 0
 
     fun restore(state: Bundle) {
         camera = state.getString("camera")?.let(Uri::parse)
@@ -67,8 +70,8 @@ class Files(private val screen: MainActivity, private val client: Client) {
     @Suppress("DEPRECATION")
     fun choose(reply: (Any) -> Unit) {
         val choices = arrayOf("Photos", "Camera", "Files")
+        choosing = reply
         AlertDialog.Builder(screen).setItems(choices) { _, which ->
-            choosing = reply
             try {
                 val intent = when {
                     which == 1 -> {
@@ -96,10 +99,11 @@ class Files(private val screen: MainActivity, private val client: Client) {
                 reply(JSONObject.NULL)
                 Toast.makeText(screen, "Couldn’t open ${choices[which]}.", Toast.LENGTH_SHORT).show()
             }
-        }.setOnCancelListener { reply(JSONObject.NULL) }.show()
+        }.setOnCancelListener { choosing = null; reply(JSONObject.NULL) }.show()
     }
 
     fun result(code: Int, status: Int, intent: Intent?) {
+        if (code == HANDOFF) outside = false
         if (code != CAMERA && code != PICK) return
         val picked = when {
             status != Activity.RESULT_OK -> emptyList()
@@ -137,6 +141,7 @@ class Files(private val screen: MainActivity, private val client: Client) {
         }
     }
 
+    @Suppress("DEPRECATION")
     fun handOut(method: String, path: String, reply: (Any) -> Unit) {
         val file = File(path)
         val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "application/octet-stream"
@@ -171,7 +176,8 @@ class Files(private val screen: MainActivity, private val client: Client) {
                     else Intent(Intent.ACTION_VIEW).setDataAndType(source, type)
                 intent.clipData = clip
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                screen.startActivity(if (share) Intent.createChooser(intent, null) else intent)
+                screen.startActivityForResult(if (share) Intent.createChooser(intent, null) else intent, HANDOFF)
+                outside = true
             }
             reply(JSONObject())
         } catch (_: Exception) {
@@ -182,9 +188,10 @@ class Files(private val screen: MainActivity, private val client: Client) {
     private fun failure(why: String) = JSONObject().put("error", JSONObject().put("code", "file").put("message", why))
 
     private fun background(why: String, reply: (Any) -> Unit, work: () -> JSONObject) {
+        client.fileJobs++
         client.files.execute {
             val answer = try { work() } catch (_: Exception) { failure(why) }
-            screen.runOnUiThread { reply(answer) }
+            screen.runOnUiThread { client.fileJobs--; reply(answer) }
         }
     }
 }

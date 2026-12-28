@@ -469,8 +469,8 @@ class Store {
         const title = w.group_title ? `${w.title} · ${w.group_title}` : w.title
         this.#notice(async () => {
           if (!this.#shouldNotify(id)) return
-          // One sound until you look.
-          const sound = this.#posted.has(id) || this.sound === 'none' ? '' : this.sound
+          // The desktop sounds once until you look. Android alerts for each message.
+          const sound = (!android && this.#posted.has(id)) || this.sound === 'none' ? '' : this.sound
           const ids = this.#posted.get(id) ?? new Set<string>()
           for (const m of said) ids.add(m.id)
           this.#posted.set(id, ids)

@@ -14,14 +14,23 @@ HilltopPhone.onmessage = message => {
   }
 }
 
+// Cover the interval before a local send appears in the outbox, and
+// the download before Android can start saving or sharing a file.
+let transfers = 0
+function transfer(work) {
+  if (++transfers === 1) send('', 'Transferring', [true])
+  return work.finally(() => { if (--transfers === 0) send('', 'Transferring', [false]) })
+}
+
 export const Call = {
   ByName(name, ...args) {
     const method = name.slice('main.Hilltop.'.length)
     if (['OpenFile', 'ShareFile', 'CopyFile', 'SaveFile', 'CopyMarked'].includes(method)) {
       const file = method === 'CopyMarked' ? invoke(method, args) : invoke('Export', args.slice(0, 3))
-      return file.then(path => typeof path === 'string' ? invoke('HandOut', [method, path]) : path)
+      return transfer(file.then(path => typeof path === 'string' ? invoke('HandOut', [method, path]) : path))
     }
-    return invoke(method, args)
+    const call = invoke(method, args)
+    return method === 'Run' && args[0][0] === 'send' ? transfer(call) : call
   }
 }
 
