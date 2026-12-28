@@ -52,6 +52,15 @@ answers = {"Hello from my phone": (0, "Hi Sam, good to see you"), "is the corner
            "Answered from the notification": (0, "Got your answer")}
 in_thread = {"Where does the windmill go?"}
 with_files = {"Show me the corner": ["--file", picture("corner.png"), "--file", str(desk / "laps.csv")]}
+
+
+def sound():
+    beside = run("start", "Sound", "--in", chat)["id"]
+    run("send", beside, "The engine loop clicks at the end.")
+
+
+does = {"Sound needs its own chat": sound, "I can hear it too": lambda: run("send", "Sound", "Good ears"),
+        "That was all from me": lambda: run("remove", run("groups")[0]["id"], "Sam")}
 heard = set()
 listener = subprocess.Popen([*base, "listen", "--json"], stdout=subprocess.PIPE, text=True)
 for line in listener.stdout:
@@ -60,6 +69,11 @@ for line in listener.stdout:
     if event["type"] != "message" or (message.get("from") or {}).get("mine") or message["id"] in heard:
         continue
     heard.add(message["id"])
+    done = [act for said, act in does.items() if said in message.get("text", "")]
+    if done:
+        done[0]()
+        print(f"{message['from']['label']}: {message['text']}", flush=True)
+        continue
     for said, (pause, answer) in answers.items():
         if said in message.get("text", ""):
             time.sleep(pause)

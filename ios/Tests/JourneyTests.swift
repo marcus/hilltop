@@ -261,6 +261,47 @@ import XCTest
     }
 
     /// A photo and a page go into a chat from their own apps, while Hilltop is closed.
+    /// Robin starts a second chat beside the one you're in, you join it by writing, and later you're removed while you look at it.
+    func testAChatBecomesAGroup() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let given = ProcessInfo.processInfo.environment
+        guard let link = given["HILLTOP_LINK"], let server = given["HILLTOP_USE_SERVER"] else { throw XCTSkip("Run this with scripts/live-check.sh") }
+        app.launchEnvironment["HILLTOP_USE_SERVER"] = server
+        app.launch()
+        tap(app.buttons["Have a link? Join a chat"])
+        let field = app.textFields["Paste your link"], name = app.textFields["Your name"], box = app.textViews["message"], permission = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        tap(field); field.typeText(link)
+        appears(app.staticTexts["Robin invited you to Tiny Kart"], "the invitation")
+        tap(name); name.typeText("Sam"); app.buttons["Join"].tap()
+        appears(permission, "notification permission", within: 60); permission.buttons["Allow"].tap()
+        appears(box, "the chat")
+
+        // The chat you're in gets a new heading, and keeps what was said.
+        say("Sound needs its own chat", in: box)
+        let started = app.buttons["Robin started Sound"]
+        appears(started, "the line about the new chat")
+        appears(app.buttons["General, Tiny Kart"], "the first chat, in its group"); hears("The track editor lands this week.")
+        started.tap()
+        hears("The engine loop clicks at the end."); appears(app.buttons["Join"], "a way in"); keep("looking-inside")
+        XCTAssertFalse(app.staticTexts["Sam joined"].exists)
+        say("I can hear it too", in: box)
+        hears("Good ears"); appears(app.staticTexts["Sam joined"], "the line that says so")
+        XCTAssertFalse(app.buttons["Join"].exists)
+        backToList()
+        for one in ["Tiny Kart", "General", "Sound"] { appears(app.buttons[one], one) }
+        keep("group"); app.buttons["Sound"].tap()
+        appears(box, "the chat again"); _ = rest(box)
+
+        // Out of the group, while its chat is open. It stays that way after a restart, until you delete it.
+        say("That was all from me", in: box)
+        appears(app.staticTexts["You were removed from this group."], "why you can't write"); XCTAssertFalse(box.exists)
+        app.terminate(); app.launchEnvironment["HILLTOP_USE_SERVER"] = nil; app.launch()
+        appears(app.staticTexts["You were removed from this group."], "why, after a restart"); keep("removed")
+        tap(app.buttons["Delete Group"])
+        appears(app.staticTexts["Welcome to Hilltop"], "the welcome, with nothing left")
+    }
+
     func testSharingFromAnotherApp() throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
