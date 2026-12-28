@@ -75,6 +75,8 @@ import XCTest
         let chat = try XCTUnwrap(robin.selection), made = await robin.makeLink(sharingEverything: true)
         await sam.open(link: try XCTUnwrap(made?.url)); await sam.join()
         sam.notifier = told
+        // What is said in the very moment Sam joins counts as said before, and notifies nobody.
+        try await Task.sleep(for: .seconds(1))
         robin.keep.drafts[chat] = "Play a round?"; await robin.send()
         await wait("Sam hears") { told.shown.count == 1 }
         func answer(_ notice: Notice, _ text: String) -> Answer { Answer(chat: notice.chat, thread: notice.thread, seen: notice.seen, title: notice.title, text: text) }
